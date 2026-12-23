@@ -1707,8 +1707,10 @@ fn an_opponents_finds_are_split_against_them() {
         card(10, "Shivan Dragon", TypeSet::CREATURE, 6),
         card(11, "Forest", TypeSet::LAND, 0),
     ];
-    let answer = |v: &PlayerView, effects: &'static [Effect], prompt| {
-        HeuristicAgent::new(AIProfile::EXPERT).act_with_context(
+    // A resolving spell names no actor: who searched is who controls it.
+    v.stack = vec![permanent(obj(1), them, 0)];
+    let answer_as = |profile, v: &PlayerView, effects: &'static [Effect], prompt| {
+        HeuristicAgent::new(profile).act_with_context(
             v,
             &Pending::ChooseCards {
                 player: v.seat,
@@ -1719,13 +1721,13 @@ fn an_opponents_finds_are_split_against_them() {
                 total: None,
             },
             &baylee_engine::engine::DecisionContext {
-                actor: Some(them),
                 source: Some(obj(1)),
                 effects,
                 ..Default::default()
             },
         )
     };
+    let answer = |v: &PlayerView, effects, prompt| answer_as(AIProfile::EXPERT, v, effects, prompt);
     let takes = |id| PlayerAction::ChooseObjects {
         objects: vec![obj(id)],
     };
@@ -1733,6 +1735,12 @@ fn an_opponents_finds_are_split_against_them() {
     assert_eq!(
         answer(&v, ONE_TO_HAND, ChoicePrompt::PutIntoHand),
         takes(10)
+    );
+    let before = AIProfile::EXPERT.at_generation(AIProfile::SPLIT_FINDS - 1);
+    assert_eq!(
+        answer_as(before, &v, ONE_TO_HAND, ChoicePrompt::PutIntoHand),
+        takes(11),
+        "an earlier generation takes the best, as if it were for itself"
     );
     let mut rich = v.clone();
     rich.battlefield

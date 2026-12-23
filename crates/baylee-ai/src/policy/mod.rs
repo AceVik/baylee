@@ -990,6 +990,7 @@ impl HeuristicAgent {
             return Some(answer);
         }
         if max > 0
+            && self.profile.plays(crate::AIProfile::SPLIT_FINDS)
             && let Some(answer) = split_finds::choose(view, options, min, max, context)
         {
             return Some(answer);
