@@ -2376,6 +2376,15 @@ impl HeuristicAgent {
                 .unwrap_or(0);
             return Some(chosen_val.saturating_add(unchosen_val / 2));
         }
+        if let Effect::SeparateFaceDownAndFaceUp { library, count, .. } = effect {
+            // About every second card, as [`Effect::PeekAndReveal`] counts
+            // one put into the hand.
+            let n = self.count(view, origin, *count, aim, x)?.max(0);
+            return Some(match library {
+                PlayerRel::You => n * 175,
+                _ => 0,
+            });
+        }
         if let Effect::PeekAndReveal {
             library,
             count,

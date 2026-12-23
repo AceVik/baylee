@@ -6860,3 +6860,45 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
 - "You may reselect which player or permanent that creature is attacking" is `Effect::ReselectAttacked { creatures, players_only }` (`CR 508.7`). Write no `MayDo` around it for the "may": what the creature attacks now is among the answers. What it was declared against stays what it attacked.
 - "Until end of turn, you may activate loyalty abilities of [these] any time you could cast an instant" is `Effect::continuous` with `Modifier::MayActivateLoyaltyAsInstant`; a planeswalker that arrives later counts too.
 - "Choose one. If you control a commander as you cast this spell, you may choose both instead" is `ModeCount::ONE` in the ability and the higher count in the face: `modes_instead = Some(ModesInstead { condition, choose: ModeCount { min: 1, max: 2 } })`. The condition is asked as the modes are chosen and never again. "Choose both instead" without a "may" is not this.
+
+### The spell that triggered, and the players a number was remembered for (23.12.2026)
+
+- `Effect::exile(TargetSpec::EventObject)` exiles a permanent from the
+  battlefield and a spell from the stack (CR 406.2): "whenever you cast your
+  first instant, sorcery, or Villain spell each turn, exile it". A copy of a
+  spell ceases to exist there, and a spell that already left the stack is not
+  followed. `Amount::EventManaValue` keeps the value it had as it was cast.
+- `Effect::RevealUntilThen` binds the event object to the card it found. Put it
+  into an `Effect::ForEachPlayer { players: PlayerRel::You, .. }` where a later
+  step still speaks of the first event: the loop gives the event back.
+- `PlayerFilter::Remembered(rel)` is every player of `rel` this resolution has
+  recorded: with `SecretNumberChoice::remember_highest`, "choose an opponent
+  with the highest number" is an `Effect::ChoosePlayerEx` over it. Players who
+  tie share one number, so `on_highest` keeps it once
+  (`Effect::AccumulateChosenNumber` behind a comparison with 0).
+
+### A face-down pile and a face-up pile (23.12.2026)
+
+- `Effect::SeparateFaceDownAndFaceUp` is "look at the top four cards of your
+  library and separate them into a face-down pile and a face-up pile"
+  (`separator`, `pile_chooser`, `library`, `count`, and the two branches of
+  `Effect::SeparateIntoTwoPiles`). "Target opponent looks at" is
+  `PlayerRel::Chosen` on a spell or ability that targets
+  `TargetSpec::AnyOpponent`; "an opponent" and "choose an opponent" are
+  `PlayerRel::Opponent`, chosen as it resolves.
+- The first pile is the face-down one: `ChoicePrompt::FirstPile` asks which
+  cards lie there, and `Pending::ChoosePile` carries it as `piles[0]`. Its ids
+  are `ObjectId::face_down_in_pile(place)`, which names no object, so the
+  chooser, a seat and the house AI read a count and no card. The face-up pile
+  is a `GameEvent::Revealed` for everybody.
+- Only the separating player looks at the cards, and only while separating.
+
+### A source that deals someone exactly n damage (23.12.2026)
+
+- `Trigger::DealsDamageOfExactly { source, amount }` is "whenever a source you
+  control deals damage, if at least one permanent or player was dealt exactly 2
+  of that damage": once for each source and event, to however many. All combat
+  damage of a step is one event (CR 510.2), and so is what one instruction
+  deals. "Deals exactly 1 damage to you" is about one player and needs no
+  trigger of its own: `Trigger::DealsDamageToPlayer` with a condition on
+  `Amount::EventAmount`.

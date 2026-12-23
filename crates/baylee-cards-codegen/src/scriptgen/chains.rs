@@ -1031,14 +1031,20 @@ impl Tx<'_> {
                     targets_a_player,
                     chain,
                 ),
-                "PeekAndReveal" if self.sub_is_api(sub.as_deref(), "TwoPiles") => self
-                    .peek_and_reveal_two_piles_chain(
+                "PeekAndReveal" if self.sub_is_api(sub.as_deref(), "TwoPiles") => {
+                    if let Some(()) =
+                        self.newsets_look_and_separate(&p, sub.as_deref(), targets_here, chain)
+                    {
+                        return Some(());
+                    }
+                    self.peek_and_reveal_two_piles_chain(
                         p,
                         sub.as_deref(),
                         targets_here,
                         targets_a_player,
                         chain,
-                    ),
+                    )
+                }
                 "PeekAndReveal" => {
                     let saved_effects_len = chain.effects.len();
                     let saved_unclaimed = self.unclaimed.borrow().clone();
@@ -5658,6 +5664,8 @@ impl Tx<'_> {
                     *p = probe;
                     effs
                 } else if let Some(effs) = self.wave29_zones_two_piles(p, target, targets_here) {
+                    effs
+                } else if let Some(effs) = self.newsets_separate_top(p, target) {
                     effs
                 } else {
                     self.wave30_top_two_piles_effect(p, target, targets_here)?

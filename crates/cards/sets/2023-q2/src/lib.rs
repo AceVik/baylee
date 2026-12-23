@@ -937,6 +937,8 @@ pub mod saruman_the_white;
 pub mod saruman_the_white_hand;
 #[path = "ltc/sauron_lord_of_the_rings.rs"]
 pub mod sauron_lord_of_the_rings;
+#[path = "ltr/sauron_s_ransom.rs"]
+pub mod sauron_s_ransom;
 #[path = "ltr/sauron_the_dark_lord.rs"]
 pub mod sauron_the_dark_lord;
 #[path = "ltr/sauron_the_lidless_eye.rs"]

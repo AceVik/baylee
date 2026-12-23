@@ -1027,6 +1027,14 @@ impl Effect {
                 chosen_pile: then,
                 unchosen_pile: otherwise,
             }
+            | Effect::SeparateFaceDownAndFaceUp {
+                separator: _,
+                pile_chooser: _,
+                library: _,
+                count: _,
+                chosen_pile: then,
+                unchosen_pile: otherwise,
+            }
             | Effect::CaptureAffected {
                 first: then,
                 then: otherwise,

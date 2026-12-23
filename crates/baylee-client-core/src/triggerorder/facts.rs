@@ -1001,6 +1001,10 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
                 _ => {}
             }
         }
+        Effect::SeparateFaceDownAndFaceUp { count, .. } => {
+            facts.deeds.add(Deeds::ASKS);
+            facts.reads.add(counted(count));
+        }
         Effect::PutOntoBattlefieldAttached { host, .. } => {
             if matches!(
                 host,

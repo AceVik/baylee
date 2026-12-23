@@ -127,7 +127,8 @@
 // PreventNextAmountWithThen (`then: DamageRider`) adds one walker-tested body.
 // AsPlayer (`effects`) adds one walker-tested body.
 // EntersWith (`effects`) adds one walker-tested body.
-const NESTING_FIELDS: usize = 150;
+// SeparateFaceDownAndFaceUp adds two walker-tested bodies.
+const NESTING_FIELDS: usize = 152;
 
 /// How many variants contain those fields.
 ///
@@ -231,7 +232,9 @@ const NESTING_FIELDS: usize = 150;
 /// `AsPlayer` brings it to 130 (`another_players_instructions_are_visited`),
 /// `EntersWith` to 131 (`what_enters_with_counters_is_visited`) and
 /// `PreventNextAmountWithThen` to 132 (`a_shields_and_spent_manas_bodies_are_visited`).
-const CARRYING_VARIANTS: usize = 132;
+/// `SeparateFaceDownAndFaceUp` brings it to 133 with two branches
+/// (`face_down_and_face_up_pile_branches_are_visited`).
+const CARRYING_VARIANTS: usize = 133;
 
 /// The floor under the reader itself.
 ///

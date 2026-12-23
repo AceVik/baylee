@@ -701,6 +701,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         | T::DealsDamageToObject { .. }
         | T::DealsDamageToOpponent(_)
         | T::DealsDamage(_)
+        | T::DealsDamageOfExactly { .. }
         | T::DealtDamage(_)
         | T::DealtCombatDamage(_) => &["damage"],
         // Living Artifact and Lich, "Whenever you're dealt damage".
@@ -952,6 +953,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::DealsDamageToObject { source: filter, .. }
         | Trigger::DealsDamageToOpponent(filter)
         | Trigger::DealsDamage(filter)
+        | Trigger::DealsDamageOfExactly { source: filter, .. }
         | Trigger::DealtDamage(filter)
         | Trigger::DealtCombatDamage(filter)
         | Trigger::Performs { filter, .. }

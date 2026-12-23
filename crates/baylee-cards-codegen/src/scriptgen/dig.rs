@@ -1325,7 +1325,7 @@ impl Tx<'_> {
         self.chain_sub_ability(next_sub, chain)
     }
 
-    fn library_remembered_pile_move(&self, svar: &str) -> Option<&'static str> {
+    pub(super) fn library_remembered_pile_move(&self, svar: &str) -> Option<&'static str> {
         let body = self.svars.get(svar.trim())?;
         let (api, mut mp) = Params::parse(body)?;
         mp.drop_prose();

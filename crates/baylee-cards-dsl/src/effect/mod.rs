@@ -7330,6 +7330,28 @@ pub enum Effect {
         mods: &'static [crate::ability::CopyMod],
     },
     // --- end of lane "values", bundle 3 ---
+    // --- lane "newsets" ---
+    /// "Look at the top four cards of your library and separate them into a
+    /// face-down pile and a face-up pile. An opponent chooses one of the
+    /// piles": `separator` looks at the cards and names the face-down pile,
+    /// the rest are shown to everybody, and either pile may be empty (CR
+    /// 700.3, 700.3d, 701.20e). `pile_chooser` learns of the face-down pile
+    /// how many cards it has and nothing else. The branches run as those of
+    /// [`Self::SeparateIntoTwoPiles`] do.
+    SeparateFaceDownAndFaceUp {
+        /// Who looks at the cards and separates them.
+        separator: PlayerRel,
+        /// Who chooses one of the two piles.
+        pile_chooser: PlayerRel,
+        /// Whose library.
+        library: PlayerRel,
+        /// How many cards from the top.
+        count: Amount,
+        /// Effects on the chosen pile, bound as `Found`.
+        chosen_pile: &'static [Effect],
+        /// Effects on the other pile, bound as `Found`.
+        unchosen_pile: &'static [Effect],
+    },
 }
 
 /// The creatures of an [`Effect::ReselectAttacked`].
@@ -7395,6 +7417,11 @@ pub enum PlayerFilter {
     /// Any living opponent whom the source permanent did not attack during its
     /// controller's most recent combat phase (*Territorial Hellkite*).
     OpponentNotAttackedBySourceLastCombat,
+    // --- lane "newsets" ---
+    /// Any living player matching `PlayerRel` whom this resolution has
+    /// recorded: "choose an opponent with the highest number" after
+    /// [`Effect::SecretChooseNumbers`] recorded everybody tied for it.
+    Remembered(PlayerRel),
 }
 
 /// Simultaneous secret numeric choice specification for [`Effect::SecretChooseNumbers`].

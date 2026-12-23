@@ -1968,6 +1968,21 @@ pub enum Trigger {
         to: &'static Filter,
     },
     // --- end of lane "values", bundle 3 ---
+    // --- lane "newsets" ---
+    /// "Whenever a source you control deals damage, if at least one permanent
+    /// or player was dealt exactly 2 of that damage": once for each source and
+    /// damage event (CR 603.2c), to however many it was dealt and however many
+    /// of them were dealt exactly `amount`. The damage of a combat damage step
+    /// is one event (CR 510.2), and so is what one instruction deals; two
+    /// instructions that follow each other with nothing in between read as one.
+    /// The source is the event object, `EventAmount` is `amount`.
+    DealsDamageOfExactly {
+        /// What the source of the damage must match, for this ability's
+        /// controller.
+        source: &'static Filter,
+        /// What one permanent or player was dealt.
+        amount: u32,
+    },
 }
 
 /// Who or what is dealt the damage of [`Trigger::DamageAtOnce`].
