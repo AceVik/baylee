@@ -401,6 +401,9 @@ impl<E: Engines> Party<E> {
             locked: matches!(self.way, Way::Locked { .. }),
             guessed: matches!(self.way, Way::Locked { guessed: true }),
             crowded: self.crowded.is_some(),
+            heard: self
+                .choice
+                .standing(self.heard.as_ref(), &self.start.networks),
             networks: {
                 let open = self.heard.as_ref().map(|network| network.address);
                 let all = self.start.networks.iter();
@@ -581,6 +584,9 @@ impl<E: Engines> Party<E> {
             .values()
             .any(|one| one.person == gone.person);
         self.people.set_here(gone.person, here);
+        if !here {
+            self.start.strangers.away(gone.person, Instant::now());
+        }
         self.stale = true;
         if let At::Seat(table, seat) = gone.at {
             self.carry_out(vec![Effect::Say(
@@ -603,6 +609,7 @@ impl<E: Engines> Party<E> {
             false
         });
         self.people.set_here(person, false);
+        self.start.strangers.away(person, Instant::now());
     }
 
     /// Shows everybody the party as it is.

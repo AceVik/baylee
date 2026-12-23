@@ -45,6 +45,10 @@ pub const COMING_IN: Duration = Duration::from_secs(30);
 /// them to leave.
 pub const COMING_IN_PER_ADDRESS: usize = 2;
 
+/// How long the address of somebody who left has its own places at the door. They
+/// come back as a stranger afterwards, with the same pass.
+pub const REMEMBERED: Duration = Duration::from_secs(600);
+
 /// How long a connection may take to prove itself, handshake included.
 pub const STRANGER_TIME: Duration = Duration::from_secs(10);
 

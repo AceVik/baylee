@@ -121,6 +121,10 @@ drain their existing matches during rollout. Test a real Ranked seat from
 the opening through the first decision on the gateway before publishing
 the client release.
 
+Run `cargo dev lan-network` on a Linux machine at the commit to be released. It
+reaches a LAN party from other addresses, which neither the gate nor CI does
+(`docs/lan-party.md` §"What the tests reach").
+
 1. On `main`, bump `version` in `[workspace.package]`, rewrite the API
    documents (`cargo dev api`: they name the version, and the gate's `api`
    step refuses stale ones) and measure the card status

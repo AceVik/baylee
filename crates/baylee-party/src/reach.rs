@@ -6,19 +6,50 @@
 //! second network on the same machine is not the party's, unless the host says
 //! so. Guests type an IPv4 address, so there is no IPv6.
 
-use baylee_party_wire::host::NetworkView;
+use baylee_party_wire::host::{Failure, Heard, NetworkView, Reach};
 use baylee_party_wire::limits::PEOPLE;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use sysinfo::MacAddr;
 use tokio::net::{TcpListener, TcpStream};
 
+/// Whether a party may be heard on a network on this system. **Windows waits for its
+/// trial by hand**: `docs/lan-party.md` §"To try on Windows". When that has passed,
+/// this becomes `true` and nothing else changes.
+const HEARD_ON_NETWORKS: bool = !cfg!(windows);
+
+/// Whether a party may be opened for `reach` here.
+pub(crate) fn allowed(reach: Reach) -> Result<(), Failure> {
+    allowed_where(HEARD_ON_NETWORKS, reach)
+}
+
+fn allowed_where(networks: bool, reach: Reach) -> Result<(), Failure> {
+    match reach {
+        Reach::Network if !networks => Err(Failure::System),
+        Reach::Network | Reach::Computer => Ok(()),
+    }
+}
+
 /// How many connections may wait to be accepted. More are the network's flood.
 const WAITING: i32 = PEOPLE as i32 * 2;
 
 /// Interfaces between a computer and its own virtual machines and containers.
 /// Nobody else is there, so their addresses would only confuse.
-const INSIDE: [&str; 5] = ["docker", "br-", "veth", "virbr", "vEthernet"];
+const INSIDE: [&str; 7] = [
+    "docker",
+    "br-",
+    "veth",
+    "virbr",
+    // Hyper-V: its own networks. One with a name somebody gave it may carry the
+    // computer's real network.
+    "vEthernet (Default Switch)",
+    "vEthernet (WSL",
+    "vEthernet (nat)",
+];
+
+/// The same by the number of the card: `VirtualBox` and `VMware`, on the computer that
+/// runs the machines.
+const INSIDE_CARDS: [&[u8]; 2] = [&[0x0a, 0x00, 0x27], &[0x00, 0x50, 0x56, 0xc0]];
 
 /// How tunnels are called that look like a network card otherwise.
 const TUNNELS: [&str; 9] = [
@@ -33,6 +64,52 @@ const TUNNELS: [&str; 9] = [
     "openvpn",
 ];
 
+/// What a network looks like.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Looks {
+    /// Like one people share a room with.
+    Ordinary,
+    /// Like a tunnel, by a sign that some networks at home have as well.
+    Doubtful,
+    /// Like a tunnel.
+    Tunnel,
+}
+
+/// The numbers VPN programs give the cards they pretend to have: `TAP-Windows`, Cisco
+/// `AnyConnect`, `GlobalProtect`, Pulse Secure.
+const TUNNEL_CARDS: [&[u8]; 4] = [
+    &[0x00, 0xff],
+    &[0x00, 0x05, 0x9a],
+    &[0x02, 0x50, 0x41],
+    &[0x02, 0x05, 0x85],
+];
+
+/// What a network card carries in one piece. A tunnel wraps each piece in another
+/// one, so its own are smaller.
+const WHOLE_PIECE: u64 = 1500;
+
+/// What the system says about an interface.
+#[derive(Clone, Copy, Debug)]
+struct Card {
+    number: MacAddr,
+    /// The most bytes in one piece; 0 when the system does not say.
+    piece: u64,
+}
+
+impl Card {
+    fn is_one_of(self, starts: &[&[u8]]) -> bool {
+        starts.iter().any(|start| self.number.0.starts_with(start))
+    }
+
+    fn of_a_tunnel(self) -> bool {
+        self.number == MacAddr::UNSPECIFIED || self.is_one_of(&TUNNEL_CARDS)
+    }
+
+    fn in_small_pieces(self) -> bool {
+        (1..WHOLE_PIECE).contains(&self.piece)
+    }
+}
+
 /// One network this computer is on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Network {
@@ -40,7 +117,7 @@ pub(crate) struct Network {
     pub name: String,
     pub address: Ipv4Addr,
     pub prefix: u8,
-    pub tunnel: bool,
+    pub looks: Looks,
 }
 
 /// The networks this computer is on now, the likely one first and those of a
@@ -54,11 +131,14 @@ pub(crate) fn networks() -> Vec<Network> {
         .iter()
         .flat_map(|(name, network)| {
             let name = name.to_string_lossy();
-            let mac = network.mac_address();
+            let card = Card {
+                number: network.mac_address(),
+                piece: network.mtu(),
+            };
             network
                 .ip_networks()
                 .iter()
-                .filter_map(|one| Network::found(&name, mac, one.addr, one.prefix))
+                .filter_map(|one| Network::found(&name, card, one.addr, one.prefix))
                 .collect::<Vec<_>>()
         })
         .collect();
@@ -80,7 +160,7 @@ fn preferred() -> Option<Ipv4Addr> {
 fn sorted(mut all: Vec<Network>, preferred: Option<Ipv4Addr>) -> Vec<Network> {
     all.sort_by_key(|one| {
         (
-            one.tunnel,
+            one.looks,
             one.address.is_link_local(),
             Some(one.address) != preferred,
             one.address,
@@ -92,23 +172,27 @@ fn sorted(mut all: Vec<Network>, preferred: Option<Ipv4Addr>) -> Vec<Network> {
 
 impl Network {
     /// `None` for what nobody else is on, and for IPv6.
-    fn found(name: &str, mac: MacAddr, address: IpAddr, prefix: u8) -> Option<Self> {
+    fn found(name: &str, card: Card, address: IpAddr, prefix: u8) -> Option<Self> {
         let IpAddr::V4(address) = address else {
             return None;
         };
         let nobody = address.is_loopback()
             || address.is_unspecified()
             || !NEIGHBOURS.contains(&prefix)
+            || card.is_one_of(&INSIDE_CARDS)
             || INSIDE.iter().any(|start| name.starts_with(start));
         let called = name.to_lowercase();
         (!nobody).then(|| Self {
             name: name.to_owned(),
             address,
             prefix,
-            // A tunnel has no card, so no number of one.
-            tunnel: mac == MacAddr::UNSPECIFIED
-                || prefix <= WIDE
-                || TUNNELS.iter().any(|tunnel| called.contains(tunnel)),
+            looks: if card.of_a_tunnel() || TUNNELS.iter().any(|tunnel| called.contains(tunnel)) {
+                Looks::Tunnel
+            } else if prefix <= WIDE || card.in_small_pieces() {
+                Looks::Doubtful
+            } else {
+                Looks::Ordinary
+            },
         })
     }
 
@@ -127,7 +211,7 @@ impl Network {
         NetworkView {
             name: self.name.clone(),
             address: self.address,
-            tunnel: self.tunnel,
+            tunnel: self.looks != Looks::Ordinary,
             open: open == Some(self.address),
         }
     }
@@ -147,6 +231,9 @@ pub(crate) struct Choice {
     /// kept while it is gone: a party does not move to another network because a
     /// cable was pulled.
     on: Option<(String, Ipv4Addr)>,
+    /// Several could be the one. Only the host says which, even when one of them is
+    /// left alone later: that one may be the company's.
+    asks: bool,
 }
 
 impl Choice {
@@ -159,10 +246,26 @@ impl Choice {
         picked.is_some()
     }
 
-    /// The network as things stand. A tunnel only when the host picked it.
+    /// The network as things stand. Only the one ordinary network there is comes by
+    /// itself. A tunnel can look like a card, and the way out may lead through it or
+    /// not, so no rule tells it from the network at home.
     pub fn of<'a>(&mut self, all: &'a [Network]) -> Option<&'a Network> {
         let Some((name, address)) = &self.on else {
-            let likely = all.iter().find(|one| !one.tunnel)?;
+            if self.asks {
+                return None;
+            }
+            let mut possible = all.iter().filter(|one| one.looks != Looks::Tunnel);
+            let likely = possible.next()?;
+            // A bare cable, or a card nobody answers on, is no rival to a network.
+            let bare = |one: &Network| one.address.is_link_local();
+            let doubtful = likely.looks == Looks::Doubtful;
+            if doubtful
+                || possible
+                    .any(|one| bare(one) == bare(likely) && !likely.holds(one.address.into()))
+            {
+                self.asks = true;
+                return None;
+            }
             self.on = Some((likely.name.clone(), likely.address));
             return Some(likely);
         };
@@ -171,6 +274,16 @@ impl Choice {
         there()
             .find(|one| one.address == *address)
             .or_else(|| there().next())
+    }
+
+    /// What the host reads while the party is on `heard`.
+    pub fn standing(&self, heard: Option<&Network>, all: &[Network]) -> Heard {
+        match (heard, &self.on) {
+            (Some(_), _) => Heard::Network,
+            (None, Some(_)) => Heard::Waiting,
+            (None, None) if all.is_empty() => Heard::Nowhere,
+            (None, None) => Heard::Choose,
+        }
     }
 }
 
@@ -282,7 +395,10 @@ fn keep_to_ourselves(_: &TcpStream) -> io::Result<()> {
 mod tests {
     use super::*;
 
-    const CARD: MacAddr = MacAddr([2, 0, 0, 0, 0, 7]);
+    const CARD: Card = Card {
+        number: MacAddr([2, 0, 0, 0, 0, 7]),
+        piece: 1500,
+    };
 
     fn network(name: &str, address: &str, prefix: u8) -> Network {
         Network::found(name, CARD, address.parse().unwrap(), prefix).unwrap()
@@ -316,7 +432,7 @@ mod tests {
         }
         // Some homes are this wide. The host has to say so.
         let wide = network("eth0", "10.0.0.1", 8);
-        assert!(wide.tunnel && wide.holds("10.200.0.1".parse().unwrap()));
+        assert!(wide.looks == Looks::Doubtful && wide.holds("10.200.0.1".parse().unwrap()));
         assert!(!wide.holds("11.0.0.1".parse().unwrap()));
         // Nobody could come over these, so nobody is offered them.
         for (address, prefix) in [
@@ -342,7 +458,15 @@ mod tests {
 
     #[test]
     fn a_tunnel_is_known_by_its_missing_card_or_its_name() {
-        let none = MacAddr::UNSPECIFIED;
+        let numbered = |start: &[u8]| {
+            let mut number = CARD.number;
+            number.0[..start.len()].copy_from_slice(start);
+            Card { number, ..CARD }
+        };
+        let none = Card {
+            number: MacAddr::UNSPECIFIED,
+            ..CARD
+        };
         let address: IpAddr = "10.8.0.2".parse().unwrap();
         for (name, card) in [
             ("utun4", none),
@@ -350,14 +474,42 @@ mod tests {
             ("wg0", CARD),
             ("OpenVPN TAP-Windows6", CARD),
             ("Tailscale", CARD),
+            ("Ethernet 4", numbered(&[0x00, 0xff])),
+            ("Ethernet 4", numbered(&[0x00, 0x05, 0x9a])),
         ] {
             let found = Network::found(name, card, address, 24).unwrap();
-            assert!(found.tunnel, "{name}");
+            assert_eq!(found.looks, Looks::Tunnel, "{name}");
         }
         for name in ["eth0", "Wi-Fi", "Ethernet 3", "en0", "wlp3s0"] {
-            assert!(!network(name, "10.8.0.2", 24).tunnel, "{name}");
+            assert_eq!(
+                network(name, "10.8.0.2", 24).looks,
+                Looks::Ordinary,
+                "{name}"
+            );
+        }
+        // Small pieces are a sign, and what the system does not say is none.
+        for (piece, looks) in [
+            (1420, Looks::Doubtful),
+            (0, Looks::Ordinary),
+            (9000, Looks::Ordinary),
+        ] {
+            let card = Card { piece, ..CARD };
+            let found = Network::found("eth0", card, address, 24).unwrap();
+            assert_eq!(found.looks, looks, "{piece}");
         }
         assert_eq!(Network::found("docker0", CARD, address, 24), None);
+        for (name, offered) in [
+            ("vEthernet (WSL (Hyper-V firewall))", false),
+            ("vEthernet (Switch)", true),
+        ] {
+            assert_eq!(
+                Network::found(name, CARD, address, 24).is_some(),
+                offered,
+                "{name}"
+            );
+        }
+        let machines = numbered(&[0x0a, 0x00, 0x27]);
+        assert_eq!(Network::found("Ethernet 2", machines, address, 24), None);
         assert_eq!(
             Network::found("eth0", CARD, "fe80::1".parse().unwrap(), 64),
             None
@@ -396,22 +548,75 @@ mod tests {
 
     #[test]
     fn a_party_stays_on_its_network_and_takes_a_tunnel_only_by_hand() {
-        let (home, wifi) = (
-            network("eth0", "192.168.0.20", 24),
-            network("wlan0", "192.168.7.3", 24),
-        );
+        let home = network("eth0", "192.168.0.20", 24);
+        let wifi = network("wlan0", "192.168.0.31", 24);
         let tunnel = network("wg0", "10.8.0.2", 24);
+        let cable = network("eth1", "169.254.7.7", 16);
         let mut choice = Choice::default();
-        assert_eq!(choice.of(std::slice::from_ref(&tunnel)), None);
-        let all = [home.clone(), wifi.clone(), tunnel.clone()];
+        assert_eq!(choice.standing(None, &[]), Heard::Nowhere);
+        let only_a_tunnel = std::slice::from_ref(&tunnel);
+        assert_eq!(choice.of(only_a_tunnel), None);
+        assert_eq!(choice.standing(None, only_a_tunnel), Heard::Choose);
+        // Two cards on the network at home are one network.
+        let all = [home.clone(), wifi.clone(), cable, tunnel.clone()];
         assert_eq!(choice.of(&all), Some(&home));
+        assert_eq!(choice.standing(Some(&home), &all), Heard::Network);
         // The cable is out: it waits for it, with another address or not.
-        assert_eq!(choice.of(&[wifi.clone(), tunnel.clone()]), None);
+        let rest = [wifi.clone(), tunnel.clone()];
+        assert_eq!(choice.of(&rest), None);
+        assert_eq!(choice.standing(None, &rest), Heard::Waiting);
         let moved = network("eth0", "192.168.0.77", 24);
-        assert_eq!(choice.of(&[wifi.clone(), moved.clone()]), Some(&moved));
+        assert_eq!(choice.of(&[wifi, moved.clone()]), Some(&moved));
         assert!(choice.pick(tunnel.address, &all));
         assert_eq!(choice.of(&all), Some(&tunnel));
         assert!(!choice.pick(Ipv4Addr::new(1, 2, 3, 4), &all));
         assert_eq!(choice.of(&all), Some(&tunnel));
+    }
+
+    #[test]
+    fn of_two_ordinary_networks_only_the_host_says_which() {
+        let home = network("eth0", "192.168.0.20", 24);
+        let company = network("Ethernet 4", "10.20.30.40", 24);
+        let all = [home.clone(), company.clone()];
+        for preferred in [&home, &company] {
+            let mut choice = Choice::default();
+            let sorted = sorted(all.to_vec(), Some(preferred.address));
+            assert_eq!(choice.of(&sorted), None);
+            assert_eq!(choice.standing(None, &sorted), Heard::Choose);
+            // The Wi-Fi drops out: what is left is not taken for it.
+            let left = std::slice::from_ref(&company);
+            assert_eq!(choice.of(left), None);
+            assert_eq!(choice.standing(None, left), Heard::Choose);
+            assert!(choice.pick(home.address, &all));
+            assert_eq!(choice.of(&sorted), Some(&home));
+        }
+    }
+
+    #[test]
+    fn a_doubtful_network_is_asked_about_and_makes_its_neighbour_doubtful() {
+        let company = network("Ethernet 4", "10.20.30.40", 24);
+        let small = Card {
+            piece: 1492,
+            ..CARD
+        };
+        let home = Network::found("eth0", small, "192.168.0.20".parse().unwrap(), 24).unwrap();
+        let wide = network("eth0", "10.0.0.20", 8);
+        for all in [
+            vec![home.clone()],
+            vec![company.clone(), home],
+            vec![company, wide],
+        ] {
+            let mut choice = Choice::default();
+            let all = sorted(all, None);
+            assert_eq!(choice.of(&all), None);
+            assert_eq!(choice.standing(None, &all), Heard::Choose);
+        }
+    }
+
+    #[test]
+    fn a_system_that_was_not_tried_keeps_the_party_to_its_computer() {
+        assert_eq!(allowed_where(false, Reach::Network), Err(Failure::System));
+        assert_eq!(allowed_where(false, Reach::Computer), Ok(()));
+        assert_eq!(allowed_where(true, Reach::Network), Ok(()));
     }
 }

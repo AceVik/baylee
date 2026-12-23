@@ -241,9 +241,27 @@ pub struct Door {
     /// Whether more people knock than it opens for: somebody may be keeping others
     /// out. Whoever was in before still comes in.
     pub crowded: bool,
+    /// Whether others can reach it, and what the host has to do if not.
+    pub heard: Heard,
     /// The networks this computer is on, the likely one first; empty while the
     /// party is for this computer only.
     pub networks: Vec<NetworkView>,
+}
+
+/// Where a party is heard beside its own computer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Heard {
+    /// Nowhere: this computer is on no network others could use, or the party is
+    /// for this computer only.
+    Nowhere,
+    /// Nowhere until the host picks one ([`Order::Network`]): several could be the
+    /// one, or each looks like a tunnel.
+    Choose,
+    /// Nowhere for now: its network is gone, or about to be opened.
+    Waiting,
+    /// On the network that is `open`.
+    Network,
 }
 
 /// One network the party can be held on.
@@ -273,6 +291,8 @@ pub enum Failure {
     Port,
     /// This computer is on no network a party can use.
     NoNetwork,
+    /// A party is not heard on a network on this system yet.
+    System,
     /// Anything else.
     Internal,
 }

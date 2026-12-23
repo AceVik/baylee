@@ -94,8 +94,10 @@ times a second, so `Done` may come before the party that shows it.
 | `Ready { table, ready }` | `Gathering`, with a deck | |
 | `Places { table, command }` | `Gathering` | the shared seating rules, as online |
 
-- **The client strips notes** (`SentDeck::without_notes`) and calls
-  `SentDeck::measured` before it sends. A deck past the limits is the client's own message, not the host's.
+- **No note leaves the computer.** `SentDeck` leaves it out as it is written, so a
+  client cannot forget to, and the host's side drops one that another program sent.
+- The client calls `SentDeck::measured` before it sends. A deck past the limits is the
+  client's own message, not the host's.
 - `Refusal::DeckCard(n)` counts rows from zero: main deck, then sideboard, then
   commanders. `SentDeck::row(n)` is the text, or nothing: the number is the host's
   word, never an index to trust. The same for `card` in a warning's `Problem`: look
@@ -155,7 +157,8 @@ room at `127.0.0.1`.
 | `News` | The host sees |
 | --- | --- |
 | `Door { code, .. }` | the code, large |
-| `Door { networks, .. }` | the one that is `open`: its name and address, which guests type; the others to pick from (`Order::Network`), a `tunnel` with the warning below. None `open`: the party goes on for this computer, and the page says one of the two sentences under "Which network" |
+| `Door { networks, .. }` | the one that is `open`: its name and address, which guests type; the others to pick from (`Order::Network`), a `tunnel` with the warning below. With none `open` the party goes on for this computer |
+| `Door { heard, .. }` | where the party stands, one sentence each under "Which network" |
 | `Door { crowded: true, .. }` | "Many connections are waiting at the door. Somebody may be keeping others out. Whoever was here before still gets in." |
 | `Came { person, address }` | nothing by itself; kept for `Same` |
 | `Door { code: None, locked: false }` | "New code…" for a moment |
@@ -200,7 +203,8 @@ counts every `Answer` it gave that no proof followed.
 New connections: ten at once and then one a second from an address, forty and then
 eight a second from everybody. Sixteen may be waiting to prove something, four from
 one address. An address somebody at the party speaks from has twelve places of its
-own and comes faster, so strangers keep nobody out who is in. Whoever proves the
+own and comes faster, so strangers keep nobody out who is in. Ten minutes after that
+person left it is an address like any other. Whoever proves the
 code has thirty seconds to come into the room; until then nobody sees them, and
 afterwards their place is free. One address has two such places, and a third takes
 the first one's.
@@ -229,21 +233,40 @@ address. Whoever connects must be on that network by its mask, everybody else is
 closed unread. So a company's tunnel or a second network on the same computer does
 not reach the party.
 
-`reach::Choice` begins with the likely network, the one with the way out, and never
-with a tunnel by itself. It knows a tunnel by its missing card number or its name, and
-takes a network wider than /16 for one too; a tunnel that looks like a card is only
-seen by the host, who reads name and address and can change it. What has no room
-for a neighbour is not in the list. When the host picks another, everybody who came
-over the old network is hung up on. A network that goes away is waited for: a party
-does not move because a cable was pulled. The screen says for a tunnel: "This looks like a connection to somewhere
-else, such as a company. People at its other end could reach your party."
+`reach::Choice` opens a network by itself only when it is the one ordinary network
+there is; two cards on the same network are one. With several it opens none and
+asks, because no rule tells a VPN that looks like a network card from the network at
+home, and the way out of the computer may lead through either. Once it has asked,
+only the host's answer counts, also when one of them goes away.
 
-No network at all is never silent. `Failed(NoNetwork)`, or an empty `networks`
-later: "This computer is on no network with an IPv4 address, so nobody else can
-join." `networks` with none `open`: "The party's network is gone. Choose another, or
-wait until it is back." When only tunnels are left to choose, the first half of that
-is "This computer is only on networks that look like a connection to somewhere
-else."
+`tunnel` in the list means "looks like a VPN", and no such network is ever opened by
+itself. A missing card number, a VPN's name or the card number of a known VPN
+program is a sure sign. A network wider than /16, or one that carries less than 1500
+bytes in one piece, is a guess, since some networks at home are like that: it is
+marked, and a network beside it is asked about too. What has no room for a neighbour,
+and what a computer shares only with its own virtual machines, is not in the list.
+
+When the host picks another network, everybody who came over the old one is hung up
+on. A network that goes away is waited for: a party does not move because a cable
+was pulled.
+
+The page always says where the party stands, `Door::heard`:
+
+| | The host reads |
+| --- | --- |
+| `Network` | the name and address of the one that is `open` |
+| `Choose`, one of them is no `tunnel` | "This computer is on several networks. Choose the one your guests are on." |
+| `Choose`, each is a `tunnel` | "This computer is only on networks that look like a VPN. Choose one only if your guests are on it." |
+| `Waiting` for more than two seconds | "The party's network is gone. Choose another, or wait until it is back." |
+| `Nowhere`, or `Failed(NoNetwork)` | "This computer is on no network with an IPv4 address, so nobody else can join." |
+| `Failed(System)` | "On Windows, Baylee cannot open a party to your network yet. You can join one that somebody else hosts." |
+
+Beside a `tunnel` in the list, and before the host opens it: "This looks like a VPN.
+People at its other end could reach your party."
+
+`Failed(System)` comes from one constant, `HEARD_ON_NETWORKS` in `reach.rs`: Windows
+is refused until the steps under "To try on Windows" have been done once. A party for
+this computer only (`Reach::Computer`) opens there as everywhere.
 
 ## How the program holds together
 
@@ -323,39 +346,84 @@ the port: TCP 28799.
 
 ### To try on Windows
 
-No automated test can answer Windows' own questions. By hand, on a network set
-to *private*, with a second computer on it:
+No automated test can answer Windows' own questions, so somebody does this once, and
+until then no party is opened to a network on Windows.
 
-`cargo build --release -p baylee-party-firewall --example by_hand`, then from a
-folder the player may write to, first as an administrator, then as a standard user:
+**What it needs.** A Windows PC, used at its screen: the questions appear only there,
+and an administrator's SSH session is asked nothing. A second computer on the same
+network. A standard account beside the administrator's; if there is none, in a window
+opened with "Run as administrator" (it asks for a password):
 
-1. `by_hand rule` says `Missing`. If it says `Blocked`, an earlier try is left: do
-   step 7's second half first.
-2. `by_hand allow`, answer Windows with *No*: `Err(Refused)`, and `rule` still says
-   `Missing`. Write down which program and publisher the question names.
-3. `by_hand allow`, answer *Yes* (the standard user: an administrator's password):
-   `Ok(())`, and `rule` says `Present`. `by_hand lines` prints the rule as Windows
-   keeps it: put it into the tests of `src/list.rs` as `OURS`, which was written
-   from memory. If `rule` says `Missing` here, that line says why.
-4. `by_hand listen`: Windows must ask nothing. From the second computer
-   `Test-NetConnection <address> -Port 28799` succeeds. The window here says from
-   where.
-5. Set the network to *public*: the same call fails. Back to private.
-6. `by_hand forget`, *Yes*: `Ok(())`, and `rule` says `Missing`.
-7. `by_hand listen` without our rule. Windows asks: close the question, then stop
-   the program. `by_hand rule` says `Blocked`, and `by_hand lines` prints what becomes
-   `DECLINED` in the tests. `by_hand allow`: Windows asks twice,
-   then `Ok(())` and `Present`, and step 4 works again. End with step 6.
-8. With the rule present, switch it off in "Windows Defender Firewall with Advanced
-   Security" (`Baylee LAN party (TCP 28799)`): `rule` says `Missing`. `allow` puts it
-   right, with two questions.
+```powershell
+net user baylee-try * /add
+```
 
-9. `cargo test -p baylee-party what_this_computer_is_on -- --ignored --nocapture`
-   prints the networks a host would see: the right one first, with its address and
-   prefix, and a VPN, if there is one, as `tunnel`.
+**Prepare**, signed in as the administrator, in a normal PowerShell window (not "Run
+as administrator") in a checkout of this repository:
 
-What decides: step 4 without a question for both kinds of user, and that steps 7 and
-8 end in `Present`.
+```powershell
+cargo test -p baylee-party -p baylee-party-firewall
+cargo build --release -p baylee-party-firewall --example by_hand
+mkdir C:\Users\Public\baylee-try
+copy target\release\examples\by_hand.exe C:\Users\Public\baylee-try\
+Get-NetConnectionProfile
+ipconfig
+```
+
+Every test passes. `NetworkCategory` must be `Private`; if it is `Public`, change it
+in Settings, Network & internet, the network's properties. Note the IPv4 address:
+it is `<address>` below.
+
+**Do the table twice**: as the administrator in a normal window, then signed in as the
+standard user. Each time begin with `cd C:\Users\Public\baylee-try`. Stop `listen`
+with Ctrl+C.
+
+| | Type | Must happen |
+| --- | --- | --- |
+| 1 | `.\by_hand.exe rule` | `Missing`. If `Blocked` or `Present`, an earlier try is left: `.\by_hand.exe allow`, *Yes* each time, then `.\by_hand.exe forget`, *Yes*, and again |
+| 2 | `.\by_hand.exe allow`, answer *No* | `Err(Refused)`. Write down the program and publisher the question names |
+| 3 | `.\by_hand.exe rule` | `Missing` |
+| 4 | `.\by_hand.exe allow`, answer *Yes*; the standard user types an administrator's password | one question, then `Ok(())` |
+| 5 | `.\by_hand.exe rule` | `Present` |
+| 6 | `.\by_hand.exe lines` | one line. **Keep it.** If step 5 said `Missing`, it shows why |
+| 7 | `.\by_hand.exe listen` | `listening on port 28799`, and Windows asks **nothing** |
+| 8 | on the second computer, while 7 runs: `Test-NetConnection <address> -Port 28799` (macOS, Linux: `nc -vz <address> 28799`) | it succeeds, and the first computer prints `reached from` with the second one's address |
+| 9 | only as the administrator: set the network to *Public*, repeat 8, set it back to *Private* | it fails, and nothing is printed |
+| 10 | stop `listen`; `.\by_hand.exe forget`, *Yes*; `.\by_hand.exe rule` | `Ok(())`, then `Missing` |
+| 11 | `.\by_hand.exe listen`; Windows asks: close its window with the X; stop `listen` | the question comes |
+| 12 | `.\by_hand.exe rule`, `.\by_hand.exe lines` | `Blocked`, and one or two lines. **Keep them** |
+| 13 | `.\by_hand.exe allow`, *Yes* both times; `.\by_hand.exe rule` | two questions, `Ok(())`, then `Present` |
+| 14 | 7 and 8 again | as before |
+| 15 | in "Windows Defender Firewall with Advanced Security", Inbound Rules, disable `Baylee LAN party (TCP 28799)`; `.\by_hand.exe rule` | `Missing` |
+| 16 | `.\by_hand.exe allow`, *Yes* both times; `.\by_hand.exe rule` | two questions, `Ok(())`, then `Present` |
+| 17 | `.\by_hand.exe forget`, *Yes*; `.\by_hand.exe rule` | `Ok(())`, then `Missing` |
+
+In step 15 the standard user opens that program with an administrator's password.
+
+**The networks**, once, in the checkout, with a VPN connected if there is one:
+
+```powershell
+cargo test -p baylee-party what_this_computer_is_on -- --ignored --nocapture
+```
+
+The network of the room is in the list with `<address>`, its prefix and `Ordinary`.
+A VPN is `Tunnel` or `Doubtful`. If it is `Ordinary` too, the host is asked, so that
+is no failure: write down its name and `getmac /v`.
+
+**Clean up**, in a window opened with "Run as administrator":
+
+```powershell
+Remove-Item -Recurse C:\Users\Public\baylee-try
+net user baylee-try /delete
+```
+
+**Passed** when 7 asked nothing and 8 succeeded for both users, 9 failed, and 13 and
+16 ended in `Present`. Then, in one commit: `HEARD_ON_NETWORKS` in
+`crates/baylee-party/src/reach.rs` becomes `true`, the test `windows_waits_for_its_trial`
+goes, and the lines of steps 6 and 12 replace `OURS` and `DECLINED` in the tests of
+`crates/baylee-party-firewall/src/list.rs`, which were written from memory. If
+anything else happened, the constant stays and the notes go to whoever works on
+`baylee-party-firewall`.
 
 ## What the tests reach
 
@@ -369,10 +437,12 @@ cargo dev lan-network --sudo   # in a namespace made as root, where it does not
 ```
 
 Everything happens in a network namespace that ends with the test; the system's own
-network is not touched. No gate and no CI job runs it. Run it by hand after a change
-to `reach.rs`, `strangers.rs`, or how `lib.rs` listens. Only it shows that
+network is not touched. No gate and no CI job runs it. Run it by hand before every
+release (`docs/releasing.md` §"Cutting one") and after a change to `reach.rs`,
+`strangers.rs`, or how `lib.rs` listens. Only it shows that
 
-- the party listens on the chosen network's address and on no other, and a peer from
+- with several networks the party is heard on none until the host picks one;
+- it listens on the chosen network's address and on no other, and a peer from
   another network is closed unread;
 - moving the party hangs up on the old network, and a pulled cable moves nothing;
 - a crowd of strangers from several addresses keeps nobody out who is at the party.

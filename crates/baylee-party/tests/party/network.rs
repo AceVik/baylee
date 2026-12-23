@@ -8,7 +8,7 @@
 use crate::common::{Guest, Host, begin, next_tell, soon};
 use baylee_party_guest::{look, prove};
 use baylee_party_trust::tls;
-use baylee_party_wire::host::{Begin, Order, Reach};
+use baylee_party_wire::host::{Begin, Heard, Order, Reach};
 use baylee_party_wire::limits::{KNOWN_PER_ADDRESS, STRANGERS, STRANGERS_PER_ADDRESS};
 use baylee_party_wire::opening::{Opening, Place, Reply};
 use baylee_party_wire::room::Refusal;
@@ -65,15 +65,24 @@ fn home() {
     ip("route add default via 192.168.50.254 dev lan0");
 }
 
-async fn on_the_network() -> Host {
-    let mut host = Host::with(Begin {
+async fn for_the_network() -> Host {
+    Host::with(Begin {
         reach: Reach::Network,
         ..begin()
     })
+    .await
+}
+
+/// Waits until the party is heard at this address of the computer.
+async fn opened(host: &mut Host, address: Ipv4Addr) {
+    host.wait_for(|door| {
+        door.networks
+            .iter()
+            .any(|one| one.open && one.address == address)
+    })
     .await;
-    host.wait_for(|door| door.networks.iter().any(|one| one.open))
-        .await;
-    host
+    assert_eq!(host.door.heard, Heard::Network);
+    assert_eq!(heard(host), Some(address));
 }
 
 fn heard(host: &Host) -> Option<Ipv4Addr> {
@@ -126,7 +135,9 @@ async fn come(
 #[ignore = "needs a network of its own: cargo dev lan-network"]
 async fn a_crowd() {
     home();
-    let mut host = on_the_network().await;
+    let mut host = for_the_network().await;
+    // The only network there is needs no choice.
+    opened(&mut host, HOME).await;
     let there = SocketAddr::from((HOME, host.address.port()));
     let ours = baylee_party::versions();
     let mira = prove(there, host.code(), "Mira", &ours).await.unwrap();
@@ -168,10 +179,19 @@ async fn one_network() {
     home();
     card("corp0", COMPANY, 9..=9);
     card("wg0", TUNNEL, 9..=9);
-    let mut host = on_the_network().await;
+    let mut host = for_the_network().await;
     let port = host.address.port();
     let at = |network: Ipv4Addr| SocketAddr::from((network, port));
-    assert_eq!(heard(&host), Some(HOME));
+    // Two could be the one at home. Until the host says which, it is heard on none.
+    host.wait_for(|door| door.heard == Heard::Choose).await;
+    for (network, last) in [(HOME, 5), (COMPANY, 9), (TUNNEL, 9)] {
+        let refused = from(beside(network, last), at(network)).await.unwrap_err();
+        assert_eq!(refused.kind(), io::ErrorKind::ConnectionRefused);
+    }
+    assert!(look(host.address).await.is_ok());
+    let picked = host.order(Order::Network { address: HOME }).await;
+    picked.unwrap();
+    opened(&mut host, HOME).await;
     let tunnels = host.door.networks.iter().filter(|one| one.tunnel);
     assert!(
         tunnels
@@ -206,13 +226,7 @@ async fn one_network() {
     assert_eq!(refused.unwrap_err(), Refusal::NotNow);
     let moved = host.order(Order::Network { address: COMPANY }).await;
     moved.unwrap();
-    host.wait_for(|door| {
-        door.networks
-            .iter()
-            .any(|one| one.open && one.address == COMPANY)
-    })
-    .await;
-    assert_eq!(heard(&host), Some(COMPANY));
+    opened(&mut host, COMPANY).await;
     // She may read of something else before it ends.
     soon("the end of the old connection", async {
         while next_tell(&mut there.room).await.is_some() {}
@@ -224,8 +238,7 @@ async fn one_network() {
 
     // Its cable is pulled: the party waits, and does not move by itself.
     ip("link del corp0");
-    host.wait_for(|door| door.networks.iter().all(|one| !one.open))
-        .await;
+    host.wait_for(|door| door.heard == Heard::Waiting).await;
     assert!(from(beside(HOME, 5), at(HOME)).await.is_err());
     assert!(look(host.address).await.is_ok());
 }

@@ -5,7 +5,7 @@
 //! places of its own that no stranger can take.
 
 use baylee_party_wire::limits::{
-    ARRIVALS, ARRIVALS_KNOWN, ARRIVALS_PER_ADDRESS, KNOWN_PER_ADDRESS, STRANGERS,
+    ARRIVALS, ARRIVALS_KNOWN, ARRIVALS_PER_ADDRESS, KNOWN_PER_ADDRESS, REMEMBERED, STRANGERS,
     STRANGERS_PER_ADDRESS,
 };
 use baylee_protocol::seatrate::Allowance;
@@ -21,12 +21,19 @@ struct Inner {
     /// Who is waiting to prove something, one entry a connection.
     waiting: Vec<IpAddr>,
     /// Where each person at the party was last.
-    people: BTreeMap<u32, IpAddr>,
+    people: BTreeMap<u32, Seen>,
     /// How fast each address may come. Only what is not whole again is kept, and
     /// the strangers' total bounds how many that are.
     pace: BTreeMap<IpAddr, Allowance>,
     /// How fast all strangers together may.
     all: Allowance,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Seen {
+    address: IpAddr,
+    /// Since when they are away.
+    away: Option<Instant>,
 }
 
 /// The places at the door.
@@ -50,9 +57,12 @@ pub(crate) struct Stranger {
 }
 
 impl Inner {
-    fn knows(&self, address: IpAddr) -> bool {
+    fn knows(&self, address: IpAddr, now: Instant) -> bool {
+        let theirs = |seen: &Seen| {
+            seen.address == address && seen.away.is_none_or(|since| now < since + REMEMBERED)
+        };
         // Whoever is at this computer never waits for the network's strangers.
-        address.is_loopback() || self.people.values().any(|one| *one == address)
+        address.is_loopback() || self.people.values().any(theirs)
     }
 }
 
@@ -69,7 +79,7 @@ impl Strangers {
     /// A place for a connection from `from`.
     pub fn enter(&self, from: IpAddr, now: Instant) -> Result<Stranger, TooMany> {
         let mut inner = self.inner();
-        let known = inner.knows(from);
+        let known = inner.knows(from, now);
         inner.pace.retain(|_, pace| !pace.whole(now));
         let (places, (rate, burst)) = if known {
             (KNOWN_PER_ADDRESS, ARRIVALS_KNOWN)
@@ -81,7 +91,7 @@ impl Strangers {
         let mut pace = inner.pace.get(&from).copied().unwrap_or(new);
         let fits = own < places && pace.admit(now);
         if fits && !known {
-            let strangers = inner.waiting.iter().filter(|one| !inner.knows(**one));
+            let strangers = inner.waiting.iter().filter(|one| !inner.knows(**one, now));
             if strangers.count() >= STRANGERS || !inner.all.admit(now) {
                 // Not remembered: ever new addresses would fill the memory.
                 return Err(TooMany::Crowded);
@@ -102,9 +112,22 @@ impl Strangers {
     /// Somebody at the party speaks from here now.
     pub fn know(&self, person: u32, address: IpAddr) {
         let mut inner = self.inner();
-        if inner.people.insert(person, address) != Some(address) {
+        let seen = Seen {
+            address,
+            away: None,
+        };
+        let before = inner.people.insert(person, seen);
+        if before.is_none_or(|before| before.address != address) {
             // They may come faster than a stranger, from now on.
             inner.pace.remove(&address);
+        }
+    }
+
+    /// They left, or their connection did. Their address is not kept for them for
+    /// ever: somebody else may have it later.
+    pub fn away(&self, person: u32, now: Instant) {
+        if let Some(seen) = self.inner().people.get_mut(&person) {
+            seen.away.get_or_insert(now);
         }
     }
 
@@ -174,9 +197,30 @@ mod tests {
         // They went to another room, and nobody is at the old address.
         strangers.know(1, address(201));
         assert!(strangers.enter(address(201), now).is_ok());
-        assert!(!strangers.inner().knows(address(200)));
+        assert!(!strangers.inner().knows(address(200), now));
         strangers.forget(1);
         assert!(strangers.enter(address(201), now).is_err());
+    }
+
+    #[test]
+    fn an_address_is_forgotten_a_while_after_its_person_left() {
+        let now = Instant::now();
+        let strangers = Strangers::new(now);
+        let known = |at: Instant| strangers.inner().knows(address(200), at);
+        strangers.know(1, address(200));
+        assert!(known(now + 10 * REMEMBERED));
+        strangers.away(1, now);
+        // Said again by a second connection that ends: it counts from the first.
+        strangers.away(1, now + REMEMBERED / 2);
+        assert!(known(now + REMEMBERED.mul_f32(0.99)));
+        assert!(!known(now + REMEMBERED));
+        // They came back.
+        strangers.know(1, address(200));
+        assert!(known(now + 10 * REMEMBERED));
+        // Somebody else who is there keeps the address known.
+        strangers.know(2, address(200));
+        strangers.away(1, now);
+        assert!(known(now + 10 * REMEMBERED));
     }
 
     #[test]

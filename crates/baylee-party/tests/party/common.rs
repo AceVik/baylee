@@ -4,7 +4,7 @@
 use baylee_party::{Engines, Started};
 use baylee_party_guest::{Connection, Inside};
 use baylee_party_trust::{HostId, JoinCode};
-use baylee_party_wire::host::{self, Begin, Door, FromParty, News, Order, Ordered, Reach};
+use baylee_party_wire::host::{self, Begin, Door, FromParty, Heard, News, Order, Ordered, Reach};
 use baylee_party_wire::opening::Place;
 use baylee_party_wire::room::{Ask, PartyView, Refusal, Request, SentDeck, Tell};
 use baylee_party_wire::table::{FromTable, MESSAGE_BYTES, Message, ToTable};
@@ -202,6 +202,7 @@ impl Host {
                 locked: false,
                 guessed: false,
                 crowded: false,
+                heard: Heard::Nowhere,
                 networks: Vec::new(),
             },
             records: Vec::new(),

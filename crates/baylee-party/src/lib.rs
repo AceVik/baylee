@@ -112,6 +112,7 @@ async fn begun(
     if !begin.versions.same(&versions()) {
         return Err(Stopped::Failed(Failure::Versions));
     }
+    reach::allowed(begin.reach).map_err(Stopped::Failed)?;
     let name = names::group_name(&begin.name)
         .ok()
         .filter(|name| name.len() <= text::PARTY_BYTES)

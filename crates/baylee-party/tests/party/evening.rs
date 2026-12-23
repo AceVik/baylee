@@ -290,3 +290,18 @@ async fn a_table_whose_engine_stops_is_broken_and_the_party_goes_on() {
     })
     .await;
 }
+
+/// Until somebody has done what `docs/lan-party.md` §"To try on Windows" says.
+#[cfg(windows)]
+#[tokio::test(flavor = "multi_thread")]
+async fn windows_waits_for_its_trial() {
+    let begin = baylee_party_wire::host::Begin {
+        reach: baylee_party_wire::host::Reach::Network,
+        ..begin()
+    };
+    let (_orders, mut news, _, _) = program(&begin).await;
+    assert_eq!(
+        next_news(&mut news).await,
+        Some(FromParty::News(News::Failed(Failure::System)))
+    );
+}
