@@ -34,6 +34,9 @@ pub(crate) fn filter_reads_board_state(filter: &baylee_cards_dsl::Filter) -> boo
         | Filter::AttackingYouOrYourPlaneswalker
         | Filter::DefendingPlayerIsYou
         | Filter::AttackingDefender(_)
+        | Filter::ExertedThisTurn
+        | Filter::ControllerIs(_)
+        | Filter::TargetsYou
         | Filter::Prepared
         | Filter::NthMatchingSpellThisTurn(..)
         | Filter::FirstMatchingSpellThisTurn(_)
@@ -2605,6 +2608,8 @@ fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
         | Trigger::CountersPut { filter: f, .. }
         | Trigger::CountersPutTogether { filter: f, .. }
         | Trigger::AttackersNumber { attackers: f, .. }
+        | Trigger::AtOnce { filter: f, .. }
+        | Trigger::ManaAbilityResolves(f)
         | Trigger::LoyaltyAbilityActivatedFor { filter: f, .. }
         | Trigger::DealsCombatDamageToPlayerWithout { source: f, .. }
         | Trigger::DamageAtOnce {

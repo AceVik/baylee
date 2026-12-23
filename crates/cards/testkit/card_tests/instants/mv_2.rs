@@ -5,9 +5,11 @@ use super::*;
 
 mod chain_of_plasma;
 mod disturbed_slumber;
+mod drown_in_the_loch;
 mod elemental_uprising;
 mod final_fortune;
 mod jaded_response;
+mod lim_dul_s_vault;
 mod reroute;
 mod unexpectedly_absent;
 

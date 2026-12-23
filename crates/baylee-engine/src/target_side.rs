@@ -202,7 +202,9 @@ pub fn effect_benefit(effect: &Effect, x: u32) -> Option<i32> {
         | Effect::TapAllOf {
             who: PlayerRel::Chosen | PlayerRel::TargetPlayerOrController,
             ..
-        } => Some(-1),
+        }
+        // The attacker named is blocked; whose creature blocks is no matter.
+        | Effect::JoinBlock { .. } => Some(-1),
         Effect::PhaseOut { target: Some(spec) } => {
             Some(if spec_only_yours(*spec) { 1 } else { -1 })
         }

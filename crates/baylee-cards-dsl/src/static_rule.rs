@@ -140,6 +140,12 @@ pub enum StaticRule {
     /// an additional time" (CR 603.2d).
     TriggersAgain,
     // --- end of lane "mixed2" ---
+    // --- lane "hand" ---
+    /// "Abilities can't be countered" (CR 101.2, 701.6a): every activated and
+    /// triggered ability, whoever controls it. Spells have
+    /// [`crate::Modifier::SpellsCantBeCountered`].
+    AbilitiesCantBeCountered,
+    // --- end of lane "hand" ---
 }
 
 /// A cost or an ability a creature is tapped for its power by.
@@ -199,6 +205,8 @@ impl StaticRule {
             Self::NegativePowerDealsDamage => 33,
             Self::TapsWithPower { .. } => 34,
             Self::TriggersAgain => 35,
+            // The lane "hand" starts at 48.
+            Self::AbilitiesCantBeCountered => 48,
         }
     }
 
@@ -223,6 +231,7 @@ impl StaticRule {
             | Self::NegativePowerDealsDamage
             | Self::TapsWithPower { .. }
             | Self::TriggersAgain
+            | Self::AbilitiesCantBeCountered
             | Self::AlternativeActivationCost { .. }
             | Self::PowerUpOnceMore
             | Self::AttackedByAtMost(_)
@@ -406,6 +415,7 @@ mod tests {
                 value: TapPower::Toughness,
             },
             StaticRule::TriggersAgain,
+            StaticRule::AbilitiesCantBeCountered,
         ];
         let all = rules.iter().fold(0u64, |seen, rule| {
             assert_eq!(seen & rule.bit(), 0, "{rule:?} shares its bit");

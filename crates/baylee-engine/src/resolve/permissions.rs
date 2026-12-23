@@ -362,3 +362,21 @@ pub(super) fn grant_remembered_exile_permission(
     }
     None
 }
+
+/// Grants `permission` on the card the event's death put into the graveyard of
+/// a player who gets it ("cast it from **your** graveyard"); on no other
+/// incarnation of it (CR 400.7).
+pub(super) fn permit_dead_card(
+    state: &mut GameState,
+    res: &Resolution,
+    permission: baylee_cards_dsl::ExilePermission,
+) {
+    let Some(card) = super::subjects::event_in_graveyard(state, res) else {
+        return;
+    };
+    let whose = state.object(card.object).and_then(|o| o.zone_owner);
+    let mine = players_of(permission.caster, state, res.controller, res);
+    if whose.is_some_and(|owner| mine.contains(&owner)) {
+        grant_exile_permission(state, res, card.object, permission);
+    }
+}

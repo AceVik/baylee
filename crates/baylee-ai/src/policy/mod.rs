@@ -17,6 +17,7 @@ use baylee_view::{CardIdentity, PlayerView};
 use crate::HeuristicAgent;
 
 mod bury;
+mod dig_deeper;
 mod full_casts;
 mod hand_or_target;
 mod library_exile;
@@ -25,6 +26,7 @@ mod split_finds;
 mod x_exact;
 mod x_targets;
 
+pub(crate) use dig_deeper::pays as digs_deeper;
 pub(crate) use full_casts::{pay_owed_full, pays_phyrexian_with_life};
 
 #[cfg(test)]

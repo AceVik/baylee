@@ -1561,6 +1561,36 @@ impl GameState {
             .is_some_and(|(attacker, blocker)| self.combat.blocked_only_by(attacker, blocker))
     }
 
+    /// `blocker` was put onto the battlefield blocking `attacker`
+    /// (CR 509.4): the attacker is blocked and "becomes blocked" (CR 509.3c,
+    /// 509.3d), while the blocker never "blocked" (CR 509.3a, 509.3b). So the
+    /// pair is journalled and the turn's record of who blocked is not
+    /// written; [`super::CombatState::entered_blocking`] tells the triggers.
+    pub(crate) fn enter_blocking(&mut self, blocker: ObjectId, attacker: ObjectId) {
+        let (Some(blocker_ref), Some(attacker_ref)) = (
+            self.source_identity(blocker),
+            self.source_identity(attacker),
+        ) else {
+            return;
+        };
+        if self.combat.is_blocking(blocker, attacker) {
+            return;
+        }
+        let became_blocked = !self.combat.is_blocked(attacker);
+        self.combat.note_entered_blocking(blocker_ref);
+        self.combat.declare_block(blocker_ref, attacker_ref);
+        // Only the attacker: it was blocked, and the other never blocked.
+        self.record_blocked_or_blocking(attacker_ref, attacker_ref);
+        self.journal.record(crate::event::GameEvent::BecameBlocker {
+            object: blocker,
+            attacker,
+        });
+        if became_blocked {
+            self.journal
+                .record(crate::event::GameEvent::AttackerBlocked { object: attacker });
+        }
+    }
+
     /// Records a block pair and the first blocked transition separately.
     pub(crate) fn declare_block(&mut self, blocker: ObjectId, attacker: ObjectId) {
         let became_blocked = !self.combat.is_blocked(attacker);

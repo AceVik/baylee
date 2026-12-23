@@ -492,6 +492,15 @@ pub(super) fn reflexive_fault_in(
                     | Effect::MayDo {
                         effects: [Effect::ExertSource]
                     }
+                    // "If this creature hasn't been exerted this turn, you may
+                    // exert it": the other branch does nothing at all.
+                    | Effect::IfCondition {
+                        then: [],
+                        otherwise: [Effect::MayDo {
+                            effects: [Effect::ExertSource]
+                        }],
+                        ..
+                    }
             ) {
                 return Some("waits for an exert that is not the op directly before it");
             }

@@ -2713,6 +2713,9 @@ pub enum Modifier {
     /// phase in for as long as you control …"). It reaches permanents that are
     /// phased out; what phased out with one stays out with it (CR 702.26g).
     CantPhaseIn,
+    // League cards.
+    /// Gains toxic N (CR 702.164), beside any toxic it already has.
+    GainToxic(u8),
 }
 
 /// What is done another way ([`Modifier::DoesInstead`]).
@@ -3507,6 +3510,7 @@ impl Modifier {
             | Self::HexproofFrom(_)
             | Self::HexproofFromOwnColors
             | Self::HexproofFromAbilities
+            | Self::GainToxic(_)
             | Self::GrantTriggered { .. }
             | Self::GrantTriggeredUpToOne { .. }
             | Self::GrantTriggeredDefinition(_)
@@ -4815,6 +4819,7 @@ mod tests {
             (Modifier::HexproofFrom(&Filter::INSTANT), Layer::Ability),
             (Modifier::HexproofFromOwnColors, Layer::Ability),
             (Modifier::HexproofFromAbilities, Layer::Ability),
+            (Modifier::GainToxic(1), Layer::Ability),
             (
                 Modifier::GrantTriggered {
                     trigger: crate::ability::Trigger::ETB,

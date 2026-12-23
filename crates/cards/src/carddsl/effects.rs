@@ -123,6 +123,8 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         Effect::Explore { .. }
         | Effect::LookAtTopOf { .. }
         | Effect::ReorderTopLibrary { .. }
+        | Effect::TopToBottomInAnyOrder { .. }
+        | Effect::ShuffleBelowTop { .. }
         | Effect::ReorderTopLibraryOf { .. } => {
             ch.scry_surveil += 1.0;
         }

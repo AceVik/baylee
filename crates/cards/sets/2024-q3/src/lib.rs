@@ -595,6 +595,8 @@ pub mod jolly_gerbils;
 pub mod jump_scare;
 #[path = "blb/junkblade_bruiser.rs"]
 pub mod junkblade_bruiser;
+#[path = "dsk/kaito_bane_of_nightmares.rs"]
+pub mod kaito_bane_of_nightmares;
 #[path = "blb/kastral_the_windcrested.rs"]
 pub mod kastral_the_windcrested;
 #[path = "acr/keen_eyed_raven.rs"]

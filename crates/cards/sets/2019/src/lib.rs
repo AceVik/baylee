@@ -1707,6 +1707,8 @@ pub mod scuttling_sliver;
 pub mod searing_barrage;
 #[path = "m20/season_of_growth.rs"]
 pub mod season_of_growth;
+#[path = "mh1/seasoned_pyromancer.rs"]
+pub mod seasoned_pyromancer;
 #[path = "mh1/segovian_angel.rs"]
 pub mod segovian_angel;
 #[path = "c19/selesnya_eulogist.rs"]

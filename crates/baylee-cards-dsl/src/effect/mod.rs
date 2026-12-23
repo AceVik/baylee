@@ -16,6 +16,7 @@ mod amount;
 mod counters;
 mod division;
 mod entry;
+mod hidden;
 mod mana;
 mod play;
 mod search;
@@ -29,6 +30,7 @@ pub use amount::*;
 pub use counters::*;
 pub use division::*;
 pub use entry::*;
+pub use hidden::*;
 pub use mana::*;
 pub use play::*;
 pub use search::*;
@@ -7683,6 +7685,54 @@ pub enum Effect {
     /// of Vitriol). A search that comes before it in the same resolution
     /// leaves the library as it is, so nobody shuffles between two searches.
     ShuffleSearched,
+    // --- league cards (23.12.2026) ---
+    /// "… that's blocking that creature" (*Brimaz, King of Oreskos*): these
+    /// creatures, put onto the battlefield just before, are now blocking
+    /// `attacker` (CR 509.4). They never "blocked", and no restriction on the
+    /// declaration of blockers applies to them (CR 509.4b). One whose
+    /// controller isn't the defending player for that attacker, or that isn't
+    /// a creature, only stays on the battlefield (CR 506.3a, 509.4a).
+    /// Appended to preserve replay identities.
+    JoinBlock {
+        /// The creatures that block.
+        creatures: DefinedObjects,
+        /// The attacking creature they block.
+        attacker: TargetSpec,
+    },
+    /// "Exile … face down" (CR 406.3): the cards have no characteristics
+    /// there (CR 406.3a) and are exiled with the ability's source, so that
+    /// its other abilities find them (CR 406.6, 607.2a). In a
+    /// [`Self::CaptureAffected`] they are the cards remembered.
+    ExileFaceDown {
+        /// Which cards.
+        cards: HiddenCards,
+        /// Who may look at them there.
+        seen_by: HiddenSight,
+    },
+    /// "Look at the exiled cards and put them on top of your library in any
+    /// order" (*Scroll Rack*): these cards of yours, from wherever they are.
+    PutOnTopInAnyOrder {
+        /// The cards; one that somebody else owns stays where it is.
+        cards: DefinedObjects,
+    },
+    /// "When this creature dies, you may cast it from your graveyard as an
+    /// Adventure until the end of your next turn" (*Mosswood Dreadknight*):
+    /// a permission on the event's card where its death put it (CR 400.7),
+    /// for a player it lies in the graveyard of. The types of the permission
+    /// pick the face.
+    PermitDeadCard(ExilePermission),
+    /// "Put those cards on the bottom of your library in any order", said of
+    /// the top cards just looked at.
+    TopToBottomInAnyOrder {
+        /// How many.
+        count: u8,
+    },
+    /// "Shuffle and put the last cards you looked at this way on top": the
+    /// library is shuffled below its top cards, which stay where they are.
+    ShuffleBelowTop {
+        /// How many cards stay on top.
+        keep: u8,
+    },
 }
 
 /// What [`Effect::Conjure`] brings into the game.

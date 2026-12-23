@@ -1127,6 +1127,11 @@ impl HeuristicAgent {
                         policy::pays_phyrexian_with_life(view, &cost, amount)
                     }))
                 }
+                YesNoPrompt::PayLife { amount, .. }
+                    if let Some(answer) = policy::digs_deeper(view, player, amount, context) =>
+                {
+                    PlayerAction::YesNo(answer)
+                }
                 YesNoPrompt::PayLife { amount, .. } => PlayerAction::YesNo(
                     view.seat(player)
                         .is_some_and(|seat| i64::from(seat.life) > i64::from(amount) + 5),

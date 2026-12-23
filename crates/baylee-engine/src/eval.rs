@@ -20,6 +20,7 @@ pub(crate) mod target_domain;
 pub(crate) mod target_pair;
 pub(crate) mod target_total;
 mod targets;
+mod this_turn;
 mod upkeep_history;
 
 use crate::object::{GameObject, ObjectKind, Status};
@@ -40,9 +41,9 @@ pub(crate) use amounts::{
     left_zone_this_turn_for_seats, life_lost_for_seats, linked_exile_cards, mana_color_spent_on,
     mana_spent_on, object_colors_of_mana_spent, object_convoked_count, object_mana_color_spent,
     object_snow_mana_spent, other_spells_cast_for_seats, permanents_sacrificed_for_seats,
-    signed_greatest, snow_mana_spent_on, spells_cast_matching_for_seats, subtypes_of_kind,
-    tokens_created_this_turn_for_seats, total_counters_among, treasure_mana_spent_on,
-    turn_history_seats,
+    seats_that_lost_life, signed_greatest, snow_mana_spent_on, spells_cast_matching_for_seats,
+    subtypes_of_kind, tokens_created_this_turn_for_seats, total_counters_among,
+    treasure_mana_spent_on, turn_history_seats,
 };
 pub use amounts::{
     amount, amount_with_context, mana_symbols_of, public_linked_exile_cards, tapped_power,
@@ -225,6 +226,22 @@ pub(crate) fn matches_damage_source_with_choices(
         chosen_color,
         chosen_subtype,
     )
+}
+
+/// The toxic value effects give this permanent beside its own (CR 702.164c).
+pub(crate) fn granted_toxic(state: &GameState, obj: &GameObject) -> u16 {
+    state
+        .effects
+        .iter()
+        .filter_map(|fx| match fx.modifier {
+            baylee_cards_dsl::Modifier::GainToxic(n)
+                if crate::effects::applies_to(state, fx, obj) =>
+            {
+                Some(u16::from(n))
+            }
+            _ => None,
+        })
+        .sum()
 }
 
 /// The colour of a kind of mana; colourless is no colour (CR 105.1).
@@ -999,6 +1016,7 @@ pub(crate) fn matches_projected_with_choices(
             ))
         }),
         Filter::LastResolved => state.last_resolved(obj.id),
+        Filter::HasToxic if granted_toxic(state, obj) > 0 => true,
         Filter::HasToxic => {
             chars.abilities_lost.is_none()
                 && !chars.rules_text_lost
@@ -1198,6 +1216,25 @@ pub(crate) fn matches_projected_with_choices(
         }
         Filter::Modified => object_is_modified(state, obj, chars),
         Filter::AttackingDefender(what) => defender_is::attacks(*what, state, obj.id, you, context),
+        Filter::ExertedThisTurn => this_turn::exerted(state, obj),
+        Filter::CmcAtMostItsControllers(amount) => {
+            let Some(_guard) = DynamicFilterDepthGuard::enter() else {
+                return false;
+            };
+            let most = amounts::amount_with_version(
+                amount,
+                state,
+                obj.controller,
+                context,
+                Some(announced_x(state, this)),
+                last_known::departed_source_version(state, this),
+            );
+            !amount.is_negative() && chars.mana_value() <= most
+        }
+        Filter::TargetsYou => crate::casting::spell_targets_player(obj, you),
+        Filter::ControllerIs(what) => {
+            defender_is::player_is(*what, state, obj.controller, you, context)
+        }
         Filter::Prepared => obj.riders.contains(&crate::object::Rider::Prepared),
         Filter::ControlledBy(rel) => {
             if let Some(seats) = players_for_source(*rel, state, you, Some(this)) {
@@ -1819,7 +1856,8 @@ fn reads_announced_x_at(filter: &Filter, depth: u8) -> bool {
         | Filter::PowerEqualsAmount(amt)
         | Filter::ToughnessEqualsAmount(amt)
         | Filter::ToughnessAtMostAmount(amt)
-        | Filter::ToughnessAtLeastAmount(amt) => amount_reads_announced_x(amt, depth + 1),
+        | Filter::ToughnessAtLeastAmount(amt)
+        | Filter::CmcAtMostItsControllers(amt) => amount_reads_announced_x(amt, depth + 1),
         Filter::And(parts) | Filter::Or(parts) => {
             parts.iter().any(|f| reads_announced_x_at(f, depth))
         }

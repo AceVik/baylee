@@ -460,7 +460,8 @@ const fn counted(amount: Amount) -> Stuff {
         | Amount::CardsDiscardedThisTurn(..) => Stuff::HAND,
         Amount::LifeTotal(..)
         | Amount::LifeLostThisTurn(..)
-        | Amount::HighestLifeLostThisTurn(..) => Stuff::LIFE,
+        | Amount::HighestLifeLostThisTurn(..)
+        | Amount::PlayersWhoLostLifeThisTurn(..) => Stuff::LIFE,
         Amount::SourcePower | Amount::TargetPower | Amount::EventPower => Stuff::POWER,
         Amount::GreatestToughnessAmong(_) => Stuff(Stuff::BOARD.0 | Stuff::POWER.0),
         Amount::IfCondition {
@@ -632,6 +633,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::LookAtTopOf { .. }
         | Effect::LookAtTopKeepBottomPlay { .. }
         | Effect::ReorderTopLibrary { .. }
+        | Effect::TopToBottomInAnyOrder { .. }
         | Effect::ReorderTopLibraryOf { .. }
         | Effect::ExileTopToPlay { .. }
         | Effect::ExileTopMayCast { .. }
@@ -705,7 +707,8 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::DiscardAnyThenDraw
         | Effect::Connive { .. }
         | Effect::ConniveObject { .. }
-        | Effect::Explore { .. } => facts.deeds.add(Deeds::ASKS),
+        | Effect::Explore { .. }
+        | Effect::PutOnTopInAnyOrder { .. } => facts.deeds.add(Deeds::ASKS),
         Effect::DiscardForPlayers { who, .. }
         | Effect::DiscardAmountForPlayers { who, .. }
         | Effect::SacrificeAmountForPlayers { who, .. }
@@ -983,7 +986,12 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::GraveyardToBattlefieldModified { .. }
         | Effect::YourGraveyardToBattlefield { .. }
         | Effect::PutOntoBattlefieldAttacking { .. }
-        | Effect::JoinAttack(_) => facts.makes.add(Stuff::BOARD),
+        | Effect::JoinAttack(_)
+        | Effect::JoinBlock { .. } => facts.makes.add(Stuff::BOARD),
+        Effect::ExileFaceDown {
+            cards: baylee_cards::dsl::HiddenCards::Hand(_),
+            ..
+        } => facts.reads.add(Stuff::HAND),
         Effect::DeliverGift(kind) => match kind {
             baylee_cards::dsl::GiftKind::Card => facts.makes.add(Stuff::HAND),
             baylee_cards::dsl::GiftKind::Food

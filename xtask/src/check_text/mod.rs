@@ -539,6 +539,9 @@ pub(crate) const OFFERS_A_CHOICE: &[&str] = &[
     // "You may create that many … tokens instead": asked as the instruction
     // meets the replacement.
     "MayCreateTokensInstead",
+    // "You may cast it from your graveyard as an Adventure": the permission it
+    // leaves is used or not.
+    "PermitDeadCard",
 ];
 
 /// Whether a target count of the compiled definition runs between two

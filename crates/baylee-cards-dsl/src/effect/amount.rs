@@ -845,6 +845,11 @@ pub enum Amount {
     /// The greatest part any one player had in [`Self::ThisWay`]: Windfall's
     /// "the greatest number of cards a player discarded this way".
     HighestThisWay(ThisWay),
+    // League cards.
+    /// How many of these players lost life this turn, however little and
+    /// whatever they gained beside it; one who has since lost the game is
+    /// counted.
+    PlayersWhoLostLifeThisTurn(super::PlayerRel),
 }
 
 /// The kinds of subtype [`Amount::SubtypesAmong`] counts (CR 205.3).

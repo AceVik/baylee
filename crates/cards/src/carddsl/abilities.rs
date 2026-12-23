@@ -425,6 +425,7 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::AttackWithExactly(_)
         | Trigger::FirstAttackWithTotalPower(_)
         | Trigger::AttackersNumber { .. }
+        | Trigger::AtOnce { .. }
         | Trigger::AttacksAndIsntBlocked(_)
         | Trigger::AttacksAlone(_)
         | Trigger::Exerted(_)

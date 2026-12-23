@@ -771,6 +771,8 @@ pub mod moriok_replica;
 pub mod mortician_beetle;
 #[path = "som/mox_opal.rs"]
 pub mod mox_opal;
+#[path = "som/myr_battlesphere.rs"]
+pub mod myr_battlesphere;
 #[path = "som/myr_galvanizer.rs"]
 pub mod myr_galvanizer;
 #[path = "som/myr_propagator.rs"]
@@ -1097,6 +1099,8 @@ pub mod staggershock;
 pub mod stalwart_shield_bearers;
 #[path = "som/steady_progress.rs"]
 pub mod steady_progress;
+#[path = "psom/steel_hellkite.rs"]
+pub mod steel_hellkite;
 #[path = "m11/steel_overseer.rs"]
 pub mod steel_overseer;
 #[path = "wwk/stirring_wildwood.rs"]

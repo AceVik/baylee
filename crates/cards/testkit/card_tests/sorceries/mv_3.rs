@@ -128,6 +128,7 @@ mod wandering_stream;
 mod warrior_s_charge;
 mod wheel_of_fortune;
 mod wicked_pact;
+mod windfall;
 mod wing_storm;
 mod winter_s_grasp;
 mod yawgmoth_s_will;

@@ -1,70 +1,87 @@
-//! `cards/instants/mv_3/intuition.rs`, played.
+//! Intuition, played: three cards of the searcher's choice, of which the opponent leaves them one.
 
-#[allow(clippy::wildcard_imports)]
 use super::*;
+use baylee_card_testkit::card_tests::legends_kit as kit;
+use baylee_core::generated::index;
+use kit::{P0, P1};
 
-fn intuition() -> CardIndex {
+fn card() -> CardIndex {
     card_index("3c9faba7-f2d3-4978-be94-020dc8003dc0")
 }
 
-/// `Intuition` ({2}{U}, Instant, `Coverage::Partial`):
-/// `Search your library for three cards and reveal them. Target opponent
-/// chooses one. Put that card into your hand and the rest into your graveyard.
-/// Then shuffle.`
+/// Intuition cast at the opponent with `hidden` in the library, up to the
+/// search.
+fn searched(revision: u16, hidden: &[CardIndex]) -> (Engine<RegistryLookup>, Vec<ObjectId>) {
+    let hand: Vec<CardIndex> = [card()].iter().chain(hidden).copied().collect();
+    let mut e = kit::game_at(revision, SEED, &[], &[], &hand, &[]);
+    let found = hidden
+        .iter()
+        .map(|&c| kit::put_on_top(&mut e, P0, c))
+        .collect();
+    kit::float(&mut e, P0, &[(ManaColor::Blue, 3)]);
+    cast_with_floating(&mut e, P0, card());
+    kit::aim_player(&mut e, P1);
+    (e, found)
+}
+
 #[test]
-fn intuition_searches_for_three_cards_and_splits_two_to_graveyard_and_one_to_hand() {
-    let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
-    let mut engine = Duel::new(SEED, island())
-        .battlefield(0, &[island(), island(), island()])
-        .hand(0, &[intuition(), plains(), swamp()])
-        .start();
-    keep_mulligans(&mut engine);
-    reach_main_phase(&mut engine, p0);
-    hide_in_library(&mut engine, p0, &[plains(), swamp()]);
-
-    cast_from_hand(&mut engine, p0, intuition());
-    engine.apply(p0, PlayerAction::ChoosePlayer(p1)).unwrap();
-
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseCards { .. })
-    });
-    let Pending::ChooseCards { options, .. } = engine.pending().clone() else {
-        panic!("expected library search choice");
+fn the_opponent_picks_the_one_card_that_is_kept() {
+    let (mut e, found) = searched(6, &[lightning_bolt(), index::CRAW_WURM, gray_ogre()]);
+    let (who, offered) = kit::card_choice(&mut e);
+    assert_eq!(who, P0, "the caster searches");
+    assert!(found.iter().all(|id| offered.contains(id)));
+    let Pending::ChooseCards { min, max, .. } = *e.pending() else {
+        panic!("a search is a card question");
     };
-    let found = options[..3].to_vec();
-    engine
-        .apply(
-            p0,
-            PlayerAction::ChooseObjects {
-                objects: found.clone(),
-            },
-        )
-        .unwrap();
+    assert_eq!((min, max), (3, 3), "three cards, no fewer");
+    kit::choose(&mut e, &found);
 
-    let Pending::ChooseCards { player, .. } = engine.pending().clone() else {
-        panic!("expected opponent split choice");
+    let (who, mut offered) = kit::card_choice(&mut e);
+    offered.sort_unstable();
+    let mut three = found.clone();
+    three.sort_unstable();
+    assert_eq!((who, offered), (P1, three), "the target chooses among them");
+    let Pending::ChooseCards { min, max, .. } = *e.pending() else {
+        panic!("the choice is a card question");
     };
-    assert_eq!(player, p1);
-    engine
-        .apply(
-            p1,
-            PlayerAction::ChooseObjects {
-                objects: found[..2].to_vec(),
-            },
-        )
-        .unwrap();
-    pass_until(&mut engine, stack_is_empty);
+    assert_eq!((min, max), (1, 1), "exactly one");
+    kit::choose(&mut e, &[found[1]]);
+    kit::settle(&mut e);
+    assert_eq!(
+        [0, 1, 2].map(|i| kit::zone_of(&e, found[i])),
+        [Zone::Graveyard, Zone::Hand, Zone::Graveyard]
+    );
+    assert_eq!(kit::cards_in_hand(&e, P0), 1);
+}
 
+/// "Three cards" asks for no different names: a playset is a fine answer.
+#[test]
+fn three_copies_of_one_card_leave_nothing_to_choose_between() {
+    let bolts = [lightning_bolt(); 3];
+    let (mut e, found) = searched(6, &bolts);
+    kit::card_choice(&mut e);
+    kit::choose(&mut e, &found);
+    let (who, offered) = kit::card_choice(&mut e);
+    assert_eq!((who, offered.len()), (P1, 3));
+    kit::choose(&mut e, &[found[0]]);
+    kit::settle(&mut e);
+    assert_eq!(kit::zone_of(&e, found[0]), Zone::Hand);
+    assert_eq!(kit::zone_of(&e, found[1]), Zone::Graveyard);
+    assert_eq!(kit::zone_of(&e, found[2]), Zone::Graveyard);
+}
+
+/// Below rules revision 6 the opponent chooses the two that are lost.
+#[test]
+fn an_old_game_plays_it_as_it_was() {
+    let (mut e, found) = searched(5, &[lightning_bolt(), index::CRAW_WURM, gray_ogre()]);
+    kit::card_choice(&mut e);
+    kit::choose(&mut e, &found);
+    let (who, _) = kit::card_choice(&mut e);
+    assert_eq!(who, P1);
+    kit::choose(&mut e, &found[..2]);
+    kit::settle(&mut e);
     assert_eq!(
-        engine.state().object(found[0]).map(|o| o.zone),
-        Some(baylee_engine::zone::Zone::Graveyard)
-    );
-    assert_eq!(
-        engine.state().object(found[1]).map(|o| o.zone),
-        Some(baylee_engine::zone::Zone::Graveyard)
-    );
-    assert_eq!(
-        engine.state().object(found[2]).map(|o| o.zone),
-        Some(baylee_engine::zone::Zone::Hand)
+        [0, 1, 2].map(|i| kit::zone_of(&e, found[i])),
+        [Zone::Graveyard, Zone::Graveyard, Zone::Hand]
     );
 }

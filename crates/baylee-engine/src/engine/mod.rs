@@ -1563,6 +1563,13 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
         {
             return std::slice::from_ref(aura);
         }
+        if let Some(cards) = self
+            .resolution
+            .as_ref()
+            .and_then(|res| res.at_stake(&self.state, self.pending.asked()))
+        {
+            return cards;
+        }
         if !matches!(self.pending, Pending::ChooseCards { .. }) {
             return &[];
         }

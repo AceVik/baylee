@@ -191,6 +191,8 @@ pub mod brawler_s_plate;
 pub mod breaching_leviathan;
 #[path = "ktk/briber_s_purse.rs"]
 pub mod briber_s_purse;
+#[path = "bng/brimaz_king_of_oreskos.rs"]
+pub mod brimaz_king_of_oreskos;
 #[path = "ktk/bring_low.rs"]
 pub mod bring_low;
 #[path = "m15/brood_keeper.rs"]

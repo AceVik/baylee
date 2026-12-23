@@ -1424,6 +1424,10 @@ impl Effect {
             | Effect::BecomePrepared
             | Effect::AttacksWhom { .. }
             | Effect::JoinAttack(_)
+            | Effect::JoinBlock { .. }
+            | Effect::ExileFaceDown { .. }
+            | Effect::PutOnTopInAnyOrder { .. }
+            | Effect::PermitDeadCard(_)
             | Effect::ReturnExiledGroupLandsTapped
             | Effect::GainLifeDoubleX
             | Effect::SearchLibrary { .. }
@@ -1537,6 +1541,8 @@ impl Effect {
             | Effect::RemoveAllCountersSelf { .. }
             | Effect::AttachSelf { .. }
             | Effect::ReorderTopLibrary { .. }
+            | Effect::TopToBottomInAnyOrder { .. }
+            | Effect::ShuffleBelowTop { .. }
             | Effect::ReorderTopLibraryOf { .. }
             | Effect::PayLifeOrEnterTapped { .. }
             | Effect::CreateContinuousEffect { .. }

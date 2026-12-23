@@ -213,6 +213,13 @@ pub fn condition_holds_with_context(
                     })
                 })
             }),
+        Condition::ChosenColorIs(color) => state
+            .resolution_chosen_color
+            .filter(|(chooser, _)| *chooser == source)
+            .map(|(_, chosen)| chosen)
+            .or_else(|| state.object(source).and_then(|object| object.chosen_color))
+            .and_then(super::color_of_mana)
+            .is_some_and(|chosen| chosen == color),
         Condition::ChosenColorIsUniqueMostCommon(filter) => {
             let Some(object) = state.object(source) else {
                 return false;

@@ -1163,7 +1163,9 @@ fn spell_cast_metric_units(
     }
 }
 
-fn spell_targets_player(spell: &crate::object::GameObject, seat: PlayerId) -> bool {
+/// Whether the spell or ability on the stack targets this player in any
+/// instance of the word "target".
+pub(crate) fn spell_targets_player(spell: &crate::object::GameObject, seat: PlayerId) -> bool {
     spell.target_players.contains(seat)
         || spell.chosen_player == Some(seat)
         || spell.second_target_players().contains(seat)

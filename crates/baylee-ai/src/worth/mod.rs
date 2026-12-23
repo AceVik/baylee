@@ -2550,6 +2550,10 @@ impl HeuristicAgent {
         if let Effect::JoinAttack(_) = effect {
             return Some(100);
         }
+        // One more blocker, for the creature that attacks anyway.
+        if let Effect::JoinBlock { .. } = effect {
+            return Some(120);
+        }
         if let Effect::AttachChosen { max, .. } = effect {
             let n = self.count(view, origin, *max, aim, x)?.clamp(0, 4);
             return Some(n.saturating_mul(220));

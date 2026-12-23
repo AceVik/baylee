@@ -1218,9 +1218,10 @@ macro_rules! eternalize {
 pub mod prelude {
     pub use crate::ability::{
         AbilityDef, ActivatedUse, ActivationLimit, ActivationTiming, ActivationX, ActivationZone,
-        AmountCmp, AttackedTargetKind, Condition, CopyMod, CounterPlacementSubject, DealtTo,
-        KeywordAction, LandOrigin, LifeTotalOperand, ModeCount, OncePer, SpellMode, StepKind,
-        TappedMana, TargetSourceKind, Trigger, TriggerEventKind, TriggerModes, TriggerZone,
+        AmountCmp, AtOnce, AttackedTargetKind, Condition, CopyMod, CounterPlacementSubject,
+        DealtTo, KeywordAction, LandOrigin, LifeTotalOperand, ModeCount, OncePer, SpellMode,
+        StepKind, TappedMana, TargetSourceKind, Trigger, TriggerEventKind, TriggerModes,
+        TriggerZone,
     };
     pub use crate::build::{
         ActivatedParts, EQUIP_TARGET, LoyaltyParts, ModalTriggeredParts, SagaChapterParts,
@@ -1262,7 +1263,9 @@ pub mod prelude {
         AskNeeds, CardPick, LibraryPlace, PickFrom, SearchCount, SearchDistinct, SearchShuffle,
         SpellDetour,
     };
+    // League cards, 23.12.2026.
     pub use crate::effect::{Conjure, ConjureTo, DayOrNight, Likeness, ReselectedAttackers};
+    pub use crate::effect::{HiddenCards, HiddenSight};
     pub use crate::filter::{
         DefenderIs, Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind,
     };
