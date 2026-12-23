@@ -33,6 +33,7 @@ use super::*;
 /// Rules revision 6 finishes Abeyance and Dream Cache, and both leave the list:
 /// Abeyance also locks its target out, and Dream Cache puts its two cards back
 /// through a choice of top or bottom, which the gate does not read.
+/// The third bundle of 23.12.2026 adds Unending Whisper (`Draw(1)`).
 #[test]
 fn the_counter_gate_lets_only_a_cantrip_resolve() {
     let mut held: Vec<&str> = baylee_cards::all()
@@ -97,6 +98,7 @@ fn the_counter_gate_lets_only_a_cantrip_resolve() {
             "Taigam's Scheming",
             "Think Twice",
             "Train of Thought",
+            "Unending Whisper",
             "Whispers of the Muse",
         ]
     );

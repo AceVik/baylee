@@ -3255,9 +3255,12 @@ mod tests {
         // Read on 22.12.2026 at 47, and a pin from here on: Black Tom Cassidy's
         // life and Twitching Doll's nest counter came with that day's cards,
         // each printed beside the mana. The other 45 were in the pool before.
+        //
+        // Read on 23.12.2026 at 48: Cryptolith Fragment, whose mana costs each
+        // player 1 life.
         assert_eq!(
             gained.len(),
-            47,
+            48,
             "{} cards gained a source: {gained:?}",
             gained.len()
         );
