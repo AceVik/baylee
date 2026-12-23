@@ -61,6 +61,31 @@ fn an_unblocked_attack_takes_it_with_three_cards() {
     assert!(!kit::tapped(&e, jewel), "untapped for its new controller");
 }
 
+/// "Whenever one or more creatures an opponent controls attack you and aren't
+/// blocked": two that get through are one trigger.
+#[test]
+fn two_unblocked_attackers_are_one_trigger() {
+    let attackers = [gray_ogre(), index::CENTAUR_COURSER];
+    let mut e = kit::game_now(SEED, &[card()], &attackers, &[], &[]);
+    let jewel = kit::obj(&e, P0, card());
+    let attackers = attackers.map(|c| (kit::obj(&e, P1, c), Defender::Player(P0)));
+    pass_until(
+        &mut e,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == P1),
+    );
+    let theirs = kit::cards_in_hand(&e, P1);
+    e.apply(
+        P1,
+        PlayerAction::DeclareAttackers {
+            attackers: attackers.to_vec(),
+        },
+    )
+    .unwrap();
+    kit::through_combat(&mut e);
+    assert_eq!(kit::cards_in_hand(&e, P1), theirs + 3);
+    assert_eq!(e.state().object(jewel).unwrap().controller, P1);
+}
+
 #[test]
 fn an_attack_wholly_blocked_leaves_it() {
     let mut e = kit::game_now(

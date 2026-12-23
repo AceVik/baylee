@@ -50,6 +50,7 @@ a26288bc-3bb2-483d-80a1-fb99961be971	A-Mightstone's Animation	identity-clash: Al
 1b92501c-80fe-4ae7-834e-72f57ba41a6a	Sekki, Seasons' Guide	dsl-gap: DamageRider::is_valid_op rejects Effect::RemoveCounters
 3999cd64-ff5c-4e2c-8aa6-d14f9f8a2b4c	Last March of the Ents	engine-gap: ChooseCardEx caps a printed any-number hand choice at 255, but the game supports 256 or more eligible creature cards (CR 107.1c)
 c428cbe2-17fd-4bd2-9810-de2561519f14	Hydra Trainer	engine-gap: the reader puts optional exert on a resolving attack trigger. Exert is chosen as an attack cost before the linked targeted trigger is stacked (CR 508.1g, 607.2h, 701.43d)
+5e15ff93-99a0-4000-918e-4bd2c257188d	Combat Celebrant	engine-gap: exert is chosen as the creature attacks (CR 508.1g, 701.43d), and the engine has no exert at declare attackers
 9216c2e5-4cfe-4945-b45f-20a1e0d308a0	Durkwood Tracker	engine-gap: no resolution condition asks whether the source is still the same permanent on the battlefield; SourceInZone ignores its version and ObjectMatches reads its last known information (CR 400.7, 608.2h)
 06607cba-76ba-4145-a5b5-24d3428142ac	Rhuk, Hexgold Nabber	engine-gap: Filter::Equipped reads live attachments only, so an equipped creature that died no longer matches Trigger::Dies (CR 603.10a)
 2c6f9fdb-ee27-4cd8-9d4d-1ea8b2830f73	Reality Twist	engine-gap: several mana replacements on one tap apply in list order, and the land's controller has to choose the order (CR 616.1)

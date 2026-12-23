@@ -38,6 +38,21 @@ fn only_your_own_card_makes_it_grow() {
     assert_eq!(fetch(P1), (2, 2));
 }
 
+/// "Exile up to one other target nonland permanent": not itself, and none
+/// is an answer.
+#[test]
+fn it_names_another_permanent_or_none() {
+    let axe = index::BONESPLITTER;
+    let mut e = kit::game_now(SEED, &[card(), axe], &[], &[], &[]);
+    let (phelia, stick) = (kit::obj(&e, P0, card()), kit::obj(&e, P0, axe));
+    strike(&mut e, &[phelia]);
+    assert_eq!(pass_until_targets(&mut e, P0), vec![stick]);
+    kit::aim(&mut e, &[], &[]);
+    kit::settle(&mut e);
+    assert_eq!(kit::zone_of(&e, stick), Zone::Battlefield);
+    assert_eq!(kit::zone_of(&e, phelia), Zone::Battlefield);
+}
+
 /// Attacks with these creatures. Nothing can block, so no block is asked for.
 #[track_caller]
 fn strike(e: &mut Engine<RegistryLookup>, attackers: &[ObjectId]) {

@@ -70,6 +70,8 @@ fn five_colours_buy_another_combat() {
     kit::use_ability(&mut e, P0, card(), 1, &[], &[]);
     let first = tokens_of(&e, P0);
     assert!(!kit::tapped(&e, najeela) && !kit::tapped(&e, first[0]));
+    let trample = baylee_cards_dsl::KeywordSet::TRAMPLE;
+    assert!(keywords(&e, najeela).contains(trample) && keywords(&e, first[0]).contains(trample));
     let able = kit::attackers_offered(&mut e);
     assert_eq!(kit::life(&e, P1), 16);
     assert_eq!(kit::life(&e, P0), 24, "lifelink");

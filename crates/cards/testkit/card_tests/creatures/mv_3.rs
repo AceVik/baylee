@@ -98,7 +98,6 @@ mod cinder_shade;
 mod coastal_drake;
 mod coffin_queen;
 mod coiling_woodworm;
-mod combat_celebrant;
 mod convulsing_licid;
 mod corrupting_licid;
 mod council_of_advisors;

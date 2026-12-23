@@ -1377,11 +1377,13 @@ finished. Written by hand, each with its played test:
 - *Najeela, the Blade-Blossom*, *White Plume Adventurer*, *Phelia, Exuberant
   Shepherd*, *Karn, Scion of Urza*, *Delver of Secrets*, *Spider-Punk*,
   *Thousand-Faced Shadow*, *Mosswood Dreadknight*, *Brimaz, King of Oreskos*,
-  *Combat Celebrant*, *Satoru Umezawa*, *Seasoned Pyromancer*, *Crackling
+  *Satoru Umezawa*, *Seasoned Pyromancer*, *Crackling
   Drake*, *Tyvar the Bellicose*, *Steel Hellkite*, *Myr Battlesphere*, *Scroll
   Rack*, *Tangle Wire*, *Coveted Jewel*.
 - Completed by the reader: *Windfall*, *Intuition*; new from it: *Gifts
   Ungiven*.
+- Held back again by the review: *Combat Celebrant* (no exert at declare
+  attackers; `docs/generated-held-back.md`).
 
 *White Plume Adventurer*, *Tangle Wire*, *Scroll Rack*, *Windfall* and
 *Intuition* were stubs or partly played before and stay so in a game below

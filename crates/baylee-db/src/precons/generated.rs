@@ -127,7 +127,6 @@ pub static OFFERED: &[Precon] = &[
     Precon { key: "DKA/swift-justice", text: include_str!("../../../../data/decks/precon/DKA/swift-justice.txt") },
     Precon { key: "DKM/finkel", text: include_str!("../../../../data/decks/precon/DKM/finkel.txt") },
     Precon { key: "DMU/sneak-squad", text: include_str!("../../../../data/decks/precon/DMU/sneak-squad.txt") },
-    Precon { key: "DOM/boros-assault", text: include_str!("../../../../data/decks/precon/DOM/boros-assault.txt") },
     Precon { key: "DOM/dimir-manipulation", text: include_str!("../../../../data/decks/precon/DOM/dimir-manipulation.txt") },
     Precon { key: "DOM/izzet-spellweaving", text: include_str!("../../../../data/decks/precon/DOM/izzet-spellweaving.txt") },
     Precon { key: "DOM/selesnya-pride", text: include_str!("../../../../data/decks/precon/DOM/selesnya-pride.txt") },

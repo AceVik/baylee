@@ -45,6 +45,20 @@ fn it_untaps_one_creature_or_all_of_them_after_a_dungeon() {
     }
 }
 
+/// "Each opponent's upkeep": its controller's own brings no trigger.
+#[test]
+fn its_controllers_own_upkeep_brings_no_trigger() {
+    let bears = index::GRIZZLY_BEARS;
+    let mut e = kit::game_now(SEED, &[card(), bears], &[], &[], &[]);
+    let small = kit::obj(&e, P0, bears);
+    kit::card_choice(&mut e);
+    assert_eq!(e.state().turn.active, P1);
+    kit::choose(&mut e, &[small]);
+    kit::to_step(&mut e, P1, Step::Draw);
+    kit::to_step(&mut e, P0, Step::Upkeep);
+    assert!(stack_is_empty(&e), "nothing to untap with");
+}
+
 /// Until rules revision 5 the card was a stub: a game below 6 plays it as a
 /// creature that says nothing (`COMPAT(rules_revision 6)`).
 #[test]
