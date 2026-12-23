@@ -138,3 +138,6 @@ c7a50ece-4fe4-4e54-9319-b92a4144445d	Vampiric Embrace	reader-gap: the Aura's own
 86851bdb-9b2f-4407-97a1-a6a9f2e0ef66	Vronos, Masked Inquisitor	engine-gap: the phasing of the two targets is two delayed abilities, one after another
 2c3e6377-d09c-46b6-8a83-ada4a2930b14	Will of the Jeskai	engine-gap: each player acts before the next has chosen (CR 101.4)
 3aeb28ac-8ed2-4a90-a631-d84361ac6acc	Zirilan of the Claw	reader-gap: "permanent card" is dropped, so a Dragon instant is offered
+
+# Newest sets (23.12.2026)
+e8a9dddd-4527-46cd-8b7e-4f83c5b51e48	Flitwing, Lyev Detective	engine-gap: tokens created outside an instruction (a death or a draw replaced by a token) come without the offer, and the player does not order several token replacements (CR 616.1)

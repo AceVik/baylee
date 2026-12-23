@@ -50,6 +50,7 @@ never a reason to edit a card by hand.
   - Myrkul, Lord of Bones keeps the subtypes of types its copy no longer has. Decaying Soil's granted trigger sees the creature that switched it on (the stub says so, so a full run leaves it alone). Wildfire Howl's gift deals its damage as two events. Inferno Hellion's intervening "if" also asks that it is still on the battlefield. A "when you do" inside Shaun & Rebecca, Agents' mana ability never triggers. Worlds Within Worlds also counts what came back while it exiled.
   - The client can't preview the targets of Reciprocate: no view says which creature dealt damage to you this turn.
 - Found by the reviews of the third bundle of 23.12.2026: the cards under "Third bundle" in `data/held-back.tsv`, each with its cause.
+- Flitwing, Lyev Detective (review of 23.12.2026): the offer "you may create that many … instead" is made only inside an instruction, and the order of several token replacements is the list's, not the player's.
 
 ## Identity clashes
 
