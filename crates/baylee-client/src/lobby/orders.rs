@@ -255,6 +255,7 @@ pub(crate) const CREATE: TabOrder = TabOrder {
         "mulligan-value",
         "mulligan-more",
         "loops",
+        "rules",
         "cancel",
         "open",
     ],

@@ -60,6 +60,7 @@ impl fmt::Debug for LobbyRequest {
             Self::SaveBanlist { .. } => "SaveBanlist",
             Self::DeleteBanlist { .. } => "DeleteBanlist",
             Self::ChooseRoomList { .. } => "ChooseRoomList",
+            Self::ChooseRoomRules { .. } => "ChooseRoomRules",
             Self::LoadRoomList { .. } => "LoadRoomList",
             Self::LoadChairDecks { .. } => "LoadChairDecks",
             Self::SetChairDecks { .. } => "SetChairDecks",

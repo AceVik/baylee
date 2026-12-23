@@ -10,6 +10,7 @@ use super::*;
 use crate::shellkit::controls::{FocusTooltip, Tooltip, TooltipHold};
 use baylee_cardtext::HiddenViolation;
 use baylee_client_core::deckcheck::format_name;
+use baylee_client_core::lobby::tablerules;
 use bevy::input::keyboard::Key;
 use bevy::picking::events::PointerPress;
 use bevy::picking::hover::PickingInteraction;
@@ -114,12 +115,8 @@ fn sheet(commands: &mut Commands, chair: Chair, label: &str) -> Entity {
     } = chair;
     let lang = kit.lang();
     let game = &state.lobby.games()[index];
-    let listed = game.rules.list.is_some()
-        || seat.off_list
-        || seat
-            .deck_warning
-            .as_ref()
-            .is_some_and(|report| report.hidden.contains(&HiddenViolation::RoomList));
+    // At a table that only warns a deck with something against it plays.
+    let strict = game.rules.all().strict || seat.off_list;
     let format = seat
         .deck_warning
         .as_ref()
@@ -128,7 +125,7 @@ fn sheet(commands: &mut Commands, chair: Chair, label: &str) -> Entity {
     if !seat.deck.is_empty() {
         title = format!("{} · {title}", seat.deck);
     }
-    if listed
+    if strict
         && seat
             .deck_warning
             .as_ref()
@@ -160,8 +157,8 @@ fn sheet(commands: &mut Commands, chair: Chair, label: &str) -> Entity {
     };
     let body = listing(commands, kit, &said, columns, size);
     let mut lines = vec![title, body];
-    if !listed {
-        let note = Phrase::RoomDeckStillPlays.text(lang);
+    if !strict {
+        let note = Phrase::RulesLenientHelp.text(lang);
         lines.push(parts::line(commands, kit, note, size, tokens::MUTED));
     }
     let wide = match columns {
@@ -250,11 +247,11 @@ fn reasons(
     if !(game.yours || game.seated()) {
         return Vec::new();
     }
-    let list = game
-        .rules
-        .list
-        .as_ref()
-        .and_then(|list| lobby.table_list_name(list));
+    let rules = game.rules.all();
+    let (_, list) = rules.bans_of(&report.format);
+    let list = list
+        .map(|list| tablerules::list_words(lang, Some(list)))
+        .or_else(|| lobby.table_list_name(game.rules.list.as_ref()?));
     let mut lines = lobby.problem_lines(
         &report.problems,
         &report.format,

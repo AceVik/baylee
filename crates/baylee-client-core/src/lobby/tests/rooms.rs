@@ -565,3 +565,25 @@ fn a_deck_given_to_an_ai_chair_leaves_the_players_pick() {
         "one's own chair does pick the deck"
     );
 }
+
+#[test]
+fn a_password_closes_the_table_to_spectators_until_the_host_says_otherwise() {
+    let mut lobby = seated_lobby();
+    let mut draft = play::TableDraft::default();
+    let mut asked = |draft: &play::TableDraft, password: &str| {
+        lobby.set_field(Field::RoomPassword, password);
+        lobby.busy = false;
+        match lobby.open_table(draft) {
+            Some(LobbyRequest::CreateGame { spectators, .. }) => spectators,
+            other => panic!("no table asked for: {other:?}"),
+        }
+    };
+    assert!(asked(&draft, ""), "an open table may be watched");
+    assert!(!asked(&draft, "secret"));
+    assert!(asked(&draft, ""), "and again without the password");
+    // The host's own word stands whatever the password does.
+    draft.spectators = Some(true);
+    assert!(asked(&draft, "secret"));
+    draft.spectators = Some(false);
+    assert!(!asked(&draft, ""));
+}

@@ -6,7 +6,7 @@ pub use presets::StartChange;
 
 #[derive(Clone, Debug)]
 pub(super) struct Draft {
-    id: String,
+    pub(super) id: String,
     pub(super) host: bool,
     pub update: RoomUpdate,
 }

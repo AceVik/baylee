@@ -532,7 +532,7 @@ fn shell_layer_keys(codes: &ButtonInput<KeyCode>, state: &mut ResMut<LobbyState>
     }
     if state.lists_sheet {
         if escape {
-            state.lists_sheet = false;
+            super::room::table_rules::close(state);
         }
         return true;
     }

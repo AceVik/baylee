@@ -12,7 +12,7 @@ use baylee_core::ids::CardIndex;
 
 mod saved;
 pub(crate) use saved::saved_overview;
-pub use saved::{saved_deck, saved_legality, saved_report};
+pub use saved::{saved_deck, saved_legality, saved_report, saved_report_under};
 
 /// What a format is called, or `None` for one this build has no words for:
 /// the list of formats follows the feed, so that one is shown as the feed

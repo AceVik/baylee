@@ -215,11 +215,28 @@ fn every_request_hits_the_route_the_gateway_serves() {
             "http://gw/lobby/games/g1/list",
         ),
         (
+            LobbyRequest::ChooseRoomRules {
+                game_id: "g1".to_string(),
+                rules: baylee_cardtext::RulesPick::default(),
+            },
+            "POST",
+            "http://gw/lobby/games/g1/list",
+        ),
+        (
             LobbyRequest::LoadRoomList {
                 game_id: "g1".to_string(),
+                format: None,
             },
             "GET",
             "http://gw/lobby/games/g1/list",
+        ),
+        (
+            LobbyRequest::LoadRoomList {
+                game_id: "g1".to_string(),
+                format: Some("modern".to_string()),
+            },
+            "GET",
+            "http://gw/lobby/games/g1/list?format=modern",
         ),
         (
             LobbyRequest::SaveDeck {

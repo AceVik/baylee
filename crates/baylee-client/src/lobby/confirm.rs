@@ -703,6 +703,13 @@ pub(super) fn draw_refusal(
         let said = note(commands, fonts, metrics, &line);
         commands.entity(reasons).add_child(said);
     }
+    let advice = note(
+        commands,
+        fonts,
+        metrics,
+        Phrase::RulesRefusedAdvice.text(lang),
+    );
+    commands.entity(reasons).add_child(advice);
     commands.entity(reasons).insert(Pickable::default());
     let reasons_band = super::scrollbars::band_when_needed(
         commands,

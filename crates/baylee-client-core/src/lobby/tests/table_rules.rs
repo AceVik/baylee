@@ -1,0 +1,240 @@
+//! What a table holds a deck to, as its host changes it and every player
+//! reads it.
+
+use super::*;
+use crate::lobby::play::{TableDraft, Template};
+use crate::lobby::tablerules::{BansChoice, RulesPress, bans_words, line, lists_for};
+use baylee_cardtext::{BansFrom, ListRow, RulesPick};
+use baylee_core::preset::TableFormat;
+use serde_json::{Value, json};
+
+fn rows() -> Vec<ListRow> {
+    let row = |id: &str, name: &str, format: &str, builtin: bool| ListRow {
+        id: id.to_string(),
+        name: name.to_string(),
+        format: format.to_string(),
+        builtin,
+        mine: !builtin,
+        version: 1,
+        updated_at: 0,
+        cards: 0,
+        indices: Vec::new(),
+    };
+    vec![
+        row("o1", "modern", "modern", true),
+        row("h1", "House rules", "freeform", false),
+        row("m1", "No rings", "modern", false),
+    ]
+}
+
+/// A lobby whose player hosts a waiting table with these `rules`.
+fn hosting(rules: &Value) -> Lobby {
+    let mut lobby = seated_lobby();
+    lobby.builder.set_lists(rows(), Lang::En);
+    lobby.awaiting = Some(SeatHandover {
+        game_id: "g1".to_string(),
+        ..SeatHandover::default()
+    });
+    let game: GameSummary = serde_json::from_value(json!({
+        "id": "g1", "name": "Ours", "state": "open", "yours": true, "rules": rules,
+        "seats": [{"seat": 0, "taken": true, "player": "Alice", "host": true, "you": true}, {"seat": 1, "taken": false}]
+    }))
+    .expect("a table");
+    lobby.games = vec![game];
+    lobby.sync_room_edit();
+    lobby.busy = false;
+    lobby
+}
+
+const OPEN: &str = r#"{"terms":{"bans":"format","strict":false}}"#;
+
+fn open() -> Value {
+    serde_json::from_str(OPEN).expect("rules")
+}
+
+fn format(key: &str) -> RulesPress {
+    RulesPress::Format(key.to_string())
+}
+
+#[test]
+fn a_host_picks_formats_lists_and_whether_they_must_be_kept() {
+    let mut draft = TableDraft::default();
+    let mut press = |one: RulesPress| assert!(draft.press_rules(&one, &rows()));
+    press(format("modern"));
+    press(format("commander"));
+    press(RulesPress::Bans(Some("modern".into()), BansChoice::List(2)));
+    press(RulesPress::Bans(None, BansChoice::None));
+    press(RulesPress::Strict(true));
+    assert_eq!(
+        serde_json::to_value(&draft.rules).expect("wire"),
+        json!({
+            "formats": [{"format": "modern", "bans": "list", "list_id": "m1"},
+                        {"format": "commander"}],
+            "bans": "none", "strict": true
+        })
+    );
+    // With one format left its list is the table's: nobody sees a second row.
+    assert!(draft.press_rules(&format("commander"), &rows()));
+    assert_eq!(draft.rules.bans, BansFrom::List);
+    assert_eq!(draft.rules.list_id.as_deref(), Some("m1"));
+    assert_eq!(draft.rules.formats[0].bans, None);
+}
+
+#[test]
+fn a_ninth_format_is_not_taken() {
+    let mut draft = TableDraft::default();
+    for n in 0..8 {
+        assert!(draft.press_rules(&format(&format!("f{n}")), &[]));
+    }
+    assert!(!draft.press_rules(&format("f8"), &[]));
+    assert_eq!(draft.rules.formats.len(), 8);
+    assert!(
+        draft.press_rules(&format("f0"), &[]),
+        "one out is always on"
+    );
+}
+
+#[test]
+fn any_format_keeps_the_rest_of_the_draft() {
+    let mut draft = TableDraft::of(Template::FiveLand, 3);
+    assert!(draft.press_rules(&RulesPress::AnyFormat, &[]));
+    assert_eq!(draft.setup().format, TableFormat::Mixed);
+    assert_eq!(draft.setup().seats.len(), 3, "the lands stay");
+    assert!(draft.press_rules(&RulesPress::ByHost, &[]));
+    assert_eq!(draft.setup().format, TableFormat::Host);
+    draft.pick(Template::Mixed);
+    assert_eq!(
+        draft.setup().format,
+        TableFormat::Mixed,
+        "a template says it"
+    );
+}
+
+#[test]
+fn the_line_names_formats_bans_and_the_switch() {
+    let said = |rules: Value| {
+        let rules: TableRules = serde_json::from_value(rules).expect("rules");
+        line(Lang::En, &rules.all())
+    };
+    assert_eq!(said(open()), "Ban list: Official · Only a warning");
+    let two = json!({"terms": {
+        "formats": [{"format": "modern", "bans": "list", "list": {"builtin": false}},
+                    {"format": "pauper", "bans": "none"}],
+        "bans": "format", "strict": true
+    }});
+    assert_eq!(
+        said(two),
+        "Modern, Pauper · Ban list: Modern: the host's own, Pauper: None · Must be kept"
+    );
+    // One name where it is the same for all.
+    let one = json!({"formats": [{"format": "modern"}, {"format": "pauper"}],
+                     "bans": "list", "list": {"builtin": false, "name": "House rules"}});
+    let one = serde_json::from_value(one).expect("terms");
+    assert_eq!(bans_words(Lang::En, &one), "House rules");
+}
+
+#[test]
+fn an_older_gateways_two_fields_read_as_the_same_rules() {
+    let read = |rules: Value| -> TableRules { serde_json::from_value(rules).expect("rules") };
+    let official = read(json!({"format": "modern", "list": {"builtin": true, "name": "modern"}}));
+    assert!(!official.full());
+    assert_eq!(
+        serde_json::to_value(official.pick()).expect("wire"),
+        json!({"formats": [{"format": "modern"}], "bans": "format", "strict": true})
+    );
+    let own = read(json!({"format": "freeform", "list": {"builtin": false}}));
+    assert_eq!(own.all().bans, BansFrom::List);
+    assert!(own.all().strict);
+    assert!(read(json!({})).all().is_open());
+}
+
+#[test]
+fn a_room_is_asked_for_what_its_gateway_can_hold() {
+    let asked = |rules: &Value, pick: Value| {
+        let mut lobby = hosting(rules);
+        let pick: RulesPick = serde_json::from_value(pick).expect("a pick");
+        let request = lobby.choose_room_rules("g1", pick);
+        (request, lobby.status().to_string())
+    };
+    let warn = json!({"formats": [{"format": "modern"}], "strict": false});
+    let (request, _) = asked(&open(), warn.clone());
+    assert!(
+        matches!(request, Some(LobbyRequest::ChooseRoomRules { rules, .. })
+        if rules.formats.len() == 1 && !rules.strict)
+    );
+    // An older gateway would read the new body as "no list".
+    let old = json!({});
+    let (request, said) = asked(&old, warn);
+    assert_eq!(request, None);
+    assert_eq!(said, Phrase::RulesOlderGateway.text(Lang::En));
+    let list = |list: Option<&str>| {
+        Some(LobbyRequest::ChooseRoomList {
+            game_id: "g1".to_string(),
+            list_id: list.map(str::to_string),
+        })
+    };
+    let modern = json!({"formats": [{"format": "modern"}], "strict": true});
+    assert_eq!(asked(&old, modern).0, list(Some("o1")));
+    let house = json!({"bans": "list", "list_id": "h1", "strict": true});
+    assert_eq!(asked(&old, house).0, list(Some("h1")));
+    assert_eq!(asked(&old, json!({})).0, list(None));
+}
+
+#[test]
+fn a_new_tables_rules_follow_its_setup() {
+    let mut lobby = seated_lobby();
+    let mut draft = TableDraft::of(Template::Duel, 2);
+    assert!(draft.press_rules(&format("modern"), &[]));
+    assert!(lobby.open_table(&draft).is_some());
+    assert_eq!(lobby.take_pending_setup(), None, "no room yet");
+    let room = hosting(&open());
+    lobby.games = room.games;
+    lobby.awaiting = room.awaiting;
+    lobby.sync_room_edit();
+    lobby.busy = false;
+    let first = lobby.take_pending_setup();
+    assert!(matches!(first, Some(LobbyRequest::ConfigureRoom { .. })));
+    assert_eq!(lobby.take_pending_setup(), None, "one at a time");
+    lobby.busy = false;
+    let second = lobby.take_pending_setup();
+    assert!(
+        matches!(second, Some(LobbyRequest::ChooseRoomRules { rules, .. })
+        if rules.formats[0].format == "modern")
+    );
+    lobby.busy = false;
+    assert_eq!(lobby.take_pending_setup(), None);
+}
+
+#[test]
+fn the_rooms_sheet_begins_at_its_rules_and_sends_only_a_change() {
+    let mut lobby = hosting(&json!({"terms": {
+        "formats": [{"format": "modern"}],
+        "bans": "list", "list": {"id": "gone", "builtin": false, "name": "Old host's"},
+        "strict": true
+    }}));
+    let mut draft = lobby.room_as_draft().expect("the host's");
+    assert_eq!(draft.rules.list_id.as_deref(), Some("gone"));
+    assert!(lobby.draft_rules_line(&draft).contains("Old host's"));
+    assert!(lobby.apply_table(&draft).is_some());
+    lobby.busy = false;
+    assert_eq!(lobby.take_pending_setup(), None, "the rules are the same");
+    assert!(draft.press_rules(&RulesPress::Strict(false), &[]));
+    let asked = lobby.apply_rules(&draft);
+    assert!(
+        matches!(asked, Some(LobbyRequest::ChooseRoomRules { rules, .. })
+        if rules.list_id.as_deref() == Some("gone") && !rules.strict)
+    );
+}
+
+#[test]
+fn a_format_is_offered_the_lists_that_can_hold_for_it() {
+    let rows = rows();
+    let names = |format: Option<&'static str>| -> Vec<String> {
+        lists_for(&rows, format)
+            .map(|(_, list)| list.name.clone())
+            .collect()
+    };
+    assert_eq!(names(Some("modern")), ["House rules", "No rings"]);
+    assert_eq!(names(Some("pauper")), ["House rules"]);
+    assert_eq!(names(None), ["House rules", "No rings"]);
+}

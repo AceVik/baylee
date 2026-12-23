@@ -207,7 +207,7 @@ fn a_table_answer_fills_what_it_decides_and_marks_it() {
     assert_eq!((draft.life, draft.players), (20, 4));
     assert_eq!(draft.mulligans, 1);
     assert_eq!(draft.clock.seconds(&clocks), Some(600));
-    assert!(!draft.spectators);
+    assert_eq!(draft.spectators, Some(false));
     assert_eq!(name.as_deref(), Some("Friday duel"));
     for field in [
         Filled::Template,

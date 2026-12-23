@@ -29,6 +29,7 @@ pub mod room;
 mod seating;
 pub mod shelf;
 pub mod strips;
+pub mod tablerules;
 mod team_names;
 
 use crate::deckbuilder::DeckBuilder;
@@ -335,6 +336,11 @@ pub struct TableRules {
     /// The list a deck must keep to.
     #[serde(default)]
     pub list: Option<TableList>,
+    /// All of it: every format admitted, whose bans hold for each and whether
+    /// they must be kept. `None` from a gateway before 0.5.0, which has only
+    /// the two above ([`Self::all`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub terms: Option<baylee_cardtext::TableTerms>,
 }
 
 /// The list a table holds decks to, as the caller may see it.
@@ -1027,10 +1033,19 @@ pub enum LobbyRequest {
         /// The list, or `None` for a table that takes every deck.
         list_id: Option<String>,
     },
+    /// `POST /lobby/games/{id}/list` with all a host can say of it.
+    ChooseRoomRules {
+        /// The room.
+        game_id: String,
+        /// The formats, whose bans and whether they must be kept.
+        rules: baylee_cardtext::RulesPick,
+    },
     /// `GET /lobby/games/{id}/list`: the table's list, for those at it.
     LoadRoomList {
         /// The room.
         game_id: String,
+        /// For which of several admitted formats.
+        format: Option<String>,
     },
     /// `GET /lobby/games/{id}/decks`: which decks its AIs draw from.
     LoadChairDecks {
@@ -1351,6 +1366,8 @@ pub struct Lobby {
     clocks: Vec<play::ClockPreset>,
     /// Rules the Create-table sheet chose, applied once the room is open.
     pending_setup: Option<baylee_core::preset::RoomSetup>,
+    /// What that table holds a deck to, sent after its setup.
+    pending_rules: Option<baylee_cardtext::RulesPick>,
     screen: Screen,
     focus: Field,
     username: TextBuffer,

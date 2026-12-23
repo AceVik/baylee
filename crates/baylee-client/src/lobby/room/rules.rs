@@ -1,5 +1,5 @@
-//! What a room holds a deck to, on the screen: its line in the rules, the
-//! host's choice, and the list for those at the table.
+//! What a room holds a deck to, on the screen: its line in the rules, and the
+//! list for those at the table. The host's choice is `table_rules`.
 //!
 //! The gateway decides who may see what (`docs/protocol.md` §"Ban lists"): an
 //! own list has no name to someone not at the table, and a running game
@@ -9,18 +9,33 @@
 use super::*;
 use crate::shellkit::surfaces::{self, SheetWidth};
 use baylee_client_core::deckcheck::format_name;
+use baylee_client_core::lobby::tablerules;
 
-/// The room's line about its list, as this reader may see it.
-pub(super) fn line_of(state: &LobbyState, game: &GameSummary) -> String {
-    let lobby = &state.lobby;
-    let lang = lobby.lang();
-    match &game.rules.list {
-        None => Phrase::RoomRulesNoList.text(lang).to_string(),
-        Some(list) => lobby.table_list_name(list).map_or_else(
-            || Phrase::RoomRulesOwnList.text(lang).to_string(),
-            |name| Phrase::RoomRulesList.fill(lang, &[&name]),
-        ),
+/// The lists those at the table can read: the one for all, or one a format,
+/// each with what its button says.
+fn readable(state: &LobbyState, game: &GameSummary) -> Vec<(Option<usize>, String)> {
+    let lang = state.lobby.lang();
+    let read = Phrase::RoomRulesRead.text(lang);
+    let rules = game.rules.all();
+    let one = game.rules.list.is_some()
+        || (rules.formats.is_empty() && rules.bans == baylee_cardtext::BansFrom::List);
+    if one {
+        return vec![(None, read.to_string())];
     }
+    let mut found: Vec<(Option<usize>, String)> = Vec::new();
+    for (at, format) in rules.formats.iter().enumerate() {
+        let (baylee_cardtext::BansFrom::List, list) = rules.bans_of(&format.format) else {
+            continue;
+        };
+        let said = match list.and_then(|list| list.name.as_deref()) {
+            Some(name) => format!("{read} \u{b7} {name}"),
+            None => read.to_string(),
+        };
+        if !found.iter().any(|(_, other)| *other == said) {
+            found.push((Some(at), said));
+        }
+    }
+    found
 }
 
 /// The rail's part: the line, and what the reader may do about it.
@@ -37,7 +52,7 @@ pub(super) fn draw(
         commands,
         kit,
         '\u{f05e}',
-        &line_of(state, game),
+        &tablerules::bans_line(lang, &game.rules.all()),
         tokens::MUTED,
     );
     commands.entity(rail).add_child(said);
@@ -49,12 +64,11 @@ pub(super) fn draw(
         commands.entity(rail).add_child(frozen);
     }
     let waiting = game.state == "waiting";
-    // Lists live on a gateway, so an offline room offers none.
-    if game.yours && waiting && state.can_use_banlists() {
+    if game.yours && waiting {
         let choose = controls::button(
             commands,
             kit,
-            Phrase::RoomRulesChoose.text(lang),
+            Phrase::RulesOpen.text(lang),
             Weight::Ghost,
             Live::Yes,
             None,
@@ -62,81 +76,21 @@ pub(super) fn draw(
         );
         commands.entity(rail).add_child(choose);
     }
-    let here = game.seats.iter().any(|seat| seat.you);
-    if here && game.rules.list.is_some() {
+    if !game.seats.iter().any(|seat| seat.you) {
+        return;
+    }
+    for (at, said) in readable(state, game) {
         let read = controls::button(
             commands,
             kit,
-            Phrase::RoomRulesRead.text(lang),
+            &said,
             Weight::Ghost,
             Live::Yes,
             None,
-            Press::Room(RoomPress::ReadList(index)),
+            Press::Room(RoomPress::ReadList(index, at)),
         );
         commands.entity(rail).add_child(read);
     }
-}
-
-/// The host's choice: no list, an official one, or one of their own.
-pub(super) fn chooser(
-    commands: &mut Commands,
-    root: Entity,
-    state: &LobbyState,
-    kit: Kit,
-    index: usize,
-) {
-    let lang = state.lobby.lang();
-    let deck = state.lobby.builder();
-    let mut body = Vec::new();
-    let none = controls::chip(
-        commands,
-        kit,
-        Phrase::ListNone.text(lang),
-        state.lobby.games()[index].rules.list.is_none(),
-        None,
-        false,
-        Press::Room(RoomPress::ChooseList(index, None)),
-    );
-    body.push(none);
-    for (at, row) in deck.lists().iter().enumerate() {
-        let chip = controls::chip(
-            commands,
-            kit,
-            &deck.list_name(row, lang),
-            false,
-            None,
-            false,
-            Press::Room(RoomPress::ChooseList(index, Some(at))),
-        );
-        body.push(chip);
-    }
-    let close = controls::button(
-        commands,
-        kit,
-        Phrase::ShellClose.text(lang),
-        Weight::Primary,
-        Live::Yes,
-        None,
-        Press::Room(RoomPress::CloseLists),
-    );
-    // Twenty-odd lists stand taller than a window, a player's own last.
-    let surface = surfaces::sheet_box_listed(
-        commands,
-        kit,
-        SheetWidth::Small,
-        Phrase::RoomListTitle.text(lang),
-        &body,
-        &[close],
-        super::super::Scrollable(List::Check),
-    );
-    let scrim = surfaces::sheet(commands, surface);
-    commands
-        .entity(scrim)
-        .insert(Press::Room(RoomPress::CloseLists));
-    commands
-        .entity(surface)
-        .insert(Press::Shared(SharedPress::PickerNothing));
-    commands.entity(root).add_child(scrim);
 }
 
 /// The table's list and its cards, for those at the table.
