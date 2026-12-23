@@ -1218,8 +1218,8 @@ pub mod prelude {
     pub use crate::ability::{
         AbilityDef, ActivationLimit, ActivationTiming, ActivationX, ActivationZone, AmountCmp,
         AttackedTargetKind, Condition, CopyMod, CounterPlacementSubject, DealtTo, KeywordAction,
-        LifeTotalOperand, ModeCount, OncePer, SpellMode, StepKind, TargetSourceKind, Trigger,
-        TriggerEventKind, TriggerModes, TriggerZone,
+        LifeTotalOperand, ModeCount, OncePer, SpellMode, StepKind, TappedMana, TargetSourceKind,
+        Trigger, TriggerEventKind, TriggerModes, TriggerZone,
     };
     pub use crate::build::{
         ActivatedParts, EQUIP_TARGET, LoyaltyParts, ModalTriggeredParts, SagaChapterParts,
@@ -1241,20 +1241,20 @@ pub mod prelude {
     pub use crate::effect::ReselectedAttackers;
     pub use crate::effect::{
         Amount, AnyPlayerCost, AttachHost, AttachmentSource, ChooseMove, ChooseZone, ColorSubject,
-        CombatWatchEvent, CopyCleanup, CounterDestination, CounterDonor, CounterKind, CounterScope,
-        CounterSubject, DamageRedirectTo, DamageRider, DamageTo, DefinedObjects, DelayedDuration,
-        DelayedObservation, DelayedStep, DelayedTriggerWhen, DiceRollMode, DivisionAmount,
-        DoublePtSubject, Effect, ExileMana, ExilePermission, ExilePlay, ExileUntil, FaceDownSpec,
-        Find, LookRest, ManaDistribution, ManaRestriction, ManaSource, ManaUse, ManaValueBound,
-        ManaValueCmp, ModalRestriction, MoveCounterCount, MoveCounterDest, MoveCounterSource,
-        MoveSubject, MultiPlayerChoice, MultiPlayerChoiceAggregate, NumberChoiceKind, PeekPickDest,
-        PeekRestDest, PlayCostMode, PlayCount, PlaySource, PlayWindow, PlayerFilter, PlayerRel,
-        PriceTogether, ReflexiveEvent, ReflexiveWhen, RemoveCounterCount, RemoveCounterSubject,
-        RepeatDomain, RevealUntilFound, RevealUntilRest, SearchDest, SecretNumberChoice,
-        SkippedPart, SourceLeaveAction, SpendRider, StateSubject, StateTransition, SubtypeKind,
-        TargetChooser, TargetConstraint, TargetReq, TargetSlot, TargetSpec, ThisWay, TokenDef,
-        TriggerRemember, TurnDeed, VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome,
-        ZoneSel,
+        CombatWatchEvent, CopyCleanup, CopyTie, CounterDestination, CounterDonor, CounterKind,
+        CounterScope, CounterSubject, DamageRedirectTo, DamageRider, DamageTo, DefinedObjects,
+        DelayedDuration, DelayedObservation, DelayedStep, DelayedTriggerWhen, DiceRollMode,
+        DivisionAmount, DoublePtSubject, Effect, ExileMana, ExilePermission, ExilePlay, ExileUntil,
+        FaceDownSpec, Find, LookRest, ManaDistribution, ManaRestriction, ManaSource, ManaUse,
+        ManaValueBound, ManaValueCmp, ModalRestriction, MoveCounterCount, MoveCounterDest,
+        MoveCounterSource, MoveSubject, MultiPlayerChoice, MultiPlayerChoiceAggregate,
+        NumberChoiceKind, PeekPickDest, PeekRestDest, PlayCostMode, PlayCount, PlaySource,
+        PlayWindow, PlayerFilter, PlayerRel, PriceTogether, ReflexiveEvent, ReflexiveWhen,
+        RemoveCounterCount, RemoveCounterSubject, RepeatDomain, RevealUntilFound, RevealUntilRest,
+        SearchDest, SecretNumberChoice, SkippedPart, SourceLeaveAction, SpendRider, StateSubject,
+        StateTransition, SubtypeKind, TargetChooser, TargetConstraint, TargetReq, TargetSlot,
+        TargetSpec, ThisWay, TokenDef, TriggerRemember, TurnDeed, VariablePayKind,
+        VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
     };
     // Lane "zones", 22.12.2026.
     pub use crate::effect::{

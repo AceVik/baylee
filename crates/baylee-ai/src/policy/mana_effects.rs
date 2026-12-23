@@ -169,6 +169,7 @@ pub(super) fn tap_destroys_or_locks(view: &PlayerView, object: &baylee_view::Pub
 
 /// Applies bonus mana from triggered mana abilities (CR 605.1b: Wild Growth,
 /// Mana Flare, Vernal Bloom, Gauntlet of Might) when tapping `object`.
+#[allow(clippy::too_many_lines)]
 pub(crate) fn apply_triggered_mana_bonus(
     view: &PlayerView,
     object: &baylee_view::PublicObject,

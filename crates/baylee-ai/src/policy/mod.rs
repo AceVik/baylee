@@ -4379,6 +4379,7 @@ fn can_tap_other_helper(
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn mandatory_part_readable(
     view: &PlayerView,
     agent: &HeuristicAgent,
