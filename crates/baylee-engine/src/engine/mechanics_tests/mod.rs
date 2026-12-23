@@ -114,6 +114,7 @@ mod lane_triggers2_that_player;
 mod last_known;
 mod library_costs;
 mod library_place;
+mod lane_effects2;
 mod library_top;
 mod life_gain;
 mod looks_and_prompts;

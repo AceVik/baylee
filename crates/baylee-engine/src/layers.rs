@@ -144,6 +144,8 @@ impl LayerPlan {
                     .enumerate()
                     .filter(|(_, fx)| {
                         include(fx)
+                            // It waits for a spell and is about nothing yet.
+                            && fx.origin != crate::effects::EffectOrigin::NextMatchingSpell
                             && (fx.layer == layer
                                 || crate::artifact_animation::continues_in(fx.modifier, layer))
                     })
@@ -1085,6 +1087,8 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::WarpedInExile
         | Filter::CmcAtLeast(_)
         | Filter::ManaCostIs(_)
+        | Filter::XInManaCost
+        | Filter::LoyaltyAbility
         | Filter::InZone(_)
         | Filter::Kicked
         | Filter::CastUsingTeamwork

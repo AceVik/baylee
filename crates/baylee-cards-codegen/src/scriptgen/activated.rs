@@ -1416,9 +1416,14 @@ impl Tx<'_> {
             .map_or_default(|req| format!(", second_targets = Some({req})"));
         let extras = format!("{targets}{second_targets}");
         // CR 605.1a: a loyalty ability is never a mana ability even when its effect adds mana.
-        let ability_expr = format!("loyalty!({delta}, {effects}{extras})");
+        let cost = if delta == baylee_cards_dsl::AbilityDef::LOYALTY_MINUS_X {
+            "AbilityDef::LOYALTY_MINUS_X".to_string()
+        } else {
+            delta.to_string()
+        };
+        let ability_expr = format!("loyalty!({cost}, {effects}{extras})");
         Some(ParsedActivated {
-            cost: delta.to_string(),
+            cost,
             effects,
             mana_ability: false,
             is_loyalty: true,
@@ -1460,7 +1465,10 @@ impl Tx<'_> {
             return self.deny(format!("a non-loyalty cost `{raw}` on a loyalty ability"));
         }
         if n == "X" {
-            return self.deny("a variable-X loyalty cost".to_string());
+            if sign > 0 || self.svars.get("X").map(|x| x.trim()) != Some("Count$xPaid") {
+                return self.deny("a variable-X loyalty cost".to_string());
+            }
+            return Some(baylee_cards_dsl::AbilityDef::LOYALTY_MINUS_X);
         }
         // Cap magnitude at 127 so `-cost` on `i8` can never overflow in the engine.
         let Ok(magnitude) = n.parse::<i8>() else {
@@ -1756,6 +1764,10 @@ impl Tx<'_> {
                         return self.deny(format!("multiple `ModeCost$` keys in mode `{name}`"));
                     }
                     mode_cost_raw = Some(val.trim().to_string());
+                } else if multiplicity == ModalMultiplicity::Repeated
+                    && trimmed.starts_with("Pawprint$")
+                {
+                    // Read by `lane_effects2_pawprints`.
                 } else if mode_is_divided_counters
                     && let Some(val) = trimmed.strip_prefix("TargetsWithSameController$")
                 {
@@ -1988,6 +2000,7 @@ impl Tx<'_> {
                 _ => return self.deny(format!("a charm with `MinCharmNum$ {raw}`")),
             },
         };
+        let pawprints = self.lane_effects2_pawprints(&mut p, &choices, max, can_repeat_modes)?;
         self.wave29_top_claim_spell_charm_additional_desc(&mut p, &choices);
         self.lane_effects_announced_x(&mut p);
         if let Some(key) = p.first_key() {
@@ -2073,6 +2086,10 @@ impl Tx<'_> {
             _ => format!("ModeCount {{ min: {min}, max: {max} }}"),
         };
         let mut modes: Vec<String> = parsed.into_iter().map(|(m, _, _, _)| m).collect();
+        for (mode, worth) in modes.iter_mut().zip(pawprints) {
+            let read = mode.strip_suffix(')')?;
+            *mode = format!("{read}, pawprints = {worth})");
+        }
         self.lane_escalate_modes(&mut modes, max > 1 && !can_repeat_modes && !has_spree)?;
         if optional_cost_entwine {
             let has_spree = self.body.keywords.iter().any(|k| k == "KeywordSet::SPREE");

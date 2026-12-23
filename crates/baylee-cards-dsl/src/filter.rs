@@ -876,6 +876,19 @@ pub enum DefenderIs {
     PlaneswalkerOf(crate::effect::PlayerRel),
     /// A battle.
     Battle,
+    // Lane effects2.
+    /// Has {X} in its mana cost (CR 107.3): "whenever you cast a spell with
+    /// {X} in its mana cost" (*Zaxara, the Exemplary*). The printed cost and
+    /// not what was paid: an X announced as 0 and a spell cast without paying
+    /// its mana cost keep it, and an additional or alternative cost with {X}
+    /// does not give it. Appended to preserve replay identities.
+    XInManaCost,
+    /// A loyalty ability on the stack (CR 606.2): "counter target loyalty
+    /// ability of a planeswalker" (*Verdant Command*), beside
+    /// [`Filter::ActivatedAbilityFrom`] for whose it is. Not every activated
+    /// ability of a planeswalker is one. Appended to preserve replay
+    /// identities.
+    LoyaltyAbility,
 }
 
 /// What kind of source produced mana a spell was cast with

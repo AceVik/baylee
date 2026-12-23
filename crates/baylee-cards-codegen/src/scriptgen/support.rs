@@ -97,6 +97,7 @@ pub const SUPPORTED_APIS: &[&str] = &[
     "Effect",
     "NameCard",
     "GenericChoice",
+    "VillainousChoice",
     "ControlPlayer",
     "ChooseSource",
     "Fog",

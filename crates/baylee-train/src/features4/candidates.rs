@@ -841,6 +841,11 @@ pub fn bounded_scalar_max(
                 return mx.clamp(min, max);
             }
 
+            // The X of "−X" is loyalty, not mana: the engine's bound is exact.
+            if view.casting.is_none() && announces_loyalty(view, actor, max) {
+                return max.max(min);
+            }
+
             // In offline evaluation and self-play, `view.casting` is `None` and the spell
             // or activated ability asking `NumberPrompt::X` has not yet moved to `view.stack`.
             // Inspect visible hand/zone spells and battlefield activated abilities with X costs.
@@ -910,6 +915,29 @@ pub fn bounded_scalar_max(
         }
         _ => max.max(min),
     }
+}
+
+/// Whether `max` is what a planeswalker of `actor` with a "−X" ability has.
+fn announces_loyalty(view: &PlayerView, actor: PlayerId, max: u32) -> bool {
+    view.battlefield_of(actor).any(|obj| {
+        obj.loyalty.map(u32::from) == Some(max)
+            && obj
+                .rules
+                .and_then(|rules| {
+                    Some(crate::card_revision::card(rules.card)?.abilities_for_face(rules.face.into()))
+                })
+                .is_some_and(|abilities| {
+                    abilities.iter().any(|ability| {
+                        matches!(
+                            ability,
+                            baylee_cards_dsl::AbilityDef::Loyalty {
+                                cost: baylee_cards_dsl::AbilityDef::LOYALTY_MINUS_X,
+                                ..
+                            }
+                        )
+                    })
+                })
+    })
 }
 
 fn bound_x_for_public_object(

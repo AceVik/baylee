@@ -587,6 +587,7 @@ impl GameState {
             super::reads::card_reads_first_keyword_activation(def);
         self.per_turn.targeted_this_turn.tracked |=
             super::reads::card_reads_first_targeted_each_turn(def);
+        self.per_turn.tapped_this_turn.tracked |= super::reads::card_reads_first_tap_each_turn(def);
         self.last_turn_attacked_players.tracked |= reads_last_turn_attacked;
         self.per_turn.dilemmas_faced.0.tracked |= super::reads::card_reads_dilemmas(def);
         self.per_turn.deeds.tracked |= super::reads::card_reads_deeds(def);
@@ -743,6 +744,7 @@ impl GameState {
             super::reads::card_reads_first_keyword_activation(def);
         self.per_turn.targeted_this_turn.tracked |=
             super::reads::card_reads_first_targeted_each_turn(def);
+        self.per_turn.tapped_this_turn.tracked |= super::reads::card_reads_first_tap_each_turn(def);
         self.last_turn_attacked_players.tracked |= reads_last_turn_attacked;
         self.per_turn.dilemmas_faced.0.tracked |= super::reads::card_reads_dilemmas(def);
         self.per_turn.deeds.tracked |= super::reads::card_reads_deeds(def);

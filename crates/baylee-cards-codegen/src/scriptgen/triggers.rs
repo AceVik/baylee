@@ -1191,6 +1191,9 @@ impl Tx<'_> {
             // Brass), or any permanent the filter matches (Lifetap).
             "Taps" | "Untaps" => {
                 let untap = mode == "Untaps";
+                if !untap && p.has("FirstTime") {
+                    return self.lane_effects2_first_tap(p);
+                }
                 let Some(valid) = p.take("ValidCard") else {
                     return self.deny("a tap-state trigger with no `ValidCard$`".to_string());
                 };
@@ -3457,10 +3460,16 @@ impl Tx<'_> {
             && api == "Charm"
         {
             cp.drop_prose();
+            let random = self.lane_effects2_random_mode(&mut cp)?;
             let restriction = match cp.take("ChoiceRestriction").as_deref() {
-                None => "",
-                Some("ThisTurn") => ", restriction = ModalRestriction::OncePerTurn",
-                Some("ThisGame") => ", restriction = ModalRestriction::OncePerPermanent",
+                None => random,
+                Some(_) if !random.is_empty() => {
+                    return self.deny("a random mode chosen once".to_string());
+                }
+                Some("ThisTurn") => ", restriction = ModalRestriction::OncePerTurn".to_string(),
+                Some("ThisGame") => {
+                    ", restriction = ModalRestriction::OncePerPermanent".to_string()
+                }
                 Some(other) => {
                     return self.deny(format!("a modal trigger with `ChoiceRestriction$ {other}`"));
                 }

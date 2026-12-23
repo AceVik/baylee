@@ -14,6 +14,7 @@ mod from_exile;
 mod grants;
 mod limits;
 mod loyalty;
+mod loyalty_x;
 mod modes;
 mod offers;
 pub(crate) use modes::ActivationMode;

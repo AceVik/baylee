@@ -174,7 +174,8 @@ pub fn encode_ability_def(ab: &AbilityDef) -> [f32; ABILITY_DSL_WIDTH] {
             if *delta >= 0 {
                 out[19] = unit(f32::from(*delta) + 1.0, 5.0);
             } else {
-                out[20] = unit(f32::from(-*delta), 10.0);
+                // Not `-*delta`: "−X" is the least number there is.
+                out[20] = unit(f32::from(*delta).abs(), 10.0);
             }
             targ = targets.as_ref();
             walk_effects(effects, &mut ch);

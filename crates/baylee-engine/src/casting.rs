@@ -33,6 +33,7 @@ pub(crate) use additional::{
     extend_sacrifices_per_mana_symbol, pitch_costs_payable, remaining_spell_card_costs,
 };
 pub(crate) use modes_instead::modes_now;
+mod pawprint;
 mod payment;
 mod permissions;
 pub(crate) mod player_locks;
@@ -69,8 +70,8 @@ pub use payment::{SpellForm, SpendFor, pay_mana_for, spendable_units};
 pub(crate) use permissions::*;
 pub(crate) use pricing::{
     PreviewCastKind, PreviewDynamicDelta, card_has_self_spell_cost_statics,
-    collect_stack_modifiers, preview_cast_metric_bounds, preview_cast_metric_bounds_for,
-    preview_max_mandatory_x,
+    collect_stack_modifiers, is_spell_cost_modifier, preview_cast_metric_bounds,
+    preview_cast_metric_bounds_for, preview_max_mandatory_x,
 };
 #[cfg(feature = "test-support")]
 pub use pricing::{
@@ -716,7 +717,8 @@ pub const fn repeated_modes_distinct_mask(packed: u32) -> u8 {
 }
 
 /// Every multiset of modes for a modal spell with `can_repeat_modes: true`
-/// (`CR 700.2d`), packed 4 bits per mode `0..8`, in deterministic order.
+/// (`CR 700.2d`), packed 4 bits per mode `0..8`, in deterministic order. Modes
+/// worth pawprints are counted by those (`CR 700.2i`).
 #[must_use]
 pub fn repeated_mode_sets(
     modes: &[baylee_cards_dsl::SpellMode],
@@ -745,6 +747,9 @@ pub fn repeated_mode_sets(
             let add = u32::from(take) << (4 * mode_idx);
             enumerate(mode_idx + 1, num_modes, remaining - take, packed | add, out);
         }
+    }
+    if modes.iter().any(|mode| mode.pawprints != 0) {
+        return pawprint::mode_sets(modes, choose);
     }
     let n = modes.len().min(8);
     let max = choose.max.min(8);

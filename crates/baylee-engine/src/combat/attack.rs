@@ -209,6 +209,10 @@ impl<'a> AttackRules<'a> {
                 Modifier::CantAttackUnlessGreaterPowerAttacks => {
                     greater_power_attackers.push(fx);
                 }
+                // "During their next turn" waits for that turn.
+                Modifier::CantAttackYou
+                    if fx.duration == baylee_cards_dsl::Duration::DuringAffectedPlayersNextTurn => {
+                }
                 Modifier::CantAttackYou => cant_attack_you.push(fx),
                 Modifier::CantAttackYouOrYourPlaneswalkers => cant_attack_you_or_pws.push(fx),
                 Modifier::CantBeAttackedBy(_) => cant_be_attacked_by.push(fx),

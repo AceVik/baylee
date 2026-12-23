@@ -1155,7 +1155,15 @@ impl EffectTable {
     pub(crate) fn begin_turn(&mut self, active: PlayerId) {
         let mut changed = false;
         for effect in self.effects.iter_mut().chain(&mut self.parked) {
-            if effect.controller == active && effect.duration == Duration::UntilEndOfYourNextTurn {
+            let theirs = match effect.duration {
+                Duration::UntilEndOfYourNextTurn => effect.controller == active,
+                Duration::DuringAffectedPlayersNextTurn => matches!(
+                    effect.filter,
+                    EffectFilter::DslControlledBy(_, seats) if seats.contains(active)
+                ),
+                _ => false,
+            };
+            if theirs {
                 effect.duration = Duration::UntilEndOfTurn;
                 changed = true;
             }
