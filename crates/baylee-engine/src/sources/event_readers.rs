@@ -98,6 +98,7 @@ fn reads_amount(value: Amount) -> bool {
         | Amount::LifeGainedThisTurn(who)
         | Amount::LifeLostThisTurn(who)
         | Amount::HighestLifeLostThisTurn(who)
+        | Amount::PlayersWhoLostLifeThisTurn(who)
         | Amount::CardsDiscardedThisTurn(who)
         | Amount::DistinctCardTypesCastThisTurn(who)
         | Amount::DistinctSacrificedCardTypesThisTurn(who)

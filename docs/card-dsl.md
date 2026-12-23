@@ -7237,3 +7237,21 @@ player": Auras and Curses on a player, whoever controls them (CR 303.4b).
   a player of an object's controller, and
   `DefenderIs::DealtCombatDamageBySourceThisTurn` is such a clause: "whose
   controller was dealt combat damage by this creature this turn".
+- `Filter::CmcAtMostItsControllers(amount)` is "mana value less than or equal to
+  the number of … its controller has": "you" inside the amount is the player who
+  controls the object asked about. `Filter::TargetsYou` is a spell or ability on
+  the stack that targets you.
+- `Amount::PlayersWhoLostLifeThisTurn(who)` counts players, not life: "for each
+  opponent who lost life this turn".
+- `Condition::ChosenColorIs(color)` reads the color chosen earlier in the
+  resolution, or the one the source keeps. The game's colorless is no color.
+- `Modifier::GainToxic(n)` is a granted toxic N; toxic values add up
+  (CR 702.164c).
+- `Effect::TopToBottomInAnyOrder { count }` puts the top cards on the bottom in
+  an order their owner chooses. `Effect::ShuffleBelowTop { keep }` shuffles the
+  library below its top cards ("shuffle and put those cards on top"). Of an
+  offer of life whose first instruction is the former, the player sees the cards
+  it would put away.
+- A mana ability counts what it did "this way" from its own start (from rules
+  revision 6): it has no object on the stack whose resolution could mark it
+  (CR 605.3b).

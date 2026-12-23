@@ -134,6 +134,7 @@ mod this_way;
 mod token_choices;
 pub(crate) mod token_offer;
 mod top_card;
+mod top_cards;
 mod unspent;
 mod would_destroy;
 pub use subjects::{Asked, ModalTargetStep, ModeTargets, SubjectContext};
@@ -1683,6 +1684,11 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
                 eval::highest_life_lost_for_seats(state, &seats)
             }
         }
+        Amount::PlayersWhoLostLifeThisTurn(who) => {
+            let seats = eval::turn_history_seats(*who, state, you, Some(res.source))
+                .unwrap_or_else(|| players_of(*who, state, you, res).into_iter().collect());
+            eval::seats_that_lost_life(state, &seats)
+        }
         Amount::CardsDiscardedThisTurn(who) => {
             if let Some(seats) = eval::turn_history_seats(*who, state, you, Some(res.source)) {
                 eval::cards_discarded_for_seats(state, &seats)
@@ -2337,6 +2343,7 @@ fn amount_reads_resolution_player_at(amount: &baylee_cards_dsl::Amount, depth: u
         | A::LifeGainedThisTurn(r)
         | A::LifeLostThisTurn(r)
         | A::HighestLifeLostThisTurn(r)
+        | A::PlayersWhoLostLifeThisTurn(r)
         | A::CardsDiscardedThisTurn(r)
         | A::Players(r)
         | A::SpellsWarpedThisTurn(r)
@@ -3394,6 +3401,7 @@ fn exec_once(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<
         | Effect::PayManaToPreventDamage { .. }
         | Effect::SacrificeChosenByOpponent { .. }
         | Effect::ReorderTopLibrary { .. }
+        | Effect::TopToBottomInAnyOrder { .. }
         | Effect::ReorderTopLibraryOf { .. }
         | Effect::AddManaUnlessAnyPlayerPays { .. }
         | Effect::AddMana { .. }

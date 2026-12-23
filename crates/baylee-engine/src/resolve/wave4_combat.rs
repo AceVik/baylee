@@ -162,7 +162,15 @@ pub(super) fn put_ninjutsu_onto_battlefield(
         ZonePosition::Top,
         Cause::Effect,
     );
-    if state.entries.contains(id) || state.entries.has_after() {
+    // A permanent may be a creature only by what its own static ability says
+    // of it there (Kaito, Bane of Nightmares), and the engine reads that
+    // before it comes back to this.
+    // COMPAT(rules_revision 6): below it such a card never joined the attack.
+    let not_yet_a_creature = state.rules_revision >= 6
+        && state
+            .object(id)
+            .is_some_and(|object| !object.characteristics().types.contains(TypeSet::CREATURE));
+    if not_yet_a_creature || state.entries.contains(id) || state.entries.has_after() {
         res.awaiting = Some(AwaitingOp::Entry {
             next: None,
             after: Some(AfterEntry::EnterAttacking {

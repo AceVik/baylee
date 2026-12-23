@@ -33,7 +33,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             None
                         }
                     })
-                    .sum()
+                    .sum::<u16>()
+                    .saturating_add(crate::eval::granted_toxic(&self.state, obj))
             });
             let kind = baylee_cards_dsl::CounterKind::Poison;
             if self.state.two_headed_giant()

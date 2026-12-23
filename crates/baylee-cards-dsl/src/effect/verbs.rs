@@ -1540,6 +1540,8 @@ impl Effect {
             | Effect::RemoveAllCountersSelf { .. }
             | Effect::AttachSelf { .. }
             | Effect::ReorderTopLibrary { .. }
+            | Effect::TopToBottomInAnyOrder { .. }
+            | Effect::ShuffleBelowTop { .. }
             | Effect::ReorderTopLibraryOf { .. }
             | Effect::PayLifeOrEnterTapped { .. }
             | Effect::CreateContinuousEffect { .. }

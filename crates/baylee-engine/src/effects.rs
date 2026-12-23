@@ -178,6 +178,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::HexproofFrom(_)
         | Modifier::HexproofFromOwnColors
         | Modifier::HexproofFromAbilities
+        | Modifier::GainToxic(_)
         | Modifier::BecomeCopyOf(_)
         | Modifier::GrantsFlashback
         | Modifier::GrantsFlashbackCost(_)

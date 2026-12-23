@@ -1007,6 +1007,10 @@ pub enum Condition {
     /// Such a player was dealt noncombat damage on the turn before this one.
     /// With no turn before this one it is false.
     NoncombatDamageLastTurn(crate::PlayerRel),
+    // League cards.
+    /// The color chosen earlier in this resolution ([`Effect::ChooseColor`](crate::Effect::ChooseColor)),
+    /// or the one the source keeps, is this one.
+    ChosenColorIs(baylee_core::color::Color),
 }
 
 /// Trigger conditions for triggered abilities.

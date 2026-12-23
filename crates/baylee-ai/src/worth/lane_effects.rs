@@ -36,8 +36,11 @@ impl HeuristicAgent {
         ControlFlow::Break(match effect {
             Effect::EndTheTurn => Some(self.end_worth(view, evaluation, true)),
             // What turns over at night is not something the view says, and
-            // cards put back on top are the ones that were there or at hand.
-            Effect::BecomeDayOrNight(_) | Effect::PutOnTopInAnyOrder { .. } => Some(0),
+            // cards put back or away are the ones that were there or at hand.
+            Effect::BecomeDayOrNight(_)
+            | Effect::PutOnTopInAnyOrder { .. }
+            | Effect::TopToBottomInAnyOrder { .. }
+            | Effect::ShuffleBelowTop { .. } => Some(0),
             Effect::Conjure(what) => self.conjure_worth(view, what, evaluation),
             // The best of what is on offer is what this seat will take.
             Effect::ChooseCardType { choices, .. } => choices

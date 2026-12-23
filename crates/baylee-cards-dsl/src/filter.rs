@@ -903,6 +903,12 @@ pub enum Filter {
     /// Whoever controls it is what the clause says of a player: "whose
     /// controller was dealt combat damage by this creature this turn".
     ControllerIs(DefenderIs),
+    /// Mana value at most the amount as the object's own controller counts it:
+    /// "you" inside the amount is that player ("mana value less than or equal
+    /// to the number of cards in its controller's graveyard").
+    CmcAtMostItsControllers(&'static crate::Amount),
+    /// A spell or ability on the stack that targets you.
+    TargetsYou,
 }
 
 /// What a creature is attacking ([`Filter::AttackingDefender`]), or what the

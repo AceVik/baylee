@@ -429,7 +429,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 retarget_left: None,
                 loot: None,
                 draw_watch: None,
-                this_way_from: None,
+                // COMPAT(rules_revision 6): below it a mana ability, which
+                // never was on the stack (CR 605.3b), counted nothing it had
+                // done "this way".
+                this_way_from: (self.state.rules_revision >= 6).then(|| self.state.journal.len()),
                 coin_stake: None,
             };
             let flow = resolve::run(&mut self.state, &mut res);

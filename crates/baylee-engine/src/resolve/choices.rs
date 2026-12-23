@@ -1429,6 +1429,20 @@ pub(super) fn exec_choice(
                 prompt: ArrangePrompt::Order,
             })
         }
+        Effect::TopToBottomInAnyOrder { count } => {
+            let cards = super::top_cards::top(state, you, count);
+            if cards.is_empty() {
+                return None;
+            }
+            res.awaiting = Some(AwaitingOp::DigBottom);
+            let n = u32::try_from(cards.len()).unwrap_or(u32::MAX);
+            Some(Pending::Arrange {
+                player: you,
+                cards,
+                piles: vec![ArrangePile::all_of(ArrangePlace::LibraryBottom, n)],
+                prompt: ArrangePrompt::Order,
+            })
+        }
         Effect::OptionalBasicLandSearchFor { player } => {
             let player = players_of(player, state, you, res).first().copied()?;
             if !search::allowed(state, res, player, player) {

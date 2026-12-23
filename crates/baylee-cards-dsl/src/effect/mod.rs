@@ -7717,6 +7717,18 @@ pub enum Effect {
     /// for a player it lies in the graveyard of. The types of the permission
     /// pick the face.
     PermitDeadCard(ExilePermission),
+    /// "Put those cards on the bottom of your library in any order", said of
+    /// the top cards just looked at.
+    TopToBottomInAnyOrder {
+        /// How many.
+        count: u8,
+    },
+    /// "Shuffle and put the last cards you looked at this way on top": the
+    /// library is shuffled below its top cards, which stay where they are.
+    ShuffleBelowTop {
+        /// How many cards stay on top.
+        keep: u8,
+    },
 }
 
 /// What [`Effect::Conjure`] brings into the game.

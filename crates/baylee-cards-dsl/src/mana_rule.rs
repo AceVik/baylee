@@ -239,6 +239,8 @@ const fn always_moves_library(effect: &Effect) -> bool {
             | Effect::ExileFaceDown { .. }
             | Effect::PutOnTopInAnyOrder { .. }
             | Effect::PermitDeadCard(_)
+            | Effect::TopToBottomInAnyOrder { .. }
+            | Effect::ShuffleBelowTop { .. }
             | Effect::RevealTopOnePerType { .. }
             | Effect::RevealTopIf { .. }
             | Effect::RevealTopPlayerMayPutOntoBattlefield { .. }

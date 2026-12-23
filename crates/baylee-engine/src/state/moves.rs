@@ -2002,6 +2002,22 @@ impl GameState {
         });
     }
 
+    /// Shuffles a player's library except for the `keep` cards on top of it:
+    /// "shuffle and put those cards on top", said of cards already there.
+    pub(crate) fn shuffle_library_below(&mut self, player: PlayerId, keep: usize) {
+        let rng = &mut self.rng;
+        let cards = self.zones.list_mut(ZoneLocation::Library(player));
+        let below = cards.len().saturating_sub(keep);
+        rng.shuffle(&mut cards.as_mut_slice()[..below]);
+        if self.effects.may_grant_from_linked_exile() {
+            self.invalidate_projections();
+        }
+        self.journal.record(GameEvent::Shuffled {
+            player,
+            zone: Zone::Library,
+        });
+    }
+
     /// Shuffles a player's library with a stream other than the table's: a
     /// mulligan's, which is the seat's own ([`GameRng::for_seat`]).
     pub fn shuffle_library_with(&mut self, player: PlayerId, rng: &mut GameRng) {

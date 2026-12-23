@@ -2977,6 +2977,10 @@ pub(super) fn exec_immediate(
         Effect::PutOnTopInAnyOrder { cards } => {
             super::graveyard_top::any_order(state, res, cards)
         }
+        Effect::ShuffleBelowTop { keep } => {
+            state.shuffle_library_below(you, usize::from(keep));
+            None
+        }
         Effect::PermitDeadCard(permission) => {
             super::permissions::permit_dead_card(state, res, permission);
             None
@@ -4892,6 +4896,7 @@ pub(super) fn exec_immediate(
         | Effect::PayManaToPreventDamage { .. }
         | Effect::SacrificeChosenByOpponent { .. }
         | Effect::ReorderTopLibrary { .. }
+        | Effect::TopToBottomInAnyOrder { .. }
         | Effect::ReorderTopLibraryOf { .. }
         | Effect::AddManaUnlessAnyPlayerPays { .. }
         | Effect::AddMana { .. }
@@ -5931,6 +5936,12 @@ pub(super) fn resolution_condition(
 ) -> bool {
     use baylee_cards_dsl::{Condition, Filter};
     match condition {
+        Condition::ChosenColorIs(color) => res
+            .subject
+            .chosen_color
+            .or_else(|| state.object(res.source).and_then(|o| o.chosen_color))
+            .and_then(eval::color_of_mana)
+            .is_some_and(|chosen| chosen == color),
         Condition::DiscardedForCost(filter) => eval::discarded_for_cost(
             state,
             res.on_stack,

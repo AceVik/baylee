@@ -49,6 +49,19 @@ pub enum AfterEntry {
     },
 }
 
+impl Resolution {
+    /// Whether it waits for a permanent that is to enter attacking.
+    pub(crate) const fn enters_attacking(&self) -> bool {
+        matches!(
+            self.awaiting,
+            Some(super::AwaitingOp::Entry {
+                after: Some(AfterEntry::EnterAttacking { .. }),
+                ..
+            })
+        )
+    }
+}
+
 pub(super) fn resume(
     state: &mut GameState,
     res: &mut Resolution,

@@ -756,6 +756,8 @@ impl HeuristicAgent {
         | Filter::AttackingDefender(_)
         | Filter::ExertedThisTurn
         | Filter::ControllerIs(_)
+        | Filter::CmcAtMostItsControllers(_)
+        | Filter::TargetsYou
         | Filter::EnteredCurrentZoneThisTurn(_)
         | Filter::ExiledByYou => None,
         }

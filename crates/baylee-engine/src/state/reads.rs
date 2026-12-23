@@ -36,6 +36,7 @@ pub(crate) fn filter_reads_board_state(filter: &baylee_cards_dsl::Filter) -> boo
         | Filter::AttackingDefender(_)
         | Filter::ExertedThisTurn
         | Filter::ControllerIs(_)
+        | Filter::TargetsYou
         | Filter::Prepared
         | Filter::NthMatchingSpellThisTurn(..)
         | Filter::FirstMatchingSpellThisTurn(_)
