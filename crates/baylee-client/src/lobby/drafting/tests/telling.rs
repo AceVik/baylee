@@ -135,16 +135,16 @@ fn a_letter_written_elsewhere_does_not_open_the_pool() {
     app.update();
     assert!(lobby(&app).draft.single);
     let p = |app: &mut App| press_key(app, KeyCode::KeyP, Key::Character("p".into()), &[]);
-    // As the chat says it while one of its boxes has the caret.
-    app.insert_resource(crate::outside::OuterKeys {
-        chat: true,
-        ..default()
-    });
-    app.update();
+    app.init_resource::<crate::social::ChatUi>();
+    let caret = |app: &mut App, typing: bool| {
+        let mut chat = app.world_mut().resource_mut::<crate::social::ChatUi>();
+        chat.typing = typing;
+        app.update();
+    };
+    caret(&mut app, true);
     p(&mut app);
     assert!(!lobby(&app).draft.pool_open);
-    app.insert_resource(crate::outside::OuterKeys::default());
-    app.update();
+    caret(&mut app, false);
     p(&mut app);
     assert!(lobby(&app).draft.pool_open);
 }

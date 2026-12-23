@@ -11,6 +11,7 @@ use crate::shellkit::{
     header::testing::{bounds, layout_app},
 };
 use baylee_client_core::{Lang, prefs::Preferences};
+use baylee_client_kit::elide::{ElideText, elide_cells};
 
 const WINDOWS: [(f32, f32); 3] = [(1920., 1080.), (1280., 720.), (844., 390.)];
 
@@ -30,7 +31,11 @@ struct Bench {
 
 impl Bench {
     fn new((width, height): (f32, f32), lang: Lang) -> Self {
-        let (app, fonts) = layout_app();
+        let (mut app, fonts) = layout_app();
+        app.add_systems(
+            PostUpdate,
+            elide_cells.after(bevy::ui::UiSystems::PostLayout),
+        );
         let mut state = LobbyState::default();
         state.lobby.set_lang(lang);
         state.lobby.apply(LobbyEvent::LoggedIn {
@@ -180,6 +185,43 @@ impl Bench {
         let mut rects: Vec<_> = found.into_iter().map(|entity| self.rect(entity)).collect();
         rects.sort_by(|a, b| a.min.y.total_cmp(&b.min.y));
         rects
+    }
+
+    /// Every line that may be cut still says something: a cell that takes its
+    /// width from its own words shrinks with every cut until only the
+    /// ellipsis is left.
+    fn lines_are_read(&mut self) {
+        for _ in 0..12 {
+            self.app.update();
+        }
+        let mut lines = self.app.world_mut().query::<(&Text, &ElideText)>();
+        let mut seen = 0;
+        for (text, line) in lines.iter(self.app.world()) {
+            seen += 1;
+            let left = text.0.chars().count();
+            let whole = line.full().chars().count();
+            assert!(
+                text.0 == line.full() || left >= whole.min(8),
+                "{:?} is left of {:?} at {}",
+                text.0,
+                line.full(),
+                self.window
+            );
+        }
+        assert!(seen > 0, "nothing on this page can be cut");
+    }
+
+    /// A table of results before the first match.
+    fn stand(&mut self, seats: usize) {
+        let row = |seat: usize| baylee_cards::draft::DraftStanding {
+            seat,
+            place: 1,
+            wins: 0,
+            losses: 0,
+            draws: 0,
+            matches: Vec::new(),
+        };
+        self.state.draft.board.rows.rows = (0..seats).map(row).collect();
     }
 
     /// The list of sets of this build, as its gateway sends it.
@@ -402,20 +444,73 @@ fn a_canvas_drawn_smaller_keeps_the_rows_of_the_pack() {
     }
 }
 
-/// "30th Anniversary Edition2022": the year stands off the name, however long
-/// that is.
+/// "30th Anniversary Edition2022", then "… 2022": the longest name of a set
+/// stands whole over its year.
 #[test]
-fn the_year_never_touches_a_long_name() {
-    let mut bench = Bench::new(WINDOWS[0], Lang::De);
-    bench.shelf();
-    bench.draw();
-    let name = bench.words("30th Anniversary Edition")[0];
-    let year = bench
-        .words("2022")
-        .into_iter()
-        .find(|year| year.min.y < name.max.y && year.max.y > name.min.y)
-        .expect("its year");
-    assert!(year.min.x >= name.max.x + 4., "{name:?} {year:?}");
+fn a_long_name_has_its_line_to_itself() {
+    for window in WINDOWS {
+        let mut bench = Bench::new(window, Lang::De);
+        bench.shelf();
+        bench.draw();
+        bench.lines_are_read();
+        let name = bench.words("30th Anniversary Edition");
+        let pack = bench.words("2022 · 15 Karten · Draft-Booster");
+        assert!(!name.is_empty() && !pack.is_empty(), "{window:?}");
+        assert!(pack[0].min.y >= name[0].max.y - 2., "{name:?} {pack:?}");
+    }
+}
+
+/// Long names of drafts and players, on every page that shows them.
+#[test]
+fn long_names_give_way_and_are_still_read() {
+    let long = "The Unabridged Cube of Everything We Ever Played";
+    let who = "Bartholomew the Long-Winded#0042";
+    for window in WINDOWS {
+        let mut bench = Bench::new(window, Lang::De);
+        bench.shelf();
+        bench.state.draft.data.rooms = vec![DraftRoom {
+            id: "open".into(),
+            name: long.into(),
+            seats: 8,
+            players: vec![who.into(); 3],
+            product: None,
+        }];
+        if window.1 < 800. {
+            bench.state.draft.door.tab = Tab::Pods;
+        }
+        bench.draw();
+        bench.lines_are_read();
+        assert_eq!(bench.at("pods").len(), 1, "{window:?}: the draft to join");
+
+        let mut draft = Draft::new(&DraftSource::Baylee { set: None }, vec![false; 2], 42).unwrap();
+        let named = |draft: &Draft| {
+            let mut data = table(draft);
+            let room = &mut data.current.as_mut().unwrap().room;
+            room.name = long.into();
+            room.players = vec![who.into(); 2];
+            data
+        };
+        let mut waiting = named(&draft);
+        waiting.current.as_mut().unwrap().view = None;
+        bench.state.draft.apply(waiting, None);
+        bench.draw();
+        bench.lines_are_read();
+        for _ in 0..9 {
+            draft.timeout();
+        }
+        bench.state.draft.apply(named(&draft), None);
+        bench.settle();
+        if window.0 > 1000. {
+            bench.lines_are_read();
+        }
+        while draft.phase() != DraftPhase::Complete {
+            draft.timeout();
+        }
+        bench.state.draft.apply(named(&draft), None);
+        bench.stand(2);
+        bench.draw();
+        bench.lines_are_read();
+    }
 }
 
 /// The chosen set's cards stand over its buttons, inside their column, and a
@@ -476,15 +571,7 @@ fn the_next_match_stands_at_the_head_of_the_table() {
         draft.timeout();
     }
     bench.state.draft.apply(table(&draft), None);
-    let row = |seat: usize| baylee_cards::draft::DraftStanding {
-        seat,
-        place: 1,
-        wins: 0,
-        losses: 0,
-        draws: 0,
-        matches: Vec::new(),
-    };
-    bench.state.draft.board.rows.rows = vec![row(0), row(1)];
+    bench.stand(2);
     bench.draw();
     let play = bench.at("play")[0];
     let (rank, name) = (bench.words("Rank")[0], bench.words("Player")[0]);

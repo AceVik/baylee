@@ -41,13 +41,13 @@ DraftSlotRareOrMythic =
        *[other] редких или раритетных: { $range }
     }
 DraftSlotAny = любой редкости: { $range }
-DraftSlotSpecial = с отдельного листа: { $range }
+DraftSlotSpecial = особых: { $range }
 DraftSlotLand =
     { $count ->
        *[other] земель: { $range }
     }
 DraftSlotOther = прочих: { $range }
-DraftReplaced = Как напечатано, играть нельзя; заменены другой картой того же листа: { $names }
+DraftReplaced = Сыграть как напечатано нельзя, вместо неё другая карта: { $names }
 DraftNotBuilt = Карт, которые ещё не готовы и не встречаются: { $missing } из { $all }.
 DraftSearch = Поиск: выпуск или код
 DraftYear = Год: { $year }

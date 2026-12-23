@@ -1,7 +1,7 @@
 //! The open pack: every card at once, one of them chosen, and the button
 //! that takes it.
 use super::act::Action;
-use super::bits::{Page, button, chair, clipped, column, disc, grow, icon, label, row, words};
+use super::bits::{Page, button, chair, column, disc, grow, icon, label, row, words};
 use super::desk::Slot;
 use super::page::{away, head, trouble};
 use super::pool;
@@ -526,7 +526,7 @@ fn foot(c: &mut Commands, panel: Entity, page: Page, table: &DraftTable, view: &
             None => quiet.then_some((hint, palette::MUTED)),
         };
         if let Some((name, ink)) = name {
-            clipped(c, line, page, name, kit.m.text, ink);
+            label(c, line, page, name, kit.m.text, ink);
         }
         page.say(Phrase::DraftPick).to_owned()
     } else {

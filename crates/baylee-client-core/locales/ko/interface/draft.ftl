@@ -31,13 +31,13 @@ DraftSlotRareOrMythic =
        *[other] 레어 또는 미식레어 { $range }장
     }
 DraftSlotAny = 희귀도 무관 { $range }장
-DraftSlotSpecial = 별도 시트에서 { $range }장
+DraftSlotSpecial = 특별 카드 { $range }장
 DraftSlotLand =
     { $count ->
        *[other] 대지 { $range }장
     }
 DraftSlotOther = 기타 { $range }장
-DraftReplaced = 인쇄된 그대로는 플레이할 수 없어 같은 시트의 다른 카드로 대체됩니다: { $names }
+DraftReplaced = 인쇄된 그대로는 플레이할 수 없어 다른 카드가 대신 들어갑니다: { $names }
 DraftNotBuilt = { $all }장 중 { $missing }장은 아직 구현되지 않아 나오지 않습니다.
 DraftSearch = 세트 이름이나 코드 검색
 DraftYear = 연도: { $year }

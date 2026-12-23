@@ -47,14 +47,14 @@ DraftSlotRareOrMythic =
        *[other] { $range } rares ou mythiques
     }
 DraftSlotAny = { $range } de n’importe quelle rareté
-DraftSlotSpecial = { $range } d’une planche à part
+DraftSlotSpecial = { $range } à part
 DraftSlotLand =
     { $count ->
         [one] { $range } terrain
        *[other] { $range } terrains
     }
 DraftSlotOther = { $range } de plus
-DraftReplaced = Injouables telles qu’imprimées, remplacées par une autre carte de la même planche : { $names }
+DraftReplaced = Injouable telle qu’imprimée, une autre carte la remplace : { $names }
 DraftNotBuilt = { $missing } cartes sur { $all } ne sont pas encore prêtes et n’apparaissent jamais.
 DraftSearch = Chercher extension ou code
 DraftYear = Année : { $year }

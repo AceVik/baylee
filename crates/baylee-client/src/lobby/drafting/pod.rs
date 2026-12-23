@@ -2,8 +2,10 @@
 use super::act::Action;
 use super::bits::{Page, chair, clipped, column, disc, label, notice, row};
 use super::desk::Ask;
+use super::pack::NAME;
 use super::page::notices;
 use crate::hud::palette;
+use crate::lobby::decks::shortened;
 use crate::shellkit::{
     controls::{Live, Weight},
     px_fixed,
@@ -24,7 +26,8 @@ pub(super) fn draw(c: &mut Commands, panel: Entity, page: Page, table: &DraftTab
         Action::Ask(Ask::Leave),
         "leave",
     );
-    clipped(c, head, page, &table.room.name, kit.m.head, palette::INK);
+    let name = shortened(&table.room.name, NAME);
+    label(c, head, page, &name, kit.m.head, palette::INK);
     if let Some(packs) = packs(page, table) {
         label(c, head, page, &packs, kit.m.small, palette::MUTED);
     }

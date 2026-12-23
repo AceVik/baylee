@@ -281,6 +281,7 @@ fn a_guest_joins_an_open_pod_and_waits() {
     let pod = Pod::default();
     pod.invite("Dominaria");
     let mut app = desk_at(Some(&pod));
+    crate::lobby::tests::sized(&mut app, 1280.);
     lobby_mut(&mut app).draft.interval = f32::MAX;
     for _ in 0..4 {
         app.update();

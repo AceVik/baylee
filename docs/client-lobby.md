@@ -210,7 +210,8 @@ the separate network path through Central and the assigned game host.
 
 Booster draft on the Play page opens the door: the sets on the left, the
 chosen set and the open pods on the right. On a narrow window or a phone a
-set opens in a sheet, and the open pods have a tab of their own.
+set opens in a sheet. There, and in a window under 800 pixels high, the open
+pods have a tab of their own.
 
 *Complete sets* lists what the gateway's build deals with the boosters it was
 sold in, newest first. *Baylee packs* deals from every card there is, or from

@@ -317,7 +317,8 @@ pub(super) fn away(c: &mut Commands, panel: Entity, page: Page) {
             c,
             said,
             page,
-            &Phrase::DraftAway.fill(lang, &[&names.join(", ")]),
+            // Many a card's own name has a comma in it.
+            &Phrase::DraftAway.fill(lang, &[&names.join(" · ")]),
             page.kit.m.text,
             palette::ACTIVE,
         );

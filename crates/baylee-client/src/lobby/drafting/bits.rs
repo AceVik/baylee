@@ -119,12 +119,6 @@ pub(super) fn clipped(
 ) -> Entity {
     let font = crate::hud::tf(page.kit.fonts, size);
     let line = crate::lobby::decks::clipped_line(c, text, font, ink);
-    c.entity(line).entry::<Node>().and_modify(|mut n| {
-        // As wide as its words, where there is room for them.
-        n.flex_grow = 0.;
-        n.flex_shrink = 1.;
-        n.flex_basis = auto();
-    });
     c.entity(parent).add_child(line);
     line
 }

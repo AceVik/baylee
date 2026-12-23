@@ -47,14 +47,14 @@ DraftSlotRareOrMythic =
        *[other] { $range } raras o míticas
     }
 DraftSlotAny = { $range } de cualquier rareza
-DraftSlotSpecial = { $range } de un pliego propio
+DraftSlotSpecial = { $range } especial
 DraftSlotLand =
     { $count ->
         [one] { $range } tierra
        *[other] { $range } tierras
     }
 DraftSlotOther = { $range } más
-DraftReplaced = No se pueden jugar como están impresas y se sustituyen por otra carta del mismo pliego: { $names }
+DraftReplaced = No se puede jugar como está impresa; otra carta ocupa su lugar: { $names }
 DraftNotBuilt = { $missing } de { $all } cartas aún no están hechas y nunca aparecen.
 DraftSearch = Buscar colección o código
 DraftYear = Año: { $year }

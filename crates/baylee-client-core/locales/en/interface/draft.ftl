@@ -64,7 +64,7 @@ DraftSlotRareOrMythic =
 DraftSlotAny = { $range } of any rarity
 # Reprints of another set, partners and the like.
 # Arguments: range, count
-DraftSlotSpecial = { $range } from a sheet of its own
+DraftSlotSpecial = { $range } special
 # Arguments: range, count
 DraftSlotLand =
     { $count ->
@@ -74,7 +74,7 @@ DraftSlotLand =
 # Arguments: range, count
 DraftSlotOther = { $range } more
 # Arguments: names
-DraftReplaced = Cannot be played as printed, replaced by another card of the same sheet: { $names }
+DraftReplaced = Cannot be played as printed, so another card takes its place: { $names }
 # Arguments: missing, all
 DraftNotBuilt = { $missing } of { $all } cards are not built yet and never appear.
 DraftSearch = Search set or code

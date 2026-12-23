@@ -31,13 +31,13 @@ DraftSlotRareOrMythic =
        *[other] { $range } 張稀有或祕稀牌
     }
 DraftSlotAny = { $range } 張任意稀有度
-DraftSlotSpecial = { $range } 張來自單獨印張
+DraftSlotSpecial = { $range } 張特殊牌
 DraftSlotLand =
     { $count ->
        *[other] { $range } 張地
     }
 DraftSlotOther = 另外 { $range } 張
-DraftReplaced = 無法按印刷內容使用，改用同一印張的另一張牌：{ $names }
+DraftReplaced = 無法按印刷內容使用，由另一張牌代替：{ $names }
 DraftNotBuilt = { $all } 張牌中有 { $missing } 張尚未實作，不會出現。
 DraftSearch = 搜尋系列或代碼
 DraftYear = 年份：{ $year }

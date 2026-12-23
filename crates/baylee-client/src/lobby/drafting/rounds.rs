@@ -404,7 +404,12 @@ fn line(c: &mut Commands, grid: Entity, page: Page, cells: &Cells) {
             ))
             .id();
         c.entity(line).add_child(held);
-        clipped(c, held, page, text, size, ink);
+        // Numbers stand at the right edge of their column and are never cut.
+        if right {
+            label(c, held, page, text, size, ink);
+        } else {
+            clipped(c, held, page, text, size, ink);
+        }
     };
     let gold = if cells.first { palette::ACTIVE } else { ink };
     cell(c, &cells.rank, RANK, true, gold);

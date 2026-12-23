@@ -31,13 +31,13 @@ DraftSlotRareOrMythic =
        *[other] レアまたは神話レア{ $range }枚
     }
 DraftSlotAny = レアリティ不問{ $range }枚
-DraftSlotSpecial = 専用シートから{ $range }枚
+DraftSlotSpecial = 特別枠{ $range }枚
 DraftSlotLand =
     { $count ->
        *[other] 土地{ $range }枚
     }
 DraftSlotOther = その他{ $range }枚
-DraftReplaced = 印刷どおりには遊べないため、同じシートの別のカードに置き換えます：{ $names }
+DraftReplaced = 印刷どおりには遊べないため、代わりに別のカードが入ります：{ $names }
 DraftNotBuilt = { $all }枚中{ $missing }枚は未実装のため出現しません。
 DraftSearch = セット名かコードを検索
 DraftYear = 年：{ $year }

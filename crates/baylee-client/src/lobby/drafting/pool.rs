@@ -1,7 +1,7 @@
 //! What the player has picked so far: the newest card, the colours, the
 //! curve, and every card in the order they want to read them.
 use super::act::Action;
-use super::bits::{Page, clipped, column, grow, label, row, words};
+use super::bits::{Page, clipped, column, label, row, words};
 use super::desk::Spot;
 use super::pack::{CORNER, title};
 use super::prints::{Beside, LastSlot, Shown};
@@ -432,7 +432,6 @@ pub(super) fn card_row(
     }
     let name = title(page.state, card);
     clipped(c, line, page, &name, kit.m.text, palette::INK);
-    grow(c, line);
     let cost = super::pack::data(page.state, card).map(|data| data.mana_cost);
     if let Some(cost) = cost
         && let Some(cost) = crate::manaui::spawn_cost_or_text(c, kit.fonts, &cost, 14.)

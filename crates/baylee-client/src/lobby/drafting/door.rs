@@ -95,30 +95,25 @@ pub(super) fn draw(c: &mut Commands, root: Entity, panel: Entity, page: Page) {
         Tab::Cube => cube(c, main, page),
         Tab::Pods => pods(c, main, page),
     }
+    let of_a_set = matches!(desk.door.tab, Tab::Sets | Tab::Baylee);
     if page.one_column() {
         if desk.sheet_up() {
             sheet(c, root, page);
         }
-    } else {
+    } else if of_a_set || !pods_apart(page) {
         let side = pane(c, body, page, 1.);
         c.entity(side)
             .entry::<Node>()
             .and_modify(|mut n| n.min_width = px_fixed(SIDE));
-        if desk.door.tab != Tab::Cube {
+        if of_a_set {
             about(c, side, page);
             create(c, side, page);
         }
-        let caption = parts::caption(
-            c,
-            kit,
-            &format!(
-                "{} · {}",
-                page.say(Phrase::DraftOpen),
-                desk.data.rooms.len()
-            ),
-        );
-        c.entity(side).add_child(caption);
-        pods(c, side, page);
+        if !pods_apart(page) {
+            let caption = parts::caption(c, kit, &open_pods(page));
+            c.entity(side).add_child(caption);
+            pods(c, side, page);
+        }
     }
     if page.state.menu == Some(menus::ShellMenu::DraftYear)
         && let Some(anchor) = year
@@ -127,19 +122,32 @@ pub(super) fn draw(c: &mut Commands, root: Entity, panel: Entity, page: Page) {
     }
 }
 
+/// Whether the open drafts have a part of their own: beside the list there is
+/// no room for them under what the chosen set says.
+fn pods_apart(page: Page) -> bool {
+    page.one_column() || page.state.draft.window.y < 800.
+}
+
+/// `Open drafts · 2`.
+fn open_pods(page: Page) -> String {
+    let count = page.state.draft.data.rooms.len();
+    format!("{} · {count}", page.say(Phrase::DraftOpen))
+}
+
 /// The parts of the door, and what narrows the list. The decade's button is
 /// what its menu hangs from.
 fn tools(c: &mut Commands, panel: Entity, page: Page) -> Option<Entity> {
     let mut tabs = vec![
-        (Tab::Sets, Phrase::DraftSets),
-        (Tab::Baylee, Phrase::DraftBaylee),
-        (Tab::Cube, Phrase::DraftCube),
+        (Tab::Sets, page.say(Phrase::DraftSets)),
+        (Tab::Baylee, page.say(Phrase::DraftBaylee)),
+        (Tab::Cube, page.say(Phrase::DraftCube)),
     ];
-    if page.one_column() {
-        tabs.push((Tab::Pods, Phrase::DraftOpen));
+    let open = open_pods(page);
+    if pods_apart(page) {
+        tabs.push((Tab::Pods, &open));
     }
     let tools = row(c, panel, page, true);
-    let names: Vec<_> = tabs.iter().map(|(_, name)| page.say(*name)).collect();
+    let names: Vec<_> = tabs.iter().map(|(_, name)| *name).collect();
     let at = tabs
         .iter()
         .position(|(tab, _)| *tab == page.state.draft.door.tab)
@@ -448,31 +456,17 @@ fn tile(c: &mut Commands, parent: Entity, page: Page, at: usize, set: Option<&Dr
         n.flex_basis = px_fixed(0.);
         n.overflow = Overflow::clip();
     });
-    let first = row(c, text, page, false);
-    c.entity(first).entry::<Node>().and_modify(|mut n| {
-        n.align_items = AlignItems::Baseline;
-        n.column_gap = px_fixed(8.);
-    });
     let name = set.map_or_else(
         || page.say(Phrase::DraftAllSets).to_owned(),
         |set| set.name.clone(),
     );
-    // A long name gives way, the year never does.
+    // The name has its line to itself: the longest ones fill it.
+    let first = row(c, text, page, false);
     clipped(c, first, page, &name, kit.m.text, palette::INK);
-    if let Some(set) = set {
-        let year = label(c, first, page, set.year(), kit.m.small, palette::MUTED);
-        c.entity(year)
-            .entry::<Node>()
-            .and_modify(|mut n| n.flex_shrink = 0.);
-    }
-    label(
-        c,
-        text,
-        page,
-        &pack_line(page, set),
-        kit.m.small,
-        palette::MUTED,
-    );
+    let second = row(c, text, page, false);
+    let pack = pack_line(page, set);
+    let pack = set.map_or_else(|| pack.clone(), |set| format!("{} · {pack}", set.year()));
+    clipped(c, second, page, &pack, kit.m.small, palette::MUTED);
     let Some(set) = set else { return };
     let (said, ink) = if set.complete() {
         (page.say(Phrase::DraftComplete).to_owned(), palette::HEAL)
@@ -585,7 +579,7 @@ fn about(c: &mut Commands, parent: Entity, page: Page) {
             c,
             card,
             page,
-            &Phrase::DraftReplaced.fill(lang, &[&set.replaced.join(", ")]),
+            &Phrase::DraftReplaced.fill(lang, &[&set.replaced.join(" · ")]),
             kit.m.small,
             palette::MUTED,
         );
@@ -652,9 +646,11 @@ fn create(c: &mut Commands, parent: Entity, page: Page) {
         (Press::Draft(Action::Seats(counts[i])), Current(i == at))
     });
     // Four numbers stand beside each other or not at all.
-    c.entity(chairs)
-        .entry::<Node>()
-        .and_modify(|mut n| n.flex_shrink = 0.);
+    c.entity(chairs).entry::<Node>().and_modify(|mut n| {
+        n.flex_shrink = 0.;
+        // Rounding on a canvas drawn smaller took the last one down a line.
+        n.flex_wrap = FlexWrap::NoWrap;
+    });
     orders::items_of(c, chairs, table(page), "seats");
     c.entity(line).add_child(chairs);
     let short;
@@ -840,7 +836,6 @@ fn deck_row(
     orders::item(c, face, &orders::DRAFT, "decks", at);
     c.entity(list).add_child(face);
     clipped(c, face, page, &deck.name, kit.m.text, palette::INK);
-    grow(c, face);
     let cards = (deck.copies + deck.side_copies) as usize;
     label(
         c,
@@ -912,14 +907,9 @@ fn pod(c: &mut Commands, parent: Entity, page: Page, index: usize, room: &DraftR
         kit.m.text,
         palette::MUTED,
     );
-    clipped(
-        c,
-        text,
-        page,
-        &room.players.join(", "),
-        kit.m.small,
-        palette::MUTED,
-    );
+    let second = row(c, text, page, false);
+    let players = room.players.join(", ");
+    clipped(c, second, page, &players, kit.m.small, palette::MUTED);
     let join = controls::button(
         c,
         kit,
