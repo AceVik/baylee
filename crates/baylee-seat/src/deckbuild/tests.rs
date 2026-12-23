@@ -157,7 +157,7 @@ fn the_check_agrees_with_the_host_on_every_deck() {
     block_ended.blocked[0].until = Some("2026-11-26T00:00:00Z".into());
     let singleton = rows(
         "W",
-        &["98 Plains", "1 Sol Ring", "1 Swords to Plowshares"],
+        &["98 Plains", "1 Counterspell", "1 Swords to Plowshares"],
         &[],
     );
     let commander = rows(
@@ -181,7 +181,7 @@ fn the_check_agrees_with_the_host_on_every_deck() {
             standard.clone(),
             with(&[(card("Counterspell"), "lbl")]),
             false,
-            "«Counterspell» is banned in standard",
+            "«Counterspell» is banned in Standard",
         ),
         (
             "not legal",
@@ -189,7 +189,7 @@ fn the_check_agrees_with_the_host_on_every_deck() {
             standard.clone(),
             with(&[(card("Llanowar Elves"), "lnl")]),
             false,
-            "«Llanowar Elves» is not legal in standard",
+            "«Llanowar Elves» is not legal in Standard",
         ),
         (
             "no verdict",
@@ -197,7 +197,7 @@ fn the_check_agrees_with_the_host_on_every_deck() {
             standard.clone(),
             facts(&base[..1]),
             false,
-            "has no standard verdict for «Counterspell»",
+            "has no Standard verdict for «Counterspell»",
         ),
         (
             "a fifth copy",
@@ -260,23 +260,39 @@ fn the_check_agrees_with_the_host_on_every_deck() {
             Format::Highlander,
             rows(
                 "W",
-                &["97 Plains", "2 Sol Ring", "1 Swords to Plowshares"],
+                &["97 Plains", "2 Counterspell", "1 Swords to Plowshares"],
                 &[],
             ),
             legal.clone(),
             false,
-            "«Sol Ring» is in the deck 2 times, and at most 1",
+            "«Counterspell» is in the deck 2 times, and at most 1",
         ),
         (
-            "highlander, a duplicate in the sideboard",
+            "highlander, a sideboard",
             Format::Highlander,
             Rows {
-                sideboard: vec!["1 Sol Ring".into()],
+                sideboard: vec!["1 Llanowar Elves".into()],
                 ..singleton
             },
             legal.clone(),
             false,
-            "«Sol Ring» is in the deck 2 times",
+            "the sideboard holds 1 cards, and may hold at most 0",
+        ),
+        (
+            "highlander, more than a hundred",
+            Format::Highlander,
+            rows("W", &["101 Plains"], &[]),
+            legal.clone(),
+            true,
+            "",
+        ),
+        (
+            "highlander, a card the council bans and Vintage takes",
+            Format::Highlander,
+            rows("W", &["99 Plains", "1 Sol Ring"], &[]),
+            legal.clone(),
+            false,
+            "«Sol Ring» is banned in European Highlander",
         ),
         (
             "commander, legal",
@@ -312,7 +328,7 @@ fn the_check_agrees_with_the_host_on_every_deck() {
             commander,
             with(&[(card("Sol Ring"), "bll")]),
             false,
-            "«Sol Ring» is banned in commander",
+            "«Sol Ring» is banned in Commander",
         ),
     ];
     for (what, format, rows, facts, passes, says) in cases {
@@ -633,7 +649,7 @@ async fn a_model_is_told_each_fault_and_fixes_it() {
         told[2]
     );
     assert!(
-        told[3].contains("«Counterspell» is banned in standard"),
+        told[3].contains("«Counterspell» is banned in Standard"),
         "{}",
         told[3]
     );

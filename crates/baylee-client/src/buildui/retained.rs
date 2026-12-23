@@ -75,6 +75,8 @@ struct Whole {
     popover: String,
     /// What a draft says over its builder (drawn there as well).
     draft: String,
+    /// The formats' lists behind the rows' marks.
+    bans: Option<String>,
 }
 
 impl Whole {
@@ -86,6 +88,7 @@ impl Whole {
             pane: env.layout.one_pane().then_some(env.ui().pane),
             popover: format!("{:?}|{}", env.state.header_menu, env.state.front_menu),
             draft: crate::lobby::drafting::over_the_builder(env.state, env.lang()),
+            bans: env.state.lobby.bans_version().map(str::to_owned),
         }
     }
 }

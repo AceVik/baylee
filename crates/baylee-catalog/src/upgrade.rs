@@ -49,7 +49,7 @@ pub enum Outcome {
 /// provider still cannot supply all stored printings' rules facts.
 pub async fn bulk(catalog: &Catalog) -> Result<Outcome> {
     run(catalog, || {
-        ingest::bulk(catalog, ingest::Feed::AllLanguages)
+        ingest::bulk(catalog, ingest::Feed::AllLanguages, false)
     })
     .await
 }

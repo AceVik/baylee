@@ -34,7 +34,7 @@ use crate::cardquery::{
     Colors, Flag, Key, Op, PoolSet, Query, Rarity, ShelfList, Surface, Term, Value, value_of,
 };
 use crate::textbuf::{Dir, Step, TextBuffer};
-use baylee_cards::formats::{EUROPEAN_HIGHLANDER, HIGHLANDER};
+use baylee_cards::formats::HIGHLANDER;
 
 /// One thing standing in the row of controls a dialog draws.
 ///
@@ -201,7 +201,7 @@ pub const SET_CHOICES: usize = 12;
 
 /// The formats a player reaches for first, in that order; a format the table
 /// holds and this does not name comes after, in its own order.
-const FORMATS_FIRST: [&str; 10] = [
+const FORMATS_FIRST: [&str; 9] = [
     "standard",
     "pioneer",
     "modern",
@@ -211,7 +211,6 @@ const FORMATS_FIRST: [&str; 10] = [
     "pauper",
     "brawl",
     HIGHLANDER,
-    EUROPEAN_HIGHLANDER,
 ];
 
 /// Where a format comes in a list of them: [`FORMATS_FIRST`] in its order,
@@ -256,12 +255,12 @@ pub fn choices<'a>(key: &Key, typed: &str, surface: Surface<'a>) -> Vec<Choice<'
             .map(String::as_str)
             .filter(|format| format.contains(&typed))
             .collect();
-        if facts.knows_format("vintage") {
-            for key in [HIGHLANDER, EUROPEAN_HIGHLANDER] {
-                if key.contains(&typed) && !formats.contains(&key) {
-                    formats.push(key);
-                }
-            }
+        // A gateway before 0.5.0 sends no column of its own for it.
+        if facts.knows_format("vintage")
+            && HIGHLANDER.contains(&typed)
+            && !formats.contains(&HIGHLANDER)
+        {
+            formats.push(HIGHLANDER);
         }
         formats.sort_by_key(|format| format_rank(format));
         return formats.into_iter().map(Choice::Format).collect();

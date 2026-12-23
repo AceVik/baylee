@@ -142,6 +142,29 @@ pub(super) fn keyboard(
         }
         return;
     }
+    // The page of ban lists: Esc clears its search, then closes it.
+    if state.lobby.bans_open() {
+        if codes.just_pressed(KeyCode::Escape) {
+            if state.lobby.field(Field::BanSearch).is_empty() {
+                super::bans::close(&mut state);
+            } else {
+                state.lobby.set_field(Field::BanSearch, "");
+            }
+        } else if !keys.is_empty() && !SoftKeyboard::owns_typing() {
+            text_field_keys(
+                &mut keys,
+                &codes,
+                &mut state,
+                &mut prefs,
+                &mailbox,
+                Form::Settings,
+                clipboard.as_deref_mut(),
+                &mut form_paste,
+            );
+        }
+        keys.clear();
+        return;
+    }
     if state.confirmation.is_some() {
         keys.clear();
         if codes.just_pressed(KeyCode::Escape) {
@@ -770,7 +793,7 @@ enum Form {
     /// The table screen: Play, Decks, the room.
     Table,
     /// The settings screen: its search, which filters as it is typed, and the
-    /// account page's name.
+    /// account page's name. And the search of the ban lists' page.
     Settings,
 }
 

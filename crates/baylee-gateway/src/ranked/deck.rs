@@ -1,6 +1,7 @@
 //! Host-side ranked admission and the only supported ranked table configuration.
 
 use baylee_cards::decks::LoadedDeck;
+use baylee_cards::ranked::Registration;
 use baylee_cardtext::PoolFacts;
 use baylee_core::preset::{FormatId, GamePreset, HouseRules, SeatController};
 use central_api::ranked::{Format, PoolEntry};
@@ -19,7 +20,7 @@ async fn catalog_facts(state: &Shared) -> Result<std::sync::Arc<PoolFacts>, Fail
     let catalog = state.catalog.as_ref().ok_or_else(unavailable)?;
     let held = state
         .pool_facts
-        .get(catalog)
+        .get(catalog, crate::bans::council(&state.db))
         .await
         .map_err(|e| db_down(&e))?;
     held.table.clone().ok_or_else(unavailable)
@@ -36,19 +37,21 @@ fn legal(
         .map_err(|why| err_saying(StatusCode::BAD_REQUEST, why))
 }
 
-/// The host computes both proof and rating pool from the cards it resolved.
-pub(crate) async fn validate(
-    state: &Shared,
+/// A registered deck, with the proof and the rating pool the host computed
+/// from the cards it resolved.
+pub(crate) type Registered = (LoadedDeck, [u8; 32], Vec<PoolEntry>);
+
+fn register(
     format: Format,
-    cards: &[String],
-    sideboard: &[String],
-    commanders: &[String],
-) -> Result<(LoadedDeck, [u8; 32], Vec<PoolEntry>), Failure> {
-    let reg = baylee_cards::ranked::registration(format.as_str(), cards, sideboard, commanders)
-        .map_err(|why| err_saying(StatusCode::BAD_REQUEST, why))?;
-    let facts = catalog_facts(state).await?;
-    legal(&state.blocks, format, &reg.deck, &facts)?;
-    // Verify alternate physical printings before accepting even the first seat.
+    [cards, sideboard, commanders]: [&[String]; 3],
+) -> Result<Registration, Failure> {
+    baylee_cards::ranked::registration(format.as_str(), cards, sideboard, commanders)
+        .map_err(|why| err_saying(StatusCode::BAD_REQUEST, why))
+}
+
+/// Verifies alternate physical printings before accepting even the first
+/// seat, and answers what is registered.
+async fn registered(state: &Shared, reg: Registration) -> Result<Registered, Failure> {
     let mut single = baylee_cards::decks::preset_for_all(0, &[&reg.deck]);
     crate::routes::hydrate_rules(state, &mut single).await?;
     let pool = baylee_cards::ranked::rating_pool(&reg)
@@ -56,6 +59,31 @@ pub(crate) async fn validate(
         .map(|(card, copies)| PoolEntry { card, copies })
         .collect();
     Ok((reg.deck, reg.digest, pool))
+}
+
+/// Reads a deck and holds it to its format's rules and list as they stand
+/// now. The refusal names cards: it is for the deck's own player.
+pub(crate) async fn validate(
+    state: &Shared,
+    format: Format,
+    cards: &[String],
+    sideboard: &[String],
+    commanders: &[String],
+) -> Result<Registered, Failure> {
+    let reg = register(format, [cards, sideboard, commanders])?;
+    let facts = catalog_facts(state).await?;
+    legal(&state.blocks, format, &reg.deck, &facts)?;
+    registered(state, reg).await
+}
+
+/// Reads a deck that was registered before, without asking whether its format
+/// still takes it: [`preset`] asks that of a duel that has not begun.
+pub(super) async fn resolve(
+    state: &Shared,
+    format: Format,
+    zones: [&[String]; 3],
+) -> Result<Registered, Failure> {
+    registered(state, register(format, zones)?).await
 }
 
 pub(crate) fn mode(format: Format) -> (FormatId, i32) {
@@ -124,9 +152,21 @@ pub(super) async fn preset(
     ai_seats: u8,
 ) -> Result<GamePreset, Failure> {
     // Recheck both registrations after the second player arrives. A catalog
-    // revision or a gateway block may have changed while the first waited.
+    // revision, a ban or a gateway block may have come while the first waited.
     let facts = catalog_facts(state).await?;
     check_pair(&state.blocks, format, decks, &facts)?;
+    begun(state, format, decks, seed, ai_seats).await
+}
+
+/// The table of a duel that has begun, for an engine that takes it over. A
+/// ban that came since touches no game that is being played.
+pub(super) async fn begun(
+    state: &Shared,
+    format: Format,
+    decks: [&LoadedDeck; 2],
+    seed: u64,
+    ai_seats: u8,
+) -> Result<GamePreset, Failure> {
     let mut preset = duel(format, decks, seed, ai_seats);
     crate::routes::hydrate_rules(state, &mut preset).await?;
     preset
@@ -171,6 +211,56 @@ mod tests {
             assert!(body.refused.is_none());
             assert!(check_pair(&blocks, Format::Standard, pair, &PoolFacts::default()).is_err());
         }
+    }
+
+    /// A card the council bans while the first player waits. Both decks were
+    /// fine at registration; the start refuses the pair and names no card,
+    /// because either player may be the one who reads it.
+    #[test]
+    fn a_council_ban_that_came_meanwhile_stops_the_start() {
+        use baylee_cardtext::{CardLine, Legality, PoolFactsBody};
+        let index = |name: &str| baylee_cards::decks::by_name(name).unwrap().get();
+        let table = |council: Legality| {
+            let rows = [("Forest", Legality::Legal), ("Skullclamp", council)]
+                .into_iter()
+                .map(|(name, verdict)| CardLine {
+                    index: index(name),
+                    legalities: [
+                        ("vintage".to_owned(), "legal".to_owned()),
+                        ("highlander".to_owned(), verdict.word().to_owned()),
+                    ]
+                    .into(),
+                    printed: Vec::new(),
+                })
+                .collect();
+            PoolFacts::from(PoolFactsBody::assemble(Vec::new(), rows))
+        };
+        let read = |rows: &[&str]| {
+            let rows: Vec<String> = rows.iter().map(|row| (*row).to_owned()).collect();
+            baylee_cards::ranked::registration("highlander", &rows, &[], &[])
+                .unwrap()
+                .deck
+        };
+        let plain = read(&["100 Forest"]);
+        let clamped = read(&["100 Forest", "1 Skullclamp"]);
+        let blocks = crate::blocks::Blocks::default();
+        let pair = [&plain, &clamped];
+        assert!(check_pair(&blocks, Format::Highlander, pair, &table(Legality::Legal)).is_ok());
+        let (code, Json(body)) =
+            check_pair(&blocks, Format::Highlander, pair, &table(Legality::Banned)).unwrap_err();
+        assert_eq!(code, StatusCode::BAD_REQUEST);
+        assert_eq!(body.error, "ranked registration no longer valid");
+        let (_, Json(body)) = legal(
+            &blocks,
+            Format::Highlander,
+            &clamped,
+            &table(Legality::Banned),
+        )
+        .unwrap_err();
+        assert_eq!(
+            body.error,
+            "the deck does not fit European Highlander: Skullclamp is banned"
+        );
     }
 
     #[test]

@@ -236,12 +236,14 @@ pub fn incomplete(deck: &LoadedDeck) -> Option<CardIndex> {
         })
 }
 
-/// Applies catalog legality and all shape checks to the deck the host will use.
-/// Baylee Highlander uses its own 100-card singleton shape and the Vintage
-/// paper card pool, for which the catalog has per-card legality verdicts.
+/// Applies catalog legality and all shape checks to the deck the host will
+/// use. `highlander` is European Highlander, whose list the gateway keeps
+/// ([`formats::card_legality`]).
 ///
 /// # Errors
-/// Reports an illegal deck, unknown catalog verdict or incomplete card script.
+/// Names what is wrong with an illegal deck, an unknown catalog verdict or an
+/// incomplete card script. It names cards: only the deck's own player may
+/// read it.
 pub fn admit(format: &str, deck: &LoadedDeck, facts: &PoolFacts) -> Result<(), String> {
     if !matches!(format, "standard" | "commander" | formats::HIGHLANDER) {
         return Err("unknown ranked format".into());
@@ -254,8 +256,21 @@ pub fn admit(format: &str, deck: &LoadedDeck, facts: &PoolFacts) -> Result<(), S
             list: None,
         },
     );
-    if report.standing() != Standing::Legal {
-        return Err("deck has illegal cards, an invalid shape or missing format verdicts".into());
+    match report.standing() {
+        Standing::Legal => {}
+        Standing::Illegal => {
+            return Err(format!(
+                "the deck does not fit {}: {}",
+                formats::english_name(format),
+                formats::in_english(&report.problems)
+            ));
+        }
+        Standing::Unknown => {
+            return Err(format!(
+                "the catalog has no {} verdict for every card of the deck",
+                formats::english_name(format)
+            ));
+        }
     }
     if let Some(card) = incomplete(deck) {
         let def = crate::by_index(card).ok_or("unknown ranked card")?;

@@ -1227,7 +1227,11 @@ GET /pool/facts?have=<version>   304 with no body while that is the table
   not the catalog's stamp, because the stamp goes back when a catalog is
   restored and two gateways on two catalogs can hold the same one.
 - `formats` are Scryfall's keys, sorted, as the catalog stores them. They follow
-  the feed: a new format needs no release of anything.
+  the feed: a new format needs no release of anything. From 0.5.0 on
+  `highlander` is among them where `vintage` is: European Highlander, which no
+  feed has, with the council's list as this gateway holds it
+  (`docs/banlists-and-formats.md` §"European Highlander"). A reader without
+  that column takes Vintage's verdict and the bans it was built with.
 - `sets` are the sets the pool was printed in, newest first.
 - `verdicts` are the distinct verdict strings, one letter per format in
   `formats` order: `l` legal, `b` banned, `r` restricted, `n` not legal, `-`
@@ -6346,7 +6350,9 @@ read from that one answer; a list with none leaves the key out.
 **An official list** (`builtin`) is one row per format the feed names, brought in
 step with `card_legalities` when the catalog's stamp moves: the pool's cards it bans
 or restricts, read by whoever asks, written by nobody. `PUT` answers `403`,
-and `DELETE` `404`, because it is nobody's. Without a catalog there are none.
+and `DELETE` `404`, because it is nobody's. European Highlander's (`highlander`)
+follows its council instead of the feed: the pool's cards the council bans, and
+those of the categories it bans. Without a catalog it is the only one.
 
 **An own list** is its owner's alone. A list that is not the caller's and one that
 does not exist answer alike, `404 no such list`, on every route, so an id proves
@@ -6444,6 +6450,80 @@ that became illegal later is told:
 
 `standing` is `legal`, `illegal` or `unknown` (no catalog, or a format whose shape
 this build does not know). A deck of `freeform` has nothing to keep to.
+
+### The formats' lists and their changes (`GET /bans`)
+
+What each paper format takes, bans, restricts or has on trial today, and what
+changed since this gateway began to watch. It is for the client's "Ban lists"
+page, for the website and for the runner that asks before each game whether a
+language model's deck still stands. It needs **no session**, writes nothing and
+holds nothing about a person. New with 0.5.0; a gateway before it answers `404`.
+
+```
+GET /bans                        everything, about 60 kB
+If-None-Match: "<version>"       304 with no body while nothing changed
+```
+
+```json
+{"version": "b768281be93d5f67",
+ "formats": [
+   {"key": "highlander", "name": "European Highlander",
+    "version": "03d1c8a94e77b2f0",
+    "rule": "Cards from every paper set, one copy each except basic lands.",
+    "deck": {"cards": 100, "exact": false, "copies": 1, "sideboard": 0},
+    "changed": "2026-11-15",
+    "source": {"name": "European Highlander Council",
+               "url": "https://europeanhighlander.eu/rules/"},
+    "read": "2026-12-24", "history_from": "2026-11-15",
+    "banned": [{"name": "Ancestral Recall", "index": 229},
+               {"name": "Chaos Orb", "group": "dexterity"}],
+    "restricted": [],
+    "trial": [{"name": "Skullclamp", "index": 4711,
+               "since": "2026-11-15", "until": "2027-02-15"}]}],
+ "changes": [
+   {"format": "highlander", "name": "Skullclamp", "index": 4711,
+    "was": "banned", "now": "trial",
+    "since": "2026-11-15", "until": "2027-02-15", "seen": "2026-11-15"},
+   {"format": "modern", "name": "Example Card",
+    "was": "legal", "now": "banned", "seen": "2027-01-20"}]}
+```
+
+`baylee_cardtext::BansBody` is the one type both ends link. An absent field is
+left out and never `null`; a reader passes over a field it does not know. Every
+date is a UTC day, `YYYY-MM-DD`.
+
+| Field | Says |
+| --- | --- |
+| `version` | 16 hex digits of a hash of the rest, and the `ETag` |
+| `formats` | in the order to offer them: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `commander`, `duel` (Duel Commander), `highlander` (European Highlander), then any other paper format. No digital format, and not Old School, whose verdict hangs on the printing. |
+| `name` | the format's English name, for a reader that has no word of its own for `key` |
+| `version` (of a format) | the same kind of hash over this format alone: it moves when its rule, a card or a day of it does, and not when it was only read again |
+| `rule` | which cards the format takes, in one English sentence of our own, for a reader the list is too long for: "Cards from sets since Eighth Edition (2003), except the banned ones." Standard's names its oldest and newest set and follows the rotation. |
+| `deck` | the size of the main deck with its commanders, whether that is the exact size or the least, the copies a card without a text of its own may have, and the most a sideboard holds; left out for a format whose shape this gateway does not check |
+| `changed` | the day of the newest change of this format in `changes`: its `since`, else its `seen`; left out while there is none |
+| `source` | who the list was read from, by name and address, to be shown with it. `official`, of the same shape, is the format's own page where that is another one. |
+| `read` | the day the source was last read and said this; left out until it was read once |
+| `history_from` | the first day a change of this format could be seen. **What came before is not known here and is not in `changes`:** a card without `since` or `seen` was on the list on that day already. Left out by a gateway whose catalog was last filled before 0.5.0. |
+| `banned`, `restricted`, `trial` | the cards, by English name. `restricted` is one copy a deck. `trial` is legal for now and says until when. |
+| `banned_as_commander` | cards a deck may hold and not be led by; left out where there are none. Only `duel` has them. The card feed calls them "restricted" there; it is not one copy a deck. |
+| `index` | the registry index `GET /pool` numbers the card by, where this gateway plays it |
+| `group` | why the list bans a card where it says so: `dexterity`, `policy` (cards taken out of every format for what they depict) or `category` (ante, Conspiracy, stickers and Attractions). Only `highlander` has them. |
+| `changes` | the newest first, at most 200, over all formats |
+| `was`, `now` | `legal`, `banned`, `restricted`, `banned_as_commander` or `trial` |
+| `since`, `until` | a day **the source itself names**. Neither the card feed nor the council gives one for an ordinary ban, so most changes have none. |
+| `seen` | the day this gateway first read the change. Say "seen on", and not "banned since", where `since` is missing. |
+| `read_by` | `assistant` where Central's assistant read the page because the gateway's own reader could not. The answer passed the same checks. Left out otherwise. |
+
+A list holds every card its source names, with `index` left out for one this
+gateway has no card for, so it is the whole list and not the pool's part of it.
+Names, verdicts and days are all it sends: no Scryfall id, picture, text, set or
+price (`docs/legal.md` §3). A card that enters a format with a new set or leaves
+it by rotation is no change of a list and is not in `changes`.
+
+The answer is the same for every caller: `Cache-Control: public, max-age=300`,
+`Access-Control-Allow-Origin: *`, no cookie read or set. An address (an IPv6
+address per /64) has 60 requests a minute, then `429` with `Retry-After`. A
+gateway without a card catalog answers `highlander` alone.
 
 ### Which clock a table plays at
 

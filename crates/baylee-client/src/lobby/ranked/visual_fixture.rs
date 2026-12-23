@@ -721,6 +721,86 @@ pub(crate) fn host_room(state: &mut LobbyState, scene: &str) -> bool {
     true
 }
 
+/// The formats' lists, as a gateway answers `GET /bans`: European Highlander
+/// as this build was compiled with it, and a quiet Modern.
+pub(crate) fn ban_lists(state: &mut LobbyState) -> bool {
+    use baylee_cards::formats as council;
+    use baylee_cardtext::{BanChange, BanEntry, BanSource, BansBody, FormatBans};
+    if !enabled() || !fixture_session(state) {
+        return false;
+    }
+    let since = council::EUROPEAN_BANS_SINCE.to_owned();
+    let entry = |card: &baylee_core::ids::CardIndex| BanEntry {
+        name: baylee_client_core::deckcheck::english_name(card.0),
+        index: Some(card.0),
+        group: if council::EUROPEAN_DEXTERITY.contains(card) {
+            Some("dexterity".into())
+        } else if council::EUROPEAN_POLICY.contains(card) {
+            Some("policy".into())
+        } else {
+            None
+        },
+        ..default()
+    };
+    let trial: Vec<BanEntry> = council::EUROPEAN_TRIALS
+        .iter()
+        .map(|(card, from, until)| BanEntry {
+            since: Some((*from).to_owned()),
+            until: Some((*until).to_owned()),
+            ..entry(card)
+        })
+        .collect();
+    let changes = trial
+        .iter()
+        .map(|card| BanChange {
+            format: "highlander".into(),
+            name: card.name.clone(),
+            index: card.index,
+            was: "banned".into(),
+            now: "trial".into(),
+            since: card.since.clone(),
+            until: card.until.clone(),
+            seen: since.clone(),
+            ..default()
+        })
+        .collect();
+    let body = BansBody {
+        version: "fixture".into(),
+        formats: vec![
+            FormatBans {
+                key: "highlander".into(),
+                name: "European Highlander".into(),
+                source: BanSource {
+                    name: "European Highlander Council".into(),
+                    url: "https://europeanhighlander.eu/rules/".into(),
+                },
+                read: Some("2026-12-24".into()),
+                history_from: Some(since.clone()),
+                banned: council::EUROPEAN_BANS.iter().map(entry).collect(),
+                trial,
+                ..default()
+            },
+            FormatBans {
+                key: "modern".into(),
+                name: "Modern".into(),
+                source: BanSource {
+                    name: "Scryfall".into(),
+                    url: "https://scryfall.com/".into(),
+                },
+                read: Some("2026-12-24".into()),
+                history_from: Some("2026-12-24".into()),
+                banned: vec![entry(&council::EUROPEAN_TRIALS[0].0)],
+                ..default()
+            },
+        ],
+        changes,
+    };
+    state
+        .lobby
+        .apply(LobbyEvent::Bans(Some(std::sync::Arc::new(body))));
+    true
+}
+
 pub(super) fn reply(state: &mut LobbyState, action: Action) -> bool {
     if !matches!(action, Action::Join | Action::Cancel) || !enabled() || !fixture_session(state) {
         return false;

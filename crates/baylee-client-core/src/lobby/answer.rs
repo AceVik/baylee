@@ -206,6 +206,10 @@ impl Lobby {
                 self.busy = true;
                 Some(LobbyRequest::ListBanlists)
             }
+            LobbyEvent::Bans(body) => {
+                self.bans.read(body);
+                None
+            }
             LobbyEvent::RoomList(body) => {
                 self.room_list = body;
                 None

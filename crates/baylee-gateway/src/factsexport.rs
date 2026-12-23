@@ -107,7 +107,7 @@ async fn write(
 ) -> Result<String, String> {
     let catalog = Catalog::from_connection(db.clone());
     let held = crate::poolfacts::PoolFactsCache::default()
-        .get(&catalog)
+        .get(&catalog, crate::bans::council(db))
         .await
         .map_err(|e| format!("the card catalog: {e:#}"))?;
     let pool: PoolFactsBody =

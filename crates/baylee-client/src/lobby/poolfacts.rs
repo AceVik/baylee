@@ -95,6 +95,8 @@ pub(super) fn ask(state: &mut LobbyState, mailbox: &Mailbox) {
         mailbox,
         |body| Reply::Event(LobbyEvent::Banlists(body.lists)),
     );
+    // The official lists' reasons and days, for the deck rows' marks.
+    super::bans::ask(state, mailbox);
     let document = pool_facts_document(&state.gateway);
     let kept = crate::settings::store::read_named(&document);
     let have = kept.as_deref().and_then(version_of);

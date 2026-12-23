@@ -115,9 +115,11 @@ impl StoredDeck {
     /// What it plays: what it says, else the gateway's reading of a deck
     /// that says nothing.
     fn format(&self) -> String {
-        self.format
-            .clone()
-            .unwrap_or_else(|| baylee_cards::decks::format_of(&self.commanders).to_string())
+        let format = match &self.format {
+            Some(format) => baylee_cards::formats::canonical_format(format),
+            None => baylee_cards::decks::format_of(&self.commanders),
+        };
+        format.to_string()
     }
 
     /// The save timestamp for sorting (`Sort::LastSaved`). If `updated_at` was

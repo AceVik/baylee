@@ -368,6 +368,7 @@ pub(crate) fn register(app: &mut App) {
             &super::front::keys::TERMS,
             &super::front::keys::ABOUT,
             &super::memorial::ALBUM_ORDER,
+            &super::bans::ORDER,
             &crate::settingsui::keys::SETTINGS,
             &crate::settingsui::keys::PROFILE_SHEET,
             #[cfg(not(target_arch = "wasm32"))]

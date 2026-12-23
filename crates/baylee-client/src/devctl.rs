@@ -671,6 +671,10 @@ fn shell_knobs(
                 let hosted = visual_fixture::host_room(lobby, scene);
                 said.push(format!("\"hosted_room\":{hosted}"));
             }
+            if field(body, "ban_lists") == Some("true") {
+                let read = visual_fixture::ban_lists(lobby);
+                said.push(format!("\"ban_lists\":{read}"));
+            }
         }
         if let (Some(stage), Some(mem)) = (field(body, "auth_demo"), auth_progress.as_mut()) {
             mem.demo = auth_stage(stage);

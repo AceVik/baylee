@@ -185,7 +185,7 @@ impl Source {
     fn project(self, snapshot: DeckSnapshot, format: Format) -> Result<Snapshot, Error> {
         if snapshot.id != self.id
             || snapshot.revision != self.revision
-            || snapshot.draft.format != format.as_str()
+            || baylee_cards::formats::canonical_format(&snapshot.draft.format) != format.as_str()
         {
             return Err(Error::Conflict);
         }

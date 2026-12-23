@@ -148,8 +148,7 @@ fn signature(commands: &mut Commands, kit: Kit, look: &TileLook) -> Entity {
 fn details(commands: &mut Commands, kit: Kit, lang: Lang, look: &TileLook) -> Entity {
     let words = column(commands, kit, 6.0);
     if let Some((format, ink)) = look.badges.first() {
-        // Even a long localized format must stay readable. "Baylee" and
-        // "European" describe different Highlander rules.
+        // Even a long localized format must stay readable.
         let size = if format.chars().count() > 11 {
             kit.m.small
         } else {

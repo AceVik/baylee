@@ -13,6 +13,7 @@
 
 mod account;
 mod answer;
+mod bans;
 mod chairdecks;
 mod challenge;
 mod debug;
@@ -170,6 +171,8 @@ pub enum Field {
     /// search did not behave like the username). Typed into only while the
     /// settings screen is open ([`Lobby::set_settings_open`]).
     SettingsSearch,
+    /// What the page of ban lists is searched for ([`Lobby::open_bans`]).
+    BanSearch,
     /// The display name an account without one chooses, on the account page of
     /// the settings. Its own box and not the registration form's, whose rules
     /// it shares.
@@ -327,6 +330,15 @@ impl DeckLegality {
     }
 }
 
+/// Reads a format's key as the client compares it: a deck stored as
+/// `euhighlander` plays `highlander`, wherever its row comes from. The stored
+/// deck keeps its word until its player saves it again.
+pub(crate) fn format_key<'de, D: serde::Deserializer<'de>>(from: D) -> Result<String, D::Error> {
+    let said = String::deserialize(from)?;
+    let key = baylee_cards::formats::canonical_format(&said);
+    Ok(if key == said { said } else { key.to_owned() })
+}
+
 /// What a table holds a deck to, as the listing says (`rules`).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize, Serialize)]
 pub struct TableRules {
@@ -368,8 +380,9 @@ pub struct DeckSummary {
     /// The name the owner gave it.
     pub name: String,
     /// What the deck plays, in the store's spelling (`commander`,
-    /// `freeform`, …).
-    #[serde(default)]
+    /// `freeform`, …), and one key where the store has had two
+    /// ([`format_key`]).
+    #[serde(default, deserialize_with = "format_key")]
     pub format: String,
     /// Number of stored *lines* ("4 Llanowar Elves" is one), not cards.
     #[serde(default)]
@@ -556,7 +569,7 @@ pub struct GameSeat {
     #[serde(default)]
     pub deck: String,
     /// Deck format alongside its chosen name.
-    #[serde(default)]
+    #[serde(default, deserialize_with = "format_key")]
     pub format: String,
     /// Whether the chair is settled enough for the game to start.
     #[serde(default)]
@@ -1419,6 +1432,8 @@ pub struct Lobby {
     /// The settings screen stands over whatever screen this is: its search
     /// is then the one box typed into.
     settings_open: bool,
+    /// The page of ban lists, which stands over any screen as well.
+    bans: bans::Bans,
     performer: Performer,
     decks: Vec<DeckSummary>,
     games: Vec<GameSummary>,
@@ -1691,6 +1706,7 @@ impl Lobby {
             | Field::ReplaySearch
             | Field::DraftSearch
             | Field::SettingsSearch
+            | Field::BanSearch
             | Field::RoomName
             | Field::TableAssist
             | Field::RoomAssist
@@ -1745,6 +1761,7 @@ impl Lobby {
             Field::ReplaySearch => &self.replay_search,
             Field::DraftSearch => &self.draft_search,
             Field::SettingsSearch => &self.settings_search,
+            Field::BanSearch => &self.bans.search,
             Field::OwnName => &self.own_name,
             Field::AccountPassword => &self.account_password,
         }
@@ -2471,6 +2488,10 @@ impl Lobby {
         if self.settings_open || of_settings {
             return self.settings_open && of_settings;
         }
+        // So does the page of ban lists, and has its search.
+        if self.bans_open() || self.focus == Field::BanSearch {
+            return self.bans_open() && self.focus == Field::BanSearch;
+        }
         match self.screen {
             // One form at a time: the address without a gateway, the
             // account's fields with one.
@@ -2502,6 +2523,7 @@ impl Lobby {
                 | Field::ReplaySearch
                 | Field::DraftSearch
                 | Field::SettingsSearch
+                | Field::BanSearch
                 | Field::OwnName
                 | Field::AccountPassword => false,
             },
@@ -3067,6 +3089,7 @@ impl Lobby {
             Field::ReplaySearch => &mut self.replay_search,
             Field::DraftSearch => &mut self.draft_search,
             Field::SettingsSearch => &mut self.settings_search,
+            Field::BanSearch => &mut self.bans.search,
             Field::OwnName => &mut self.own_name,
             Field::AccountPassword => &mut self.account_password,
         }

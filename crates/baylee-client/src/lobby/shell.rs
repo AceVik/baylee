@@ -496,21 +496,29 @@ pub(super) fn ui(
     // shows changed: a builder system that writes the lobby every frame
     // otherwise respawned the sheet every frame, and no click or Tab could
     // land on it (found on the live walk).
-    let history_now = (state.lobby.screen() == &Screen::Build
-        && state.lobby.library().page.is_some())
-    .then(|| {
-        format!(
-            "{:?}|{}|{}|{:?}|{:?}",
-            state.lobby.library(),
-            state.confirm_restore,
-            state.decks.show_all,
-            state.lobby.lang(),
-            // Export… over the sheet: the dialog is part of what it shows.
-            state
-                .lobby
-                .builder()
-                .export_version()
-                .and(state.lobby.builder().transfer()),
+    // The page of ban lists over it is drawn the same way.
+    let history_now = if state.lobby.screen() == &Screen::Build && state.lobby.bans_open() {
+        Some(super::bans::drawn_from(&state))
+    } else {
+        None
+    };
+    let history_now = history_now.or_else(|| {
+        (state.lobby.screen() == &Screen::Build && state.lobby.library().page.is_some()).then(
+            || {
+                format!(
+                    "{:?}|{}|{}|{:?}|{:?}",
+                    state.lobby.library(),
+                    state.confirm_restore,
+                    state.decks.show_all,
+                    state.lobby.lang(),
+                    // Export… over the sheet: the dialog is part of what it shows.
+                    state
+                        .lobby
+                        .builder()
+                        .export_version()
+                        .and(state.lobby.builder().transfer()),
+                )
+            },
         )
     });
     if history_now.is_some()
@@ -559,6 +567,7 @@ pub(super) fn ui(
     if state.lobby.screen() == &Screen::Build
         && !state.settings.is_open()
         && state.lobby.library().page.is_none()
+        && !state.lobby.bans_open()
         && state.confirmation.is_none()
         && drawn.0 == Some(metrics.frame)
         && kit_same
@@ -863,11 +872,12 @@ pub(super) fn ui(
         commands.entity(root).add_child(dialog);
     }
     super::front::donate::sheet(&mut commands, root, &state, kit, &scrolled_to);
+    super::bans::sheet(&mut commands, root, &state, kit, metrics, &scrolled_to);
     super::confirm::draw(&mut commands, root, &state, &fonts, metrics);
     #[cfg(not(target_arch = "wasm32"))]
     super::confirm::draw_pairing(&mut commands, root, &state, &fonts, metrics);
     super::confirm::draw_refusal(&mut commands, root, &state, &fonts, metrics);
-    if state.confirmation.is_some() || state.lobby.refusal().is_some() {
+    if state.confirmation.is_some() || state.lobby.refusal().is_some() || state.lobby.bans_open() {
         *builder_drawn = None;
     }
     // The terms stand over whatever the sign-in led to, until answered;

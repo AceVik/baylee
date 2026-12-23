@@ -153,6 +153,8 @@ pub(super) struct AppState {
     /// Where the official ban lists stand against the catalog. See
     /// `banlists.rs`.
     pub(super) official_lists: banlists::OfficialLists,
+    /// The answer of `GET /bans` and who may ask. See `bans/route.rs`.
+    pub(super) bans: crate::bans::route::Cache,
     /// The disk mirror of card art (`BAYLEE_ART_PATH`, `off` to disable).
     ///
     /// An `Arc` of its own because the warming task outlives the request that
@@ -260,7 +262,11 @@ impl AppState {
     /// could not ask.
     pub(crate) async fn pool_table(&self) -> Option<Arc<baylee_catalog::PoolFacts>> {
         let catalog = self.catalog.as_ref()?;
-        match self.pool_facts.get(catalog).await {
+        match self
+            .pool_facts
+            .get(catalog, crate::bans::council(&self.db))
+            .await
+        {
             Ok(held) => held.table.clone(),
             Err(e) => {
                 tracing::warn!(%e, "reading the pool's table failed; a deck check goes without");

@@ -533,6 +533,7 @@ async fn stats(State(console): State<Admin>) -> Result<Json<ConsoleStats>, Refus
         auth_mode_source: app.auth_mode.source().as_str(),
     };
     let social = crate::social::console_counts(app).await;
+    let ban_lists = crate::bans::console(app).await;
     Ok(Json(ConsoleStats {
         at: iso(now),
         gateway,
@@ -569,6 +570,7 @@ async fn stats(State(console): State<Admin>) -> Result<Json<ConsoleStats>, Refus
             avg_secs_30d: stored.avg_game_secs_30d,
         },
         agents: agents(app),
+        ban_lists,
         social,
         daily,
     }))
@@ -593,6 +595,8 @@ pub(crate) struct ConsoleStats {
     games: ConsoleGameCounts,
     /// @description The engine agents connected now.
     agents: ConsoleAgentCounts,
+    /// @description How current the formats' ban lists are.
+    ban_lists: crate::bans::ConsoleBanLists,
     /// @description Friends and chat: `devices`, `friendships`, `groups`,
     /// `pending_slots` and `sockets`, all counts; `null` when the gateway
     /// has none or its counts could not be read.

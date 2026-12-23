@@ -1332,7 +1332,8 @@ impl Preferences {
         }
         let list = self.deck_variants.entry(deck_key.to_string()).or_default();
         if let Some(existing) = list.iter_mut().find(|v| {
-            v.format.eq_ignore_ascii_case(&variant.format)
+            let key = baylee_cards::formats::canonical_format;
+            key(&v.format).eq_ignore_ascii_case(key(&variant.format))
                 && v.label.eq_ignore_ascii_case(&variant.label)
         }) {
             *existing = variant;

@@ -1395,6 +1395,14 @@ fn a_room_says_what_it_holds_a_deck_to() {
     let found = presses(&mut app);
     assert!(found.contains(&Press::Room(RoomPress::ChooseList(0, None))));
     assert!(found.contains(&Press::Room(RoomPress::CloseLists)));
+    // The page of ban lists stands in for the choice, and gives it back.
+    let page = |press| Press::Shared(SharedPress::Bans(press));
+    press(&mut app, page(crate::lobby::bans::BansPress::Open));
+    let state = app.world().resource::<LobbyState>();
+    assert!(state.lobby.bans_open() && !state.lists_sheet);
+    press(&mut app, page(crate::lobby::bans::BansPress::Close));
+    let state = app.world().resource::<LobbyState>();
+    assert!(!state.lobby.bans_open() && state.lists_sheet);
     // Twenty-odd lists stand taller than a window: the sheet has to scroll,
     // or the last of them, a player's own, are out of reach.
     let scrolls = app

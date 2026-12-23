@@ -363,6 +363,8 @@ pub struct LobbyState {
     pub(crate) chair_sheet: Option<u32>,
     /// Whether the host's choice of a list stands open.
     pub(crate) lists_sheet: bool,
+    /// The sheet the page of ban lists stands in for (`bans`).
+    pub(crate) bans_under: Option<bans::Under>,
     /// The chair sheet lists the gateway's hosted models instead.
     pub(crate) hosted_sheet: bool,
     /// The room's seats show their side as a chip that steps on (Set teams).
@@ -824,6 +826,7 @@ impl LobbyState {
             room_away: false,
             chair_sheet: None,
             lists_sheet: false,
+            bans_under: None,
             hosted_sheet: false,
             teams_edit: false,
             invite_copied: false,
@@ -1343,6 +1346,7 @@ mod advent_table;
 pub(crate) mod assistant;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) mod auto_login;
+pub(crate) mod bans;
 mod build_press;
 pub(crate) mod card_fill;
 mod challenges;

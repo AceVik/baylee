@@ -271,6 +271,7 @@ pub(super) async fn run() {
         texts: texts::TextCache::default(),
         pool_facts: poolfacts::PoolFactsCache::default(),
         official_lists: banlists::OfficialLists::default(),
+        bans: crate::bans::route::Cache::default(),
         art: Arc::new(art::ArtCache::from_env()),
         deck_images: Arc::new(cosmetics::Store::from_env()),
         feedback,
@@ -308,6 +309,8 @@ pub(super) async fn run() {
         .await
         .unwrap_or_else(|e| panic!("card blocks: {e}"));
     blocks::spawn_refresh(state.clone());
+    // Before serving: every check of a Highlander deck reads this list.
+    crate::bans::update::start(&state).await;
     // Before serving, so it is done by the time anybody can upload (#301).
     account::sweep_pictures(&state).await;
     // The running games kept before a restart, back in the lobby and waiting

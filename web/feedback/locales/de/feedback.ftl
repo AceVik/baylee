@@ -958,6 +958,12 @@ srv-gateway = Gateway
 srv-reachable = antwortete in { $ms } ms
 srv-unreachable = hat nicht geantwortet
 srv-checking = prüft…
+srv-banLists = Bannlisten
+srv-highlanderList = European Highlander
+srv-feedVerdicts = Alle anderen Formate
+srv-readOn = gelesen am { $day }
+srv-notRead = noch nicht gelesen
+srv-listKept = Die letzte Lesung ließ die alte Liste in Kraft: { $why }
 
 sets-title = Fortschritt im Pool
 sets-all = Alle Sets

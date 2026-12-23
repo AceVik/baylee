@@ -106,6 +106,7 @@ impl fmt::Debug for LobbyEvent {
             Self::DeckLoaded { .. } => "DeckLoaded",
             Self::Banlists(_) => "Banlists",
             Self::Banlist(..) => "Banlist",
+            Self::Bans(_) => "Bans",
             Self::RoomList(_) => "RoomList",
             Self::ChairDecks(_) => "ChairDecks",
             Self::BanlistDeleted(_) => "BanlistDeleted",

@@ -10,7 +10,7 @@ pub async fn provision(gateway: &super::Gateway) -> tokio::task::JoinHandle<()> 
 }
 
 /// Populate the authoritative catalog without supplying an execution agent:
-/// Forest legal in all three formats, and, where `BAYLEE_E2E_AI_DECKS`
+/// Forest legal in all three formats, Sol Ring restricted in Vintage, and, where `BAYLEE_E2E_AI_DECKS`
 /// names a deck directory (the AI players' test with a real runner), every
 /// card of every deck version in it legal in its deck's format, so the host
 /// admits the decks a real pilot brings.
@@ -30,6 +30,18 @@ pub async fn seed(gateway: &super::Gateway) {
             .into(),
         ..Default::default()
     }];
+    let ring = baylee_cards::by_index(baylee_cards::decks::by_name("Sol Ring").unwrap()).unwrap();
+    cards.push(scryfall::Card {
+        id: Uuid::now_v7().to_string(),
+        oracle_id: Some(ring.oracle_id.into()),
+        lang: "en".into(),
+        set: "tst".into(),
+        collector_number: "0".into(),
+        name: "Sol Ring".into(),
+        type_line: Some("Artifact".into()),
+        legalities: [("vintage".into(), "restricted".into())].into(),
+        ..Default::default()
+    });
     if let Some(dir) = std::env::var_os("BAYLEE_E2E_AI_DECKS") {
         cards.extend(deck_cards(std::path::Path::new(&dir), forest.oracle_id));
     }
@@ -39,8 +51,8 @@ pub async fn seed(gateway: &super::Gateway) {
 
 /// Every card of the deck versions in `dir` (`<dir>/<format>/vNNNN-….txt`)
 /// but `forest`, each legal in the catalog's key for the formats its decks
-/// are of (Highlander is judged by Vintage's verdicts, as the host judges
-/// it).
+/// are of (Highlander plays Vintage's cards; the council's bans are the
+/// gateway's own).
 fn deck_cards(dir: &std::path::Path, forest: &str) -> Vec<scryfall::Card> {
     use baylee_account::ranked::Format;
     let mut legal: BTreeMap<&'static str, (String, BTreeSet<&'static str>)> = BTreeMap::new();

@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::decks::LoadedDeck;
-use baylee_cardtext::{CardLine, PoolFactsBody, PoolSet};
+use baylee_cardtext::{CardLine, Legality, PoolFactsBody, PoolSet};
 
 fn card(name: &str) -> CardIndex {
     crate::decks::by_name(name).unwrap_or_else(|| panic!("{name} is in the pool"))
@@ -64,47 +64,115 @@ fn sixty() -> (Vec<CardIndex>, PoolFacts) {
 }
 
 #[test]
-fn highlander_formats_share_the_paper_pool_but_have_different_limits_and_bans() {
+fn both_names_of_highlander_ask_the_councils_rules() {
     let facts = table(
         "vintage",
         &[("Island", "legal"), ("Sol Ring", "restricted")],
     );
-    let mut main = many("Island", 100);
+    let main = many("Island", 101);
     let side = many("Sol Ring", 1);
-    let with_side = DeckCards {
-        main: &main,
-        side: &side,
-        leaders: &[],
-    };
-    let ranked = validate(with_side, rules(HIGHLANDER, &facts));
-    assert_eq!(ranked.standing(), Standing::Legal);
-    assert_eq!(validate_highlander(with_side, Some(&facts), None), ranked);
-    let european = validate(with_side, rules(EUROPEAN_HIGHLANDER, &facts));
-    assert_eq!(
-        european.problems,
-        [
-            Problem::SideboardTooBig { have: 1, limit: 0 },
-            Problem::Banned {
-                card: card("Sol Ring").get()
+    for name in [HIGHLANDER, EUROPEAN_HIGHLANDER, "Highlander"] {
+        let with_side = validate(
+            DeckCards {
+                main: &main[..100],
+                side: &side,
+                leaders: &[],
             },
+            rules(name, &facts),
+        );
+        assert_eq!(
+            with_side.problems,
+            [
+                Problem::SideboardTooBig { have: 1, limit: 0 },
+                Problem::Banned {
+                    card: card("Sol Ring").get()
+                },
+            ],
+            "{name}"
+        );
+        for size in [100, 101] {
+            assert_eq!(
+                validate(deck(&main[..size]), rules(name, &facts)).standing(),
+                Standing::Legal,
+                "{name}, {size} cards"
+            );
+        }
+        assert_eq!(
+            validate(deck(&main[..99]), rules(name, &facts)).problems,
+            [Problem::TooFew {
+                have: 99,
+                need: 100
+            }],
+            "{name}"
+        );
+    }
+}
+
+/// One format under two stored names. Everything that is not Highlander keeps
+/// the key it came with, one nobody knows too.
+#[test]
+fn a_stored_format_has_one_name() {
+    assert_eq!(canonical_format("euhighlander"), HIGHLANDER);
+    assert_eq!(canonical_format("EuHighlander"), HIGHLANDER);
+    assert_eq!(canonical_format("Highlander"), HIGHLANDER);
+    for same in ["vintage", "gladiator", "freeform", "", "Modern"] {
+        assert_eq!(canonical_format(same), same);
+    }
+    let named = crate::formats::SHAPES
+        .iter()
+        .filter(|(key, _)| canonical_format(key) == HIGHLANDER)
+        .count();
+    assert_eq!(named, 1, "a picker offers it once");
+}
+
+/// The gateway sends the council's list as it stands today; what this build
+/// was compiled with counts only where nobody says better.
+#[test]
+fn the_tables_own_verdict_stands_over_the_compiled_list() {
+    let facts = PoolFactsBody::assemble(
+        Vec::new(),
+        [
+            ("Sol Ring", "restricted", "legal"),
+            ("Counterspell", "legal", "banned"),
         ]
-    );
-    main.push(card("Island"));
+        .into_iter()
+        .map(|(name, vintage, council)| CardLine {
+            index: card(name).get(),
+            legalities: [
+                ("vintage".to_owned(), vintage.to_owned()),
+                (HIGHLANDER.to_owned(), council.to_owned()),
+            ]
+            .into(),
+            printed: Vec::new(),
+        })
+        .collect(),
+    )
+    .into();
+    let asked = |name, facts| card_legality(card(name), HIGHLANDER, facts);
+    assert_eq!(asked("Sol Ring", Some(&facts)), Some(Legality::Legal));
+    assert_eq!(asked("Counterspell", Some(&facts)), Some(Legality::Banned));
+    assert_eq!(asked("Sol Ring", None), Some(Legality::Banned));
+    assert_eq!(asked("Counterspell", None), None);
     assert_eq!(
-        validate(deck(&main), rules(EUROPEAN_HIGHLANDER, &facts)).standing(),
-        Standing::Legal
+        card_legality(card("Sol Ring"), "vintage", Some(&facts)),
+        Some(Legality::Restricted)
     );
-    assert_eq!(
-        validate(deck(&main), rules(HIGHLANDER, &facts)).standing(),
-        Standing::Illegal
-    );
-    assert_eq!(
-        validate(deck(&main[..99]), rules(EUROPEAN_HIGHLANDER, &facts)).problems,
-        [Problem::TooFew {
-            have: 99,
-            need: 100
-        },]
-    );
+}
+
+/// What the gateway makes of Vintage's word and the council's list.
+#[test]
+fn the_council_plays_vintages_pool_with_bans_of_its_own() {
+    for (vintage, banned, verdict) in [
+        (Legality::Legal, false, Legality::Legal),
+        (Legality::Restricted, false, Legality::Legal),
+        (Legality::Banned, false, Legality::Banned),
+        (Legality::NotLegal, false, Legality::NotLegal),
+        (Legality::Legal, true, Legality::Banned),
+        (Legality::Restricted, true, Legality::Banned),
+        (Legality::NotLegal, true, Legality::Banned),
+    ] {
+        assert_eq!(highlander_verdict(vintage, banned), verdict);
+    }
 }
 
 #[test]
@@ -213,6 +281,39 @@ fn restricted_means_one_copy_counted_with_the_sideboard() {
             card: card("Sol Ring").get(),
             have: 2
         }]
+    );
+}
+
+/// The feed calls the legends Duel Commander bans as commanders
+/// "restricted": they lead no deck and may be in one.
+#[test]
+fn duel_commanders_restricted_cards_lead_no_deck() {
+    let leader = white_leader();
+    let facts = |format: &str| {
+        table(
+            format,
+            &[("Plains", "legal"), (leader.name(), "restricted")],
+        )
+    };
+    let main = many("Plains", 99);
+    let led = |format: &str| {
+        let facts = facts(format);
+        let deck = DeckCards {
+            main: &main,
+            side: &[],
+            leaders: &[leader.index],
+        };
+        validate(deck, rules(format, &facts)).problems
+    };
+    let card = leader.index.get();
+    assert_eq!(led("duel"), [Problem::ListBannedAsCommander { card }]);
+    assert_eq!(led("commander"), []);
+    // In the deck it is fine: only the missing commander is wrong.
+    let mut inside = main.clone();
+    inside.push(leader.index);
+    assert_eq!(
+        validate(deck(&inside), rules("duel", &facts("duel"))).problems,
+        [Problem::Leaders { have: 0 }]
     );
 }
 

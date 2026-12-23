@@ -176,6 +176,7 @@ pub(crate) const BUILDER_SHEET_ORDER: TabOrder = TabOrder {
         "list-new",
         "list-open",
         "list-copy",
+        "ban-lists",
         "list-put",
         "list-word",
         "list-remove",

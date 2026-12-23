@@ -7036,6 +7036,38 @@ key out of the add menu and says `FilterNoLists` where `FilterNoPoolFacts` would
 (`cardsearch::lacking`, the one door). A gateway that has none to give is a shelf with
 nothing on it, so a name there is a name nobody knows.
 
+### The ban lists' page
+
+The page shows what `GET /bans` says (`docs/protocol.md` §"The formats' lists and
+their changes"): the paper formats as chips, a search, where the list is from and when
+it was last read, the newest six changes of the format, and its cards on trial, banned,
+banned as commanders and restricted, each with its reason and days where they are
+known. `client_core::bans` turns the answer into words, `client_core::lobby::bans` holds
+the answer and the format shown, `lobby::bans` in the client asks and draws.
+
+- **Two ways in.** The deck check's list row opens it at the deck's format, a table's
+  choice of list at the table's official list, else at the format the table plays. A
+  format the answer lacks opens the first it has. The page stands in for the sheet it
+  was opened from and gives it back when it closes.
+- **A day is what the gateway knows of it.** "since" is a day the source names; "seen
+  on" is the day a gateway first read the change; without either the card has none. A
+  format without a change says since when it has been watched.
+- **Every card shows itself** to a pointer over its row, like any card row in the lobby.
+  A card is called what the loaded pool calls it, else by its English name, and the
+  search finds either.
+- **Keys.** The caret starts in the search. `Esc` clears it, then closes the page; `Tab`
+  walks close, formats, search, the source's link and Close; the arrows walk the formats.
+- **The source's link reads as the host it leads to**, because the gateway names the
+  address. Only an `https` address is a link, and it opens on a press alone.
+- **A question that fails** says so and offers to ask again; lists read earlier in the
+  session stay. Offline there is no page to open: the deck check has no list row, and an
+  offline table no choice of list.
+
+The answer is asked for beside the pool's table and once more each time the page opens.
+It also gives a deck row's mark its words: the format, what it says of the card, why,
+since when and the source, to a pointer over the mark. A card on trial may be played and
+wears a mark of its own, in gold.
+
 ## Taking a filter string apart
 
 The gear inside the search box opens a builder, and the builder has one

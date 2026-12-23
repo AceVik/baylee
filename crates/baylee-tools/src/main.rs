@@ -1,5 +1,6 @@
 //! Native development tools, independent of the game engine and renderer.
 mod art;
+mod banlists;
 mod forge;
 mod highlander;
 mod hooks;
@@ -33,6 +34,8 @@ struct Cli {
 enum Command {
     /// Compare the European Highlander council's current bans with this checkout.
     Highlander,
+    /// Compare Wizards' page of banned cards with what a gateway says.
+    BanLists(banlists::Args),
     /// Count and list where the client differs between desktop, browser and phone.
     Platform(platform::Args),
     /// Resolve exact-edition German print IDs for the frozen Tower palette.
@@ -140,6 +143,7 @@ fn main() -> anyhow::Result<()> {
     let root = root.as_path();
     let result = match cli.command {
         Command::Highlander => highlander::run(root),
+        Command::BanLists(args) => banlists::run(&args),
         Command::Recording { args } => recording::run(root, &args),
         Command::Shell { args } => shell::run(root, &args),
         Command::Release { args } => release::run(root, &args),

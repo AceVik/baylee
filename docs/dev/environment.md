@@ -197,6 +197,7 @@ intervals are service policy, not caller-selected leases or rules deadlines.
 - `BAYLEE_DB_POOL` (8 request connections). An official challenge host uses one
   additional dedicated connection for its runtime ownership lock.
 - `STORE_PATH` (import-only, not gitignored).
+- `BAYLEE_BANLIST_UPDATES`: `off` stops the daily reading of the European Highlander council's page (`docs/banlists-and-formats.md` §"The council's list updates itself"); the list in the store, or the compiled one, stays in force. Every test sets it.
 - `BAYLEE_ART_PATH`/`BAYLEE_DECK_IMAGE_PATH` (`off` disables; empty also refuses uploads; `/art` answers signed-in players only and the wasm client takes art straight from Scryfall, `docs/protocol.md` §"Card art").
 - `BAYLEE_REGISTRATION` (`open`, the open beta's setting and what unset means: anybody new; `off`: no Central account new here but an admin's; `invite`, the closed beta's, stops the start since its keys are gone (10.11.2026); `docs/protocol.md` §"Who may come in new"; who a Central account new here may be, `docs/central-login.md`).
 - `BAYLEE_AUTH_MODE` (whom the gateway lets in: `guests`, `central` or `mixed`; set, it wins over the console's choice and locks it, unset the console's choice or the default `central` holds; any other value stops it; replaces `BAYLEE_GUESTS`, which is read no more; `docs/central-login.md` §"Who a gateway lets in").

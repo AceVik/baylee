@@ -23,9 +23,13 @@ use axum::extract::{Query, State};
 use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Json, Response};
+use baylee_banlists::council::List;
+use baylee_cards::formats::{HIGHLANDER, highlander_verdict};
+use baylee_cardtext::Legality;
 use baylee_catalog::{CardLine, Catalog, PoolFacts, PoolFactsBody, PoolRecords};
 use serde::Deserialize;
 use sha2::{Digest as _, Sha256};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -54,6 +58,8 @@ pub struct PoolFactsCache {
 
 impl PoolFactsCache {
     /// The table, read again when the catalog moved since it was last read.
+    /// `council` is asked for European Highlander's list only then: whoever
+    /// changes the list moves the stamp.
     ///
     /// The stamp is read before the table, so a write landing mid-read leaves
     /// it stamped older than what it may already contain and the next request
@@ -62,7 +68,11 @@ impl PoolFactsCache {
     ///
     /// # Errors
     /// When the catalog cannot be read. Nothing is kept then.
-    pub async fn get(&self, catalog: &Catalog) -> anyhow::Result<Arc<Held>> {
+    pub async fn get(
+        &self,
+        catalog: &Catalog,
+        council: impl Future<Output = List>,
+    ) -> anyhow::Result<Arc<Held>> {
         let mut stamp = catalog.data_version().await?;
         let mut held = self.held.lock().await;
         if let Some(table) = held.as_ref() {
@@ -78,7 +88,7 @@ impl PoolFactsCache {
         }
         self.reads.fetch_add(1, Ordering::Relaxed);
         let records = catalog.pool_records(crate::texts::pool_cards()).await?;
-        let table = Arc::new(Held::of(stamp, &records)?);
+        let table = Arc::new(Held::of(stamp, &records, &council.await)?);
         *held = Some(Arc::clone(&table));
         Ok(table)
     }
@@ -90,8 +100,8 @@ impl Held {
         &self.body
     }
 
-    fn of(stamp: i64, records: &PoolRecords) -> anyhow::Result<Self> {
-        let mut body = assemble(records);
+    fn of(stamp: i64, records: &PoolRecords, council: &List) -> anyhow::Result<Self> {
+        let mut body = assemble(records, council);
         if !body.cards.is_empty() {
             let unstamped = serde_json::to_vec(&body).context("serializing the pool's table")?;
             body.version = hash(&unstamped);
@@ -111,7 +121,7 @@ impl Held {
 /// The table for the pool's cards, by registry index. A card the catalog
 /// knows nothing about has no row, which is what a client takes as "not
 /// known" rather than as a card with no printings.
-fn assemble(records: &PoolRecords) -> PoolFactsBody {
+fn assemble(records: &PoolRecords, council: &List) -> PoolFactsBody {
     let lines = baylee_cards::pool::rows()
         .iter()
         .filter_map(|card| {
@@ -120,14 +130,29 @@ fn assemble(records: &PoolRecords) -> PoolFactsBody {
             if legalities.is_none() && printed.is_none() {
                 return None;
             }
+            let mut legalities = legalities.cloned().unwrap_or_default();
+            add_highlander(council.bans(card.oracle_id), &mut legalities);
             Some(CardLine {
                 index: card.index,
-                legalities: legalities.cloned().unwrap_or_default(),
+                legalities,
                 printed: printed.cloned().unwrap_or_default(),
             })
         })
         .collect();
     PoolFactsBody::assemble(records.sets.clone(), lines)
+}
+
+/// Adds European Highlander's verdict, which no feed has: Vintage's paper
+/// cards, with the council's bans. In the table and not left to its readers,
+/// so a client and a runner of any age hold the list this gateway holds.
+fn add_highlander(banned: bool, legalities: &mut BTreeMap<String, String>) {
+    let Some(vintage) = legalities.get("vintage").and_then(|w| Legality::of(w)) else {
+        return;
+    };
+    legalities.insert(
+        HIGHLANDER.to_owned(),
+        highlander_verdict(vintage, banned).word().to_owned(),
+    );
 }
 
 /// The first 16 hex digits of the SHA-256 of `bytes`.
@@ -175,7 +200,11 @@ pub async fn pool_facts(
     let Some(catalog) = state.catalog.as_ref() else {
         return Ok(Json(PoolFactsBody::default()).into_response());
     };
-    match state.pool_facts.get(catalog).await {
+    match state
+        .pool_facts
+        .get(catalog, crate::bans::council(&state.db))
+        .await
+    {
         Ok(held) if !held.version.is_empty() && params.have.as_ref() == Some(&held.version) => {
             Ok(StatusCode::NOT_MODIFIED.into_response())
         }
@@ -262,6 +291,10 @@ mod tests {
         }
     }
 
+    fn council() -> std::future::Ready<List> {
+        std::future::ready(List::compiled())
+    }
+
     fn reads(cache: &PoolFactsCache) -> u64 {
         cache.reads.load(Ordering::Relaxed)
     }
@@ -275,14 +308,14 @@ mod tests {
         catalog.upsert(&[stone(1, "legal")]).await.expect("seeding");
         let cache = PoolFactsCache::default();
 
-        let first = cache.get(catalog).await.expect("reading");
+        let first = cache.get(catalog, council()).await.expect("reading");
         assert!(!first.version.is_empty());
-        let again = cache.get(catalog).await.expect("reading");
+        let again = cache.get(catalog, council()).await.expect("reading");
         assert!(Arc::ptr_eq(&first, &again));
         assert_eq!(reads(&cache), 1);
 
         catalog.bump_data_version().await.expect("the stamp");
-        let same = cache.get(catalog).await.expect("reading");
+        let same = cache.get(catalog, council()).await.expect("reading");
         assert_eq!(reads(&cache), 2, "the stamp moved, so it was read");
         assert_eq!(same.version, first.version, "nothing in it changed");
 
@@ -292,7 +325,7 @@ mod tests {
             .await
             .expect("an ingest's batch");
         catalog.bump_data_version().await.expect("the stamp");
-        let changed = cache.get(catalog).await.expect("reading");
+        let changed = cache.get(catalog, council()).await.expect("reading");
         assert_ne!(changed.version, first.version);
         sandbox.close().await;
     }
@@ -302,11 +335,53 @@ mod tests {
     async fn a_catalog_with_nothing_in_it_has_no_version() {
         let sandbox = Sandbox::open("empty").await;
         let cache = PoolFactsCache::default();
-        let held = cache.get(&sandbox.catalog).await.expect("reading");
+        let held = cache
+            .get(&sandbox.catalog, council())
+            .await
+            .expect("reading");
         assert_eq!(held.version, "");
         let body: PoolFactsBody = serde_json::from_slice(&held.body).expect("reading it back");
         assert!(body.cards.is_empty());
         sandbox.close().await;
+    }
+
+    /// The council's word stands in the table beside the feed's, and only
+    /// where the feed says what Vintage takes.
+    #[test]
+    fn the_table_holds_the_councils_verdicts() {
+        let oracle = |name: &str| {
+            let index = baylee_cards::decks::by_name(name).expect("in the pool");
+            let def = baylee_cards::by_index(index).expect("in the registry");
+            (index.get(), def.oracle_id.to_owned())
+        };
+        let mut records = PoolRecords::default();
+        for (name, format, word) in [
+            ("Mind Stone", "vintage", "legal"),
+            ("Sol Ring", "vintage", "restricted"),
+            ("Ponder", "vintage", "restricted"),
+            // Stands for Vintage's own bans, such as those for ante, of which
+            // the pool holds none.
+            ("Giant Growth", "vintage", "banned"),
+            ("Skullclamp", "vintage", "legal"),
+            ("Opt", "modern", "legal"),
+        ] {
+            records.verdicts.insert(
+                oracle(name).1,
+                [(format.to_owned(), word.to_owned())].into(),
+            );
+        }
+        let table = PoolFacts::from(assemble(&records, &List::compiled()));
+        let said = |name: &str| {
+            table
+                .of(oracle(name).0)
+                .and_then(|card| card.legality(HIGHLANDER))
+        };
+        assert_eq!(said("Mind Stone"), Some(Legality::Legal));
+        assert_eq!(said("Sol Ring"), Some(Legality::Banned));
+        assert_eq!(said("Ponder"), Some(Legality::Legal));
+        assert_eq!(said("Giant Growth"), Some(Legality::Banned));
+        assert_eq!(said("Skullclamp"), Some(Legality::Legal), "on trial");
+        assert_eq!(said("Opt"), None, "no word of Vintage's");
     }
 
     #[test]
