@@ -6,7 +6,7 @@
 //! somebody has said what becomes of it when its player concedes.
 
 use super::{AwaitingOp, Flow, Resolution};
-use crate::choice::Pending;
+use crate::choice::{Pending, YesNoPrompt};
 use crate::state::GameState;
 
 /// How a resolution goes on without the player its question was for.
@@ -313,8 +313,23 @@ impl Skip {
 
 /// Whether the state asks this question and not the instruction resolving, so
 /// that it can be asked again from the board a departure left.
-pub(crate) fn asked_by_the_board(op: &AwaitingOp) -> bool {
-    matches!(Skip::of(op), Skip::Board | Skip::Mana)
+pub(crate) fn asked_by_the_board(res: &Resolution, pending: &Pending) -> bool {
+    res.awaiting.as_ref().is_some_and(|op| {
+        matches!(Skip::of(op), Skip::Board | Skip::Mana) || asked_while_entering(op, pending)
+    })
+}
+
+/// Whether the resolution waits for what enters, and the question on the table
+/// is the order of counters, which the entry queue asks before anything else.
+fn asked_while_entering(op: &AwaitingOp, pending: &Pending) -> bool {
+    matches!(op, AwaitingOp::Entry { .. })
+        && matches!(
+            pending,
+            Pending::YesNo {
+                prompt: YesNoPrompt::ApplyAdditionalCountersNext { .. },
+                ..
+            }
+        )
 }
 
 /// Resumes `res` past `pending`, which was for a player who has left, as if
@@ -327,6 +342,10 @@ pub(crate) fn go_on_without(
     let Some(op) = &res.awaiting else {
         return Flow::Complete;
     };
+    // The queue asks whoever is left, and resumes the resolution itself.
+    if asked_while_entering(op, pending) {
+        return Flow::Enter;
+    }
     match (Skip::of(op), pending) {
         (Skip::Board, _) => {
             res.awaiting = None;

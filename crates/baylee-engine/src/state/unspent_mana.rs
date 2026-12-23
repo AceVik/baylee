@@ -124,7 +124,12 @@ impl GameState {
         at_step_end: bool,
         said: &ManaTurns,
     ) -> Option<ManaColor> {
-        if !self.effects.may_change_player_or_sba_rules() || self.has_left(player) {
+        // COMPAT(rules_revision 6): below it nobody was asked, and the effect
+        // that began first applied, as it still does where there is no answer.
+        if self.rules_revision < 6
+            || !self.effects.may_change_player_or_sba_rules()
+            || self.has_left(player)
+        {
             return None;
         }
         let becomes = self.mana_may_become(player, said);

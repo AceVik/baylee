@@ -33,6 +33,9 @@ use crate::resolve::{AwaitingOp, Flow, Resolution};
 use crate::state::CardLookup;
 use baylee_core::ids::{ObjectId, PlayerId};
 
+/// How many questions in a row a resolution skips for players who have left.
+const QUESTIONS_SKIPPED: usize = 10_000;
+
 impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// `player` concedes (CR 104.3a).
     pub(crate) fn concede(&mut self, player: PlayerId) {
@@ -132,6 +135,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .take_if(|plan| matches!(plan, PlanKind::UnspentMana { .. }))
         {
             self.awaiting_answer = false;
+            // What the leaver took along no longer says anything.
+            self.sync_static_effects();
             self.end_step(said);
             self.run_until_choice();
             return true;
@@ -142,11 +147,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if theirs || self.state.rules_revision < 6 {
             return false;
         }
-        let Some(res) = self.resolution.take_if(|res| {
-            res.awaiting
-                .as_ref()
-                .is_some_and(resolve::departed::asked_by_the_board)
-        }) else {
+        let Some(res) = self
+            .resolution
+            .take_if(|res| resolve::departed::asked_by_the_board(res, &self.pending))
+        else {
             return false;
         };
         self.decline_for_the_departed(res);
@@ -530,13 +534,36 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// resolution there: nobody else can make it for them.
     /// `resolve::departed` says which question is which, for every one.
     fn decline_for_the_departed(&mut self, mut res: Resolution) {
+        // What the leaver took along no longer says anything.
+        // COMPAT(rules_revision 6): below it the next question still named it.
+        if self.state.rules_revision >= 6
+            && resolve::departed::asked_by_the_board(&res, &self.pending)
+        {
+            self.sync_static_effects();
+        }
         let flow = resolve::departed::go_on_without(&mut self.state, &mut res, &self.pending);
         self.go_on_with(res, flow);
     }
 
     /// Where a resumed resolution goes next: its next question, or the end.
-    fn go_on_with(&mut self, res: Resolution, flow: Flow) {
+    fn go_on_with(&mut self, mut res: Resolution, mut flow: Flow) {
         self.awaiting_answer = false;
+        // Nor does a later question of a chain wait for somebody who has left.
+        // Each one skipped is an instruction or an object further, so the
+        // bound is only there for a chain that would ask the same for ever.
+        for _ in 0..QUESTIONS_SKIPPED {
+            let Flow::Wait(question) = &flow else { break };
+            if !question.asked().is_some_and(|p| self.state.has_left(p)) {
+                break;
+            }
+            flow = resolve::departed::go_on_without(&mut self.state, &mut res, question);
+        }
+        if let Flow::Wait(question) = &flow
+            && question.asked().is_some_and(|p| self.state.has_left(p))
+        {
+            debug_assert!(false, "a resolution waits for a player who left");
+            flow = Flow::Complete;
+        }
         match flow {
             Flow::Enter => {
                 self.resolution = Some(res);

@@ -130,6 +130,10 @@ fn third() -> PlayerId {
 
 /// The first seat holds an umbra Aura and the Tool; the others what is given.
 fn table(second: &[u32], last: &[u32]) -> Bench {
+    table_at(baylee_core::preset::RULES_REVISION, second, last)
+}
+
+fn table_at(revision: u16, second: &[u32], last: &[u32]) -> Bench {
     let artifact = |index, name, abilities| {
         card(
             index,
@@ -158,7 +162,7 @@ fn table(second: &[u32], last: &[u32]) -> Bench {
         )
     };
     let mut engine = bench_at(
-        baylee_core::preset::RULES_REVISION,
+        revision,
         780,
         vec![
             half(HALF, "Half", "Other Half", MELDS),
@@ -324,6 +328,24 @@ fn counters_are_put_without_the_player_choosing_their_order() {
     let bear = the(&engine, ZoneLocation::Battlefield, BEAR);
     let counters = &engine.state().object(bear).unwrap().counters;
     assert_eq!(counters.get(CounterKind::P1P1), 4);
+}
+
+/// `COMPAT(rules_revision 6)`: below it a question of somebody still in the game
+/// stands as it was when another player leaves; either way it is theirs.
+#[test]
+fn a_question_stays_with_its_player_when_another_one_leaves() {
+    for revision in [5, baylee_core::preset::RULES_REVISION] {
+        let mut engine = table_at(revision, &[BEAR, ADDER, DOUBLER], &[BEAR, ADDER, DOUBLER]);
+        let bear = of(&engine, BEAR, them());
+        tool(&mut engine, COUNTERS);
+        let prompt = walk_to(&mut engine, them());
+        concede(&mut engine, third());
+        assert_eq!(asked(&engine), Some((them(), prompt)), "{revision}");
+        say(&mut engine, them(), true);
+        finished(&mut engine);
+        let counters = &engine.state().object(bear).unwrap().counters;
+        assert_eq!(counters.get(CounterKind::P1P1), 4, "{revision}");
+    }
 }
 
 /// An Aura that leaves with its owner saves nothing any more, though somebody

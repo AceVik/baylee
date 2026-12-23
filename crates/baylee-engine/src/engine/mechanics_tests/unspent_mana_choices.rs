@@ -211,3 +211,30 @@ fn a_mill_leaves_the_source_where_its_counters_are() {
         library - 1
     );
 }
+
+/// `COMPAT(rules_revision 6)`: below it nobody is asked, at a step's end or by an
+/// effect, and the effect that began first says what the mana becomes.
+#[test]
+fn an_older_game_asks_nothing_about_unspent_mana() {
+    for (first, second, turned) in [(RED, COLORLESS, [2, 0, 0]), (COLORLESS, RED, [0, 0, 2])] {
+        for by_effect in [false, true] {
+            let mut engine = board(5, &[TOOL, first, second], &[]);
+            engine.state.players[0].mana_pool.add(ManaColor::Green, 2);
+            engine.refresh_offer();
+            let step = engine.state().turn.step;
+            if by_effect {
+                let tool = on_board(&engine, TOOL);
+                activate(&mut engine, me(), tool, LOSE_MANA);
+            }
+            walk_until(&mut engine, |e| {
+                assert!(!asks(e));
+                if by_effect {
+                    e.state().zones.stack_is_empty()
+                } else {
+                    e.state().turn.step != step
+                }
+            });
+            assert_eq!(unspent(&engine, 0), turned, "{first}, {by_effect}");
+        }
+    }
+}
