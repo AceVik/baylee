@@ -103,6 +103,11 @@ mod lane_triggers2;
 mod lane_values;
 mod lane_whole;
 mod lane_zones;
+mod lane_zones2;
+mod lane_zones2_among;
+mod lane_zones2_finds;
+mod lane_zones2_kept;
+mod lane_zones2_search;
 mod lane_zones_by_name;
 mod lane_zones_exiled_with;
 mod lane_zones_later;
@@ -783,6 +788,7 @@ struct Tx<'a> {
     /// The name a damage instruction gives its excess damage, while what
     /// follows it is read.
     excess_damage_var: Option<String>,
+    zones2: lane_zones2::State,
     /// Whether the triggered ability being read is a dies / battlefield-to-graveyard
     /// trigger (`Trigger::Dies(...)` / `Trigger::DiesThis`).
     trigger_changes_zone_to_graveyard: bool,
@@ -1146,6 +1152,7 @@ impl<'a> Tx<'a> {
             reflexive_ability: None,
             reflexive_kept: std::cell::Cell::default(),
             excess_damage_var: None,
+            zones2: lane_zones2::State::default(),
             trigger_changes_zone_to_graveyard: false,
             trigger_changes_zone_to_graveyard_or_exile: false,
             in_alternative_cost: false,

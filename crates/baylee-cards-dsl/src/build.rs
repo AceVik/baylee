@@ -1219,8 +1219,8 @@ pub mod prelude {
     pub use crate::ability::{
         AbilityDef, ActivatedUse, ActivationLimit, ActivationTiming, ActivationX, ActivationZone,
         AmountCmp, AttackedTargetKind, Condition, CopyMod, CounterPlacementSubject, DealtTo,
-        KeywordAction, LifeTotalOperand, ModeCount, OncePer, SpellMode, StepKind, TappedMana,
-        TargetSourceKind, Trigger, TriggerEventKind, TriggerModes, TriggerZone,
+        KeywordAction, LandOrigin, LifeTotalOperand, ModeCount, OncePer, SpellMode, StepKind,
+        TappedMana, TargetSourceKind, Trigger, TriggerEventKind, TriggerModes, TriggerZone,
     };
     pub use crate::build::{
         ActivatedParts, EQUIP_TARGET, LoyaltyParts, ModalTriggeredParts, SagaChapterParts,

@@ -878,7 +878,10 @@ pub(super) fn peek_and_reveal_start(
     } else {
         min_pick.min(max)
     };
-    if reveal_all && min == max && usize::from(min) == options.len() {
+    let takes_all = min_pick == u8::MAX
+        && matches!(filter, Filter::Any)
+        && matches!(picked, PeekPickDest::ExileFaceDown { .. });
+    if takes_all || (reveal_all && min == max && usize::from(min) == options.len()) {
         return peek_and_reveal_finish_inner(
             state, res, lib_owner, top, false, picked, rest, if_picked, &options, false,
         );
@@ -906,9 +909,10 @@ const fn peek_choice_prompt(picked: PeekPickDest) -> ChoicePrompt {
         PeekPickDest::Hand => ChoicePrompt::PutIntoHand,
         PeekPickDest::Battlefield { .. } => ChoicePrompt::PutOntoBattlefield,
         PeekPickDest::TopOfLibrary => ChoicePrompt::PutBackOnTop,
-        PeekPickDest::StayOnTop | PeekPickDest::Graveyard | PeekPickDest::Exile => {
-            ChoicePrompt::Generic
-        }
+        PeekPickDest::StayOnTop
+        | PeekPickDest::Graveyard
+        | PeekPickDest::Exile
+        | PeekPickDest::ExileFaceDown { .. } => ChoicePrompt::Generic,
     }
 }
 
@@ -998,7 +1002,11 @@ fn peek_and_reveal_finish_inner(
         return Some(pending);
     }
     for &card in chosen {
-        place_peek_picked(state, res.controller, lib_owner, card, picked);
+        if let PeekPickDest::ExileFaceDown { seen_by } = picked {
+            super::hidden_exile::exile_from_library(state, res, card, seen_by);
+        } else {
+            place_peek_picked(state, res.controller, lib_owner, card, picked);
+        }
     }
     if !chosen.is_empty() {
         res.subject.note_captured_ids(chosen);
@@ -1040,7 +1048,9 @@ fn planned_peek_moves(
             }
             PeekPickDest::Battlefield { .. } => moves.push((card, ZoneLocation::Battlefield)),
             PeekPickDest::Graveyard => moves.push((card, ZoneLocation::Graveyard(owner))),
-            PeekPickDest::Exile => moves.push((card, ZoneLocation::Exile(owner))),
+            PeekPickDest::Exile | PeekPickDest::ExileFaceDown { .. } => {
+                moves.push((card, ZoneLocation::Exile(owner)));
+            }
         }
     }
     match rest {
@@ -1079,7 +1089,9 @@ fn place_peek_picked(
 ) {
     let owner = state.object(card).map_or(lib_owner, |o| o.owner);
     match picked {
-        PeekPickDest::StayOnTop => {}
+        // A face-down card is linked to the ability that exiles it, so
+        // `peek_and_reveal_finish_inner` moves it.
+        PeekPickDest::StayOnTop | PeekPickDest::ExileFaceDown { .. } => {}
         PeekPickDest::TopOfLibrary => {
             let lib = ZoneLocation::Library(lib_owner);
             if state.zones.list(lib).contains(&card) {

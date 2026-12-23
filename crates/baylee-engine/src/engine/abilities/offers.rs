@@ -951,7 +951,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 }
                 // Command-zone emblems may carry their own abilities without
                 // a printed card. The activation path reads this same list.
-                let granted = if matches!(from, ActivationZone::Hand | ActivationZone::Graveyard) {
+                let granted = if matches!(
+                    from,
+                    ActivationZone::Hand | ActivationZone::Graveyard | ActivationZone::Exile
+                ) {
                     Some(
                         crate::effects::granted_activated_among(
                             &self.state,

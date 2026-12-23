@@ -2112,6 +2112,9 @@ impl Tx<'_> {
         let Some(valid) = p.take("ValidCard") else {
             return self.deny("a `LandPlayed` trigger with no `ValidCard$`".to_string());
         };
+        if p.has("Origin") {
+            return self.zones2_land_played_from(p, &valid);
+        }
         match valid.as_str() {
             "Land" => Some("Trigger::PlaysLand(PlayerRel::EachPlayer)".to_string()),
             "Land.YouCtrl" => Some("Trigger::PlaysLand(PlayerRel::You)".to_string()),

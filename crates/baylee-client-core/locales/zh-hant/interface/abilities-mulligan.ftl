@@ -71,6 +71,7 @@ ContinueRemovingCounters =
     }？選否則停止移去。
 UseTheOptionalAbility = 此異能可選擇使用。使用嗎？
 TopOfLibraryOrBottom = 你的牌將進入牌庫。置於頂端？（選否則置於底部。）
+SecondFromTopOrBottom = 你的牌將進入牌庫。置於頂端第二張的位置？（選否則置於底部。）
 ClashPutOnBottom = 將展示的牌置於你的牌庫底？（選否則留在頂端。）
 TakeOneOfType = 將至多一張 { $card_type } 牌置入你手上
 SkipTurnToUntap = 跳過此回合以重置此永久物？

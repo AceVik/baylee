@@ -2472,6 +2472,10 @@ impl HeuristicAgent {
                     baylee_cards_dsl::PeekPickDest::StayOnTop
                     | baylee_cards_dsl::PeekPickDest::TopOfLibrary,
                 ) => 120,
+                // As many cards as `LookAtTopExileFaceDown` would take.
+                (k, baylee_cards_dsl::PeekPickDest::ExileFaceDown { .. }) => {
+                    i64::from(k).min(n).min(3) * 150
+                }
                 _ => 150,
             };
             let rest_hand_bonus = if matches!(rest, baylee_cards_dsl::PeekRestDest::Hand)
@@ -2551,6 +2555,10 @@ impl HeuristicAgent {
                 view, *chooser, *zone, filter, *min, *max, *movement, then, evaluation,
             );
         }
+        if let Effect::SearchAndReveal { count, .. } = effect {
+            // Where they go is priced by what follows the search.
+            return Some(i64::from(count.most()).min(4) * 90);
+        }
         if let Effect::SearchLibraryDistinctNames { count, find, .. } = effect {
             let n = self.count(view, origin, *count, aim, x)?.clamp(0, 4);
             let per_card = match find.dest {
@@ -2615,6 +2623,7 @@ impl HeuristicAgent {
                 Effect::Sequence(_) | Effect::EntersWith { .. } => then,
                 // This seat's own "may": taken when it helps.
                 Effect::MayDo { .. } | Effect::MayDoOnceEachTurn { .. } => then.max(0),
+                Effect::MayDoElse { .. } => then.max(otherwise),
                 Effect::FlipCoins {
                     count,
                     stop_on_loss,
@@ -3299,7 +3308,10 @@ impl HeuristicAgent {
                 }
             }),
             Effect::PutTargetOnBottomOfLibrary => subject.map_or(0, |o| self.removal(view, o)),
-            Effect::ReturnToHand { .. } => subject.map_or(0, |o| self.bounce(view, o)),
+            // The owner draws it again next turn at the soonest.
+            Effect::ReturnToHand { .. } | Effect::OwnerPutsSecondFromTopOrBottom { .. } => {
+                subject.map_or(0, |o| self.bounce(view, o))
+            }
             Effect::PhaseOut { target } => {
                 let target_obj = match target {
                     Some(_) => subject?,

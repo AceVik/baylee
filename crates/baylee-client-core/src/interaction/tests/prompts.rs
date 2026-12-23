@@ -1272,6 +1272,24 @@ fn a_look_or_a_search_through_another_players_library_names_that_player() {
             line(Lang::De)
         );
     }
+    // Intuition's opponent puts a card into the hand of whoever searched.
+    let hand = interaction(Pending::ChooseCards {
+        player: me(),
+        options: vec![obj(2)],
+        min: 1,
+        max: 1,
+        prompt: ChoicePrompt::PutIntoHand,
+        total: None,
+    });
+    let line = |lang| {
+        hand.prompt_in(&theirs)
+            .headline(lang, Turn::Mine, Some(&roster), false)
+    };
+    assert_eq!(line(Lang::En), "Choose 1 card to put into Mira's hand");
+    assert_eq!(
+        line(Lang::De),
+        "Wähle 1 Karte, die auf die Hand von Mira kommt"
+    );
     let (roster, mine) = looking_at_cards_of(0);
     let line =
         search(vec![obj(2)])

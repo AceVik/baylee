@@ -1735,6 +1735,14 @@ fn matches(
             }
             _ => true,
         },
+        (Trigger::PlaysLandFrom { who, from }, GameEvent::LandPlayed { player, object }) => {
+            let theirs = match who {
+                PlayerRel::You => *player == you,
+                PlayerRel::Opponent | PlayerRel::EachOpponent => state.is_opponent(*player, you),
+                _ => true,
+            };
+            theirs && land_was_played_from(state, batch, event, *object, *player, *from)
+        }
         (Trigger::AttackWithAtLeast(minimum), GameEvent::BecameAttacker { .. }) => {
             event_groups::attack_threshold(event, batch, state, you, *minimum, None)
         }
@@ -2499,4 +2507,40 @@ fn spell_cast_targeting_matches(
     });
     let any_player = targets_you && player_targets.contains(&you);
     (any_obj || any_player) && (!only || obj_targets.len() + player_targets.len() == 1)
+}
+
+/// Where the land of a [`GameEvent::LandPlayed`] was: the move that brought
+/// it onto the battlefield stands right before it (`play_land`).
+fn land_was_played_from(
+    state: &GameState,
+    batch: &[crate::event::JournalEntry],
+    event: &GameEvent,
+    land: ObjectId,
+    player: PlayerId,
+    wanted: baylee_cards_dsl::LandOrigin,
+) -> bool {
+    use baylee_cards_dsl::LandOrigin;
+    let before = event_groups::index_of_event(event, batch).unwrap_or(0);
+    let Some(from) = batch[..before]
+        .iter()
+        .rev()
+        .find_map(|entry| match entry.event {
+            GameEvent::ZoneChanged {
+                object,
+                from,
+                to: Zone::Battlefield,
+                ..
+            } if object == land => Some(from),
+            _ => None,
+        })
+    else {
+        return false;
+    };
+    match wanted {
+        LandOrigin::Exile => from == Zone::Exile,
+        LandOrigin::NoHand => from != Zone::Hand,
+        LandOrigin::AnotherHand => {
+            from == Zone::Hand && state.object(land).is_some_and(|o| o.owner != player)
+        }
+    }
 }

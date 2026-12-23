@@ -77,6 +77,7 @@ ContinueRemovingCounters =
     } entfernen? „Nein“ beendet das Entfernen.
 UseTheOptionalAbility = Diese Fähigkeit ist optional. Einsetzen?
 TopOfLibraryOrBottom = Deine Karte kommt in deine Bibliothek. Oben drauf? („Nein“ legt sie nach unten.)
+SecondFromTopOrBottom = Deine Karte kommt in deine Bibliothek. An die zweite Stelle von oben? („Nein“ legt sie nach unten.)
 ClashPutOnBottom = Aufgedeckte Karte unter deine Bibliothek legen? („Nein“ lässt sie oben.)
 TakeOneOfType = Nimm bis zu eine Karte vom Typ { $card_type } auf deine Hand
 SkipTurnToUntap = Diesen Zug überspringen, um dieses Permanent zu enttappen?

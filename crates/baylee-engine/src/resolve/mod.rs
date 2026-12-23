@@ -101,6 +101,7 @@ mod grant_about;
 mod half_damage;
 pub(in crate::resolve) mod lane_effects;
 mod lane_effects2;
+mod library_finds;
 mod life;
 pub(crate) mod linked_counters;
 mod linked_permanents;
@@ -204,6 +205,7 @@ mod resume;
 mod search;
 pub(crate) use search::forbidden as search_forbidden;
 mod search_group;
+mod search_revealed;
 mod settle;
 mod several_players;
 mod shared_land;
@@ -1306,6 +1308,11 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
             .count()
             .try_into()
             .unwrap_or(u32::MAX),
+        Amount::HighestThisWay(what) => players_of(PlayerRel::EachPlayer, state, you, res)
+            .into_iter()
+            .map(|player| this_way::count(state, res, *what, Some(player)))
+            .max()
+            .unwrap_or(0),
         // A target is a new object in a graveyard since the resolution began
         // (its snapshot, CR 400.7): what this resolution put there.
         Amount::TargetsPutIntoGraveyard => {
@@ -3303,6 +3310,7 @@ fn exec_once(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<
     let pending = match op {
         Effect::SearchLibrary { .. }
         | Effect::SearchLibraryBeforeShuffle { .. }
+        | Effect::SearchAndReveal { .. }
         | Effect::SearchLibraryEach { .. }
         | Effect::SearchSharedLandType
         | Effect::SearchWithManaDifference { .. }
@@ -3385,7 +3393,9 @@ fn exec_once(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<
         | Effect::MayDo { .. }
         | Effect::MayDoFor { .. }
         | Effect::MayDoOnceEachTurn { .. }
+        | Effect::MayDoElse { .. }
         | Effect::OwnerPutsOnTopOrBottom { .. }
+        | Effect::OwnerPutsSecondFromTopOrBottom { .. }
         | Effect::SoulbondPair { .. }
         | Effect::Clash { .. }
         | Effect::ChooseBasicLandType

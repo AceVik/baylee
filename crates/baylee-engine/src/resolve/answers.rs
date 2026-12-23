@@ -902,13 +902,20 @@ pub(super) fn resume_yes_no_inner(
     }
     if let Some(AwaitingOp::TopOrBottom { card, owner }) = res.awaiting {
         res.awaiting = None;
+        let second = matches!(
+            res.effects.get(res.pc),
+            Some(Effect::OwnerPutsSecondFromTopOrBottom { .. })
+        );
         if let Some(obj) = state.object_mut(card) {
             obj.kind = ObjectKind::Card;
         }
         let _ = state.move_object(
             card,
             ZoneLocation::Library(owner),
-            if answer {
+            if answer && second {
+                let library = state.zones.list(ZoneLocation::Library(owner)).len();
+                ZonePosition::Index(library.saturating_sub(1))
+            } else if answer {
                 ZonePosition::Top
             } else {
                 ZonePosition::Bottom
@@ -1389,7 +1396,12 @@ pub(super) fn resume_may_do_inner(state: &mut GameState, res: &mut Resolution, y
     if yes && let Some(key) = once_each_turn {
         state.take_once_each_turn(key, res.controller);
     }
-    if yes && let Some(pending) = run_nested(state, res, effects) {
+    let effects = match res.effects.get(res.pc) {
+        _ if yes => effects,
+        Some(Effect::MayDoElse { otherwise, .. }) => *otherwise,
+        _ => &[],
+    };
+    if let Some(pending) = run_nested(state, res, effects) {
         return Flow::Wait(pending);
     }
     res.pc += 1;

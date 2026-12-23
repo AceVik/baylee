@@ -1587,6 +1587,161 @@ fn peek_rest_dest_hand_plot_picks_highest_mana_value_card() {
     );
 }
 
+/// One of an opponent's top cards is exiled face down to be cast later: the
+/// dearest card this seat can pay for is taken, or the one it can pay for
+/// soonest, not a land that could never be played, and "you may" takes
+/// nothing where nothing could be.
+#[test]
+fn a_card_exiled_to_be_cast_later_is_the_best_one_the_permission_allows() {
+    use baylee_cards_dsl::{
+        Amount, Effect, ExilePermission, Filter, PeekPickDest, PeekRestDest, PlayWindow, PlayerRel,
+    };
+
+    static GRANT: &[Effect] = &[Effect::GrantRememberedExilePermission {
+        filter: &Filter::Any,
+        permission: ExilePermission::cast(PlayWindow::WhileExiled),
+    }];
+    static STEAL: &[Effect] = &[
+        Effect::PeekAndReveal {
+            library: PlayerRel::Chosen,
+            count: Amount::Fixed(3),
+            reveal_all: false,
+            reveal_chosen: false,
+            filter: &Filter::Any,
+            min_pick: 1,
+            max_pick: 1,
+            picked: PeekPickDest::ExileFaceDown {
+                seen_by: Some(PlayerRel::You),
+            },
+            rest: PeekRestDest::Graveyard,
+            if_picked: &[],
+        },
+        Effect::CaptureAffected {
+            first: &[],
+            then: GRANT,
+        },
+    ];
+
+    let them = PlayerId::new(1);
+    let mut v = view(0, &[20, 20], vec![]);
+    let card = |id, name, types, value: u32| {
+        let mut card = carded(permanent(obj(id), them, 0), name, types);
+        card.mana_value = value;
+        card
+    };
+    v.looking_at = vec![
+        card(10, "Forest", TypeSet::LAND, 0),
+        card(11, "Lightning Bolt", TypeSet::INSTANT, 1),
+        card(12, "Shivan Dragon", TypeSet::CREATURE, 6),
+    ];
+    let ctx = baylee_engine::engine::DecisionContext {
+        source: Some(obj(1)),
+        effects: STEAL,
+        ..Default::default()
+    };
+    let answer = |v: &PlayerView, options: &[u32], min| {
+        HeuristicAgent::new(AIProfile::EXPERT).act_with_context(
+            v,
+            &Pending::ChooseCards {
+                player: v.seat,
+                options: options.iter().map(|&id| obj(id)).collect(),
+                min,
+                max: 1,
+                prompt: ChoicePrompt::Generic,
+                total: None,
+            },
+            &ctx,
+        )
+    };
+    let takes = |ids: &[u32]| PlayerAction::ChooseObjects {
+        objects: ids.iter().map(|&id| obj(id)).collect(),
+    };
+    assert_eq!(answer(&v, &[10, 11, 12], 1), takes(&[11]));
+    let mut rich = v.clone();
+    rich.battlefield.extend(
+        (20..26).map(|id| carded(permanent(obj(id), v.seat, 0), "Mountain", TypeSet::LAND)),
+    );
+    assert_eq!(answer(&rich, &[10, 11, 12], 1), takes(&[12]));
+    assert_eq!(answer(&v, &[10], 0), takes(&[]), "a land cannot be cast");
+    assert_eq!(answer(&v, &[10], 1), takes(&[10]), "one has to be exiled");
+}
+
+/// "Target opponent chooses": this seat leaves the searching player the card
+/// worth least where a chosen one goes to the hand, and takes the best where
+/// it is put away or left behind.
+#[test]
+fn an_opponents_finds_are_split_against_them() {
+    use baylee_cards_dsl::{Amount, ChooseMove, ChooseZone, Effect, Filter, PlayerRel};
+
+    const fn choose(number: u8, movement: ChooseMove, rest: ChooseMove) -> Effect {
+        Effect::ChooseCardEx {
+            chooser: PlayerRel::Chosen,
+            zone: ChooseZone::Remembered,
+            filter: &Filter::Any,
+            min: number,
+            max: Amount::Fixed(number as u32),
+            reveal_chosen: false,
+            movement,
+            not_chosen_movement: rest,
+            then: &[],
+            for_unchosen: &[],
+        }
+    }
+    static ONE_TO_HAND: &[Effect] = &[choose(1, ChooseMove::Hand, ChooseMove::Graveyard)];
+    static ONE_AWAY: &[Effect] = &[choose(1, ChooseMove::Graveyard, ChooseMove::Hand)];
+    static ONE_LEFT: &[Effect] = &[choose(
+        1,
+        ChooseMove::None,
+        ChooseMove::Battlefield { tapped: false },
+    )];
+
+    let them = PlayerId::new(1);
+    let mut v = view(0, &[20, 20], vec![]);
+    let card = |id, name, types, value: u32| {
+        let mut card = carded(permanent(obj(id), them, 0), name, types);
+        card.mana_value = value;
+        card
+    };
+    v.looking_at = vec![
+        card(10, "Shivan Dragon", TypeSet::CREATURE, 6),
+        card(11, "Forest", TypeSet::LAND, 0),
+    ];
+    let answer = |v: &PlayerView, effects: &'static [Effect], prompt| {
+        HeuristicAgent::new(AIProfile::EXPERT).act_with_context(
+            v,
+            &Pending::ChooseCards {
+                player: v.seat,
+                options: vec![obj(10), obj(11)],
+                min: 1,
+                max: 1,
+                prompt,
+                total: None,
+            },
+            &baylee_engine::engine::DecisionContext {
+                actor: Some(them),
+                source: Some(obj(1)),
+                effects,
+                ..Default::default()
+            },
+        )
+    };
+    let takes = |id| PlayerAction::ChooseObjects {
+        objects: vec![obj(id)],
+    };
+    // Without a land the searching player needs the Forest most.
+    assert_eq!(
+        answer(&v, ONE_TO_HAND, ChoicePrompt::PutIntoHand),
+        takes(10)
+    );
+    let mut rich = v.clone();
+    rich.battlefield
+        .extend((20..25).map(|id| carded(permanent(obj(id), them, 0), "Forest", TypeSet::LAND)));
+    let answer = |effects, prompt| answer(&rich, effects, prompt);
+    assert_eq!(answer(ONE_TO_HAND, ChoicePrompt::PutIntoHand), takes(11));
+    assert_eq!(answer(ONE_AWAY, ChoicePrompt::PutIntoGraveyard), takes(10));
+    assert_eq!(answer(ONE_LEFT, ChoicePrompt::Generic), takes(10));
+}
+
 /// "Put any number of permanent cards from your hand onto the battlefield",
 /// "reveal any number of Ally cards from among them, then put them on top of
 /// your library": nothing is paid for a card, so every one is named, however

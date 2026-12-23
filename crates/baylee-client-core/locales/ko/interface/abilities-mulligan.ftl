@@ -71,6 +71,7 @@ ContinueRemovingCounters =
     } 아니요를 선택하면 제거를 멈춥니다.
 UseTheOptionalAbility = 이 능력은 선택 사항입니다. 사용할까요?
 TopOfLibraryOrBottom = 카드가 서고로 들어갑니다. 맨 위에 놓을까요? (아니요를 선택하면 맨 밑에 놓습니다.)
+SecondFromTopOrBottom = 카드가 서고로 들어갑니다. 맨 위에서 두 번째에 놓을까요? (아니요를 선택하면 맨 밑에 놓습니다.)
 ClashPutOnBottom = 공개된 카드를 서고 맨 밑에 놓을까요? (아니요를 선택하면 맨 위에 둡니다.)
 TakeOneOfType = { $card_type } 카드 최대 한 장을 손으로 가져오기
 SkipTurnToUntap = 이 지속물을 언탭하기 위해 이번 턴을 건너뛸까요?

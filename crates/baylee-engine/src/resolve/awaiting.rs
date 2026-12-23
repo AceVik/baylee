@@ -658,6 +658,8 @@ pub enum AwaitingOp {
     SharedLandSearch(Box<super::shared_land::Selection>),
     /// Multi-bucket library search sharing one inspection, shuffle, and takeover.
     SearchLibraryEach(Box<super::each_search::Selection>),
+    /// A search whose finds stay where they are (`Effect::SearchAndReveal`).
+    SearchRevealed(Box<super::search_revealed::Selection>),
     /// Search result awaiting a comparison with a captured mana value.
     SearchUpgrade {
         /// Normal search, or Opposition Agent's replacement.
@@ -2334,6 +2336,9 @@ impl AwaitingOp {
             Self::SearchGroup(selection) => {
                 selection.fingerprint().wrapping_mul(31).wrapping_add(2)
             }
+            Self::SearchRevealed(selection) => {
+                crate::state::structural_fingerprint(&((255_u8, 900_u16), selection.fingerprint()))
+            }
             Self::SearchUpgrade { operation, value } => {
                 crate::state::structural_fingerprint(&(5u8, operation.search_fingerprint(), value))
             }
@@ -3009,6 +3014,7 @@ impl AwaitingOp {
             Self::SharedLandSearch(selection) => selection.operation.search_operation(),
             Self::SearchLibraryEach(selection) => selection.operation.search_operation(),
             Self::SearchGroup(selection) => selection.operation.search_operation(),
+            Self::SearchRevealed(selection) => selection.operation.search_operation(),
             Self::SearchUpgrade { operation, .. } => operation.search_operation(),
             _ => self,
         }
@@ -3021,6 +3027,7 @@ impl AwaitingOp {
             Self::SharedLandSearch(selection) => selection.operation.search_operation_mut(),
             Self::SearchLibraryEach(selection) => selection.operation.search_operation_mut(),
             Self::SearchGroup(selection) => selection.operation.search_operation_mut(),
+            Self::SearchRevealed(selection) => selection.operation.search_operation_mut(),
             Self::SearchUpgrade { operation, .. } => operation.search_operation_mut(),
             _ => self,
         }

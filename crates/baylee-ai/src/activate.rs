@@ -40,6 +40,7 @@ use baylee_view::{PlayerView, PublicObject, StackItem};
 
 use crate::worth::{Origin, THRESHOLD};
 
+mod exile_grant;
 mod floating;
 mod payment;
 
@@ -112,6 +113,11 @@ fn best(
             }
             if let Some(slot) = baylee_engine::choice::granted_slot(index)
                 && let Some(worth) = graveyard_grant_worth(view, source, slot, None)
+            {
+                return (worth > THRESHOLD.max(minimum)).then_some((worth, (source, index)));
+            }
+            if let Some(slot) = baylee_engine::choice::granted_slot(index)
+                && let Some(worth) = exile_grant::worth(view, source, slot)
             {
                 return (worth > THRESHOLD.max(minimum)).then_some((worth, (source, index)));
             }

@@ -2090,6 +2090,15 @@ pub enum Trigger {
     /// "When you do": no event is heard for it. The ability before it in the
     /// list makes it trigger ([`crate::Effect::ReflexiveAbility`]).
     WhenYouDo,
+    // Lane zones2 (appended to preserve replay identities).
+    /// "Whenever you play a land from exile": [`Self::PlaysLand`] for a land
+    /// that was somewhere particular when it was played.
+    PlaysLandFrom {
+        /// Whose play.
+        who: crate::effect::PlayerRel,
+        /// Where the land was.
+        from: LandOrigin,
+    },
 }
 
 /// The activated abilities [`Trigger::SpellOrAbility`] is about.
@@ -2162,6 +2171,18 @@ pub enum TappedMana {
     /// Mana of the colour chosen for the ability's source; none while no
     /// colour is.
     Chosen,
+}
+
+/// Where a land was played from, for [`Trigger::PlaysLandFrom`].
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum LandOrigin {
+    /// "From exile".
+    Exile,
+    /// Out of a zone that is nobody's hand.
+    NoHand,
+    /// Out of another player's hand. With [`Self::NoHand`] this is "from
+    /// anywhere other than your hand".
+    AnotherHand,
 }
 
 /// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].

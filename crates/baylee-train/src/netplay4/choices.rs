@@ -1493,7 +1493,10 @@ fn is_protected_engine_or_catastrophic_ltb(view: &PlayerView, obj: &PublicObject
         } => effects.iter().any(|e| {
             matches!(
                 e,
-                Effect::ExileAll { .. } | Effect::DestroyAll { .. } | Effect::SacrificeAll { .. }
+                Effect::ExileAll { .. }
+                    | Effect::PutAllInLibrary { .. }
+                    | Effect::DestroyAll { .. }
+                    | Effect::SacrificeAll { .. }
             )
         }),
         AbilityDef::Triggered {

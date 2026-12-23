@@ -239,6 +239,8 @@ pub mod command_decision;
 pub mod command_subadjunct;
 #[path = "trk/commander_raffi_musiker.rs"]
 pub mod commander_raffi_musiker;
+#[path = "trc/commander_spock.rs"]
+pub mod commander_spock;
 #[path = "trc/commander_william_riker.rs"]
 pub mod commander_william_riker;
 #[path = "trk/common_goal.rs"]
@@ -279,6 +281,8 @@ pub mod d_7_battle_cruiser;
 pub mod d_ghor_bloodletter;
 #[path = "trk/d_vana_tendi_optimistic_ensign.rs"]
 pub mod d_vana_tendi_optimistic_ensign;
+#[path = "frc/dack_fayden_helping_hand.rs"]
+pub mod dack_fayden_helping_hand;
 #[path = "trk/dahar_master.rs"]
 pub mod dahar_master;
 #[path = "trk/dal_r_el_augment_orphan.rs"]
@@ -389,6 +393,8 @@ pub mod energize;
 pub mod enlightened_confidant;
 #[path = "trc/ensign_harry_kim_operations.rs"]
 pub mod ensign_harry_kim_operations;
+#[path = "trk/ensign_pavel_chekov.rs"]
+pub mod ensign_pavel_chekov;
 #[path = "trk/enterprise_nx_01.rs"]
 pub mod enterprise_nx_01;
 #[path = "fra/entrust_the_spark.rs"]
@@ -507,6 +513,8 @@ pub mod ghost_of_illyria;
 pub mod giant_space_amoeba;
 #[path = "fra/gideon_s_memorial.rs"]
 pub mod gideon_s_memorial;
+#[path = "trc/gift_of_perfection.rs"]
+pub mod gift_of_perfection;
 #[path = "trc/gin_tak_charge.rs"]
 pub mod gin_tak_charge;
 #[path = "frc/ginger_queen_of_sweets.rs"]
@@ -975,6 +983,8 @@ pub mod pure_energy;
 pub mod pyre_rhymer;
 #[path = "trk/q_continuum.rs"]
 pub mod q_continuum;
+#[path = "trk/q_stacking_the_deck.rs"]
+pub mod q_stacking_the_deck;
 #[path = "trc/q_your_illustrious_host.rs"]
 pub mod q_your_illustrious_host;
 #[path = "trk/qo_no_s.rs"]
@@ -1289,6 +1299,8 @@ pub mod the_duras_sisters;
 pub mod the_echoverse_fulcrum;
 #[path = "mbc/the_everforger.rs"]
 pub mod the_everforger;
+#[path = "trc/the_guardian_of_forever.rs"]
+pub mod the_guardian_of_forever;
 #[path = "trk/the_inner_light.rs"]
 pub mod the_inner_light;
 #[path = "mbc/the_madcap_jester.rs"]
@@ -1429,6 +1441,8 @@ pub mod uugguu_the_omniplasm;
 pub mod v_ger_the_intruder;
 #[path = "mbc/valko_indorian.rs"]
 pub mod valko_indorian;
+#[path = "fra/variable_chaser.rs"]
+pub mod variable_chaser;
 #[path = "trk/vash_freelance_archaeologist.rs"]
 pub mod vash_freelance_archaeologist;
 #[path = "trk/vengeance_mission.rs"]
@@ -1469,6 +1483,8 @@ pub mod vraska_soul_of_stone;
 pub mod vraska_the_cutting_glare;
 #[path = "trk/vulcan.rs"]
 pub mod vulcan;
+#[path = "trk/vulcan_mind_meld.rs"]
+pub mod vulcan_mind_meld;
 #[path = "trk/warp_core.rs"]
 pub mod warp_core;
 #[path = "trk/warp_speed.rs"]
@@ -1503,6 +1519,8 @@ pub mod whiplash_wordsmith;
 pub mod whtz_the_bibliophile;
 #[path = "trc/will_riker_assuming_command.rs"]
 pub mod will_riker_assuming_command;
+#[path = "trk/will_riker_first_in_the_field.rs"]
+pub mod will_riker_first_in_the_field;
 #[path = "fra/winter_team_player.rs"]
 pub mod winter_team_player;
 #[path = "fra/winter_tormented_loner.rs"]

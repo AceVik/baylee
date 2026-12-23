@@ -1725,6 +1725,7 @@ impl HeuristicAgent {
             }
             Effect::DestroyAll { filter, .. }
             | Effect::ExileAll { filter, .. }
+            | Effect::PutAllInLibrary { filter, .. }
             | Effect::TapAll { filter }
             | Effect::ToggleTapAll { filter }
             | Effect::DealDamageEach { filter, .. } => {

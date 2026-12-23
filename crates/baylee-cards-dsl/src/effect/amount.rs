@@ -841,6 +841,10 @@ pub enum Amount {
     /// part it is, is what [`Self::ThisWayBy`] says. Appended to preserve
     /// replay identities.
     PlayersThisWay(ThisWay),
+    // Lane zones2 (appended to preserve replay identities).
+    /// The greatest part any one player had in [`Self::ThisWay`]: Windfall's
+    /// "the greatest number of cards a player discarded this way".
+    HighestThisWay(ThisWay),
 }
 
 /// The kinds of subtype [`Amount::SubtypesAmong`] counts (CR 205.3).

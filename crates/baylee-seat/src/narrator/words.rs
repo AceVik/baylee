@@ -314,6 +314,7 @@ pub fn library_choice_prompt(prompt: ChoicePrompt, whose: &str) -> String {
         ChoicePrompt::PutOnBottom => {
             format!("Choose the cards to put on the bottom of {whose} library")
         }
+        ChoicePrompt::PutIntoHand => format!("Choose the cards to put into {whose} hand"),
         other => choice_prompt(other),
     }
 }

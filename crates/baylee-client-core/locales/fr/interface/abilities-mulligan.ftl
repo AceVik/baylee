@@ -76,6 +76,7 @@ ContinueRemovingCounters =
     } ? Non arrête le retrait.
 UseTheOptionalAbility = Cette capacité est facultative. L’utiliser ?
 TopOfLibraryOrBottom = Votre carte va dans votre bibliothèque. Au-dessus ? (Non la met en dessous.)
+SecondFromTopOrBottom = Votre carte va dans votre bibliothèque. En deuxième position à partir du dessus ? (Non la met en dessous.)
 ClashPutOnBottom = Mettre la carte révélée au-dessous de votre bibliothèque ? (Non la laisse au-dessus.)
 TakeOneOfType = Mettez jusqu’à une carte { $card_type } dans votre main
 SkipTurnToUntap = Passer ce tour pour dégager ce permanent ?

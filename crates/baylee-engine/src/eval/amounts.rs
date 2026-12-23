@@ -649,7 +649,8 @@ pub(crate) fn amount_with_event_amount(
         Amount::EventAmount
         | Amount::ThisWay(_)
         | Amount::ThisWayBy { .. }
-        | Amount::PlayersThisWay(_) => event_amount.unwrap_or(0),
+        | Amount::PlayersThisWay(_)
+        | Amount::HighestThisWay(_) => event_amount.unwrap_or(0),
         Amount::EventManaValue => context.event_mana_value.unwrap_or(0),
         // Resolved in resolve.rs, which has the stack object these read.
         Amount::DevotionToManaColor

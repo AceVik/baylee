@@ -976,6 +976,7 @@ impl Effect {
             }
             | Effect::IfTargetMatchesElse { filter: _, then, otherwise }
             | Effect::IfKicked { then, otherwise }
+            | Effect::MayDoElse { then, otherwise }
             | Effect::FlipCoin {
                 won: then,
                 lost: otherwise,
@@ -1326,6 +1327,7 @@ impl Effect {
             | Effect::ExileHand { .. }
             | Effect::ReturnSelfDuringNextUntap
             | Effect::OwnerPutsOnTopOrBottom { .. }
+            | Effect::OwnerPutsSecondFromTopOrBottom { .. }
             | Effect::ExileIfDiesThisTurn { .. }
             | Effect::CantBeRegeneratedThisTurn { .. }
             | Effect::DamagedThisWayCantBeRegenerated
@@ -1466,6 +1468,7 @@ impl Effect {
             | Effect::DoubleCountersFilter { .. }
             | Effect::ReturnToHand { .. }
             | Effect::ReturnAllToHand { .. }
+            | Effect::PutAllInLibrary { .. }
             | Effect::DestroyAllWithManaValue { .. }
         | Effect::DestroyAll { .. }
             | Effect::ExileAll { .. }
@@ -1479,6 +1482,9 @@ impl Effect {
             | Effect::GraveyardToBattlefield { .. }
             | Effect::GraveyardToBattlefieldModified { .. }
             | Effect::Assimilate { .. }
+            | Effect::SuspendCard { .. }
+            | Effect::ExileUntilManaValue { .. }
+            | Effect::SearchAndReveal { .. }
             | Effect::CreateTokenThenCounters { .. }
             | Effect::Fabricate { .. }
             | Effect::CreateTokenThenAttachSelf { .. }

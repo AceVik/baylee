@@ -303,7 +303,8 @@ impl Builder<'_, '_> {
                     | baylee_engine::choice::ChoicePrompt::SearchLibraryOrGraveyard
                     | baylee_engine::choice::ChoicePrompt::SearchLibraryTappedAndHand
                     | baylee_engine::choice::ChoicePrompt::PutBackOnTop
-                    | baylee_engine::choice::ChoicePrompt::PutOnBottom) => {
+                    | baylee_engine::choice::ChoicePrompt::PutOnBottom
+                    | baylee_engine::choice::ChoicePrompt::PutIntoHand) => {
                         let shown: Vec<ObjectId> = options
                             .iter()
                             .copied()

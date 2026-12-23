@@ -223,6 +223,8 @@ UseTheOptionalAbility = This ability is optional. Use it?
 
 # Your card goes into your library: the top, or the bottom? (Subtlety)
 TopOfLibraryOrBottom = Your card goes into your library. On top? (No puts it on the bottom.)
+# Your card goes into your library: second from the top, or the bottom? (Temporal Cleansing)
+SecondFromTopOrBottom = Your card goes into your library. Second from the top? (No puts it on the bottom.)
 ClashPutOnBottom = Put the revealed card on the bottom of your library? (No leaves it on top.)
 
 # One card of a named card type into the hand, or none (Atraxa).

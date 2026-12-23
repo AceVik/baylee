@@ -4740,7 +4740,7 @@ impl Tx<'_> {
     ///   (+ optional `DB$ ChangeZoneAll` moving uncast exiled cards to library bottom,
     ///   *Sanwell, Avenger Ace*, *Herald of Amity*).
     #[allow(clippy::too_many_lines)]
-    fn try_wave26e_dig_exile_multi_followup(
+    pub(super) fn try_wave26e_dig_exile_multi_followup(
         &mut self,
         dig_num_raw: &str,
         who: &str,
