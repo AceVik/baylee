@@ -14,9 +14,11 @@ pub mod effect;
 pub mod filter;
 pub mod mana_rule;
 pub mod manaread;
+mod rare;
 pub mod special;
 pub mod static_ability;
 pub mod text;
+pub use rare::RareFace;
 pub use special::{SpecialActionCost, SpecialActionEffect, SpecialActionTiming};
 pub use text::TextWordKind;
 
@@ -689,42 +691,6 @@ pub struct BeholdOrPay {
 #[derive(Debug)]
 #[allow(clippy::struct_excessive_bools)] // card faces accumulate boolean rule markers
 pub struct FaceDef {
-    /// Secondary copiable cost and size when cast prototyped (CR 719).
-    pub prototype: Option<Prototype>,
-    /// Disguise cost to turn this permanent face up (CR 702.168).
-    pub disguise: Option<ManaCost>,
-    /// Replicate (CR 702.56a): "as an additional cost to cast this spell,
-    /// you may pay [cost] any number of times" and "when you cast this
-    /// spell, if a replicate cost was paid for it, copy it for each time
-    /// its replicate cost was paid; if the spell has any targets, you may
-    /// choose new targets for any of the copies".
-    ///
-    /// A face field and not an ability, as miracle and disguise are: the
-    /// cast wizard asks how many times as it announces the additional costs
-    /// (CR 601.2b), the payment adds the cost that many times (CR 601.2f),
-    /// and the engine writes a counted `Effect::CopyThisSpell` instruction
-    /// on the cast trigger. Every printed replicate cost is mana.
-    pub replicate: Option<ManaCost>,
-    /// Multikicker (CR 702.33c): "you may pay an additional [cost] any
-    /// number of times as you cast this spell". A multikicker cost is a
-    /// kicker cost, so a spell paid once or more has been kicked (702.33d):
-    /// `Effect::IfKicked` and `Filter::Kicked` read it as they read kicker,
-    /// and `Amount::TimesKicked` is how many times.
-    ///
-    /// A face field for the reason [`Self::replicate`] gives. Every printed
-    /// multikicker cost is mana, one of them a hybrid symbol.
-    pub multikicker: Option<ManaCost>,
-    /// Buyback (CR 702.27a): "you may pay an additional [cost] as you cast
-    /// this spell" and "if the buyback cost was paid, put this spell into
-    /// its owner's hand instead of into that player's graveyard as it
-    /// resolves".
-    ///
-    /// A face field and not an ability: both halves function on the stack
-    /// and neither can be aimed at anything, so the wizard asks it with the
-    /// other additional costs (CR 601.2b) and `Engine::finalize_spell` reads
-    /// the answer. Printed buyback costs are mana or a list of parts
-    /// ("Sacrifice a land", "Pay 3 life, Discard a card at random").
-    pub buyback: Option<crate::cost::Cost>,
     /// Only actual mana of this color may pay the X portion. Cost
     /// reductions still reduce that generic portion before mana is paid.
     pub x_mana_color: Option<baylee_core::color::Color>,
@@ -755,9 +721,6 @@ pub struct FaceDef {
     pub alternative_costs: &'static [crate::cost::AlternativeCost],
     /// Optional additional costs offered at cast (kicker, CR 702.33).
     pub additional_costs: &'static [crate::cost::Cost],
-    /// Replaces the first target requirement when kicker is paid. Such
-    /// spells offer ordinary and kicked casts with their complete prices.
-    pub kicked_targets: Option<crate::effect::TargetReq>,
     /// Mandatory additional cost parts paid at cast (Toxic Deluge's
     /// "pay X life").
     pub mandatory_additional_costs: &'static [crate::cost::CostPart],
@@ -790,24 +753,6 @@ pub struct FaceDef {
     /// `layout`). The engine reads it as that: such a face's mana value is
     /// its front face's (CR 202.3b, `Characteristics::front_mana_value`).
     pub castable_from_hand: bool,
-    /// Foretell cost: pay {2} to exile this from hand face down during its
-    /// owner's turn, then cast it after that turn for this alternative cost.
-    /// The permission is part of the exiled incarnation, not a suspend counter.
-    pub foretell: Option<ManaCost>,
-    /// Miracle cost: when revealed as the first card drawn this turn, the
-    /// card may be cast for this cost (CR 702.94).
-    pub miracle: Option<ManaCost>,
-    /// Flashback (CR 702.34a): this card may be cast from its owner's
-    /// graveyard for this cost rather than its mana cost, and is exiled
-    /// instead of going anywhere else afterwards. A non-mana-only flashback
-    /// cost uses [`ManaCost::ZERO`] here and [`Self::flashback_parts`] below.
-    pub flashback: Option<ManaCost>,
-    /// Non-mana parts of this face's flashback cost, paid while casting.
-    /// Empty for an ordinary mana-only flashback cost.
-    pub flashback_parts: &'static [crate::cost::CostPart],
-    /// Beam me up: graveyard alternative mana cost plus returning a creature.
-    /// The spell is exiled whenever it leaves the stack after paying this cost.
-    pub beam_me_up: Option<ManaCost>,
     /// Delve (CR 702.66): each card exiled from your graveyard while
     /// casting pays for {1} — as many cards as the spell's total cost has
     /// generic mana, and no more (CR 702.66a).
@@ -832,8 +777,6 @@ pub struct FaceDef {
     /// creatures only, for any part of the whole cost, whether or not an
     /// additional cost was paid.
     pub waterbend: bool,
-    /// A conditional cost reduction printed on the card.
-    pub cost_reduction: Option<crate::cost::CostReduction>,
     /// Disturb (CR 702.146): this face may be cast from the graveyard
     /// for its mana cost; exile it after.
     pub disturb: bool,
@@ -841,91 +784,23 @@ pub struct FaceDef {
     /// resolves, exile the card; the front face may then be cast from
     /// exile.
     pub adventure: bool,
-    /// Dash (CR 702.109a): the card may be cast for this cost rather than
-    /// its mana cost; if it was, the permanent it becomes has haste and
-    /// returns to its owner's hand at the beginning of the next end step.
-    /// Mana only, as every printed dash cost is.
-    pub dash: Option<ManaCost>,
-    /// Blitz (CR 702.152a): the card may be cast for this cost rather than
-    /// its mana cost; if it was, the permanent it becomes has haste,
-    /// "When this permanent dies, draw a card", and is sacrificed at the
-    /// beginning of the next end step.
-    pub blitz: Option<crate::cost::Cost>,
-    /// Escape (CR 702.138a): the card may be cast from its owner's
-    /// graveyard for this cost rather than its mana cost. A spell cast so,
-    /// and the permanent it becomes, "escaped" (CR 702.138b), which
-    /// `Condition::Escaped` asks.
-    pub escape: Option<Escape>,
-    /// Printed freerunning cost; presence is a spell characteristic even when this cost is not paid.
-    pub freerunning: Option<ManaCost>,
-    /// "As an additional cost to cast this spell, behold a [filter] or pay [cost]" (CR 701.60a).
-    pub behold_or_pay: Option<BeholdOrPay>,
-    /// Morph cost to turn this permanent face up (CR 702.37).
-    pub morph: Option<ManaCost>,
-    /// Megamorph cost to turn this permanent face up and put a +1/+1 counter on it (CR 702.37b).
-    pub megamorph: Option<ManaCost>,
-    /// Non-mana parts of this face's morph/megamorph/disguise cost, paid when turning face up.
-    pub morph_parts: &'static [crate::cost::CostPart],
-    /// Bestow cost to cast this card as an Aura enchantment with enchant creature (CR 702.103).
-    pub bestow: Option<crate::cost::Cost>,
     /// Jump-start (CR 702.133a): cast from owner's graveyard by discarding a card in addition to
     /// its other costs, and exile it instead of putting it anywhere else when leaving the stack.
     pub jump_start: bool,
     /// Aftermath (CR 702.127a): this split-card half can only be cast from its owner's graveyard,
     /// and is exiled instead of put anywhere else when leaving the stack.
     pub aftermath: bool,
-    /// Mutate cost to cast this creature spell merging with a non-Human creature you own (CR 702.140).
-    pub mutate: Option<ManaCost>,
-    /// Entwine cost to choose all modes of this modal spell (CR 702.42).
-    pub entwine: Option<crate::cost::Cost>,
-    /// Madness (CR 702.35): discard this card into exile instead, then its
-    /// owner may cast it for this cost as that triggered ability resolves.
-    pub madness: Option<crate::cost::Cost>,
     /// Bargain (CR 702.166a): as an optional additional cost to cast this
     /// spell, its controller may sacrifice an artifact, enchantment, or token.
     pub bargain: bool,
-    /// Emerge (CR 702.119a–b): alternative cost sacrificing a matching
-    /// permanent and reducing generic mana by its mana value.
-    pub emerge: Option<Emerge>,
-    /// Squad (CR 702.157a–b): optional repeatable additional cost; when this
-    /// creature enters, create a token copy of it for each time paid.
-    pub squad: Option<crate::cost::Cost>,
-    /// Offspring (CR 702.175a–b): optional additional cost; when this permanent
-    /// enters, create a 1/1 token copy of it if paid.
-    pub offspring: Option<crate::cost::Cost>,
-    /// Plot (CR 702.170a–f): sorcery-speed special action from hand paying this
-    /// cost to exile the card face up as plotted; on any later turn its owner
-    /// may cast it from exile as a sorcery without paying its mana cost.
-    pub plot: Option<ManaCost>,
     /// Casualty N (CR 702.153a–b): optional additional cost sacrificing a
     /// creature with power N or greater; when cast with casualty paid, copy
     /// this spell on the stack (`may_choose_new_targets = true`).
     pub casualty: Option<u8>,
-    /// Impending N—[cost] (CR 702.176a): alternative cost `(N, cost)`; when
-    /// paid, enters with `N` time counters, is not a creature while it has a
-    /// time counter on it, and removes a time counter at the beginning of each
-    /// of your end steps.
-    pub impending: Option<(u8, ManaCost)>,
     /// Gift a [something] (CR 702.174a–i): optional additional cost choosing an
     /// opponent (`Rider::GiftPromisedTo`); delivers the promised gift on spell
     /// resolution (instants/sorceries) or permanent entry.
     pub gift: Option<GiftKind>,
-    /// Warp (CR 702.185a–b): alternative cost to cast this card from your hand;
-    /// if its warp cost was paid, exile the permanent this spell becomes at the
-    /// beginning of the next end step, and its owner may cast it from exile on
-    /// a later turn.
-    pub warp: Option<crate::cost::Cost>,
-    /// Mayhem [cost] (`CR 702.187a`): alternative cost to cast this card from
-    /// its owner's graveyard if that player discarded this exact graveyard
-    /// incarnation this turn. Timing rules still apply, and the spell is not
-    /// exiled when it leaves the stack.
-    pub mayhem: Option<ManaCost>,
-    /// Non-kicker optional additional spell cost (`"As an additional cost to
-    /// cast this spell, you may [cost]"`, CR 118.8b). Distinct from
-    /// [`Self::additional_costs`] so paying it sets
-    /// [`crate::Condition::OptionalCostPaid`] without kicking the spell or
-    /// triggering kicker synergies.
-    pub optional_cost: Option<crate::cost::Cost>,
     /// Paying `optional_cost` also lets this spell be cast as though it had
     /// flash. The ordinary route keeps its printed timing and cost.
     pub optional_cost_grants_flash: bool,
@@ -938,16 +813,18 @@ pub struct FaceDef {
     /// Omen and it resolves, its owner shuffles it into their library instead of
     /// putting it into their graveyard.
     pub omen: bool,
-    /// Meld partner card name (CR 701.42, CR 712.1): marks both halves of a meld
-    /// pair as double-faced meld cards (`MeldPair:`).
-    pub meld_partner: Option<&'static str>,
+    /// Everything a face says only when it prints something uncommon, which is
+    /// mostly a further cost: shared and empty ([`RareFace::NONE`]) on every
+    /// face that prints none of it. Read through [`Deref`](std::ops::Deref),
+    /// so a reader writes `face.flashback` as if the field stood here.
+    pub rare: &'static RareFace,
 }
 
 impl FaceDef {
     /// Whether this face prints morph, megamorph, or disguise to be cast face down for `{3}`.
     #[must_use]
     pub const fn has_face_down_cast(&self) -> bool {
-        self.disguise.is_some() || self.morph.is_some() || self.megamorph.is_some()
+        self.rare.disguise.is_some() || self.rare.morph.is_some() || self.rare.megamorph.is_some()
     }
 
     /// The `(mana, parts, is_megamorph)` paid to turn a face-down permanent with this face up.
@@ -955,12 +832,12 @@ impl FaceDef {
     pub const fn turn_face_up_cost(
         &self,
     ) -> Option<(ManaCost, &'static [crate::cost::CostPart], bool)> {
-        if let Some(cost) = self.disguise {
-            Some((cost, self.morph_parts, false))
-        } else if let Some(cost) = self.megamorph {
-            Some((cost, self.morph_parts, true))
-        } else if let Some(cost) = self.morph {
-            Some((cost, self.morph_parts, false))
+        if let Some(cost) = self.rare.disguise {
+            Some((cost, self.rare.morph_parts, false))
+        } else if let Some(cost) = self.rare.megamorph {
+            Some((cost, self.rare.morph_parts, true))
+        } else if let Some(cost) = self.rare.morph {
+            Some((cost, self.rare.morph_parts, false))
         } else {
             None
         }
@@ -976,11 +853,6 @@ impl FaceDef {
     /// `castable_from_hand` defaults to `true` because that is what a printed
     /// face normally is; only a nonmodal double-faced card's back opts out.
     pub const DEFAULT: Self = Self {
-        prototype: None,
-        disguise: None,
-        replicate: None,
-        multikicker: None,
-        buyback: None,
         x_mana_color: None,
         x_mana_colors: None,
         extra_target_cost: 0,
@@ -995,54 +867,27 @@ impl FaceDef {
         defense: None,
         alternative_costs: &[],
         additional_costs: &[],
-        kicked_targets: None,
         mandatory_additional_costs: &[],
         enter_modifiers: &[],
         abilities: &[],
         keywords: KeywordSet::EMPTY,
         color_indicator: ColorSet::EMPTY,
         castable_from_hand: true,
-        foretell: None,
-        miracle: None,
-        flashback: None,
-        flashback_parts: &[],
-        beam_me_up: None,
         delve: false,
         convoke: false,
         improvise: false,
         waterbend: false,
-        cost_reduction: None,
         disturb: false,
         adventure: false,
-        dash: None,
-        blitz: None,
-        escape: None,
-        freerunning: None,
-        behold_or_pay: None,
-        morph: None,
-        megamorph: None,
-        morph_parts: &[],
-        bestow: None,
         jump_start: false,
         aftermath: false,
-        mutate: None,
-        entwine: None,
-        madness: None,
         bargain: false,
-        emerge: None,
-        squad: None,
-        offspring: None,
-        plot: None,
         casualty: None,
-        impending: None,
         gift: None,
-        warp: None,
-        mayhem: None,
-        optional_cost: None,
         optional_cost_grants_flash: false,
         flip: false,
         omen: false,
-        meld_partner: None,
+        rare: RareFace::NONE,
     };
 }
 

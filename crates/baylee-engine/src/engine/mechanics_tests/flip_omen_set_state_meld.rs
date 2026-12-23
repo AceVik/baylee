@@ -1462,7 +1462,11 @@ fn set_state_turn_face_down_default_custom_cyberman_ixidron_clone_and_cr712_16_g
     let morph_bear = card(
         MORPH_BEAR,
         FaceDef {
-            morph: Some(ManaCost::parse("{G}")),
+            rare: RareFace {
+                morph: Some(ManaCost::parse("{G}")),
+                ..RareFace::DEFAULT
+            }
+            .leak(),
             ..creature_face("Morph Bear", "{1}{G}", 3, 3)
         },
         KeywordSet::EMPTY,
@@ -1471,7 +1475,11 @@ fn set_state_turn_face_down_default_custom_cyberman_ixidron_clone_and_cr712_16_g
     let disguise_bear = card(
         DISGUISE_BEAR,
         FaceDef {
-            disguise: Some(ManaCost::parse("{1}{G}")),
+            rare: RareFace {
+                disguise: Some(ManaCost::parse("{1}{G}")),
+                ..RareFace::DEFAULT
+            }
+            .leak(),
             ..creature_face("Disguise Bear", "{1}{G}", 3, 3)
         },
         KeywordSet::EMPTY,
@@ -2190,7 +2198,11 @@ fn meld_pair_artifact_planeswalker_and_land_partners_and_departure() {
     let urza = card(
         URZA_PRIMARY,
         FaceDef {
-            meld_partner: Some("The Mightstone and Weakstone"),
+            rare: RareFace {
+                meld_partner: Some("The Mightstone and Weakstone"),
+                ..RareFace::DEFAULT
+            }
+            .leak(),
             ..creature_face("Urza, Lord Protector", "{1}{W}{U}", 2, 4)
         },
         KeywordSet::EMPTY,
@@ -2199,7 +2211,11 @@ fn meld_pair_artifact_planeswalker_and_land_partners_and_departure() {
     let stone = card(
         MIGHTSTONE_PARTNER,
         FaceDef {
-            meld_partner: Some("Urza, Lord Protector"),
+            rare: RareFace {
+                meld_partner: Some("Urza, Lord Protector"),
+                ..RareFace::DEFAULT
+            }
+            .leak(),
             ..face("The Mightstone and Weakstone", "{5}", TypeSet::ARTIFACT)
         },
         KeywordSet::EMPTY,
@@ -2208,7 +2224,11 @@ fn meld_pair_artifact_planeswalker_and_land_partners_and_departure() {
     let titania = card(
         TITANIA_PRIMARY,
         FaceDef {
-            meld_partner: Some("Argoth, Sanctum of Nature"),
+            rare: RareFace {
+                meld_partner: Some("Argoth, Sanctum of Nature"),
+                ..RareFace::DEFAULT
+            }
+            .leak(),
             ..creature_face("Titania, Voice of Gaea", "{1}{G}{G}", 3, 4)
         },
         KeywordSet::EMPTY,
@@ -2217,7 +2237,11 @@ fn meld_pair_artifact_planeswalker_and_land_partners_and_departure() {
     let argoth = card(
         ARGOTH_PARTNER,
         FaceDef {
-            meld_partner: Some("Titania, Voice of Gaea"),
+            rare: RareFace {
+                meld_partner: Some("Titania, Voice of Gaea"),
+                ..RareFace::DEFAULT
+            }
+            .leak(),
             ..land_face("Argoth, Sanctum of Nature")
         },
         KeywordSet::EMPTY,
@@ -2322,7 +2346,11 @@ fn meld_pair_mishra_attacking_requirement_enters_tapped_attacking_and_clone_stay
     let mishra = card(
         MISHRA_PRIMARY,
         FaceDef {
-            meld_partner: Some("Phyrexian Dragon Engine"),
+            rare: RareFace {
+                meld_partner: Some("Phyrexian Dragon Engine"),
+                ..RareFace::DEFAULT
+            }
+            .leak(),
             ..creature_face("Mishra, Claimed by Gix", "{2}{B}{R}", 3, 5)
         },
         KeywordSet::EMPTY,
@@ -2331,7 +2359,11 @@ fn meld_pair_mishra_attacking_requirement_enters_tapped_attacking_and_clone_stay
     let dragon_engine = card(
         DRAGON_ENGINE_PARTNER,
         FaceDef {
-            meld_partner: Some("Mishra, Claimed by Gix"),
+            rare: RareFace {
+                meld_partner: Some("Mishra, Claimed by Gix"),
+                ..RareFace::DEFAULT
+            }
+            .leak(),
             ..creature_face("Phyrexian Dragon Engine", "{3}", 2, 2)
         },
         KeywordSet::EMPTY,
@@ -2581,7 +2613,11 @@ fn mutate_single_faced_vs_dfc_and_meld_cr727_2_and_cr712_16() {
     let urza = card(
         URZA_PRIMARY,
         FaceDef {
-            meld_partner: Some("The Mightstone and Weakstone"),
+            rare: RareFace {
+                meld_partner: Some("The Mightstone and Weakstone"),
+                ..RareFace::DEFAULT
+            }
+            .leak(),
             ..creature_face("Urza, Lord Protector", "{1}{W}{U}", 2, 4)
         },
         KeywordSet::EMPTY,
@@ -2590,7 +2626,11 @@ fn mutate_single_faced_vs_dfc_and_meld_cr727_2_and_cr712_16() {
     let mightstone = card(
         MIGHTSTONE_PARTNER,
         FaceDef {
-            meld_partner: Some("Urza, Lord Protector"),
+            rare: RareFace {
+                meld_partner: Some("Urza, Lord Protector"),
+                ..RareFace::DEFAULT
+            }
+            .leak(),
             ..face("The Mightstone and Weakstone", "{5}", TypeSet::ARTIFACT)
         },
         KeywordSet::EMPTY,

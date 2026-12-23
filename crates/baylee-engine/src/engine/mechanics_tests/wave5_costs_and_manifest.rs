@@ -249,10 +249,14 @@ fn wave5_cards() -> Vec<&'static CardDef> {
         card(
             SQUAD_TROOPER,
             FaceDef {
-                squad: Some(Cost {
-                    mana: ManaCost::parse("{1}{W}"),
-                    parts: &[],
-                }),
+                rare: RareFace {
+                    squad: Some(Cost {
+                        mana: ManaCost::parse("{1}{W}"),
+                        parts: &[],
+                    }),
+                    ..RareFace::DEFAULT
+                }
+                .leak(),
                 abilities: &TROOPER_ETB,
                 ..creature_face("Squad Trooper", "{1}{W}", 2, 2)
             },
@@ -262,10 +266,14 @@ fn wave5_cards() -> Vec<&'static CardDef> {
         card(
             SQUAD_ZEALOT,
             FaceDef {
-                squad: Some(Cost {
-                    mana: ManaCost::ZERO,
-                    parts: &LIFE_SQUAD_PARTS,
-                }),
+                rare: RareFace {
+                    squad: Some(Cost {
+                        mana: ManaCost::ZERO,
+                        parts: &LIFE_SQUAD_PARTS,
+                    }),
+                    ..RareFace::DEFAULT
+                }
+                .leak(),
                 ..creature_face("Squad Zealot", "{1}{B}", 3, 1)
             },
             KeywordSet::EMPTY,
@@ -274,10 +282,14 @@ fn wave5_cards() -> Vec<&'static CardDef> {
         card(
             OFFSPRING_LIZARD,
             FaceDef {
-                offspring: Some(Cost {
-                    mana: ManaCost::parse("{2}"),
-                    parts: &[],
-                }),
+                rare: RareFace {
+                    offspring: Some(Cost {
+                        mana: ManaCost::parse("{2}"),
+                        parts: &[],
+                    }),
+                    ..RareFace::DEFAULT
+                }
+                .leak(),
                 keywords: KeywordSet::TRAMPLE,
                 ..creature_face("Offspring Lizard", "{1}{G}", 3, 4)
             },
@@ -401,7 +413,11 @@ fn wave5_cards() -> Vec<&'static CardDef> {
         card(
             MORPH_SPHINX,
             FaceDef {
-                morph: Some(ManaCost::parse("{2}{U}")),
+                rare: RareFace {
+                    morph: Some(ManaCost::parse("{2}{U}")),
+                    ..RareFace::DEFAULT
+                }
+                .leak(),
                 ..creature_face("Morphing Sphinx", "{4}{U}{U}", 4, 5)
             },
             KeywordSet::FLYING,

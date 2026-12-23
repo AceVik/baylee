@@ -209,6 +209,12 @@ impl Dsl {
         }
     }
 
+    fn add_struct(&mut self, s: &syn::ItemStruct) {
+        let name = s.ident.to_string();
+        self.structs.insert(name.clone());
+        self.add_fields(&name, &name, &s.fields);
+    }
+
     fn add_fields(&mut self, owner: &str, unnamed: &str, fields: &syn::Fields) {
         for f in fields {
             let names = type_names(&f.ty);
@@ -329,9 +335,7 @@ impl<'ast> Visit<'ast> for Dsl {
     }
 
     fn visit_item_struct(&mut self, s: &'ast syn::ItemStruct) {
-        let name = s.ident.to_string();
-        self.structs.insert(name.clone());
-        self.add_fields(&name, &name, &s.fields);
+        self.add_struct(s);
         visit::visit_item_struct(self, s);
     }
 
@@ -356,6 +360,13 @@ impl<'ast> Visit<'ast> for Dsl {
                     self.keywords.insert(bit, name.to_string());
                 }
             }
+        }
+        // `rare_face! { pub struct RareFace { … } }`: a struct like any other,
+        // whose macro only adds to it.
+        if m.mac.path.is_ident("rare_face")
+            && let Ok(table) = m.mac.parse_body::<syn::ItemStruct>()
+        {
+            self.add_struct(&table);
         }
         visit::visit_item_macro(self, m);
     }

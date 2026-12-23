@@ -14,7 +14,7 @@ use super::synthetic::{self, SyntheticLookup};
 use crate::choice::NumberPrompt;
 use baylee_cards_dsl::{
     AbilityDef, Amount, CardDef, CommanderRule, CounterKind, Coverage, Effect, EnterModifier,
-    FaceDef, KeywordSet, Trigger,
+    FaceDef, KeywordSet, RareFace, Trigger,
 };
 use baylee_core::ids::{CardIndex, ObjectId, PrintRef};
 use baylee_core::mana::ManaCost;
@@ -89,13 +89,21 @@ fn cards() -> SyntheticLookup {
         mana_cost: ManaCost::parse("{U}"),
         types: TypeSet::SORCERY,
         castable_from_hand: true,
-        multikicker: Some(ManaCost::parse("{1}{U}")),
+        rare: RareFace {
+            multikicker: Some(ManaCost::parse("{1}{U}")),
+            ..RareFace::DEFAULT
+        }
+        .leak(),
         ..synthetic::land_face("Counted Sorcery")
     };
     let body = FaceDef {
         mana_cost: ManaCost::parse("{1}"),
         castable_from_hand: true,
-        multikicker: Some(ManaCost::parse("{1}")),
+        rare: RareFace {
+            multikicker: Some(ManaCost::parse("{1}")),
+            ..RareFace::DEFAULT
+        }
+        .leak(),
         ..synthetic::creature_face("Counted Body", 0, 0, BODY_ENTERS)
     };
     SyntheticLookup::new(vec![

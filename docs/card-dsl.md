@@ -187,9 +187,46 @@ card files unformatted while `cargo fmt --check` stayed green. Written
 
 Never write a field back just to restate its default (`loyalty = None`,
 `delve = false`, `partner = PartnerKind::None`, …) — a reviewer should be able
-to read the literal as the card's printed face. Adding a field to `FaceDef`
-then costs one line in `baylee-cards-dsl` instead of one line in ~200 card
-files.
+to read the literal as the card's printed face. Adding a field to a face
+then costs a line or two in `baylee-cards-dsl` instead of one line in ~200
+card files.
+
+### Where a new face field goes
+
+`FaceDef` holds what most faces print and what is as small as nothing; what few
+faces print stands in `RareFace`, behind the one pointer `FaceDef::rare`. The
+pool has 29,050 faces (22.12.2026) and each pays for every byte of `FaceDef`, in
+the server, the client and the browser's download alike: with thirty-three
+fields hardly any face prints written into it, mostly costs of 112 to 136
+bytes, a face was 3,840 bytes, and 111 MB of every program were "this card has
+no flashback". Now a plain face is 304 bytes and points at one shared empty
+value, and only a face that prints such a field, 1,000 of them, brings a
+`RareFace` of its own.
+
+- **A further cost, and anything over four bytes that few cards print: one line
+  in the `rare_face!` table in `crates/baylee-cards-dsl/src/rare.rs`**, with its
+  doc comment. The type is an `Option` or a `&'static` slice, whose empty value
+  the table knows. The line makes the field, its default and the arm by which
+  `face!` sorts it, and it is all: the training catalogue's visitor
+  (`baylee-train/build.rs`) writes a field it does not know only where a card
+  prints it, by itself.
+- **A flag or a small number** (`bool`, `Option<u8>`, `Option<GiftKind>`): a
+  field of `FaceDef` and its line in `FaceDef::DEFAULT`. In `RareFace` it would
+  give a face 3.5 KB for one bit.
+
+Everything else is as if there were one struct. A card file writes
+`face!(name = "…", flashback = Some(mana!("{2}{R}")), …)` in any order, codegen
+writes the same, and a reader reads `face.flashback` through `Deref`, one
+pointer away. Three places see the difference: a `const fn` cannot call `Deref`
+and reads `face.rare.flashback`; a `FaceDef { … }` literal has no such field, so
+a test uses `face!`, or, for a value it computes, `rare: RareFace { flashback:
+Some(cost), ..RareFace::DEFAULT }.leak()`; and a face cannot be given one
+afterwards (`face.flashback = …`), only a new `rare`. In `baylee-cards-dsl`
+itself `face!` does not work, since the crate makes one of its macros with a
+macro; its tests of it are in `tests/faces.rs`.
+
+`a_face_stays_small` there holds the size of a `FaceDef` under a ceiling. A cost
+that breaks it belongs in the table; the ceiling is not raised for one.
 
 Two defaults are the *pessimistic* value rather than the common one, and
 both are load-bearing:

@@ -64,10 +64,14 @@ fn optional_cost_alone_grants_flash_and_charges_the_full_cost() {
     let bolt = card(
         FLASH_BOLT,
         FaceDef {
-            optional_cost: Some(Cost {
-                mana: ManaCost::parse("{2}"),
-                parts: &[],
-            }),
+            rare: RareFace {
+                optional_cost: Some(Cost {
+                    mana: ManaCost::parse("{2}"),
+                    parts: &[],
+                }),
+                ..RareFace::DEFAULT
+            }
+            .leak(),
             optional_cost_grants_flash: true,
             ..face("Sorcery With Optional Flash", "{R}", TypeSet::SORCERY)
         },
@@ -121,10 +125,14 @@ fn optional_flash_cost_leaves_the_printed_sorcery_route_unchanged() {
     let bolt = card(
         FLASH_BOLT,
         FaceDef {
-            optional_cost: Some(Cost {
-                mana: ManaCost::parse("{2}"),
-                parts: &[],
-            }),
+            rare: RareFace {
+                optional_cost: Some(Cost {
+                    mana: ManaCost::parse("{2}"),
+                    parts: &[],
+                }),
+                ..RareFace::DEFAULT
+            }
+            .leak(),
             optional_cost_grants_flash: true,
             ..face("Sorcery With Optional Flash", "{R}", TypeSet::SORCERY)
         },
@@ -167,10 +175,14 @@ fn optional_flash_cost_uses_the_ordinary_x_and_cost_increase_pipeline() {
     let bolt = card(
         X_FLASH_BOLT,
         FaceDef {
-            optional_cost: Some(Cost {
-                mana: ManaCost::parse("{2}"),
-                parts: &[],
-            }),
+            rare: RareFace {
+                optional_cost: Some(Cost {
+                    mana: ManaCost::parse("{2}"),
+                    parts: &[],
+                }),
+                ..RareFace::DEFAULT
+            }
+            .leak(),
             optional_cost_grants_flash: true,
             ..face("X Sorcery With Optional Flash", "{X}{R}", TypeSet::SORCERY)
         },

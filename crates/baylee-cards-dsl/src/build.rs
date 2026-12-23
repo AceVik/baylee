@@ -674,13 +674,41 @@ macro_rules! card {
 /// Everything else comes from [`FaceDef::DEFAULT`](crate::FaceDef::DEFAULT),
 /// so adding a field to `FaceDef` costs one line there instead of one line in
 /// every card file.
+///
+/// A card writes all its fields in one list. The few that hardly any face
+/// prints ([`RareFace`](crate::RareFace), mostly further costs) go into a
+/// value of their own behind [`FaceDef::rare`](crate::FaceDef::rare), which
+/// this macro sorts out by name, so whether a field is one of them is no
+/// card's business. Such a value must be a constant; the others may be
+/// anything the place allows.
 #[macro_export]
 macro_rules! face {
     ($($field:ident = $value:expr),* $(,)?) => {
+        $crate::__face!([] [] $($field = $value,)*)
+    };
+}
+
+/// The accumulator behind [`face!`](crate::face): the fields of `FaceDef`,
+/// those of `RareFace`, and what is still to be sorted, one field at a time
+/// by `__face_field!` (which the table in `rare.rs` makes).
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __face {
+    ([$($common:tt)*] []) => {
         $crate::FaceDef {
-            $($field: $value,)*
+            $($common)*
             ..$crate::FaceDef::DEFAULT
         }
+    };
+    ([$($common:tt)*] [$($rare:tt)+]) => {
+        $crate::FaceDef {
+            $($common)*
+            rare: const { &$crate::RareFace { $($rare)+ ..$crate::RareFace::DEFAULT } },
+            ..$crate::FaceDef::DEFAULT
+        }
+    };
+    ([$($common:tt)*] [$($rare:tt)*] $field:ident = $value:expr, $($rest:tt)*) => {
+        $crate::__face_field!($field $value, [$($common)*] [$($rare)*] $($rest)*)
     };
 }
 

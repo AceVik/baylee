@@ -433,7 +433,11 @@ fn wave17c_foretell_unlock_and_equip_if_targets_reductions() {
     let foretell_card = card(
         C0,
         FaceDef {
-            foretell: Some(ManaCost::parse("{U}")),
+            rare: RareFace {
+                foretell: Some(ManaCost::parse("{U}")),
+                ..RareFace::DEFAULT
+            }
+            .leak(),
             ..face("Saw It Coming Probe", "{2}{U}", TypeSet::INSTANT)
         },
         KeywordSet::EMPTY,
@@ -1046,7 +1050,11 @@ fn wave17c_graveyard_grants_surveil_play_and_yixlid_jailer() {
     let underdog = card(
         C6,
         FaceDef {
-            blitz: Some(cost!("{1}{B}", PayLife(2))),
+            rare: RareFace {
+                blitz: Some(cost!("{1}{B}", PayLife(2))),
+                ..RareFace::DEFAULT
+            }
+            .leak(),
             ..creature_face("Tenacious Underdog Probe", "{1}{B}", 3, 2)
         },
         KeywordSet::EMPTY,
@@ -1055,7 +1063,11 @@ fn wave17c_graveyard_grants_surveil_play_and_yixlid_jailer() {
     let culler = card(
         C7,
         FaceDef {
-            warp: Some(cost!("{B}")),
+            rare: RareFace {
+                warp: Some(cost!("{B}")),
+                ..RareFace::DEFAULT
+            }
+            .leak(),
             ..creature_face("Timeline Culler Probe", "{B}{B}", 2, 2)
         },
         KeywordSet::EMPTY,

@@ -1216,9 +1216,9 @@ New cards keep arriving; this is the repeatable procedure, as run on
    `card_structure4 --check-model M`. Read `changed`, `new_tags` and
    `withdrawn_under_drift`. A change to nearly every card is an encoding
    change, not cards: on 7 November `FaceDef.madness` was written on every
-   face and all 12,681 face roots drifted; `build.rs` writes a face field only
-   where a card prints it, and `a_plain_face_keeps_its_41_children` fails
-   until a new field joins that list. Count how many test decks hold a changed
+   face and all 12,681 face roots drifted; `build.rs` therefore writes every
+   face field but the 41 of `FACE_ALWAYS` only where a card prints it, a new one
+   without being told (`a_plain_face_keeps_its_41_children`). Count how many test decks hold a changed
    card: if few do, the test split cannot show whether the cards were learnt.
 4. **Baseline.** The old export on the new runtime with `--catalog-drift`,
    raw (`--raw-policy`) and tactics (`--raw-policy --choice-guard tactical`),

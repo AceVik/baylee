@@ -101,8 +101,12 @@ fn flashback_with_nonmana_sacrifice_cost_gates_offer_and_exiles_on_resolution() 
         card(
             SAC_FLASHBACK_SORCERY,
             FaceDef {
-                flashback: Some(ManaCost::ZERO),
-                flashback_parts: SAC_CREATURE,
+                rare: RareFace {
+                    flashback: Some(ManaCost::ZERO),
+                    flashback_parts: SAC_CREATURE,
+                    ..RareFace::DEFAULT
+                }
+                .leak(),
                 ..face("Therapy Echo", "{B}", TypeSet::SORCERY)
             },
             KeywordSet::EMPTY,
@@ -867,7 +871,11 @@ fn megamorph_and_nonmana_morph_turn_face_up_with_counter_and_preserve_hidden_inf
         card(
             MEGAMORPH_BEAST,
             FaceDef {
-                megamorph: Some(ManaCost::parse("{2}{G}")),
+                rare: RareFace {
+                    megamorph: Some(ManaCost::parse("{2}{G}")),
+                    ..RareFace::DEFAULT
+                }
+                .leak(),
                 ..creature_face("Hidden Baloth", "{4}{G}", 3, 3)
             },
             KeywordSet::EMPTY,
@@ -876,8 +884,12 @@ fn megamorph_and_nonmana_morph_turn_face_up_with_counter_and_preserve_hidden_inf
         card(
             BOUNCE_MORPH_DRAKE,
             FaceDef {
-                morph: Some(ManaCost::ZERO),
-                morph_parts: BOUNCE_LAND,
+                rare: RareFace {
+                    morph: Some(ManaCost::ZERO),
+                    morph_parts: BOUNCE_LAND,
+                    ..RareFace::DEFAULT
+                }
+                .leak(),
                 ..creature_face("Tidal Whelp", "{4}{U}", 4, 4)
             },
             KeywordSet::FLYING,
@@ -1049,10 +1061,14 @@ fn bestow_casts_as_aura_bypasses_creature_lock_attaches_and_survives_host_death(
             FaceDef {
                 types: TypeSet::ENCHANTMENT.union(TypeSet::CREATURE),
                 subtypes: &[creature::NYMPH],
-                bestow: Some(Cost {
-                    mana: ManaCost::parse("{3}{W}"),
-                    parts: &[],
-                }),
+                rare: RareFace {
+                    bestow: Some(Cost {
+                        mana: ManaCost::parse("{3}{W}"),
+                        parts: &[],
+                    }),
+                    ..RareFace::DEFAULT
+                }
+                .leak(),
                 ..creature_face("Graceful Nymph", "{1}{W}", 2, 2)
             },
             KeywordSet::FLYING,
@@ -1204,10 +1220,14 @@ fn bestow_resolves_as_creature_when_target_becomes_illegal_in_response() {
             FaceDef {
                 types: TypeSet::ENCHANTMENT.union(TypeSet::CREATURE),
                 subtypes: &[creature::NYMPH],
-                bestow: Some(Cost {
-                    mana: ManaCost::parse("{3}{W}"),
-                    parts: &[],
-                }),
+                rare: RareFace {
+                    bestow: Some(Cost {
+                        mana: ManaCost::parse("{3}{W}"),
+                        parts: &[],
+                    }),
+                    ..RareFace::DEFAULT
+                }
+                .leak(),
                 ..creature_face("Graceful Nymph", "{1}{W}", 2, 2)
             },
             KeywordSet::EMPTY,

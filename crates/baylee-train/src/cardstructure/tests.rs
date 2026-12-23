@@ -2,124 +2,44 @@ use super::*;
 use baylee_cards_dsl::Filter;
 use baylee_core::types::TypeSet;
 
-/// A face that prints neither buyback nor multikicker keeps the tree it had
-/// before the two fields existed, so an older export drifts only on the cards
-/// that print them; one that prints either says so in one more child.
+/// A face field younger than the frozen catalogs is one more child on the
+/// faces that print it, behind the children every face has, and nothing at
+/// all on the others: an older export drifts only on the cards that print it.
+/// It is so wherever the DSL keeps the field, in `FaceDef` or in `RareFace`.
 #[test]
-fn a_face_without_buyback_or_multikicker_keeps_the_tree_it_had() {
-    use baylee_cards_dsl::{Cost, FaceDef};
-    use baylee_core::mana::ManaCost;
-    let children = |f: &Forest, id: u32| f.nodes[id as usize].children.len();
+fn a_later_face_field_is_a_child_only_where_it_is_printed() {
+    use baylee_cards_dsl::{FaceDef, GiftKind, cost, face, mana};
     let mut f = Forest::new();
     let plain = FaceDef::DEFAULT.tree(&mut f);
-    let bought = FaceDef {
-        buyback: Some(Cost::TAP),
-        ..FaceDef::DEFAULT
-    }
-    .tree(&mut f);
-    let kicked = FaceDef {
-        multikicker: Some(ManaCost::parse("{1}")),
-        ..FaceDef::DEFAULT
-    }
-    .tree(&mut f);
-    assert_eq!(children(&f, bought), children(&f, plain) + 1);
-    assert_eq!(children(&f, kicked), children(&f, plain) + 1);
-    let mad = FaceDef {
-        madness: Some(Cost::TAP),
-        ..FaceDef::DEFAULT
-    }
-    .tree(&mut f);
-    assert_eq!(children(&f, mad), children(&f, plain) + 1);
-    let squadded = FaceDef {
-        squad: Some(Cost::TAP),
-        ..FaceDef::DEFAULT
-    }
-    .tree(&mut f);
-    assert_eq!(children(&f, squadded), children(&f, plain) + 1);
-    let offspring = FaceDef {
-        offspring: Some(Cost::TAP),
-        ..FaceDef::DEFAULT
-    }
-    .tree(&mut f);
-    assert_eq!(children(&f, offspring), children(&f, plain) + 1);
-    let plotted = FaceDef {
-        plot: Some(ManaCost::parse("{1}{R}")),
-        ..FaceDef::DEFAULT
-    }
-    .tree(&mut f);
-    assert_eq!(children(&f, plotted), children(&f, plain) + 1);
-    let casualty = FaceDef {
-        casualty: Some(2),
-        ..FaceDef::DEFAULT
-    }
-    .tree(&mut f);
-    assert_eq!(children(&f, casualty), children(&f, plain) + 1);
-    let impending = FaceDef {
-        impending: Some((3, ManaCost::parse("{1}{W}"))),
-        ..FaceDef::DEFAULT
-    }
-    .tree(&mut f);
-    assert_eq!(children(&f, impending), children(&f, plain) + 1);
-    let gifted = FaceDef {
-        gift: Some(baylee_cards_dsl::GiftKind::Card),
-        ..FaceDef::DEFAULT
-    }
-    .tree(&mut f);
-    assert_eq!(children(&f, gifted), children(&f, plain) + 1);
-    let warped = FaceDef {
-        warp: Some(Cost {
-            mana: ManaCost::parse("{1}{U}"),
-            parts: &[],
-        }),
-        ..FaceDef::DEFAULT
-    }
-    .tree(&mut f);
-    assert_eq!(children(&f, warped), children(&f, plain) + 1);
-    let optional = FaceDef {
-        optional_cost: Some(Cost {
-            mana: ManaCost::parse("{2}"),
-            parts: &[],
-        }),
-        ..FaceDef::DEFAULT
-    }
-    .tree(&mut f);
-    assert_eq!(children(&f, optional), children(&f, plain) + 1);
-    let optional_flash = FaceDef {
-        optional_cost_grants_flash: true,
-        ..FaceDef::DEFAULT
-    }
-    .tree(&mut f);
-    assert_eq!(children(&f, optional_flash), children(&f, plain) + 1);
-    let mayhem = FaceDef {
-        mayhem: Some(ManaCost::parse("{1}{B}")),
-        ..FaceDef::DEFAULT
-    }
-    .tree(&mut f);
-    assert_eq!(children(&f, mayhem), children(&f, plain) + 1);
-}
-
-#[test]
-fn flip_omen_and_meld_partner_appear_only_when_set() {
-    use baylee_cards_dsl::FaceDef;
-    let mut f = Forest::new();
-    let plain = FaceDef::DEFAULT.tree(&mut f);
-    let children = |f: &Forest, id: u32| f.nodes[id as usize].children.len();
-    for face in [
-        FaceDef {
-            flip: true,
-            ..FaceDef::DEFAULT
-        },
-        FaceDef {
-            omen: true,
-            ..FaceDef::DEFAULT
-        },
-        FaceDef {
-            meld_partner: Some("Partner"),
-            ..FaceDef::DEFAULT
-        },
+    let plain = f.nodes[plain as usize].children.clone();
+    for (field, face) in [
+        ("buyback", face!(buyback = Some(cost!(TapSelf)))),
+        ("multikicker", face!(multikicker = Some(mana!("{1}")))),
+        ("madness", face!(madness = Some(cost!(TapSelf)))),
+        ("squad", face!(squad = Some(cost!(TapSelf)))),
+        ("offspring", face!(offspring = Some(cost!(TapSelf)))),
+        ("plot", face!(plot = Some(mana!("{1}{R}")))),
+        ("casualty", face!(casualty = Some(2))),
+        ("impending", face!(impending = Some((3, mana!("{1}{W}"))))),
+        ("gift", face!(gift = Some(GiftKind::Card))),
+        ("warp", face!(warp = Some(cost!("{1}{U}")))),
+        ("optional_cost", face!(optional_cost = Some(cost!("{2}")))),
+        (
+            "optional_cost_grants_flash",
+            face!(optional_cost_grants_flash = true),
+        ),
+        ("mayhem", face!(mayhem = Some(mana!("{1}{B}")))),
+        ("morph_parts", face!(morph_parts = cost!(TapSelf).parts)),
+        ("flip", face!(flip = true)),
+        ("omen", face!(omen = true)),
+        ("meld_partner", face!(meld_partner = Some("Partner"))),
     ] {
         let id = face.tree(&mut f);
-        assert_eq!(children(&f, id), children(&f, plain) + 1);
+        let children = f.nodes[id as usize].children.clone();
+        let (last, before) = children.split_last().expect("a face has children");
+        assert_eq!(before, plain, "{field}");
+        let tag = f.nodes[*last as usize].tag;
+        assert_eq!(f.tags[tag as usize], format!("FaceDef.{field}"));
     }
 }
 
@@ -127,8 +47,8 @@ fn flip_omen_and_meld_partner_appear_only_when_set() {
 /// every face had when B-refresh was exported (`v6w-newengine`, catalog
 /// 2989…). A field written for every face changes every card in the pool:
 /// `madness` did, on 7 November, and every export drifted on all 12,681
-/// faces until `build.rs` wrote it only where a card prints it. A new
-/// `FaceDef` field fails here until it joins that list.
+/// faces until `build.rs` wrote it only where a card prints it, as it now
+/// writes every field its two lists do not name.
 #[test]
 fn a_plain_face_keeps_its_41_children() {
     let mut f = Forest::new();

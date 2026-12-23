@@ -423,7 +423,11 @@ fn face_down_and_creature_type_sharing_cost_reductions_apply_selectively() {
     let morph_bear = card(
         MORPH_BEAR,
         FaceDef {
-            morph: Some(ManaCost::parse("{2}{G}")),
+            rare: RareFace {
+                morph: Some(ManaCost::parse("{2}{G}")),
+                ..RareFace::DEFAULT
+            }
+            .leak(),
             ..creature_face("Morphing Beast", "{4}{G}", 4, 4)
         },
         KeywordSet::EMPTY,

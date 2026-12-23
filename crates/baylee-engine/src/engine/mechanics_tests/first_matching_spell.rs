@@ -91,7 +91,11 @@ fn board(asker: u32, mine: &[u32], hand: &[u32], theirs: &[u32]) -> Bench {
             card(
                 ECHO,
                 FaceDef {
-                    flashback: Some(ManaCost::ZERO),
+                    rare: RareFace {
+                        flashback: Some(ManaCost::ZERO),
+                        ..RareFace::DEFAULT
+                    }
+                    .leak(),
                     ..face("Echo", "{0}", TypeSet::INSTANT)
                 },
                 KeywordSet::EMPTY,

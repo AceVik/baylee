@@ -470,7 +470,11 @@ fn probe_face(
     let mut face = crate::engine::synthetic::land_face("Probe");
     face.convoke = convoke;
     face.delve = delve;
-    face.cost_reduction = reduction;
+    face.rare = baylee_cards_dsl::RareFace {
+        cost_reduction: reduction,
+        ..baylee_cards_dsl::RareFace::DEFAULT
+    }
+    .leak();
     face
 }
 

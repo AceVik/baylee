@@ -146,7 +146,7 @@ use super::synthetic::{SyntheticLookup, forest, land_face, walk_past};
 use super::*;
 use baylee_cards_dsl::{
     AbilityDef, ActivationLimit, ActivationTiming, ActivationZone, CardDef, CommanderRule, Cost,
-    Coverage, Effect, FaceDef, KeywordSet, PartnerKind, TargetReq,
+    Coverage, Effect, FaceDef, KeywordSet, PartnerKind, RareFace, TargetReq,
 };
 use baylee_core::ids::{CardIndex, PrintRef};
 use baylee_core::mana::ManaCost;

@@ -17,10 +17,14 @@ pub(super) fn definitions() -> [&'static CardDef; 3] {
             LIFE_X_BUYBACK,
             FaceDef {
                 mandatory_additional_costs: LIFE_X_COST,
-                buyback: Some(Cost {
-                    mana: ManaCost::ZERO,
-                    parts: FIXED_LIFE_COST,
-                }),
+                rare: RareFace {
+                    buyback: Some(Cost {
+                        mana: ManaCost::ZERO,
+                        parts: FIXED_LIFE_COST,
+                    }),
+                    ..RareFace::DEFAULT
+                }
+                .leak(),
                 ..face("Life X and life buyback", "{B}", TypeSet::SORCERY)
             },
             KeywordSet::EMPTY,

@@ -319,7 +319,11 @@ fn wave6b_cards() -> Vec<&'static CardDef> {
         card(
             PLOT_INSTANT,
             FaceDef {
-                plot: Some(ManaCost::parse("{1}{U}")),
+                rare: RareFace {
+                    plot: Some(ManaCost::parse("{1}{U}")),
+                    ..RareFace::DEFAULT
+                }
+                .leak(),
                 abilities: &PLOT_INSTANT_ABILS,
                 ..face("Slickshot Plan", "{2}{U}", TypeSet::INSTANT)
             },
@@ -329,7 +333,11 @@ fn wave6b_cards() -> Vec<&'static CardDef> {
         card(
             PLOT_X_SORCERY,
             FaceDef {
-                plot: Some(ManaCost::parse("{1}{R}")),
+                rare: RareFace {
+                    plot: Some(ManaCost::parse("{1}{R}")),
+                    ..RareFace::DEFAULT
+                }
+                .leak(),
                 abilities: &PLOT_X_ABILS,
                 ..face("Plotted Blaze", "{X}{R}", TypeSet::SORCERY)
             },

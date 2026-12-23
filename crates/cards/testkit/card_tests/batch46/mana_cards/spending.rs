@@ -2,8 +2,8 @@
 use super::*;
 
 static FREERUNNING: baylee_cards_dsl::CardDef = baylee_cards_dsl::CardDef {
-    faces: &[baylee_cards_dsl::FaceDef {
-        freerunning: Some(ManaCost::parse("{R}")),
+    faces: &[baylee_cards_dsl::FaceDef { rare: baylee_cards_dsl::RareFace {
+        freerunning: Some(ManaCost::parse("{R}")), ..baylee_cards_dsl::RareFace::DEFAULT }.leak(),
         ..baylee_cards_dsl::FaceDef::DEFAULT
     }],
     ..baylee_cards_dsl::CardDef::DEFAULT

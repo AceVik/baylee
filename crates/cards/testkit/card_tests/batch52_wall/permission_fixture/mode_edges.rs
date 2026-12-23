@@ -92,8 +92,8 @@ fn kicked_wall_first_and_optional_artifact_second_keep_full_domain() {
     )];
     let baseline = fixture(KICK_EDGE, index::LIGHTNING_BOLT, PAIR);
     let face = baylee_cards_dsl::FaceDef {
-        additional_costs: &[baylee_cards_dsl::cost!("{1}")],
-        kicked_targets: Some(TargetReq::one(TargetSpec::Object(&WALL))),
+        additional_costs: &[baylee_cards_dsl::cost!("{1}")], rare: baylee_cards_dsl::RareFace {
+        kicked_targets: Some(TargetReq::one(TargetSpec::Object(&WALL))), ..*baseline.faces[0].rare }.leak(),
         ..baseline.faces[0]
     };
     let def = Box::leak(Box::new(CardDef {

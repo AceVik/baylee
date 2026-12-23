@@ -22,7 +22,7 @@ use super::synthetic::{self, SyntheticLookup};
 use crate::choice::CastModeKind;
 use baylee_cards_dsl::{
     AbilityDef, Amount, CardDef, CommanderRule, CounterKind, Coverage, Effect, EnterModifier,
-    FaceDef, Filter, KeywordSet, PlayerRel, TargetReq, TargetSpec, Trigger,
+    FaceDef, Filter, KeywordSet, PlayerRel, RareFace, TargetReq, TargetSpec, Trigger,
 };
 use baylee_core::ids::{CardIndex, ObjectId, PrintRef};
 use baylee_core::mana::ManaCost;
@@ -89,7 +89,11 @@ fn cards() -> SyntheticLookup {
         types: TypeSet::SORCERY,
         castable_from_hand: true,
         additional_costs: &[baylee_cards_dsl::cost!("{1}")],
-        kicked_targets: Some(TargetReq::one(TargetSpec::AnyPlayer)),
+        rare: RareFace {
+            kicked_targets: Some(TargetReq::one(TargetSpec::AnyPlayer)),
+            ..RareFace::DEFAULT
+        }
+        .leak(),
         ..synthetic::land_face("Kicked Probe")
     };
     let emissary = FaceDef {

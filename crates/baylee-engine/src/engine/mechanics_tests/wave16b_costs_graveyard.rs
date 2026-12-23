@@ -227,10 +227,14 @@ fn wave16b_blight_optional_cost_bite_down_waterbend_and_apnap_blight() {
     let cinder = card(
         C0,
         FaceDef {
-            optional_cost: Some(Cost {
-                mana: ManaCost::ZERO,
-                parts: BLIGHT_1_PARTS,
-            }),
+            rare: RareFace {
+                optional_cost: Some(Cost {
+                    mana: ManaCost::ZERO,
+                    parts: BLIGHT_1_PARTS,
+                }),
+                ..RareFace::DEFAULT
+            }
+            .leak(),
             ..face("Cinder Probe", "{0}", TypeSet::SORCERY)
         },
         KeywordSet::EMPTY,
@@ -307,10 +311,14 @@ fn wave16b_blight_optional_cost_bite_down_waterbend_and_apnap_blight() {
     let bite = card(
         C3,
         FaceDef {
-            optional_cost: Some(Cost {
-                mana: ManaCost::ZERO,
-                parts: EVIDENCE_6_PARTS,
-            }),
+            rare: RareFace {
+                optional_cost: Some(Cost {
+                    mana: ManaCost::ZERO,
+                    parts: EVIDENCE_6_PARTS,
+                }),
+                ..RareFace::DEFAULT
+            }
+            .leak(),
             ..face("Bite Probe", "{3}{G}", TypeSet::SORCERY)
         },
         KeywordSet::EMPTY,
@@ -373,7 +381,11 @@ fn wave16b_blight_optional_cost_bite_down_waterbend_and_apnap_blight() {
     let katara = card(
         C5,
         FaceDef {
-            optional_cost: Some(cost!("{2}")),
+            rare: RareFace {
+                optional_cost: Some(cost!("{2}")),
+                ..RareFace::DEFAULT
+            }
+            .leak(),
             waterbend: true,
             ..face("Katara Probe", "{0}", TypeSet::SORCERY)
         },
@@ -497,8 +509,12 @@ fn wave16b_reveal_morph_martyr_forecast_beheld_stats_and_dragon_presence() {
     let savants = card(
         C0,
         FaceDef {
-            morph: Some(ManaCost::ZERO),
-            morph_parts: REVEAL_BLUE_PARTS,
+            rare: RareFace {
+                morph: Some(ManaCost::ZERO),
+                morph_parts: REVEAL_BLUE_PARTS,
+                ..RareFace::DEFAULT
+            }
+            .leak(),
             ..creature_face("Savants Probe", "{1}{U}", 0, 6)
         },
         KeywordSet::EMPTY,
@@ -688,10 +704,14 @@ fn wave16b_reveal_morph_martyr_forecast_beheld_stats_and_dragon_presence() {
     let dragons_fire = card(
         C5,
         FaceDef {
-            optional_cost: Some(Cost {
-                mana: ManaCost::ZERO,
-                parts: BEHOLD_DRAGON,
-            }),
+            rare: RareFace {
+                optional_cost: Some(Cost {
+                    mana: ManaCost::ZERO,
+                    parts: BEHOLD_DRAGON,
+                }),
+                ..RareFace::DEFAULT
+            }
+            .leak(),
             ..face("Dragon's Fire Probe", "{0}", TypeSet::INSTANT)
         },
         KeywordSet::EMPTY,
@@ -700,10 +720,14 @@ fn wave16b_reveal_morph_martyr_forecast_beheld_stats_and_dragon_presence() {
     let prerogative = card(
         C6,
         FaceDef {
-            optional_cost: Some(Cost {
-                mana: ManaCost::ZERO,
-                parts: REVEAL_DRAGON,
-            }),
+            rare: RareFace {
+                optional_cost: Some(Cost {
+                    mana: ManaCost::ZERO,
+                    parts: REVEAL_DRAGON,
+                }),
+                ..RareFace::DEFAULT
+            }
+            .leak(),
             ..face("Prerogative Probe", "{0}", TypeSet::INSTANT)
         },
         KeywordSet::EMPTY,
@@ -1127,7 +1151,11 @@ fn wave16b_silvergill_either_reveal_and_pyrrhic_entwine_blight() {
     let pyrrhic = card(
         C1,
         FaceDef {
-            entwine: Some(BLIGHT_2_ENTWINE),
+            rare: RareFace {
+                entwine: Some(BLIGHT_2_ENTWINE),
+                ..RareFace::DEFAULT
+            }
+            .leak(),
             ..face("Pyrrhic Probe", "{0}", TypeSet::INSTANT)
         },
         KeywordSet::EMPTY,
