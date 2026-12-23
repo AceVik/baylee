@@ -7,7 +7,7 @@ use super::{build, door, pack, pod, rounds};
 use crate::hud::palette;
 use crate::lobby::{LobbyState, Scrolled, orders, press::Press};
 use crate::shellkit::{
-    Role, controls,
+    Frame, Role, controls,
     controls::{Kit, Live, Weight},
     glass, header as kit_header, px_fixed,
 };
@@ -38,7 +38,20 @@ pub(in crate::lobby) fn strip(c: &mut Commands, root: Entity, state: &LobbyState
     let Some(table) = desk.data.current.as_ref() else {
         return;
     };
-    if desk.visible(state) || build::standing(state) || table.done || !super::Desk::reachable(state)
+    if build::standing(state) {
+        // The builder has no line of its own for a lost connection.
+        if desk.line_down() {
+            let said = format!(
+                "{} {}",
+                Phrase::DraftLineLost.text(kit.lang()),
+                Phrase::DraftHousePicks.text(kit.lang())
+            );
+            let bar = kit_header::strip(c, kit, &said, &[]);
+            c.entity(root).add_child(bar);
+        }
+        return;
+    }
+    if desk.visible(state) || table.done || !super::Desk::reachable(state)
     {
         return;
     }
@@ -154,22 +167,29 @@ pub(super) fn head(
     }
     fill(c, head);
     grow(c, head);
-    clock(c, head, page);
+    let time = clock(c, page.state, page.kit);
+    c.entity(head).add_children(&time);
     head
 }
 
 /// The seconds left and how much of the step they are. Nothing where no
 /// time runs.
-pub(super) fn clock(c: &mut Commands, parent: Entity, page: Page) {
-    let desk = &page.state.draft;
-    let Some(left) = desk.clock else { return };
-    let kit = page.kit;
+pub(crate) fn clock(c: &mut Commands, state: &LobbyState, kit: Kit) -> Vec<Entity> {
+    let desk = &state.draft;
+    let Some(left) = desk.clock else {
+        return Vec::new();
+    };
     let ink = urgency(left);
     let text = controls::label(c, kit, &countdown(left), kit.m.text, ink);
     c.entity(text).insert(DraftClock);
     let track = c
         .spawn((
             Node {
+                display: if kit.m.frame == Frame::Phone {
+                    Display::None
+                } else {
+                    Display::Flex
+                },
                 width: px_fixed(120.),
                 height: px_fixed(4.),
                 flex_shrink: 0.,
@@ -195,10 +215,7 @@ pub(super) fn clock(c: &mut Commands, parent: Entity, page: Page) {
         ))
         .id();
     c.entity(track).add_child(fill);
-    c.entity(parent).add_child(text);
-    if !page.phone() {
-        c.entity(parent).add_child(track);
-    }
+    vec![text, track]
 }
 
 /// What went wrong and what happened unseen, under the head.

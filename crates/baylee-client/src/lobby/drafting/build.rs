@@ -212,3 +212,15 @@ pub(in crate::lobby) fn press(state: &mut LobbyState, action: BuildPress) -> boo
     }
     true
 }
+
+impl LobbyState {
+    /// Whether the lands the draft put in can be taken out again.
+    pub(crate) fn draft_undoes(&self) -> bool {
+        self.draft.undo.is_some()
+    }
+
+    /// Whether a draft's clock is running.
+    pub(crate) fn draft_clock(&self) -> bool {
+        self.draft.clock.is_some()
+    }
+}
