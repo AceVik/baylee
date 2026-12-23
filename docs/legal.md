@@ -2037,3 +2037,17 @@ Higgsfield were **not** read. The clips are therefore recorded, like the
 that the owner may use here, not as works we hold exclusive rights in. They
 add no Scryfall request, card image, symbol or font, and no Wizards video or
 music. This records the change; it is not a broader legal approval.
+
+### The lobby's painted home · 23 December 2026
+
+The lobby's home (`docs/client-lobby.md` §"The home") is our tavern still,
+continued downwards by a round table with six objects. The pictures were made
+on Higgsfield with the owner's account as edits of that still (shown there as
+"Seedream 5.5"; the beam from words alone, "Nano Banana 3"), then cut, blended
+and encoded here. Every job, request and step is in
+`art/baylee/lobby/README.md`. The only reference pictures were our own. The
+cards on the table lie with their backs up; the back is an invented grey
+ornament and not Magic's. The plates and labels are painted empty, and the
+client writes on them with its own fonts. Terms and limits are those of the
+section above: material of uncertain copyright status that may be used here,
+no exclusive right claimed, and none of it trains a model.

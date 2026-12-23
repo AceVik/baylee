@@ -1,0 +1,47 @@
+# The lobby's home
+
+The painted home of the lobby (`docs/client-lobby.md` §"The home"): our own
+tavern still, carried on below by a round table whose six objects are the
+ways into the game. Made on 23.12.2026.
+
+| Shipped in `crates/baylee-client/assets/scenes/lobby/` | Lossless source here | Made from |
+| --- | --- | --- |
+| `master.webp` (2720 x 1536, q90) | `master.png` | Job 3fb37991, with our own still `scenes/tavern-lobby.png` laid in pixel-true at 1958 x 1106, x 381, y 0, feathered 90 px at the sides and 60 px at the bottom |
+| `lit.webp` (2720 x 462 with alpha, q88) | `lit.png` | Rows 1074 to 1535 of job 73adf43d. The alpha is drawn from `places.json` and is 0 inside every polygon of the figure mask |
+| `wing-left.webp`, `wing-right.webp` (572 x 1536 each, q88) | `wing-left.png`, `wing-right.png` | The outer strips of job 28495db0, scaled to 1536 high and blended over the master's outer 140 px |
+| `beam.webp` (2720 x 68, q86) | `beam.png` | The carved moulding at the top of job f9ef31b0 |
+
+`figure-mask.svg` holds every figure of the painting as polygons in master
+percent, and `places.json` the six places, their plates and their light. Both
+were drawn and measured by hand. `lobby/home/tests.rs` in `baylee-client-core`
+checks that no rectangle of ours meets a figure. If the painting changes, both
+change with it.
+
+## Provenance
+
+Tool: Higgsfield, the owner's paid account; the image model was the server's
+choice for `auto` (`seedream_5_5`, use case "edit"; the beam `nano_banana_3`
+from words alone). The only reference pictures were our own: the tavern still,
+whose origin is recorded in [../README.md](../README.md), and what was made
+from it. No third-party picture, no name and no text went into a request.
+`cwebp` and `ffmpeg` did the rest.
+
+The master came in four steps, each an edit of the one before:
+
+| Job | Reference | Asked for |
+| --- | --- | --- |
+| 8b59c35f | The still at the top centre of a grey 2400 x 1350 canvas, at 72 % | "This is an unfinished digital painting of a fantasy tavern. … Finish the painting. Keep the existing painted scene exactly as it is … Paint only the grey areas, in the same brushwork, palette and warm firelight … no additional people. … No text, no letters, no symbols anywhere." The foreground: a round oak table with a deck box, a shield, a map, an open book, a model tower, an hourglass and a lantern, all below the scene |
+| 85b8e24e | 8b59c35f, over e9cf2a02 | "Change only these details …": a brass plate before the deck box, a brass band on the shield, parchment labels on the map and the hourglass, a plaque on the tower's base, a portrait frame and a ribbon in the book |
+| 5b9e8485 | 85b8e24e | A larger book, a wider plaque, a brighter band, larger labels, a folded card at the lantern |
+| 3fb37991 | 5b9e8485 | A plaque twice as wide on a low plinth, labels twice as large, the book one fifth larger |
+
+73adf43d is 3fb37991 with "Change only the light on the round table …: lantern
+brighter, cards lifted and glowing, wreath gleams, sand glows, tower windows
+glow, compass glints, pages lit … all brass plates and parchment labels stay
+blank". 28495db0 painted "more of the room, no people" at the sides of
+3fb37991 on a 21:9 canvas. f9ef31b0 is "a flat frontal texture-like view of a
+long old tavern bar counter top … far edge ends in a thin carved leaf
+moulding … Completely empty … No text, no letters, no symbols, no logos".
+
+The still inside the finished master was compared with the original: identical
+inside the feather.
