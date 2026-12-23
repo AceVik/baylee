@@ -1,5 +1,5 @@
 //! Distinguish a trigger on casting from a trigger on entering the battlefield.
-use super::super::Choice::CourserSpider;
+use super::super::Choice::{CourserSpider, IngotTome};
 use super::{GamePreset, PILOT, PLUS_ONE, Plan, opening_preset, permanent, resolve};
 use crate::matches::plan_probe::alignment::relations;
 use crate::matches::plan_probe::project;
@@ -12,7 +12,9 @@ use baylee_core::ids::{CardIndex, PlayerId};
 use baylee_core::preset::{ScenarioSetup, ScenarioStartStep};
 use baylee_engine::choice::{Pending, PlayerAction};
 use baylee_gamehost::Session;
+use baylee_train::features4::{EncodedCandidates4, EncodedState4};
 use baylee_train::features11::{encode_candidates11, encode_state11};
+use baylee_view::PlayerView;
 
 fn position(partner: CardIndex, reversed: bool) -> (Plan, GamePreset) {
     pair_position(
@@ -74,6 +76,26 @@ pub(in crate::matches::plan_probe::frozen) fn positions()
     .map(|(name, partner, reversed)| (name, partner, position(partner, reversed)))
 }
 
+fn creature_coverage(
+    view: &PlayerView,
+    pending: &Pending,
+    state: &EncodedState4,
+    menu: &EncodedCandidates4,
+    partner: CardIndex,
+) -> Result<()> {
+    let mut coverage = relations::CastCoverage::default();
+    coverage.observe(view, pending, state, menu)?;
+    let totals = serde_json::to_value(coverage)?;
+    let matching = u64::from(partner == LURKING_LIZARDS);
+    assert_eq!(totals["partner_copies"], 2);
+    assert_eq!(totals["mana_cast"]["casts_with_match"], matching);
+    assert_eq!(totals["mana_cast"]["matched_copies"], matching);
+    assert_eq!(totals["mana_cast"]["unmatched_copies"], 2 - matching);
+    assert_eq!(totals["mana_cast"]["unknown_copies"], 0);
+    assert_eq!(totals["matched_entry_copies"], 0);
+    Ok(())
+}
+
 fn play(plan: &Plan, preset: &GamePreset, partner: CardIndex, selected: CardIndex) -> Result<()> {
     let mut game = Session::new(preset).context("mana value scenario")?;
     ensure!(game.take_over(PILOT) && game.take_over(PlayerId::new(1)));
@@ -101,16 +123,7 @@ fn play(plan: &Plan, preset: &GamePreset, partner: CardIndex, selected: CardInde
     assert_eq!(links.len(), 2);
     let counts = relations::mana_cast_counts(&links, menu.candidates.len());
     assert_eq!(counts.iter().flatten().count(), 2);
-    let mut coverage = relations::CastCoverage::default();
-    coverage.observe(&view, &pending, &state, &menu)?;
-    let totals = serde_json::to_value(coverage)?;
-    let matching = u64::from(partner == LURKING_LIZARDS);
-    assert_eq!(totals["partner_copies"], 2);
-    assert_eq!(totals["mana_cast"]["casts_with_match"], matching);
-    assert_eq!(totals["mana_cast"]["matched_copies"], matching);
-    assert_eq!(totals["mana_cast"]["unmatched_copies"], 2 - matching);
-    assert_eq!(totals["mana_cast"]["unknown_copies"], 0);
-    assert_eq!(totals["matched_entry_copies"], 0);
+    creature_coverage(&view, &pending, &state, &menu, partner)?;
     assert_eq!(before.counter_count(PLUS_ONE), 0);
     let mut choice = None;
     for (spell, (incoming, value)) in spells.iter().zip([(CENTAUR_COURSER, 3), (GIANT_SPIDER, 4)]) {
@@ -190,109 +203,137 @@ fn four_mana_triggers_on_cast_but_three_mana_does_not() -> Result<()> {
 
 // Keep the type-transfer control outside the creature examples used to
 // determine the projection direction. Both choices are noncreature spells.
-#[test]
-fn mana_value_trigger_transfers_to_artifacts_in_both_hand_orders() -> Result<()> {
+pub(in crate::matches::plan_probe::frozen) fn artifact_positions()
+-> impl Iterator<Item = (&'static str, CardIndex, (Plan, GamePreset))> {
     let pair = [
         (DARKSTEEL_INGOT, "Darksteel Ingot"),
         (JAYEMDAE_TOME, "Jayemdae Tome"),
     ];
-    for partner in [LURKING_LIZARDS, WILLOW_ELF] {
-        for reversed in [false, true] {
-            let (_, preset) = pair_position(partner, reversed, pair);
-            for (selected, _) in pair {
-                let mut game = Session::new(&preset).context("artifact cast")?;
-                ensure!(game.take_over(PILOT) && game.take_over(PlayerId::new(1)));
-                CourserSpider.tap_forests(&mut game, PILOT, |_| Ok(()))?;
-                let (pending, view) = game
-                    .view_for_with_announcement_context(PILOT)
-                    .context("artifact choice")?;
-                let state = encode_state11(&view, Some(&pending), None, &[None, None]);
-                let menu = encode_candidates11(&state, &view, &pending);
-                let before = permanent(&view, partner)?;
-                assert_eq!(before.counter_count(PLUS_ONE), 0);
-                let links = relations::links(&view, &pending, &state, &menu);
-                let n = menu.candidates.len();
-                assert!(links.is_empty());
-                assert_eq!(relations::candidate_counts(&links, n), vec![None; n]);
-                assert_eq!(relations::mana_cast_counts(&links, n), vec![None; n]);
-                let mut expected = vec![None; n];
-                let mut chosen = None;
-                for (id, value) in [(DARKSTEEL_INGOT, 3), (JAYEMDAE_TOME, 4)] {
-                    let spell = view
-                        .hand
-                        .iter()
-                        .find(|c| c.card.index == id)
-                        .context("artifact")?;
-                    let row = state.find_entity(spell.id).context("artifact row")?;
-                    assert_eq!(spell.mana_value, value);
-                    let action = PlayerAction::CastSpell { card: spell.id };
-                    let mut options = menu
-                        .candidates
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, v)| v.action.as_ref() == Some(&action));
-                    let (candidate, entry) = options.next().context("missing legal artifact")?;
-                    assert!(options.next().is_none());
-                    assert_eq!(usize::try_from(entry.entity_idx)?, row);
-                    assert_eq!(entry.card_id, id.get());
-                    let hit = partner == LURKING_LIZARDS && id == JAYEMDAE_TOME;
-                    expected[candidate] = Some([1, usize::from(hit)]);
-                    if id == selected {
-                        chosen = Some((spell.id, action, candidate));
-                    }
-                }
-                assert_eq!(
-                    relations::artifact_mana_counts(&view, &pending, &state, &menu),
-                    expected
-                );
-                let (card, action, candidate) = chosen.context("chosen artifact")?;
-                // Corrupt only the selected spell. The other legal choice must
-                // retain its exact counts, and non-cast rows must stay masked.
-                expected[candidate] = None;
-                let mut changed = view.clone();
-                let held = changed
-                    .hand
-                    .iter_mut()
-                    .find(|c| c.id == card)
-                    .context("selected spell")?;
-                held.mana_value = if selected == DARKSTEEL_INGOT { 4 } else { 3 };
-                assert_eq!(
-                    relations::artifact_mana_counts(&changed, &pending, &state, &menu),
-                    expected
-                );
-                let other = view
+    [
+        ("artifact_lizards", LURKING_LIZARDS, false),
+        ("artifact_willow", WILLOW_ELF, false),
+        ("artifact_lizards_reversed", LURKING_LIZARDS, true),
+        ("artifact_willow_reversed", WILLOW_ELF, true),
+    ]
+    .into_iter()
+    .map(move |(name, partner, reversed)| (name, partner, pair_position(partner, reversed, pair)))
+}
+
+fn no_creature_links(
+    view: &PlayerView,
+    pending: &Pending,
+    state: &EncodedState4,
+    menu: &EncodedCandidates4,
+) -> Result<()> {
+    let links = relations::links(view, pending, state, menu);
+    let n = menu.candidates.len();
+    assert!(links.is_empty());
+    assert_eq!(relations::candidate_counts(&links, n), vec![None; n]);
+    assert_eq!(relations::mana_cast_counts(&links, n), vec![None; n]);
+    let mut coverage = relations::CastCoverage::default();
+    coverage.observe(view, pending, state, menu)?;
+    let totals = serde_json::to_value(coverage)?;
+    assert_eq!(totals["legal_hand_casts"], 2);
+    assert_eq!(totals["partner_copies"], 0);
+    assert_eq!(totals["mana_cast"]["casts_with_match"], 0);
+    Ok(())
+}
+
+#[test]
+fn mana_value_trigger_transfers_to_artifacts_in_both_hand_orders() -> Result<()> {
+    for (_, partner, (_, preset)) in artifact_positions() {
+        for selected in [DARKSTEEL_INGOT, JAYEMDAE_TOME] {
+            let mut game = Session::new(&preset).context("artifact cast")?;
+            ensure!(game.take_over(PILOT) && game.take_over(PlayerId::new(1)));
+            IngotTome.tap_forests(&mut game, PILOT, |_| Ok(()))?;
+            let (pending, view) = game
+                .view_for_with_announcement_context(PILOT)
+                .context("artifact choice")?;
+            let state = encode_state11(&view, Some(&pending), None, &[None, None]);
+            let menu = encode_candidates11(&state, &view, &pending);
+            let spells = IngotTome.locate(&pending, &view, &state, &menu)?;
+            let before = permanent(&view, partner)?;
+            assert_eq!(before.counter_count(PLUS_ONE), 0);
+            no_creature_links(&view, &pending, &state, &menu)?;
+            let mut expected = vec![None; menu.candidates.len()];
+            let mut chosen = None;
+            for (cast, (id, value)) in spells
+                .iter()
+                .zip([(DARKSTEEL_INGOT, 3), (JAYEMDAE_TOME, 4)])
+            {
+                let spell = view
                     .hand
                     .iter()
-                    .find(|c| c.id != card)
-                    .context("other spell")?;
-                let mut wrong = menu.clone();
-                wrong.candidates[candidate].entity_idx =
-                    i16::try_from(state.find_entity(other.id).context("other row")?)?;
-                assert_eq!(
-                    relations::artifact_mana_counts(&view, &pending, &state, &wrong),
-                    expected
-                );
-                let mut stale = pending.clone();
-                let Pending::Priority { legal, .. } = &mut stale else {
-                    anyhow::bail!("expected priority before artifact cast");
-                };
-                assert_eq!(legal.castable.len(), 2);
-                legal.castable.retain(|id| *id != card);
-                assert_eq!(
-                    relations::artifact_mana_counts(&view, &stale, &state, &menu),
-                    expected
-                );
-                game.act_slice(PILOT, action, 0)
-                    .map_err(anyhow::Error::msg)?;
-                let grows = partner == LURKING_LIZARDS && selected == JAYEMDAE_TOME;
-                let stack = game.observe_view_with_announcement_context(PILOT);
-                assert_eq!(stack.stack.len(), 1 + usize::from(grows));
-                let after = resolve(&mut game)?;
-                assert_eq!(permanent(&after, selected)?.id, card);
-                let source = permanent(&after, partner)?;
-                assert_eq!(source.id, before.id);
-                assert_eq!(source.counter_count(PLUS_ONE), u16::from(grows));
+                    .find(|c| c.card.index == id)
+                    .context("artifact")?;
+                let row = state.find_entity(spell.id).context("artifact row")?;
+                assert_eq!(spell.mana_value, value);
+                let action = PlayerAction::CastSpell { card: spell.id };
+                let options = menu
+                    .candidates
+                    .iter()
+                    .filter(|v| v.action.as_ref() == Some(&action));
+                assert_eq!(options.count(), 1);
+                let candidate = cast.candidate;
+                assert_eq!(menu.candidates[candidate].action.as_ref(), Some(&action));
+                assert_eq!(cast.entity, row);
+                let hit = partner == LURKING_LIZARDS && id == JAYEMDAE_TOME;
+                expected[candidate] = Some([1, usize::from(hit)]);
+                if id == selected {
+                    chosen = Some((spell.id, action, candidate));
+                }
             }
+            assert_eq!(
+                relations::artifact_mana_counts(&view, &pending, &state, &menu),
+                expected
+            );
+            let (card, action, candidate) = chosen.context("chosen artifact")?;
+            // Corrupt only the selected spell. The other legal choice must
+            // retain its exact counts, and non-cast rows must stay masked.
+            expected[candidate] = None;
+            let mut changed = view.clone();
+            let held = changed
+                .hand
+                .iter_mut()
+                .find(|c| c.id == card)
+                .context("selected spell")?;
+            held.mana_value = if selected == DARKSTEEL_INGOT { 4 } else { 3 };
+            assert_eq!(
+                relations::artifact_mana_counts(&changed, &pending, &state, &menu),
+                expected
+            );
+            let other = view
+                .hand
+                .iter()
+                .find(|c| c.id != card)
+                .context("other spell")?;
+            let mut wrong = menu.clone();
+            wrong.candidates[candidate].entity_idx =
+                i16::try_from(state.find_entity(other.id).context("other row")?)?;
+            assert_eq!(
+                relations::artifact_mana_counts(&view, &pending, &state, &wrong),
+                expected
+            );
+            let mut stale = pending.clone();
+            let Pending::Priority { legal, .. } = &mut stale else {
+                anyhow::bail!("expected priority before artifact cast");
+            };
+            assert_eq!(legal.castable.len(), 2);
+            legal.castable.retain(|id| *id != card);
+            assert_eq!(
+                relations::artifact_mana_counts(&view, &stale, &state, &menu),
+                expected
+            );
+            game.act_slice(PILOT, action, 0)
+                .map_err(anyhow::Error::msg)?;
+            let grows = partner == LURKING_LIZARDS && selected == JAYEMDAE_TOME;
+            let stack = game.observe_view_with_announcement_context(PILOT);
+            assert_eq!(stack.stack.len(), 1 + usize::from(grows));
+            let after = resolve(&mut game)?;
+            assert_eq!(permanent(&after, selected)?.id, card);
+            let source = permanent(&after, partner)?;
+            assert_eq!(source.id, before.id);
+            assert_eq!(source.counter_count(PLUS_ONE), u16::from(grows));
         }
     }
     Ok(())

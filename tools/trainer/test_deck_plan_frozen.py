@@ -91,7 +91,7 @@ class FrozenDeckPlanTests(unittest.TestCase):
         self.assertTrue(root.is_absolute())
         torch.set_num_threads(1)
         cases = json.load(sys.stdin)
-        self.assertEqual(cases["schema"], "deck_plan_frozen_v10")
+        self.assertEqual(cases["schema"], "deck_plan_frozen_v11")
         net = self._load_player(root)
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
@@ -114,6 +114,45 @@ class FrozenDeckPlanTests(unittest.TestCase):
             self._check_cast_batch(net, cases, samples, margins)
         if len(samples) == 13 and len(mana) == 4:
             self._check_cast_batch(net, cases, samples, mana, ManaCastProjection)
+            self._check_artifact_transfer(net, session, cases, mana["lizards"][2][:, 1])
+
+    def _check_artifact_transfer(self, net, session, cases, direction):
+        # Fix the direction on the creature menu before reading any artifacts.
+        # Only the match column moves. No artifact gradients enter this probe.
+        step = 1 / 64
+        delta = step * direction.detach().clone()
+        for suffix in ("", "_reversed"):
+            for name in ("artifact_lizards", "artifact_willow"):
+                key = name + suffix
+                with self.subTest(case=key):
+                    fixture = cases[key]
+                    inputs, _, known, baseline, _, _ = self._check_decision(net, session, fixture, key)
+                    a, b, _, _ = self._cast_indices(fixture["casts"], inputs, known)
+                    self.assertEqual(fixture["links"], [])
+                    n = inputs["cand_mask"].sum().item()
+                    self.assertEqual(fixture["counts"], [None] * n)
+                    hits = name == "artifact_lizards"
+                    expected = [None] * n
+                    expected[a], expected[b] = [1, 0], [1, int(hits)]
+                    self.assertEqual(fixture["artifact_counts"], expected)
+                    with torch.no_grad():
+                        before, layer, _, _, score = self._score_casts(
+                            net, inputs, [fixture["artifact_counts"]], ManaCastProjection)
+                        self.assertTrue(torch.equal(before, baseline[1]))
+                        layer.weight[:, 1].copy_(delta)
+                        plus, _ = score()
+                        layer.weight.neg_()
+                        minus, _ = score()
+                        self.assertTrue(torch.isfinite(plus).all() and torch.isfinite(minus).all())
+                        change = (plus - minus)[0]
+                        response = (change[b] - change[a]).item() / (2 * step)
+                        if hits:
+                            self.assertGreater(response, 0)
+                        else:
+                            self.assertTrue(torch.equal(plus, before))
+                            self.assertTrue(torch.equal(minus, before))
+                        print(f"case={key} creature_direction_response={response:.8g}", flush=True)
+        self.assertTrue(all(p.grad is None for p in net.parameters()))
 
     def _cast_indices(self, casts, inputs, known):
         # Rust supplies a fixed spell order independent of the order in hand.
@@ -380,6 +419,8 @@ class FrozenDeckPlanTests(unittest.TestCase):
                 copies = link["copies"]
                 mana[idx] = [known_copies + copies, matches + copies * int(outcome)]
         self.assertEqual(fixture["mana_counts"], mana)
+        if not case.startswith("artifact_"):
+            self.assertEqual(fixture["artifact_counts"], [None] * len(mana))
         self.assertEqual(fixture["casts"] is not None, case not in ("alone", "paired", "mixed"))
         rows = fixture["frame"]["entities"]
         known = torch.tensor([[row is not None for row in rows]], dtype=torch.bool)
@@ -427,6 +468,10 @@ class FrozenDeckPlanTests(unittest.TestCase):
         if case.startswith(("lizards", "mana_willow")):
             self.assertEqual(features[known][:, mechanical].count_nonzero().item(), 0)
             self.assertEqual(grad[:, mechanical].count_nonzero().item(), 0)
+        elif case.startswith("artifact_"):
+            slopes = signal[0, M4.RECURRENT_SLOTS:][known[0]]
+            expected = slopes.T @ features[known][:, mechanical]
+            torch.testing.assert_close(grad[:, mechanical], expected, rtol=1e-5, atol=1e-8)
         elif case == "alone":
             self.assertEqual(grad[:, :-1].count_nonzero().item(), 0)
         else:

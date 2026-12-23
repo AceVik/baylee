@@ -1,11 +1,12 @@
-//! Fixed legal choices between two creatures. Identify them by card and
+//! Fixed legal choices between two spells. Identify them by card and
 //! object even when the initial hand order is reversed.
 use super::super::tests::opening_plan;
 use super::{GamePreset, Plan, Session};
 use anyhow::{Context as _, Result, ensure};
 use baylee_cards::{decks::preset_for, ranked::registration};
 use baylee_core::generated::index::{
-    CENTAUR_COURSER, CYLIAN_ELF, FOREST, GIANT_SPIDER, GRIZZLY_BEARS,
+    CENTAUR_COURSER, CYLIAN_ELF, DARKSTEEL_INGOT, FOREST, GIANT_SPIDER, GRIZZLY_BEARS,
+    JAYEMDAE_TOME,
 };
 use baylee_core::ids::PlayerId;
 use baylee_core::preset::{AIProfile, ScenarioSetup, ScenarioStartStep, SeatController};
@@ -71,6 +72,7 @@ pub(super) struct Cast {
 pub(super) enum Choice {
     BearElf,
     CourserSpider,
+    IngotTome,
 }
 
 impl Choice {
@@ -84,7 +86,7 @@ impl Choice {
     ) -> Result<()> {
         let forests = match self {
             Self::BearElf => 2,
-            Self::CourserSpider => 4,
+            Self::CourserSpider | Self::IngotTome => 4,
         };
         for _ in 0..forests {
             observe(&game.observe_view_with_announcement_context(seat))?;
@@ -141,6 +143,7 @@ impl Choice {
         let spells = match self {
             Self::BearElf => [locate(GRIZZLY_BEARS)?, locate(CYLIAN_ELF)?],
             Self::CourserSpider => [locate(CENTAUR_COURSER)?, locate(GIANT_SPIDER)?],
+            Self::IngotTome => [locate(DARKSTEEL_INGOT)?, locate(JAYEMDAE_TOME)?],
         };
         ensure!(spells[0].entity != spells[1].entity && spells[0].candidate != spells[1].candidate);
         Ok(spells)
