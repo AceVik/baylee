@@ -9,6 +9,7 @@ mod elemental_uprising;
 mod final_fortune;
 mod jaded_response;
 mod reroute;
+mod second_guess;
 mod unexpectedly_absent;
 
 mod abeyance;

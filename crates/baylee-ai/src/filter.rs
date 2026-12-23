@@ -717,6 +717,7 @@ impl HeuristicAgent {
         | Filter::Did(..)
         | Filter::ControllerIs(_)
         | Filter::Is(_)
+        | Filter::Grantor
         | Filter::EnteredCurrentZoneThisTurn(_)
         | Filter::ExiledByYou => None,
         }

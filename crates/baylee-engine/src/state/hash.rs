@@ -4298,6 +4298,10 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u16(1183);
             std::hash::Hash::hash(what, h);
         }
+        F::Grantor => {
+            h.u8(255);
+            h.u16(1184);
+        }
         F::NthMatchingSpellThisTurn(n, inner) => {
             h.u8(255);
             h.u16(1062);
@@ -4532,6 +4536,7 @@ fn condition_filter_depth_exceeds(cond: &baylee_cards_dsl::Condition, depth: u8)
         | C::GraveyardCardDirectlyAbove(f)
         | C::TopCardOfYourLibrary(f)
         | C::ControlSameNamed(f, _)
+        | C::AttackedThisCombat { filter: f, .. }
         | C::SourceMatches(f)
         | C::AttachedMatches(f)
         | C::CanSacrifice(f)

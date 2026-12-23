@@ -993,6 +993,17 @@ pub enum Condition {
     /// have the same name (CR 201.2a): "eight or more artifacts with the same
     /// name as one another". One without a name shares it with none.
     ControlSameNamed(&'static Filter, u8),
+    /// At least this many creatures matching the filter were declared as
+    /// attackers in the combat phase now under way, by anyone (CR 508.1): "if
+    /// it and at least two other creatures attacked this combat". One that has
+    /// left combat or the battlefield since counts, read as it last existed
+    /// there. False outside of combat.
+    AttackedThisCombat {
+        /// Which creatures count.
+        filter: &'static Filter,
+        /// How many at least.
+        at_least: u8,
+    },
 }
 
 /// Trigger conditions for triggered abilities.

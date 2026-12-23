@@ -869,6 +869,11 @@ pub enum Filter {
     /// What it is by itself or in combat: an odd power, no name, blocking the
     /// equipped creature.
     Is(crate::Trait),
+    /// The permanent whose effect gave the source the ability that is
+    /// resolving, as the object it was then (CR 400.7): "this Aura" in an
+    /// ability enchanted creature has because of it. Nothing for an ability the
+    /// source prints.
+    Grantor,
 }
 
 /// What a creature is attacking ([`Filter::AttackingDefender`]), or what the

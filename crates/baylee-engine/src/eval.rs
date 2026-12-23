@@ -1160,7 +1160,9 @@ pub(crate) fn matches_projected_with_choices(
         Filter::ControllerIs(what) => {
             defender_is::player_is(*what, state, obj.controller, you, context)
         }
-        Filter::Is(what) => traits::is(*what, state, obj, chars, context),
+        Filter::Is(what) => traits::is(*what, state, obj, chars, you, context),
+        Filter::Grantor => shares::grantor(state, this)
+            .is_some_and(|grantor| grantor.object == obj.id && grantor.version == obj.version),
         Filter::Prepared => obj.riders.contains(&crate::object::Rider::Prepared),
         Filter::ControlledBy(rel) => {
             if let Some(seats) = players_for_source(*rel, state, you, Some(this)) {

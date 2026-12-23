@@ -66,6 +66,7 @@ mod invigorating_boon;
 mod island_sanctuary;
 mod journey_to_nowhere;
 mod kickoff_celebrations;
+mod legacy_s_allure;
 mod leshrac_s_sigil;
 mod lifeforce;
 mod lifetap;

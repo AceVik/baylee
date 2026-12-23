@@ -2,7 +2,7 @@
 //! ([`baylee_cards_dsl::Deed`]). The journal keeps the whole game, so nothing
 //! has to be recorded for a card that asks.
 
-use baylee_cards_dsl::{Deed, Since};
+use baylee_cards_dsl::{Deed, Filter, Since};
 use baylee_core::ids::{ObjectId, PlayerId};
 
 use crate::event::{DamageTarget, GameEvent, JournalEntry};
@@ -199,4 +199,53 @@ pub(super) fn source_hit(state: &GameState, source: ObjectId, player: PlayerId) 
             } if by == source && hit == player)
         })
     })
+}
+
+/// How many creatures that match were declared as attackers in the combat
+/// phase now under way, each once and as it is, or as it last was on the
+/// battlefield.
+pub(super) fn attackers_this_combat(
+    state: &GameState,
+    filter: &Filter,
+    you: PlayerId,
+    context: RuleContext,
+) -> usize {
+    let Some(after) = beginning(state, Since::ThisCombat, you) else {
+        return 0;
+    };
+    let since = || state.journal.entries().iter().filter(|e| e.seq > after);
+    let mut counted: Vec<(ObjectId, u32)> = Vec::new();
+    for entry in since() {
+        let GameEvent::BecameAttacker { object: id, .. } = entry.event else {
+            continue;
+        };
+        // The incarnation that attacked: the one that left first since, else
+        // the one that is there.
+        let left = since()
+            .filter(|later| later.seq > entry.seq)
+            .find_map(|later| match later.event {
+                GameEvent::ZoneChanged {
+                    object,
+                    from: Zone::Battlefield,
+                    ..
+                } if object == id => later.departure.as_ref().map(|d| d.version),
+                _ => None,
+            });
+        let Some(object) = state.object_or_departed(id) else {
+            continue;
+        };
+        let version = left.unwrap_or(object.version);
+        if counted.contains(&(id, version)) {
+            continue;
+        }
+        let was = state.damage_source(id, Some(version)).unwrap_or(object);
+        let chars = state
+            .last_known_characteristics(id)
+            .filter(|_| was.zone != Zone::Battlefield)
+            .unwrap_or_else(|| was.characteristics());
+        if super::matches_projected_with_context(filter, state, was, chars, you, context) {
+            counted.push((id, version));
+        }
+    }
+    counted.len()
 }

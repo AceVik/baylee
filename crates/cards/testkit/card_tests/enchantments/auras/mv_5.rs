@@ -4,5 +4,7 @@
 use super::*;
 
 mod clutch_of_undeath;
+mod dream_leash;
+mod enthralling_hold;
 mod glasswing_grace;
 mod treachery;

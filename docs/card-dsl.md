@@ -4959,13 +4959,21 @@ Filters:
 - `Filter::Is(Trait)` — what it is by itself or in combat: odd or even power,
   no name, Phyrexian mana or N colored symbols in its cost, an ability with {T}
   in its cost, attacking or blocking alone (also as it died), attacking what the
-  source attacks, blocking what the source is attached to, the Nth spell of the
+  source attacks, blocking what the source is attached to, blocking or blocked by
+  a creature of a kind (`InCombatWith(&filter)`), the Nth spell of the
   turn, a mana value compared with an amount of its own controller
+  or power at most the counters on the source as it last was
   (`ManaValueForController`: a lock on "spells with mana value greater than the
   number of lands that player controls" asks who casts).
 - `Condition::TopCardOfYourLibrary(&filter)` — the top card of your library
   matches; false with an empty library. The card is known to everyone only
   through `Modifier::RevealLibraryTop`, which such a card says as well.
+- `Filter::Grantor` — the permanent whose effect gave the source the ability that
+  is resolving, that very object: "this Aura" inside an ability enchanted creature
+  has because of it. Nothing for a printed ability.
+- `Condition::AttackedThisCombat { filter, at_least }` — so many creatures that
+  match were declared as attackers this combat, also those that have left it or
+  died since. False outside of combat.
 - `Condition::ControlSameNamed(&filter, n)` — you control `n` or more matching
   permanents that have one name in common.
 - `Amount::TimesDoneThisTurn(who, &[TurnDeed])` — how often a player has done

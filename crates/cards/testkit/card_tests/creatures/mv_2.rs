@@ -389,6 +389,7 @@ mod temple_acolyte;
 mod tetsuko_umezawa_fugitive;
 mod thalakos_seer;
 mod theorist_s_proxy;
+mod thijarian_witness;
 mod thorin_oakenshield;
 mod thornscape_familiar;
 mod thought_courier;

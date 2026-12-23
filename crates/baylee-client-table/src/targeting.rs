@@ -1085,6 +1085,7 @@ fn matches_at(
         | Filter::Did(..)
         | Filter::ControllerIs(_)
         | Filter::Is(_)
+        | Filter::Grantor
         | Filter::EnteredCurrentZoneThisTurn(_)
         | Filter::ExiledByYou
         // Winnow asks this only while resolving, never while choosing a target.

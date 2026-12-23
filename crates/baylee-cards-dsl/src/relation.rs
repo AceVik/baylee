@@ -4,7 +4,7 @@
 //! ([`crate::Filter::Is`]).
 
 use crate::effect::PlayerRel;
-use crate::{Amount, AmountCmp, DefenderIs, Filter};
+use crate::{Amount, AmountCmp, CounterKind, DefenderIs, Filter};
 
 /// The quality two objects may have in common.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -132,8 +132,15 @@ pub enum Trait {
     /// the number of cards in its controller's graveyard". Of a card somebody
     /// is about to cast that player is its controller.
     ManaValueForController(AmountCmp, &'static Amount),
+    /// Its power is at most the number of counters of this kind on the source,
+    /// as that last existed on the battlefield (CR 608.2h): the source may have
+    /// been sacrificed for the ability that asks.
+    PowerAtMostCountersOnSource(CounterKind),
     /// It is blocking the permanent the source is attached to.
     BlockingAttachedOfSource,
+    /// It is blocking, or blocked by, a creature that matches, now: "as long as
+    /// it's blocking or blocked by a Goblin or Orc".
+    InCombatWith(&'static Filter),
     /// It is another creature attacking the player, planeswalker or battle
     /// the source attacks.
     AttacksWithSource,

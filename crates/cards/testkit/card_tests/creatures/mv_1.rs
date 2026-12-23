@@ -41,6 +41,7 @@ mod charm_peddler;
 mod child_of_thorns;
 mod cinder_wall;
 mod civic_guildmage;
+mod codespell_cleric;
 mod deathrite_shaman;
 mod dedicated_martyr;
 mod deepwood_wolverine;

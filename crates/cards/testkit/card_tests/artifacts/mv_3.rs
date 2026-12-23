@@ -46,6 +46,7 @@ mod ebony_horse;
 mod elkin_bottle;
 mod ensnaring_bridge;
 mod evolution_vat;
+mod evolving_door;
 mod extraplanar_lens;
 mod eye_of_ramos;
 mod fieldmist_borderpost;

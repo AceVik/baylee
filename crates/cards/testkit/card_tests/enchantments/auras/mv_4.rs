@@ -20,6 +20,7 @@ mod flight_of_fancy;
 mod improvised_armor;
 mod living_terrain;
 mod mammoth_harness;
+mod mechanized_production;
 mod merseine;
 mod mind_whip;
 mod patriarch_s_desire;

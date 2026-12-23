@@ -61,6 +61,17 @@ fn paid_on(state: &GameState, this: ObjectId) -> Option<&GameObject> {
         .or_else(|| state.object(this))
 }
 
+/// The permanent whose effect gave `this` the ability of it that is resolving.
+pub(super) fn grantor(state: &GameState, this: ObjectId) -> Option<DamageSourceRef> {
+    paid_on(state, this)?
+        .riders
+        .iter()
+        .find_map(|rider| match rider {
+            crate::object::Rider::GrantedSource(grantor) => Some(*grantor),
+            _ => None,
+        })
+}
+
 /// The journal's entries of the payment for the ability `payer`, newest first:
 /// what happened between the activation and whatever was activated, cast or
 /// moved for another reason before it.

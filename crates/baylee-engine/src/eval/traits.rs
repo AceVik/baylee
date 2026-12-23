@@ -2,6 +2,7 @@
 
 use baylee_cards_dsl::{AbilityDef, CostPart, Trait};
 use baylee_core::color::ColorSet;
+use baylee_core::ids::PlayerId;
 use baylee_core::mana::ManaSymbol;
 
 use crate::object::{Characteristics, GameObject, Status};
@@ -9,12 +10,13 @@ use crate::state::GameState;
 use crate::text_changes::RuleContext;
 use crate::zone::Zone;
 
-/// Whether `obj` with `chars` is `what`, asked for `context.source`.
+/// Whether `obj` with `chars` is `what`, asked by `you` for `context.source`.
 pub(super) fn is(
     what: Trait,
     state: &GameState,
     obj: &GameObject,
     chars: &Characteristics,
+    you: PlayerId,
     context: RuleContext,
 ) -> bool {
     let this = context.source;
@@ -55,10 +57,25 @@ pub(super) fn is(
             chars.mana_value(),
             super::amount_with_context(amount, state, obj.controller, context, None),
         ),
+        Trait::PowerAtMostCountersOnSource(kind) => {
+            let counters = super::last_battlefield_version(state, this)
+                .and_then(|version| state.damage_source(this, Some(version)))
+                .map_or(0, |source| source.counters.get(kind));
+            chars
+                .power
+                .is_some_and(|power| i32::from(power) <= i32::from(counters))
+        }
         Trait::BlockingAttachedOfSource => state
             .object(this)
             .and_then(|source| source.attached_to)
             .is_some_and(|host| state.combat.is_blocking(obj.id, host)),
+        Trait::InCombatWith(filter) => state
+            .combat
+            .blocked_by(obj.id)
+            .into_iter()
+            .chain(state.combat.blockers_of(obj.id))
+            .filter_map(|id| state.object(id))
+            .any(|other| super::matches_with_context(filter, state, other, you, context)),
         Trait::AttacksWithSource => {
             obj.id != this
                 && state

@@ -172,6 +172,7 @@ mod light_of_day;
 mod lightning_cloud;
 mod living_lands;
 mod living_plane;
+mod mana_echoes;
 mod manabarbs;
 mod march_of_the_machines;
 mod martyrs_tomb;
