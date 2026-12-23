@@ -272,18 +272,6 @@ fn hand_and_draw_reveal_hand_unlocks_and_refusals() {
         "{:?}",
         talara.abilities
     );
-
-    // Refusals: Nightsnare false-branch ("if you don't") remains refused rather than approximated.
-    assert!(refused(
-        "Name:Nightsnare\nManaCost:3 B\nTypes:Sorcery\n\
-         A:SP$ RevealHand | ValidTgts$ Opponent | RememberRevealed$ True | SubAbility$ DBChoose\n\
-         SVar:DBChoose:DB$ ChooseCard | ChoiceZone$ Hand | Amount$ 1 | Choices$ Card.nonLand+IsRemembered | SubAbility$ DBBranch\n\
-         SVar:DBBranch:DB$ Branch | BranchConditionSVar$ Count$ChosenSize | TrueSubAbility$ DBDiscard | FalseSubAbility$ DBDiscard2\n\
-         SVar:DBDiscard:DB$ Discard | DefinedCards$ ChosenCard | Defined$ Targeted | Mode$ Defined | SubAbility$ DBCleanup\n\
-         SVar:DBDiscard2:DB$ Discard | Defined$ Targeted | NumCards$ 2 | Mode$ TgtChoose | SubAbility$ DBCleanup\n\
-         SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True | ClearChosenCard$ True\n\
-         Oracle:Target opponent reveals their hand. You may choose a nonland card from it. If you do, that player discards that card. If you don't, that player discards two cards."
-    ));
 }
 
 #[test]
@@ -664,10 +652,6 @@ fn wave28_damage_and_draw_dynamic_amounts() {
     );
 
     for bad in [
-        "Name:BadTargetedTotalCounters\nManaCost:2 R\nTypes:Creature\n\
-         T:Mode$ ChangesZone | ValidCard$ Card.Self | Origin$ Any | Destination$ Battlefield | Execute$ TDmg\n\
-         SVar:TDmg:DB$ DealDamage | ValidTgts$ Creature | NumDmg$ X\n\
-         SVar:X:Count$CardCounters.ALL",
         "Name:BadUnboundExileOwn\nManaCost:B\nTypes:Sorcery\n\
          A:SP$ LoseLife | ValidTgts$ Player | LifeAmount$ X\n\
          SVar:X:Count$ValidExile Card.RememberedPlayerOwn",

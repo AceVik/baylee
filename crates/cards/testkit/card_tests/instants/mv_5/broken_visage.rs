@@ -1,111 +1,87 @@
-//! Broken Visage — `{4}{B}` Instant (Homelands)
-//!
-//! Destroy target nonartifact attacking creature. It can't be regenerated.
-//! Create a black Spirit creature token. Its power is equal to that creature's
-//! power and its toughness is equal to that creature's toughness. Sacrifice the
-//! token at the beginning of the next end step.
-//!
-//! (`Coverage::Partial`: dynamic P/T Spirit token matching the destroyed
-//! creature's power/toughness with delayed end-step sacrifice is not in
-//! `Effect`; Broken Visage destroys target nonartifact attacking creature
-//! without regeneration.)
+//! `cards/instants/mv_5/broken_visage.rs`, played.
 
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use baylee_card_testkit::card_tests::legends_kit as lk;
+use baylee_core::generated::index;
+use baylee_core::preset::RULES_REVISION;
 
 fn broken_visage() -> CardIndex {
     card_index("8e1d750e-44a7-47b1-8e0a-5f8b15d48b41")
 }
 
-fn obsianus_golem() -> CardIndex {
-    card_index("ac41171e-c454-49e9-9004-c082ae099630")
+/// The Spirit tokens on the battlefield.
+fn spirits(e: &Engine<RegistryLookup>) -> Vec<ObjectId> {
+    e.state()
+        .zones
+        .list(ZoneLocation::Battlefield)
+        .iter()
+        .copied()
+        .filter(|id| e.state().object(*id).is_some_and(|o| o.card.is_none()))
+        .collect()
 }
 
+/// "Destroy target nonartifact attacking creature. It can't be regenerated.
+/// Create a black Spirit creature token. Its power is equal to that creature's
+/// power and its toughness is equal to that creature's toughness. Sacrifice
+/// the token at the beginning of the next end step." The Sedge Troll attacks
+/// as a 3/3 with a regeneration shield: it dies, and the Spirit is the 3/3 it
+/// was, not the 2/2 on its card. Below revision 6 no token was made.
 #[test]
-fn broken_visage_destroys_only_nonartifact_attacking_creature_without_regeneration() {
-    let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
-    let mut engine = Duel::new(SEED, swamp())
-        .hand(1, &[broken_visage()])
-        .battlefield(
-            0,
+fn broken_visage_leaves_a_spirit_of_the_size_the_creature_had() {
+    for revision in [5, RULES_REVISION] {
+        let mut e = lk::game_at(
+            revision,
+            SEED,
             &[
-                sedge_troll(),    // attacking nonartifact creature (with regen shield)
-                obsianus_golem(), // attacking artifact creature (illegal target)
-                grizzly_bears(),  // nonattacking creature (illegal target)
-                swamp(),
+                index::SEDGE_TROLL,
+                index::ORNITHOPTER,
+                gray_ogre(),
+                index::SWAMP,
             ],
-        )
-        .battlefield(1, &[swamp(), swamp(), swamp(), swamp(), swamp()])
-        .start();
-    keep_mulligans(&mut engine);
-    reach_main_phase(&mut engine, p0);
-
-    let troll = on_battlefield(&engine, p0, sedge_troll()).unwrap();
-    let golem = on_battlefield(&engine, p0, obsianus_golem()).unwrap();
-    let stay_home = on_battlefield(&engine, p0, grizzly_bears()).unwrap();
-
-    // Put a regeneration shield on Sedge Troll ({B}: Regenerate, ability 1).
-    tap_all_mana(&mut engine, p0);
-    engine
-        .apply(
-            p0,
-            PlayerAction::ActivateAbility {
-                source: troll,
-                ability_index: 1,
-            },
-        )
-        .unwrap();
-    pass_until(&mut engine, stack_is_empty);
-
-    // Attack with Sedge Troll and Obsianus Golem; leave Grizzly Bears back.
-    pass_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseAttackers { .. })
-    });
-    engine
-        .apply(
-            p0,
+            &[],
+            &[],
+            &[broken_visage()],
+        );
+        let troll = lk::obj(&e, lk::P0, index::SEDGE_TROLL);
+        let thopter = lk::obj(&e, lk::P0, index::ORNITHOPTER);
+        assert_eq!(pt(&e, troll), (3, 3), "its controller has a Swamp");
+        lk::float(&mut e, lk::P0, &[(ManaColor::Black, 1)]);
+        lk::use_ability(&mut e, lk::P0, index::SEDGE_TROLL, 1, &[], &[]);
+        lk::attackers_offered(&mut e);
+        e.apply(
+            lk::P0,
             PlayerAction::DeclareAttackers {
-                attackers: vec![(troll, Defender::Player(p1)), (golem, Defender::Player(p1))],
+                attackers: vec![
+                    (troll, Defender::Player(lk::P1)),
+                    (thopter, Defender::Player(lk::P1)),
+                ],
             },
         )
         .unwrap();
-    engine.apply(p0, PlayerAction::PassPriority).unwrap();
+        lk::pass_once(&mut e);
+        lk::float(&mut e, lk::P1, &[(ManaColor::Black, 5)]);
+        cast_with_floating(&mut e, lk::P1, broken_visage());
+        assert_eq!(aim_at(&mut e, lk::P1, troll), vec![troll]);
+        lk::settle(&mut e);
+        assert_eq!(lk::zone_of(&e, troll), Zone::Graveyard);
 
-    // p1 casts Broken Visage ({4}{B}).
-    let visage_hand = in_hand(&engine, p1, broken_visage()).unwrap();
-    tap_all_mana(&mut engine, p1);
-    engine
-        .apply(p1, PlayerAction::CastSpell { card: visage_hand })
-        .unwrap();
-    let Pending::ChooseTargets { options, .. } = engine.pending().clone() else {
-        panic!("expected ChooseTargets");
-    };
-    assert!(
-        options.contains(&troll),
-        "nonartifact attacking creature is a legal target"
-    );
-    assert!(
-        !options.contains(&golem),
-        "artifact attacking creature is not a legal target"
-    );
-    assert!(
-        !options.contains(&stay_home),
-        "nonattacking creature is not a legal target"
-    );
-    engine
-        .apply(
-            p1,
-            PlayerAction::ChooseTargets {
-                objects: vec![troll],
-                players: vec![],
-            },
-        )
-        .unwrap();
-    pass_until(&mut engine, stack_is_empty);
-
-    assert_eq!(
-        engine.state().object(troll).unwrap().zone,
-        Zone::Graveyard,
-        "Sedge Troll is destroyed through its regeneration shield"
-    );
+        let made = spirits(&e);
+        if revision == 5 {
+            assert!(made.is_empty());
+            continue;
+        }
+        assert_eq!(made.len(), 1);
+        let spirit = e.state().object(made[0]).unwrap();
+        assert_eq!(spirit.controller, lk::P1);
+        assert_eq!(pt(&e, made[0]), (3, 3));
+        assert_eq!(
+            spirit.characteristics().colors,
+            baylee_core::color::ColorSet::from_slice(&[baylee_core::color::Color::Black])
+        );
+        lk::through_combat(&mut e);
+        assert_eq!(spirits(&e).len(), 1, "until the end step");
+        reach_their_main_phase(&mut e, lk::P1);
+        assert!(spirits(&e).is_empty(), "sacrificed");
+    }
 }

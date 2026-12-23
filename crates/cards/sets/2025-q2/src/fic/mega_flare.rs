@@ -13,7 +13,7 @@ card!(
     oracle_id = "891c6ca5-d238-4ac2-8df4-c6dc9a807562",
     scryfall_id = "daecaf9c-f327-435a-963b-a4631b6cca5c",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Mega Flare",
         mana_cost = mana!("{2}{R}"),

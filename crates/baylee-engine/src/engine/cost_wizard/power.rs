@@ -1,34 +1,39 @@
-//! Effective power used only to pay crew/saddle, with one reusable effect index.
+//! Effective power used to pay crew, saddle and teamwork, with one reusable
+//! effect index. The bonus of `CrewSaddlePowerBonus` is for the first two only.
 use crate::{effects, layers::LayerPlan, state::GameState};
-use baylee_cards_dsl::{CostPart, Layer, Modifier};
+use baylee_cards_dsl::{CostPart, Layer, Modifier, TapUse};
 use baylee_core::ids::ObjectId;
 
 pub(crate) struct PowerPayment<'a> {
     state: &'a GameState,
-    /// Whether a Mount is saddled, and not a Vehicle crewed.
-    saddling: bool,
     plan: Option<LayerPlan>,
+    /// What the creatures are tapped for, when the source is the Vehicle or the
+    /// Mount a rule can be about.
+    act: Option<TapUse>,
 }
 
 impl<'a> PowerPayment<'a> {
     pub(crate) fn new(state: &'a GameState, source: ObjectId, part: &CostPart) -> Self {
         use baylee_core::generated::subtypes::{artifact, creature};
-        let subtype = if matches!(part, CostPart::Crew(_)) {
-            artifact::VEHICLE
-        } else {
-            creature::MOUNT
+        let (subtype, act) = match part {
+            CostPart::Crew(_) => (Some(artifact::VEHICLE), TapUse::CrewVehicle),
+            CostPart::Saddle(_) => (Some(creature::MOUNT), TapUse::SaddleMount),
+            _ => (None, TapUse::CrewVehicle),
         };
-        let relevant = state
-            .object(source)
-            .is_some_and(|o| o.characteristics().subtypes.contains(subtype))
+        let named = subtype.is_some_and(|subtype| {
+            state
+                .object(source)
+                .is_some_and(|o| o.characteristics().subtypes.contains(subtype))
+        });
+        let relevant = named
             && state
                 .effects
                 .iter()
                 .any(|effect| matches!(effect.modifier, Modifier::CrewSaddlePowerBonus(_)));
         Self {
             state,
-            saddling: !matches!(part, CostPart::Crew(_)),
             plan: relevant.then(|| LayerPlan::build(&state.effects)),
+            act: named.then_some(act),
         }
     }
 
@@ -36,12 +41,13 @@ impl<'a> PowerPayment<'a> {
         let Some(object) = self.state.object(id) else {
             return 0;
         };
-        let base = crate::static_rules::crewing_power(
-            self.state,
-            object,
-            self.saddling,
-            i32::from(object.characteristics().power.unwrap_or(0)),
-        );
+        let power = i32::from(object.characteristics().power.unwrap_or(0));
+        let (base, by_toughness) = self.act.map_or((power, false), |act| {
+            crate::static_rules::tapped_worth(self.state, object, act, power)
+        });
+        if by_toughness {
+            return base;
+        }
         let Some(plan) = &self.plan else {
             return base;
         };

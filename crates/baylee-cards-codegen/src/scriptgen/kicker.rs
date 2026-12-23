@@ -57,8 +57,9 @@ impl Tx<'_> {
         chain: &mut Chain,
     ) -> Option<Option<String>> {
         let gift = self.body.gift.is_some() && !self.has_single_kicker;
+        let paid = !gift && !self.has_single_kicker && self.lane_mixed2_replacing_cost();
         if !self.on_a_spell
-            || !(self.has_single_kicker || gift)
+            || !(self.has_single_kicker || gift || paid)
             || chain.target.is_some()
             || self.body.kicked_targets.is_some()
         {
@@ -75,6 +76,8 @@ impl Tx<'_> {
                     .strip_prefix("Count$PromisedGift.")?
                     .split_once('.')?;
                 Some((yes.parse().ok()?, no.parse().ok()?))
+            } else if paid {
+                self.lane_mixed2_paid_pair(var)
             } else {
                 self.kicked_pair(var)
             }
@@ -108,7 +111,7 @@ impl Tx<'_> {
             }
         }
         if let Some(cond) = cp.peek("Condition")
-            && (gift || cond != "Kicked")
+            && (gift || paid || cond != "Kicked")
         {
             return None;
         }
@@ -124,18 +127,12 @@ impl Tx<'_> {
         if !Self::same_target_domain(&spec1, &spec2) {
             return None;
         }
-        if gift {
-            let ordinary = spec1
-                .strip_prefix("TargetSpec::Object(")?
-                .strip_suffix(')')?;
-            let promised = spec2
-                .strip_prefix("TargetSpec::Object(")?
-                .strip_suffix(')')?;
-            let filter = self.body.filter_static(
-                "GIFT",
-                &format!("Filter::ByGift {{ ordinary: {ordinary}, promised: {promised} }}"),
-            );
-            chain.target = Some(format!("TargetSpec::Object(&{filter})"));
+        // Of two spells, each has a requirement of its own (`target_count`).
+        if gift && !spec1.starts_with("TargetSpec::Object(") {
+            return None;
+        }
+        if gift || paid {
+            chain.target = Some(self.lane_mixed2_either_target(&spec1, &spec2, gift)?);
         } else {
             chain.target = Some(spec1);
             self.body.kicked_targets = Some(format!("Some(TargetReq::one({spec2}))"));
@@ -307,6 +304,7 @@ impl Tx<'_> {
         // (verified in `baylee-engine/src/resolve/{zones,counters}.rs`).
         let multi_target_safe = matches!(api, "Pump" | "Destroy")
             || (api == "DealDamage" && !p.has("DamageSource") && !p.has("ExcessSVar"))
+            || (api == "Effect" && p.peek("RememberObjects") == Some("Targeted"))
             || (api == "ChangeZone"
                 && matches!(
                     (p.peek("Origin"), p.peek("Destination")),
@@ -1146,7 +1144,9 @@ impl Tx<'_> {
         if chain.effects.is_empty() {
             return self.deny("a granted ability that reads as no effect at all".to_string());
         }
-        let mana = chain.could_add_mana && !chain.moves_library;
+        let mana = chain.could_add_mana
+            && !chain.moves_library
+            && !Self::lane_faults_cost_moves_library(&cost);
         Some(format!(
             "Modifier::GrantActivated {{ cost: {cost}, effects: &[{}], mana_ability: {mana} }}",
             chain.effects.join(", ")

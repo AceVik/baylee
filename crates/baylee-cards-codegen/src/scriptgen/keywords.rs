@@ -241,6 +241,9 @@ impl Tx<'_> {
         if let Some(rest) = line.strip_prefix("MayFlashCost:") {
             return self.may_flash_cost(rest);
         }
+        if let Some(rest) = line.strip_prefix("Teamwork:") {
+            return self.teamwork(rest);
+        }
         if line == "CARDNAME can be your commander."
             && (self.oracle.is_empty()
                 || self
@@ -1023,13 +1026,21 @@ impl Tx<'_> {
         let Some(body) = self.svars.get(name).cloned() else {
             return self.deny(format!("chapter SVar `{name}` missing"));
         };
+        if let Some((api, charm)) = Params::parse(&body)
+            && api == "Charm"
+        {
+            return self.lane_effects2_modal_chapter(charm, chapters);
+        }
         let (chain, effects) = self.wave28b_read_chapter_chain(&body, name)?;
         let targets =
             Self::target_req_expr(&chain).map_or_default(|req| format!(", targets = Some({req})"));
         let second_targets = Self::second_target_req_expr(&chain)
             .map_or_default(|req| format!(", second_targets = Some({req})"));
+        // How a division is announced is asked of a triggered ability
+        // (CR 603.3d), the form several chapters share.
+        let divides = effects.contains("DamageDivided {") || effects.contains("CountersDivided {");
         Some(match chapters {
-            [chapter] => {
+            [chapter] if !divides => {
                 if !second_targets.is_empty() && *chapter >= 16 {
                     return self.deny(format!("unsupported chapter `{name}`"));
                 }
@@ -1474,6 +1485,7 @@ impl Tx<'_> {
         let paid = |part: &String| {
             part.starts_with("PayLife(")
                 || part.starts_with("Sacrifice(")
+                || part.starts_with("Discard(")
                 || part.starts_with("ReturnToHand(")
                 || part.starts_with("TapN {")
         };
@@ -2190,6 +2202,11 @@ impl Tx<'_> {
         if def == "Count$ThisTurnCast_Card" {
             return Some("Amount::SpellsCastThisTurn(PlayerRel::EachPlayer)".to_string());
         }
+        if let Some(valid) = def.strip_prefix("Count$ThisTurnCast_")
+            && let Some(expr) = self.values_other_spells_cast(valid)
+        {
+            return Some(expr);
+        }
         if def == "Count$YouDrewThisTurn" {
             return Some("Amount::CardsDrawnThisTurn(PlayerRel::You)".to_string());
         }
@@ -2447,7 +2464,7 @@ impl Tx<'_> {
         Some((mana, parts))
     }
 
-    fn parse_alt_cost_pieces(
+    pub(super) fn parse_alt_cost_pieces(
         &mut self,
         keyword: &str,
         rest: &str,
@@ -3726,7 +3743,9 @@ impl Tx<'_> {
         self.dice_even_odd = false;
         self.dice_max_rolls = false;
         self.dice_different = false;
-        if self.is_consumed_may_play_companion(rule_idx) {
+        if self.is_consumed_may_play_companion(rule_idx)
+            || self.lane_mixed2_resets_switch(kind, spec)
+        {
             return Some(());
         }
         let prev_idx = self.current_rule_idx.replace(rule_idx);
@@ -3736,6 +3755,9 @@ impl Tx<'_> {
     }
 
     pub(super) fn rule(&mut self, kind: char, spec: &str) -> Option<()> {
+        if kind == 'A' && spec.contains(" | NonBasicSpell$ ") {
+            return self.values_cleave_line(spec);
+        }
         self.has_x = kind == 'A';
         self.on_a_spell = kind == 'A' && spec.trim_start().starts_with("SP$");
         self.trigger_mode = None;
@@ -3767,6 +3789,14 @@ impl Tx<'_> {
                 self.triggered(spec)
             }
             'S' if self.is_ai_only_static(spec) => Some(()),
+            'S' if super::lane_filters::bans_casting_by_parity(spec) => self.deny(
+                "a casting ban by parity: a spell with {X} is asked before X is chosen".to_string(),
+            ),
+            'S' if spec.contains("Spell.Teamwork")
+                && let Some(read) = self.teamwork_flash(spec) =>
+            {
+                read
+            }
             'S' if Self::should_bypass_extra_static(spec) => self.static_ability(spec),
             'S' => match self.try_extra_static(spec) {
                 super::saga_ward_convoke::ExtraOutcome::Handled(res) => res,
@@ -4893,7 +4923,6 @@ impl Tx<'_> {
         let filter_expr = self.filter_expr(&norm_sac.join(","))?;
         let filter_ref = match filter_expr.as_str() {
             "Filter::CREATURE" => "&Filter::CREATURE".to_string(),
-            "Filter::PERMANENT" => "&Filter::PERMANENT".to_string(),
             _ => format!("&{}", self.body.filter_static("DEVOUR", &filter_expr)),
         };
         self.body.enter_modifiers.push(format!(
@@ -4933,6 +4962,9 @@ impl Tx<'_> {
             .and_then(|rest| rest.strip_suffix('>'))
             && let Some(modifier) = self.enters_tapped_unless_reveal(reveal)
         {
+            return Some(modifier);
+        }
+        if let Some(modifier) = self.lane_faults_tapped_unless_behold(cost) {
             return Some(modifier);
         }
         self.note(format!("replacement `Moved` charging `{cost}`"));
@@ -5424,24 +5456,8 @@ impl Tx<'_> {
         {
             return self.deny("unsupported `ClassLevelGained` execution chain".to_string());
         }
-        let targets = chain.target.as_deref().map_or_default(|t| {
-            if let Some(max) = chain.target_up_to {
-                if max == 1 {
-                    format!(", targets = Some(TargetReq::up_to_one({t}))")
-                } else {
-                    format!(", targets = Some(TargetReq::up_to({t}, {max}))")
-                }
-            } else if let Some(n) = chain.target_exact {
-                format!(", targets = Some(TargetReq::exactly({t}, {n}))")
-            } else if let Some((min, max)) = chain.target_range {
-                format!(
-                    ", targets = Some({})",
-                    Self::wave28a_format_range_req(t, min, max)
-                )
-            } else {
-                format!(", targets = Some(TargetReq::one({t}))")
-            }
-        });
+        let targets =
+            Self::target_req_expr(&chain).map_or_default(|req| format!(", targets = Some({req})"));
         self.body.abilities.push(format!(
             "triggered!(Trigger::ClassLevelGained({level}), &[{}]{targets})",
             chain.effects.join(", ")
@@ -5483,6 +5499,12 @@ impl Tx<'_> {
             {
                 return self
                     .deny("`Overload` beside other spell costs or multiple abilities".to_string());
+            }
+            if let Some(several) =
+                super::lane_values::overload_of_several(&self.body.abilities[0], &overload_mana)
+            {
+                self.body.abilities[0] = several;
+                return Some(());
             }
             let Some((effect_raw, filter_ref)) = parse_single_target_spell(&self.body.abilities[0])
             else {
@@ -6355,7 +6377,7 @@ fn is_single_rust_expr(slice_body: &str) -> bool {
     depth == 0 && !slice_body.is_empty()
 }
 
-fn map_overload_effect(effect_raw: &str, filter_ref: &str) -> Option<String> {
+pub(super) fn map_overload_effect(effect_raw: &str, filter_ref: &str) -> Option<String> {
     if effect_raw == "Effect::TapTarget" {
         return Some(format!("Effect::TapAll {{ filter: {filter_ref} }}"));
     }
@@ -6415,6 +6437,7 @@ fn is_graveyard_activation_part(part: &str) -> bool {
         || part.starts_with("TapOther(")
         || part.starts_with("ExileFromGraveyard(")
         || part.starts_with("ExileTopOfLibrary(")
+        || part.starts_with("Do(")
         || part.starts_with("ExilePermanent(")
         || part.starts_with("RevealFromHand(")
         || part.starts_with("PutCounterOnOther {")

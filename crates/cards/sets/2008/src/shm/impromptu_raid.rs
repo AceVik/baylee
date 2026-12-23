@@ -10,7 +10,7 @@ card!(
     oracle_id = "f46fe37f-c552-44e6-9657-ff63dbbd0ccf",
     scryfall_id = "f2171e1c-fd36-43a6-ade3-c3aba8915139",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Impromptu Raid",
         mana_cost = mana!("{3}{R/G}"),
@@ -41,7 +41,9 @@ card!(
                         condition: None,
                         targets: None,
                         remember: TriggerRemember::EventObject,
-                        effects: &[Effect::SacrificeEvent]
+                        effects: &[Effect::SacrificeObject {
+                            target: TargetSpec::EventObject
+                        }]
                     }
                 ]
             }]

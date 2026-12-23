@@ -81,7 +81,7 @@ fn an_end_of_turn_line_on_its_own_source_is_the_pump_it_replaced() {
     };
     let body = reads_alike("end of turn", &card("Pump"), &card("EndOfTurn"));
     assert!(
-        body.abilities[0].contains("Effect::AtNextEndStep { effects: &[Effect::SacrificeEvent] }"),
+        body.abilities[0].contains("Effect::AtNextEndStep { effects: &[Effect::SacrificeObject { target: TargetSpec::EventObject }] }"),
         "{}",
         body.abilities[0]
     );

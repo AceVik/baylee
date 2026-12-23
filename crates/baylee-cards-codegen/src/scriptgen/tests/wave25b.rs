@@ -619,12 +619,12 @@ fn optional_cost_behold_and_collect_evidence_refusals() {
          A:SP$ Draw | Cost$ CollectEvidence<X> 2 B G | NumCards$ 1\nSVar:X:Count$xPaid",
         "Name:CollectZero\nManaCost:1 U\nTypes:Creature\nPT:1/1\n\
          A:AB$ Draw | Cost$ T CollectEvidence<0> | NumCards$ 1",
-        // Alchemy Conjure / Perpetual with OptionalCost must remain strictly refused.
+        // Alchemy Seek / Perpetual with OptionalCost must remain strictly refused.
         "Name:Spotlight Falcon\nManaCost:2 W W\nTypes:Artifact Creature Bird\nPT:4/3\n\
          S:Mode$ OptionalCost | EffectZone$ All | ValidCard$ Card.Self | ValidSA$ Spell | Cost$ CollectEvidence<5>\n\
          K:Flying\n\
-         T:Mode$ ChangesZone | Origin$ Any | CheckSVar$ X | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigConjure\n\
-         SVar:TrigConjure:DB$ MakeCard | Conjure$ True | Name$ Spotlight Falcon | Zone$ Hand\n\
+         T:Mode$ ChangesZone | Origin$ Any | CheckSVar$ X | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigSeek\n\
+         SVar:TrigSeek:DB$ Seek | Type$ Creature\n\
          SVar:X:CastSA>Collected$Amount",
         "Name:Territorial Strike\nManaCost:1 B G\nTypes:Sorcery\n\
          S:Mode$ OptionalCost | EffectZone$ All | ValidCard$ Card.Self | ValidSA$ Spell | Cost$ Behold<1/Creature.Dragon/Dragon creature>\n\

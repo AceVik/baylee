@@ -9,9 +9,12 @@ use baylee_cards_dsl::{ActivationLimit, ActivationZone};
 
 mod activation;
 pub(super) mod costs;
+mod exile_costs;
+mod from_exile;
 mod grants;
 mod limits;
 mod loyalty;
+mod loyalty_x;
 mod modes;
 mod offers;
 pub(crate) use modes::ActivationMode;
@@ -21,6 +24,7 @@ mod prepared;
 mod restrictions;
 mod stack;
 mod x_value;
+pub(super) use stack::etb_announced_from_source;
 
 #[cfg(test)]
 thread_local! {
@@ -170,8 +174,11 @@ pub(crate) const fn paid_by_the_casting_wizard(part: &CostPart) -> bool {
         | CostPart::Saddle(_)
         | CostPart::ReturnToHand(_)
         | CostPart::ExileFromGraveyard(_)
+        | CostPart::MoveCard(_)
         | CostPart::DiscardSelf
         | CostPart::ExileSelf
+        | CostPart::PutSelfOnLibraryBottom
+        | CostPart::Do(_)
         | CostPart::ReturnSelfToHand
         | CostPart::RemoveCounterSelf { .. }
         | CostPart::RemoveCounterSelfX { .. }
@@ -195,6 +202,7 @@ pub(crate) const fn paid_by_the_casting_wizard(part: &CostPart) -> bool {
         | CostPart::RevealFromHandX(_)
         | CostPart::RevealSelfFromHand
         | CostPart::CollectEvidence(_)
+        | CostPart::Teamwork(_)
         | CostPart::Waterbend(_)
         | CostPart::WaterbendX => false,
     }
@@ -218,6 +226,8 @@ const fn can_refuse_part_way(part: &CostPart) -> bool {
         | CostPart::SacrificeGrantor
         | CostPart::DiscardSelf
         | CostPart::ExileSelf
+        | CostPart::PutSelfOnLibraryBottom
+        | CostPart::Do(_)
         | CostPart::ReturnSelfToHand
         | CostPart::RemoveCounterSelf { .. }
         | CostPart::RemoveCounterSelfX { .. }
@@ -242,6 +252,7 @@ const fn can_refuse_part_way(part: &CostPart) -> bool {
         | CostPart::ReturnToHand(_)
         | CostPart::ReturnUnblockedAttacker
         | CostPart::ExileFromGraveyard(_)
+        | CostPart::MoveCard(_)
         | CostPart::ExileFromGraveyardX(_)
         | CostPart::ExileFromSingleGraveyard { .. }
         | CostPart::ExileTopOfLibrary(_)
@@ -255,6 +266,7 @@ const fn can_refuse_part_way(part: &CostPart) -> bool {
         | CostPart::RevealFromHandX(_)
         | CostPart::RevealSelfFromHand
         | CostPart::CollectEvidence(_)
+        | CostPart::Teamwork(_)
         | CostPart::Waterbend(_)
         | CostPart::WaterbendX => true,
         CostPart::TapSelf

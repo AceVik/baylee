@@ -402,6 +402,9 @@ pub(super) fn exec_search_library_attached_to_event(
 ) -> Option<Pending> {
     let you = res.controller;
     if !super::search::allowed(state, res, you, you) {
+        if !optional {
+            super::search::finish_shuffle(state, res, you);
+        }
         return None;
     }
     let host_ref = subjects::event(state, res).filter(|r| subjects::on_battlefield(state, *r))?;

@@ -478,7 +478,7 @@ impl Tx<'_> {
                     .to_string();
                 if op_code == "EQ" && rhs_def == "Count$ManaPool:All" {
                     return Some(
-                        "Condition::ObjectMatches { what: &TargetSpec::Object(&Filter::Any), filter: &Filter::CmcEqualsManaPool }"
+                        "Condition::ObjectMatches { what: &TargetSpec::Object(&Filter::Any), filter: &Filter::CmcEqualsYourUnspentMana }"
                             .to_string(),
                     );
                 }
@@ -577,6 +577,14 @@ impl Tx<'_> {
                 && let Some(stripped) = choices_raw.strip_suffix(".YouCtrl")
             {
                 ("PlayerRel::You", stripped)
+            } else if targets_here
+                && target == Some("TargetSpec::Player(PlayerRel::Chosen)")
+                && p.peek("Chooser") == Some("TargetedPlayer")
+                && p.peek("Placer") == Some("TargetedPlayer")
+                && let Some(stripped) = choices_raw.strip_suffix(".ControlledBy TargetedPlayer")
+            {
+                // "Target opponent puts a … counter on a creature they control."
+                ("PlayerRel::Chosen", stripped)
             } else {
                 return None;
             };
@@ -749,7 +757,7 @@ impl Tx<'_> {
             && !p.has("Choices")
         {
             let code = p.peek("CounterType")?.to_string();
-            if !matches!(code.as_str(), "ENERGY" | "POISON" | "RAD")
+            if !matches!(code.as_str(), "ENERGY" | "POISON" | "RAD" | "Experience")
                 && let Some(kind) = counter_kind(&code)
             {
                 let num_raw = p.peek("CounterNum").unwrap_or("1").to_string();

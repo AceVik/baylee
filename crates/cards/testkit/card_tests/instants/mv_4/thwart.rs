@@ -2,37 +2,48 @@
 
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use baylee_card_testkit::card_tests::island_cost_kit::{cast_returning_islands, may_cast};
 use baylee_card_testkit::card_tests::legends_kit as lk;
-use baylee_core::generated::index;
+use baylee_core::preset::RULES_REVISION;
 
-const P0: PlayerId = PlayerId::new(0);
-const P1: PlayerId = PlayerId::new(1);
-
-// oracle_id = "615a149a-2869-4b18-bbbe-9ec1825049d7"
 fn thwart() -> CardIndex {
     card_index("615a149a-2869-4b18-bbbe-9ec1825049d7")
 }
 
-/// `Thwart` (`Coverage::Partial`: base mana cost `{2}{U}{U}`):
-/// "Counter target spell."
+/// Player 0 casts a Gray Ogre and passes; player 1 holds Thwart over
+/// `islands` Islands.
+fn facing_an_ogre(revision: u16, islands: usize) -> (Engine<RegistryLookup>, ObjectId) {
+    let board = vec![island(); islands];
+    let mut e = lk::game_at(revision, SEED, &[], &board, &[gray_ogre()], &[thwart()]);
+    lk::float(&mut e, lk::P0, &[(ManaColor::Red, 3)]);
+    cast_with_floating(&mut e, lk::P0, gray_ogre());
+    let ogre = on_stack(&e, gray_ogre()).expect("the Ogre is a spell");
+    lk::pass_once(&mut e);
+    (e, ogre)
+}
+
+/// "You may return three Islands you control to their owner's hand rather than
+/// pay this spell's mana cost. Counter target spell." Three Islands do, two do
+/// not. Below revision 6 only the mana did.
 #[test]
-fn thwart_counters_target_spell() {
-    let mut engine = lk::game(
-        SEED,
-        &[index::FOREST, index::FOREST],
-        &[index::ISLAND, index::ISLAND, index::ISLAND, index::ISLAND],
-        &[index::GRIZZLY_BEARS],
-        &[thwart()],
-    );
+fn thwart_counters_a_spell_for_three_islands() {
+    let (mut e, ogre) = facing_an_ogre(RULES_REVISION, 3);
+    cast_returning_islands(&mut e, lk::P1, thwart(), 3, Some(ogre));
+    lk::settle(&mut e);
+    assert_eq!(lk::zone_of(&e, ogre), Zone::Graveyard);
 
-    cast_from_hand(&mut engine, P0, index::GRIZZLY_BEARS);
-    let spell_id = on_stack(&engine, index::GRIZZLY_BEARS).expect("Grizzly Bears on stack");
-    engine.apply(P0, PlayerAction::PassPriority).unwrap();
+    let (e, _) = facing_an_ogre(RULES_REVISION, 2);
+    assert!(!may_cast(&e, lk::P1, thwart()));
+    let (e, _) = facing_an_ogre(5, 3);
+    assert!(!may_cast(&e, lk::P1, thwart()), "three mana, not four");
+}
 
-    cast_from_hand(&mut engine, P1, thwart());
-    lk::aim(&mut engine, &[spell_id], &[]);
-    pass_until(&mut engine, stack_is_empty);
-
-    assert!(in_graveyard(&engine, P0, index::GRIZZLY_BEARS).is_some());
-    assert!(on_battlefield(&engine, P0, index::GRIZZLY_BEARS).is_none());
+/// The printed {2}{U}{U} still pays for it.
+#[test]
+fn thwart_can_be_cast_for_its_mana_cost() {
+    let (mut e, ogre) = facing_an_ogre(RULES_REVISION, 0);
+    lk::float(&mut e, lk::P1, &[(ManaColor::Blue, 4)]);
+    lk::cast_at(&mut e, lk::P1, thwart(), &[ogre], &[]);
+    assert_eq!(lk::zone_of(&e, ogre), Zone::Graveyard);
+    assert_eq!(lk::pool_total(&e, lk::P1), 0);
 }

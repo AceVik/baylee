@@ -528,7 +528,8 @@ fn wave8b_retrace_casts_from_graveyard_discarding_land_and_returns_to_graveyard(
 /// - Scry 2 with library cards suspends `Arrange`, triggers only AFTER completion
 ///   (`CR 701.22d`), and binds `Amount::EventAmount = 2` and `EventPlayer = me()`.
 /// - Scry 3 on an empty library (`CR 701.22d`) still triggers `Trigger::Scried`
-///   with `Amount::EventAmount = 3`!
+///   with `Amount::EventAmount = 3` below rules revision 6, which is what `bench`
+///   plays; from revision 6 on see `a_scry_announces_the_cards_it_looked_at`.
 #[test]
 fn wave8b_trigger_scried_fires_with_event_player_and_amount_including_empty_library_and_skips_scry_zero()
  {
@@ -649,6 +650,68 @@ fn wave8b_trigger_scried_fires_with_event_player_and_amount_including_empty_libr
         23,
         "CR 701.22d: Scry 3 on empty library still fires Trigger::Scried with EventAmount = 3"
     );
+}
+
+/// "The number of cards looked at while scrying this way": what a small library
+/// had, and not the number asked for. `COMPAT(rules_revision 6)`: a game below
+/// it hears the number asked for.
+#[test]
+fn a_scry_announces_the_cards_it_looked_at() {
+    for (revision, in_library, gained) in [(6, 2, 2), (6, 0, 0), (5, 2, 3), (5, 0, 3)] {
+        let mut engine = bench(
+            7120,
+            vec![
+                scry_spell(SCRY_THREE_SPELL, "Scry Three", 3),
+                scry_watcher(),
+            ],
+            [
+                Seat::with(&[SCRY_WATCHER]).holding(&[SCRY_THREE_SPELL]),
+                Seat::with(&[]),
+            ],
+        );
+        to_main(&mut engine, me());
+        engine.state.rules_revision = revision;
+        while engine.state.zones.list(ZoneLocation::Library(me())).len() > in_library {
+            let top = *engine
+                .state
+                .zones
+                .list(ZoneLocation::Library(me()))
+                .last()
+                .unwrap();
+            let _ = engine.state.move_object(
+                top,
+                ZoneLocation::Exile(me()),
+                crate::zone::ZonePosition::Top,
+                crate::event::Cause::Effect,
+            );
+        }
+        let library = engine.state.zones.list(ZoneLocation::Library(me())).clone();
+        add_pool(&mut engine, me(), ManaColor::Blue, 1);
+        let scry = the(&engine, ZoneLocation::Hand(me()), SCRY_THREE_SPELL);
+        engine
+            .apply(me(), PlayerAction::CastSpell { card: scry })
+            .expect("cast");
+        if !library.is_empty() {
+            walk_until(&mut engine, |e| {
+                matches!(e.pending(), Pending::Arrange { .. })
+            });
+            engine
+                .apply(
+                    me(),
+                    PlayerAction::Arrange {
+                        piles: vec![library.into_iter().rev().collect(), vec![]],
+                    },
+                )
+                .expect("kept on top");
+        }
+        drain_stack(&mut engine);
+        // The watcher gains the number and loses 1.
+        assert_eq!(
+            life(&engine, me()),
+            19 + gained,
+            "revision {revision}, {in_library} cards"
+        );
+    }
 }
 
 /// 3. `Monstrosity` (`CR 701.37a–c`, `CR 400.7`):

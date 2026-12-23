@@ -838,3 +838,262 @@ fn with_second_and_third_target_chains_aim_each_slot_by_its_own_effect() {
         "AttachSlot destination aims at our own creature"
     );
 }
+
+/// "Any number of target players": everybody the effect is good for, and
+/// everybody it is bad for, but never the other side as well. A number the
+/// card fixes is filled up from the table.
+#[test]
+fn several_target_players_are_named_by_side() {
+    use baylee_cards_dsl::{Amount, Effect, Filter, PlayerRel, effect::Find};
+    let seats = |ids: &[u8]| -> Vec<PlayerId> { ids.iter().map(|id| PlayerId::new(*id)).collect() };
+    let v = view(0, &[20, 20, 20, 20], vec![]);
+    let harm: &[Effect] = &[
+        Effect::DiscardForPlayers {
+            who: PlayerRel::Chosen,
+            count: 3,
+        },
+        Effect::LoseLife {
+            amount: Amount::Fixed(3),
+            target: PlayerRel::Chosen,
+        },
+    ];
+    let good: &[Effect] = &[Effect::GainLifeFor {
+        amount: Amount::Fixed(6),
+        who: PlayerRel::Chosen,
+    }];
+    let find: &[Effect] = &[Effect::ForEachPlayer {
+        players: PlayerRel::Chosen,
+        effects: &[Effect::SearchLibraryOf {
+            library: PlayerRel::EventPlayer,
+            owner_searches: true,
+            filter: &Filter::Any,
+            mana_value: None,
+            finds: &[Find::HAND],
+            optional: false,
+        }],
+    }];
+    let named = |effects: &'static [Effect], offered: &[u8], min, max| {
+        let pending = Pending::ChooseTargets {
+            player: v.seat,
+            options: vec![],
+            player_options: seats(offered),
+            min,
+            max,
+            reason: baylee_engine::choice::TargetPrompt::Targets,
+        };
+        let context = baylee_engine::engine::DecisionContext {
+            effects,
+            ..Default::default()
+        };
+        let answer = agent().act_with_context(&v, &pending, &context);
+        assert_eq!(pending.answer_fault(&answer), None, "{answer:?} is taken");
+        let PlayerAction::ChooseTargets { objects, players } = answer else {
+            panic!("a target answer, not {answer:?}");
+        };
+        assert_eq!(objects, vec![]);
+        players
+    };
+    assert_eq!(named(harm, &[1, 2, 3], 0, 3), seats(&[1, 2, 3]));
+    assert_eq!(named(harm, &[0, 1, 2, 3], 0, 4), seats(&[1, 2, 3]));
+    assert_eq!(named(good, &[0, 1, 2, 3], 0, 4), seats(&[0]));
+    let two = named(good, &[0, 1, 2, 3], 2, 2);
+    assert_eq!((two.len(), two[0]), (2, PlayerId::new(0)));
+    assert_eq!(named(find, &[0, 1, 2, 3], 2, 2).len(), 2);
+}
+
+/// A divided total that is counted: the seat reads it off the view, and
+/// names what so much damage finishes.
+#[test]
+fn a_counted_division_finishes_what_its_total_reaches() {
+    use baylee_cards_dsl::{Amount, DivisionAmount, Effect, Filter, TypeSet};
+    let (me, them) = (PlayerId::new(0), PlayerId::new(1));
+    let mut source = permanent(obj(9), me, 5);
+    source.counters = vec![CounterEntry {
+        kind: CounterKind::Charge,
+        count: 3,
+    }];
+    let v = view(
+        0,
+        &[20, 20],
+        vec![
+            source,
+            permanent(obj(1), them, 2),
+            permanent(obj(2), them, 3),
+            permanent(obj(3), them, 9),
+        ],
+    );
+    let power: &[Effect] = &[Effect::DealDamageDivided {
+        amount: DivisionAmount::Counted(&Amount::GreatestPowerAmong(&Filter::And(&[
+            Filter::HasType(TypeSet::CREATURE),
+            Filter::ControlledByYou,
+        ]))),
+    }];
+    let charges: &[Effect] = &[Effect::DealDamageDivided {
+        amount: DivisionAmount::Counted(&Amount::CountersOnSource(
+            baylee_cards_dsl::CounterKind::Charge,
+        )),
+    }];
+    let named = |effects: &'static [Effect], max| {
+        let pending = Pending::ChooseTargets {
+            player: v.seat,
+            options: vec![obj(1), obj(2), obj(3), obj(9)],
+            player_options: vec![],
+            min: 0,
+            max,
+            reason: baylee_engine::choice::TargetPrompt::Targets,
+        };
+        let context = baylee_engine::engine::DecisionContext {
+            effects,
+            source: Some(obj(9)),
+            ..Default::default()
+        };
+        let answer = agent().act_with_context(&v, &pending, &context);
+        assert_eq!(pending.answer_fault(&answer), None, "{answer:?} is taken");
+        match answer {
+            PlayerAction::ChooseTargets {
+                mut objects,
+                players,
+            } if players.is_empty() => {
+                objects.sort_unstable();
+                objects
+            }
+            other => panic!("creatures alone are offered, not {other:?}"),
+        }
+    };
+    assert_eq!(
+        named(power, 4),
+        vec![obj(1), obj(2)],
+        "5 finish the 2 and the 3"
+    );
+    assert_eq!(
+        named(charges, 3),
+        vec![obj(2)],
+        "3 finish the best they can"
+    );
+}
+
+/// "Put a counter on each creature target player controls": a +1/+1 counter
+/// is for this seat's team, a -1/-1 counter for the opponent's.
+#[test]
+fn counters_on_a_players_creatures_choose_the_player_by_their_sign() {
+    use baylee_cards_dsl::{Amount, CounterKind, Effect, Filter, PlayerRel};
+    const fn on_theirs(kind: CounterKind) -> [Effect; 1] {
+        [Effect::AddCounterFilter {
+            filter: &Filter::And(&[Filter::CREATURE, Filter::ControlledBy(PlayerRel::Chosen)]),
+            kind,
+            amount: Amount::Fixed(1),
+        }]
+    }
+    static GROW: &[Effect] = &on_theirs(CounterKind::P1P1);
+    static SHRINK: &[Effect] = &on_theirs(CounterKind::M1M1);
+    let v = view(0, &[20, 20], vec![]);
+    for (effects, player) in [(GROW, 0), (SHRINK, 1)] {
+        let pending = Pending::ChooseTargets {
+            player: v.seat,
+            options: vec![],
+            player_options: vec![PlayerId::new(0), PlayerId::new(1)],
+            min: 1,
+            max: 1,
+            reason: baylee_engine::choice::TargetPrompt::Targets,
+        };
+        let context = baylee_engine::engine::DecisionContext {
+            effects,
+            ..Default::default()
+        };
+        assert_eq!(
+            agent().act_with_context(&v, &pending, &context),
+            PlayerAction::ChooseTargets {
+                objects: vec![],
+                players: vec![PlayerId::new(player)],
+            }
+        );
+    }
+}
+
+/// "Counter up to two target spells": the opponents' spells, as many as there
+/// are up to the two, and never this seat's own.
+#[test]
+fn a_counter_of_several_spells_names_the_other_side() {
+    use baylee_cards_dsl::Effect;
+    static COUNTER: &[Effect] = &[Effect::CounterTargetSpell];
+    let (me, them) = (PlayerId::new(0), PlayerId::new(1));
+    for (theirs, named) in [(vec![2, 3], vec![2, 3]), (vec![2], vec![2])] {
+        let mut v = view(0, &[20, 20], vec![]);
+        let spell = |id: u32, controller| {
+            let mut spell = permanent(obj(id), controller, 4);
+            spell.stack_item = Some(baylee_view::StackItem::Spell);
+            spell
+        };
+        v.stack = std::iter::once(spell(1, me))
+            .chain(theirs.iter().map(|&id| spell(id, them)))
+            .collect();
+        let pending = Pending::ChooseTargets {
+            player: v.seat,
+            options: v.stack.iter().map(|o| o.id).collect(),
+            player_options: vec![],
+            min: 0,
+            max: 2,
+            reason: baylee_engine::choice::TargetPrompt::Targets,
+        };
+        let context = baylee_engine::engine::DecisionContext {
+            effects: COUNTER,
+            ..Default::default()
+        };
+        let PlayerAction::ChooseTargets {
+            mut objects,
+            players,
+        } = agent().act_with_context(&v, &pending, &context)
+        else {
+            panic!("a target answer")
+        };
+        objects.sort_unstable();
+        assert_eq!(objects, named.iter().map(|&id| obj(id)).collect::<Vec<_>>());
+        assert_eq!(players, vec![]);
+    }
+}
+
+/// "Two target players exchange life totals": this seat for the best total
+/// across the table where that is a gain, two others where it would lose, and
+/// the measure an activation is taken by says the same.
+#[test]
+fn an_exchange_of_life_totals_is_made_where_it_gains() {
+    use baylee_cards_dsl::Effect;
+    static EXCHANGE: &[Effect] = &[Effect::TargetPlayersExchangeLifeTotals];
+    for (lives, named, gains) in [
+        ([4, 11, 30], [0, 2], true),
+        ([30, 11, 4], [1, 2], false),
+        ([4, 30, 11], [0, 1], true),
+    ] {
+        let v = view(0, &lives, vec![]);
+        let players: Vec<PlayerId> = (0..3).map(PlayerId::new).collect();
+        let pending = Pending::ChooseTargets {
+            player: v.seat,
+            options: vec![],
+            player_options: players,
+            min: 2,
+            max: 2,
+            reason: baylee_engine::choice::TargetPrompt::Targets,
+        };
+        let context = baylee_engine::engine::DecisionContext {
+            effects: EXCHANGE,
+            source: Some(obj(9)),
+            ..Default::default()
+        };
+        assert_eq!(
+            agent().act_with_context(&v, &pending, &context),
+            PlayerAction::ChooseTargets {
+                objects: vec![],
+                players: named.map(PlayerId::new).to_vec(),
+            },
+            "{lives:?}"
+        );
+        let worth = agent().effects_worth(
+            &v,
+            crate::worth::Origin::of(&v, obj(9)),
+            EXCHANGE,
+            crate::worth::Aim::Player(PlayerId::new(0)),
+            0,
+        );
+        assert_eq!(worth.map(|worth| worth > 0), Some(gains), "{lives:?}");
+    }
+}

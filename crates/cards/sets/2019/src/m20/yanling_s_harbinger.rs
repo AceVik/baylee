@@ -15,7 +15,7 @@ card!(
     scryfall_id = "93aca389-6830-4297-97bc-e3a2a1a1d41a",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Yanling's Harbinger",
         mana_cost = mana!("{3}{U}{U}"),
@@ -27,11 +27,9 @@ card!(
     abilities = &[triggered!(
         Trigger::ETB,
         &[Effect::MayDo {
-            effects: &[Effect::MayDo {
-                effects: &[Effect::SearchLibraryOrGraveyard {
-                    filter: &SEARCH1,
-                    find: &Find::HAND
-                }]
+            effects: &[Effect::SearchLibraryOrGraveyard {
+                filter: &SEARCH1,
+                find: &Find::HAND
             }]
         }]
     ),],

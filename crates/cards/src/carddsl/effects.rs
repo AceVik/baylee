@@ -85,7 +85,8 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         Effect::DungeonDrawThree => ch.draw += 3.0,
         Effect::DiscardAnyThenDraw
         | Effect::DiscardUpToThenDraw { .. }
-        | Effect::Connive { .. } => {
+        | Effect::Connive { .. }
+        | Effect::ConniveObject { .. } => {
             ch.draw += 1.0;
             ch.discard += 1.0;
         }
@@ -113,7 +114,10 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::Play { .. } => {
             ch.draw += 1.0;
         }
-        Effect::Scry { amount } | Effect::Surveil { amount } | Effect::ScryFor { amount, .. } => {
+        Effect::Scry { amount }
+        | Effect::Surveil { amount }
+        | Effect::PlayerScries { amount, .. }
+        | Effect::ScryFor { amount, .. } => {
             ch.scry_surveil += amount_scalar(amount).max(1.0);
         }
         Effect::Explore { .. }
@@ -131,11 +135,14 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::SearchLibraryAndGraveyard { .. }
         | Effect::SearchLibraryOf { .. }
         | Effect::SearchLibraryUpTo { .. }
+        | Effect::PlayersSearch { .. }
         | Effect::SearchLibraryDistinctNames { .. }
         | Effect::OptionalBasicLandSearchFor { .. }
         | Effect::ExileAttackingForThenMaySearchBasicLands { .. }
         | Effect::Recruit { .. }
         | Effect::WishToHand { .. }
+        | Effect::WishFromOutside { .. }
+        | Effect::RevealTwoFromOutside { .. }
         | Effect::Learn => {
             ch.tutor_search += 1.0;
         }
@@ -178,6 +185,8 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::TargetDealsDamageToController { amount }
         | Effect::DealDamageToTargetController { amount }
         | Effect::DealDamageToAttached { amount }
+        | Effect::DealDamageToAttackedBy { amount, .. }
+        | Effect::DealDamageExcessToController { amount, .. }
         | Effect::DealDamageWithCappedLifeGain { amount, .. }
         | Effect::DealDamageWithLimitedLifeGain { amount, .. }
         | Effect::EventObjectDealsDamage { amount, .. } => {
@@ -197,6 +206,7 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
                 DivisionAmount::Fixed(n) => (*n as f32).clamp(1.0, 10.0),
                 DivisionAmount::XPlus(offset) => (3.0 + *offset as f32).clamp(1.0, 10.0),
                 DivisionAmount::XDoubleFrom(_) => 3.0,
+                DivisionAmount::Counted(amount) => amount_scalar(amount).clamp(1.0, 10.0),
             };
             ch.damage_any += v;
         }
@@ -232,11 +242,16 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::ExileLinked { .. }
         | Effect::ExileTargetsWithSource
         | Effect::ExileTargetsCreateTokens { .. }
-        | Effect::Plot { .. } => {
+        | Effect::Plot { .. }
+        | Effect::Airbend {
+            what: baylee_cards_dsl::MoveSubject::Target(_),
+        } => {
             ch.exile_single += 1.0;
         }
         Effect::ExileAll { .. }
+        | Effect::Airbend { .. }
         | Effect::ExileGraveyard { .. }
+        | Effect::ExileNamed { .. }
         | Effect::ExileEventCardFromGraveyard
         | Effect::ExileLibraryAndShuffleHand { .. } => {
             ch.exile_all_or_gy += 1.0;
@@ -334,6 +349,7 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
             ch.pump_pt += 2.0;
         }
         Effect::Proliferate
+        | Effect::AnotherCounterOfEachKind { .. }
         | Effect::AddCountersUpTo { .. }
         | Effect::DoubleCountersFilter { .. }
         | Effect::MoveCounter { .. }
@@ -344,7 +360,8 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::Amass { .. }
         | Effect::Empower { .. }
         | Effect::Energy { .. }
-        | Effect::Poison { .. } => {
+        | Effect::Poison { .. }
+        | Effect::PlayerCounters { .. } => {
             ch.counters_add += 1.5;
         }
         Effect::CreateToken { .. }
@@ -366,6 +383,7 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::CreateTokenCopyOfSource { .. }
         | Effect::CreateTokenCopyOfFirstToken
         | Effect::CreateTokenCopy { .. }
+        | Effect::CreateTokenCopyOfDeparted { .. }
         | Effect::ChooseAndCreateTokenCopy { .. }
         | Effect::Myriad
         | Effect::ManifestTop { .. }
@@ -429,6 +447,8 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::ExchangeControlOfSourceAndTarget
         | Effect::BecomeCopyOfTarget { .. }
         | Effect::BecomeCopy { .. }
+        | Effect::BecomeCopyUntilYourNextTurn { .. }
+        | Effect::BecomeCopyWhile { .. }
         | Effect::Cipher
         | Effect::CipherCastEncoded
         | Effect::Champion { .. }
@@ -472,6 +492,12 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         }
         Effect::ChooseCardConstrained { movement, .. } => {
             accumulate_choose_move(*movement, ch);
+        }
+        Effect::PickEach { picks, rest, .. } => {
+            for pick in *picks {
+                accumulate_choose_move(pick.to, ch);
+            }
+            accumulate_choose_move(*rest, ch);
         }
         Effect::SeparateIntoTwoPiles { .. } => {
             ch.draw += 0.5;

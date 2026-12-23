@@ -18,6 +18,11 @@ use baylee_cards_dsl::{
 };
 use baylee_core::ids::{Defender, PlayerId};
 
+mod lane_mixed2;
+pub(crate) use lane_mixed2::{
+    damage_of_power, station_power, stays_without_loyalty, tapped_worth, triggers_again,
+};
+
 /// The effects that carry a rule of the same kind as `like`, whatever its
 /// payload, in registration order. Whom each is about is the next question.
 fn of_kind(
@@ -230,41 +235,6 @@ pub(crate) fn cant_search_libraries(state: &GameState, player: PlayerId) -> bool
         matches!(rule, StaticRule::CantSearchLibraries { who }
             if names_player(state, effect, who, player))
     })
-}
-
-/// What `object` counts for when it is tapped to crew a Vehicle or, `saddling`,
-/// a Mount, with `power` as the ordinary answer (CR 702.122a, 702.171a).
-pub(crate) fn crewing_power(
-    state: &GameState,
-    object: &GameObject,
-    saddling: bool,
-    power: i32,
-) -> i32 {
-    let mut base = power;
-    let mut more = 0_i32;
-    let like = StaticRule::CrewsWith {
-        saddles: false,
-        toughness: false,
-        plus: 0,
-    };
-    for (effect, rule) in of_kind(state, like) {
-        let StaticRule::CrewsWith {
-            saddles,
-            toughness,
-            plus,
-        } = rule
-        else {
-            continue;
-        };
-        if saddling && !saddles || !crate::effects::applies_to(state, effect, object) {
-            continue;
-        }
-        if toughness {
-            base = i32::from(object.characteristics().toughness.unwrap_or(0));
-        }
-        more = more.saturating_add(i32::from(plus));
-    }
-    base.saturating_add(more)
 }
 
 /// How many loyalty abilities of `object` a player may activate each turn

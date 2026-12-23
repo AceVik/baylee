@@ -812,14 +812,9 @@ impl Paying {
 
     /// The targets the deed must find on announcement (CR 601.2c, 602.2b),
     /// or `None` where the view cannot list them (a modal spell, a mode it
-    /// does not read). A suspend or a foretell targets nothing.
+    /// does not read, a least number of targets that is counted). A suspend
+    /// or a foretell targets nothing.
     fn targets(self, view: &PlayerView) -> Option<Vec<&'static TargetReq>> {
-        fn required(reqs: [&'static Option<TargetReq>; 3]) -> Vec<&'static TargetReq> {
-            reqs.into_iter()
-                .flatten()
-                .filter(|req| req.min > 0)
-                .collect()
-        }
         match self {
             Self::Suspend(_) | Self::Foretell(_) => Some(Vec::new()),
             Self::Ability(source, index) => match ability_at(view, source, index)? {
@@ -834,7 +829,7 @@ impl Paying {
                     second_targets,
                     third_targets,
                     ..
-                } => Some(required([targets, second_targets, third_targets])),
+                } => required([targets, second_targets, third_targets]),
                 _ => None,
             },
             Self::Cast(spell, way) => {
@@ -863,7 +858,7 @@ impl Paying {
                             second_targets,
                             third_targets,
                             ..
-                        } => out.extend(required([targets, second_targets, third_targets])),
+                        } => out.extend(required([targets, second_targets, third_targets])?),
                         AbilityDef::ModalSpell { .. } | AbilityDef::Modal { .. } => return None,
                         _ => {}
                     }
@@ -872,6 +867,23 @@ impl Paying {
             }
         }
     }
+}
+
+/// The clauses among `reqs` that must find a target, or `None` when the
+/// least number of one of them is a count only the engine takes.
+fn required(reqs: [&Option<TargetReq>; 3]) -> Option<Vec<&TargetReq>> {
+    let mut out = Vec::new();
+    for req in reqs.into_iter().flatten() {
+        if let Some((least, _)) = req.counted_bounds()
+            && !matches!(least, baylee_cards_dsl::Amount::Fixed(_))
+        {
+            return None;
+        }
+        if req.min > 0 {
+            out.push(req);
+        }
+    }
+    Some(out)
 }
 
 /// Whether the target `req` asks for is still there whatever the
@@ -963,6 +975,7 @@ fn shields_targets(view: &PlayerView) -> bool {
             | Modifier::PlayerProtectionFrom { .. }
             | Modifier::PlayerProtectionFromOpponents { .. }
             | Modifier::PlayerHexproof { .. }
+            | Modifier::PlayerShroud { .. }
             | Modifier::PlayerHexproofFrom { .. }
             | Modifier::ProtectionFrom(_)
             | Modifier::ProtectionFromExiledWithSourceTypes
@@ -2204,6 +2217,28 @@ pub fn plan_asks(view: Option<&PlayerView>, plan: &baylee_client_core::manaplan:
 mod tests {
     use super::*;
     use baylee_client_core::test_support::{ViewBuilder, token};
+
+    /// A sacrifice is only proposed where the view proves the target stays.
+    /// A least number the view cannot count is no such proof; "up to" a
+    /// counted number needs none.
+    #[test]
+    fn a_counted_least_number_of_targets_is_not_provable() {
+        use baylee_cards_dsl::{Amount, Condition, Filter, TargetSpec};
+        const WHAT: TargetSpec = TargetSpec::Object(&Filter::CREATURE);
+        const WITH_GIFT: Amount = Amount::IfCondition {
+            condition: &Condition::GiftWasPromised,
+            then: &Amount::Fixed(0),
+            otherwise: &Amount::Fixed(1),
+        };
+        let one = Some(TargetReq::one(WHAT));
+        let up_to = Some(TargetReq::up_to_amount(WHAT, &WITH_GIFT));
+        let exactly = Some(TargetReq::exactly_amount(WHAT, &WITH_GIFT));
+        assert_eq!(
+            required([&one, &up_to, &None]),
+            Some(vec![&TargetReq::one(WHAT)])
+        );
+        assert_eq!(required([&one, &exactly, &None]), None);
+    }
     use baylee_core::ids::ObjectId;
     use baylee_core::mana::ManaColor;
     use baylee_engine::choice::{GRANTED_ABILITY, RestrictedTaps};
@@ -3174,9 +3209,8 @@ mod tests {
             gained.contains(&"Ancient Tomb"),
             "the card the change was written for is not among {gained:?}"
         );
-        // A budget on a known population rather than a target: a card added
-        // with a rider and no clean tap costs nobody a red gate, and a drift
-        // past this says the population moved and wants reading.
+        // A pin on a known population: a card added with a rider and no clean
+        // tap moves it, and wants reading before the number follows.
         //
         // Read on 23.09.2026 at 21, up from the 8..=16 it was written for,
         // and every one of the 21 is the same shape: a threshold land's
@@ -3195,8 +3229,13 @@ mod tests {
         // mana ability with a counter rider and no clean tap), and at 41 after
         // the batch drain added Sacellum Godspeaker, Solar Array, and Temple of
         // Cyclical Time.
-        assert!(
-            (26..=45).contains(&gained.len()),
+        //
+        // Read on 22.12.2026 at 47, and a pin from here on: Black Tom Cassidy's
+        // life and Twitching Doll's nest counter came with that day's cards,
+        // each printed beside the mana. The other 45 were in the pool before.
+        assert_eq!(
+            gained.len(),
+            47,
             "{} cards gained a source: {gained:?}",
             gained.len()
         );

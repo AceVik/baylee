@@ -1597,7 +1597,7 @@ impl Tx<'_> {
             }
             (None, None, true, Some("Card.IsRemembered" | "Creature.IsRemembered"))
             | (None, None, false, Some("Card.Self" | "Creature.Self")) => {
-                "Some(TargetSpec::Source)".to_string()
+                "Some(TargetSpec::ThisObject)".to_string()
             }
             (None, None, _, None) => "None".to_string(),
             (None, None, false, Some("You")) => {
@@ -1606,17 +1606,7 @@ impl Tx<'_> {
             (None, None, false, Some("Player")) => {
                 "Some(TargetSpec::Player(PlayerRel::EachPlayer))".to_string()
             }
-            (
-                None,
-                None,
-                false,
-                Some(
-                    "Card.EnchantedBy"
-                    | "Creature.EnchantedBy"
-                    | "Card.EquippedBy"
-                    | "Creature.EquippedBy",
-                ),
-            ) => "Some(TargetSpec::Attached)".to_string(),
+
             _ => return self.deny("an effect prevention with another recipient".into()),
         };
         Some(expr)
@@ -2740,7 +2730,16 @@ impl Tx<'_> {
         {
             return None;
         }
-        let recipients = self.damage_recipients_expr(valid_target.as_deref())?;
+        let recipients: Vec<String> = match valid_target
+            .as_deref()
+            .and_then(Self::lane_faults_you_and_permanents)
+        {
+            Some(each) => each
+                .iter()
+                .map(|who| self.damage_recipients_expr(Some(who)))
+                .collect::<Option<_>>()?,
+            None => vec![self.damage_recipients_expr(valid_target.as_deref())?],
+        };
         let source_ref = match valid_source.as_deref() {
             None => "&Filter::Any".to_string(),
             Some(vs) => {
@@ -2754,9 +2753,11 @@ impl Tx<'_> {
                 }
             }
         };
-        self.body.abilities.push(format!(
- "static_ability!(Filter::Any, Modifier::PreventAllButOneDamage {{ sources: {source_ref}, recipients: {recipients}, combat: {combat} }}{zone_arg}{cond})"
- ));
+        for recipients in recipients {
+            self.body.abilities.push(format!(
+                "static_ability!(Filter::Any, Modifier::PreventAllButOneDamage {{ sources: {source_ref}, recipients: {recipients}, combat: {combat} }}{zone_arg}{cond})"
+            ));
+        }
         Some(())
     }
 

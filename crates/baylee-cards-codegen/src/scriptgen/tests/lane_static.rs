@@ -508,7 +508,7 @@ fn a_ward_is_priced_in_mana_and_life_together() {
         ]
     );
     // Either price instead of both, and a part neither mana nor life.
-    for price in ["PayLife<2>:2", "2 Discard<1/Card>", "2 PayLife<X>"] {
+    for price in ["PayLife<X>:2", "2 Discard<1/Card>", "2 PayLife<X>"] {
         assert!(refused(&warlock(price)), "{price}");
     }
 }
@@ -520,7 +520,8 @@ fn exact_counts_and_twice_x_are_read_as_printed() {
             "Name:Lone Trap\nManaCost:2 W\nTypes:Instant Trap\n\
              S:Mode$ AlternativeCost | ValidSA$ Spell.Self | EffectZone$ All | Cost$ W | \
              IsPresent$ Creature.attacking | PresentCompare$ {compare}\n\
-             A:SP$ Destroy | ValidTgts$ Creature.attacking"
+             A:SP$ Destroy | ValidTgts$ Creature.attacking\n\
+             Oracle:If exactly one creature is attacking, you may pay {{W}} rather than pay this spell's mana cost."
         )
     };
     let one = format!("{:?}", read(&trap("EQ1")));
@@ -530,6 +531,8 @@ fn exact_counts_and_twice_x_are_read_as_printed() {
         "{one}"
     );
     assert!(refused(&trap("NE1")));
+    // "A creature is attacking" is written with the same count.
+    assert!(refused(&trap("EQ1").replace("exactly one", "a")));
     let each = trap("EQ1").replace(
         "IsPresent$ Creature.attacking",
         "IsPresent$ Creature.OppCtrl",
@@ -969,7 +972,11 @@ fn a_creature_stays_tapped_until_its_story_is_told() {
         ["static_ability!(Filter::This, Modifier::DoesNotUntap, \
              condition = Some(Condition::Not(&Condition::EnduringStory)))"]
     );
-    assert!(refused(&bard("EnduringStory$ True")));
+    assert_eq!(
+        read(&bard("EnduringStory$ True")).abilities,
+        ["static_ability!(Filter::This, Modifier::DoesNotUntap, \
+             condition = Some(Condition::EnduringStory))"]
+    );
     assert!(refused(&bard("EnduringStory$ False | CheckSVar$ X")));
 }
 

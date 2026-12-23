@@ -155,7 +155,11 @@ fn slot_references(
     slot: baylee_cards_dsl::TargetSlot,
 ) -> Vec<DamageSourceRef> {
     match slot {
-        baylee_cards_dsl::TargetSlot::This => subjects::source(state, res).into_iter().collect(),
+        baylee_cards_dsl::TargetSlot::This
+        | baylee_cards_dsl::TargetSlot::Attached
+        | baylee_cards_dsl::TargetSlot::EventObject => {
+            subjects::slot(state, res, slot).into_iter().collect()
+        }
         other => res
             .slot_targets(other)
             .iter()
@@ -177,7 +181,7 @@ fn recipient(
         return Some(TargetRef::Object(object));
     }
     let players = match slot {
-        TargetSlot::This => return None,
+        TargetSlot::This | TargetSlot::Attached | TargetSlot::EventObject => return None,
         TargetSlot::First => res
             .subject
             .target_restore_frames
@@ -232,6 +236,7 @@ pub(super) fn attach_slot(
     to: baylee_cards_dsl::TargetSlot,
     optional: bool,
 ) -> Option<super::Pending> {
+    super::lane_effects2::remember_only(res, &[]);
     let host = recipient(state, res, to)?;
     let objects: Vec<DamageSourceRef> = slot_references(state, res, object)
         .into_iter()
@@ -252,7 +257,7 @@ pub(super) fn attach_slot(
             source,
         });
     }
-    attach_selected(state, &objects, host);
+    super::lane_effects2::attach_selected(state, res, &objects, host);
     None
 }
 
@@ -347,6 +352,7 @@ pub(super) fn attach_object(
     to: TargetSpec,
     optional: bool,
 ) -> Option<super::Pending> {
+    super::lane_effects2::remember_only(res, &[]);
     let host = super::wave15b::resolve_spec_host(state, res, to)?;
     let objects: Vec<DamageSourceRef> = resolve_spec_attachments(state, res, object)
         .into_iter()
@@ -367,7 +373,7 @@ pub(super) fn attach_object(
             source,
         });
     }
-    attach_selected(state, &objects, host);
+    super::lane_effects2::attach_selected(state, res, &objects, host);
     None
 }
 
@@ -647,7 +653,7 @@ pub(super) fn resume_attach_chosen_then(
         if !then_if_attached.is_empty() {
             let next = res.pc + 1;
             res.effects
-                .splice(next..next, super::flatten(then_if_attached));
+                .splice(next..next, super::program(state, then_if_attached));
         }
     }
 }
@@ -761,6 +767,6 @@ pub(super) fn resume_relocate_attachment(
     {
         let next = res.pc + 1;
         res.effects
-            .splice(next..next, super::flatten(then_if_moved));
+            .splice(next..next, super::program(state, then_if_moved));
     }
 }

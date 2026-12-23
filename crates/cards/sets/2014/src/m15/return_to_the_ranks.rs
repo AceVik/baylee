@@ -13,7 +13,7 @@ card!(
     oracle_id = "0d4ee553-f206-4e70-a7b2-a3670440aee7",
     scryfall_id = "9fccce64-abac-4b90-bbe5-dbba8434b3b4",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Return to the Ranks",
         mana_cost = mana!("{X}{W}{W}"),

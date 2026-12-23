@@ -289,6 +289,14 @@ fn every_sentence_row_says_each_ability_once() {
         );
         seen.push(*token);
     }
+    for token in ALL.iter().filter(|token| !token.words.is_empty()) {
+        assert_eq!(
+            token.words.len(),
+            token.abilities.len(),
+            "{} says another number of sentences than it has abilities",
+            token.name
+        );
+    }
 }
 
 /// The card tokens whose abilities a text face cannot say yet, by name. A

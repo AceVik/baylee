@@ -81,3 +81,23 @@ fn zuberi_pumps_the_other_griffin_across_the_table_and_never_itself() {
         "the Elf is no Griffin, so nothing on this table pumps it"
     );
 }
+
+/// "Other Griffin **creatures** get +1/+1", beside Firdoch Core, an artifact
+/// with changeling and so a Griffin that is no creature. It has no power to
+/// raise (CR 208.3), and once its own ability makes it a 4/4 creature it is
+/// raised: the definition below rules revision 6, which said "Griffin" alone,
+/// plays the same.
+#[test]
+fn zuberi_raises_a_griffin_only_once_it_is_a_creature() {
+    use baylee_card_testkit::card_tests::legends_kit as lk;
+    use baylee_core::generated::index;
+    for revision in [5, baylee_core::preset::RULES_REVISION] {
+        let board = [zuberi_golden_feather(), index::FIRDOCH_CORE];
+        let mut e = lk::game_at(revision, SEED, &board, &[], &[], &[]);
+        let core = lk::obj(&e, lk::P0, index::FIRDOCH_CORE);
+        assert_eq!(power_of(&e, core), None, "revision {revision}");
+        lk::float(&mut e, lk::P0, &[(ManaColor::Colorless, 4)]);
+        lk::use_ability(&mut e, lk::P0, index::FIRDOCH_CORE, 1, &[], &[]);
+        assert_eq!(pt(&e, core), (5, 5), "revision {revision}");
+    }
+}

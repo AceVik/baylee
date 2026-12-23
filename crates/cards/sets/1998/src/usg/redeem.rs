@@ -17,11 +17,10 @@ card!(
         types = TypeSet::INSTANT,
     ),],
     abilities = &[spell!(
-        &[Effect::continuous(
-            &Filter::This,
-            Modifier::PreventDamageFrom(&Filter::Any),
-            Duration::UntilEndOfTurn,
-        )],
+        &[Effect::ModifyTargets {
+            modifier: Modifier::PreventDamageFrom(&Filter::Any),
+            duration: Duration::UntilEndOfTurn
+        }],
         targets = Some(TargetReq::up_to(TargetSpec::Object(&Filter::CREATURE), 2)),
     ),],
 );

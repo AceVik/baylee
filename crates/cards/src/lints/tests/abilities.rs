@@ -19,6 +19,10 @@ fn continuous_player_rel(modifier: Modifier) -> Option<crate::dsl::effect::Playe
         | Modifier::SpellCastLimitPerTurn { who, .. }
         | Modifier::MatchingSpellCastLimitPerTurn { who, .. }
         | Modifier::LifeTotalCantChange { who }
+        | Modifier::Rule(
+            crate::dsl::StaticRule::CantSearchLibraries { who }
+            | crate::dsl::StaticRule::ExtraLandPlays { who, .. },
+        )
         | Modifier::PlayerProtectionFromEverything { who }
         | Modifier::CantLoseLife { who }
         | Modifier::NoLossForZeroLife { who }
@@ -99,6 +103,8 @@ fn a_continuous_player_relation_is_one_the_state_can_answer() {
                     | PlayerRel::RememberedController
                     | PlayerRel::RememberedOwner
                     | PlayerRel::RememberedPlayer
+                    | PlayerRel::RememberedOpponent
+                    | PlayerRel::UnrememberedPlayer
                     | PlayerRel::ControllerOfEvent
                     | PlayerRel::DamagedPlayer
                     | PlayerRel::EventPlayer
@@ -272,6 +278,25 @@ fn a_division_fault_fires_on_each_bad_shape() {
             amount: baylee_cards_dsl::DivisionAmount::Fixed(2),
         },
     ];
+    const LAST_POWER: &[Effect] = &[Effect::DealDamageDivided {
+        amount: baylee_cards_dsl::DivisionAmount::Counted(&baylee_cards_dsl::Amount::SourcePower),
+    }];
+    const TOO_LATE: &[Effect] = &[Effect::DealDamageDivided {
+        amount: baylee_cards_dsl::DivisionAmount::Counted(&baylee_cards_dsl::Amount::TargetPower),
+    }];
+    const LATER: [&[Effect]; 2] = {
+        const fn when_you_do(max: u8) -> Effect {
+            Effect::ReflexiveTrigger {
+                when: baylee_cards_dsl::ReflexiveWhen::Always,
+                once: true,
+                condition: None,
+                targets: Some(TargetReq::up_to(TargetSpec::AnyTarget, max)),
+                remember: baylee_cards_dsl::TriggerRemember::None,
+                effects: DIVIDE,
+            }
+        }
+        [&[when_you_do(4)], &[when_you_do(5)]]
+    };
     let targets = |max| {
         Some(TargetReq::up_to(
             TargetSpec::Object(&Filter::CREATURE_OR_PLANESWALKER),
@@ -300,11 +325,83 @@ fn a_division_fault_fires_on_each_bad_shape() {
         }),
         None
     );
+    // Players take a share of a trigger's division as permanents do, and a
+    // counted total is one only the game knows.
+    let any = |min| {
+        Some(TargetReq {
+            min,
+            ..TargetReq::up_to(TargetSpec::AnyTarget, 4)
+        })
+    };
+    assert_eq!(division_fault(&trigger(DIVIDE, any(1))), None);
+    assert_eq!(division_fault(&trigger(LAST_POWER, any(0))), None);
+    // "When you do, it deals 4 damage divided …": the trigger that is put on
+    // the stack later has the targets.
+    assert_eq!(division_fault(&trigger(LATER[0], None)), None);
     for (shape, ability) in [
+        (
+            "among more later targets than damage",
+            trigger(LATER[1], None),
+        ),
+        (
+            "of an amount no target answers yet",
+            trigger(TOO_LATE, any(0)),
+        ),
+        ("of what may be nothing", trigger(LAST_POWER, any(1))),
         ("no targets", trigger(DIVIDE, None)),
         ("more targets than damage", trigger(DIVIDE, targets(5))),
         ("inside a may", trigger(IN_A_MAY, targets(4))),
         ("twice", trigger(TWICE, targets(2))),
+    ] {
+        assert!(
+            division_fault(&ability).is_some(),
+            "a division {shape} was not reported"
+        );
+    }
+}
+
+/// "Destroy target artifact. Distribute three counters among up to three other
+/// target creatures": the second targets of a trigger share a division of
+/// their own, and nothing else does.
+#[test]
+fn a_division_among_second_targets_is_judged_by_their_number() {
+    use crate::dsl::ability::Trigger;
+    const SECOND: &[Effect] = &[Effect::WithSecondTarget(COUNTERS)];
+    const COUNTERS: &[Effect] = &[Effect::PutCountersDivided {
+        kind: baylee_cards_dsl::CounterKind::P1P1,
+        amount: baylee_cards_dsl::Amount::Fixed(3),
+    }];
+    let creatures = |max| Some(TargetReq::up_to(TargetSpec::Object(&Filter::CREATURE), max));
+    let one = Some(TargetReq::one(TargetSpec::Object(&Filter::ARTIFACT)));
+    let second = |targets, second_targets| AbilityDef::Triggered {
+        trigger: Trigger::ETB,
+        effects: SECOND,
+        targets,
+        second_targets,
+        third_targets: None,
+        zone: baylee_cards_dsl::TriggerZone::Battlefield,
+        once_per_turn: false,
+        condition: None,
+        resolves_if_targets_illegal: false,
+    };
+    assert_eq!(division_fault(&second(one, creatures(3))), None);
+    for (shape, ability) in [
+        ("among too many second targets", second(one, creatures(4))),
+        ("among no second targets", second(one, None)),
+        (
+            "beside several first targets",
+            second(creatures(2), creatures(3)),
+        ),
+        (
+            "among a spell's second targets",
+            AbilityDef::Spell {
+                effects: SECOND,
+                targets: one,
+                second_targets: creatures(3),
+                third_targets: None,
+                condition: None,
+            },
+        ),
     ] {
         assert!(
             division_fault(&ability).is_some(),
@@ -355,6 +452,7 @@ fn a_modes_fault_fires_on_each_bad_shape() {
         cost_override,
         additional_cost,
         escalate: false,
+        pawprints: 0,
     };
     let one = Some(const { ManaCost::parse("{1}") });
     let spell = |choose, modes: &'static [SpellMode]| AbilityDef::ModalSpell { modes, choose };
@@ -393,7 +491,7 @@ fn a_modes_fault_fires_on_each_bad_shape() {
         (
             "choosing none",
             spell(
-                ModeCount { min: 0, max: 2 },
+                ModeCount { min: 0, max: 0 },
                 leak(vec![mode(None, None, None)]),
             ),
         ),
@@ -487,6 +585,66 @@ fn a_chosen_then_fault_fires_on_each_bad_shape() {
         assert!(
             chosen_then_fault(effects).is_some(),
             "a chosen permanent's {shape} list was not reported"
+        );
+    }
+}
+
+/// Every "each player may …" in the pool, printed or granted, keeps the
+/// answers for the instructions that follow.
+#[test]
+fn every_player_asked_is_remembered() {
+    let mut wrong = Vec::new();
+    let mut read = 0_usize;
+    for def in crate::all() {
+        let faces = def.faces.iter().flat_map(|f| f.abilities.iter());
+        for ability in def.abilities.iter().chain(faces) {
+            for (effects, _, _) in resolving_lists(ability) {
+                read += 1;
+                if let Some(fault) = asked_players_fault(effects) {
+                    wrong.push(format!("{} {fault}", def.name()));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(read > 1000, "only {read} lists read");
+}
+
+/// And the rule refuses what it says it refuses.
+#[test]
+fn an_answer_nobody_keeps_is_reported() {
+    const ASK: Effect = Effect::AskPlayers {
+        players: crate::dsl::effect::PlayerRel::EachPlayer,
+        needs: crate::dsl::effect::AskNeeds::Nothing,
+    };
+    const DRAWS: &[Effect] = &[Effect::draw(1)];
+    const KEPT: &[Effect] = &[Effect::CaptureAffected {
+        first: &[ASK],
+        then: DRAWS,
+    }];
+    const ALONE: &[Effect] = &[ASK, Effect::draw(1)];
+    const TOO_LATE: &[Effect] = &[Effect::CaptureAffected {
+        first: DRAWS,
+        then: &[ASK],
+    }];
+    const UNUSED: &[Effect] = &[Effect::CaptureAffected {
+        first: &[ASK],
+        then: &[],
+    }];
+    const NESTED: &[Effect] = &[Effect::IfKicked {
+        then: ALONE,
+        otherwise: &[],
+    }];
+    assert_eq!(asked_players_fault(KEPT), None);
+    for (shape, effects) in [
+        ("alone", ALONE),
+        ("asked too late", TOO_LATE),
+        ("with nothing behind it", UNUSED),
+        ("nested", NESTED),
+    ] {
+        assert!(
+            asked_players_fault(effects).is_some(),
+            "a question {shape} was not reported"
         );
     }
 }
@@ -1032,4 +1190,74 @@ fn cumulative_upkeep_is_said_in_the_one_shape_its_readers_know() {
         (10..=80).contains(&carriers),
         "{carriers} cards carry cumulative upkeep"
     );
+}
+
+#[test]
+fn no_trigger_asks_for_more_targets_of_its_modes_than_the_engine_does() {
+    use crate::dsl::{Amount, TargetReq, TargetSpec, Trigger, TriggerModes};
+    const AT: SpellMode = SpellMode {
+        targets: Some(TargetReq::one(TargetSpec::AnyPlayer)),
+        ..SpellMode::new(&[])
+    };
+    const TWICE: SpellMode = SpellMode {
+        second_targets: AT.targets,
+        ..AT
+    };
+    const PLAIN: SpellMode = SpellMode::new(&[]);
+    const fn choosing(modes: &'static [SpellMode], choose: &'static TriggerModes) -> AbilityDef {
+        crate::dsl::modal_triggered!(Trigger::ETB, modes, choose = choose)
+    }
+    for (ability, sound) in [
+        (
+            choosing(
+                &[AT, AT, AT, PLAIN],
+                const { &TriggerModes::one_to(Amount::Fixed(4)) },
+            ),
+            true,
+        ),
+        (
+            choosing(
+                &[AT, AT, AT, AT],
+                const { &TriggerModes::exactly(Amount::Fixed(3)) },
+            ),
+            true,
+        ),
+        (
+            choosing(
+                &[AT, AT, AT, AT],
+                const { &TriggerModes::one_to(Amount::Fixed(4)) },
+            ),
+            false,
+        ),
+        (
+            choosing(&[AT, AT, AT, AT], const { &TriggerModes::up_to(Amount::X) }),
+            false,
+        ),
+        (
+            choosing(
+                &[TWICE, PLAIN],
+                const { &TriggerModes::one_to(Amount::Fixed(2)) },
+            ),
+            false,
+        ),
+        // One mode is asked for its own targets, both of them.
+        (choosing(&[TWICE, PLAIN], &TriggerModes::ONE), true),
+    ] {
+        assert_eq!(
+            several_modes_fault(&ability).is_none(),
+            sound,
+            "{ability:?}"
+        );
+    }
+    let wrong: Vec<String> = crate::all()
+        .flat_map(|def| {
+            (0..def.faces.len()).flat_map(move |face| {
+                def.abilities_for_face(face)
+                    .iter()
+                    .filter_map(several_modes_fault)
+                    .map(move |fault| format!("{}: {fault}", def.name()))
+            })
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

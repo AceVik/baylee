@@ -335,6 +335,7 @@ mod icatian_town;
 mod imperial_oath;
 mod jokulhaups;
 mod joraga_invocation;
+mod kindred_charge;
 mod kirtar_s_wrath;
 mod kiss_of_death;
 mod kiss_of_the_amesha;

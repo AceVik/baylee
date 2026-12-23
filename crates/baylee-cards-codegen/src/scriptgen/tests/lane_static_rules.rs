@@ -112,7 +112,9 @@ fn lands_and_searches_name_their_players() {
     );
     assert!(
         ability("S:Mode$ Continuous | Affected$ Opponent | AddKeyword$ CantSearchLibrary")
-            .contains("Modifier::OpponentsCantSearch")
+            .contains(
+                "Modifier::Rule(StaticRule::CantSearchLibraries { who: PlayerRel::EachOpponent })"
+            )
     );
 }
 
@@ -602,8 +604,8 @@ fn four_more_rules() {
         (
             "S:Mode$ TapPowerValue | ValidSA$ Activated.Crew+Vehicle | ValidCard$ Card.Self \
              | Value$ Toughness",
-            "static_ability!(Filter::This, Modifier::Rule(StaticRule::CrewsWith { \
-             saddles: false, toughness: true, plus: 0 }))",
+            "static_ability!(Filter::This, Modifier::Rule(StaticRule::TapsWithPower { \
+             uses: &[TapUse::CrewVehicle], value: TapPower::Toughness }))",
         ),
         (
             "S:Mode$ TapPowerValue | ValidSA$ Activated.Crew+Vehicle,Activated.Saddle+Mount \
@@ -622,7 +624,7 @@ fn four_more_rules() {
         assert_eq!(ability(line), says);
     }
     assert!(refused(&creature(
-        "S:Mode$ TapPowerValue | ValidSA$ Activated.Station | ValidCard$ Card.Self \
+        "S:Mode$ TapPowerValue | ValidSA$ Activated.Equip | ValidCard$ Card.Self \
          | Value$ Toughness"
     )));
     assert!(

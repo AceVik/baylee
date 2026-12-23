@@ -9,6 +9,9 @@ use crate::filters::ANOTHER_ALLY;
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes::creature;
 
+/// "Each other Ally creature you control".
+static OTHER_ALLY_CREATURES: Filter = Filter::And(&[Filter::CREATURE, ANOTHER_ALLY]);
+
 card!(
     index = index::EARTH_KING_S_LIEUTENANT,
     oracle_id = "9da9248d-1201-447f-b6c2-2b64af4f71c4",
@@ -28,7 +31,7 @@ card!(
         triggered!(
             Trigger::ETB,
             &[Effect::AddCounterFilter {
-                filter: &ANOTHER_ALLY,
+                filter: &OTHER_ALLY_CREATURES,
                 kind: CounterKind::P1P1,
                 amount: Amount::Fixed(1),
             }]

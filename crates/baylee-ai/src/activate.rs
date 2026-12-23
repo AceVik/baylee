@@ -368,6 +368,8 @@ fn consumes(cost: &Cost) -> bool {
         | CostPart::PayEnergyX
             | CostPart::DiscardSelf
             | CostPart::ExileSelf
+            | CostPart::PutSelfOnLibraryBottom
+            | CostPart::Do(_)
             | CostPart::ExileFromHand(_)
             | CostPart::ReturnSelfToHand
             | CostPart::PayLife(_)
@@ -400,9 +402,11 @@ fn consumes(cost: &Cost) -> bool {
             // A card exiled out of the graveyard is gone for good, so the
             // pile that pays for the next activation is one card shorter.
             | CostPart::ExileFromGraveyard(_)
+            | CostPart::MoveCard(_)
             | CostPart::ExileFromSingleGraveyard { .. }
             | CostPart::Forage
             | CostPart::CollectEvidence(_)
+            | CostPart::Teamwork(_)
             | CostPart::BeholdAndExile(_)
             | CostPart::CraftMaterials { .. }
             | CostPart::PutCounterOnOther { .. }
@@ -543,13 +547,19 @@ fn loyalty(view: &PlayerView, legal: &LegalActions) -> Option<(ObjectId, u32)> {
         let Some(AbilityDef::Loyalty { cost, .. }) = printed(view, source, index) else {
             continue;
         };
+        // How far to take a "−X" is weighed, not read off the card.
+        if *cost == AbilityDef::LOYALTY_MINUS_X {
+            continue;
+        }
         // Is this the walker's own ultimate — the most expensive thing it
         // prints, whether or not anything else is on offer today?
         let ultimate = view.object(source).is_some_and(|o| {
             printed_list(o)
                 .iter()
                 .filter_map(|a| match a {
-                    AbilityDef::Loyalty { cost, .. } => Some(*cost),
+                    AbilityDef::Loyalty { cost, .. } if *cost != AbilityDef::LOYALTY_MINUS_X => {
+                        Some(*cost)
+                    }
                     _ => None,
                 })
                 .min()

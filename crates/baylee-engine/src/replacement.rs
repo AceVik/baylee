@@ -255,6 +255,13 @@ pub(crate) fn graveyard_destination(
             }
             return GraveyardReplacement::unchanged(ZoneLocation::Exile(card.owner));
         }
+        // "… put it on the bottom of its owner's library instead."
+        if card.zone == Zone::Stack && card.riders.contains(&Rider::BottomInsteadOfGraveyard) {
+            return GraveyardReplacement {
+                position: Some(crate::zone::ZonePosition::Bottom),
+                ..GraveyardReplacement::unchanged(ZoneLocation::Library(card.owner))
+            };
+        }
         // "If a card would be put into your graveyard from anywhere this turn,
         // exile it instead" (Forgotten Cellar): a replacement a resolving ability
         // made, so an effect with a duration rather than a rule a permanent

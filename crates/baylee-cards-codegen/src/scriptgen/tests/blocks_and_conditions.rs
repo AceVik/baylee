@@ -327,8 +327,7 @@ fn a_block_trigger_is_read_only_as_the_whole_pair() {
 
 /// Hypnotic Specter and Fungusaur: damage to an opponent in or out of
 /// combat, "that player" the one dealt damage, and "is dealt damage"
-/// once however many sources. A player dealt damage "once", a creature
-/// target, and damage to a player out of combat are refused.
+/// once however many sources. Damage to "a player or battle" is refused.
 #[test]
 fn damage_triggers_read_whose_damage_and_to_whom() {
     let specter = read(
@@ -397,18 +396,19 @@ fn damage_triggers_read_whose_damage_and_to_whom() {
     assert!(noncombat_creature.abilities.join("").contains(
         "Trigger::DealsDamageToObject { source: &Filter::This, recipient: &Filter::CREATURE }"
     ));
-    for refused_line in [
-        "T:Mode$ DamageDoneOnce | ValidTarget$ You | CombatDamage$ True | Execute$ C",
-        "T:Mode$ DamageDone | ValidSource$ Card.Self | ValidTarget$ Player,Battle | Execute$ C",
-    ] {
-        assert!(
-            refused(&format!(
-                "Name:X\nTypes:Creature\nPT:2/2\n{refused_line}\n\
-                 SVar:C:DB$ PutCounter | Defined$ Self | CounterType$ P1P1 | CounterNum$ 1"
-            )),
-            "{refused_line}"
-        );
-    }
+    let combat_once = read(
+        "Name:X\nTypes:Creature\nPT:2/2\n\
+         T:Mode$ DamageDoneOnce | ValidTarget$ You | CombatDamage$ True | Execute$ C\n\
+         SVar:C:DB$ PutCounter | Defined$ Self | CounterType$ P1P1 | CounterNum$ 1",
+    );
+    assert!(combat_once.abilities.join("").contains(
+        "to: DealtTo::Player(PlayerRel::You), combat: Some(true), once: OncePer::Recipient }"
+    ));
+    assert!(refused(
+        "Name:X\nTypes:Creature\nPT:2/2\n\
+         T:Mode$ DamageDone | ValidSource$ Card.Self | ValidTarget$ Player,Battle | Execute$ C\n\
+         SVar:C:DB$ PutCounter | Defined$ Self | CounterType$ P1P1 | CounterNum$ 1"
+    ));
 }
 
 /// Gauntlet of Might, Manabarbs, Badgermole Cub: who tapped it is
@@ -611,11 +611,11 @@ fn an_unless_cost_wraps_the_line_whatever_it_says() {
         "{:?}",
         bought.abilities
     );
-    // Refused by name: a switched `Player` cost, an absent payer on a line
+    // Refused by name: a cost no player is offered, an absent payer on a line
     // with no target to take one from, and subs on one answer.
     for (line, reason) in [
         (
-            "DB$ Sacrifice | UnlessPayer$ Player | UnlessCost$ Discard<1/Card> | UnlessSwitched$ True",
+            "DB$ Sacrifice | UnlessPayer$ Player | UnlessCost$ Mill<1> | UnlessSwitched$ True",
             "an unless-cost paid by `Player`",
         ),
         (
@@ -718,15 +718,16 @@ fn counts_bounds_and_an_unblockable_target() {
          ValidPlayers$ Player | ValidDescription$ each creature and each player.\n",
     );
     assert_eq!(body.abilities.len(), 1, "{:?}", body.abilities);
-    // Somebody's permanents, but not yours: still refused.
+    // Two permanents may be two opponents' ones, so only "an opponent
+    // controls one" is read: still refused.
     assert!(refused(
         "Name:X\nTypes:Enchantment\nT:Mode$ Phase | Phase$ Upkeep | \
-         IsPresent$ Creature.OppCtrl | Execute$ S\nSVar:S:DB$ Sacrifice\n"
+         IsPresent$ Creature.OppCtrl | PresentCompare$ GE2 | Execute$ S\nSVar:S:DB$ Sacrifice\n"
     ));
-    // An exact count above zero is two bounds.
+    // An exact count above zero is two bounds; anything but it is neither.
     assert!(refused(
         "Name:X\nTypes:Enchantment\nT:Mode$ Phase | Phase$ Upkeep | \
-         IsPresent$ Creature | PresentCompare$ EQ2 | Execute$ S\nSVar:S:DB$ Sacrifice\n"
+         IsPresent$ Creature | PresentCompare$ NE2 | Execute$ S\nSVar:S:DB$ Sacrifice\n"
     ));
 
     let body = read(
@@ -971,7 +972,7 @@ fn a_charm_is_a_modal_spell_whose_modes_target_for_themselves() {
     ));
     // A count it has not met.
     assert!(refused(
-        "Name:X\nTypes:Instant\nA:SP$ Charm | Choices$ A,B | MinCharmNum$ 0\n\
+        "Name:X\nTypes:Instant\nA:SP$ Charm | Choices$ A,B | MinCharmNum$ Q\n\
          SVar:A:DB$ Draw | NumCards$ 1\nSVar:B:DB$ Draw | NumCards$ 2\n"
     ));
 }
@@ -1287,9 +1288,9 @@ fn a_clause_that_counts_needs_the_filter_to_say_whose() {
         theirs_none.abilities
     );
 
-    // A trigger's `Other+YouCtrl` count uses `BattlefieldCount` (which preserves
-    // `context.source` so `Filter::Another` excludes the source itself), while
-    // an activated ability still refuses relative `Other` counts.
+    // An `Other+YouCtrl` count uses `BattlefieldCount` (which preserves
+    // `context.source` so `Filter::Another` excludes the source itself), on a
+    // trigger and on an activated ability alike.
     let another = read(&script.replace("Creature.YouCtrl", "Creature.Other+YouCtrl"));
     assert!(
         another.abilities[0].contains("Condition::BattlefieldCount(")
@@ -1303,10 +1304,13 @@ fn a_clause_that_counts_needs_the_filter_to_say_whose() {
         "Name:X\nManaCost:G\nTypes:Creature Elf\nPT:1/1\n\
          A:AB$ Draw | Cost$ T | NumCards$ 1 | IsPresent$ Creature.Other+YouCtrl\n",
     );
-    assert!(transcode(&another_activated, &cats(), None).is_none());
-    assert_eq!(
-        refusal_reason(&another_activated, &cats(), None).as_deref(),
-        Some("`IsPresent$ Creature.Other+YouCtrl`, a count relative to this card")
+    let another_activated = transcode(&another_activated, &cats(), None).expect("read");
+    assert!(
+        another_activated.abilities[0].contains("Condition::BattlefieldCount(")
+            && another_activated.statics.contains("Filter::Another"),
+        "{:?}\n{}",
+        another_activated.abilities,
+        another_activated.statics
     );
 }
 
@@ -1325,8 +1329,8 @@ fn the_rest_of_the_condition_family_refuses_by_name() {
             "a second `IsPresent2$` clause with `ResolvingCheck$`",
         ),
         ("PresentPlayer$ You | ", "`PresentPlayer$ You`"),
-        ("PresentZone$ Graveyard | ", "`PresentZone$ Graveyard`"),
-        ("PresentCompare$ EQ2 | ", "`PresentCompare$ EQ2`"),
+        ("PresentZone$ Stack | ", "`PresentZone$ Stack`"),
+        ("PresentCompare$ NE2 | ", "`PresentCompare$ NE2`"),
         (
             "PresentDefined$ Remembered | ",
             "`PresentDefined$ Remembered`",
@@ -2087,6 +2091,18 @@ fn wave21d_computed_pt_counts_graveyard_self_grant_and_honest_refusals() {
         ]
     );
 
+    let devotion = read(
+        "Name:DevotionPt\nTypes:Creature\nPT:*/*\n\
+         S:Mode$ Continuous | CharacteristicDefining$ True | SetPower$ X | SetToughness$ X\n\
+         SVar:X:Count$Devotion.White",
+    );
+    assert!(
+        devotion.abilities[0].contains("PtCount::Of(&Amount::Devotion {"),
+        "{} {:?}",
+        devotion.statics,
+        devotion.abilities
+    );
+
     for bad in [
         "Name:BadGyGreatestMv\nTypes:Creature\nPT:*/*\n\
          S:Mode$ Continuous | CharacteristicDefining$ True | SetPower$ X | SetToughness$ X\n\
@@ -2102,9 +2118,6 @@ fn wave21d_computed_pt_counts_graveyard_self_grant_and_honest_refusals() {
          SVar:X:Count$CardCounters.P1P1",
         "Name:BadOptionalCostMode\nTypes:Enchantment\n\
          S:Mode$ OptionalCost | Cost$ 1",
-        "Name:BadDevotionPt\nTypes:Creature\nPT:*/*\n\
-         S:Mode$ Continuous | CharacteristicDefining$ True | SetPower$ X | SetToughness$ X\n\
-         SVar:X:Count$Devotion.White",
         "Name:BadGyInnerKey\nTypes:Creature\nPT:2/1\n\
          S:Mode$ Continuous | EffectZone$ Graveyard | AffectedZone$ Graveyard | Affected$ Card.Self | AddStaticAbility$ SpeedCast\n\
          SVar:SpeedCast:Mode$ Continuous | Affected$ Card.Self | AffectedZone$ Graveyard | EffectZone$ Graveyard | MayPlay$ True | MayPlayWithoutManaCost$ True",

@@ -238,7 +238,7 @@ impl Tx<'_> {
     /// Player-targeted (and mixed `You,<permanent>`) `S: Mode$ Continuous` rules:
     /// `NoMaxHandSize`, `ChosenPlayerMaxHandSize`, `ExtraLandDrops`,
     /// `PlayerHexproof`, `PlayerProtectionFrom`, `PlayerProtectionFromOpponents`,
-    /// `OpponentsCantSearch`, and `SearchTakeover`.
+    /// `StaticRule::CantSearchLibraries`, and `SearchTakeover`.
     pub(super) fn continuous_player_rule(&mut self, mut p: Params) -> Option<()> {
         p.drop_prose();
         if p.has("AffectedZone") || !matches!(p.take("Secondary").as_deref(), None | Some("True")) {
@@ -268,8 +268,27 @@ impl Tx<'_> {
                     "Filter::Any",
                     format!("Modifier::ChosenPlayerMaxHandSize({n})"),
                 ));
+            } else if let Some(who) = super::lane_filters::line_players(&affected)
+                && let Some(change) = self.lane_filters_hand_size(Some(&max_hand), None)
+            {
+                mods.push((
+                    "Filter::Any",
+                    format!("Modifier::MaxHandSize {{ who: {who}, change: {change} }}"),
+                ));
             } else {
                 return self.deny(format!("`Continuous.SetMaxHandSize` `{max_hand}`"));
+            }
+        }
+        if let Some(raise) = p.take("RaiseMaxHandSize") {
+            if let Some(who) = super::lane_filters::line_players(&affected)
+                && let Some(change) = self.lane_filters_hand_size(None, Some(&raise))
+            {
+                mods.push((
+                    "Filter::Any",
+                    format!("Modifier::MaxHandSize {{ who: {who}, change: {change} }}"),
+                ));
+            } else {
+                return self.deny(format!("`Continuous.RaiseMaxHandSize` `{raise}`"));
             }
         }
         if let Some(no_hand) = p.take("NoHandSize") {
@@ -345,8 +364,13 @@ impl Tx<'_> {
             ));
             return Some(());
         }
-        if kw == "CantSearchLibrary" && matches!(affected, "Opponent" | "Player.Opponent") {
-            mods.push(("Filter::Any", "Modifier::OpponentsCantSearch".to_string()));
+        if kw == "Shroud"
+            && let Some(who) = who
+        {
+            mods.push((
+                "Filter::Any",
+                format!("Modifier::PlayerShroud {{ who: {who} }}"),
+            ));
             return Some(());
         }
         if kw == "CantSearchLibrary"
@@ -515,6 +539,15 @@ impl Tx<'_> {
                 }
                 clauses.push(cond.to_string());
             }
+        }
+        // "… unless you have an enduring story" (Bombur, Gentle Dreamer).
+        match p.take("EnduringStory").as_deref().map(str::trim) {
+            None => {}
+            Some("True") => clauses.push("Condition::EnduringStory".to_string()),
+            Some("False") => {
+                clauses.push("Condition::Not(&Condition::EnduringStory)".to_string());
+            }
+            Some(_) => return None,
         }
         Some(())
     }

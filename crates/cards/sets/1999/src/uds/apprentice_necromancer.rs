@@ -33,7 +33,9 @@ card!(
                 Duration::Indefinitely,
             ),
             Effect::AtNextEndStep {
-                effects: &[Effect::SacrificeEvent],
+                effects: &[Effect::SacrificeObject {
+                    target: TargetSpec::EventObject,
+                }],
             },
         ],
         targets = Some(TargetReq::one(TargetSpec::CardInGraveyard(

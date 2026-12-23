@@ -2,6 +2,8 @@
 
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
+use baylee_card_testkit::card_tests::legends_kit as lk;
+use baylee_core::generated::index;
 
 /// "Exile **up to one** target ... you don't control" against a board with
 /// nothing on it to exile.
@@ -64,4 +66,39 @@ fn up_to_one_target_with_nothing_to_point_at_is_removed_without_a_question() {
         vec![on_battlefield(&engine, PlayerId::new(1), ondu_cleric()).expect("their Cleric")],
         "their Cleric is the one thing it may point at"
     );
+}
+
+/// "Nonland, **nontoken** permanent": a token an opponent was given is no
+/// target beside a card that is. Below rules revision 6 it was one.
+#[test]
+fn the_target_is_never_a_token() {
+    let offers_the_token = |revision: u16| {
+        let mut e = lk::game_at(
+            revision,
+            SEED,
+            &[],
+            &[forest(), ondu_cleric()],
+            &[index::BEAST_WITHIN, skyclave_apparition()],
+            &[],
+        );
+        lk::float(&mut e, lk::P0, &ManaColor::ALL.map(|color| (color, 5)));
+        let land = lk::obj(&e, lk::P1, forest());
+        lk::cast_at(&mut e, lk::P0, index::BEAST_WITHIN, &[land], &[]);
+        let token = e
+            .state()
+            .battlefield_seen()
+            .find(|&id| e.state().object(id).is_some_and(|o| o.token.is_some()))
+            .expect("the land's controller got a Beast token");
+        assert_eq!(e.state().object(token).unwrap().controller, lk::P1);
+
+        cast_with_floating(&mut e, lk::P0, skyclave_apparition());
+        let options = pass_until_targets(&mut e, lk::P0);
+        assert!(
+            options.contains(&lk::obj(&e, lk::P1, ondu_cleric())),
+            "the opponent's nontoken creature is a target"
+        );
+        options.contains(&token)
+    };
+    assert!(!offers_the_token(6));
+    assert!(offers_the_token(5), "a recorded game keeps its offer");
 }

@@ -460,3 +460,192 @@ fn cast_and_resolve_on_player(
     }
     assert!(engine.state().zones.stack_is_empty(), "spell resolved");
 }
+
+// ---- a card that says "look at" shows the table what is taken, no more
+
+/// Seat 0 plays `card` with `top` on its library, up to the choice among the
+/// `looked` cards. Seat 0 sees them all; the other seat is told of none, in
+/// its view and in its log.
+#[track_caller]
+fn look_for(
+    card: &str,
+    board: &[&str],
+    top: [&str; 3],
+    looked: usize,
+) -> (Engine<Registry>, GameLog, usize, [ObjectId; 3]) {
+    use baylee_engine::{event::Cause, zone::ZonePosition};
+    let (me, them) = (PlayerId::new(0), PlayerId::new(1));
+    let mut preset = mixed_print_preset();
+    preset.seats[0].starting_hand = Some(std::iter::once(card).chain(top).map(entry).collect());
+    preset.seats[0].starting_battlefield = board.iter().map(|name| entry(name)).collect();
+    let mut engine = Engine::new(&preset, Registry).unwrap();
+    let view = settle(&mut engine, None);
+    let held = |name: &str| view.hand.iter().find(|o| o.name == name).unwrap().id;
+    let on_top = top.map(held);
+    for id in on_top {
+        engine
+            .dev_state_mut(me)
+            .unwrap()
+            .move_object(
+                id,
+                ZoneLocation::Library(me),
+                ZonePosition::Top,
+                Cause::Setup,
+            )
+            .unwrap();
+    }
+    let mut log = GameLog::new(engine.state());
+    let from = log.len();
+    for land in view
+        .battlefield
+        .iter()
+        .filter(|o| o.controller == me && o.types.contains(baylee_core::types::TypeSet::LAND))
+    {
+        engine
+            .apply(me, PlayerAction::ActivateManaAbility { source: land.id })
+            .unwrap();
+    }
+    engine
+        .apply(me, PlayerAction::CastSpell { card: held(card) })
+        .unwrap();
+    for _ in 0..12 {
+        let (player, action) = match engine.pending().clone() {
+            Pending::Priority { player, .. } => (player, PlayerAction::PassPriority),
+            Pending::ChooseNumber { player, .. } => (player, PlayerAction::ChooseNumber(3)),
+            _ => break,
+        };
+        engine.apply(player, action).unwrap();
+    }
+    log.consume(engine.state());
+    let Pending::ChooseCards {
+        player, options, ..
+    } = engine.pending()
+    else {
+        panic!("{card} asks its player, got {:?}", engine.pending());
+    };
+    assert_eq!(*player, me);
+    assert!(on_top[..2].iter().all(|id| options.contains(id)));
+    assert!(!options.contains(&on_top[2]), "{} is no choice", top[2]);
+    let seen = seen_by(&engine, me).looking_at;
+    assert_eq!(seen.len(), looked, "{card}: its player looks at them all");
+    assert!(on_top.iter().all(|id| seen.iter().any(|o| o.id == *id)));
+    hears_nothing_of(&engine, &log, from, them, &on_top, &top);
+    (engine, log, from, on_top)
+}
+
+/// Neither `seat`'s view nor its log since `from` names one of these cards.
+#[track_caller]
+fn hears_nothing_of(
+    engine: &Engine<Registry>,
+    log: &GameLog,
+    from: usize,
+    seat: PlayerId,
+    ids: &[ObjectId],
+    names: &[&str],
+) {
+    let view = seen_by(engine, seat);
+    assert!(view.looking_at.is_empty(), "{seat:?} is shown cards");
+    assert!(
+        view.library_tops.is_empty(),
+        "{seat:?} sees a library's top"
+    );
+    let view = serde_json::to_string(&view).unwrap();
+    let told = log.told(seat, from, log.len());
+    let lines = format!("{told:?}");
+    for (id, name) in ids.iter().zip(names) {
+        assert!(!view.contains(name), "{seat:?}'s view names {name}");
+        assert!(!lines.contains(name), "{seat:?} is told {name}: {lines}");
+        assert!(
+            !lines.contains(&format!("{id:?}")),
+            "{seat:?} is told of {name}'s object: {lines}"
+        );
+    }
+}
+
+/// Seat 0 takes these cards; returns those each seat's log then calls revealed.
+#[track_caller]
+fn take(
+    engine: &mut Engine<Registry>,
+    log: &mut GameLog,
+    from: usize,
+    cards: &[ObjectId],
+) -> [Vec<ObjectId>; 2] {
+    engine
+        .apply(
+            PlayerId::new(0),
+            PlayerAction::ChooseObjects {
+                objects: cards.to_vec(),
+            },
+        )
+        .unwrap();
+    log.consume(engine.state());
+    [0, 1].map(|seat| {
+        log.told(PlayerId::new(seat), from, log.len())
+            .iter()
+            .filter_map(|line| match &line.event {
+                LogEvent::Revealed { cards, .. } => Some(cards),
+                _ => None,
+            })
+            .flatten()
+            .map(|card| match card {
+                LogObject::Known {
+                    id, card: Some(_), ..
+                } => *id,
+                other => panic!("a revealed card is named, got {other:?}"),
+            })
+            .collect()
+    })
+}
+
+/// "When Astor enters, look at the top seven cards of your library. You may
+/// reveal an Equipment or Vehicle card from among them and put it into your
+/// hand."
+#[test]
+fn astor_shows_the_other_seat_only_the_card_it_takes() {
+    let top = ["Bonesplitter", "Smuggler's Copter", "Lightning Bolt"];
+    let board = ["Mountain", "Mountain", "Plains", "Plains"];
+    let them = PlayerId::new(1);
+    let (mut engine, mut log, from, ids) = look_for("Astor, Bearer of Blades", &board, top, 7);
+    let shown = take(&mut engine, &mut log, from, &ids[..1]);
+    assert_eq!(shown, [vec![ids[0]], vec![ids[0]]]);
+    hears_nothing_of(&engine, &log, from, them, &ids[1..], &top[1..]);
+
+    let (mut engine, mut log, from, ids) = look_for("Astor, Bearer of Blades", &board, top, 7);
+    let shown = take(&mut engine, &mut log, from, &[]);
+    assert_eq!(shown, [vec![], vec![]], "nothing taken, nothing shown");
+    hears_nothing_of(&engine, &log, from, them, &ids, &top);
+}
+
+/// "Look at the top five cards of your library. You may reveal any number of
+/// artifact cards from among them and put the revealed cards into your hand."
+#[test]
+fn forging_the_anchor_shows_the_other_seat_only_the_cards_it_takes() {
+    let top = ["Bonesplitter", "Ornithopter", "Lightning Bolt"];
+    let them = PlayerId::new(1);
+    for taken in [2, 1, 0] {
+        let (mut engine, mut log, from, ids) =
+            look_for("Forging the Anchor", &["Island"; 3], top, 5);
+        let shown = take(&mut engine, &mut log, from, &ids[..taken]);
+        assert_eq!(shown, [ids[..taken].to_vec(), ids[..taken].to_vec()]);
+        hears_nothing_of(&engine, &log, from, them, &ids[taken..], &top[taken..]);
+    }
+}
+
+/// Kamahl's Druidic Vow puts every card it looks at where all can see it, but
+/// only once its player has chosen.
+#[test]
+fn a_vow_shows_nothing_before_its_player_has_chosen() {
+    let mut board = ["Forest"; 6];
+    board[5] = "Kamahl, Fist of Krosa";
+    let top = ["Isamaru, Hound of Konda", "Plains", "Lightning Bolt"];
+    let (mut engine, mut log, from, ids) = look_for("Kamahl's Druidic Vow", &board, top, 3);
+    let shown = take(&mut engine, &mut log, from, &ids[..2]);
+    assert_eq!(shown[1], ids[..2].to_vec());
+    let view = seen_by(&engine, PlayerId::new(1));
+    assert!(
+        ids[..2]
+            .iter()
+            .all(|id| view.battlefield.iter().any(|o| o.id == *id))
+    );
+    assert!(view.graveyards.iter().flatten().any(|o| o.id == ids[2]));
+}

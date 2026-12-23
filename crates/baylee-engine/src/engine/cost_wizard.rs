@@ -45,6 +45,7 @@ use super::{Cause, CostPart, EngineError, ObjectId, PlayerId, Status, ZoneLocati
 use crate::choice::ChoicePrompt;
 use crate::eval;
 use crate::state::GameState;
+use baylee_cards_dsl::{CostFrom, CostTo};
 use baylee_core::types::TypeSet;
 
 /// Whether this part cannot be paid until somebody names an object.
@@ -70,6 +71,7 @@ pub const fn needs_an_answer(part: &CostPart) -> bool {
             | CostPart::ReturnToHand(_)
             | CostPart::ReturnUnblockedAttacker
             | CostPart::ExileFromGraveyard(_)
+            | CostPart::MoveCard(_)
             | CostPart::ExileFromGraveyardX(_)
             | CostPart::ExileFromSingleGraveyard { .. }
             | CostPart::CraftMaterials { .. }
@@ -80,6 +82,7 @@ pub const fn needs_an_answer(part: &CostPart) -> bool {
             | CostPart::RevealFromHand(_)
             | CostPart::RevealFromHandX(_)
             | CostPart::CollectEvidence(_)
+            | CostPart::Teamwork(_)
             | CostPart::Waterbend(_)
             | CostPart::WaterbendX
     )
@@ -329,6 +332,20 @@ pub(crate) fn options_with_context(
                 })
                 .collect();
         }
+        CostPart::Teamwork(_) => {
+            return state
+                .battlefield_view()
+                .into_iter()
+                .filter(|&id| {
+                    id != source
+                        && state.object(id).is_some_and(|o| {
+                            o.controller == player
+                                && !o.status.contains(Status::TAPPED)
+                                && o.characteristics().types.contains(TypeSet::CREATURE)
+                        })
+                })
+                .collect();
+        }
         CostPart::CollectEvidence(_) => {
             return state
                 .zones
@@ -385,6 +402,8 @@ pub(crate) fn options_with_context(
         CostPart::ExileFromGraveyard(_) | CostPart::ExileFromGraveyardX(_) => {
             (ZoneLocation::Graveyard(player), false, false)
         }
+        // Where its cards are is read from the part itself below.
+        CostPart::MoveCard(_) => (ZoneLocation::Hand(player), false, false),
         _ => return Vec::new(),
     };
     let (CostPart::Sacrifice(filter)
@@ -399,6 +418,7 @@ pub(crate) fn options_with_context(
     | CostPart::ReturnToHand(filter)
     | CostPart::ExileFromHand(filter)
     | CostPart::ExileFromGraveyard(filter)
+    | CostPart::MoveCard(baylee_cards_dsl::MoveCost { filter, .. })
     | CostPart::ExileFromGraveyardX(filter)
     | CostPart::PutCounterOnOther { filter, .. }) = part
     else {
@@ -410,6 +430,8 @@ pub(crate) fn options_with_context(
     // pay anything.
     let listed = if zone == ZoneLocation::Battlefield {
         state.battlefield_view()
+    } else if let CostPart::MoveCard(moved) = part {
+        cards_in(state, player, context, moved.from)
     } else {
         state.zones.list(zone).clone()
     };
@@ -429,6 +451,36 @@ pub(crate) fn options_with_context(
         })
         .copied()
         .collect()
+}
+
+/// The cards a [`CostPart::MoveCard`] may name, before its filter.
+fn cards_in(
+    state: &GameState,
+    player: PlayerId,
+    context: crate::text_changes::RuleContext,
+    from: CostFrom,
+) -> Vec<ObjectId> {
+    let everyone = |zone: fn(PlayerId) -> ZoneLocation| {
+        state
+            .players
+            .iter()
+            .flat_map(|p| state.zones.list(zone(p.id)).iter().copied())
+            .filter(|id| {
+                state
+                    .object(*id)
+                    .is_some_and(crate::object::GameObject::is_card)
+            })
+            .collect()
+    };
+    match from {
+        CostFrom::YourGraveyard => state.zones.list(ZoneLocation::Graveyard(player)).clone(),
+        CostFrom::YourHand => state.zones.list(ZoneLocation::Hand(player)).clone(),
+        CostFrom::AnyGraveyard => everyone(ZoneLocation::Graveyard),
+        CostFrom::Exile => everyone(ZoneLocation::Exile),
+        CostFrom::ExiledWithThis => {
+            eval::linked_exile_cards(state, player, context, None, &baylee_cards_dsl::Filter::Any)
+        }
+    }
 }
 
 /// What `part` may be paid with **as part of `cost`**: [`options`], less
@@ -489,6 +541,18 @@ pub(crate) fn prune_incomplete_forage_graveyard(state: &GameState, listed: &mut 
     }
 }
 
+/// Whether `own` taps the source or takes it off the battlefield.
+pub(crate) const fn spends_itself(own: &CostPart) -> bool {
+    matches!(
+        own,
+        CostPart::TapSelf
+            | CostPart::ExertSelf
+            | CostPart::SacrificeSelf
+            | CostPart::ReturnSelfToHand
+            | CostPart::ExileSelf
+    )
+}
+
 /// Whether `own` pays with the source the way `part` would pay with a
 /// chosen object — the pairs [`menu`] keeps the source off.
 const fn spends_the_source_as(own: &CostPart, part: &CostPart) -> bool {
@@ -499,6 +563,7 @@ const fn spends_the_source_as(own: &CostPart, part: &CostPart) -> bool {
             CostPart::TapN { .. }
                 | CostPart::TapOther(_)
                 | CostPart::TapX(_)
+                | CostPart::Teamwork(_)
                 | CostPart::Waterbend(_)
                 | CostPart::WaterbendX
         ) | (
@@ -525,7 +590,7 @@ const fn spends_the_source_as(own: &CostPart, part: &CostPart) -> bool {
                 | CostPart::CraftMaterials { .. }
                 | CostPart::CollectEvidence(_)
                 | CostPart::BeholdAndExile(_)
-        )
+        ) | (CostPart::PutSelfOnLibraryBottom, CostPart::MoveCard(_))
     )
 }
 
@@ -533,7 +598,10 @@ const fn spends_the_source_as(own: &CostPart, part: &CostPart) -> bool {
 pub(crate) const fn prompt(part: &CostPart) -> ChoicePrompt {
     match part {
         CostPart::Discard(_) | CostPart::DiscardX(_) => ChoicePrompt::CostDiscard,
-        CostPart::TapN { .. } | CostPart::TapOther(_) | CostPart::TapX(_) => ChoicePrompt::CostTap,
+        CostPart::TapN { .. }
+        | CostPart::TapOther(_)
+        | CostPart::TapX(_)
+        | CostPart::Teamwork(_) => ChoicePrompt::CostTap,
         CostPart::Waterbend(_) | CostPart::WaterbendX => ChoicePrompt::Waterbend,
         CostPart::Crew(power) => ChoicePrompt::CostCrew { power: *power },
         CostPart::Saddle(power) => ChoicePrompt::CostSaddle { power: *power },
@@ -547,6 +615,12 @@ pub(crate) const fn prompt(part: &CostPart) -> ChoicePrompt {
         CostPart::RemoveAnyCounter { .. } | CostPart::RemoveAnyCounterX { .. } => {
             ChoicePrompt::CostRemoveCounter
         }
+        CostPart::MoveCard(moved) => match moved.to {
+            CostTo::LibraryBottom => ChoicePrompt::PutOnBottom,
+            CostTo::LibraryTop => ChoicePrompt::PutBackOnTop,
+            CostTo::Graveyard => ChoicePrompt::PutIntoGraveyard,
+            CostTo::Exile => ChoicePrompt::CostExile,
+        },
         CostPart::Behold(_) | CostPart::BeholdAndExile(_) => ChoicePrompt::Behold,
         CostPart::CollectEvidence(mana_value) => ChoicePrompt::CollectEvidence {
             mana_value: *mana_value,
@@ -635,6 +709,7 @@ pub(crate) fn pay(
             | CostPart::TapX(_)
             | CostPart::Crew(_)
             | CostPart::Saddle(_)
+            | CostPart::Teamwork(_)
             | CostPart::Waterbend(_)
             | CostPart::WaterbendX
     ) {
@@ -699,6 +774,16 @@ pub(crate) fn pay(
         | CostPart::CollectEvidence(_) => ZoneLocation::Exile(owner),
         _ => ZoneLocation::Graveyard(owner),
     };
+    if let CostPart::MoveCard(moved) = part {
+        let (to, position) = match moved.to {
+            CostTo::LibraryTop => (ZoneLocation::Library(owner), ZonePosition::Top),
+            CostTo::LibraryBottom => (ZoneLocation::Library(owner), ZonePosition::Bottom),
+            CostTo::Graveyard => (ZoneLocation::Graveyard(owner), ZonePosition::Top),
+            CostTo::Exile => (ZoneLocation::Exile(owner), ZonePosition::Top),
+        };
+        state.move_object(chosen, to, position, Cause::Cost)?;
+        return Ok(());
+    }
     if matches!(part, CostPart::Discard(_) | CostPart::DiscardX(_)) {
         state.discard_card(chosen, player, Cause::Cost, None);
         return Ok(());

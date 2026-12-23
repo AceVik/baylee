@@ -221,8 +221,8 @@ centre-facing band is outside the outline: compact name/life/hand/counters
 at the owner's left, and the step tiles beside it — the phase rail is gone
 and `seatbar::tile` draws a turn's steps on each seat's own bar. Library, graveyard
 and exile counts sit beyond their respective piles, icon above number. Life
-uses a 24-point numeral with an 18-point icon. Poison and energy appear only
-when nonzero; the wire view does not expose player experience or charge.
+uses a 24-point numeral with an 18-point icon. Poison, energy, radiation and
+experience appear only when nonzero.
 All these anchors follow the projected table, with upright text at every seat.
 
 The creature lane includes a full `STAGE_STEP` of combat clearance. Permanents
@@ -2536,7 +2536,7 @@ What no printing of these three covers is a choice stated **inside** one
 sentence: "you may tap or untap target permanent", "put your choice of a
 +1/+1 counter or two charge counters". There neither mode *is* a sentence, and
 the reader refuses. Derevi, Inspirit, Flagship Vessel and Tireless Provisioner
-are the three, and they are named in a hand-written table
+were the first three, and they are named in a hand-written table
 (`lines::MODES_PRINTED_INLINE`) rather than tolerated as a count, so that the
 next card reading as unknown stops a build instead of joining them in silence.
 The table also carries each mode's own words, "a +1/+1 counter" and "two
@@ -7365,6 +7365,19 @@ mana alone, Chord of Calling beside five Forests and three green creatures
 was offered X up to 3 where 5 is paid. Improvise an effect grants for the
 next spell is not in the view, and is not counted.
 
+While that question stands, the table lights what the spell could target at
+the number on the dial (`xpreview`), and turning the dial moves the light: X
+is announced (CR 601.2b) before targets are chosen (CR 601.2c), so Repeal
+asks for a number about permanents nothing pointed at. It is the light of a
+card a question takes (`glow::CHOOSABLE`), on the felt, on a stack row, on a
+graveyard holding such a card and in the zone sheet's rows
+(`Reach::AtThisX`). It is a light only: a press on it answers nothing, nothing
+is dimmed, no X is withheld, and what the view cannot say (protection, a
+kicked spell's own targets) stays dark. A spell whose X only counts or
+measures, Fireball's damage, lights nothing. An activated ability's X lights
+nothing yet, since the view names the spell being cast and no ability being
+activated.
+
 A paid mana ability (a filter land's or a Signet's `{1}, {T}`) is a trade and
 not a source, and the matcher above never sees one. `manaplan/convert.rs` is
 asked only when it has said no, so a board that planned before plans the same
@@ -7572,6 +7585,18 @@ engine reads `card.is_none()`: in a view that second test is also true of a
 permanent nobody is entitled to see, which is a different fact wearing the
 same shape.
 
+An X the spell has not announced is no gap. The preflight asks what the
+engine's own offer asks, whether *some* X would do
+(`eval::matches_for_some_x`, mirrored by `AnnouncedX::Open`): a creature of
+any mana value ends the proof for Disembowel, and a table of lands alone
+proves Repeal targetless. `targeting::matches` itself stays strict, because
+its other callers ask about costs, which announce no X. The kind of an
+ability on the stack is read where a card or a token prints it
+(`targeting::stack_ability`): the row names the registry entry, and an entry
+is activated or triggered (CR 602.1, CR 603.1). A granted, synthetic or
+copied-in ability and a Room's keep the kind open, and so does any filter on
+the ability's *source*, whose last incarnation the view does not name.
+
 The population is measured in `targeting`'s own test rather than written down
 here, because three frozen numbers stood in this paragraph until a card batch
 moved the pool under them inside a week. Two sentences differ by exactly one
@@ -7587,8 +7612,8 @@ something the spell already holds, refused by construction rather than by a
 gap), or blind; a blind one is offered and never withheld, and the test puts a
 floor under the population and pins the exact blind membership. A new blind
 ability, a removed member or a duplicate must be reviewed. The known gaps
-require turn history, unannounced X or authoritative stack-source facts absent
-from `PlayerView`; marked damage and the current combat cannot substitute for
+require turn history, team membership or the source of an ability on the stack,
+absent from `PlayerView`; marked damage and the current combat cannot substitute for
 that history. The engine remains authoritative when the preflight is unknown.
 Before a gift is announced, a target for either branch of `Filter::ByGift`
 keeps the spell available. After the choice, use the engine's target offer.
@@ -7850,8 +7875,8 @@ anything; the row now draws the face's mana cost as pips beside an empty
 label, and a spell cast for nothing draws `{0}` rather than an empty row.
 A sheet that also offers Suspend labels the normal row Cast. An
 alternative cost whose card the view cannot name has no words either (it
-said "Alternative cost"). A **mode printed inside a sentence** (Derevi,
-Inspirit, Tireless Provisioner) draws the card's own English words for it,
+said "Alternative cost"). A **mode printed inside a sentence** (Inspirit,
+Tireless Provisioner) draws the card's own English words for it,
 "a +1/+1 counter" (`lines::inline_mode_words`): English, because nothing can
 say where inside a translated sentence the choice sits, and English is the
 fallback everywhere card text cannot be paired. It drew "Modus 1" and
@@ -7860,6 +7885,47 @@ keeps its number, "Mode 2": one whose card the view cannot name, and the
 effect-less mode that declines "choose up to one", which no card prints.
 `choices::tests::every_mode_in_the_pool_is_a_row_in_the_card_s_words` walks
 every modal ability in the pool and holds each row to words its card prints.
+
+**A choice made while something resolves or enters says what it does.**
+"Target creature gains your choice of flying or haste" (`Effect::ChooseOne`,
+CR 608.2d) and "it becomes your choice of a 3/3 or a 2/2 with flying"
+(`EnterModifier::ChooseShape`, CR 614.12) are asked with the same
+`Pending::ChooseCastMode` as a mode, and no card prints a sentence per
+option, so Emeria Shepherd's two ways back were "Mode 1" and "Mode 2".
+`baylee_client_core::choicewords::option_words` writes each option from its
+effects, through the locale files (`interface/choice-words.ftl`), for the
+chooser and for the language-model seat's menu alike. The card's own words
+are never the row: they are part of a longer sentence and lie without it,
+as "first strike" did for Urborg, which takes first strike away. A row
+begins with a large letter and the locale files hold what follows a comma in
+small ones, so each phrase reads inside a row ("-1/-1, double strike").
+
+The sides a card names itself (a Siege's two clans, "fame" and "fortune")
+are told by name in the player's language (`choicewords/sides.rs`), and a
+side the definition describes in an English sentence is told by what it does.
+Declining a price says what follows ("Pay nothing: its controller draws a
+card"), which is why a player would pay.
+
+Which ability asks is in the note beside the question
+(`docs/protocol.md` §"What a question is about"), which the host's message
+carries to the table (`HostMessage::Choice`, `Interaction::note`,
+`choices::Search::asks`) as the language-model seat reads it, so both are
+told the same. Without a note it is read from the view: the ability on top of
+the stack where the asking object is its source (CR 608.1), a grant's rules
+face where another card gave the ability, and else the object's own face.
+Where a card also prints modes of its own and nothing says which question is
+asked, the row keeps its number: a wrong word is worse.
+
+The engine drops an option that is impossible and numbers the rest anew, so
+the words are matched against the numbers offered. Of two prices it offers
+the one that can be paid without saying which, and the table mostly does: an
+empty hand has nothing to discard, and lands alone are no nonland permanent.
+Where neither is out of reach as far as the view shows, the row names both.
+`choicewords::tests::every_option_of_the_pool_says_what_it_does` walks every
+such choice in the pool, granted ones and those of earlier rules revisions
+included, in every language, and fails for an option without words of its
+own. A new effect inside a choice is an arm in `choicewords/words.rs`, a new
+name for a side a line in `choicewords/sides.rs`.
 
 **A prepared cast is the spell it casts** (#212). Emeritus of Woe offers a
 copy of Demonic Tutor under the reserved `PREPARED_CAST`, which is no
@@ -9477,6 +9543,15 @@ copy by copy, so a record and its replay hold the same answers the player
 would have given (`a_storm_asks_once_per_copy_from_one_source_with_each_copy_on_the_last`
 holds the view's half on a real storm). A language-model seat answers each
 copy's question as its own, as before.
+
+**One question for each opponent.** "For each opponent, … up to one target
+creature that player controls" (Mass Mutiny) asks opponent by opponent, with
+the same words each time; only what may be chosen differs. The headline
+therefore names the one it is about, "Choose a target (only Ben's)"
+(`Phrase::TargetForPlayer`, `targeting::asked_for`: the source's card asks
+player by player, and every object offered is one player's). It is not "For
+Ben: …", which says for whom you decide. A language-model seat is told the
+same in its question.
 
 ### The creature type (08.10.2026)
 

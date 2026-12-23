@@ -125,7 +125,7 @@ fn settle_stack(engine: &mut Bench, seat: PlayerId) {
     panic!("failed to settle stack");
 }
 
-fn bench_with_sideboard(
+pub(super) fn bench_with_sideboard(
     seed: u64,
     format: FormatId,
     cards: Vec<&'static CardDef>,

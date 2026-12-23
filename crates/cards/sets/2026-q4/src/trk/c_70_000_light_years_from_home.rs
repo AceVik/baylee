@@ -27,13 +27,16 @@ card!(
     abilities = &[spell!(
         &[
             Effect::exile(TargetSpec::Object(&TARGET1)),
-            Effect::SearchLibraryOf {
-                library: PlayerRel::ControllerOfTarget,
-                owner_searches: true,
-                filter: &SEARCH2,
-                mana_value: None,
-                finds: &[Find::HAND],
-                optional: true
+            Effect::MayDoFor {
+                player: PlayerRel::ControllerOfTarget,
+                effects: &[Effect::SearchLibraryOf {
+                    library: PlayerRel::ControllerOfTarget,
+                    owner_searches: true,
+                    filter: &SEARCH2,
+                    mana_value: None,
+                    finds: &[Find::HAND],
+                    optional: false
+                }]
             }
         ],
         targets = Some(TargetReq::one(TargetSpec::Object(&TARGET1)))

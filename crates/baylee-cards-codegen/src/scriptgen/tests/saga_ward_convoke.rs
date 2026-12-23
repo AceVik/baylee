@@ -191,7 +191,7 @@ fn ward_refuses_unsupported_and_composite_costs() {
         "K:Ward:Sac<1/CARDNAME>",
         "K:Ward:Sac<1/Creature.YouCtrl>",
         "K:Ward:2 Discard<1/Card>",
-        "K:Ward:Discard<1/Card>:2",
+        "K:Ward:Discard<2/Card>:2",
         "K:Ward:Waterbend<0>",
     ] {
         assert!(
@@ -562,7 +562,8 @@ fn extra_statics_panharmonicon_and_disable_triggers() {
              source_filter: &Filter::ControlledByOpponent, event: TriggerEventKind::EntersBattlefield })"
         ]
     );
-    assert!(refused(
+    // What entered decides: see `scriptgen/tests/lane_mixed2.rs`.
+    assert!(!refused(
         "Name:NarrowSuppress\nTypes:Artifact\n\
          S:Mode$ DisableTriggers | ValidCause$ Creature | \
          ValidMode$ ChangesZone,ChangesZoneAll | Destination$ Battlefield"
@@ -1039,7 +1040,7 @@ fn extra_statics_life_lock_search_lock_and_life_gain_draw() {
             "static_ability!(Filter::Any, Modifier::CombatDamageCantBePrevented)",
             "static_ability!(Filter::Any, Modifier::CantLoseLife { who: PlayerRel::You })",
             "static_ability!(Filter::Any, Modifier::LifeTotalCantChange { who: PlayerRel::EachPlayer })",
-            "static_ability!(Filter::Any, Modifier::OpponentsCantSearch)",
+            "static_ability!(Filter::Any, Modifier::Rule(StaticRule::CantSearchLibraries { who: PlayerRel::EachOpponent }))",
             "static_ability!(Filter::Any, Modifier::LifeGainDrawsInstead { who: PlayerRel::You })",
         ]
     );
@@ -1055,8 +1056,21 @@ fn extra_statics_life_lock_search_lock_and_life_gain_draw() {
     assert!(refused(
         "Name:TargetScopedDmgNoPrevent\nTypes:Enchantment\nS:Mode$ CantPreventDamage | ValidTarget$ Creature.YouCtrl"
     ));
+    for (who, rel) in [("Player", "EachPlayer"), ("Opponent", "EachOpponent")] {
+        assert_eq!(
+            read(&format!(
+                "Name:NoSearch\nTypes:Artifact\n\
+                 S:Mode$ Continuous | Affected$ {who} | AddKeyword$ CantSearchLibrary"
+            ))
+            .abilities,
+            [format!(
+                "static_ability!(Filter::Any, Modifier::Rule(StaticRule::CantSearchLibraries {{ who: PlayerRel::{rel} }}))"
+            )]
+        );
+    }
     assert!(refused(
-        "Name:AllCantSearch\nTypes:Enchantment\nS:Mode$ CantSearchLibrary | ValidPlayer$ Player"
+        "Name:PaidSearch\nTypes:Artifact\n\
+         S:Mode$ Continuous | Affected$ Player | AddKeyword$ CantSearchLibrary | IgnoreEffectCost$ 2"
     ));
 }
 
@@ -1389,11 +1403,22 @@ fn cant_attach_and_tap_power_value_statics() {
     ] {
         let pilot = read(&format!("Name:OddPilot\nTypes:Creature\nPT:1/1\n{line}"));
         assert!(
-            pilot.abilities[0].contains("StaticRule::CrewsWith"),
+            pilot.abilities[0].contains("StaticRule::TapsWithPower"),
             "{:?}",
             pilot.abilities
         );
     }
+    // Another act than these, and another value than power or toughness, stay
+    // refused.
+    assert!(refused(
+        "Name:TapsForMore\nTypes:Creature\nPT:1/1\n\
+         S:Mode$ TapPowerValue | ValidSA$ Activated.Outlast | ValidCard$ Card.Self | Value$ 2"
+    ));
+    assert!(refused(
+        "Name:CostlyCrew\nTypes:Creature\nPT:0/6\n\
+         S:Mode$ TapPowerValue | ValidSA$ Activated.Crew+Vehicle,Activated.Saddle+Mount | \
+         ValidCard$ Card.Self | Value$ CardManaCost"
+    ));
 }
 
 #[test]
@@ -2374,15 +2399,30 @@ fn wave6_player_statics_and_conditions() {
         ["static_ability!(Filter::Any, Modifier::ChosenPlayerMaxHandSize(4))"]
     );
 
-    // Refusals: global NoMaxHandSize, player Shroud, unchosen rack.
-    assert!(refused(
+    // Everybody without a maximum hand size.
+    let nobody = read(
         "Name:GlobalHand\nTypes:Artifact\n\
-         S:Mode$ Continuous | Affected$ Player | SetMaxHandSize$ Unlimited"
-    ));
-    assert!(refused(
+         S:Mode$ Continuous | Affected$ Player | SetMaxHandSize$ Unlimited",
+    );
+    assert_eq!(
+        nobody.abilities,
+        [
+            "static_ability!(Filter::Any, Modifier::MaxHandSize { who: PlayerRel::EachPlayer, change: HandSizeChange::Unlimited })"
+        ]
+    );
+
+    // "You have shroud."
+    let shroud = read(
         "Name:PlayerShroud\nTypes:Enchantment\n\
-         S:Mode$ Continuous | Affected$ You | AddKeyword$ Shroud"
-    ));
+         S:Mode$ Continuous | Affected$ You | AddKeyword$ Shroud",
+    );
+    assert!(
+        shroud.abilities[0].contains("Modifier::PlayerShroud { who: PlayerRel::You }"),
+        "{:?}",
+        shroud.abilities
+    );
+
+    // Refusal: unchosen rack.
     assert!(refused(
         "Name:UnchosenRack\nTypes:Artifact\n\
          S:Mode$ Continuous | Affected$ Player.Chosen | SetMaxHandSize$ 4"
@@ -3004,7 +3044,7 @@ fn wave8_prevention_redirect_and_moved_enter_modifiers() {
     );
     assert!(
         self_shield.abilities[0].contains(
-            "PreventAllDamageFromMatchingThisTurn { target: Some(TargetSpec::Source), sources: &Filter::ARTIFACT, combat_only: false }"
+            "PreventAllDamageFromMatchingThisTurn { target: Some(TargetSpec::ThisObject), sources: &Filter::ARTIFACT, combat_only: false }"
         )
     );
 
@@ -3200,7 +3240,7 @@ fn wave9_svar_flags_prevention_and_replacements() {
          SVar:ExSelf:DB$ ChangeZone | Defined$ Self | Origin$ Command | Destination$ Exile",
     );
     assert!(prev.abilities[0].contains("target: Some(TargetSpec::AnyTarget)"));
-    assert!(prev.abilities[1].contains("target: Some(TargetSpec::Source)"));
+    assert!(prev.abilities[1].contains("target: Some(TargetSpec::ThisObject)"));
     assert!(prev.abilities[2].contains("Modifier::NextDestructionClearsDamage"));
 
     let repl = read(

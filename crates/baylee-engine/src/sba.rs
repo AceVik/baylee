@@ -10,6 +10,7 @@ use baylee_core::ids::PlayerId;
 use baylee_core::types::{SupertypeSet, TypeSet};
 
 mod damage_clearing;
+mod destroyed_instead;
 mod destruction;
 pub(crate) use damage_clearing::{
     DamageClearingChoices, answer_damage_clearing_choice, damage_clearing_choice,
@@ -295,6 +296,7 @@ pub(crate) fn run_with_context(
         if obj.characteristics().types.contains(TypeSet::PLANESWALKER)
             && obj.counters.get(CounterKind::Loyalty) == 0
             && obj.kind == ObjectKind::Permanent
+            && !crate::static_rules::stays_without_loyalty(state, obj)
         {
             dying.push((id, false));
             continue;
@@ -1040,6 +1042,9 @@ fn destroy_with_replacements(
         );
     }
     if regeneratable && apply_regeneration_shield(state, id, standing_regeneration) {
+        return;
+    }
+    if destroyed_instead::replace(state, id) {
         return;
     }
     if replace_destroy_with_umbra_armor(state, id) {

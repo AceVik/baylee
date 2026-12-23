@@ -60,6 +60,8 @@
 //! rule writes `CONSTRUCT_ARTIFACT_0_0`, because leaving it out is exactly
 //! what lets two tokens share a name.
 
+pub mod named;
+
 use crate::catalog::SubtypeCatalogs;
 use baylee_core::types::{SupertypeSet, TypeSet};
 use std::fmt::Write as _;
@@ -76,6 +78,12 @@ pub struct TokenBody {
     /// Subtype modules the literal names (`creature`, `artifact`, …), so the
     /// generated file imports exactly the ones it uses.
     pub modules: Vec<String>,
+    /// What there is to say in the token's rules box, in the order of its
+    /// abilities.
+    pub says: Vec<named::Said>,
+    /// The card a token named after one has its words from
+    /// ([`Self::say`]).
+    pub card: Option<String>,
 }
 
 impl TokenBody {
@@ -672,6 +680,8 @@ fn read_face(
         doc,
         literal,
         modules: types.modules,
+        says: abilities.iter().map(|a| named::Said::of(a)).collect(),
+        card: None,
     })
 }
 
@@ -1093,6 +1103,18 @@ fn without_lines<'a>(text: &'a str, heads: &[(&str, bool)]) -> std::borrow::Cow<
     kept.join("\n").into()
 }
 
+/// The keywords a token may have beside the abilities they come with.
+fn keyword_with_an_ability(keyword: &str) -> Option<&'static str> {
+    [
+        "KeywordSet::FIREBENDING",
+        "KeywordSet::AFTERLIFE",
+        "KeywordSet::AFFLICT",
+        "KeywordSet::MOBILIZE",
+    ]
+    .into_iter()
+    .find(|known| *known == keyword)
+}
+
 fn abilities(
     text: &str,
     ability_keywords: &[String],
@@ -1125,17 +1147,11 @@ fn abilities(
     }
     script.keywords = ability_keywords.to_vec();
     let body = crate::scriptgen::transcode(&script, cats, tokens)?;
-    let mut extra_keywords = Vec::new();
-    for kw in &body.keywords {
-        let bit = match kw.as_str() {
-            "KeywordSet::FIREBENDING" => "KeywordSet::FIREBENDING",
-            "KeywordSet::AFTERLIFE" => "KeywordSet::AFTERLIFE",
-            "KeywordSet::AFFLICT" => "KeywordSet::AFFLICT",
-            "KeywordSet::MOBILIZE" => "KeywordSet::MOBILIZE",
-            _ => return None,
-        };
-        extra_keywords.push(bit);
-    }
+    let extra_keywords = body
+        .keywords
+        .iter()
+        .map(|kw| keyword_with_an_ability(kw))
+        .collect::<Option<Vec<_>>>()?;
     if !body.enter_modifiers.is_empty()
         || !body.alternative_costs.is_empty()
         || !body.mandatory_additional_costs.is_empty()
@@ -1181,6 +1197,7 @@ fn abilities(
         || body.waterbend
         || body.cost_reduction.is_some()
         || body.entwine.is_some()
+        || body.modes_instead.is_some()
         || body.buyback.is_some()
         || body.multikicker.is_some()
         || !body.additional_costs.is_empty()
@@ -1666,6 +1683,8 @@ fn doc_line(
 pub struct TokenLookup {
     source: Source,
     stems: std::collections::BTreeSet<String>,
+    /// The card scripts beside the token scripts, for [`named`].
+    cards: Option<std::path::PathBuf>,
 }
 
 /// Where a [`TokenLookup`]'s scripts are.
@@ -1715,7 +1734,9 @@ impl TokenLookup {
         if !root.is_dir() {
             return Ok(None);
         }
-        Self::new(root).map(Some)
+        let mut found = Self::new(root)?;
+        found.cards = Some(scripts_dir.to_path_buf());
+        Ok(Some(found))
     }
 
     /// Indexes every `*.txt` directly under `root`.
@@ -1744,6 +1765,7 @@ impl TokenLookup {
         Ok(Self {
             source: Source::Dir(root),
             stems,
+            cards: None,
         })
     }
 
@@ -1757,6 +1779,7 @@ impl TokenLookup {
         Self {
             stems: held.keys().cloned().collect(),
             source: Source::Held(held),
+            cards: None,
         }
     }
 
@@ -1782,11 +1805,12 @@ impl TokenLookup {
     /// creating the wrong permanent.
     #[must_use]
     pub fn body(&self, stem: &str, cats: &SubtypeCatalogs) -> Option<TokenBody> {
-        if !self.stems.contains(stem) {
-            return None;
-        }
-        let text = self.text(stem)?;
-        self.read_entry(&text, cats)
+        let text = if self.stems.contains(stem) {
+            self.text(stem)?
+        } else {
+            self.card_text(stem)?
+        };
+        self.read_entry(stem, &text, cats)
     }
 
     /// Like [`Self::body`], but refuses creature tokens whose `*` power or
@@ -1798,16 +1822,24 @@ impl TokenLookup {
         (body.needs_creation_pt() == (false, false)).then_some(body)
     }
 
-    fn read_entry(&self, text: &str, cats: &SubtypeCatalogs) -> Option<TokenBody> {
+    fn read_entry(&self, stem: &str, text: &str, cats: &SubtypeCatalogs) -> Option<TokenBody> {
+        if misses_its_colour(stem, text) {
+            return None;
+        }
         std::thread_local! {
             static IN_NESTED_TOKEN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
         }
         IN_NESTED_TOKEN.with(|nested| {
+            let read = if stem.starts_with(named::PREFIX) {
+                named::read_card
+            } else {
+                read_with_tokens
+            };
             if nested.get() {
-                return read_with_tokens(text, cats, None);
+                return read(text, cats, None);
             }
             nested.set(true);
-            let res = read_with_tokens(text, cats, Some(self));
+            let res = read(text, cats, Some(self));
             nested.set(false);
             res
         })
@@ -1845,7 +1877,7 @@ impl TokenLookup {
                     .is_some_and(|(head, _)| TRANSCODED.contains(&head))
             });
             out.with_ability += usize::from(prints);
-            if let Some(body) = self.read_entry(&text, cats) {
+            if let Some(body) = self.read_entry(stem, &text, cats) {
                 out.read += 1;
                 out.ability_read += usize::from(prints);
                 names.entry(body.constant).or_default().insert(body.literal);
@@ -1859,6 +1891,18 @@ impl TokenLookup {
             .collect();
         out
     }
+}
+
+/// Whether a script whose file name begins with colour letters (`gw_1_1_…`)
+/// names no colour: such a script says less than the printed token, and the
+/// token would come out colourless.
+fn misses_its_colour(stem: &str, text: &str) -> bool {
+    let Some((letters, rest)) = stem.split_once('_') else {
+        return false;
+    };
+    let coloured = !letters.is_empty() && letters.chars().all(|c| "wubrg".contains(c));
+    let sized = rest.starts_with(|c: char| c.is_ascii_digit()) || rest.starts_with("x_");
+    coloured && sized && !text.lines().any(|line| line.starts_with("Colors:"))
 }
 
 /// How far [`read`] reaches over a whole token corpus. See
@@ -1901,6 +1945,21 @@ mod tests {
         };
         cats.normalize();
         cats
+    }
+
+    /// The file name is the one place that still says the colour a script lost.
+    #[test]
+    fn a_coloured_file_name_without_a_colour_is_refused() {
+        let plain = "Name:Bird Token\nTypes:Artifact Creature Bird\nPT:2/2";
+        let black = format!("{plain}\nColors:black");
+        let lookup = TokenLookup::held(&[
+            ("b_2_2_a_bird", plain),
+            ("b_2_2_a_bird_named", &black),
+            ("c_2_2_a_bird", plain),
+        ]);
+        assert!(lookup.body("b_2_2_a_bird", &cats()).is_none());
+        assert!(lookup.body("b_2_2_a_bird_named", &cats()).is_some());
+        assert!(lookup.body("c_2_2_a_bird", &cats()).is_some());
     }
 
     #[test]

@@ -445,6 +445,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // (CR 508.1f) already took Giant Tortoise's untapped-only +0/+3, and
         // the band question showed it at 1/4 (CR 611.3a).
         self.state.refresh_characteristics();
+        self.state.record_attack_power();
         self.ask_band(player, None);
         Ok(())
     }

@@ -410,7 +410,9 @@ mod dir {
 
     static NEXT: AtomicU32 = AtomicU32::new(0);
 
-    /// A folder under the system's temp directory that is gone when dropped.
+    /// A folder the disk gets, inside a folder of this test's own under the
+    /// system's temp directory; both are gone when dropped. So what stands
+    /// beside the disk's folder is this test's too.
     struct Scratch(PathBuf);
 
     impl Scratch {
@@ -419,7 +421,8 @@ mod dir {
             // The folder does not exist yet: the disk makes it.
             Self(
                 std::env::temp_dir()
-                    .join(format!("baylee-chat-disk-test-{}-{n}", std::process::id())),
+                    .join(format!("baylee-chat-disk-test-{}-{n}", std::process::id()))
+                    .join("chat"),
             )
         }
 
@@ -430,7 +433,9 @@ mod dir {
 
     impl Drop for Scratch {
         fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
+            if let Some(own) = self.0.parent() {
+                let _ = std::fs::remove_dir_all(own);
+            }
         }
     }
 

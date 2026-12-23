@@ -489,8 +489,8 @@ fn a_token_parameter_with_no_rule_refuses_the_card() {
             "token owner `Targeted`",
         ),
         (
-            "A:SP$ Token | TokenScript$ r_1_1_goblin | TokenOwner$ You | TokenAttacking$ True",
-            "an attacking token with unsupported entry modifiers",
+            "A:SP$ Token | TokenScript$ r_1_1_goblin | TokenOwner$ You | TokenAttacking$ Targeted",
+            "token `TokenAttacking$ Targeted`",
         ),
         (
             "A:SP$ Token | TokenScript$ r_1_1_goblin | TokenOwner$ You | TokenAmount$ X",
@@ -1028,18 +1028,17 @@ fn who_investigates_is_refused_before_anything_about_this_machine_is() {
         "`Investigate` naming its player twice"
     );
 
-    // "You may investigate" is a question this DSL cannot ask, and the
-    // key is claimed by nothing, so the card refuses itself rather than
-    // being read as the mandatory sentence beside it.
+    // "You may investigate" is your question and nobody else's: another
+    // decider is named, not swallowed.
     assert!(
         why(
-            "Name:X\nTypes:Land\nA:AB$ Investigate | Cost$ T | Optional$ True",
+            "Name:X\nTypes:Land\nA:AB$ Investigate | Cost$ T | Optional$ Opponent",
             Some(&held)
         )
         .contains("Optional"),
         "the optional clause is named, not swallowed: got {:?}",
         why(
-            "Name:X\nTypes:Land\nA:AB$ Investigate | Cost$ T | Optional$ True",
+            "Name:X\nTypes:Land\nA:AB$ Investigate | Cost$ T | Optional$ Opponent",
             Some(&held)
         )
     );
@@ -2548,7 +2547,7 @@ fn wave20_attach_player_and_distinct_mana_targets() {
     );
 
     // Honest refusals: optional self-attach to event player, Permanent,Player on Destroy,
-    // invalid/single-target TargetsWithDifferentCMC, mismatched counter upper bound, and Scheming Symmetry.
+    // invalid/single-target TargetsWithDifferentCMC.
     for bad in [
         "Name:BadOptionalPlayerAttach\nManaCost:1 W\nTypes:Enchantment Aura\nK:Enchant:Player\n\
          T:Mode$ AttackersDeclared | AttackedTarget$ You | TriggerZones$ Battlefield | Execute$ TrigAttach\n\
@@ -2559,14 +2558,6 @@ fn wave20_attach_player_and_distinct_mana_targets() {
          A:SP$ ChangeZone | Origin$ Graveyard | Destination$ Battlefield | ValidTgts$ Creature.YouOwn | TargetsWithDifferentCMC$ True",
         "Name:BadDistinctCmcMaybe\nManaCost:2 B\nTypes:Sorcery\n\
          A:SP$ ChangeZone | Origin$ Graveyard | Destination$ Battlefield | TargetMin$ 0 | TargetMax$ 2 | ValidTgts$ Creature.YouOwn | TargetsWithDifferentCMC$ Maybe",
-        "Name:BadSupersetMax\nManaCost:X B B\nTypes:Sorcery\n\
-         A:SP$ ChangeZone | Origin$ Graveyard | Destination$ Battlefield | TargetMin$ 0 | TargetMax$ Y | ValidTgts$ Creature.YouOwn+cmcLEX | TargetsWithDifferentCMC$ True\n\
-         SVar:X:Count$xPaid\nSVar:Y:Count$ValidGraveyard Artifact.YouOwn",
-        "Name:BadCounterMax\nManaCost:3 W\nTypes:Sorcery\n\
-         A:SP$ ChangeZone | ValidTgts$ Creature.counters_GE1_M1M1 | TargetMin$ 0 | TargetMax$ MaxTargets | Origin$ Battlefield | Destination$ Exile\n\
-         SVar:MaxTargets:Count$Valid Creature.counters_GE2_M1M1",
-        "Name:SchemingSymmetryLike\nManaCost:B\nTypes:Sorcery\n\
-         A:SP$ ChangeZone | ValidTgts$ Player | TargetMin$ 2 | TargetMax$ 2 | Origin$ Library | Destination$ Library | ChangeType$ Card | ChangeNum$ 1",
     ] {
         assert!(
             refused(bad),
@@ -2814,7 +2805,7 @@ fn tap_card_choices_choose_card_ex_and_capture() {
          SVar:DBTap:DB$ Tap | CardChoices$ Creature.YouCtrl+untapped | AnyNumber$ True | ChoiceAmount$ Count$Valid Creature.YouCtrl+untapped",
     );
     assert!(
-        augusta.abilities[0].contains("Effect::ChooseCardEx { chooser: PlayerRel::You, zone: ChooseZone::Battlefield, filter: &TAP_CHOICE1, min: 0, max: Amount::Fixed(255), reveal_chosen: false, movement: ChooseMove::None, not_chosen_movement: ChooseMove::None, then: &[Effect::TapEventObject], for_unchosen: &[] }"),
+        augusta.abilities[0].contains("Effect::ChooseCardEx { chooser: PlayerRel::You, zone: ChooseZone::Battlefield, filter: &TAP_CHOICE1, min: 0, max: Amount::Fixed(255), reveal_chosen: false, movement: ChooseMove::None, not_chosen_movement: ChooseMove::None, then: &[Effect::RepeatEachObject { zone: ZoneSel::Battlefield, filter: &Filter::Any, only_found: true, then: &[Effect::TapEventObject] }], for_unchosen: &[] }"),
         "{:?}",
         augusta.abilities
     );
@@ -3087,10 +3078,13 @@ SVar:DBClean:DB$ Cleanup | ClearRemembered$ True",
     );
     assert!(
         reanim_cond.abilities[0].contains("Effect::CaptureAffected")
-            && reanim_cond.abilities[0].contains("Effect::ForEachRemembered")
-            && reanim_cond.abilities[0].contains("Effect::AddCounter"),
-        "{:?}",
-        reanim_cond.abilities
+            && reanim_cond.abilities[0].contains(
+                "Effect::AddCounterFilter { filter: &REANIMATE_COND1, kind: CounterKind::P1P1"
+            )
+            && reanim_cond.statics.contains(
+                "Filter::And(&[Filter::IsRemembered, Filter::HasSubtype(subtypes::creature::GOBLIN)])"
+            ),
+        "{reanim_cond:?}"
     );
 
     // 7. `DestinationAlternative$` shapes: flashback search, kicked reanimate, landfall alt, dies top/bottom, hand top/bottom.
@@ -3129,8 +3123,9 @@ T:Mode$ ChangesZone | TriggerZones$ Battlefield | Origin$ Any | Destination$ Bat
 SVar:TrigRet:DB$ ChangeZone | Origin$ Graveyard | Destination$ Hand | DestinationAlternative$ Battlefield | DestAltSVar$ TriggeredCard$Valid Forest | ValidTgts$ Permanent.nonLand+YouOwn",
     );
     assert!(
-        landfall_alt.abilities[0].contains("Effect::IfObjectMatches")
-            && landfall_alt.abilities[0].contains("Effect::ChooseOne"),
+        landfall_alt.abilities[0].contains(
+            "Condition::ObjectMatches { what: &TargetSpec::EventObject, filter: &DEST_ALT2 }"
+        ) && landfall_alt.abilities[0].contains("Effect::ChooseOne"),
         "{:?}",
         landfall_alt.abilities
     );

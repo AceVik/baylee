@@ -1732,6 +1732,7 @@ dependencies = [
  "baylee-core",
  "flate2",
  "heck 0.5.0",
+ "httpdate",
  "serde",
  "serde_json",
  "tempfile",
@@ -1743,8 +1744,18 @@ dependencies = [
 name = "baylee-cards-dsl"
 version = "0.4.4-beta.o1"
 dependencies = [
+ "baylee-cards-dsl-derive",
  "baylee-core",
  "serde",
+]
+
+[[package]]
+name = "baylee-cards-dsl-derive"
+version = "0.4.4-beta.o1"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
 ]
 
 [[package]]

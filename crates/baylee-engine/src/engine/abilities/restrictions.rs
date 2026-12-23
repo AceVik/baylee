@@ -213,7 +213,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .and_then(|o| o.card)
                 .and_then(|c| self.lookup.card(c.index))
                 .and_then(|d| d.faces.first())
-                .is_some_and(|f| f.keywords.contains(baylee_cards_dsl::KeywordSet::ASSIST))
+                .is_some_and(|f| casting::has_assist(&self.state, card, f, player, 0))
         };
         let assist_mana = check_assist
             && !own_mana
@@ -253,6 +253,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             return;
         }
         self.narrow_to_mana(legal);
+        if let Some(crate::engine::PaymentWindow {
+            suspended: crate::engine::PaymentContinuation::Miracle { wizard, .. },
+            ..
+        }) = &self.mana_window
+        {
+            self.keep_teamwork_untapped(wizard, legal);
+        }
     }
 
     /// The narrowing itself, with no window to ask about.
@@ -392,6 +399,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         third: Option<baylee_cards_dsl::TargetReq>,
     ) -> bool {
         let wall_only = eval::target_domain::walls3(first, second, third);
+        let [first, second, third] = [first, second, third].map(|req| {
+            req.map(|req| self.settle_activation_count(player, source, ability_index, req))
+        });
         if !self.ability_has_target_in_domain(player, source, ability_index, first, wall_only)
             || !self.ability_has_target_in_domain(player, source, ability_index, third, wall_only)
         {
@@ -434,9 +444,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             u32::from(second_req.min),
                         )
                         .is_empty()
-                    } else if second_req.constraint()
-                        == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer)
-                    {
+                    } else if eval::asks_player_by_player(&self.state, &second_req) {
                         eval::one_per_player_satisfied(
                             &self.state,
                             &second_req.spec,
@@ -594,7 +602,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             )
             .is_empty();
         }
-        if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer) {
+        if eval::asks_player_by_player(&self.state, &req) {
             return eval::one_per_player_satisfied(
                 &self.state,
                 &req.spec,

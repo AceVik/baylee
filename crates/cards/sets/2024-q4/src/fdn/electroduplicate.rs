@@ -11,7 +11,7 @@ card!(
     oracle_id = "112f2b3f-32e7-40b1-b80e-0b99184a840c",
     scryfall_id = "abb06b1c-5d4e-49b9-9c4a-e60ab656a257",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Electroduplicate",
         mana_cost = mana!("{2}{R}"),
@@ -23,11 +23,20 @@ card!(
             target: TargetSpec::Object(&Filter::YOUR_CREATURE),
             controller: PlayerRel::You,
             amount: Amount::Fixed(1),
-            mods: &[CopyMod::AddKeyword(KeywordSet::HASTE)],
+            mods: &[
+                CopyMod::AddKeyword(KeywordSet::HASTE),
+                CopyMod::GrantAbility(&triggered!(
+                    Trigger::StepBegin {
+                        step: StepKind::End,
+                        whose: PlayerRel::EachPlayer
+                    },
+                    &[Effect::SacrificeSelf]
+                ))
+            ],
             tapped: false,
             attacking: false,
             haste_until_eot: false,
-            cleanup: CopyCleanup::SacrificeAtNextEndStep
+            cleanup: CopyCleanup::None
         }],
         targets = Some(TargetReq::one(TargetSpec::Object(&Filter::YOUR_CREATURE)))
     ),],

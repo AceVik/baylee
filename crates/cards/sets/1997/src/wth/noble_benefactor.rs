@@ -24,13 +24,16 @@ card!(
         Trigger::Dies(&Filter::This),
         &[Effect::RepeatEach {
             domain: RepeatDomain::EachPlayer,
-            effects: &[Effect::SearchLibraryOf {
-                library: PlayerRel::EventPlayer,
-                owner_searches: true,
-                filter: &Filter::Any,
-                mana_value: None,
-                finds: &[Find::HAND],
-                optional: true
+            effects: &[Effect::MayDoFor {
+                player: PlayerRel::EventPlayer,
+                effects: &[Effect::SearchLibraryOf {
+                    library: PlayerRel::EventPlayer,
+                    owner_searches: true,
+                    filter: &Filter::Any,
+                    mana_value: None,
+                    finds: &[Find::HAND],
+                    optional: false
+                }]
             }]
         }]
     ),],

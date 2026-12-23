@@ -158,8 +158,9 @@ fn chosen_modes(
                 .then(|| crate::choices::mode_words(Some(faces.texts), rules.card, i))
                 .flatten()
                 .unwrap_or_else(|| {
-                    unknown = true;
-                    Phrase::CastModeNumber.fill(lang, &[&(i + 1).to_string()])
+                    let face = (rules.card, usize::from(rules.face));
+                    unknown |= !baylee_cards::lines::mode_is_none(face.0, face.1, i);
+                    baylee_client_core::unprinted_mode::unprinted_mode(lang, Some(face), i)
                 });
             TextBlock::Rules(format!("\u{2022} {words}"))
         })

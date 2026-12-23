@@ -4276,9 +4276,39 @@ number (0–2)" without being told it counts cards to draw
 draw is the engine's to add, as a new `ChoicePrompt` at the end, and the
 seats read it like `Choice`.
 
+## Found while playing the cards that were held back, 2026-12-22
+
+### 88. "Whenever an equipped (enchanted) creature dies" never triggers — KNOWN
+
+`Filter::Equipped` and `Filter::Enchanted` (`crates/baylee-engine/src/eval.rs`)
+read what is attached now. State-based actions unattach the Equipment and bury
+the Aura before the triggers of the death are collected, so a dead creature is
+never "equipped" (CR 603.10a). Played with *Stone Haven Outfitter*: a creature
+wearing Bonesplitter dies and no card is drawn. *Koll, the Forgemaster* and
+*Gunner Conscript* print the same question on their dies trigger, and *Rhuk,
+Hexgold Nabber* is held back for it. `Filter::AttachedToBySource` in the same
+file looks back into `ltb_attachments`; these two need the same fallback. It
+changes how recorded games play, so it belongs to a rules revision.
+
+### 89. Sigarda, Champion of Light orders cards that go down at random — FIXED
+
+Her coven trigger puts the rest "on the bottom of your library in a random
+order", and her definition had `LookAtTopFind { …, random: false }`: the
+player ordered them. The reference script leaves the words out, so the card
+is written by hand now, for games from rules revision 6 on, and so is
+*Sarkhan's Dragonfire*, which prints the same words.
+
+### 90. A legacy copy shows the sentences of the current definition — KNOWN
+
+In a game below the revision that changed the order of a card's abilities, an
+ability can be shown with another one's sentence (Shadow Guildmage's {R} ping
+reads as its {U} ability below revision 6), because `ability_line` looks a
+sentence up by card and index and knows no revision; only the display is
+wrong.
+
 ## Found while building "exile that card", 2026-12-22
 
-### 88. A creature that died as a copy is copied as its own card — KNOWN
+### 91. A creature that died as a copy is copied as its own card — KNOWN
 
 "Create a token that's a copy of that creature" about a creature that died is a
 copy of it as it last existed (CR 603.10a, 707.2). Measured with made-up cards:
@@ -4297,3 +4327,56 @@ the card first, and the event's object is the card in exile from there on. The
 reader refuses both for it. The fix keeps the copiable values and the ability
 list with the departed incarnation and gives the DSL a way to name it after a
 move; it changes how existing cards play, so it belongs to a rules revision.
+
+## Found while repairing the haste of token copies, 2026-12-23
+
+### 92. The sacrifice of a copy at the next end step does not use the stack — KNOWN
+
+"Create a token that's a copy of … Sacrifice it at the beginning of the next
+end step" is a delayed triggered ability (CR 603.7) and goes on the stack like
+any other (CR 603.3), where players can respond to it and Stifle can counter
+it. `CopyCleanup::SacrificeAtNextEndStep` and `SacrificeAtEndOfCombat` register
+`DelayedAction::Sacrifice` instead (`resolve/tokens/copy_tokens.rs`,
+`schedule_cleanup`), which `engine/progress/delayed.rs` carries out on the
+spot, before anybody has priority. Measured: with Stifle ready in the end step,
+the stack is empty and the token is gone. The exile form is right: it registers
+`DelayedAction::TriggerAbout`, which is the shape to follow.
+
+The same action is registered in three more places: twice in
+`resolve/tokens.rs`, for `sacrifice_at_next_end_step: true`, and once in
+`engine/disguise.rs`, for encore (`create_encore_token`, CR 702.141a).
+
+- The copy form: Blastoneuron; Cabaretti Confluence; Calamity, Galloping
+  Inferno; Chrome Dome; Determined Iteration; Devastating Onslaught; Feldon of
+  the Third Path; Gray and Adira, Forever Joined; Jaxis, the Troublemaker;
+  Loki, the Deceiver; Mishra, Eminent One; Molten Duplication; Orthion, Hero
+  of Lavabrink; Redoubled Stormsinger; Saheeli, Radiant Creator; Saheeli, the
+  Sun's Brilliance; Sandstorm Crasher; Sun-Blessed Guardian; Tasha Yar, Out of
+  Time; Tempestra, Dame of Games; The Fire Crystal; The Jolly Balloon Man;
+  Venser, Fervent Forger.
+- The copy form only below rules revision 6, in their old definitions:
+  Chandra, Flameshaper; Electroduplicate; Minion Reflector. They print the
+  sacrifice as an ability of the token, and from revision 6 the token has it.
+- `sacrifice_at_next_end_step: true`: Dalkovan Encampment; Fable of the Mirror
+  Breaker; Fire Navy Trebuchet; Kiki-Jiki, Mirror Breaker; War Effort.
+- At the end of combat: Phantom Steed.
+- Encore: Amphin Mutineer; Angel of Indemnity; Belonging; Briarblade Adept;
+  Broodmate Tyrant; Coastline Marauders; Elvish Dreadlord; Exquisite
+  Huntmaster; Fin-Clade Fugitives; Impulsive Pilferer; Impulsivity;
+  Jubilation; Kangee's Lieutenant; Kinsbaile Courier; Lamentation; Mist
+  Dancer; Phyrexian Triniform; Rakshasa Debaser; Soul of Eternity;
+  Spellbinding Soprano; Subterfuge; Trove Tracker; and every card Wire
+  Surgeons gives encore.
+
+The repair changes how recorded games play, so it belongs to a rules revision.
+
+## Found while reviewing the third bundle's cards, 2026-12-23
+
+### 93. A team's two heads halve its life one after the other — KNOWN
+
+"Each player loses half their life, rounded up" (Scourge of the Skyclaves,
+kicked) is written as one instruction repeated for each player. In Two-Headed
+Giant both amounts are worked out once, from the life total the team has then
+(CR 608.2h, 810.9a); the repetition takes the second head's half from what the
+first one left. A team at 30 goes to 7 where the rules say 0. Every other
+format is right.

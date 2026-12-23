@@ -20,6 +20,7 @@ mod announced;
 mod casting;
 mod command_card;
 mod commanders;
+mod face_down_piles;
 mod grants;
 mod hidden;
 mod hidden_exile;

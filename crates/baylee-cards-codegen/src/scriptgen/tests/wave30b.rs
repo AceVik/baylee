@@ -216,19 +216,11 @@ fn wave30b_relive_the_past() {
 
 #[test]
 fn wave30b_honest_refusal_boundaries() {
-    for bad in [
-        // `TargetMin$ 0 | TargetMax$ X` on Slot-2 `DealDamage` must stay refused (`x_targets` is exact X).
-        "Name:UpToXSecond\nManaCost:X X G\nTypes:Sorcery\n\
-         A:SP$ TargetOnly | ValidTgts$ Creature.YouCtrl | SubAbility$ DBDmg\n\
-         SVar:DBDmg:DB$ DealDamage | ValidTgts$ Creature | TargetMin$ 0 | TargetMax$ X | DamageSource$ ParentTarget | NumDmg$ Y\n\
-         SVar:X:Count$xPaid\nSVar:Y:ParentTargeted$CardPower",
-        // Mixed graveyard + battlefield 3-slot `TargetOnly` must stay refused.
-        "Name:MixedZoneThree\nManaCost:4 W G\nTypes:Sorcery\n\
+    // Mixed graveyard + battlefield 3-slot `TargetOnly` must stay refused.
+    let bad = "Name:MixedZoneThree\nManaCost:4 W G\nTypes:Sorcery\n\
          A:SP$ TargetOnly | TgtZone$ Graveyard | ValidTgts$ Artifact.YouOwn | TargetMin$ 0 | TargetMax$ 1 | SubAbility$ B\n\
          SVar:B:DB$ TargetOnly | ValidTgts$ Land.YouCtrl | TargetMin$ 0 | TargetMax$ 1 | SubAbility$ C\n\
          SVar:C:DB$ TargetOnly | TgtZone$ Graveyard | ValidTgts$ Creature.YouOwn | TargetMin$ 0 | TargetMax$ 1 | SubAbility$ D\n\
-         SVar:D:DB$ ChangeZone | Origin$ Graveyard | Destination$ Battlefield | Defined$ Targeted",
-    ] {
-        assert!(refused(bad), "must refuse:\n{bad}");
-    }
+         SVar:D:DB$ ChangeZone | Origin$ Graveyard | Destination$ Battlefield | Defined$ Targeted";
+    assert!(refused(bad), "must refuse:\n{bad}");
 }

@@ -1,12 +1,12 @@
 //! Four rules a static ability changes: what a creature counts for when it
-//! crews (`StaticRule::CrewsWith`), two loyalty abilities a turn
+//! crews (`StaticRule::TapsWithPower`), two loyalty abilities a turn
 //! (`StaticRule::LoyaltyTwice`), a spell nobody copies
 //! (`StaticRule::CantBeCopied`), equip at instant speed
 //! (`StaticRule::EquipsAsAnInstant`).
 
 use super::*;
 use baylee_cards_dsl::prelude::{equip, spell, static_ability};
-use baylee_cards_dsl::{CostPart, Filter, Modifier, StaticRule, TargetSpec};
+use baylee_cards_dsl::{CostPart, Filter, Modifier, StaticRule, TapPower, TapUse, TargetSpec};
 use baylee_core::generated::subtypes;
 
 const OX: u32 = 9881;
@@ -24,18 +24,16 @@ const COPIER: u32 = 9892;
 
 static OX_AB: &[AbilityDef] = &[static_ability!(
     Filter::This,
-    Modifier::Rule(StaticRule::CrewsWith {
-        saddles: false,
-        toughness: true,
-        plus: 0,
+    Modifier::Rule(StaticRule::TapsWithPower {
+        uses: &[TapUse::CrewVehicle],
+        value: TapPower::Toughness,
     })
 )];
 static MECHANIC_AB: &[AbilityDef] = &[static_ability!(
     Filter::This,
-    Modifier::Rule(StaticRule::CrewsWith {
-        saddles: true,
-        toughness: false,
-        plus: 2,
+    Modifier::Rule(StaticRule::TapsWithPower {
+        uses: &[TapUse::CrewVehicle, TapUse::SaddleMount],
+        value: TapPower::More(2),
     })
 )];
 static OATH_AB: &[AbilityDef] = &[static_ability!(

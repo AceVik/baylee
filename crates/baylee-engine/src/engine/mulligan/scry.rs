@@ -78,6 +78,7 @@ mod tests {
     #[test]
     fn opening_scry_waits_for_bottoms_and_keeps_each_seats_library_private() {
         let mut engine = table(2);
+        engine.state.per_turn.deeds.tracked = true;
         let [a, b] = [0, 1].map(PlayerId::new);
         engine.apply(a, PlayerAction::MulliganKeep).unwrap();
         engine.apply(b, PlayerAction::MulliganTake).unwrap();
@@ -125,6 +126,10 @@ mod tests {
         assert!(engine.apply(b, answer.clone()).is_err());
         assert_eq!(engine.snapshot_hash(), before);
         engine.apply(a, answer).unwrap();
+        assert_eq!(
+            engine.state().per_turn.deeds.items.as_slice(),
+            [(a, baylee_cards_dsl::TurnDeed::Scry)]
+        );
         let updated = library(&engine, a);
         assert_eq!(updated[0], second);
         assert_eq!(&updated[updated.len() - 2..], &[first, third]);
@@ -145,6 +150,10 @@ mod tests {
             .unwrap();
         assert_eq!(&library(&engine, b)[..2], &[top, card]);
         assert!(matches!(engine.pending(), Pending::Priority { .. }));
+        assert!(
+            engine.state().per_turn.deeds.items.is_empty(),
+            "nobody has scried in the first turn"
+        );
     }
 
     #[test]

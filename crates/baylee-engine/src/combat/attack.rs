@@ -199,11 +199,19 @@ impl<'a> AttackRules<'a> {
                 Modifier::CantAttackPlayerIdleLastTurn => idle_defenders.push(fx),
                 Modifier::CantBeAttackedExceptBy { .. } => except_by.push(fx),
                 Modifier::AttacksEachCombat => requirements.push(fx),
-                Modifier::MustAttackPlayer(_) => must_attack_player.push(fx),
+                Modifier::MustAttackPlayer(_)
+                | Modifier::MustAttackDefender(_)
+                | Modifier::MustAttackSeats(_) => {
+                    must_attack_player.push(fx);
+                }
                 Modifier::AttacksAloneOnly => alone.push(fx),
                 Modifier::CantAttackUnlessCoAttackers { .. } => co_attackers.push(fx),
                 Modifier::CantAttackUnlessGreaterPowerAttacks => {
                     greater_power_attackers.push(fx);
+                }
+                // "During their next turn" waits for that turn.
+                Modifier::CantAttackYou
+                    if fx.duration == baylee_cards_dsl::Duration::DuringAffectedPlayersNextTurn => {
                 }
                 Modifier::CantAttackYou => cant_attack_you.push(fx),
                 Modifier::CantAttackYouOrYourPlaneswalkers => cant_attack_you_or_pws.push(fx),
@@ -416,11 +424,26 @@ impl<'a> AttackRules<'a> {
             }
         }
         for fx in &self.must_attack_player {
+            if let baylee_cards_dsl::Modifier::MustAttackSeats(seats) = fx.modifier
+                && let Defender::Player(attacked) = defender
+                && seats.contains(attacked)
+                && crate::effects::applies_to(self.state, fx, obj)
+            {
+                score = score.saturating_add(1);
+            }
             if let baylee_cards_dsl::Modifier::MustAttackPlayer(who) = fx.modifier
                 && crate::effects::applies_to(self.state, fx, obj)
                 && let Defender::Player(attacked) = defender
                 && crate::eval::players_for_source(who, self.state, fx.controller, fx.source)
                     .is_some_and(|players| players.contains(&attacked))
+            {
+                score = score.saturating_add(1);
+            }
+        }
+        for fx in &self.must_attack_player {
+            if let baylee_cards_dsl::Modifier::MustAttackDefender(what) = fx.modifier
+                && crate::effects::applies_to(self.state, fx, obj)
+                && crate::eval::defender_fits_effect(what, self.state, defender, fx, creature)
             {
                 score = score.saturating_add(1);
             }

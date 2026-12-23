@@ -22,6 +22,7 @@ mod controlled;
 mod copying;
 mod damage;
 mod endings;
+mod exchange;
 mod fight;
 mod filter;
 pub mod foresight;
@@ -30,6 +31,7 @@ mod growth;
 mod held;
 pub mod intelligence;
 mod land;
+mod lane_mixed2;
 pub mod mana;
 pub mod noted;
 mod optional;
@@ -42,6 +44,7 @@ mod sides;
 pub mod spend;
 mod stall;
 mod tactics;
+mod teamwork;
 mod timing;
 mod work;
 mod worth;
@@ -593,6 +596,12 @@ impl HeuristicAgent {
                 // A total the question states (crew's power, CR 702.122a) is
                 // a price the seat already chose to pay: the fewest cards
                 // that reach it, by the weights the engine counts.
+                if prompt == ChoicePrompt::CostTap
+                    && let Some(total) = &total
+                    && let Some(objects) = teamwork::idle_payers(view, &options, min, max, total)
+                {
+                    return PlayerAction::ChooseObjects { objects };
+                }
                 if let Some(total) = &total
                     && let Some(objects) = policy::reach_total(&options, min, max, total)
                 {
@@ -608,6 +617,12 @@ impl HeuristicAgent {
                     return PlayerAction::ChooseObjects {
                         objects: choice.copied().into_iter().collect(),
                     };
+                }
+                // Which creature is to attack something else (CR 508.7).
+                if prompt == ChoicePrompt::Generic
+                    && let Some(objects) = self.reselected(view, &options, context.effects)
+                {
+                    return PlayerAction::ChooseObjects { objects };
                 }
                 // A discard an effect asks as a plain choice.
                 if prompt == ChoicePrompt::Generic
@@ -656,9 +671,12 @@ impl HeuristicAgent {
                             }
                         )
                     })
-                    && let Some(id) = tapped_power_choice(view, &options)
+                    && let Some(id) = self.tapped_power_choice(view, &options, context)
                 {
                     return PlayerAction::ChooseObjects { objects: vec![id] };
+                }
+                if let Some(objects) = Self::time_travels(view, &options, prompt, context) {
+                    return PlayerAction::ChooseObjects { objects };
                 }
                 if let ChoicePrompt::TappedForCounters { kind } = prompt {
                     return PlayerAction::ChooseObjects {
@@ -882,6 +900,11 @@ impl HeuristicAgent {
                 worth::subtype_choice(self, view, &options, context)
                     .unwrap_or_else(|| self.subtype(view, &options)),
             ),
+            Pending::ChooseCardType { options, .. }
+                if let Some(best) = self.card_type_worth_most(view, &options, context) =>
+            {
+                PlayerAction::ChooseCardType(best)
+            }
             Pending::ChooseCardType { options, .. } => {
                 let preferred = [
                     baylee_core::types::TypeSet::CREATURE,
@@ -1019,7 +1042,10 @@ impl HeuristicAgent {
             }
             Pending::ChooseCastMode {
                 object, options, ..
-            } => PlayerAction::ChooseMode(self.cast_mode(view, object, &options, context.effects)),
+            } => PlayerAction::ChooseMode(
+                optional::land_or_nonland(view, object, &options)
+                    .unwrap_or_else(|| self.cast_mode(view, object, &options, context.effects)),
+            ),
             // Raging River's label: the side that stops this attacker least.
             Pending::ChoosePile {
                 piles,
@@ -1274,6 +1300,11 @@ impl HeuristicAgent {
                                     && !o.types.contains(baylee_core::types::TypeSet::CREATURE)
                             });
                     PlayerAction::YesNo(is_excess_land)
+                }
+                YesNoPrompt::Generic
+                    if let Some(pays) = self.pays_any_player_cost(view, context) =>
+                {
+                    PlayerAction::YesNo(pays)
                 }
                 YesNoPrompt::SacrificeToEnter { .. }
                 | YesNoPrompt::CommanderZone { .. }
@@ -2207,6 +2238,7 @@ pub fn ability_taps_its_source(view: &PlayerView, source: ObjectId, index: u32) 
                     | baylee_cards_dsl::CostPart::ExertSelf
                     | baylee_cards_dsl::CostPart::SacrificeSelf
                     | baylee_cards_dsl::CostPart::ExileSelf
+                    | baylee_cards_dsl::CostPart::PutSelfOnLibraryBottom
                     | baylee_cards_dsl::CostPart::ReturnSelfToHand
                     | baylee_cards_dsl::CostPart::RevealChosenPlayer
             )
@@ -2275,18 +2307,6 @@ fn enlist_choice(view: &PlayerView, options: &[ObjectId]) -> Vec<ObjectId> {
         Some((id, power, _)) if power > 0 || has_payoff => vec![id],
         _ => Vec::new(),
     }
-}
-
-fn tapped_power_choice(view: &PlayerView, options: &[ObjectId]) -> Option<ObjectId> {
-    options
-        .iter()
-        .copied()
-        .filter_map(|id| {
-            let o = view.object(id)?;
-            Some((id, o.power.unwrap_or(0), o.summoning_sick, o.mana_value))
-        })
-        .max_by_key(|&(_, power, sick, mv)| (power, sick, std::cmp::Reverse(mv)))
-        .map(|(id, _, _, _)| id)
 }
 
 #[cfg(test)]

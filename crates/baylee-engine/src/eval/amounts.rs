@@ -491,6 +491,11 @@ pub(crate) fn amount_with_event_amount(
                     count_controlled_by(state, controller, you, filter, context)
                 })
         }
+        Amount::StartingDeckSize(who) => {
+            super::players_for_source(*who, state, you, Some(context.source))
+                .and_then(|p| p.first().copied())
+                .map_or(0, |p| state.players[usize::from(p.get())].starting_deck)
+        }
         Amount::LibrarySize(who) => {
             super::players_for_source(*who, state, you, Some(context.source))
                 .and_then(|p| p.first().copied())
@@ -522,7 +527,15 @@ pub(crate) fn amount_with_event_amount(
                     .unwrap_or(0)
         }
         Amount::DistinctColorsAmong(filter) => distinct_colors(state, you, filter, context),
+        Amount::ExtraTurnsBegun => state.game_facts.extra_turns_begun(you),
         Amount::BasicLandTypesAmong(filter) => basic_land_types(state, you, filter, context),
+        Amount::SubtypesAmong { kind, filter } => subtypes_of_kind(
+            *kind,
+            state
+                .battlefield_seen()
+                .filter_map(|id| state.object(id))
+                .filter(|object| matches_with_context(filter, state, object, you, context)),
+        ),
         Amount::BlockersBeyondFirst => {
             u32::try_from(state.combat.blocker_count(this).saturating_sub(1)).unwrap_or(u32::MAX)
         }
@@ -588,6 +601,19 @@ pub(crate) fn amount_with_event_amount(
                     spells_cast_matching_for_seats(state, you, context, filter, &seats)
                 })
         }
+        Amount::OtherSpellsCastThisTurn { filter, caster } => {
+            super::players_for_source(*caster, state, you, Some(context.source))
+                .map_or(0, |seats| {
+                    other_spells_cast_for_seats(
+                        state,
+                        you,
+                        context,
+                        source_version,
+                        filter,
+                        &seats,
+                    )
+                })
+        }
         Amount::DistinctCardTypesCastThisTurn(who) => {
             super::players_for_source(*who, state, you, Some(context.source))
                 .map_or(0, |seats| distinct_card_types_cast_for_seats(state, &seats))
@@ -630,7 +656,10 @@ pub(crate) fn amount_with_event_amount(
         | Amount::TargetManaSpentToCast
         | Amount::EventLastToughness
         | Amount::EventPower
+        | Amount::EventCounters(_)
         | Amount::EventManaSpentToCast
+        | Amount::EventColors
+        | Amount::EventManaSymbols(_)
         | Amount::LastDieRoll
         | Amount::CoinsWonThisResolution
         | Amount::TargetsPutIntoGraveyard
@@ -938,6 +967,10 @@ pub(crate) fn amount_with_event_amount(
                 .map_or(0, |seats| distinct_sacrificed_card_types_for_seats(state, &seats))
         }
         Amount::OpponentsAttackedThisTurn => opponents_attacked_this_turn(state, you),
+        Amount::YourSpeed => state
+            .players
+            .get(usize::from(you.get()))
+            .map_or(0, |player| u32::from(player.speed)),
         Amount::OpponentsDealtCombatDamageThisTurn => u32::try_from(
             state.players.iter().filter(|p| state.is_opponent(p.id, you)
                 && state.per_turn.damage_log.iter().any(|entry| entry.combat && entry.amount > 0 && entry.to == crate::event::DamageTarget::Player(p.id))).count()
@@ -966,6 +999,10 @@ pub(crate) fn amount_with_event_amount(
         Amount::EnergyRemovedThisTurn(who) => {
             super::players_for_source(*who, state, you, Some(context.source))
                 .map_or(0, |seats| energy_removed_for_seats(state, &seats))
+        }
+        Amount::TimesDoneThisTurn(who, deeds) => {
+            super::players_for_source(*who, state, you, Some(context.source))
+                .map_or(0, |seats| state.times_done(&seats, deeds))
         }
         Amount::AttachedPower => state
             .object(this)
@@ -999,20 +1036,56 @@ pub(crate) enum GreatestMetric {
     ManaValue,
 }
 
+/// The greatest value as an effect's result, never below 0 (CR 107.1b), and
+/// 0 when nothing matches.
 pub(crate) fn greatest_among(
     state: &GameState,
     filter: &Filter,
     metric: GreatestMetric,
     matches: impl Fn(&crate::object::GameObject) -> bool,
 ) -> u32 {
-    let value = |obj: &crate::object::GameObject| -> Option<u32> {
+    greatest_value(state, filter, metric, matches)
+        .map_or(0, |greatest| u32::try_from(greatest.max(0)).unwrap_or(0))
+}
+
+/// The greatest power or toughness `amount` asks for as a comparison reads
+/// it, magnitude and sign: a comparison uses a negative number as it is (CR
+/// 107.1b), so a lone -1/3 has the greatest power (Topple, Might Makes
+/// Right). `None` for every other amount, whose sign is its own.
+pub(crate) fn signed_greatest(
+    state: &GameState,
+    amount: &Amount,
+    matches: impl Fn(&Filter, &crate::object::GameObject) -> bool,
+) -> Option<(u32, bool)> {
+    let (filter, metric) = match amount {
+        Amount::GreatestPowerAmong(filter) => (filter, GreatestMetric::Power),
+        Amount::GreatestToughnessAmong(filter) => (filter, GreatestMetric::Toughness),
+        _ => return None,
+    };
+    // COMPAT(rules_revision 6): below it the greatest was never less than 0
+    // in a comparison either, so no creature of negative power had it.
+    if state.rules_revision < 6 {
+        return None;
+    }
+    let greatest =
+        greatest_value(state, filter, metric, |object| matches(filter, object)).unwrap_or(0);
+    let magnitude = u32::try_from(greatest.unsigned_abs()).unwrap_or(u32::MAX);
+    Some((magnitude, greatest < 0))
+}
+
+fn greatest_value(
+    state: &GameState,
+    filter: &Filter,
+    metric: GreatestMetric,
+    matches: impl Fn(&crate::object::GameObject) -> bool,
+) -> Option<i64> {
+    let value = |obj: &crate::object::GameObject| -> Option<i64> {
         let chars = obj.characteristics();
-        let stat = match metric {
-            GreatestMetric::Power => chars.power,
-            GreatestMetric::Toughness => chars.toughness,
-            GreatestMetric::ManaValue => return Some(chars.mana_value()),
-        };
-        stat.map(|value| u32::try_from(value.max(0)).unwrap_or(0))
+        match metric {
+            GreatestMetric::Power => chars.power.map(i64::from),
+            GreatestMetric::Toughness => chars.toughness.map(i64::from),
+            GreatestMetric::ManaValue => Some(i64::from(chars.mana_value())),
+        }
     };
     if crate::state::filter_reaches_other_zones(filter) {
         state
@@ -1026,7 +1099,6 @@ pub(crate) fn greatest_among(
             })
             .filter_map(|(_, o)| value(o))
             .max()
-            .unwrap_or(0)
     } else {
         state
             .battlefield_seen()
@@ -1034,7 +1106,6 @@ pub(crate) fn greatest_among(
             .filter(|o| matches(o))
             .filter_map(value)
             .max()
-            .unwrap_or(0)
     }
 }
 
@@ -1058,17 +1129,27 @@ pub(crate) fn devotion_for_players(
         if !seats.contains(&object.controller) {
             continue;
         }
-        let chars = object.characteristics();
-        if chars.front_mana_value.is_some() {
-            continue;
-        }
-        for symbol in chars.mana_cost.symbols() {
-            if symbol.colors().intersects(colors) {
-                total = total.saturating_add(1);
-            }
-        }
+        total = total.saturating_add(mana_symbols_of(object, colors));
     }
     total
+}
+
+/// The mana symbols of any of `colors` in an object's mana cost (CR 107.4),
+/// each once, a hybrid symbol of two of them too. A face that only borrows its
+/// mana value from the front has no mana cost (CR 202.3b).
+pub(crate) fn mana_symbols_of(
+    object: &crate::object::GameObject,
+    colors: baylee_core::color::ColorSet,
+) -> u32 {
+    let chars = object.characteristics();
+    if chars.front_mana_value.is_some() {
+        return 0;
+    }
+    let of_them = chars
+        .mana_cost
+        .symbols()
+        .filter(|symbol| symbol.colors().intersects(colors));
+    u32::try_from(of_them.count()).unwrap_or(u32::MAX)
 }
 
 fn total_power_among(
@@ -1238,6 +1319,26 @@ fn basic_land_types(
         .iter()
         .filter(|t| seen.contains(*t))
         .count() as u32
+}
+
+/// The different subtypes of one kind `objects` have between them (CR 205.3).
+/// A changeling's characteristics name every creature type, and another kind's
+/// subtypes on the same object are not counted.
+pub(crate) fn subtypes_of_kind<'a>(
+    kind: baylee_cards_dsl::SubtypeKind,
+    objects: impl Iterator<Item = &'a crate::object::GameObject>,
+) -> u32 {
+    use baylee_cards_dsl::SubtypeKind;
+    use baylee_core::generated::subtypes::{ALL_CREATURE_TYPES, ALL_PLANESWALKER_TYPES};
+    let mut seen = baylee_core::types::SubtypeSet::EMPTY;
+    for object in objects {
+        seen.union_with(object.characteristics().subtypes);
+    }
+    let of_kind = match kind {
+        SubtypeKind::Creature => ALL_CREATURE_TYPES,
+        SubtypeKind::Planeswalker => ALL_PLANESWALKER_TYPES,
+    };
+    u32::try_from(of_kind.iter().filter(|t| seen.contains(*t)).count()).unwrap_or(u32::MAX)
 }
 
 /// Cards in exile linked to `context.source` (at `source_version` if given,
@@ -1601,6 +1702,7 @@ pub(crate) fn player_counter_count(
         baylee_cards_dsl::CounterKind::Poison => u32::from(p.poison),
         baylee_cards_dsl::CounterKind::Energy => u32::from(p.energy),
         baylee_cards_dsl::CounterKind::Rad => u32::from(p.rad),
+        baylee_cards_dsl::counters::EXPERIENCE => u32::from(p.experience),
         _ => 0,
     }
 }
@@ -1703,6 +1805,43 @@ pub(crate) fn spells_cast_matching_for_seats(
         }
     }
     count
+}
+
+/// The spells of [`spells_cast_matching_for_seats`] without the source: the
+/// spell itself while it is on the stack, or the spell this permanent was
+/// (the incarnation before it). A card cast twice this turn was two spells
+/// (CR 400.7), and only the last of them is the source.
+pub(crate) fn other_spells_cast_for_seats(
+    state: &GameState,
+    you: PlayerId,
+    context: RuleContext,
+    source_version: Option<u32>,
+    filter: &Filter,
+    seats: &[PlayerId],
+) -> u32 {
+    let version = source_version.or_else(|| {
+        state
+            .source_identity(context.source)
+            .map(|source| source.version)
+    });
+    let is_source = |spell: baylee_core::ids::DamageSourceRef| {
+        spell.object == context.source
+            && version.is_some_and(|version| {
+                spell.version == version || spell.version.wrapping_add(1) == version
+            })
+    };
+    let others = state
+        .per_turn
+        .spells_cast_log
+        .items
+        .iter()
+        .filter(|record| {
+            seats.contains(&record.caster)
+                && !is_source(record.spell)
+                && matches_with_context(filter, state, &record.snapshot, you, context)
+        })
+        .count();
+    u32::try_from(others).unwrap_or(u32::MAX)
 }
 
 /// Distinct CR 205.2a card types among spells cast this turn by players in `seats`.

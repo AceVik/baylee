@@ -4,7 +4,9 @@ use super::{amount_with_context, live_context, matches, matches_with_context, mo
 use crate::state::GameState;
 use crate::text_changes::RuleContext;
 use crate::zone::{Zone, ZoneLocation};
-use baylee_cards_dsl::{Condition, CounterKind, CounterPlacementSubject, Filter, LifeTotalOperand};
+use baylee_cards_dsl::{
+    Amount, Condition, CounterKind, CounterPlacementSubject, Filter, LifeTotalOperand,
+};
 use baylee_core::ids::{DamageSourceRef, ObjectId, PlayerId};
 
 fn counters_were_placed_this_turn(
@@ -44,6 +46,12 @@ fn life_total_operand(state: &GameState, you: PlayerId, operand: LifeTotalOperan
             .filter(|player| !state.has_left(player.id) && state.is_opponent(player.id, you))
             .map(|player| player.life)
             .min(),
+        LifeTotalOperand::HighestOpponent => state
+            .players
+            .iter()
+            .filter(|player| !state.has_left(player.id) && state.is_opponent(player.id, you))
+            .map(|player| player.life)
+            .max(),
     }
 }
 
@@ -181,6 +189,7 @@ pub fn condition_holds_with_context(
         // These need the triggering incarnation, supplied separately, or a
         // resolution (`resolve::immediate::resolution_condition`).
         Condition::ControlCountExceptEvent(_, _)
+        | Condition::AttackedPlayerIs(_)
         | Condition::EventBlockedByOthers { .. }
         | Condition::SourceWasBlockedThisTurn
         | Condition::SoulbondEventCanPair
@@ -305,6 +314,35 @@ pub fn condition_holds_with_context(
                     == 1
             })
         }
+        Condition::YouWereAttackedThisCombat => state
+            .combat
+            .declared_against_players
+            .iter()
+            .any(|&(_, attacked)| attacked == you),
+        Condition::ControlSameName(filter, least) => {
+            let names: Vec<_> = state
+                .battlefield_seen()
+                .filter_map(|id| state.object(id))
+                .filter(|o| {
+                    o.controller == you
+                        && matches_with_context(
+                            filter,
+                            state,
+                            o,
+                            you,
+                            RuleContext {
+                                source: o.id,
+                                ..context
+                            },
+                        )
+                })
+                .map(|o| o.characteristics().name)
+                .filter(|name| *name != crate::state::NAMELESS)
+                .collect();
+            names.iter().any(|name| {
+                names.iter().filter(|other| *other == name).count() >= usize::from(least)
+            })
+        }
         Condition::FirstCombatPhaseOfTurn => {
             state.turn.phase == crate::turn::Phase::Combat
                 && state.per_turn.combat_phases.begun == 1
@@ -379,6 +417,12 @@ pub fn condition_holds_with_context(
             player.life < player.starting_life
         }
         Condition::APlayerHasMostLife => most_life(state).is_some(),
+        Condition::PlayerIs(who, what) => super::players_for_source(who, state, you, Some(source))
+            .is_some_and(|seats| {
+                seats
+                    .into_iter()
+                    .any(|player| super::defender_is::player_is(what, state, player, you, context))
+            }),
         // The announced X on the source (or resolving ability on the stack),
         // where `cast_wizard` / activation writes it and `Filter::CmcAtMostX` reads it.
         Condition::XAtLeast(n) => super::announced_x(state, source) >= n,
@@ -944,6 +988,13 @@ pub fn condition_holds_with_context(
                         || state.holds_commander(&entry.snapshot))
             })
         }
+        Condition::FacedDilemmaThisTurn(who) => {
+            super::players_for_source(who, state, you, Some(source)).is_some_and(|seats| {
+                seats
+                    .iter()
+                    .any(|p| state.per_turn.dilemmas_faced.0.items.contains(p))
+            })
+        }
         Condition::CommittedCrimeThisTurn(who) => {
             super::players_for_source(who, state, you, Some(source))
                 .is_some_and(|seats| seats.iter().any(|&p| state.per_turn.committed_crime(p)))
@@ -986,6 +1037,7 @@ pub fn condition_holds_with_context(
             .items
             .iter()
             .any(|rec| rec.defender == you),
+        Condition::FirstSpellOfGame => state.is_first_spell(source, you),
         Condition::IsNight => state.day_night == Some(crate::turn::DayNight::Night),
         Condition::IsDay => state.day_night == Some(crate::turn::DayNight::Day),
         Condition::AllMatchShareColor(filter) => {
@@ -1276,6 +1328,7 @@ pub(crate) fn intervening_if_for_event(
 pub(crate) fn condition_reads_event(condition: Condition) -> bool {
     match condition {
         Condition::ControlCountExceptEvent(_, _)
+        | Condition::AttackedPlayerIs(_)
         | Condition::EventBlockedByOthers { .. }
         | Condition::SourceWasBlockedThisTurn
         | Condition::SoulbondSelfCanPair
@@ -1291,6 +1344,50 @@ pub(crate) fn condition_reads_event(condition: Condition) -> bool {
         }
         Condition::Not(condition) | Condition::TriggerOnly(condition) => {
             condition_reads_event(*condition)
+        }
+        _ => false,
+    }
+}
+
+/// Whether a clause asks how much the event was ("deals 5 or more damage").
+/// Like [`condition_reads_event`], it can only be asked of an event.
+pub(crate) fn condition_reads_event_amount(condition: Condition) -> bool {
+    fn reads(amount: &Amount) -> bool {
+        match amount {
+            Amount::EventAmount => true,
+            Amount::Plus { base, .. }
+            | Amount::SaturatingSub { base, .. }
+            | Amount::Times { base, .. }
+            | Amount::Half { base, .. } => reads(base),
+            Amount::Sum { left, right } | Amount::Difference { left, right } => {
+                reads(left) || reads(right)
+            }
+            _ => false,
+        }
+    }
+    match condition {
+        Condition::AmountAtLeast(amount, _) | Condition::AmountIsEven(amount) => reads(&amount),
+        Condition::AmountCompare { left, right, .. } => reads(left) || reads(right),
+        Condition::All(conditions) | Condition::Any(conditions) => {
+            conditions.iter().copied().any(condition_reads_event_amount)
+        }
+        Condition::Not(condition) | Condition::TriggerOnly(condition) => {
+            condition_reads_event_amount(*condition)
+        }
+        _ => false,
+    }
+}
+
+/// Whether a condition asks about the player the triggering creature attacked.
+pub(crate) fn condition_reads_attacked_player(condition: Condition) -> bool {
+    match condition {
+        Condition::AttackedPlayerIs(_) => true,
+        Condition::All(conditions) | Condition::Any(conditions) => conditions
+            .iter()
+            .copied()
+            .any(condition_reads_attacked_player),
+        Condition::Not(condition) | Condition::TriggerOnly(condition) => {
+            condition_reads_attacked_player(*condition)
         }
         _ => false,
     }
@@ -1320,6 +1417,12 @@ pub(crate) fn condition_with_event_amount(
     event: Option<baylee_core::ids::DamageSourceRef>,
     event_amount: Option<u32>,
 ) -> bool {
+    if let Condition::SourceMatches(filter) = condition
+        && let Some(answer) =
+            super::last_known::source_matches(state, filter, you, context, source_version)
+    {
+        return answer;
+    }
     match condition {
         Condition::ClassLevelExactly(level) => state
             .damage_source(context.source, source_version)
@@ -1353,6 +1456,9 @@ pub(crate) fn condition_with_event_amount(
                 .iter()
                 .any(|record| record.attacker == attacker)
         }),
+        Condition::AttackedPlayerIs(what) => event
+            .and_then(|attacker| crate::combat::defending_player_for_incarnation(state, attacker))
+            .is_some_and(|player| super::defender_is::player_is(what, state, player, you, context)),
         // Wall of Caltrops: the creature it blocks, as that event names it.
         Condition::EventBlockedByOthers { some, none } => {
             let Some(event) = event else { return false };

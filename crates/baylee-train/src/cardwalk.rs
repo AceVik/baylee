@@ -491,6 +491,12 @@ pub fn token_features(token: &TokenDef) -> Vec<f32> {
     let stat = |v: Option<i16>| f32::from(v.unwrap_or(0));
     let colors = token.colors.bits();
     let mut out = vec![0.0_f32; EXPLICIT.len()];
+    #[allow(clippy::cast_precision_loss)]
+    {
+        out[0] = token.mana_cost.cmc() as f32;
+    }
+    out[1..8].copy_from_slice(&pips(&token.mana_cost));
+    out[8] = f32::from(u8::from(token.mana_cost.has_variable()));
     for i in 0..5 {
         out[9 + i] = f32::from(u8::from(colors >> i & 1 == 1));
     }

@@ -7,8 +7,9 @@ use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
 static TRIGGER1: Filter = Filter::And(&[
-    Filter::Another,
+    Filter::CREATURE,
     Filter::HasSubtype(subtypes::creature::HUMAN),
+    Filter::Another,
 ]);
 
 card!(

@@ -27,6 +27,11 @@
 //! None of it needs the card's own "choose N": the offer already is that
 //! rule, applied to this board.
 //!
+//! A triggered ability that chooses several modes is asked the same way
+//! (CR 603.3c), its sets offered at no price. "Choose up to one" and "you
+//! may choose two" offer the empty set beside them, which nothing ticked
+//! answers.
+//!
 //! `RepeatedModes` (a mode chosen more than once, CR 700.2d) is a count per
 //! mode rather than a tick, and stays one row per option.
 
@@ -60,6 +65,8 @@ pub fn tick_of(index: usize) -> Option<usize> {
 pub struct ModeSets {
     /// `(mask, option index)`, in the offer's order.
     offered: Vec<(u8, usize)>,
+    /// The option that chooses no mode at all, if it is offered.
+    none: Option<usize>,
 }
 
 impl ModeSets {
@@ -67,23 +74,33 @@ impl ModeSets {
     /// such a chooser stays a list of rows. So does a "choose one" offered
     /// beside a set, which is entwine (CR 702.42a: one mode, or all of them
     /// for the entwine cost): its modes are not ticked, and its rows say so.
+    ///
+    /// Beside several sets it is the kicker that allows more than one mode
+    /// (*Inscription of Ruin*). Those are ticked: one tick is the spell as
+    /// printed, the first option that is that set, and two are the kicked one.
     #[must_use]
     pub fn of(options: impl IntoIterator<Item = (usize, CastModeKind)>) -> Option<Self> {
         let options: Vec<(usize, CastModeKind)> = options.into_iter().collect();
-        if options
-            .iter()
-            .any(|(_, kind)| matches!(kind, CastModeKind::Mode(_)))
+        let one = |kind: &CastModeKind| matches!(kind, CastModeKind::Mode(_));
+        let sets = |kind: &CastModeKind| matches!(kind, CastModeKind::Modes(_));
+        if options.iter().any(|(_, kind)| one(kind))
+            && options.iter().filter(|(_, kind)| sets(kind)).count() < 2
         {
             return None;
         }
+        let none = options
+            .iter()
+            .find(|(_, kind)| *kind == CastModeKind::Modes(0))
+            .map(|(at, _)| *at);
         let offered: Vec<(u8, usize)> = options
             .into_iter()
             .filter_map(|(at, kind)| match kind {
-                CastModeKind::Modes(set) if set != 0 => Some((set, at)),
+                CastModeKind::Modes(set) => Some((set, at)),
+                CastModeKind::Mode(mode) => bit(mode).map(|set| (set, at)),
                 _ => None,
             })
             .collect();
-        (!offered.is_empty()).then_some(Self { offered })
+        (!offered.is_empty()).then_some(Self { offered, none })
     }
 
     /// The same, read off a `Prompt::CastMode`'s options.
@@ -111,6 +128,7 @@ impl ModeSets {
             .iter()
             .find(|(set, _)| *set == ticked)
             .map(|(_, at)| *at)
+            .or(self.none.filter(|_| ticked == 0))
     }
 
     /// Whether `mode` may be added to `ticked`: some offered set holds both.
@@ -144,7 +162,7 @@ impl ModeSets {
     #[must_use]
     pub fn start(&self) -> u8 {
         match self.offered.as_slice() {
-            [(set, _)] => *set,
+            [(set, _)] if self.none.is_none() => *set,
             _ => 0,
         }
     }
@@ -329,6 +347,23 @@ mod tests {
         assert_eq!(sets.keep(0b0101), 0b0101);
     }
 
+    /// "Choose up to two": nothing ticked is an answer of its own, and no
+    /// more than two are ticked. Where the board leaves only that answer, it
+    /// is the one the sheet starts with.
+    #[test]
+    fn choose_up_to_two_casts_with_nothing_ticked() {
+        let set = |set| CastModeKind::Modes(set);
+        let sets = ModeSets::of([(0, set(0)), (1, set(0b01)), (2, set(0b10)), (3, set(0b11))])
+            .expect("sets of modes");
+        assert_eq!(sets.start(), 0);
+        assert_eq!(sets.answer(0), Some(0));
+        assert_eq!(sets.answer(sets.toggle(0, 1)), Some(2));
+        assert_eq!(sets.answer(0b11), Some(3));
+        let none = ModeSets::of([(0, set(0))]).expect("the empty set");
+        assert_eq!(none.answer(none.start()), Some(0));
+        assert!(!none.may_tick(0, 0));
+    }
+
     /// The answer is the option's position among *all* the options, so a
     /// set offered beside other ways (a suspend row, an alternative cost)
     /// answers with its own index and not its place among the sets.
@@ -355,6 +390,27 @@ mod tests {
             ])
             .is_none()
         );
+    }
+
+    /// "Choose up to one" of a triggered ability: nothing ticked is the
+    /// answer that chooses none, and a lone set is no longer the only one.
+    #[test]
+    fn nothing_ticked_answers_where_no_mode_is_offered_as_a_choice() {
+        let sets = ModeSets::of([
+            (0, CastModeKind::Modes(0)),
+            (1, CastModeKind::Modes(0b01)),
+            (2, CastModeKind::Modes(0b10)),
+        ])
+        .expect("sets of modes");
+        assert_eq!((sets.start(), sets.answer(0)), (0, Some(0)));
+        assert_eq!(sets.answer(0b10), Some(2));
+        assert_eq!(sets.reach(), 0b11);
+        assert!(!sets.may_tick(0b01, 1), "up to one");
+        let both = ModeSets::of([(0, CastModeKind::Modes(0)), (1, CastModeKind::Modes(0b11))])
+            .expect("both or none");
+        assert_eq!((both.start(), both.answer(0)), (0, Some(0)));
+        assert_eq!(both.answer(0b01), None, "one of the two is no answer");
+        assert!(ModeSets::of([(0, CastModeKind::Modes(0))]).is_none());
     }
 
     /// One offered set is the only answer, so it stands ticked from the
@@ -386,5 +442,19 @@ mod tests {
         assert_eq!(tick_of(MODE_TICK + 8), None);
         assert_eq!(tick_of(MODE_CAST), None);
         assert_eq!(tick_of(3), None);
+    }
+
+    /// One mode at the printed price, or any number of them kicked: the ticks
+    /// find the cheaper option for one, and the kicked one for two.
+    #[test]
+    fn one_tick_is_the_unkicked_spell() {
+        let mut offer: Vec<(usize, CastModeKind)> = (0..3)
+            .map(|mode| (mode, CastModeKind::Mode(mode)))
+            .collect();
+        offer.extend((0..8_u8).map(|set| (3 + usize::from(set), CastModeKind::Modes(set))));
+        let sets = ModeSets::of(offer).expect("ticked");
+        assert_eq!(sets.answer(0b010), Some(1));
+        assert_eq!(sets.answer(0b011), Some(3 + 0b011));
+        assert_eq!(sets.answer(0b111), Some(3 + 0b111));
     }
 }

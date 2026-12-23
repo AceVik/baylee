@@ -49,7 +49,9 @@ pub struct DecisionContext<'a> {
     pub life_x: bool,
     /// X already announced for targeting and resolution.
     pub x: u32,
-    /// Available distinct targets when the spell requires exactly X targets.
+    /// The greatest X its targets have a use for: the distinct targets there
+    /// are where the spell wants X of them, and the X that reaches them all
+    /// where it wants a number counted from X ("up to twice X").
     pub x_targets: Option<u32>,
     /// Whether the target question being asked is for the **second**
     /// instance of the word "target" — what an effect names as
@@ -396,6 +398,23 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     mode,
                 },
             ) => Some((*source, *ability_index, mode.map(usize::from))),
+            // Which of its modes: a face may print more than one ability to
+            // choose several modes of.
+            Some(PlanKind::ModalTrigger {
+                source,
+                ability_index,
+            }) if self
+                .trigger_queue
+                .front()
+                .and_then(|t| {
+                    self.trigger_abilities(t)
+                        .get(*ability_index as usize)?
+                        .several_trigger_modes()
+                })
+                .is_some() =>
+            {
+                Some((*source, *ability_index, None))
+            }
             // The trigger is on the stack already, its first instance chosen:
             // the ability it asks for is the one its stack object names, and
             // the first targets are shown beside the second question as an
@@ -410,7 +429,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             ) => self.state.object(*on_stack).and_then(|o| {
                 first = &o.targets;
                 o.ability
-                    .map(|loc| (loc.source, loc.index, o.mode_index.map(usize::from)))
+                    .map(|loc| (loc.source, loc.index, o.announced_modes().map(usize::from)))
             }),
             _ => None,
         };
@@ -418,9 +437,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // activator, who answers unless an opponent was named to choose the
         // targets (`activation_target_choice`).
         let actor = match &self.pending_plan {
-            Some(PlanKind::Trigger { .. } | PlanKind::ChooseTriggerTargetGroup { .. }) => {
-                self.trigger_queue.front().map(|t| t.controller)
-            }
+            Some(
+                PlanKind::Trigger { .. }
+                | PlanKind::ChooseTriggerTargetGroup { .. }
+                | PlanKind::ModalTrigger { .. },
+            ) => self.trigger_queue.front().map(|t| t.controller),
             Some(
                 PlanKind::TriggerSecondTarget { on_stack, .. }
                 | PlanKind::ChooseTriggerSecondGroup { on_stack }
@@ -500,6 +521,22 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .map(|o| o.printed_ability_list(&self.lookup))
             });
             let provenance = list.as_ref().map(|list| list.origin(index as usize));
+            // An ability that chose several modes asks for the targets of
+            // each in turn: which mode this question belongs to.
+            let nth = if is_third { 2 } else { usize::from(is_second) };
+            let asking = list
+                .as_ref()
+                .and_then(|list| list.abilities.get(index as usize))
+                .and_then(|ability| {
+                    let set = mode.and_then(|set| u8::try_from(set).ok());
+                    crate::trigger_modes::mode_asking(ability, set, nth)
+                });
+            let mode = asking.map_or(mode, |(mode, _)| Some(mode));
+            let is_third = is_third && asking.is_none();
+            let is_second = asking.map_or(is_second, |(_, second)| second);
+            if asking.is_some() && !is_second {
+                first = &[];
+            }
             let base_effects = list
                 .and_then(|list| list.abilities.get(index as usize))
                 .map_or(&[][..], |a| ability_effects(a, mode));
@@ -527,7 +564,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .as_ref()
             .map_or_else(DecisionContext::default, |res| {
                 let stack = self.state.object(res.on_stack);
-                let mode = stack.and_then(|o| o.mode_index).map(usize::from);
+                // Of several modes the one that is being carried out.
+                let mode = stack
+                    .and_then(|o| o.mode_index)
+                    .or_else(|| res.subject.mode())
+                    .map(usize::from);
                 let provenance = stack.and_then(|object| {
                     let index = object.ability?.index;
                     crate::effects::granted_definition(&self.state, index)
@@ -704,9 +745,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .is_some_and(|f| f.mandatory_additional_costs.contains(&CostPart::PayLifeX)),
             x: wizard.x,
             x_targets: self
-                .wizard_target_req(wizard)
-                .filter(|req| req.count_is_x)
-                .map(|req| {
+                .announced_target_req(wizard)
+                .filter(|req| req.count_is_x || req.counted_bounds().is_some())
+                .and_then(|req| {
                     let objects = self.wizard_target_options(wizard, &req.spec).len();
                     let players = crate::eval::target_player_options_from(
                         &self.state,
@@ -715,7 +756,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         crate::eval::live_context(&self.state, wizard.card),
                     )
                     .len();
-                    u32::try_from(objects + players).unwrap_or(u32::MAX)
+                    let offered = u32::try_from(objects + players).unwrap_or(u32::MAX);
+                    if req.count_is_x {
+                        Some(offered)
+                    } else {
+                        self.wizard_x_for_targets(wizard, req, offered)
+                    }
                 }),
             second_instance: second_instance || third_instance,
             first_targets,

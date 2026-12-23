@@ -11,6 +11,7 @@ static CREATURE_WITHOUT_FLYING: Filter = Filter::And(&[Filter::CREATURE, Filter:
 static TARGETS_MINE: Filter = Filter::TargetsPermanentYouControl;
 static TARGETS_MY_LAND: Filter = Filter::TargetsYouControl(&Filter::LAND);
 static ACTIVATED_FROM_ARTIFACT: Filter = Filter::ActivatedAbilityFrom(&Filter::ARTIFACT);
+static BY_POWER: Filter = Filter::PowerAtMostAmount(&baylee_cards_dsl::Amount::X);
 
 #[test]
 fn source_damage_history_stays_unknown_even_with_marked_damage() {
@@ -28,6 +29,28 @@ fn source_damage_history_stays_unknown_even_with_marked_damage() {
             assert_eq!(matches(&view, &object, filter), None);
             assert_eq!(matches(&view, &object, &Filter::Not(filter)), None);
             assert_eq!(legal_targets(&view, &TargetSpec::Object(filter)), None);
+        }
+    }
+}
+
+#[test]
+fn a_prepared_creature_shows_its_spell_and_an_attack_is_asked_of_the_engine() {
+    let plain = printed(1, 0, "Prepared fixture", 1);
+    let mut prepared = plain.clone();
+    prepared.prepared_spell = Some(baylee_view::RulesFace {
+        card: baylee_core::ids::CardIndex::new(1),
+        face: 1,
+    });
+    for (object, expected) in [(plain, false), (prepared, true)] {
+        let view = ViewBuilder::new(2)
+            .with_battlefield(0, vec![object.clone()])
+            .build();
+        assert_eq!(matches(&view, &object, &Filter::Prepared), Some(expected));
+        for filter in [
+            &Filter::AttackingDefender(baylee_cards_dsl::DefenderIs::Monarch),
+            &Filter::NthMatchingSpellThisTurn(4, &Filter::NONCREATURE),
+        ] {
+            assert_eq!(matches(&view, &object, filter), None);
         }
     }
 }
@@ -316,8 +339,11 @@ fn hidden_target_descriptions_preserve_unknown_under_negation() {
     assert_eq!(matches(&view, &hidden_candidate, &TARGETS_MINE), None);
 }
 
+/// [`matches`] is asked about costs and sources, which announce no X, and
+/// says nothing; the target count asks for some X (CR 601.2b), and any mana
+/// value is one, a negated one included, as the engine offers it.
 #[test]
-fn an_unannounced_x_stays_unknown_for_every_candidate_mana_value() {
+fn an_unannounced_x_is_unknown_to_a_cost_and_open_to_a_target() {
     for mana_value in [0, 1, 5, u32::MAX] {
         let mut object = printed(1, 0, "X fixture", 1);
         object.mana_value = mana_value;
@@ -329,15 +355,121 @@ fn an_unannounced_x_stays_unknown_for_every_candidate_mana_value() {
             matches(&view, &object, &Filter::Not(&Filter::CmcExactlyX)),
             None
         );
+        for filter in [
+            &Filter::CmcExactlyX,
+            &Filter::CmcAtMostX,
+            &Filter::TwiceCmcExactlyX,
+            &Filter::Not(&Filter::CmcExactlyX),
+        ] {
+            assert_eq!(
+                legal_targets(&view, &TargetSpec::Object(filter)),
+                Some(1),
+                "{filter:?}"
+            );
+            assert!(unreadable_leaf(&view, &object, filter).is_none());
+        }
+        // The engine asks an amount only whether there is a power at all.
+        assert_eq!(matches(&view, &object, &BY_POWER), None);
         assert_eq!(
-            legal_targets(&view, &TargetSpec::Object(&Filter::CmcExactlyX)),
-            None
+            legal_targets(&view, &TargetSpec::Object(&BY_POWER)),
+            Some(1)
         );
-        assert!(matches!(
-            unreadable_leaf(&view, &object, &Filter::CmcExactlyX),
-            Some(Filter::CmcExactlyX)
-        ));
     }
+}
+
+/// The number once it stands on the dial: each X leaf compares, and the
+/// reader of an amount puts the same number in its place.
+#[test]
+fn a_dialled_x_is_compared_as_the_engine_compares_it() {
+    let mut object = printed(1, 0, "X fixture", 1);
+    object.mana_value = 3;
+    object.power = Some(2);
+    let view = ViewBuilder::new(2)
+        .with_battlefield(0, vec![object.clone()])
+        .build();
+    let at = |filter: &Filter| -> Vec<u32> {
+        (0..=8)
+            .filter(|x| matches_at(&view, &object, filter, Walk::at(*x)) == Some(true))
+            .collect()
+    };
+    assert_eq!(at(&Filter::CmcExactlyX), [3]);
+    assert_eq!(at(&Filter::CmcAtMostX), [3, 4, 5, 6, 7, 8]);
+    assert_eq!(at(&Filter::TwiceCmcExactlyX), [6]);
+    assert_eq!(at(&BY_POWER), [2, 3, 4, 5, 6, 7, 8]);
+}
+
+/// An alternative that holds is enough, whatever cannot be read beside it:
+/// with the unread one first the whole filter said nothing, and a legal
+/// target stayed dark. Only where none holds does the unread one decide.
+#[test]
+fn a_readable_alternative_that_holds_is_enough() {
+    static EITHER_WAY: [Filter; 2] = [
+        Filter::Or(&[Filter::DealtDamageThisTurn, Filter::CREATURE]),
+        Filter::Or(&[Filter::CREATURE, Filter::DealtDamageThisTurn]),
+    ];
+    static GIFT: Filter = Filter::ByGift {
+        ordinary: &Filter::DealtDamageThisTurn,
+        promised: &Filter::CREATURE,
+    };
+    let mut creature = printed(1, 1, "Alternative fixture", 1);
+    creature.types = TypeSet::CREATURE;
+    let mut land = printed(2, 1, "Alternative fixture", 1);
+    land.types = TypeSet::LAND;
+    let view = ViewBuilder::new(2)
+        .with_battlefield(1, vec![creature.clone(), land.clone()])
+        .build();
+    for filter in EITHER_WAY.iter().chain([&GIFT]) {
+        assert_eq!(matches(&view, &creature, filter), Some(true), "{filter:?}");
+        assert_eq!(matches(&view, &land, filter), None, "{filter:?}");
+        let refused = Filter::Not(match filter {
+            Filter::Or(_) => &EITHER_WAY[0],
+            _ => &GIFT,
+        });
+        assert_eq!(matches(&view, &creature, &refused), Some(false));
+    }
+    let known = Filter::Or(&[Filter::CREATURE, Filter::ARTIFACT]);
+    assert_eq!(matches(&view, &land, &known), Some(false));
+}
+
+/// "An opponent's graveyard" is no teammate's (CR 102.3), and the view names
+/// no teams: the caller who has them says so. The proof that a spell has no
+/// target is made without them and counts the teammate's card, which only
+/// offers a spell too many.
+#[test]
+fn a_teammates_graveyard_is_no_opponents() {
+    let card = |slot, owner| {
+        let mut o = printed(slot, owner, "Graveyard fixture", 1);
+        o.types = TypeSet::CREATURE;
+        o.mana_value = 2;
+        o
+    };
+    let view = ViewBuilder::new(4)
+        .with_graveyard(0, vec![card(40, 0)])
+        .with_graveyard(1, vec![card(41, 1)])
+        .with_graveyard(2, vec![card(42, 2)])
+        .with_graveyard(3, vec![card(43, 3)])
+        .build();
+    // Seats 0 and 2 against 1 and 3.
+    let teams = |a: PlayerId, b: PlayerId| a.get() % 2 == b.get() % 2;
+    for rel in [PlayerRel::Opponent, PlayerRel::EachOpponent] {
+        let spec = TargetSpec::CardInGraveyard(&Filter::CmcExactlyX, rel);
+        let lit = |friends: &dyn Fn(PlayerId, PlayerId) -> bool| -> Vec<u32> {
+            targets_at_x(&view, &spec, ObjectId::new(90, 0), 2, friends)
+                .into_iter()
+                .map(ObjectId::slot)
+                .collect()
+        };
+        assert_eq!(lit(&teams), [41, 43], "{rel:?}");
+        assert_eq!(lit(&|_, _| false), [41, 42, 43], "{rel:?}");
+        assert_eq!(legal_targets(&view, &spec), Some(3), "{rel:?}");
+    }
+    let spec = TargetSpec::ObjectOfEachOpponent(&Filter::CmcExactlyX);
+    let felt = ViewBuilder::new(4)
+        .with_battlefield(1, vec![card(51, 1)])
+        .with_battlefield(2, vec![card(52, 2)])
+        .build();
+    let lit = targets_at_x(&felt, &spec, ObjectId::new(90, 0), 2, &teams);
+    assert_eq!(lit, [ObjectId::new(51, 0)]);
 }
 
 #[test]
@@ -700,4 +832,99 @@ fn greatest_power_among_reads_battlefield_and_refuses_hidden_or_off_battlefield(
         .with_battlefield(0, vec![small.clone()])
         .build();
     assert_eq!(matches(&empty_view, &small, &GY_FILTER), None);
+}
+
+/// Below zero the answer turns on the rules revision of the game, which the
+/// view does not name (before 6 nobody had the greatest power), so the client
+/// leaves it to the engine and withholds no cast.
+#[test]
+fn a_greatest_power_below_zero_is_left_to_the_engine() {
+    use baylee_cards_dsl::Amount;
+
+    static FILTER: Filter = Filter::And(&[
+        Filter::CREATURE,
+        Filter::PowerEqualsAmount(&Amount::GreatestPowerAmong(&Filter::CREATURE)),
+    ]);
+    let mut husk = printed(1, 1, "Husk", 1);
+    husk.power = Some(-1);
+    let mut bear = printed(2, 0, "Bear", 2);
+    bear.power = Some(2);
+    let alone = ViewBuilder::new(2)
+        .with_battlefield(1, vec![husk.clone()])
+        .build();
+    assert_eq!(matches(&alone, &husk, &FILTER), None);
+    assert_eq!(legal_targets(&alone, &TargetSpec::Object(&FILTER)), None);
+    let with_bear = ViewBuilder::new(2)
+        .with_battlefield(0, vec![bear.clone()])
+        .with_battlefield(1, vec![husk.clone()])
+        .build();
+    assert_eq!(matches(&with_bear, &husk, &FILTER), Some(false));
+    assert_eq!(matches(&with_bear, &bear, &FILTER), Some(true));
+}
+
+/// What the view says is answered, what only the engine keeps is unknown:
+/// a goaded, renowned or transformed permanent carries no mark there.
+#[test]
+fn parity_and_suspension_are_read_and_unmarked_states_stay_unknown() {
+    let mut even = printed(1, 0, "Even", 1);
+    even.mana_value = 2;
+    let mut odd = printed(2, 0, "Odd", 2);
+    odd.mana_value = 3;
+    odd.suspended = true;
+    let view = ViewBuilder::new(2)
+        .with_battlefield(0, vec![even.clone(), odd.clone()])
+        .build();
+    assert_eq!(
+        matches(&view, &even, &Filter::ManaValueParity { odd: false }),
+        Some(true)
+    );
+    assert_eq!(
+        matches(&view, &odd, &Filter::ManaValueParity { odd: false }),
+        Some(false)
+    );
+    assert_eq!(matches(&view, &even, &Filter::Suspended), Some(false));
+    assert_eq!(matches(&view, &odd, &Filter::Suspended), Some(true));
+    for filter in [
+        &Filter::Goaded,
+        &Filter::Renowned,
+        &Filter::Transformed,
+        &Filter::Not(&Filter::Goaded),
+    ] {
+        assert_eq!(matches(&view, &even, filter), None, "{filter:?}");
+    }
+}
+
+#[test]
+fn a_toughness_bound_counts_what_the_board_shows() {
+    use baylee_cards_dsl::{Amount, ZoneSel};
+
+    static LANDS: Amount = Amount::CountOf {
+        filter: &Filter::YOUR_LAND,
+        zone: ZoneSel::Battlefield,
+    };
+    static AT_MOST: Filter = Filter::ToughnessAtMostAmount(&LANDS);
+    static LESS: Filter = Filter::Not(&Filter::ToughnessAtLeastAmount(&LANDS));
+    static OWN: Filter = Filter::ToughnessAtMostAmount(&Amount::SourceToughness);
+
+    let land = |id| {
+        let mut land = printed(id, 0, "Land", 1);
+        land.types = TypeSet::LAND;
+        land.power = None;
+        land.toughness = None;
+        land
+    };
+    let mut even = printed(3, 1, "Even", 2);
+    even.toughness = Some(2);
+    let mut high = printed(4, 1, "High", 3);
+    high.toughness = Some(3);
+    let view = ViewBuilder::new(2)
+        .with_battlefield(0, vec![land(1), land(2)])
+        .with_battlefield(1, vec![even.clone(), high.clone()])
+        .build();
+    assert_eq!(matches(&view, &even, &AT_MOST), Some(true));
+    assert_eq!(matches(&view, &even, &LESS), Some(false));
+    assert_eq!(matches(&view, &high, &AT_MOST), Some(false));
+    assert_eq!(matches(&view, &land(1), &AT_MOST), Some(false));
+    // Whose toughness that is, the filter alone does not say.
+    assert_eq!(matches(&view, &even, &OWN), None);
 }

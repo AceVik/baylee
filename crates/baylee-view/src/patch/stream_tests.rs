@@ -142,6 +142,43 @@ fn the_frozen_113_layout_has_no_untap_hold_on_its_objects() {
     assert!(!reader.is_waiting());
 }
 
+/// View 118's `SeatView::experience` is a count, and the frozen version-113
+/// layout has none: a seat that holds some is written there like one without,
+/// reads back as zero, and its digest never sees them.
+#[test]
+fn the_frozen_113_layout_has_no_experience_on_its_seats() {
+    use crate::patch::digest::fingerprint;
+
+    let plain = view(2).seats[0].clone();
+    let mut held = plain.clone();
+    held.experience = 3;
+    let modern = baylee_core::wire::encode(&held);
+    let read: crate::SeatView = baylee_core::wire::decode(&modern).expect("the count reads");
+    assert_eq!(read, held);
+    let legacy = with_legacy_mana(|| baylee_core::wire::encode(&held));
+    assert_eq!(
+        legacy,
+        with_legacy_mana(|| baylee_core::wire::encode(&plain))
+    );
+    let read: crate::SeatView =
+        with_legacy_mana(|| baylee_core::wire::decode(&legacy)).expect("the old layout reads");
+    assert_eq!(read, plain, "absent on the old layout reads as none");
+    assert_eq!(
+        with_legacy_mana(|| fingerprint(&held)),
+        with_legacy_mana(|| fingerprint(&plain))
+    );
+    assert_ne!(fingerprint(&held), fingerprint(&plain));
+
+    // On the current layout the count travels in a patch like any other.
+    let mut table = view(2);
+    let mut sender = ViewSender::default();
+    let mut reader = ViewReader::default();
+    assert_eq!(reader.read(&sender.next(&table)).unwrap(), Some(&table));
+    table.seq += 1;
+    table.seats[1].experience = 2;
+    assert_eq!(reader.read(&sender.next(&table)).unwrap(), Some(&table));
+}
+
 /// View 116's `ManaPoolView::colorless_first` is not on the frozen
 /// version-113 layout either: the current layout carries it both ways, the
 /// old one writes a pool that says it exactly as one that does not, reads it

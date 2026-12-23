@@ -337,6 +337,25 @@ fn if_event_object_matches_body_is_visited() {
 }
 
 #[test]
+fn what_enters_with_counters_is_visited() {
+    static EFFECTS: &[Effect] = &[Effect::EntersWith {
+        filter: &crate::Filter::CREATURE,
+        kind: crate::CounterKind::P1P1,
+        amount: crate::Amount::Fixed(2),
+        effects: &[Effect::Exile {
+            target: TargetSpec::Object(&crate::Filter::NONLAND),
+        }],
+    }];
+    let mut seen = 0;
+    let mut body_seen = false;
+    Effect::walk(EFFECTS, &mut seen, &mut |effect| {
+        body_seen |= matches!(effect, Effect::Exile { .. });
+    });
+    assert_eq!(seen, 2);
+    assert!(body_seen);
+}
+
+#[test]
 fn if_target_matches_body_is_visited() {
     static EFFECTS: &[Effect] = &[Effect::IfTargetMatches {
         filter: &crate::Filter::CmcAtMostColorsSpent,
@@ -1403,6 +1422,7 @@ fn capture_affected_for_each_remembered_and_with_all_targets_are_visited() {
             }],
         },
         Effect::WithAllTargets(&[Effect::UntapTarget]),
+        Effect::WithRememberedObjects(&[Effect::UntapTarget]),
     ];
     let mut seen = 0;
     let (mut sac, mut gained, mut untapped) = (false, false, false);
@@ -1411,8 +1431,27 @@ fn capture_affected_for_each_remembered_and_with_all_targets_are_visited() {
         gained |= matches!(effect, Effect::GainLife { .. });
         untapped |= matches!(effect, Effect::UntapTarget);
     });
-    assert_eq!(seen, 6);
+    assert_eq!(seen, 8);
     assert!(sac && gained && untapped);
+}
+
+#[test]
+fn a_choice_among_card_types_is_visited() {
+    static EFFECTS: &[Effect] = &[Effect::ChooseCardType {
+        types: &[
+            baylee_core::types::TypeSet::CREATURE,
+            baylee_core::types::TypeSet::LAND,
+        ],
+        choices: &[Effect::TapTarget, Effect::UntapTarget],
+    }];
+    let mut seen = 0;
+    let (mut tapped, mut untapped) = (false, false);
+    Effect::walk(EFFECTS, &mut seen, &mut |effect| {
+        tapped |= matches!(effect, Effect::TapTarget);
+        untapped |= matches!(effect, Effect::UntapTarget);
+    });
+    assert_eq!(seen, 3);
+    assert!(tapped && untapped);
 }
 
 #[test]
@@ -1487,11 +1526,46 @@ fn prevent_next_from_chosen_source_with_then_body_is_visited() {
 }
 
 #[test]
+fn a_shields_and_spent_manas_bodies_are_visited() {
+    static LIFE: &[Effect] = &[Effect::GainLife {
+        amount: Amount::ThisWay(crate::ThisWay::DamagePrevented),
+    }];
+    static EFFECTS: &[Effect] = &[
+        Effect::PreventNextAmountWithThen {
+            target: TargetSpec::AnyTarget,
+            amount: Amount::Fixed(3),
+            then: DamageRider::sequence(LIFE),
+        },
+        Effect::mana(ManaColor::Green, 1).when_spent(&Filter::CREATURE, SpendRider::Effects(LIFE)),
+    ];
+    let mut gains = 0;
+    Effect::walk(EFFECTS, &mut 0, &mut |effect| {
+        gains += u32::from(matches!(effect, Effect::GainLife { .. }));
+    });
+    assert_eq!(gains, 2);
+}
+
+#[test]
 fn set_state_if_cant_body_is_visited() {
     static EFFECTS: &[Effect] = &[Effect::SetState {
         subject: StateSubject::Source,
         transition: StateTransition::TurnFaceUp,
         if_cant: &[Effect::ExileSource],
+    }];
+    let mut seen = 0;
+    let mut exiled = false;
+    Effect::walk(EFFECTS, &mut seen, &mut |effect| {
+        exiled |= matches!(effect, Effect::ExileSource);
+    });
+    assert_eq!(seen, 2);
+    assert!(exiled);
+}
+
+#[test]
+fn another_players_instructions_are_visited() {
+    static EFFECTS: &[Effect] = &[Effect::AsPlayer {
+        who: crate::PlayerRel::ControllerOfTarget,
+        effects: &[Effect::ExileSource],
     }];
     let mut seen = 0;
     let mut exiled = false;
@@ -1600,4 +1674,24 @@ fn choices_and_players_effect_bodies_are_visited() {
     });
     assert_eq!(seen, 5 + 12);
     assert_eq!(visited_secret_branches, 12);
+}
+
+#[test]
+fn face_down_and_face_up_pile_branches_are_visited() {
+    static EFFECTS: &[Effect] = &[Effect::SeparateFaceDownAndFaceUp {
+        separator: crate::PlayerRel::You,
+        pile_chooser: crate::PlayerRel::Opponent,
+        library: crate::PlayerRel::You,
+        count: Amount::Fixed(4),
+        chosen_pile: &[Effect::draw(1)],
+        unchosen_pile: &[Effect::gain_life(3)],
+    }];
+    let mut seen = 0;
+    let (mut drew, mut gained) = (false, false);
+    Effect::walk(EFFECTS, &mut seen, &mut |effect| {
+        drew |= matches!(effect, Effect::DrawCards { .. });
+        gained |= matches!(effect, Effect::GainLife { .. });
+    });
+    assert_eq!(seen, 3);
+    assert!(drew && gained);
 }

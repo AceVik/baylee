@@ -37,6 +37,8 @@ pub mod anchor_to_reality;
 pub mod armguard_familiar;
 #[path = "neo/asari_captain.rs"]
 pub mod asari_captain;
+#[path = "nec/ascendant_acolyte.rs"]
+pub mod ascendant_acolyte;
 #[path = "neo/assassin_s_ink.rs"]
 pub mod assassin_s_ink;
 #[path = "neo/atsushi_the_blazing_sky.rs"]
@@ -49,6 +51,8 @@ pub mod awakened_awareness;
 pub mod azusa_s_many_journeys;
 #[path = "neo/bamboo_grove_archer.rs"]
 pub mod bamboo_grove_archer;
+#[path = "neo/banishing_slash.rs"]
+pub mod banishing_slash;
 #[path = "neo/bearer_of_memory.rs"]
 pub mod bearer_of_memory;
 #[path = "neo/befriending_the_moths.rs"]
@@ -103,6 +107,8 @@ pub mod disruption_protocol;
 pub mod dockside_chef;
 #[path = "neo/dokuchi_shadow_walker.rs"]
 pub mod dokuchi_shadow_walker;
+#[path = "neo/dokuchi_silencer.rs"]
+pub mod dokuchi_silencer;
 #[path = "neo/dragonfly_suit.rs"]
 pub mod dragonfly_suit;
 #[path = "neo/dragonspark_reactor.rs"]
@@ -135,6 +141,8 @@ pub mod farewell;
 pub mod favor_of_jukai;
 #[path = "yneo/forceful_cultivator.rs"]
 pub mod forceful_cultivator;
+#[path = "neo/futurist_operative.rs"]
+pub mod futurist_operative;
 #[path = "neo/futurist_sentinel.rs"]
 pub mod futurist_sentinel;
 #[path = "neo/generous_visitor.rs"]
@@ -177,6 +185,8 @@ pub mod heir_of_the_ancient_fang;
 pub mod high_speed_hoverbike;
 #[path = "neo/hinata_dawn_crowned.rs"]
 pub mod hinata_dawn_crowned;
+#[path = "neo/historian_s_wisdom.rs"]
+pub mod historian_s_wisdom;
 #[path = "neo/imperial_oath.rs"]
 pub mod imperial_oath;
 #[path = "neo/imperial_recovery_unit.rs"]
@@ -189,6 +199,8 @@ pub mod inkrise_infiltrator;
 pub mod invigorating_hot_spring;
 #[path = "neo/invoke_despair.rs"]
 pub mod invoke_despair;
+#[path = "neo/invoke_the_ancients.rs"]
+pub mod invoke_the_ancients;
 #[path = "neo/invoke_the_winds.rs"]
 pub mod invoke_the_winds;
 #[path = "neo/iron_apprentice.rs"]
@@ -227,6 +239,8 @@ pub mod kami_of_transience;
 pub mod kami_s_flare;
 #[path = "nec/kappa_cannoneer.rs"]
 pub mod kappa_cannoneer;
+#[path = "neo/kappa_tech_wrecker.rs"]
+pub mod kappa_tech_wrecker;
 #[path = "nec/katsumasa_the_animator.rs"]
 pub mod katsumasa_the_animator;
 #[path = "neo/kitsune_ace.rs"]
@@ -239,6 +253,8 @@ pub mod komainu_battle_armor;
 pub mod kosei_penitent_warlord;
 #[path = "nec/kotori_pilot_prodigy.rs"]
 pub mod kotori_pilot_prodigy;
+#[path = "neo/kumano_faces_kakkazan.rs"]
+pub mod kumano_faces_kakkazan;
 #[path = "neo/kura_the_boundless_sky.rs"]
 pub mod kura_the_boundless_sky;
 #[path = "neo/kyodai_soul_of_kamigawa.rs"]
@@ -305,6 +321,8 @@ pub mod ninja_s_kunai;
 pub mod norika_yamazaki_the_poet;
 #[path = "neo/okiba_reckoner_raid.rs"]
 pub mod okiba_reckoner_raid;
+#[path = "neo/okiba_salvage.rs"]
+pub mod okiba_salvage;
 #[path = "nec/one_with_the_kami.rs"]
 pub mod one_with_the_kami;
 #[path = "neo/oni_cult_anvil.rs"]
@@ -333,6 +351,8 @@ pub mod rampant_rejuvenator;
 pub mod reality_heist;
 #[path = "neo/reckoner_s_bargain.rs"]
 pub mod reckoner_s_bargain;
+#[path = "neo/reckoner_shakedown.rs"]
+pub mod reckoner_shakedown;
 #[path = "neo/regent_s_authority.rs"]
 pub mod regent_s_authority;
 #[path = "neo/reinforced_ronin.rs"]
@@ -359,6 +379,8 @@ pub mod runaway_trash_bot;
 pub mod ruthless_technomancer;
 #[path = "neo/saiba_trespassers.rs"]
 pub mod saiba_trespassers;
+#[path = "neo/satsuki_the_living_lore.rs"]
+pub mod satsuki_the_living_lore;
 #[path = "neo/scrap_welder.rs"]
 pub mod scrap_welder;
 #[path = "neo/scrapyard_steelbreaker.rs"]

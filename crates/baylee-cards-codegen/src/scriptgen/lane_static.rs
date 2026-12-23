@@ -719,9 +719,14 @@ impl Tx<'_> {
     /// count of the battlefield, for a count that is not "relative to this".
     /// "An opponent controls exactly one" asks each opponent alone, which one
     /// count over all of them does not say.
+    /// `EQ1` is mostly another way to write "it is there", so the card has to
+    /// print "exactly one".
     pub(super) fn lane_exactly_present(&mut self, valid: &str, compare: &str) -> Option<String> {
         let exactly: u32 = compare.trim().strip_prefix("EQ")?.parse().ok()?;
-        if exactly == 0 || valid.contains("OppCtrl") {
+        if exactly == 0
+            || valid.contains("OppCtrl")
+            || (exactly == 1 && !self.oracle.contains("xactly one "))
+        {
             return None;
         }
         let expr = self.filter_expr(valid)?;
@@ -861,6 +866,9 @@ impl Tx<'_> {
         };
         if tapped {
             mods.push("CopyMod::EnterTapped".to_string());
+        }
+        if self.lane_mixed2_copied_counters(p) {
+            mods.push("CopyMod::AddCountersOfCopied".to_string());
         }
         Some((target, mods))
     }

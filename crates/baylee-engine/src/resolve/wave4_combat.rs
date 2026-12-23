@@ -106,6 +106,11 @@ fn in_attacking_combat(state: &GameState, controller: PlayerId) -> bool {
         )
 }
 
+/// Whether a creature entering now under `controller` can enter attacking.
+pub(crate) fn creatures_may_join_combat(state: &GameState, controller: PlayerId) -> bool {
+    in_attacking_combat(state, controller)
+}
+
 fn defender_still_legal(
     state: &GameState,
     controller: PlayerId,
@@ -173,7 +178,7 @@ pub(super) fn put_ninjutsu_onto_battlefield(
 
 /// Places a single entered permanent into combat attacking `defender` when
 /// `defender` is still a legal combat defender (CR 702.49c, CR 508.4a, CR 508.4d).
-pub(super) fn finish_enter_attacking(
+pub(crate) fn finish_enter_attacking(
     state: &mut GameState,
     controller: PlayerId,
     creature: ObjectId,

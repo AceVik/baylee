@@ -2131,6 +2131,8 @@ impl Tx<'_> {
             multi_player: false,
             captured_zone: None,
             dest_hand_you: false,
+            in_delayed: self.in_delayed,
+            target_before_it_moves: false,
         };
         let saved_scope = self.capture_scope.replace(scope);
         let mut inner_chain = Chain::default();
@@ -2705,6 +2707,11 @@ impl Tx<'_> {
 
         *p = probe;
         *sub = trailing;
+        if let Some(together) =
+            super::lane_filters::each_opponent_who_cannot_discards(domain, &sac_name, &fallback_eff)
+        {
+            return Some(together);
+        }
         Some(vec![format!(
             "Effect::RepeatEach {{ domain: {domain}, \
              effects: &[Effect::CaptureAffected {{ \

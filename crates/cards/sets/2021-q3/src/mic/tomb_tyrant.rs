@@ -12,7 +12,10 @@ static COUNT1: Filter = Filter::And(&[
     Filter::HasSubtype(subtypes::creature::ZOMBIE),
 ]);
 
-static CHOOSE_CONSTRAINED2: Filter = Filter::HasSubtype(subtypes::creature::ZOMBIE);
+static CHOOSE_CONSTRAINED2: Filter = Filter::And(&[
+    Filter::CREATURE,
+    Filter::HasSubtype(subtypes::creature::ZOMBIE),
+]);
 
 card!(
     index = index::TOMB_TYRANT,

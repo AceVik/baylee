@@ -295,6 +295,13 @@ impl Builder<'_, '_> {
                         self.table
                             .for_decider(&words::band_prompt_with_one_unbanded())
                     }
+                    // Teamwork's reason is the plain tap: the total it asks
+                    // for is the question's own.
+                    baylee_engine::choice::ChoicePrompt::CostTap
+                        if let Some(power) = words::power_asked_for(total.as_ref()) =>
+                    {
+                        self.table.for_decider(&words::tap_for_power(power))
+                    }
                     // One of several questions of one cost part's kind:
                     // Gush's two Islands are asked one at a time, and
                     // "exactly 1" alone read as one Island (report
@@ -347,6 +354,7 @@ impl Builder<'_, '_> {
                 usize::try_from(*min).unwrap_or(usize::MAX),
                 usize::try_from(*max).unwrap_or(usize::MAX),
                 reason,
+                baylee_client_core::targeting::asked_for(self.table.view, &pending),
             ),
             Pending::ChooseSubtype { options, .. } => self.subtype(options),
             Pending::ChooseCardType { options, .. } => {
@@ -1910,6 +1918,7 @@ impl Builder<'_, '_> {
         min: usize,
         max: usize,
         reason: &TargetPrompt,
+        asked: Option<PlayerId>,
     ) {
         let table = self.table;
         let view = table.view;
@@ -1956,10 +1965,23 @@ impl Builder<'_, '_> {
                 match source.and_then(targeting_sentence) {
                     Some(sentence) => {
                         let _ = write!(line, ": \"{sentence}\"");
+                        if baylee_cards::oracle::limits_target_total(&sentence) {
+                            line.push_str(
+                                " Targets are asked for one at a time: only what still fits \
+                                 the total is offered, and choosing none ends the group.",
+                            );
+                        }
                     }
                     None => line.push('.'),
                 }
                 self.line(line);
+                if let Some(player) = asked {
+                    self.line(format!(
+                        "It asks once for each player it speaks of. This is the question \
+                         about {}: only their objects are choices now.",
+                        table.player(player)
+                    ));
+                }
             }
         }
         if let Some(t) = source.filter(|t| t.batch_count > 1) {
@@ -2177,6 +2199,15 @@ impl Builder<'_, '_> {
                 .find(|c| c.id == object)
                 .map(|c| c.card)
         });
+        // A choice made while something resolves or enters is asked as modes
+        // are, and no sentence is printed per option.
+        let words = baylee_client_core::choicewords::option_words(
+            baylee_client_core::Lang::En,
+            table.view,
+            object,
+            options,
+            self.request.note.as_ref(),
+        );
         if options
             .iter()
             .any(|option| matches!(option.kind, CastModeKind::SpellEnding(_)))
@@ -2194,7 +2225,7 @@ impl Builder<'_, '_> {
                 "QUESTION: Cast your vote for {}:",
                 table.named(object)
             ));
-        } else if chooses_on_the_table(table.view, object, options) {
+        } else if words.is_some() || chooses_on_the_table(table.view, object, options) {
             self.line(format!("QUESTION: Choose one for {}:", table.named(object)));
         } else {
             self.line(format!(
@@ -2216,13 +2247,20 @@ impl Builder<'_, '_> {
             .max()
             .unwrap_or(0);
         let mut others = after_modes;
+        let asking = self.request.note.as_ref().and_then(|note| note.ability);
         for (at, option) in options.iter().enumerate() {
-            let label = cast_mode_label(card, option);
-            let number = if let CastModeKind::Mode(i) = option.kind {
-                i + 1
-            } else {
-                others += 1;
-                others
+            let label = words
+                .as_ref()
+                .and_then(|words| words.get(at).cloned())
+                .unwrap_or_else(|| mode_label(card, option, asking));
+            let number = match option.kind {
+                // A secret number is its own option: `m3` beside "3".
+                CastModeKind::Mode(i) if label == i.to_string() => i,
+                CastModeKind::Mode(i) => i + 1,
+                _ => {
+                    others += 1;
+                    others
+                }
             };
             self.option(
                 format!("m{number}"),

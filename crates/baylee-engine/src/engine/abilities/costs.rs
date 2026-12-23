@@ -235,7 +235,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .is_some_and(|ability| ability.is_cycling());
         let granted = self.granted_definition(source, ability_index);
         let reads_grantor = granted.is_some_and(|grant| grant_reads_grantor(grant.effects));
-        let grantor = if reads_grantor || cost.parts.contains(&CostPart::SacrificeGrantor) {
+        let grantor = if reads_grantor
+            || cost.parts.contains(&CostPart::SacrificeGrantor)
+            || crate::engine::cost_deeds::spends_the_grantor(cost.parts)
+        {
             granted
                 .and_then(|grant| grant.source)
                 .and_then(|id| self.state.source_identity(id))
@@ -571,6 +574,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         target_filter: &'static baylee_cards_dsl::Filter,
     ) -> bool {
         let wall_only = eval::target_domain::walls3(first, second, third);
+        let [first, second, third] = [first, second, third].map(|req| {
+            req.map(|req| self.settle_activation_count(player, source, ability_index, req))
+        });
         let ab_ctx = self.ability_rule_context(source, ability_index);
         let matches_any = |options: &[ObjectId]| {
             options.iter().any(|&tid| {
@@ -1359,6 +1365,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         else {
             return false;
         };
+        let req = self.settle_activation_count(player, source, ability_index, req);
         if req.min == 0 {
             return false;
         }
@@ -1504,6 +1511,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             CostPart::TapSelf | CostPart::UntapSelf => {
                 !crate::static_rules::too_new_to_tap(&self.state, object)
                     && object.status.contains(Status::TAPPED) == matches!(part, CostPart::UntapSelf)
+                    && (matches!(part, CostPart::TapSelf)
+                        || !crate::effects::cant_become_untapped(&self.state, object))
             }
             _ => unreachable!("source action cost"),
         })
@@ -1577,7 +1586,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             };
             return branch(a) || branch(b);
         }
-        if !self.source_cost_parts_ready(source, parts) {
+        if !self.source_cost_parts_ready(source, parts)
+            || !crate::engine::cost_deeds::payable(&self.state, player, source, parts)
+        {
             return false;
         }
         let x = self.activation_x.unwrap_or(0);
@@ -1640,12 +1651,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         _ => self.activation_x.unwrap_or(0),
                     };
                     let count = usize::try_from(count).unwrap_or(usize::MAX);
-                    if cost_wizard::menu(&self.state, player, source, parts, part).len() < count {
+                    if self.cost_menu(player, source, parts, part).len() < count {
                         return false;
                     }
                 }
                 CostPart::Forage => {
-                    let menu = cost_wizard::menu(&self.state, player, source, parts, part);
+                    let menu = self.cost_menu(player, source, parts, part);
                     let foods = menu
                         .iter()
                         .filter(|&&id| {
@@ -1694,8 +1705,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 // creatures on the menu with a power above zero are the most
                 // any answer can reach; a creature with a negative power
                 // only lowers a total (CR 107.1b), so nobody would name it.
-                CostPart::Crew(power) | CostPart::Saddle(power) => {
-                    let menu = cost_wizard::menu(&self.state, player, source, parts, part);
+                CostPart::Crew(power) | CostPart::Saddle(power) | CostPart::Teamwork(power) => {
+                    let menu = self.cost_menu(player, source, parts, part);
                     if !cost_wizard::PowerPayment::new(&self.state, source, part)
                         .can_reach(&menu, *power)
                     {
@@ -1711,7 +1722,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         })
                         .sum();
                     if needed > 0 {
-                        let menu = cost_wizard::menu(&self.state, player, source, parts, part);
+                        let menu = self.cost_menu(player, source, parts, part);
                         let avail: u32 = menu
                             .iter()
                             .filter_map(|&id| self.state.object(id))
@@ -1736,6 +1747,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 | CostPart::ReturnToHand(_)
                 | CostPart::ReturnUnblockedAttacker
                 | CostPart::ExileFromGraveyard(_)
+                | CostPart::MoveCard(_)
                 | CostPart::PutCounterOnOther { .. }
                 | CostPart::Behold(_)
                 | CostPart::BeholdAndExile(_)
@@ -1759,7 +1771,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     // between them is a matching problem this does not
                     // pretend to solve. Nothing in the pool prints one.
                     let asked = parts.iter().filter(|other| *other == part).count();
-                    if cost_wizard::menu(&self.state, player, source, parts, part).len() < asked {
+                    if self.cost_menu(player, source, parts, part).len() < asked {
                         return false;
                     }
                 }
@@ -1802,7 +1814,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 | CostPart::DiscardSelf
                 | CostPart::RevealSelfFromHand
                 | CostPart::ExileSelf
+                | CostPart::PutSelfOnLibraryBottom
                 | CostPart::ReturnSelfToHand
+                | CostPart::Do(_)
                 | CostPart::RemoveCounterSelfX { .. }
                 | CostPart::PutCounterSelf { .. }
                 | CostPart::PayLifeX
@@ -2055,6 +2069,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         paid.discarded.push(reference);
                     }
                     self.state.discard_card(card, player, Cause::Cost, None);
+                    // Once for all the cards of the cost.
+                    if !cost
+                        .parts
+                        .iter()
+                        .take(work.next - 1)
+                        .any(|paid| matches!(paid, CostPart::DiscardRandom))
+                    {
+                        self.state.note_chance(player);
+                    }
                 }
                 CostPart::DiscardLastDrawnThisTurn => {
                     let card =
@@ -2267,6 +2290,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 CostPart::PayLife(n) => {
                     self.state.change_life(player, -i32::from(*n), Cause::Cost);
                 }
+                CostPart::Do(deed) => crate::engine::cost_deeds::pay(
+                    &mut self.state,
+                    player,
+                    source,
+                    cost.grantor,
+                    *deed,
+                )?,
                 CostPart::ExileTopOfLibrary(n) => {
                     let count = usize::from(*n);
                     if self.state.zones.list(ZoneLocation::Library(player)).len() < count {
@@ -2289,6 +2319,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             Cause::Cost,
                         )?;
                     }
+                }
+                CostPart::PutSelfOnLibraryBottom => {
+                    let owner = self.state.object(source).map_or(player, |o| o.owner);
+                    self.state.move_object(
+                        source,
+                        ZoneLocation::Library(owner),
+                        ZonePosition::Bottom,
+                        Cause::Cost,
+                    )?;
                 }
                 CostPart::ExileSelf => {
                     let owner = self.state.object(source).map_or(player, |o| o.owner);
@@ -2479,7 +2518,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         }
                     }
                 }
-                CostPart::Crew(power) | CostPart::Saddle(power) => {
+                CostPart::Crew(power) | CostPart::Saddle(power) | CostPart::Teamwork(power) => {
                     let Some(crew) = answers.next() else {
                         return Err(EngineError::IllegalAction("unanswered power cost"));
                     };
@@ -2550,6 +2589,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 | CostPart::ReturnToHand(_)
                 | CostPart::ReturnUnblockedAttacker
                 | CostPart::ExileFromGraveyard(_)
+                | CostPart::MoveCard(_)
                 | CostPart::PutCounterOnOther { .. }
                 | CostPart::Behold(_)
                 | CostPart::BeholdAndExile(_)
@@ -2588,6 +2628,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             CostPart::Sacrifice(_)
                                 | CostPart::ExilePermanent(_)
                                 | CostPart::ExileFromGraveyard(_)
+                                | CostPart::MoveCard(_)
                         ) || (matches!(part, CostPart::BeholdAndExile(_))
                             && self
                                 .state
@@ -2635,6 +2676,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         work.graveyard_batch.finish_pending(&mut self.state);
         if let Some(before) = subject_before {
             self.note_mana_activation(before);
+            self.link_exiled_costs(before, subject_seq);
             paid.source_after_cost = crate::resolve::subjects::public_successor(
                 &self.state,
                 before,

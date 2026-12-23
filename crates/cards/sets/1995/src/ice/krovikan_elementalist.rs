@@ -41,7 +41,9 @@ card!(
                     duration: Duration::UntilEndOfTurn,
                 },
                 Effect::AtNextEndStep {
-                    effects: &[Effect::SacrificeEvent],
+                    effects: &[Effect::SacrificeObject {
+                        target: TargetSpec::EventObject,
+                    }],
                 },
             ],
             target = Some(TargetSpec::Object(&Filter::YOUR_CREATURE)),

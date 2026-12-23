@@ -53,6 +53,8 @@ pub struct ModeSheet {
     /// The face whose modes these are, and the modes as it prints them,
     /// where the card is known ([`spell_face`]).
     pub printed: Option<(usize, &'static [baylee_cards_dsl::SpellMode])>,
+    /// Whether they are a triggered ability's modes: nothing is cast.
+    pub trigger: bool,
     /// The rows, in the order they are drawn.
     pub rows: Vec<CastRow>,
     /// What is ticked and where the cursor stands.
@@ -60,6 +62,22 @@ pub struct ModeSheet {
 }
 
 impl ModeSheet {
+    /// The words of the row that takes what is ticked. A triggered ability's
+    /// modes are not cast: its row confirms them, or chooses none. A spell
+    /// cast with nothing ticked says so, where the card allows that: it is
+    /// spent and does nothing.
+    #[must_use]
+    pub fn take_words(&self) -> baylee_client_core::i18n::Phrase {
+        use baylee_client_core::i18n::Phrase;
+        let none = self.ticks.set == 0 && self.answer().is_some();
+        match (self.trigger, none) {
+            (false, false) => Phrase::CastNormally,
+            (false, true) => Phrase::CastWithoutModes,
+            (true, true) => Phrase::BrowseNone,
+            (true, false) => Phrase::BrowseConfirm,
+        }
+    }
+
     /// The option the ticks are, if they are one the engine offered.
     #[must_use]
     pub fn answer(&self) -> Option<usize> {
@@ -162,7 +180,17 @@ pub fn standing(duel: &Duel) -> Option<ModeSheet> {
         return None;
     };
     let sets = ModeSets::of_options(&options)?;
-    let printed = printed_modes(duel, object);
+    let shown = shown_face(duel, object);
+    let spell = shown.and_then(|(def, face)| spell_face(def, face));
+    let ability = shown.and_then(|(def, face)| trigger_face(def, face, &options));
+    let trigger = engine
+        && spell.is_none()
+        && shown.is_some_and(|(def, _)| {
+            (0..def.faces.len().max(1))
+                .flat_map(|face| def.abilities_for_face(face))
+                .any(|ability| ability.several_trigger_modes().is_some())
+        });
+    let printed = spell.or(ability);
     let modes = printed.map_or_else(
         || sets.reach().bit_width() as usize,
         |(_, modes)| modes.len().min(u8::BITS as usize),
@@ -172,7 +200,8 @@ pub fn standing(duel: &Duel) -> Option<ModeSheet> {
         options
             .iter()
             .enumerate()
-            .filter(|(_, o)| !matches!(o.kind, CastModeKind::Modes(_)))
+            // A mode on its own is a tick too, where the kicker allows more.
+            .filter(|(_, o)| !matches!(o.kind, CastModeKind::Modes(_) | CastModeKind::Mode(_)))
             .map(|(at, _)| CastRow::Way(at)),
     );
     // This client's own suspend row stands after its casting rows, at the
@@ -192,17 +221,17 @@ pub fn standing(duel: &Duel) -> Option<ModeSheet> {
         sets,
         modes,
         printed,
+        trigger,
         rows,
         ticks,
     })
 }
 
-/// The face of the card being cast whose modes the sheet ticks, and those
-/// modes, off its definition.
-fn printed_modes(
+/// The card whose modes the sheet ticks, and the face it shows.
+fn shown_face(
     duel: &Duel,
     object: ObjectId,
-) -> Option<(usize, &'static [baylee_cards_dsl::SpellMode])> {
+) -> Option<(&'static baylee_cards_dsl::CardDef, usize)> {
     // The card and the face it shows from one reading, in the order
     // `choices::cast_card` reads the card: the rules the object answers to,
     // else what is known of it.
@@ -215,7 +244,59 @@ fn printed_modes(
             .or_else(|| view.object(object).and_then(|o| o.card))
             .map(|card| (card.index, card.face))?,
     };
-    spell_face(baylee_cards::by_index(card)?, usize::from(shown))
+    Some((baylee_cards::by_index(card)?, usize::from(shown)))
+}
+
+/// The face whose triggered ability chooses several modes, and its modes,
+/// read as [`spell_face`] reads a spell's.
+///
+/// The question names the permanent and not which of its abilities asks (the
+/// wire is frozen), so the ability is the one that can have made these
+/// `options`. Where two can and their modes are not the same, neither is
+/// named, and neither is one behind another modal ability of the face, whose
+/// sentences are the ones the card data holds
+/// ([`baylee_cards::lines::face_modes`]): a row without words is better than
+/// another ability's words.
+pub(crate) fn trigger_face(
+    def: &baylee_cards_dsl::CardDef,
+    shown: usize,
+    options: &[CastModeDesc],
+) -> Option<(usize, &'static [baylee_cards_dsl::SpellMode])> {
+    let modal = |face: usize| {
+        let mut asking = def
+            .abilities_for_face(face)
+            .iter()
+            .filter_map(baylee_cards_dsl::AbilityDef::several_trigger_modes)
+            .filter(|(modes, choose)| offers(modes, choose, options))
+            .map(|(modes, _)| modes);
+        let first = asking.next()?;
+        let named = baylee_cards::lines::face_modes(def.abilities_for_face(face)) == first;
+        (named && asking.all(|other| other == first)).then_some((face, first))
+    };
+    modal(shown).or_else(|| (0..def.faces.len().max(1)).find_map(modal))
+}
+
+/// Whether an ability with these modes can have offered `options`.
+fn offers(
+    modes: &[baylee_cards_dsl::SpellMode],
+    choose: &baylee_cards_dsl::TriggerModes,
+    options: &[CastModeDesc],
+) -> bool {
+    let printed = u32::try_from(modes.len()).unwrap_or(u32::MAX);
+    // A counted number ("up to X") is not known here.
+    let counted = match choose.max {
+        baylee_cards_dsl::Amount::Fixed(most) => Some(most.min(printed)),
+        _ => None,
+    };
+    let least = choose.min.map_or(counted.unwrap_or(0), u32::from);
+    options.iter().all(|option| match option.kind {
+        CastModeKind::Modes(0) => choose.optional || choose.min == Some(0),
+        CastModeKind::Modes(set) => {
+            set.bit_width() <= printed
+                && (least..=counted.unwrap_or(printed)).contains(&set.count_ones())
+        }
+        _ => false,
+    })
 }
 
 /// The face whose modal spell a sheet's sets of modes are, and its modes:

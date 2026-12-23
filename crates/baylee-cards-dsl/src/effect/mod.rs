@@ -20,6 +20,8 @@ mod mana;
 mod play;
 mod search;
 mod state;
+mod target_count;
+mod target_total;
 mod targets;
 mod verbs;
 
@@ -31,13 +33,14 @@ pub use mana::*;
 pub use play::*;
 pub use search::*;
 pub use state::*;
+pub use target_total::*;
 pub use targets::*;
 
 /// A damage prevention or replacement instruction sequence that commits
 /// immediate effects without suspending (CR 615.5). Choices introduced by
 /// other replacement effects belong to the game's ordinary counter, life,
 /// draw, entry or graveyard-order queues.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, crate::Parts)]
 pub struct DamageRider(&'static [Effect]);
 
 impl DamageRider {
@@ -103,7 +106,7 @@ impl DamageRider {
 }
 
 /// Where a damage-redirection instruction sends damage.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum DamageRedirectTo {
     /// The exact source permanent of the resolving ability.
     ThisObject,
@@ -115,7 +118,7 @@ pub enum DamageRedirectTo {
 
 /// UI / rules prompt classification for [`Effect::ChooseNumberEx`], mapped onto
 /// existing `Pending::ChooseNumber` `NumberPrompt` variants with zero wire changes.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum NumberChoiceKind {
     /// Plain bounded or unbounded numeric choice (`NumberPrompt::Choice`).
     Choice,
@@ -126,7 +129,7 @@ pub enum NumberChoiceKind {
 }
 
 /// Variable resource paid equal to the chosen number in [`Effect::ChooseNumberEx`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum VariablePayKind {
     /// Pay `N` energy counters (`{E}`, `CR 107.14`).
     Energy,
@@ -137,7 +140,7 @@ pub enum VariablePayKind {
 }
 
 /// Which object(s) [`Effect::MoveAndModify`] moves onto the battlefield.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum MoveSubject {
     /// Resolve `TargetSpec` (`ThisObject`, `EventObject`, `Object(...)`,
     /// `CardInGraveyard(...)`, etc.) from the current resolution.
@@ -149,12 +152,17 @@ pub enum MoveSubject {
         /// Filter each candidate must match in that zone.
         filter: &'static Filter,
     },
+    // Lane "zones", 22.12.2026.
+    /// "Return this card and target land card …": the source, while it is
+    /// still the card the ability came from, and every surviving target,
+    /// moved as one event.
+    SourceAndTargets(TargetSpec),
 }
 
 /// Action taken on the moved permanent if the source permanent of
 /// [`Effect::MoveAndModify`] later leaves the battlefield (*Animate Dead*,
 /// *Dance of the Dead*, *Necromancy*).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum SourceLeaveAction {
     /// The permanent's controller sacrifices it.
     Sacrifice,
@@ -163,7 +171,7 @@ pub enum SourceLeaveAction {
 }
 
 /// The future event observed by an independent one-shot delayed ability.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum DelayedObservation {
     /// The watched permanent leaves the battlefield or becomes untapped.
     LeavesBattlefieldOrUntaps,
@@ -173,7 +181,7 @@ pub enum DelayedObservation {
 }
 
 /// Combat events supported by recurring, resolution-created observers.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum CombatWatchEvent {
     /// A creature becomes a blocker, once per declaration rather than per pair.
     Blocks,
@@ -184,7 +192,7 @@ pub enum CombatWatchEvent {
 /// Which object(s) from the current resolution a reflexive or delayed trigger
 /// captures as its event binding (`TargetSpec::EventObject`, LKI power/toughness,
 /// mana value, controller) when created (CR 603.7c, CR 603.12).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum TriggerRemember {
     /// No remembered object from the creating resolution (an event-based delayed
     /// trigger may still bind the future event's own object when it fires).
@@ -222,10 +230,16 @@ pub enum TriggerRemember {
     /// registered when that player has left the game (`CR 800.4a`).
     /// Appended to preserve replay identities.
     TargetController,
+    // Lane "effects".
+    /// Everything targeted, in one trigger that handles all of it together
+    /// ("those planeswalkers phase out at the beginning of the next end
+    /// step"), where [`Self::EachTarget`] makes one trigger for each.
+    /// [`Effect::WithRememberedObjects`] says what happens to them.
+    TargetsTogether,
 }
 
 /// What gates an on-resolution reflexive stack trigger (CR 603.12).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ReflexiveWhen {
     /// Fires unconditionally as this instruction resolves ("When …" / immediate
     /// reflexive trigger inside a resolved branch, CR 603.12).
@@ -243,7 +257,7 @@ pub enum ReflexiveWhen {
 
 /// Which step of a turn a delayed triggered ability (`Effect::RegisterDelayedTrigger`)
 /// waits for (CR 603.7).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum DelayedStep {
     /// Beginning of the upkeep step (CR 503.1).
     Upkeep,
@@ -263,7 +277,7 @@ pub enum DelayedStep {
 
 /// Lifetime and firing multiplicity of an event-driven delayed triggered ability
 /// (CR 603.7b–c).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum DelayedDuration {
     /// Fires at most once, whenever the event next occurs (no turn limit, CR 603.7b).
     OneShot,
@@ -282,7 +296,7 @@ pub enum DelayedDuration {
 
 /// When a delayed triggered ability registered by [`Effect::RegisterDelayedTrigger`]
 /// triggers (CR 603.7).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum DelayedTriggerWhen {
     /// At the beginning of a named step (CR 603.7a).
     AtStep {
@@ -326,7 +340,7 @@ pub enum DelayedTriggerWhen {
 
 /// Delayed cleanup scheduled for tokens created by [`Effect::CreateTokenCopy`]
 /// or [`Effect::ChooseAndCreateTokenCopy`] (CR 603.7).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum CopyCleanup {
     /// No delayed cleanup; the token remains on the battlefield indefinitely.
     None,
@@ -345,7 +359,7 @@ pub enum CopyCleanup {
 
 /// Repeat-selection restriction on [`Effect::ChooseOneRestricted`]
 /// (`CR 700.2i`, `CR 400.7`; *Demonic Pact*, *Henrika Domnathi*).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ModalRestriction {
     /// No repeat restriction — any mode may be chosen each time.
     None,
@@ -356,10 +370,17 @@ pub enum ModalRestriction {
     /// ("choose one that hasn't been chosen"); cleared on zone change per
     /// `CR 400.7`.
     OncePerPermanent,
+    // Lane effects2.
+    /// No repeat restriction, and the mode is chosen at random among those
+    /// that can be chosen ("choose one at random") unless the condition
+    /// holds as the choice is made: then the controller chooses. [`None`] is
+    /// always at random.
+    AtRandomUnless(Option<&'static crate::ability::Condition>),
 }
 
 /// A single effect operation.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+#[part(Effect)]
 pub enum Effect {
     /// Execute instructions for each exact graveyard card left by a creature
     /// this source damaged that died this turn, naming it as `EventObject`.
@@ -2568,13 +2589,21 @@ pub enum Effect {
     /// and Rampant Growth is one. A single `dest`/`tapped` pair used to be
     /// the whole vocabulary here, which is why every card that fetches two
     /// lands was inexpressible.
+    ///
+    /// The search begins whatever its player wants, and it is a search even
+    /// where nothing is found. "You **may** search your library" is asked
+    /// before it begins: [`Self::MayDo`] around this effect
+    /// ([`Self::MayDoFor`] around [`Self::SearchLibraryOf`] for another
+    /// player), so whoever declines has not searched and shuffles nothing.
     SearchLibrary {
         /// What to find.
         filter: &'static Filter,
         /// Where each found card goes, positionally. `finds.len()` is how
         /// many cards may be found.
         finds: &'static [Find],
-        /// Whether you may find fewer than `finds.len()` ("up to", "you may").
+        /// Whether you may find fewer than `finds.len()` ("up to"). Older
+        /// definitions also write "you may" with it, which begins the search
+        /// unasked.
         optional: bool,
     },
     /// Search your library for one matching card and reveal it without
@@ -3599,7 +3628,8 @@ pub enum Effect {
     ///
     /// - Boseiju, Who Endures and Assassin's Trophy: "**that player** may
     ///   search **their** library for …, put it onto the battlefield" —
-    ///   `library: ControllerOfTarget`, `owner_searches: true`, `optional`.
+    ///   `library: ControllerOfTarget`, `owner_searches: true`, inside a
+    ///   [`Self::MayDoFor`] of the same player.
     /// - Bribery: "search **target opponent's** library for a creature card
     ///   and put that card onto the battlefield **under your control**. Then
     ///   that player shuffles." — `library: Chosen`, `owner_searches: false`.
@@ -3622,7 +3652,8 @@ pub enum Effect {
         mana_value: Option<ManaValueBound>,
         /// Where each found card goes, positionally, as for `SearchLibrary`.
         finds: &'static [Find],
-        /// Whether fewer than `finds.len()` may be found ("up to", "may").
+        /// Whether fewer than `finds.len()` may be found ("up to"); "may" is
+        /// a question before the search, as for `SearchLibrary`.
         optional: bool,
     },
     /// "Search your library for up to `count` `filter` cards", where the
@@ -5659,6 +5690,10 @@ pub enum Effect {
         /// Object(s) or player(s) receiving the chosen counter kind.
         target: TargetSpec,
         /// Eligible counter kinds offered to the resolving ability's controller.
+        /// Empty: the kinds of counters already on the one object or player
+        /// `target` names ("choose a counter on it, then put another counter of that
+        /// kind on it", Dathon, His Heart Open). With none there is nothing
+        /// to choose and nothing happens.
         choices: &'static [CounterKind],
         /// Number of counters of the chosen kind to place.
         amount: Amount,
@@ -6849,6 +6884,328 @@ pub enum Effect {
     /// the card gone nobody is asked and the rest does not happen. Appended
     /// to preserve replay identities.
     ExileEventCardFromGraveyard,
+    // Lane "zones", 22.12.2026.
+    /// "Look at the top four cards of your library. You may reveal a creature
+    /// card and/or a land card from among them and put them into your hand.
+    /// Put the rest on the bottom": up to one card for each pick, each card
+    /// for one pick only, asked in the order the card names them. All picked
+    /// cards and the rest then change zones as one event, and the permanents
+    /// among them enter together.
+    PickEach {
+        /// The cards on offer.
+        from: PickFrom,
+        /// The optional picks, in printed order.
+        picks: &'static [CardPick],
+        /// Where the cards nobody picked go; [`ChooseMove::None`] leaves them.
+        rest: ChooseMove,
+    },
+
+    // Lane "targets", December 2026.
+    /// "Two target players exchange life totals" (Soul Conduit, CR 701.12c):
+    /// the two players one requirement names, each gaining or losing the life
+    /// that makes the other's previous total. All of it or nothing (CR
+    /// 701.12a), so with one of them gone nothing happens. Its requirement
+    /// is `TargetReq::exactly(TargetSpec::AnyPlayer, 2)`.
+    TargetPlayersExchangeLifeTotals,
+    // Lane "faults" (22.12.2026), appended to preserve replay identities.
+    /// A player may pay a price of several like objects at once, with life
+    /// beside it where the card asks for both: Bull Elephant's two Forests,
+    /// Tresserhorn's Lord's three creatures and 3 life.
+    PlayerMayPayTogether(&'static PriceTogether),
+    /// "Each player may …": every player named is asked in turn order, and
+    /// nothing happens before the last one has answered (CR 101.4). Written
+    /// as the `first` of an [`Self::CaptureAffected`], whose `then` acts for
+    /// those who said yes ([`PlayerRel::RememberedPlayer`]) and for those who
+    /// did not ([`PlayerRel::UnrememberedPlayer`]) at once; anywhere else the
+    /// answers would be lost, which a lint of the pool refuses.
+    ///
+    /// A later player may know the earlier answers, and is not shown them
+    /// yet: no public event says "chose to" without calling it a vote.
+    AskPlayers {
+        /// Who is asked.
+        players: PlayerRel,
+        /// What it takes to say yes.
+        needs: AskNeeds,
+    },
+    /// The first player named scries, looking at their own library and
+    /// ordering it (CR 701.22a). [`Self::Scry`] is the controller's.
+    PlayerScries {
+        /// Who scries.
+        player: PlayerRel,
+        /// How many cards.
+        amount: Amount,
+    },
+    /// "Shuffle this creature and target creature into their owners'
+    /// libraries": [`Self::ShuffleTargetsIntoOwnersLibraries`] with the
+    /// source among the cards, all of them moved as one event.
+    ShuffleSourceAndTargetsIntoOwnersLibraries,
+    /// Each player named searches their own library for up to `count` cards,
+    /// in turn order; then every card found moves as one event, and then they
+    /// shuffle (CR 101.4). Without a stated quality it is that many cards and
+    /// not fewer (CR 701.23d). "May search" asks first, with
+    /// [`Self::AskPlayers`].
+    PlayersSearch {
+        /// Who searches.
+        players: PlayerRel,
+        /// What may be found.
+        filter: &'static Filter,
+        /// The most each may find, read once as the searches begin.
+        count: Amount,
+        /// Where the cards go.
+        find: &'static Find,
+        /// Who shuffles in the end.
+        shuffle: SearchShuffle,
+    },
+    /// "It enters with two additional +1/+1 counters on it", "return it to
+    /// the battlefield attacking with a finality counter on it": carries
+    /// `effects` out, and every permanent they put onto the battlefield that
+    /// matches `filter` enters with these counters. The filter reads the
+    /// permanent as it would be on the battlefield (CR 614.12). The amount is
+    /// read once, before the first of them.
+    EntersWith {
+        /// What gets the counters.
+        filter: &'static Filter,
+        /// Their kind.
+        kind: CounterKind,
+        /// How many on each.
+        amount: Amount,
+        /// What puts the permanents onto the battlefield.
+        effects: &'static [Effect],
+    },
+    /// "Put three time counters on that card": counters on the cards `card`
+    /// names that are in exile. A card anywhere else gets none.
+    CountersInExile {
+        /// Which cards.
+        card: TargetSpec,
+        /// The kind of counter.
+        kind: CounterKind,
+        /// How many on each.
+        amount: Amount,
+    },
+    /// "If it doesn't have suspend, it gains suspend": the cards `card` names
+    /// that are in exile (CR 702.62). They lose it as they leave exile.
+    GainSuspend {
+        /// Which cards.
+        card: TargetSpec,
+    },
+    /// A permission to play the cards an [`Self::CaptureAffected`] around it
+    /// remembered: "you may play one of those cards", "its owner may play it.
+    /// A spell cast this way costs {2} more". [`Self::ExileWithPermission`]
+    /// is the plain one.
+    PlayRemembered {
+        /// Which spells and lands among them. Anything but [`Filter::Any`]
+        /// must hold [`Filter::Reference`], which is the card.
+        filter: &'static Filter,
+        /// Who may play them, and on what terms.
+        grant: crate::ZonePlayGrant,
+        /// For how long.
+        duration: crate::Duration,
+        /// How many may be played in all; `None` for each of them.
+        limit: Option<u8>,
+    },
+    /// "If that spell would be put into a graveyard, exile it instead", said
+    /// of a spell on the stack that an offer to play brought there (the
+    /// `then` of a [`Self::CaptureAffected`] around [`Self::Play`]), where
+    /// only some of the spells are meant or the card goes elsewhere.
+    InsteadOfGraveyard {
+        /// Which spells.
+        spell: TargetSpec,
+        /// Where they go.
+        to: SpellDetour,
+    },
+    /// "Put it into its owner's library third from the top", "put it on the
+    /// bottom of your library": one card, or a permanent, into its owner's
+    /// library at a place of its own.
+    PutInLibrary {
+        /// What is put there. An object that is not what it was any more
+        /// stays where it is (CR 400.7).
+        card: TargetSpec,
+        /// Whether the event's permanent has left the battlefield and the
+        /// card it became in a graveyard or in exile is meant ("when this
+        /// creature dies or is put into exile from the battlefield, put it
+        /// into its owner's library …").
+        departed: bool,
+        /// Where in the library.
+        place: LibraryPlace,
+    },
+    /// "You may reveal a sorcery card you own from outside the game and put
+    /// it into your hand". Unlike [`Self::WishToHand`] this never offers a
+    /// card in exile, which is in the game.
+    WishFromOutside {
+        /// Which cards qualify.
+        filter: &'static Filter,
+        /// Whether the player may take none although there is one.
+        may: bool,
+        /// Whether every player sees the card.
+        reveal: bool,
+    },
+    /// The cards the enclosing [`Self::CaptureAffected`] saw go to exile are
+    /// "exiled with" the source from now on (CR 406.6, 607.2a), as after
+    /// [`Self::ExileTargetsWithSource`]: "exile target opponent's graveyard"
+    /// on a permanent that speaks of the cards exiled with it.
+    LinkRemembered,
+    /// As [`Self::LinkRemembered`], and the cards go back to the zone they
+    /// were exiled from as the source leaves the battlefield (CR 610.3):
+    /// "exile that card until this creature leaves the battlefield", of a
+    /// card in a hand or a graveyard. The exile itself belongs under
+    /// [`Condition::SourceInZone`], since a source that is already gone
+    /// exiles nothing (CR 610.3b).
+    HoldRemembered(crate::ZoneRef),
+    /// [`Self::ExileTopWithPermission`] with the cards exiled face down (CR
+    /// 406.3): "look at the top card of that player's library, then exile it
+    /// face down. You may play that card for as long as it remains exiled."
+    /// The resolving controller may look at the cards while they are there,
+    /// and nobody else learns them until one is played.
+    ExileTopFaceDown {
+        /// Whose library top is exiled.
+        who: PlayerRel,
+        /// How many cards of each.
+        count: Amount,
+        /// What the resolving controller may do with them.
+        permission: ExilePermission,
+    },
+    /// "You may reveal exactly two cards you own with different names from
+    /// outside the game": both or none. The cards stay where they are, and
+    /// the enclosing [`Self::CaptureAffected`] remembers them for the choice
+    /// that follows.
+    RevealTwoFromOutside {
+        /// Which cards qualify.
+        filter: &'static Filter,
+    },
+    /// "… with the same name as that creature": the name the card or
+    /// permanent has as this happens, for the steps behind it and for
+    /// [`Filter::NamedBySource`]. It stands before the step that moves the
+    /// object, since a permanent may have another name than its card.
+    NameOf {
+        /// Whose name.
+        card: TargetSpec,
+    },
+    /// "Search that player's graveyard, hand, and library for any number of
+    /// cards with that name and exile them. Then that player shuffles.": one
+    /// question about all three zones. The name is the one chosen by
+    /// [`Self::ChooseCardName`] or read by [`Self::NameOf`].
+    ExileNamed {
+        /// Whose zones are searched.
+        whose: PlayerRel,
+        /// "Up to four".
+        most: Option<u8>,
+        /// "All cards": those in the graveyard are exiled without a choice.
+        /// A card in a hidden zone may stay unfound all the same (CR
+        /// 701.23b).
+        all: bool,
+        /// Whether the enclosing [`Self::CaptureAffected`] remembers only
+        /// what left the hand ("draws a card for each card exiled from their
+        /// hand this way"), and not every card.
+        from_hand: bool,
+    },
+    /// "Exile it. If you do, create a token that's a copy of that creature":
+    /// a copy of the event's object as it left the battlefield, whatever has
+    /// become of its card since (CR 608.2h). [`Self::CreateTokenCopy`] of
+    /// [`TargetSpec::EventObject`] copies the card where this resolution put
+    /// it, which is another thing for what was itself a copy.
+    CreateTokenCopyOfDeparted {
+        /// How many tokens.
+        amount: Amount,
+        /// Characteristic exceptions applied in Layer 1 (CR 707.9b).
+        mods: &'static [crate::ability::CopyMod],
+    },
+    // Lane values, appended to preserve replay identities.
+    /// "Deals N damage to the player or planeswalker it's attacking"
+    /// (Hellrider), for the attack the trigger is about.
+    ///
+    /// The attacker is the creature as it was declared: one that left the
+    /// battlefield since still names what it attacked (CR 608.2h). A
+    /// planeswalker that is no longer there is dealt nothing, and the damage
+    /// never turns to its controller. A battle is neither player nor
+    /// planeswalker.
+    DealDamageToAttackedBy {
+        /// The attacking creature: [`TargetSlot::This`],
+        /// [`TargetSlot::EventObject`] or [`TargetSlot::Attached`].
+        attacker: TargetSlot,
+        /// Whether the attacker deals it ("it deals damage equal to its
+        /// power", Mage Slayer) or the ability's source.
+        by_attacker: bool,
+        /// How much.
+        amount: Amount,
+    },
+    /// "Deals N damage to target creature. Excess damage is dealt to that
+    /// creature's controller instead" (Flame Spill), as one event.
+    ///
+    /// What is lethal is read before any prevention or replacement: the
+    /// toughness less the damage already marked, or 1 from a source with
+    /// deathtouch (CR 120.4a, 120.10).
+    DealDamageExcessToController {
+        /// Who deals it: [`TargetSlot::This`] is the spell or ability's
+        /// source; any other slot is a creature that must still be one
+        /// (CR 608.2b).
+        dealer: TargetSlot,
+        /// What it is dealt to.
+        to: TargetSlot,
+        /// How much.
+        amount: Amount,
+        /// "If the creature you control has trample, excess damage is dealt
+        /// …": without trample all of it stays on the creature.
+        only_with_trample: bool,
+    },
+    /// [`Self::BecomeCopy`] "until your next turn" (Shapesharer, Crystalline
+    /// Resonance): the copy ends as the next turn of this effect's controller
+    /// begins, whoever controls the permanent then. Appended to preserve
+    /// replay identities.
+    BecomeCopyUntilYourNextTurn {
+        /// Which permanent becomes the copy, as in [`Self::BecomeCopy`].
+        subject: TargetSlot,
+        /// What it becomes a copy of.
+        original: TargetSpec,
+        /// Reads the original from the second targets instead.
+        original_is_second_target: bool,
+        /// Characteristic exceptions applied in Layer 1 (CR 707.9b).
+        mods: &'static [crate::ability::CopyMod],
+    },
+    // --- end of lane "values" ---
+    // Lane "triggers2", appended to preserve replay identities.
+    /// "… that's tapped and attacking that player": a creature this resolution
+    /// puts onto the battlefield attacking after this instruction attacks the
+    /// player `whom` names, or with `or_planeswalker` a planeswalker they
+    /// control, and nobody chooses otherwise (CR 508.4). It enters and never
+    /// attacks when that player has left (CR 508.4a).
+    AttacksWhom {
+        /// The player who is attacked.
+        whom: PlayerRel,
+        /// "That player or a planeswalker they control".
+        or_planeswalker: bool,
+    },
+    /// "… and it's attacking": creatures already on the battlefield become
+    /// attacking creatures under the active player's control, which is what
+    /// "put onto the battlefield tapped and attacking" does once the card is
+    /// there (CR 508.4). They never "attacked" (CR 508.3a). What each attacks
+    /// is chosen, unless [`Self::AttacksWhom`] said so before.
+    JoinAttack(DefinedObjects),
+    /// "Return those cards to the battlefield under their owner's control. If
+    /// a land enters this way, it enters tapped": the exiled group a delayed
+    /// trigger was made with ([`Self::AtNextEndStepIfStillExiled`]).
+    ReturnExiledGroupLandsTapped,
+    // Lane mixed2.
+    /// "Exile all but the bottom card of target player's library", "each
+    /// player exiles all but the bottom six cards of their library face
+    /// down" (CR 406.3): counted for each of those libraries alone.
+    ExileAllButBottom {
+        /// Whose libraries.
+        who: PlayerRel,
+        /// How many cards stay at the bottom.
+        keep: u32,
+        /// Whether nobody may look at what was exiled.
+        face_down: bool,
+    },
+    /// "Activate only if there are twenty-five or more loyalty counters among
+    /// Jaces you control" (CR 602.5b) printed on a loyalty ability: the first of
+    /// its effects says when it may be activated, and does nothing as the ability
+    /// resolves. Every other activated ability has a field for this
+    /// ([`crate::AbilityDef::ActivatedConditional`]).
+    ActivateOnlyIf {
+        /// What has to hold as the ability is activated.
+        condition: crate::Condition,
+    },
+    // End of lane mixed2.
     // --- lane "statics": append only at the end of this block ---
     /// Haunt (CR 702.55a): exile this card from the graveyard haunting the
     /// target. The card stays bound to that creature ([`Filter::HauntedBySource`]).
@@ -6869,10 +7226,301 @@ pub enum Effect {
     /// prints it. Appended to preserve replay identities.
     CastParadigmCopy,
     // --- end of the block of lane "statics" ---
+    // Lane "effects", from here on.
+    /// "End the turn" (CR 725.1; *Time Stop*). The rest of this resolution
+    /// still happens, then every spell and ability on the stack is exiled,
+    /// this one too, what had triggered and was not yet on the stack never
+    /// gets there, and the game goes straight to the cleanup step.
+    EndTheTurn,
+    /// "End the combat phase" (CR 725.2; *Mandate of Peace*): as
+    /// [`Self::EndTheTurn`], but the game goes to the next phase, with no
+    /// end of combat step between. Nothing at all outside a combat phase
+    /// (CR 725.2g).
+    EndCombatPhase,
+    /// `effects` as instructions to another player: "its controller amasses
+    /// Goblins X" (*Azog*), "target player scries X". Within them "you" is
+    /// that player, who makes their choices and whose library, permanents
+    /// and tokens they are about. An amount that asks about the ability's own
+    /// controller has no place in them. `who` names one player; a player who
+    /// has left does nothing.
+    AsPlayer {
+        /// The one player who carries the instructions out.
+        who: PlayerRel,
+        /// What that player does, in order.
+        effects: &'static [Effect],
+    },
+    /// A permanent the instruction names connives N (CR 701.50), where
+    /// [`Self::Connive`] is about the target or the source: "you may have it
+    /// connive" of the creature that entered. One that has left the
+    /// battlefield still has its last controller draw and discard
+    /// (CR 701.50b).
+    ConniveObject {
+        /// Which permanent: the event's, or the one the source is attached to.
+        target: TargetSpec,
+        /// N, 1 for a plain "connives".
+        amount: Amount,
+    },
+    /// "It becomes unprepared" (CR 723.3b): the prepared designation goes,
+    /// and with it the copy of the prepare spell in exile.
+    BecomeUnprepared {
+        /// Which permanent: the event's, or the one the source is attached to.
+        target: TargetSpec,
+    },
+    /// "Each player gains control of all [permanents] they own" (*Brooding
+    /// Saurian*), all at once and for good (CR 611.2c). For all creatures
+    /// there is [`Self::AllCreaturesToOwner`].
+    PermanentsToOwners {
+        /// Which permanents go home.
+        filter: &'static Filter,
+    },
+    /// "You may reselect which player or permanent \[these creatures\] are
+    /// attacking" (CR 508.7; *Portal Mage*). The controller chooses, for each
+    /// creature they want to, among the opponents of its controller and what
+    /// those control or protect; keeping what it attacks is one of the
+    /// answers, so the "may" needs no question of its own.
+    ReselectAttacked {
+        /// Which attacking creatures.
+        creatures: ReselectedAttackers,
+        /// "Which player", with no planeswalker or battle among the choices
+        /// (*Capricopian*).
+        players_only: bool,
+    },
+    // --- lane "values", bundle 3 ---
+    /// These players skip a part of a turn, once (CR 614.10): "skip your next
+    /// untap step" (Avizoa), "target player skips all combat phases of their
+    /// next turn" (False Peace). A part that another effect already skips
+    /// leaves the obligation waiting (CR 614.10a). Appended to preserve replay
+    /// identities.
+    SkipNext {
+        /// Who skips.
+        player: PlayerRel,
+        /// What.
+        part: SkippedPart,
+    },
+    /// The named players each get `amount` counters of a kind that has no
+    /// instruction of its own ("you get an experience counter").
+    PlayerCounters {
+        /// Recipients relative to the resolution.
+        who: PlayerRel,
+        /// Which counters.
+        kind: CounterKind,
+        /// How many.
+        amount: Amount,
+    },
+    /// "Prevent the next N damage that would be dealt to any target this turn.
+    /// You gain life equal to the damage prevented this way" (Candles' Glow):
+    /// [`Self::PreventNextDamage`] whose shield runs `then` each time it has
+    /// prevented some, with [`ThisWay::DamagePrevented`] bound to what it
+    /// prevented just then (CR 615.5, 615.7).
+    PreventNextAmountWithThen {
+        /// Whom the shield is on.
+        target: TargetSpec,
+        /// How much it prevents in all.
+        amount: Amount,
+        /// What happens each time it has prevented damage.
+        then: DamageRider,
+    },
+    /// "For each kind of counter on target permanent or player, give that
+    /// permanent or player another counter of that kind" (Skyship Plunderer):
+    /// what proliferating does to one it chooses, here to a target.
+    AnotherCounterOfEachKind {
+        /// The permanent or player.
+        target: TargetSpec,
+    },
+    /// [`Self::BecomeCopyUntilYourNextTurn`] with another end: "enchanted
+    /// creature becomes a copy of that creature until this Aura leaves the
+    /// battlefield" (Secret Invasion). Nothing happens once that has come
+    /// already (CR 611.2b).
+    BecomeCopyWhile {
+        /// Who becomes the copy.
+        subject: TargetSlot,
+        /// What it becomes a copy of.
+        original: TargetSpec,
+        /// Reads the original from the second targets instead.
+        original_is_second_target: bool,
+        /// How long.
+        tie: CopyTie,
+        /// Characteristic exceptions applied in Layer 1 (CR 707.9b).
+        mods: &'static [crate::ability::CopyMod],
+    },
+    // --- end of lane "values", bundle 3 ---
+    // --- lane "newsets" ---
+    /// "Look at the top four cards of your library and separate them into a
+    /// face-down pile and a face-up pile. An opponent chooses one of the
+    /// piles": `separator` looks at the cards and names the face-down pile,
+    /// the rest are shown to everybody, and either pile may be empty (CR
+    /// 700.3, 700.3d, 701.20e). `pile_chooser` learns of the face-down pile
+    /// how many cards it has and nothing else. The branches run as those of
+    /// [`Self::SeparateIntoTwoPiles`] do.
+    SeparateFaceDownAndFaceUp {
+        /// Who looks at the cards and separates them.
+        separator: PlayerRel,
+        /// Who chooses one of the two piles.
+        pile_chooser: PlayerRel,
+        /// Whose library.
+        library: PlayerRel,
+        /// How many cards from the top.
+        count: Amount,
+        /// Effects on the chosen pile, bound as `Found`.
+        chosen_pile: &'static [Effect],
+        /// Effects on the other pile, bound as `Found`.
+        unchosen_pile: &'static [Effect],
+    },
+    /// Airbend (CR 701.65a): exile them, permanents or spells, and for as
+    /// long as each card stays exiled, its owner may cast it by paying {2}
+    /// rather than its mana cost. A land is never cast, and a token is gone.
+    Airbend {
+        /// What is exiled.
+        what: MoveSubject,
+    },
+    /// "Gain control of target spell" (*Commandeer*). A permanent spell's
+    /// permanent enters under its new controller (CR 608.3a), and "you" in
+    /// the spell is that player from here on.
+    GainControlOfSpell {
+        /// The spell.
+        target: TargetSpec,
+    },
+    /// "Exchange \[player\]'s life total with this creature's toughness" or
+    /// its power (CR 701.12g; *Tree of Perdition*). All of it happens or none
+    /// (CR 701.12a): the creature is on the battlefield, and the player may
+    /// gain or lose the difference. The value it sets lasts.
+    ExchangeLifeWithSource {
+        /// Whose life total.
+        player: PlayerRel,
+        /// Its toughness, or its power.
+        toughness: bool,
+    },
+    /// "Change a target of target spell or ability to this creature"
+    /// (*Spellskite*, CR 115.7b) and "if target spell has only one target and
+    /// that target is a creature, change that spell's target to another
+    /// creature" (*Meddle*): one of the first target's targets moves to
+    /// another that is legal for it, or none does.
+    ChangeOneTarget {
+        /// What a target must be to be changed. Only `Filter::Any` lets a
+        /// player through.
+        from: &'static Filter,
+        /// What the new target must match, beside being legal for the spell.
+        to: &'static Filter,
+        /// Whether a spell with more targets than one is left alone.
+        sole: bool,
+    },
+    /// "You may choose new targets for that spell" (CR 115.7d), about the
+    /// spell the trigger is about (*Speedball, New Warrior*).
+    ChooseNewTargetsOfEvent,
+    /// Time travel (CR 701.56a): for each permanent you control with a time
+    /// counter on it and each suspended card you own, you may add a time
+    /// counter or remove one.
+    TimeTravel,
+    /// It becomes day, or night, or the other of the two (CR 732.1).
+    /// Appended to preserve replay identities.
+    BecomeDayOrNight(DayOrNight),
+    /// Choose one of these card types and carry out what stands beside it
+    /// (CR 205.2a, CR 608.2d): "choose creature or land", then what the card
+    /// says of "the chosen type", written out for each. Appended to preserve
+    /// replay identities.
+    ChooseCardType {
+        /// The types on offer, in the order they are listed.
+        types: &'static [baylee_core::types::TypeSet],
+        /// What is done for each of them, one for one.
+        choices: &'static [Effect],
+    },
+    /// "Conjure a card named …": a new card from outside the game, owned by
+    /// this ability's controller and a card in every respect, not a token.
+    /// Appended to preserve replay identities.
+    Conjure(&'static Conjure),
+    /// [`Self::Earthbend`] with a number counted as the ability resolves
+    /// ("earthbend X, where X is the number of Forests you control").
+    EarthbendAmount(Amount),
+    /// These instructions with everything the resolving delayed trigger
+    /// remembers ([`TriggerRemember::TargetsTogether`]) in the place of
+    /// their targets. An object that has become another one since is left
+    /// out (CR 603.7c, 400.7).
+    WithRememberedObjects(&'static [Effect]),
+    // Lane "effects2", 22.12.2026.
+    /// "Each opponent who does can't attack you during their next turn":
+    /// one restriction for each player named, which holds while that player
+    /// takes the next turn of theirs and ends with it (CR 508.1c).
+    CantAttackYouNextTurn {
+        /// Who can't attack.
+        players: PlayerRel,
+    },
+}
+
+/// What [`Effect::Conjure`] brings into the game.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub struct Conjure {
+    /// The card; where there are several, one of them at random each time.
+    pub cards: &'static [baylee_core::ids::CardIndex],
+    /// How many. [`ConjureTo::AttachedToEach`] counts for itself.
+    pub count: Amount,
+    /// Where they go.
+    pub to: ConjureTo,
+    /// Whether they are revealed.
+    pub reveal: bool,
+}
+
+/// Where a conjured card goes.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum ConjureTo {
+    /// Onto the battlefield under the conjurer's control.
+    Battlefield,
+    /// Onto the battlefield, one for each of these permanents and attached
+    /// to it. One that may not be attached there is not conjured (CR 303.4g).
+    AttachedToEach(&'static Filter),
+    /// Into the conjurer's hand.
+    Hand,
+    /// Into the conjurer's library, which is then shuffled.
+    Library,
+}
+
+/// What [`Effect::BecomeDayOrNight`] makes it.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum DayOrNight {
+    /// "It becomes day."
+    Day,
+    /// "It becomes night."
+    Night,
+    /// "If it's night, it becomes day. Otherwise, it becomes night."
+    TheOther,
+}
+
+/// The creatures of an [`Effect::ReselectAttacked`].
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum ReselectedAttackers {
+    /// The targets, as many as were chosen.
+    Targets,
+    /// The source.
+    This,
+    /// Every attacking creature that matches as this resolves.
+    All(&'static Filter),
+}
+
+/// What ends the copy of [`Effect::BecomeCopyWhile`].
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum CopyTie {
+    /// "Until this leaves the battlefield."
+    UntilSourceLeaves,
+    /// "For as long as this remains attached to it."
+    WhileSourceAttached,
+    /// "For as long as that creature remains tapped", the one copied.
+    WhileOriginalTapped,
+}
+
+/// The part of a turn [`Effect::SkipNext`] takes from a player.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum SkippedPart {
+    /// Their next untap step.
+    UntapStep,
+    /// Their next draw step.
+    DrawStep,
+    /// Every combat phase of their next turn.
+    CombatPhasesOfNextTurn,
+    /// Their next combat phase this turn, if one is still to come.
+    CombatPhaseThisTurn,
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum DiceRollMode {
     /// Sum all kept die results (*Clown Car*, *Pair o' Dice Lost*, single-die rolls).
     Sum,
@@ -6883,7 +7531,7 @@ pub enum DiceRollMode {
 }
 
 /// Candidate player filter evaluated at resolution by [`Effect::ChoosePlayerEx`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum PlayerFilter {
     /// Any living player matching `PlayerRel`.
     Among(PlayerRel),
@@ -6899,10 +7547,15 @@ pub enum PlayerFilter {
     /// Any living opponent whom the source permanent did not attack during its
     /// controller's most recent combat phase (*Territorial Hellkite*).
     OpponentNotAttackedBySourceLastCombat,
+    // --- lane "newsets" ---
+    /// Any living player matching `PlayerRel` whom this resolution has
+    /// recorded: "choose an opponent with the highest number" after
+    /// [`Effect::SecretChooseNumbers`] recorded everybody tied for it.
+    Remembered(PlayerRel),
 }
 
 /// Simultaneous secret numeric choice specification for [`Effect::SecretChooseNumbers`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub struct SecretNumberChoice {
     /// Players who secretly choose a number (collected in APNAP order).
     pub players: PlayerRel,
@@ -6939,7 +7592,7 @@ pub struct SecretNumberChoice {
 }
 
 /// Non-mana unless-cost offered to any player in APNAP order by [`Effect::AnyPlayerMayPayCost`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, crate::Parts)]
 pub enum AnyPlayerCost {
     /// Have the resolving source deal `N` damage to the paying player.
     DamageToYou(u16),
@@ -6957,10 +7610,25 @@ pub enum AnyPlayerCost {
         /// Exact number of matching graveyard cards to exile.
         count: u8,
     },
+    // Lane effects.
+    /// Pay that much life.
+    PayLife(u16),
+    /// Discard that many cards.
+    Discard(u8),
+    /// Tap `count` untapped permanents matching `filter`.
+    Tap {
+        /// Permanents eligible to be tapped.
+        filter: &'static Filter,
+        /// Exact number of matching permanents to tap.
+        count: u8,
+    },
+    /// "Any opponent may …": the same price, offered only to the opponents
+    /// of the effect's controller. Written around one of the others.
+    OfOpponents(&'static AnyPlayerCost),
 }
 
 /// Which kinds of stack objects [`Effect::CounterAll`] can counter.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, crate::Parts)]
 pub enum CounterScope {
     /// Only spells (`ObjectKind::Spell`).
     Spells,
@@ -6971,7 +7639,7 @@ pub enum CounterScope {
 }
 
 /// Destination zone when countering a spell to somewhere other than its owner's graveyard.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, crate::Parts)]
 pub enum CounterDestination {
     /// Return to its owner's hand.
     Hand,
@@ -6982,7 +7650,7 @@ pub enum CounterDestination {
 }
 
 /// Multi-player modal choice specification for [`Effect::PlayersChooseMode`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub struct MultiPlayerChoice {
     /// Players asked in APNAP order.
     pub players: PlayerRel,
@@ -6997,7 +7665,7 @@ pub struct MultiPlayerChoice {
 }
 
 /// Outcome rule after every player answers [`Effect::PlayersChooseMode`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum MultiPlayerChoiceAggregate {
     /// Run `branches[mode]` for each player who chose `mode`, ordered by mode index then APNAP.
     PerModeChooser,
@@ -7009,7 +7677,7 @@ pub enum MultiPlayerChoiceAggregate {
 /// Which object's counters (or last-known battlefield counters, `CR 122.8`) are
 /// copied by [`Effect::PutAllCountersFrom`] and
 /// [`Effect::PutAllCountersFromIntoFound`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum CounterDonor {
     /// The ability's own source (or its LKI if sacrificed/departed).
     Source,
@@ -7018,7 +7686,7 @@ pub enum CounterDonor {
 }
 
 /// Subject whose counters are multiplied by [`Effect::MultiplyCounters`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum CounterSubject {
     /// Every legal permanent target in the resolving target list.
     Targets,
@@ -7033,7 +7701,7 @@ pub enum CounterSubject {
 }
 
 /// Source permanent(s) losing counters in [`Effect::MoveCounters`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum MoveCounterSource {
     /// Explicit target slot (`TargetSlot::First`, etc.).
     Slot(TargetSlot),
@@ -7047,7 +7715,7 @@ pub enum MoveCounterSource {
 }
 
 /// Destination permanent(s) receiving counters in [`Effect::MoveCounters`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum MoveCounterDest {
     /// Explicit target slot (`TargetSlot::Second`, etc.).
     Slot(TargetSlot),
@@ -7067,7 +7735,7 @@ pub enum MoveCounterDest {
 }
 
 /// Quantity rule for [`Effect::MoveCounters`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum MoveCounterCount {
     /// Move exactly `u16` counters (or choose one kind when `kind` is `None`).
     Exact(u16),
@@ -7084,8 +7752,27 @@ pub enum MoveCounterCount {
     OneOfEachKindNotOnDest,
 }
 
+/// The price of [`Effect::PlayerMayPayTogether`]: all of it is paid at once or
+/// nothing of it.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub struct PriceTogether {
+    /// Who decides and pays.
+    pub player: PlayerRel,
+    /// The objects paid and how many of them, each paid by this part, which
+    /// names an object; `None` where only `paid` and life make the price.
+    pub objects: Option<(&'static crate::CostPart, u8)>,
+    /// The life paid with them.
+    pub life: u8,
+    /// What happens once the price is paid; what else the card has the
+    /// player do as part of the price ("have target opponent draw three
+    /// cards") stands first in it.
+    pub paid: &'static [Effect],
+    /// What happens when it is not.
+    pub unpaid: &'static [Effect],
+}
+
 /// Subject losing counters in [`Effect::RemoveCounters`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum RemoveCounterSubject {
     /// Legal target permanents (or players when `Player` targets exist).
     Targets,
@@ -7103,7 +7790,7 @@ pub enum RemoveCounterSubject {
 }
 
 /// Quantity rule for [`Effect::RemoveCounters`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum RemoveCounterCount {
     /// Remove exactly `Amount` counters (clamped to available counters, CR 609.3).
     Exact(Amount),

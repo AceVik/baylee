@@ -43,6 +43,7 @@ use std::sync::Arc;
 mod index;
 mod keyword_instances;
 mod projection;
+mod restrictions;
 pub(crate) use keyword_instances::{keyword_instances, keyword_instances_with_plan};
 pub(crate) use projection::recompute_cow;
 
@@ -143,6 +144,8 @@ impl LayerPlan {
                     .enumerate()
                     .filter(|(_, fx)| {
                         include(fx)
+                            // It waits for a spell and is about nothing yet.
+                            && fx.origin != crate::effects::EffectOrigin::NextMatchingSpell
                             && (fx.layer == layer
                                 || crate::artifact_animation::continues_in(fx.modifier, layer))
                     })
@@ -830,8 +833,11 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         // Another object's characteristics decide these, so any modifier
         // may move them.
         Filter::AttachedTo(_)
+        | Filter::HasAttached(_)
         | Filter::BlockedThisTurnBy(_)
+        | Filter::GreatestPowerOfItsController(_)
         | Filter::SharesNameWithAnotherPermanent
+        | Filter::SharesNameWithPermanent(_)
         | Filter::SharesAColorWith(_)
         | Filter::SharesColorWithMostCommon(_)
         | Filter::SharesCreatureTypeWith(_)
@@ -843,7 +849,9 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::PowerAtMostAmount(_)
         | Filter::PowerAtLeastAmount(_)
         | Filter::PowerEqualsAmount(_)
-        | Filter::ToughnessEqualsAmount(_) => true,
+        | Filter::ToughnessEqualsAmount(_)
+        | Filter::ToughnessAtMostAmount(_)
+        | Filter::ToughnessAtLeastAmount(_) => true,
         Filter::OfSourceChosenColor | Filter::ChosenColor => matches!(
             modifier,
             Modifier::AddColor(_)
@@ -868,6 +876,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
                     | Modifier::AddSubtype(_)
                     | Modifier::AllCreatureTypes
                     | Modifier::ReplaceCreatureTypes(_)
+                    | Modifier::LoseAllCreatureTypes
                     | Modifier::AllBasicLandTypes
                     | Modifier::SetLandType(_)
                     | Modifier::SetLandTypeToChosen
@@ -894,6 +903,9 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         Filter::ToughnessAtMost(_)
         | Filter::ToughnessAtLeast(_)
         | Filter::PowerAtLeast(_)
+        | Filter::BasePower(..)
+        | Filter::BaseToughness(..)
+        | Filter::PowerAgainstBase(_)
         | Filter::PowerAtMost(_)
         | Filter::PowerAtMostSourcePower
         | Filter::PowerLessThanSourcePower
@@ -981,7 +993,9 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::HasNonManaActivatedAbility => {
             matches!(layer, Layer::Ability | Layer::Type)
         }
-        Filter::ActivatedAbilityFrom(filter) => could_change_match(modifier, filter, layer),
+        Filter::ActivatedAbilityFrom(filter)
+        | Filter::AbilityFrom(filter)
+        | Filter::TriggeredAbilityFrom(filter) => could_change_match(modifier, filter, layer),
         Filter::TargetsPermanentYouControl => matches!(layer, Layer::Control),
         Filter::TargetsYouControl(filter) => {
             matches!(layer, Layer::Control) || could_change_match(modifier, filter, layer)
@@ -1013,6 +1027,9 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::AttackingYouOrYourPlaneswalker
         | Filter::DefendingPlayerIsYou
         | Filter::Attacking
+        | Filter::AttackingAlone
+        | Filter::HasDealtCombatDamage
+        | Filter::ColorInManaCost(_)
         | Filter::BandedWithSource
         | Filter::NotTargetedByAnotherNamed(_)
         | Filter::Blocking
@@ -1021,6 +1038,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::EnteredThisTurn
         | Filter::PutIntoGraveyardThisTurn
         | Filter::SurveilledByYouThisTurn
+        | Filter::YouPutCounterOnThisTurn(_)
         | Filter::EnteredCurrentZoneThisTurn(_)
         | Filter::ExiledByYou
         | Filter::AttackedThisTurn
@@ -1041,7 +1059,12 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::IsRemembered
         | Filter::NotRemembered
         | Filter::CastForBlitz
+        | Filter::Emerged
+        | Filter::HasDealtDamage
         | Filter::FirstMatchingSpellThisTurn(_)
+        | Filter::NthMatchingSpellThisTurn(..)
+        | Filter::AttackingDefender(_)
+        | Filter::Prepared
         | Filter::BlockingReference
         | Filter::BlockedByReferenceThisTurn
         | Filter::BlockedReferenceThisTurn
@@ -1055,17 +1078,22 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::BlockedByRemembered
         | Filter::IsAttached
         | Filter::CmcAtMost(_)
+        | Filter::ManaValueParity { .. }
         | Filter::CmcAtMostX
         | Filter::CmcExactlyX
         | Filter::CmcAtMostColorsSpent
         | Filter::ByGift { .. }
+        | Filter::ByOptionalCost { .. }
         | Filter::CmcAtMostSnowManaSpent
         | Filter::SameManaValueAsSource
         | Filter::WarpedInExile
         | Filter::CmcAtLeast(_)
         | Filter::ManaCostIs(_)
+        | Filter::XInManaCost
+        | Filter::LoyaltyAbility
         | Filter::InZone(_)
         | Filter::Kicked
+        | Filter::CastUsingTeamwork
         | Filter::CastFromHand
         | Filter::WasCast
         | Filter::WasCastByYou
@@ -1075,6 +1103,10 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::BlockedByReference
         | Filter::DealtDamageThisTurn
         | Filter::DealtDamageToPlayerThisTurn(_)
+        | Filter::Goaded
+        | Filter::Renowned
+        | Filter::Suspended
+        | Filter::Transformed
         | Filter::BlockedThisTurn
         | Filter::AttackedDuringControllersLastTurn
         | Filter::TwiceCmcExactlyX
@@ -1408,6 +1440,9 @@ fn apply(
         Modifier::RemoveType(t) => c.types = c.types.difference(*t),
         Modifier::AddSubtype(s) => c.subtypes.insert(*s),
         Modifier::AllCreatureTypes => c.subtypes = c.subtypes.union(SubtypeSet::ALL_CREATURE),
+        Modifier::LoseAllCreatureTypes => {
+            c.subtypes = c.subtypes.difference(SubtypeSet::ALL_CREATURE);
+        }
         Modifier::ReplaceCreatureTypes(s) => {
             c.subtypes = c.subtypes.difference(SubtypeSet::ALL_CREATURE);
             c.subtypes.insert(*s);
@@ -1541,6 +1576,7 @@ fn apply(
         | Modifier::Harmonize(_)
         | Modifier::GrantRipple(_)
         | Modifier::GrantBlitzCardManaCost
+        | Modifier::GrantEmergeCardManaCost
         | Modifier::GrantProwl(_)
         | Modifier::GrantFreerunning(_)
         | Modifier::GrantMiracle(_)
@@ -1580,6 +1616,12 @@ fn apply(
         | Modifier::ExtraLandDrops(_)
         | Modifier::CantActivateArtifacts
         | Modifier::OpponentsCantActivate
+        | Modifier::UnspentManaStays { .. }
+        | Modifier::UnspentManaBecomes(_)
+        | Modifier::CantBecomeUntapped
+        | Modifier::InsteadOfDestruction(_)
+        | Modifier::DrawBeforeConniving
+        | Modifier::MustAttackDefender(_)
         | Modifier::CantActivate
         | Modifier::ChosenNameCantActivate
         | Modifier::OpponentsCastAsSorcery
@@ -1707,6 +1749,8 @@ fn apply(
         | Modifier::SpellCastLimitPerTurn { .. }
         | Modifier::MatchingSpellCastLimitPerTurn { .. }
         | Modifier::PlayerHexproof { .. }
+        | Modifier::PlayerShroud { .. }
+        | Modifier::MaxHandSize { .. }
         | Modifier::GrantActivated { .. }
         | Modifier::GrantActivatedDefinition(_)
         | Modifier::GrantActivatedFromLinkedExile(_)
@@ -1727,6 +1771,7 @@ fn apply(
         | Modifier::ActivatedAbilitiesCostLess { .. }
         | Modifier::FirstSpellEachTurnCostAdjust { .. }
         | Modifier::MustAttackPlayer(_)
+        | Modifier::MustAttackSeats(_)
         | Modifier::ModifyLifeGain { .. }
         | Modifier::PreventDamageRemovingCounters { .. }
         | Modifier::PreventDamageToAffectedIfAtMost(_)

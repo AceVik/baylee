@@ -29,7 +29,7 @@ impl DuelHost for ScriptedHost {
 }
 
 /// An app with just enough in it to run `poll_host` over a script.
-fn table_told(messages: Vec<HostMessage>) -> App {
+pub(crate) fn table_told(messages: Vec<HostMessage>) -> App {
     let mut app = App::new();
     app.add_plugins(bevy::asset::AssetPlugin::default())
         // `poll_host` moves the phase on, and a `NextState` written without
@@ -99,7 +99,7 @@ fn the_first_view_of_a_table_is_heard_as_nothing() {
 /// A question addressed to this seat.
 #[test]
 fn being_asked_something_is_heard() {
-    let app = table_told(vec![HostMessage::Choice(Box::new(priority()))]);
+    let app = table_told(vec![HostMessage::Choice(Box::new(priority()), None)]);
     assert_eq!(cue_names(&app), [Cue::YourMove]);
 }
 
@@ -108,9 +108,9 @@ fn being_asked_something_is_heard() {
 #[test]
 fn the_same_question_re_sent_is_heard_once() {
     let app = table_told(vec![
-        HostMessage::Choice(Box::new(priority())),
-        HostMessage::Choice(Box::new(priority())),
-        HostMessage::Choice(Box::new(priority())),
+        HostMessage::Choice(Box::new(priority()), None),
+        HostMessage::Choice(Box::new(priority()), None),
+        HostMessage::Choice(Box::new(priority()), None),
     ]);
     assert_eq!(cue_names(&app), [Cue::YourMove]);
 }
@@ -122,7 +122,7 @@ fn the_end_of_a_game_is_heard_from_the_chair_it_happened_to() {
         winner: Some(Victor::Player(PlayerId::new(1))),
         reason: EndReason::LastPlayerStanding,
     });
-    let app = table_told(vec![HostMessage::Choice(Box::new(over))]);
+    let app = table_told(vec![HostMessage::Choice(Box::new(over), None)]);
     assert_eq!(cue_names(&app), [Cue::GameLost]);
 }
 
@@ -145,7 +145,7 @@ fn a_refusal_after_the_result_is_not_heard() {
         reason: EndReason::LastPlayerStanding,
     });
     let app = table_told(vec![
-        HostMessage::Choice(Box::new(over)),
+        HostMessage::Choice(Box::new(over), None),
         HostMessage::Failed("illegal action for your seat".into()),
     ]);
     assert_eq!(
@@ -160,7 +160,7 @@ fn a_refusal_after_the_result_is_not_heard() {
 /// in `Present` and the answer is in `Sync`.
 #[test]
 fn a_question_the_standing_orders_answer_is_never_heard() {
-    let mut app = table_told(vec![HostMessage::Choice(Box::new(priority()))]);
+    let mut app = table_told(vec![HostMessage::Choice(Box::new(priority()), None)]);
     assert_eq!(cue_names(&app), [Cue::YourMove], "decided");
     app.world_mut()
         .resource_mut::<Duel>()

@@ -18,7 +18,7 @@
 /// One rule of the game that a static ability changes.
 ///
 /// Appended only: a definition hash and a recorded game hold the position.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum StaticRule {
     // --- lane "statics" ---
     /// "The legend rule doesn't apply to [these permanents]" (CR 704.5j).
@@ -82,19 +82,6 @@ pub enum StaticRule {
     /// controller of the permanent it becomes sacrifices it at the beginning of
     /// the next cleanup step." Said by a spell of itself.
     SacrificedAfterFlash,
-    /// "Crews Vehicles using its toughness rather than its power", "as though
-    /// its power were 2 greater" (CR 702.122a, 702.171a): what the creature
-    /// counts for when it is tapped for that cost.
-    /// [`crate::Modifier::CrewSaddlePowerBonus`] is the older word for a bonus
-    /// that is said of both.
-    CrewsWith {
-        /// Whether it is said of saddling Mounts too.
-        saddles: bool,
-        /// Its toughness in place of its power.
-        toughness: bool,
-        /// What is added to that.
-        plus: i16,
-    },
     /// "You may activate the loyalty abilities of [these permanents] twice each
     /// turn rather than only once" (CR 606.3). A second one adds nothing.
     LoyaltyTwice,
@@ -131,6 +118,54 @@ pub enum StaticRule {
     /// that was paid with life. Said by a card of itself.
     Compleated,
     // --- end of lane "statics" ---
+    // --- lane "mixed2" ---
+    /// "[These planeswalkers] aren't put into their owners' graveyards for
+    /// having 0 loyalty" (CR 704.5i).
+    StaysWithoutLoyalty,
+    /// "If its power is negative, it assigns combat damage as though its power
+    /// were positive" (CR 510.1a). Its power itself stays what it is.
+    NegativePowerDealsDamage,
+    /// "Crews Vehicles using its toughness rather than its power", "stations
+    /// Spacecraft as though its power were tripled": what this creature is
+    /// worth when it is tapped for its power (CR 702.122c, 702.171c, 702.184c).
+    /// [`crate::Modifier::CrewSaddlePowerBonus`] is the older word for a bonus said
+    /// of crewing and saddling both.
+    TapsWithPower {
+        /// What it has to be tapped for.
+        uses: &'static [TapUse],
+        /// What it is worth then.
+        value: TapPower,
+    },
+    /// "If a triggered ability of that creature triggers, that ability triggers
+    /// an additional time" (CR 603.2d).
+    TriggersAgain,
+    // --- end of lane "mixed2" ---
+}
+
+/// A cost or an ability a creature is tapped for its power by.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum TapUse {
+    /// Crewing a Vehicle (CR 702.122a).
+    CrewVehicle,
+    /// Saddling a Mount (CR 702.171a).
+    SaddleMount,
+    /// Stationing any permanent (CR 702.184a).
+    Station,
+    /// Stationing a Spacecraft.
+    StationSpacecraft,
+}
+
+/// What a tapped creature counts for in place of its power.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum TapPower {
+    /// Its toughness, whatever was said about its power.
+    Toughness,
+    /// Its toughness while that is greater than its power.
+    ToughnessIfGreater,
+    /// Its power and this much more.
+    More(i16),
+    /// This many times its power.
+    Times(u8),
 }
 
 impl StaticRule {
@@ -152,7 +187,6 @@ impl StaticRule {
             Self::AttackedByAtMost(_) => 10,
             Self::YouAreAttackedByAtMost(_) => 11,
             Self::SacrificedAfterFlash => 12,
-            Self::CrewsWith { .. } => 13,
             Self::LoyaltyTwice => 14,
             Self::CantBeCopied => 15,
             Self::EquipsAsAnInstant => 16,
@@ -160,6 +194,11 @@ impl StaticRule {
             Self::CantActivate { .. } => 18,
             Self::CantCrew => 19,
             Self::Compleated => 20,
+            // The lane "mixed2" starts at 32.
+            Self::StaysWithoutLoyalty => 32,
+            Self::NegativePowerDealsDamage => 33,
+            Self::TapsWithPower { .. } => 34,
+            Self::TriggersAgain => 35,
         }
     }
 
@@ -180,12 +219,15 @@ impl StaticRule {
             | Self::CantSearchLibraries { .. }
             | Self::ActivatesAsThoughWithHaste
             | Self::CantBeBeamedUp
+            | Self::StaysWithoutLoyalty
+            | Self::NegativePowerDealsDamage
+            | Self::TapsWithPower { .. }
+            | Self::TriggersAgain
             | Self::AlternativeActivationCost { .. }
             | Self::PowerUpOnceMore
             | Self::AttackedByAtMost(_)
             | Self::YouAreAttackedByAtMost(_)
             | Self::SacrificedAfterFlash
-            | Self::CrewsWith { .. }
             | Self::LoyaltyTwice
             | Self::CantBeCopied
             | Self::EquipsAsAnInstant
@@ -211,7 +253,7 @@ impl StaticRule {
 }
 
 /// Which activated abilities [`StaticRule::CantActivate`] is said of.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, crate::Parts)]
 pub enum Activations {
     /// Every one, a mana ability too (CR 605.1a).
     Every,
@@ -300,9 +342,38 @@ pub fn cost_or_instead(
     Some((own.unwrap_or(&Cost::FREE), printed))
 }
 
+/// Whether a spell with these abilities can't be copied
+/// ([`StaticRule::CantBeCopied`]).
+#[must_use]
+pub fn cant_be_copied(abilities: &[crate::AbilityDef]) -> bool {
+    abilities.iter().any(|ability| {
+        matches!(ability, crate::AbilityDef::Static(s)
+            if matches!(s.modifier, crate::Modifier::Rule(StaticRule::CantBeCopied)))
+    })
+}
+
+/// Whether a card sacrifices what it becomes when it was cast while no sorcery
+/// could have been ([`StaticRule::SacrificedAfterFlash`]).
+#[must_use]
+pub fn sacrificed_after_flash(abilities: &[crate::AbilityDef]) -> bool {
+    abilities.iter().any(|ability| {
+        matches!(ability, crate::AbilityDef::Static(s)
+            if matches!(s.modifier, crate::Modifier::Rule(StaticRule::SacrificedAfterFlash)))
+    })
+}
+
+/// Whether a card is compleated ([`StaticRule::Compleated`]).
+#[must_use]
+pub fn is_compleated(abilities: &[crate::AbilityDef]) -> bool {
+    abilities.iter().any(|ability| {
+        matches!(ability, crate::AbilityDef::Static(s)
+            if matches!(s.modifier, crate::Modifier::Rule(StaticRule::Compleated)))
+    })
+}
+
 #[cfg(test)]
 mod tests {
-    use super::StaticRule;
+    use super::{StaticRule, TapPower};
     use crate::{ActivatedAbilityKind, Cost, Filter, PlayerRel};
 
     /// Two rules on one bit would let one card's ability turn on the search
@@ -328,6 +399,13 @@ mod tests {
                 cost: &Cost::FREE,
                 first_each_turn: true,
             },
+            StaticRule::StaysWithoutLoyalty,
+            StaticRule::NegativePowerDealsDamage,
+            StaticRule::TapsWithPower {
+                uses: &[],
+                value: TapPower::Toughness,
+            },
+            StaticRule::TriggersAgain,
         ];
         let all = rules.iter().fold(0u64, |seen, rule| {
             assert_eq!(seen & rule.bit(), 0, "{rule:?} shares its bit");
@@ -366,33 +444,4 @@ mod tests {
         assert_eq!((own, printed.parts), (&LIFE, &[CostPart::Crew(3)][..]));
         assert_eq!(cost_or_instead(HEART, &HEART[1]), None);
     }
-}
-
-/// Whether a spell with these abilities can't be copied
-/// ([`StaticRule::CantBeCopied`]).
-#[must_use]
-pub fn cant_be_copied(abilities: &[crate::AbilityDef]) -> bool {
-    abilities.iter().any(|ability| {
-        matches!(ability, crate::AbilityDef::Static(s)
-            if matches!(s.modifier, crate::Modifier::Rule(StaticRule::CantBeCopied)))
-    })
-}
-
-/// Whether a card sacrifices what it becomes when it was cast while no sorcery
-/// could have been ([`StaticRule::SacrificedAfterFlash`]).
-#[must_use]
-pub fn sacrificed_after_flash(abilities: &[crate::AbilityDef]) -> bool {
-    abilities.iter().any(|ability| {
-        matches!(ability, crate::AbilityDef::Static(s)
-            if matches!(s.modifier, crate::Modifier::Rule(StaticRule::SacrificedAfterFlash)))
-    })
-}
-
-/// Whether a card is compleated ([`StaticRule::Compleated`]).
-#[must_use]
-pub fn is_compleated(abilities: &[crate::AbilityDef]) -> bool {
-    abilities.iter().any(|ability| {
-        matches!(ability, crate::AbilityDef::Static(s)
-            if matches!(s.modifier, crate::Modifier::Rule(StaticRule::Compleated)))
-    })
 }

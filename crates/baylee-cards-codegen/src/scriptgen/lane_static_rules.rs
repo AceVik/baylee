@@ -44,9 +44,6 @@ pub(super) fn rule_for_players(rule: &str, raw: &str, more: &str) -> Option<Stri
     ))
 }
 
-/// The ability a creature is tapped for to crew a Vehicle.
-const CREWING: &str = "Activated.Crew+Vehicle";
-
 /// Whether the mode with these parameters is read here.
 fn is_rule(mode: &str, p: &Params) -> bool {
     match mode {
@@ -59,16 +56,18 @@ fn is_rule(mode: &str, p: &Params) -> bool {
         | "CanBlockIfReach"
         | "ActivateAbilityAsIfHaste"
         | "NumLoyaltyAct"
-        | "CantBeCopied" => true,
+        | "CantBeCopied"
+        // Lane "mixed2".
+        | "IgnorePlaneswalkerZeroLoyaltyRule"
+        | "CombatDamageNegatePower" => true,
         // With `ValidSA$` it is said of one card's own grant (`zone_grants`).
         "CantBeBeamedUp" => !p.has("ValidSA"),
+        // Lane "mixed2".
+        // A number said of crewing and saddling both is the older bonus.
+        "TapPowerValue" => !super::lane_mixed2::is_crew_and_saddle_bonus(p),
         // Without a defender it is the older cap on all attackers together.
         "AttackRestrict" => p.has("ValidDefender"),
         "Activations" => p.peek("ValidSA") == Some("Activated.PowerUp"),
-        // A number said of crewing and saddling both is the older bonus.
-        "TapPowerValue" => {
-            p.peek("Value") == Some("Toughness") || p.peek("ValidSA") == Some(CREWING)
-        }
         "CastWithFlash" => p.peek("ValidSA") == Some("Activated.Equip"),
         // Said of every land and every player it is the older reader's.
         "CantPlayLand" => p.has("Player") || p.has("ValidCard") || p.has("Origin"),
@@ -306,26 +305,6 @@ impl Tx<'_> {
                 let valid = p.take("ValidCard")?;
                 (self.filter_expr(&valid)?, "PowerUpOnceMore".to_string())
             }
-            "TapPowerValue" => {
-                let abilities = p.take("ValidSA")?;
-                let saddles = match abilities.split_once(',') {
-                    None if abilities == CREWING => false,
-                    Some((CREWING, "Activated.Saddle+Mount")) => true,
-                    _ => return None,
-                };
-                let value = p.take("Value")?;
-                let (toughness, plus) = match value.as_str() {
-                    "Toughness" => (true, 0),
-                    number => (false, number.parse::<i16>().ok()?),
-                };
-                let valid = p.take("ValidCard")?;
-                (
-                    self.filter_expr(&valid)?,
-                    format!(
-                        "CrewsWith {{ saddles: {saddles}, toughness: {toughness}, plus: {plus} }}"
-                    ),
-                )
-            }
             "NumLoyaltyAct" => {
                 if p.take("Twice").as_deref() != Some("True") {
                     return None;
@@ -374,6 +353,10 @@ impl Tx<'_> {
                     self.filter_expr(&valid)?,
                     "ActivatesAsThoughWithHaste".to_string(),
                 )
+            }
+            // Lane "mixed2".
+            "IgnorePlaneswalkerZeroLoyaltyRule" | "CombatDamageNegatePower" | "TapPowerValue" => {
+                self.lane_mixed2_rule_and_subject(mode, p)?
             }
             _ => return None,
         })

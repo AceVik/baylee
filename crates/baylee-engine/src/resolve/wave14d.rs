@@ -22,7 +22,7 @@ use crate::zone::Zone;
 
 /// Check CR 611.2b source-tied duration preconditions before registering any
 /// temporary continuous effect.
-fn temp_duration_ready(
+pub(super) fn temp_duration_ready(
     state: &GameState,
     res: &Resolution,
     duration: Duration,
@@ -162,9 +162,28 @@ pub(super) fn exec_add_temp_modifier(
     if apply_must_attack_player_rider(state, res, you, modifier, duration, &filters) {
         return None;
     }
+    let modifier = must_attack_seats(state, res, you, modifier);
 
     register_temp_effects(state, res, you, modifier, duration, &filters);
     None
+}
+
+/// A requirement to attack a player only this resolution knows names the
+/// player's seat from here on.
+fn must_attack_seats(
+    state: &GameState,
+    res: &Resolution,
+    you: PlayerId,
+    modifier: Modifier,
+) -> Modifier {
+    match modifier {
+        Modifier::MustAttackPlayer(who)
+            if crate::eval::players_for_source(who, state, you, Some(res.source)).is_none() =>
+        {
+            Modifier::MustAttackSeats(players_of(who, state, you, res).into_iter().collect())
+        }
+        _ => modifier,
+    }
 }
 
 /// Records a per-turn or per-combat `MustAttackPlayer` rider when `who` is
@@ -219,6 +238,10 @@ pub(super) fn exec_add_global_temp_modifier(
     duration: Duration,
 ) -> Option<Pending> {
     let you = res.controller;
+    if duration == Duration::UntilNextMatchingSpell {
+        super::next_spell::register(state, res, filter, modifier);
+        return None;
+    }
     if matches!(modifier, Modifier::GainControl) && state.has_left(you) {
         return None;
     }

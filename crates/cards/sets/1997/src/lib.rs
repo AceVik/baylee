@@ -555,6 +555,8 @@ pub mod giant_caterpillar;
 pub mod giant_crab;
 #[path = "por/giant_octopus.rs"]
 pub mod giant_octopus;
+#[path = "por/gift_of_estates.rs"]
+pub mod gift_of_estates;
 #[path = "wth/goblin_bomb.rs"]
 pub mod goblin_bomb;
 #[path = "tmp/goblin_bombardment.rs"]
@@ -719,6 +721,8 @@ pub mod kookus;
 pub mod krakilin;
 #[path = "vis/kyscu_drake.rs"]
 pub mod kyscu_drake;
+#[path = "por/last_chance.rs"]
+pub mod last_chance;
 #[path = "por/lava_axe.rs"]
 pub mod lava_axe;
 #[path = "por/lava_flow.rs"]
@@ -969,6 +973,8 @@ pub mod phyrexian_marauder;
 pub mod phyrexian_splicer;
 #[path = "vis/phyrexian_walker.rs"]
 pub mod phyrexian_walker;
+#[path = "por/pillaging_horde.rs"]
+pub mod pillaging_horde;
 #[path = "vis/pillar_tombs_of_aku.rs"]
 pub mod pillar_tombs_of_aku;
 #[path = "tmp/pincher_beetles.rs"]
@@ -981,6 +987,8 @@ pub mod pit_imp;
 pub mod plant_elemental;
 #[path = "tmp/precognition.rs"]
 pub mod precognition;
+#[path = "por/primeval_force.rs"]
+pub mod primeval_force;
 #[path = "tmp/propaganda.rs"]
 pub mod propaganda;
 #[path = "vis/prosperity.rs"]

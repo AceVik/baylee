@@ -145,6 +145,8 @@ pub mod belligerent_sliver;
 pub mod bellowing_saddlebrute;
 #[path = "c14/benevolent_offering.rs"]
 pub mod benevolent_offering;
+#[path = "f14/bile_blight.rs"]
+pub mod bile_blight;
 #[path = "cns/bite_of_the_black_rose.rs"]
 pub mod bite_of_the_black_rose;
 #[path = "ktk/bitter_revelation.rs"]
@@ -203,6 +205,8 @@ pub mod carnivorous_moss_beast;
 pub mod carrion_crow;
 #[path = "jou/cast_into_darkness.rs"]
 pub mod cast_into_darkness;
+#[path = "bng/champion_of_stray_souls.rs"]
+pub mod champion_of_stray_souls;
 #[path = "bng/charging_badger.rs"]
 pub mod charging_badger;
 #[path = "jou/chariot_of_victory.rs"]
@@ -231,6 +235,8 @@ pub mod cloaked_siren;
 pub mod coercive_portal;
 #[path = "cns/cogwork_librarian.rs"]
 pub mod cogwork_librarian;
+#[path = "cns/cogwork_spy.rs"]
+pub mod cogwork_spy;
 #[path = "jou/colossal_heroics.rs"]
 pub mod colossal_heroics;
 #[path = "c14/commander_s_sphere.rs"]
@@ -279,6 +285,8 @@ pub mod custodi_squire;
 pub mod cyclops_of_eternal_fury;
 #[path = "bng/cyclops_of_one_eyed_pass.rs"]
 pub mod cyclops_of_one_eyed_pass;
+#[path = "cns/dack_s_duplicate.rs"]
+pub mod dack_s_duplicate;
 #[path = "c14/daretti_scrap_savant.rs"]
 pub mod daretti_scrap_savant;
 #[path = "m15/dauntless_river_marshal.rs"]
@@ -291,6 +299,8 @@ pub mod dawnbringer_charioteers;
 pub mod dazzling_ramparts;
 #[path = "ktk/dead_drop.rs"]
 pub mod dead_drop;
+#[path = "cns/deal_broker.rs"]
+pub mod deal_broker;
 #[path = "ktk/death_frenzy.rs"]
 pub mod death_frenzy;
 #[path = "cns/deathreap_ritual.rs"]
@@ -787,8 +797,12 @@ pub mod meditation_puzzle;
 pub mod meletis_astronomer;
 #[path = "ktk/mer_ek_nightblade.rs"]
 pub mod mer_ek_nightblade;
+#[path = "pm15/mercurial_pretender.rs"]
+pub mod mercurial_pretender;
 #[path = "m15/meteorite.rs"]
 pub mod meteorite;
+#[path = "m15/might_makes_right.rs"]
+pub mod might_makes_right;
 #[path = "m15/military_intelligence.rs"]
 pub mod military_intelligence;
 #[path = "ktk/mindswipe.rs"]
@@ -825,6 +839,8 @@ pub mod myriad_landscape;
 pub mod mystic_monastery;
 #[path = "ktk/mystic_of_the_hidden_way.rs"]
 pub mod mystic_of_the_hidden_way;
+#[path = "c14/nahiri_the_lithomancer.rs"]
+pub mod nahiri_the_lithomancer;
 #[path = "ktk/narset_enlightened_master.rs"]
 pub mod narset_enlightened_master;
 #[path = "jou/nature_s_panoply.rs"]
@@ -879,6 +895,8 @@ pub mod nyxborn_wolf;
 pub mod oakheart_dryads;
 #[path = "c14/ob_nixilis_of_the_black_oath.rs"]
 pub mod ob_nixilis_of_the_black_oath;
+#[path = "m15/ob_nixilis_unshackled.rs"]
+pub mod ob_nixilis_unshackled;
 #[path = "m15/obelisk_of_urd.rs"]
 pub mod obelisk_of_urd;
 #[path = "bng/odunos_river_trawler.rs"]
@@ -959,6 +977,8 @@ pub mod polymorphist_s_jest;
 pub mod ponyback_brigade;
 #[path = "cns/predator_s_howl.rs"]
 pub mod predator_s_howl;
+#[path = "m15/profane_memento.rs"]
+pub mod profane_memento;
 #[path = "jou/prophetic_flamespeaker.rs"]
 pub mod prophetic_flamespeaker;
 #[path = "jou/pull_from_the_deep.rs"]
@@ -1147,6 +1167,8 @@ pub mod sidisi_brood_tyrant;
 pub mod sidisi_s_pet;
 #[path = "c14/siege_behemoth.rs"]
 pub mod siege_behemoth;
+#[path = "pm15/siege_dragon.rs"]
+pub mod siege_dragon;
 #[path = "ktk/siege_rhino.rs"]
 pub mod siege_rhino;
 #[path = "ktk/siegecraft.rs"]
@@ -1157,6 +1179,8 @@ pub mod sightless_brawler;
 pub mod sigiled_skink;
 #[path = "jou/sigiled_starfish.rs"]
 pub mod sigiled_starfish;
+#[path = "jou/silence_the_believers.rs"]
+pub mod silence_the_believers;
 #[path = "pbng/silent_sentinel.rs"]
 pub mod silent_sentinel;
 #[path = "ktk/singing_bell_strike.rs"]
@@ -1401,6 +1425,8 @@ pub mod war_name_aspirant;
 pub mod war_wing_siren;
 #[path = "bng/warchanter_of_mogis.rs"]
 pub mod warchanter_of_mogis;
+#[path = "m15/warden_of_the_beyond.rs"]
+pub mod warden_of_the_beyond;
 #[path = "ktk/warden_of_the_eye.rs"]
 pub mod warden_of_the_eye;
 #[path = "c14/warmonger_hellkite.rs"]
@@ -1441,6 +1467,8 @@ pub mod winterflame;
 pub mod witch_s_familiar;
 #[path = "ktk/witness_of_the_ages.rs"]
 pub mod witness_of_the_ages;
+#[path = "cns/woodvine_elemental.rs"]
+pub mod woodvine_elemental;
 #[path = "ktk/woolly_loxodon.rs"]
 pub mod woolly_loxodon;
 #[path = "jou/worst_fears.rs"]

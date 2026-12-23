@@ -75,6 +75,8 @@ impl Tx<'_> {
                 || part.starts_with("ReturnToHand(")
                 || part.starts_with("TapN {")
                 || part.starts_with("RemoveAnyCounter {")
+                || part.starts_with("Do(CostDeed::OthersGainLife(")
+                || part.starts_with("Do(CostDeed::Mill(")
                 || part == "Forage"
         };
         if (mana.is_empty() && parts.is_empty()) || !parts.iter().all(paid) {
@@ -350,6 +352,9 @@ impl Tx<'_> {
                 ))
             }
         };
+        if let Some(cond) = self.lane_triggers2_first_spell(trimmed, compare) {
+            return Some(cond);
+        }
         if let Some(cond) = self.alt_svar_known(&def, compare) {
             return Some(cond);
         }

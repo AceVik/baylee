@@ -9,7 +9,7 @@ pub(super) fn collect(
     triggers: &mut Vec<PendingTrigger>,
 ) {
     collect_madness(state, events, triggers);
-    collect_opponent_discards(state, lookup, events, triggers);
+    collect_own_discards(state, lookup, events, triggers);
 }
 
 fn collect_madness(
@@ -69,7 +69,7 @@ fn collect_madness(
     }
 }
 
-fn collect_opponent_discards(
+fn collect_own_discards(
     state: &GameState,
     lookup: &impl CardLookup,
     events: &[crate::event::JournalEntry],
@@ -80,15 +80,16 @@ fn collect_opponent_discards(
             object,
             version,
             player,
-            by: Some(by),
+            by,
             known: true,
         } = entry.event
         else {
             continue;
         };
-        if !state.is_opponent(by, player) || state.has_left(player) {
+        if state.has_left(player) {
             continue;
         }
+        let by_opponent = by.is_some_and(|by| state.is_opponent(by, player));
         let Some(card) = state.source_object(baylee_core::ids::DamageSourceRef { object, version })
         else {
             continue;
@@ -98,9 +99,13 @@ fn collect_opponent_discards(
             let Some(firing) = triggered_parts(ability) else {
                 continue;
             };
-            if *firing.trigger != Trigger::DiscardedThisByOpponent {
-                continue;
-            }
+            // "That player" is who made them discard it, or the player
+            // themselves where nobody is asked for.
+            let event_player = match firing.trigger {
+                Trigger::DiscardedThisByOpponent if by_opponent => by,
+                Trigger::DiscardedThis => Some(player),
+                _ => continue,
+            };
             let context = ability_context(state, card, &list, index);
             if !condition_matches(
                 state,
@@ -108,7 +113,11 @@ fn collect_opponent_discards(
                 player,
                 context,
                 Some(version),
-                Some(entry),
+                Some(super::AskedOf {
+                    trigger: firing.trigger,
+                    entry,
+                    batch: events,
+                }),
             ) {
                 continue;
             }
@@ -152,7 +161,7 @@ fn collect_opponent_discards(
                 event_tap_snapshot: None,
                 event_departure,
                 event_amount: None,
-                event_player: Some(by),
+                event_player,
                 implicit_target: None,
                 synthetic_effects: None,
                 once_per_turn: firing.once_per_turn,

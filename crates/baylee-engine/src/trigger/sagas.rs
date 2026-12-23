@@ -59,10 +59,14 @@ pub(super) fn collect(
             if chapters.is_empty() {
                 continue;
             }
-            let condition = match ability {
-                AbilityDef::Triggered { condition, .. }
-                | AbilityDef::ModalTriggered { condition, .. } => *condition,
-                _ => None,
+            let (trigger, condition) = match ability {
+                AbilityDef::Triggered {
+                    trigger, condition, ..
+                }
+                | AbilityDef::ModalTriggered {
+                    trigger, condition, ..
+                } => (Some(trigger), *condition),
+                _ => (None, None),
             };
             let once_per_turn = match ability {
                 AbilityDef::Triggered { once_per_turn, .. }
@@ -76,7 +80,11 @@ pub(super) fn collect(
                 source.controller,
                 context,
                 Some(version),
-                Some(entry),
+                trigger.map(|trigger| super::AskedOf {
+                    trigger,
+                    entry,
+                    batch: events,
+                }),
             ) {
                 continue;
             }
