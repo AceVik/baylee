@@ -2767,7 +2767,9 @@ impl Tx<'_> {
                     .and_then(|b| Params::parse(b))
                     .is_some_and(|(d_api, mut dp)| {
                         dp.drop_prose();
-                        d_api == "DelayedTrigger" && self.wave29a_is_capture_delayed_trigger(&dp)
+                        d_api == "DelayedTrigger"
+                            && (self.wave29a_is_capture_delayed_trigger(&dp)
+                                || Self::zones_waits_for_the_end(&dp))
                     });
                 if self.sub_is_api(sub.as_deref(), "ImmediateTrigger")
                     || (self.sub_is_api(sub.as_deref(), "DelayedTrigger") && !allow_capture_delayed)

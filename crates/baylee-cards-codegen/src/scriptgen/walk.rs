@@ -282,6 +282,9 @@ pub(super) fn walk_face<W: Walk>(
         if whole && !says_something {
             return tx.deny(EMPTY_CARD.to_string());
         }
+        if whole && !tx.zones_random_targets_kept(&script.rules) {
+            return tx.deny("a target chosen at random that a player would choose".to_string());
+        }
         Some(())
     })?;
     Some(std::mem::take(&mut tx.body))
@@ -300,7 +303,7 @@ fn close_face(tx: &mut Tx<'_>) -> Option<()> {
         .any(|a| a.contains("AltCastZones::LinkedExile"))
         && abilities.iter().any(|a| {
             a.contains("Effect::ExileTop {")
-                || a.contains("Effect::ExileGraveyard {")
+                || (a.contains("Effect::ExileGraveyard {") && !a.contains("Effect::LinkRemembered"))
                 || a.contains("Effect::exile(")
         })
     {

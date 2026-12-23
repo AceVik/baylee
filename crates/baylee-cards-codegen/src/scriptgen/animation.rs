@@ -374,7 +374,7 @@ impl Tx<'_> {
         }
     }
 
-    fn animate_duration(&self, p: &mut Params) -> Option<&'static str> {
+    pub(super) fn animate_duration(&self, p: &mut Params) -> Option<&'static str> {
         match p.take("Duration").as_deref() {
             None | Some("UntilEndOfTurn") => Some("Duration::UntilEndOfTurn"),
             Some("Permanent") => Some("Duration::Indefinitely"),

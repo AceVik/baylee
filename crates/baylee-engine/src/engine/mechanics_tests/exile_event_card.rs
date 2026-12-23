@@ -17,6 +17,7 @@ const MIMIC: u32 = 99_734;
 const DRIVER: u32 = 99_735;
 const KEEPER: u32 = 99_736;
 const CHILL: u32 = 99_737;
+const MOURNER: u32 = 99_738;
 
 static EXILE_IT: &[Effect] = &[Effect::ExileEventCardFromGraveyard];
 static VOIDS: &[AbilityDef] = &[triggered!(
@@ -65,6 +66,21 @@ static KEEPERS: &[AbilityDef] = &[triggered!(
                 filter: &Filter::Any,
                 effects: &[COPY_IT],
             }],
+        }],
+    }]
+)];
+/// "Exile it. If you do, create a token that's a copy of that creature."
+static MOURNERS: &[AbilityDef] = &[triggered!(
+    Trigger::Dies(&ANOTHER_CARD_OF_YOURS),
+    &[Effect::CaptureAffected {
+        first: EXILE_IT,
+        then: &[Effect::IfCondition {
+            condition: baylee_cards_dsl::Condition::AmountAtLeast(Amount::RememberedCount, 1),
+            then: &[Effect::CreateTokenCopyOfDeparted {
+                amount: Amount::Fixed(1),
+                mods: &[CopyMod::SetPT(1, 1)],
+            }],
+            otherwise: &[],
         }],
     }]
 )];
@@ -139,6 +155,7 @@ fn board(seed: u64, battlefield: &[u32]) -> Bench {
         ),
         plain(SHEPHERD, creature_face("Shepherd", "{0}", 4, 4), SHEPHERDS),
         plain(KEEPER, creature_face("Keeper", "{0}", 4, 4), KEEPERS),
+        plain(MOURNER, creature_face("Mourner", "{0}", 4, 4), MOURNERS),
         plain(CHILL, creature_face("Chill", "{0}", 1, 1), CHILLS),
         plain(BEAR, creature_face("Bear", "{0}", 2, 2), &[]),
         plain(MIMIC, creature_face("Mimic", "{0}", 3, 3), MIMICS),
@@ -315,6 +332,31 @@ fn token_sizes(engine: &Bench) -> Vec<(String, Option<i16>, Option<i16>)> {
             (state.names.get(it.name).to_string(), it.power, it.toughness)
         })
         .collect()
+}
+
+/// "A copy of that creature" is what died: a copy of a Bear makes a Bear,
+/// though the card in exile is itself again. A card that left the graveyard
+/// before is not exiled, and there is no token.
+#[test]
+fn what_died_is_copied_as_it_was() {
+    for gone in [false, true] {
+        let mut engine = board(737, &[MOURNER, BEAR, MIMIC, DRIVER]);
+        let bear = the(&engine, ZoneLocation::Battlefield, BEAR);
+        let mimic = the(&engine, ZoneLocation::Battlefield, MIMIC);
+        activate(&mut engine, me(), mimic, 0);
+        aim(&mut engine, bear);
+        settle(&mut engine, me());
+        use_driver(&mut engine, DESTROY_ONE);
+        aim(&mut engine, mimic);
+        with_a_trigger_waiting(&mut engine);
+        if gone {
+            move_to(&mut engine, mimic, ZoneLocation::Hand(me()));
+        }
+        settle(&mut engine, me());
+        let token = ("Bear".to_string(), Some(1), Some(1));
+        let expected = if gone { vec![] } else { vec![token] };
+        assert_eq!(token_sizes(&engine), expected, "gone: {gone}");
+    }
 }
 
 /// After the exile the event's object is the card in exile ("a copy of that

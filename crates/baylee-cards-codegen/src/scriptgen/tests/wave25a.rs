@@ -521,8 +521,7 @@ fn wave25a_change_zone_hand_exile_library_and_owner_battlefield() {
     );
 
     // Honest refusals: Kitesail Freebooter (`Duration$ UntilHostLeavesPlay` from Hand),
-    // Deep-Cavern Bat (private `"look at"` opponent's hand), Nautiloid Ship (unlinked
-    // `ExileGraveyard` producer), and bare `Card`.
+    // Deep-Cavern Bat (private `"look at"` opponent's hand), and bare `Card`.
     for bad in [
         "Name:KitesailRefusal\nManaCost:1 B\nTypes:Creature\nPT:1/2\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ Ex\n\
@@ -532,12 +531,6 @@ fn wave25a_change_zone_hand_exile_library_and_owner_battlefield() {
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ Ex\n\
          SVar:Ex:DB$ ChangeZone | Origin$ Hand | Destination$ Exile | ValidTgts$ Opponent | DefinedPlayer$ Targeted | Chooser$ You | ChangeType$ Card.nonLand | ChangeNum$ 1\n\
          Oracle:When this enters, look at target opponent's hand. You may exile a nonland card from it.",
-        "Name:NautiloidShipRefusal\nManaCost:4\nTypes:Artifact\n\
-         T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigExileGrave\n\
-         SVar:TrigExileGrave:DB$ ChangeZoneAll | Origin$ Graveyard | Destination$ Exile | ValidTgts$ Player | ChangeType$ Card\n\
-         T:Mode$ DamageDone | ValidSource$ Card.Self | Execute$ TrigPut | CombatDamage$ True | ValidTarget$ Player | TriggerZones$ Battlefield | OptionalDecider$ You\n\
-         SVar:TrigPut:DB$ ChangeZone | Origin$ Exile | Destination$ Battlefield | Hidden$ True | ChangeType$ Creature.ExiledWithSource | GainControl$ True\n\
-         Oracle:When this enters, exile target player's graveyard.\\nWhenever this deals combat damage to a player, you may put a creature card exiled with this onto the battlefield under your control.",
         "Name:NonPermanentHandBfRefusal\nManaCost:2 G\nTypes:Sorcery\n\
          A:SP$ ChangeZone | DefinedPlayer$ Opponent | Origin$ Hand | Destination$ Battlefield | ChangeType$ Card | Optional$ True",
     ] {
