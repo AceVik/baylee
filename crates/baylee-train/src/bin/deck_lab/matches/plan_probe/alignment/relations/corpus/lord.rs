@@ -1,40 +1,7 @@
 //! Printed +1/+1 for other creatures of one subtype on our battlefield.
-use super::{BTreeMap, CardIndex, Choices, SubtypeSet, card, printed_creature, survey};
-use baylee_cards::dsl::{AbilityDef, Filter, Layer, Modifier, SubtypeId, ZoneRef};
-
-fn lord_type(abilities: &[AbilityDef]) -> Option<SubtypeId> {
-    // Keep a single PT bonus distinct from unrelated abilities such as
-    // Archdruid's mana production or Lord of Atlantis's islandwalk.
-    let mut bonuses = abilities.iter().filter_map(|ability| match ability {
-        AbilityDef::Static(sa) if matches!(sa.modifier, Modifier::ModifyPT(..)) => Some(sa),
-        _ => None,
-    });
-    let bonus = bonuses.next()?;
-    if bonuses.next().is_some()
-        || bonus.source_zone != ZoneRef::Battlefield
-        || bonus.layer != Layer::PtModify
-        || bonus.condition.is_some()
-        || !matches!(bonus.modifier, Modifier::ModifyPT(1, 1))
-    {
-        return None;
-    }
-    let Filter::And(parts) = bonus.filter else {
-        return None;
-    };
-    // Both alternatives are other creatures under the source player's control.
-    let mut kind = None;
-    for part in parts {
-        match *part {
-            Filter::HasSubtype(id) if kind.is_none() && SubtypeSet::ALL_CREATURE.contains(id) => {
-                kind = Some(id);
-            }
-            Filter::Another | Filter::ControlledByYou => {}
-            Filter::HasType(types) if types == super::TypeSet::CREATURE => {}
-            _ => return None,
-        }
-    }
-    kind.filter(|_| parts.contains(&Filter::Another))
-}
+use super::super::lord::lord_type;
+use super::{BTreeMap, CardIndex, Choices, card, printed_creature, survey};
+use baylee_cards::dsl::{AbilityDef, Filter};
 
 fn support(main: &BTreeMap<CardIndex, u32>) -> [bool; 4] {
     let creatures: Vec<_> = main

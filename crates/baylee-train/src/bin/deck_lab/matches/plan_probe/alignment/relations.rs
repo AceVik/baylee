@@ -15,6 +15,8 @@ use std::collections::BTreeMap;
 #[cfg(test)]
 mod corpus;
 mod coverage;
+#[cfg(test)]
+pub(in crate::matches::plan_probe) mod lord;
 mod mana_counts;
 pub(in crate::matches::plan_probe) use coverage::CastCoverage;
 pub(in crate::matches::plan_probe) use mana_counts::mana_cast_counts;
@@ -82,7 +84,7 @@ fn counts_keep_known_misses_separate_from_unknowns_and_missing_rows() {
     );
 }
 
-fn creature_types(held: &HandObject) -> Option<SubtypeSet> {
+pub(in crate::matches::plan_probe) fn creature_types(held: &HandObject) -> Option<SubtypeSet> {
     let (types, subtypes) = printed_creature(held.card.index)?;
     (held.card.face == 0 && held.types == types).then_some(subtypes)
 }
