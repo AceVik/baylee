@@ -129,6 +129,30 @@ fn zone(engine: &Bench, id: ObjectId) -> Zone {
     engine.state().object(id).unwrap().zone
 }
 
+/// It dies, is exiled haunting the bear, and speaks once more when the bear
+/// dies: once, though the bear comes back and dies again.
+#[test]
+fn a_creature_haunts_and_answers_once() {
+    let mut engine = board(&[GHOST, BEAR, KNIFE], &[]);
+    let start = life(&engine, me());
+    let [ghost, bear] = [GHOST, BEAR].map(|i| the(&engine, ZoneLocation::Battlefield, i));
+    on(&mut engine, KNIFE, ghost);
+    assert!(until_asked(&mut engine), "whom it haunts");
+    aim(&mut engine, bear);
+    settle(&mut engine, me());
+    assert_eq!(zone(&engine, ghost), Zone::Exile);
+    assert_eq!(
+        crate::eval::public_linked_exile_cards(engine.state(), bear),
+        [ghost],
+        "the table sees whom it haunts"
+    );
+    assert_eq!(life(&engine, me()), start);
+    on(&mut engine, KNIFE, bear);
+    settle(&mut engine, me());
+    assert_eq!(life(&engine, me()), start + 5);
+    assert_eq!(zone(&engine, ghost), Zone::Exile);
+}
+
 /// The haunted creature is one object: returned to a hand and cast again, it
 /// is haunted no longer (CR 400.7).
 #[test]

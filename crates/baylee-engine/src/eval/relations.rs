@@ -149,6 +149,7 @@ pub fn players_for_source(
 /// asks for its tax, Path to Exile without its ramp and Bojuka Bog as a swamp.
 /// A caller that has a `Resolution` must not be able to swallow that silently.
 #[must_use]
+#[allow(clippy::too_many_lines, reason = "one arm for each relation")]
 pub fn players(rel: PlayerRel, state: &GameState, you: PlayerId) -> Option<Vec<PlayerId>> {
     Some(match rel {
         PlayerRel::You => vec![you],

@@ -36,24 +36,30 @@ static BANNER_AB: &[AbilityDef] = &[
 ];
 
 /// Two tokens, one keeping its haste and one losing it with the turn.
-static MAKER_AB: &[AbilityDef] = &[free(
-    &[
-        copy_of_target(false),
-        Effect::RepeatEachObject {
-            zone: baylee_cards_dsl::ZoneSel::Battlefield,
-            filter: &Filter::Any,
-            only_found: true,
-            then: &[Effect::PumpEventObject {
-                power: Amount::Fixed(0),
-                toughness: Amount::Fixed(0),
-                keywords: KeywordSet::HASTE,
-                duration: Duration::Indefinitely,
-            }],
-        },
-        copy_of_target(true),
-    ],
-    Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE))),
-)];
+static MAKER_AB: &[AbilityDef] = &[
+    free(
+        &[
+            copy_of_target(false),
+            Effect::RepeatEachObject {
+                zone: baylee_cards_dsl::ZoneSel::Battlefield,
+                filter: &Filter::Any,
+                only_found: true,
+                then: &[Effect::PumpEventObject {
+                    power: Amount::Fixed(0),
+                    toughness: Amount::Fixed(0),
+                    keywords: KeywordSet::HASTE,
+                    duration: Duration::Indefinitely,
+                }],
+            },
+            copy_of_target(true),
+        ],
+        Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE))),
+    ),
+    free(
+        &[copy_of_target(false)],
+        Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE))),
+    ),
+];
 
 const fn copy_of_target(this_turn: bool) -> Effect {
     Effect::CreateTokenCopy {
@@ -168,4 +174,20 @@ fn a_haste_without_an_end_outlives_the_turn() {
     assert!(at_first.iter().all(|(_, card)| !card), "not the original");
     to_main(&mut engine, them());
     assert_eq!(hasty(&engine), at_first[..1]);
+
+    // It is the token's, whoever controls it, and no copiable value
+    // (CR 707.2).
+    let kept = at_first[0].0;
+    crate::resolve::gain_control(&mut engine.state, &[(kept, them())]);
+    to_main(&mut engine, me());
+    assert_eq!(
+        engine.state().object(kept).unwrap().controller,
+        them(),
+        "it changed sides"
+    );
+    assert_eq!(hasty(&engine), at_first[..1]);
+    let before = engine.state().battlefield_seen().count();
+    aim(&mut engine, maker, 1, kept);
+    assert_eq!(engine.state().battlefield_seen().count(), before + 1);
+    assert_eq!(hasty(&engine), at_first[..1], "a copy of it has none");
 }

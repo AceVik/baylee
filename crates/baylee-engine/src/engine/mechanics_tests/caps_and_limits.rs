@@ -4,6 +4,7 @@
 //! permanents nobody printed.
 
 use super::*;
+use crate::choice::AnswerFault;
 use baylee_cards_dsl::prelude::{activated, cost, static_ability};
 use baylee_cards_dsl::{CostReduction, Filter, Modifier, PlayerRel, StaticRule};
 use baylee_core::ids::Defender;
@@ -121,6 +122,64 @@ fn a_cap_on_one_defender_leaves_the_others_open() {
             vec![(bears[0], capped), (bears[1], open), (bears[2], open)],
         )
         .expect("one there and any number elsewhere");
+    }
+}
+
+/// As many as can attack must (CR 508.1d): one at the player, the others at
+/// the planeswalker, and only one there where that is capped too.
+#[test]
+fn what_must_attack_attacks_where_there_is_room() {
+    for (mine, least) in [
+        (&[LANE][..], 1),
+        (&[LANE, WALKER][..], 3),
+        (&[LANE, GUARD, WALKER][..], 2),
+    ] {
+        let mut engine = attacked(mine, &[RAGER, RAGER, RAGER]);
+        let Pending::ChooseAttackers {
+            minimum_required,
+            required,
+            ..
+        } = engine.pending().clone()
+        else {
+            unreachable!("walked to it");
+        };
+        assert_eq!(
+            (minimum_required, required.len()),
+            (Some(least), 3),
+            "{mine:?}"
+        );
+        let fewer: Vec<_> = required[..least as usize - 1]
+            .iter()
+            .map(|&id| (id, Defender::Player(me())))
+            .take(1)
+            .collect();
+        if fewer.len() + 1 == least as usize {
+            let refused = declare(&mut engine, fewer).unwrap_err();
+            assert!(
+                refused.contains(AnswerFault::MustAttack.reason()),
+                "{refused}"
+            );
+        }
+        let answer = crate::choice::timeout_answer(engine.pending()).expect("an attack");
+        engine.apply(them(), answer).expect("a legal declaration");
+        assert_eq!(engine.state().combat.attackers().len(), least as usize);
+    }
+}
+
+/// Two are bound to attack the player and one can: the other is held to nothing
+/// and may attack the planeswalker (CR 508.1d).
+#[test]
+fn who_finds_the_place_taken_is_free() {
+    for second_goes_too in [false, true] {
+        let mut engine = attacked(&[LANE, WALKER], &[HUNTER, HUNTER]);
+        let walker = Defender::Planeswalker(the(&engine, ZoneLocation::Battlefield, WALKER));
+        let hunters = objects(&engine, ZoneLocation::Battlefield, HUNTER);
+        assert!(declare(&mut engine, vec![(hunters[0], walker)]).is_err());
+        let mut attackers = vec![(hunters[1], Defender::Player(me()))];
+        if second_goes_too {
+            attackers.push((hunters[0], walker));
+        }
+        declare(&mut engine, attackers).expect("one of them obeys");
     }
 }
 
