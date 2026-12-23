@@ -7,6 +7,7 @@
 //! - [`preset`]: reproducible game start definitions incl. the print table
 //! - [`deckrow`], [`deckdigest`], [`deckdiff`]: a deck list's rows, what a
 //!   lobby says about a deck, and what changed between two versions of one
+//! - [`decklimits`]: how large a deck from another person may be
 //! - [`oracle`]: how a printed oracle text is cut into sentences
 
 #![warn(missing_docs)]
@@ -16,6 +17,7 @@ pub mod card_metadata;
 pub mod color;
 pub mod deckdiff;
 pub mod deckdigest;
+pub mod decklimits;
 pub mod deckrow;
 pub mod dungeon;
 pub mod generated {
