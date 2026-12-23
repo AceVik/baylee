@@ -67,7 +67,7 @@ const TO_THE_TABLE: [Step; 6] = [
             "sleep 1",
             "click 185 28",
             "sleep 2",
-            "click 495 403",
+            "click 382 315",
             "sleep 2",
             // Without a clock: a slow machine is not to lose on time.
             "click 1230 612",
