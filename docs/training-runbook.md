@@ -1555,6 +1555,15 @@ Pass `--require-casts` to `verify_deck_plan` to require frame bindings
 and these summaries for every game. It checks the denominators per game
 before adding them up. Only the producer can reconstruct the links.
 
+The separate `four_mana_triggers_on_cast_but_three_mana_does_not` test
+plays both legal spells from the same opening with four mana available.
+It checks the stack immediately after casting and the counters after
+resolution. Lurking Lizards should grow from Giant Spider (mana value
+four) only. Centaur Courser (three), Willow Elf as a control partner
+and both hand orders guard against attributing the effect to a slot
+or to entering the battlefield. Keep this cast trigger separate from
+the entry counts in the replay report.
+
 Use `--require-frames` for new runs. The per-game `e11_bindings` receipt
 links each neural decision to the SHA-256 of its JSONL row without the
 newline. Only converted decisions have a frame digest and three strictly

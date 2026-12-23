@@ -10,6 +10,8 @@ use baylee_train::features4::EncodedCandidates4;
 use baylee_train::features11::{encode_candidates11, encode_state11};
 use baylee_view::{CounterKind, PlayerView, PublicObject};
 
+mod mana_value;
+
 const PILOT: PlayerId = PlayerId::new(0);
 const PLUS_ONE: CounterKind = CounterKind::Plus {
     power: 1,
