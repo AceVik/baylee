@@ -2059,7 +2059,16 @@ Check network actions at their call site. A change of controller invalidates
 the game.
 
 For the offline host use `Admitted::duel` with the registered decision
-limit. `Duel::step` checks the settings and both house counters before and
+limit. For a neural seat call `Duel::initialize_network` exactly once,
+before either seat plays. Set any independent policy seed beforehand.
+The host uses the socket player's `init_own_deck_list` with only the
+network seat's registered main, sideboard and commander counts in card
+index order and the two public team assignments. This interface omits
+deck names, printing metadata and per-copy choices. The host retains the
+physical registration for play. Never pass the shared preset to the net.
+The first authorized observation supplies starting life in each format.
+
+`Duel::step` checks the settings and both house counters before and
 after a single decision. When both seats owe an answer, the house goes
 first. The callback receives only the network seat's view. With no question
 it observes and returns `None`. Otherwise it supplies its original action

@@ -9,6 +9,7 @@ use baylee_train_ops::evaluation::fair_duel::Opponent;
 use baylee_view::PlayerView;
 
 mod evidence;
+mod own;
 pub use evidence::{HostFacts, HostRecord};
 
 #[cfg(test)]
@@ -22,6 +23,7 @@ pub struct Duel {
     index: usize,
     opening_hash: u64,
     network: PlayerId,
+    own: Option<baylee_seat::DeckList>,
     opponent: Opponent,
     house_seed: u64,
     limit: u64,
@@ -49,8 +51,9 @@ impl Admitted {
             session.decision_seq() == 0 && session.record_pending() > 0,
             "invalid initial record"
         );
-        let (table, _) = self.table(index).context("missing duel table")?;
+        let (table, decks) = self.table(index).context("missing duel table")?;
         Ok(Duel {
+            own: Some(own::submission(decks[usize::from(network_seat)])),
             registration: self.plan().registration,
             index,
             opening_hash: session.snapshot_hash(),

@@ -411,9 +411,9 @@ impl SeatKnowledge4 {
         knowledge
     }
 
-    /// Initializes a socket player's knowledge from its full [`baylee_seat::DeckList`]
+    /// Initializes a player's knowledge from its full [`baylee_seat::DeckList`]
     /// (preserving `main`, `sideboard`, `commanders`, and exact `u32` counts).
-    #[cfg(feature = "live-seat")]
+    #[cfg(any(feature = "live-seat", feature = "deck-lab"))]
     #[must_use]
     pub fn from_deck_list(
         viewer: PlayerId,
