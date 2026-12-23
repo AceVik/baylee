@@ -267,10 +267,10 @@ fn the_balrog_of_moria_exiles_itself_and_a_creature_of_each_opponent() {
     assert_eq!(reflexive.targets.len(), 2);
     assert!(
         reflexive
-            .target_req
+            .target_req()
             .is_some_and(|req| usize::from(req.max) >= reflexive.targets.len()),
         "{:?}",
-        reflexive.target_req
+        reflexive.target_req()
     );
     pass_until(&mut engine, stack_is_empty);
     assert!(on_battlefield(&engine, p1, thundering_giant()).is_none());

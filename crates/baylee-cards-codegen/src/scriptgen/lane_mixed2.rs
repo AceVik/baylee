@@ -376,32 +376,6 @@ impl Tx<'_> {
         Some(first.replace(COUNTER, &format!("&{second}")))
     }
 
-    /// A step with a second "if" beside its own ("if that creature has haste
-    /// and this one doesn't"): both are asked at once, before the step.
-    pub(super) fn lane_mixed2_second_condition(
-        &mut self,
-        spec: &str,
-        mut p: Params,
-        chain: &mut Chain,
-    ) -> Option<()> {
-        let unread = ["ConditionDefined2", "ConditionCompare2", "ConditionZone2"];
-        if let Some(key) = unread.into_iter().find(|key| p.has(key)) {
-            return self.deny(format!("a second condition with `{key}$`"));
-        }
-        let valid = p.take("ConditionPresent2")?;
-        let next = p.take("SubAbility");
-        let condition = if let Some(atoms) = valid.trim().strip_prefix("Card.Self+") {
-            let filter = self.filter_expr(&format!("Card.{atoms}"))?;
-            let filter = self.body.filter_static("COND", &filter);
-            format!("Condition::SourceMatches(&{filter})")
-        } else {
-            let filter = self.filter_expr(valid.trim())?;
-            let filter = self.body.filter_static("COND", &filter);
-            format!("Condition::BattlefieldCount(&{filter}, 1)")
-        };
-        self.lane_mixed2_step_if(spec, &["ConditionPresent2"], &condition, next, chain)
-    }
-
     /// "If this spell was cast from your hand", or wasn't, on one step. A
     /// copy was not cast (CR 707.10), so it answers the second.
     pub(super) fn lane_mixed2_cast_from_hand_step(

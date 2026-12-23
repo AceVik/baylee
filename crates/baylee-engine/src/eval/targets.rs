@@ -41,7 +41,7 @@ fn updated_attack_target(
     let TargetSpec::ObjectControlledBy(_, _) = spec else {
         return None;
     };
-    if obj.target_req?.spec != spec {
+    if obj.target_req()?.spec != spec {
         return None;
     }
     let loc = obj.ability?;

@@ -396,7 +396,7 @@ pub(super) fn repeat_each_object(
     then: &'static [Effect],
     op: Effect,
 ) -> Option<Pending> {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     let resuming = res
         .subject
         .repeat_frames

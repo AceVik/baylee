@@ -354,9 +354,15 @@ fn an_unless_price_of_several_things() {
             "Effect::RemoveCounterSelf { kind: CounterKind::Charge, n: 2 }",
         ],
     );
-    // Not any two cards, and not two things at once.
-    refuses(&toll("Discard<2/Land>"));
-    refuses(&toll("Discard<2/Card> PayLife<2>"));
+    // Two of a kind, and two things at once, are one price of several objects.
+    holds(
+        &toll("Discard<2/Land>"),
+        &["objects: Some((&CostPart::Discard(&Filter::LAND), 2)), life: 0,"],
+    );
+    holds(
+        &toll("Discard<2/Card> PayLife<2>"),
+        &["objects: Some((&CostPart::Discard(&Filter::Any), 2)), life: 2,"],
+    );
     // One of two prices takes one `CostPart` each, and several things are none.
     let either = |cost: &str| {
         enters(

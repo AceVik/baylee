@@ -14,61 +14,97 @@ impl TargetReq {
 }
 
 impl AbilityDef {
-    /// Whether it, a mode of it or a trigger its instructions create chooses
-    /// targets player by player ([`TargetReq::asks_player_by_player`]).
+    /// Whether its own first targets, or its `second` and third ones, are
+    /// chosen player by player ([`TargetReq::asks_player_by_player`]). `None`
+    /// where it has none, or a mode to choose before it has any.
     #[must_use]
-    pub fn asks_player_by_player(&self) -> bool {
-        let asks =
-            |req: &Option<TargetReq>| req.as_ref().is_some_and(TargetReq::asks_player_by_player);
-        match self {
+    pub fn asks_player_by_player(&self, second: bool) -> Option<bool> {
+        let (first, others) = match self {
             Self::Spell {
-                effects,
                 targets,
                 second_targets,
                 third_targets,
                 ..
             }
             | Self::Activated {
-                effects,
                 targets,
                 second_targets,
                 third_targets,
                 ..
             }
             | Self::ActivatedConditional {
-                effects,
                 targets,
                 second_targets,
                 third_targets,
                 ..
             }
             | Self::Triggered {
-                effects,
                 targets,
                 second_targets,
                 third_targets,
                 ..
             }
             | Self::Loyalty {
-                effects,
                 targets,
                 second_targets,
                 third_targets,
                 ..
-            } => {
-                asks(targets) || asks(second_targets) || asks(third_targets) || later_asks(effects)
-            }
-            Self::SagaChapter {
-                effects, targets, ..
-            } => asks(targets) || later_asks(effects),
+            } => (targets, [second_targets, third_targets]),
+            Self::SagaChapter { targets, .. } => (targets, [&None, &None]),
+            _ => return None,
+        };
+        if second {
+            asks_any(others)
+        } else {
+            asks_any([first])
+        }
+    }
+
+    /// Whether a trigger its instructions create chooses targets player by
+    /// player.
+    #[must_use]
+    pub fn trigger_asks_player_by_player(&self) -> bool {
+        match self {
+            Self::Spell { effects, .. }
+            | Self::Activated { effects, .. }
+            | Self::ActivatedConditional { effects, .. }
+            | Self::Triggered { effects, .. }
+            | Self::Loyalty { effects, .. }
+            | Self::SagaChapter { effects, .. } => later_asks(effects),
             Self::ModalSpell { modes, .. }
             | Self::ModalActivated { modes, .. }
-            | Self::ModalTriggered { modes, .. } => modes.iter().any(|mode: &SpellMode| {
-                asks(&mode.targets) || asks(&mode.second_targets) || later_asks(mode.effects)
-            }),
+            | Self::ModalTriggered { modes, .. } => {
+                modes.iter().any(SpellMode::trigger_asks_player_by_player)
+            }
             _ => false,
         }
     }
+}
+
+impl SpellMode {
+    /// [`AbilityDef::asks_player_by_player`], of this mode.
+    #[must_use]
+    pub fn asks_player_by_player(&self, second: bool) -> Option<bool> {
+        asks_any([if second {
+            &self.second_targets
+        } else {
+            &self.targets
+        }])
+    }
+
+    /// [`AbilityDef::trigger_asks_player_by_player`], of this mode.
+    #[must_use]
+    pub fn trigger_asks_player_by_player(&self) -> bool {
+        later_asks(self.effects)
+    }
+}
+
+/// Whether one of these is asked so, or `None` where none is asked for.
+fn asks_any<const N: usize>(reqs: [&Option<TargetReq>; N]) -> Option<bool> {
+    reqs.into_iter()
+        .flatten()
+        .map(TargetReq::asks_player_by_player)
+        .reduce(|a, b| a || b)
 }
 
 /// Whether a trigger created by these instructions asks so.

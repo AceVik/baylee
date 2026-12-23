@@ -4,6 +4,7 @@ use baylee_core::ids::{ObjectId, PlayerId};
 use baylee_engine::choice::{Pending, PlayerAction, TargetPrompt};
 use baylee_view::PlayerView;
 
+mod asking;
 pub mod preview;
 
 /// The two distinct namespaces legal targeting may name.
@@ -50,15 +51,7 @@ pub fn asked_for(view: &PlayerView, pending: &Pending) -> Option<PlayerId> {
     else {
         return None;
     };
-    let rules = view.targeting.as_ref()?.source.rules?;
-    let (card, face) = (baylee_cards::by_index(rules.card)?, usize::from(rules.face));
-    let kicked = card.faces.get(face)?.kicked_targets;
-    let asks = kicked.is_some_and(|req| req.asks_player_by_player())
-        || card
-            .abilities_for_face(face)
-            .iter()
-            .any(baylee_cards_dsl::AbilityDef::asks_player_by_player);
-    if !asks || !player_options.is_empty() {
+    if !player_options.is_empty() || !asking::asks_player_by_player(view.targeting.as_ref()?) {
         return None;
     }
     let whose = |id: ObjectId| {
@@ -260,6 +253,51 @@ mod tests {
             asked(index::MASS_MUTINY, &[11, 12], true).0,
             Some(PlayerId::new(2))
         );
+    }
+
+    /// Venser, Visionary Traveler's -2 asks once for each opponent and the
+    /// +1 above it once in all, about what its controller controls. The line
+    /// the question came from tells the two apart, and where no line is
+    /// known it says no player.
+    #[test]
+    fn a_question_of_another_ability_of_the_card_names_nobody() {
+        use baylee_cards::lines;
+        use baylee_core::generated::index;
+        let card = index::VENSER_VISIONARY_TRAVELER;
+        let asked = |ability: Option<u32>, controller: u8| {
+            let mut view = ViewBuilder::new(3)
+                .with_battlefield(controller, vec![token(10, controller, "Bear", 2, 2)])
+                .build();
+            let mut source = token(20, 0, "source", 0, 0);
+            source.rules = Some(baylee_view::RulesFace { card, face: 0 });
+            let line = ability.map(|index| {
+                lines::ability_line(card, 0, index).expect("the ability's line is known")
+            });
+            view.targeting = Some(baylee_view::TargetingContext {
+                source,
+                text: line.map(|line| baylee_view::StackText {
+                    face: 0,
+                    line: line.line,
+                    of: line.of,
+                }),
+                whole_spell: false,
+                second: false,
+                batch_count: 1,
+                side: None,
+            });
+            let pending = Pending::ChooseTargets {
+                player: PlayerId::new(0),
+                options: vec![ObjectId::new(10, 0)],
+                player_options: vec![],
+                min: 0,
+                max: 1,
+                reason: TargetPrompt::Targets,
+            };
+            asked_for(&view, &pending)
+        };
+        assert_eq!(asked(Some(1), 0), None, "+1");
+        assert_eq!(asked(Some(2), 1), Some(PlayerId::new(1)), "-2");
+        assert_eq!(asked(None, 1), None, "which of the two is not known");
     }
 
     #[test]

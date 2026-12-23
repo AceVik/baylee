@@ -166,7 +166,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 base,
             );
             obj.take_abilities(list);
-            obj.target_req = target_req;
+            obj.set_target_req(target_req);
             if let Some(version) = source_version {
                 obj.riders
                     .push(crate::object::Rider::AbilitySourceVersion(version));

@@ -405,9 +405,9 @@ fn modifier_words(lang: Lang, modifier: &'static Modifier, said: &mut Vec<String
         Modifier::SetToughness(toughness) => {
             Phrase::OptionBaseToughness.fill(lang, &[&toughness.to_string()])
         }
-        Modifier::SetLandType(subtype) => subtype_name(lang, *subtype)?,
         // A creature type says that it is a creature.
-        Modifier::BecomeTypes {
+        Modifier::SetLandType(subtype)
+        | Modifier::BecomeTypes {
             types: TypeSet::CREATURE,
             subtypes: [subtype],
         } => subtype_name(lang, *subtype)?,

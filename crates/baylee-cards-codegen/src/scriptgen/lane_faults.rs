@@ -473,6 +473,9 @@ impl Tx<'_> {
             "ExileAnyGrave" => "AnyGraveyard",
             _ => return None,
         };
+        if self.zones_burial(token).is_some() {
+            return Some(self.deny(format!("cost `{token}` as a choice of its own")));
+        }
         Some(self.lane_faults_moved_cards(token, from, inner))
     }
 

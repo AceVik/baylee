@@ -972,7 +972,11 @@ fn a_creature_stays_tapped_until_its_story_is_told() {
         ["static_ability!(Filter::This, Modifier::DoesNotUntap, \
              condition = Some(Condition::Not(&Condition::EnduringStory)))"]
     );
-    assert!(refused(&bard("EnduringStory$ True")));
+    assert_eq!(
+        read(&bard("EnduringStory$ True")).abilities,
+        ["static_ability!(Filter::This, Modifier::DoesNotUntap, \
+             condition = Some(Condition::EnduringStory))"]
+    );
     assert!(refused(&bard("EnduringStory$ False | CheckSVar$ X")));
 }
 
