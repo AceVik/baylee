@@ -3215,9 +3215,9 @@ was two **fixed rows** in a column in the right margin, and before those a
 filled disc in the card's **top-left corner**. All three homes were on the
 print. The paper is what carried the distinction even then, and it is the
 whole of it at table size now; `client-core/src/cardcrest.rs` holds the
-papers and the glyphs. A fourth paper, brass, says a creature bears the Ring
-(CR 701.54): its mark is a plain circle the shader draws itself, no glyph of
-a font (§"The Ring").
+papers and the glyphs. A fourth crest says a creature bears the Ring
+(CR 701.54), the other way round: a gold circle the shader draws itself, no
+glyph of a font, on the dark of the table's glass (§"The Ring").
 
 Proved on a running table rather than argued, in the slips' day: Llanowar
 Elves, a Spark Double that entered as a copy of it and a Rite of Replication
@@ -9542,74 +9542,104 @@ and how many dungeons they completed. The client shows them in five places,
 for every player alike:
 
 - **The plate and the chip**: the last item of the second line
-  (`seatplate::Detail::Ring`), a brass circle and the level, from the first
-  temptation on. The circle is a node of the kit (`hud::ringmark`) and no
-  glyph. A bar squeezed to its caret (`Density::Mark`) has no items and
-  wears the bare circle on its seat's swatch.
+  (`seatplate::Detail::Ring`), the Ring and the level, from the first
+  temptation on. The Ring is a small picture of ours (`hud::ringmark`, a
+  plain band without an inscription, `art/baylee/table/ring`), and it shines
+  as its level does: `ringsign::stage` is the one table of how bright, for
+  every place that shows it. A bar squeezed to its caret (`Density::Mark`)
+  has no items and wears the bare emblem on its seat's swatch. A line with
+  more than eight items leaves out the exile, the graveyard and the library,
+  in that order: those piles lie beside it with their own numbers.
 - **The plate's sheet** (`hint::seat::ring`), at its foot: the level, who
-  bears the Ring or that nobody does, and the four abilities in their order,
-  a filled dot before each one in force and a hollow one before the rest.
+  bears the Ring or that nobody does, a row of the four stages with those
+  reached shining, and the four abilities in their order, those not in force
+  in a softer ink.
   The sentences are the Oracle's (`baylee_core::ring::ABILITIES`), in
   English in every language: no card prints them, so no translation of them
   exists to read. Completed dungeons are a line above.
-- **The bearer** wears the brass crest, stands alone in its row whatever its
-  twins do (`board::Individual::RingBearer`), and its preview says
-  "Ring-bearer · level n" over the abilities in force (`slip::says`).
-- **The sign** of a temptation (`client_core::ringsign`): one circle grows
-  out of the seat's mark and fades, 0.6 s, no sound and no veil; several
-  seats one after the other. With reduced motion the item's ground is tinted
-  for 1.2 s instead. It is read off the raw count, so the fifth temptation
-  shows like the first, and the first view of a table, a reconnect or a jump
-  in a replay shows none.
+- **The bearer** has a steady gold rim on the felt round its card, wider and
+  hotter with the level (`glow::bearer`; a question or a selection is said
+  instead while it stands), and wears a crest, gold on dark. It stands alone
+  in its row whatever its twins do (`board::Individual::RingBearer`), and its
+  preview says "Ring-bearer · level n" over the row of stages and the
+  abilities in force (`slip::says`).
+- **The moment** of a temptation (`client_core::ringsign`,
+  `ringmark::show_the_temptation`): the emblem rises out of the seat's mark,
+  takes the light of its new stage and sinks back, 0.9 s, while every plate
+  of that seat lights its rim and a low hum sounds; the number changes under
+  it. No veil, and nothing is laid out on the way. It plays at the seat's
+  board, or on the chip where no board shows a plate; near an edge it keeps
+  inside the window. Several seats go one after the other to one sound. With
+  reduced motion the rim alone stands for 1.2 s. It is read off the raw
+  count, so the fifth temptation shows like the first, and the first view of
+  a table, a reconnect or a jump in a replay shows none.
 - **The log** says who was tempted and which creature bears the Ring
   (`LogEvent::RingTempted`).
 
-`/state.journeys.ring` lists every circle drawn and how many grow.
+`/state.journeys.ring` lists every emblem drawn and how many are in the air.
 
 ### Dungeons (CR 309, 701.49, 23.12.2026)
 
 A dungeon stands in its owner's command zone as the engine's object with its
 room's name on a badge, and the ways through it were drawn nowhere: a
 question named the next rooms and nothing said where they lead. Now it has a
-map (`client_core::dungeonmap`, `hud::dungeonmap`), our own drawing on
-parchment and one rule for every dungeon: a room's column is the longest way
-to it from the entrance, a way that skips a column passes an empty slot, so
-no line crosses a room or another
-(`no_map_crosses_a_line_or_covers_a_room`: all four, at the table's widths
-and a phone's).
+map (`client_core::dungeonmap`, `hud::dungeonmap`): one worn sheet of
+parchment over the table, its rooms painted scenes, its ways sunken passages,
+everybody in it a figure in their colour. The pictures
+(`art/baylee/table/dungeon`) show the kind of a room; no printed dungeon card
+is one of them or was followed. One rule draws every dungeon: a room's column
+is the longest way to it from the entrance, and a way that skips a column
+passes an empty slot, so no line crosses a room or another
+(`no_map_crosses_a_line_or_covers_a_room`). `Paper` is where everything
+stands, in every window and with a finger.
 
-- **What it says**: the brass marker on the room the player is in, the ways
-  out of it strong, what can still be reached, and what cannot any more. The
-  view tells the room and not the walk, so no map claims a room was entered.
-  Under it are the name and the printed effect of the room under the pointer,
-  the keys or the last tap, else the marker's.
-- **To look at it**: a press on the dungeon card or its badge, anyone's. A
-  chip for every player in a dungeon changes whose map stands. The card
-  again, the control at its head or `Esc` puts it away; the cursor keys walk
-  the rooms, unless a text is being typed or a chooser stands, which have
-  them first. It stands where a reveal does (`Z_LOG`), over the players'
-  strip; on a phone it takes the window. Any new question of this seat's own
+- **What it says**: the room the player is in is lit, the ways out of it
+  open, the rooms further on lie in mist, and what cannot be reached any more
+  is grey. The dots of the way walked are the way this client watched; where
+  it did not (a reconnect), only what every way to the room has in common.
+  At its foot are the name and the printed effect of the room under the
+  pointer, the keys or the last tap, else the player's own. The names of
+  dungeons and rooms are the Oracle's, in English in every language, beside
+  names and sentences that are translated: the engine's data has no other.
+- **Counting** ("2/4", on the badge and a tag) counts columns, so it says how
+  far along the dungeon a player is and not which number a room has
+  (`dungeonmap::progress`).
+- **To look at it**: a press on the dungeon card or its badge, anyone's. On a
+  phone the players' strip stands over the command zone; the badge stands
+  beside the strip then, as tall as a finger. It lights up once when its
+  player goes on. While a question stands no other map opens behind it. A
+  tag for every player in a dungeon changes whose map stands. The card
+  again, the control at its head, a press beside the sheet or `Esc` puts it
+  away; the cursor keys walk the rooms, unless a text is being typed or a
+  chooser stands, which have them first. Any new question of this seat's own
   puts it away, a priority too, because the clock runs under it; one the
-  standing orders answer does not. A marker that moves while it is open walks to its room
-  in 0.3 s; with reduced motion it stands there at once and the room is lit.
+  standing orders answer does not.
 - **To answer on it**: `ChooseCastMode` asking for a room or for the dungeon
-  to enter is a decision sheet like any other (fold, pill, the shelf's
-  answers), with the map in the place of rows. The asked rooms are lit and
-  numbered and their effects stand side by side, in the full candle: a dimmed
-  one vanishes on parchment. A press or a digit takes a
-  room, and the map closes what that choice gives up; the shelf's button
-  then says "Enter {room}". A second press on the same room, Enter or Space
-  sends it. Nothing is sent by the first press, because no room is left
-  again; on a map folded to its pill a digit only opens it. A dungeon to enter is a chip each, over that dungeon's map.
+  to enter is answered on the same sheet and nowhere else: the drawer and the
+  shelf show nothing beside it (`dungeonmap::answers_here`), and folded away
+  it is the drawer's pill. The asked rooms are lit and numbered and their
+  effects stand in the strip. A press or a digit takes a room, and the map
+  closes what that choice gives up; "Enter {room}" then stands on the paper.
+  A second press on the same room, that button, Enter or Space sends it.
+  Nothing is sent by the first press, because no room is left again; on a
+  folded map a digit only opens it. The dungeons to enter are an answer each
+  in the strip, under the taken one's map, unlit, and another one's map comes
+  up through blank paper (0.12 s each way).
+- **Motion** (`dungeonmap::motion`): the sheet comes down blank and its
+  drawing comes up; mist drifts, the lit rooms breathe; a figure walks the
+  passage in 0.6 s, and its new room lights up and clears when it is there.
+  All of it is transforms and tints of what stands. With reduced motion
+  everything stands at once and the new room's mount is brass for a moment. A
+  step and a completed dungeon have a sound each; somebody else's step only
+  over an open map.
 - **With a finger** (a phone, or a table squeezed into a phone's window)
-  every room, chip and the head's control is 44 px on the glass
-  (`Page::finger`, the drawer's own `Controls::touch`), and what is asked
-  stands beside the map: a phone's sheet has the width and not the height.
-  The first tap after a mouse changes the sheet once the finger has lifted
-  (`HeldInput`): redrawn under it, the sheet would lose the tap.
+  every room, tag and control is 44 px on the glass. The first tap after a
+  mouse changes the sheet once the finger has lifted (`HeldInput`): redrawn
+  under it, the sheet would lose the tap.
 
 `/state.journeys.map` reports the map standing: every room's state and box,
-the marker and the words.
+the marker and the words; `/state.journeys.badges` the box of every badge
+that has its place.
 
 ### A copy's new targets, one at a time (report 10, 13.10.2026)
 

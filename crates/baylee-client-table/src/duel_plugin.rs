@@ -318,11 +318,14 @@ pub(super) fn add_present_systems(app: &mut App) {
                     // Cards another seat revealed, after the shelf for the
                     // log's reason (both hang off the overlay's root).
                     hud::revealed::sync.after(hud::sync_ledge),
-                    // The map of a dungeon, on the same terms; its marker and
-                    // its words after either sheet that may hold one.
+                    // The map of a dungeon, on the same terms, and then what
+                    // moves and changes on it.
                     (
+                        hud::dungeonmap::art::fetch
+                            .run_if(not(resource_exists::<hud::dungeonmap::art::MapArt>)),
                         hud::dungeonmap::sheet::sync,
                         hud::dungeonmap::walk_the_marker,
+                        hud::dungeonmap::motion::move_the_map,
                         hud::dungeonmap::read_the_room,
                     )
                         .chain()
@@ -668,6 +671,7 @@ impl Plugin for DuelPlugin {
                     textures::setup,
                     hud::setup_fonts,
                     hud::setup_sheets,
+                    hud::ringmark::hang_the_picture,
                     // The shared recording cache is empty until first playback.
                     sound::voice_the_cues,
                 ),

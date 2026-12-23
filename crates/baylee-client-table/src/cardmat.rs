@@ -115,7 +115,23 @@ pub mod glow {
     /// legal action offers and the pointer cursor they enable.
     pub const LOG_REFERENCE: u32 = 1 << 26;
 
-    /// The six offers: what the felt round a card is lit with.
+    /// Where the level of the Ring this creature bears stands, 0 where it
+    /// bears none: three bits, because the light grows with the level.
+    /// A fact and no offer, drawn on the felt because the print is taboo.
+    pub const BEARER_SHIFT: u32 = 27;
+    /// Its three bits.
+    pub const BEARER: u32 = 7 << BEARER_SHIFT;
+
+    /// The bearer's light for a Ring at `level`.
+    #[must_use]
+    pub const fn bearer(level: u8) -> u32 {
+        ((level & 7) as u32) << BEARER_SHIFT
+    }
+
+    /// Everything the felt round a card is lit with.
+    pub const FLOOR: u32 = OFFERS | LOG_REFERENCE | BEARER;
+
+    /// The six offers among it.
     pub const OFFERS: u32 = ACTIVATABLE | ARMED | WILL_TAP | REACHABLE | CHOOSABLE | SELECTED;
 }
 

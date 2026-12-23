@@ -119,7 +119,8 @@ fn launch(board: &str, hand: &str) -> Launch {
 fn the_ring_tempts_four_times_and_the_table_says_so() {
     let hand = "Birthday Escape; Birthday Escape; Birthday Escape; Birthday Escape";
     let board = "Island; Island; Island; Island; Grizzly Bears; Hill Giant; 1:Plains";
-    e2e::run_with(launch(board, hand), |client| {
+    let small = launch(board, hand).viewport(Viewport::DESKTOP_FLOOR);
+    e2e::run_with(small, |client| {
         client.play_the_house()?;
         client.press("K")?;
         let before = to_my_main_phase(client)?;
@@ -145,7 +146,20 @@ fn the_ring_tempts_four_times_and_the_table_says_so() {
                 s.shows("Choose your Ring-bearer")
             })?;
             client.click(upright(client, "table", "Grizzly Bears")?)?;
+            // The last of the four is watched at a tenth of its speed: the
+            // Ring stands large over its player's plate and is lit.
+            if level == 4 {
+                client.timescale(0.1)?;
+            }
             client.press("Space")?;
+            if level == 4 {
+                client.wait_for("the Ring growing", Duration::from_secs(60), |s| {
+                    s.at("/journeys/ring/growing").as_u64() > Some(0)
+                })?;
+                std::thread::sleep(Duration::from_secs(6));
+                client.screenshot("the-ring-tempts")?;
+                client.timescale(1.0)?;
+            }
             client.wait_for("the Ring's level", Duration::from_secs(30), |s| {
                 said(s, 0, &format!("the Ring, level {level}"))
             })?;
@@ -291,12 +305,22 @@ fn walk_the_lost_mine(launch: Launch, finger: bool) {
         })?;
 
         // The map to look at, from the dungeon's own card. On a phone the
-        // players' chips stand over the command zone and take the tap.
+        // players' chips stand over the command zone: there it is the room's
+        // name beside them, as tall as a finger.
         to_my_main_phase(client)?;
         if finger {
-            return Ok(());
+            let screen = client.wait_until("the room's name on the table", |s| {
+                s.at("/journeys/badges/0/player") == 0
+            })?;
+            let tall = screen.at("/journeys/badges/0/rect/3").as_f64();
+            ensure!(
+                tall.is_some_and(|tall| tall >= 44.0),
+                "the room's name is {tall:?} px tall"
+            );
+            client.tap(middle(screen.at("/journeys/badges/0/rect"))?)?;
+        } else {
+            client.click(card("Lost Mine of Phandelver — Dark Pool"))?;
         }
-        client.click(card("Lost Mine of Phandelver — Dark Pool"))?;
         let look = client.wait_until("the map to look at", |s| state_of(s, 4) == "Here")?;
         ensure!(look.at("/journeys/map/marker/room") == 4);
         client.screenshot("a-look")?;

@@ -21,6 +21,8 @@ const LINE: f32 = 1.1;
 const NEAR: f32 = 14.0;
 /// What a finger presses, in the window's own pixels.
 const FINGER: f32 = 44.0;
+/// Under this height a finger's map is a phone's.
+const LOW: f32 = 560.0;
 
 /// The measures one window asks for, before the dungeon is laid into them.
 struct Plan {
@@ -79,6 +81,8 @@ pub struct Paper {
     pub strip: Bounds,
     /// The compass rose, where there is paper for one.
     pub compass: Option<Bounds>,
+    /// Whether it is a phone's: larger than the glass, with small rooms.
+    pub small: bool,
     /// One pixel of the glass in the layout's: more than one where a table is
     /// squeezed into a phone's window.
     pub unit: f32,
@@ -86,8 +90,7 @@ pub struct Paper {
 
 impl Paper {
     /// Lays `dungeon` out for `window`. `finger` is how tall a finger's
-    /// target is in the layout's pixels, where a finger answers: a phone's
-    /// map.
+    /// target is in the layout's pixels, where a finger answers.
     #[must_use]
     #[allow(clippy::cast_precision_loss)] // a handful of columns and rows
     pub fn of(dungeon: Dungeon, window: Vec2, finger: Option<f32>) -> Self {
@@ -95,8 +98,10 @@ impl Paper {
         let across = columns.len() as f32;
         let rows = columns.iter().map(Vec::len).max().unwrap_or(1) as f32;
         let unit = finger.map_or(1.0, |finger| (finger / FINGER).max(1.0));
-        let plan = if finger.is_some() {
-            Plan::phone(window / unit, rows > 2.0)
+        let window = window / unit;
+        let small = finger.is_some() && window.y < LOW;
+        let plan = if small {
+            Plan::phone(window, rows > 2.0)
         } else {
             Plan::table(window)
         };
@@ -140,20 +145,12 @@ impl Paper {
                 ways.push(Way { from, to, points });
             }
         }
-        let tags = if finger.is_some() {
+        let tags = if small {
             Vec2::new(88.0, 34.0)
         } else {
             Vec2::new(size.x * 0.205, plan.top - 44.0)
         };
-        let close = Vec2::new(
-            size.x
-                - if finger.is_some() {
-                    88.0
-                } else {
-                    size.x * 0.088
-                },
-            tags.y,
-        );
+        let close = Vec2::new(size.x - if small { 88.0 } else { size.x * 0.088 }, tags.y);
         let half = plan.cartouche * 0.5;
         Self {
             sheet: plan.sheet,
@@ -179,7 +176,7 @@ impl Paper {
                 min: Vec2::new(plan.pad, plan.strip),
                 max: Vec2::new(
                     size.x - plan.pad,
-                    if finger.is_some() {
+                    if small {
                         // To the glass's lower edge, which is over the sheet's.
                         size.y - 38.0 - 6.0
                     } else {
@@ -187,13 +184,14 @@ impl Paper {
                     },
                 ),
             },
-            compass: finger.is_none().then(|| {
+            compass: (!small).then(|| {
                 let min = Vec2::new(size.x * 0.09, plan.strip - 84.0);
                 Bounds {
                     min,
                     max: min + 78.0,
                 }
             }),
+            small,
             unit: 1.0,
         }
         .times(unit)

@@ -633,9 +633,9 @@ pub fn sync_overlay(
             // decides how much room the picture may take. The second is at
             // the width the sheet will actually be drawn at, which is the one
             // the placement and the resize handle are measured from.
-            let asked = slip.as_ref().map_or(0.0, |s| {
-                super::slip::height(&runs, want.x, s.kind.is_some())
-            });
+            let asked = slip
+                .as_ref()
+                .map_or(0.0, |s| super::slip::height(&runs, want.x, s));
             // Count, marks and combat figures share the edge above the
             // print. Measure their visible rows before scaling the picture,
             // including while a constructed face stands in for the scan.
@@ -688,9 +688,9 @@ pub fn sync_overlay(
             } else {
                 art_size
             };
-            let slip_h = slip.as_ref().map_or(0.0, |s| {
-                super::slip::height(&runs, card_box.x, s.kind.is_some())
-            });
+            let slip_h = slip
+                .as_ref()
+                .map_or(0.0, |s| super::slip::height(&runs, card_box.x, s));
             // The panel is the picture plus its six pixels of padding on
             // every side, the sheet under it when there is one, and the
             // hint's room when it wears one.

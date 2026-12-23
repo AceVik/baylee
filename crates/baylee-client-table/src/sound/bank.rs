@@ -29,6 +29,7 @@ recordings! {
     Clasp => "clasp",
     Clock => "clock",
     Draw => "draw",
+    DungeonDone => "dungeon-done",
     First => "first",
     Frost => "frost",
     Gain => "gain",
@@ -45,6 +46,8 @@ recordings! {
     Purse => "purse",
     Refused => "refused",
     Reward => "reward",
+    RingTempt => "ring-tempt",
+    RoomEnter => "room-enter",
     Select => "select",
     Sent => "sent",
     Spell => "spell",
@@ -121,6 +124,12 @@ pub(super) fn duel(beat: Beat, cycle: usize) -> Voice {
         Cue::Night => Clip::Spell.at(0.13, 0.67),
         Cue::Crowned => Clip::Reward.at(0.19, 0.88),
         Cue::Initiative => Clip::Invite.at(0.17, 0.85),
+        Cue::MyRingTempts => Clip::RingTempt.at(0.16, 1.0),
+        Cue::TheirRingTempts => Clip::RingTempt.at(0.085, 1.0),
+        Cue::MyRoomEntered => Clip::RoomEnter.at(0.11, TAPS[cycle % TAPS.len()]),
+        Cue::TheirRoomEntered => Clip::RoomEnter.at(0.055, TAPS[cycle % TAPS.len()]),
+        Cue::MyDungeonCompleted => Clip::DungeonDone.at(0.15, 1.0),
+        Cue::TheirDungeonCompleted => Clip::DungeonDone.at(0.075, 1.0),
     };
     // A one-point ping and a heavy swing should have different weight.
     // Pitch and gain fall within the original voice's peak budget.

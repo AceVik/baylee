@@ -3,6 +3,8 @@
 //! Room still locked (CR 709.5); for Class levels and level counters, and
 //! for a permanent that has lost all its abilities (report 21) or that an
 //! effect keeps from untapping (report 01a23845).
+use super::ledge::players::PlayersStrip;
+use super::ledge::{Controls, HeldInput, InputNow};
 use super::type_notice::{self, NoticeWords, TypeNotice, type_words};
 use super::{UiFonts, glyph, icon_tf, palette, tf};
 use crate::{Duel, settings::ClientSettings, table};
@@ -94,17 +96,13 @@ fn words_with(
         && let Some((dungeon, room_idx)) =
             baylee_core::dungeon::Dungeon::from_public_name(&object.name)
     {
-        let total = dungeon.rooms().len();
-        let room_name = dungeon.rooms()[room_idx];
+        let room = u8::try_from(room_idx).unwrap_or(u8::MAX);
+        let (at, of) = baylee_client_core::dungeonmap::progress(dungeon, room);
+        let badge = format!("{at}/{of} {}", dungeon.rooms()[room_idx]);
         parts.push(if detail {
-            format!(
-                "{}/{} {room_name} — {}",
-                room_idx + 1,
-                total,
-                dungeon.room_effects()[room_idx]
-            )
+            format!("{badge} — {}", dungeon.room_effects()[room_idx])
         } else {
-            format!("{}/{} {room_name}", room_idx + 1, total)
+            badge
         });
     }
     if object.types.contains(baylee_core::types::TypeSet::BATTLE) {
@@ -255,6 +253,7 @@ type BlockingPanel = Or<(
     With<super::LogPanel>,
     With<super::revealed::RevealSheet>,
     With<super::dungeonmap::sheet::DungeonSheet>,
+    With<PlayersStrip>,
 )>;
 
 type Geometry<'w, 's> = (
@@ -269,6 +268,7 @@ type Geometry<'w, 's> = (
             &'static UiGlobalTransform,
             Option<&'static InheritedVisibility>,
             Has<super::overlay::PreviewBounds>,
+            Has<PlayersStrip>,
         ),
         BlockingPanel,
     >,
@@ -317,6 +317,7 @@ pub fn sync(
     )>,
     mut icons: Query<&mut TextSpan, With<ChargeIcon>>,
     (mut notices, mut notice_text): Notices<'_, '_>,
+    (input, mut held): (InputNow, Local<HeldInput>),
 ) {
     let lang = Lang::of(&settings.lang);
     let detail = mode.as_ref().is_some_and(|m| m.held);
@@ -351,13 +352,15 @@ pub fn sync(
         })
         .collect();
     // Each panel, and whether it is the hover preview: a notice stands
-    // where the preview passes over it rather than leave its place.
-    let panels: Vec<(Bounds, bool)> = previews
+    // where the preview passes over it rather than leave its place. The
+    // players' strip hides no label of a card under it: on a phone that is
+    // the command zone, and the label beside the strip is all there is of it.
+    let panels: Vec<(Bounds, bool, bool)> = previews
         .iter()
-        .filter(|(node, _, vis, _)| {
+        .filter(|(node, _, vis, ..)| {
             node.size().x > 0.0 && node.size().y > 0.0 && vis.is_none_or(|v| v.get())
         })
-        .map(|(node, pose, _, preview)| {
+        .map(|(node, pose, _, preview, strip)| {
             let scale = node.inverse_scale_factor;
             (
                 bounds(Rect::from_center_size(
@@ -365,16 +368,21 @@ pub fn sync(
                     node.size() * scale,
                 )),
                 preview,
+                strip,
             )
         })
         .collect();
-    let blocking: Vec<Bounds> = panels.iter().map(|(b, _)| *b).collect();
+    let blocking: Vec<Bounds> = panels
+        .iter()
+        .filter(|(.., strip)| !strip)
+        .map(|(b, ..)| *b)
+        .collect();
     let mut occupied: Vec<_> = boxes.iter().map(|(_, r)| bounds(*r)).collect();
     occupied.extend(
         panels
             .iter()
-            .filter(|(_, preview)| !preview)
-            .map(|(b, _)| *b),
+            .filter(|(_, preview, _)| !preview)
+            .map(|(b, ..)| *b),
     );
     let window = windows
         .single()
@@ -458,11 +466,20 @@ pub fn sync(
     occupied.extend(
         panels
             .iter()
-            .filter(|(_, preview)| *preview)
-            .map(|(b, _)| *b),
+            .filter(|(_, preview, _)| *preview)
+            .map(|(b, ..)| *b),
     );
     let slot = usize::from(detail);
+    let walkers = duel
+        .view
+        .as_ref()
+        .map(baylee_client_core::dungeonmap::travellers)
+        .unwrap_or_default();
+    let touch = held.of(&input) == crate::shellkit::InputClass::Touch;
+    let finger = touch.then(|| Controls::touch(ui.as_deref().map_or(1.0, |ui| ui.0)).finger());
     for (id, label, icon_glyph) in wanted {
+        let walker = walkers.iter().find(|walker| walker.object == id);
+        let padding = badge_padding(finger.filter(|_| walker.is_some()));
         let mut size = None;
         for (_, mut mark, text, _, _, children, node) in &mut labels {
             if mark.object != id {
@@ -529,6 +546,9 @@ pub fn sync(
             if *visibility != visible {
                 *visibility = visible;
             }
+            if node.padding != padding {
+                node.padding = padding;
+            }
             // Compared here, not only inside `place`: handing it `&mut node`
             // dereferences the `Mut` and marks the node changed, and a
             // changed `Node` lays the whole interface out again, every frame.
@@ -538,18 +558,15 @@ pub fn sync(
                 place(&mut node, at);
             }
         } else {
-            let label = spawn_label(&mut commands, &fonts, id, label, icon_glyph, at);
+            let label = spawn_label(&mut commands, &fonts, (id, label, icon_glyph), padding, at);
             // A dungeon's badge opens its map, as the card under it does.
-            let walker = duel.view.as_ref().and_then(|view| {
-                baylee_client_core::dungeonmap::travellers(view)
-                    .into_iter()
-                    .find(|walker| walker.object == id)
-            });
             if let Some(walker) = walker {
                 commands.entity(label).insert((
                     super::MenuButton {
                         action: super::MenuAction::ShowDungeon(walker.player),
                     },
+                    super::dungeonmap::RoomBadge(walker.player),
+                    Outline::new(px(2), px(0), Color::NONE),
                     Pickable::default(),
                 ));
             }
@@ -659,12 +676,21 @@ fn wanted_labels(
         .collect()
 }
 
+/// The air round a label's words. A dungeon's badge is pressed, so under a
+/// finger it is as tall as one (`finger`).
+fn badge_padding(finger: Option<f32>) -> UiRect {
+    /// The words' own line.
+    const LINE: f32 = 17.0 * super::UI_SCALE;
+    finger.map_or(UiRect::axes(px(5), px(2)), |finger| {
+        UiRect::axes(px(10), px(((finger - LINE) * 0.5).max(2.0)))
+    })
+}
+
 fn spawn_label(
     commands: &mut Commands,
     fonts: &UiFonts,
-    id: ObjectId,
-    label: String,
-    icon_glyph: Option<char>,
+    (id, label, icon_glyph): (ObjectId, String, Option<char>),
+    padding: UiRect,
     at: Option<Vec2>,
 ) -> Entity {
     let visible = if at.is_some() {
@@ -674,7 +700,7 @@ fn spawn_label(
     };
     let mut node = Node {
         position_type: PositionType::Absolute,
-        padding: UiRect::axes(px(5), px(2)),
+        padding,
         border_radius: BorderRadius::all(px(4)),
         ..default()
     };
@@ -750,6 +776,101 @@ mod tests {
 
     fn changes_of(duel: &Duel) -> TypeChanges {
         duel.view.as_ref().map_or_default(TypeChanges::of)
+    }
+
+    /// What [`sync`] reads, and itself.
+    fn labelled(app: &mut App, duel: Duel, rig: table::CameraRig) {
+        app.insert_resource(duel)
+            .insert_resource(table::ShownRig::standing(rig))
+            .init_resource::<ClientSettings>()
+            .insert_resource(UiFonts {
+                text: default(),
+                medium: default(),
+                bold: default(),
+                italic: default(),
+                medium_italic: default(),
+                serif: default(),
+                serif_italic: default(),
+                icons: default(),
+                mana: default(),
+            })
+            .add_systems(Update, sync);
+    }
+
+    /// On a phone the players' strip stands over the command zone. The room's
+    /// name of a dungeon under it stands beside the strip all the same, as
+    /// tall as a finger, and opens the map; under a menu it stays away.
+    #[test]
+    fn a_dungeon_under_the_players_strip_is_reached_by_its_badge() {
+        use baylee_client_core::layout::TableLayout;
+        use baylee_client_core::test_support::{ViewBuilder, token};
+        use baylee_core::{ids::PlayerId, types::TypeSet};
+        let seats = [PlayerId::new(0), PlayerId::new(1)];
+        let size = Vec2::new(844.0, 390.0);
+        let canvas = table::Canvas::hud(size);
+        let layout = TableLayout::new(&seats, canvas.aspect(), None);
+        let rig = table::CameraRig::home(&layout, canvas);
+        let mut dungeon = token(90, 0, "Tomb of Annihilation — Oubliette", 0, 0);
+        dungeon.types = TypeSet::DUNGEON;
+        let mut view = ViewBuilder::new(2).build();
+        view.command[0] = vec![dungeon];
+        let duel = Duel {
+            layout: Some(layout),
+            view: Some(view),
+            ..Duel::default()
+        };
+        let mut app = App::new();
+        app.world_mut().spawn(Window {
+            resolution: (844, 390).into(),
+            ..default()
+        });
+        labelled(&mut app, duel, rig);
+        app.insert_resource(crate::shellkit::InputClass::Touch);
+        let at = Transform::default();
+        let lens = table::Lens::new(rig, size);
+        let print = bounds(card_rect(&lens, &at).expect("the card is in view"));
+        app.world_mut().spawn((
+            table::CardVisual {
+                object: ObjectId::new(90, 0),
+                count: 1,
+            },
+            at,
+        ));
+        let over = (
+            ComputedNode {
+                size: Vec2::new(150.0, 60.0),
+                ..default()
+            },
+            UiGlobalTransform::from_translation((print.min + print.max) * 0.5),
+        );
+        let strip = app.world_mut().spawn((PlayersStrip, over.clone())).id();
+        app.update();
+        app.update();
+        let badge = |app: &mut App| {
+            let mut badges = app.world_mut().query::<(
+                &super::super::dungeonmap::RoomBadge,
+                &super::super::MenuButton,
+                &Node,
+                &Visibility,
+            )>();
+            let (_, button, node, seen) = badges.single(app.world()).expect("one badge");
+            assert_eq!(
+                button.action,
+                super::super::MenuAction::ShowDungeon(PlayerId::new(0))
+            );
+            (node.clone(), *seen)
+        };
+        let (node, seen) = badge(&mut app);
+        assert_eq!(seen, Visibility::Inherited, "it has its place");
+        let (Val::Px(top), Val::Px(bottom)) = (node.padding.top, node.padding.bottom) else {
+            panic!("a finger's air: {node:?}");
+        };
+        assert!(top + bottom + 17.0 * super::super::UI_SCALE >= 44.0);
+        // A menu in the strip's place takes the label with the card.
+        app.world_mut().entity_mut(strip).despawn();
+        app.world_mut().spawn((super::super::MenuPanel, over));
+        app.update();
+        assert_eq!(badge(&mut app).1, Visibility::Hidden);
     }
 
     #[test]
@@ -946,22 +1067,9 @@ mod tests {
             view: Some(view),
             ..Duel::default()
         };
-        app.insert_resource(duel)
-            .insert_resource(ShownRig::standing(rig))
-            .init_resource::<ClientSettings>()
-            .insert_resource(UiFonts {
-                text: default(),
-                medium: default(),
-                bold: default(),
-                italic: default(),
-                medium_italic: default(),
-                serif: default(),
-                serif_italic: default(),
-                icons: default(),
-                mana: default(),
-            })
-            .init_resource::<Writes>()
-            .add_systems(Update, (sync, count).chain());
+        labelled(&mut app, duel, rig);
+        app.init_resource::<Writes>()
+            .add_systems(Update, count.after(sync));
         app.update();
         app.update();
         let (node, visibility) = app
@@ -1358,11 +1466,11 @@ mod tests {
         duel.receive_view(ViewBuilder::new(2).with_command(0, vec![dungeon]).build());
         let short = wanted_labels(&duel, &changes_of(&duel), Lang::En, false);
         assert_eq!(short.len(), 1);
-        assert_eq!(short[0].1, "4/5 Oubliette");
+        assert_eq!(short[0].1, "2/4 Oubliette");
         let detailed = wanted_labels(&duel, &changes_of(&duel), Lang::En, true);
         assert_eq!(
             detailed[0].1,
-            "4/5 Oubliette — Discard a card and sacrifice a creature, an artifact, and a land."
+            "2/4 Oubliette — Discard a card and sacrifice a creature, an artifact, and a land."
         );
     }
 

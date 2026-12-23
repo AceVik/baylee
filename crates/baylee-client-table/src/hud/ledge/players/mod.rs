@@ -146,6 +146,8 @@ const NUMBER_PT: f32 = 11.0;
 
 /// An icon beside a number, and the status mark.
 const ICON_PT: f32 = 9.0;
+/// The Ring's emblem, a picture that needs more room than a glyph.
+const RING_PT: f32 = 13.0;
 
 /// The ground a chip rests on: the lobby's blue hour, a little translucent
 /// so the shelf's cloth still reads through it.
@@ -310,6 +312,11 @@ fn chip_width(facts: &SeatFacts, tier: Tier, step: f32, lang: Lang) -> f32 {
                         ..
                     }
                 );
+                let icon = if matches!(d, Detail::Ring(_)) {
+                    RING_PT * step
+                } else {
+                    icon
+                };
                 icon + ICON_GAP
                     + words(&d.number(), NUMBER_PT, false)
                     + if unlimited { ICON_GAP + icon } else { 0.0 }
@@ -1571,8 +1578,11 @@ fn write(
                     step,
                 )
             } else {
-                let size = ICON_PT * step;
-                crate::hud::ringmark::outline(commands, facts.player, size, ICON_GAP)
+                let level = facts
+                    .plate
+                    .ring
+                    .map_or(0, baylee_client_core::seatplate::Ring::level);
+                crate::hud::ringmark::mark(commands, facts.player, level, RING_PT * step, ICON_GAP)
             });
             let unlimited = matches!(
                 detail,

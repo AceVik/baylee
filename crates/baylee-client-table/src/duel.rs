@@ -358,8 +358,10 @@ impl Duel {
         self.strikes.extend(strikes);
         let changes = self.life_flash.read(&view.seats);
         self.cues.note_life(&changes, view.seat);
-        self.ring_signs.read(&view.seats);
-        self.dungeons.walks.read(&view);
+        let tempted = self.ring_signs.read(&view.seats);
+        let steps = self.dungeons.walks.read(&view);
+        let map = self.dungeons.open.is_some() || crate::hud::dungeonmap::answers_here(self);
+        self.cues.note_journeys(&tempted, &steps, view.seat, map);
         // The same edge, the second reading: a card that arrived in this hand
         // and a creature that grew exist only as the difference between this
         // view and the last, and a frame later the last one is gone. Unlike

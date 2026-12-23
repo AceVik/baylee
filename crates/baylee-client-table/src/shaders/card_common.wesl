@@ -349,6 +349,11 @@ const GLOW_REACHABLE: u32 = 8388608u;
 const GLOW_CHOOSABLE: u32 = 16777216u;
 const GLOW_SELECTED: u32 = 33554432u;
 const GLOW_LOG_REFERENCE: u32 = 67108864u;
+/// Where the Ring-bearer's level stands in the word, and its bits there.
+const GLOW_BEARER_SHIFT: u32 = 27u;
+const GLOW_BEARER_MASK: u32 = 7u;
+/// The rim's hard line beside the bearer's card, in card widths.
+const BEARER_LINE: f32 = 0.014;
 
 /// How far past the card's edge an offer's light reaches on the felt, and
 /// the band next to the edge it keeps at full strength, in card widths.
@@ -455,6 +460,20 @@ fn floor_light(uv: vec2<f32>, glow: u32, t: f32, m: f32, now: f32) -> vec3<f32> 
     // motionless ivory ring remains after the choosable light has gone.
     if (glow & GLOW_SELECTED) != 0u {
         out = out + vec3<f32>(1.00, 0.91, 0.58) * pow(band, 0.30) * 1.15;
+    }
+    // The creature that bears a Ring stands in the Ring's gold: a steady line
+    // round the card, and a light past it that is wider and hotter with every
+    // level (`ringsign::stage`). What the player is asked or has chosen is
+    // said without it, or two golds would lie on one another.
+    let level = (glow >> GLOW_BEARER_SHIFT) & GLOW_BEARER_MASK;
+    if level > 0u && (glow & (GLOW_CHOOSABLE | GLOW_SELECTED)) == 0u {
+        let at = f32(level);
+        let on = step(0.0, d);
+        let line = (1.0 - smoothstep(BEARER_LINE * 0.6, BEARER_LINE, d)) * on;
+        let fall = 1.0 - smoothstep(0.0, FLOOR_REACH * (0.40 + 0.15 * at), d);
+        let hot = mix(vec3<f32>(1.00, 0.43, 0.08), vec3<f32>(1.00, 0.20, 0.013), (at - 1.0) / 3.0);
+        out = out + vec3<f32>(1.00, 0.67, 0.22) * line * 0.9;
+        out = out + hot * fall * fall * on * (0.35 + 0.10 * at);
     }
     // History lights the four corners without obscuring an action ring.
     if (glow & GLOW_LOG_REFERENCE) != 0u {
@@ -1356,8 +1375,8 @@ const CREST_COMMANDER: u32 = 2u;
 /// cell in the atlas.
 const CREST_RING: u32 = 3u;
 /// That circle's radius and half its stroke, in the cell's units.
-const RING_RADIUS: f32 = 0.27;
-const RING_STROKE: f32 = 0.055;
+const RING_RADIUS: f32 = 0.30;
+const RING_STROKE: f32 = 0.066;
 
 /// The paper a token, a copy and a commander are printed on, by glyph.
 /// `cardcrest::PAPER`.
@@ -1369,11 +1388,13 @@ const RING_STROKE: f32 = 0.055;
 const PAPER_TOKEN: vec3<f32> = vec3<f32>(0.396, 0.440, 0.418);
 const PAPER_COPY: vec3<f32> = vec3<f32>(0.429, 0.385, 0.506);
 const PAPER_COMMANDER: vec3<f32> = vec3<f32>(0.44, 0.17, 0.15);
-const PAPER_RING: vec3<f32> = vec3<f32>(0.50, 0.40, 0.06);
+const PAPER_RING: vec3<f32> = vec3<f32>(0.0037, 0.0069, 0.0137);
 
 /// The crests' ink, near-black so it holds on every paper.
 /// `cardcrest::CREST_INK`.
 const CREST_INK: vec3<f32> = vec3<f32>(0.008, 0.007, 0.006);
+/// The Ring-bearer's gold, on its dark paper. `cardcrest::INKS`.
+const INK_RING: vec3<f32> = vec3<f32>(0.847, 0.507, 0.055);
 
 /// One crest in its cell: its paper, and its glyph printed on it. `cell` is
 /// the point in the cell's own units, -0.5..0.5 on both axes; `e` the edge's
@@ -1389,12 +1410,14 @@ fn crest_cell(
     marks_s: sampler,
 ) -> vec3<f32> {
     var paper = PAPER_TOKEN;
+    var ink = CREST_INK;
     if which == CREST_COPY {
         paper = PAPER_COPY;
     } else if which == CREST_COMMANDER {
         paper = PAPER_COMMANDER;
     } else if which == CREST_RING {
         paper = PAPER_RING;
+        ink = INK_RING;
     }
     let square = sd_round_box(cell, vec2<f32>(0.5), 0.18);
     var out = mix(under, paper, 1.0 - smoothstep(-e, e, square));
@@ -1402,7 +1425,7 @@ fn crest_cell(
     if which != CREST_RING {
         d = cell_sdf(CREST_BASE + which, cell, MARK_RANGE, marks, marks_s);
     }
-    out = mix(out, CREST_INK, 1.0 - smoothstep(-e, e, d));
+    out = mix(out, ink, 1.0 - smoothstep(-e, e, d));
     return out;
 }
 

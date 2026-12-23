@@ -98,23 +98,23 @@ pub const GLYPHS: [char; GLYPH_COUNT] = [
 /// what it was, and a commander is oxblood: not gilt, which is this client's
 /// word for "yours" and sits too close to the armed light and the offer's
 /// amber, and a commander with an ability to activate is the common case.
-/// The Ring-bearer's is the brass the Ring has everywhere else on the table
-/// (its owner's plate, its sheet), a little paler and yellower: one creature
-/// at most per player, and the amber lies on the felt round a card, never in
-/// its strip.
+/// The Ring-bearer's is the other way round, gold on the dark of the table's
+/// glass: ink on brass was gone at a table card's size, and a bright ring on
+/// the dark is the Ring wherever else it stands (its owner's plate, its
+/// sheet). Its ink is [`INKS`]' own.
 ///
 /// **Card stock, not writing paper.** These are *linear* values — the card
 /// shader mixes in linear light and the framebuffer converts — displayed
 /// around 175 of 255: dark enough to hold ink, and to sit on a dark strip
 /// over a print without out-shouting it.
 pub const PAPER: [[f32; 3]; CREST_COUNT] = [
-    [0.396, 0.440, 0.418], // token — verdigris
-    [0.429, 0.385, 0.506], // copy — violet
-    [0.44, 0.17, 0.15],    // commander — oxblood
-    [0.50, 0.40, 0.06],    // Ring-bearer — brass
+    [0.396, 0.440, 0.418],    // token — verdigris
+    [0.429, 0.385, 0.506],    // copy — violet
+    [0.44, 0.17, 0.15],       // commander — oxblood
+    [0.0037, 0.0069, 0.0137], // Ring-bearer — the dark glass
 ];
 
-/// The ink every crest is printed in, on every paper.
+/// The ink every crest but the Ring-bearer's is printed in.
 ///
 /// Near-black, and darker than the slips' `0.035` it replaces, because of
 /// the oxblood: a mid-tone paper holds neither a light ink nor a merely dark
@@ -122,6 +122,9 @@ pub const PAPER: [[f32; 3]; CREST_COUNT] = [
 /// better on the others, and [`the ink test`](self) runs over **every**
 /// paper rather than the one it was drawn against.
 pub const CREST_INK: [f32; 3] = [0.008, 0.007, 0.006];
+
+/// What each crest is drawn in: [`CREST_INK`], and the Ring's gold.
+pub const INKS: [[f32; 3]; CREST_COUNT] = [CREST_INK, CREST_INK, CREST_INK, [0.847, 0.507, 0.055]];
 
 /// The crests a permanent wears, packed, from the right.
 ///
@@ -248,7 +251,7 @@ mod tests {
         }
     }
 
-    /// One ink on every paper, and the bound runs over **all** of them.
+    /// Every paper holds its ink, and the bound runs over **all** of them.
     ///
     /// A pair tuned on the paper it happened to be drawn against is the
     /// failure this exists to stop: a crest is not one colour pair but several,
@@ -267,9 +270,9 @@ mod tests {
         fn luma(rgb: [f32; 3]) -> f32 {
             0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
         }
-        for (i, paper) in PAPER.iter().enumerate() {
+        for (i, (paper, ink)) in PAPER.iter().zip(INKS).enumerate() {
             let (hi, lo) = {
-                let (a, b) = (luma(*paper), luma(CREST_INK));
+                let (a, b) = (luma(*paper), luma(ink));
                 if a > b { (a, b) } else { (b, a) }
             };
             let ratio = (hi + 0.05) / (lo + 0.05);

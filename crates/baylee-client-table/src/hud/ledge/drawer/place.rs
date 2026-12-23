@@ -185,9 +185,6 @@ pub enum Asking {
     Nothing,
     /// A sheet, taller than a row.
     Sheet,
-    /// A dungeon's map, which takes the window's width and so stands on the
-    /// strip rather than beside it.
-    Map,
     /// One row high (the folded pill, a line of combat), needing this width.
     Row(f32),
 }
@@ -223,7 +220,7 @@ impl Memory {
         asked: Asking,
     ) -> Clear {
         let row = match asked {
-            Asking::Sheet | Asking::Map => None,
+            Asking::Sheet => None,
             Asking::Row(need) => Some(need),
             Asking::Nothing => {
                 let stood = match strip {
@@ -258,15 +255,7 @@ impl Memory {
             }
             (_, None) => None,
         };
-        let phone = TableFrame::of(window.x, window.y) == TableFrame::Phone;
-        self.stood = match read.filter(|_| asked == Asking::Map && !phone) {
-            Some(strip) => Clear {
-                left: 0.0,
-                right: 0.0,
-                lift: Clear::onto(window, strip, bottom),
-            },
-            None => Clear::of(window, read, bottom, row),
-        };
+        self.stood = Clear::of(window, read, bottom, row);
         self.stood
     }
 

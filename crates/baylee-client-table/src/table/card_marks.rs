@@ -543,7 +543,7 @@ pub(super) fn sync_floor(
     glow: u32,
     motion: f32,
 ) {
-    let offers = glow & (crate::cardmat::glow::OFFERS | crate::cardmat::glow::LOG_REFERENCE);
+    let offers = glow & crate::cardmat::glow::FLOOR;
     let depth = if placement.fan.is_some() {
         0.0
     } else {

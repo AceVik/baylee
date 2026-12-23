@@ -38,7 +38,7 @@ fn holds(outer: Bounds, inner: Bounds) -> bool {
 }
 
 /// Every window a map is laid out for: its size, and a finger's target in it.
-const WINDOWS: [(Vec2, Option<f32>); 8] = [
+const WINDOWS: [(Vec2, Option<f32>); 9] = [
     (Vec2::new(1280.0, 720.0), None),
     (Vec2::new(1440.0, 900.0), None),
     (Vec2::new(1920.0, 1080.0), None),
@@ -48,6 +48,8 @@ const WINDOWS: [(Vec2, Option<f32>); 8] = [
     (Vec2::new(640.0, 360.0), Some(44.0)),
     // A table squeezed into a phone's window of 844 by 390.
     (Vec2::new(1558.0, 720.0), Some(83.0)),
+    // A touch screen as large as a table's.
+    (Vec2::new(1280.0, 800.0), Some(44.0)),
 ];
 
 /// Design 2.9.1: in every window the rooms stand clear of one another, of the
@@ -265,11 +267,13 @@ fn a_marker_walks_only_when_it_has_moved() {
     assert!(walks.is_empty(), "the first view moved nothing");
     told(&mut walks, "Undercity — Arena");
     let walk = walks.of(me).expect("it moved");
-    assert_eq!((walk.from, walk.along()), (1, 0.0));
+    assert_eq!((walk.from, walk.along(), walk.pulse()), (1, 0.0, 0.0));
     walks.tick(WALK * 0.5);
     assert!((walks.of(me).unwrap().along() - 0.5).abs() < 1e-4);
+    assert!(walks.of(me).unwrap().pulse() > 0.99, "brightest half way");
     walks.tick(WALK);
     assert!((walks.of(me).unwrap().along() - 1.0).abs() < 1e-6);
+    assert!((0.0..1e-6).contains(&walks.of(me).unwrap().pulse()));
     walks.tick(LIT);
     assert!(walks.is_empty());
     // Another dungeon is entered, not walked to.
@@ -299,4 +303,35 @@ fn a_route_is_remembered_and_never_made_up() {
     assert_eq!(route(watched, &mine("Goblin Lair")), [0, 1]);
     // A view left out in between hides which way was taken.
     assert_eq!(route(&mut Walks::default(), &mine("Cave Entrance")), [0]);
+}
+
+#[test]
+fn a_figure_is_told_by_its_colour_and_by_its_sign() {
+    let of = |player: u8, name: &str| (PlayerId::new(player), name.to_owned());
+    assert_eq!(
+        signs(&[of(0, "Du"), of(1, "ösi"), of(2, "Solide1"), of(3, "dora")]),
+        ["1", "Ö", "S", "4"]
+    );
+    assert_eq!(signs(&[of(4, "…")]), ["5"], "a name without a letter");
+    let reader = PlayerId::new(5);
+    let mut colours: Vec<_> = (0..8)
+        .filter(|seat| *seat != 5)
+        .map(|seat| colour(reader, PlayerId::new(seat), 8))
+        .collect();
+    assert_eq!(
+        colour(reader, PlayerId::new(6), 8),
+        colours[5],
+        "the next in turn"
+    );
+    assert_eq!(colours[5], [0.34, 0.71, 0.91]);
+    colours.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    colours.dedup();
+    assert_eq!(colours.len(), 7);
+}
+
+#[test]
+fn progress_counts_the_steps_and_not_the_rooms() {
+    assert_eq!(progress(Dungeon::LostMine, 0), (1, 4));
+    assert_eq!(progress(Dungeon::LostMine, 4), (3, 4));
+    assert_eq!(progress(Dungeon::MadMage, 8), (7, 7));
 }

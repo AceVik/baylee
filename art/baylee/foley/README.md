@@ -1,10 +1,10 @@
 # Baylee sound effects
 
-The client loads 29 short stereo WAV masters from `out/` on first use.
+The client loads 32 short stereo WAV masters from `out/` on first use.
 They serve gameplay, rewards, Tower interactions and chat. Music has its
 own renderer and assets.
 
-The 24 files prefixed `hf_` in `source/` are original Higgsfield generations made on
+The 24 files prefixed `hf_20261213` in `source/` are original Higgsfield generations made on
 13 December 2026 with Mirelo Text to Audio. Their names retain the original
 generation IDs. Each started with a text prompt for an isolated sound,
 such as a playing card on felt, a brass clasp or a soft kalimba note.
@@ -20,6 +20,14 @@ recordings or voice models were used. The low-pass cuts tame the glass
 transient. The reversed swell leads into the impact at 780 ms. The two
 new masters can be rebuilt separately by passing `mana-burst homeward`
 to the compiled editor. Their in-game mix is quieter than the masters.
+
+Three `hf_20261223` takes are Mirelo generations of 23 December 2026, each
+named with the start of its job number and made from text alone under the
+same terms: a low warm golden hum like a struck brass bowl (the Ring tempts a
+player), two leather boot steps on stone and one scratch of a quill (a step
+into a dungeon's next room), and a seal stamped on thick paper with one small
+brass chime (a dungeon completed). Pass
+`ring-tempt room-enter dungeon-done` to the editor to rebuild just these.
 
 The local dice preview uses two additional ElevenLabs Sound Effects v2
 takes from 19 December 2026. Both were prompted as isolated resin dice
