@@ -146,6 +146,10 @@ impl Tx<'_> {
         let group = p
             .peek("Execute")
             .is_some_and(|execute| self.svar_chain_mentions(execute, "TriggeredSources"));
+        // This event keeps what dealt the damage.
+        if !first && trigger.starts_with("Trigger::DamageAtOnce {") {
+            return Some(trigger.to_string());
+        }
         let (from, to) = match (first, group) {
             (false, false) => return Some(trigger.to_string()),
             (true, false) => (

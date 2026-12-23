@@ -101,16 +101,13 @@ impl Tx<'_> {
         {
             p.take("ConditionCheckSVar");
         }
-        if api != "Pump" && p.has("ConditionPresent2") {
-            return self.lane_mixed2_second_condition(spec, p, chain);
-        }
         if Self::lane_mixed2_asks_cast_from_hand(&api, &p) {
             return self.lane_mixed2_cast_from_hand_step(spec, p, chain);
         }
         if let Some(whom) = self.lane_triggers2_take_attacked(&mut p) {
             chain.effects.push(whom);
         }
-        if api == "Dig" && p.has("Attacking") {
+        if api == "Dig" && p.has("Attacking") && !self.zones_only_attacks_off_the_top(&p) {
             return self.lane_triggers2_dig_attacking(p, chain);
         }
         if api == "Pump" && Self::is_bare_target_only_pump(&p) {

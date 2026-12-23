@@ -68,10 +68,16 @@ fn choosing_up_to_one_mode_on_a_trigger_adds_a_mode_that_does_nothing() {
         "{enters}\nSVar:Pick:DB$ Charm | Choices$ Gain,Draw\n{modes}"
     )));
     assert!(!one.contains("mode!(&[])"), "{one}");
-    // "That hasn't been chosen" would count the way out as a choice.
-    refused(&creature(&format!(
+    // "That hasn't been chosen" would count the way out as a choice, so there
+    // it is a number of its own.
+    let once_each = said(&creature(&format!(
         "{enters}\nSVar:Pick:DB$ Charm | Choices$ Gain,Draw | MinCharmNum$ 0 | ChoiceRestriction$ ThisGame\n{modes}"
     )));
+    assert!(
+        once_each.contains("choose = &TriggerModes::up_to(Amount::Fixed(1))")
+            && !once_each.contains("mode!(&[])"),
+        "{once_each}"
+    );
 }
 
 #[test]
@@ -92,7 +98,10 @@ fn an_announced_x_on_a_modal_spell_is_the_one_in_its_cost() {
 fn a_scry_of_target_player_is_not_the_controllers() {
     let scry = |who: &str| instant("U", &format!("A:SP$ Scry | ScryNum$ 2{who}"));
     says(&scry(""), &["Effect::scry(2)"]);
-    refused(&scry(" | ValidTgts$ Player"));
+    says(
+        &scry(" | ValidTgts$ Player"),
+        &["Effect::ScryFor { player: PlayerRel::Chosen, amount: Amount::Fixed(2) }"],
+    );
 }
 
 const ENTERS: &str = "T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ Go";

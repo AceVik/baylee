@@ -914,10 +914,8 @@ fn w20_divided_counters_and_modal_refusals() {
     // A triggered ability chooses as many modes as it says.
     for (chosen, says) in [
         ("CharmNum$ 2", "TriggerModes::exactly(Amount::Fixed(2))"),
-        (
-            "CharmNum$ 1 | MinCharmNum$ 0",
-            "TriggerModes::up_to(Amount::Fixed(1))",
-        ),
+        // One mode or none: none is a mode of its own.
+        ("CharmNum$ 1 | MinCharmNum$ 0", "mode!(&[])])"),
     ] {
         let read = read_w24(&format!(
             "Name:ModalTrigger\nManaCost:3 R\nTypes:Creature\nPT:3/3\n\

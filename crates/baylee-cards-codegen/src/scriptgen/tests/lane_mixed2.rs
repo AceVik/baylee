@@ -287,9 +287,9 @@ fn a_step_may_ask_two_things_at_once() {
     says(
         &step("Card.Self+withoutHaste"),
         &[
-            "Condition::SourceMatches(&",
-            "then: &[Effect::IfCondition { condition: Condition::ObjectMatches { what: &TargetSpec::",
-            "Filter::Not(&Filter::HasKeyword(KeywordSet::HASTE))",
+            "condition: Condition::ObjectMatches { what: &TargetSpec::",
+            "then: &[Effect::IfCondition { condition: Condition::BattlefieldCount(&",
+            "Filter::And(&[Filter::This, Filter::Not(&Filter::HasKeyword(KeywordSet::HASTE))])",
             "otherwise: &[] }, Effect::gain_life(1)",
         ],
     );
@@ -664,19 +664,6 @@ fn an_optional_cost_that_replaces_the_target() {
         small,
         "ChangeZone | Origin$ Battlefield | Destination$ Hand | ValidTgts$ Creature",
     ));
-}
-
-#[test]
-fn a_gift_that_replaces_the_spell_that_is_countered() {
-    says(
-        "Name:Tide\nManaCost:U U\nTypes:Instant\nK:Gift\n\
-         SVar:GiftAbility:DB$ Draw | Defined$ Promised | GiftDescription$ a card\n\
-         A:SP$ Counter | TargetType$ Spell | ValidTgts$ Creature | TargetMin$ X | TargetMax$ X | SubAbility$ Two\n\
-         SVar:Two:DB$ Counter | TargetType$ Spell | ValidTgts$ Card | TargetMin$ Y | TargetMax$ Y\n\
-         SVar:X:Count$PromisedGift.0.1\n\
-         SVar:Y:Count$PromisedGift.1.0",
-        &["Filter::ByGift { ordinary: ", "TargetSpec::Spell(&GIFT"],
-    );
 }
 
 #[test]

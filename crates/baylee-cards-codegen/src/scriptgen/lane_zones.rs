@@ -173,7 +173,7 @@ impl Tx<'_> {
 
     /// Whether the card prints one of these words. A rule that settles what a
     /// script leaves open asks the sentence, and does not run without one.
-    fn zones_prints(&self, any: &[&str]) -> bool {
+    pub(super) fn zones_prints(&self, any: &[&str]) -> bool {
         let oracle = self.zones_oracle();
         any.iter().any(|words| oracle.contains(words))
     }
@@ -364,8 +364,28 @@ impl Tx<'_> {
     /// bottom of your library. If you do, …", and the same for an exiled card
     /// an opponent owns.
     fn zones_buried_first(&mut self, p: &mut Params) -> Option<Wrap> {
+        let (valid, zone, movement) = self.zones_burial(p.peek("Cost")?)?;
+        let filter = self.filter_expr_in_zone(&valid, true)?;
+        let name = self.body.filter_static("PRICE", &filter);
+        p.take("Cost");
+        Some(Wrap {
+            whole: true,
+            ..Wrap::list(
+                format!(
+                    "Effect::ChooseCard {{ chooser: PlayerRel::You, zone: {zone}, \
+                     filter: &{name}, min: 0, max: Amount::Fixed(1), movement: {movement}, \
+                     then: &["
+                ),
+                "] }",
+            )
+        })
+    }
+
+    /// Whether a price is the card that sentence puts away: which cards, from
+    /// where, and what becomes of the chosen one.
+    pub(super) fn zones_burial(&self, cost: &str) -> Option<(String, &'static str, &'static str)> {
         self.trigger_mode.as_ref()?;
-        let cost = p.peek("Cost")?.strip_suffix('>')?;
+        let cost = cost.strip_suffix('>')?;
         let (valid, zone, movement, printed) =
             if let Some(valid) = cost.strip_prefix("PutCardToLibFromGrave<1/-1/") {
                 (
@@ -388,23 +408,8 @@ impl Tx<'_> {
             } else {
                 return None;
             };
-        if !self.zones_prints(&[printed]) || !self.zones_prints(&["you may put a"]) {
-            return None;
-        }
-        let filter = self.filter_expr_in_zone(&valid, true)?;
-        let name = self.body.filter_static("PRICE", &filter);
-        p.take("Cost");
-        Some(Wrap {
-            whole: true,
-            ..Wrap::list(
-                format!(
-                    "Effect::ChooseCard {{ chooser: PlayerRel::You, zone: {zone}, \
-                     filter: &{name}, min: 0, max: Amount::Fixed(1), movement: {movement}, \
-                     then: &["
-                ),
-                "] }",
-            )
-        })
+        (self.zones_prints(&[printed]) && self.zones_prints(&["you may put a"]))
+            .then_some((valid, zone, movement))
     }
 
     /// "You may return target card … It gains haste.": what follows is about
@@ -2427,29 +2432,45 @@ impl Tx<'_> {
         )])
     }
 
+    /// Whether a `Dig` is the sentence of [`Self::zones_dig_attacker`], taking
+    /// off the line what says so.
+    fn zones_attacks_off_the_top(&self, p: &mut Params) -> bool {
+        let mut says = |key: &str, value: &str| p.take(key).as_deref() == Some(value);
+        says("Attacking", "True")
+            && says("Tapped", "True")
+            && says("DestinationZone", "Battlefield")
+            && says("Optional", "True")
+            && says("ChangeNum", "1")
+            && says("RestRandomOrder", "True")
+            && matches!(
+                p.take("DestinationZone2").as_deref(),
+                None | Some("Library")
+            )
+            && matches!(p.take("LibraryPosition").as_deref(), None | Some("-1"))
+            && matches!(p.take("LibraryPosition2").as_deref(), None | Some("-1"))
+            && self
+                .trigger_mode
+                .as_deref()
+                .is_some_and(|mode| mode.starts_with("Attack"))
+            && self.zones_prints(&["onto the battlefield tapped and attacking"])
+            && self.zones_prints(&["look at the top "])
+    }
+
+    /// Whether [`Self::zones_dig_attacker`] reads the whole of a line, so that
+    /// nothing is said of the card once it attacks.
+    pub(super) fn zones_only_attacks_off_the_top(&self, p: &Params) -> bool {
+        let mut p = p.clone();
+        for key in ["DigNum", "ChangeValid", "Reveal"] {
+            p.take(key);
+        }
+        self.zones_attacks_off_the_top(&mut p) && p.exhausted()
+    }
+
     /// "You may put a creature card from among them onto the battlefield
     /// tapped and attacking. Put the rest on the bottom of your library in a
     /// random order."
     fn zones_dig_attacker(&mut self, p: &mut Params, count: u8) -> Option<Vec<String>> {
-        if !self
-            .trigger_mode
-            .as_deref()
-            .is_some_and(|mode| mode.starts_with("Attack"))
-            || p.take("Attacking").as_deref() != Some("True")
-            || p.take("Tapped").as_deref() != Some("True")
-            || p.take("DestinationZone").as_deref() != Some("Battlefield")
-            || p.take("Optional").as_deref() != Some("True")
-            || p.take("ChangeNum").as_deref() != Some("1")
-            || p.take("RestRandomOrder").as_deref() != Some("True")
-            || !matches!(
-                p.take("DestinationZone2").as_deref(),
-                None | Some("Library")
-            )
-            || !matches!(p.take("LibraryPosition").as_deref(), None | Some("-1"))
-            || !matches!(p.take("LibraryPosition2").as_deref(), None | Some("-1"))
-            || !self.zones_prints(&["onto the battlefield tapped and attacking"])
-            || !self.zones_prints(&["look at the top "])
-        {
+        if !self.zones_attacks_off_the_top(p) {
             return None;
         }
         let filter = self.filter_expr_in_zone(&p.take("ChangeValid")?, true)?;
