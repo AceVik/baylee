@@ -10,6 +10,7 @@ use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
+mod catalog;
 mod frames;
 #[cfg(test)]
 mod tests;
@@ -27,6 +28,12 @@ struct Args {
     /// Require replay and a binding for each accepted neural input in every game.
     #[arg(long)]
     require_frames: bool,
+    /// Additionally match all frame receipts to a frozen net.pt and graphs/ directory.
+    #[arg(long, requires = "current_catalog")]
+    frozen_root: Option<PathBuf>,
+    /// Independently generated `card_structure4 --out` file for the current build.
+    #[arg(long, requires = "frozen_root")]
+    current_catalog: Option<PathBuf>,
 }
 
 fn fingerprint(value: &Value) -> Result<String> {
@@ -221,9 +228,7 @@ fn check_trial(trial: &Value) -> Result<()> {
     Ok(())
 }
 
-fn verify(dir: &Path, baseline: Option<&Path>, require: bool) -> Result<(usize, u64, Evidence)> {
-    let mut trial = read_json(&dir.join("result.json"))?;
-    check_trial(&trial)?;
+fn verify_rows(dir: &Path, trial: &Value, require: bool) -> Result<(usize, u64, Evidence)> {
     let plans = &trial["plan_probe"];
     let cmp = &trial["comparison"];
     let export = fingerprint(&json!([
@@ -312,7 +317,24 @@ fn verify(dir: &Path, baseline: Option<&Path>, require: bool) -> Result<(usize, 
         }
     }
     ensure!(decisions > 0, "no neural decisions");
-    if let Some(path) = baseline {
+    Ok((games, decisions, evidence))
+}
+
+fn verify(args: &Args) -> Result<(usize, u64, Evidence)> {
+    let mut trial = read_json(&args.trial.join("result.json"))?;
+    check_trial(&trial)?;
+    let require = args.require_replay || args.require_frames || args.frozen_root.is_some();
+    let (games, decisions, evidence) = verify_rows(&args.trial, &trial, require)?;
+    if args.require_frames || args.frozen_root.is_some() {
+        ensure!(
+            evidence.mode == Some(Mode::Frames),
+            "missing E11 frame bindings"
+        );
+    }
+    if let (Some(root), Some(current)) = (&args.frozen_root, &args.current_catalog) {
+        catalog::check_files(&trial["comparison"]["model"], root, current)?;
+    }
+    if let Some(path) = &args.baseline {
         check_baseline(&mut trial, path)?;
     }
     Ok((games, decisions, evidence))
@@ -361,13 +383,8 @@ fn normalize(trial: &mut Value) -> Result<()> {
 
 fn main() -> Result<()> {
     let args = Args::parse();
-    let (games, decisions, evidence) = verify(
-        &args.trial,
-        args.baseline.as_deref(),
-        args.require_replay || args.require_frames,
-    )?;
+    let (games, decisions, evidence) = verify(&args)?;
     let bound = evidence.mode == Some(Mode::Frames);
-    ensure!(!args.require_frames || bound, "missing E11 frame bindings");
     println!("Verified {games} games and {decisions} neural decision rows.");
     if matches!(evidence.mode, Some(Mode::Replay | Mode::Frames)) {
         let counts = evidence.totals;
@@ -378,6 +395,9 @@ fn main() -> Result<()> {
     }
     if bound {
         println!("Verified the trace and record bindings for all {decisions} rows.");
+    }
+    if args.frozen_root.is_some() {
+        println!("Verified the frozen checkpoint, FP32 K2 export and exact catalog.");
     }
     Ok(())
 }

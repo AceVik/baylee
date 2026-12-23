@@ -1556,6 +1556,22 @@ cargo run --locked -p baylee-train-ops --bin verify_deck_plan -- \
   /absolute/replay-trial --baseline /absolute/summary-trial --require-frames
 ```
 
+For a frozen V5/E11 comparison, generate the current catalog separately
+from the build used for the trial. Pass both paths below. The checker
+requires frame receipts, an exact catalog, no omitted references and
+the same FP32 K2 graph. It hashes the local checkpoint, metadata and
+graphs without loading the network. The root must contain `net.pt` and
+`graphs/`. A diagnostic that used `--catalog-drift` cannot pass this
+check. Matching files alone do not authorize a training run.
+
+```bash
+cargo run --locked -p baylee-train --features play --bin card_structure4 -- \
+  --out /absolute/current.json
+cargo run --locked -p baylee-train-ops --bin verify_deck_plan -- \
+  /absolute/replay-trial --baseline /absolute/summary-trial \
+  --frozen-root /absolute/frozen --current-catalog /absolute/current.json
+```
+
 The offline PyTorch module `deck_plan4.DeckPlanProjection` adds a learned
 offset to each eligible entity of an encoded board before thinking and
 scoring. Its separate mask column preserves known zeros. Zero weights
