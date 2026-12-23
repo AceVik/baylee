@@ -13,7 +13,7 @@ mod evidence;
 mod own;
 mod raw;
 pub use evidence::{HostFacts, HostRecord};
-pub use raw::{RawDuel, RawRecord};
+pub use raw::{RawDuel, RawPolicy, RawRecord};
 
 #[cfg(test)]
 mod tests;
@@ -26,6 +26,7 @@ pub struct Duel {
     index: usize,
     opening_hash: u64,
     network: PlayerId,
+    network_seed: u64,
     own: Option<baylee_seat::DeckList>,
     opponent: Opponent,
     house_seed: u64,
@@ -55,6 +56,8 @@ impl Admitted {
             "invalid initial record"
         );
         let (table, decks) = self.table(index).context("missing duel table")?;
+        // Never seed the policy from the private registration or shuffle.
+        let id = self.table_id(index).context("missing public table")?;
         Ok(Duel {
             own: Some(own::submission(decks[usize::from(network_seat)])),
             registration: self.plan().registration,
@@ -62,6 +65,7 @@ impl Admitted {
             opening_hash: session.snapshot_hash(),
             session,
             network: PlayerId::new(network_seat),
+            network_seed: baylee_ai::policy_seed(&format!("{id}/network"), network_seat),
             opponent,
             house_seed: table.house_seeds[usize::from(1 - network_seat)],
             limit,
