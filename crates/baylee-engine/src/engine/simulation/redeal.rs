@@ -760,6 +760,7 @@ const fn rider_object(rider: &Rider) -> Option<ObjectId> {
         | Rider::SecondChosenPlayer(_)
         | Rider::SecretChosenPlayer { .. }
         | Rider::SecretChosenNumber { .. }
-        | Rider::UsedChosenNumbers(_) => None,
+        | Rider::UsedChosenNumbers(_)
+        | Rider::CounterJustPut(..) => None,
     }
 }

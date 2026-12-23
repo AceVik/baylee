@@ -1517,6 +1517,9 @@ pub enum Rider {
     /// (`Effect::LinkPermanent`): "assimilated with" it (CR 701.72c). It ends
     /// as the permanent leaves the battlefield.
     LinkedPermanent(baylee_core::ids::DamageSourceRef),
+    /// So many counters of a kind are what the event of the triggered ability
+    /// on the stack put (`PendingTrigger::event_counters`).
+    CounterJustPut(baylee_cards_dsl::CounterKind, u16),
 }
 
 /// What ends an "exile … until …" (CR 610.3), as [`Rider::Linked`] carries
@@ -1640,6 +1643,7 @@ impl Rider {
             | Self::SpellCopy
             | Self::AbilityCopy
             | Self::MiracleTrigger
+            | Self::CounterJustPut(..)
             // How the spell was cast, written before it moves to the stack:
             // a dashed spell cast out of exile (an impulse's permission)
             // carries its dash to the stack and the battlefield, and

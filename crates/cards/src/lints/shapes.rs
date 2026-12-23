@@ -580,3 +580,26 @@ pub(super) fn several_modes_fault(ability: &AbilityDef) -> Option<&'static str> 
     let targeting = modes.iter().filter(|mode| mode.targets.is_some()).count();
     (targeting.min(most) > 3).then_some("more than three targeting modes at once")
 }
+
+/// Whether every ability that only another one makes trigger stands after
+/// that one, and `Effect::ReflexiveAbility` before such an ability: the
+/// place in the list is all that connects them.
+pub(super) fn reflexive_ability_fault(abilities: &'static [AbilityDef]) -> Option<&'static str> {
+    let mut made = false;
+    for ability in abilities {
+        if ability.is_reflexive() != made {
+            return Some(if made {
+                "a reflexive ability that is not there"
+            } else {
+                "a reflexive ability nothing makes trigger"
+            });
+        }
+        made = false;
+        for (body, ..) in resolving_lists(ability) {
+            Effect::walk(body, &mut 0, &mut |effect| {
+                made |= matches!(effect, Effect::ReflexiveAbility { .. });
+            });
+        }
+    }
+    made.then_some("a reflexive ability that is not there")
+}

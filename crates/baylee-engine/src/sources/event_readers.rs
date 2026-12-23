@@ -187,6 +187,7 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::EventObjectDealsDamageEach { .. }
         | Effect::SacrificeEventDealDamageToEachBlocker { .. }
         | Effect::CopyEventSpellOrAbility
+        | Effect::EventXBecomes { .. }
         | Effect::TargetsCopyEventSpellUntilEndOfTurn
         | Effect::IfEventObjectMatches { .. }
         | Effect::IfEventPowerAtLeast { .. }
@@ -419,10 +420,18 @@ fn reads_event(effect: &Effect) -> bool {
             subj_reads || trans_reads || if_cant.iter().any(reads_event)
         }
         Effect::PutAllCountersFrom { donor, target } => {
-            matches!(donor, baylee_cards_dsl::CounterDonor::Event) || reads_target(*target)
+            matches!(
+                donor,
+                baylee_cards_dsl::CounterDonor::Event
+                    | baylee_cards_dsl::CounterDonor::JustPut { .. }
+            ) || reads_target(*target)
         }
         Effect::PutAllCountersFromIntoFound { donor } => {
-            matches!(donor, baylee_cards_dsl::CounterDonor::Event)
+            matches!(
+                donor,
+                baylee_cards_dsl::CounterDonor::Event
+                    | baylee_cards_dsl::CounterDonor::JustPut { .. }
+            )
         }
         Effect::ChooseDistinctPowersOnBattlefield {
             chooser,
@@ -675,6 +684,11 @@ fn reads_event(effect: &Effect) -> bool {
                     | baylee_cards_dsl::TriggerRemember::EventSubject
             ) || targets.is_some_and(|req| reads_target(req.spec))
         }
+        Effect::ReflexiveAbility { remember, .. } => matches!(
+            remember,
+            baylee_cards_dsl::TriggerRemember::EventObject
+                | baylee_cards_dsl::TriggerRemember::EventSubject
+        ),
         Effect::SetPTFilter {
             power, toughness, ..
         }

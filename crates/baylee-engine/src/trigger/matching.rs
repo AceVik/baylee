@@ -478,6 +478,7 @@ const fn trigger_event_kind(trigger: &Trigger) -> baylee_cards_dsl::TriggerEvent
         | Trigger::AttacksAlone(_)
         | Trigger::PlayerAttacked(_)
         | Trigger::AttackersDeclaredAtTarget { .. }
+        | Trigger::AttackersNumber { .. }
         | Trigger::AttackersDeclaredAgainst { .. } => baylee_cards_dsl::TriggerEventKind::Attack,
         _ => baylee_cards_dsl::TriggerEventKind::Any,
     }
@@ -2363,7 +2364,13 @@ fn matches(
                 .is_some()
         }
         (
-            Trigger::Performs { .. } | Trigger::CountersPut { .. } | Trigger::DamageAtOnce { .. },
+            Trigger::Performs { .. }
+            | Trigger::CountersPut { .. }
+            | Trigger::DamageAtOnce { .. }
+            | Trigger::AttackersNumber { .. }
+            | Trigger::DealsCombatDamageToPlayerWithout { .. }
+            | Trigger::SpellCastAt { .. }
+            | Trigger::SpellOrAbility { .. },
             _,
         ) => super::lane_triggers::matches(trigger, event, batch, state, you, context),
         _ => false,

@@ -87,6 +87,7 @@ mod lane_filter;
 mod lane_filters;
 mod lane_mixed2;
 mod lane_newsets;
+mod lane_reflexive;
 mod lane_static;
 mod lane_static_decks;
 mod lane_static_haunt;
@@ -767,6 +768,16 @@ struct Tx<'a> {
     /// The variable that counts the players who said yes to the offer whose
     /// second half is being read ([`Self::lane_effects2_each_may`]).
     lane_effects2_yes: Option<String>,
+    /// What the body of an `ImmediateTrigger` may ask while it is read.
+    reflexive_kept: std::cell::Cell<lane_reflexive::Kept>,
+    /// Whether the body of a printed triggered ability is being read, which
+    /// a reflexive ability with modes may stand after.
+    reflexive_may_follow: bool,
+    /// That ability, read and not yet written after the one that makes it.
+    reflexive_ability: Option<String>,
+    /// The name a damage instruction gives its excess damage, while what
+    /// follows it is read.
+    excess_damage_var: Option<String>,
     /// Whether the triggered ability being read is a dies / battlefield-to-graveyard
     /// trigger (`Trigger::Dies(...)` / `Trigger::DiesThis`).
     trigger_changes_zone_to_graveyard: bool,
@@ -786,6 +797,9 @@ struct Tx<'a> {
     /// Whether the triggered ability being read is `Trigger::BlocksCreature`,
     /// whose `EventObject` is the blocked attacker (`TriggeredAttacker`).
     trigger_blocks_creature: bool,
+    /// Set while reading "whenever you put one or more counters on ...": the
+    /// event's player is the ability's controller.
+    counters_put_by_you: bool,
     /// Set by `changes_zone_trigger` when `ValidCard$` is `Card.Self+kicked`,
     /// so `triggered()` still sets `trigger_is_self = true` even though the
     /// filter was hoisted into a static.
@@ -1120,12 +1134,17 @@ impl<'a> Tx<'a> {
             trigger_about_self_attacking: false,
             lane_filter_reflexive_player: std::cell::Cell::new(None),
             lane_effects2_yes: None,
+            reflexive_may_follow: false,
+            reflexive_ability: None,
+            reflexive_kept: std::cell::Cell::default(),
+            excess_damage_var: None,
             trigger_changes_zone_to_graveyard: false,
             trigger_changes_zone_to_graveyard_or_exile: false,
             in_alternative_cost: false,
             has_evoke: false,
             is_etb_self_trigger: false,
             trigger_blocks_creature: false,
+            counters_put_by_you: false,
             trigger_self_etb_kicked: false,
             trigger_self_etb_kicked_with: None,
             outgrown_check: None,
@@ -1290,6 +1309,7 @@ impl<'a> Tx<'a> {
         amount(raw, self.svars, self.has_x)
             .or_else(|| self.choices_amount_num(raw))
             .or_else(|| self.wave16a_amount_num(raw))
+            .or_else(|| self.reflexive_amount(raw))
     }
 
     /// [`plain_number`], resolving a non-zero `Count$Kicked.<A>.<B>` `SVar` when

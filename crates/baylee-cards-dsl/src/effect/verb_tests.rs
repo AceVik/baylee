@@ -1695,3 +1695,59 @@ fn face_down_and_face_up_pile_branches_are_visited() {
     assert_eq!(seen, 3);
     assert!(drew && gained);
 }
+
+#[test]
+fn what_repeated_payments_buy_is_visited() {
+    const EFFECTS: &[Effect] = &[Effect::PayAnyNumberOfTimes {
+        cost: baylee_core::mana!("{1}"),
+        most: None,
+        then: &[Effect::UntapTarget],
+    }];
+    let mut seen = 0;
+    let mut untapped = false;
+    Effect::walk(EFFECTS, &mut seen, &mut |effect| {
+        untapped |= matches!(effect, Effect::UntapTarget);
+    });
+    assert!(untapped);
+}
+
+#[test]
+fn with_event_object_body_is_visited() {
+    const EFFECTS: &[Effect] = &[Effect::WithEventObject(&[Effect::UntapTarget])];
+    let mut seen = 0;
+    let mut untapped = false;
+    Effect::walk(EFFECTS, &mut seen, &mut |effect| {
+        untapped |= matches!(effect, Effect::UntapTarget);
+    });
+    assert!(untapped);
+}
+
+#[test]
+fn what_happens_when_a_player_loses_is_visited() {
+    const EFFECTS: &[Effect] = &[Effect::WhenPlayerLoses {
+        who: PlayerRel::EventPlayer,
+        while_counter: None,
+        remember: &Filter::Any,
+        effects: &[Effect::CreateCopyOfEachRemembered],
+    }];
+    let mut seen = 0;
+    let mut copied = false;
+    Effect::walk(EFFECTS, &mut seen, &mut |effect| {
+        copied |= matches!(effect, Effect::CreateCopyOfEachRemembered);
+    });
+    assert_eq!((seen, copied), (2, true));
+}
+
+#[test]
+fn a_ruled_extra_turn_is_visited() {
+    const EFFECTS: &[Effect] = &[Effect::ExtraTurnWith {
+        during: &[],
+        end_step: &[Effect::SacrificeSelf],
+    }];
+    let mut seen = 0;
+    let mut sacrificed = false;
+    Effect::walk(EFFECTS, &mut seen, &mut |effect| {
+        sacrificed |= matches!(effect, Effect::SacrificeSelf);
+    });
+    assert_eq!((seen, sacrificed), (2, true));
+}

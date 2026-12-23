@@ -2756,9 +2756,8 @@ fn effects_draw_cards_for_actor(effects: &[Effect]) -> bool {
         } => true,
         Effect::MayDo { effects: inner }
         | Effect::PlayerMayPayThen { effects: inner, .. }
-        | Effect::PlayerMayPayManaThen { effects: inner, .. } => {
-            effects_draw_cards_for_actor(inner)
-        }
+        | Effect::PlayerMayPayManaThen { effects: inner, .. }
+        | Effect::PayAnyNumberOfTimes { then: inner, .. } => effects_draw_cards_for_actor(inner),
         _ => false,
     })
 }
@@ -2829,6 +2828,7 @@ fn should_pay_tax(
                 e,
                 Effect::PlayerMayPayThen { .. }
                     | Effect::PlayerMayPayManaThen { .. }
+                    | Effect::PayAnyNumberOfTimes { .. }
                     | Effect::PlayerMayPayThenElse { .. }
                     | Effect::PlayerMayPayManaEachThenElse { .. }
             )

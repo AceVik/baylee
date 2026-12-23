@@ -871,6 +871,31 @@ pub(super) fn create_token_copies(
     create_token_copies_from(state, controller, reference, base, count)
 }
 
+/// `count` tokens that would be created as copies of `reference`, which has
+/// the copiable values `base`.
+fn prospective_copy(
+    state: &GameState,
+    reference: DamageSourceRef,
+    base: &std::sync::Arc<Characteristics>,
+    count: u32,
+) -> Option<ProspectiveToken> {
+    let object = state.source_object(reference)?;
+    let token = object.token;
+    let dfc_token = object.card.is_none() && token.is_some_and(|t| t.back_face.is_some());
+    let token_face = if dfc_token { object.face_index } else { 0 };
+    let own = (!dfc_token || object.own_abilities.is_some())
+        .then(|| object.printed_ability_list(state.bases.as_ref()));
+    let face = object.card.map(|card| (card.index, object.face_index));
+    Some(ProspectiveToken::Copy {
+        base: base.clone(),
+        own,
+        token,
+        token_face,
+        face,
+        count,
+    })
+}
+
 fn create_token_copies_from(
     state: &mut GameState,
     controller: PlayerId,
@@ -882,28 +907,47 @@ fn create_token_copies_from(
     if count == 0 || state.has_left(controller) {
         return Vec::new();
     }
-    let Some(object) = state.source_object(reference) else {
+    let Some(copy) = prospective_copy(state, reference, base, count) else {
         return Vec::new();
     };
-    let token = object.token;
-    let dfc_token = object.card.is_none() && token.is_some_and(|t| t.back_face.is_some());
-    let token_face = if dfc_token { object.face_index } else { 0 };
-    let own = (!dfc_token || object.own_abilities.is_some())
-        .then(|| object.printed_ability_list(state.bases.as_ref()));
-    let face = object.card.map(|card| (card.index, object.face_index));
-    let batch = vec![ProspectiveToken::Copy {
-        base: base.clone(),
-        own,
-        token,
-        token_face,
-        face,
-        count,
-    }];
+    let batch = vec![copy];
     let Some((controller, batch)) = apply_token_replacements(state, controller, batch) else {
         state.numeric_failure = Some("token creation exceeds u32 objects");
         return Vec::new();
     };
     materialize_token_batch(state, controller, batch)
+}
+
+/// `Effect::CreateCopyOfEachRemembered`: one batch, so that all of the tokens
+/// are created and enter at the same time.
+pub(super) fn copy_each_remembered(state: &mut GameState, res: &mut Resolution) {
+    let remembered: Vec<_> = state
+        .object(res.on_stack)
+        .into_iter()
+        .flat_map(|ability| &ability.riders)
+        .filter_map(|rider| match *rider {
+            crate::object::Rider::DelayedReturnObject(reference) => Some(reference),
+            _ => None,
+        })
+        .collect();
+    let batch: Vec<_> = remembered
+        .into_iter()
+        .filter_map(|reference| {
+            let (base, _) = crate::copiable_abilities::copy_snapshot(state, reference)?;
+            prospective_copy(state, reference, &base, 1)
+        })
+        .collect();
+    let controller = res.controller;
+    if batch.is_empty() || state.has_left(controller) {
+        res.subject.found.clear();
+        return;
+    }
+    let Some((controller, batch)) = apply_token_replacements(state, controller, batch) else {
+        state.numeric_failure = Some("token creation exceeds u32 objects");
+        return;
+    };
+    let made = materialize_token_batch(state, controller, batch);
+    remember_created_tokens(state, res, &made);
 }
 
 /// Puts a freshly created token onto the battlefield, which is a permanent

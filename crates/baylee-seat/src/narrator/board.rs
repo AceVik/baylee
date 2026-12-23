@@ -50,6 +50,10 @@ pub(super) fn seats(table: &Table<'_>, out: &mut String) {
         if seat.experience > 0 {
             facts.push(format!("experience {}", seat.experience));
         }
+        for held in &seat.named_counters {
+            let noun = format!("{} counter", words::counter(held.kind));
+            facts.push(words::count(usize::from(held.count), &noun));
+        }
         if seat.energy > 0 {
             facts.push(format!("energy {}", seat.energy));
         }

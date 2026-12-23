@@ -61,6 +61,7 @@ fn immediate_branches(effect: &Effect) -> (&'static [Effect], &'static [Effect])
         | Effect::CreateDelayedObserver { .. }
         | Effect::Reflexive { .. }
         | Effect::ReflexiveTrigger { .. }
+        | Effect::ReflexiveAbility { .. }
         | Effect::RegisterDelayedTrigger { .. }
         | Effect::ScheduleLinkedCounterCleanup { .. }
         | Effect::AtNextEndStep { .. }

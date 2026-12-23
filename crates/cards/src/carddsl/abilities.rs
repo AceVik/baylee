@@ -423,6 +423,7 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::AttackWithAtLeastMatching { .. }
         | Trigger::AttackWithExactly(_)
         | Trigger::FirstAttackWithTotalPower(_)
+        | Trigger::AttackersNumber { .. }
         | Trigger::AttacksAndIsntBlocked(_)
         | Trigger::AttacksAlone(_)
         | Trigger::Exerted(_)
@@ -438,6 +439,7 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::Rampage => dst[4] = 1.0,
         Trigger::DealsCombatDamage(_)
         | Trigger::DealsCombatDamageToPlayer(_)
+        | Trigger::DealsCombatDamageToPlayerWithout { .. }
         | Trigger::DealsCombatDamageToYou(_)
         | Trigger::OneOrMoreDealCombatDamageToPlayer(_)
         | Trigger::GroupDealsCombatDamageToPlayer(_)
@@ -465,6 +467,8 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::InstantCastAfterFirst { .. }
         | Trigger::FirstNoncreatureSpellCast(_)
         | Trigger::SpellCastTargeting { .. }
+        | Trigger::SpellCastAt { .. }
+        | Trigger::SpellOrAbility { .. }
         | Trigger::SpellWarped { .. }
         | Trigger::CommittedCrime { .. }
         | Trigger::Expended { .. } => {
@@ -513,6 +517,8 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::CycledThis
         | Trigger::Performs { .. }
         | Trigger::CountersPut { .. }
+        | Trigger::LoyaltyAbilityActivatedFor { .. }
+        | Trigger::WhenYouDo
         | Trigger::Cycled { .. } => dst[9] = 1.0,
         _ => dst[8] = 0.5,
     }

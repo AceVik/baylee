@@ -627,6 +627,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::PlayerMayPayManaOr { .. }
         | Effect::PlayerMayPayItsManaCostOr { .. }
         | Effect::PlayerMayPayManaThen { .. }
+        | Effect::PayAnyNumberOfTimes { .. }
         | Effect::PlayerMayPayManaEachThenElse { .. }
         | Effect::PlayerMayPayManaAndLifeEachThenElse { .. }
         | Effect::PlayerMayPayThen { .. }

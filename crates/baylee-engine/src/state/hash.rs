@@ -739,6 +739,10 @@ impl GameState {
                 h.u16(944);
                 h.u16(p.experience);
             }
+            if !p.named_counters.is_empty() {
+                h.u16(1029);
+                p.named_counters.hash(h);
+            }
             h.boolean(p.enduring_story);
             h.boolean(p.citys_blessing);
             h.i8(p.hand_modifier);
@@ -1229,6 +1233,7 @@ impl GameState {
                 h.u8(player.get());
             }
         }
+        self.hash_noncombat_damage_last_turn(h);
         // Lane "triggers2".
         if self.per_turn.deeds.tracked && !self.per_turn.deeds.items.is_empty() {
             h.u16(1064);
@@ -1277,6 +1282,26 @@ impl GameState {
                 self.object_or_departed(object.object),
                 object.version,
             ));
+        }
+    }
+
+    /// Whom the last turn's noncombat damage was dealt to, and this turn's,
+    /// which is asked about on the next one.
+    fn hash_noncombat_damage_last_turn(&self, h: &mut Hasher) {
+        let last_turn = &self.per_turn.noncombat_damage_last_turn.0;
+        if !last_turn.tracked {
+            return;
+        }
+        let this_turn = self.per_turn.dealt_noncombat_damage();
+        if last_turn.items.is_empty() && this_turn.is_empty() {
+            return;
+        }
+        h.u16(1021);
+        for seats in [&last_turn.items, &this_turn] {
+            h.usize(seats.len());
+            for player in seats {
+                h.u8(player.get());
+            }
         }
     }
 
@@ -1953,6 +1978,13 @@ fn hash_waiting_turn_effects(
                     moves_since(state.object_or_departed(aura.object), aura.version).hash(h);
                 }
             }
+            crate::state::DelayedAction::RulesForTurn { during, .. } => {
+                h.u8(255);
+                h.u16(1301);
+                delayed.controller.hash(h);
+                delayed.when.hash(h);
+                during.hash(h);
+            }
             _ => {}
         }
     }
@@ -2471,6 +2503,12 @@ fn hash_acquired_rider(h: &mut Hasher, rider: &crate::object::Rider) {
             h.u8(255);
             h.u16(606);
         }
+        crate::object::Rider::CounterJustPut(kind, n) => {
+            h.u8(255);
+            h.u16(1028);
+            kind.hash(h);
+            h.u16(*n);
+        }
         crate::object::Rider::BattleProtector(player) => {
             h.u8(79);
             player.hash(h);
@@ -2955,6 +2993,7 @@ fn hash_player(h: &mut Hasher, player: &Player) {
         speed,
         rad,
         experience,
+        named_counters,
         enduring_story,
         citys_blessing,
         mana_pool,
@@ -2996,6 +3035,10 @@ fn hash_player(h: &mut Hasher, player: &Player) {
     if *experience != 0 {
         h.u16(944);
         experience.hash(h);
+    }
+    if !named_counters.is_empty() {
+        h.u16(1029);
+        named_counters.hash(h);
     }
     enduring_story.hash(h);
     citys_blessing.hash(h);
@@ -3511,6 +3554,12 @@ fn hash_object(h: &mut Hasher, obj: &GameObject) {
             Rider::MiracleTrigger => {
                 h.u8(255);
                 h.u16(606);
+            }
+            Rider::CounterJustPut(kind, n) => {
+                h.u8(255);
+                h.u16(1028);
+                kind.hash(h);
+                h.u16(*n);
             }
             Rider::ExileInsteadOfGraveyard => h.u8(12),
             Rider::BottomInsteadOfGraveyard => {

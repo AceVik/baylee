@@ -246,6 +246,7 @@ fn view(seat: u8, lives: &[i32], battlefield: Vec<PublicObject>) -> PlayerView {
             speed: 0,
             rad: 0,
             experience: 0,
+            named_counters: Vec::new(),
             hand_count: 0,
             no_max_hand_size: false,
             library_count: 40,

@@ -91,6 +91,7 @@ mod landwalk;
 mod target_groups;
 mod untap_suppression;
 pub use damage_together::{printed_width, program};
+pub(crate) use extra_turns::apply_rules as apply_turn_rules;
 pub use landwalk::resume_with_subtype;
 pub use lane_effects::resume_with_card_type;
 mod any_player_payment;
@@ -183,6 +184,7 @@ pub mod proliferate;
 mod repeated_graveyard_choice;
 #[cfg(test)]
 mod repeated_graveyard_tests;
+mod repeated_payment;
 #[cfg(test)]
 mod reveal_search_tests;
 mod set_state;
@@ -192,9 +194,11 @@ mod tapped_mana;
 pub mod time_travel;
 use permissions::grant_play;
 mod each_search;
+mod extra_turns;
 mod graveyard_top;
 pub(crate) mod hidden_exile;
 pub(crate) mod play_cards;
+pub(crate) mod player_loses;
 mod resume;
 mod search;
 pub(crate) use search::forbidden as search_forbidden;
@@ -3277,6 +3281,7 @@ fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pendi
         | Effect::PlayerMayPayManaOr { .. }
         | Effect::PayManaOrLose { .. }
         | Effect::PlayerMayPayManaThen { .. }
+        | Effect::PayAnyNumberOfTimes { .. }
         | Effect::MayPayEnergyOr { .. }
         | Effect::PlayerMayPayLifeOr { .. }
         | Effect::PlayerMayPayLifeThen { .. }

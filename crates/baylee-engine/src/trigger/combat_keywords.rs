@@ -271,6 +271,7 @@ pub(super) fn collect_enlist(
         let enlisted_identity = state.event_object_identity(*enlisted, entry.seq);
         for _ in 0..n {
             triggers.push(PendingTrigger {
+                event_counters: None,
                 text: TextChangeMap::IDENTITY,
                 source_version: Some(source.version),
                 related_objects: None,
@@ -399,6 +400,7 @@ fn push_synthetic(
     let identity = state.event_object_identity(source.id, seq);
     for _ in 0..count {
         triggers.push(PendingTrigger {
+            event_counters: None,
             text: TextChangeMap::IDENTITY,
             source_version: Some(source.version),
             related_objects: None,

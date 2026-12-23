@@ -2910,6 +2910,14 @@ pub(super) fn exec_immediate(
             reflexive::arm(state, res, when, effects, target);
             None
         }
+        Effect::ReflexiveAbility {
+            when,
+            once,
+            remember,
+        } => {
+            reflexive::arm_ability(state, res, when, once, remember);
+            None
+        }
         Effect::ReflexiveTrigger {
             when,
             once,
@@ -3645,18 +3653,32 @@ pub(super) fn exec_immediate(
             None
         }
         Effect::ExtraTurnWithEndStep { effects } => {
-            if !state.has_left(you) {
-                state.delayed.push(crate::state::DelayedTrigger {
-                    controller: you,
-                    when: crate::state::DelayedWhen::ExtraTurnPending(state.extra_turns.len()),
-                    action: crate::state::DelayedAction::Trigger {
-                        source: res.source,
-                        source_version: source_version(state, res).unwrap_or(0),
-                        effects,
-                        text: res.text,
-                    },
-                });
-                state.extra_turns.push_front(you);
+            super::extra_turns::take(state, res, &[], effects);
+            None
+        }
+        Effect::ExtraTurnWith { during, end_step } => {
+            super::extra_turns::take(state, res, during, end_step);
+            None
+        }
+        Effect::WhenPlayerLoses {
+            who,
+            while_counter,
+            remember,
+            effects,
+        } => {
+            super::player_loses::register(state, res, who, while_counter, remember, effects);
+            None
+        }
+        Effect::CreateCopyOfEachRemembered => {
+            super::tokens::copy_each_remembered(state, res);
+            None
+        }
+        Effect::EventXBecomes { value } => {
+            let value = amount2(&value, state, you, res);
+            if let Some(id) = super::wave18c::event_on_stack(state, res)
+                && let Some(object) = state.object_mut(id)
+            {
+                object.x_value = value;
             }
             None
         }
@@ -4793,6 +4815,7 @@ pub(super) fn exec_immediate(
         | Effect::UntapChosenPayingEach { .. }
         | Effect::PlayerMayPayManaOr { .. }
         | Effect::PlayerMayPayManaThen { .. }
+        | Effect::PayAnyNumberOfTimes { .. }
         | Effect::PayManaOrLose { .. }
         | Effect::PlayerMayPayLifeOr { .. }
         | Effect::PlayerMayPayLifeThen { .. }
@@ -5082,6 +5105,16 @@ pub(super) fn exec_immediate(
                 op,
                 effects,
                 super::subjects::ActiveTargetGroup::Remembered,
+            );
+            None
+        }
+        Effect::WithEventObject(effects) => {
+            with_target_group(
+                state,
+                res,
+                op,
+                effects,
+                super::subjects::ActiveTargetGroup::Event,
             );
             None
         }
@@ -5680,6 +5713,14 @@ fn with_target_group(
             }
             super::subjects::ActiveTargetGroup::Remembered => (
                 super::lane_effects::remembered_together(state, res),
+                baylee_core::ids::SeatSet::new(),
+            ),
+            super::subjects::ActiveTargetGroup::Event => (
+                super::subjects::event(state, res)
+                    .filter(|&reference| super::subjects::is_current(state, reference))
+                    .map(|reference| reference.object)
+                    .into_iter()
+                    .collect(),
                 baylee_core::ids::SeatSet::new(),
             ),
         };

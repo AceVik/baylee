@@ -47,6 +47,7 @@ pub(super) fn collect(
             event_object.and_then(|id| events::event_identity_for(&trigger, entry, id, state));
         for _ in 0..count {
             out.push(PendingTrigger {
+                event_counters: None,
                 event_object,
                 event_object_identity,
                 event_subject: events::event_subject_for(
@@ -313,6 +314,7 @@ pub(crate) fn collect_general(
         ) {
             for _ in 0..count {
                 out.push(PendingTrigger {
+                    event_counters: None,
                     text: spec.text,
                     source_version: Some(spec.source_version),
                     related_objects: None,

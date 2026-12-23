@@ -132,6 +132,7 @@ pub(in crate::resolve) enum ActiveTargetGroup {
     All,
     /// What the resolving delayed trigger remembers.
     Remembered,
+    Event,
 }
 
 /// Saved outer target bindings pushed on entry to
@@ -1241,7 +1242,7 @@ pub(super) fn names_targets(state: &GameState, res: &Resolution) -> bool {
                             || !announced.second_targets().is_empty()
                             || !announced.third_targets().is_empty()
                     }
-                    Some(ActiveTargetGroup::Remembered) => true,
+                    Some(ActiveTargetGroup::Remembered | ActiveTargetGroup::Event) => true,
                 }
             }))
 }

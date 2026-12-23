@@ -540,6 +540,9 @@ pub struct PerTurn {
     /// as it was in exile, which it may have left again since
     /// (`Trigger::ExiledFromLibraryBy`). Lane "effects2".
     pub library_exiles: PerTurnTagged<(u64, PlayerId, baylee_core::ids::DamageSourceRef), 827>,
+    /// Who was dealt noncombat damage on the turn before this one, once for
+    /// each (`Condition::NoncombatDamageLastTurn`).
+    pub noncombat_damage_last_turn: PerTurnTagged<PlayerId, 1021>,
 }
 
 /// One discarded card recorded this turn ([`PerTurn::discard_history`]).
@@ -1177,6 +1180,7 @@ impl PerTurn {
             dilemmas_faced: PerTurnTagged::default(),
             deeds: PerTurnTracked::default(),
             library_exiles: PerTurnTagged::default(),
+            noncombat_damage_last_turn: PerTurnTagged::default(),
         }
     }
 
@@ -1367,6 +1371,23 @@ impl PerTurn {
         self.library_exiles.0.items.clear();
     }
 
+    /// The players dealt noncombat damage this turn, once for each and in
+    /// seat order.
+    pub(crate) fn dealt_noncombat_damage(&self) -> Vec<PlayerId> {
+        let mut seats: Vec<PlayerId> = self
+            .damage_log
+            .iter()
+            .filter(|entry| !entry.combat && entry.amount > 0)
+            .filter_map(|entry| match entry.to {
+                crate::event::DamageTarget::Player(player) => Some(player),
+                crate::event::DamageTarget::Object(_) => None,
+            })
+            .collect();
+        seats.sort_unstable();
+        seats.dedup();
+        seats
+    }
+
     /// Resets all counters (called at every turn start).
     #[allow(clippy::too_many_lines)]
     pub fn reset(&mut self) {
@@ -1467,6 +1488,7 @@ impl PerTurn {
             dilemmas_faced: _,
             deeds: _,
             library_exiles: _,
+            noncombat_damage_last_turn: _,
         } = self;
         *untapped_lands_at_start = 0;
         *hand_size_at_start = 0;

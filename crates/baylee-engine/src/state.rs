@@ -203,6 +203,9 @@ pub struct Player {
     pub rad: u16,
     /// Experience counters.
     pub experience: u16,
+    /// Counters without a rule of their own, by the id a card gave their kind
+    /// (`baylee_cards_dsl::counters`); only kinds the player has.
+    pub named_counters: std::collections::BTreeMap<u16, u16>,
     /// Persistent designation earned through storied (CR 702.195).
     pub enduring_story: bool,
     /// The city's blessing, earned through ascend and kept for the rest of

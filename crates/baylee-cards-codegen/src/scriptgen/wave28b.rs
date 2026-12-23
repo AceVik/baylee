@@ -950,10 +950,7 @@ impl Tx<'_> {
                 Some("PlayerRel::ControllerOfTarget")
             }
             "TriggeredActivator" | "TriggeredActivatingPlayer"
-                if matches!(
-                    self.trigger_mode.as_deref(),
-                    Some("SpellCast" | "SpellCastOrCopy" | "AbilityCast" | "TapsForMana")
-                ) =>
+                if super::lane_triggers::has_an_activator(self.trigger_mode.as_deref()) =>
             {
                 Some("PlayerRel::EventPlayer")
             }

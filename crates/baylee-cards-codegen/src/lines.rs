@@ -676,7 +676,8 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         | T::InstantCastAfterFirst { .. }
         | T::NthSpellCast { .. }
         | T::FirstNoncreatureSpellCast(_)
-        | T::SpellCastTargeting { .. } => &["cast"],
+        | T::SpellCastTargeting { .. }
+        | T::SpellCastAt { .. } => &["cast"],
         T::BecomesTarget
         | T::EnchantedBecomesTarget
         | T::TargetedByOpponent { .. }
@@ -698,6 +699,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         ],
         T::DealsCombatDamageToCreature(_)
         | T::DealsCombatDamageToPlayer(_)
+        | T::DealsCombatDamageToPlayerWithout { .. }
         | T::DealsCombatDamageToPlayerOrPlaneswalker(_)
         | T::DealsCombatDamageToPlayerOrBattle(_)
         | T::DealsCombatDamage(_)
@@ -750,7 +752,8 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         | T::AttackWithExactly(_)
         | T::FirstAttackWithTotalPower(_)
         | T::AttackersDeclaredAtTarget { .. }
-        | T::AttackersDeclaredAgainst { .. } => &["attack"],
+        | T::AttackersDeclaredAgainst { .. }
+        | T::AttackersNumber { .. } => &["attack"],
         T::AttacksAlone(_) => &["exalted", "attacks alone"],
         // Cockatrice, "Whenever this creature blocks or becomes blocked by
         // a non-Wall creature". Its filter is the *other* creature, so it
@@ -788,8 +791,9 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
             "when you have no",
         ],
         // Saga chapters match via `ability.saga_chapters()` / `chapter_head`
-        // before `Trigger::trigger_words` is consulted.
-        T::Chapter(_) => &[],
+        // before `Trigger::trigger_words` is consulted. "When you do" is what
+        // an effect just carried out sets off, never a line of its own.
+        T::Chapter(_) | T::WhenYouDo => &[],
         T::CoinFlipped { .. } => &["flip"],
         T::DieRolled { .. }
         | T::DiceRolledOnce { .. }
@@ -827,6 +831,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::CountersPut { .. } => &["put one or more counters", "puts one or more counters"],
         T::CountersPutTogether { .. } => &["counters"],
         T::DamageAtOnce { .. } => &["deal", "damage"],
+        T::SpellOrAbility { .. } => &["cast", "activate"],
     }
 }
 
@@ -909,6 +914,8 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::Cycled { by: rel, .. }
         | Trigger::OneOrMoreCardsDiscarded { who: rel, .. }
         | Trigger::SpellCastTargeting { who: rel, .. }
+        | Trigger::SpellOrAbility { who: rel, .. }
+        | Trigger::LoyaltyAbilityActivatedFor { who: rel, .. }
         | Trigger::Plotted { who: rel, .. }
         | Trigger::GaveGift(rel)
         | Trigger::SpellWarped { who: rel, .. }
@@ -957,6 +964,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::DiesOrExiled(filter)
         | Trigger::DealsCombatDamageToCreature(filter)
         | Trigger::DealsCombatDamageToPlayer(filter)
+        | Trigger::DealsCombatDamageToPlayerWithout { source: filter, .. }
         | Trigger::DealsCombatDamageToPlayerOrPlaneswalker(filter)
         | Trigger::DealsCombatDamageToPlayerOrBattle(filter)
         | Trigger::DealsCombatDamage(filter)
@@ -1257,6 +1265,12 @@ pub fn map(abilities: &[AbilityDef], oracle: &str) -> Mapping {
     let mut ambiguous = 0usize;
     let mut found = Vec::with_capacity(abilities.len());
     for ability in abilities {
+        // "When you do, choose one" is printed in the sentence of the ability
+        // that makes it trigger, the one before it.
+        if ability.is_reflexive() {
+            found.push(found.last().copied().flatten());
+            continue;
+        }
         let want = ability_shape(ability);
         if want == LineShape::Other {
             found.push(None);
