@@ -460,9 +460,14 @@ impl Plugin for LobbyPlugin {
                 PostUpdate,
                 (
                     (
+                        // And before visibility is passed down: a menu drawn
+                        // anew is there for the pointer in its first frame.
                         menus::place
                             .after(bevy::ui::UiSystems::Layout)
-                            .before(bevy::ui::UiSystems::PostLayout),
+                            .before(bevy::ui::UiSystems::PostLayout)
+                            .before(
+                                bevy::camera::visibility::VisibilitySystems::VisibilityPropagate,
+                            ),
                         crate::buildui::focus::place_menus
                             .after(bevy::ui::UiSystems::Layout)
                             .before(bevy::ui::UiSystems::PostLayout),

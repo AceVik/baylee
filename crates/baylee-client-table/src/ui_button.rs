@@ -8,7 +8,7 @@
 use bevy::ecs::system::SystemParam;
 use bevy::picking::events::{PointerClick, PointerPress, PointerState, pointer_events};
 use bevy::picking::hover::Hovered;
-use bevy::picking::pointer::{PointerButton, PointerId};
+use bevy::picking::pointer::{PointerAction, PointerButton, PointerId, PointerInput};
 use bevy::prelude::*;
 use bevy::ui::{FocusPolicy, InteractionDisabled, Pressed};
 use bevy::ui_widgets::Button;
@@ -30,13 +30,17 @@ impl Plugin for UiButtonPlugin {
     fn build(&self, app: &mut App) {
         help::install(app);
         app.add_message::<ButtonClick>()
+            .add_message::<PointerInput>()
+            .add_message::<PointerPress>()
+            .add_message::<PointerClick>()
             .init_resource::<Holds>()
             .init_resource::<PointerState>()
             .add_observer(pointer_press)
             .add_observer(pointer_click)
             .add_systems(
                 PreUpdate,
-                settle_holds
+                (click_within_a_frame, settle_holds)
+                    .chain()
                     .after(pointer_events)
                     .after(bevy::picking::PickingSystems::Last),
             )
@@ -138,6 +142,69 @@ fn pointer_click(
             }
         }
     }
+}
+
+/// Bevy sends a release, and the click it makes, to what the pointer was over
+/// the frame before. A pointer that came, went down and came up within one
+/// frame was over nothing then, or over a control that has been drawn anew
+/// since, and its click was lost: seen on a page drawing slower than the hand
+/// is. The control that took the press gets its click here.
+fn click_within_a_frame(
+    mut inputs: MessageReader<PointerInput>,
+    mut presses: MessageReader<PointerPress>,
+    mut clicks: ParamSet<(MessageReader<PointerClick>, MessageWriter<PointerClick>)>,
+    mut commands: Commands,
+) {
+    // Where each button went down this frame, and those that came up there.
+    let mut downs: Vec<(PointerId, PointerButton, Vec2)> = Vec::new();
+    let mut whole = Vec::new();
+    for input in inputs.read() {
+        let (pointer, at) = (input.pointer_id, input.location.position);
+        match input.action {
+            PointerAction::Press(button) => downs.push((pointer, button, at)),
+            PointerAction::Release(button) => {
+                let mine = |(id, source, _): &(PointerId, PointerButton, Vec2)| {
+                    *id == pointer && *source == button
+                };
+                if let Some(down) = downs.iter().rposition(mine)
+                    && downs.swap_remove(down).2.distance(at) <= TOUCH_SLOP
+                {
+                    whole.push((pointer, button));
+                }
+            }
+            PointerAction::Cancel => downs.retain(|(id, ..)| *id != pointer),
+            _ => {}
+        }
+    }
+    if whole.is_empty() {
+        presses.clear();
+        clicks.p0().clear();
+        return;
+    }
+    let mut heard: Vec<_> = clicks
+        .p0()
+        .read()
+        .map(|click| (click.pointer.id, click.button, click.entity))
+        .collect();
+    for press in presses.read() {
+        let key = (press.pointer.id, press.button, press.entity);
+        if !whole.contains(&(key.0, key.1)) || heard.contains(&key) {
+            continue;
+        }
+        heard.push(key);
+        let click = PointerClick {
+            entity: press.entity,
+            pointer: press.pointer.clone(),
+            button: press.button,
+            hit: press.hit.clone(),
+            duration: std::time::Duration::ZERO,
+            count: press.count,
+        };
+        commands.trigger(click.clone());
+        clicks.p1().write(click);
+    }
+    // What was written here is not taken for Bevy's own the next frame.
+    clicks.p0().clear();
 }
 
 /// Runs after the whole native picking dispatch, including its deferred
