@@ -59,6 +59,7 @@ struct InFlight {
 }
 
 #[derive(Default)]
+#[allow(clippy::struct_excessive_bools)] // independent facts about one page
 pub(super) struct Desk {
     open: bool,
     epoch: u64,
