@@ -138,6 +138,7 @@ mod r4_primitive_etchings;
 mod r4_replenish;
 mod r4_rowen;
 mod r5_abeyance;
+mod r5_academy_researchers;
 mod r5_agonizing_memories;
 mod r5_angrath_the_flame_chained;
 mod r5_apprentice_necromancer;
@@ -258,6 +259,7 @@ mod r5_minion_reflector;
 mod r5_mirror_march;
 mod r5_mischievous_quanar;
 mod r5_molten_echoes;
+mod r5_molten_hydra;
 mod r5_momo_s_heist;
 mod r5_mwonvuli_ooze;
 mod r5_nightshade_seer;
@@ -364,6 +366,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::ABEYANCE,
         fixed_in: 6,
         old: &r5_abeyance::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::ACADEMY_RESEARCHERS,
+        fixed_in: 6,
+        old: &r5_academy_researchers::CARD,
     },
     Row {
         card: baylee_core::generated::index::AGONIZING_MEMORIES,
@@ -1264,6 +1271,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::MOLTEN_ECHOES,
         fixed_in: 6,
         old: &r5_molten_echoes::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::MOLTEN_HYDRA,
+        fixed_in: 6,
+        old: &r5_molten_hydra::CARD,
     },
     Row {
         card: baylee_core::generated::index::MOMO_S_HEIST,
