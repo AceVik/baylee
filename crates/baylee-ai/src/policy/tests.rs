@@ -258,6 +258,7 @@ fn test_public_object(
         plotted: false,
         warped: false,
         suspected: false,
+        marks: baylee_view::PermanentMarks::NONE,
         class_level: None,
         token: None,
         colors: face.mana_cost.colors().union(face.color_indicator),

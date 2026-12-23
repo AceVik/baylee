@@ -27,6 +27,7 @@ mod land_tests;
 mod lane_effects_tests;
 mod library_top_tests;
 mod mana_tests;
+mod marks_tests;
 mod modes_tests;
 mod optional_tests;
 mod payment_tests;
@@ -129,6 +130,7 @@ fn permanent(id: ObjectId, controller: PlayerId, power: i16) -> PublicObject {
         plotted: false,
         warped: false,
         suspected: false,
+        marks: baylee_view::PermanentMarks::NONE,
         class_level: None,
         token: None,
         colors: ColorSet::EMPTY,

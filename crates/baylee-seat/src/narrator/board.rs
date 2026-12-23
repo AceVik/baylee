@@ -475,6 +475,7 @@ fn details(table: &Table<'_>, object: &PublicObject) -> Vec<String> {
     if object.suspected {
         out.push("suspected".into());
     }
+    out.extend(object.marks.iter().map(|mark| words::mark(mark).into()));
     if let Some(seat) = table.view.seat_of_ring_bearer(object.id) {
         out.push(format!("{} Ring-bearer", table.whose(seat.player)));
     }

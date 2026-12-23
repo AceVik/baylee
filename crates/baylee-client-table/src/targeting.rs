@@ -64,7 +64,7 @@
 
 use baylee_cards_dsl::{AbilityDef, Filter, KeywordSet, PlayerRel, TargetSpec};
 use baylee_core::ids::PlayerId;
-use baylee_view::{CardIdentity, PlayerView, PublicObject, StackItem};
+use baylee_view::{CardIdentity, PermanentMark, PlayerView, PublicObject, StackItem};
 
 /// The "you" of a card's text: the player who would cast it, which is the
 /// deciding player and not always this seat. While this seat makes another
@@ -973,7 +973,6 @@ fn matches_at(
         // When a permanent arrived is history, and a view carries no
         // journal — the same refusal as the rest of this list.
         | Filter::EnteredThisTurn
-        | Filter::Solved
         | Filter::PutIntoGraveyardThisTurn
         | Filter::SurveilledByYouThisTurn
         | Filter::YouPutCounterOnThisTurn(_)
@@ -1051,7 +1050,6 @@ fn matches_at(
         | Filter::HasDealtCombatDamage
         | Filter::DealtDamageToPlayerThisTurn(_)
         | Filter::Goaded
-        | Filter::Renowned
         | Filter::Transformed
         | Filter::BlockedThisTurn
         | Filter::AttackedDuringControllersLastTurn
@@ -1071,8 +1069,6 @@ fn matches_at(
         | Filter::SameNameAsLinkedExile
         | Filter::SharesColorWithExiledWithSource
         | Filter::CmcAtMostSnowManaSpent
-        | Filter::Monstrous
-        | Filter::Saddled
         | Filter::RingBearer
         | Filter::SameManaValueAsSource
         | Filter::SharesColorWithSource
@@ -1159,6 +1155,10 @@ fn matches_at(
         Filter::WarpedInExile => object.warped,
         Filter::Prepared => object.prepared_spell.is_some(),
         Filter::Suspected => object.suspected,
+        Filter::Monstrous => object.marks.has(PermanentMark::Monstrous),
+        Filter::Renowned => object.marks.has(PermanentMark::Renowned),
+        Filter::Saddled => object.marks.has(PermanentMark::Saddled),
+        Filter::Solved => object.marks.has(PermanentMark::Solved),
         Filter::InZone(zone) => match zone {
             baylee_cards_dsl::ZoneRef::Battlefield => {
                 view.battlefield.iter().any(|o| o.id == object.id)

@@ -12,7 +12,7 @@ use baylee_cards_dsl::KeywordSet;
 use baylee_core::mana::ManaColor;
 use baylee_core::types::{SupertypeSet, TypeSet};
 use baylee_engine::choice::{CardTotal, ChoicePrompt, Measure};
-use baylee_view::{CounterKind, Phase, Step};
+use baylee_view::{CounterKind, PermanentMark, Phase, Step};
 
 /// A step or phase by its name in the rules (CR 500.1, 505.1, 506.1).
 #[must_use]
@@ -195,6 +195,18 @@ pub fn keywords(bits: u128) -> Vec<&'static str> {
         words.push("another keyword");
     }
     words
+}
+
+/// A mark a permanent carries, as the rules call it.
+#[must_use]
+pub const fn mark(mark: PermanentMark) -> &'static str {
+    match mark {
+        PermanentMark::Monstrous => "monstrous",
+        PermanentMark::Renowned => "renowned",
+        PermanentMark::Saddled => "saddled",
+        PermanentMark::Solved => "solved",
+        PermanentMark::Harnessed => "harnessed",
+    }
 }
 
 /// A counter by its English name, singular ("+1/+1", "lore").

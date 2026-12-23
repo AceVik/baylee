@@ -3464,6 +3464,7 @@ fn card_as_object(
         plotted: false,
         warped: false,
         suspected: false,
+        marks: baylee_view::PermanentMarks::NONE,
         class_level: None,
         token: None,
         colors,

@@ -499,9 +499,10 @@ fn the_shape_on_the_wire_and_the_number_that_names_it_move_together() {
     // 117: Player and spectator views include the active partner in a
     // shared team turn. The frozen v113 layout omits this field.
     // 118: A player's experience counters, how often the Ring tempted them,
-    // their Ring-bearer and their completed dungeons, none of which the
-    // frozen v113 layout has, and `LogEvent::RingTempted` at the end.
-    const RECORDED: (u32, u64) = (118, 18_288_443_232_454_872_014);
+    // their Ring-bearer and their completed dungeons, and a permanent's
+    // marks, none of which the frozen v113 layout has, and
+    // `LogEvent::RingTempted` at the end.
+    const RECORDED: (u32, u64) = (118, 5_338_154_385_525_528_571);
 
     let samples = core_samples();
     let sampled: std::collections::BTreeSet<String> =

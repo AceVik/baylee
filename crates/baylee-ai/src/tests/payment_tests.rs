@@ -971,7 +971,7 @@ fn parity_and_suspension_are_known_and_unmarked_states_are_not() {
         Some(false)
     );
     assert_eq!(read(&Filter::Suspended, &card), Some(true));
-    for filter in [Filter::Goaded, Filter::Renowned, Filter::Transformed] {
+    for filter in [Filter::Goaded, Filter::Transformed] {
         assert_eq!(read(&filter, &card), None, "{filter:?}");
     }
 }

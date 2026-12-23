@@ -10,6 +10,8 @@ use serde::{Deserialize, Serialize};
 
 mod ability;
 pub use ability::AbilitySource;
+mod marks;
+pub use marks::{PermanentMark, PermanentMarks};
 
 // ------------------------------------------------------------------- objects
 
@@ -378,6 +380,18 @@ pub struct PublicObject {
     /// Whether this permanent on the battlefield is suspected (`CR 701.60`).
     #[serde(default, skip_serializing_if = "baylee_core::wire::left_out")]
     pub suspected: bool,
+    /// The marks it carries on the battlefield: monstrous, renowned, saddled,
+    /// solved, harnessed. None while it is phased out, as for
+    /// [`Self::suspected`], which was there first and has its own field.
+    ///
+    /// Left out of the frozen version-113 layout a Tower worker still sends
+    /// (`crate::seats::with_legacy_mana`): there it reads as none.
+    #[serde(
+        default,
+        skip_serializing_if = "crate::seats::omit_legacy",
+        deserialize_with = "crate::seats::read_legacy"
+    )]
+    pub marks: PermanentMarks,
     /// Public Class designation (CR 717). Level 1 is shown for a face-up
     /// Class. An established higher level remains visible through any change
     /// to the permanent's face or types.
@@ -780,6 +794,7 @@ impl PublicObject {
             plotted: self.plotted,
             warped: self.warped,
             suspected: self.suspected,
+            marks: self.marks,
             class_level: self.class_level,
             colors: self.colors,
             keywords: self.keywords,
@@ -848,6 +863,8 @@ pub struct ObjectSummaryKey {
     plotted: bool,
     warped: bool,
     suspected: bool,
+    /// Harnessing the harnessed one of two does nothing.
+    marks: PermanentMarks,
     class_level: Option<u8>,
     colors: ColorSet,
     keywords: u128,
@@ -899,6 +916,7 @@ impl core::hash::Hash for ObjectSummaryKey {
         self.plotted.hash(state);
         self.warped.hash(state);
         self.suspected.hash(state);
+        self.marks.hash(state);
         self.class_level.hash(state);
         self.power.hash(state);
         self.toughness.hash(state);

@@ -488,6 +488,7 @@ pub(super) fn public_object(
             && obj
                 .riders
                 .contains(&baylee_engine::object::Rider::Suspected),
+        marks: marks_of(obj),
         class_level: (obj.zone == Zone::Battlefield)
             .then(|| obj.class_level())
             .filter(|&level| {
@@ -596,6 +597,32 @@ pub(super) fn public_object(
         flashback: graveyard_price(state, id, obj, seat, chars.mana_cost),
         grants,
     })
+}
+
+/// The marks a permanent carries, all of them public (CR 701.37b, 701.64b,
+/// 702.112b, 702.171b, 720.3b), read as the engine's own filters read them:
+/// on the battlefield and not phased out.
+fn marks_of(obj: &GameObject) -> baylee_view::PermanentMarks {
+    use baylee_engine::object::Rider;
+    use baylee_view::PermanentMark as Mark;
+    if obj.zone != Zone::Battlefield
+        || obj
+            .status
+            .contains(baylee_engine::object::Status::PHASED_OUT)
+    {
+        return baylee_view::PermanentMarks::NONE;
+    }
+    obj.riders
+        .iter()
+        .filter_map(|rider| match rider {
+            Rider::Monstrous => Some(Mark::Monstrous),
+            Rider::Renowned => Some(Mark::Renowned),
+            Rider::Saddled => Some(Mark::Saddled),
+            Rider::Solved => Some(Mark::Solved),
+            Rider::Harnessed => Some(Mark::Harnessed),
+            _ => None,
+        })
+        .collect()
 }
 
 fn prepared_spell_of(

@@ -20,6 +20,7 @@ pub(crate) fn is_legacy_omitted_field(key: &str) -> bool {
                 | "ring_temptations"
                 | "ring_bearer"
                 | "dungeons_completed"
+                | "marks"
         )
 }
 

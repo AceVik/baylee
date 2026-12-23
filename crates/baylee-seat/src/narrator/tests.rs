@@ -2710,6 +2710,9 @@ fn class_level_and_level_counters_are_narrated_independently() {
         count: 1,
     });
     view.battlefield.push(class);
+    let mut marked = card(71, "Grizzly Bears");
+    marked.marks = baylee_view::PermanentMark::ALL.into_iter().collect();
+    view.battlefield.push(marked);
     let request = request(
         view,
         Pending::Priority {
@@ -2725,6 +2728,10 @@ fn class_level_and_level_counters_are_narrated_independently() {
         .wake(&request, &[], None)
         .text;
     assert!(text.contains("Class level 3, 1 level counter"), "{text}");
+    assert!(
+        text.contains("monstrous, renowned, saddled, solved, harnessed"),
+        "{text}"
+    );
 }
 
 #[test]

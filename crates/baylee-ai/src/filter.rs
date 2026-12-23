@@ -96,7 +96,7 @@ use baylee_cards_dsl::{AbilityDef, Effect, Filter, PlayerRel, SpellMode, ZoneRef
 use baylee_core::ids::{ObjectId, PlayerId};
 use baylee_core::mana::ManaCost;
 use baylee_engine::choice::{CastModeDesc, CastModeKind};
-use baylee_view::{ObjectStatus, PlayerView, PublicObject, RulesFace, Step};
+use baylee_view::{ObjectStatus, PermanentMark, PlayerView, PublicObject, RulesFace, Step};
 
 use crate::HeuristicAgent;
 
@@ -297,6 +297,10 @@ impl HeuristicAgent {
             Filter::Monocolored => Some(object.colors.len() == 1),
             Filter::FaceDown => Some(object.status.contains(baylee_view::ObjectStatus::FACE_DOWN)),
             Filter::Suspected => Some(object.suspected),
+            Filter::Monstrous => self.mark(object, PermanentMark::Monstrous),
+            Filter::Renowned => self.mark(object, PermanentMark::Renowned),
+            Filter::Saddled => self.mark(object, PermanentMark::Saddled),
+            Filter::Solved => self.mark(object, PermanentMark::Solved),
             // A designation of the battlefield; a card that left it was the
             // bearer in the engine's journal, which a view does not carry.
             Filter::RingBearer if !self.profile.plays(crate::AIProfile::RING_BEARER) => None,
@@ -604,9 +608,7 @@ impl HeuristicAgent {
             // documentation with the reason each one is a refusal and not an
             // omission; a caller gets `None` and falls back.
             // Ability removal and granted mana abilities require engine evaluation.
-            Filter::Saddled
-            | Filter::Monstrous
-            | Filter::OwnedBySourceOwner
+            Filter::OwnedBySourceOwner
             | Filter::HasWatermark
             | Filter::SharesWatermarkWithSource
             | Filter::UnCard
@@ -638,7 +640,6 @@ impl HeuristicAgent {
             | Filter::PowerLessThanSourcePower
             | Filter::ToughnessLessThanSourcePower
             | Filter::EnteredThisTurn
-            | Filter::Solved
             | Filter::PutIntoGraveyardThisTurn
             | Filter::SurveilledByYouThisTurn
             | Filter::YouPutCounterOnThisTurn(_)
@@ -696,7 +697,6 @@ impl HeuristicAgent {
         | Filter::HasDealtCombatDamage
         | Filter::DealtDamageToPlayerThisTurn(_)
         | Filter::Goaded
-        | Filter::Renowned
         | Filter::Transformed
         | Filter::BlockedThisTurn
         | Filter::AttackedDuringControllersLastTurn

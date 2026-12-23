@@ -27,7 +27,9 @@ use baylee_cards_dsl::{
 };
 use baylee_core::ids::{Defender, ObjectId, PlayerId};
 use baylee_core::types::TypeSet;
-use baylee_view::{ObjectStatus, Phase, PlayerView, PublicObject, StackItem, Step, TargetRef};
+use baylee_view::{
+    ObjectStatus, PermanentMark, Phase, PlayerView, PublicObject, StackItem, Step, TargetRef,
+};
 
 use crate::HeuristicAgent;
 use crate::activate::printed_list;
@@ -3009,7 +3011,9 @@ impl HeuristicAgent {
                 if p1p1 > 0 { p1p1 * 110 + 60 } else { -200 }
             }
             Effect::Exploit => 60,
+            Effect::Monstrosity(_) if self.carries(origin, PermanentMark::Monstrous) => 0,
             Effect::Monstrosity(amount) => count(*amount)?.max(0) * 110 + 40,
+            Effect::HarnessSource if self.carries(origin, PermanentMark::Harnessed) => 0,
             Effect::RingTemptsYou | Effect::SolveSource | Effect::HarnessSource => 180,
             Effect::PrepareAll(filter) => self.prepare_worth(view, filter, origin),
             Effect::Firebend(amount) => count(*amount)?.max(0) * 45,

@@ -306,6 +306,25 @@ The version-113 layout has none of the three fields, by the same gate as
 `experience`; they read as zero and none there, and no worker that writes it
 writes the line.
 
+## The marks of a permanent (view 118)
+
+`PublicObject.marks` says which marks a permanent carries: monstrous (CR
+701.37b), renowned (CR 702.112b), saddled (CR 702.171b), solved (CR 720.3b)
+and harnessed (CR 701.64b). None of them is a characteristic, a counter or a
+status, and nothing else in a view tells them: a player could not see that The
+Soul Stone was harnessed, and paid for it again. They are public, the same for
+every seat and for spectators, and none is told off the battlefield or while
+the permanent is phased out. Suspected and the Ring-bearer have fields of
+their own, and goaded is no mark on the object but an effect, which a view does
+not tell yet.
+
+On the wire it is one number, a bit for each mark in the order of
+`PermanentMark`. A mark added later is a new bit at the end and moves no
+layout; a reader that does not know a bit ignores it. JSON leaves the field
+out where there is none, and the version-113 layout never has it, by the gate
+of `experience`. The seats' narrator names the marks on the board line, and the
+house AI reads them from generation 38 on (`docs/house-ai.md`).
+
 ## Colorless mana pays generic costs first (view 116)
 
 Where the engine chooses which floating units pay a cost, it pays the colored
