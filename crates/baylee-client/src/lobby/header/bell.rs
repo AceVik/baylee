@@ -1,29 +1,32 @@
 //! The bell's list (owner, 25.11.2026: notifications "schöner und besser
 //! durchdacht"): a head, then what waits for the player while it is true
-//! (unread chat, friend requests, invitations), then what happened at their
+//! (unread chat, friend requests, invitations, an update), then what happened at their
 //! table, each line with its mark and, for the table, how long ago; the
-//! lines new since the bell was last opened are lit. Nothing in it is an
+//! lines new since the bell was last opened are lit. Every line is a button
+//! to what it is about. It lists what the lane of notices (`crate::notices`)
+//! shows, and also what is switched off there. Nothing in it is an
 //! empty state that says what will appear, never a bare "nothing new".
 
 #[allow(clippy::wildcard_imports)] // the header's own vocabulary
 use super::*;
 use crate::hud::glyph;
+use crate::notices::NoticePress;
+use crate::ui_button::UiButton;
 use client_core::lobby::strips::{BellItem, ago};
+use client_core::notices::About;
 
-/// A line social keeps standing in the bell while it is true, and its mark.
+/// A line that stands in the bell while it is true: one per conversation,
+/// request, invitation, and a newer version. A press on it leads there.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Notice {
     /// The icon-font glyph it stands behind.
     pub(crate) glyph: char,
-    /// What it says.
+    /// Who or what it is.
     pub(crate) text: String,
-}
-
-impl Notice {
-    /// A notice behind `glyph`.
-    pub(crate) const fn new(glyph: char, text: String) -> Self {
-        Self { glyph, text }
-    }
+    /// What there is of it.
+    pub(crate) detail: Option<String>,
+    /// Where a press leads.
+    pub(crate) about: About,
 }
 
 /// The list's width, as the gateway's card (300) and the account menu stand.
@@ -66,26 +69,13 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
     let head = head(commands, kit, Phrase::ShellBellTitle.text(lang));
     commands.entity(surface).add_child(head);
     let table: Vec<(&BellItem, i64)> = state.bell.entries().collect();
-    if state.social_notices.is_empty() && table.is_empty() {
-        let empty = crate::shellkit::states::empty(
-            commands,
-            kit,
-            glyph::BELL_SLASH,
-            Phrase::ShellBellEmpty.text(lang),
-            None,
-        );
-        let hint = super::super::parts::line(
-            commands,
-            kit,
-            Phrase::ShellBellEmptyHint.text(lang),
-            kit.m.small,
-            tokens::MUTED,
-        );
-        commands.entity(hint).insert(TextLayout::new(
-            Justify::Center,
-            bevy::text::LineBreak::WordBoundary,
-        ));
-        commands.entity(empty).add_child(hint);
+    let waiting: Vec<&Notice> = state
+        .social_notices
+        .iter()
+        .chain(&state.update_notice)
+        .collect();
+    if waiting.is_empty() && table.is_empty() {
+        let empty = nothing(commands, kit, lang);
         commands.entity(surface).add_child(empty);
         return surface;
     }
@@ -105,16 +95,17 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
             ScrollPosition::default(),
         ))
         .id();
-    if !state.social_notices.is_empty() {
+    if !waiting.is_empty() {
         section(commands, list, kit, Phrase::ShellBellWaiting.text(lang));
-        for notice in &state.social_notices {
+        for notice in waiting {
             let line = row(
                 commands,
                 kit,
                 (notice.glyph, tokens::ACCENT),
                 &notice.text,
-                None,
+                notice.detail.as_deref(),
                 false,
+                (UiButton, NoticePress::Go(notice.about.clone())),
             );
             commands.entity(list).add_child(line);
         }
@@ -131,6 +122,7 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
                 &item.sentence(lang),
                 Some(&when),
                 i < state.bell.fresh(),
+                Press::Header(HeaderPress::Return),
             );
             commands.entity(list).add_child(line);
         }
@@ -138,6 +130,30 @@ pub(super) fn popover(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
     let band = super::super::scrollbars::band_when_needed(commands, list, false);
     commands.entity(surface).add_child(band);
     surface
+}
+
+/// What stands there while nothing does: what will.
+fn nothing(commands: &mut Commands, kit: Kit, lang: Lang) -> Entity {
+    let empty = crate::shellkit::states::empty(
+        commands,
+        kit,
+        glyph::BELL_SLASH,
+        Phrase::ShellBellEmpty.text(lang),
+        None,
+    );
+    let hint = super::super::parts::line(
+        commands,
+        kit,
+        Phrase::ShellBellEmptyHint.text(lang),
+        kit.m.small,
+        tokens::MUTED,
+    );
+    commands.entity(hint).insert(TextLayout::new(
+        Justify::Center,
+        bevy::text::LineBreak::WordBoundary,
+    ));
+    commands.entity(empty).add_child(hint);
+    empty
 }
 
 /// The list's head: the bell, gilt, and its name, over a hairline.
@@ -185,8 +201,9 @@ fn section(commands: &mut Commands, list: Entity, kit: Kit, text: &str) {
     commands.entity(list).add_child(caption);
 }
 
-/// One line: its mark on a round plate, what it says, and (for the table)
-/// when; a line new since the bell was last opened is lit and dotted.
+/// One line, a button to what it is about: its mark on a round plate, what
+/// it says, and under it how much or when; a line new since the bell was
+/// last opened is lit and dotted.
 fn row(
     commands: &mut Commands,
     kit: Kit,
@@ -194,7 +211,13 @@ fn row(
     text: &str,
     when: Option<&str>,
     fresh: bool,
+    press: impl Bundle,
 ) -> Entity {
+    let ground = if fresh {
+        tokens::ACCENT.with_alpha(0.10)
+    } else {
+        Color::NONE
+    };
     let line = commands
         .spawn((
             Node {
@@ -204,12 +227,9 @@ fn row(
                 border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
                 ..default()
             },
-            BackgroundColor(if fresh {
-                tokens::ACCENT.with_alpha(0.10)
-            } else {
-                Color::NONE
-            }),
-            Pickable::IGNORE,
+            BackgroundColor(ground),
+            crate::ambience::Feel::rising_to(ground, tokens::HOVER),
+            press,
         ))
         .id();
     let plate = kit.m.px(28.0);

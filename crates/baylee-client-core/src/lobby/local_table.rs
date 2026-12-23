@@ -29,16 +29,29 @@ impl Rows<'_> {
     }
 }
 
-/// A chair with what its deck is judged by.
-#[derive(Clone, Copy, Debug)]
+/// A chair with what its decks are judged by.
+#[derive(Clone, Debug)]
 pub struct Chair<'a> {
-    /// Its deck, once it has one.
-    pub deck: Option<Rows<'a>>,
+    /// Every deck it may play as things stand: none, one, or the several one
+    /// is drawn of when the game starts.
+    pub decks: Vec<Rows<'a>>,
     /// Its team.
     pub team: Option<u8>,
 }
 
-/// What the format of the table at `at` finds wrong with that chair's deck.
+impl<'a> Chair<'a> {
+    /// Its deck, where it is settled which.
+    fn deck(&self) -> Option<Rows<'a>> {
+        match self.decks[..] {
+            [deck] => Some(deck),
+            _ => None,
+        }
+    }
+}
+
+/// What the format of the table at `at` finds wrong with that chair's deck;
+/// for a chair of several, with any of them, as far as they are held to one
+/// format.
 ///
 /// A table whose settings name no format plays that of the deck in the `lead`
 /// chair, unless that is freeform; then each deck is held to its own.
@@ -49,10 +62,43 @@ pub fn deck_warning(
     lead: Option<usize>,
     at: usize,
 ) -> Option<DeckWarning> {
-    let deck = chairs.get(at)?.deck?;
+    let mut whole: Option<DeckWarning> = None;
+    for deck in &chairs.get(at)?.decks {
+        let Some(one) = warning_of(setup, chairs, lead, at, *deck) else {
+            continue;
+        };
+        match &mut whole {
+            None => whole = Some(one),
+            Some(warning) if warning.format == one.format => {
+                warning.unchecked |= one.unchecked;
+                warning.catalog_missing |= one.catalog_missing;
+                add(&mut warning.problems, one.problems);
+            }
+            Some(_) => {}
+        }
+    }
+    whole
+}
+
+/// Adds what is not said yet.
+fn add(problems: &mut Vec<Problem>, more: Vec<Problem>) {
+    for problem in more {
+        if !problems.contains(&problem) {
+            problems.push(problem);
+        }
+    }
+}
+
+fn warning_of(
+    setup: &RoomSetup,
+    chairs: &[Chair<'_>],
+    lead: Option<usize>,
+    at: usize,
+    deck: Rows<'_>,
+) -> Option<DeckWarning> {
     let mut format = lead
         .filter(|_| setup.format.is_host())
-        .and_then(|lead| chairs.get(lead)?.deck)
+        .and_then(|lead| chairs.get(lead)?.deck())
         .map(|deck| deck.format)
         .filter(|format| *format != FREEFORM)
         .unwrap_or(deck.format);
@@ -64,31 +110,49 @@ pub fn deck_warning(
         }
     }
     let mut report = saved_report(format, deck.cards, deck.sideboard, deck.commanders, None);
-    for problem in team_problems(setup, chairs, at, format) {
-        if !report.problems.contains(&problem) {
-            report.problems.push(problem);
-        }
-    }
+    add(
+        &mut report.problems,
+        team_problems(setup, chairs, at, deck, format),
+    );
     DeckWarning::from_report(format, report)
 }
 
-/// What two teammates' decks break together.
-fn team_problems(setup: &RoomSetup, chairs: &[Chair<'_>], at: usize, format: &str) -> Vec<Problem> {
+/// What a deck breaks together with a teammate's: beside each one the partner
+/// may bring; with none, by itself.
+fn team_problems(
+    setup: &RoomSetup,
+    chairs: &[Chair<'_>],
+    at: usize,
+    deck: Rows<'_>,
+    format: &str,
+) -> Vec<Problem> {
     if !setup.two_headed_giant {
         return Vec::new();
     }
-    let chair = &chairs[at];
-    let Some(deck) = chair.deck.and_then(Rows::deck) else {
+    let team = chairs[at].team;
+    let Some(deck) = deck.deck() else {
         return Vec::new();
     };
-    let partner = chairs
+    let mut beside: Vec<_> = chairs
         .iter()
         .enumerate()
-        .find(|(i, other)| *i != at && chair.team.is_some() && other.team == chair.team)
-        .and_then(|(_, other)| other.deck)
+        .find(|(i, other)| *i != at && team.is_some() && other.team == team)
+        .into_iter()
+        .flat_map(|(_, other)| &other.decks)
         .filter(|other| setup.format.is_host() || other.format == format)
-        .and_then(Rows::deck);
-    two_headed_giant(&deck, partner.as_ref(), format, setup.starting_life == 60)
+        .map(|other| other.deck())
+        .collect();
+    if beside.is_empty() {
+        beside.push(None);
+    }
+    let mut problems = Vec::new();
+    for partner in &beside {
+        add(
+            &mut problems,
+            two_headed_giant(&deck, partner.as_ref(), format, setup.starting_life == 60),
+        );
+    }
+    problems
 }
 
 /// Who plays a chair of a game about to begin.

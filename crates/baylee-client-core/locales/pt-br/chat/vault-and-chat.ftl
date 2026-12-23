@@ -47,7 +47,6 @@ AmbiguousName = “{ $name }” pode ser: { $candidates }
 GuestsCannot = Visitantes não têm lista de amigos ou grupos
 PrivateCard = A identidade desse card não é sua para compartilhar
 OwnCardHint = Você está nomeando um card que só você pode ver
-NewTable = Nova mesa
 MemberJoined = { $player } entrou no grupo (aviso do servidor)
 MemberLeft = { $player } saiu do grupo (aviso do servidor)
 GroupRenamed = O grupo agora se chama { $group } (aviso do servidor)

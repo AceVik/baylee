@@ -89,6 +89,8 @@ baylee-client = { path = ".", features = ["embedded-host"] }
 # that this crate's own tests build on.
 baylee-client-table = { workspace = true, features = ["test-support", "embedded-host"] }
 baylee-engine-local.workspace = true
+# How the harness's driver spells what the client draws.
+baylee-client-e2e.workspace = true
 baylee-tower-content.workspace = true
 # Assert wire compatibility against the exact browser SDK crypto build.
 central-crypto.workspace = true
@@ -307,6 +309,19 @@ getrandom = { workspace = true, features = ["wasm_js"] }
 # and the column would say UTC.
 time = { workspace = true, features = ["wasm-bindgen"] }
 web-sys = { workspace = true, features = [
+    # The soundtrack, played by the browser (`src/music/page.rs`).
+    "AudioContext",
+    "AudioContextState",
+    "AudioDestinationNode",
+    "AudioNode",
+    "AudioParam",
+    "BaseAudioContext",
+    "GainNode",
+    "HtmlAudioElement",
+    "HtmlMediaElement",
+    "MediaElementAudioSourceNode",
+    "MediaError",
+    "WaveShaperNode",
     "CssStyleDeclaration",
     "Document",
     "Element",
@@ -324,4 +339,5 @@ web-sys = { workspace = true, features = [
     "Window",
 ] }
 wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
 send_wrapper.workspace = true

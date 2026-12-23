@@ -57,7 +57,6 @@ static ALLOCATOR: Counting = Counting;
 fn the_audio_thread_never_allocates_while_the_recording_streams() {
     let lobby = ScoreRequest {
         scene: Scene::Lobby,
-        recorded: true,
         ..ScoreRequest::default()
     };
     let control = Arc::new(ScoreControl::default());
@@ -84,7 +83,6 @@ fn the_audio_thread_never_allocates_while_the_recording_streams() {
                 scene: Scene::Table,
                 stingers: 1,
                 stinger_epic: true,
-                ..lobby
             });
         }
         tune.render(&mut block);

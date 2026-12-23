@@ -19,8 +19,6 @@ impl HeaderPress {
             HeaderPress::CloseMenu => {
                 cx.state.header_menu = None;
             }
-            HeaderPress::DismissToast(ToastId::Undo) => cx.state.undo = None,
-            HeaderPress::DismissToast(id) => cx.state.shell_asks.push(ShellAsk::DismissToast(id)),
             HeaderPress::Shortcuts => {
                 cx.state.header_menu = None;
                 cx.state.shell_asks.push(ShellAsk::Shortcuts);

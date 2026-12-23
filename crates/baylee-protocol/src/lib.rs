@@ -8,6 +8,7 @@
 #![deny(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod decksets;
 pub mod execution;
 pub mod mana;
 pub mod mana_compare;

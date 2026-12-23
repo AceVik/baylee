@@ -6612,6 +6612,69 @@ and a socket opened against it is accepted and then closed with nothing on it,
 because there is no game yet to describe. The host of an open table has to wait
 for its `state` to turn `"playing"`, which is what the lobby feed below is for.
 
+### Several decks for an AI's chair
+
+A chair no person sits in may hold up to twelve decks; one of them is drawn
+at the start (owner, 22.12.2026; `crates/baylee-gateway/src/lobby/pool.rs`,
+`routes/chair_decks.rs`). It holds for the house's chair, a seat bridge's, a
+hosted model's, a reserved MCP chair and an open one that is about to be
+given to one of them.
+
+| step | call | answer |
+| --- | --- | --- |
+| name the decks | `POST /lobby/games/{id}/chairs/{seat}/decks` `{"decks":[{"deck_id":"…"} or {"submitted_deck":{…}}]}` | the listing, as the host sees it |
+| read them | `GET /lobby/games/{id}/decks` | `{"chairs":[{"seat":1,"decks":[{"deck_id":"…","name":"…","format":"…"}]}],"illegal":[{"deck_id":"…","legality":{…}}],"max":12}` |
+
+- **What is sent replaces what was there.** Two decks or more are a set; one
+  is a fixed deck; an empty list gives the chair back what it plays by
+  itself: the deck its seat bridge brought or uploaded, else the house's.
+- **Whose decks:** the host's own, one of `GET /decks/shared` played as it
+  stands (never copied into the account), or one the host's private library
+  lends (`submitted_deck`, "Playing a private library deck" above). Only the
+  host names them, only while the room waits, and not at a ranked, lab,
+  Tower, Adventure or challenge table (`409`).
+- **Every deck is checked as a single one is**, whatever will be drawn: it
+  reads, no card of it is blocked here, its printings are known, and it
+  keeps to the room's list. The start checks all of it again for the whole
+  set, so whether a table starts never hangs on the draw. It checks beside
+  the room and not in its way: a table that changed meanwhile does not start
+  (`409`, `the room is no longer ready`). A list changed later marks
+  the chair `off_list` when any deck of the set breaks it. The decks of one
+  room hold at most 2 MiB of text together (`413`), one body 1 MiB, and an
+  account names decks at most thirty times a minute (`429`), as it starts
+  tables and asks for rematches.
+- **A deck that breaks its own format** is accepted here as it is on a chair
+  of its own, and the listing warns of it. `illegal` names those of the
+  shared shelf, with the `legality` a row of `GET /decks` has and for the
+  host alone, because the shelf's rows do not say. The client does not offer
+  them to an AI, except where a sideboard the format has none of is all that
+  is against the deck.
+- **The draw** is the gateway's, from the system's randomness, each deck as
+  likely as the others. It is made once per start, apart from the game's
+  seed, which it neither reads nor moves; the engine is ordered with the
+  drawn deck and never hears of the others. A start whose engine fails
+  gives the chair its set back, and the next one draws again. So does a
+  rematch.
+- **What is told before the start** is the set and nothing more, because
+  nothing more exists: the listing's `deck` holds the names as one line
+  (`Goblins / Elves / Merfolk`, cut at 60 characters with `+3` for the
+  rest) and `format` the one they share, else `freeform`. `GET …/decks` answers
+  whoever sits at the table (`403` otherwise); `deck_id` is `null` for a
+  deck its reader could not open. The listing keeps that line while the game
+  runs. From the start the table shows of the drawn deck what it shows of
+  any: its commanders, its sleeve and its playmat. The record holds the deck
+  that was played, as every record does.
+- **A gateway restart** keeps a running game's set for its rematch. A gateway
+  from before sets, put back in place of this one, does not read the kept row
+  of such a game and drops that game; every other row is as it was.
+- **A seat bridge** in such a chair is told the line as its deck's `name`,
+  with empty lists, while the room waits, so it may say it is ready; from
+  the start `GET …/chair` carries the drawn deck. State and deck change
+  together. A deck a bridge brings itself, or one it uploads, replaces the
+  set only where it would replace a single deck: never one the host chose.
+- **An older gateway** answers both with a `404` that has no body. A client
+  then draws one deck itself, sends that one, and says that it did.
+
 ### Lab tables
 
 An unrated table an operator's account arranges whole, for measuring what

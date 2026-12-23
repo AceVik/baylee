@@ -1,8 +1,8 @@
 //! Bounded ciphertext snapshots. Filesystem work and Central uploads run on the account worker.
 #![forbid(unsafe_code)]
-use super::super::{Error, social};
+use super::super::{Error, Social, social};
 use super::{ChatDevice, ContextGuard, Handle};
-use social::disk::{ChatDisk, DirDisk};
+use social::disk::{ChatDisk, DirDisk, MemoryDisk};
 use std::{
     collections::BTreeMap,
     path::Path,
@@ -67,15 +67,18 @@ impl SyncState {
     }
 
     fn capture(&self) -> Result<(u64, BTreeMap<String, Vec<u8>>), Error> {
-        let _batch = self.batch.lock().map_err(|_| Error::Io)?;
-        let _disk = self.disk.lock().map_err(|_| Error::Io)?;
-        if self.local_failed.load(Ordering::Acquire) {
-            return Err(Error::Io);
-        }
-        Ok((
-            self.changed.load(Ordering::Acquire),
-            snapshot(&self.folder)?,
-        ))
+        let (generation, folder) = {
+            let _batch = self.batch.lock().map_err(|_| Error::Io)?;
+            let _disk = self.disk.lock().map_err(|_| Error::Io)?;
+            if self.local_failed.load(Ordering::Acquire) {
+                return Err(Error::Io);
+            }
+            (
+                self.changed.load(Ordering::Acquire),
+                snapshot(&self.folder)?,
+            )
+        };
+        Ok((generation, account_part(&self.device, folder)?))
     }
 
     pub(crate) fn acknowledged(&self) -> Option<u64> {
@@ -224,6 +227,16 @@ impl ChatDisk for SyncDisk {
     fn write(&mut self, path: &str, bytes: &[u8]) -> Result<(), String> {
         self.change(|disk| disk.write(path, bytes))
     }
+    /// Beside the archive's files and not one of them ([`local_snapshot`]
+    /// never reads it), so nothing is uploaded for it and a failure does not
+    /// stop the history's synchronisation.
+    fn keep(&mut self, path: &str, bytes: &[u8]) -> Result<(), String> {
+        self.0
+            .disk
+            .lock()
+            .map_err(|_| Error::Io.to_string())?
+            .write(path, bytes)
+    }
     fn append(&mut self, path: &str, bytes: &[u8]) -> Result<(), String> {
         self.change(|disk| disk.append(path, bytes))
     }
@@ -233,6 +246,19 @@ impl ChatDisk for SyncDisk {
     fn remove_all(&mut self) -> Result<(), String> {
         self.change(ChatDisk::remove_all)
     }
+}
+
+/// What of a complete chat folder goes up ([`Social::archive_part`]): the
+/// account's document takes a bounded number of conversations, this device
+/// as many as it has.
+pub(super) fn account_part(
+    device: &ChatDevice,
+    files: BTreeMap<String, Vec<u8>>,
+) -> Result<BTreeMap<String, Vec<u8>>, Error> {
+    let keys = baylee_seal::DeviceSecrets::from_bytes(device.key.bytes());
+    Social::archive_part(&keys, MemoryDisk { files })
+        .map(|part| part.files)
+        .map_err(|_| Error::Format)
 }
 
 pub(super) fn snapshot(folder: &Path) -> Result<BTreeMap<String, Vec<u8>>, Error> {
@@ -263,8 +289,8 @@ pub(super) fn local_snapshot(folder: &Path) -> Result<BTreeMap<String, Vec<u8>>,
     match std::fs::read_dir(folder.join(social::disk::HISTORY_DIR)) {
         Ok(entries) => {
             let mut total = files.values().map(Vec::len).sum::<usize>();
-            for (at, entry) in entries.take(1025).enumerate() {
-                if at == 1024 {
+            for (at, entry) in entries.enumerate() {
+                if at == social::MAX_CONVERSATIONS {
                     return Err(Error::Format);
                 }
                 let entry = entry.map_err(|_| Error::Io)?;

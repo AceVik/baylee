@@ -1811,3 +1811,42 @@ fn a_trigger_with_two_events_finds_its_sentence_by_either() {
     let text = "Flying\nWhenever you gain or lose life during your turn, draw a card. This ability triggers only once each turn.";
     assert_eq!(map(&[ability], text).lines, vec![Some(1)]);
 }
+
+/// Milling is a cost here, so the ability uses the stack (CR 605.1a) and the
+/// sentence that makes mana is still the one it prints.
+#[test]
+fn a_cost_that_mills_keeps_the_mana_ability_s_sentence() {
+    use baylee_cards_dsl::{CostDeed, activated, cost};
+    use baylee_core::mana::ManaColor;
+    const MANA: &[Effect] = &[Effect::mana(ManaColor::Colorless, 1)];
+    let ability = activated!(cost!(TapSelf, Do(CostDeed::Mill(1))), MANA);
+    let text = "{T}, Mill a card: Add {C}. (To mill a card, put the top card of your library into your graveyard.)";
+    assert_eq!(line_shape(text), LineShape::Activated);
+    assert_eq!(ability_shape(&ability), LineShape::Activated);
+    assert_eq!(map(&[ability], text).lines, vec![Some(0)]);
+}
+
+/// The symbols in what the mana may be spent on are none it makes.
+#[test]
+fn a_spending_restriction_that_names_x_hides_no_mana() {
+    use baylee_cards_dsl::effect::SpendRider;
+    use baylee_cards_dsl::{ALL_MANA_COLORS, mana_ability};
+    use baylee_core::mana::ManaColor;
+    static SPEND: Filter = Filter::Or(&[Filter::XInManaCost, Filter::CmcAtLeast(5)]);
+    const FIXED: &[Effect] = &[
+        Effect::mana(ManaColor::Green, 1).restricted(&SPEND, SpendRider::None),
+        Effect::mana(ManaColor::Blue, 1).restricted(&SPEND, SpendRider::None),
+    ];
+    const CHOICE: &[Effect] = &[
+        Effect::mana_choice_dynamic(ALL_MANA_COLORS, Amount::SourcePower)
+            .restricted(&SPEND, SpendRider::None),
+    ];
+    const GREEN: &[Effect] = &[Effect::mana(ManaColor::Green, 1)];
+    let text = "{T}: Add {G}{U}. Spend this mana only to cast spells with mana value 5 or greater or spells with {X} in their mana costs.";
+    assert_eq!(map(&[mana_ability!(FIXED)], text).lines, vec![Some(0)]);
+    let text = "{T}: Add X mana of any one color, where X is Helga's power. Spend this mana only to cast creature spells with mana value 4 or greater or creature spells with {X} in their mana costs.";
+    assert_eq!(map(&[mana_ability!(CHOICE)], text).lines, vec![Some(0)]);
+    let other =
+        "{T}: Add {R}{G}. Spend this mana only to cast spells with {X} in their mana costs.";
+    assert_eq!(map(&[mana_ability!(GREEN)], other).lines, vec![None]);
+}

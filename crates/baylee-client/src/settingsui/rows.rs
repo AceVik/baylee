@@ -10,6 +10,7 @@ use baylee_client_core::settings_map::{self, Row, Scope};
 use bevy::prelude::*;
 
 use crate::lobby::Press;
+use crate::music::Coming;
 use crate::shellkit::controls::{self, Kit, Live, Weight};
 use crate::shellkit::focus::{Current, Stop};
 use crate::shellkit::metrics::px_fixed;
@@ -74,6 +75,12 @@ impl Out<'_, '_, '_> {
                 tokens::MUTED,
             )
         };
+        // The browser fetches each recording when it is first needed.
+        let help = match crate::music::coming() {
+            Coming::Fetched if row == Row::Music => Phrase::MusicLoading,
+            Coming::GivenUp if row == Row::Music => Phrase::MusicGivenUp,
+            _ => def.help,
+        };
         // Accessibility remains adjustable before admission to a gateway.
         // Until then preferences are kept by the existing local prefs store.
         let scope = if matches!(row, Row::HoldStill | Row::MotionSpeed) && !self.signed_in {
@@ -89,7 +96,7 @@ impl Out<'_, '_, '_> {
             self.commands,
             self.kit,
             def.label.text(self.lang),
-            Some(def.help.text(self.lang)),
+            Some(help.text(self.lang)),
             control,
             Some((storage, scope.tag().text(self.lang))),
         );
@@ -377,8 +384,6 @@ pub(crate) enum Volume {
     Master,
     /// The music's own level.
     Music,
-    /// Master level for all four effects groups.
-    Effects,
-    /// Independent trim for a single effects group.
+    /// One of the four groups of sounds.
     Channel(baylee_client_core::audiomix::Channel),
 }

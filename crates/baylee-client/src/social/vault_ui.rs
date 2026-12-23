@@ -378,7 +378,7 @@ fn draw(
 ) {
     let at_table = phase.is_some_and(|p| *p.get() != crate::DuelPhase::Closed);
     let window_h = windows.iter().next().map_or(720.0, Window::height);
-    let left = super::window::pill_left(&captions, window_h);
+    let left = super::window::frame::pill_left(&captions, window_h);
     let session = host
         .session
         .as_ref()

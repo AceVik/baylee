@@ -34,7 +34,7 @@ type ChatControl = (
     Option<&'static crate::social::window::ChatPress>,
     Option<&'static crate::social::drawer::DrawerPress>,
     Option<&'static crate::social::sheet::SheetPress>,
-    Option<&'static crate::social::toasts::ToastPress>,
+    Option<&'static crate::notices::NoticePress>,
     Option<&'static crate::social::menu::RowPress>,
     Option<&'static crate::social::vault_ui::Press>,
     &'static ComputedNode,
@@ -91,7 +91,7 @@ type ChatControlFilter = Or<(
     With<crate::social::window::ChatPress>,
     With<crate::social::drawer::DrawerPress>,
     With<crate::social::sheet::SheetPress>,
-    With<crate::social::toasts::ToastPress>,
+    With<crate::notices::NoticePress>,
     With<crate::social::menu::RowPress>,
     With<crate::social::vault_ui::Press>,
 )>;
@@ -1318,11 +1318,7 @@ fn presentation_json(believed: &Believed) -> serde_json::Value {
 
 /// The music's last request, as the drivers decided it.
 fn score_json(r: baylee_client_core::music::ScoreRequest) -> serde_json::Value {
-    serde_json::json!({"scene":format!("{:?}", r.scene),"theme":r.theme,"samples":r.samples,"tension":r.tension,"combat":r.combat,
-        "big_spell":r.big_spell,"low_life":r.low_life,"lethal":r.lethal,"own_turn":r.own_turn,
-        "about_to_lose":r.about_to_lose,"hunts":r.hunts,"hunt_mine":r.hunt_mine,
-        "monarchs":r.monarchs,"spells":r.spells,"arrivals":r.arrivals,
-        "recorded":r.recorded,"stingers":r.stingers,"stinger_epic":r.stinger_epic})
+    serde_json::json!({"scene":r.scene,"stingers":r.stingers,"stinger_epic":r.stinger_epic})
 }
 
 fn loading_json(believed: &Believed) -> serde_json::Value {

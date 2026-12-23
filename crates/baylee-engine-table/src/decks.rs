@@ -63,7 +63,7 @@ impl Decks {
         let chairs: Vec<Chair<'_>> = chairs
             .iter()
             .map(|chair| Chair {
-                deck: chair
+                decks: chair
                     .deck
                     .and_then(|deck| self.0.get(&deck))
                     .map(|deck| Rows {
@@ -71,7 +71,9 @@ impl Decks {
                         cards: &deck.sent.cards,
                         sideboard: &deck.sent.sideboard,
                         commanders: &deck.sent.commanders,
-                    }),
+                    })
+                    .into_iter()
+                    .collect(),
                 team: chair.team,
             })
             .collect();

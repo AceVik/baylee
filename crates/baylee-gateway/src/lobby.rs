@@ -12,7 +12,9 @@ use bytes::Bytes;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use tokio::sync::{broadcast, mpsc, watch};
 
-mod giant;
+pub(crate) mod giant;
+pub(crate) mod lineup;
+pub(crate) mod pool;
 mod warnings;
 
 /// Lobby state of a game.
@@ -100,6 +102,14 @@ pub struct LobbySeat {
     /// choice, or the deck the host gave an AI — and what the preset is built
     /// from when the game starts.
     pub deck: Option<crate::store::Deck>,
+    /// The decks an AI's chair draws one of at the start (`pool.rs`): none,
+    /// or two and more. While the room waits, `deck` is `None` beside a set;
+    /// once the game runs it is the one that was drawn.
+    pub(crate) pool: Vec<pool::Pooled>,
+    /// The deck the seat bridge in this chair brought or uploaded itself,
+    /// which it plays again once the host takes back the decks it chose.
+    /// Goes with the bridge.
+    pub(crate) brought: Option<Box<crate::store::Deck>>,
     /// Ephemeral check of this exact deck. Never persisted with the game.
     pub(crate) review: Option<Box<warnings::Review>>,
     /// Whether the room's list, chosen over this deck, would turn it away.
@@ -211,6 +221,8 @@ impl LobbySeat {
             participation_ended: false,
             deck_name: String::new(),
             deck: None,
+            pool: Vec::new(),
+            brought: None,
             review: None,
             off_list: false,
             said_ready: false,
@@ -224,9 +236,11 @@ impl LobbySeat {
     /// Every other source, including lab and previously assigned decks,
     /// defaults to protected. The house fallback has no deck row.
     pub(crate) fn mcp_deck_locked(&self) -> bool {
-        self.deck
-            .as_ref()
-            .is_some_and(|deck| self.mcp_upload.as_ref() != Some(&deck.id))
+        !self.pool.is_empty()
+            || self
+                .deck
+                .as_ref()
+                .is_some_and(|deck| self.mcp_upload.as_ref() != Some(&deck.id))
     }
 
     /// Whether anybody sits here: a player, or a host's delegate, or a
@@ -259,7 +273,7 @@ impl LobbySeat {
         match self.kind {
             SeatKind::Human => {
                 self.occupied()
-                    && self.deck.is_some()
+                    && self.assigned()
                     && self.seat_token_hash.is_some()
                     && self
                         .delegate
@@ -303,15 +317,19 @@ impl LobbySeat {
     /// A host's delegate does not travel at all: its bridge plays one game
     /// and is gone, and nothing could claim the chair for it at the next
     /// table. The chair waits open, on its side, for the host to seat
-    /// another.
+    /// another, and keeps the set the host gave it.
+    ///
+    /// A set travels and the deck drawn from it does not: the next table
+    /// draws again.
     #[must_use]
     pub fn again(&self) -> Self {
         if self.delegate.is_some() || self.hosted.is_some() {
             let mut open = self.clone();
-            open.vacate();
+            open.vacate_beside_the_set();
             return open;
         }
         Self {
+            deck: self.deck.clone().filter(|_| self.pool.is_empty()),
             seat_token_hash: None,
             review: None,
             mcp_retirement: None,
@@ -1432,11 +1450,7 @@ impl Lobby {
                     you: s.account_id.as_deref() == Some(me),
                     host: s.account_id.is_some() && s.account_id == g.host,
                     deck: s.deck_name.clone(),
-                    format: s
-                        .deck
-                        .as_ref()
-                        .map_or("commander", |d| d.format.as_str())
-                        .to_owned(),
+                    format: s.deck_format().unwrap_or("commander").to_owned(),
                     ready: g.seat_ready(s),
                     // `null` for a chair that plays for itself, which
                     // is every chair at a table with no teams on it.
@@ -1714,6 +1728,8 @@ mod tests {
             participation_ended: false,
             deck_name: "Deck".into(),
             deck: Some(deck()),
+            pool: Vec::new(),
+            brought: None,
             review: None,
             off_list: false,
             said_ready: true,

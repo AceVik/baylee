@@ -55,6 +55,7 @@ pub(super) fn spawn_rows(
                         faces,
                         cards,
                         reach_in(grid.lit, row.id),
+                        type_beside(grid.measure),
                     )
                 };
                 commands.entity(list).add_child(node);
@@ -65,7 +66,8 @@ pub(super) fn spawn_rows(
 }
 
 /// One row of the list: a checkbox, a thumbnail, the name, the cost in pips,
-/// the type line and the pile it is in.
+/// the type line and the pile it is in. The type line stands `beside` the
+/// name, or under it where the list is too narrow for both ([`type_beside`]).
 #[allow(clippy::too_many_arguments)] // the row, the view, and the stores
 fn spawn_row(
     commands: &mut Commands,
@@ -79,6 +81,7 @@ fn spawn_row(
     faces: &FaceCtx<'_>,
     cards: &mut Option<&mut UiCards<'_>>,
     reach: Option<crate::Reach>,
+    beside: bool,
 ) -> Entity {
     let slot = row_slot(commands, row, TRAY_ROW_H, TRAY_ROW_PAD);
 
@@ -111,17 +114,33 @@ fn spawn_row(
         TRAY_NAME_SIZE,
         palette::DIALOG_INK,
     );
-    let name = clipped(
-        commands,
-        name,
-        Node {
-            flex_grow: 1.0,
-            flex_basis: px(0),
-            min_width: px(0),
+    let grows = Node {
+        flex_grow: 1.0,
+        flex_basis: px(0),
+        min_width: px(0),
+        ..default()
+    };
+    let words = if beside {
+        clipped(commands, name, grows)
+    } else {
+        let line = Node {
+            width: percent(100),
             ..default()
-        },
-    );
-    commands.entity(slot).add_child(name);
+        };
+        let name = clipped(commands, name, line);
+        commands
+            .spawn((
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: px(3),
+                    ..grows
+                },
+                Pickable::IGNORE,
+            ))
+            .add_child(name)
+            .id()
+    };
+    commands.entity(slot).add_child(words);
 
     // ---- the cost, drawn and not spelled ----
     //
@@ -146,16 +165,21 @@ fn spawn_row(
         TRAY_TYPE_SIZE,
         palette::DIALOG_SOFT,
     );
+    let (width, column) = if beside {
+        (px(TRAY_TYPE_W), slot)
+    } else {
+        (percent(100), words)
+    };
     let type_line = clipped(
         commands,
         type_line,
         Node {
-            width: px(TRAY_TYPE_W),
+            width,
             flex_shrink: 0.0,
             ..default()
         },
     );
-    commands.entity(slot).add_child(type_line);
+    commands.entity(column).add_child(type_line);
 
     let badge = spawn_badge(commands, lang, fonts, row);
     commands.entity(slot).add_child(badge);

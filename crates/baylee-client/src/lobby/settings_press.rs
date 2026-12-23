@@ -44,10 +44,6 @@ pub(crate) enum SettingsPress {
     PickSky(baylee_client_core::sky::SkyMode),
     /// Turn the table up, down, or off.
     PickSound(baylee_client_core::cue::Loudness),
-    /// Choose the music's theme (per device; heard from the next bar).
-    PickMusicTheme(baylee_client_core::music::MusicTheme),
-    /// Recorded instrument bank.
-    PickMusicSamples(baylee_client_core::music::SampleSet),
     /// Put weather in the air over the table, or take it away.
     PickAtmosphere(baylee_client_core::atmosphere::Atmosphere),
     /// Turn one step of the phase rail red or green.
@@ -99,6 +95,13 @@ pub(crate) enum SettingsPress {
     PriorityCue,
     /// Audio: make space for important events in the music.
     LowerMusic,
+    /// Notifications: how loud a kind is.
+    Notice(
+        baylee_client_core::notices::Kind,
+        baylee_client_core::notices::Level,
+    ),
+    /// Notifications: whether they quote the message.
+    NoticeText,
     /// Graphics: the ring's lean (D20).
     TableLean(baylee_client_core::tableview::RingLean),
     /// Who proposes the lands a spell taps (a device row).
@@ -191,17 +194,6 @@ fn device(
     changed
 }
 
-fn music_choice(
-    settings: &mut Option<ResMut<crate::settings::ClientSettings>>,
-    update: impl FnOnce(&mut baylee_client_core::music::MusicLevel),
-) -> bool {
-    device(settings, |settings| {
-        let before = settings.music;
-        update(&mut settings.music);
-        before != settings.music
-    })
-}
-
 impl SettingsPress {
     /// A press on a device row (Graphics, Audio, Display, Privacy): the
     /// settings file written when it differs, and whether it changed —
@@ -251,12 +243,6 @@ impl SettingsPress {
                 s.audio.lower_music = !s.audio.lower_music;
                 true
             }),
-            SettingsPress::PickMusicSamples(samples) => {
-                music_choice(settings, |music| music.set_samples(samples))
-            }
-            SettingsPress::PickMusicTheme(theme) => {
-                music_choice(settings, |music| music.set_theme(theme))
-            }
             SettingsPress::TableLean(lean) => device(settings, |s| {
                 let differs = s.table.lean != lean;
                 s.table.lean = lean;
@@ -507,8 +493,15 @@ impl SettingsPress {
                 let mut edit = prefs.edit();
                 edit.reduce_motion = !edit.reduce_motion;
             }
+            SettingsPress::NoticeText => {
+                let mut edit = prefs.edit();
+                edit.chat.toast_text = !edit.chat.toast_text;
+            }
             // A choice already made is no edit: `edit` schedules a write-back
             // to the gateway as well as marking the preferences changed.
+            SettingsPress::Notice(kind, level) if prefs.all().chat.notices.of(kind) != level => {
+                prefs.edit().chat.notices.set(kind, level);
+            }
             SettingsPress::MotionSpeed(speed) if prefs.all().motion_speed != speed => {
                 prefs.edit().motion_speed = speed;
             }
@@ -552,8 +545,6 @@ impl SettingsPress {
             | SettingsPress::MuteUnfocused
             | SettingsPress::PriorityCue
             | SettingsPress::LowerMusic
-            | SettingsPress::PickMusicSamples(_)
-            | SettingsPress::PickMusicTheme(_)
             | SettingsPress::TableLean(_)
             | SettingsPress::ManaPayment(_)
             | SettingsPress::VisitCamera(_)
@@ -570,6 +561,7 @@ impl SettingsPress {
             | SettingsPress::OpenSettings
             | SettingsPress::CloseSettings
             | SettingsPress::PickSky(_)
+            | SettingsPress::Notice(..)
             | SettingsPress::MotionSpeed(_)
             | SettingsPress::PickSound(_)
             | SettingsPress::PickAtmosphere(_) => {}

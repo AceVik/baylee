@@ -671,6 +671,7 @@ impl GameState {
 /// A card admitted to a game as setup admits a deck entry, less the object:
 /// what a fork dealing from a public prior prints a new card with
 /// ([`GameState::admit_printed_card`]).
+#[cfg(any(feature = "fork", test))]
 pub(crate) struct PrintedCard {
     /// The printed front face, shared with every copy of the card.
     pub(crate) base: Arc<Characteristics>,
@@ -691,20 +692,18 @@ pub(super) fn has_offboard_static(def: &CardDef) -> bool {
 }
 
 impl GameState {
-    /// Admits `index` to this game through the door setup admits a deck
-    /// entry by (`create_card`), without creating an object: its rules and
-    /// those it links to, whether graveyard order can now be read, and its
-    /// interned printed face. For a card that may be new to the game, as one
-    /// dealt from a public prior is.
+    /// Admits the rules of `index` to this game through the door setup admits
+    /// a deck entry by (`create_card`): its own and those it links to, and
+    /// what the game has to keep count of from now on.
     ///
     /// # Errors
     /// [`SetupError::UnknownCard`] when the lookup lacks the card or one it
     /// links to.
-    pub(crate) fn admit_printed_card(
+    pub(super) fn admit_card(
         &mut self,
         index: CardIndex,
         lookup: &impl CardLookup,
-    ) -> Result<PrintedCard, SetupError> {
+    ) -> Result<&'static CardDef, SetupError> {
         let def = lookup.card(index).ok_or(SetupError::UnknownCard(index))?;
         self.admit_linked_rules(def, lookup)?;
         self.admit_conjured(def, lookup)?;
@@ -755,6 +754,23 @@ impl GameState {
         self.per_turn.dilemmas_faced.0.tracked |= super::reads::card_reads_dilemmas(def);
         self.per_turn.deeds.tracked |= super::reads::card_reads_deeds(def);
         self.first_spells.tracked |= super::reads::card_reads_first_spell_of_game(def);
+        Ok(def)
+    }
+
+    /// Admits `index` as [`GameState::admit_card`] does and prints its face,
+    /// without creating an object. For a card that may be new to the game, as
+    /// one dealt from a public prior is.
+    ///
+    /// # Errors
+    /// [`SetupError::UnknownCard`] when the lookup lacks the card or one it
+    /// links to.
+    #[cfg(any(feature = "fork", test))]
+    pub(crate) fn admit_printed_card(
+        &mut self,
+        index: CardIndex,
+        lookup: &impl CardLookup,
+    ) -> Result<PrintedCard, SetupError> {
+        let def = self.admit_card(index, lookup)?;
         Ok(PrintedCard {
             base: self.card_base(def, index),
             cda: printed_pt_cda(def),

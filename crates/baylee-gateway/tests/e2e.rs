@@ -33,6 +33,7 @@ mod e2e_card_blocks;
 mod e2e_central;
 mod e2e_central_barrier;
 mod e2e_central_load;
+mod e2e_chair_decks;
 mod e2e_chair_report;
 mod e2e_chair_tickets;
 mod e2e_clock;

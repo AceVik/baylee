@@ -57,7 +57,7 @@ pub(super) fn table(
 
     // ---- the shell's header, its strips and popovers (WP0b-3);
     // lobby.status() notices and refusals are rendered in the unified
-    // top-left ToastLane (`header::toast_lane`) with 15s auto-dismiss and X.
+    // lane of notices (`crate::notices`), which goes by itself and has a cross.
     super::header::draw(commands, root, state, kit, retained_header);
 
     if let Some(handover) = lobby.awaiting().filter(|_| !state.room_away)

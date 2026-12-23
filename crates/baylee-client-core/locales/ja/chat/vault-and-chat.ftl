@@ -47,7 +47,6 @@ AmbiguousName = 「{ $name }」の候補：{ $candidates }
 GuestsCannot = ゲストにはフレンドリストやグループがありません
 PrivateCard = このカードの正体はあなたが共有できる情報ではありません
 OwnCardHint = あなたにしか見えないカードを指定しています
-NewTable = 新しい卓
 MemberJoined = { $player }がグループに参加しました（サーバー通知）
 MemberLeft = { $player }がグループを退出しました（サーバー通知）
 GroupRenamed = グループ名が{ $group }になりました（サーバー通知）

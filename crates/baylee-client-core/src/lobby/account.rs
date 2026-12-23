@@ -340,6 +340,7 @@ impl Lobby {
         self.builder.forget_pool();
         self.refusal = None;
         self.room_list = None;
+        self.forget_chair_decks();
         self.pool_requested = false;
         if had_session {
             self.note(Phrase::SignedOut);

@@ -1,3 +1,6 @@
+use super::super::Scene;
+use super::super::desk::STINGER;
+use super::super::track::{DUCK_FLOOR, SCENE_FADE};
 use super::*;
 
 /// Every file's playable length: the seconds in the brief's table (two
@@ -31,7 +34,6 @@ const LENGTHS: [(Track, f64, usize); Track::ALL.len()] = [
 fn request(scene: Scene) -> ScoreRequest {
     ScoreRequest {
         scene,
-        recorded: true,
         ..ScoreRequest::default()
     }
 }
@@ -115,22 +117,22 @@ fn decodes_whole(track: Track, frames: usize) {
 }
 
 /// Every packet of every file decodes, without a panic and to finite
-/// samples, and a voice gives out exactly the playable length: pre-skip
+/// samples, and a reel gives out exactly the playable length: pre-skip
 /// dropped at the head and the last packet trimmed at the final granule.
 /// (The shipped build aborts on a panic; this is the proof the shipped
 /// bytes never cause one.)
 #[test]
 fn every_file_decodes_whole_and_finite() {
     each_at_once(LENGTHS, |(track, _, frames)| decodes_whole(track, frames));
-    // A voice gives out exactly the playable length: pre-skip dropped at
+    // A reel gives out exactly the playable length: pre-skip dropped at
     // the head, the last packet trimmed at the final granule (the short
     // files; the long ones run the same code for longer).
     for track in [Track::Draw, Track::StingerCall, Track::StingerEpic] {
-        let mut voice = Voice::new();
-        voice.start(track, 0.001);
-        let count = std::iter::from_fn(|| voice.next()).count();
+        let mut reel = Reel::new();
+        reel.start(track, 1);
+        let count = std::iter::from_fn(|| reel.next()).count();
         assert_eq!(count, track.stream().length, "{track:?}");
-        assert_eq!(voice.packet, track.stream().packets(), "{track:?}");
+        assert_eq!(reel.packet, track.stream().packets(), "{track:?}");
     }
 }
 
@@ -163,9 +165,9 @@ fn decodes_as_ffmpeg_does() {
         .iter()
         .map(|b| f32::from_le_bytes(*b))
         .collect();
-    let mut voice = Voice::new();
-    voice.start(track, 0.001);
-    let ours: Vec<f32> = std::iter::from_fn(|| voice.next()).flatten().collect();
+    let mut reel = Reel::new();
+    reel.start(track, 1);
+    let ours: Vec<f32> = std::iter::from_fn(|| reel.next()).flatten().collect();
     assert_eq!(ours.len(), theirs.len(), "same length");
     let difference = |lag: usize| {
         let pairs = ours.len() - lag * 2;
@@ -188,9 +190,9 @@ fn decodes_as_ffmpeg_does() {
 /// The title's first and last second carry music: finite and not silent.
 #[test]
 fn the_title_sounds_at_both_ends() {
-    let mut voice = Voice::new();
-    voice.start(Track::Title, 0.001);
-    let all: Vec<[f32; 2]> = std::iter::from_fn(|| voice.next()).collect();
+    let mut reel = Reel::new();
+    reel.start(Track::Title, 1);
+    let all: Vec<[f32; 2]> = std::iter::from_fn(|| reel.next()).collect();
     let second = RATE as usize;
     let head = rms(&all[..second]);
     let tail = rms(&all[all.len() - second..]);
@@ -198,20 +200,20 @@ fn the_title_sounds_at_both_ends() {
     assert!(tail > 1e-4, "tail {tail}");
 }
 
-/// A voice restarted from the head (decoder reset, packet 0, pre-skip again)
-/// gives out exactly what a fresh voice does: a loop's second pass is the
+/// A reel restarted from the head (decoder reset, packet 0, pre-skip again)
+/// gives out exactly what a fresh reel does: a loop's second pass is the
 /// first one's twin.
 #[test]
 fn a_restarted_voice_repeats_itself_exactly() {
-    let mut fresh = Voice::new();
-    fresh.start(Track::StingerCall, 0.001);
+    let mut fresh = Reel::new();
+    fresh.start(Track::StingerCall, 1);
     let first: Vec<[f32; 2]> = std::iter::from_fn(|| fresh.next()).take(48_000).collect();
-    let mut again = Voice::new();
-    again.start(Track::Lobby, 0.001);
+    let mut again = Reel::new();
+    again.start(Track::Lobby, 1);
     for _ in 0..30_000 {
         again.next();
     }
-    again.start(Track::StingerCall, 0.001);
+    again.start(Track::StingerCall, 1);
     let second: Vec<[f32; 2]> = std::iter::from_fn(|| again.next()).take(48_000).collect();
     assert_eq!(first, second);
 }
@@ -287,7 +289,11 @@ fn each_border_crossfades_into_the_next_regional_bed() {
         let next = ScoreRequest::unpack(request(scene).pack());
         assert_eq!(next, request(scene));
         assert_eq!(Track::bed(next.scene), Some(track));
-        let playing = |mixer: &Mixer, track| mixer.beds.iter().any(|bed| bed.track == Some(track));
+        let playing = |mixer: &Mixer, track| {
+            mixer.desk.voices[..STINGER]
+                .iter()
+                .any(|bed| bed.track == Some(track))
+        };
         render(&mut mixer, next, SCENE_FADE * 0.5);
         assert!(
             playing(&mixer, previous) && playing(&mixer, track),
@@ -317,8 +323,7 @@ fn assert_loop(scene: Scene, track: Track) {
     let music_step = largest_step(&before[RATE as usize * 2..]);
     let wrap = render(&mut mixer, request(scene), 20.0);
     assert!(
-        mixer
-            .beds
+        mixer.desk.voices[..STINGER]
             .iter()
             .filter(|bed| bed.track == Some(track))
             .count()
@@ -346,24 +351,26 @@ fn a_scene_change_keeps_the_power() {
     let mut both = false;
     for _ in 0..(1.4 * RATE as f32 / 256.0) as usize {
         render(&mut mixer, request(Scene::Table), 256.0 / RATE as f32);
-        let power: f32 = mixer
-            .beds
+        let power: f32 = mixer.desk.voices[..STINGER]
             .iter()
             .filter(|bed| !bed.free())
-            .map(|bed| (bed.level * std::f32::consts::FRAC_PI_2).sin().powi(2))
+            .map(|bed| bed.amplitude().powi(2))
             .sum();
-        both |= mixer.beds.iter().all(|bed| !bed.free());
+        both |= mixer.desk.voices[..STINGER].iter().all(|bed| !bed.free());
         worst = worst.max((power - 1.0).abs());
     }
     assert!(both, "the two beds overlapped");
     assert!(worst < 0.02, "the envelopes' power strayed by {worst}");
     assert!(
-        mixer
-            .beds
+        mixer.desk.voices[..STINGER]
             .iter()
             .any(|bed| bed.track == Some(Track::Combat))
     );
-    assert!(mixer.beds.iter().all(|bed| bed.track != Some(Track::Lobby)));
+    assert!(
+        mixer.desk.voices[..STINGER]
+            .iter()
+            .all(|bed| bed.track != Some(Track::Lobby))
+    );
 }
 
 /// Back to a scene whose bed is still fading out: it fades back up from
@@ -373,26 +380,28 @@ fn a_bed_still_fading_comes_back_where_it_stood() {
     let mut mixer = Mixer::new();
     render(&mut mixer, request(Scene::Lobby), 5.0);
     render(&mut mixer, request(Scene::Table), 0.5);
-    let lobby = mixer
-        .beds
+    let lobby = mixer.desk.voices[..STINGER]
         .iter()
         .position(|bed| bed.track == Some(Track::Lobby))
         .expect("still fading");
-    let (played, level) = (mixer.beds[lobby].played, mixer.beds[lobby].level);
+    let (played, level) = (mixer.reels[lobby].played, mixer.desk.voices[lobby].level);
     assert!(level > 0.0 && level < 1.0);
     render(&mut mixer, request(Scene::Lobby), 0.1);
-    assert_eq!(mixer.beds[lobby].track, Some(Track::Lobby));
+    assert_eq!(mixer.desk.voices[lobby].track, Some(Track::Lobby));
     assert!(
-        mixer.beds[lobby].played > played,
+        mixer.reels[lobby].played > played,
         "not restarted from its head"
     );
-    assert!(mixer.beds[lobby].level >= level - 0.01, "fading back up");
+    assert!(
+        mixer.desk.voices[lobby].level >= level - 0.01,
+        "fading back up"
+    );
     render(&mut mixer, request(Scene::Lobby), 2.0);
-    assert!((mixer.beds[lobby].level - 1.0).abs() < 1e-6);
+    assert!((mixer.desk.voices[lobby].level - 1.0).abs() < 1e-6);
 }
 
 /// An ending plays once and then stays silent; the loading hush fades the
-/// bed out; a synthesised theme silences the recordings.
+/// bed out.
 #[test]
 fn endings_play_once_and_the_hush_is_silent() {
     let mut mixer = Mixer::new();
@@ -410,16 +419,6 @@ fn endings_play_once_and_the_hush_is_silent() {
     render(&mut mixer, request(Scene::Lobby), 3.0);
     render(&mut mixer, request(Scene::Opening), 1.3);
     assert!(mixer.silent(), "the hush fades the bed out");
-    render(&mut mixer, request(Scene::Lobby), 3.0);
-    let synth = ScoreRequest {
-        recorded: false,
-        ..request(Scene::Lobby)
-    };
-    render(&mut mixer, synth, 1.3);
-    assert!(
-        mixer.silent(),
-        "a synthesised theme silences the recordings"
-    );
 }
 
 /// A stinger plays over the table's bed, which ducks by 7 dB fast and comes
@@ -429,26 +428,32 @@ fn endings_play_once_and_the_hush_is_silent() {
 fn a_stinger_ducks_the_bed() {
     let mut mixer = Mixer::new();
     render(&mut mixer, request(Scene::Table), 3.0);
-    assert!(mixer.stinger.free(), "the first counter seen plays nothing");
+    assert!(
+        mixer.desk.voices[STINGER].free(),
+        "the first counter seen plays nothing"
+    );
     let cue = ScoreRequest {
         stingers: 1,
         stinger_epic: true,
         ..request(Scene::Table)
     };
     render(&mut mixer, cue, 0.2);
-    assert_eq!(mixer.stinger.track, Some(Track::StingerEpic));
+    assert_eq!(mixer.desk.voices[STINGER].track, Some(Track::StingerEpic));
     assert!(
-        (mixer.duck_level - DUCK_FLOOR).abs() < 1e-4,
+        (mixer.desk.duck - DUCK_FLOOR).abs() < 1e-4,
         "down within 0.2 s"
     );
     let gain_db = 20.0 * DUCK_FLOOR.log10();
     assert!((gain_db + 7.0).abs() < 0.01);
     // The epic stinger is 8.61 s long; the duck comes back over 1.2 s.
     render(&mut mixer, cue, 8.8);
-    assert!(mixer.stinger.free(), "the stinger has played out");
-    assert!(mixer.duck_level < 1.0, "still coming back");
+    assert!(
+        mixer.desk.voices[STINGER].free(),
+        "the stinger has played out"
+    );
+    assert!(mixer.desk.duck < 1.0, "still coming back");
     render(&mut mixer, cue, 1.3);
-    assert!((mixer.duck_level - 1.0).abs() < 1e-4, "back after it");
+    assert!((mixer.desk.duck - 1.0).abs() < 1e-4, "back after it");
 
     // Away from the table a new counter plays nothing.
     let lobby = ScoreRequest {
@@ -456,123 +461,7 @@ fn a_stinger_ducks_the_bed() {
         ..request(Scene::Lobby)
     };
     render(&mut mixer, lobby, 0.5);
-    assert!(mixer.stinger.free());
-}
-
-/// Switching between the recorded theme and a synthesised one does not
-/// jump in loudness: the recorded lobby and combat beds through
-/// [`RECORDED_GAIN`] against the synth's lobby (its tavern piece) and a
-/// mid-tension table (Dornenkrone), plain RMS over the same thirty seconds
-/// after a five-second settle, within 2 dB each.
-#[test]
-fn the_recorded_path_is_as_loud_as_the_synth() {
-    use crate::music::{ScoreControl, Theme, Tune};
-    use std::sync::Arc;
-    let settle = RATE as usize * 5;
-    let span = RATE as usize * 30;
-    let synth = |request: ScoreRequest| {
-        let control = Arc::new(ScoreControl::default());
-        control.set(request);
-        let mut tune = Tune::with_control(control);
-        let mut out = vec![[0.0; 2]; settle + span];
-        tune.render(&mut out);
-        rms(&out[settle..])
-    };
-    let recorded = |scene: Scene| {
-        let mut mixer = Mixer::new();
-        let out = render(
-            &mut mixer,
-            request(scene),
-            (settle + span) as f32 / RATE as f32,
-        );
-        rms(&out[settle..])
-    };
-    let db = |a: f32, b: f32| 20.0 * (a / b).log10();
-    let lobby = ScoreRequest {
-        scene: Scene::Lobby,
-        theme: Theme::Thorn,
-        ..ScoreRequest::default()
-    };
-    let table = ScoreRequest {
-        scene: Scene::Table,
-        theme: Theme::Thorn,
-        tension: 0.5,
-        action_intensity: 0.5,
-        ..ScoreRequest::default()
-    };
-    let (synth_lobby, synth_table) = (synth(lobby), synth(table));
-    let (bed_lobby, bed_table) = (recorded(Scene::Lobby), recorded(Scene::Table));
-    println!(
-        "synth lobby {:.1} dBFS, table {:.1} dBFS; recorded lobby {:.1} dBFS, combat {:.1} dBFS \
-         (gain {RECORDED_GAIN})",
-        20.0 * synth_lobby.log10(),
-        20.0 * synth_table.log10(),
-        20.0 * bed_lobby.log10(),
-        20.0 * bed_table.log10(),
-    );
-    // One gain cannot match both (see `RECORDED_GAIN`): it splits the
-    // difference, so each side stays within 2.7 dB and the two errors
-    // cancel.
-    let (lobby_error, table_error) = (db(bed_lobby, synth_lobby), db(bed_table, synth_table));
-    assert!(lobby_error.abs() <= 2.7, "lobby {lobby_error:+.1} dB");
-    assert!(table_error.abs() <= 2.7, "table {table_error:+.1} dB");
-    assert!(
-        (lobby_error + table_error).abs() <= 0.5,
-        "the gain splits the difference: {lobby_error:+.1} / {table_error:+.1} dB"
-    );
-}
-
-/// With the recorded theme the orchestra rests: a tune asked for the
-/// recording from its start gives out exactly what the mixer does; one
-/// switched to it from the synth gives out the mixer plus nothing but the
-/// orchestra's dying room; and switched back, the synth plays its lobby
-/// again.
-#[test]
-fn the_orchestra_rests_while_the_recording_plays() {
-    use crate::music::{Movement, ScoreControl, Theme, Tune};
-    use std::sync::Arc;
-    let second = RATE as usize;
-    let control = Arc::new(ScoreControl::default());
-    control.set(request(Scene::Lobby));
-    let mut tune = Tune::with_control(control.clone());
-    let mut heard = vec![[0.0; 2]; 2 * second];
-    tune.render(&mut heard);
-    let mut mixer = Mixer::new();
-    let alone = render(&mut mixer, request(Scene::Lobby), 2.0);
-    assert_eq!(heard, alone, "nothing but the recording");
-
-    let synth = ScoreRequest {
-        theme: Theme::Thorn,
-        ..ScoreRequest {
-            recorded: false,
-            ..request(Scene::Lobby)
-        }
-    };
-    let control = Arc::new(ScoreControl::default());
-    control.set(synth);
-    let mut tune = Tune::with_control(control.clone());
-    let mut buf = vec![[0.0; 2]; 2 * second];
-    tune.render(&mut buf);
-    assert!(rms(&buf) > 1e-3, "the synth plays");
-    control.set(request(Scene::Lobby));
-    let mut heard = vec![[0.0; 2]; 8 * second];
-    tune.render(&mut heard);
-    let mut mixer = Mixer::new();
-    let alone = render(&mut mixer, request(Scene::Lobby), 8.0);
-    let rest: Vec<[f32; 2]> = heard
-        .iter()
-        .zip(&alone)
-        .map(|(a, b)| [a[0] - b[0], a[1] - b[1]])
-        .collect();
-    let tail = rms(&rest[7 * second..]);
-    assert!(
-        tail < rms(&alone[7 * second..]) * 0.01,
-        "the orchestra has gone quiet under the recording: {tail}"
-    );
-    control.set(synth);
-    tune.render(&mut buf);
-    assert_eq!(tune.position().movement, Movement::Lobby);
-    assert!(rms(&buf[second..]) > 1e-3, "the synth plays again");
+    assert!(mixer.desk.voices[STINGER].free());
 }
 
 /// A stinger over the ducked bed cannot reach full scale.
