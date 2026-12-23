@@ -1195,12 +1195,12 @@ enum Reply {
     ReplaysUnread {
         archived: bool,
     },
-    /// A replay change the gateway refused (archive, share), in its words;
-    /// `consent` is the game and the choice a refused share asked for.
+    /// A replay change the gateway refused (archive, share), in its words.
     ReplayRefused {
         why: String,
-        consent: Option<(String, bool)>,
     },
+    /// What came of the end sheet's consent (§18.2).
+    ReplayShare(replays::ShareAnswer),
     /// An auto-save in the deck builder finished. `archived`: the gateway
     /// kept the state it replaced in the deck's history.
     AutoSaved {

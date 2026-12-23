@@ -4872,7 +4872,10 @@ driven by a tape instead of a socket.
   hosted game (*Let others see my hand and deck in this game's replay*,
   On/Off, `PUT /replays/{g}/share`), which the end sheet of a hosted game
   shows ticked over its ways. A choice the gateway did not take goes back to
-  what still holds there, on the sheet as in the list; a page of the list that
+  what still holds there, on the sheet as in the list. The sheet hears the
+  answer while it stands (`replays::hear_share`; every other answer waits for
+  the lobby), sends one change at a time, and says *shared* where no answer
+  came and the hand may be visible. A page of the list that
   did not come is said and can be asked for again. A replay opens as `Screen::Replay`, never
   `Screen::Seated`; leaving it comes back to the tab. *Watch replay* stands
   on a finished game's end sheet (a local game, a hosted one the player sat

@@ -1,10 +1,10 @@
 use super::{Action, Desk, DraftLobby, DraftSource, LobbyState, Source};
 use crate::lobby::{
-    EndPress, Hub, LobbyEvent, Press,
+    EndPress, Hub, LobbyEvent, Press, Screen,
     tests::{headless, phase, press, presses},
 };
 use baylee_cards::draft::{Draft, DraftPhase, DraftRoom, DraftTable};
-use baylee_client_core::lobby::SeatHandover;
+use baylee_client_core::lobby::{DeckSummary, GameMode, SeatHandover};
 use bevy::prelude::*;
 
 fn desk() -> App {
@@ -185,12 +185,23 @@ fn a_draft_match_ends_with_the_way_back_and_no_rematch() {
             let mut data = table(&draft);
             data.current.as_mut().unwrap().game_id = Some("the-match".into());
             state.draft.data = data;
+            // A seat is taken up only when one was asked for, with a deck.
+            state.lobby.apply(LobbyEvent::Decks(vec![DeckSummary {
+                id: "d1".into(),
+                ..default()
+            }]));
+            state.lobby.apply(LobbyEvent::Pool {
+                cards: Vec::new(),
+                has_text: true,
+            });
+            assert!(state.lobby.host(GameMode::Ai).is_some());
             state.lobby.apply(LobbyEvent::Seated(SeatHandover {
                 game_id: game.into(),
                 seat: 0,
                 seat_token: "st".into(),
                 local: false,
             }));
+            assert!(matches!(state.lobby.screen(), Screen::Seated(_)), "{game}");
             state.connected = true;
         }
         app.world_mut().spawn(crate::hud::FinishExits);
