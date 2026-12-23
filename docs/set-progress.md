@@ -68,7 +68,7 @@ remaining" claim was incorrect. This complete inventory supersedes those counts.
   every printed word no part of a definition answers.
 - **41 cards that read in full are held back** by the reviews, with their
   cause (`data/held-back.tsv`, "Third bundle").
-- **42 stubs and 24 cards played in part are complete** from rules revision 6
+- **44 stubs and 24 cards played in part are complete** from rules revision 6
   (`docs/protocol.md` names them). Each is played in its own test.
 - The union of the lanes was read over the whole corpus and compared with the
   definitions the reviews had read, card by card: eleven are written
