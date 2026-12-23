@@ -1477,6 +1477,26 @@ Ambiguous groups stay masked. `neural_decisions` excludes passive frames and
 forced actions. `with_entity_input` counts decisions with a match and
 `first_entity_match.entities` retains one such input in packed row order.
 
+For a diagnostic run, use `--plan-probe=trace` with `--model`.
+Keep confirmation games separate. Each game streams one new
+`plan-<table>-<arm>-<seat>.jsonl` file. Its `deck_plan_trace_v1` header
+identifies the pilot's registered deck, the exact plan, export and catalog,
+the rules revision, format, table, list and seat. Hash the corresponding
+`plan_probe` list object and the array of `comparison.pilot`,
+`comparison.model.identity` and `comparison.model.catalog` as compact
+`serde_json::Value` to check the two header digests. Each subsequent row holds
+the aligned features (including masked rows), a zero-based neural ordinal,
+the pre-action decision number and SHA-256 digests of the pending question,
+unpadded encoded state with ordered groups, and candidate menu. These use
+the compact Rust JSON representation used by the shadow label checks.
+Only accepted neural actions enter the file. The digests and ordinals are
+for matching records, never model inputs.
+
+Use only a complete `result.json` with zero unclean games. For each game
+check the `plan_probe.trace` file name, row count and SHA-256 over the
+entire file including newlines. A partial game has no receipt. A receipt
+alone does not establish parity with independently generated training rows.
+
 The offline PyTorch module `deck_plan4.DeckPlanProjection` adds a learned
 offset to each eligible entity of an encoded board before thinking and
 scoring. Its separate mask column preserves known zeros. Zero weights

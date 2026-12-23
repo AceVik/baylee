@@ -114,6 +114,7 @@ fn legal_builds_and_swaps_preserve_limits_and_round_trip() -> Result<()> {
 // On/off parity for a complete paired table, including the matched control.
 fn check_probe(d: &Designer<'_>, base: &List, child: &List, control: &List) -> Result<()> {
     let plans = matches::Plans {
+        trace_dir: None,
         base: Plan::build(d, base),
         challenger: Plan::build(d, child),
         control: Some(Plan::build(d, control)),
@@ -150,6 +151,30 @@ fn check_probe(d: &Designer<'_>, base: &List, child: &List, control: &List) -> R
 
 fn checker_copy(facts: &facts::Facts, id: baylee_core::ids::CardIndex) -> Checker<'_> {
     Checker::new(facts).excluding(&BTreeSet::from([id]))
+}
+
+#[test]
+fn trace_is_explicit_and_never_part_of_confirmation() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let parse = |flag| {
+        Args::try_parse_from([
+            "deck_lab", "--facts", "absent", "--format", "standard", "--out", "unused", "--tables",
+            "1", flag,
+        ])
+    };
+    let mut args = parse("--plan-probe")?;
+    args.out = dir.path().join("fresh");
+    assert!(args.plan_probe == Some(ProbeMode::Summary));
+    validate(&args)?;
+    let mut trace = parse("--plan-probe=trace")?;
+    trace.out.clone_from(&args.out);
+    assert!(validate(&trace).is_err());
+    trace.model = Some(PathBuf::from("net"));
+    validate(&trace)?;
+    trace.confirm_tables = 1;
+    assert!(validate(&trace).is_err());
+    assert!(!trace.out.exists());
+    Ok(())
 }
 
 #[test]

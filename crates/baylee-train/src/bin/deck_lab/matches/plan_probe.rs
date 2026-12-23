@@ -8,11 +8,26 @@ use serde::Serialize;
 
 #[cfg(any(feature = "onnx", test))]
 mod alignment;
+#[cfg(feature = "onnx")]
+pub(super) use alignment::project;
+#[cfg(any(feature = "onnx", test))]
+pub(super) mod trace;
 
 pub(crate) struct Plans {
+    pub trace_dir: Option<std::path::PathBuf>,
     pub base: Plan,
     pub challenger: Plan,
     pub control: Option<Plan>,
+}
+
+impl Plans {
+    pub(crate) fn report(&self) -> serde_json::Value {
+        serde_json::json!({
+            "affects_policy":false,"base":self.base.report(),"challenger":self.challenger.report(),
+            "control":self.control.as_ref().map(Plan::report),
+            "trace_requested":self.trace_dir.is_some(),
+        })
+    }
 }
 
 /// One optional vector per view slot. A missing entry is a mask, distinct
@@ -56,7 +71,7 @@ impl Inputs {
 }
 
 #[derive(Serialize)]
-struct EntityFrame {
+pub(super) struct EntityFrame {
     turn: u32,
     entities: Vec<Option<[f32; 4]>>,
 }
@@ -69,21 +84,18 @@ pub(super) struct Coverage {
     with_hand_spell: u32,
     with_battlefield_spell: u32,
     first_match: Option<Inputs>,
-    neural_decisions: u32,
+    pub neural_decisions: u32,
     with_entity_input: u32,
     first_entity_match: Option<EntityFrame>,
+    #[cfg(feature = "onnx")]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trace: Option<trace::Receipt>,
 }
 
 impl Coverage {
     #[cfg(any(feature = "onnx", test))]
-    pub(super) fn note_decision(
-        &mut self,
-        plan: &Plan,
-        view: &PlayerView,
-        state: &baylee_train::features4::EncodedState4,
-    ) {
+    pub(super) fn note_decision(&mut self, frame: EntityFrame) {
         self.neural_decisions += 1;
-        let frame = alignment::project(plan, view, state);
         if frame.entities.iter().any(Option::is_some) {
             self.with_entity_input += 1;
             self.first_entity_match.get_or_insert(frame);
@@ -105,11 +117,15 @@ impl Coverage {
 pub(super) struct Observations<'a> {
     pub names: Vec<Sighting>,
     pub probe: Option<(&'a Plan, Coverage)>,
+    #[cfg(feature = "onnx")]
+    pub trace: Option<trace::Writer>,
 }
 
 impl<'a> Observations<'a> {
     pub fn new(names: &[Sighting], plan: Option<&'a Plan>) -> Self {
         Self {
+            #[cfg(feature = "onnx")]
+            trace: None,
             names: names.to_vec(),
             probe: plan.map(|p| (p, Coverage::default())),
         }
@@ -214,7 +230,7 @@ mod tests {
         let mut view = session.observe_view(PlayerId::new(0));
         let mut coverage = Coverage::default();
         let empty = EncodedState4::default();
-        coverage.note_decision(&plan, &view, &empty);
+        coverage.note_decision(alignment::project(&plan, &view, &empty));
         assert!(coverage.first_entity_match.is_none());
         assert_eq!(
             alignment::project(&plan, &view, &empty).entities,
@@ -222,7 +238,7 @@ mod tests {
         );
         let state = encode_state4(&view, None, None, &[]);
         view.hand.reverse();
-        coverage.note_decision(&plan, &view, &state);
+        coverage.note_decision(alignment::project(&plan, &view, &state));
         assert_eq!(coverage.neural_decisions, 2);
         assert_eq!(coverage.with_entity_input, 1);
         let rows = coverage.first_entity_match.unwrap().entities;
@@ -231,6 +247,54 @@ mod tests {
             let i = state.find_entity(card.id).unwrap();
             assert_eq!(rows[i].is_some(), card.card.index == GRIZZLY_BEARS);
         }
+    }
+
+    #[test]
+    fn trace_binds_the_accepted_order_and_full_entity_axis() -> anyhow::Result<()> {
+        use baylee_train::failure_terminal::sha;
+        use baylee_train::features4::encode_candidates4;
+        use std::fs;
+
+        let (plan, session) = bear_mirror();
+        let pending = session.pending();
+        let view = session.observe_view(PlayerId::new(0));
+        let mut state = encode_state4(&view, Some(pending), None, &[]);
+        let menu = encode_candidates4(&state, &view, pending);
+        let dir = tempfile::tempdir()?;
+        let header = trace::Header {
+            arm: "base",
+            table: 0,
+            seat: 0,
+            format: "standard",
+            rules_revision: 6,
+            deck_digest: [4; 32],
+            plan_sha256: trace::fingerprint(&plan.report())?,
+            export_sha256: "example",
+        };
+        let mut writer = trace::Writer::open(dir.path(), &header)?;
+        assert!(trace::Writer::open(dir.path(), &header).is_err());
+        let frame = alignment::project(&plan, &view, &state);
+        writer.record(2, pending, &state, &menu, &frame)?;
+        assert!(writer.record(2, pending, &state, &menu, &frame).is_err());
+        let first = trace::fingerprint(&state)?;
+        state.entity_object_ids.swap(0, 1);
+        assert_ne!(first, trace::fingerprint(&state)?);
+        let second = alignment::project(&plan, &view, &state);
+        writer.record(8, pending, &state, &menu, &second)?;
+        let receipt = serde_json::to_value(writer.finish(2)?)?;
+        let data = fs::read_to_string(dir.path().join("plan-0-base-0.jsonl"))?;
+        assert_eq!(receipt["sha256"], sha(data.as_bytes()));
+        let lines: Vec<_> = data.lines().collect();
+        assert_eq!(lines.len(), 3);
+        let row: serde_json::Value = serde_json::from_str(lines[1])?;
+        assert_eq!(row["encoded_state_sha256"], first);
+        assert_eq!(row["ordinal"], 0);
+        assert_eq!(row["decision_seq"], 2);
+        assert_eq!(row["candidates_sha256"], trace::fingerprint(&menu)?);
+        assert_eq!(row["frame"], serde_json::to_value(frame)?);
+        let swapped = format!("{}\n{}\n{}\n", lines[0], lines[2], lines[1]);
+        assert_ne!(receipt["sha256"], sha(swapped.as_bytes()));
+        Ok(())
     }
 
     #[test]
