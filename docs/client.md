@@ -5665,24 +5665,25 @@ during duels) after 4 s.
 A browser plays the same films in the same player (22.12.2026): which film, its
 approval, clock, pause and fade are `vista::loops`, and only the reel under it
 is the page's own (`vista/loops/browser.rs`). The browser's `VideoDecoder` decodes
-outside the wasm and off the page's main thread, and copies each picture into
-one RGB texture on the GPU. Firefox puts no decoded picture into a texture, only
-a canvas, and `wgpu` ends the program over it, so the page tries it once with
-four pixels: there each picture of the small film is drawn on a canvas first.
-The page fetches the film from beside itself, behind
-everything else it loads (`assets/loops/<SHA-256>.<ending>`, laid out by
-`cargo dev web-staging` and kept by the browser for good; same origin, so the
-policy is unchanged), reads at most the approved length, and compares length and
-SHA-256 with the catalog it was built with before a byte of the container is
-read. It takes the 2160p60 film where the
-machine decodes AV1 or HEVC in hardware, or has eight processors for the
-browser's software decoder; other machines, phones and a machine with 4 GB of
-memory or less, where the browser tells, take the 720p30 one. A page
-opens on the still at once: a film never holds its loading screen. It fetches
-none, a pair being some 33 MB, where the browser saves data or is on a mobile
-network (no page learns whether a network is metered), or the system asks for
-less motion. There, and where the browser decodes none of them, the stills stand
-and *Settings › Graphics* says why under *Background* (`vista::Still`).
+outside the wasm and off the page's main thread. Each picture is drawn from
+where the decoder left it into one RGB texture (`vista/loops/paint.rs`): the
+copy `wgpu` offers takes WebKit 15 ms of the page's one thread for a 2160p
+picture, the drawing 1.4 ms, and Firefox refuses it, over which `wgpu` ends the
+program. The page tries the drawing once, with four pixels on a device of its
+own; a browser that cannot do it keeps the stills.
+The page fetches the film from beside itself, behind everything else it loads
+(`assets/loops/<SHA-256>.<ending>`, laid out by `cargo dev web-staging` and kept
+by the browser for good; same origin, so the policy is unchanged), reads at most
+the approved length, and compares length and SHA-256 with the catalog it was
+built with before a byte of the container is read. It takes the 2160p60 film
+where the machine decodes AV1 or HEVC in hardware, or has eight processors for
+the browser's software decoder; other machines, phones and a machine with 4 GB
+of memory or less, where the browser tells, take the 720p30 one. A page opens on
+the still at once: a film never holds its loading screen. It fetches none, a
+pair being some 33 MB, where the browser saves data or is on a mobile network
+(no page learns whether a network is metered), or the system asks for less
+motion. There, and where the browser decodes none of them, the stills stand and
+*Settings › Graphics* says why under *Background* (`vista::Still`).
 
 [MotionPlayer](../crates/baylee-avif/src/motion.rs) prefers hardware
 AV1, then hardware HEVC, then software AV1. If AV1 hardware fails

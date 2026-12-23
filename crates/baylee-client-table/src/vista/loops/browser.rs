@@ -1,14 +1,16 @@
-//! The reel of a page: the browser's own decoder, and its pictures copied to
-//! a texture by the browser, on the GPU.
+//! The reel of a page: the browser's own decoder, and its pictures drawn into
+//! a texture on the GPU.
 //!
 // PLATFORM(browser): a page has no thread to decode on and no planes to
 // upload. The browser decodes in its own process and hands over whole
 // pictures, so nothing of a film passes through the page's main thread but
 // the packets, about a hundred thousand bytes each.
 
+mod paint;
+
 use std::cell::RefCell;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use baylee_avif::browser::{Decoder, Picture, decodes, object};
@@ -16,18 +18,16 @@ use baylee_avif::{Backend, Bounds};
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use bevy::render::render_asset::RenderAssets;
-use bevy::render::render_resource::{
-    Extent3d, Origin3d, TextureAspect, TextureFormat, TextureUsages,
-};
-use bevy::render::renderer::RenderQueue;
+use bevy::render::render_resource::{TextureFormat, TextureUsages};
+use bevy::render::renderer::RenderDevice;
 use bevy::render::texture::GpuImage;
 use send_wrapper::SendWrapper;
 use wasm_bindgen::prelude::wasm_bindgen;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
-use web_sys::VideoFrame;
 use web_sys::js_sys::{Array, Object, Promise, Reflect};
 
+use self::paint::Painter;
 use super::download::Rendition;
 use super::{Film, Loop, Loops, Planes, Still};
 
@@ -42,10 +42,6 @@ pub(super) const COVERS: bool = false;
 /// left standing. It does so on a page long in the background.
 const TRIES: u8 = 3;
 
-/// Whether this browser copies a decoded picture into a texture as it is;
-/// what [`rendition`] found out.
-static COPIES: AtomicBool = AtomicBool::new(true);
-
 /// This platform's part of a [`Loop`]. The wasm has one thread, and the
 /// browser's objects belong to it.
 pub(super) struct Reel(SendWrapper<RefCell<State>>);
@@ -55,7 +51,7 @@ struct State {
     film: Option<Film>,
     keep: Duration,
     decoder: Option<Decoder>,
-    easel: Option<Easel>,
+    painter: Option<Painter>,
     unseen_since: Option<Instant>,
     lost: u8,
 }
@@ -115,9 +111,37 @@ impl State {
         }
     }
 
+    /// Puts `picture` into each of `targets`.
+    fn show(
+        &mut self,
+        picture: &Picture,
+        size: UVec2,
+        targets: &[&GpuImage],
+        device: &RenderDevice,
+    ) -> Result<(), String> {
+        let frame = picture.frame();
+        // One the browser took back has no size, and drawing it would throw.
+        if (frame.display_width(), frame.display_height()) != (size.x, size.y) {
+            return Err("a picture is not of the track's size".to_owned());
+        }
+        let refused = |error: JsValue| format!("a picture is refused: {error:?}");
+        let painter = match &mut self.painter {
+            Some(painter) => painter,
+            none => {
+                let device = device.wgpu_device().as_webgpu();
+                let device = device.ok_or("no WebGPU device")?;
+                none.insert(Painter::new(device).map_err(refused)?)
+            }
+        };
+        let targets: Vec<&JsValue> = targets
+            .iter()
+            .filter_map(|target| Some(target.texture.as_webgpu()?.as_ref()))
+            .collect();
+        painter.paint(frame, &targets).map_err(refused)
+    }
+
     /// Gives the decoder and its pictures back to the browser.
     fn rest(&mut self, lp: &Loop) {
-        self.easel = None;
         if self.decoder.take().is_some() {
             lp.showing.store(false, Ordering::Release);
             lp.generation.fetch_add(1, Ordering::AcqRel);
@@ -130,10 +154,8 @@ pub(super) fn planes(images: &mut Assets<Image>, size: UVec2) -> Planes {
     let [now, first] = [(); 2].map(|()| {
         let handle = super::blank(images, size, TextureFormat::Rgba8UnormSrgb);
         if let Some(mut image) = images.get_mut(&handle) {
-            // What the browser's copy into a texture asks of it.
-            image.texture_descriptor.usage = TextureUsages::TEXTURE_BINDING
-                | TextureUsages::COPY_DST
-                | TextureUsages::RENDER_ATTACHMENT;
+            // The pictures are drawn into it.
+            image.texture_descriptor.usage |= TextureUsages::RENDER_ATTACHMENT;
         }
         handle
     });
@@ -151,7 +173,7 @@ pub(super) fn planes(images: &mut Assets<Image>, size: UVec2) -> Planes {
 pub(super) fn copy(
     loops: Option<Res<Loops>>,
     images: Res<RenderAssets<GpuImage>>,
-    queue: Res<RenderQueue>,
+    device: Res<RenderDevice>,
 ) {
     let Some(loops) = loops else {
         return;
@@ -182,88 +204,18 @@ pub(super) fn copy(
         } else {
             &[now, first][..]
         };
-        let shown = source(&picture, &mut state.easel, lp.size).is_some_and(|source| {
-            targets
-                .iter()
-                .filter_map(|handle| images.get(handle.id()))
-                .for_each(|gpu| put(&queue, source.clone(), gpu, lp.size));
-            true
-        });
-        if shown {
-            state.lost = 0;
-            lp.showing.store(true, Ordering::Release);
-        } else {
-            lp.fail(&"a picture is not of the track's size");
+        let targets: Vec<&GpuImage> = targets
+            .iter()
+            .filter_map(|handle| images.get(handle.id()))
+            .collect();
+        match state.show(&picture, lp.size, &targets, &device) {
+            Ok(()) => {
+                state.lost = 0;
+                lp.showing.store(true, Ordering::Release);
+            }
+            Err(error) => lp.fail(&error),
         }
     }
-}
-
-/// A canvas a picture is drawn on first, for a browser that copies canvases
-/// into a texture and not pictures.
-struct Easel {
-    canvas: web_sys::OffscreenCanvas,
-    brush: Brush,
-}
-
-impl Easel {
-    fn new(size: UVec2) -> Option<Self> {
-        let canvas = web_sys::OffscreenCanvas::new(size.x, size.y).ok()?;
-        let brush = canvas
-            .get_context_with_context_options("2d", &object(&[("alpha", false.into())]))
-            .ok()??
-            .unchecked_into();
-        Some(Self { canvas, brush })
-    }
-}
-
-/// What the browser is to copy, or nothing for a picture that is not of the
-/// film's size: one it took back has none, and copying it would throw.
-fn source(
-    picture: &Picture,
-    easel: &mut Option<Easel>,
-    size: UVec2,
-) -> Option<wgpu::ExternalImageSource> {
-    let frame = picture.frame();
-    if (frame.display_width(), frame.display_height()) != (size.x, size.y) {
-        return None;
-    }
-    if COPIES.load(Ordering::Relaxed) {
-        // The handle, not the browser's `clone()`: that is a second frame,
-        // which somebody would have to close as well.
-        let frame = <VideoFrame as Clone>::clone(frame);
-        return Some(wgpu::ExternalImageSource::VideoFrame(frame));
-    }
-    let easel = match easel {
-        Some(easel) => easel,
-        none => none.insert(Easel::new(size)?),
-    };
-    easel.brush.draw_image(frame, 0.0, 0.0).ok()?;
-    let canvas = easel.canvas.clone();
-    Some(wgpu::ExternalImageSource::OffscreenCanvas(canvas))
-}
-
-/// Copies one picture, which the browser converts to sRGB on the way.
-fn put(queue: &RenderQueue, source: wgpu::ExternalImageSource, target: &GpuImage, size: UVec2) {
-    queue.copy_external_image_to_texture(
-        &wgpu::CopyExternalImageSourceInfo {
-            source,
-            origin: wgpu::Origin2d::ZERO,
-            flip_y: false,
-        },
-        wgpu::CopyExternalImageDestInfo {
-            texture: &*target.texture,
-            mip_level: 0,
-            origin: Origin3d::ZERO,
-            aspect: TextureAspect::All,
-            color_space: wgpu::PredefinedColorSpace::Srgb,
-            premultiplied_alpha: false,
-        },
-        Extent3d {
-            width: size.x,
-            height: size.y,
-            depth_or_array_layers: 1,
-        },
-    );
 }
 
 /// The two sizes a film comes in.
@@ -282,11 +234,10 @@ pub(super) async fn rendition() -> Result<Rendition, Still> {
     if let Some(still) = asked_not_to() {
         return Err(still);
     }
-    let Ok(copies) = copies_pictures().await else {
+    if !draws_pictures().await.unwrap_or(false) {
         return Err(Still::NoDecoder);
-    };
-    COPIES.store(copies, Ordering::Relaxed);
-    let modest = handheld() || little_memory() || !copies;
+    }
+    let modest = handheld() || little_memory();
     let size = if modest { SMALL } else { FULL };
     for (backend, codec) in [
         (Backend::HardwareAv1, "av01.0.13M.08"),
@@ -318,12 +269,7 @@ extern "C" {
     #[wasm_bindgen(method, getter, js_name = type)]
     fn kind(this: &Connection) -> Option<String>;
 
-    /// A canvas's two-dimensional context.
-    type Brush;
-    #[wasm_bindgen(method, catch, js_name = drawImage)]
-    fn draw_image(this: &Brush, image: &VideoFrame, x: f64, y: f64) -> Result<(), JsValue>;
-
-    /// `navigator.gpu` and what comes of it, for [`copies_pictures`].
+    /// `navigator.gpu` and what comes of it, for [`draws_pictures`].
     type Gpu;
     #[wasm_bindgen(method, catch, js_name = requestAdapter)]
     fn request_adapter(this: &Gpu) -> Result<Promise, JsValue>;
@@ -333,49 +279,39 @@ extern "C" {
     type Device;
     #[wasm_bindgen(method, catch, js_name = createTexture)]
     fn create_texture(this: &Device, descriptor: &Object) -> Result<JsValue, JsValue>;
-    #[wasm_bindgen(method, getter)]
-    fn queue(this: &Device) -> Queue;
+    #[wasm_bindgen(method, js_name = pushErrorScope)]
+    fn push_error_scope(this: &Device, filter: &str);
+    #[wasm_bindgen(method, js_name = popErrorScope)]
+    fn pop_error_scope(this: &Device) -> Promise;
     #[wasm_bindgen(method)]
     fn destroy(this: &Device);
-    type Queue;
-    #[wasm_bindgen(method, catch, js_name = copyExternalImageToTexture)]
-    fn copy(this: &Queue, from: &Object, to: &Object, size: &Array) -> Result<(), JsValue>;
 }
 
-/// Whether this browser copies a decoded picture into a texture as it is, or
-/// only one drawn on a canvas; an error where it does neither. Firefox takes
-/// canvases there and no `VideoFrame`. It says so by throwing, which `wgpu`
-/// makes the end of the program, and nothing else tells it, so it is tried
-/// once, with a picture of four pixels on a device of its own.
-async fn copies_pictures() -> Result<bool, JsValue> {
+/// Whether this browser draws a decoded picture. Nothing but a try tells: a
+/// refusal is thrown or comes as an error of the device, which on the game's
+/// own would be the end of the program. So it is tried once, with a picture of
+/// four pixels on a device of its own.
+async fn draws_pictures() -> Result<bool, JsValue> {
     let window = web_sys::window().ok_or(JsValue::NULL)?;
     let gpu = Reflect::get(&window.navigator(), &"gpu".into())?;
     let adapter = JsFuture::from(gpu.unchecked_into::<Gpu>().request_adapter()?).await?;
     let device = JsFuture::from(adapter.unchecked_into::<Adapter>().request_device()?).await?;
     let device = device.unchecked_into::<Device>();
-    let tried = try_copies(&device);
+    device.push_error_scope("validation");
+    let thrown = draw_four_pixels(&device);
+    let error = JsFuture::from(device.pop_error_scope()).await?;
     device.destroy();
-    tried
+    Ok(thrown.is_ok() && error.is_null())
 }
 
-fn try_copies(device: &Device) -> Result<bool, JsValue> {
-    let side = Array::of2(&2.into(), &2.into());
-    let usage = TextureUsages::COPY_DST | TextureUsages::RENDER_ATTACHMENT;
+fn draw_four_pixels(device: &Device) -> Result<(), JsValue> {
     let texture = device.create_texture(&object(&[
-        ("size", side.clone().into()),
-        ("format", "rgba8unorm".into()),
-        ("usage", usage.bits().into()),
+        ("size", Array::of2(&2.into(), &2.into()).into()),
+        ("format", "rgba8unorm-srgb".into()),
+        ("usage", TextureUsages::RENDER_ATTACHMENT.bits().into()),
     ]))?;
-    let onto = object(&[("texture", texture)]);
     let picture = baylee_avif::browser::blank(2)?;
-    let as_it_is = object(&[("source", picture.frame().into())]);
-    if device.queue().copy(&as_it_is, &onto, &side).is_ok() {
-        return Ok(true);
-    }
-    let easel = Easel::new(UVec2::splat(2)).ok_or(JsValue::NULL)?;
-    easel.brush.draw_image(picture.frame(), 0.0, 0.0)?;
-    let drawn = object(&[("source", easel.canvas.into())]);
-    device.queue().copy(&drawn, &onto, &side).map(|()| false)
+    Painter::new(device)?.paint(picture.frame(), &[&texture])
 }
 
 /// What the visitor's browser or system says against a film.

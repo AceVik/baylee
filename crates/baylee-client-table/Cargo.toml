@@ -245,7 +245,6 @@ web-sys = { workspace = true, features = [
     # A telephone plays the small ones.
     "MediaQueryList",
     "Screen",
-    "OffscreenCanvas",
     "VideoFrame",
     "CssStyleDeclaration",
     "Document",

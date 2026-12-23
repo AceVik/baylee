@@ -18,7 +18,7 @@
 //! | Reel | Decodes | Pictures arrive as |
 //! | --- | --- | --- |
 //! | `native.rs` | `baylee_avif::MotionPlayer` on a thread of its own | three planes, copied from staging buffers |
-//! | `browser.rs` | the browser's `VideoDecoder`, off its main thread | one RGB picture, copied by the browser on the GPU |
+//! | `browser.rs` | the browser's `VideoDecoder`, off its main thread | one RGB picture, drawn from where the decoder left it (`paint.rs`) |
 //!
 //! How a loop plays:
 //!
