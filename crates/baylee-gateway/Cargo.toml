@@ -44,12 +44,15 @@ baylee-cardtext.workspace = true
 # rules engine must never link — which is why the table is its own crate
 # rather than a feature, so a dependent here reaches nothing else.
 baylee-cards-index.workspace = true
+# Deals and runs booster drafts. Only a host links the print sheets.
+baylee-draft.workspace = true
 baylee-catalog.workspace = true
 baylee-core.workspace = true
 baylee-challenges.workspace = true
 baylee-db.workspace = true
 baylee-engine.workspace = true
 baylee-gamehost.workspace = true
+baylee-metered.workspace = true
 baylee-protocol.workspace = true
 baylee-world-protocol.workspace = true
 baylee-mcp = { workspace = true, features = ["http"] }

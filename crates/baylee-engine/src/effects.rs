@@ -303,6 +303,13 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::OpponentsCantActivate
         | Modifier::UnspentManaStays { .. }
         | Modifier::UnspentManaBecomes(_)
+        | Modifier::TappedManaInstead(_)
+        | Modifier::CantBeTurnedFaceUp
+        | Modifier::CantAttackPlayer { .. }
+        | Modifier::InsteadOfLosing(_)
+        | Modifier::DoesInstead(_)
+        | Modifier::SkipExtraTurns { .. }
+        | Modifier::SkipUpkeepStep { .. }
         | Modifier::CantBecomeUntapped
         | Modifier::InsteadOfDestruction(_)
         | Modifier::DrawBeforeConniving
@@ -323,7 +330,6 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::PlayersCantLose
         | Modifier::NamedPlayersCantLose(_)
         | Modifier::PlayersCantWin(_)
-        | Modifier::DoesInstead(_)
         | Modifier::CantLoseLife { .. }
         | Modifier::NoLossForZeroLife { .. }
         | Modifier::LifeGainDrawsInstead { .. }
@@ -417,6 +423,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::DoesNotUntap
         | Modifier::MayChooseNotToUntap
         | Modifier::CantPhaseOut
+        | Modifier::CantPhaseIn
         | Modifier::Goaded
         | Modifier::UntapAtMost { .. }
         // A permission read as the attack is declared: whatever matches the
@@ -643,6 +650,7 @@ impl RuleHints {
     const GRANT_ENCHANT: u32 = 1 << 25;
     const SET_NAME: u32 = 1 << 26;
     const GOADED: u32 = 1 << 27;
+    const COUNTS_UNSPENT_MANA: u32 = 1 << 28;
 
     const fn contains(&self, bit: u32) -> bool {
         self.0 & bit != 0
@@ -754,6 +762,11 @@ impl EffectTable {
         self.hints.contains(RuleHints::BOARD_STATE_FILTER)
     }
 
+    /// Whether a power or toughness may count unspent mana.
+    pub(crate) const fn may_count_unspent_mana(&self) -> bool {
+        self.hints.contains(RuleHints::COUNTS_UNSPENT_MANA)
+    }
+
     pub(crate) const fn may_change_player_or_sba_rules(&self) -> bool {
         self.hints.contains(RuleHints::PLAYER_OR_SBA_RULE)
     }
@@ -835,7 +848,10 @@ impl EffectTable {
         );
         self.hints.insert_if(
             RuleHints::MANA_REPLACEMENT,
-            matches!(fx.modifier, Modifier::ReplaceTappedMana { .. }),
+            matches!(
+                fx.modifier,
+                Modifier::ReplaceTappedMana { .. } | Modifier::TappedManaInstead(_)
+            ),
         );
         self.hints.insert_if(
             RuleHints::PERMANENT_GUARD,
@@ -1092,6 +1108,10 @@ impl EffectTable {
             ) || crate::state::modifier_reads_combat(fx.modifier),
         );
         self.hints.insert_if(
+            RuleHints::COUNTS_UNSPENT_MANA,
+            crate::state::unspent_mana::reads_a_pool(fx.modifier),
+        );
+        self.hints.insert_if(
             RuleHints::PLAYER_OR_SBA_RULE,
             matches!(
                 fx.modifier,
@@ -1106,8 +1126,11 @@ impl EffectTable {
                     | Modifier::PlayersCantLose
                     | Modifier::NamedPlayersCantLose(_)
                     | Modifier::ReplaceNextGameLoss { .. }
-                    | Modifier::PlayersCantWin(_)
+                    | Modifier::InsteadOfLosing(_)
                     | Modifier::DoesInstead(_)
+                    | Modifier::SkipExtraTurns { .. }
+                    | Modifier::SkipUpkeepStep { .. }
+                    | Modifier::PlayersCantWin(_)
                     | Modifier::DrawLimitPerTurn { .. }
                     | Modifier::SkipUntapStep { .. }
                     | Modifier::SkipDrawStep { .. }
@@ -2325,6 +2348,20 @@ mod tests {
                 color: Some(baylee_core::mana::ManaColor::Red),
             },
             Modifier::UnspentManaBecomes(baylee_core::mana::ManaColor::Colorless),
+            Modifier::TappedManaInstead(baylee_cards_dsl::TappedProduction::Times(2)),
+            Modifier::CantBeTurnedFaceUp,
+            Modifier::CantAttackPlayer {
+                player: baylee_core::ids::PlayerId::new(0),
+                permanents: false,
+            },
+            Modifier::InsteadOfLosing(baylee_cards_dsl::LossInstead::ExileSource { life: None }),
+            Modifier::DoesInstead(baylee_cards_dsl::DeedInstead::ProliferateTwice),
+            Modifier::SkipExtraTurns {
+                who: PlayerRel::EachPlayer,
+            },
+            Modifier::SkipUpkeepStep {
+                who: PlayerRel::EachPlayer,
+            },
             Modifier::CantBecomeUntapped,
             Modifier::InsteadOfDestruction(
                 baylee_cards_dsl::DestructionInstead::SacrificeSourceForIndestructible,
@@ -2557,9 +2594,6 @@ mod tests {
             Modifier::ProtectionFromExiledWithSourceTypes,
             Modifier::NamedPlayersCantLose(PlayerRel::You),
             Modifier::PlayersCantWin(PlayerRel::You),
-            Modifier::DoesInstead(baylee_cards_dsl::DeedInstead::LoseTwiceTheLife {
-                who: PlayerRel::You,
-            }),
             Modifier::EquipCostsLess(1),
             Modifier::CantActivateNonMana,
             Modifier::CantAttackUnlessYouControlMoreCreaturesThanDefender,
@@ -2578,6 +2612,7 @@ mod tests {
                 &const { baylee_cards_dsl::triggered!(baylee_cards_dsl::Trigger::ETB, &[]) },
             ),
             Modifier::CantPhaseOut,
+            Modifier::CantPhaseIn,
             Modifier::RollAdditionalDieIgnoreLowest,
             Modifier::Goaded,
             Modifier::MaxBlockers(1),
@@ -3012,7 +3047,7 @@ mod tests {
 
         assert_eq!(
             declared.len(),
-            360,
+            367,
             "read {} variants out of the declaration, which is not the enum",
             declared.len()
         );
@@ -3162,8 +3197,8 @@ mod tests {
         // change types, colours and abilities (+6 locking).
         // MustAttackSeats is a rule about attacking (+1 -> 262).
         // LoseAllCreatureTypes takes types away (+1 locking -> 102).
-        // DoesInstead is about what a player loses (+1 -> 263).
-        assert_eq!((locking, all.len() - locking), (102, 263));
+        // CantPhaseIn modifies a rule, as CantPhaseOut does (+1 -> 270).
+        assert_eq!((locking, all.len() - locking), (102, 270));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole

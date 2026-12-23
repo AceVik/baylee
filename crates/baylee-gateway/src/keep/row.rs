@@ -7,6 +7,7 @@
 //! engine link, the outboxes, spectators); the preset and the execution
 //! identity are the record's header.
 
+use crate::lobby::pool::SetDeck;
 use crate::lobby::{
     Delegate, HostedChair, Kept, LobbyGame, LobbySeat, LobbyState, RoomList, SeatKind,
 };
@@ -81,6 +82,11 @@ pub(crate) struct Chair {
     pub(crate) deck_name: String,
     /// The deck.
     pub(crate) deck: Option<Deck>,
+    /// The set `deck` was drawn from, for the rematch to draw from again.
+    /// Absent for every chair without one, so such a row is what it was
+    /// before sets existed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) pool: Vec<SetDeck>,
     /// The team.
     pub(crate) team: Option<u8>,
     /// Its arrival number.
@@ -162,6 +168,26 @@ impl Row {
         game
     }
 
+    /// A digest of what the row says. Its sets answer with their own, made
+    /// when they were chosen: this is asked of every running game every few
+    /// seconds, and most of them have not changed.
+    pub(crate) fn digest(&mut self) -> serde_json::Result<u64> {
+        let sets: Vec<_> = self
+            .seats
+            .iter_mut()
+            .map(|chair| std::mem::take(&mut chair.pool))
+            .collect();
+        let rest = serde_json::to_string(self);
+        let digests: Vec<Vec<u64>> = sets
+            .iter()
+            .map(|set| set.iter().map(SetDeck::digest).collect())
+            .collect();
+        for (chair, set) in self.seats.iter_mut().zip(sets) {
+            chair.pool = set;
+        }
+        Ok(super::digest(&format!("{}{digests:?}", rest?)))
+    }
+
     /// The accounts the row names: in a chair, behind a seat bridge, or as
     /// the host.
     pub(crate) fn accounts(&self) -> Vec<String> {
@@ -197,6 +223,7 @@ impl Chair {
             participation_ended: seat.participation_ended,
             deck_name: seat.deck_name.clone(),
             deck: seat.deck.clone(),
+            pool: seat.pool.iter().map(|one| one.deck.clone()).collect(),
             team: seat.team,
             joined_seq: seat.joined_seq,
             delegate: seat.delegate.clone(),
@@ -220,6 +247,7 @@ impl Chair {
         chair.participation_ended = self.participation_ended;
         chair.deck_name = self.deck_name;
         chair.deck = self.deck;
+        chair.pool = self.pool.into_iter().map(Into::into).collect();
         chair.team = self.team;
         chair.joined_seq = self.joined_seq;
         chair.delegate = self.delegate;

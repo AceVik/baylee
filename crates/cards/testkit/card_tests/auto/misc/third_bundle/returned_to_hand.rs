@@ -32,13 +32,15 @@ fn warped_devotion_makes_the_owner_discard() {
             continue;
         }
         pass_until(&mut e, |e| {
-            matches!(e.pending(), Pending::DiscardChoice { .. })
+            matches!(e.pending(), Pending::ChooseCards { .. })
         });
         assert!(matches!(
             e.pending(),
-            Pending::DiscardChoice {
+            Pending::ChooseCards {
                 player: P1,
-                count: 1
+                min: 1,
+                max: 1,
+                ..
             }
         ));
         e.apply(

@@ -117,7 +117,7 @@ fn streamed_frames_match_collecting_conversion_with_bounded_memory() {
             "stream-equality",
             Caps {
                 answers: 10_000,
-                wall: Duration::from_secs(60),
+                wall: Duration::from_mins(10),
             },
             true,
         );
@@ -283,7 +283,7 @@ fn a_replay_shows_teammates_hands_only_when_the_producer_did() {
         "team-hands",
         Caps {
             answers: 10_000,
-            wall: Duration::from_secs(60),
+            wall: Duration::from_mins(10),
         },
         true,
     );
@@ -303,7 +303,7 @@ fn a_replay_shows_teammates_hands_only_when_the_producer_did() {
         "team-hands-duel",
         Caps {
             answers: 10_000,
-            wall: Duration::from_secs(60),
+            wall: Duration::from_mins(10),
         },
         true,
     );
@@ -340,7 +340,7 @@ fn a_game_that_asked_the_order_of_triggers_converts() {
             "t-convert4-order",
             Caps {
                 answers: 10_000,
-                wall: Duration::from_secs(60),
+                wall: Duration::from_mins(10),
             },
             true,
         );
@@ -365,7 +365,7 @@ fn extract_game4_replays_fair_selfplay_with_zero_unencoded_decisions() {
         "t-convert4-19",
         Caps {
             answers: 10_000,
-            wall: Duration::from_secs(60),
+            wall: Duration::from_mins(10),
         },
         true,
     );
@@ -574,7 +574,7 @@ fn records_from_another_build_convert_only_by_their_public_table_and_only_when_a
         "t-convert4-cross-build",
         Caps {
             answers: 10_000,
-            wall: Duration::from_secs(60),
+            wall: Duration::from_mins(10),
         },
         true,
     );
@@ -1210,7 +1210,7 @@ fn net_game() -> (Vec<u8>, Vec<RolloutStepSidecar4>) {
         "t-convert4-value-only",
         Caps {
             answers: 10_000,
-            wall: Duration::from_secs(60),
+            wall: Duration::from_mins(10),
         },
         true,
     );

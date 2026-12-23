@@ -22,13 +22,15 @@
 //! about the table and not about the board.
 
 use baylee_cards_dsl::{
-    AbilityDef, Amount, Cost, CostDeed, CostPart, CounterKind, Duration, Effect, Filter,
-    KeywordSet, Modifier, PlayerRel, TargetReq, TargetSpec, Trigger, ZoneRef, ZoneSel,
+    AbilityDef, Amount, Cost, CostDeed, CostPart, CounterDonor, CounterKind, Duration, Effect,
+    Filter, KeywordSet, Modifier, PlayerRel, TargetReq, TargetSpec, Trigger, ZoneRef, ZoneSel,
 };
 use baylee_core::ids::{Defender, ObjectId, PlayerId};
 use baylee_core::types::TypeSet;
 use baylee_engine::engine::{OfferedToken, OfferedTokens};
-use baylee_view::{ObjectStatus, Phase, PlayerView, PublicObject, StackItem, Step, TargetRef};
+use baylee_view::{
+    ObjectStatus, PermanentMark, Phase, PlayerView, PublicObject, StackItem, Step, TargetRef,
+};
 
 use crate::HeuristicAgent;
 use crate::activate::printed_list;
@@ -39,11 +41,13 @@ pub(crate) mod ask_players;
 mod faced_choice;
 mod landwalk;
 mod lane_effects;
+mod lane_effects2;
 mod linked_exile;
 mod loyalty_x;
 mod next_spell;
 mod permissions;
 mod play_remembered;
+pub(crate) mod price_copies;
 mod run_charges;
 mod tokens;
 
@@ -954,6 +958,14 @@ impl HeuristicAgent {
             Amount::CountersOnYou(baylee_cards_dsl::counters::EXPERIENCE) => view
                 .seat(view.seat)
                 .map_or(0, |seat| i64::from(seat.experience)),
+            Amount::RingTemptedCount(who) if self.profile.plays(crate::AIProfile::RING_BEARER) => {
+                self.players(view, who, aim)?
+                    .into_iter()
+                    .filter_map(|player| view.seat(player))
+                    .map(|seat| i64::from(seat.ring_temptations))
+                    .max()
+                    .unwrap_or(0)
+            }
             Amount::LifeTotal(who) => self
                 .players(view, who, aim)?
                 .first()
@@ -1218,6 +1230,7 @@ impl HeuristicAgent {
             | ZoneSel::HandOf(_)
             | ZoneSel::LibraryYou
             | ZoneSel::LibraryOf(_)
+            | ZoneSel::LinkedPermanents
             | ZoneSel::LinkedExile => return None,
         };
         objects.into_iter().try_fold(0i64, |n, o| {
@@ -1284,6 +1297,7 @@ impl HeuristicAgent {
             | ZoneSel::HandOf(_)
             | ZoneSel::LibraryYou
             | ZoneSel::LibraryOf(_)
+            | ZoneSel::LinkedPermanents
             | ZoneSel::LinkedExile => return None,
         };
         let mut values = std::collections::BTreeSet::<u32>::new();
@@ -2174,6 +2188,7 @@ impl HeuristicAgent {
                 | Effect::WhenTargetLeavesBattlefieldThisTurn { .. }
                 | Effect::WhenSourceLeavesBattlefieldThisTurn { .. }
                 | Effect::CreateDelayedObserver { .. }
+                | Effect::ReflexiveAbility { .. }
                 | Effect::ReflexiveTrigger {
                     targets: Some(_),
                     ..
@@ -2187,7 +2202,8 @@ impl HeuristicAgent {
                         | baylee_cards_dsl::TriggerRemember::EachCreatedToken
                         | baylee_cards_dsl::TriggerRemember::SacrificedObject
                         | baylee_cards_dsl::TriggerRemember::EachExiledThisWay
-                        | baylee_cards_dsl::TriggerRemember::TargetController,
+                        | baylee_cards_dsl::TriggerRemember::TargetController
+                        | baylee_cards_dsl::TriggerRemember::Counting(_),
                     ..
                 }
                 | Effect::RegisterDelayedTrigger {
@@ -2203,7 +2219,8 @@ impl HeuristicAgent {
                         | baylee_cards_dsl::TriggerRemember::EachCreatedToken
                         | baylee_cards_dsl::TriggerRemember::SacrificedObject
                         | baylee_cards_dsl::TriggerRemember::EachExiledThisWay
-                        | baylee_cards_dsl::TriggerRemember::TargetController,
+                        | baylee_cards_dsl::TriggerRemember::TargetController
+                        | baylee_cards_dsl::TriggerRemember::Counting(_),
                     ..
                 }
                 | Effect::RegisterDelayedTrigger {
@@ -2415,6 +2432,10 @@ impl HeuristicAgent {
                     baylee_cards_dsl::PeekPickDest::StayOnTop
                     | baylee_cards_dsl::PeekPickDest::TopOfLibrary,
                 ) => 120,
+                // As many cards as `LookAtTopExileFaceDown` would take.
+                (k, baylee_cards_dsl::PeekPickDest::ExileFaceDown { .. }) => {
+                    i64::from(k).min(n).min(3) * 150
+                }
                 _ => 150,
             };
             let rest_hand_bonus = if matches!(rest, baylee_cards_dsl::PeekRestDest::Hand)
@@ -2494,6 +2515,10 @@ impl HeuristicAgent {
                 view, *chooser, *zone, filter, *min, *max, *movement, then, evaluation,
             );
         }
+        if let Effect::SearchAndReveal { count, .. } = effect {
+            // Where they go is priced by what follows the search.
+            return Some(i64::from(count.most()).min(4) * 90);
+        }
         if let Effect::SearchLibraryDistinctNames { count, find, .. } = effect {
             let n = self.count(view, origin, *count, aim, x)?.clamp(0, 4);
             let per_card = match find.dest {
@@ -2558,6 +2583,7 @@ impl HeuristicAgent {
                 Effect::Sequence(_) | Effect::EntersWith { .. } => then,
                 // This seat's own "may": taken when it helps.
                 Effect::MayDo { .. } | Effect::MayDoOnceEachTurn { .. } => then.max(0),
+                Effect::MayDoElse { .. } => then.max(otherwise),
                 Effect::FlipCoins {
                     count,
                     stop_on_loss,
@@ -2705,6 +2731,15 @@ impl HeuristicAgent {
                     .map(|seat| seat.player)
                     .collect();
                 self.best_life_exchange(view, &playing)?.0
+            }
+            Effect::PreventDamageDivided { amount } => {
+                let total = match amount {
+                    baylee_cards_dsl::DivisionAmount::Counted(amount) => {
+                        u32::try_from(count(**amount)?).unwrap_or(0)
+                    }
+                    announced => announced.total(x).unwrap_or(0),
+                };
+                self.divided_prevention_worth(view, total)
             }
             Effect::GainLife { amount } => count(*amount)? * life_price(view, me),
             Effect::GainLifeFor { amount, who } => {
@@ -3002,8 +3037,11 @@ impl HeuristicAgent {
                 if p1p1 > 0 { p1p1 * 110 + 60 } else { -200 }
             }
             Effect::Exploit => 60,
+            Effect::Monstrosity(_) if self.carries(origin, PermanentMark::Monstrous) => 0,
             Effect::Monstrosity(amount) => count(*amount)?.max(0) * 110 + 40,
-            Effect::RingTemptsYou | Effect::SolveSource => 180,
+            Effect::HarnessSource if self.carries(origin, PermanentMark::Harnessed) => 0,
+            Effect::RingTemptsYou | Effect::SolveSource | Effect::HarnessSource => 180,
+            Effect::PrepareAll(filter) => self.prepare_worth(view, filter, origin),
             Effect::Firebend(amount) => count(*amount)?.max(0) * 45,
             Effect::Suspect { .. } => subject.map_or(40, |o| {
                 if self.hostile(o.controller, me) {
@@ -3120,7 +3158,8 @@ impl HeuristicAgent {
             Effect::Cipher => 200,
             Effect::CipherCastEncoded => 280,
             Effect::Champion { .. } => -120,
-            Effect::ReturnChampioned => 150,
+            // The granted ability is a free spell for every hit, if there are hits.
+            Effect::ReturnChampioned | Effect::GrantAboutRemembered { .. } => 150,
             Effect::SoulbondPair { .. } => 80,
             Effect::TurnFaceUp { .. } => subject.map_or(80, |o| {
                 if self.hostile(o.controller, me) {
@@ -3160,10 +3199,13 @@ impl HeuristicAgent {
                     }
                 })
             }
-            Effect::ExtraTurnWithEndStep { effects } if effects.contains(&Effect::LoseGame) => {
-                -10_000
-            }
-            Effect::TakeExtraTurn | Effect::ExtraTurnWithEndStep { .. } => 10_000,
+            Effect::ExtraTurnWithEndStep { effects }
+            | Effect::ExtraTurnWith {
+                end_step: effects, ..
+            } if effects.contains(&Effect::LoseGame) => -10_000,
+            Effect::TakeExtraTurn
+            | Effect::ExtraTurnWithEndStep { .. }
+            | Effect::ExtraTurnWith { .. } => 10_000,
             Effect::TakeInitiative(who) => self
                 .players(view, *who, aim)?
                 .iter()
@@ -3228,7 +3270,10 @@ impl HeuristicAgent {
                 }
             }),
             Effect::PutTargetOnBottomOfLibrary => subject.map_or(0, |o| self.removal(view, o)),
-            Effect::ReturnToHand { .. } => subject.map_or(0, |o| self.bounce(view, o)),
+            // The owner draws it again next turn at the soonest.
+            Effect::ReturnToHand { .. } | Effect::OwnerPutsSecondFromTopOrBottom { .. } => {
+                subject.map_or(0, |o| self.bounce(view, o))
+            }
             Effect::PhaseOut { target } => {
                 let target_obj = match target {
                     Some(_) => subject?,
@@ -3302,6 +3347,11 @@ impl HeuristicAgent {
                 subject.map_or(0, |o| if self.hostile(o.owner, me) { -350 } else { 350 })
             }
             Effect::PlayRemembered { grant, limit, .. } => play_remembered::worth(grant, *limit),
+            Effect::Play {
+                source: baylee_cards_dsl::PlaySource::ExiledForCost,
+                count,
+                ..
+            } => price_copies::worth(view, *count),
             // A permanent goes away; a card comes back to be drawn again.
             Effect::PutInLibrary {
                 card: TargetSpec::Object(_) | TargetSpec::EventObject,
@@ -3411,6 +3461,7 @@ impl HeuristicAgent {
                     TargetSpec::AnyPlayer
                     | TargetSpec::AnyOpponent
                     | TargetSpec::PlayerWhoAttackedThisTurn
+                    | TargetSpec::ActiveOpponent
                     | TargetSpec::OpponentWithMoreThanActivePlayer(_)
                     | TargetSpec::OpponentWithMoreThanPlayer(..) => match aim {
                         Aim::Player(p) => Some(vec![p]),
@@ -3663,6 +3714,15 @@ impl HeuristicAgent {
                     .sum(),
                 _ => 0,
             },
+            Effect::PutAllCountersFrom {
+                donor: CounterDonor::JustPut { one_of_each },
+                ..
+            } => subject.map_or(0, |target| {
+                just_put(view, origin.id, *one_of_each)
+                    .into_iter()
+                    .filter_map(|(kind, n)| self.counters(view, target, kind, n))
+                    .sum()
+            }),
             Effect::PutAllCountersFrom { .. } => match (subject, origin.object) {
                 (Some(target), Some(src)) => src
                     .counters
@@ -3874,7 +3934,10 @@ impl HeuristicAgent {
             | Effect::InsteadOfGraveyard { .. }
             | Effect::LinkRemembered
             | Effect::HoldRemembered(_)
+            | Effect::HoldRememberedWhereFound
             | Effect::NameOf { .. }
+            | Effect::MoveRemembered(_)
+            | Effect::LinkPermanent { .. }
             | Effect::ExileChosenFromHandWithSourceAndCast(_) => 0,
             _ => return None,
         })
@@ -4213,6 +4276,11 @@ impl HeuristicAgent {
             {
                 0
             }
+            // What phased out in the same breath is gone, not away for a turn.
+            Modifier::CantPhaseIn => {
+                let first = objects.first().copied()?;
+                self.removal(view, first) - self.phase_out_worth(view, first)
+            }
             Modifier::CantPhaseOut => {
                 let first = objects.first().copied()?;
                 if !has(first, KeywordSet::PHASING) {
@@ -4255,6 +4323,7 @@ impl HeuristicAgent {
             Modifier::SpellsCantBeCountered { .. } => 40,
             Modifier::ModifyLifeGain { op, .. } => match op {
                 baylee_cards_dsl::LifeGainOp::Multiply(0) => -40,
+                baylee_cards_dsl::LifeGainOp::Lose => -60,
                 baylee_cards_dsl::LifeGainOp::Multiply(1)
                 | baylee_cards_dsl::LifeGainOp::Add(0) => 0,
                 baylee_cards_dsl::LifeGainOp::Multiply(_)
@@ -4406,6 +4475,7 @@ impl HeuristicAgent {
                     }
                 }
                 CostPart::UntapSelf
+                | CostPart::UntapOther(_)
                 | CostPart::PayLifeX
                 | CostPart::PayEnergyX
                 | CostPart::TapX(_)
@@ -4539,8 +4609,11 @@ impl HeuristicAgent {
                 | CostPart::ExileFromGraveyard(_)
                 | CostPart::ExileFromSingleGraveyard { .. }
                 | CostPart::PayAttachedManaCost => 20,
+                // They attack again, or block: a price that pays back.
                 CostPart::MoveCard(moved) => match moved.from {
                     baylee_cards_dsl::CostFrom::YourHand => 60,
+                    // A spell of one's own that then does nothing.
+                    baylee_cards_dsl::CostFrom::YourSpells => 120,
                     baylee_cards_dsl::CostFrom::YourGraveyard => 20,
                     baylee_cards_dsl::CostFrom::AnyGraveyard
                     | baylee_cards_dsl::CostFrom::Exile
@@ -4551,6 +4624,8 @@ impl HeuristicAgent {
                     CostDeed::Mill(n) => i64::from(*n) * 2,
                     CostDeed::UnattachSelf | CostDeed::UnattachGrantor => 10,
                     CostDeed::OthersGainLife(n) => i64::from(*n) * 4,
+                    // Half a life total, mostly.
+                    CostDeed::PayLife(_) => 40,
                 },
                 CostPart::TapOther(filter) => own(filter, &|o| {
                     o.id != origin.id && !o.status.contains(ObjectStatus::TAPPED)
@@ -4571,6 +4646,8 @@ impl HeuristicAgent {
                 CostPart::Waterbend(n) => i64::from(*n) * 15,
                 CostPart::CraftMaterials { min, .. } => i64::from(*min) * 80,
                 CostPart::CollectEvidence(mv) => i64::from(*mv) * 5,
+                // Cards that come back as copies, one with every activation.
+                CostPart::ExileForSymbols { least, .. } => i64::from(*least) * 5,
                 CostPart::ReturnToHand(filter) => own(filter, &|_| true)
                     .into_iter()
                     .map(|o| i64::from(o.mana_value) * 60 + 50)
@@ -4829,7 +4906,10 @@ impl HeuristicAgent {
                 return self
                     .choose_own_hand_worth(view, filter, min, max_n, movement, then, evaluation);
             }
-            ChooseZone::Hand(_) | ChooseZone::Found | ChooseZone::Remembered => return Some(180),
+            ChooseZone::Hand(_)
+            | ChooseZone::Found
+            | ChooseZone::Remembered
+            | ChooseZone::HandOrTargets(_) => return Some(180),
             _ => {}
         }
         let candidates = self.choose_public_candidates(view, zone, filter, origin, aim)?;
@@ -4954,7 +5034,10 @@ impl HeuristicAgent {
                     }
                 }
             }
-            ChooseZone::Hand(_) | ChooseZone::Found | ChooseZone::Remembered => {}
+            ChooseZone::Hand(_)
+            | ChooseZone::Found
+            | ChooseZone::Remembered
+            | ChooseZone::HandOrTargets(_) => {}
         }
         Some(candidates)
     }
@@ -5362,5 +5445,28 @@ fn watches_exile(trigger: &Trigger) -> Option<&'static Filter> {
         Trigger::ExiledFromBattlefield(filter) | Trigger::DiesOrExiled(filter) => Some(filter),
         Trigger::LeavesBattlefieldTo { to, filter } if to.contains(&ZoneRef::Exile) => Some(filter),
         _ => None,
+    }
+}
+
+/// The counters the ability of `source` that resolves is about, off its row
+/// on the stack. A target is chosen before there is one: most often what was
+/// put is a +1/+1 counter.
+fn just_put(view: &PlayerView, source: ObjectId, one_of_each: bool) -> Vec<(CounterKind, i64)> {
+    let row = view.stack.last().filter(|row| {
+        matches!(
+            row.stack_item,
+            Some(baylee_view::StackItem::Ability { source: from, .. }) if from == source
+        )
+    });
+    match row {
+        Some(row) if !row.counters.is_empty() => row
+            .counters
+            .iter()
+            .filter_map(|entry| {
+                let n = if one_of_each { 1 } else { entry.count };
+                Some((counter_from_view(entry.kind)?, i64::from(n)))
+            })
+            .collect(),
+        _ => vec![(CounterKind::P1P1, 1)],
     }
 }

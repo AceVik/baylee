@@ -14,17 +14,6 @@ use baylee_cards::planechase::{Action, Creature, Face, Pending, Plane, Table};
 use baylee_client_core::i18n::Phrase;
 use bevy::prelude::*;
 
-pub(in crate::lobby) fn entry(c: &mut Commands, parent: Entity, kit: Kit) {
-    button(
-        c,
-        parent,
-        kit,
-        Phrase::PlanePractice.text(kit.lang()),
-        Weight::Secondary,
-        Press::Open,
-    );
-}
-
 fn button(c: &mut Commands, parent: Entity, kit: Kit, text: &str, weight: Weight, press: Press) {
     let b = controls::button(
         c,

@@ -5,6 +5,7 @@ use crate::lobby::central;
 use baylee_account::decks::DeckDraft;
 use baylee_client_core::lobby::gateway_list;
 use uuid::Uuid;
+pub(in crate::lobby) mod set;
 pub(in crate::lobby) mod worn;
 
 /// Work returned by Central and consumed on the lobby thread, before any
@@ -69,6 +70,7 @@ pub(super) fn resolve(
     mailbox: &Mailbox,
     request: LobbyRequest,
 ) -> Option<LobbyRequest> {
+    let request = set::resolve(state, mailbox, request)?;
     let Some(id) = selected(&request).filter(|_| state.has_central_account()) else {
         return Some(request);
     };

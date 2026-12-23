@@ -469,7 +469,7 @@ impl CastWizard {
     /// How many times this spell was kicked (CR 702.33d): a multikicker's
     /// count, the number of dual/multi kicker costs paid, or 1 for a single
     /// kicker taken.
-    pub(super) fn times_kicked(&self) -> u8 {
+    pub(in crate::engine) fn times_kicked(&self) -> u8 {
         let mask_count = u8::try_from(self.kicked_mask.count_ones()).unwrap_or(u8::MAX);
         self.multikicked.max(mask_count).max(u8::from(self.kicked))
     }

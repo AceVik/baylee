@@ -20,7 +20,7 @@ mod reanimation;
 mod relocation;
 
 pub(crate) use reanimation::{
-    ReanimationFinish, begin_reanimation, finish_reanimation, sacrifice_event,
+    ReanimationFinish, begin_reanimation, can_sacrifice_event, finish_reanimation, sacrifice_event,
 };
 pub(crate) use relocation::{destroy_event_and_offer, resume_attach};
 
@@ -58,6 +58,7 @@ fn restriction_from_target_spec(
         | TargetSpec::AnyOpponent
         | TargetSpec::Player(_)
         | TargetSpec::PlayerWhoAttackedThisTurn
+        | TargetSpec::ActiveOpponent
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
         | TargetSpec::OpponentWithMoreThanPlayer(..)) => Some(EnchantRestriction::Player(spec)),
         TargetSpec::PlayerOrObject(filter) => Some(EnchantRestriction::PlayerOrPermanent {
@@ -233,6 +234,9 @@ fn can_enchant_player_with(
         EnchantRestriction::Player(spec) => match spec {
             TargetSpec::AnyPlayer => true,
             TargetSpec::AnyOpponent => state.is_opponent(player, aura_obj.controller),
+            TargetSpec::ActiveOpponent => {
+                state.turn.active == player && state.is_opponent(player, aura_obj.controller)
+            }
             TargetSpec::Player(rel) => {
                 crate::eval::players_for_source(rel, state, aura_obj.controller, Some(aura))
                     .is_some_and(|seats| seats.contains(&player))
@@ -412,6 +416,9 @@ pub(crate) fn can_attach_prospective_player(
         EnchantRestriction::Player(spec) => match spec {
             TargetSpec::AnyPlayer => true,
             TargetSpec::AnyOpponent => state.is_opponent(player, aura.controller),
+            TargetSpec::ActiveOpponent => {
+                state.turn.active == player && state.is_opponent(player, aura.controller)
+            }
             TargetSpec::Player(rel) => {
                 crate::eval::players_for_source(rel, state, aura.controller, None)
                     .is_some_and(|seats| seats.contains(&player))

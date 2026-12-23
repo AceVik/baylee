@@ -1,0 +1,15 @@
+LogRingYou = 指輪が{ $you_object }を誘惑する。指輪所持者：{ $bearer }
+LogRing = 指輪が{ $player }を誘惑する。指輪所持者：{ $bearer }
+LogRingNoBearerYou = 指輪が{ $you_object }を誘惑する
+LogRingNoBearer = 指輪が{ $player }を誘惑する
+RingTitle = 指輪・レベル{ $level }／4
+RingPlate = 指輪、レベル{ $level }
+RingBearerNamed = 指輪所持者：{ $name }
+RingNoBearer = 指輪所持者なし
+RingBearerLevel = 指輪所持者・レベル{ $level }
+ChooseRingBearer = 指輪所持者を選ぶ
+DungeonHere = （現在地）
+DungeonCompleted = 踏破済み：{ $count }
+DungeonsCompleted = 踏破したダンジョン：{ $count }
+DungeonOffered = { $dungeon }・{ $count }部屋
+DungeonEnter = { $place }に入る

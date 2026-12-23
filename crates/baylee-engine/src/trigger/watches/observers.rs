@@ -14,6 +14,7 @@ pub(super) fn trigger(state: &GameState, watch: &DelayedTrigger) -> Option<Pendi
             version,
             subject,
         } => Some(PendingTrigger {
+            event_counters: None,
             source: *source,
             source_version: Some(*source_version),
             controller: watch.controller,
@@ -57,6 +58,20 @@ pub(super) fn trigger(state: &GameState, watch: &DelayedTrigger) -> Option<Pendi
     }
 }
 
+/// The trigger about what a player controlled as they lost the game, noted
+/// before it left with them (`resolve::player_loses::note_boards`).
+pub(super) fn about_a_lost_board(
+    state: &GameState,
+    watch: &DelayedTrigger,
+) -> Option<PendingTrigger> {
+    let DelayedAction::GeneralTrigger(spec) = &watch.action else {
+        return None;
+    };
+    let mut trigger = general_trigger(state, watch.controller, spec)?;
+    trigger.related_objects = Some(std::sync::Arc::new(spec.related_objects.clone()));
+    Some(trigger)
+}
+
 fn general_trigger(
     state: &GameState,
     controller: baylee_core::ids::PlayerId,
@@ -93,6 +108,7 @@ fn general_trigger(
         (ver, live_power.unwrap_or(old_power))
     });
     Some(PendingTrigger {
+        event_counters: None,
         source: spec.source,
         source_version: Some(spec.source_version),
         controller,

@@ -115,6 +115,7 @@ SideColoredCreature = { $creature }（{ $color }）
 OptionDestroyArtifacts = すべてのアーティファクトを破壊する
 OptionSacrificeNontokenCreature = トークンでないクリーチャー１体を生け贄に捧げる
 FacedControllerDraws = コントローラーがカード{ $count }枚を引く
+FacedControllerSurveils = コントローラーがライブラリーの一番上のカード{ $count }枚を見て、望む枚数を墓地に置いてもよい
 FacedMillDamage = コントローラーがカード{ $count }枚を切削し、そのマナ総量の合計に等しい点数のダメージを受ける
 FacedMillLoseLife = コントローラーが{ $counter }１個につきカード１枚を切削し、そのマナ総量の合計に等しい点数のライフを失う
 FacedExileFreeCast = 土地でないカードが出るまでライブラリーのカードを追放し、コントローラーがそれをコストなしで唱えてもよい

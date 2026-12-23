@@ -82,7 +82,8 @@ const TRANSPORT_LIMIT: usize = 64 * 1024;
 /// more deliveries follow as `ack`s come. A client frame over 48 KiB closes
 /// the socket with 1008 (over 64 KiB the transport drops the connection),
 /// and so do more than 40 frames at once or more than 10 a second after
-/// that; a binary frame closes it with 1003. It also closes with 1008 when
+/// that, or, pings and pongs included, more than 512 at once or 240 a second;
+/// its bytes are read as a seat's are (`/games/{id}/ws`); a binary frame closes it with 1003. It also closes with 1008 when
 /// the first frame is not a `hello` and when a frame is not one of the client's
 /// frames; with a refusal (close code 4000, `docs/protocol.md` §"Refusals") the
 /// moment the session is signed out, revoked or banned, or it lapses, which
@@ -433,6 +434,9 @@ async fn serve(
     presence::publish_soon(state).await;
     let opened = Instant::now();
     let mut allowance = crate::seatrate::Allowance::new(opened, FRAME_RATE, FRAME_BURST);
+    // Frames of every kind, as a seat's: `allowance` is for what a client says.
+    let mut frames =
+        crate::seatrate::Allowance::new(opened, crate::seatrate::RATE, crate::seatrate::BURST);
     let mut ping = tokio::time::interval(PING_EVERY);
     ping.tick().await;
     let mut heard = tokio::time::Instant::now();
@@ -452,6 +456,10 @@ async fn serve(
                     return;
                 }
                 heard = tokio::time::Instant::now();
+                if !frames.admit(Instant::now()) {
+                    close(socket, close_code::POLICY, "too many frames").await;
+                    return;
+                }
                 let text = match frame {
                     Message::Text(text) => text,
                     Message::Close(_) => return,

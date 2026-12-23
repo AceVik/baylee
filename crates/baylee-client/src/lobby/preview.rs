@@ -100,6 +100,53 @@ pub(crate) struct CardPreview {
     closing: bool,
 }
 
+/// The cards of an open pack and the room they stand in.
+type Pack<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static ComputedNode,
+        &'static UiGlobalTransform,
+        Has<super::drafting::Area>,
+    ),
+    Or<(With<super::drafting::Beside>, With<super::drafting::Area>)>,
+>;
+
+/// Whether something stands over the rows, so that none of them is meant. On
+/// the House templates tab only the open template's sheet previews cards.
+fn covered(state: &LobbyState) -> bool {
+    let house_tab_without_preview = !matches!(state.lobby.screen(), Screen::Build)
+        && state.hub == Hub::Decks
+        && !state.echoes.opened
+        && state.decks.tab == decks::DecksTab::House
+        && state.lobby.library().page == Some(client_core::lobby::library::Page::House)
+        && state.decks.preview.is_none();
+    // A deck's history sheet previews its own diff rows; its scrim keeps the
+    // pointer off whatever stands under it.
+    state.confirmation.is_some()
+        || state.echoes.confirmation.is_some()
+        || state.lobby.builder().picker().is_some()
+        || state
+            .lobby
+            .builder()
+            .import_review()
+            .is_some_and(|r| r.reading().is_some())
+        || house_tab_without_preview
+}
+
+/// The card a chat link or a chosen card of the pack holds in the preview.
+fn pinned(
+    chat: Option<Res<crate::social::window::preview::Pinned>>,
+    draft: Option<Res<super::drafting::Pinned>>,
+    cards: &Query<&HoverCard>,
+) -> Option<Under> {
+    let (entity, at) = chat
+        .and_then(|pin| pin.0)
+        .or_else(|| draft.and_then(|pin| pin.0))?;
+    let card = cards.get(entity).ok()?;
+    Some(Under::Row(entity, card.clone(), at))
+}
+
 /// Tracks which row the pointer is over, and keeps a text face's preview
 /// while the pointer travels onto it (#289).
 ///
@@ -123,22 +170,10 @@ pub(super) fn hovers(
     ui: Option<Res<UiScale>>,
     chat_pin: Option<Res<crate::social::window::preview::Pinned>>,
     chat_links: Query<(), With<crate::social::rows::ChatCardLink>>,
+    draft_pin: Option<Res<super::drafting::Pinned>>,
+    beside: Pack,
 ) {
-    let house_tab_without_preview = !matches!(state.lobby.screen(), Screen::Build)
-        && state.hub == Hub::Decks
-        && !state.echoes.opened
-        && state.decks.tab == decks::DecksTab::House
-        && state.lobby.library().page == Some(client_core::lobby::library::Page::House)
-        && state.decks.preview.is_none();
-    if state.confirmation.is_some()
-        || state.echoes.confirmation.is_some()
-        || state.lobby.builder().picker().is_some()
-        || state.lobby.builder().import_review().is_some_and(|r| r.reading().is_some())
-        // A deck's history sheet previews its own diff rows; its scrim
-        // keeps the pointer off whatever stands under it. On the House
-        // templates tab, only the open template preview sheet previews cards.
-        || house_tab_without_preview
-    {
+    if covered(&state) {
         overs.clear();
         outs.clear();
         hovered.source = None;
@@ -173,6 +208,7 @@ pub(super) fn hovers(
         if over.pointer.id.is_touch()
             && (matches!(state.lobby.screen(), Screen::Build)
                 || state.room_setup_seat.is_some()
+                || state.draft.fills(&state)
                 || chat_links.contains(over.entity))
         {
             under = Under::Nothing;
@@ -195,18 +231,15 @@ pub(super) fn hovers(
         .map(|p| {
             let scale = ui.as_deref().map_or(1.0, |ui| ui.0);
             Rect::from_corners(p.rect.min * scale, p.rect.max * scale)
-        });
+        })
+        // On the way to it lie the other cards of a pack, each worth a look.
+        .filter(|_| hovered.source.is_none_or(|row| !beside.contains(row)));
     let (mut next, mut source, mut at) = (hovered.card.clone(), hovered.source, hovered.at);
     if source.is_some_and(|entity| cards.get(entity).is_err()) {
         next = None;
         source = None;
     }
-    let pinned = chat_pin.and_then(|pin| pin.0).and_then(|(entity, at)| {
-        cards
-            .get(entity)
-            .ok()
-            .map(|card| Under::Row(entity, card.clone(), at))
-    });
+    let pinned = pinned(chat_pin, draft_pin, &cards);
     match pinned.as_ref().unwrap_or(&under) {
         // On the preview, or back on its own row: the card stays.
         Under::Preview => {}
@@ -226,12 +259,59 @@ pub(super) fn hovers(
     }
     hovered.under = under;
     let moved = source != hovered.source;
+    if let Some((node, place, _)) = source.and_then(|row| beside.get(row).ok())
+        && let Some(window) = windows.iter().next()
+    {
+        let pack = beside
+            .iter()
+            .find(|(.., area)| *area)
+            .map(|(node, place, _)| drawn(node, place));
+        let canvas = crate::hud::scale::space(window, ui.as_deref());
+        at = beside_at(drawn(node, place), pack, canvas) * ui.as_deref().map_or(1.0, |ui| ui.0);
+    }
     hovered.source = source;
     if next != hovered.card || moved {
         hovered.card = next;
         hovered.at = at;
         hovered.epoch = hovered.epoch.wrapping_add(1);
     }
+}
+
+/// Where a node is drawn, in the interface's own pixels.
+fn drawn(node: &ComputedNode, place: &UiGlobalTransform) -> Rect {
+    let scale = node.inverse_scale_factor();
+    Rect::from_center_size(place.translation * scale, node.size() * scale)
+}
+
+/// The point a preview is placed from so that it leaves free what the player
+/// compares: a card of the `pack` is shown over the column beside the pack, where
+/// there is one, and never over the page's head or its foot with the button.
+fn beside_at(rect: Rect, pack: Option<Rect>, canvas: Vec2) -> Vec2 {
+    /// The foot of a page: its row of buttons and the air round it.
+    const FOOT: f32 = 64.0;
+    /// What `place` keeps between the point and the card, less the gap
+    /// that is wanted beside a row.
+    const REACH: f32 = 12.0;
+    /// What `place` wants free at the right of a preview, and a pixel.
+    const EDGE: f32 = 33.0;
+    /// How far a preview may reach over the pack's own margin.
+    const LAP: f32 = 24.0;
+    let shown = self::place(rect.center(), canvas).size();
+    let highest = pack.map_or(0.0, |pack| pack.min.y) + shown.y / 2.0;
+    if let Some(pack) = pack
+        && pack.contains(rect.center())
+        && canvas.x - pack.max.x + LAP >= shown.x
+    {
+        return Vec2::new(canvas.x - shown.x - EDGE, highest);
+    }
+    let right = rect.max.x - REACH;
+    let x = if right + shown.x + 32.0 < canvas.x {
+        right
+    } else {
+        rect.min.x + REACH
+    };
+    let lowest = (canvas.y - FOOT - shown.y / 2.0).max(shown.y / 2.0);
+    Vec2::new(x, rect.center().y.max(highest).min(lowest))
 }
 
 /// Whether a pointer at `cursor` is on its way from `apex` to the preview

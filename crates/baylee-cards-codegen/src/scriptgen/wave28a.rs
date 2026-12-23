@@ -418,6 +418,11 @@ impl Tx<'_> {
         body: &str,
         chain: &mut Chain,
     ) -> Option<()> {
+        if let Some(damage) = super::lane_shield::as_divided_damage(body) {
+            self.wave28a_divided_damage_trigger_chain(&damage, chain)?;
+            super::lane_shield::prevents(&mut chain.effects);
+            return Some(());
+        }
         let (api, p) = Params::parse(body)?;
         if api != "DealDamage" || !p.has("DividedAsYouChoose") {
             return None;

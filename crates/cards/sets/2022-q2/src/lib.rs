@@ -483,6 +483,8 @@ pub mod guild_artisan;
 pub mod guildsworn_prowler;
 #[path = "clb/gut_true_soul_zealot.rs"]
 pub mod gut_true_soul_zealot;
+#[path = "psnc/halo_fountain.rs"]
+pub mod halo_fountain;
 #[path = "snc/halo_scarab.rs"]
 pub mod halo_scarab;
 #[path = "clb/halsin_emerald_archdruid.rs"]
@@ -575,6 +577,8 @@ pub mod kagha_shadow_archdruid;
 pub mod karlach_fury_of_avernus;
 #[path = "clb/kenku_artificer.rs"]
 pub mod kenku_artificer;
+#[path = "ncc/killer_service.rs"]
+pub mod killer_service;
 #[path = "ncc/kitt_kanto_mayhem_diva.rs"]
 pub mod kitt_kanto_mayhem_diva;
 #[path = "snc/knockout_blow.rs"]
@@ -821,6 +825,8 @@ pub mod refuse_to_yield;
 pub mod renari_merchant_of_marvels;
 #[path = "clb/rescuer_chwinga.rs"]
 pub mod rescuer_chwinga;
+#[path = "psnc/reservoir_kraken.rs"]
+pub mod reservoir_kraken;
 #[path = "ncc/resourceful_defense.rs"]
 pub mod resourceful_defense;
 #[path = "snc/revel_ruiner.rs"]
@@ -867,6 +873,8 @@ pub mod saddle_of_the_cavalier;
 pub mod safana_calimport_cutthroat;
 #[path = "clb/sailors_bane.rs"]
 pub mod sailors_bane;
+#[path = "psnc/sanctuary_warden.rs"]
+pub mod sanctuary_warden;
 #[path = "psnc/sanguine_spy.rs"]
 pub mod sanguine_spy;
 #[path = "clb/sapphire_dragon.rs"]
@@ -925,6 +933,8 @@ pub mod snooping_newsie;
 pub mod social_climber;
 #[path = "clb/solemn_doomguide.rs"]
 pub mod solemn_doomguide;
+#[path = "psnc/soul_of_emancipation.rs"]
+pub mod soul_of_emancipation;
 #[path = "snc/spara_s_adjudicators.rs"]
 pub mod spara_s_adjudicators;
 #[path = "psnc/spara_s_headquarters.rs"]

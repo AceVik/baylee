@@ -20,7 +20,6 @@ BackgroundFrames = 在后台时
 RowRestLimit = 静止时帧率
 AmbientEffects = 环境效果
 MasterVolume = 总体
-EffectsVolume = 游戏声音
 MuteInBackground = 后台静音
 MuteAllAudio = 全部静音
 HelpMuteAllAudio = 将音乐和音效静音，同时保留各自的音量设置

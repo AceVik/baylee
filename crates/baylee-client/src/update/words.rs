@@ -10,7 +10,7 @@
 use super::{Fetch, Progress, Retrying, Shown, UpdateNotice};
 use baylee_client_core::i18n::{Lang, Phrase};
 pub use baylee_client_core::sizewords::{bytes_of, rate, size};
-use std::time::{Duration, SystemTime};
+use web_time::{Duration, SystemTime};
 
 /// "about 30 s left", "about 3 min left", in steps that hold still.
 #[must_use]

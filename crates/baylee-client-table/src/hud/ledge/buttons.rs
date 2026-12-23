@@ -263,7 +263,7 @@ impl Weight {
     /// either, a draw offer because it is not a thing to press by accident
     /// and a concession for the same reason twice over — so their arm here is
     /// the quiet one and is never reached by a drawing.
-    const fn cap_colours(self) -> (Color, Color, Color) {
+    pub(super) const fn cap_colours(self) -> (Color, Color, Color) {
         match self {
             Self::Candle => (palette::DIALOG, palette::DIALOG, palette::CANDLE),
             Self::Secondary | Self::Ghost | Self::Danger | Self::Dead => {
@@ -499,7 +499,9 @@ pub(super) fn mid_width(
                 Says::Command(
                     super::MenuAction::ToggleGrantedActions | super::MenuAction::KeepWatching,
                 ) => 13.0 + CAP_GAP,
-                Says::Switch(_) => super::switches::extra_width(),
+                Says::Switch(_) | Says::Answer(PromptAction::Remember) => {
+                    super::switches::extra_width()
+                }
                 _ => 0.0,
             };
             cap + icon + super::text_width(label, LABEL_PT, true) + 2.0 * BUTTON_PAD_X

@@ -194,6 +194,11 @@ pub struct Control {
     pub list: ControlList,
 }
 
+/// How the cross of a notice's card is spelled, up to the card's number. The
+/// client's notice tests hold a drawn card to it, so a rename there fails
+/// before a release's profile training does.
+pub const CLOSE_NOTICE: &str = "Close(";
+
 /// What a test points at.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Target {
@@ -509,6 +514,13 @@ impl Screen {
     /// The one control with this `Press` spelling, if it is drawn.
     pub fn control(&self, name: &str) -> Option<&Control> {
         self.controls.iter().find(|c| c.press == name)
+    }
+
+    /// The cross of the first notice standing, wherever the player is.
+    pub fn notice_cross(&self) -> Option<&Control> {
+        self.controls
+            .iter()
+            .find(|c| c.list == ControlList::Chat && c.press.starts_with(CLOSE_NOTICE))
     }
 
     /// Where a target is, refusing a target that matches nothing or more

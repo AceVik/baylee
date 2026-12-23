@@ -217,7 +217,8 @@ pub(super) fn says(
     // Not on the stack: what a permanent has been granted, which no face
     // prints — the text face included, so this is asked before the latch.
     let Some(item) = board.stack.iter().find(|item| item.id == id) else {
-        return granted(view, statics, lang, faces.texts, id);
+        let granted = granted(view, statics, lang, faces.texts, id);
+        return bearing_the_ring(granted, view, statics, lang, id);
     };
     if crate::hud::stack::stack_item_goods(item, view).is_some() {
         return None;
@@ -277,6 +278,41 @@ pub(super) fn says(
             })
         }
     }
+}
+
+/// What the Ring gives the creature that bears it (CR 701.54c), over what
+/// else it was granted: "Ring-bearer · level 2" and the abilities in force.
+/// No card on the table prints them, and the crest on the creature's name
+/// only says that it bears one.
+fn bearing_the_ring(
+    granted: Option<Slip>,
+    view: &PlayerView,
+    statics: &GameStatic,
+    lang: Lang,
+    id: ObjectId,
+) -> Option<Slip> {
+    let Some(level) = view
+        .seat_of_ring_bearer(id)
+        .map(baylee_view::SeatView::ring_level)
+    else {
+        return granted;
+    };
+    let mut slip = granted.or_else(|| {
+        Some(Slip {
+            says: id,
+            kind: None,
+            seat: statics.seat_name(view.object(id)?.controller).to_string(),
+            blocks: Vec::new(),
+        })
+    })?;
+    slip.kind = Some(Phrase::RingBearerLevel.fill(lang, &[&level.to_string()]));
+    slip.blocks.splice(
+        0..0,
+        baylee_core::ring::in_force(level)
+            .iter()
+            .map(|ability| vec![TextBlock::Rules((*ability).to_string())]),
+    );
+    Some(slip)
 }
 
 /// The abilities another permanent has handed this one (report 22: *"when
@@ -1349,6 +1385,36 @@ mod tests {
         let said = paragraphs(&slip);
         assert_eq!(said.len(), 2, "{said:?}");
         assert!(said[1].starts_with("Basal Sliver \u{d7}2"), "{said:?}");
+    }
+
+    /// The Ring-bearer's preview says so, its level and the abilities in
+    /// force; nobody else's does.
+    #[test]
+    fn the_ring_bearers_preview_says_its_level_and_abilities() {
+        let texts = crate::cardtext::CardTexts::default();
+        let mode = crate::face::FaceMode::default();
+        let settings = crate::settings::ClientSettings::default();
+        let statics = baylee_client_core::test_support::statics(8);
+        let (board, mut view) = a_table();
+        let bearer = view.battlefield[0].id;
+        let slip_of = |view: &PlayerView| {
+            says(
+                &board,
+                view,
+                &statics,
+                Lang::En,
+                &ctx(&texts, &mode, &settings, view),
+                Some(bearer),
+            )
+        };
+        assert!(slip_of(&view).is_none());
+        view.seats[0].ring_temptations = 2;
+        view.seats[0].ring_bearer = Some(bearer);
+        let slip = slip_of(&view).expect("the Ring-bearer gets a slip");
+        assert_eq!(slip.kind.as_deref(), Some("Ring-bearer · level 2"));
+        assert_eq!(paragraphs(&slip), baylee_core::ring::ABILITIES[..2]);
+        view.seats[0].ring_bearer = None;
+        assert!(slip_of(&view).is_none());
     }
 
     /// A permanent granted nothing has its picture and nothing else; the slip

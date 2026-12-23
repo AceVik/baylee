@@ -127,6 +127,7 @@ pub(super) fn spec_object(
         | TargetSpec::AnyPlayer
         | TargetSpec::AnyOpponent
         | TargetSpec::PlayerWhoAttackedThisTurn
+        | TargetSpec::ActiveOpponent
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
         | TargetSpec::OpponentWithMoreThanPlayer(..)
         | TargetSpec::AnyTarget => res.targets.first().copied(),
@@ -499,6 +500,11 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                         })
                 })
                 .collect();
+            // COMPAT(rules_revision 6): below it they went one by one.
+            if state.rules_revision >= 6 {
+                sba::destroy_all(state, &others, false);
+                return None;
+            }
             for id in others {
                 sba::destroy(state, id);
             }
@@ -1064,6 +1070,10 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             let _ = super::sacrifice_in_resolution(state, res, &all, Some(you));
             None
         }
+        Effect::SacrificeDelayedObjects => {
+            super::delayed_returns::sacrifice(state, res);
+            None
+        }
         // CR 701.21a: a player sacrifices only a permanent they control.
         Effect::SacrificeObject { target } => {
             let id = spec_object(state, res, target)?;
@@ -1093,6 +1103,29 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                 return Some(pending);
             }
             begin_put_targets_in_library(state, res, top, &moves)
+        }
+        // The last answer about a commander re-enters here, so nothing may
+        // move above it.
+        Effect::PutAllInLibrary { filter, top } => {
+            let moves: Vec<(ObjectId, ZoneLocation)> = state
+                .battlefield_seen()
+                .filter_map(|id| {
+                    let object = state.object(id)?;
+                    eval::matches_with_context(filter, state, object, you, res.rule_context())
+                        .then_some((id, ZoneLocation::Library(object.owner)))
+                })
+                .collect();
+            if let Some(pending) = ask_commander_replace(state, res, &moves) {
+                return Some(pending);
+            }
+            // A token ceases to exist there (CR 111.7), so its place among
+            // the cards is no question to anyone.
+            let (tokens, moves): (Vec<_>, Vec<_>) = moves.into_iter().partition(|(id, _)| {
+                state
+                    .object(*id)
+                    .is_some_and(|object| object.card.is_none())
+            });
+            begin_put_in_library(state, res, top, &moves, tokens)
         }
         Effect::RollDiePutTargetIntoLibraryBeneathTop { .. }
         | Effect::PutTargetIntoLibraryBeneathTop { .. } => {
@@ -1453,7 +1486,15 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             // Intervention prints "destroy X target artifacts and/or
             // enchantments", and a `first()` reader destroyed one of them.
             // `res.targets` is already narrowed to the legal ones (CR 608.2b).
-            for target_id in spec_objects(state, res, target) {
+            let doomed = spec_objects(state, res, target);
+            // Several are destroyed at once and see each other go
+            // (CR 608.2f, 603.10a).
+            // COMPAT(rules_revision 6): below it they went one by one.
+            if doomed.len() > 1 && state.rules_revision >= 6 {
+                sba::destroy_all(state, &doomed, no_regen);
+                return None;
+            }
+            for target_id in doomed {
                 if no_regen {
                     sba::destroy_no_regen(state, target_id);
                 } else {
@@ -1526,6 +1567,16 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             // chosen at the end of its player's turn, sacrificed with the rest.
             if super::for_each::hold(state, res, who, filter) {
                 return None;
+            }
+            // "Sacrifice this" is the permanent the ability came from, never
+            // the one its card became after leaving (CR 400.7), and no choice.
+            // COMPAT(rules_revision 6): below it the filter found that one too
+            // and asked.
+            if state.rules_revision >= 6
+                && who == PlayerRel::You
+                && *filter == baylee_cards_dsl::Filter::This
+            {
+                return exec(state, res, Effect::SacrificeSelf);
             }
             let mut players = players_of(who, state, you, res);
             chosen::order_apnap(state, &mut players);
@@ -2220,8 +2271,18 @@ fn begin_put_targets_in_library(
     top: bool,
     moves: &[(ObjectId, ZoneLocation)],
 ) -> Option<Pending> {
+    begin_put_in_library(state, res, top, moves, Vec::new())
+}
+
+/// As [`begin_put_targets_in_library`], with `redirected` moved unasked.
+fn begin_put_in_library(
+    state: &mut GameState,
+    res: &mut Resolution,
+    top: bool,
+    moves: &[(ObjectId, ZoneLocation)],
+    mut redirected: Vec<(ObjectId, ZoneLocation)>,
+) -> Option<Pending> {
     let saved_redirects = core::mem::take(&mut state.commander_redirect);
-    let mut redirected: Vec<(ObjectId, ZoneLocation)> = Vec::new();
     let mut owners: Vec<PlayerId> = Vec::new();
     for &(target, to) in moves {
         if saved_redirects.iter().any(|&(o, home)| o == target && home) {

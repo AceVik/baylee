@@ -133,6 +133,7 @@ pub fn sync_ledge(
             controls,
             replay: duel.replay.is_some(),
             switches: super::switches::SWITCHES.map(|rule| rule.get(prefs.auto())),
+            recall: duel.recall_face(&prefs.all().recall),
         }
     };
     // The second half of the gate is what covers a shelf that was spawned
@@ -211,7 +212,12 @@ pub fn sync_ledge(
 
     // The middle is built first because it is the only one that knows how
     // wide it is, and how wide it is decides the arrangement of all three.
-    let mut answers = answers_for(&duel, lang, over, waiting, elsewhere);
+    let mut answers = answers_in(
+        &duel,
+        lang,
+        (over, waiting, elsewhere),
+        Some((&texts, &prefs.all().recall)),
+    );
     // While nobody asks this seat anything, the shelf's two switches stand
     // where its answers stand (`ledge/switches.rs`).
     answers.extend(super::switches::switches(&duel, lang, over, waiting));
@@ -265,6 +271,14 @@ pub fn sync_ledge(
     // it does over any answer.
     let sentence = match (&pay, sentence) {
         (Some(_), Some((text, true))) => Some((text, true)),
+        // Pay would end the game: in words, for a finger too.
+        (Some(pay), _) if pay.takes_the_last_life() => {
+            Some((Phrase::PayLifeLast.text(lang).to_string(), true))
+        }
+        // A Phyrexian symbol nothing pays yet is the player's to settle.
+        (Some(pay), _) if pay.asks_for_life() => {
+            Some((Phrase::PhyrexianOpen.text(lang).to_string(), false))
+        }
         (Some(_), _) => paid_for(&duel).map(|name| (name, false)),
         (None, sentence) => sentence,
     };
@@ -352,13 +366,10 @@ pub fn sync_ledge(
 
     ways_out(&mut commands, &fonts, columns[1], &revision);
 
-    #[allow(clippy::cast_precision_loss)] // logical window width
-    let available =
-        window_w as f32 - 2. * (EDGE + TOOLS_NARROW).max(RIGHT_RESERVED + 2. * tray::CHAT_DOOR);
     let middle = layout.controls.middle(
         &mut commands,
         columns[0],
-        available,
+        super::controls::tray_room(window_w),
         super::drawer::sheet_asked(&duel),
     );
 
@@ -419,16 +430,7 @@ pub fn sync_ledge(
             layout.controls.size(SENTENCE_PT),
             ink,
         );
-        if layout.controls.gestures {
-            commands
-                .entity(line)
-                .entry::<Node>()
-                .and_modify(move |mut n| {
-                    n.min_width = px(0);
-                    n.max_height = px(controls.hit);
-                    n.overflow = Overflow::clip();
-                });
-        }
+        layout.controls.hold_sentence(&mut commands, line, &text);
         commands.entity(middle).add_child(line);
     }
 
@@ -477,6 +479,21 @@ pub fn sync_ledge(
             let weight = match says {
                 Says::Command(super::MenuAction::ReleaseHold) => Weight::Ghost,
                 Says::Command(super::MenuAction::KeepWatching) => Weight::Candle,
+                // "Don't" and "stop" stand first where nothing is picked,
+                // and are not what the confirm key sends.
+                Says::Answer(PromptAction::No | PromptAction::StopRemembered) => Weight::Secondary,
+                Says::Answer(PromptAction::Remember) => {
+                    let button = super::switches::remember(
+                        &mut commands,
+                        &fonts,
+                        lang,
+                        controls,
+                        (label.as_str(), cap),
+                        revision.recall.remembers(),
+                    );
+                    commands.entity(row).add_child(button);
+                    continue;
+                }
                 Says::Answer(_) if i == 0 => Weight::Candle,
                 Says::Answer(_) | Says::Command(_) => Weight::Secondary,
                 Says::Switch(rule) => {

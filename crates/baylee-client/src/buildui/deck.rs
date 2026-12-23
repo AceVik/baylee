@@ -136,6 +136,9 @@ pub(super) fn head(commands: &mut Commands, holder: Entity, env: &Env) {
         let copies = Phrase::ExpeditionCopies.fill(lang, &[&used.to_string(), &limit.to_string()]);
         let copies = words(commands, kit, &copies, m.small, tokens::INK);
         commands.entity(holder).add_children(&[slot, copies]);
+    } else if deck.drafted() {
+        let helpers = super::header::drafted::helpers(commands, env);
+        commands.entity(holder).add_child(helpers);
     } else if deck.adventure() {
         let guide = crate::shellkit::surfaces::prose(
             commands,

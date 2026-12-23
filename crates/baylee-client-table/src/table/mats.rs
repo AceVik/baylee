@@ -377,7 +377,9 @@ pub fn sync_table(
             .id();
         // The cloth's slow fields, baked off the main thread; the shader
         // works them out itself until they arrive.
-        crate::feltmat::bake_the_warp(&mut commands, slab, span, duel.table_pattern.0);
+        commands
+            .entity(slab)
+            .insert(crate::feltmat::BakeWarp::start(span, duel.table_pattern.0));
         return;
     };
 
@@ -447,7 +449,9 @@ pub fn sync_table(
             // not of the cut, so the grid already baked stays right where it
             // reaches and the shader works out the rest until the larger one
             // arrives.
-            crate::feltmat::bake_the_warp(&mut commands, entity, span, duel.table_pattern.0);
+            commands
+                .entity(entity)
+                .insert(crate::feltmat::BakeWarp::start(span, duel.table_pattern.0));
         }
         material.params.wash = next;
         material.params.flames = next_flames;

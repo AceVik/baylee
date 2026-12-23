@@ -21,6 +21,10 @@ baylee-cards-index.workspace = true
 # holds nothing of the client.
 baylee-client-e2e.workspace = true
 baylee-pgo.workspace = true
+# What a game's socket tells the page, read by `web play`.
+baylee-protocol.workspace = true
+baylee-view.workspace = true
+prost.workspace = true
 baylee-update.workspace = true
 anyhow.workspace = true
 clap.workspace = true
@@ -38,7 +42,6 @@ zip.workspace = true
 time = { workspace = true, features = ["formatting", "parsing"] }
 getrandom.workspace = true
 regex.workspace = true
-libloading = "0.8.9"
 ctrlc.workspace = true
 # Native Finder layout and the bundled OFL font rasteriser, tools only.
 ab_glyph.workspace = true

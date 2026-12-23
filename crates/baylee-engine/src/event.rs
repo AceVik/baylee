@@ -826,6 +826,16 @@ pub enum GameEvent {
         /// What it is attached to now.
         host: ObjectId,
     },
+    /// A spell or ability made a player lose life, by an effect of it or by a
+    /// cost paid for it; what is lost with damage is not told so.
+    LifeLostTo {
+        /// Who lost it.
+        player: PlayerId,
+        /// How much at this one time.
+        amount: u32,
+        /// Who controls the spell or ability.
+        whose: PlayerId,
+    },
 }
 
 /// Where in a library a card was put.
@@ -1022,6 +1032,11 @@ pub struct JournalEntry {
     /// both belong to one placement.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub same_damage: bool,
+    /// A zone change a rule made beside the instruction being followed: the
+    /// return of what was exiled until its host left (`CR 610.3`), the Aura
+    /// umbra armor destroys instead (`CR 702.89a`). It is not "this way".
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub aside: bool,
 }
 
 /// Information captured at a tap or untap, before later instructions resolve.
@@ -1135,6 +1150,7 @@ impl Journal {
             damage_source_version: None,
             excess_damage: 0,
             same_damage,
+            aside: false,
         });
         seq
     }
@@ -1160,6 +1176,7 @@ impl Journal {
             damage_source_version,
             excess_damage: 0,
             same_damage: false,
+            aside: false,
         });
         seq
     }
@@ -1169,6 +1186,31 @@ impl Journal {
     pub(crate) fn join_damage(&mut self, from: usize) {
         for entry in &mut Arc::make_mut(&mut self.entries)[from..] {
             entry.same_damage |= matches!(entry.event, GameEvent::DamageDealt { .. });
+        }
+    }
+
+    /// Marks the zone changes recorded since the journal was `from` entries
+    /// long as no part of the instruction being followed
+    /// ([`JournalEntry::aside`]).
+    pub(crate) fn set_aside(&mut self, from: usize) {
+        if from == self.entries.len() {
+            return;
+        }
+        for entry in &mut Arc::make_mut(&mut self.entries)[from..] {
+            entry.aside |= matches!(entry.event, GameEvent::ZoneChanged { .. });
+        }
+    }
+
+    /// Takes [`Self::set_aside`] back for `objects`: the instruction names
+    /// them, whatever moved them first.
+    pub(crate) fn reclaim(&mut self, from: usize, objects: &[ObjectId]) {
+        if self.entries[from..].iter().all(|entry| !entry.aside) {
+            return;
+        }
+        for entry in &mut Arc::make_mut(&mut self.entries)[from..] {
+            if let GameEvent::ZoneChanged { object, .. } = entry.event {
+                entry.aside &= !objects.contains(&object);
+            }
         }
     }
 

@@ -965,6 +965,11 @@ pub(crate) fn poll(
         .central_handle()
         .filter(|h| h.is_active() && lobby.has_central_account());
     lobby.bypass_change_detection().ranked_net.session(handle);
+    if lobby.ranked_found.is_some()
+        && !matches!(lobby.ranked_net.queue, QueueState::Assigned { .. })
+    {
+        lobby.ranked_found = None;
+    }
     super::inline::sync_format(lobby.bypass_change_detection());
     let closed = phase
         .as_deref()
@@ -1098,10 +1103,10 @@ pub(crate) fn poll(
             return;
         }
         if notify {
-            let lang = lobby.lobby.lang();
-            lobby
-                .lobby
-                .note_said(baylee_client_core::Phrase::RankedOpponentWaiting.text(lang));
+            if let QueueState::Assigned { assignment, .. } = &lobby.ranked_net.queue {
+                let found = Uuid::from_bytes(assignment.match_id);
+                lobby.ranked_found = Some(found);
+            }
             return;
         }
     }

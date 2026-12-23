@@ -25,6 +25,7 @@ mod ai_target_sides;
 mod ai_upkeep_payments;
 mod ai_ward;
 mod ai_wave28_combat_survival;
+mod draft_decks;
 mod fair_house;
 mod generation_pins;
 mod house_table;
@@ -34,5 +35,7 @@ mod reference_profile;
 mod replay_dir;
 mod stall_guard;
 mod team_play;
+#[path = "../../baylee-engine/src/engine/testkit/revision.rs"]
+mod test_revision;
 mod tower_supplies;
 mod view_patches;

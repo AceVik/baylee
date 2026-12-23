@@ -239,16 +239,19 @@ pub fn recover_in(folder: &std::path::Path) {
             continue;
         }
         let path = folder.join(&name);
-        let Ok(mut file) = std::fs::File::open(&path) else {
-            continue;
+        // Closed, and its lock given back, before anything is done to it.
+        let bytes = {
+            let Ok(mut file) = std::fs::File::open(&path) else {
+                continue;
+            };
+            if let Err(std::fs::TryLockError::WouldBlock) = file.try_lock() {
+                continue;
+            }
+            let Ok(bytes) = self::file::read_open(&mut file) else {
+                continue;
+            };
+            bytes
         };
-        if let Err(std::fs::TryLockError::WouldBlock) = file.try_lock() {
-            continue;
-        }
-        let Ok(bytes) = self::file::read_open(&mut file) else {
-            continue;
-        };
-        drop(file);
         match read_back(&bytes) {
             ReadBack::Whole | ReadBack::TooLarge => {}
             ReadBack::Torn(lines) => crate::settings::store::write_at(&path, gzip(&lines)),

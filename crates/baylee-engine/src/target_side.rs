@@ -58,6 +58,7 @@ pub const fn acts_elsewhere(effect: &Effect) -> bool {
         effect,
         Effect::CreateDelayedObserver { .. }
             | Effect::ReflexiveTrigger { .. }
+            | Effect::ReflexiveAbility { .. }
             | Effect::RegisterDelayedTrigger { .. }
             | Effect::DestroyAllThenForEachDestroyed { .. }
             | Effect::ForEachCreatureDamagedBySourceThatDiedThisTurn { .. }
@@ -243,7 +244,8 @@ pub fn effect_benefit(effect: &Effect, x: u32) -> Option<i32> {
         | Effect::DrawCardsFor {
             who: PlayerRel::Chosen,
             ..
-        } => Some(1),
+        }
+        | Effect::PreventDamageDivided { .. } => Some(1),
         _ => None,
     }
 }
@@ -271,7 +273,8 @@ fn modifier_benefit(modifier: &Modifier) -> i32 {
         | Modifier::MustBlock
         | Modifier::MustAttackPlayer(_)
         | Modifier::MustAttackDefender(_)
-        | Modifier::MustAttackSeats(_) => -2,
+        | Modifier::MustAttackSeats(_)
+        | Modifier::CantPhaseIn => -2,
         _ => 0,
     }
 }

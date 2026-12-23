@@ -40,6 +40,7 @@ mod proliferate;
 mod redirect;
 mod restricted;
 pub mod search;
+mod shielding;
 mod sides;
 pub mod spend;
 mod stall;
@@ -320,7 +321,7 @@ impl HeuristicAgent {
         let victim = self.pick_defender(view, &opponents);
         // Indexed once for the whole decision: every step below
         // looks creatures up by handle, one per creature.
-        let board = board::Board::new(view);
+        let board = board::Board::new(view).played_by(self.profile);
         let report = search::attackers_on(
             &board,
             squad,
@@ -562,7 +563,7 @@ impl HeuristicAgent {
                     self.work.nodes(self.profile.node_budget()),
                 );
                 self.work.spend(u64::from(nodes));
-                let board = board::Board::new(view);
+                let board = board::Board::new(view).played_by(self.profile);
                 combat::keep_bounds(&board, &blockers, &bounds, &mut pairs);
                 let demand_of = |b: ObjectId, a: ObjectId| -> u64 {
                     demands
@@ -1001,6 +1002,17 @@ impl HeuristicAgent {
                 // A share of a division: what the target needs to die, if it
                 // is an opponent's, within what the question allows; the
                 // least for anything else.
+                baylee_engine::choice::NumberPrompt::DivideDamage { target, .. }
+                    if matches!(
+                        baylee_cards_dsl::Effect::announced_division(
+                            context.effects,
+                            context.kicked
+                        ),
+                        Some(baylee_cards_dsl::Effect::PreventDamageDivided { .. })
+                    ) =>
+                {
+                    Self::prevention_share(view, target, min, max)
+                }
                 baylee_engine::choice::NumberPrompt::DivideDamage { target, .. } => match target {
                     baylee_core::ids::TargetRef::Object(reference) => {
                         self.damage_share(view, reference.object, min, max)
@@ -1280,6 +1292,14 @@ impl HeuristicAgent {
                 YesNoPrompt::Assist
                 | YesNoPrompt::UseRegenerationShield { .. }
                 | YesNoPrompt::UseShieldCounter { .. } => PlayerAction::YesNo(false),
+                // Only the damage goes where no card is named: the permanent
+                // stays untapped and in combat, and what else would save it is
+                // kept. A card that is named takes something for it, an Aura
+                // or counters, and declining leaves the rest to save it: the
+                // last one left applies unasked.
+                YesNoPrompt::UseDamageClearingReplacement { .. } => {
+                    PlayerAction::YesNo(source.is_none())
+                }
                 YesNoPrompt::MayDo => PlayerAction::YesNo(self.may_do(view, source, context)),
                 YesNoPrompt::ClashBottom { card } => {
                     let lands = view
@@ -1321,9 +1341,6 @@ impl HeuristicAgent {
                 // Every kind is offered at most once. Continuing after an
                 // unwanted kind merely skips it with the numeric zero choice.
                 | YesNoPrompt::ContinueRemovingCounters { .. }
-                // Clear damage without tapping or removing the permanent from
-                // combat; preserve any competing regeneration/shield resource.
-                | YesNoPrompt::UseDamageClearingReplacement { .. }
                 // This selects one mandatory untap replacement; declining
                 // only offers another replacement, never a free untap.
                 | YesNoPrompt::RemoveCountersInsteadOfUntapping { .. }
@@ -1521,10 +1538,11 @@ pub fn mana_converters(
 
 /// The life activating mana ability `index` of `id` costs the seat, damage
 /// included (a painland's 1), as the seat's readers weigh it: a source the
-/// seat's life could not survive is no source.
+/// seat's life could not survive is no source. `None` is a basic land's own
+/// tap, which has no index.
 #[must_use]
-pub fn mana_ability_harm(view: &PlayerView, id: ObjectId, index: u32) -> i32 {
-    policy::mana_ability_harm(view, id, Some(index))
+pub fn mana_ability_harm(view: &PlayerView, id: ObjectId, index: impl Into<Option<u32>>) -> i32 {
+    policy::mana_ability_harm(view, id, index.into())
 }
 
 /// Whether `object` on the battlefield may match `filter`, a filter written on

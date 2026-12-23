@@ -4,7 +4,7 @@ use super::{
     AbilityDef, CardLookup, CastModeKind, CastWizard, Engine, EngineError, Pending, WizardStage,
 };
 use crate::choice::TargetRef;
-use crate::engine::division::{DividedKind, effects_divided_spec};
+use crate::engine::division::{DividedKind, divided_spec_as};
 
 impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     pub(super) fn wizard_divided_spec(&self, wizard: &CastWizard) -> Option<(DividedKind, u32)> {
@@ -29,8 +29,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 };
                 modes.get(i)?.effects
             };
-            effects_divided_spec(
+            divided_spec_as(
                 effects,
+                wizard.times_kicked() > 0,
                 &self.state,
                 wizard.player,
                 context,

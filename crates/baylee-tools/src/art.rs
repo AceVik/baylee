@@ -1,13 +1,7 @@
-//! Original art generation and the pinned CC0 orchestra preparation tools.
+//! Original art generation.
 
-mod dsp;
 mod glb;
 mod lantern;
-mod memorial;
-mod originality;
-mod prepare;
-mod samples;
-mod selection;
 
 use std::path::{Path, PathBuf};
 
@@ -15,10 +9,7 @@ use anyhow::{Context, Result};
 use clap::Parser;
 
 #[derive(Parser)]
-#[command(
-    name = "art",
-    about = "Original lantern geometry and the pinned CC0 orchestra bank"
-)]
+#[command(name = "art", about = "Original lantern geometry")]
 struct Cli {
     /// Override the repository root supplied by the launcher.
     #[arg(long, global = true)]
@@ -31,12 +22,6 @@ struct Cli {
 enum Command {
     /// Build the original lantern as portable glTF, entirely in Rust.
     Lantern(lantern::Args),
-    /// Check or rebuild the pinned orchestra bank (offline by default).
-    Prepare(prepare::Args),
-    /// Reproduce the memorial performance or verify/rebuild its stereo bank.
-    Memorial(memorial::Args),
-    /// Check all 75 melodies against the listed interval signatures.
-    Originality,
 }
 
 /// Execute art tools from any working directory using the launcher's root.
@@ -61,9 +46,6 @@ pub fn run(root: &Path, args: &[String]) -> Result<()> {
     let root = cli.root.as_deref().unwrap_or(root);
     match cli.command {
         Command::Lantern(options) => lantern::run(root, &options),
-        Command::Prepare(options) => prepare::run(root, &options),
-        Command::Memorial(options) => memorial::run(root, &options),
-        Command::Originality => originality::run(root),
     }
 }
 

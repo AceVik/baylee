@@ -64,7 +64,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         targets: SmallVec<[ObjectId; 2]>,
         second: SmallVec<[ObjectId; 1]>,
     ) {
-        let second_req = self.loyalty_second_targets(source, ability_index);
+        let second_req = self
+            .loyalty_second_targets(source, ability_index)
+            .map(|req| self.loyalty_bound_to_first(req, &targets));
         let third_req = self.loyalty_third_targets(source, ability_index);
         let target_players = std::mem::take(&mut self.activation_target_players);
         let second_players = self.activation_target_choice.second_players;
@@ -147,6 +149,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         });
         self.note_crime_if_any(player, id);
         self.after_action(player);
+    }
+
+    /// Whether `player` can put loyalty counters on `source` as a cost.
+    pub(crate) fn takes_loyalty(&self, player: PlayerId, source: ObjectId) -> bool {
+        crate::replacement::can_be_put_as_a_cost(
+            &self.state,
+            player,
+            source,
+            baylee_cards_dsl::CounterKind::Loyalty,
+        )
     }
 
     /// The loyalty cost of `source`'s ability at `ability_index` (CR 606.4),
@@ -287,6 +299,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         seats
     }
 
+    /// "Target creature that player controls", once the first is chosen.
+    fn loyalty_bound_to_first(
+        &self,
+        req: baylee_cards_dsl::TargetReq,
+        targets: &[ObjectId],
+    ) -> baylee_cards_dsl::TargetReq {
+        let players = self.loyalty_first_players();
+        crate::engine::that_player::bind_permanent(&self.state, req, players.iter(), targets)
+    }
+
     /// A loyalty ability whose first instance of "target" has its answer:
     /// asks for the second (Oko, Thief of Crowns' −5) the way an activated
     /// ability does (CR 601.2c, CR 115.3), or continues to the third / pays
@@ -306,6 +328,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.loyalty_second_targets(source, ability_index),
         );
         if let Some(req) = second_req {
+            let req = self.loyalty_bound_to_first(req, &targets);
             let (min, max) = req.bounds(self.activation_x.unwrap_or(0));
             let ctx = self.ability_rule_context(source, ability_index);
             let mut options = eval::target_options_in_domain(
@@ -373,6 +396,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     return Ok(());
                 }
             } else {
+                eval::related::retain(&self.state, req, min, &mut options);
                 if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::SameController) {
                     if let Some(chosen) = self.activation_graveyard.take() {
                         options.retain(|id| {
@@ -428,6 +452,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         reason: TargetPrompt::Targets,
                     };
                     self.awaiting_answer = true;
+                    self.relate_targets(req);
                     self.begin_total(total);
                     return Ok(());
                 }
@@ -523,6 +548,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     self.activation_target_choice.third_targets = Some(SmallVec::new());
                 }
             } else {
+                eval::related::retain(&self.state, req, min, &mut options);
                 if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::SameController) {
                     if let Some(chosen) = self.activation_graveyard.take() {
                         options.retain(|id| {
@@ -580,6 +606,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         reason: TargetPrompt::Targets,
                     };
                     self.awaiting_answer = true;
+                    self.relate_targets(req);
                     self.begin_total(total);
                     return Ok(());
                 }
@@ -620,6 +647,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         });
         if cost < 0 && old < (-cost) as u16 {
             return Err(EngineError::IllegalAction("not enough loyalty"));
+        }
+        if cost > 0 && !self.takes_loyalty(player, source) {
+            return Err(EngineError::IllegalAction("it can't have counters"));
         }
         let price = self.activation_price(player, source, ability_index, &Cost::FREE, None);
         self.loyalty_paid = Some(self.pay_priced_cost(player, source, &price, &[], 0)?);
@@ -703,6 +733,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         });
         if cost < 0 && old < (-cost) as u16 {
             return Err(EngineError::IllegalAction("not enough loyalty"));
+        }
+        if cost > 0 && !self.takes_loyalty(player, source) {
+            return Err(EngineError::IllegalAction("it can't have counters"));
         }
         if self.announce_loyalty_x(player, source, ability_index, old, cost) {
             return Ok(());
@@ -829,6 +862,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     return Ok(());
                 }
             } else {
+                eval::related::retain(&self.state, req, min, &mut options);
                 if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::SameController) {
                     if let Some(chosen) = self.activation_graveyard.take() {
                         options.retain(|id| {
@@ -892,6 +926,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         reason: TargetPrompt::Targets,
                     };
                     self.awaiting_answer = true;
+                    self.relate_targets(req);
                     self.begin_total(total);
                     return Ok(());
                 }

@@ -97,9 +97,9 @@ pub const MARK_GAP: f32 = 0.012;
 /// lying on the art rather than a band across it.
 pub const ROW_MAX: f32 = 0.70;
 
-/// Upper rows fit eight symbols. Even with both numeric cells, seventeen
+/// Upper rows fit nine symbols. Even with both numeric cells, eighteen
 /// marks and crests then stay below the cost line on a text face.
-pub const UPPER_ROW_MAX: f32 = 0.77;
+pub const UPPER_ROW_MAX: f32 = 0.865;
 
 /// How far the strip's contact shadow spreads past it, in card widths.
 ///
@@ -244,6 +244,11 @@ pub mod label {
     pub const UNMARKED_SHIFT: u32 = CREST_SHIFT + 2 * CREST_BITS;
     /// Projected toughness, independent of damage.
     pub const TOTAL_SHIFT: u32 = UNMARKED_SHIFT + crate::cardplate::SLOT_BITS;
+    /// The Ring-bearer's crest, a bit of its own above the meter: the two
+    /// fields below can say three glyphs each and no fourth.
+    pub const BEARER_SHIFT: u32 = TOTAL_SHIFT + crate::cardplate::SLOT_BITS;
+    /// How many crests have a two-bit field.
+    pub const CREST_FIELDS: u32 = 2;
 }
 
 /// Everything the strip says about one card, as the three words its shader
@@ -305,9 +310,13 @@ impl Strip {
                 | (u32::from(total) << label::TOTAL_SHIFT);
         }
         for (n, glyph) in crests.iter().enumerate() {
-            if let Some(glyph) = glyph {
-                let at = label::CREST_SHIFT + label::CREST_BITS * n as u32;
-                label |= (*glyph as u32 + 1) << at;
+            match glyph {
+                Some(crate::cardcrest::GLYPH_RING) => label |= 1 << label::BEARER_SHIFT,
+                Some(glyph) => {
+                    let at = label::CREST_SHIFT + label::CREST_BITS * n as u32;
+                    label |= (*glyph as u32 + 1) << at;
+                }
+                None => {}
             }
         }
         Self {
@@ -329,18 +338,27 @@ impl Strip {
         use crate::cardplate::{HEALTH_W, PLATE_H, SWING_SET, chip_width};
         let chip =
             (self.swing & SWING_SET != 0).then(|| (Item::Chip, chip_width(self.swing), PLATE_H));
-        let meter =
-            (self.label >> label::TOTAL_SHIFT != 0).then_some((Item::Damage, HEALTH_W, PLATE_H));
+        let meter = ((self.label >> label::TOTAL_SHIFT) & crate::cardplate::SLOT_MASK != 0)
+            .then_some((Item::Damage, HEALTH_W, PLATE_H));
         let marks = (0..MARK_ORDER.len())
             .filter(move |&slot| self.marks & (1 << slot) != 0)
             .map(|slot| (Item::Mark(slot), MARK, MARK));
-        let crests = (0..crate::cardcrest::MAX_CRESTS as u32).filter_map(move |n| {
+        let crests = (0..label::CREST_FIELDS).filter_map(move |n| {
             let field = (self.label >> (label::CREST_SHIFT + label::CREST_BITS * n)) & 3;
             field
                 .checked_sub(1)
                 .map(|glyph| (Item::Crest(glyph as usize), MARK, MARK))
         });
-        chip.into_iter().chain(meter).chain(marks).chain(crests)
+        let bearer = (self.label & (1 << label::BEARER_SHIFT) != 0).then_some((
+            Item::Crest(crate::cardcrest::GLYPH_RING),
+            MARK,
+            MARK,
+        ));
+        chip.into_iter()
+            .chain(meter)
+            .chain(marks)
+            .chain(crests)
+            .chain(bearer)
     }
 
     /// Every item and where it lies: packed from the left along the seam,
@@ -393,7 +411,7 @@ impl Strip {
         self.layout(|_| {})
     }
 
-    /// The tallest strip there is: every mark, both crests, the split
+    /// The tallest strip there is: every mark, all three crests, the split
     /// delta and the remaining damage allowance.
     #[must_use]
     pub fn largest() -> Self {
@@ -403,7 +421,8 @@ impl Strip {
             swing: SWING_SET | 1,
             label: (1 << label::CREST_SHIFT)
                 | (3 << (label::CREST_SHIFT + label::CREST_BITS))
-                | (1 << label::TOTAL_SHIFT),
+                | (1 << label::TOTAL_SHIFT)
+                | (1 << label::BEARER_SHIFT),
         }
     }
 
@@ -560,7 +579,11 @@ mod tests {
                 ..Corner::default()
             }),
         ];
-        let crests = [[None, None], [Some(0), None], [Some(1), Some(2)]];
+        let crests = [
+            [None; crate::cardcrest::MAX_CRESTS],
+            [Some(0), None, None],
+            [Some(1), Some(2), Some(crate::cardcrest::GLYPH_RING)],
+        ];
         let mut out = Vec::new();
         for corner in corners {
             for crest in crests {
@@ -682,7 +705,7 @@ mod tests {
     /// a shorter or a narrower strip.
     #[test]
     fn an_eighth_mark_opens_a_row_above() {
-        let marks = |n: u32| Strip::new((1 << n) - 1, None, [None, None]);
+        let marks = |n: u32| Strip::new((1 << n) - 1, None, [None; crate::cardcrest::MAX_CRESTS]);
         let seven = marks(7).rect();
         let eight = marks(8).rect();
         assert!((seven[3] - eight[3]).abs() < 1e-6, "the first row moved");
@@ -728,17 +751,27 @@ mod tests {
         };
         assert_eq!(body.body_delta(), Some((2, -1)));
         assert_eq!(body.unmarked(), Some((1, 3)));
-        let strip = Strip::new(0, Some(body), [Some(0), Some(1)]);
+        let strip = Strip::new(
+            0,
+            Some(body),
+            [Some(0), Some(1), Some(crate::cardcrest::GLYPH_RING)],
+        );
         assert_eq!(i32::try_from(strip.swing & SLOT_MASK).unwrap() - BIAS, 2);
         assert_eq!(
             i32::try_from((strip.swing >> SLOT_BITS) & SLOT_MASK).unwrap() - BIAS,
             -1
         );
         assert_eq!((strip.label >> label::UNMARKED_SHIFT) & SLOT_MASK, 1);
-        assert_eq!(strip.label >> label::TOTAL_SHIFT, 3);
+        assert_eq!((strip.label >> label::TOTAL_SHIFT) & SLOT_MASK, 3);
         assert_eq!(
             strip.cells().iter().map(|c| c.item).collect::<Vec<_>>(),
-            [Item::Chip, Item::Damage, Item::Crest(0), Item::Crest(1)]
+            [
+                Item::Chip,
+                Item::Damage,
+                Item::Crest(0),
+                Item::Crest(1),
+                Item::Crest(crate::cardcrest::GLYPH_RING)
+            ]
         );
         assert_eq!(body.over_print(Some((5, 3))).chip(), 0);
     }
@@ -754,7 +787,7 @@ mod tests {
                 },
                 ..Corner::default()
             };
-            Strip::new(0, Some(body), [None, None])
+            Strip::new(0, Some(body), [None; crate::cardcrest::MAX_CRESTS])
         };
         assert!(strip(4, 0).is_empty());
         assert!(strip(-1, 7).is_empty());
@@ -782,7 +815,7 @@ mod tests {
     /// nothing to say is empty.
     #[test]
     fn the_label_word_carries_the_crests() {
-        let strip = Strip::new(0, None, [Some(1), Some(2)]);
+        let strip = Strip::new(0, None, [Some(1), Some(2), None]);
         assert_eq!(strip.label & 1, 0, "the moon's bit is set");
         let crest = |n: u32| (strip.label >> (label::CREST_SHIFT + label::CREST_BITS * n)) & 3;
         assert_eq!(
@@ -794,23 +827,23 @@ mod tests {
             strip.cells().iter().map(|c| c.item).collect::<Vec<_>>(),
             vec![Item::Crest(1), Item::Crest(2)]
         );
-        assert!(Strip::new(0, None, [None, None]).is_empty());
+        assert!(Strip::new(0, None, [None; crate::cardcrest::MAX_CRESTS]).is_empty());
         // A corner the strip does not carry leaves no trace in the key, and
         // nor does a plate: it is an object of its own (`plate_rect`).
         let none = Corner::default();
-        assert!(Strip::new(0, Some(none), [None, None]).is_empty());
+        assert!(Strip::new(0, Some(none), [None; crate::cardcrest::MAX_CRESTS]).is_empty());
         let plate = Corner {
             plate: Plate::Loyalty(3),
             ..none
         };
-        assert!(Strip::new(0, Some(plate), [None, None]).is_empty());
+        assert!(Strip::new(0, Some(plate), [None; crate::cardcrest::MAX_CRESTS]).is_empty());
         let chip = Strip::new(
             0,
             Some(Corner {
                 swing: Some((1, 0)),
                 ..plate
             }),
-            [None, None],
+            [None; crate::cardcrest::MAX_CRESTS],
         );
         assert_eq!(
             chip.cells().iter().map(|c| c.item).collect::<Vec<_>>(),
@@ -828,7 +861,11 @@ mod tests {
             swing: Some((0, 2)),
             ..Corner::default()
         };
-        let strip = Strip::new(mark_bits(word), Some(corner), [None, None]);
+        let strip = Strip::new(
+            mark_bits(word),
+            Some(corner),
+            [None; crate::cardcrest::MAX_CRESTS],
+        );
         let cells = strip.cells();
         let middle = |c: &Cell| {
             (

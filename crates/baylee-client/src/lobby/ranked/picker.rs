@@ -176,6 +176,9 @@ fn draw_picker(
         kit,
         scrolled,
         Dialog {
+            title: Phrase::PlayChangeDeck.text(kit.lang()),
+            lead: &[],
+            filter: None,
             format: Some(format),
             close: Press::Ranked(Action::ToggleDecks),
             tiles: &tiles,

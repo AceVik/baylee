@@ -90,8 +90,7 @@ impl FillPress {
                 view.fill.armed = false;
             }
             Self::Show => {
-                state.settings = SettingsPane::Open;
-                crate::settingsui::show(
+                super::table_settings::open_at(
                     state,
                     baylee_client_core::settings_map::of(Row::CardFill).section,
                 );
@@ -953,6 +952,7 @@ mod tests {
                     kit,
                     lang: Lang::En,
                     column,
+                    said: baylee_client_core::settings_map::Scope::Device,
                     signed_in: false,
                 };
                 let holder = block(&mut out, &state);

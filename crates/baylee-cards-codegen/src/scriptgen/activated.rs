@@ -58,6 +58,8 @@ pub(super) enum OptionalTriggerPrice {
         prompt: &'static str,
         max: String,
     },
+    /// A price no other variant spells (lane "faults").
+    Together(super::lane_faults::Together),
 }
 
 enum Wave14aCost {
@@ -87,6 +89,7 @@ fn modal_target_may_include_permanent(spec: &str) -> bool {
         "TargetSpec::AnyPlayer"
             | "TargetSpec::AnyOpponent"
             | "TargetSpec::PlayerWhoAttackedThisTurn"
+            | "TargetSpec::ActiveOpponent"
     ) && !spec.starts_with("TargetSpec::Player(")
         && !spec.starts_with("TargetSpec::Spell(")
         && !spec.starts_with("TargetSpec::SpellOrAbility(")
@@ -625,6 +628,9 @@ impl Tx<'_> {
     }
 
     pub(super) fn activated_or_spell(&mut self, spec: &str) -> Option<()> {
+        if let Some(damage) = super::lane_shield::as_divided_damage(spec) {
+            return self.lane_shield_ability(&damage);
+        }
         let is_activated = spec.starts_with("AB$");
         if !is_activated
             && let Some((api, p)) = Params::parse(spec)
@@ -1400,16 +1406,17 @@ impl Tx<'_> {
         if !spec.cost_reduction.is_empty() {
             return self.deny("`ReduceCost$` on a loyalty ability".to_string());
         }
-        if spec.chain.target_is_x
-            || spec.chain.target_up_to_x
-            || spec.chain.has_times_kicked_target()
-        {
-            return self.deny("`TargetMin$/TargetMax$ X` on a loyalty ability".to_string());
-        }
         let Some(raw_cost) = spec.cost.as_deref() else {
             return self.deny("a loyalty ability with no `Cost$`".to_string());
         };
         let delta = self.parse_loyalty_cost(raw_cost)?;
+        // An X in the number of targets is the X of the cost or nobody's.
+        if ((spec.chain.target_is_x || spec.chain.target_up_to_x)
+            && delta != baylee_cards_dsl::AbilityDef::LOYALTY_MINUS_X)
+            || spec.chain.has_times_kicked_target()
+        {
+            return self.deny("`TargetMin$/TargetMax$ X` on a loyalty ability".to_string());
+        }
         let effects = format!("&[{only_if}{}]", spec.chain.effects.join(", "));
         let targets = self.resolve_spec_target_suffix(spec)?;
         let second_targets = Self::second_target_req_expr(&spec.chain)
@@ -2793,13 +2800,17 @@ impl Tx<'_> {
         if let Some(cond) = self.all_match_share_color_condition(var, cmp) {
             return Some(cond);
         }
+        // Before the counts: "if you faced a dilemma this turn" asks whether, not
+        // how often.
+        if let Some(cond) = self.lane_triggers_condition(var, cmp) {
+            return Some(cond);
+        }
         self.svar_condition(var, cmp)
             .or_else(|| self.inline_valid_count_condition(var.trim(), cmp))
             .or_else(|| self.extra_svar_condition_clause(var, cmp))
             .or_else(|| self.inline_svar_condition(var, cmp))
             .or_else(|| self.wave16a_turn_scalar_condition(var, cmp))
             .or_else(|| self.player_count_condition(var, cmp))
-            .or_else(|| self.lane_triggers_condition(var, cmp))
     }
 
     fn all_match_share_color_condition(&mut self, var: &str, cmp: &str) -> Option<String> {
@@ -4247,7 +4258,9 @@ impl Tx<'_> {
                     Price::Generic(m) => OptionalTriggerPrice::Generic(m),
                     Price::Printed(c) => OptionalTriggerPrice::Printed(c),
                     Price::Part(p) => OptionalTriggerPrice::CostPart(p),
-                    Price::RepeatedMana { .. } | Price::Together(_) => return None,
+                    Price::RepeatedMana { .. } | Price::Together(_) | Price::ItsManaCost => {
+                        return None;
+                    }
                 },
             ));
         }

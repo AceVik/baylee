@@ -2261,7 +2261,7 @@ fn wave6_filter_atoms_and_mana_restrictions() {
     );
     assert!(refused(
         "Name:BadPair\nTypes:Artifact\n\
-         A:AB$ Mana | Cost$ T | Produced$ G | RestrictValid$ Spell.Creature,Activated.Equip"
+         A:AB$ Mana | Cost$ T | Produced$ G | RestrictValid$ Spell.Creature,Activated.NoSuchKind"
     ));
 }
 
@@ -3969,9 +3969,6 @@ fn wave13b_refusal_boundaries() {
         "Name:BadEnteredFromUnknown\nManaCost:1 B\nTypes:Sorcery\n\
          A:SP$ GainLife | Defined$ You | LifeAmount$ X\n\
          SVar:X:Count$ValidGraveyard Creature.ThisTurnEnteredFrom_Nowhere",
-        "Name:BadActivatedPayLifeX\nTypes:Artifact\n\
-         A:AB$ Draw | Cost$ PayLife<X> | NumCards$ 1\n\
-         SVar:X:Count$xPaid",
         "Name:BadPayLifeXComputed\nManaCost:1 B\nTypes:Instant\n\
          A:SP$ Draw | Cost$ 1 B PayLife<X> Discard<0/Hand> | NumCards$ 1\n\
          SVar:X:Count$xPaid\n\
@@ -4749,6 +4746,19 @@ fn wave20d_token_replacement_variants() {
             .contains("bonus_token: &generated_tokens::TREASURE, match_count: false"),
         "{:?}",
         bonus_flat.abilities
+    );
+
+    // "Those tokens plus that many Soldiers": the amount is left out.
+    let bonus_left_out = read_tok(
+        "Name:EchoCaptain\nTypes:Creature\nPT:2/2\n\
+         R:Event$ CreateToken | ActiveZones$ Battlefield | ValidToken$ Card.YouCtrl | ReplaceWith$ PlusSol\n\
+         SVar:PlusSol:DB$ ReplaceToken | Type$ AddToken | TokenScript$ tok_soldier",
+    );
+    assert!(
+        bonus_left_out.abilities[0]
+            .contains("bonus_token: &generated_tokens::SOLDIER_1_1_WHITE, match_count: true"),
+        "{:?}",
+        bonus_left_out.abilities
     );
 
     let substitute = read_tok(

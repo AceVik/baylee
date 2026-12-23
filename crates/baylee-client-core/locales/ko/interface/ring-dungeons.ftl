@@ -1,0 +1,15 @@
+LogRingYou = 반지가 { $you_object }를 유혹합니다. 반지 운반자: { $bearer }
+LogRing = 반지가 { $player } 님을 유혹합니다. 반지 운반자: { $bearer }
+LogRingNoBearerYou = 반지가 { $you_object }를 유혹합니다
+LogRingNoBearer = 반지가 { $player } 님을 유혹합니다
+RingTitle = 반지 · { $level }/4단계
+RingPlate = 반지 { $level }단계
+RingBearerNamed = 반지 운반자: { $name }
+RingNoBearer = 반지 운반자 없음
+RingBearerLevel = 반지 운반자 · { $level }단계
+ChooseRingBearer = 반지 운반자 선택
+DungeonHere = (현재 위치)
+DungeonCompleted = 완료: { $count }
+DungeonsCompleted = 완료한 던전: { $count }
+DungeonOffered = { $dungeon } · 방 { $count }개
+DungeonEnter = { $place } 입장

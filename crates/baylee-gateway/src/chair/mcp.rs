@@ -213,7 +213,7 @@ impl Reservation {
         chair.kind = lobby::SeatKind::Human;
         chair.ai = None;
         chair.hosted = None;
-        if chair.deck.is_none() {
+        if !chair.assigned() {
             chair.review = None;
             chair.deck_name.clear();
         }

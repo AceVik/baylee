@@ -1,0 +1,1 @@
+ReplayChangeUnconfirmed = Gatewayがこの変更を確認していません。

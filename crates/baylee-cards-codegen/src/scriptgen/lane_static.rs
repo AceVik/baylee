@@ -336,14 +336,16 @@ impl Tx<'_> {
         true
     }
 
-    /// A flashback cost, `{X}` included when the card says X is what was
-    /// paid. Keywords are read before the spell line that announces X, and
+    /// A flashback cost, X in its mana or its parts included when the card
+    /// says X is what was paid. Keywords are read before the spell line that announces X, and
     /// the cast announces it for the flashback cost all the same
     /// (CR 601.2b); `cost_pieces` still asks the script what X is.
     pub(super) fn lane_flashback_pieces(&mut self, rest: &str) -> Option<(String, Vec<String>)> {
-        let mana_x = super::cost_parts(rest).iter().any(|part| part == "X");
+        let names_x = super::cost_parts(rest)
+            .iter()
+            .any(|part| part == "X" || part.contains("<X/"));
         let before = self.has_x;
-        self.has_x = before || mana_x;
+        self.has_x = before || names_x;
         let pieces = self.cost_pieces(rest);
         self.has_x = before;
         pieces

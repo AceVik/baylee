@@ -34,6 +34,20 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     fn start_extra_turn_triggers(&mut self) {
         use crate::state::DelayedWhen;
         let pending = DelayedWhen::ExtraTurnPending(self.state.extra_turns.len());
+        let mut rules = Vec::new();
+        self.state.delayed.retain(|trigger| {
+            let crate::state::DelayedAction::RulesForTurn { source, during } = trigger.action
+            else {
+                return true;
+            };
+            if trigger.when == pending {
+                rules.push((trigger.controller, source, during));
+            }
+            trigger.when != pending
+        });
+        for (controller, source, during) in rules {
+            crate::resolve::apply_turn_rules(&mut self.state, controller, source, during);
+        }
         for trigger in &mut self.state.delayed {
             if trigger.when == pending {
                 trigger.when = DelayedWhen::AtStep {
@@ -43,6 +57,20 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     recurring: false,
                 };
             }
+        }
+    }
+
+    /// The next extra turn that is not skipped. What was to happen in a
+    /// skipped one does not (CR 614.10a).
+    fn next_extra_turn(&mut self) -> Option<PlayerId> {
+        loop {
+            let player = self.state.extra_turns.pop_front()?;
+            let mut heads = self.state.heads(player);
+            if !heads.any(|head| self.state.skips_extra_turns(head)) {
+                return Some(player);
+            }
+            let skipped = crate::state::DelayedWhen::ExtraTurnPending(self.state.extra_turns.len());
+            self.state.delayed.retain(|trigger| trigger.when != skipped);
         }
     }
 
@@ -70,6 +98,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         });
         if !first_turn {
             self.remember_completed_turn_life_loss();
+            self.remember_completed_turn_noncombat_damage();
             for head in self.active_heads() {
                 self.remember_completed_turn_attackers(head);
             }
@@ -83,7 +112,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             // Extra turns (CR 500.7) come directly after the turn they were
             // added after, before the normal successor; that successor is
             // still the one `after`'s turn would have had.
-            let extra = self.state.extra_turns.pop_front();
+            let extra = self.next_extra_turn();
             self.state.resume_after = extra.map(|_| after);
             let next = extra.map_or_else(
                 || self.next_normal_turn(after),
@@ -928,6 +957,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 baylee_cards_dsl::CounterKind::Lore,
                 1,
             );
+        }
+    }
+
+    /// Who was dealt noncombat damage in the turn that just ended, where a
+    /// card asks about it (`Condition::NoncombatDamageLastTurn`).
+    fn remember_completed_turn_noncombat_damage(&mut self) {
+        if self.state.per_turn.noncombat_damage_last_turn.0.tracked {
+            self.state.per_turn.noncombat_damage_last_turn.0.items =
+                self.state.per_turn.dealt_noncombat_damage();
         }
     }
 

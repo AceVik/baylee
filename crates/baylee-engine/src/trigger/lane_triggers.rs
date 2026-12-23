@@ -1,10 +1,14 @@
 //! Triggers about one thing a player or several objects did at once: a
-//! keyword action, counters put on a permanent, and damage dealt at one time.
+//! keyword action, counters put on a permanent, damage dealt at one time, a
+//! number of attackers, and what a player casts or activates.
 
 use crate::event::{DamageTarget, GameEvent, JournalEntry};
 use crate::state::GameState;
 use crate::text_changes::RuleContext;
-use baylee_cards_dsl::{DealtTo, Filter, KeywordAction, OncePer, PlayerRel, Trigger};
+use baylee_cards_dsl::{
+    AbilityDef, ActivatedUse, CounterDonor, CounterKind, DealtTo, Effect, Filter, KeywordAction,
+    OncePer, PlayerRel, Trigger,
+};
 use baylee_core::ids::{DamageSourceRef, ObjectId, PlayerId};
 
 /// Whether `event` sets off one of this module's triggers. An event of
@@ -58,6 +62,106 @@ pub(super) fn matches(
         (Trigger::DamageAtOnce { .. }, GameEvent::DamageDealt { .. }) => {
             damage_at_once(trigger, event, batch, state, you, context).is_some()
         }
+        (
+            Trigger::AttackersNumber {
+                attackers,
+                min,
+                max,
+            },
+            GameEvent::BecameAttacker { .. },
+        ) => attackers_number(attackers, event, batch, state, you, context)
+            .is_some_and(|n| n >= u32::from(*min) && max.is_none_or(|max| n <= u32::from(max))),
+        (
+            Trigger::DealsCombatDamageToPlayerWithout { source, counter },
+            GameEvent::DamageDealt {
+                source: Some(dealer),
+                target: DamageTarget::Player(player),
+                is_combat: true,
+                amount,
+            },
+        ) => {
+            let entry = super::event_groups::index_of_event(event, batch);
+            *amount > 0
+                && crate::eval::player_counter_count(state, *player, *counter) == 0
+                && super::matching::damage_source_at_event(
+                    state,
+                    entry.and_then(|at| batch.get(at)),
+                    batch,
+                    *dealer,
+                )
+                .is_some_and(|o| {
+                    crate::eval::matches_damage_source_with_context(source, state, o, you, context)
+                })
+        }
+        _ => cast_or_activated(trigger, event, state, you, context),
+    }
+}
+
+/// The triggers of this module about what a player cast or activated.
+fn cast_or_activated(
+    trigger: &Trigger,
+    event: &GameEvent,
+    state: &GameState,
+    you: PlayerId,
+    context: RuleContext,
+) -> bool {
+    match (trigger, event) {
+        (
+            Trigger::SpellCastAt {
+                who,
+                spell,
+                player: at_player,
+                only,
+                ..
+            },
+            GameEvent::SpellCast { object, player, .. },
+        ) => {
+            names(*who, *player, state, you, context)
+                && state.object(*object).is_some_and(|cast| {
+                    let (objects, players) = targets_of(state, cast);
+                    let aimed_at = at_player.is_some_and(|rel| {
+                        players
+                            .iter()
+                            .any(|&target| names(rel, target, state, you, context))
+                    });
+                    (aimed_at
+                        || !permanents_cast_at(trigger, event, state, you, context).is_empty())
+                        && (!only || objects.len() + players.len() == 1)
+                        && crate::eval::matches_with_context(spell, state, cast, you, context)
+                })
+        }
+        (
+            Trigger::SpellOrAbility { who, spell, .. },
+            GameEvent::SpellCast { object, player, .. },
+        ) => spell.is_some_and(|filter| {
+            names(*who, *player, state, you, context)
+                && state.object(*object).is_some_and(|cast| {
+                    crate::eval::matches_with_context(filter, state, cast, you, context)
+                })
+        }),
+        (
+            Trigger::SpellOrAbility { who, ability, .. },
+            GameEvent::AbilityActivated {
+                ability: on_stack,
+                source,
+                player,
+                mana_ability,
+                loyalty,
+                ..
+            },
+        ) => ability.is_some_and(|used: ActivatedUse| {
+            used.loyalty.is_none_or(|wanted| wanted == *loyalty)
+                && used.mana.is_none_or(|wanted| wanted == *mana_ability)
+                && names(*who, *player, state, you, context)
+                && (!used.with_x && used.kind.is_none()
+                    || on_stack
+                        .and_then(|it| definition(state, it.object))
+                        .is_some_and(|def| {
+                            (!used.with_x || costs_x(def))
+                                && used.kind.is_none_or(|kind| kind.names(def))
+                        }))
+                && activated_of(used.source, *source, state, you, context)
+        }),
         _ => false,
     }
 }
@@ -93,11 +197,15 @@ pub(super) fn amount(
         Trigger::DamageAtOnce { .. } => {
             damage_at_once(trigger, event, batch, state, you, context).map(|(sum, _)| sum)
         }
+        Trigger::AttackersNumber { attackers, .. } => {
+            attackers_number(attackers, event, batch, state, you, context)
+        }
         _ => None,
     }
 }
 
-/// The sources of the damage: "those creatures".
+/// The sources of the damage, or the permanents a spell was cast at: "those
+/// creatures".
 pub(super) fn found(
     trigger: &Trigger,
     event: &GameEvent,
@@ -106,6 +214,10 @@ pub(super) fn found(
     you: PlayerId,
     context: RuleContext,
 ) -> Option<std::sync::Arc<Vec<DamageSourceRef>>> {
+    if let Trigger::SpellCastAt { .. } = trigger {
+        let permanents = permanents_cast_at(trigger, event, state, you, context);
+        return (!permanents.is_empty()).then(|| std::sync::Arc::new(permanents));
+    }
     damage_at_once(trigger, event, batch, state, you, context)
         .map(|(_, sources)| std::sync::Arc::new(sources))
 }
@@ -121,13 +233,136 @@ fn names(
         .is_some_and(|seats| seats.contains(&player))
 }
 
+/// The counters of [`Trigger::CountersPut`] by kind, for an ability that goes
+/// on about them: only its row on the stack says which they are.
+pub(super) fn counters_just_put(
+    ability: &AbilityDef,
+    event: &GameEvent,
+    batch: &[JournalEntry],
+) -> Option<std::sync::Arc<Vec<(CounterKind, u16)>>> {
+    goes_on_about_the_counters(ability)
+        .then(|| placement(event, batch))
+        .flatten()
+        .map(|kinds| std::sync::Arc::new(kinds.into_vec()))
+}
+
+fn goes_on_about_the_counters(ability: &AbilityDef) -> bool {
+    let reads = |effects: &'static [Effect]| {
+        let mut found = false;
+        Effect::walk(effects, &mut 0, &mut |effect| {
+            found |= matches!(
+                effect,
+                Effect::PutAllCountersFrom {
+                    donor: CounterDonor::JustPut { .. },
+                    ..
+                } | Effect::PutAllCountersFromIntoFound {
+                    donor: CounterDonor::JustPut { .. },
+                }
+            );
+        });
+        found
+    };
+    match ability {
+        AbilityDef::Triggered {
+            trigger: Trigger::CountersPut { .. },
+            effects,
+            ..
+        } => reads(effects),
+        AbilityDef::ModalTriggered {
+            trigger: Trigger::CountersPut { .. },
+            modes,
+            ..
+        } => modes.iter().any(|mode| reads(mode.effects)),
+        _ => false,
+    }
+}
+
+/// Whose permanent entered, for a trigger that says it was an opponent's:
+/// "that player" is that opponent, whoever controls the permanent by the time
+/// the ability resolves. The event named a player (CR 603.2); only a card that
+/// said "its controller" would ask the permanent as it resolves (CR 608.2h).
+pub(super) fn entered_under(
+    trigger: &Trigger,
+    entry: &JournalEntry,
+    state: &GameState,
+) -> Option<PlayerId> {
+    let (
+        Trigger::EntersBattlefield(filter),
+        GameEvent::ZoneChanged {
+            object,
+            to: crate::zone::Zone::Battlefield,
+            ..
+        },
+    ) = (trigger, &entry.event)
+    else {
+        return None;
+    };
+    // COMPAT(rules_revision 6): below it the ability kept no such player, and
+    // "that player" was who controlled the permanent as it resolved.
+    if state.rules_revision < 6 || !is_an_opponents(filter) {
+        return None;
+    }
+    let (version, _) = state.event_object_identity(*object, entry.seq)?;
+    state
+        .damage_source(*object, Some(version))
+        .map(|entered| entered.controller)
+}
+
+/// Whether only an opponent's permanent matches `filter`.
+fn is_an_opponents(filter: &Filter) -> bool {
+    match filter {
+        Filter::ControlledByOpponent
+        | Filter::ControlledBy(PlayerRel::Opponent | PlayerRel::EachOpponent) => true,
+        Filter::And(all) => all.iter().any(is_an_opponents),
+        _ => false,
+    }
+}
+
+/// The player [`entered_under`] kept for the ability `on_stack`, where its
+/// event's object is still what the instruction is about.
+pub(crate) fn keeps_entered_under(
+    state: &GameState,
+    on_stack: ObjectId,
+    about: Option<ObjectId>,
+) -> Option<PlayerId> {
+    let ability = state.object(on_stack)?;
+    if ability.event_object != about
+        || !matches!(
+            definition(state, on_stack)?,
+            AbilityDef::Triggered {
+                trigger: Trigger::EntersBattlefield(_),
+                ..
+            } | AbilityDef::ModalTriggered {
+                trigger: Trigger::EntersBattlefield(_),
+                ..
+            }
+        )
+    {
+        return None;
+    }
+    ability.riders.iter().find_map(|rider| match rider {
+        crate::object::Rider::EventPlayer(player) => Some(*player),
+        _ => None,
+    })
+}
+
 /// How many counters the placement `event` begins puts on its permanent, or
-/// nothing where `event` is a later row of it. One instruction that puts
+/// nothing where `event` is a later row of it.
+fn counters_put(event: &GameEvent, batch: &[JournalEntry]) -> Option<u32> {
+    let kinds = placement(event, batch)?;
+    Some(kinds.iter().map(|(_, n)| u32::from(*n)).sum())
+}
+
+/// The counters the placement `event` begins puts on its permanent, by kind,
+/// or nothing where `event` is a later row of it. One instruction that puts
 /// counters of several kinds on a permanent writes a row for each kind, all
 /// but the first marked as going on with the placement
 /// ([`JournalEntry::same_damage`]); a kind that comes a second time and
 /// another player's counters are placements of their own.
-fn counters_put(event: &GameEvent, batch: &[JournalEntry]) -> Option<u32> {
+fn placement(
+    event: &GameEvent,
+    batch: &[JournalEntry],
+) -> Option<smallvec::SmallVec<[(CounterKind, u16); 4]>> {
     let GameEvent::CounterChanged {
         object,
         version,
@@ -148,10 +383,8 @@ fn counters_put(event: &GameEvent, batch: &[JournalEntry]) -> Option<u32> {
         .iter()
         .position(|entry| is_counters(entry) && !entry.same_damage)
         .map_or(batch.len(), |next| at + 1 + next);
-    let mut kinds: smallvec::SmallVec<[baylee_cards_dsl::CounterKind; 4]> =
-        smallvec::SmallVec::new();
+    let mut kinds: smallvec::SmallVec<[(CounterKind, u16); 4]> = smallvec::SmallVec::new();
     let mut first = start;
-    let mut sum = 0_u32;
     for (index, entry) in batch.iter().enumerate().take(end).skip(start) {
         let GameEvent::CounterChanged {
             object: other,
@@ -168,18 +401,16 @@ fn counters_put(event: &GameEvent, batch: &[JournalEntry]) -> Option<u32> {
         if (other, incarnation, by) != (object, version, placer) || new <= old {
             continue;
         }
-        if kinds.is_empty() || kinds.contains(&kind) {
+        if kinds.is_empty() || kinds.iter().any(|(had, _)| *had == kind) {
             if index > at {
                 break;
             }
             kinds.clear();
             first = index;
-            sum = 0;
         }
-        kinds.push(kind);
-        sum = sum.saturating_add(u32::from(new - old));
+        kinds.push((kind, new - old));
     }
-    (first == at && sum > 0).then_some(sum)
+    (first == at && !kinds.is_empty()).then_some(kinds)
 }
 
 /// The damage dealt at one time that `event` is the first matching row of:
@@ -325,4 +556,131 @@ fn dealt_together(batch: &[JournalEntry], at: usize, combat: bool) -> Vec<usize>
         .find(|&row| !batch[rows[row]].same_damage)
         .unwrap_or(rows.len());
     rows[start..end].to_vec()
+}
+
+/// How many creatures matching `filter` are declared as attackers with the
+/// one `event` is about, or nothing where another of them is the first.
+fn attackers_number(
+    filter: &Filter,
+    event: &GameEvent,
+    batch: &[JournalEntry],
+    state: &GameState,
+    you: PlayerId,
+    context: RuleContext,
+) -> Option<u32> {
+    let mut matching = batch.iter().filter(|entry| {
+        matches!(entry.event, GameEvent::BecameAttacker { object, .. } if state
+            .object(object)
+            .is_some_and(|o| crate::eval::matches_with_context(filter, state, o, you, context)))
+    });
+    let first = matching.next()?;
+    std::ptr::eq(&raw const first.event, event).then(|| {
+        u32::try_from(matching.count())
+            .unwrap_or(u32::MAX)
+            .saturating_add(1)
+    })
+}
+
+/// Whether the activated ability is one of a source matching `filter`, as it
+/// last existed where a cost has moved it.
+fn activated_of(
+    filter: &Filter,
+    source: DamageSourceRef,
+    state: &GameState,
+    you: PlayerId,
+    context: RuleContext,
+) -> bool {
+    matches!(filter, Filter::Any)
+        || state.source_object(source).is_some_and(|object| {
+            super::activations::source_matches(filter, state, object, you, context)
+        })
+}
+
+/// The activated ability `on_stack`, out of the list it was put on the stack
+/// with.
+fn definition(state: &GameState, on_stack: ObjectId) -> Option<&AbilityDef> {
+    let object = state.object(on_stack)?;
+    let at = object.ability?;
+    object.own_abilities.as_ref()?.get(at.index as usize)
+}
+
+/// Whether the ability has {X} in its activation cost.
+fn costs_x(ability: &AbilityDef) -> bool {
+    match ability {
+        AbilityDef::Activated { cost, .. }
+        | AbilityDef::ActivatedConditional { cost, .. }
+        | AbilityDef::ModalActivated { cost, .. } => cost.mana.with_x(1) != cost.mana,
+        _ => false,
+    }
+}
+
+/// Everything a spell was cast at, each once: the objects and the players of
+/// all its targets.
+fn targets_of(
+    state: &GameState,
+    cast: &crate::object::GameObject,
+) -> (Vec<ObjectId>, Vec<PlayerId>) {
+    let mut objects: Vec<ObjectId> = cast
+        .targets
+        .iter()
+        .chain(cast.second_targets())
+        .chain(
+            cast.extra_target_instances()
+                .iter()
+                .flat_map(|instance| instance.targets.iter()),
+        )
+        .copied()
+        .filter(|&target| state.targets_current_object(cast.id, target))
+        .collect();
+    objects.sort_unstable();
+    objects.dedup();
+    // Not `chosen_player` as it stands: whose graveyard all the targets are
+    // in is chosen there too, and that player is no target.
+    let mut players: Vec<PlayerId> = crate::eval::first_target_players(cast)
+        .iter()
+        .chain(cast.second_target_players().iter())
+        .chain(
+            cast.extra_target_instances()
+                .iter()
+                .flat_map(|instance| instance.players.iter()),
+        )
+        .collect();
+    players.sort_unstable();
+    players.dedup();
+    (objects, players)
+}
+
+/// The permanents that make a [`Trigger::SpellCastAt`] trigger: those the
+/// spell of `event` was cast at.
+fn permanents_cast_at(
+    trigger: &Trigger,
+    event: &GameEvent,
+    state: &GameState,
+    you: PlayerId,
+    context: RuleContext,
+) -> Vec<DamageSourceRef> {
+    let (
+        Trigger::SpellCastAt {
+            permanent: Some(filter),
+            ..
+        },
+        GameEvent::SpellCast { object, .. },
+    ) = (trigger, event)
+    else {
+        return Vec::new();
+    };
+    let Some(cast) = state.object(*object) else {
+        return Vec::new();
+    };
+    targets_of(state, cast)
+        .0
+        .into_iter()
+        .filter(|&target| {
+            state.object(target).is_some_and(|o| {
+                o.zone == crate::zone::Zone::Battlefield
+                    && crate::eval::matches_with_context(filter, state, o, you, context)
+            })
+        })
+        .filter_map(|target| state.source_identity(target))
+        .collect()
 }

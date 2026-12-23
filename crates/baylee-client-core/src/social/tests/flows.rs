@@ -12,8 +12,8 @@ use baylee_seal::{Recipient, RestKind, at_rest_open};
 use super::fakegw::{Client, Gateway};
 use crate::social::convs::Body;
 use crate::social::{
-    ChatLine, ChatPhrase, ChatPrefs, Effect, HttpTag, Intent, LineKey, LineKind, LineState, Method,
-    RosterSeat, TableContext, disk, sealing, vault,
+    ChatLine, ChatPhrase, ChatPrefs, Effect, HttpTag, InView, Intent, LineKey, LineKind, LineState,
+    Method, RosterSeat, TableContext, disk, sealing, vault,
 };
 
 const ALICE: &str = "af03";
@@ -1218,6 +1218,7 @@ fn waiting_room(roster: Vec<RosterSeat>) -> TableContext {
         me_seat: Some(0),
         my_team: None,
         watching: false,
+        format: None,
     }
 }
 
@@ -1908,7 +1909,7 @@ fn searching_or_reading_history_keeps_new_messages_unread_despite_own_echoes() {
     bob.deliver(&mut gw);
     let conv = only_key(&bob, DM_AB).conv;
     bob.act(&mut gw, Intent::Panel(Some(conv.clone())));
-    bob.social.set_history_obscured(true);
+    bob.social.set_in_view(InView::Covered);
     alice.say(&mut gw, "/w Bob unread");
     bob.deliver(&mut gw);
     bob.say(&mut gw, "/w Alice my reply");
@@ -1925,9 +1926,44 @@ fn searching_or_reading_history_keeps_new_messages_unread_despite_own_echoes() {
             .text,
         "unread"
     );
-    bob.social.set_history_obscured(false);
+    bob.social.set_in_view(InView::Read);
     bob.act(&mut gw, Intent::MarkRead(conv));
     assert_eq!(bob.social.unread_total(), 0);
+}
+
+/// Scrolled back, the chat still stands in front of the player: what arrives
+/// is unread, but no card has to say so. Under a sheet it takes the card.
+#[test]
+fn an_open_chat_raises_no_card_until_something_stands_over_it() {
+    let (mut gw, mut alice, mut bob) = pair();
+    alice.say(&mut gw, "/w Bob first");
+    bob.deliver(&mut gw);
+    let conv = only_key(&bob, DM_AB).conv;
+    bob.act(&mut gw, Intent::Panel(Some(conv.clone())));
+    let cards = |bob: &Client| {
+        let card = |e: &&Effect| matches!(e, Effect::Toast(_));
+        bob.log.iter().filter(card).count()
+    };
+    let before = cards(&bob);
+    for (n, (shown, unread, raised)) in [
+        (InView::Read, 0, 0),
+        (InView::Standing, 1, 0),
+        (InView::Covered, 2, 1),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        bob.social.set_in_view(shown);
+        alice.say(&mut gw, &format!("/w Bob line {n}"));
+        bob.deliver(&mut gw);
+        assert_eq!(bob.conv(DM_AB).unwrap().unread, unread, "{shown:?}");
+        assert_eq!(cards(&bob) - before, raised, "{shown:?}");
+    }
+    let about = crate::notices::About::Chat(conv);
+    assert!(!bob.social.settled(&about));
+    bob.social.set_in_view(InView::Standing);
+    assert!(bob.social.settled(&about), "its card goes, it is open");
+    assert_eq!(bob.conv(DM_AB).unwrap().unread, 2, "still to be read");
 }
 
 #[test]
@@ -2008,16 +2044,16 @@ fn a_table_line_sent_before_the_member_list_waits_for_it() {
 // ---------------------------------------------------------------------------
 
 /// Feedback of 29.10.2026: a friend request accepted in the drawer left its
-/// toast standing with Accept and Decline. The request's toast says what it
-/// asks about, and whatever ends the request (accepted from any device,
-/// declined or taken back, a block) withdraws it.
+/// notice standing with Accept and Decline. The notice says what it asks
+/// about, and whatever ends the request (accepted from any device, declined
+/// or taken back, a block) settles it.
 #[test]
-fn whatever_ends_a_request_withdraws_its_toast() {
+fn whatever_ends_a_request_settles_its_notice() {
     let mut gw = world();
     let _alice = Client::new(&mut gw, ALICE, "Alice#af03", 1);
     let mut bob = Client::new(&mut gw, BOB, "Bob#0012", 2);
     let person = gw.person_of(ALICE);
-    let about = crate::social::ToastAbout::FriendRequest(ALICE.into());
+    let about = crate::notices::About::FriendRequest(ALICE.into());
     for gone in [
         FriendEvent::Accepted,
         FriendEvent::RequestGone,
@@ -2035,10 +2071,11 @@ fn whatever_ends_a_request_withdraws_its_toast() {
         assert!(
             bob.seen.iter().any(|effect| matches!(
                 effect,
-                Effect::Toast(toast) if toast.until_answered && toast.about.as_ref() == Some(&about)
+                Effect::Toast(toast) if toast.until_answered && toast.about == about
             )),
-            "the request's toast says what it asks"
+            "the request's notice says what it asks"
         );
+        assert!(!bob.social.settled(&about));
         bob.feed(
             &mut gw,
             Down::Friend {
@@ -2047,20 +2084,15 @@ fn whatever_ends_a_request_withdraws_its_toast() {
                 presence: None,
             },
         );
-        assert!(
-            bob.seen
-                .iter()
-                .any(|effect| matches!(effect, Effect::Withdraw(withdrawn) if *withdrawn == about)),
-            "{gone:?} withdrew it"
-        );
+        assert!(bob.social.settled(&about), "{gone:?} settles it");
     }
 }
 
 /// An invite to a group is listed at once where the gateway names who
 /// invited (feedback of 29.10.2026: it showed only after a reconnect), and
-/// its toast goes when it is answered or withdrawn.
+/// its notice goes when it is answered or withdrawn.
 #[test]
-fn a_group_invite_is_listed_at_once_and_its_toast_goes_with_it() {
+fn a_group_invite_is_listed_at_once_and_its_notice_goes_with_it() {
     let mut gw = world();
     let _alice = Client::new(&mut gw, ALICE, "Alice#af03", 1);
     let mut bob = Client::new(&mut gw, BOB, "Bob#0012", 2);
@@ -2082,6 +2114,8 @@ fn a_group_invite_is_listed_at_once_and_its_toast_goes_with_it() {
     let listed = &bob.social.contacts().group_invites;
     assert_eq!(listed.len(), 1, "listed in the drawer at once");
     assert_eq!(listed[0].inviter.tag, ALICE);
+    let about = crate::notices::About::GroupInvite(group.id.clone());
+    assert!(!bob.social.settled(&about));
     bob.seen.clear();
     bob.feed(
         &mut gw,
@@ -2092,10 +2126,7 @@ fn a_group_invite_is_listed_at_once_and_its_toast_goes_with_it() {
         },
     );
     assert!(bob.social.contacts().group_invites.is_empty());
-    assert!(bob.seen.iter().any(|effect| matches!(
-        effect,
-        Effect::Withdraw(crate::social::ToastAbout::GroupInvite(id)) if *id == group.id
-    )));
+    assert!(bob.social.settled(&about));
 }
 
 #[test]

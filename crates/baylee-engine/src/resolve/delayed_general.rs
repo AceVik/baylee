@@ -185,6 +185,12 @@ pub(super) fn resolve_remembered(
             ..RememberedContext::default()
         })
         .collect(),
+        // Nothing done this way is a count too: the trigger was made, and it
+        // does its instructions for none.
+        TriggerRemember::Counting(amount) => smallvec![RememberedContext {
+            amount: Some(super::amount2(amount, state, res.controller, res)),
+            ..RememberedContext::default()
+        }],
     }
 }
 
@@ -276,6 +282,12 @@ fn sacrificed_contexts(state: &GameState, res: &Resolution) -> SmallVec<[Remembe
                 out.push(ctx);
             }
         } else if let Some((id, ver)) = paid.sacrificed {
+            // The cost noted the permanent as it was before it left, and what
+            // comes back later is the card it became.
+            // COMPAT(rules_revision 6): below it the note was kept as it is,
+            // and "return that card at the beginning of the next end step"
+            // found nothing.
+            let ver = ver.wrapping_add(u32::from(state.rules_revision >= 6));
             let mut ctx = context_from_object(state, id, Some(ver));
             if let Some(power) = state
                 .object(res.on_stack)
