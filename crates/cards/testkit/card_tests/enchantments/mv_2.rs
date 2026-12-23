@@ -88,6 +88,7 @@ mod power_surge;
 mod primal_rage;
 mod raging_river;
 mod righteous_aura;
+mod rogue_class;
 mod root_cage;
 mod rune_of_protection_artifacts;
 mod saproling_cluster;

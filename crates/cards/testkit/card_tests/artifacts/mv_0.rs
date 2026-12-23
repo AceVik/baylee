@@ -10,6 +10,7 @@ mod claws_of_gix;
 mod dark_sphere;
 mod delif_s_cone;
 mod fountain_of_youth;
+mod gustha_s_scepter;
 mod lodestone_bauble;
 mod lotus_bloom;
 mod lotus_petal;

@@ -21,6 +21,7 @@ mod barrin_s_codex;
 mod birthing_pod;
 mod blood_clock;
 mod bottle_of_suleiman;
+mod bottled_cloister;
 mod bubble_matrix;
 mod bullwhip;
 mod chimeric_staff;

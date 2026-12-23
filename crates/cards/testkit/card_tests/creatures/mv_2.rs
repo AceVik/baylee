@@ -189,6 +189,7 @@ mod imaginary_pet;
 mod instigator;
 mod ironclaw_orcs;
 mod ironshell_beetle;
+mod jacob_hauken_inspector;
 mod jadzia_dax_living_legacy;
 mod joined_researchers;
 mod kami_of_ancient_law;

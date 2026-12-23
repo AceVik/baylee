@@ -57,6 +57,7 @@ mod chandler;
 mod charging_bandits;
 mod charging_rhino;
 mod chimney_imp;
+mod clone_shell;
 mod cloud_ex_soldier;
 mod coastal_hornclaw;
 mod cockatrice;

@@ -44,6 +44,7 @@ mod obelisk_of_undoing;
 mod phyrexian_furnace;
 mod pithing_needle;
 mod pyrite_spellbomb;
+mod pyxis_of_pandemonium;
 mod renegade_map;
 mod scalding_cauldron;
 mod sensei_s_divining_top;

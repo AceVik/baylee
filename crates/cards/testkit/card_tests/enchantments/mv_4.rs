@@ -119,6 +119,7 @@ mod chaos_moon;
 mod circle_of_solace;
 mod close_quarters;
 mod coastal_piracy;
+mod colfenor_s_plans;
 mod collapsing_borders;
 mod conversion;
 mod crucible_of_fire;

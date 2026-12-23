@@ -188,6 +188,7 @@ mod r5_determined_iteration;
 mod r5_discordant_dirge;
 mod r5_dominion_infiltration;
 mod r5_dream_cache;
+mod r5_duplicity;
 mod r5_dusk_legion_sergeant;
 mod r5_earth_king_s_lieutenant;
 mod r5_electroduplicate;
@@ -220,6 +221,7 @@ mod r5_gliding_licid;
 mod r5_grand_abolisher;
 mod r5_guidelight_pathmaker;
 mod r5_guiding_spirit;
+mod r5_gustha_s_scepter;
 mod r5_hakim_loreweaver;
 mod r5_hate_mirage;
 mod r5_haunting_misery;
@@ -306,6 +308,7 @@ mod r5_saheeli_the_sun_s_brilliance;
 mod r5_sandworm;
 mod r5_scalding_salamander;
 mod r5_scouting_trek;
+mod r5_scroll_rack;
 mod r5_seascape_aerialist;
 mod r5_serene_sunset;
 mod r5_serra_avatar;
@@ -660,6 +663,11 @@ static ROWS: &[Row] = &[
         old: &r5_death_spark::CARD,
     },
     Row {
+        card: baylee_core::generated::index::DUPLICITY,
+        fixed_in: 6,
+        old: &r5_duplicity::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::D_7_BATTLE_CRUISER,
         fixed_in: 1,
         old: &r0_d_7_battle_cruiser::CARD,
@@ -973,6 +981,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::GUIDING_SPIRIT,
         fixed_in: 6,
         old: &r5_guiding_spirit::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::GUSTHA_S_SCEPTER,
+        fixed_in: 6,
+        old: &r5_gustha_s_scepter::CARD,
     },
     Row {
         card: baylee_core::generated::index::HAKIM_LOREWEAVER,
@@ -1633,6 +1646,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::SCOUTING_TREK,
         fixed_in: 6,
         old: &r5_scouting_trek::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::SCROLL_RACK,
+        fixed_in: 6,
+        old: &r5_scroll_rack::CARD,
     },
     Row {
         card: baylee_core::generated::index::SEASCAPE_AERIALIST,

@@ -782,3 +782,36 @@ pub fn top_of(e: &Engine<RegistryLookup>, seat: PlayerId, n: usize) -> Vec<Objec
     let library = e.state().zones.list(ZoneLocation::Library(seat));
     library.iter().rev().take(n).copied().collect()
 }
+
+/// Whether the game offers `seat` this very card right now, wherever it lies.
+pub fn playable(e: &Engine<RegistryLookup>, seat: PlayerId, id: ObjectId) -> bool {
+    matches!(e.pending(), Pending::Priority { player, legal } if *player == seat
+        && (legal.castable.contains(&id) || legal.lands.contains(&id)))
+}
+
+/// Casts this very card from wherever it lies, off floating mana and in the
+/// first way offered, aims it and lets it resolve.
+#[track_caller]
+pub fn cast_from(
+    e: &mut Engine<RegistryLookup>,
+    seat: PlayerId,
+    id: ObjectId,
+    objects: &[ObjectId],
+    players: &[PlayerId],
+) {
+    e.apply(seat, PlayerAction::CastSpell { card: id })
+        .expect("the card is offered");
+    for _ in 0..8 {
+        match e.pending().clone() {
+            Pending::ChooseCastMode {
+                player, options, ..
+            } => {
+                let first = usize::try_from(options[0].index).unwrap();
+                e.apply(player, PlayerAction::ChooseMode(first)).unwrap();
+            }
+            Pending::ChooseTargets { .. } => aim(e, objects, players),
+            _ => break,
+        }
+    }
+    settle(e);
+}
