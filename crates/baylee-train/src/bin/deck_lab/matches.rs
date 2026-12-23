@@ -30,6 +30,17 @@ enum Outcome {
 
 #[cfg(any(feature = "onnx", test))]
 impl Outcome {
+    // Strict validation errors can carry the private action as their cause.
+    // Keep only a known failure class and the public decision coordinates.
+    fn neural_failure(seat: u8, seq: u64, error: &anyhow::Error) -> Self {
+        let kind = match error.to_string().as_str() {
+            "strict raw answer was not offered" => "answer not offered",
+            "strict raw rejects a non-policy or unproven forced answer" => "unverified answer",
+            _ => "neural step failed",
+        };
+        Self::Error(format!("{kind} at seat {seat}, decision {seq}"))
+    }
+
     fn check_trace(&self) -> Result<()> {
         match self {
             Self::Win | Self::Draw | Self::Loss => Ok(()),
@@ -233,7 +244,7 @@ impl Pilot {
                 #[cfg(feature = "onnx")]
                 Self::Net(net) => {
                     if let Err(error) = neural::step(net, &mut session, seat, &mut observations) {
-                        break Outcome::Error(format!("{error:#}"));
+                        break Outcome::neural_failure(seat, session.decision_seq(), &error);
                     }
                 }
             }
@@ -593,6 +604,23 @@ mod tests {
         report.unclean_games = 1;
         assert!(!report.favored());
         Ok(())
+    }
+
+    #[test]
+    fn private_actions_never_enter_a_failure_report() {
+        let errors = [
+            anyhow::anyhow!("sensitive hand").context("strict raw answer was not offered"),
+            anyhow::anyhow!("sensitive hand"),
+        ];
+        for error in errors {
+            let outcome = Outcome::neural_failure(1, 382, &error);
+            let report = serde_json::to_string(&outcome).unwrap();
+            let diagnostic = outcome.check_trace().unwrap_err().to_string();
+            for text in [report, diagnostic] {
+                assert!(text.contains("seat 1, decision 382"));
+                assert!(!text.contains("sensitive hand"));
+            }
+        }
     }
 
     #[test]
