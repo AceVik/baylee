@@ -1424,6 +1424,18 @@ impl Tx<'_> {
         }
     }
 
+    /// Two zones cards leave at one time, heard once ("from your library
+    /// and/or your graveyard").
+    fn trigger_zone_pair(raw: &str) -> Option<&'static str> {
+        match raw {
+            "Library,Graveyard" | "Graveyard,Library" => Some("ZoneRef::LibraryOrGraveyard"),
+            "Battlefield,Graveyard" | "Graveyard,Battlefield" => {
+                Some("ZoneRef::BattlefieldOrGraveyard")
+            }
+            _ => None,
+        }
+    }
+
     fn changes_zone_all_trigger(&mut self, p: &mut Params) -> Option<String> {
         match p.take("Secondary").as_deref() {
             None | Some("True") => {}
@@ -1437,6 +1449,7 @@ impl Tx<'_> {
             None | Some("Any") => None,
             Some(z) => Some(
                 Self::trigger_zone_ref(z)
+                    .or_else(|| Self::trigger_zone_pair(z))
                     .ok_or_else(|| format!("`ChangesZoneAll` origin `{z}`"))
                     .ok()?,
             ),

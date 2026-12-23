@@ -872,6 +872,12 @@ fn matches(
             matches!(from, Zone::Battlefield | Zone::Command)
         }
         baylee_cards_dsl::ZoneRef::NotBattlefield => from != Zone::Battlefield,
+        baylee_cards_dsl::ZoneRef::LibraryOrGraveyard => {
+            matches!(from, Zone::Library | Zone::Graveyard)
+        }
+        baylee_cards_dsl::ZoneRef::BattlefieldOrGraveyard => {
+            matches!(from, Zone::Battlefield | Zone::Graveyard)
+        }
     };
     match (trigger, event) {
         // CR 701.27f for the second: the ability is read off the face the

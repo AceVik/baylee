@@ -209,7 +209,9 @@ fn gather_candidates(
                     ZoneRef::Battlefield
                     | ZoneRef::Stack
                     | ZoneRef::NotBattlefield
-                    | ZoneRef::BattlefieldOrCommand => {}
+                    | ZoneRef::BattlefieldOrCommand
+                    | ZoneRef::LibraryOrGraveyard
+                    | ZoneRef::BattlefieldOrGraveyard => {}
                 }
             }
             out

@@ -46,6 +46,10 @@ impl Zone {
             ZoneRef::Command => matches!(self, Self::Command),
             ZoneRef::NotBattlefield => !matches!(self, Self::Battlefield | Self::OutsideGame),
             ZoneRef::BattlefieldOrCommand => matches!(self, Self::Battlefield | Self::Command),
+            ZoneRef::LibraryOrGraveyard => matches!(self, Self::Library | Self::Graveyard),
+            ZoneRef::BattlefieldOrGraveyard => {
+                matches!(self, Self::Battlefield | Self::Graveyard)
+            }
         }
     }
 

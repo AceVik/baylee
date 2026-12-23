@@ -6,7 +6,7 @@ use super::*;
 use crate::choice::PlayerAction;
 use baylee_cards_dsl::{
     Amount, CounterKind, Filter, KeywordAction, Modifier, PlayerRel, TargetSlot, TargetSpec,
-    Trigger, activated, crew, static_ability, triggered,
+    Trigger, ZoneRef, activated, crew, static_ability, triggered,
 };
 use baylee_core::generated::subtypes::artifact;
 use baylee_core::ids::Defender;
@@ -441,4 +441,83 @@ fn exactly_lethal_damage_is_no_excess() {
     settle(&mut engine, me());
     assert_eq!(fired(&engine, watch), [0]);
     assert!(objects(&engine, ZoneLocation::Battlefield, BEAR).is_empty());
+}
+
+#[test]
+fn cards_exiled_from_two_zones_at_one_time_are_one_event() {
+    static MINE: Filter = Filter::OwnedBy(PlayerRel::You);
+    static WATCHES: &[AbilityDef] = &[
+        triggered!(
+            Trigger::ChangesZoneAll {
+                origin: Some(ZoneRef::LibraryOrGraveyard),
+                destination: Some(ZoneRef::Exile),
+                filter: &MINE,
+                exclude_self: false,
+            },
+            &[],
+        ),
+        triggered!(
+            Trigger::ChangesZoneAll {
+                origin: Some(ZoneRef::BattlefieldOrGraveyard),
+                destination: Some(ZoneRef::Exile),
+                filter: &MINE,
+                exclude_self: false,
+            },
+            &[],
+        ),
+        activated!(Cost::FREE, &[Effect::gain_life(0)]),
+    ];
+    let mut engine = bench_now(
+        99_796,
+        vec![
+            card(
+                WATCH,
+                face("Watcher", "{2}", TypeSet::ENCHANTMENT),
+                KeywordSet::EMPTY,
+                WATCHES,
+            ),
+            bear(),
+        ],
+        [
+            Seat::with(&[WATCH, BEAR]).holding(&[BEAR]),
+            Seat::with(&[BEAR]),
+        ],
+    );
+    let watch = the(&engine, ZoneLocation::Battlefield, WATCH);
+    to_main(&mut engine, me());
+    // These cards at one time; what triggers is found at the next priority.
+    let exile = |engine: &mut Bench, cards: &[ObjectId]| {
+        for &id in cards {
+            let to = ZoneLocation::Exile;
+            engine
+                .state
+                .move_object(
+                    id,
+                    to,
+                    crate::zone::ZonePosition::Bottom,
+                    crate::event::Cause::Effect,
+                )
+                .expect("a card to exile");
+        }
+        activate(engine, me(), watch, 2);
+        settle(engine, me());
+        fired(engine, watch)
+    };
+    let top = |engine: &Bench, seat: PlayerId| {
+        *engine
+            .state()
+            .zones
+            .list(ZoneLocation::Library(seat))
+            .last()
+            .expect("a library")
+    };
+    let mine = objects(&engine, ZoneLocation::Battlefield, BEAR)
+        .into_iter()
+        .find(|id| engine.state().object(*id).unwrap().owner == me())
+        .expect("my bear");
+    let held = the(&engine, ZoneLocation::Hand(me()), BEAR);
+    let library = [top(&engine, me()), top(&engine, them())];
+    assert_eq!(exile(&mut engine, &[held]), [0, 0], "from the hand");
+    assert_eq!(exile(&mut engine, &[library[0], mine]), [1, 1]);
+    assert_eq!(exile(&mut engine, &[library[1]]), [1, 1], "not my card");
 }

@@ -100,6 +100,28 @@ fn attackers_at_you_or_your_planeswalkers_are_counted() {
 }
 
 #[test]
+fn cards_leaving_two_zones_at_one_time_are_heard_once() {
+    for (origin, pair) in [
+        ("Library,Graveyard", "ZoneRef::LibraryOrGraveyard"),
+        ("Battlefield,Graveyard", "ZoneRef::BattlefieldOrGraveyard"),
+    ] {
+        says(
+            &when(&format!(
+                "ChangesZoneAll | ValidCards$ Card.!token+YouOwn | Origin$ {origin} | \
+                 Destination$ Exile"
+            )),
+            &[&format!(
+                "Trigger::ChangesZoneAll {{ origin: Some({pair}), destination: \
+                 Some(ZoneRef::Exile)"
+            )],
+        );
+    }
+    refused(&when(
+        "ChangesZoneAll | ValidCards$ Card.YouOwn | Origin$ Hand,Library | Destination$ Exile",
+    ));
+}
+
+#[test]
 fn deeds_are_heard_of_whom_the_script_names() {
     for (event, needle) in [
         (

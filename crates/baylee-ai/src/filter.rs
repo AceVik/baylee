@@ -493,6 +493,12 @@ impl HeuristicAgent {
                     matches!(zone, ZoneRef::Battlefield | ZoneRef::Command | ZoneRef::BattlefieldOrCommand)
                 }
                 ZoneRef::NotBattlefield => zone != ZoneRef::Battlefield,
+                ZoneRef::LibraryOrGraveyard => {
+                    matches!(zone, ZoneRef::Library | ZoneRef::Graveyard)
+                }
+                ZoneRef::BattlefieldOrGraveyard => {
+                    matches!(zone, ZoneRef::Battlefield | ZoneRef::Graveyard)
+                }
                 exact => zone == exact,
             }),
             // The view lists every instance's targets and every player on a

@@ -105,6 +105,8 @@ pub(super) const fn zone_ref_matches(
         R::Command => matches!(zone, Z::Command),
         R::NotBattlefield => !matches!(zone, Z::Battlefield),
         R::BattlefieldOrCommand => matches!(zone, Z::Battlefield | Z::Command),
+        R::LibraryOrGraveyard => matches!(zone, Z::Library | Z::Graveyard),
+        R::BattlefieldOrGraveyard => matches!(zone, Z::Battlefield | Z::Graveyard),
     }
 }
 
@@ -117,7 +119,10 @@ pub(super) const fn changes_zone_all_looks_back(
 ) -> bool {
     use baylee_cards_dsl::ZoneRef as R;
     (matches!(origin, Some(R::Battlefield)) && !matches!(destination, Some(R::Battlefield)))
-        || matches!(origin, Some(R::Graveyard))
+        || matches!(
+            origin,
+            Some(R::Graveyard | R::LibraryOrGraveyard | R::BattlefieldOrGraveyard)
+        )
         || (matches!(destination, Some(R::Hand | R::Library))
             && matches!(
                 origin,

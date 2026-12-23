@@ -1907,6 +1907,11 @@ pub(crate) fn object_was_cast_from_zone(
         )),
         ZoneRef::NotBattlefield => true,
         ZoneRef::Battlefield | ZoneRef::Stack | ZoneRef::BattlefieldOrCommand => false,
+        ZoneRef::BattlefieldOrGraveyard => object_was_cast_from_zone(obj, ZoneRef::Graveyard),
+        ZoneRef::LibraryOrGraveyard => {
+            object_was_cast_from_zone(obj, ZoneRef::Library)
+                || object_was_cast_from_zone(obj, ZoneRef::Graveyard)
+        }
     }
 }
 

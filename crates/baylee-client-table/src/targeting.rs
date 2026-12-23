@@ -909,6 +909,8 @@ fn matches_at(
             // permanents) stay unknown so the client never withholds a legal cast.
             baylee_cards_dsl::ZoneRef::Exile
             | baylee_cards_dsl::ZoneRef::NotBattlefield
+            | baylee_cards_dsl::ZoneRef::LibraryOrGraveyard
+            | baylee_cards_dsl::ZoneRef::BattlefieldOrGraveyard
             | baylee_cards_dsl::ZoneRef::Library
             | baylee_cards_dsl::ZoneRef::Hand => return None,
         },

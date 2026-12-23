@@ -764,6 +764,11 @@ pub enum ZoneRef {
     /// On the battlefield or in the command zone (CR 113.6b: The Ur-Dragon's
     /// eminence static ability).
     BattlefieldOrCommand,
+    // Lane "triggers", appended to preserve replay identities.
+    /// "From your library and/or your graveyard".
+    LibraryOrGraveyard,
+    /// "From graveyards and/or the battlefield".
+    BattlefieldOrGraveyard,
 }
 
 /// An expansion referenced by an expansion-symbol / original-printing rule
