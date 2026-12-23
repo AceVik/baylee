@@ -12,10 +12,6 @@ const TOUGH: u32 = 99_851;
 const RELIC: u32 = 99_852;
 const LAW: u32 = 99_853;
 
-const fn one(of: TargetSpec) -> Option<TargetReq> {
-    Some(TargetReq::one(of))
-}
-
 const CREATURE: TargetSpec = TargetSpec::Object(&Filter::CREATURE);
 const MY_CREATURE: TargetSpec = TargetSpec::Object(&Filter::YOUR_CREATURE);
 const THEIR_CREATURE: TargetSpec = TargetSpec::Object(&Filter::OPPONENT_CREATURE);
@@ -39,7 +35,7 @@ static TIDE: &[SpellMode] = &[
             token: &WHALE,
             amount: Amount::Fixed(1),
         }],
-        targets = one(TargetSpec::AnyPlayer)
+        targets = Some(TargetReq::one(TargetSpec::AnyPlayer))
     ),
     baylee_cards_dsl::mode!(
         &[Effect::bounce(TargetSpec::Object(&Filter::NONLAND))],
@@ -56,41 +52,41 @@ static BRAWL: &[SpellMode] = &[
             kind: CounterKind::P1P1,
             amount: Amount::Fixed(1),
         }],
-        targets = one(CREATURE)
+        targets = Some(TargetReq::one(CREATURE))
     ),
     baylee_cards_dsl::mode!(
         &[Effect::Fight {
             fighter: TargetSlot::First,
             foe: TargetSlot::Second,
         }],
-        targets = one(MY_CREATURE),
-        second_targets = one(THEIR_CREATURE)
+        targets = Some(TargetReq::one(MY_CREATURE)),
+        second_targets = Some(TargetReq::one(THEIR_CREATURE))
     ),
 ];
 /// A noncreature artifact destroyed, or damage equal to its power.
 static RAGE: &[SpellMode] = &[
     baylee_cards_dsl::mode!(
         &[Effect::destroy(TargetSpec::Object(&DEAD_RELIC))],
-        targets = one(TargetSpec::Object(&DEAD_RELIC))
+        targets = Some(TargetReq::one(TargetSpec::Object(&DEAD_RELIC)))
     ),
     baylee_cards_dsl::mode!(
         &[Effect::DamageEqualToPower {
             dealer: TargetSlot::First,
             to: TargetSlot::Second,
         }],
-        targets = one(MY_CREATURE),
-        second_targets = one(THEIR_CREATURE)
+        targets = Some(TargetReq::one(MY_CREATURE)),
+        second_targets = Some(TargetReq::one(THEIR_CREATURE))
     ),
 ];
 /// A tough creature exiled, or a heavy enchantment.
 static VERDICT: &[SpellMode] = &[
     baylee_cards_dsl::mode!(
         &[Effect::exile(TargetSpec::Object(&STURDY))],
-        targets = one(TargetSpec::Object(&STURDY))
+        targets = Some(TargetReq::one(TargetSpec::Object(&STURDY)))
     ),
     baylee_cards_dsl::mode!(
         &[Effect::exile(TargetSpec::Object(&WEIGHTY))],
-        targets = one(TargetSpec::Object(&WEIGHTY))
+        targets = Some(TargetReq::one(TargetSpec::Object(&WEIGHTY)))
     ),
 ];
 /// Deathtouch, or -2/-2.
@@ -102,7 +98,7 @@ static VENOM: &[SpellMode] = &[
             keywords: KeywordSet::DEATHTOUCH,
             duration: Duration::UntilEndOfTurn,
         }],
-        targets = one(CREATURE)
+        targets = Some(TargetReq::one(CREATURE))
     ),
     baylee_cards_dsl::mode!(
         &[Effect::PumpTarget {
@@ -111,7 +107,7 @@ static VENOM: &[SpellMode] = &[
             keywords: KeywordSet::EMPTY,
             duration: Duration::UntilEndOfTurn,
         }],
-        targets = one(CREATURE)
+        targets = Some(TargetReq::one(CREATURE))
     ),
 ];
 static THEIRS: Filter = Filter::And(&[Filter::NONLAND, Filter::ControlledByOpponent]);
@@ -129,7 +125,7 @@ static BARGAIN: &[SpellMode] = &[
                 },
             ],
         }],
-        targets = one(TargetSpec::Object(&THEIRS))
+        targets = Some(TargetReq::one(TargetSpec::Object(&THEIRS)))
     ),
     baylee_cards_dsl::mode!(
         &[
@@ -150,8 +146,8 @@ static BARGAIN: &[SpellMode] = &[
                 otherwise: &[],
             },
         ],
-        targets = one(TargetSpec::AnyOpponent),
-        second_targets = one(TargetSpec::Object(&MINE_TO_GIVE))
+        targets = Some(TargetReq::one(TargetSpec::AnyOpponent)),
+        second_targets = Some(TargetReq::one(TargetSpec::Object(&MINE_TO_GIVE)))
     ),
 ];
 
@@ -216,7 +212,7 @@ fn play(engine: &mut Bench, mode: Option<u8>, targets: Vec<At>) {
                 options
                     .iter()
                     .position(|way| match (mode, way.kind) {
-                        (Some(mode), CastModeKind::Mode(at)) => usize::from(mode) == at as usize,
+                        (Some(mode), CastModeKind::Mode(at)) => usize::from(mode) == at,
                         (None, CastModeKind::Modes(_)) => true,
                         _ => false,
                     })

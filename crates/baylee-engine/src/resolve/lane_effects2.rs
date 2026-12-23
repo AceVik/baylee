@@ -188,7 +188,7 @@ pub(super) fn grant_found_permission(
 /// is exiled by the controller of the spell or ability, as [`super::run`] says
 /// of the steps nobody is asked about.
 ///
-/// COMPAT(rules_revision 6): below it a card exiled right after an answer (a
+/// `COMPAT(rules_revision 6)`: below it a card exiled right after an answer (a
 /// library that was searched for it) was exiled by nobody.
 pub(super) fn answered(
     state: &mut GameState,

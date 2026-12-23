@@ -103,11 +103,7 @@ fn knife(engine: &Bench, seat: PlayerId) -> ObjectId {
 }
 
 fn exiled(engine: &Bench, seat: PlayerId) -> Vec<ObjectId> {
-    engine
-        .state()
-        .zones
-        .list(ZoneLocation::Exile(seat))
-        .to_vec()
+    engine.state().zones.list(ZoneLocation::Exile(seat)).clone()
 }
 
 /// `seat` uses way `index` and everything resolves; how often the watcher
