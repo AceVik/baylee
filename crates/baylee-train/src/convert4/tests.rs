@@ -6,6 +6,8 @@ use baylee_engine::choice::PlayerAction;
 use std::collections::BTreeSet;
 use std::time::Duration;
 
+mod probe;
+
 type HandCards = BTreeSet<(u64, u32)>;
 
 /// Independently replay the producer's hand-sharing setting and record the

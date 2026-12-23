@@ -765,6 +765,7 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                         probe(&super::DecisionProbe {
                             game_id,
                             input_n,
+                            decision_seq: session.decision_seq(),
                             seat: seat_u8,
                             step_cursor: sc,
                             seat_input: matches!(by, Source::Seat)
@@ -772,6 +773,8 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                             turn: view.turn.min(u32::from(u16::MAX)) as u16,
                             source: prov.source,
                             pending: &pending,
+                            view: &view,
+                            state: &state,
                             cands: &cands,
                             target: &target,
                         });
