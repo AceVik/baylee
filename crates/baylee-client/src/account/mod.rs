@@ -54,8 +54,12 @@ use baylee_client_core::settings_map::Row;
 pub(crate) enum Site {
     /// Name, picture, e-mail address, personal details, the public page.
     Profile,
-    /// Password, recovery key, sessions, the download.
+    /// Password, recovery key, sessions.
     Security,
+    /// The download of everything, and deleting the account.
+    // PLATFORM(browser): only the row of a Central session leads there.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    Privacy,
 }
 
 impl Site {
@@ -64,6 +68,7 @@ impl Site {
         let page = match self {
             Self::Profile => "profile",
             Self::Security => "security",
+            Self::Privacy => "privacy",
         };
         format!(
             "{}/{}/account/{page}",

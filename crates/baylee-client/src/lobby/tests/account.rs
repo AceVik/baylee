@@ -109,11 +109,13 @@ fn what_central_keeps_to_its_website_is_opened_there() {
     }
     press(&mut app, act(AccountPress::Open(Site::Profile)));
     press(&mut app, act(AccountPress::Open(Site::Security)));
+    press(&mut app, act(AccountPress::Open(Site::Privacy)));
     assert_eq!(
         source::take_opened_urls_for_test(&app),
         [
             "https://baylee.app/en/account/profile",
-            "https://baylee.app/en/account/security"
+            "https://baylee.app/en/account/security",
+            "https://baylee.app/en/account/privacy"
         ]
     );
 }
@@ -420,4 +422,31 @@ fn what_central_decided_is_said_with_its_reason() {
     ] {
         assert!(said.contains(&sentence), "{sentence:?} is missing:\n{said}");
     }
+}
+
+/// *Sign out everywhere else* counts what it ends. Another client's session
+/// is the website's to end, so with one browser beside it there is nothing to
+/// sign out together.
+#[test]
+fn another_client_is_not_among_the_ones_signed_out_together() {
+    let (mut app, _jobs) = page();
+    let mut own = all();
+    let signed_in = own.signed_in.told_mut().expect("told");
+    signed_in.plays.truncate(1);
+    for session in &mut signed_in.sessions {
+        if !session.current {
+            session.kind = baylee_account::owner::SessionKind::Native;
+        }
+    }
+    assert!(signed_in.sessions.iter().any(|session| !session.current));
+    answered(&mut app, own);
+    let said = labels(&mut app).join("\n");
+    assert!(
+        said.contains(Phrase::SignedInClient.text(Lang::En)),
+        "{said}"
+    );
+    assert!(
+        !said.contains(Phrase::SignOutOthers.text(Lang::En)),
+        "{said}"
+    );
 }
