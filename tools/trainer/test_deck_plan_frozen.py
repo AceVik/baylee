@@ -85,18 +85,19 @@ class FrozenDeckPlanTests(unittest.TestCase):
         self.assertTrue(root.is_absolute())
         torch.set_num_threads(1)
         cases = json.load(sys.stdin)
-        self.assertEqual(cases["schema"], "deck_plan_frozen_v3")
+        self.assertEqual(cases["schema"], "deck_plan_frozen_v4")
         net = self._load_player(root)
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
         session = ort.InferenceSession(str(root / "graphs" / "model.k2.onnx"), options,
                                        providers=["CPUExecutionProvider"])
-        for key in ("alone", "paired", "mixed"):
+        for key in ("alone", "paired", "mixed", "casts"):
             with self.subTest(case=key):
                 self._check_decision(net, session, cases[key], key)
 
     def _check_decision(self, net, session, fixture, case):
         inputs = self._inputs(fixture["tensors"])
+        self.assertEqual(fixture["casts"] is not None, case == "casts")
         rows = fixture["frame"]["entities"]
         known = torch.tensor([[row is not None for row in rows]], dtype=torch.bool)
         self.assertEqual(known.shape, inputs["entity_mask"].shape)
@@ -180,3 +181,44 @@ class FrozenDeckPlanTests(unittest.TestCase):
         print(f"case={case} max_onnx_error={error:.8g} "
               f"mechanical_grad_norm={grad[:, mechanical].norm().item():.8g} "
               f"known_grad_norm={grad[:, -1].norm().item():.8g}", flush=True)
+        if case == "casts":
+            self._check_cast_margin(net, args, inputs, fixture["casts"], (board, pad),
+                                    features, known, mechanical)
+
+    @torch.no_grad()
+    def _check_cast_margin(self, net, args, inputs, casts, encoded, features, known, axis):
+        # Rust supplies the locations of the legal CastSpell actions by object
+        # identity. Cross-check them against the tensors actually sent to K2.
+        a, b = [cast["candidate"] for cast in casts]
+        i, j = [cast["entity"] for cast in casts]
+        self.assertNotEqual(a, b)
+        self.assertNotEqual(i, j)
+        self.assertGreaterEqual(min(a, b, i, j), 0)
+        self.assertTrue(inputs["cand_mask"][0, [a, b]].all().item())
+        self.assertEqual(inputs["cand_entity_idx"][0, [a, b]].tolist(), [i, j])
+        self.assertTrue(known[0, [i, j]].all().item())
+        self.assertGreater(features[0, i, axis].item(), features[0, j, axis].item())
+        swapped = features.clone()
+        swapped[0, [i, j], axis] = features[0, [j, i], axis]
+
+        # A fixed, non-constant direction, independent of weights, outputs
+        # and gradients. Only the mechanical column is active.
+        probe = DeckPlanProjection(net.cfg.d_model)
+        probe.weight[::2, axis] = 1
+        probe.weight[1::2, axis] = -1
+        original, pad = probe(encoded, features, known)
+        control, other_pad = probe(encoded, swapped, known)
+        self.assertIs(pad, other_pad)
+        changed = (original != control).any(dim=-1)
+        expected = torch.zeros_like(changed)
+        expected[0, [M4.RECURRENT_SLOTS + i, M4.RECURRENT_SLOTS + j]] = True
+        self.assertTrue(torch.equal(changed, expected))
+        pair = torch.stack([net(*args, encoded_board=(x, pad))[1][0, [a, b]]
+                            for x in (original, control)])
+        self.assertTrue(torch.isfinite(pair).all().item())
+        margins = pair[:, 0].double() - pair[:, 1].double()
+        delta = (margins[0] - margins[1]).item()
+        tolerance = 8 * torch.finfo(pair.dtype).eps * max(1., pair.abs().max().item())
+        self.assertGreater(abs(delta), tolerance)
+        print(f"cast_margin={margins[0].item():.8g} swapped_margin={margins[1].item():.8g} "
+              f"delta={delta:.8g} tolerance={tolerance:.8g}", flush=True)
