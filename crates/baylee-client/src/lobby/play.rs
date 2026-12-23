@@ -208,9 +208,54 @@ pub(super) fn draw(
             scrolled,
             (HeroAnchors::default(), None),
         );
+    } else if state.covered && state.play.page == StepPage::House {
+        against_the_house(commands, root, state, metrics, kit, scrolled);
     } else {
         home(commands, root, state, metrics, kit, scrolled);
     }
+}
+
+/// The page behind the bell on Play's step: the deck, the house's strength
+/// and the start, in the middle of the table.
+fn against_the_house(
+    commands: &mut Commands,
+    root: Entity,
+    state: &LobbyState,
+    metrics: Metrics,
+    kit: Kit,
+    scrolled: &Scrolled,
+) {
+    walk_as_drawn(commands, false);
+    let body = commands
+        .spawn((
+            PageBody::Tables,
+            Node {
+                width: percent(100),
+                flex_grow: 1.0,
+                min_height: px(0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                padding: UiRect::all(px_fixed(kit.m.body)),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(root).add_child(body);
+    let lane = commands
+        .spawn((
+            ChildOf(body),
+            Node {
+                width: kit.m.px(560.0),
+                max_width: percent(100),
+                flex_direction: FlexDirection::Column,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let more = hero(commands, lane, state, metrics, kit);
+    sheets(commands, root, state, metrics, kit, scrolled, (more, None));
 }
 
 fn home(
@@ -226,9 +271,8 @@ fn home(
         frame,
         ShellFrame::Phone | ShellFrame::Wide | ShellFrame::Vast
     );
-    let house = state.covered && state.play.page == StepPage::House;
-    let activities = state.draws_activities() && !house;
-    let solo = house || (!activities && offline_home(state));
+    let activities = state.draws_activities();
+    let solo = !activities && offline_home(state);
     let body = commands
         .spawn((
             if state.hub == Hub::Tables {
@@ -266,7 +310,7 @@ fn home(
     commands.entity(root).add_child(body);
     // Under each other the tables come first, with the row that finds and
     // opens one as their head; beside the lane that row opens the lane.
-    let tables_first = tables_first(state, kit) && !house;
+    let tables_first = tables_first(state, kit);
     walk_as_drawn(commands, tables_first);
     let mut tables_more = None;
     if tables_first {
@@ -276,7 +320,7 @@ fn home(
     // The same for a guest and for an account: a table first, then Ranked,
     // the Adventure, and the two small entries.
     let mut hero_more = HeroAnchors::default();
-    if house || (state.lobby.offline() && !activities) {
+    if state.lobby.offline() && !activities {
         hero_more = hero(commands, lane, state, metrics, kit);
         #[cfg(not(target_arch = "wasm32"))]
         if !state.covered {

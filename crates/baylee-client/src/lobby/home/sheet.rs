@@ -4,6 +4,7 @@
 //! It is written again only when what it says or where it lies changes, so
 //! that the list keeps its place while the lobby around it is drawn anew.
 
+use super::paper::Papers;
 use super::words::{Face, INK, font_of};
 use super::{Home, Staged};
 use crate::ambience::Feel;
@@ -16,16 +17,11 @@ use baylee_client_core::lobby::home::step::{self, Leads, SHEET, SHEET_LOW, Waiti
 use baylee_client_core::lobby::home::{Area, Fit};
 use baylee_client_kit::elide::ElideText;
 use baylee_client_kit::scroll::WheelScrolls;
-use bevy::asset::RenderAssetUsages;
-use bevy::input_focus::InputFocus;
+use bevy::input_focus::{InputFocus, InputFocusVisible};
 use bevy::prelude::*;
-use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 
-/// The paper, lit from above.
-const PAPER: [Color; 2] = [
-    Color::srgb(0.953, 0.890, 0.733),
-    Color::srgb(0.839, 0.741, 0.525),
-];
+/// The room of the sentence for no table: two lines, in type sizes.
+const NOBODY: f32 = 2.7;
 /// How far it lies from straight, in degrees.
 const TURN: f32 = -0.4;
 /// A line under the pointer.
@@ -38,8 +34,6 @@ const BRASS: [Color; 2] = [
     Color::srgb(0.690, 0.522, 0.208),
 ];
 const BRASS_EDGE: Color = Color::srgb(0.420, 0.294, 0.094);
-/// The grain's tile, in pixels.
-const GRAIN: u32 = 240;
 
 /// The sheet, and what it was written from.
 #[derive(Component, Clone, PartialEq, Debug)]
@@ -99,7 +93,7 @@ impl Measures {
     /// How high the sheet is with this many lines.
     pub(super) fn high(&self, lines: usize) -> f32 {
         let list = if lines == 0 {
-            self.text * 3.4
+            self.text * NOBODY
         } else {
             self.pitch * self.shown(lines)
         };
@@ -141,8 +135,7 @@ pub(super) fn write(
     social: Option<Res<crate::social::SocialHost>>,
     staged: Option<Res<Staged>>,
     fonts: Option<Res<UiFonts>>,
-    images: Option<ResMut<Assets<Image>>>,
-    mut grain: Local<Option<Handle<Image>>>,
+    papers: Option<Res<Papers>>,
     standing: Query<(Entity, &Sheet)>,
     lists: Query<&ScrollPosition, With<Lines>>,
 ) {
@@ -182,36 +175,7 @@ pub(super) fn write(
     for (old, _) in &standing {
         commands.entity(old).try_despawn();
     }
-    let grain =
-        images.map(|mut images| grain.get_or_insert_with(|| images.add(speckled())).clone());
-    draw(&mut commands, &fonts, sheet, grain, at);
-}
-
-/// Paper's grain, a tile of it: brown at up to a fifth, never the same twice
-/// within itself and always the same from one start to the next.
-fn speckled() -> Image {
-    let mut seed = 0x2f6e_2b1d_u32;
-    let mut data = Vec::with_capacity((GRAIN * GRAIN * 4) as usize);
-    for _ in 0..GRAIN * GRAIN {
-        seed ^= seed << 13;
-        seed ^= seed >> 17;
-        seed ^= seed << 5;
-        let noise = (seed >> 24) as u8;
-        // Most of it is nearly clean: few specks, and faint ones.
-        let dark = u16::from(noise) * u16::from(noise) / 255;
-        data.extend_from_slice(&[92, 58, 18, (dark / 6) as u8]);
-    }
-    Image::new(
-        Extent3d {
-            width: GRAIN,
-            height: GRAIN,
-            depth_or_array_layers: 1,
-        },
-        TextureDimension::D2,
-        data,
-        TextureFormat::Rgba8UnormSrgb,
-        RenderAssetUsages::RENDER_WORLD,
-    )
+    draw(&mut commands, &fonts, sheet, papers.as_deref(), at);
 }
 
 fn words(fonts: &UiFonts, face: Face, text: &str, size: f32, ink: Color) -> impl Bundle {
@@ -228,7 +192,7 @@ fn draw(
     commands: &mut Commands,
     fonts: &UiFonts,
     sheet: Sheet,
-    grain: Option<Handle<Image>>,
+    papers: Option<&Papers>,
     scrolled: f32,
 ) {
     let m = Measures::of(&sheet.fit);
@@ -249,10 +213,6 @@ fn draw(
                 ..default()
             },
             UiTransform::from_rotation(Rot2::degrees(TURN)),
-            BackgroundGradient::from(LinearGradient::to_bottom(vec![
-                ColorStop::auto(PAPER[0]),
-                ColorStop::auto(PAPER[1]),
-            ])),
             BoxShadow::new(
                 Color::srgba(0.0, 0.0, 0.0, 0.62),
                 px(0),
@@ -265,21 +225,9 @@ fn draw(
             Pickable::default(),
         ))
         .id();
-    if let Some(grain) = grain {
-        commands.spawn((
-            ChildOf(paper),
-            super::again::full(),
-            ImageNode {
-                image: grain,
-                image_mode: NodeImageMode::Tiled {
-                    tile_x: true,
-                    tile_y: true,
-                    stretch_value: 1.0,
-                },
-                ..default()
-            },
-            Pickable::IGNORE,
-        ));
+    if let Some(papers) = papers {
+        commands.spawn((ChildOf(paper), papers.ground(1.0)));
+        commands.spawn((ChildOf(paper), papers.grain()));
     }
     head(commands, fonts, paper, &m, lang, count);
     if count == 0 {
@@ -288,7 +236,7 @@ fn draw(
             ChildOf(paper),
             Node {
                 margin: UiRect::horizontal(px(m.margin)),
-                height: px(m.text * 3.4),
+                height: px(m.text * NOBODY),
                 ..default()
             },
             Text::new(text),
@@ -340,6 +288,8 @@ fn draw(
     commands.entity(all).insert((
         Press::Play(PlayPress::AllTables),
         Stop::new(orders::STEP.name, "all"),
+        Inked,
+        BorderColor::DEFAULT,
         Pickable::default(),
         BackgroundColor(Color::NONE),
         Feel::tinting_to(Color::NONE, TOUCHED),
@@ -396,6 +346,7 @@ fn foot(commands: &mut Commands, paper: Entity, m: &Measures) -> Entity {
                 height: px(m.foot),
                 flex_shrink: 0.0,
                 padding: UiRect::horizontal(px(m.margin)),
+                border: UiRect::all(px(1.0)),
                 align_items: AlignItems::Center,
                 ..default()
             },
@@ -428,16 +379,17 @@ fn row(
                 u8::try_from(at).unwrap_or(u8::MAX),
             ),
             OwnArrows,
+            Inked,
             Node {
                 height: px(m.pitch),
                 flex_shrink: 0.0,
                 padding: UiRect::horizontal(px(m.margin)),
                 column_gap: px(m.margin * 0.6),
                 align_items: AlignItems::Center,
-                border: UiRect::top(px(1.0)),
+                border: UiRect::all(px(1.0)),
                 ..default()
             },
-            BorderColor::all(RULE),
+            BorderColor::DEFAULT,
             BackgroundColor(Color::NONE),
             Feel::tinting_to(Color::NONE, TOUCHED),
             Pickable::default(),
@@ -544,6 +496,38 @@ pub(super) fn count_below(
         if text.0 != next {
             text.0 = next;
         }
+    }
+}
+
+/// A stop on the paper: where the keys are is drawn round it in ink, never as
+/// the kit's bright ring.
+#[derive(Component, Clone, Copy)]
+pub(super) struct Inked;
+
+/// Draws the ink where the keys are, and the hairline over every other line.
+pub(super) fn ink(
+    focus: Option<Res<InputFocus>>,
+    visible: Option<Res<InputFocusVisible>>,
+    mut stops: Query<(Entity, &Stop, &mut BorderColor), With<Inked>>,
+    new: Query<(), Added<Inked>>,
+) {
+    let (Some(focus), Some(visible)) = (focus, visible) else {
+        return;
+    };
+    if !(focus.is_changed() || visible.is_changed() || !new.is_empty()) {
+        return;
+    }
+    for (entity, stop, mut edge) in &mut stops {
+        edge.set_if_neq(if visible.0 && focus.get() == Some(entity) {
+            BorderColor::all(INK)
+        } else if stop.id == "open" {
+            BorderColor {
+                top: RULE,
+                ..BorderColor::DEFAULT
+            }
+        } else {
+            BorderColor::DEFAULT
+        });
     }
 }
 

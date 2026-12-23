@@ -398,3 +398,28 @@ fn the_book_tells_of_a_newer_version() {
     };
     assert_ne!(news(Some(fetching)), Some(newer));
 }
+
+/// Where the keys are on the paper is drawn in ink, on one line at a time.
+#[test]
+fn a_line_with_the_keys_on_it_is_framed_in_ink() {
+    let mut app = lobby((1280.0, 720.0), everything());
+    waiting(&mut app, &[("One", 1), ("Two", 2)]);
+    press_key(&mut app, KeyCode::Enter, Key::Enter, &[]);
+    app.update();
+    let framed = |app: &mut App| {
+        let mut query = app.world_mut().query::<(&Stop, &BorderColor)>();
+        let on_paper = query.iter(app.world()).filter(|(stop, _)| {
+            stop.table == orders::STEP.name && ["open", "all"].contains(&stop.id)
+        });
+        on_paper
+            .filter(|(_, edge)| edge.left.alpha() > 0.5)
+            .map(|(stop, _)| (stop.id, stop.item))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(framed(&mut app), []);
+    for to in [("open", 0), ("open", 1), ("all", 0)] {
+        press_key(&mut app, KeyCode::ArrowDown, Key::ArrowDown, &[]);
+        app.update();
+        assert_eq!(framed(&mut app), [to]);
+    }
+}

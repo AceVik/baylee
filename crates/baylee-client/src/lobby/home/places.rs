@@ -181,9 +181,13 @@ pub(super) fn lay(
     }
 }
 
-/// The places' focus is shown by their light and their marks, never by the
-/// kit's ring round a rectangle nobody drew.
-pub(super) fn no_ring(mut commands: Commands, rings: Query<Entity, (With<On>, Added<Outline>)>) {
+/// The places' focus is shown by their light and their marks and a line's by
+/// its ink, never by the kit's ring.
+#[allow(clippy::type_complexity)] // one filter
+pub(super) fn no_ring(
+    mut commands: Commands,
+    rings: Query<Entity, (Or<(With<On>, With<super::sheet::Inked>)>, Added<Outline>)>,
+) {
     for ringed in &rings {
         commands.entity(ringed).try_remove::<Outline>();
     }

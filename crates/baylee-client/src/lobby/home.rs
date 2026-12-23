@@ -12,6 +12,7 @@ pub(super) mod again;
 pub(super) mod beam;
 mod facts;
 mod light;
+mod paper;
 mod places;
 pub(super) mod scene;
 mod sheet;
@@ -189,6 +190,7 @@ pub(super) fn install(app: &mut App) {
             Update,
             (
                 facts::read,
+                paper::paint.run_if(not(resource_exists::<paper::Papers>)),
                 (
                     words::write,
                     slips::write,
@@ -197,7 +199,13 @@ pub(super) fn install(app: &mut App) {
                     places::draw_marks,
                 ),
                 (beam::hang, beam::turn, beam::stops, places::no_ring),
-                (places::arrows, sheet::reveal, sheet::count_below).chain(),
+                (
+                    places::arrows,
+                    sheet::reveal,
+                    sheet::count_below,
+                    sheet::ink,
+                )
+                    .chain(),
                 light::feel,
                 (light::move_in, light::colour, slips::lift, places::mark),
             )

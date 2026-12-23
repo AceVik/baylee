@@ -1,6 +1,7 @@
 //! The slips of paper: a sentence about a thing, while it is hot.
 
 use super::light::Heat;
+use super::paper::Papers;
 use super::{Home, Said};
 use crate::hud::UiFonts;
 use crate::lobby::LobbyState;
@@ -21,12 +22,6 @@ const TURN: f32 = -2.0;
 /// Laid out twice as large as it is drawn, like every turned word here.
 const SHARP: f32 = 2.0;
 
-/// Its upper and its lower edge.
-const PAPER: [Color; 2] = [
-    Color::srgb(0.945, 0.875, 0.706),
-    Color::srgb(0.863, 0.769, 0.557),
-];
-
 /// A slip of paper, and what it was written from.
 #[derive(Component, PartialEq, Clone, Debug)]
 pub(super) struct Slip {
@@ -38,6 +33,10 @@ pub(super) struct Slip {
 /// The paper itself, inside the slip's anchor.
 #[derive(Component)]
 pub(super) struct Paper(Thing);
+
+/// What one sees of the paper.
+#[derive(Component)]
+pub(super) struct Ground(Thing);
 
 /// Its words.
 #[derive(Component)]
@@ -78,6 +77,7 @@ pub(super) fn write(
     fonts: Option<Res<UiFonts>>,
     stages: Query<Entity, With<super::scene::Stage>>,
     slips: Query<(Entity, &Slip)>,
+    papers: Option<Res<Papers>>,
 ) {
     if !(home.is_changed() || said.is_changed() || state.is_changed()) {
         return;
@@ -129,7 +129,6 @@ pub(super) fn write(
                 Node {
                     flex_shrink: 0.0,
                     padding: UiRect::axes(px(size * SIDES), px(size * ENDS)),
-                    border_radius: BorderRadius::all(px(size * 0.1)),
                     ..default()
                 },
                 UiTransform {
@@ -137,11 +136,13 @@ pub(super) fn write(
                     scale: Vec2::splat(1.0 / SHARP),
                     ..default()
                 },
-                BackgroundGradient::default(),
                 BoxShadow::default(),
                 Pickable::IGNORE,
             ))
             .id();
+        if let Some(papers) = &papers {
+            commands.spawn((Ground(thing), ChildOf(paper), papers.ground(SHARP)));
+        }
         commands.spawn((
             Sentence(thing),
             ChildOf(paper),
@@ -161,13 +162,8 @@ pub(super) fn write(
 pub(super) fn lift(
     heat: Res<Heat>,
     mut slips: Query<(&Slip, &mut Visibility)>,
-    mut papers: Query<(
-        &Paper,
-        &ChildOf,
-        &mut UiTransform,
-        &mut BackgroundGradient,
-        &mut BoxShadow,
-    )>,
+    mut papers: Query<(&Paper, &ChildOf, &mut UiTransform, &mut BoxShadow)>,
+    mut grounds: Query<(&Ground, &mut ImageNode)>,
     mut words: Query<(&Sentence, &mut TextColor)>,
     mut drawn: Local<[f32; Thing::ALL.len()]>,
 ) {
@@ -178,21 +174,13 @@ pub(super) fn lift(
             Visibility::Hidden
         });
     }
-    for (paper, anchor, mut at, mut ground, mut shadow) in &mut papers {
+    for (paper, anchor, mut at, mut shadow) in &mut papers {
         let up = heat.slip(paper.0);
         let u = slips.get(anchor.parent()).map_or(1.0, |(s, _)| s.fit.u);
         if up <= 0.0 && drawn[paper.0.index()] <= 0.0 {
             continue;
         }
         at.translation = Val2::px(0.0, RISE * u * (1.0 - up));
-        *ground = BackgroundGradient::from(LinearGradient {
-            angle: LinearGradient::TO_BOTTOM,
-            stops: PAPER
-                .iter()
-                .map(|c| ColorStop::from(c.with_alpha(up)))
-                .collect(),
-            ..default()
-        });
         *shadow = BoxShadow::new(
             Color::srgba(0.0, 0.0, 0.0, 0.5 * up),
             px(0),
@@ -200,6 +188,12 @@ pub(super) fn lift(
             px(0),
             px(8.0 * u * SHARP),
         );
+    }
+    for (ground, mut image) in &mut grounds {
+        let next = Color::WHITE.with_alpha(heat.slip(ground.0));
+        if image.color != next {
+            image.color = next;
+        }
     }
     for (said, mut ink) in &mut words {
         let next = super::words::INK.with_alpha(heat.slip(said.0));
