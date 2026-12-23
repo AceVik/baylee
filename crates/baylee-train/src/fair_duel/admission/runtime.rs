@@ -13,7 +13,7 @@ mod evidence;
 mod own;
 mod raw;
 pub use evidence::{HostFacts, HostRecord};
-pub use raw::RawDuel;
+pub use raw::{RawDuel, RawRecord};
 
 #[cfg(test)]
 mod tests;

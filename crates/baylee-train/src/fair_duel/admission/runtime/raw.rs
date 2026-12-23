@@ -12,6 +12,47 @@ pub struct RawDuel<'a> {
     answers: Vec<(u64, StepProvenance4)>,
 }
 
+/// Private diagnostic evidence. The model comes from the bound player,
+/// and the positions have been checked against the replayed host record.
+pub struct RawRecord {
+    host: HostRecord,
+    model: ModelIdentity,
+    answers: Vec<(u64, StepProvenance4)>,
+    neural: usize,
+}
+
+impl RawRecord {
+    /// Full original session. Contains hidden information.
+    #[must_use]
+    pub const fn host(&self) -> &HostRecord {
+        &self.host
+    }
+
+    /// Graph and metadata used to answer the network seat's questions.
+    #[must_use]
+    pub const fn model(&self) -> &ModelIdentity {
+        &self.model
+    }
+
+    /// Every network seat answer, in zero-based host decision order.
+    #[must_use]
+    pub fn answers(&self) -> &[(u64, StepProvenance4)] {
+        &self.answers
+    }
+
+    /// Accepted neural decisions, excluding forced answers.
+    #[must_use]
+    pub const fn neural(&self) -> usize {
+        self.neural
+    }
+
+    /// Accepted single-option answers verified by the strict decoder.
+    #[must_use]
+    pub fn forced(&self) -> usize {
+        self.answers.len() - self.neural
+    }
+}
+
 impl Duel {
     /// Begin a strict raw diagnostic with the exact requested model.
     /// Use a dedicated raw player. Its strict decoder stays enabled.
@@ -70,12 +111,36 @@ impl RawDuel<'_> {
         Ok(ended)
     }
 
-    /// Return the private record and each accepted network decision's
-    /// zero-based position and provenance. This does not certify timing.
+    /// Bind the actual model and answers to the original host record.
+    /// This does not certify timing or authorize scoring.
     ///
     /// # Errors
-    /// Rejects any game that fails the original host's completion checks.
-    pub fn finish(self) -> Result<(HostRecord, Vec<(u64, StepProvenance4)>)> {
-        Ok((self.host.finish()?, self.answers))
+    /// Rejects failed host checks, missing, extra or misattributed answers.
+    pub fn finish(self) -> Result<RawRecord> {
+        let (host, positions) = self.host.finish_with_positions()?;
+        let neural = check_answers(&positions, &self.answers)?;
+        Ok(RawRecord {
+            host,
+            model: self.player.model_identity().clone(),
+            answers: self.answers,
+            neural,
+        })
     }
 }
+
+fn check_answers(positions: &[u64], answers: &[(u64, StepProvenance4)]) -> Result<usize> {
+    ensure!(positions.len() == answers.len(), "wrong raw answer count");
+    let mut neural = 0;
+    for (expected, (actual, origin)) in positions.iter().zip(answers) {
+        ensure!(actual == expected, "wrong raw answer position");
+        match origin.source {
+            SourceKind4::Net => neural += 1,
+            SourceKind4::Forced => {}
+            _ => anyhow::bail!("unexpected raw answer source"),
+        }
+    }
+    Ok(neural)
+}
+
+#[cfg(test)]
+mod tests;

@@ -16,10 +16,15 @@ fn private_record_requires_a_complete_matching_host_game() -> Result<()> {
     let mut duel = start()?;
     // Both decks contain only lands. The second player keeps seven,
     // draws first and loses to an empty library under ordinary rules.
+    let mut positions = Vec::new();
+    let mut index = 0;
     while !duel.step(|view, question| {
+        let n = index;
+        index += 1;
         let Some(pending) = question else {
             return Ok(None);
         };
+        positions.push(n);
         if let Pending::DiscardChoice { count, .. } = pending {
             return Ok(Some(PlayerAction::ChooseObjects {
                 objects: view
@@ -34,7 +39,9 @@ fn private_record_requires_a_complete_matching_host_game() -> Result<()> {
             timeout_answer(pending).context("unexpected land-only decision")?,
         ))
     })? {}
-    let host = duel.finish()?;
+    let (host, verified) = duel.finish_with_positions()?;
+    assert!(!positions.is_empty() && positions.len() < usize::try_from(index)?);
+    assert_eq!(verified, positions);
     let facts = host.facts();
     assert_eq!(facts.result.reason, EndReason::LastPlayerStanding);
     assert_eq!(
