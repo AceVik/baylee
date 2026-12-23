@@ -3038,6 +3038,14 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
         if let Some(pending) = ask_offered_life_gain(state, res) {
             return Flow::Wait(pending);
         }
+        if state.owes_tokens() && !res.mana_ability {
+            let since = state.journal.last_seq();
+            state.entries.begin_event(since, Some(res.controller));
+            let pending = token_offer::ask_owed(state, res);
+            if let Some(flow) = order_before_continuing(state, res, pending) {
+                return flow;
+            }
+        }
         if res.pc >= res.effects.len() {
             if let Some(pending) = tapped_mana::settle(state, res) {
                 return Flow::Wait(pending);
@@ -3308,14 +3316,7 @@ pub(crate) fn commit_damage_rider(
 
 /// Executes one operation; returns `Some(pending)` when it suspends.
 fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pending> {
-    // A mana ability asks nothing it does not print.
-    if res.mana_ability || !token_offer::may_come(state) {
-        return exec_once(state, res, op);
-    }
-    let before = (state.clone(), res.clone());
-    let outer = token_offer::begin(state);
-    let pending = exec_once(state, res, op);
-    token_offer::end(state, res, before, outer).or(pending)
+    token_offer::carry_out(state, res, op, exec_once)
 }
 
 #[allow(clippy::too_many_lines)] // flat dispatch table between choice and immediate ops

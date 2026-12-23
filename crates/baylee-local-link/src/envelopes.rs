@@ -1,6 +1,7 @@
 //! Decode seat envelopes and merge consecutive log frames.
 use crate::HostMessage;
 use baylee_engine::choice::Pending;
+use baylee_engine::engine::DecisionNote;
 use baylee_protocol::v1::{self, Envelope};
 use baylee_view::{LogTail, StaticReader, ViewReader};
 
@@ -83,10 +84,7 @@ pub fn host_message(envelope: Envelope, views: &mut SeatViews) -> Option<HostMes
                 // stands without it.
                 Ok(pending) => HostMessage::Choice(
                     Box::new(pending),
-                    (!req.context.is_empty())
-                        .then(|| baylee_core::wire::decode(&req.context).ok())
-                        .flatten()
-                        .map(Box::new),
+                    DecisionNote::from_wire(&req.context).map(Box::new),
                 ),
                 Err(e) => HostMessage::Failed(format!("unreadable choice: {e}")),
             }

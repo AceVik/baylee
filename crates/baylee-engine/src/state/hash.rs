@@ -128,6 +128,7 @@ impl GameState {
             face_down_copied_bases,
             numeric_failure,
             token_offer,
+            owed_tokens,
             constrained_payments,
             replacement_rules,
             shields,
@@ -447,6 +448,10 @@ impl GameState {
         if let Some(offer) = token_offer {
             h.u16(1380);
             offer.hash(&mut h);
+        }
+        if !owed_tokens.is_empty() {
+            h.u16(1383);
+            owed_tokens.hash(&mut h);
         }
         h.finish()
     }

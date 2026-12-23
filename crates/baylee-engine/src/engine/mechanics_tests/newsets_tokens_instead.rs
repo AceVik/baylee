@@ -2,12 +2,15 @@
 //! tokens instead" (`ReplacementRule::MayCreateTokensInstead`, CR 614.1a,
 //! 614.5, 616.1, 707.2).
 use super::*;
+use crate::engine::{OfferedToken, TokenOfferOrder};
 use baylee_cards_dsl::{
     Amount, AmountCmp, Condition, CopyCleanup, CopyMod, Filter, PlayerRel, ReplacementRule,
     SPIRIT_X_X_WHITE, TargetReq, TargetSpec, TokenDef, TokensInstead,
 };
 use baylee_cards_dsl::{activated, cost, spell};
 use baylee_core::generated::subtypes::artifact;
+
+mod order_and_place;
 
 /// "… you may create that many Marker tokens instead."
 const MARKS: u32 = 8170;
@@ -107,6 +110,16 @@ static ENDURES: &[AbilityDef] = &[activated!(
 )];
 
 fn board(seed: u64, mine: &[u32], theirs: &[u32], hand: &[u32]) -> Bench {
+    let mut e = bench_now(
+        seed,
+        pool(),
+        [Seat::with(mine).holding(hand), Seat::with(theirs)],
+    );
+    to_main(&mut e, me());
+    e
+}
+
+fn pool() -> Vec<&'static CardDef> {
     let permanent = |index, name, abilities| {
         card(
             index,
@@ -136,22 +149,23 @@ fn board(seed: u64, mine: &[u32], theirs: &[u32], hand: &[u32]) -> Bench {
             abilities,
         )
     };
-    let mut e = bench_now(
-        seed,
-        vec![
-            permanent(MARKS, "Marks", MARKING),
-            creature(MIRROR, "Mirror", 4, 4, MIRRORING),
-            card(CROWN, crown, KeywordSet::EMPTY, CROWNING),
-            permanent(DOUBLER, "Doubler", DOUBLING),
-            sorcery(RISE, RISES),
-            sorcery(FORGE, FORGES),
-            creature(GIANT, "Giant", 3, 5, &[]),
-            creature(ENDURER, "Endurer", 1, 1, ENDURES),
-        ],
-        [Seat::with(mine).holding(hand), Seat::with(theirs)],
-    );
-    to_main(&mut e, me());
-    e
+    vec![
+        permanent(MARKS, "Marks", MARKING),
+        creature(MIRROR, "Mirror", 4, 4, MIRRORING),
+        card(CROWN, crown, KeywordSet::EMPTY, CROWNING),
+        permanent(DOUBLER, "Doubler", DOUBLING),
+        sorcery(RISE, RISES),
+        sorcery(FORGE, FORGES),
+        creature(GIANT, "Giant", 3, 5, &[]),
+        creature(ENDURER, "Endurer", 1, 1, ENDURES),
+        permanent(order_and_place::PIPER, "Piper", order_and_place::PIPES),
+        permanent(order_and_place::HUNTER, "Hunter", order_and_place::HUNTS),
+        permanent(order_and_place::WORDS, "Words", order_and_place::SPEAKS),
+        sorcery(order_and_place::KILL, order_and_place::KILLS),
+        sorcery(order_and_place::CURSE, order_and_place::CURSES),
+        sorcery(order_and_place::SWEEP, order_and_place::SWEEPS),
+        sorcery(order_and_place::AVENGE, order_and_place::AVENGES),
+    ]
 }
 
 /// Casts a free instant and walks to the first question it asks, or through it.
@@ -202,6 +216,34 @@ fn asks_about(e: &Bench, index: u32) {
         "{:?}",
         e.pending()
     );
+}
+
+/// What the question says a no and a yes come to, and where the offer stands.
+type Told = (Vec<(String, u32)>, Vec<(String, u32)>, TokenOfferOrder);
+
+fn told(e: &Bench) -> Told {
+    let context = e.decision_context();
+    let offer = context.tokens_instead.expect("an offer of other tokens");
+    let list = |tokens: &[(OfferedToken, u32)]| {
+        tokens
+            .iter()
+            .map(|(kind, count)| {
+                let name = match kind {
+                    OfferedToken::Def(token) => token.name.to_owned(),
+                    OfferedToken::Card(card, face) => format!("{}/{face}", card.get()),
+                    OfferedToken::Chosen => "chosen".to_owned(),
+                    OfferedToken::Unnamed => "unnamed".to_owned(),
+                };
+                (name, *count)
+            })
+            .collect()
+    };
+    (list(&offer.declined), list(&offer.accepted), offer.order)
+}
+
+fn named(tokens: &[(&str, u32)]) -> Vec<(String, u32)> {
+    let named = tokens.iter().map(|(name, count)| ((*name).into(), *count));
+    named.collect()
 }
 
 /// The names of the tokens on the battlefield, in the order they came.

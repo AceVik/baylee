@@ -1009,6 +1009,9 @@ enum PlanKind {
     },
     /// Which complete replacement applies to the front waiting life gain.
     LifeGainReplacement,
+    /// Whether the tokens an event outside a resolution creates are replaced
+    /// (`resolve::token_offer::settle_owed`).
+    OwedTokens,
     /// Target choice for a synthetic trigger (granted triggered ability).
     SyntheticTriggerTarget {
         /// The queued trigger.
@@ -2681,9 +2684,10 @@ mod storied;
 mod target_count;
 mod target_total;
 mod targeting;
+pub use crate::resolve::token_offer::{OfferedToken, OfferedTokens, TokenOfferOrder};
 pub(crate) mod that_player;
 pub use decision::{DecisionContext, ability_effects};
-pub use decision_note::DecisionNote;
+pub use decision_note::{DecisionNote, NotedToken, TokensInsteadNote};
 pub use progress::QueuedTrigger;
 mod actions;
 mod announcement_context;

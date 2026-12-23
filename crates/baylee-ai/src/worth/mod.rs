@@ -27,6 +27,7 @@ use baylee_cards_dsl::{
 };
 use baylee_core::ids::{Defender, ObjectId, PlayerId};
 use baylee_core::types::TypeSet;
+use baylee_engine::engine::{OfferedToken, OfferedTokens};
 use baylee_view::{
     ObjectStatus, PermanentMark, Phase, PlayerView, PublicObject, StackItem, Step, TargetRef,
 };
@@ -780,57 +781,6 @@ impl HeuristicAgent {
                 event_object: None,
             },
         )
-    }
-
-    /// Whether the tokens a replacement offers are worth more than those it
-    /// replaces (`ReplacementRule::MayCreateTokensInstead`), one for one.
-    /// `None` when `asking` makes no such offer.
-    pub(crate) fn takes_tokens_instead(
-        &self,
-        view: &PlayerView,
-        asking: Option<baylee_core::ids::AbilityRef>,
-        context: &baylee_engine::engine::DecisionContext<'_>,
-    ) -> Option<bool> {
-        use baylee_cards_dsl::TokensInstead;
-        let asking = asking?;
-        let AbilityDef::Replacement(baylee_cards_dsl::ReplacementRule::MayCreateTokensInstead {
-            instead,
-            ..
-        }) = baylee_cards::by_index(asking.card)?
-            .abilities
-            .get(usize::try_from(asking.index).ok()?)?
-        else {
-            return None;
-        };
-        let offered = match instead {
-            TokensInstead::Token(token) => token_worth(token),
-            TokensInstead::CopiesOfAttached => view
-                .battlefield_of(view.seat)
-                .filter(|o| o.card.is_some_and(|card| card.index == asking.card))
-                .filter_map(|o| view.object(o.attached_to?))
-                .map(|host| crate::copying::worth(view, host, &[]))
-                .max()?,
-            // Asked as a choice of the original (`crate::copying`).
-            TokensInstead::CopiesOfChosen(_) => return Some(true),
-        };
-        let mut evaluation = Evaluation {
-            origin: Origin::of(view, context.source?),
-            aim: Aim::Source,
-            x: context.x,
-            created_tokens: 0,
-            die_range: None,
-            chosen_number: None,
-            energy_gained: 0,
-            event_player: None,
-            event_object: context.event_object,
-        };
-        let creating = context.effects.get(..1)?;
-        let kept = self
-            .effects_worth_in(view, creating, &mut evaluation)
-            .filter(|_| evaluation.created_tokens > 0)
-            // An ordinary body, for tokens the measure cannot read.
-            .map_or(450, |worth| worth / evaluation.created_tokens);
-        Some(offered > kept)
     }
 
     /// Starting chapter choice for a Saga with read ahead (CR 702.155b):
@@ -5427,6 +5377,31 @@ fn land_worth(view: &PlayerView, o: &PublicObject, uses: bool) -> i64 {
         });
     150 + scarcity + if utility { 250 } else { 0 }
 }
+
+/// Whether what is created after a yes to `offer` is worth more than what is
+/// created after a no, the other replacements of the same tokens counted in
+/// both. `chosen` is what a copy of the permanent chosen with it is worth.
+pub(crate) fn better_instead(view: &PlayerView, offer: &OfferedTokens, chosen: i64) -> bool {
+    let worth = |tokens: &[(OfferedToken, u32)]| {
+        tokens.iter().fold(0_i64, |sum, &(kind, count)| {
+            let each = match kind {
+                OfferedToken::Def(token) => token_worth(token),
+                OfferedToken::Card(card, face) => view
+                    .battlefield
+                    .iter()
+                    .find(|o| o.rules.is_some_and(|r| (r.card, r.face) == (card, face)))
+                    .map_or(ORDINARY_BODY, |o| crate::copying::worth(view, o, &[])),
+                OfferedToken::Chosen => chosen,
+                OfferedToken::Unnamed => ORDINARY_BODY,
+            };
+            sum.saturating_add(each.saturating_mul(i64::from(count)))
+        })
+    };
+    worth(&offer.accepted) > worth(&offer.declined)
+}
+
+/// A creature token nothing is known about.
+const ORDINARY_BODY: i64 = 450;
 
 /// A token as a permanent: its body, or a small floor for one without.
 fn token_worth(token: &baylee_cards_dsl::TokenDef) -> i64 {

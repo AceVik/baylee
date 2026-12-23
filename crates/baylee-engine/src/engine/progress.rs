@@ -581,6 +581,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             if self.offer_queued_draw() || self.offer_queued_life_gain() {
                 return;
             }
+            // Likewise tokens a death or a draw made where nobody could be
+            // asked whether to create others instead.
+            if self.state.owes_tokens() {
+                if self.offer_owed_tokens() {
+                    return;
+                }
+                continue;
+            }
             if let Some(period) = watch.observe(|| self.state.loop_signature())
                 && self.on_loop_detected(period)
             {

@@ -475,7 +475,9 @@ impl HeuristicAgent {
         if let Some(cards) = new_hand(context.effects) {
             return Some(takes_new_hand(view, cards));
         }
-        self.takes_tokens_instead(view, source, context)
+        context
+            .tokens_instead
+            .map(|offer| crate::worth::better_instead(view, offer, 0))
     }
 
     /// A "you may" (`YesNoPrompt::MayDo`): the known prompts by what they

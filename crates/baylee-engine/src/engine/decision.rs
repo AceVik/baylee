@@ -77,6 +77,10 @@ pub struct DecisionContext<'a> {
     /// back to taking an opponent's permanent — Phyrexian Metamorph copied a
     /// Llanowar Elves over its own controller's Serra Angel (#227).
     pub copying: Option<&'static [CopyMod]>,
+    /// What an offer of other tokens than those about to be created comes to
+    /// (`ReplacementRule::MayCreateTokensInstead`), where that is the
+    /// question.
+    pub tokens_instead: Option<&'a crate::resolve::token_offer::OfferedTokens>,
     /// Live sources for an optional mana payment, lent by the host to the
     /// in-process agent answering for the payer. Never serialized.
     pub optional_mana_offer: Option<&'a crate::choice::LegalActions>,
@@ -603,18 +607,22 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 ..DecisionContext::default()
             };
         }
-        if let Some((actor, source, provenance)) =
-            crate::resolve::token_offer::choosing_original(&self.state)
-        {
+        if let Some(offer) = crate::resolve::token_offer::asking(&self.state) {
+            let provenance = offer.provenance;
             return DecisionContext {
-                actor: Some(actor),
-                source: Some(source),
+                actor: Some(offer.player),
+                source: Some(offer.source),
                 printed: provenance
                     .and_then(|origin| origin.origin)
-                    .and_then(crate::object::AbilityOrigin::printed),
+                    .and_then(crate::object::AbilityOrigin::printed)
+                    .or_else(|| {
+                        let source = self.state.object(offer.source);
+                        source.and_then(crate::object::GameObject::printed_face)
+                    }),
                 provenance,
                 ability_index: provenance.map(|origin| origin.index),
-                copying: Some(&[]),
+                copying: offer.chooses.then_some(&[]),
+                tokens_instead: Some(offer.tokens),
                 ..DecisionContext::default()
             };
         }
@@ -825,6 +833,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             first_targets,
             // A clone chooses as it resolves, never while it is being cast.
             copying: None,
+            tokens_instead: None,
             optional_mana_offer: None,
             event_object: None,
             kicked: wizard.times_kicked() > 0,
