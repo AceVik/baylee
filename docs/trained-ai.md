@@ -1061,6 +1061,14 @@ its shared operators even though its exclusive symbols are frozen.
 Rows outside the first list must retain their embeddings after a
 `new-tags` step on the same catalog.
 
+Two additional row lists describe the affected training faces.
+`train_single_card_tag_faces` selects faces with at least one new
+operator found on only one distinct training card, even when that
+card has several faces. `train_repeated_node_faces` selects faces
+with at least two paths from the face root to the same interned node
+carrying a new operator. Two different nodes with the same operator
+do not establish subtree reuse. A face may meet both criteria.
+
 **Superset** (`eval4 --catalog-superset`) accepts a newer catalog when every
 root the model knows is in it with an identical tree. References the model
 knows read the same row of its own table as in training, bit for bit.

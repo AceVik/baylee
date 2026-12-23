@@ -1,13 +1,10 @@
 //! The card stage reads only labeled face roots. A tag under a separate
 //! ability, token or identity root can be absent from every training face.
 use super::{Compared, Coverage};
-use crate::cardstructure::{
-    digest, digest_bytes,
-    labels::{LABELS_VERSION, tags_under},
-};
+use crate::cardstructure::{Forest, digest, digest_bytes, labels::LABELS_VERSION};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Deserialize)]
 struct LabelIndex {
@@ -39,6 +36,53 @@ struct Split<'a> {
     // a symbol updated by training and one exclusive to validation.
     train_tag_faces: Vec<usize>,
     validation_only_tag_faces: Vec<usize>,
+    train_single_card_tag_faces: Vec<usize>,
+    train_repeated_node_faces: Vec<usize>,
+}
+
+impl Split<'_> {
+    fn record_face(&mut self, forest: &Forest, row: usize, face: &FaceIndex) {
+        let training = !face.card.is_multiple_of(self.holdout_every);
+        let mut paths = BTreeMap::<u32, u8>::new();
+        let mut stack = vec![forest.roots[&face.root]];
+        let mut train_tag = false;
+        let mut held_tag = false;
+        let mut single_card = false;
+        let mut repeated = false;
+        while let Some(id) = stack.pop() {
+            // A second path to a shared parent also reaches each child
+            // twice. Saturate at two to bound the traversal on large DAGs.
+            let visits = paths.entry(id).or_default();
+            if *visits == 2 {
+                continue;
+            }
+            *visits += 1;
+            let node = &forest.nodes[id as usize];
+            stack.extend(&node.children);
+            let tag = forest.tags[node.tag as usize].as_str();
+            if let Some(count) = self.train.by_tag.get(tag) {
+                if count.roots > 0 {
+                    train_tag = true;
+                    single_card |= count.cards == 1;
+                    repeated |= *visits == 2;
+                } else {
+                    held_tag = true;
+                }
+            }
+        }
+        if train_tag {
+            self.train_tag_faces.push(row);
+        }
+        if held_tag {
+            self.validation_only_tag_faces.push(row);
+        }
+        if training && single_card {
+            self.train_single_card_tag_faces.push(row);
+        }
+        if training && repeated {
+            self.train_repeated_node_faces.push(row);
+        }
+    }
 }
 
 impl Compared {
@@ -99,6 +143,8 @@ impl Compared {
             neither: Vec::new(),
             train_tag_faces: Vec::new(),
             validation_only_tag_faces: Vec::new(),
+            train_single_card_tag_faces: Vec::new(),
+            train_repeated_node_faces: Vec::new(),
         };
         for (&tag, count) in &split.train.by_tag {
             match (count.roots != 0, split.validation.by_tag[tag].roots != 0) {
@@ -109,24 +155,7 @@ impl Compared {
             }
         }
         for (row, face) in index.faces.iter().enumerate() {
-            let tags = tags_under(&self.compiled, self.compiled.roots[&face.root]);
-            let mut train_tag = false;
-            let mut held_tag = false;
-            for tag in tags {
-                if let Some(count) = split.train.by_tag.get(tag) {
-                    if count.roots > 0 {
-                        train_tag = true;
-                    } else {
-                        held_tag = true;
-                    }
-                }
-            }
-            if train_tag {
-                split.train_tag_faces.push(row);
-            }
-            if held_tag {
-                split.validation_only_tag_faces.push(row);
-            }
+            split.record_face(&self.compiled, row, face);
         }
         Ok(split)
     }
