@@ -1017,3 +1017,18 @@ fn a_priced_tap_beside_a_free_one_of_another_colour_is_a_row() {
     assert_eq!(out[1].printed_index(), Some(1));
     assert_eq!(out[1].cost, cost_key(&view, id, 1), "with its price");
 }
+
+/// Harnessing works the same (CR 701.64b); the effect is asked by itself.
+#[test]
+fn a_second_harnessing_says_that_it_does_nothing() {
+    use baylee_cards_dsl::Effect;
+    use baylee_view::{PermanentMark, PermanentMarks};
+    let harness: &[Effect] = &[Effect::HarnessSource];
+    let monstrous = PermanentMarks::NONE.with(PermanentMark::Monstrous);
+    assert_eq!(marks_again(harness, monstrous), None);
+    let harnessed = monstrous.with(PermanentMark::Harnessed);
+    assert_eq!(
+        marks_again(harness, harnessed),
+        Some(Phrase::AlreadyHarnessed)
+    );
+}

@@ -1162,8 +1162,6 @@ pub fn printed_words(
 /// already: it can be activated again and paid for, and nothing happens
 /// (CR 701.37b, 701.64b).
 fn done_already(view: &PlayerView, object: ObjectId, option: &AbilityOption) -> Option<Phrase> {
-    use baylee_cards_dsl::Effect;
-    use baylee_view::PermanentMark;
     let PlayerAction::ActivateAbility { ability_index, .. } = option.action else {
         return None;
     };
@@ -1177,12 +1175,22 @@ fn done_already(view: &PlayerView, object: ObjectId, option: &AbilityOption) -> 
     else {
         return None;
     };
+    marks_again(effects, object.marks)
+}
+
+/// The words for `effects` that only put on a mark which is among `marks`.
+fn marks_again(
+    effects: &[baylee_cards_dsl::Effect],
+    marks: baylee_view::PermanentMarks,
+) -> Option<Phrase> {
+    use baylee_cards_dsl::Effect;
+    use baylee_view::PermanentMark;
     let (mark, done) = match effects {
         [Effect::Monstrosity(_)] => (PermanentMark::Monstrous, Phrase::AlreadyMonstrous),
         [Effect::HarnessSource] => (PermanentMark::Harnessed, Phrase::AlreadyHarnessed),
         _ => return None,
     };
-    object.marks.has(mark).then_some(done)
+    marks.has(mark).then_some(done)
 }
 
 /// Which printed sentence a permanent's ability came from.
