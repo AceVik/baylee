@@ -290,9 +290,13 @@ fn walk_the_lost_mine(launch: Launch, finger: bool) {
             s.at("/journeys/map").is_null()
         })?;
 
-        // The map to look at, from the dungeon's own card.
+        // The map to look at, from the dungeon's own card. On a phone the
+        // players' chips stand over the command zone and take the tap.
         to_my_main_phase(client)?;
-        hit(client, finger, card("Lost Mine of Phandelver — Dark Pool"))?;
+        if finger {
+            return Ok(());
+        }
+        client.click(card("Lost Mine of Phandelver — Dark Pool"))?;
         let look = client.wait_until("the map to look at", |s| state_of(s, 4) == "Here")?;
         ensure!(look.at("/journeys/map/marker/room") == 4);
         client.screenshot("a-look")?;

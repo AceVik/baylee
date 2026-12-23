@@ -424,15 +424,21 @@ pub fn sync_drawer(
         Option<Res<UiScale>>,
         Option<Res<crate::hud::scale::SafeEdges>>,
     ),
-    (syntax, input): (
+    (syntax, input, fingers): (
         Option<Res<DrawerSyntax>>,
         Option<Res<crate::shellkit::InputClass>>,
+        Option<Res<Touches>>,
     ),
     (layout, beside): (
         Option<Res<LedgeLayout>>,
         Option<ResMut<crate::hud::lostbanner::DrawerBeside>>,
     ),
-    mut retained: Local<(Option<u64>, ForecastCache, place::Memory)>,
+    mut retained: Local<(
+        Option<u64>,
+        ForecastCache,
+        place::Memory,
+        crate::hud::ledge::HeldInput,
+    )>,
 ) {
     let Ok((root, standing, mut node)) = root.single_mut() else {
         return;
@@ -445,7 +451,8 @@ pub fn sync_drawer(
         node.padding.bottom = px(rise);
     }
     let lang = Lang::of(&settings.lang);
-    let (last_art, cache, held) = &mut *retained;
+    let (last_art, cache, held, held_input) = &mut *retained;
+    let input = held_input.of(input.as_deref(), fingers.as_deref());
     let mut next = reading(&duel, lang, &texts, cache);
     let raw_syntax = syntax.is_some_and(|s| s.open);
     if let Some(naming) = next.naming.as_mut() {
@@ -459,7 +466,7 @@ pub fn sync_drawer(
             w,
             ui.as_deref(),
             safe.as_deref().copied().unwrap_or_default(),
-            input.as_deref().copied().unwrap_or_default(),
+            input,
             &duel,
         );
         next.fit_the_map(crate::hud::scale::space(w, ui.as_deref()).x);

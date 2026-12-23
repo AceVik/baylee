@@ -1,12 +1,36 @@
 //! One touch geometry for the answer tray and its decision sheet.
 #[allow(clippy::wildcard_imports)] // the ledge's vocabulary
 use super::*;
+use crate::shellkit::InputClass;
 use crate::shellkit::tokens::HIT;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(in crate::hud) struct Controls {
     pub(super) hit: f32,
     pub(super) gestures: bool,
+}
+
+/// The kind of input a sheet is laid out for: the last one, but never changed
+/// under a finger. The first touch after a mouse makes the input a finger's;
+/// a sheet redrawn for it between the touch and its lift would take the
+/// pressed button away, and the tap with it.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct HeldInput(InputClass);
+
+impl HeldInput {
+    pub(in crate::hud) fn of(
+        &mut self,
+        input: Option<&InputClass>,
+        fingers: Option<&Touches>,
+    ) -> InputClass {
+        // The frame of the lift still belongs to the tap it ends.
+        let pressing = fingers
+            .is_some_and(|fingers| fingers.iter().next().is_some() || fingers.any_just_released());
+        if !pressing {
+            self.0 = input.copied().unwrap_or_default();
+        }
+        self.0
+    }
 }
 
 impl Controls {
@@ -138,10 +162,41 @@ impl Controls {
     }
 }
 
+/// The first tap at a table played with the mouse so far: the sheet stands
+/// still under the finger and is a finger's from the next frame.
+#[test]
+fn a_sheet_is_not_redrawn_under_a_finger() {
+    use bevy::input::touch::{TouchInput, TouchPhase, touch_screen_input_system};
+    let mut app = App::new();
+    app.add_message::<TouchInput>()
+        .init_resource::<Touches>()
+        .add_systems(Update, touch_screen_input_system);
+    let mut held = HeldInput::default();
+    let mut frame = |phase: Option<TouchPhase>, input: InputClass| {
+        if let Some(phase) = phase {
+            app.world_mut().write_message(TouchInput {
+                phase,
+                position: Vec2::ONE,
+                window: Entity::PLACEHOLDER,
+                force: None,
+                id: 1,
+            });
+        }
+        app.update();
+        held.of(Some(&input), Some(app.world().resource::<Touches>()))
+    };
+    let (mouse, finger) = (InputClass::Pointer, InputClass::Touch);
+    assert_eq!(frame(None, mouse), mouse);
+    assert_eq!(frame(Some(TouchPhase::Started), finger), mouse);
+    assert_eq!(frame(None, finger), mouse);
+    assert_eq!(frame(Some(TouchPhase::Ended), finger), mouse);
+    assert_eq!(frame(None, finger), finger);
+}
+
 #[test]
 fn both_opening_hand_actions_clear_the_hand_at_phone_scale() {
+    use crate::shellkit::Platform;
     use crate::shellkit::header::testing::{bounds, layout_app};
-    use crate::shellkit::{InputClass, Platform};
     use baylee_client_core::{Interaction, test_support::ViewBuilder};
     use baylee_engine::choice::Pending;
 
