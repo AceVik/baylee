@@ -599,6 +599,12 @@ const EVENT_OBJECT_READ: &[&str] = &[
     "EventPower }, target: EventObject",
     "OwnerPutsOnTopOrBottom { target: EventObject",
     "Assimilate { target: EventObject }",
+    // Invoke the Ancients's "for each of them, put your choice of ... on it":
+    // `resolve::choices::counter_choice_recipients` reads the pass's token.
+    "PutCounterChoice { target: EventObject,",
+    // Jet, Rebel Leader's picked card: `resolve::wave15b::resolve_defined_objects`
+    // reads what `bind_remembered_object` bound.
+    "PutOntoBattlefieldAttacking { subject: Spec(EventObject),",
 ];
 
 /// How many of a definition's `EventObject`s stand where the engine reads
@@ -617,7 +623,7 @@ fn event_objects_read(text: &str) -> usize {
 #[test]
 fn the_census_counts_each_implicit_object_the_resolver_reads_once() {
     use baylee_cards_dsl::effect::{StateSubject, StateTransition};
-    use baylee_cards_dsl::{DefinedObjects, ExilePermission, PlayWindow, TargetSlot};
+    use baylee_cards_dsl::{CounterKind, DefinedObjects, ExilePermission, PlayWindow, TargetSlot};
 
     let copies = |subject, subject_filter| Effect::BecomeCopy {
         subject,
@@ -650,6 +656,16 @@ fn the_census_counts_each_implicit_object_the_resolver_reads_once() {
         },
         Effect::DiscardDefined {
             cards: DefinedObjects::Spec(TargetSpec::EventObject),
+        },
+        Effect::PutCounterChoice {
+            target: TargetSpec::EventObject,
+            choices: &[CounterKind::Reach],
+            amount: Amount::Fixed(1),
+        },
+        Effect::PutOntoBattlefieldAttacking {
+            subject: DefinedObjects::Spec(TargetSpec::EventObject),
+            owner_control: false,
+            tapped: true,
         },
     ] {
         assert_eq!(event_objects_read(&format!("{effect:?}")), 1, "{effect:?}");
