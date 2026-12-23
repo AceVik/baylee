@@ -329,7 +329,9 @@ room's requests to the party first (`lan/party.rs`), which turns them into its
 `Ask`s and `Order`s and answers at once; what came of them is in its next page,
 and `Party::advance` tells the lobby. The host's client opens the table, sits
 down and opens it again after a game without being asked; everybody brings the
-deck that is chosen in the lobby. What was only true alone on this computer
+deck that is chosen in the lobby. A guest's client does so once, and only
+where it asked for the chair itself. The room gives its host no word but
+*Start*, so the host's client says they are ready once their deck is chosen. What was only true alone on this computer
 (every other chair is the house's) asks `lan::alone` and no longer
 `Lobby::offline`.
 
