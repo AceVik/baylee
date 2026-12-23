@@ -146,6 +146,17 @@ fn a_new_hand_costs_a_contract_and_a_lost_game_the_board() {
     assert_eq!(copies_after_their_loss(&mut engine), [1, 1, 0]);
 }
 
+/// What is phased out as they lose is treated as though it did not exist (CR
+/// 702.26b), so they did not control it.
+#[test]
+fn a_phased_out_permanent_was_not_theirs_to_lose() {
+    let mut engine = table();
+    assert!(attack(&mut engine, true));
+    let relic = the(&engine, ZoneLocation::Battlefield, RELIC);
+    engine.state.phase_out(&[relic]);
+    assert_eq!(copies_after_their_loss(&mut engine), [1, 0, 0]);
+}
+
 #[test]
 fn who_keeps_their_hand_signs_nothing() {
     let mut engine = table();
