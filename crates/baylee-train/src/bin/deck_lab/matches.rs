@@ -226,6 +226,13 @@ impl Pilot {
                 }
             }
         };
+        #[cfg(feature = "onnx")]
+        if let Some(writer) = observations.trace
+            && matches!(outcome, Outcome::Win | Outcome::Loss | Outcome::Draw)
+        {
+            let (_, coverage) = observations.probe.as_mut().context("missing plan")?;
+            coverage.trace = Some(writer.finish(coverage.neural_decisions)?);
+        }
         Ok(Game {
             outcome,
             turn: session.state().turn.number,
@@ -326,6 +333,75 @@ fn check_schedule(opponents: &[Rows], seed: u64, tables: u32) -> Result<()> {
     Ok(())
 }
 
+struct Pairing<'a> {
+    pilot: &'a mut Pilot,
+    opponent: &'a LoadedDeck,
+    table: u32,
+    seed: u64,
+    format: Format,
+    #[cfg(feature = "onnx")]
+    export: Option<(&'a Path, &'a str)>,
+}
+
+impl Pairing<'_> {
+    fn both(
+        &mut self,
+        deck: &LoadedDeck,
+        counts: &mut Totals,
+        names: &[exposure::Sighting],
+        plan: Option<(&crate::Plan, &str, [u8; 32])>,
+    ) -> Result<([Game; 2], Option<f64>)> {
+        let arms = [deck, self.opponent];
+        let play = |seat| {
+            let observations = Observations::new(names, plan.map(|p| p.0));
+            #[cfg(feature = "onnx")]
+            let observations =
+                if let (Some((dir, model)), Some((p, arm, digest))) = (self.export, plan) {
+                    use plan_probe::trace::{Header, Writer, fingerprint};
+                    let header = Header {
+                        arm,
+                        table: self.table,
+                        seat,
+                        format: self.format.as_str(),
+                        rules_revision: HouseRules::ranked().rules_revision,
+                        deck_digest: digest,
+                        export_sha256: model,
+                        plan_sha256: fingerprint(&p.report())?,
+                    };
+                    Observations {
+                        trace: Some(Writer::open(dir, &header)?),
+                        ..observations
+                    }
+                } else {
+                    observations
+                };
+            self.pilot
+                .game(arms, seat, self.format, self.seed, self.table, observations)
+        };
+        let [first, second] = [0, 1].map(play);
+        let games = [first?, second?];
+        let [a, b] = games.each_ref().map(|g| counts.score(g));
+        Ok((games, a.zip(b).map(|(a, b)| a.midpoint(b))))
+    }
+}
+
+#[cfg(feature = "onnx")]
+fn trace_export<'a>(pilot: &Pilot, plans: Option<&'a Plans>) -> Result<Option<(&'a Path, String)>> {
+    match (pilot, plans.and_then(|p| p.trace_dir.as_deref())) {
+        (Pilot::Net(net), Some(dir)) => Ok(Some((
+            dir,
+            // Match the report's JSON representation, including map order.
+            plan_probe::trace::fingerprint(&serde_json::json!([
+                NEURAL,
+                net.model_identity(),
+                net.catalog_binding()
+            ]))?,
+        ))),
+        (_, Some(_)) => anyhow::bail!("tracing requires a neural pilot"),
+        (_, None) => Ok(None),
+    }
+}
+
 #[allow(
     clippy::too_many_arguments,
     reason = "explicitly opt in to catalog drift per comparison"
@@ -358,6 +434,8 @@ pub(super) fn evaluate(
         .map(|deck| freeze(format, deck))
         .collect::<Result<Vec<_>>>()?;
     let mut pilot = Pilot::load(model, catalog_drift)?;
+    #[cfg(feature = "onnx")]
+    let export = trace_export(&pilot, plans)?;
     let mut report = Report::new(
         format,
         model.is_some(),
@@ -377,39 +455,36 @@ pub(super) fn evaluate(
     for i in 0..tables {
         let seed = seed + u64::from(i);
         let opponent_index = i as usize % opponents.len();
-        let opponent = &opponents[opponent_index];
-        let mut both = |deck: &LoadedDeck,
-                        counts: &mut Totals,
-                        names: &[exposure::Sighting],
-                        plan|
-         -> Result<_> {
-            let arms = [deck, &opponent.loaded];
-            let play =
-                |seat| pilot.game(arms, seat, format, seed, i, Observations::new(names, plan));
-            let [first, second] = [0, 1].map(play);
-            let games = [first?, second?];
-            let [a, b] = games.each_ref().map(|g| counts.score(g));
-            Ok((games, a.zip(b).map(|(a, b)| a.midpoint(b))))
+        let mut pairing = Pairing {
+            pilot: &mut pilot,
+            opponent: &opponents[opponent_index].loaded,
+            table: i,
+            format,
+            seed,
+            #[cfg(feature = "onnx")]
+            export: export.as_ref().map(|(dir, model)| (*dir, model.as_str())),
         };
-        let (base_by_seat, before) = both(
+        let (base_by_seat, before) = pairing.both(
             &base.loaded,
             &mut report.base,
             &removed,
-            plans.map(|p| &p.base),
+            plans.map(|p| (&p.base, "base", base.digest)),
         )?;
-        let (challenger_by_seat, after) = both(
+        let (challenger_by_seat, after) = pairing.both(
             &trial,
             &mut report.challenger,
             &added,
-            plans.map(|p| &p.challenger),
+            plans.map(|p| (&p.challenger, "challenger", challenger.digest)),
         )?;
         let control_by_seat =
             if let Some((deck, control)) = alternative.as_ref().zip(report.control.as_mut()) {
-                let (games, score) = both(
+                let (games, score) = pairing.both(
                     deck,
                     &mut control.totals,
                     &other,
-                    plans.and_then(|p| p.control.as_ref()),
+                    plans
+                        .and_then(|p| p.control.as_ref())
+                        .map(|p| (p, "control", control.digest)),
                 )?;
                 let diff = score.zip(after).map(|(c, a)| a - c);
                 against_control = against_control.zip(diff).map(|(total, d)| total + d);

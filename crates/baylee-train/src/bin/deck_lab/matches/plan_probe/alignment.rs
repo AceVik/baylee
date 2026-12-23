@@ -71,7 +71,11 @@ fn aligned_card(
     Some(id)
 }
 
-pub(super) fn project(plan: &Plan, view: &PlayerView, state: &EncodedState4) -> EntityFrame {
+pub(in crate::matches) fn project(
+    plan: &Plan,
+    view: &PlayerView,
+    state: &EncodedState4,
+) -> EntityFrame {
     let objects = visible(view);
     // StepRow::pack reserves a masked row when the entity axis is empty.
     let mut entities = vec![None; state.entity_feat.len().max(1)];

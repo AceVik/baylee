@@ -83,14 +83,20 @@ pub(super) fn step(
     // The pending question can split permanent groups. Use the same
     // decision encoding and seat knowledge as the raw policy, before the
     // engine advances. This read-only snapshot never executes the graph.
-    if answer.provenance.source == SourceKind4::Net
-        && let Some((plan, coverage)) = &mut observations.probe
-    {
-        let (state, _) = net.policy_encoding(&view, &pending, &[None, None]);
-        coverage.note_decision(plan, &view, &state);
-    }
+    let decision_seq = session.decision_seq();
+    let encoding = (answer.provenance.source == SourceKind4::Net && observations.probe.is_some())
+        .then(|| net.policy_encoding(&view, &pending, &[None, None]));
     session
         .act_slice(me, answer.action, 0)
         .map_err(anyhow::Error::msg)?;
+    if let Some((state, menu)) = encoding
+        && let Some((plan, coverage)) = &mut observations.probe
+    {
+        let frame = super::plan_probe::project(plan, &view, &state);
+        if let Some(writer) = &mut observations.trace {
+            writer.record(decision_seq, &pending, &state, &menu, &frame)?;
+        }
+        coverage.note_decision(frame);
+    }
     Ok(())
 }

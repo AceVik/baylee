@@ -24,6 +24,12 @@ use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+#[derive(Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+enum ProbeMode {
+    Summary,
+    Trace,
+}
+
 /// Learn affinities, build or refine a legal deck and optionally play both versions.
 #[derive(Parser)]
 struct Args {
@@ -82,8 +88,8 @@ struct Args {
     #[arg(long, requires = "model")]
     catalog_drift: bool,
     /// Measure own-deck features in the pilot's view without changing its choices.
-    #[arg(long)]
-    plan_probe: bool,
+    #[arg(long, value_enum, num_args=0..=1, require_equals=true, default_missing_value="summary")]
+    plan_probe: Option<ProbeMode>,
 }
 
 fn load(path: &Path, format: Format) -> Result<Rows> {
@@ -157,6 +163,10 @@ fn opponents(a: &Args, d: &Designer<'_>, confirm: bool) -> Result<Vec<Rows>> {
 }
 
 fn validate(a: &Args) -> Result<Format> {
+    ensure!(
+        a.plan_probe != Some(ProbeMode::Trace) || (a.model.is_some() && a.confirm_tables == 0),
+        "--plan-probe=trace requires a neural pilot and a separate diagnostic run"
+    );
     ensure!(!a.out.try_exists()?, "choose a new research directory");
     ensure!(!a.control || a.swaps == 1, "--control requires --swaps 1");
     ensure!(
@@ -229,7 +239,8 @@ fn run(a: &Args) -> Result<Value> {
         .as_ref()
         .map(|(list, _)| save(&a.out, "control.txt", &d, list))
         .transpose()?;
-    let plans = a.plan_probe.then(|| matches::Plans {
+    let plans = a.plan_probe.map(|mode| matches::Plans {
+        trace_dir: (mode == ProbeMode::Trace).then(|| a.out.clone()),
         base: Plan::build(&d, baseline),
         challenger: Plan::build(&d, &child),
         control: alternative.as_ref().map(|(list, _)| Plan::build(&d, list)),
@@ -247,10 +258,7 @@ fn run(a: &Args) -> Result<Value> {
         "decision":if unchanged{"keep_no_change"}else{"untested"}
     });
     if let Some(p) = &plans {
-        report["plan_probe"] = json!({
-            "affects_policy":false,"base":p.base.report(),"challenger":p.challenger.report(),
-            "control":p.control.as_ref().map(Plan::report)
-        });
+        report["plan_probe"] = p.report();
     }
     if let Some((list, add)) = alternative {
         report["control"] =

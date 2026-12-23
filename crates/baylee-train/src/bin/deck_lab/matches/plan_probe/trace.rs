@@ -1,0 +1,108 @@
+//! Ordered evidence for independently checking deck rows at replay time.
+//! Inputs are limited to policy data. Hashes and ordinals are never features.
+
+use super::EntityFrame;
+use anyhow::{Result, ensure};
+use baylee_engine::choice::Pending;
+use baylee_train::failure_terminal::sha;
+use baylee_train::features4::{EncodedCandidates4, EncodedState4};
+use serde::Serialize;
+use sha2::{Digest, Sha256};
+use std::fs::File;
+use std::io::{BufWriter, Write};
+use std::path::Path;
+
+pub(in crate::matches) fn fingerprint(value: &impl Serialize) -> Result<String> {
+    Ok(sha(&serde_json::to_vec(value)?))
+}
+
+#[derive(Serialize)]
+pub(in crate::matches) struct Header<'a> {
+    pub arm: &'a str,
+    pub table: u32,
+    pub seat: u8,
+    pub format: &'a str,
+    pub rules_revision: u16,
+    pub deck_digest: [u8; 32],
+    pub plan_sha256: String,
+    pub export_sha256: &'a str,
+}
+
+#[derive(Serialize)]
+pub(in crate::matches) struct Receipt {
+    file: String,
+    rows: u32,
+    sha256: String,
+}
+
+pub(in crate::matches) struct Writer {
+    file: String,
+    sink: BufWriter<File>,
+    digest: Sha256,
+    rows: u32,
+    last: Option<u64>,
+}
+
+impl Writer {
+    pub(in crate::matches) fn open(dir: &Path, header: &Header<'_>) -> Result<Self> {
+        let file = format!("plan-{}-{}-{}.jsonl", header.table, header.arm, header.seat);
+        let mut writer = Self {
+            sink: BufWriter::new(File::create_new(dir.join(&file))?),
+            file,
+            digest: Sha256::new(),
+            rows: 0,
+            last: None,
+        };
+        writer.line(&serde_json::json!({"schema":"deck_plan_trace_v1", "game":header}))?;
+        Ok(writer)
+    }
+
+    fn line(&mut self, value: &impl Serialize) -> Result<()> {
+        let mut bytes = serde_json::to_vec(value)?;
+        bytes.push(b'\n');
+        self.sink.write_all(&bytes)?;
+        self.digest.update(bytes);
+        Ok(())
+    }
+
+    pub(in crate::matches) fn record(
+        &mut self,
+        decision_seq: u64,
+        pending: &Pending,
+        state: &EncodedState4,
+        menu: &EncodedCandidates4,
+        frame: &EntityFrame,
+    ) -> Result<()> {
+        ensure!(
+            self.last.is_none_or(|n| n < decision_seq),
+            "unordered decisions"
+        );
+        ensure!(
+            frame.entities.len() == state.entity_feat.len().max(1),
+            "wrong entity axis"
+        );
+        // Hash the unpadded state including ordered group members. Even two
+        // identical boards can have different pending actions and menus.
+        self.line(&serde_json::json!({
+            "ordinal":self.rows, "decision_seq":decision_seq,
+            "pending_sha256":fingerprint(pending)?,
+            "encoded_state_sha256":fingerprint(state)?,
+            "candidates_sha256":fingerprint(menu)?,
+            "frame":frame,
+        }))?;
+        self.last = Some(decision_seq);
+        self.rows += 1;
+        Ok(())
+    }
+
+    pub(in crate::matches) fn finish(mut self, count: u32) -> Result<Receipt> {
+        ensure!(self.rows == count, "incomplete plan trace");
+        self.sink.flush()?;
+        self.sink.get_ref().sync_all()?;
+        Ok(Receipt {
+            file: self.file,
+            rows: self.rows,
+            sha256: baylee_train_ops::files::hex(&self.digest.finalize()),
+        })
+    }
+}
