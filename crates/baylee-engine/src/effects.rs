@@ -7,7 +7,7 @@
 //! has to remember to clean up. The `generation` counter drives the
 //! characteristic-projection cache: one integer compare per cache hit.
 
-use baylee_cards_dsl::{Duration, Filter, Layer, Modifier};
+use baylee_cards_dsl::{Duration, Filter, Layer, Modifier, StaticRule};
 use baylee_core::ids::{EffectId, ObjectId, PlayerId, SeatSet};
 
 mod grants;
@@ -1508,15 +1508,18 @@ pub fn applies_to(
 }
 
 /// The effects that keep permanents from untapping in an untap step
-/// (`Modifier::DoesNotUntap`, CR 502.3), in registration order.
+/// (`Modifier::DoesNotUntap`, CR 502.3), or from ever becoming untapped, in
+/// registration order.
 ///
 /// Found once by a reader that asks about many permanents, such as a view
 /// of the whole board, and handed to [`keeps_tapped`] for each.
 pub fn untap_holds(state: &crate::state::GameState) -> impl Iterator<Item = &ContinuousEffect> {
-    state
-        .effects
-        .iter()
-        .filter(|fx| matches!(fx.modifier, Modifier::DoesNotUntap))
+    state.effects.iter().filter(|fx| {
+        matches!(
+            fx.modifier,
+            Modifier::DoesNotUntap | Modifier::Rule(StaticRule::CantBecomeUntapped)
+        )
+    })
 }
 
 /// Whether one of `holds` keeps `obj` from untapping during `untapping`'s

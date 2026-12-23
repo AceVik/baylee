@@ -352,6 +352,9 @@ pub fn condition_holds_with_context(
         Condition::AmountAtLeast(amount, minimum) => {
             amount_with_context(&amount, state, you, context, None) >= minimum
         }
+        Condition::AmountIsPrime(amount) => {
+            super::is_prime(amount_with_context(&amount, state, you, context, None))
+        }
         Condition::CreaturesDiedThisTurnAtLeast(n) => state.per_turn.creatures_died >= n,
         Condition::EnteredSubtypeUnderYourControlThisTurn(types) => state
             .per_turn

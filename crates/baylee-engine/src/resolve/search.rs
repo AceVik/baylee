@@ -642,6 +642,42 @@ pub(super) fn begin_mixed_search(
     )
 }
 
+/// "Search [a player]'s graveyard, hand, and library for … and exile them."
+pub(super) fn begin_in_all_zones(
+    state: &mut GameState,
+    res: &mut Resolution,
+    owner: PlayerId,
+    filter: &'static baylee_cards_dsl::Filter,
+    up_to: Option<u8>,
+) -> Option<Pending> {
+    const FOUND: &[baylee_cards_dsl::Find] = &[baylee_cards_dsl::Find::EXILE.any_number()];
+    let you = res.controller;
+    let elsewhere = [ZoneLocation::Graveyard(owner), ZoneLocation::Hand(owner)]
+        .into_iter()
+        .flat_map(|zone| state.zones.list(zone).iter().copied())
+        .filter(|&id| search_matches(state, res, you, filter, None, id))
+        .collect();
+    begin_search_in_zones(
+        state,
+        res,
+        Search {
+            library: owner,
+            searcher: you,
+            filter,
+            bound: None,
+            finds: FOUND,
+            count: up_to,
+            distinct_names: false,
+            split: None,
+            optional: true,
+        },
+        Some(GraveyardSearch {
+            options: elsewhere,
+            mandatory: false,
+        }),
+    )
+}
+
 /// A few spells explicitly postpone the shuffle past another instruction.
 pub(super) fn finish_shuffle(state: &mut GameState, res: &Resolution, library: PlayerId) {
     if !matches!(

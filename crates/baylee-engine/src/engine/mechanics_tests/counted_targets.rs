@@ -968,6 +968,7 @@ fn the_scans_for_what_a_card_reads_see_every_counted_requirement() {
         card_reads_cast_origin_zone, card_reads_opponents_attacked, card_reads_zone_changes,
     };
     use baylee_cards_dsl::{DivisionAmount, ReflexiveWhen, TriggerRemember, ZoneRef, ZoneSel};
+    use baylee_core::preset::RULES_REVISION;
     const ATTACKED: TargetReq = TargetReq::up_to_amount(
         TargetSpec::Object(&Filter::CREATURE),
         &Amount::OpponentsAttackedThisTurn,
@@ -1042,8 +1043,8 @@ fn the_scans_for_what_a_card_reads_see_every_counted_requirement() {
     assert!(!card_reads_opponents_attacked(of(PLAIN)));
     assert!(card_reads_cast_origin_zone(of(ORIGIN)));
     assert!(!card_reads_cast_origin_zone(of(PLAIN)));
-    assert!(card_reads_zone_changes(of(DIVIDED)));
-    assert!(!card_reads_zone_changes(of(PLAIN)));
+    assert!(card_reads_zone_changes(of(DIVIDED), RULES_REVISION));
+    assert!(!card_reads_zone_changes(of(PLAIN), RULES_REVISION));
     let kicked = card(
         SOURCE,
         baylee_cards_dsl::FaceDef {

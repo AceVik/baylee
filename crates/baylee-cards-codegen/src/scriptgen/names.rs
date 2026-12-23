@@ -215,7 +215,7 @@ impl Tx<'_> {
         ))
     }
 
-    fn parse_name_card_target_player(p: &mut Params, chain: &Chain) -> Option<String> {
+    pub(super) fn parse_name_card_target_player(p: &mut Params, chain: &Chain) -> Option<String> {
         if chain.target.is_some()
             || p.has("TargetMin")
             || p.has("TargetMax")
@@ -494,6 +494,18 @@ impl Tx<'_> {
             return Some(());
         }
 
+        if let Some((tgt, most)) = self.lane_mixed2_named_search(sub_name, chain) {
+            chain.target = Some(tgt);
+            chain.effects.push(Self::choose_card_name_expr(
+                "PlayerRel::You",
+                types,
+                excluded_types,
+                excluded_supertypes,
+            ));
+            chain.effects.extend(self.lane_mixed2_search_for_the_name(most));
+            return Some(());
+        }
+
         let (tgt, draw_for_exiled_hand) = self.try_lobotomy_three_step(sub_name, chain)?;
         let any_number = self.oracle.to_ascii_lowercase().contains("any number");
         self.emit_lobotomy(
@@ -654,7 +666,7 @@ impl Tx<'_> {
         self.consume_name_cleanup(cleanup, false)
     }
 
-    fn lobotomy_target_matches_oracle(&self, tgt: &str) -> bool {
+    pub(super) fn lobotomy_target_matches_oracle(&self, tgt: &str) -> bool {
         !(tgt == "TargetSpec::AnyPlayer"
             && self.oracle.to_ascii_lowercase().contains("target opponent"))
     }

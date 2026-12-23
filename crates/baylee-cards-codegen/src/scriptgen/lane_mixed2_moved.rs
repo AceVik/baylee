@@ -38,12 +38,21 @@ impl Tx<'_> {
             ("ChangeZone", Some("Graveyard"), Some("Exile")) => {
                 self.moved_to_be_copied(&mut step, sub, chain)
             }
-            ("Dig", None, None) => self.moved_from_tops(&mut step, sub, chain),
             ("Mill", None, None) => self.moved_by_milling(&mut step, sub),
             ("Effect", None, None) => self.lane_mixed2_effect(&mut step, chain),
             _ => None,
         }
         .filter(|_| step.exhausted());
+        let read = if read.is_some() {
+            read
+        } else {
+            self.put_back(&before, chain);
+            sub.clone_from(&said);
+            step = p.clone();
+            step.take("IsCurse");
+            self.lane_mixed2_among(api, &mut step, sub, chain)
+                .filter(|_| step.exhausted())
+        };
         if read.is_none() {
             self.put_back(&before, chain);
             *sub = said;
@@ -52,7 +61,7 @@ impl Tx<'_> {
     }
 
     /// The next step, without the name of the one behind it.
-    fn moved_next(&self, sub: &mut Option<String>) -> Option<(String, Params)> {
+    pub(super) fn moved_next(&self, sub: &mut Option<String>) -> Option<(String, Params)> {
         let (api, mut step) = self.named_step(sub.take().as_deref())?;
         *sub = step.take("SubAbility");
         Some((api, step))
@@ -60,7 +69,7 @@ impl Tx<'_> {
 
     /// The end of what is remembered. What an ability remembers and never
     /// forgets would still be there the next time it resolves.
-    fn moved_forgets(&self, sub: &mut Option<String>) -> Option<()> {
+    pub(super) fn moved_forgets(&self, sub: &mut Option<String>) -> Option<()> {
         let (api, mut last) = self.moved_next(sub)?;
         if api != "Cleanup" || last.take("ClearRemembered").as_deref() != Some("True") {
             return None;
@@ -168,7 +177,7 @@ impl Tx<'_> {
     }
 
     /// A line that stands for itself and targets nothing.
-    fn moved_apart(&mut self, spec: &str) -> Option<Vec<String>> {
+    pub(super) fn moved_apart(&mut self, spec: &str) -> Option<Vec<String>> {
         let mut apart = Chain::default();
         self.chain(spec, &mut apart)?;
         (apart.target.is_none() && !apart.effects.is_empty()).then_some(apart.effects)
@@ -292,81 +301,6 @@ impl Tx<'_> {
              then: &[Effect::GrantAboutRemembered {{ target: TargetSpec::EventObject, \
              ability: &{gained} }}] }}"
         )])
-    }
-
-    /// "Exile the top card of two target players' libraries. For each nonland
-    /// card exiled this way, its owner loses life equal to its mana value and
-    /// it becomes plotted."
-    fn moved_from_tops(
-        &mut self,
-        p: &mut Params,
-        sub: &mut Option<String>,
-        chain: &Chain,
-    ) -> Option<Vec<String>> {
-        if !matches!(
-            chain.target.as_deref(),
-            Some("TargetSpec::AnyPlayer" | "TargetSpec::AnyOpponent")
-        ) || p.take("DigNum").as_deref() != Some("1")
-            || p.take("ChangeNum").as_deref() != Some("All")
-            || p.take("DestinationZone").as_deref() != Some("Exile")
-            || p.take("RememberChanged").as_deref() != Some("True")
-        {
-            return None;
-        }
-        let (api, mut each) = self.moved_next(sub)?;
-        if api != "RepeatEach"
-            || each.take("Zone").as_deref() != Some("Exile")
-            || each.take("ClearRemembered").as_deref() != Some("True")
-        {
-            return None;
-        }
-        let cards = each.take("RepeatCards")?;
-        let rest = cards.strip_prefix("Card.IsRemembered")?;
-        let filter = match rest.strip_prefix('+') {
-            None if rest.is_empty() => "Filter::Any".to_string(),
-            None => return None,
-            Some(atoms) => {
-                let expr = self.filter_expr_in_zone(&format!("Card.{atoms}"), true)?;
-                self.body.filter_static("MOVED", &expr)
-            }
-        };
-        let mut body = Some(each.take("RepeatSubAbility")?);
-        if !each.exhausted() {
-            return None;
-        }
-        let mut effects = Vec::new();
-        while body.is_some() {
-            effects.push(self.moved_card_step(&mut body)?);
-        }
-        Some(vec![format!(
-            "Effect::CaptureAffected {{ first: &[Effect::ExileTop {{ who: PlayerRel::Chosen, \
-             count: Amount::Fixed(1) }}], then: &[Effect::ForEachRemembered {{ \
-             filter: &{filter}, effects: &[{}] }}] }}",
-            effects.join(", ")
-        )])
-    }
-
-    /// One step about each of the cards in turn.
-    fn moved_card_step(&self, body: &mut Option<String>) -> Option<String> {
-        let (api, mut step) = self.moved_next(body)?;
-        let effect = match api.as_str() {
-            "LoseLife" if step.take("Defined").as_deref() == Some("RememberedOwner") => {
-                let amount = step.take("LifeAmount")?;
-                if self.svars.get(amount.trim())?.trim() != "Remembered$CardManaCost" {
-                    return None;
-                }
-                "Effect::LoseLife { target: PlayerRel::OwnerOfEvent, \
-                 amount: Amount::EventManaValue }"
-            }
-            "AlterAttribute"
-                if step.take("Defined").as_deref() == Some("Remembered")
-                    && step.take("Attributes").as_deref() == Some("Plotted") =>
-            {
-                "Effect::Plot { target: TargetSpec::EventObject }"
-            }
-            _ => return None,
-        };
-        step.exhausted().then(|| effect.to_string())
     }
 
     /// "Each player mills that many cards. For each player, you may cast a card

@@ -8,6 +8,7 @@ mod conditions;
 mod defender_conditions;
 #[cfg(test)]
 mod ice_condition_tests;
+mod lane_mixed2;
 mod names;
 mod protection;
 mod relations;
@@ -41,6 +42,7 @@ pub(crate) use amounts::{
 pub use amounts::{amount, amount_with_context, public_linked_exile_cards, tapped_power};
 #[cfg(test)]
 pub(crate) use conditions::intervening_if_for_incarnation;
+pub(crate) use lane_mixed2::{is_prime, mana_symbols};
 pub(crate) use conditions::{
     TriggerEventContext, attached_for_ability, condition_reads_event, condition_with_event,
     condition_with_event_amount, counters_placed_on_source_this_turn, discarded_for_cost,
@@ -1734,6 +1736,7 @@ fn amount_reads_announced_x(amt: &baylee_cards_dsl::Amount, depth: u8) -> bool {
         | A::TotalCountersAmong { filter: f, .. }
         | A::HighestControlledCount { filter: f, .. }
         | A::TotalManaValueInZone { filter: f, .. }
+        | A::ManaSymbolsIn { filter: f, .. }
         | A::DistinctExactManaCostsInZone { filter: f, .. } => reads_announced_x_at(f, depth + 1),
         _ => false,
     }

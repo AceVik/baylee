@@ -164,6 +164,18 @@ pub(super) fn exec_choice(
             on_payment,
             effects,
         } => super::wave18c::any_player_pay_cost_offer(state, res, cost, on_payment, effects),
+        Effect::AddCountersTo {
+            target,
+            kind,
+            amount,
+        } => {
+            let n = u16::try_from(amount2(&amount, state, you, res)).unwrap_or(u16::MAX);
+            let (objects, players) = counter_choice_recipients(state, res, you, target);
+            if n > 0 {
+                super::answers::put_counters_on(state, res, objects, players, kind, n);
+            }
+            None
+        }
         Effect::PutCounterChoice {
             target,
             choices,
@@ -576,6 +588,18 @@ pub(super) fn exec_choice(
             chosen::opponent_sacrifice(state, res, player, filter)
         }
         Effect::SearchSharedLandType => shared_land::begin(state, res),
+        Effect::SearchAllZonesAndExile {
+            whose,
+            filter,
+            up_to,
+        } => {
+            let owner = players_of(whose, state, you, res).first().copied()?;
+            search::begin_in_all_zones(state, res, owner, filter, up_to)
+        }
+        Effect::LookAtHandOf { who } => {
+            let owner = players_of(who, state, you, res).first().copied()?;
+            super::zones::look_at_hand(state, res, owner)
+        }
         Effect::SearchWithManaDifference { filter, value } => {
             upgrade::begin(state, res, filter, value)
         }

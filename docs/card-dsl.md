@@ -6432,6 +6432,27 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
   alone. `CopyMod::AddCountersOfCopied` is an entry action, no copiable value.
 - An inset "Vengeance" spell on a creature card is a second face with
   `aftermath = true` and `castable_from_hand = false`.
+- `Effect::DealtInstead(&DealtInstead { from, by, combat_only, next, to })` is
+  "[damage] is dealt to … instead" where no source is chosen: `from` says whom
+  the damage is for, `by` whose it is, `next` whether the first event uses it
+  up (all of that event, CR 614.9), `to` who is dealt it. A creature that has
+  left by then leaves the damage where it was.
+- `Effect::CreateEmblemFor { who, abilities }` is an emblem another player gets:
+  that player owns it and is its "you" (CR 114.2).
+- `Effect::DontUntapNextUntap { who, filter }` is about the next untap step of
+  each of these players and whatever they control then; "you" in the filter is
+  that player.
+- `Effect::LendUntilCast { modifier }` is "[target] gains … until this card is
+  cast from exile. You may cast this card for as long as it remains exiled". The
+  modifier ends with that cast alone; a card that leaves exile otherwise leaves
+  it for good.
+- `Effect::GrantAboutRemembered { target, ability }` inside a `CaptureAffected`
+  gives an ability that speaks of "the exiled card" (`PlaySource::OfGrant`). Each
+  grant knows its own card. A copy of the creature does not know it.
+- `PlayCount::Repeated(&amount)` with `copy: true` is "copy it X times. You may
+  cast the copies"; the number is counted once.
+- `Effect::PutOnBottomOfLibrary { target }` records what it moved, so "when you
+  do" after it is a condition on `Amount::RememberedCount`.
 
 - States of a permanent as filters: `Filter::Goaded` (CR 701.15),
   `Filter::Renowned` (CR 702.112b), `Filter::Transformed` (a double-faced

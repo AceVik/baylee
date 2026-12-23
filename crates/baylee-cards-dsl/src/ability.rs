@@ -947,6 +947,10 @@ pub enum Condition {
     FirstCombatPhaseOfTurn,
     /// A card bound to this delayed ability is still in exile (CR 603.4).
     RelatedCardStillExiled,
+    // Lane mixed2 (appended to preserve replay identities).
+    /// "If you control a prime number of lands": 2, 3, 5, 7, 11 and so on.
+    AmountIsPrime(crate::Amount),
+    // End of lane mixed2.
 }
 
 /// Trigger conditions for triggered abilities.

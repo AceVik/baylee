@@ -553,6 +553,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::SearchWithManaDifference { .. }
         | Effect::RevealLibrarySearch { .. }
         | Effect::SearchAndReveal { .. }
+        | Effect::SearchAllZonesAndExile { .. }
         | Effect::OptionalBasicLandSearchFor { .. }
         | Effect::SearchLibraryEach { .. } => {
             facts.deeds.add(Deeds::SEARCHES);
@@ -707,7 +708,9 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
             facts.deeds.add(Deeds::PUMPS);
             facts.makes.add(Stuff::POWER);
         }
-        Effect::AddCounter { amount, .. } | Effect::PutCountersDivided { amount, .. } => {
+        Effect::AddCounter { amount, .. }
+        | Effect::PutCountersDivided { amount, .. }
+        | Effect::AddCountersTo { amount, .. } => {
             facts.reads.add(counted(amount));
             facts.deeds.add(Deeds::PUMPS);
             facts.makes.add(Stuff::COUNTERS);

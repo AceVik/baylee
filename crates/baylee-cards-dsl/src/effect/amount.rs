@@ -797,6 +797,31 @@ pub enum Amount {
     /// The greatest part any one player had in [`Self::ThisWay`]: Windfall's
     /// "the greatest number of cards a player discarded this way".
     HighestThisWay(ThisWay),
+    // Lane mixed2, second block (appended to preserve replay identities).
+    /// The greatest power or mana value among what this resolution has done
+    /// `what` with ("where X is the greatest power among creature cards exiled
+    /// this way"), zero for nothing and for a negative power (CR 107.1b). What
+    /// left the battlefield counts as it last existed there (CR 608.2h).
+    GreatestThisWay {
+        /// What was done with them.
+        what: ThisWay,
+        /// Which of their numbers.
+        of: CardNumber,
+        /// Whose; `EachPlayer` for everybody's.
+        who: super::PlayerRel,
+    },
+    /// The mana symbols of one color in the mana costs of the matching objects
+    /// (chroma): one for each symbol that is that color, whatever else it is
+    /// (a hybrid or a Phyrexian one, CR 107.4e, 107.4f).
+    ManaSymbolsIn {
+        /// Where the objects are.
+        zone: super::ZoneSel,
+        /// Which of them.
+        filter: &'static crate::Filter,
+        /// The color.
+        color: baylee_core::color::Color,
+    },
+    // End of lane mixed2, second block.
 }
 
 /// The kinds of subtype [`Amount::SubtypesAmong`] counts (CR 205.3).
@@ -819,6 +844,15 @@ pub enum DamageTo {
     Source,
     /// Any player or permanent.
     Anything,
+}
+
+/// A number of a card that is compared among several.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum CardNumber {
+    /// Its power.
+    Power,
+    /// Its mana value.
+    ManaValue,
 }
 
 /// What a resolution has done, as [`Amount::ThisWay`] counts it.
@@ -929,6 +963,11 @@ pub enum ThisWay {
     /// Total counters actually removed by counter-removal effects earlier in
     /// this resolution. Appended to preserve replay identities.
     CountersRemovedAny,
+    // Lane mixed2 (appended to preserve replay identities).
+    /// Cards moved from a hand to exile that match the filter in exile ("draws a
+    /// card for each card exiled from their hand this way").
+    ExiledFromHand(&'static Filter),
+    // End of lane mixed2.
 }
 
 impl Amount {

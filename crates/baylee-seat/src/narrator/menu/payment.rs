@@ -828,7 +828,9 @@ fn cond_reads_mana_spent(cond: &Condition, depth: u8) -> bool {
         return false;
     }
     match cond {
-        Condition::AmountAtLeast(amount, _) | Condition::AmountIsEven(amount) => {
+        Condition::AmountAtLeast(amount, _)
+        | Condition::AmountIsEven(amount)
+        | Condition::AmountIsPrime(amount) => {
             amount_reads_mana_spent(amount, depth + 1)
         }
         Condition::AmountCompare { left, right, .. } => {
@@ -926,6 +928,7 @@ fn effects_read_mana_spent(effects: &'static [Effect]) -> bool {
             | Effect::AddCounterSource { amount, .. }
             | Effect::PutCountersDivided { amount, .. }
             | Effect::PutCounterChoice { amount, .. }
+            | Effect::AddCountersTo { amount, .. }
             | Effect::CreateTokenN { amount, .. }
             | Effect::CreateTokensFor { amount, .. }
             | Effect::CreateTokenAttached { amount, .. }

@@ -59,9 +59,8 @@ pub(super) fn start(state: &GameState, res: &mut Resolution, op: &Effect) -> Opt
         PlayCount::One => Some(1),
         PlayCount::UpTo(0) => return None,
         PlayCount::UpTo(n) => Some(n),
-        PlayCount::All => None,
         // How often stands in the list of candidates.
-        PlayCount::Repeated(_) => None,
+        PlayCount::All | PlayCount::Repeated(_) => None,
     };
     let player = *players_of(controller, state, res.controller, res).first()?;
     if state.has_left(player) {

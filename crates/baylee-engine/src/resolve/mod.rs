@@ -1214,6 +1214,10 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
             .map(|player| this_way::count(state, res, *what, Some(player)))
             .max()
             .unwrap_or(0),
+        Amount::GreatestThisWay { what, of, who } => {
+            let seats = players_of(*who, state, you, res);
+            this_way::greatest(state, res, *what, *of, &seats)
+        }
         // A target is a new object in a graveyard since the resolution began
         // (its snapshot, CR 400.7): what this resolution put there.
         Amount::TargetsPutIntoGraveyard => {
@@ -1730,6 +1734,16 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
             }
             sum
         }
+        Amount::ManaSymbolsIn {
+            zone,
+            filter,
+            color,
+        } => wave12a::snapshot_zone_candidates(state, res, *zone)
+            .into_iter()
+            .filter_map(|id| state.object(id))
+            .filter(|o| matches_in_resolution(filter, state, o, you, res, None))
+            .map(|o| eval::mana_symbols(o.characteristics(), *color))
+            .fold(0, u32::saturating_add),
         Amount::DistinctExactManaCostsInZone { zone, filter } => {
             let require_card = !matches!(zone, baylee_cards_dsl::ZoneSel::Battlefield);
             let candidates = wave12a::snapshot_zone_candidates(state, res, *zone);
@@ -1799,6 +1813,11 @@ pub(super) fn amount_for_player(
             what,
             who: PlayerRel::Recipient,
         } => this_way::count(state, res, *what, Some(player)),
+        Amount::GreatestThisWay {
+            what,
+            of,
+            who: PlayerRel::Recipient,
+        } => this_way::greatest(state, res, *what, *of, &[player]),
         Amount::ControlledCount {
             who: PlayerRel::Recipient,
             filter,
@@ -2240,6 +2259,7 @@ fn amount_reads_resolution_player_at(amount: &baylee_cards_dsl::Amount, depth: u
         A::DistinctManaValuesInZone { zone, filter }
         | A::DistinctNames { zone, filter }
         | A::TotalManaValueInZone { zone, filter }
+        | A::ManaSymbolsIn { zone, filter, .. }
         | A::DistinctExactManaCostsInZone { zone, filter }
         | A::DistinctCardTypesInZone { zone, filter } => {
             matches!(
@@ -2251,7 +2271,7 @@ fn amount_reads_resolution_player_at(amount: &baylee_cards_dsl::Amount, depth: u
             ) || matches!(zone, baylee_cards_dsl::ZoneSel::HandChosen)
                 || filter_reads_resolution_player_at(filter, depth + 1)
         }
-        A::ThisWayBy { who, .. } => rel_needs_res(*who),
+        A::ThisWayBy { who, .. } | A::GreatestThisWay { who, .. } => rel_needs_res(*who),
         A::DistinctColorsAmong(f)
         | A::DistinctPowersAmong(f)
         | A::BasicLandTypesAmong(f)
@@ -3133,6 +3153,8 @@ fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pendi
         | Effect::SearchAndReveal { .. }
         | Effect::SearchLibraryEach { .. }
         | Effect::SearchSharedLandType
+        | Effect::SearchAllZonesAndExile { .. }
+        | Effect::LookAtHandOf { .. }
         | Effect::SearchWithManaDifference { .. }
         | Effect::TargetedGraveyardToTop
         | Effect::EachPlayerSearchBeforeShuffle { .. }
@@ -3181,6 +3203,7 @@ fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pendi
         | Effect::ChooseCardName { .. }
         | Effect::ChooseCreatureType { .. }
         | Effect::PutCounterChoice { .. }
+        | Effect::AddCountersTo { .. }
         | Effect::GuessChosenNameInHand { .. }
         | Effect::RevealHandForGuess
         | Effect::DrawIfGuessWrong

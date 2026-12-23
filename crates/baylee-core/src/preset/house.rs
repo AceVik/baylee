@@ -258,6 +258,13 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   action that turn (CR 603.2h), and a new controller of the source has
 ///   the action to take. Before, it triggered again, asked for its targets
 ///   and did nothing, for whoever controlled it.
+///   What enters is asked about under the rules on triggering that stand right
+///   after it entered (CR 603.2, 603.6a). Before, the rules that stood as the
+///   triggers were collected decided, also those that came later.
+///   In a game with a card that moves "all cards that were put there this
+///   turn" (Thrilling Encore, Myojin of Grim Betrayal, Supper for Spiders) the
+///   moves of the turn are part of the state's hash. Before, they were read
+///   and not hashed.
 ///   "Whenever you scry" hears how many cards were looked at (Celeborn the
 ///   Wise), which a small library makes fewer than the scry asked for;
 ///   before, it heard the number asked for.

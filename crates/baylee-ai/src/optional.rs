@@ -231,6 +231,41 @@ pub(crate) fn may_branch(effects: &[Effect]) -> Option<Result<&'static [Effect],
     })
 }
 
+/// "As many times as you choose, you may exile the top card of your library"
+/// for what the cards cost together: whether one more is wise. A seat is not
+/// told how many it has exiled this way, so every exiled card of its own counts,
+/// and it stops early rather than late. `None` for any other offer.
+fn exiles_another(view: &PlayerView, effects: &[Effect]) -> Option<bool> {
+    /// One more card of four stays within the thirteen such a card allows.
+    const ENOUGH: u32 = 9;
+    /// Cards a library keeps for the turns to come.
+    const LEFT: u32 = 10;
+    let Some(Effect::RepeatProcess {
+        effects:
+            [
+                Effect::ExileTop {
+                    who: baylee_cards_dsl::PlayerRel::You,
+                    ..
+                },
+            ],
+        max_times: None,
+        optional: true,
+        ..
+    }) = effects.first()
+    else {
+        return None;
+    };
+    let exiled: u32 = view
+        .exile
+        .iter()
+        .flatten()
+        .filter(|card| card.owner == view.seat)
+        .map(|card| card.mana_value)
+        .sum();
+    let library = view.seat(view.seat).map_or(0, |seat| seat.library_count);
+    Some(exiled < ENOUGH && library > LEFT)
+}
+
 /// What a no does, where the card says "if you don't".
 fn may_otherwise(effects: &[Effect]) -> Option<&'static [Effect]> {
     effects.iter().find_map(|effect| match effect {
@@ -332,6 +367,9 @@ impl HeuristicAgent {
             return context
                 .source
                 .is_some_and(|source| self.joins(view, source, then, context.x));
+        }
+        if let Some(another) = exiles_another(view, context.effects) {
+            return another;
         }
         let then = match may_branch(context.effects) {
             Some(Ok(then)) => then,

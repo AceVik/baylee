@@ -125,6 +125,7 @@ fn in_every_trigger() {
 
 #[test]
 #[rustfmt::skip]
+#[allow(clippy::too_many_lines)] // One line per variant.
 fn in_every_modifier() {
     static PLACES: &[Modifier] = &[
         Modifier::SpellsCostMorePerControlled(&SEEN),

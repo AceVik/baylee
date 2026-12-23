@@ -127,9 +127,9 @@ pub fn asks_the_targeted_player(filter: &Filter) -> bool {
 #[allow(clippy::too_many_lines)]
 pub fn effect_benefit(effect: &Effect, x: u32) -> Option<i32> {
     match effect {
-        Effect::AddCounter { kind, .. } | Effect::PutCountersDivided { kind, .. } => {
-            counter_benefit(*kind)
-        }
+        Effect::AddCounter { kind, .. }
+        | Effect::PutCountersDivided { kind, .. }
+        | Effect::AddCountersTo { kind, .. } => counter_benefit(*kind),
         Effect::PutCounterChoice { choices, .. } => put_counter_choice_benefit(choices),
         Effect::AddCounterFilter { filter, kind, .. } if asks_the_targeted_player(filter) => {
             counter_benefit(*kind)

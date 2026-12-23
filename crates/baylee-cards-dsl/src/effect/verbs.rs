@@ -1336,6 +1336,7 @@ impl Effect {
             | Effect::LookAtTopOf { .. }
             | Effect::RevealTopIf { .. }
             | Effect::LookAtChosenHand
+            | Effect::LookAtHandOf { .. }
             | Effect::LookAtRandomFromHand { .. }
             | Effect::LookHandDiscard { .. }
             | Effect::AllGraveyardCreaturesToBattlefield
@@ -1425,6 +1426,7 @@ impl Effect {
             | Effect::SuspendCard { .. }
             | Effect::ExileUntilManaValue { .. }
             | Effect::SearchAndReveal { .. }
+            | Effect::SearchAllZonesAndExile { .. }
             | Effect::CreateTokenThenCounters { .. }
             | Effect::Fabricate { .. }
             | Effect::CreateTokenThenAttachSelf { .. }
@@ -1633,6 +1635,7 @@ impl Effect {
             | Effect::PutCountersDivided { .. }
             | Effect::MoveAndModify { .. }
             | Effect::PutCounterChoice { .. }
+            | Effect::AddCountersTo { .. }
             | Effect::PutEachCounterKindFromSource { .. }
             | Effect::AttachSlot { .. }
             | Effect::SacrificeAnyNumber { .. }

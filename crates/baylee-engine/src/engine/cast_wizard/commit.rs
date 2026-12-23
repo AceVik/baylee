@@ -1693,7 +1693,9 @@ fn collect_cast_subtypes(
             collect_amount_cast_subtypes(left, out);
             collect_amount_cast_subtypes(right, out);
         }
-        Condition::AmountAtLeast(amt, _) | Condition::AmountIsEven(amt) => {
+        Condition::AmountAtLeast(amt, _)
+        | Condition::AmountIsEven(amt)
+        | Condition::AmountIsPrime(amt) => {
             collect_amount_cast_subtypes(amt, out);
         }
         _ => {}

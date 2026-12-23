@@ -35,11 +35,15 @@ fn is_rule(mode: &str, p: &Params) -> bool {
             Some("Permanent.YouCtrl" | "Card.YouCtrl")
         ),
         "CantAttach" => matches!(p.peek("ValidCard"), Some("Card.Self" | "Card.Equipment")),
-        "CanBlockIfShadow" | "CanBlockIfReach" | "ActivateAbilityAsIfHaste" => true,
+        "CanBlockIfShadow"
+        | "CanBlockIfReach"
+        | "ActivateAbilityAsIfHaste"
+        // Lane "mixed2".
+        | "IgnorePlaneswalkerZeroLoyaltyRule"
+        | "CombatDamageNegatePower" => true,
         // With `ValidSA$` it is said of one card's own grant (`zone_grants`).
         "CantBeBeamedUp" => !p.has("ValidSA"),
         // Lane "mixed2".
-        "IgnorePlaneswalkerZeroLoyaltyRule" | "CombatDamageNegatePower" => true,
         "TapPowerValue" => !super::lane_mixed2::is_crew_and_saddle_bonus(p),
         _ => false,
     }

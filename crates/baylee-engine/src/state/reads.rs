@@ -155,6 +155,7 @@ fn amount_reads_reference_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bo
         | Amount::DistinctPowersAmong(f)
         | Amount::HighestControlledCount { filter: f, .. }
         | Amount::TotalManaValueInZone { filter: f, .. }
+        | Amount::ManaSymbolsIn { filter: f, .. }
         | Amount::DistinctExactManaCostsInZone { filter: f, .. }
         | Amount::DistinctCardTypesInZone { filter: f, .. } => filter_reads_reference_at(f, depth),
         Amount::Half { base: a, .. }
@@ -241,6 +242,7 @@ fn pt_count_reads_combat(count: baylee_cards_dsl::PtCount) -> bool {
         | PtCount::ExiledWithThis
         | PtCount::CountersOnThis(_)
         | PtCount::CountersOnAffected(_)
+        | PtCount::ManaSymbolsOfAffected(_)
         | PtCount::EntrySacrifices
         | PtCount::ChosenNumber
         | PtCount::Fixed(_) => false,
@@ -407,7 +409,9 @@ fn condition_reads_crime_at(cond: &baylee_cards_dsl::Condition, depth: u8) -> bo
     }
     match cond {
         Condition::CommittedCrimeThisTurn(_) => true,
-        Condition::AmountAtLeast(amount, _) | Condition::AmountIsEven(amount) => {
+        Condition::AmountAtLeast(amount, _)
+        | Condition::AmountIsEven(amount)
+        | Condition::AmountIsPrime(amount) => {
             amount_reads_crime_at(amount, depth + 1)
         }
         Condition::AmountCompare { left, right, .. } => {
@@ -516,6 +520,7 @@ fn amount_reads_crime_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bool {
         | Amount::DistinctPowersAmong(f)
         | Amount::HighestControlledCount { filter: f, .. }
         | Amount::TotalManaValueInZone { filter: f, .. }
+        | Amount::ManaSymbolsIn { filter: f, .. }
         | Amount::DistinctExactManaCostsInZone { filter: f, .. }
         | Amount::DistinctCardTypesInZone { filter: f, .. } => filter_reads_crime(f, depth + 1),
         Amount::Negated(a)
@@ -712,7 +717,9 @@ fn condition_reads_expend_at(cond: &baylee_cards_dsl::Condition, depth: u8) -> b
     }
     match cond {
         Condition::ExpendedThisTurn(_) => true,
-        Condition::AmountAtLeast(amount, _) | Condition::AmountIsEven(amount) => {
+        Condition::AmountAtLeast(amount, _)
+        | Condition::AmountIsEven(amount)
+        | Condition::AmountIsPrime(amount) => {
             amount_reads_expend_at(amount, depth + 1)
         }
         Condition::AmountCompare { left, right, .. } => {
@@ -826,6 +833,7 @@ fn amount_reads_expend_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bool 
         | Amount::DistinctPowersAmong(f)
         | Amount::HighestControlledCount { filter: f, .. }
         | Amount::TotalManaValueInZone { filter: f, .. }
+        | Amount::ManaSymbolsIn { filter: f, .. }
         | Amount::DistinctExactManaCostsInZone { filter: f, .. }
         | Amount::DistinctCardTypesInZone { filter: f, .. } => filter_reads_expend(f, depth + 1),
         Amount::Negated(a)
@@ -968,6 +976,7 @@ fn effect_reads_expend_amount(effect: &baylee_cards_dsl::Effect) -> bool {
         | Effect::AddCounter { amount, .. }
         | Effect::PutCountersDivided { amount, .. }
         | Effect::PutCounterChoice { amount, .. }
+        | Effect::AddCountersTo { amount, .. }
         | Effect::AddCounterSource { amount, .. }
         | Effect::CreateTokenN { amount, .. }
         | Effect::NextSpellThisTurnCostsLess(amount)
@@ -1257,7 +1266,7 @@ fn effects_have_spell_cast_metric(
 /// Whether `def` reads per-turn frozen zone-change snapshots
 /// (`Amount::EnteredThisTurn`, `Amount::TokensCreatedThisTurn`, or
 /// `Amount::LeftZoneThisTurn`, or `Filter::EnteredCurrentZoneThisTurn`).
-pub(crate) fn card_reads_zone_changes(def: &CardDef) -> bool {
+pub(crate) fn card_reads_zone_changes(def: &CardDef, rules_revision: u16) -> bool {
     card_reads_pred(def, &|_| false, &|amt| {
         matches!(
             amt,
@@ -1265,11 +1274,40 @@ pub(crate) fn card_reads_zone_changes(def: &CardDef) -> bool {
                 | baylee_cards_dsl::Amount::TokensCreatedThisTurn { .. }
                 | baylee_cards_dsl::Amount::LeftZoneThisTurn { .. }
         )
-    }) || card_reads_filter_or_modifier(
-        def,
-        &|f| matches!(f, baylee_cards_dsl::Filter::EnteredCurrentZoneThisTurn(_)),
-        &|_| false,
-    )
+    }) || zone_change_filters(def, rules_revision)
+}
+
+/// Whether `def` asks which cards came to their zone this turn.
+fn zone_change_filters(def: &CardDef, rules_revision: u16) -> bool {
+    use baylee_cards_dsl::parts::{Part, Parts};
+    use baylee_cards_dsl::{Effect, Filter, MoveSubject};
+    fn asks(part: Part<'_>) -> bool {
+        matches!(part, Part::Filter(Filter::EnteredCurrentZoneThisTurn(_)))
+    }
+    if rules_revision >= 6 {
+        return def.any_part(&mut asks);
+    }
+    // COMPAT(rules_revision 6): below it the question was not seen where
+    // `Effect::MoveAndModify` says which cards of a zone it moves, so the
+    // turn's moves were left out of the hash of a game that reads them
+    // (Thrilling Encore, Myojin of Grim Betrayal, Supper for Spiders). It
+    // counts only where it stands anywhere else.
+    let (mut everywhere, mut unseen) = (0_usize, 0_usize);
+    def.any_part(&mut |part| {
+        everywhere += usize::from(asks(part));
+        if let Part::Effect(Effect::MoveAndModify {
+            subject: MoveSubject::AllInZone { filter, .. },
+            ..
+        }) = part
+        {
+            filter.any_part(&mut |part| {
+                unseen += usize::from(asks(part));
+                false
+            });
+        }
+        false
+    });
+    everywhere > unseen
 }
 
 /// Whether `def` reads who exiled an exile-zone card (`Filter::ExiledByYou` or
@@ -1562,7 +1600,9 @@ fn cond_matches(
         return true;
     }
     match cond {
-        Condition::AmountAtLeast(amount, _) | Condition::AmountIsEven(amount) => {
+        Condition::AmountAtLeast(amount, _)
+        | Condition::AmountIsEven(amount)
+        | Condition::AmountIsPrime(amount) => {
             amt_matches(amount, cond_pred, amt_pred, depth + 1)
         }
         Condition::AmountCompare { left, right, .. } => {
@@ -1688,6 +1728,7 @@ fn amt_matches(
         | Amount::DistinctPowersAmong(f)
         | Amount::HighestControlledCount { filter: f, .. }
         | Amount::TotalManaValueInZone { filter: f, .. }
+        | Amount::ManaSymbolsIn { filter: f, .. }
         | Amount::DistinctExactManaCostsInZone { filter: f, .. }
         | Amount::DistinctCardTypesInZone { filter: f, .. } => {
             filter_matches(f, cond_pred, amt_pred, depth + 1)
@@ -1840,6 +1881,7 @@ fn effects_match(
             | Effect::AddCounterSource { amount, .. }
             | Effect::PutCountersDivided { amount, .. }
             | Effect::PutCounterChoice { amount, .. }
+            | Effect::AddCountersTo { amount, .. }
             | Effect::CreateTokenN { amount, .. }
             | Effect::CreateTokensFor { amount, .. }
             | Effect::Mill { amount, .. }
@@ -2182,7 +2224,9 @@ fn cond_reads_cast_origin_zone(cond: &baylee_cards_dsl::Condition, depth: u8) ->
     }
     match cond {
         Condition::SourceCastFromZone(ZoneRef::Exile | ZoneRef::Library | ZoneRef::Command) => true,
-        Condition::AmountAtLeast(a, _) | Condition::AmountIsEven(a) => {
+        Condition::AmountAtLeast(a, _)
+        | Condition::AmountIsEven(a)
+        | Condition::AmountIsPrime(a) => {
             amt_reads_cast_origin_zone(a, depth + 1)
         }
         Condition::AmountCompare { left, right, .. } => {

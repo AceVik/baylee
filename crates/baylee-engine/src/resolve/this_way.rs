@@ -8,12 +8,13 @@
 //! have to be carried through every literal of it and through every
 //! suspension; the journal already is.
 
-use baylee_cards_dsl::ThisWay;
+use baylee_cards_dsl::{CardNumber, ThisWay};
 use baylee_core::ids::{ObjectId, PlayerId};
 
 use super::Resolution;
 use crate::eval;
 use crate::event::{Cause, DamageTarget, GameEvent, JournalEntry};
+use crate::object::GameObject;
 use crate::state::GameState;
 use crate::zone::Zone;
 
@@ -53,8 +54,65 @@ pub(super) fn entries<'a>(state: &'a GameState, res: &Resolution) -> &'a [Journa
 /// [`baylee_cards_dsl::Amount::ThisWay`]: how much of `what` this resolution
 /// has done, counting only `only`'s part when it names a player (an
 /// instruction applied to each player in turn).
-#[allow(clippy::too_many_lines)] // Keep each journal event/result pair in one flat match.
 pub(super) fn count(
+    state: &GameState,
+    res: &Resolution,
+    what: ThisWay,
+    only: Option<PlayerId>,
+) -> u32 {
+    count_in(entries(state, res), state, res, what, only)
+}
+
+/// The greatest power or mana value among what was done `what` with, for
+/// `seats` together ([`baylee_cards_dsl::Amount::GreatestThisWay`]).
+pub(super) fn greatest(
+    state: &GameState,
+    res: &Resolution,
+    what: ThisWay,
+    of: CardNumber,
+    seats: &[PlayerId],
+) -> u32 {
+    entries(state, res)
+        .iter()
+        .filter(|entry| {
+            let one = std::slice::from_ref(*entry);
+            seats
+                .iter()
+                .any(|&seat| count_in(one, state, res, what, Some(seat)) > 0)
+        })
+        .filter_map(|entry| match entry.event {
+            GameEvent::ZoneChanged { object, from, .. } => state
+                .object_or_departed(object)
+                .map(|card| number_of(state, card, from == Zone::Battlefield, of)),
+            _ => None,
+        })
+        .max()
+        .unwrap_or(0)
+}
+
+/// The number of a card that has moved: of a permanent as it last existed
+/// (CR 608.2h), of any other card as it is.
+fn number_of(state: &GameState, card: &GameObject, was_permanent: bool, of: CardNumber) -> u32 {
+    let last = was_permanent
+        .then(|| state.last_known_characteristics(card.id))
+        .flatten();
+    let shown = last.unwrap_or_else(|| card.characteristics());
+    match of {
+        CardNumber::ManaValue => shown.mana_value(),
+        CardNumber::Power => {
+            let power = match state.off_battlefield_pt_cda(card) {
+                Some(baylee_cards_dsl::Modifier::SetPT(power, _)) if last.is_none() => Some(power),
+                _ => shown.power,
+            };
+            u32::try_from(power.unwrap_or(0)).unwrap_or(0)
+        }
+    }
+}
+
+/// [`count`] over some of this resolution's entries.
+#[allow(clippy::too_many_lines)] // Keep each journal event/result pair in one flat match.
+fn count_in(
+    done: &[JournalEntry],
     state: &GameState,
     res: &Resolution,
     what: ThisWay,
@@ -76,7 +134,7 @@ pub(super) fn count(
     }
     let mine = |player: PlayerId| only.is_none_or(|p| p == player);
     let mut total: u32 = 0;
-    for entry in entries(state, res) {
+    for entry in done {
         let n = match (&entry.event, what) {
             (
                 GameEvent::DamageDealt {
@@ -165,6 +223,15 @@ pub(super) fn count(
                     ..
                 },
                 ThisWay::ExiledFromGraveyard(filter),
+            )
+            | (
+                GameEvent::ZoneChanged {
+                    object,
+                    from: Zone::Hand,
+                    to: Zone::Exile,
+                    ..
+                },
+                ThisWay::ExiledFromHand(filter),
             )
             | (
                 GameEvent::ZoneChanged {

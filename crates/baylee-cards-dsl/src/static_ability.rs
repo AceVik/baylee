@@ -2934,6 +2934,12 @@ pub enum PtCount {
     /// of Elf cards in your graveyard" (Abomination of Llanowar). Appended to
     /// preserve replay identities.
     Sum(&'static PtCount, &'static PtCount),
+    // Lane mixed2.
+    /// Mana symbols of one color in the mana cost of the affected object (Light
+    /// from Within). A hybrid or a Phyrexian symbol is each of its colors
+    /// (CR 107.4e, 107.4f). Appended to preserve replay identities.
+    ManaSymbolsOfAffected(baylee_core::color::Color),
+    // End of lane mixed2.
 }
 
 /// What [`Modifier::MaxHandSize`] does to a maximum hand size.

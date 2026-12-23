@@ -140,6 +140,9 @@ pub(super) fn pt_count(
                 .get(kind),
         ),
         baylee_cards_dsl::PtCount::CountersOnAffected(kind) => usize::from(obj.counters.get(kind)),
+        baylee_cards_dsl::PtCount::ManaSymbolsOfAffected(color) => {
+            usize::try_from(eval::mana_symbols(c, color)).unwrap_or(usize::MAX)
+        }
         baylee_cards_dsl::PtCount::EntrySacrifices => entry_sacrifice_count(obj),
         baylee_cards_dsl::PtCount::CardsInHand(who) => {
             cards_in_hand_count(state, you, who, context)

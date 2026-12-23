@@ -481,6 +481,7 @@ const BUDDY: u32 = 9742;
 /// this turn has hexproof": of this turn, by you, and on the creature as it
 /// is now.
 #[test]
+#[allow(clippy::too_many_lines)] // One game from the board to its last check.
 fn a_creature_you_put_a_counter_on_this_turn_is_marked_until_the_turn_ends() {
     static MARKED: Filter = Filter::And(&[
         Filter::YOUR_CREATURE,
@@ -634,6 +635,7 @@ const fn this_turn(modifier: baylee_cards_dsl::Modifier) -> Effect {
 /// and a switch leave it; an effect that sets power is one; the creature that
 /// died is asked about what it last was.
 #[test]
+#[allow(clippy::too_many_lines)] // One game from the board to its last check.
 fn base_power_ignores_what_changes_power_without_setting_it() {
     use baylee_cards_dsl::{AmountCmp, Modifier};
     static RAISED: Filter = Filter::And(&[
@@ -870,6 +872,7 @@ const GHOST: u32 = 9775;
 /// ability at all, printed, of a keyword or in a graveyard, the permanent's
 /// own included; and nothing else is stopped.
 #[test]
+#[allow(clippy::too_many_lines)] // One game from the board to its last check.
 fn what_enters_silently_triggers_nobody() {
     use baylee_cards_dsl::{ReplacementRule, TriggerZone};
     static ORB_ABILITIES: &[AbilityDef] = &[AbilityDef::Replacement(
@@ -1180,6 +1183,7 @@ const SCRAP: u32 = 9801;
 /// "Draw a card. If this spell wasn't cast from your hand, draw two cards
 /// instead. Flashback—Discard a card."
 #[test]
+#[allow(clippy::too_many_lines)] // One game from the board to its last check.
 fn a_flashback_cost_may_discard_a_card() {
     use baylee_cards_dsl::CostPart;
     const FROM_HAND: Condition = Condition::All(&[
@@ -1226,7 +1230,7 @@ fn a_flashback_cost_may_discard_a_card() {
         [Seat::default().holding(&[TWICE]), Seat::default()],
     );
     to_main(&mut engine, me());
-    let hand = |engine: &Bench| engine.state().zones.list(ZoneLocation::Hand(me())).to_vec();
+    let hand = |engine: &Bench| engine.state().zones.list(ZoneLocation::Hand(me())).clone();
     let held = hand(&engine).len();
     let twice = cast(&mut engine, TWICE);
     settle(&mut engine, me());
@@ -1406,7 +1410,7 @@ fn a_library_keeps_only_its_bottom_cards() {
         [Seat::default().holding(&[RAPTURE, VEIL]), Seat::default()],
     );
     to_main(&mut engine, me());
-    let list = |engine: &Bench, at: ZoneLocation| engine.state().zones.list(at).to_vec();
+    let list = |engine: &Bench, at: ZoneLocation| engine.state().zones.list(at).clone();
     let library = |engine: &Bench, seat| list(engine, ZoneLocation::Library(seat));
     let exile = |engine: &Bench, seat| list(engine, ZoneLocation::Exile(seat));
     let hidden = |engine: &Bench, seat| {

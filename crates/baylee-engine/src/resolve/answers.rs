@@ -2119,6 +2119,22 @@ pub fn resume_with_counter_kind(
     else {
         panic!("counter-kind choice suspended");
     };
+    put_counters_on(state, res, objects, players, kind, amount);
+    res.pc += 1;
+    let flow = run(state, res);
+    subjects::flush(state, res);
+    flow
+}
+
+/// Puts `amount` counters on each of the objects and players at once.
+pub(super) fn put_counters_on(
+    state: &mut GameState,
+    res: &Resolution,
+    objects: Vec<baylee_core::ids::DamageSourceRef>,
+    players: Vec<PlayerId>,
+    kind: baylee_cards_dsl::CounterKind,
+    amount: u16,
+) {
     let plans: Vec<_> = objects
         .into_iter()
         .filter_map(|reference| {
@@ -2146,10 +2162,6 @@ pub fn resume_with_counter_kind(
     if !plans.is_empty() || !player_counters.is_empty() {
         crate::replacement::counter_order::enqueue_batch(state, plans, player_counters);
     }
-    res.pc += 1;
-    let flow = run(state, res);
-    subjects::flush(state, res);
-    flow
 }
 
 /// Resume an already-made selection after all CR 903.9b answers are known.

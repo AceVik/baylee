@@ -16,6 +16,12 @@ pub(crate) fn stays_without_loyalty(state: &GameState, object: &GameObject) -> b
     holds(state, object, StaticRule::StaysWithoutLoyalty)
 }
 
+/// Whether nothing can untap `object`: an event that can't happen is not
+/// replaced either (CR 614.17b).
+pub(crate) fn cant_become_untapped(state: &GameState, object: &GameObject) -> bool {
+    holds(state, object, StaticRule::CantBecomeUntapped)
+}
+
 /// The combat damage a creature assigns by its own power (CR 510.1a): none by
 /// a negative one, unless a rule reads it as though it were positive.
 pub(crate) fn damage_of_power(state: &GameState, object: &GameObject, power: i16) -> i16 {

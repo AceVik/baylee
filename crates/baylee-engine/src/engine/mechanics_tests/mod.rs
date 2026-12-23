@@ -75,6 +75,8 @@ mod lane_mixed2_base;
 mod lane_mixed2_dealt;
 mod lane_mixed2_entry_rules;
 mod lane_mixed2_help;
+mod lane_mixed2_among;
+mod lane_mixed2_moved;
 mod lane_mixed2_paid;
 mod lane_mixed2_rules;
 mod lane_mixed2_vengeance;

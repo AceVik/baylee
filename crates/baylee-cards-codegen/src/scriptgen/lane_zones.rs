@@ -72,7 +72,7 @@ impl Wrap {
     }
 }
 
-fn spec_of(api: &str, p: &Params) -> String {
+pub(super) fn spec_of(api: &str, p: &Params) -> String {
     let mut spec = format!("DB$ {api}");
     for (key, value) in &p.entries {
         spec.push_str(" | ");

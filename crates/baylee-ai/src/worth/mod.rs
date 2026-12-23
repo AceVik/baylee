@@ -1303,6 +1303,23 @@ impl HeuristicAgent {
         i64::try_from(values.len()).ok()
     }
 
+    /// What costs each of these players `worth`: for this seat if they are its
+    /// opponents, against it if they are on its side. A player nobody can name
+    /// yet (the owner of a card still to be chosen) counts for nothing.
+    fn at_the_cost_of(&self, view: &PlayerView, rel: PlayerRel, aim: Aim, worth: i64) -> i64 {
+        self.players(view, rel, aim)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|p| {
+                if self.hostile(p, view.seat) {
+                    worth
+                } else {
+                    -worth
+                }
+            })
+            .sum()
+    }
+
     /// The players `rel` names from this seat, with the aim filling in
     /// "target player" and "that permanent's controller".
     fn players(&self, view: &PlayerView, rel: PlayerRel, aim: Aim) -> Option<Vec<PlayerId>> {
@@ -3186,14 +3203,15 @@ impl HeuristicAgent {
             }
             // A land that makes more mana, and the card is not lost.
             Effect::LendUntilCast { .. } => 60,
+            // What they hold, seen once; four copies of one card, gone for good.
+            Effect::LookAtHandOf { who } => self.at_the_cost_of(view, *who, aim, 20),
+            Effect::SearchAllZonesAndExile { whose, .. } => {
+                self.at_the_cost_of(view, *whose, aim, 120)
+            }
             // A free spell for every hit, if there are hits.
             Effect::GrantAboutRemembered { .. } => 150,
             // A turn of what stays tapped.
-            Effect::DontUntapNextUntap { who, .. } => self
-                .players(view, *who, aim)?
-                .into_iter()
-                .map(|p| if self.hostile(p, me) { 200 } else { -200 })
-                .sum(),
+            Effect::DontUntapNextUntap { who, .. } => self.at_the_cost_of(view, *who, aim, 200),
             // Worth as much as what is dealt while it stands, which nobody
             // knows yet; damage sent to this seat is worth less than nothing.
             Effect::DealtInstead(what) => match (what.from, what.to) {
@@ -3561,6 +3579,10 @@ impl HeuristicAgent {
                     None => 0,
                 }
             }
+            Effect::AddCountersTo { kind, amount, .. } => match subject {
+                Some(o) => self.counters(view, o, *kind, count(*amount)?)?,
+                None => 0,
+            },
             Effect::PutCounterChoice {
                 choices, amount, ..
             } => match subject {
@@ -3726,7 +3748,6 @@ impl HeuristicAgent {
             Effect::PutSourceOnTopOfLibrary => {
                 -(origin.object.map_or(0, |o| i64::from(o.mana_value)) * 60 + 60)
             }
-            Effect::ActivateOnlyIf { .. } => 0,
             // An opponent with that few cards left has as many draws to live.
             Effect::ExileAllButBottom { who, keep, .. } => self
                 .players(view, *who, aim)?
@@ -3765,6 +3786,7 @@ impl HeuristicAgent {
             // The card that just died is spent either way; what the exile
             // buys ("if you do, …") carries the worth.
             Effect::AddMana { .. }
+            | Effect::ActivateOnlyIf { .. }
             | Effect::ExileEventCardFromGraveyard
             | Effect::ChooseColor
             | Effect::NoteActivationMana

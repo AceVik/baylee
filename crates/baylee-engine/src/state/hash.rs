@@ -4307,9 +4307,13 @@ fn amount_filter_depth_exceeds(amt: &baylee_cards_dsl::Amount, depth: u8) -> boo
         | A::DistinctPowersAmong(f)
         | A::HighestControlledCount { filter: f, .. }
         | A::TotalManaValueInZone { filter: f, .. }
+        | A::ManaSymbolsIn { filter: f, .. }
         | A::DistinctExactManaCostsInZone { filter: f, .. }
         | A::DistinctCardTypesInZone { filter: f, .. } => filter_amount_depth_exceeds(f, depth),
-        A::ThisWay(tw) | A::ThisWayBy { what: tw, .. } | A::HighestThisWay(tw) => match tw {
+        A::ThisWay(tw)
+        | A::ThisWayBy { what: tw, .. }
+        | A::HighestThisWay(tw)
+        | A::GreatestThisWay { what: tw, .. } => match tw {
             TW::Died(f)
             | TW::Destroyed(f)
             | TW::ExiledFromBattlefield(f)
@@ -4318,6 +4322,7 @@ fn amount_filter_depth_exceeds(amt: &baylee_cards_dsl::Amount, depth: u8) -> boo
             | TW::ExiledFromLibrary(f)
             | TW::Milled(f)
             | TW::Revealed(f)
+            | TW::ExiledFromHand(f)
             | TW::ExiledFromGraveyard(f)
             | TW::Exiled(f) => filter_amount_depth_exceeds(f, depth),
             _ => false,
@@ -4352,7 +4357,9 @@ fn condition_filter_depth_exceeds(cond: &baylee_cards_dsl::Condition, depth: u8)
         return true;
     }
     match cond {
-        C::AmountAtLeast(a, _) | C::AmountIsEven(a) => amount_filter_depth_exceeds(a, depth),
+        C::AmountAtLeast(a, _) | C::AmountIsEven(a) | C::AmountIsPrime(a) => {
+            amount_filter_depth_exceeds(a, depth)
+        }
         C::AmountCompare { left, right, .. } => {
             amount_filter_depth_exceeds(left, depth) || amount_filter_depth_exceeds(right, depth)
         }

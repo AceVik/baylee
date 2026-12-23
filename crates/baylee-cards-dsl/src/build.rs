@@ -1246,6 +1246,8 @@ pub mod prelude {
     };
     // Lane "zones", 22.12.2026.
     pub use crate::effect::{CardPick, PickFrom};
+    // Lane "mixed2".
+    pub use crate::effect::CardNumber;
     pub use crate::filter::{
         Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind,
     };

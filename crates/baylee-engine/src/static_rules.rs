@@ -17,7 +17,8 @@ use baylee_core::ids::PlayerId;
 
 mod lane_mixed2;
 pub(crate) use lane_mixed2::{
-    damage_of_power, station_power, stays_without_loyalty, tapped_worth, triggers_again,
+    cant_become_untapped, damage_of_power, station_power, stays_without_loyalty, tapped_worth,
+    triggers_again,
 };
 
 /// The effects that carry a rule of the same kind as `like`, whatever its

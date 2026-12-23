@@ -163,24 +163,30 @@ impl Tx<'_> {
         if !matches!(
             p.take("Duration").as_deref(),
             Some("AsLongAsInPlay" | "AsLongAsControl")
-        ) || !printed.contains(
-            " doesn't untap during its controller's untap step for as long as you control ",
         ) {
             return None;
         }
+        let says = |what: &str| printed.contains(&format!(" {what} for as long as you control "));
         let (event, mut held) = self.effect_line(p, "ReplacementEffects")?;
+        let modifier = match held.take("ValidStepTurnToController").as_deref() {
+            Some("You") if says("doesn't untap during its controller's untap step") => {
+                "Modifier::DoesNotUntap"
+            }
+            None if says("can't become untapped") => {
+                "Modifier::Rule(StaticRule::CantBecomeUntapped)"
+            }
+            _ => return None,
+        };
         (p.exhausted()
             && event == "Untap"
             && held.take("ValidCard").as_deref() == Some("Card.IsRemembered")
-            && held.take("ValidStepTurnToController").as_deref() == Some("You")
             && held.take("Layer").as_deref() == Some("CantHappen")
             && held.exhausted())
         .then(|| {
-            vec![
-                "Effect::ModifyTargets { modifier: Modifier::DoesNotUntap, \
-                 duration: Duration::WhileYouControlSource }"
-                    .to_string(),
-            ]
+            vec![format!(
+                "Effect::ModifyTargets {{ modifier: {modifier}, \
+                 duration: Duration::WhileYouControlSource }}"
+            )]
         })
     }
 

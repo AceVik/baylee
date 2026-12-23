@@ -129,6 +129,7 @@ fn reads_amount(value: Amount) -> bool {
         Amount::DistinctManaValuesInZone { zone, filter }
         | Amount::DistinctNames { zone, filter }
         | Amount::TotalManaValueInZone { zone, filter }
+        | Amount::ManaSymbolsIn { zone, filter, .. }
         | Amount::DistinctExactManaCostsInZone { zone, filter }
         | Amount::DistinctCardTypesInZone { zone, filter } => {
             reads_filter(filter)
@@ -202,7 +203,8 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::DealDamage { amount, target, .. }
         | Effect::DealDamageWithoutPreventionOrRedirection { amount, target, .. }
         | Effect::DealDamageWithoutPrevention { amount, target, .. }
-        | Effect::PutCounterChoice { amount, target, .. } => {
+        | Effect::PutCounterChoice { amount, target, .. }
+        | Effect::AddCountersTo { amount, target, .. } => {
             reads_amount(*amount) || reads_target(*target)
         }
         Effect::DamagePermanentAndController {
@@ -290,6 +292,8 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::SearchAndReveal {
             library: player, ..
         }
+        | Effect::SearchAllZonesAndExile { whose: player, .. }
+        | Effect::LookAtHandOf { who: player }
         | Effect::ExileUntilManaValue {
             library: player, ..
         }
@@ -750,7 +754,9 @@ fn reads_condition(condition: &baylee_cards_dsl::Condition) -> bool {
     use baylee_cards_dsl::Condition as C;
     match condition {
         C::ObjectMatches { what, .. } => reads_target(**what),
-        C::AmountAtLeast(amount, _) | C::AmountIsEven(amount) => reads_amount(*amount),
+        C::AmountAtLeast(amount, _) | C::AmountIsEven(amount) | C::AmountIsPrime(amount) => {
+            reads_amount(*amount)
+        }
         C::AmountCompare { left, right, .. } => reads_amount(**left) || reads_amount(**right),
         C::SoulbondEventCanPair => true,
         C::All(parts) | C::Any(parts) => parts.iter().any(reads_condition),

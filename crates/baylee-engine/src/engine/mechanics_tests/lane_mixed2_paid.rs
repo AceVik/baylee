@@ -61,9 +61,7 @@ fn table(mine: &[u32], theirs: &[u32]) -> Bench {
 
 fn begin(engine: &mut Bench) -> Result<(), EngineError> {
     let pact = the(engine, ZoneLocation::Hand(me()), PACT);
-    engine
-        .apply(me(), PlayerAction::CastSpell { card: pact })
-        .map(|_| ())
+    engine.apply(me(), PlayerAction::CastSpell { card: pact })
 }
 
 fn choose(engine: &mut Bench, pays: bool) {

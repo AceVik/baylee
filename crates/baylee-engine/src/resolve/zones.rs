@@ -1710,18 +1710,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
         } => private_hand::choose_discard(state, res, player, count, filter),
         Effect::LookAtChosenHand => {
             let player = res.chosen_player?;
-            let options = state.zones.list(ZoneLocation::Hand(player)).clone();
-            // Only the deciding seat receives these through looking_at.
-            // A public Revealed journal event would leak the whole hand.
-            res.awaiting = Some(AwaitingOp::InspectHand);
-            Some(Pending::ChooseCards {
-                player: you,
-                options,
-                min: 0,
-                max: 0,
-                prompt: ChoicePrompt::LookAtHand,
-                total: None,
-            })
+            look_at_hand(state, res, player)
         }
         Effect::RevealHandDiscard { filter } => {
             let player = res.chosen_player?;
@@ -2384,6 +2373,27 @@ fn shuffle_targets_into_libraries(
         state.shuffle_library(owner);
     }
     None
+}
+
+/// The resolving controller looks at the hand of `owner` before going on.
+///
+/// Only the deciding seat receives the cards through `looking_at`. A public
+/// Revealed journal event would leak the whole hand.
+pub(super) fn look_at_hand(
+    state: &GameState,
+    res: &mut Resolution,
+    owner: PlayerId,
+) -> Option<Pending> {
+    let options = state.zones.list(ZoneLocation::Hand(owner)).clone();
+    res.awaiting = Some(AwaitingOp::InspectHand);
+    Some(Pending::ChooseCards {
+        player: res.controller,
+        options,
+        min: 0,
+        max: 0,
+        prompt: ChoicePrompt::LookAtHand,
+        total: None,
+    })
 }
 
 /// Who a card put onto the battlefield by an effect comes back under: the

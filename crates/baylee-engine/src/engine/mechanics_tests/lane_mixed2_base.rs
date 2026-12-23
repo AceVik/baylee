@@ -355,3 +355,88 @@ fn the_search_meets_every_part_of_every_card() {
     }
     assert!(cards > 1000 && all > cards / 2, "{all} parts of {cards}");
 }
+
+/// "All creature cards in all graveyards that were put there from the
+/// battlefield this turn" (Thrilling Encore): what came back to me, and whether
+/// the game counts the turn's moves as something it reads, although the card
+/// says so only in what it moves.
+fn raised_this_turn(revision: u16) -> ((usize, usize), bool) {
+    use baylee_cards_dsl::{Duration, MoveSubject, ZoneRef, ZoneSel, spell};
+    const SLAY: u32 = 9903;
+    static FELL_THIS_TURN: Filter = Filter::And(&[
+        Filter::CREATURE,
+        Filter::EnteredCurrentZoneThisTurn(Some(ZoneRef::Battlefield)),
+    ]);
+    static ENCORE: &[AbilityDef] = &[spell!(&[Effect::MoveAndModify {
+        subject: MoveSubject::AllInZone {
+            zone: ZoneSel::GraveyardAll,
+            filter: &FELL_THIS_TURN,
+        },
+        expected_origin: Some(ZoneRef::Graveyard),
+        blink: false,
+        owner_control: false,
+        tapped: false,
+        face: None,
+        counters: None,
+        modifiers: &[],
+        duration: Duration::Indefinitely,
+        attach_source: false,
+        when_source_leaves: None,
+    }])];
+    static SLAYS: &[AbilityDef] = &[spell!(&[Effect::DestroyAll {
+        filter: &Filter::CREATURE,
+        no_regen: false,
+    }])];
+    let sorcery = |index, name, abilities| {
+        card(
+            index,
+            face(name, "{0}", TypeSet::SORCERY),
+            KeywordSet::EMPTY,
+            abilities,
+        )
+    };
+    let mut engine = bench_at(
+        revision,
+        9907,
+        vec![
+            sorcery(ASKER, "Encore", ENCORE),
+            sorcery(SLAY, "Slay", SLAYS),
+            vanilla(BEAR, "Bear", 2, 2),
+            vanilla(RUNT, "Runt", 1, 1),
+        ],
+        [
+            Seat::with(&[BEAR]).holding(&[SLAY, ASKER]),
+            Seat::with(&[RUNT]),
+        ],
+    );
+    to_main(&mut engine, me());
+    for spell in [SLAY, ASKER] {
+        let card = the(&engine, ZoneLocation::Hand(me()), spell);
+        engine
+            .apply(me(), PlayerAction::CastSpell { card })
+            .expect("a free spell is cast");
+        settle(&mut engine, me());
+    }
+    let mine = |index| {
+        objects(&engine, ZoneLocation::Battlefield, index)
+            .into_iter()
+            .filter(|id| {
+                engine
+                    .state()
+                    .object(*id)
+                    .is_some_and(|o| o.controller == me())
+            })
+            .count()
+    };
+    (
+        (mine(BEAR), mine(RUNT)),
+        engine.state().per_turn.zone_changes.tracked,
+    )
+}
+
+#[test]
+fn what_a_card_moves_is_searched_for_what_it_asks() {
+    assert_eq!(raised_this_turn(6), ((1, 1), true));
+    // A recorded game keeps its hashes, which did not have the moves.
+    assert_eq!(raised_this_turn(5), ((1, 1), false));
+}

@@ -3,31 +3,38 @@
 use super::read;
 
 /// The statics and the abilities of a script this reader takes, as one text.
-fn said(script: &str) -> String {
+pub(super) fn said(script: &str) -> String {
     let body = read(script);
     format!("{}{}", body.statics, body.abilities.join("\n"))
 }
 
 #[track_caller]
-fn says(script: &str, needles: &[&str]) {
+pub(super) fn says(script: &str, needles: &[&str]) {
     let said = said(script);
     for needle in needles {
         assert!(said.contains(needle), "no `{needle}` in\n{said}");
     }
 }
 
+/// Reads without `needle`.
 #[track_caller]
-fn refused(script: &str) {
+pub(super) fn says_not(script: &str, needle: &str) {
+    let said = said(script);
+    assert!(!said.contains(needle), "`{needle}` in\n{said}");
+}
+
+#[track_caller]
+pub(super) fn refused(script: &str) {
     assert!(super::refused(script), "read as\n{}", said(script));
 }
 
 /// One creature with a rules line and what it names.
-fn creature(lines: &str) -> String {
+pub(super) fn creature(lines: &str) -> String {
     format!("Name:Ledger Keeper\nManaCost:2 G\nTypes:Creature Goblin\nPT:2/3\n{lines}")
 }
 
 /// One sorcery with a rules line and what it names.
-fn sorcery(lines: &str) -> String {
+pub(super) fn sorcery(lines: &str) -> String {
     format!("Name:Ledger Entry\nManaCost:X U\nTypes:Sorcery\n{lines}")
 }
 
@@ -396,7 +403,10 @@ fn a_library_is_exiled_but_for_its_bottom_cards() {
         &[&said_of("PlayerRel::EachPlayer", 6, true)],
     );
     // Whose library is counted has to be whose library is exiled.
-    refused(&sorcery(&each.replace("RememberedPlayerCtrl", "YouCtrl")));
+    says_not(
+        &sorcery(&each.replace("RememberedPlayerCtrl", "YouCtrl")),
+        "ExileAllButBottom",
+    );
 }
 
 /// A permanent with `statics`, one per line.

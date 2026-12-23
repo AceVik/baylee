@@ -1510,6 +1510,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             CostPart::TapSelf | CostPart::UntapSelf => {
                 !crate::static_rules::too_new_to_tap(&self.state, object)
                     && object.status.contains(Status::TAPPED) == matches!(part, CostPart::UntapSelf)
+                    && (matches!(part, CostPart::TapSelf)
+                        || !crate::static_rules::cant_become_untapped(&self.state, object))
             }
             _ => unreachable!("source action cost"),
         })

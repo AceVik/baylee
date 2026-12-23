@@ -76,6 +76,9 @@ pub enum StaticRule {
     /// "If a triggered ability of that creature triggers, that ability triggers
     /// an additional time" (CR 603.2d).
     TriggersAgain,
+    /// "That creature can't become untapped": no untap step, effect or cost
+    /// untaps it (CR 101.2), and a stun counter has nothing to replace.
+    CantBecomeUntapped,
     // --- end of lane "mixed2" ---
 }
 
@@ -124,6 +127,7 @@ impl StaticRule {
             Self::NegativePowerDealsDamage => 33,
             Self::TapsWithPower { .. } => 34,
             Self::TriggersAgain => 35,
+            Self::CantBecomeUntapped => 36,
         }
     }
 
@@ -142,7 +146,8 @@ impl StaticRule {
             | Self::StaysWithoutLoyalty
             | Self::NegativePowerDealsDamage
             | Self::TapsWithPower { .. }
-            | Self::TriggersAgain => None,
+            | Self::TriggersAgain
+            | Self::CantBecomeUntapped => None,
         }
     }
 }
@@ -177,6 +182,7 @@ mod tests {
                 value: TapPower::Toughness,
             },
             StaticRule::TriggersAgain,
+            StaticRule::CantBecomeUntapped,
         ];
         let all = rules.iter().fold(0u64, |seen, rule| {
             assert_eq!(seen & rule.bit(), 0, "{rule:?} shares its bit");

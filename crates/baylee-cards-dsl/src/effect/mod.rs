@@ -7057,7 +7057,35 @@ pub enum Effect {
     /// that exiles its own card for its cost.
     LendUntilCast {
         /// What each target gains.
-        modifier: Modifier,
+        modifier: crate::Modifier,
+    },
+    /// "Search target opponent's graveyard, hand, and library for up to four
+    /// cards with that name and exile them. That player shuffles": one search
+    /// through all three (CR 701.23a), so whoever searches sees every card
+    /// before choosing which. What cannot be searched is left out.
+    SearchAllZonesAndExile {
+        /// Whose graveyard, hand and library; the controller searches them.
+        whose: PlayerRel,
+        /// What may be found.
+        filter: &'static Filter,
+        /// The most cards found, any number when `None`.
+        up_to: Option<u8>,
+    },
+    /// [`Self::LookAtChosenHand`] for a player nobody has chosen.
+    LookAtHandOf {
+        /// Whose hand; the controller looks at it.
+        who: PlayerRel,
+    },
+    /// "Put a fetch counter on each of them", of cards an earlier step moved:
+    /// counters on the named objects or players wherever they are, in exile as
+    /// on the battlefield (CR 122.1).
+    AddCountersTo {
+        /// What gets them.
+        target: TargetSpec,
+        /// Which counter.
+        kind: CounterKind,
+        /// How many on each.
+        amount: Amount,
     },
     // End of lane mixed2, second block.
 }

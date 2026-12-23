@@ -1616,6 +1616,13 @@ impl GameState {
     pub fn set_tapped(&mut self, id: ObjectId, tapped: bool) -> bool {
         if !tapped
             && self.object(id).is_some_and(|o| {
+                o.zone == Zone::Battlefield && crate::static_rules::cant_become_untapped(self, o)
+            })
+        {
+            return false;
+        }
+        if !tapped
+            && self.object(id).is_some_and(|o| {
                 o.zone == Zone::Battlefield
                     && o.status.contains(crate::object::Status::TAPPED)
                     && o.counters.get(CounterKind::Stun) > 0

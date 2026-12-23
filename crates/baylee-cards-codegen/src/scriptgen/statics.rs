@@ -1991,7 +1991,15 @@ impl Tx<'_> {
         self.pt_count_base(trimmed)
     }
 
+    #[allow(clippy::too_many_lines)] // One question per form of a count.
     fn pt_count_base(&mut self, count: &str) -> Option<String> {
+        if let Some(color) = count.strip_prefix("Count$ChromaInGrave.") {
+            let color = super::color_const(color)?;
+            return Some(format!(
+                "PtCount::Of(&Amount::ManaSymbolsIn {{ zone: ZoneSel::GraveyardYou, \
+                 filter: &Filter::Any, color: {color} }})"
+            ));
+        }
         if let Some(counter) = count.strip_prefix("Count$CardCounters.") {
             let Some(kind) = super::counter_kind(counter) else {
                 return self.deny(format!("counter `{counter}`"));
@@ -2636,6 +2644,10 @@ impl Tx<'_> {
                         );
                     }
                 };
+                out.push(Self::static_expr(filter, &modifier));
+                emitted_pt = true;
+            }
+            if !emitted_pt && let Some(modifier) = self.lane_mixed2_own_symbols(power, toughness) {
                 out.push(Self::static_expr(filter, &modifier));
                 emitted_pt = true;
             }

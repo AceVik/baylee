@@ -3123,6 +3123,7 @@ impl Tx<'_> {
                 })
                 .or_else(|| self.wave30_trigger_svar_condition(&var, &cmp))
                 .or_else(|| self.svar_condition_clause(&var, &cmp))
+                .or_else(|| self.lane_mixed2_prime_condition(&var, &cmp))
                 .or_else(|| {
                     // The SVar's own `Count$…` read as an amount, the reader
                     // static and activated conditions already share.

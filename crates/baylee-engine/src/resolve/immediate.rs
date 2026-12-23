@@ -860,8 +860,6 @@ pub(super) fn exec_immediate(
             private_library::hand_on_top(state, res, player, count)
         }
         Effect::ExileTop { who, count } => names::exile_top(state, res, who, count),
-        // Asked as the ability was activated.
-        Effect::ActivateOnlyIf { .. } => None,
         Effect::ExileAllButBottom {
             who,
             keep,
@@ -4503,12 +4501,16 @@ pub(super) fn exec_immediate(
                 eval::players(PlayerRel::EachPlayer, state, state.turn.active).unwrap_or_default();
             any_player_sac_or_damage_advance(state, res, remaining, filter, count, damage, effects)
         }
-        Effect::GrantSubtype { .. } => None, // M2 (continuous effects)
+        Effect::GrantSubtype { .. } // M2 (continuous effects)
+        // Asked as the ability was activated.
+        | Effect::ActivateOnlyIf { .. } => None,
         Effect::SearchLibrary { .. }
         | Effect::SearchLibraryBeforeShuffle { .. }
         | Effect::SearchAndReveal { .. }
         | Effect::SearchLibraryEach { .. }
         | Effect::SearchSharedLandType
+        | Effect::SearchAllZonesAndExile { .. }
+        | Effect::LookAtHandOf { .. }
         | Effect::SearchWithManaDifference { .. }
         | Effect::TargetedGraveyardToTop
         | Effect::EachPlayerSearchBeforeShuffle { .. }
@@ -4551,6 +4553,7 @@ pub(super) fn exec_immediate(
         | Effect::ChooseCardName { .. }
         | Effect::ChooseCreatureType { .. }
         | Effect::PutCounterChoice { .. }
+        | Effect::AddCountersTo { .. }
         | Effect::GuessChosenNameInHand { .. }
         | Effect::RevealHandForGuess
         | Effect::DrawIfGuessWrong
@@ -5533,6 +5536,9 @@ pub(super) fn resolution_condition(
         // stack object and what this resolution has done (`ThisWay`).
         Condition::AmountIsEven(amount) => {
             amount2(&amount, state, res.controller, res).is_multiple_of(2)
+        }
+        Condition::AmountIsPrime(amount) => {
+            eval::is_prime(amount2(&amount, state, res.controller, res))
         }
         Condition::CreatureDamagedBySourceDiedThisTurn => source_version(state, res)
             .or_else(|| state.object(res.source).map(|object| object.version))

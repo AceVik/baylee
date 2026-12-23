@@ -378,7 +378,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let Some(obj) = self.state.object(id) else {
             return false;
         };
-        if self.state.is_active_player(obj.controller) || !obj.status.contains(Status::TAPPED) {
+        if self.state.is_active_player(obj.controller)
+            || !obj.status.contains(Status::TAPPED)
+            || crate::static_rules::cant_become_untapped(&self.state, obj)
+        {
             return false;
         }
         self.state.effects.iter().any(|fx| {

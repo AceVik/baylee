@@ -139,7 +139,7 @@ pub use build::{
 };
 pub use cost::{AltCondition, AlternativeCost, Cost, CostPart, CostReduction};
 pub use effect::{
-    Amount, AnyPlayerCost, AttachHost, AttachmentSource, ChooseMove, ChooseZone, ColorSubject,
+    Amount, AnyPlayerCost, AttachHost, AttachmentSource, CardNumber, ChooseMove, ChooseZone, ColorSubject,
     CombatWatchEvent, CopyCleanup, CounterDestination, CounterDonor, CounterKind, CounterScope,
     CounterSubject, DamageRedirectTo, DamageRider, DamageTo, DefinedObjects, DelayedDuration,
     DelayedObservation, DelayedStep, DelayedTriggerWhen, DiceRollMode, DivisionAmount,

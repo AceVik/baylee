@@ -632,7 +632,8 @@ pub(crate) fn amount_with_event_amount(
         Amount::EventAmount
         | Amount::ThisWay(_)
         | Amount::ThisWayBy { .. }
-        | Amount::HighestThisWay(_) => event_amount.unwrap_or(0),
+        | Amount::HighestThisWay(_)
+        | Amount::GreatestThisWay { .. } => event_amount.unwrap_or(0),
         Amount::EventManaValue => context.event_mana_value.unwrap_or(0),
         // Resolved in resolve.rs, which has the stack object these read.
         Amount::DevotionToManaColor
@@ -940,6 +941,11 @@ pub(crate) fn amount_with_event_amount(
         Amount::TotalManaValueInZone { zone, filter } => {
             total_mana_value_in_zone(filter, *zone, state, you, context)
         }
+        Amount::ManaSymbolsIn {
+            zone,
+            filter,
+            color,
+        } => super::lane_mixed2::mana_symbols_in(filter, *zone, *color, state, you, context),
         Amount::DistinctExactManaCostsInZone { zone, filter } => {
             distinct_exact_mana_costs_in_zone(filter, *zone, state, you, context)
         }
@@ -1405,7 +1411,7 @@ pub fn public_linked_exile_cards(state: &GameState, source: ObjectId) -> Vec<Obj
 }
 
 /// Visits visible objects in a selected zone without copying its index.
-fn visit_zone(
+pub(super) fn visit_zone(
     zone: ZoneSel,
     state: &GameState,
     you: PlayerId,
