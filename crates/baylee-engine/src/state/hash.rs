@@ -77,6 +77,7 @@ impl GameState {
             ltb_combat,
             // Empty again before any question is out; the field says why.
             ceased: _,
+            trigger_rules,
             // Empty whenever a question is out, by a rule the build
             // enforces; the field says which.
             reflexive: _,
@@ -313,6 +314,9 @@ impl GameState {
         ltb_attachments.hash(&mut h);
         ltb_counters.hash(&mut h);
         ltb_mana_values.hash(&mut h);
+        if let Some(then) = trigger_rules.hashed(replacement_rules) {
+            (691_u16, then).hash(&mut h);
+        }
         if !ltb_trigger_grants.is_empty() {
             h.usize(ltb_trigger_grants.len());
             for fx in ltb_trigger_grants {

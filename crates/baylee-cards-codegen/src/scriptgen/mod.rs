@@ -744,6 +744,10 @@ struct Tx<'a> {
     /// first time each turn", when a trigger of this reader asks that by itself
     /// (`lane_mixed2_find_switch`).
     first_time_switch: Option<String>,
+    /// Whether a static ability of the face reaches creature spells and
+    /// creature cards, so that the others have to say the battlefield
+    /// (`lane_mixed2_on_the_battlefield`).
+    has_static_elsewhere: bool,
     /// Set by `spell_cast_trigger` when a zoneless self-cast trigger carries an
     /// inline cast predicate (`+kicked`, `+wasCastFromYourHandByYou`,
     /// `+!wasCastFromExile`) alongside `Trigger::SpellCast(&Filter::This)`.
@@ -1045,6 +1049,7 @@ impl<'a> Tx<'a> {
             trigger_self_etb_kicked_with: None,
             outgrown_check: None,
             first_time_switch: None,
+            has_static_elsewhere: false,
             trigger_self_spell_cond: None,
             in_granted_trigger: false,
             on_printed_trigger: false,

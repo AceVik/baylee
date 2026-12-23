@@ -296,6 +296,7 @@ impl Tx<'_> {
         // `EffectZone$ Battlefield` is the default written out; any other
         // zone means the source works from somewhere else, which is a
         // different rule than the one below.
+        self.lane_mixed2_on_the_battlefield(&mut p);
         if let LaneRead::Mine(read) = self.lane_continuous(&p) {
             return read;
         }

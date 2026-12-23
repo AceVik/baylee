@@ -327,6 +327,21 @@ fn creature_spells_and_cards_elsewhere_get_a_bonus() {
             "Modifier::ModifyPT(3, 3)",
         ],
     );
+    // A static beside it means permanents, whichever stands first.
+    let elsewhere = "S:Mode$ Continuous | Affected$ Creature.YouCtrl+inZoneStack,Creature.YouOwn+!inZoneBattlefield+!inZoneStack | AffectedZone$ All | AddPower$ 3 | AddToughness$ 3";
+    let here =
+        "S:Mode$ Continuous | Affected$ Creature.Other+YouCtrl | AddPower$ 1 | AddToughness$ 1";
+    for lines in [
+        format!("{here}\n{elsewhere}"),
+        format!("{elsewhere}\n{here}"),
+    ] {
+        says(
+            &creature(&lines),
+            &[
+                "static_ability!(Filter::And(&[Filter::CREATURE, Filter::Another, Filter::ControlledByYou, Filter::InZone(ZoneRef::Battlefield)]), Modifier::ModifyPT(1, 1))",
+            ],
+        );
+    }
     refused(&bonus("Creature.YouCtrl"));
     refused(&bonus("Creature.YouCtrl+inZoneStack"));
 }

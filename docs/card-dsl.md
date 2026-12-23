@@ -6405,7 +6405,7 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
 - `Filter::YouPutCounterOnThisTurn(kind)` is "that you've put a counter on this
   turn": who put it counts, counters it entered with count, and the counter
   need not be there any more.
-- `Modifier::EntryTriggerSuppress(&entering)` is "[these] entering don't cause
+- `ReplacementRule::EntryTriggerSuppress(&entering)` is "[these] entering don't cause
   abilities to trigger" (*Torpor Orb*): what entered decides, not whose
   ability it is. A "one or more" trigger leaves those members out. Dying is not
   covered (*Hushbringer* needs the look back of CR 603.10a).

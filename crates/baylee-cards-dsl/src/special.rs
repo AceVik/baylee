@@ -3,7 +3,9 @@ use crate::{Amount, TargetSpec};
 use baylee_core::mana::{ManaColor, ManaCost};
 
 /// When a granted special action may be taken (CR 116.2c).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, crate::Parts,
+)]
 pub enum SpecialActionTiming {
     /// Whenever its player has priority, including under split second.
     Priority,
@@ -12,7 +14,9 @@ pub enum SpecialActionTiming {
 }
 
 /// A payment made for a special action, never an activation cost.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, crate::Parts,
+)]
 pub enum SpecialActionCost {
     /// Pay this much life; zero life cannot pay a positive amount.
     Life(u32),
@@ -21,7 +25,7 @@ pub enum SpecialActionCost {
 }
 
 /// The immediate result of using a granted special action.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, crate::Parts)]
 pub enum SpecialActionEffect {
     /// Add a fixed quantity of mana.
     AddMana {
