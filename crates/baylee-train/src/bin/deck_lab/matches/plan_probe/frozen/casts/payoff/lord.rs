@@ -30,6 +30,30 @@ fn position(partner: CardIndex, reversed: bool) -> (Plan, GamePreset) {
     (plan, preset)
 }
 
+pub(in crate::matches::plan_probe::frozen) fn frozen_positions()
+-> impl Iterator<Item = (&'static str, (Plan, GamePreset))> {
+    [
+        ("archdruid", ELVISH_ARCHDRUID, false),
+        ("archdruid_reversed", ELVISH_ARCHDRUID, true),
+        ("warrior", ELVISH_WARRIOR, false),
+        ("warrior_reversed", ELVISH_WARRIOR, true),
+    ]
+    .into_iter()
+    .map(|(name, partner, reversed)| {
+        let (plan, mut preset) = position(partner, reversed);
+        // Only the rules test needs the bounce action. Preserve the registered
+        // list and leave a single nonland partner for the frozen decision.
+        let seat = &mut preset.seats[0];
+        let seal = seat
+            .starting_battlefield
+            .pop()
+            .expect("missing Seal of Removal");
+        assert_eq!(seal.card, SEAL_OF_REMOVAL);
+        seat.deck.push(seal);
+        (name, (plan, preset))
+    })
+}
+
 fn bounce(game: &mut Session, target: ObjectId) -> Result<PlayerView> {
     let (pending, view) = game
         .view_for_with_announcement_context(PILOT)

@@ -1685,7 +1685,7 @@ layout and unchanged board tokens with zero weights. This cannot certify
 stronger play. A policy trial still needs independent alignment with the
 training rows, a matching catalog, export parity and a fresh comparison.
 
-For nine accepted decisions, the opt-in test below sends the Rust
+For 21 accepted decisions, the opt-in test below sends the Rust
 player's packed K2 tensors and aligned deck features to a local PyTorch
 test through a pipe. The test compares the frozen player's outputs with its
 FP32 ONNX graph and checks zero-initialized projection parity, masking and
@@ -1764,7 +1764,8 @@ including passing priority. At zero weights the four cast positions must
 reproduce the frozen policy's logits bit for bit. Check the derivative of
 the Elf minus Bear margin against the two candidate rows. Only the two
 Vanguard positions can produce a gradient on the trigger-match column.
-Batch all nine positions, including five without links. For both reference
+Batch the first 13 positions, including five without links and four
+mana-value controls. For both reference
 padding values (0 and −1), compare legal logits with the individual results
 and check that the gradient of the four summed margins matches the sum of
 their individual gradients.
@@ -1775,6 +1776,17 @@ columns represent recognized sources and matches. Reversing the cast
 order must preserve the signed Elf advantage from the match column.
 The control with no positive matches must have zero response on that
 column. This isolates the projection before testing a frozen player.
+
+The v12 pipe also sends four static bonus decisions, in addition to the
+13 above and four artifact controls. Hold both spell identities fixed
+and change the partner between Elvish Archdruid and Elvish Warrior.
+Leave Seal of Removal in the library for all four decisions. Check
+the Rust masks independently against the links and verify the gradient
+of each Elf minus Bear margin. Batch these four with the first 13.
+Both padding conventions must reproduce the sum of single gradients.
+Moving only the bonus match column along the first Archdruid gradient
+must affect both Archdruid margins and leave every control unchanged.
+Keep the four artifact decisions in the separate transfer test.
 
 The PyTorch test also batches its first five decisions. The training reader
 pads candidate references with zero and Rust inference pads them with −1.

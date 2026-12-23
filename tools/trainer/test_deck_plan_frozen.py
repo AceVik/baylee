@@ -11,12 +11,19 @@ import torch
 from torch.nn import functional as F
 
 import model4 as M4
-from cast_relation4 import CastRelationProjection, ManaCastProjection
+from cast_relation4 import CastRelationProjection, ManaCastProjection, SubtypeBonusProjection
 from dataset4 import padded_stack
 from deck_plan4 import DeckPlanProjection
 from model4.candidate import score_candidate_hidden
 from export_onnx4 import export_critic_semantics, load_export_checkpoint
 from torch_io4 import file_digest
+
+
+CAST_FIELDS = {
+    CastRelationProjection: ("counts", "vanguard"),
+    ManaCastProjection: ("mana_counts", "lizards"),
+    SubtypeBonusProjection: ("lord_counts", "archdruid"),
+}
 
 
 @unittest.skipUnless(os.getenv("BAYLEE_DECK_FROZEN_ROOT"), "requires a sealed Rust fixture")
@@ -91,7 +98,7 @@ class FrozenDeckPlanTests(unittest.TestCase):
         self.assertTrue(root.is_absolute())
         torch.set_num_threads(1)
         cases = json.load(sys.stdin)
-        self.assertEqual(cases["schema"], "deck_plan_frozen_v11")
+        self.assertEqual(cases["schema"], "deck_plan_frozen_v12")
         net = self._load_player(root)
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
@@ -109,12 +116,16 @@ class FrozenDeckPlanTests(unittest.TestCase):
                 self._check_cast_margin(net, cases, samples["casts"], samples["elf_casts"])
             self._check_batch(net, session, list(samples.values()))
         margins = self._check_payoff(net, session, cases, samples)
-        mana = self._check_mana_casts(net, session, cases, samples)
+        mana = self._check_paired_casts(net, session, cases, samples, ManaCastProjection)
         if len(samples) == 13 and len(margins) == 4:
             self._check_cast_batch(net, cases, samples, margins)
         if len(samples) == 13 and len(mana) == 4:
             self._check_cast_batch(net, cases, samples, mana, ManaCastProjection)
             self._check_artifact_transfer(net, session, cases, mana["lizards"][2][:, 1])
+        bonuses = self._check_paired_casts(net, session, cases, samples, SubtypeBonusProjection)
+        self.assertEqual(len(samples), 17)
+        self.assertEqual(len(bonuses), 4)
+        self._check_cast_batch(net, cases, samples, bonuses, SubtypeBonusProjection)
 
     def _check_artifact_transfer(self, net, session, cases, direction):
         # Fix the direction on the creature menu before reading any artifacts.
@@ -261,7 +272,7 @@ class FrozenDeckPlanTests(unittest.TestCase):
         rows = [sample[0] for sample in samples.values()]
         inputs = {name: torch.from_numpy(padded_stack([row[name][0].numpy() for row in rows]))
                   for name in M4.INPUT_NAMES}
-        field = "mana_counts" if projection is ManaCastProjection else "counts"
+        field, _ = CAST_FIELDS[projection]
         counts = [cases[key][field] for key in samples]
         missing = ~inputs["cand_mask"]
         self.assertTrue(missing.any().item())
@@ -295,7 +306,7 @@ class FrozenDeckPlanTests(unittest.TestCase):
     def _check_cast_response(self, samples, margins, before, layer, score, mask):
         # A directional derivative check, not a game label. Use only one menu
         # to set the direction, then score both hand orders and all controls.
-        source = "lizards" if isinstance(layer, ManaCastProjection) else "vanguard"
+        _, source = CAST_FIELDS[type(layer)]
         direction = margins[source][2][:, -1]
         self.assertGreater(direction.norm().item(), 0)
         step = 1 / 64
@@ -361,11 +372,14 @@ class FrozenDeckPlanTests(unittest.TestCase):
 
         return cast_margins
 
-    def _check_mana_casts(self, net, session, cases, samples):
+    def _check_paired_casts(self, net, session, cases, samples, projection):
+        field, source = CAST_FIELDS[projection]
+        bonus = projection is SubtypeBonusProjection
+        control = "warrior" if bonus else "mana_willow"
         margins = {}
         hand = None
         for suffix in ("", "_reversed"):
-            for name in ("lizards", "mana_willow"):
+            for name in (source, control):
                 key = name + suffix
                 with self.subTest(case=key):
                     fixture = cases[key]
@@ -380,47 +394,56 @@ class FrozenDeckPlanTests(unittest.TestCase):
                     partners[0, [i, j]] = False
                     self.assertEqual(partners.sum().item(), 1)
                     partner = partners[0].nonzero().item()
-                    lizards = name == "lizards"
-                    # The engine checks both spells from this position. Only
-                    # casting Spider in the presence of Lizards adds a counter.
+                    # In each engine fixture only the second identified
+                    # spell matches and only with the designated source.
+                    positive = name == source
                     expected = [None] * inputs["cand_mask"].sum().item()
-                    expected[a], expected[b] = [1, 0], [1, int(lizards)]
-                    self.assertEqual(fixture["mana_counts"], expected)
+                    expected[a], expected[b] = [1, 0], [1, int(positive)]
+                    self.assertEqual(fixture[field], expected)
                     logits, layer, projected, x, _ = self._score_casts(
-                        net, inputs, [fixture["mana_counts"]], ManaCastProjection)
+                        net, inputs, [fixture[field]], projection)
+                    self.assertTrue(torch.equal(logits.view(torch.int32), baseline[1].view(torch.int32)))
                     grad, signal = torch.autograd.grad(
                         logits[0, b] - logits[0, a], (layer.weight, projected))
                     self.assertTrue(torch.isfinite(grad).all().item())
                     torch.testing.assert_close(grad, signal[0, [a, b]].T @ x[0, [a, b]],
                                                rtol=1e-5, atol=1e-8)
-                    self.assertEqual(grad[:, 1].count_nonzero().item() > 0, lizards)
+                    self.assertEqual(grad[:, 1].count_nonzero().item() > 0, positive)
                     margins[key] = (a, b, grad)
                     self.assertEqual(len(fixture["links"]), 2)
                     self.assertEqual({link["candidate"] for link in fixture["links"]}, {a, b})
                     for link in fixture["links"]:
                         self.assertEqual(link["partner"], partner)
                         self.assertEqual(link["copies"], 1)
-                        self.assertIs(link["shared_type"], False)
-                        self.assertIs(link["entry_counter"], None if lizards else False)
-                        self.assertIs(link["mana_cast_counter"], lizards and link["candidate"] == b)
-                    courser, spider = baseline[1][0, [a, b]].tolist()
-                    print(f"case={key} candidates={a},{b} spider_minus_courser={spider-courser:.8g} "
-                          f"mana_match_grad={grad[:, 1].norm().item():.8g}", flush=True)
+                        second = link["candidate"] == b
+                        self.assertIs(link["shared_type"], bonus and second)
+                        self.assertIs(link["entry_counter"], None if positive else False)
+                        match = "subtype_bonus" if bonus else "mana_cast_counter"
+                        other = "mana_cast_counter" if bonus else "subtype_bonus"
+                        self.assertIs(link[match], positive and second)
+                        self.assertIs(link[other], None if positive else False)
+                    first, second = baseline[1][0, [a, b]].tolist()
+                    contrast = "elf_minus_bear" if bonus else "spider_minus_courser"
+                    axis = "bonus" if bonus else "mana"
+                    print(f"case={key} candidates={a},{b} {contrast}={second-first:.8g} "
+                          f"{axis}_match_grad={grad[:, 1].norm().item():.8g}", flush=True)
         return margins
 
     def _check_decision(self, net, session, fixture, case):
         inputs = self._inputs(fixture["tensors"])
-        # Reconstruct the independent mana mask from the link evidence.
-        mana = [None] * inputs["cand_mask"].sum().item()
-        for link in fixture["links"]:
-            idx, outcome = link["candidate"], link["mana_cast_counter"]
-            if outcome is not None:
-                known_copies, matches = mana[idx] or (0, 0)
-                copies = link["copies"]
-                mana[idx] = [known_copies + copies, matches + copies * int(outcome)]
-        self.assertEqual(fixture["mana_counts"], mana)
+        # Reconstruct both independent masks from the link evidence.
+        n = inputs["cand_mask"].sum().item()
+        for field, axis in (("mana_counts", "mana_cast_counter"), ("lord_counts", "subtype_bonus")):
+            rows = [None] * n
+            for link in fixture["links"]:
+                idx, outcome = link["candidate"], link[axis]
+                if outcome is not None:
+                    known_copies, matches = rows[idx] or (0, 0)
+                    copies = link["copies"]
+                    rows[idx] = [known_copies + copies, matches + copies * int(outcome)]
+            self.assertEqual(fixture[field], rows)
         if not case.startswith("artifact_"):
-            self.assertEqual(fixture["artifact_counts"], [None] * len(mana))
+            self.assertEqual(fixture["artifact_counts"], [None] * n)
         self.assertEqual(fixture["casts"] is not None, case not in ("alone", "paired", "mixed"))
         rows = fixture["frame"]["entities"]
         known = torch.tensor([[row is not None for row in rows]], dtype=torch.bool)
