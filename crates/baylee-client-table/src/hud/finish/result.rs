@@ -600,7 +600,9 @@ mod tests {
                 data,
             );
             queue.apply(&mut world);
-            world.get::<Children>(row).map_or(0, |c| c.len())
+            world
+                .get::<Children>(row)
+                .map_or(0, bevy::ecs::relationship::RelationshipTarget::len)
         };
         assert_eq!(counts(&view.seats[0]), 4, "life, hand, library, graveyard");
         view.seats[0].loss = Some(baylee_view::LossCause::Life);
