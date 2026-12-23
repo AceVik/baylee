@@ -88,7 +88,7 @@ class FrozenDeckPlanTests(unittest.TestCase):
         self.assertTrue(root.is_absolute())
         torch.set_num_threads(1)
         cases = json.load(sys.stdin)
-        self.assertEqual(cases["schema"], "deck_plan_frozen_v8")
+        self.assertEqual(cases["schema"], "deck_plan_frozen_v9")
         net = self._load_player(root)
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
@@ -158,6 +158,7 @@ class FrozenDeckPlanTests(unittest.TestCase):
             self.assertEqual(link["copies"], 1)
             self.assertIs(link["shared_type"], candidate == b)
             self.assertIs(link["entry_counter"], vanguard and candidate == b)
+            self.assertIs(link["mana_cast_counter"], None if vanguard else False)
 
     def _score_casts(self, net, inputs, rows):
         args = tuple(inputs[name] for name in M4.INPUT_NAMES)

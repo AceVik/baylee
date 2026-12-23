@@ -1564,6 +1564,15 @@ and both hand orders guard against attributing the effect to a slot
 or to entering the battlefield. Keep this cast trigger separate from
 the entry counts in the replay report.
 
+The link field `mana_cast_counter` checks the single printed trigger for
+casting your own spell at or above a fixed mana value and adding one
++1/+1 counter to the source. It uses the card's printed mana value
+verified against the hand view. Unannounced variable costs, ambiguous
+faces and unsupported abilities stay unknown. A spell below the
+threshold is a known miss. Compare each candidate before acting with
+the stack and counters in the eight controlled branches above. This
+field is separate from the four inputs of the candidate projection.
+
 Use `--require-frames` for new runs. The per-game `e11_bindings` receipt
 links each neural decision to the SHA-256 of its JSONL row without the
 newline. Only converted decisions have a frame digest and three strictly
