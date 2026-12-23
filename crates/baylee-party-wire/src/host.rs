@@ -314,7 +314,7 @@ pub enum FromParty {
     Record {
         /// Which table's.
         table: Uuid,
-        /// The piece.
+        /// The piece: whole lines, packed by themselves (one gzip member).
         piece: Vec<u8>,
     },
 }

@@ -397,9 +397,10 @@ question closed, a public network, a list that cannot be read. Unless a yes work
 one of the sentences above and the party's program is not started.
 
 **What Windows does with it** is tried over SSH by an administrator, and nobody sits at
-the screen: such a session has the rights already, so Windows asks nothing. No setting of
-Windows is changed for it but the firewall rules named here, and they go at the end. It
-needs a second computer in the same network. Use **a checkout made for this and used by
+the screen: such a session has the rights already, so Windows asks nothing. Nothing of
+Windows is changed for it but the firewall rules named here and, where its owner allows it,
+whether the network counts as private. Both are taken back at the end. It needs a second
+computer in the same network. Use **a checkout made for this and used by
 nothing else**, with its own `target` folder: for a few steps it opens what a release must
 keep closed.
 
@@ -420,8 +421,14 @@ $t = "$PWD\target\release\examples\by_hand.exe"
   VPN is `Tunnel` or `Doubtful`. If it is `Ordinary`, the host is asked: no failure, but
   note its name and `getmac /v`.
 - The last test prints each address with `true` for a private network. That has to be what
-  `Get-NetConnectionProfile` says. If the room's network is `Public`, steps 1 to 7 say
-  `NotPrivate` instead, and nobody can go on before the computer's owner has made it private.
+  `Get-NetConnectionProfile` says. If the room's network is `Public`, `& $t rule` must say
+  `NotPrivate`: note that, it is a proof too. Then, with the owner's yes, make it private,
+  and `Public` again after step 15:
+
+  ```powershell
+  Set-NetConnectionProfile -InterfaceAlias "<its InterfaceAlias>" -NetworkCategory Private
+  ```
+
 - The second line is what Windows' question calls `netsh`, in the language of this Windows.
   The page has to call it the same.
 

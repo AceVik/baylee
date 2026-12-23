@@ -7,7 +7,7 @@ use crate::host::record::Record;
 use crate::host::{HostMessage, LinkState};
 use crate::records::LiveRecord;
 use baylee_client_core::Phrase;
-use baylee_client_core::bugreport::inflate;
+use baylee_client_core::bugreport::{gzip, inflate};
 use baylee_engine::choice::PlayerAction;
 use baylee_party::{Engines, Started};
 use baylee_party_client::{Code, Hosted, Inside, Lan, Page, Press, Way};
@@ -273,16 +273,19 @@ fn every_game_has_its_file_and_a_finished_one_takes_nothing_more() {
     let games = [1, 2].map(Uuid::from_u128);
     for piece in ["{\"kind\":\"header\"}\n", "{\"kind\":\"input\"}\n"] {
         for game in games {
-            keep(game, piece.as_bytes());
+            keep(game, &gzip(piece.as_bytes()));
         }
     }
-    keep(games[0], b"{\"kind\":\"input\"}\n{\"kind\":\"end\"}\n");
-    keep(games[0], b"{\"kind\":\"input\"}\n");
+    keep(
+        games[0],
+        &gzip(b"{\"kind\":\"input\"}\n{\"kind\":\"end\"}\n"),
+    );
+    keep(games[0], &gzip(b"{\"kind\":\"input\"}\n"));
     drop(keep);
     let mut lengths: Vec<_> = std::fs::read_dir(&folder)
         .unwrap()
         .map(|file| inflate(&std::fs::read(file.unwrap().path()).unwrap()).unwrap())
-        .map(|record| record.iter().filter(|byte| **byte == b'\n').count())
+        .map(|record| record.split_inclusive(|byte| *byte == b'\n').count())
         .collect();
     lengths.sort_unstable();
     assert_eq!(lengths, [2, 4]);

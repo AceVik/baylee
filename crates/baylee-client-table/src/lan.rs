@@ -3,7 +3,7 @@
 
 use crate::host::record::Record;
 use crate::{InstalledHost, NetworkHost};
-use baylee_client_core::bugreport::record_file_name;
+use baylee_client_core::bugreport::{inflate, record_file_name};
 use baylee_party_client::{LanTable, Records};
 use std::collections::BTreeMap;
 use uuid::Uuid;
@@ -32,9 +32,11 @@ fn by_game(open: impl Fn(&str) -> Option<Record> + Send + 'static) -> Records {
             ))
         });
         let Some(record) = kept else { return };
-        // Dropping it completes the file, so that it can be watched while the party
-        // goes on.
-        if record.accept(piece).is_err() || ends(piece) {
+        // The engine packs each piece by itself, whole lines of it. Dropping the record
+        // completes the file, so that it can be watched while the party goes on.
+        let kept_on =
+            inflate(piece).is_some_and(|lines| record.accept(&lines).is_ok() && !ends(&lines));
+        if !kept_on {
             *kept = None;
         }
     })
