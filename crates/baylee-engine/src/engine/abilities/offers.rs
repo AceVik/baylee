@@ -596,8 +596,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if self.state.effects.may_grant_graveyard_or_top_play() {
             for seat in 0..self.state.players.len() {
                 let seat = PlayerId::new(seat as u8);
-                // Whoever decides for this player neither sees those cards nor
-                // may choose one (CR 724.4).
+                // Whoever decides for this player (CR 724.5) does not see their
+                // cards outside the game (CR 724.4). The rules say no more:
+                // that they therefore cannot choose one of them is our
+                // conclusion, here as for a wish.
                 if seat == player && self.controlled_actor(player) != player {
                     continue;
                 }

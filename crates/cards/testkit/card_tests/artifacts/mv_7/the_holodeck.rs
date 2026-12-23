@@ -269,3 +269,59 @@ fn two_of_them_are_two_cards_a_turn() {
     }
     assert!(!may_play(&e, ornithopter), "and no third");
 }
+
+/// "play a permanent card": a creature with a land on its back is played by
+/// either face (CR 712.8b, 712.9), and by either it is the card of the turn.
+#[test]
+fn a_two_faced_card_is_played_by_either_face() {
+    for face in [0, 1] {
+        let mut e = table(&[index::KAZANDU_MAMMOTH, ORNITHOPTER], &[]);
+        fund(&mut e);
+        let [card, other] = [index::KAZANDU_MAMMOTH, ORNITHOPTER].map(|card| outside(&e, P0, card));
+        assert!(may_play(&e, card) && may_play(&e, other));
+        let play = [
+            PlayerAction::CastSpell { card },
+            PlayerAction::PlayLand { card },
+        ];
+        e.apply(P0, play[face].clone()).unwrap();
+        kit::settle(&mut e);
+        assert_eq!(kit::zone_of(&e, card), Zone::Battlefield);
+        let played = e.state().object(card).unwrap();
+        assert_eq!(usize::from(played.face_index), face);
+        assert!(!may_play(&e, other));
+    }
+}
+
+/// On a turn of theirs that another player controls, no card from outside the
+/// game is offered: whoever decides (CR 724.5) does not see it (CR 724.4), and
+/// we let nobody choose what they do not see. The graveyard stays open.
+#[test]
+fn whoever_controls_the_turn_is_offered_nothing_from_outside() {
+    let mut e = Duel::new(SEED, FOREST)
+        .battlefield(0, &[HOLODECK])
+        .battlefield(1, &[index::MINDSLAVER])
+        .sideboard(0, &[ORNITHOPTER])
+        .hand(0, &[ORNITHOPTER])
+        .start();
+    keep_mulligans(&mut e);
+    reach_main_phase(&mut e, P0);
+    let buried = kit::into_graveyard(&mut e, P0, ORNITHOPTER);
+    let aside = outside(&e, P0, ORNITHOPTER);
+    assert!(may_play(&e, buried) && may_play(&e, aside));
+
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::Priority { player: P1, .. })
+    });
+    kit::float(&mut e, P1, &[(ManaColor::Green, 4)]);
+    activate(&mut e, P1, index::MINDSLAVER, 0);
+    let whom = PlayerAction::ChooseTargets {
+        objects: vec![],
+        players: vec![P0],
+    };
+    e.apply(P1, whom).unwrap();
+    kit::settle(&mut e);
+    kit::next_main(&mut e, P0);
+    assert_eq!(e.decision_actor(), Some(P1), "a controlled turn");
+    assert!(may_play(&e, buried));
+    assert!(!may_play(&e, aside));
+}

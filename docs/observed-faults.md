@@ -4400,3 +4400,25 @@ Giant both amounts are worked out once, from the life total the team has then
 (CR 608.2h, 810.9a); the repetition takes the second head's half from what the
 first one left. A team at 30 goes to 7 where the rules say 0. Every other
 format is right.
+
+## Found in the review of The Holodeck, 2026-12-23
+
+Both by reading, neither played.
+
+### 94. A play allowed once a turn is allowed again when its source loses the ability and has it back — KNOWN
+
+`per_turn.graveyard_allowances_used` keys the use on `(player, effect.id)`, and
+a static that lapses and is registered again gets a new id: Exploration
+Broodship falls under eight counters and reaches them again, or an ability is
+lost and restored, within the one turn. The key would have to name the
+permanent and its ability. It is part of the state hash, so that belongs to a
+rules revision.
+
+### 95. "Loses life for the first time each turn" counts the first source's damage alone — KNOWN, without effect today
+
+Damage several sources deal at once is one loss of life (`damage_events::life_lost`,
+from rules revision 6), and `Trigger::LosesLife` reads all of it as its amount.
+`Trigger::LifeFirstTimeEachTurn { loses: true }` triggers once, as it should, but
+its amount is the first source's. Vengeful Warchief, Valgavoth, Harrower of Souls
+and Intermediate Chirography, the cards of the pool with that trigger, read no
+amount; the first card that does needs the same reading.
