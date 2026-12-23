@@ -33,9 +33,30 @@ pub struct Reading {
     pub sockets: Option<u32>,
     /// The host's uptime in seconds.
     pub host_uptime: Option<u64>,
+    /// This process: ticks of processor time and resident memory in bytes.
+    pub own: Option<(u64, u64)>,
     /// The engine processes on this machine.
     pub procs: Vec<ProcReading>,
+    /// Engine processes on other machines, as their agents measured them.
+    pub remote: Vec<super::GameSample>,
+    /// Every running game's counters (`traffic.rs`).
+    pub traffic: Vec<(String, super::Totals)>,
+    /// The database.
+    pub db: DbReading,
 }
+
+/// The database as this process sees it.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct DbReading {
+    /// How long the shortest question took, in milliseconds, waiting for a
+    /// connection included; `None` while it does not answer.
+    pub ms: Option<f64>,
+    /// Connections in use.
+    pub busy: Option<u32>,
+    /// The database's size in bytes, asked for once a minute.
+    pub size: Option<u64>,
+}
+
 /// Clock ticks per second, the unit of `/proc/<pid>/stat`'s times.
 pub fn clock_ticks() -> u64 {
     #[cfg(unix)]
@@ -84,6 +105,10 @@ pub fn read(games: &[(String, u32)]) -> Reading {
         net: text("/proc/net/dev").as_deref().and_then(net_of),
         sockets: sockets_of_self(),
         host_uptime: text("/proc/uptime").as_deref().and_then(uptime_of),
+        own: text("/proc/self/stat")
+            .as_deref()
+            .and_then(proc_of)
+            .map(|(ticks, pages)| (ticks, pages.saturating_mul(page))),
         procs: games
             .iter()
             .filter_map(|(game_id, pid)| {
@@ -98,6 +123,7 @@ pub fn read(games: &[(String, u32)]) -> Reading {
                 })
             })
             .collect(),
+        ..Reading::default()
     }
 }
 
@@ -252,6 +278,7 @@ mod tests {
             assert!(got.load.is_some());
             assert!(got.host_uptime.is_some());
             assert_eq!(got.procs.len(), 1, "this process read off /proc");
+            assert!(got.own.is_some_and(|(_, rss)| rss > 0));
             assert!(got.procs[0].rss > 0);
         } else {
             assert_eq!(got.cpu, None);

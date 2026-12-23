@@ -49,6 +49,8 @@ pub struct HostNow {
     pub disk_total: Option<u64>,
     /// @description The filesystem whose space is reported (`/`).
     pub disk_path: &'static str,
+    /// @description The database's size in bytes; `null` until it was asked.
+    pub db_size: Option<u64>,
     /// @description The 1-, 5- and 15-minute load averages; `null` off
     /// Linux.
     /// @openapi
@@ -87,8 +89,30 @@ pub struct SampleShown {
     /// @description Requests a second on the public routes (the console's
     /// own are not counted).
     pub requests: f64,
-    /// @description The engine processes on this machine.
+    /// @description Cores the gateway's own process used over the interval;
+    /// `null` on the first sample and off Linux.
+    pub gateway_cpu: Option<f64>,
+    /// @description The gateway process's resident memory in bytes; `null`
+    /// off Linux.
+    pub gateway_rss: Option<u64>,
+    /// @description How long the database took to answer the shortest
+    /// question, in milliseconds; `null` while it does not answer.
+    pub db_ms: Option<f64>,
+    /// @description Database connections in use.
+    pub db_busy: Option<u32>,
+    /// @description Game frames passed on a second, in every direction.
+    pub frames: f64,
+    /// @description Their bytes a second.
+    pub frame_bytes: f64,
+    /// @description How long a game took to answer a seat that acted, in
+    /// milliseconds, the mean over the interval and over every game; `null`
+    /// when nobody acted.
+    pub answer_ms: Option<f64>,
+    /// @description The engine processes measured: those on this machine and
+    /// those whose agent measures them.
     pub games: Vec<GameShown>,
+    /// @description What passed through each running game.
+    pub relay: Vec<RelayShown>,
 }
 
 impl From<&Sample> for SampleShown {
@@ -103,6 +127,14 @@ impl From<&Sample> for SampleShown {
             net_out: sample.net_out,
             sockets: sample.sockets,
             requests: sample.requests,
+            gateway_cpu: sample.gateway_cpu.map(f64::from),
+            gateway_rss: sample.gateway_rss,
+            db_ms: sample.db_ms,
+            db_busy: sample.db_busy,
+            frames: sample.frames,
+            frame_bytes: sample.frame_bytes,
+            answer_ms: sample.answer_ms,
+            relay: Vec::new(),
             games: sample
                 .games
                 .iter()
@@ -132,6 +164,21 @@ pub struct GameShown {
     pub rss: u64,
 }
 
+/// What passed through one running game over the interval.
+/// @openapi
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+pub struct RelayShown {
+    /// @description The game.
+    pub game_id: String,
+    /// @description Frames passed on a second, in every direction.
+    pub frames: f64,
+    /// @description Their bytes a second.
+    pub bytes: f64,
+    /// @description How long the engine took to answer a seat that acted, in
+    /// milliseconds, the mean over the interval; `null` when nobody acted.
+    pub answer_ms: Option<f64>,
+}
+
 /// `GET /admin/metrics`'s columns: one value per sample, oldest first.
 /// @openapi
 #[derive(serde::Serialize)]
@@ -154,6 +201,20 @@ pub struct MetricsHistory {
     pub sockets: Vec<Option<u32>>,
     /// @description Requests a second on the public routes.
     pub requests: Vec<f64>,
+    /// @description Cores the gateway's own process used.
+    pub gateway_cpu: Vec<Option<f64>>,
+    /// @description Its resident memory in bytes.
+    pub gateway_rss: Vec<Option<u64>>,
+    /// @description The database's answer time in milliseconds.
+    pub db_ms: Vec<Option<f64>>,
+    /// @description Database connections in use.
+    pub db_busy: Vec<Option<u32>>,
+    /// @description Game frames passed on a second.
+    pub frames: Vec<f64>,
+    /// @description Their bytes a second.
+    pub frame_bytes: Vec<f64>,
+    /// @description The games' mean answer time in milliseconds.
+    pub answer_ms: Vec<Option<f64>>,
 }
 
 /// One engine process of the latest sample, over the whole ring.

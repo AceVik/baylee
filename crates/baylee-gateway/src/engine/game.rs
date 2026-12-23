@@ -291,6 +291,7 @@ async fn pump_engine(
     // lock at all on its way out.
     let mut outboxes = Vec::new();
     let mut spectator_outbox = None;
+    let traffic = crate::metrics::traffic_of(state, game_id);
     loop {
         tokio::select! {
             outbound = rx.recv() => {
@@ -305,6 +306,7 @@ async fn pump_engine(
                         let Some(outbox) = outbox_of(state, game_id, &mut outboxes, seat_frame.seat) else {
                             continue;
                         };
+                        traffic.seat_told(seat_frame.seat as usize, &seat_frame.envelope);
                         // No receivers is fine: a seat with no live socket
                         // is a seat nobody is waiting at.
                         let _ = outbox.send(as_current_view(seat_frame.envelope));
@@ -312,6 +314,7 @@ async fn pump_engine(
                     // The public table, to every spectator at once
                     // (`docs/protocol.md` §"Spectators").
                     Incoming::Msg(v1::envelope::Msg::SpectatorFrame(frame)) => {
+                        traffic.watchers_told(&frame.envelope);
                         if let Some(outbox) = spectator_outbox_of(state, game_id, &mut spectator_outbox) {
                             let _ = outbox.send(as_current_view(frame.envelope));
                         }

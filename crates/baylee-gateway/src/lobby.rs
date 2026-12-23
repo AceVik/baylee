@@ -445,6 +445,8 @@ pub struct LobbyGame {
     /// memory off `/proc` for the admin console (`metrics.rs`). A pid on
     /// another machine names nothing here, so it is not kept.
     pub engine_pid: Option<u32>,
+    /// What passes through this game, counted (`metrics/traffic.rs`).
+    pub traffic: std::sync::Arc<crate::metrics::Traffic>,
     /// Flips to true when an engine is attached. A seat socket may open the
     /// moment the lobby says "playing", which is before the engine exists;
     /// this is what it waits on rather than polling.
@@ -795,6 +797,7 @@ impl LobbyGame {
             engine_local: false,
             engine: None,
             engine_pid: None,
+            traffic: std::sync::Arc::default(),
             ready: watch::channel(false).0,
             outboxes: Vec::new(),
             created_at,

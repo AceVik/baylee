@@ -23,6 +23,7 @@ use baylee_protocol::v1::{self, Envelope};
 use std::path::PathBuf;
 
 pub mod inventory;
+pub mod usage;
 
 /// Where the control socket is on the gateway.
 pub const CONTROL_PATH: &str = "/agent/ws";

@@ -14,6 +14,7 @@ fn agent(engine: &Identity, occupied: bool) -> Agent {
         } else {
             Vec::new()
         },
+        usage: None,
     }
 }
 

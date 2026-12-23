@@ -33,6 +33,7 @@ pub(crate) mod execution;
 mod lifecycle;
 mod replica;
 mod tower;
+mod usage;
 mod wire;
 use wire::{
     Incoming, as_current_view, hello_of, next_envelope, outbox_of, refusal, send, send_queued,
@@ -67,9 +68,18 @@ pub struct Agent {
     pub tx: mpsc::UnboundedSender<Envelope>,
     /// Games it was asked to run.
     pub games: Vec<String>,
+    /// What it last said its machine and its engines use.
+    pub usage: Option<usage::Usage>,
 }
 
 impl Agent {
+    /// What it said of its machine, while that is not old.
+    pub(crate) fn fresh_usage(&self) -> Option<&usage::Usage> {
+        self.usage
+            .as_ref()
+            .filter(|usage| usage.at.elapsed() < usage::STALE)
+    }
+
     /// Whether one more game fits.
     fn has_room(&self) -> bool {
         self.capacity == 0 || self.games.len() < self.capacity as usize
@@ -185,6 +195,7 @@ pub(crate) fn stop_engine(state: &Shared, game_id: &str) {
 /// record on its own link before its exit is acted on.
 /// @receive `AgentHello`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `agent_hello`, first: `token` (the gateway's `BAYLEE_AGENT_TOKEN`), `name` (for logs and the operator), `capacity` (engines at once, 0 for no bound) and `protocol_version` (the protocol it was built with; another, or 0, is refused)."
 /// @receive `EngineStatus`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `engine_status`: what became of one engine, by `game_id`. `kind` is `KIND_STARTED`, `KIND_EXITED` or `KIND_FAILED` (it never started, which ends the game), and `detail` says why."
+/// @receive `EngineUsage`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `engine_usage`, every 5 seconds from an agent whose engines the gateway cannot read itself: what each engine process and the machine use, sizes and shares only. Shown to an administrator; an agent from before it sends none, and those numbers are then not known."
 /// @receive `Heartbeat`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `heartbeat`, every `heartbeat_secs`: still here. It needs no answer."
 /// @send `AgentWelcome`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `agent_welcome`: accepted. `agent_id` is the gateway's id for this link, and `heartbeat_secs` how often to send a `Heartbeat`."
 /// @send `Error`: proto(baylee.v1.Envelope) application/x-protobuf "Envelope case `error`, `code` 1: the agent's protocol is not the gateway's, and `message` names both. The only frame; the socket closes after it."
@@ -292,6 +303,7 @@ async fn run_agent_socket(
                 engines,
                 tx,
                 games: Vec::new(),
+                usage: None,
             },
         );
         first
@@ -363,6 +375,12 @@ async fn pump_agent(
                 match next_envelope(frame) {
                     Incoming::Msg(v1::envelope::Msg::EngineStatus(status)) => {
                         report(state, agent_id, &status);
+                    }
+                    Incoming::Msg(v1::envelope::Msg::EngineUsage(said)) => {
+                        let now = std::time::Instant::now();
+                        if let Some(agent) = state.agents.lock().connected.get_mut(agent_id) {
+                            agent.usage = Some(usage::heard(said, &agent.games, now));
+                        }
                     }
                     Incoming::Msg(_) | Incoming::Ignored => {}
                     Incoming::Closed => return,

@@ -17,7 +17,7 @@
 //! counter that went backwards (a reused pid, a reset interface) reads as
 //! zero rather than as a negative rate.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
@@ -25,9 +25,11 @@ use parking_lot::Mutex;
 
 mod answer;
 mod host;
+mod traffic;
 
-pub use answer::{GameColumns, HostNow, MetricsHistory, MetricsSnapshot, SampleShown};
-use host::{DISK_PATH, Reading, clock_ticks, read};
+pub use answer::{GameColumns, HostNow, MetricsHistory, MetricsSnapshot, RelayShown, SampleShown};
+use host::{DISK_PATH, DbReading, Reading, clock_ticks, read};
+pub use traffic::{Totals, Traffic};
 
 /// How often a sample is taken.
 pub const INTERVAL: Duration = Duration::from_secs(5);
@@ -67,6 +69,20 @@ pub struct Sample {
     pub sockets: Option<u32>,
     /// Requests per second on the public routes.
     pub requests: f64,
+    /// Cores this process used over the interval.
+    pub gateway_cpu: Option<f32>,
+    /// This process's resident memory, in bytes.
+    pub gateway_rss: Option<u64>,
+    /// The database's answer time in milliseconds.
+    pub db_ms: Option<f64>,
+    /// Database connections in use.
+    pub db_busy: Option<u32>,
+    /// Game frames per second, over every game.
+    pub frames: f64,
+    /// Their bytes per second.
+    pub frame_bytes: f64,
+    /// The games' mean answer time in milliseconds.
+    pub answer_ms: Option<f64>,
     pub games: Vec<GameSample>,
 }
 
@@ -94,6 +110,31 @@ struct Inner {
     disk_total: Option<u64>,
     host_uptime: Option<u64>,
     load: Option<[f32; 3]>,
+    /// The database's size, from the last reading that asked for it.
+    db_size: Option<u64>,
+    /// What passed through each running game over the last interval.
+    relay: Vec<RelayShown>,
+}
+
+/// Which part of the ring an answer holds.
+#[derive(Clone, Debug, Default)]
+pub struct Span {
+    /// Only samples taken after this (Unix seconds), so a page that is open
+    /// asks for what it does not have yet.
+    pub since: Option<u64>,
+    /// Whose columns come with it.
+    pub games: Columns,
+}
+
+/// Whose history an answer holds. A game's column is read out of every sample
+/// of the hour, so all of them at once is for the console on the machine.
+#[derive(Clone, Debug, Default)]
+pub enum Columns {
+    /// Every engine process of the latest sample.
+    #[default]
+    All,
+    /// One game's.
+    One(String),
 }
 
 /// The sampler's state: the ring and the request counter.
@@ -126,6 +167,8 @@ impl Metrics {
                 disk_total: None,
                 host_uptime: None,
                 load: None,
+                db_size: None,
+                relay: Vec::new(),
             }),
         }
     }
@@ -140,7 +183,7 @@ impl Metrics {
     pub fn tick(&self, reading: Reading, at: u64, mono: Instant) {
         let requests = self.requests.load(Ordering::Relaxed);
         let mut inner = self.inner.lock();
-        let sample = derive(
+        let (sample, relay) = derive(
             inner.last.as_ref(),
             &reading,
             at,
@@ -152,6 +195,8 @@ impl Metrics {
         inner.disk_total = reading.disk.map(|(total, _)| total);
         inner.host_uptime = reading.host_uptime;
         inner.load = reading.load;
+        inner.db_size = reading.db.size.or(inner.db_size);
+        inner.relay = relay;
         if inner.ring.len() == KEEP {
             inner.ring.pop_front();
         }
@@ -164,26 +209,34 @@ impl Metrics {
     }
 
     /// The answer of `GET /admin/metrics`.
-    pub fn snapshot(&self, at: &str, process_uptime_secs: u64) -> MetricsSnapshot {
+    pub fn snapshot(&self, at: &str, process_uptime_secs: u64, span: &Span) -> MetricsSnapshot {
         let inner = self.inner.lock();
         let ring = &inner.ring;
         let now = ring.back();
+        // The ring is in order of time, so what is asked for is its end.
+        let from = span
+            .since
+            .map_or(0, |since| ring.partition_point(|s| s.at <= since));
+        let part = || ring.range(from..);
         let games: Vec<GameColumns> = now.map_or_default(|latest| {
             latest
                 .games
                 .iter()
+                .filter(|game| match &span.games {
+                    Columns::All => true,
+                    Columns::One(id) => game.game_id == *id,
+                })
                 .map(|game| {
                     fn same<'a>(s: &'a Sample, game: &GameSample) -> Option<&'a GameSample> {
                         s.games
                             .iter()
                             .find(|g| g.game_id == game.game_id && g.pid == game.pid)
                     }
-                    let cpu: Vec<Option<f64>> = ring
-                        .iter()
+                    let cpu: Vec<Option<f64>> = part()
                         .map(|s| same(s, game).and_then(|g| g.cpu).map(f64::from))
                         .collect();
                     let rss: Vec<Option<u64>> =
-                        ring.iter().map(|s| same(s, game).map(|g| g.rss)).collect();
+                        part().map(|s| same(s, game).map(|g| g.rss)).collect();
                     GameColumns {
                         game_id: game.game_id.clone(),
                         pid: game.pid,
@@ -205,19 +258,30 @@ impl Metrics {
                 mem_total: inner.mem_total,
                 disk_total: inner.disk_total,
                 disk_path: DISK_PATH,
+                db_size: inner.db_size,
                 load: inner.load.map(|load| load.map(f64::from)),
             },
-            now: now.map(SampleShown::from),
+            now: now.map(|sample| SampleShown {
+                relay: inner.relay.clone(),
+                ..SampleShown::from(sample)
+            }),
             history: MetricsHistory {
-                at: ring.iter().map(|s| s.at).collect(),
-                cpu: ring.iter().map(|s| s.cpu.map(f64::from)).collect(),
-                load1: ring.iter().map(|s| s.load1.map(f64::from)).collect(),
-                mem_used: ring.iter().map(|s| s.mem_used).collect(),
-                disk_used: ring.iter().map(|s| s.disk_used).collect(),
-                net_in: ring.iter().map(|s| s.net_in).collect(),
-                net_out: ring.iter().map(|s| s.net_out).collect(),
-                sockets: ring.iter().map(|s| s.sockets).collect(),
-                requests: ring.iter().map(|s| s.requests).collect(),
+                at: part().map(|s| s.at).collect(),
+                cpu: part().map(|s| s.cpu.map(f64::from)).collect(),
+                load1: part().map(|s| s.load1.map(f64::from)).collect(),
+                mem_used: part().map(|s| s.mem_used).collect(),
+                disk_used: part().map(|s| s.disk_used).collect(),
+                net_in: part().map(|s| s.net_in).collect(),
+                net_out: part().map(|s| s.net_out).collect(),
+                sockets: part().map(|s| s.sockets).collect(),
+                requests: part().map(|s| s.requests).collect(),
+                gateway_cpu: part().map(|s| s.gateway_cpu.map(f64::from)).collect(),
+                gateway_rss: part().map(|s| s.gateway_rss).collect(),
+                db_ms: part().map(|s| s.db_ms).collect(),
+                db_busy: part().map(|s| s.db_busy).collect(),
+                frames: part().map(|s| s.frames).collect(),
+                frame_bytes: part().map(|s| s.frame_bytes).collect(),
+                answer_ms: part().map(|s| s.answer_ms).collect(),
             },
             games,
         }
@@ -246,7 +310,7 @@ fn derive(
     mono: Instant,
     requests: u64,
     clock_ticks: u64,
-) -> Sample {
+) -> (Sample, Vec<RelayShown>) {
     let secs = last.map_or(0.0, |l| {
         mono.saturating_duration_since(l.mono).as_secs_f64()
     });
@@ -263,7 +327,11 @@ fn derive(
         }
         _ => None,
     };
-    let games = reading
+    let cores = |before: u64, after: u64| {
+        (secs > 0.0 && clock_ticks > 0)
+            .then(|| (rate(before, after, secs) / float(clock_ticks)) as f32)
+    };
+    let mut games: Vec<GameSample> = reading
         .procs
         .iter()
         .map(|proc_| {
@@ -272,9 +340,7 @@ fn derive(
                     .iter()
                     .find(|q| q.pid == proc_.pid && q.game_id == proc_.game_id)
             });
-            let cpu = before
-                .filter(|_| secs > 0.0 && clock_ticks > 0)
-                .map(|b| (rate(b.ticks, proc_.ticks, secs) / float(clock_ticks)) as f32);
+            let cpu = before.and_then(|b| cores(b.ticks, proc_.ticks));
             GameSample {
                 game_id: proc_.game_id.clone(),
                 pid: proc_.pid,
@@ -283,7 +349,9 @@ fn derive(
             }
         })
         .collect();
-    Sample {
+    games.extend(reading.remote.iter().cloned());
+    let (relay, all) = relayed(prev, reading, secs);
+    let sample = Sample {
         at,
         cpu,
         load1: reading.load.map(|l| l[0]),
@@ -295,8 +363,59 @@ fn derive(
         net_out: net.map(|(_, tx)| tx),
         sockets: reading.sockets,
         requests: last.map_or(0.0, |l| rate(l.requests, requests, secs)),
+        gateway_cpu: match (prev.and_then(|p| p.own), reading.own) {
+            (Some((before, _)), Some((after, _))) => cores(before, after),
+            _ => None,
+        },
+        gateway_rss: reading.own.map(|(_, rss)| rss),
+        db_ms: reading.db.ms,
+        db_busy: reading.db.busy,
+        frames: rate(0, all.frames, secs),
+        frame_bytes: rate(0, all.bytes, secs),
+        answer_ms: mean_ms(all),
         games,
-    }
+    };
+    (sample, relay)
+}
+
+/// What passed through each running game since the last tick, and through all
+/// of them together. A game that is new has its counters from its start.
+fn relayed(prev: Option<&Reading>, reading: &Reading, secs: f64) -> (Vec<RelayShown>, Totals) {
+    let before: HashMap<&str, Totals> = prev
+        .into_iter()
+        .flat_map(|p| &p.traffic)
+        .map(|(id, totals)| (id.as_str(), *totals))
+        .collect();
+    let mut all = Totals::default();
+    let relay = reading
+        .traffic
+        .iter()
+        .map(|(id, now)| {
+            let was = before.get(id.as_str()).copied().unwrap_or_default();
+            let since = Totals {
+                frames: now.frames.saturating_sub(was.frames),
+                bytes: now.bytes.saturating_sub(was.bytes),
+                answers: now.answers.saturating_sub(was.answers),
+                waited: now.waited.saturating_sub(was.waited),
+            };
+            all.frames += since.frames;
+            all.bytes += since.bytes;
+            all.answers += since.answers;
+            all.waited += since.waited;
+            RelayShown {
+                game_id: id.clone(),
+                frames: rate(0, since.frames, secs),
+                bytes: rate(0, since.bytes, secs),
+                answer_ms: mean_ms(since),
+            }
+        })
+        .collect();
+    (relay, all)
+}
+
+/// The mean answer time of an interval, in milliseconds.
+fn mean_ms(since: Totals) -> Option<f64> {
+    (since.answers > 0).then(|| float(since.waited) / float(since.answers) / 1e6)
 }
 
 /// Counts every request the public router serves; the admin console's own
@@ -315,12 +434,17 @@ pub fn spawn(state: crate::Shared) {
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(INTERVAL);
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut round: u32 = 0;
         loop {
             interval.tick().await;
             let games = local_engines(&state);
-            let reading = tokio::task::spawn_blocking(move || read(&games))
+            let mut reading = tokio::task::spawn_blocking(move || read(&games))
                 .await
                 .unwrap_or_default();
+            reading.remote = measured_by_agents(&state, &reading);
+            reading.traffic = traffic(&state);
+            reading.db = ask(&state.db, round.is_multiple_of(SIZE_EVERY)).await;
+            round = round.wrapping_add(1);
             state
                 .metrics
                 .tick(reading, crate::auth::now_secs(), Instant::now());
@@ -336,6 +460,93 @@ fn local_engines(state: &crate::AppState) -> Vec<(String, u32)> {
         .filter(|game| game.engine_local)
         .filter_map(|game| game.engine_pid.map(|pid| (game.id.clone(), pid)))
         .collect()
+}
+
+/// The games in play and their counters.
+fn traffic(state: &crate::AppState) -> Vec<(String, Totals)> {
+    state
+        .lobby
+        .lock()
+        .running()
+        .map(|game| (game.id.clone(), game.traffic.totals()))
+        .collect()
+}
+
+/// Game `game_id`'s counters, for the relay that passes its frames on. A game
+/// that is not here gets counters nobody reads.
+pub fn traffic_of(state: &crate::AppState, game_id: &str) -> std::sync::Arc<Traffic> {
+    let lobby = state.lobby.lock();
+    lobby
+        .games
+        .get(game_id)
+        .map_or_default(|game| std::sync::Arc::clone(&game.traffic))
+}
+
+/// Engine processes this machine cannot read, as their agents measured them.
+/// An agent answers only for games it was ordered to run, and what was read
+/// here goes before what an agent says.
+fn measured_by_agents(state: &crate::AppState, here: &Reading) -> Vec<GameSample> {
+    let said: Vec<GameSample> = {
+        let agents = state.agents.lock();
+        agents
+            .connected
+            .values()
+            .filter_map(|agent| Some((agent, agent.fresh_usage()?)))
+            .flat_map(|(agent, usage)| {
+                let theirs: HashSet<&str> = agent.games.iter().map(String::as_str).collect();
+                usage
+                    .engines
+                    .iter()
+                    .filter(move |engine| theirs.contains(engine.game_id.as_str()))
+            })
+            .cloned()
+            .collect()
+    };
+    if said.is_empty() {
+        return said;
+    }
+    let read: HashSet<&str> = here.procs.iter().map(|p| p.game_id.as_str()).collect();
+    let lobby = state.lobby.lock();
+    said.into_iter()
+        .filter(|s| !read.contains(s.game_id.as_str()) && lobby.games.contains_key(&s.game_id))
+        .collect()
+}
+
+/// Every how many rounds the database's size is asked for: once a minute.
+const SIZE_EVERY: u32 = 12;
+
+/// How long the database may take before it counts as not answering.
+const DB_WAIT: Duration = Duration::from_secs(3);
+
+/// Asks the database the shortest question there is, and now and then its
+/// size.
+async fn ask(db: &sea_orm::DatabaseConnection, size: bool) -> DbReading {
+    use sea_orm::{ConnectionTrait as _, DatabaseBackend, Statement};
+    let pool = db.get_postgres_connection_pool();
+    let idle = u32::try_from(pool.num_idle()).unwrap_or(u32::MAX);
+    let busy = Some(pool.size().saturating_sub(idle));
+    let ask = |sql: &'static str| {
+        let question = Statement::from_string(DatabaseBackend::Postgres, sql);
+        tokio::time::timeout(DB_WAIT, async move { db.query_one_raw(question).await })
+    };
+    let started = Instant::now();
+    let answered = matches!(ask("SELECT 1").await, Ok(Ok(Some(_))));
+    let ms = answered.then(|| started.elapsed().as_secs_f64() * 1000.0);
+    let mut bytes = None;
+    if size
+        && answered
+        && let Ok(Ok(Some(row))) = ask("SELECT pg_database_size(current_database())").await
+    {
+        bytes = row
+            .try_get_by_index::<i64>(0)
+            .ok()
+            .and_then(|bytes| u64::try_from(bytes).ok());
+    }
+    DbReading {
+        ms,
+        busy,
+        size: bytes,
+    }
 }
 
 #[cfg(test)]
@@ -358,6 +569,7 @@ mod tests {
                 ticks,
                 rss: 4096,
             }],
+            ..Reading::default()
         }
     }
 
@@ -391,7 +603,7 @@ mod tests {
         // 1000 out, 250 ticks of one process, 30 requests.
         let t1 = t0 + Duration::from_secs(10);
         m.tick(reading(550, 1900, 6000, 3000, 750), 1_700_000_010, t1);
-        let snap = serde_json::to_value(m.snapshot("now", 10)).unwrap();
+        let snap = serde_json::to_value(m.snapshot("now", 10, &Span::default())).unwrap();
         let now = &snap["now"];
         assert!((now["cpu"].as_f64().unwrap() - 0.5).abs() < 1e-6, "{now}");
         assert!((now["net_in"].as_f64().unwrap() - 500.0).abs() < 1e-9);
@@ -409,7 +621,7 @@ mod tests {
         // Counters that went backwards (a reused pid, a reset interface).
         let t2 = t1 + Duration::from_secs(10);
         m.tick(reading(100, 2900, 10, 10, 1), 1_700_000_020, t2);
-        let snap = serde_json::to_value(m.snapshot("now", 20)).unwrap();
+        let snap = serde_json::to_value(m.snapshot("now", 20, &Span::default())).unwrap();
         assert_eq!(snap["now"]["net_in"], 0.0);
         assert_eq!(snap["now"]["games"][0]["cpu"], 0.0);
         assert_eq!(snap["now"]["cpu"], 0.0);
@@ -431,11 +643,169 @@ mod tests {
                 t0 + Duration::from_secs(i * INTERVAL.as_secs()),
             );
         }
-        let snap = serde_json::to_value(m.snapshot("now", 0)).unwrap();
+        let snap = serde_json::to_value(m.snapshot("now", 0, &Span::default())).unwrap();
         let at = snap["history"]["at"].as_array().unwrap();
         assert_eq!(at.len(), KEEP);
         assert_eq!(at[0], 5);
         assert_eq!(snap["now"]["cpu"], serde_json::Value::Null);
         assert_eq!(snap["games"], serde_json::json!([]));
+    }
+
+    /// The gateway's own process, the database, what passed through the games
+    /// and what an agent measured, one tick after another.
+    #[test]
+    fn the_gateway_itself_and_its_games_are_sampled_beside_the_host() {
+        let m = Metrics::new(Facts {
+            platform: "test",
+            cores: 2,
+            clock_ticks: 100,
+        });
+        let through = |frames, bytes, answers, waited| Totals {
+            frames,
+            bytes,
+            answers,
+            waited,
+        };
+        let far = GameSample {
+            game_id: "far".into(),
+            pid: 77,
+            cpu: Some(0.5),
+            rss: 9,
+        };
+        let first = Reading {
+            own: Some((100, 5000)),
+            traffic: vec![("g1".into(), through(10, 1000, 1, 1_000_000))],
+            db: host::DbReading {
+                ms: Some(0.5),
+                busy: Some(1),
+                size: Some(123),
+            },
+            ..Reading::default()
+        };
+        let second = Reading {
+            own: Some((600, 6000)),
+            remote: vec![far],
+            traffic: vec![
+                ("g1".into(), through(30, 6000, 3, 21_000_000)),
+                ("g2".into(), through(5, 500, 0, 0)),
+            ],
+            db: host::DbReading::default(),
+            ..Reading::default()
+        };
+        let t0 = Instant::now();
+        m.tick(first, 100, t0);
+        m.tick(second, 105, t0 + Duration::from_secs(5));
+        let snap = serde_json::to_value(m.snapshot("now", 0, &Span::default())).unwrap();
+        let now = &snap["now"];
+        assert!((now["gateway_cpu"].as_f64().unwrap() - 1.0).abs() < 1e-6);
+        assert_eq!(now["gateway_rss"], 6000);
+        assert_eq!(now["db_ms"], serde_json::Value::Null, "it did not answer");
+        assert_eq!(snap["history"]["db_ms"][0], 0.5);
+        assert_eq!(snap["host"]["db_size"], 123, "kept until asked again");
+        assert_eq!(now["frames"], 5.0);
+        assert_eq!(now["frame_bytes"], 1100.0);
+        assert_eq!(now["answer_ms"], 10.0);
+        assert_eq!(
+            now["relay"],
+            serde_json::json!([
+                {"game_id": "g1", "frames": 4.0, "bytes": 1000.0, "answer_ms": 10.0},
+                {"game_id": "g2", "frames": 1.0, "bytes": 100.0, "answer_ms": null},
+            ])
+        );
+        assert_eq!(
+            now["games"],
+            serde_json::json!([{"game_id": "far", "pid": 77, "cpu": 0.5, "rss": 9}])
+        );
+        // An open page asks for what it lacks, and for one game.
+        let ask = |since, games| {
+            let span = Span { since, games };
+            serde_json::to_value(m.snapshot("now", 0, &span)).unwrap()
+        };
+        let later = ask(Some(100), Columns::One("far".into()));
+        assert_eq!(later["history"]["at"], serde_json::json!([105]));
+        assert_eq!(later["games"][0]["rss"], serde_json::json!([9]));
+        assert_eq!(later["now"], *now);
+        assert_eq!(
+            ask(None, Columns::One("g2".into()))["games"],
+            serde_json::json!([])
+        );
+        assert_eq!(
+            ask(Some(105), Columns::All)["history"]["at"],
+            serde_json::json!([])
+        );
+    }
+
+    /// Two hundred games cost less than one percent of a core
+    /// (`docs/protocol.md` §"The admin console"): reading them, making the
+    /// sample and keeping it, each round of [`INTERVAL`].
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn two_hundred_games_are_sampled_in_under_a_hundredth_of_a_core() {
+        struct Sleepers(Vec<std::process::Child>);
+        impl Drop for Sleepers {
+            fn drop(&mut self) {
+                for child in &mut self.0 {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                }
+            }
+        }
+        let sleepers = Sleepers(
+            (0..200)
+                .map(|_| {
+                    std::process::Command::new("sleep")
+                        .arg("120")
+                        .spawn()
+                        .unwrap()
+                })
+                .collect(),
+        );
+        let games: Vec<(String, u32)> = sleepers
+            .0
+            .iter()
+            .map(|child| (uuid::Uuid::now_v7().to_string(), child.id()))
+            .collect();
+        let counted: Vec<Traffic> = games.iter().map(|_| Traffic::default()).collect();
+        // This thread's own time: other tests run beside this one.
+        let spent = || {
+            let stat = std::fs::read_to_string("/proc/thread-self/schedstat").unwrap();
+            stat.split_whitespace()
+                .next()
+                .and_then(|ns| ns.parse::<u64>().ok())
+                .unwrap()
+        };
+        let m = Metrics::default();
+        let t0 = Instant::now();
+        let before = spent();
+        for round in 0..20u64 {
+            let mut reading = read(&games);
+            assert_eq!(reading.procs.len(), 200);
+            reading.traffic = games
+                .iter()
+                .zip(&counted)
+                .map(|((id, _), traffic)| (id.clone(), traffic.totals()))
+                .collect();
+            m.tick(
+                reading,
+                round,
+                t0 + INTERVAL * u32::try_from(round).unwrap(),
+            );
+        }
+        let each = Duration::from_nanos((spent() - before) / 20);
+        eprintln!("200 games: {each:?} a round of {INTERVAL:?}");
+        assert!(each < INTERVAL / 100, "one round costs {each:?}");
+        // And so does an open page: the answer it asks for every round.
+        let before = spent();
+        for since in 0..20 {
+            let span = Span {
+                since: Some(since),
+                games: Columns::One(games[0].0.clone()),
+            };
+            let answer = serde_json::to_vec(&m.snapshot("now", 0, &span)).unwrap();
+            assert!(!answer.is_empty());
+        }
+        let each = Duration::from_nanos((spent() - before) / 20);
+        eprintln!("one answer: {each:?}");
+        assert!(each < INTERVAL / 100, "one answer costs {each:?}");
     }
 }

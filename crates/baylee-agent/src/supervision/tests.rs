@@ -33,6 +33,7 @@ async fn stalled_and_oversized_workers_are_reaped_but_idle_players_are_not_timed
             crate::OwnedEngine {
                 execution: support::identity(),
                 stop: Some(stop),
+                pid: Some(pid),
             },
         );
         let (out, mut reported) = mpsc::unbounded_channel();

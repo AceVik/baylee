@@ -56,10 +56,20 @@ fn counts_as_player(id: &str) -> bool {
 /// lobby fan-out need not scan every connected account once per reader.
 #[derive(Default)]
 struct Open {
-    /// Socket count per account or ranked pseudonym.
-    sockets: BTreeMap<String, usize>,
+    /// Each account's or ranked pseudonym's open sockets.
+    sockets: BTreeMap<String, Here>,
     /// Distinct accounts, excluding per-match pseudonyms.
     players: usize,
+}
+
+/// One account's open sockets.
+#[derive(Clone, Copy, Default)]
+struct Here {
+    /// How many.
+    count: usize,
+    /// When the first of them opened, in Unix seconds. It goes with the last:
+    /// how long somebody is here is known while they are, and kept nowhere.
+    since: u64,
 }
 
 /// Accounts with an open socket and their visit history.
@@ -190,9 +200,15 @@ impl Presence {
     pub(crate) fn enter(&self, account_id: &str) -> Present {
         let first = {
             let mut open = self.open.lock();
-            let count = open.sockets.entry(account_id.to_owned()).or_default();
-            *count += 1;
-            let first = *count == 1 && counts_as_player(account_id);
+            let here = open
+                .sockets
+                .entry(account_id.to_owned())
+                .or_insert_with(|| Here {
+                    count: 0,
+                    since: auth::now_secs(),
+                });
+            here.count += 1;
+            let first = here.count == 1 && counts_as_player(account_id);
             open.players += usize::from(first);
             first
         };
@@ -228,6 +244,15 @@ impl Presence {
         self.visits.lock().get(account_id).copied().unwrap_or(0)
     }
 
+    /// The accounts with at least one socket open, and since when.
+    pub(crate) fn since(&self) -> BTreeMap<String, u64> {
+        let open = self.open.lock();
+        open.sockets
+            .iter()
+            .map(|(id, here)| (id.clone(), here.since))
+            .collect()
+    }
+
     /// The accounts with at least one socket open.
     pub(crate) fn accounts(&self) -> BTreeSet<String> {
         self.open.lock().sockets.keys().cloned().collect()
@@ -238,9 +263,9 @@ impl Drop for Present {
     fn drop(&mut self) {
         let last = {
             let mut open = self.open.lock();
-            if let Some(count) = open.sockets.get_mut(&self.account_id) {
-                *count = count.saturating_sub(1);
-                if *count == 0 {
+            if let Some(here) = open.sockets.get_mut(&self.account_id) {
+                here.count = here.count.saturating_sub(1);
+                if here.count == 0 {
                     open.sockets.remove(&self.account_id);
                     let last = counts_as_player(&self.account_id);
                     open.players -= usize::from(last);
@@ -284,6 +309,21 @@ mod tests {
         let _back = presence.enter("a");
         assert!(presence.here("a"));
         assert_eq!(presence.visits("a"), 3);
+    }
+
+    #[test]
+    fn a_visit_is_timed_from_its_first_socket_and_forgotten_with_its_last() {
+        let presence = Presence::default();
+        let first = presence.enter("a");
+        presence.open.lock().sockets.get_mut("a").unwrap().since = 100;
+        let second = presence.enter("a");
+        assert_eq!(presence.since(), [("a".to_owned(), 100)].into());
+        drop(first);
+        assert_eq!(presence.since(), [("a".to_owned(), 100)].into());
+        drop(second);
+        assert!(presence.since().is_empty());
+        let _back = presence.enter("a");
+        assert!(presence.since()["a"] > 100, "a new visit has its own start");
     }
 
     #[test]

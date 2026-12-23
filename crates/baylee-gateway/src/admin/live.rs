@@ -7,16 +7,58 @@ use serde::Serialize;
 use time::OffsetDateTime;
 
 use super::{Admin, Refusal, db_failed, iso, iso_secs};
+use crate::lobby::LobbyGame;
 
 /// Where an account is, as far as this gateway's memory says.
 #[derive(Default)]
 struct Whereabouts {
     /// A lobby socket is open.
     lobby: bool,
+    /// Since when a socket of it has been open without a break.
+    since: Option<u64>,
+    /// The running games it follows as a spectator everybody is told of.
+    watching: Vec<String>,
     /// In a chair of a running game, and which.
     playing: Option<String>,
     /// In a chair of a room still waiting, and which.
     waiting: Option<String>,
+}
+
+/// What a table is, as an administrator tells them apart.
+/// @openapi enum: [room, ranked, adventure, challenge, tower, lab]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum TableKind {
+    /// A room of the lobby.
+    Room,
+    /// A ranked duel, whose players Central names for the match alone.
+    Ranked,
+    /// An encounter of the Adventure.
+    Adventure,
+    /// A Daily or Weekly challenge.
+    Challenge,
+    /// A Tower run.
+    Tower,
+    /// A table of the evaluation lab.
+    Lab,
+}
+
+impl TableKind {
+    pub(crate) fn of(game: &LobbyGame) -> Self {
+        if game.ranked.is_some() {
+            Self::Ranked
+        } else if game.world.is_some() {
+            Self::Adventure
+        } else if game.is_tower() {
+            Self::Tower
+        } else if game.challenge.is_some() {
+            Self::Challenge
+        } else if game.lab.is_some() {
+            Self::Lab
+        } else {
+            Self::Room
+        }
+    }
 }
 
 /// A chair as the live view shows it, before names are known.
@@ -45,6 +87,9 @@ struct TableNow {
     playing: bool,
     host: Option<String>,
     created_at: u64,
+    started_at: Option<u64>,
+    kind: TableKind,
+    spectators: u32,
     locked: bool,
     rematch: bool,
     decide_secs: u32,
@@ -73,6 +118,9 @@ fn tables_now(app: &crate::AppState) -> Vec<TableNow> {
             playing: game.state == crate::lobby::LobbyState::Playing,
             host: game.host.clone(),
             created_at: game.created_at,
+            started_at: game.started_at,
+            kind: TableKind::of(game),
+            spectators: game.watching,
             locked: game.password_hash.is_some(),
             rematch: game.parent.is_some(),
             decide_secs: game.house_rules.decision_timeout_secs,
@@ -130,22 +178,33 @@ fn tables_now(app: &crate::AppState) -> Vec<TableNow> {
 /// @return-header 429 Retry-After: u64 "Seconds to wait: 300"
 /// @return 503: `$ErrorBody` "The gateway's database is unavailable"
 pub(crate) async fn live(State(console): State<Admin>) -> Result<Json<ConsoleLive>, Refusal> {
-    let app = &console.app;
+    live_now(&console.app).await.map(Json)
+}
+
+/// Who is here now and at which table.
+///
+/// An administrator who follows a game unseen is in none of it.
+pub(crate) async fn live_now(app: &crate::AppState) -> Result<ConsoleLive, Refusal> {
     let tables = tables_now(app);
     let mut whereabouts: std::collections::BTreeMap<String, Whereabouts> = app
         .presence
-        .accounts()
+        .since()
         .into_iter()
-        .map(|id| {
+        .map(|(id, since)| {
             (
                 id,
                 Whereabouts {
                     lobby: true,
+                    since: Some(since),
                     ..Whereabouts::default()
                 },
             )
         })
         .collect();
+    for (id, games) in app.social.watching.lock().iter() {
+        let at = whereabouts.entry(id.clone()).or_default();
+        at.watching = games.keys().cloned().collect();
+    }
     for table in &tables {
         for chair in &table.chairs {
             let sitter = chair
@@ -198,18 +257,20 @@ pub(crate) async fn live(State(console): State<Admin>) -> Result<Json<ConsoleLiv
             in_lobby: at.lobby,
             playing: at.playing.clone(),
             waiting: at.waiting.clone(),
+            watching: at.watching.clone(),
+            since: at.since.map(iso_secs),
         })
         .collect();
     let tables: Vec<LiveTable> = tables
         .iter()
         .map(|t| table_json(t, &handle, &guest))
         .collect();
-    Ok(Json(ConsoleLive {
+    Ok(ConsoleLive {
         at: iso(OffsetDateTime::now_utc()),
         players,
         tables,
         agents: agent_list(app),
-    }))
+    })
 }
 
 /// `GET /admin/live`.
@@ -218,15 +279,15 @@ pub(crate) async fn live(State(console): State<Admin>) -> Result<Json<ConsoleLiv
 pub(crate) struct ConsoleLive {
     /// @description When it was read, RFC 3339 in UTC.
     /// @openapi format: date-time
-    at: String,
+    pub(crate) at: String,
     /// @description Every account with a lobby socket open or a chair at a
     /// waiting or running table.
-    players: Vec<LivePlayer>,
+    pub(crate) players: Vec<LivePlayer>,
     /// @description The waiting rooms first, then the running games,
     /// newest first.
-    tables: Vec<LiveTable>,
+    pub(crate) tables: Vec<LiveTable>,
     /// @description The engine agents connected now, by id.
-    agents: Vec<LiveAgent>,
+    pub(crate) agents: Vec<LiveAgent>,
 }
 
 /// An account that is here now.
@@ -246,6 +307,11 @@ pub(crate) struct LivePlayer {
     playing: Option<String>,
     /// @description The id of the waiting room it sits in, or `null`.
     waiting: Option<String>,
+    /// @description The running games it follows as a spectator.
+    watching: Vec<String>,
+    /// @description Since when it has had a socket open here without a break,
+    /// RFC 3339 in UTC; `null` for one that is only seated.
+    since: Option<String>,
 }
 
 /// A table of the live view.
@@ -257,7 +323,7 @@ pub(crate) struct LivePlayer {
 #[derive(Serialize)]
 pub(crate) struct LiveTable {
     /// @description The game's id.
-    id: String,
+    pub(crate) id: String,
     /// @description The room's name.
     name: String,
     /// @description Whether it is waiting for players or being played.
@@ -270,6 +336,13 @@ pub(crate) struct LiveTable {
     /// @description When the room was opened, RFC 3339 in UTC.
     /// @openapi format: date-time
     created_at: String,
+    /// @description When play began, RFC 3339 in UTC; `null` while it waits.
+    /// @openapi format: date-time
+    started_at: Option<String>,
+    /// @description What kind of table it is.
+    kind: TableKind,
+    /// @description How many spectators the players are told of.
+    spectators: u32,
     /// @description Whether the room has a password (never what).
     locked: bool,
     /// @description Whether it is a rematch of an earlier game.
@@ -347,6 +420,16 @@ pub(crate) struct LiveAgent {
     capacity: u32,
     /// @description How many it runs.
     games: usize,
+    /// @description Its machine's cores; `null` where the agent does not
+    /// measure, as one on the gateway's own Linux machine, which the
+    /// gateway's own numbers describe.
+    cores: Option<u32>,
+    /// @description The share of them that is busy, 0 to 1.
+    cpu: Option<f64>,
+    /// @description Its machine's memory in bytes.
+    mem_total: Option<u64>,
+    /// @description Bytes of it in use.
+    mem_used: Option<u64>,
 }
 
 /// One table of the live view, its chairs named by `handle`.
@@ -387,6 +470,9 @@ fn table_json(
         host: t.host.as_deref().and_then(handle),
         host_id: t.host.clone(),
         created_at: iso_secs(t.created_at),
+        started_at: t.started_at.map(iso_secs),
+        kind: t.kind,
+        spectators: t.spectators,
         locked: t.locked,
         rematch: t.rematch,
         decide_secs: t.decide_secs,
@@ -403,12 +489,19 @@ fn agent_list(app: &crate::AppState) -> Vec<LiveAgent> {
     let mut list: Vec<_> = agents.connected.iter().collect();
     list.sort_by(|a, b| a.0.cmp(b.0));
     list.into_iter()
-        .map(|(id, agent)| LiveAgent {
-            id: id.clone(),
-            name: agent.name.clone(),
-            local: agent.local,
-            capacity: agent.capacity,
-            games: agent.games.len(),
+        .map(|(id, agent)| {
+            let used = agent.fresh_usage();
+            LiveAgent {
+                id: id.clone(),
+                name: agent.name.clone(),
+                local: agent.local,
+                capacity: agent.capacity,
+                games: agent.games.len(),
+                cores: used.map(|u| u.cores),
+                cpu: used.and_then(|u| u.cpu).map(f64::from),
+                mem_total: used.map(|u| u.mem_total),
+                mem_used: used.map(|u| u.mem_used),
+            }
         })
         .collect()
 }

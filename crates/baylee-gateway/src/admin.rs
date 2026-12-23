@@ -497,7 +497,11 @@ const DAILY_DAYS: u32 = 30;
 /// @return-header 429 Retry-After: u64 "Seconds to wait: 300"
 /// @return 503: `$ErrorBody` "The gateway's database is unavailable"
 async fn stats(State(console): State<Admin>) -> Result<Json<ConsoleStats>, Refusal> {
-    let app = &console.app;
+    stats_now(&console.app).await.map(Json)
+}
+
+/// This gateway's counts as they are now.
+pub(crate) async fn stats_now(app: &Shared) -> Result<ConsoleStats, Refusal> {
     let now = OffsetDateTime::now_utc();
     let stored = baylee_db::stats::read(&app.db, now)
         .await
@@ -536,7 +540,7 @@ async fn stats(State(console): State<Admin>) -> Result<Json<ConsoleStats>, Refus
         auth_mode_source: app.auth_mode.source().as_str(),
     };
     let social = crate::social::console_counts(app).await;
-    Ok(Json(ConsoleStats {
+    Ok(ConsoleStats {
         at: iso(now),
         gateway,
         accounts: ConsoleAccountCounts {
@@ -574,7 +578,7 @@ async fn stats(State(console): State<Admin>) -> Result<Json<ConsoleStats>, Refus
         agents: agents(app),
         social,
         daily,
-    }))
+    })
 }
 
 /// `GET /admin/stats`.
@@ -749,8 +753,13 @@ fn iso_secs(secs: u64) -> String {
 /// @description What the machine is doing, sampled every 5 seconds into
 /// a ring of the last hour (720 samples) in memory: the host's CPU, load,
 /// memory, disk and network, this process's sockets and request rate, and
-/// the CPU and memory of each engine process on this machine. The host's
-/// fields are read off `/proc` and are `null` off Linux.
+/// the CPU and memory of each engine process on this machine, or on another
+/// whose agent measures it. Beside the host stand the gateway's own process,
+/// the database's answer time, connections and size, and what passed through
+/// the games: frames, bytes and how long a game took to answer a seat that
+/// acted. The host's fields are read off `/proc` and are `null` off Linux.
+/// `since` leaves out the samples a page already has.
+/// @query-params `$MetricsAsked`
 /// @tag Admin
 /// @security `adminToken`
 /// @server <http://127.0.0.1:28767> "The admin listener (loopback only)"
@@ -759,13 +768,37 @@ fn iso_secs(secs: u64) -> String {
 /// @return 429: `$ErrorBody` "Ten wrong tokens in five minutes, or 600 requests in a minute; the right token is refused too until the window passes"
 /// @return-header 429 Retry-After: u64 "Seconds to wait: 300"
 /// @return 503: `$ErrorBody` "The gateway's database is unavailable"
-async fn metrics(State(console): State<Admin>) -> Json<crate::metrics::MetricsSnapshot> {
-    let app = &console.app;
+async fn metrics(
+    State(console): State<Admin>,
+    axum::extract::Query(asked): axum::extract::Query<MetricsAsked>,
+) -> Json<crate::metrics::MetricsSnapshot> {
+    let games = asked
+        .game
+        .map_or(crate::metrics::Columns::All, crate::metrics::Columns::One);
+    Json(metrics_now(&console.app, asked.since, games))
+}
+
+/// What `GET /admin/metrics` reads from its query string.
+/// @openapi
+#[derive(serde::Deserialize, Default)]
+pub(crate) struct MetricsAsked {
+    /// @description Only samples taken after this moment, in Unix seconds: what
+    /// a page that is open does not have yet. All of them without it.
+    pub(crate) since: Option<u64>,
+    /// @description The one game whose columns come with the answer.
+    pub(crate) game: Option<String>,
+}
+
+/// The samples taken after `since`, with the columns of `games`.
+pub(crate) fn metrics_now(
+    app: &crate::AppState,
+    since: Option<u64>,
+    games: crate::metrics::Columns,
+) -> crate::metrics::MetricsSnapshot {
     let uptime = crate::auth::now_secs().saturating_sub(app.started_at);
-    Json(
-        app.metrics
-            .snapshot(&iso(OffsetDateTime::now_utc()), uptime),
-    )
+    let span = crate::metrics::Span { since, games };
+    app.metrics
+        .snapshot(&iso(OffsetDateTime::now_utc()), uptime, &span)
 }
 
 /// `GET /admin/sets`.

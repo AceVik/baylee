@@ -52,6 +52,8 @@ type Running = Arc<Mutex<HashMap<String, OwnedEngine>>>;
 struct OwnedEngine {
     execution: baylee_protocol::execution::Identity,
     stop: Option<oneshot::Sender<()>>,
+    /// The process, once it runs: what [`measuring`] reads.
+    pid: Option<u32>,
 }
 
 /// Cancelling a session must cancel its socket writer and heartbeat too.
@@ -60,12 +62,37 @@ struct SessionTasks {
     writer: tokio::task::JoinHandle<()>,
     /// Heartbeats belong to this control session only.
     beat: Option<tokio::task::JoinHandle<()>>,
+    /// So does what the engines are measured to use.
+    usage: Option<tokio::task::JoinHandle<()>>,
+}
+impl SessionTasks {
+    /// The gateway took this agent in: from now on it hears that the agent is
+    /// there and, where it asks for that, what the engines use.
+    fn welcomed(
+        &mut self,
+        config: &AgentConfig,
+        out: &mpsc::UnboundedSender<Envelope>,
+        running: &Running,
+        heartbeat_secs: u32,
+    ) {
+        let beat = (heartbeat_secs > 0)
+            .then(|| tokio::spawn(beating(out.clone(), u64::from(heartbeat_secs))));
+        let usage = baylee_agent::usage::wanted(&config.gateway)
+            .then(|| tokio::spawn(measuring(out.clone(), running.clone())));
+        for (slot, task) in [(&mut self.beat, beat), (&mut self.usage, usage)] {
+            if let Some(task) = task
+                && let Some(old) = slot.replace(task)
+            {
+                old.abort();
+            }
+        }
+    }
 }
 impl Drop for SessionTasks {
     fn drop(&mut self) {
         self.writer.abort();
-        if let Some(beat) = &self.beat {
-            beat.abort();
+        for task in [&self.beat, &self.usage].into_iter().flatten() {
+            task.abort();
         }
     }
 }
@@ -379,7 +406,11 @@ where
         }
     });
 
-    let mut tasks = SessionTasks { writer, beat: None };
+    let mut tasks = SessionTasks {
+        writer,
+        beat: None,
+        usage: None,
+    };
     let result = loop {
         let frame = tokio::select! {
             _ = &mut tasks.writer => break Err(Box::from("control writer exited")),
@@ -411,14 +442,7 @@ where
                 heartbeat_secs,
             } => {
                 tracing::info!(agent_id, "registered with the gateway");
-                if heartbeat_secs > 0
-                    && let Some(old) = tasks.beat.replace(tokio::spawn(beating(
-                        out.clone(),
-                        u64::from(heartbeat_secs),
-                    )))
-                {
-                    old.abort();
-                }
+                tasks.welcomed(config, &out, running, heartbeat_secs);
             }
             Order::Start {
                 game_id,
@@ -460,6 +484,38 @@ async fn beating(out: mpsc::UnboundedSender<Envelope>, secs: u64) {
         ticks.tick().await;
         if out.send(heartbeat(0)).is_err() {
             break;
+        }
+    }
+}
+
+/// Tells the gateway what the engines use (`usage.rs`), for as long as the
+/// session stands. Read on a blocking thread, so a slow `/proc` holds up no
+/// order.
+async fn measuring(out: mpsc::UnboundedSender<Envelope>, running: Running) {
+    let Some(mut sampler) = baylee_agent::usage::Sampler::new() else {
+        return;
+    };
+    let mut ticks = tokio::time::interval(baylee_agent::usage::EVERY);
+    ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+    loop {
+        ticks.tick().await;
+        let engines: Vec<(String, u32)> = running
+            .lock()
+            .expect("agent process table")
+            .iter()
+            .filter_map(|(game, engine)| Some((game.clone(), engine.pid?)))
+            .collect();
+        let Ok((back, usage)) = tokio::task::spawn_blocking(move || {
+            let usage = sampler.sample(&engines);
+            (sampler, usage)
+        })
+        .await
+        else {
+            return;
+        };
+        sampler = back;
+        if out.send(baylee_agent::usage::report(usage)).is_err() {
+            return;
         }
     }
 }
@@ -518,6 +574,7 @@ fn start(
             OwnedEngine {
                 execution: execution.clone(),
                 stop: Some(stop_tx),
+                pid: None,
             },
         );
     }
@@ -557,6 +614,13 @@ fn start(
         }
     };
     tracing::info!(game_id, pid = child.id(), "engine started");
+    if let Some(engine) = running
+        .lock()
+        .expect("agent process table")
+        .get_mut(game_id)
+    {
+        engine.pid = child.id();
+    }
     let _ = out.send(status(game_id, v1::engine_status::Kind::Started, ""));
     tokio::spawn(supervise(
         child,
@@ -614,6 +678,7 @@ mod tests {
             super::OwnedEngine {
                 execution: standard.clone(),
                 stop: Some(stop),
+                pid: None,
             },
         );
         let (out, mut inbox) = tokio::sync::mpsc::unbounded_channel();
@@ -679,6 +744,7 @@ mod tests {
                     19,
                 ),
                 stop: Some(tx),
+                pid: Some(pid),
             },
         );
         let (out, _received) = tokio::sync::mpsc::unbounded_channel();
@@ -759,7 +825,11 @@ mod tests {
         let (out, mut inbox) = tokio::sync::mpsc::unbounded_channel::<()>();
         let writer = tokio::spawn(async move { while inbox.recv().await.is_some() {} });
         let cancellation = writer.abort_handle();
-        let tasks = super::SessionTasks { writer, beat: None };
+        let tasks = super::SessionTasks {
+            writer,
+            beat: None,
+            usage: None,
+        };
         drop(tasks);
         tokio::time::timeout(std::time::Duration::from_secs(5), async {
             while !cancellation.is_finished() {
