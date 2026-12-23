@@ -308,6 +308,17 @@ fn held(codes: &ButtonInput<KeyCode>, keys: [KeyCode; 2]) -> bool {
     codes.any_pressed(keys)
 }
 
+/// The stops of one composite, in their order.
+fn beside(drawn: &[(Entity, Stop)], here: Stop) -> Vec<(Entity, Stop)> {
+    let mut items: Vec<(Entity, Stop)> = drawn
+        .iter()
+        .copied()
+        .filter(|(_, s)| s.table == here.table && s.id == here.id)
+        .collect();
+    items.sort_by_key(|(_, s)| s.item);
+    items
+}
+
 /// Command modifiers reserve navigation and activation for shortcuts.
 fn command_held(codes: Option<&ButtonInput<KeyCode>>) -> bool {
     codes.is_some_and(|c| {
@@ -425,15 +436,10 @@ fn walk(
                 if own.is_some_and(|(field, arrows)| field || arrows && along) {
                     continue;
                 }
-                let mut items: Vec<(Entity, Stop)> = drawn
-                    .iter()
-                    .copied()
-                    .filter(|(_, s)| s.table == here.table && s.id == here.id)
-                    .collect();
+                let items = beside(&drawn, here);
                 if items.len() < 2 {
                     continue;
                 }
-                items.sort_by_key(|(_, s)| s.item);
                 let at = items
                     .iter()
                     .position(|(_, s)| s.item == here.item)

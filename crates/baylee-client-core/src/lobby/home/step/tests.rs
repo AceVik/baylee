@@ -41,7 +41,7 @@ fn nothing_stands_before_the_guests() {
         );
         assert!(area.y1 < SHEET.y0, "{kind:?} lies under the sheet");
     }
-    assert!(SHEET.y0 > ROOM_ENDS);
+    const { assert!(SHEET.y0 > ROOM_ENDS) };
 }
 
 /// No two rectangles meet, and all of them are seen in the narrowest window.
