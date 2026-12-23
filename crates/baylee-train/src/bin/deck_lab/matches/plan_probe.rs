@@ -403,16 +403,21 @@ mod tests {
         let mut writer = trace::Writer::open(dir.path(), &header, false)?;
         assert!(trace::Writer::open(dir.path(), &header, false).is_err());
         let frame = alignment::project(&plan, &view, &state);
-        writer.record(2, pending, &state, &menu, &frame)?;
-        assert!(writer.record(2, pending, &state, &menu, &frame).is_err());
+        writer.record(2, &view, pending, &state, &menu, &frame)?;
+        assert!(
+            writer
+                .record(2, &view, pending, &state, &menu, &frame)
+                .is_err()
+        );
         let first = trace::fingerprint(&state)?;
         state.entity_object_ids.swap(0, 1);
         assert_ne!(first, trace::fingerprint(&state)?);
         let second = alignment::project(&plan, &view, &state);
-        writer.record(8, pending, &state, &menu, &second)?;
+        writer.record(8, &view, pending, &state, &menu, &second)?;
         let record = finished_record();
         let receipt = serde_json::to_value(writer.finish(2, &record, &plan)?)?;
         assert_eq!(receipt["exact_record_sha256"], sha(&record));
+        assert!(receipt.get("e11_cast_coverage").is_none());
         let data = fs::read_to_string(dir.path().join("plan-0-base-0.jsonl"))?;
         assert_eq!(receipt["sha256"], sha(data.as_bytes()));
         let lines: Vec<_> = data.lines().collect();

@@ -1541,6 +1541,17 @@ training targets. The reader below requires all three counts to sum to
 the number of neural decisions in each game and checks that every game
 has an exact record digest. Keep these diagnostic games out of confirmation.
 
+For each accepted priority decision, replay also checks the ordered links,
+candidate counts and cumulative totals against the live E11 projection in
+memory. Only the per-game totals appear in `trace.e11_cast_coverage`. Count
+each legal hand object once per menu, including distinct copies of a card.
+Split that count into missing menu rows, unsupported spells, supported
+creatures without links and linked creatures. A spell may have multiple
+partners. Count each partner copy per linked spell and separate unknown
+entry patterns, known nonmatches (including no ability) and matches.
+These counts measure opportunities in the menus, regardless of which
+action the pilot chose. They cannot establish that an ability resolved.
+
 Use `--require-frames` for new runs. The per-game `e11_bindings` receipt
 links each neural decision to the SHA-256 of its JSONL row without the
 newline. Only converted decisions have a frame digest and three strictly

@@ -11,6 +11,9 @@ use baylee_train::features4::{EncodedCandidates4, EncodedState4};
 use baylee_view::{HandObject, PlayerView, PublicObject};
 use std::collections::BTreeMap;
 
+mod coverage;
+pub(in crate::matches::plan_probe) use coverage::CastCoverage;
+
 #[derive(Debug, PartialEq, Eq, serde::Serialize)]
 pub(in crate::matches::plan_probe) struct Link {
     pub candidate: usize,

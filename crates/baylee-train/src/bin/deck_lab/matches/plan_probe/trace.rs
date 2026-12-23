@@ -1,7 +1,7 @@
 //! Ordered evidence for independently checking deck rows at replay time.
 //! Inputs are limited to policy data. Hashes and ordinals are never features.
 
-use super::EntityFrame;
+use super::{EntityFrame, PlayerView, alignment::relations::CastCoverage};
 use anyhow::{Result, ensure};
 use baylee_engine::choice::Pending;
 use baylee_train::convert4::{ReplayCheck, verify_record4};
@@ -39,6 +39,8 @@ pub(in crate::matches) struct Receipt {
     exact_record_sha256: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     replayed_e11_rows: Option<replay::Counts>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    e11_cast_coverage: Option<CastCoverage>,
     #[serde(skip_serializing_if = "Option::is_none")]
     e11_bindings: Option<serde_json::Value>,
 }
@@ -108,6 +110,7 @@ impl Writer {
     pub(in crate::matches) fn record(
         &mut self,
         decision_seq: u64,
+        view: &PlayerView,
         pending: &Pending,
         state: &EncodedState4,
         menu: &EncodedCandidates4,
@@ -124,7 +127,8 @@ impl Writer {
         let row = row(self.rows, decision_seq, pending, state, menu, frame)?;
         self.line(&row)?;
         if let Some(replay) = &mut self.replay {
-            replay.record(decision_seq, fingerprint(&row)?, pending, menu);
+            let casts = replay.casts.observe(view, pending, state, menu)?;
+            replay.record(decision_seq, fingerprint(&row)?, pending, menu, casts);
         }
         self.last = Some(decision_seq);
         self.rows += 1;
@@ -140,6 +144,7 @@ impl Writer {
         ensure!(self.rows == count, "incomplete plan trace");
         let sha256 = baylee_train_ops::files::hex(&self.digest.finalize());
         let mut replayed_e11_rows = None;
+        let mut e11_cast_coverage = None;
         let mut e11_bindings = None;
         let exact_record_sha256 = if let Some(replay) = self.replay {
             let verified = replay.verify(record, plan)?;
@@ -151,6 +156,7 @@ impl Writer {
             let schema = "deck_plan_frames_v1";
             let seal = fingerprint(&(schema, &sha256, &record_digest, &verified.rows))?;
             replayed_e11_rows = Some(verified.counts);
+            e11_cast_coverage = Some(verified.casts);
             e11_bindings = Some(serde_json::json!({
                 "schema":schema, "rows":verified.rows, "sha256":seal
             }));
@@ -166,6 +172,7 @@ impl Writer {
             sha256,
             exact_record_sha256,
             replayed_e11_rows,
+            e11_cast_coverage,
             e11_bindings,
         })
     }

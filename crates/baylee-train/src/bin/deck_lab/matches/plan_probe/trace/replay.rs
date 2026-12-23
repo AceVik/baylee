@@ -1,6 +1,6 @@
 //! Match accepted neural rows against the converter, without a policy sidecar.
 //! Other seats and forced answers still contribute to the passive history.
-use super::{fingerprint, row};
+use super::{CastCoverage, fingerprint, row};
 use crate::Plan;
 use anyhow::{Context, Result, ensure};
 use baylee_engine::choice::{ArrangePrompt, Pending};
@@ -15,6 +15,7 @@ mod frames;
 
 #[derive(Default)]
 pub(super) struct Verified {
+    pub(super) casts: CastCoverage,
     pub(super) counts: Counts,
     pub(super) rows: Vec<serde_json::Value>,
 }
@@ -60,6 +61,7 @@ fn order_menu(_: &SeatInput11<'_>) -> Result<EncodedCandidates4> {
 // shape of a missing input, never a private question or candidate.
 struct Input {
     seq: u64,
+    casts: Option<String>,
     hash: String,
     kind: PendingKind4,
     trigger_order: bool,
@@ -67,6 +69,7 @@ struct Input {
 }
 
 pub(super) struct Expected {
+    pub(super) casts: CastCoverage,
     seat: u8,
     rows: Vec<Input>,
 }
@@ -74,6 +77,7 @@ pub(super) struct Expected {
 impl Expected {
     pub(super) fn new(seat: u8) -> Self {
         Self {
+            casts: CastCoverage::default(),
             seat,
             rows: Vec::new(),
         }
@@ -85,9 +89,11 @@ impl Expected {
         hash: String,
         pending: &Pending,
         menu: &EncodedCandidates4,
+        casts: Option<String>,
     ) {
         self.rows.push(Input {
             seq,
+            casts,
             hash,
             kind: PendingKind4::of(pending),
             trigger_order: matches!(
@@ -164,6 +170,10 @@ impl Expected {
         ensure!(
             fingerprint(&actual)? == expected.hash,
             "E11 input mismatch at decision {seq}"
+        );
+        ensure!(
+            verified.casts.observe(p.view, p.pending, p.state, &menu)? == expected.casts,
+            "E11 cast projection mismatch at decision {seq}"
         );
         verified.rows.push(binding);
         Ok(())
@@ -278,14 +288,18 @@ mod tests {
             let good = hash(&frame);
             frame.entities[0] = Some([9.0; 4]);
             let changed = hash(&frame);
-            *first.borrow_mut() = Some((p.seat, p.decision_seq, good, changed));
+            let casts = CastCoverage::default()
+                .observe(p.view, p.pending, p.state, p.cands)
+                .unwrap();
+            *first.borrow_mut() = Some((p.seat, p.decision_seq, good, changed, casts));
         })
         .map_err(anyhow::Error::msg)?;
-        let (seat, seq, good, changed) = first.into_inner().unwrap();
-        let verify = |actor, seq, hash| {
+        let (seat, seq, good, changed, casts) = first.into_inner().unwrap();
+        let verify = |actor, seq, hash, casts| {
             let mut expected = Expected::new(actor);
             expected.rows.push(Input {
                 seq,
+                casts,
                 hash,
                 kind: PendingKind4::Priority,
                 trigger_order: false,
@@ -293,7 +307,7 @@ mod tests {
             });
             expected.verify(&record, &plan)
         };
-        let verified = verify(seat, seq, good.clone())?;
+        let verified = verify(seat, seq, good.clone(), casts.clone())?;
         assert_eq!(verified.counts.converted, 1);
         assert_eq!(verified.counts.total(), 1);
         assert_eq!(verified.rows.len(), 1);
@@ -304,9 +318,10 @@ mod tests {
         assert_eq!(binding["decision_seq"], seq);
         assert_eq!(binding["row_sha256"], good);
         assert_eq!(binding["frame_sha256"].as_str().unwrap().len(), 64);
-        assert!(verify(seat ^ 1, seq, good.clone()).is_err());
-        assert!(verify(seat, u64::MAX, good).is_err());
-        assert!(verify(seat, seq, changed).is_err());
+        assert!(verify(seat, seq, good.clone(), Some("changed".into())).is_err());
+        assert!(verify(seat ^ 1, seq, good.clone(), casts.clone()).is_err());
+        assert!(verify(seat, u64::MAX, good, casts.clone()).is_err());
+        assert!(verify(seat, seq, changed, casts).is_err());
         Ok(())
     }
 }

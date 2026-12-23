@@ -6,6 +6,7 @@ use anyhow::{Context as _, Result, ensure};
 use baylee_core::generated::index::{CYLIAN_ELF, ELVISH_VANGUARD, GRIZZLY_BEARS, WILLOW_ELF};
 use baylee_core::ids::{CardIndex, PlayerId};
 use baylee_engine::choice::PlayerAction;
+use baylee_train::features4::EncodedCandidates4;
 use baylee_train::features11::{encode_candidates11, encode_state11};
 use baylee_view::{CounterKind, PlayerView, PublicObject};
 
@@ -213,6 +214,25 @@ fn grouped_vanguards_require_agreement_from_both_members() -> Result<()> {
     assert_eq!(counts[casts[0].candidate], Some([2, 0, 2, 0]));
     assert_eq!(counts[casts[1].candidate], Some([2, 2, 2, 2]));
     assert_eq!(counts.iter().flatten().count(), 2);
+    let coverage = |menu: &EncodedCandidates4| -> Result<_> {
+        let mut totals = relations::CastCoverage::default();
+        totals.observe(&view, &pending, &state, menu)?;
+        Ok(serde_json::to_value(totals)?)
+    };
+    let totals = coverage(&menu)?;
+    assert_eq!(totals["legal_hand_casts"], 2);
+    assert_eq!(totals["linked_creatures"], 2);
+    assert_eq!(totals["partner_copies"], 4);
+    assert_eq!(totals["matched_entry_copies"], 2);
+    assert_eq!(totals["unmatched_entry_copies"], 2);
+    assert_eq!(totals["casts_with_entry_match"], 1);
+    let mut changed = menu.clone();
+    changed.candidates.remove(casts[0].candidate);
+    assert_eq!(coverage(&changed)?["missing_from_menu"], 1);
+    changed
+        .candidates
+        .push(menu.candidates[casts[1].candidate].clone());
+    assert!(coverage(&changed).is_err());
     for (index, cast) in casts.iter().enumerate() {
         assert!(links.contains(&relations::Link {
             candidate: cast.candidate,
