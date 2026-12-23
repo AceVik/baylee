@@ -15,20 +15,16 @@ fn complete_codes() -> Vec<String> {
 
 #[test]
 fn every_set_whose_last_card_landed_is_offered() {
-    let sets = draft_sets(|_| true).sets;
+    let mut sets = draft_sets(|_| true).sets;
+    // The table a card batch is planned from: `-- --nocapture`.
+    sets.sort_by_key(|set| set.missing);
     for set in &sets {
-        if set.missing <= 40 {
-            println!(
-                "{} {} {} ({} cards): {} missing {:?}, replaced {:?}",
-                set.code,
-                set.released,
-                set.name,
-                set.cards,
-                set.missing,
-                set.missing_names,
-                set.replaced,
-            );
-        }
+        let names = match set.missing {
+            0 => format!("complete, replaced {:?}", set.replaced),
+            1..=6 => format!("{:?}", set.missing_names),
+            _ => String::new(),
+        };
+        println!("{:3} {:4} {} {names}", set.missing, set.code, set.name);
     }
     // A set that was complete stays complete.
     for code in [

@@ -38,6 +38,7 @@ fn table(draft: &Draft) -> DraftLobby {
                 name: "The Dark".into(),
                 seats: 2,
                 players: vec!["Host".into(), "AI".into()],
+                product: None,
             },
             host: true,
             view: draft.view(0),
