@@ -120,6 +120,7 @@ mod inventor_s_apprentice;
 mod ivy_elemental;
 mod jackal_pup;
 mod jade_bearer;
+mod jadelight_spelunker;
 mod joven_s_ferrets;
 mod jungle_lion;
 mod keeper_of_kookus;

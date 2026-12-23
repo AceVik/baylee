@@ -55,6 +55,7 @@ mod sparring_collar;
 mod specter_s_shroud;
 mod swiftfoot_boots;
 mod sword_of_the_meek;
+mod t_45_power_armor;
 mod thieves_tools;
 mod thornbite_staff;
 mod torch_gauntlet;

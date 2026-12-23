@@ -249,6 +249,7 @@ mod skirge_familiar;
 mod skirk_fire_marshal;
 mod sliver_overlord;
 mod sliver_queen;
+mod smirking_spelljacker;
 mod solitude;
 mod soul_of_magma;
 mod spiritmonger;

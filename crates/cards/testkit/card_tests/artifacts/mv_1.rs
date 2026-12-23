@@ -21,6 +21,7 @@ mod darkwater_egg;
 mod delif_s_cube;
 mod despotic_scepter;
 mod didgeridoo;
+mod dusk_rose_reliquary;
 mod explosive_apparatus;
 mod feldon_s_cane;
 mod flamecast_wheel;

@@ -207,6 +207,7 @@ mod icatian_skirmishers;
 mod icingdeath_frost_tyrant;
 mod illusionary_forces;
 mod inga_and_esika;
+mod innocuous_researcher;
 mod irini_sengir;
 mod ivy_seer;
 mod jackalope_herd;

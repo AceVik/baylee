@@ -53,7 +53,7 @@ card!(
                     then: &[Effect::ForEachRemembered {
                         filter: &ARTIFACT_CARD_IN_GRAVEYARD,
                         effects: &[Effect::CaptureAffected {
-                            first: &[Effect::exile(TargetSpec::EventObject)],
+                            first: &[Effect::ExileEventCardFromGraveyard],
                             then: &[Effect::ForEachRemembered {
                                 filter: &Filter::Any,
                                 effects: &[Effect::CreateTokenCopy {

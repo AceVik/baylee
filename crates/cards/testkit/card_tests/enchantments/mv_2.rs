@@ -71,6 +71,7 @@ mod lifeforce;
 mod lifetap;
 mod lightning_rift;
 mod lilting_refrain;
+mod lost_in_the_maze;
 mod lost_isle_calling;
 mod luminarch_ascension;
 mod lurking_skirge;

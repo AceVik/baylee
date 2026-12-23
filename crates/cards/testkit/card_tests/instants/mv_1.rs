@@ -162,6 +162,7 @@ mod righteousness;
 mod rock_slide;
 mod run_wild;
 mod rust;
+mod rustler_rampage;
 mod sacrifice;
 mod sandstorm;
 mod scapegoat;

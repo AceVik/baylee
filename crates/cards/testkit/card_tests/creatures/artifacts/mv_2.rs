@@ -358,6 +358,7 @@ mod ragged_playmate;
 mod red_herring;
 mod runed_servitor;
 mod salvaged_manaworker;
+mod sanctuary_wall;
 mod sanitation_automaton;
 mod scarecrow_guide;
 mod scorpion_sentinel;
