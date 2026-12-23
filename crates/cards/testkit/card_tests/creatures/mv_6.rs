@@ -67,6 +67,7 @@ mod grassland_crusader;
 mod groffskithur;
 mod gruul_nodorog;
 mod hand_of_justice;
+mod hellkite_courser;
 mod hill_giant_herdgorger;
 mod hunding_gjornersen;
 mod jareth_leonine_titan;

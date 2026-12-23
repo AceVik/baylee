@@ -95,6 +95,7 @@ mod cinder_elemental;
 mod cinder_giant;
 mod cinder_seer;
 mod citanul_centaurs;
+mod cleaver_skaab;
 mod clickslither;
 mod clone;
 mod cloudchaser_eagle;

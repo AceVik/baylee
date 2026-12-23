@@ -5,6 +5,7 @@ use super::*;
 
 mod coalition_victory;
 mod death_mutation;
+mod ezuri_s_predation;
 mod obliterate;
 mod ondu_inversion;
 mod thunderous_debut;

@@ -12,6 +12,7 @@ mod bear_trap;
 mod black_vise;
 mod bloodtallow_candle;
 mod braidwood_sextant;
+mod campfire;
 mod candelabra_of_tawnos;
 mod chromatic_sphere;
 mod conjurer_s_bauble;

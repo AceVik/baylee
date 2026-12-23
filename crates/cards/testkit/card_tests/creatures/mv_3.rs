@@ -542,6 +542,7 @@ mod thalakos_dreamsower;
 mod thalakos_mistfolk;
 mod thalakos_scout;
 mod thallid_devourer;
+mod the_ever_changing_dane;
 mod thelonite_druid;
 mod thorn_thallid;
 mod thornscape_battlemage;

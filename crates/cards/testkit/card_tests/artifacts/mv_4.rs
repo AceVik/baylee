@@ -98,6 +98,7 @@ mod razor_pendulum;
 mod reflecting_mirror;
 mod relic_of_sauron;
 mod ring_of_the_lucii;
+mod riptide_replicator;
 mod rocket_launcher;
 mod rod_of_ruin;
 mod sandals_of_abdallah;

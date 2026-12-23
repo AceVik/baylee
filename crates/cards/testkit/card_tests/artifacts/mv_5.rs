@@ -46,3 +46,4 @@ mod the_eternity_elevator;
 mod the_hive;
 mod timeless_lotus;
 mod trigon_of_thought;
+mod volrath_s_laboratory;

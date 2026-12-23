@@ -815,3 +815,70 @@ pub fn cast_from(
     }
     settle(e);
 }
+
+/// Makes this card its owner's commander from here on.
+#[track_caller]
+pub fn crown(e: &mut Engine<RegistryLookup>, id: ObjectId) {
+    let owner = e.state().object(id).expect("object exists").owner;
+    let state = e.dev_state_mut(owner).expect("the harness may set up");
+    state.commanders[usize::from(owner.get())].push(baylee_engine::state::Commander {
+        object: id,
+        casts: 0,
+        answered: 0,
+    });
+    e.refresh_offer();
+}
+
+/// Puts a card of `seat`'s hand into the command zone as their commander.
+#[track_caller]
+pub fn in_command_zone(
+    e: &mut Engine<RegistryLookup>,
+    seat: PlayerId,
+    card: CardIndex,
+) -> ObjectId {
+    let id = in_hand(e, seat, card).expect("the card is in hand");
+    crown(e, id);
+    e.dev_state_mut(seat)
+        .expect("the harness may set up")
+        .move_object(
+            id,
+            ZoneLocation::Command(seat),
+            baylee_engine::zone::ZonePosition::Top,
+            baylee_engine::event::Cause::Setup,
+        )
+        .expect("a hand card may be moved");
+    e.refresh_offer();
+    id
+}
+
+/// Walks to the question which of a permanent's or spell's modes it is, and
+/// answers it with this one.
+#[track_caller]
+pub fn pick_mode(e: &mut Engine<RegistryLookup>, mode: usize) {
+    pass_until(e, |e| matches!(e.pending(), Pending::ChooseCastMode { .. }));
+    let Pending::ChooseCastMode { player, .. } = e.pending() else {
+        unreachable!()
+    };
+    let player = *player;
+    e.apply(player, PlayerAction::ChooseMode(mode))
+        .expect("the mode is offered");
+}
+
+/// Answers "choose a color and a creature type" as an artifact enters.
+#[track_caller]
+pub fn choose_color_and_type(
+    e: &mut Engine<RegistryLookup>,
+    color: ManaColor,
+    kind: baylee_core::ids::SubtypeId,
+) {
+    pass_until(e, |e| matches!(e.pending(), Pending::ChooseColor { .. }));
+    let Pending::ChooseColor { player, .. } = e.pending() else {
+        unreachable!()
+    };
+    let player = *player;
+    e.apply(player, PlayerAction::ChooseColor(color))
+        .expect("the color is offered");
+    pass_until(e, |e| matches!(e.pending(), Pending::ChooseSubtype { .. }));
+    e.apply(player, PlayerAction::ChooseSubtype(kind))
+        .expect("the type is offered");
+}

@@ -334,6 +334,7 @@ mod r5_reprocess;
 mod r5_reviving_vapors;
 mod r5_reward_the_faithful;
 mod r5_rionya_fire_dancer;
+mod r5_riptide_replicator;
 mod r5_rivaz_of_the_claw;
 mod r5_rootwater_thief;
 mod r5_rowan_s_stalwarts;
@@ -396,6 +397,7 @@ mod r5_village_cannibals;
 mod r5_visage_of_bolas;
 mod r5_volatile_fault;
 mod r5_volrath_s_dungeon;
+mod r5_volrath_s_laboratory;
 mod r5_wall_of_diffusion;
 mod r5_wan_shi_tong_librarian;
 mod r5_wheel_and_deal;
@@ -1780,6 +1782,11 @@ static ROWS: &[Row] = &[
         old: &r5_rionya_fire_dancer::CARD,
     },
     Row {
+        card: baylee_core::generated::index::RIPTIDE_REPLICATOR,
+        fixed_in: 6,
+        old: &r5_riptide_replicator::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::RIVAZ_OF_THE_CLAW,
         fixed_in: 6,
         old: &r5_rivaz_of_the_claw::CARD,
@@ -2248,6 +2255,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::VOLRATH_S_DUNGEON,
         fixed_in: 6,
         old: &r5_volrath_s_dungeon::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::VOLRATH_S_LABORATORY,
+        fixed_in: 6,
+        old: &r5_volrath_s_laboratory::CARD,
     },
     Row {
         card: baylee_core::generated::index::WALL_OF_DIFFUSION,
