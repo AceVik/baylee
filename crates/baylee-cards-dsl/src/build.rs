@@ -691,6 +691,10 @@ macro_rules! face {
 /// The accumulator behind [`face!`](crate::face): the fields of `FaceDef`,
 /// those of `RareFace`, and what is still to be sorted, one field at a time
 /// by `__face_field!` (which the table in `rare.rs` makes).
+///
+/// Each field is two expansions deep, so about sixty of them on one face are
+/// where a crate's `recursion_limit` of 128 ends. The most any card of the pool
+/// writes is twelve (Dennick, Pious Apprentice; 23.12.2026).
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __face {

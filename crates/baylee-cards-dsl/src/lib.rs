@@ -820,6 +820,24 @@ pub struct FaceDef {
     pub rare: &'static RareFace,
 }
 
+/// A face stays small, in every build and on every target.
+///
+/// **Do not raise this for a new cost.** Twenty-nine thousand faces pay for
+/// every byte of [`FaceDef`], in the server, the client and the browser's
+/// download alike: a cost of 120 bytes is 3.5 MB. Move the field to the table
+/// in `rare.rs`, where only the faces that print it pay, and nothing that reads
+/// or writes it changes. The ceiling moves for what most faces print, or for
+/// flags once the padding is used up; the second number is the browser's.
+const _: () = assert!(
+    size_of::<FaceDef>()
+        <= if cfg!(target_pointer_width = "64") {
+            304
+        } else {
+            240
+        },
+    "a FaceDef outgrew its ceiling: a new cost belongs in the table in rare.rs"
+);
+
 impl FaceDef {
     /// Whether this face prints morph, megamorph, or disguise to be cast face down for `{3}`.
     #[must_use]

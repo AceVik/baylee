@@ -23,25 +23,6 @@ static RARE: FaceDef = face!(
     convoke = true
 );
 
-/// A plain face costs what a face costs, in every program holding the pool.
-///
-/// **Do not raise this ceiling for a new cost.** Twenty-nine thousand faces
-/// pay for every byte here, in the server, the client and the browser's
-/// download alike: a cost of 120 bytes is 3.5 MB. Move the field to the
-/// table in `rare.rs`, where only the faces that print it pay, and nothing
-/// that reads or writes it changes. The ceiling moves for what most faces
-/// print, or for flags once the padding is used up.
-#[test]
-fn a_face_stays_small() {
-    let ceiling = if cfg!(target_pointer_width = "64") {
-        304
-    } else {
-        240
-    };
-    let size = size_of::<FaceDef>();
-    assert!(size <= ceiling, "a FaceDef is {size} bytes, over {ceiling}");
-}
-
 /// Every plain face points at one empty value and brings none of its own,
 /// which is all of the saving.
 #[test]

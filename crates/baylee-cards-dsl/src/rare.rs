@@ -11,7 +11,13 @@
 //! field, its empty value and the arm by which [`face!`](crate::face) tells
 //! it from a field of [`FaceDef`]; a reader writes `face.flashback` either
 //! way, through [`Deref`]. A flag or a small number (a byte or four) belongs
-//! in [`FaceDef`]: it costs less there than the pointer it would hide behind.
+//! in [`FaceDef`]: it costs less there than the value it would hide in.
+//!
+//! **Append it at the end of the table, and once it has shipped, append its
+//! name to `FACE_LATER`** in `crates/baylee-train/face_fields.rs`. The training
+//! catalog writes a new field in the order it is declared here, so a line put
+//! above one a catalog already has changes the tree of every card printing
+//! both. Only a name in that list keeps its place.
 
 use crate::cost::{Cost, CostPart, CostReduction};
 use crate::effect::TargetReq;
@@ -64,6 +70,20 @@ macro_rules! rare_face_with_dollar {
             pub const DEFAULT: Self = Self {
                 $($field: <$ty as Unprinted>::NOTHING,)*
             };
+        }
+
+        /// No name stands in both structs. It would compile: `face!` writes
+        /// the field here, and `face.name` reads the empty one of `FaceDef`,
+        /// so the card would play as if it did not print it.
+        #[cfg(test)]
+        #[test]
+        fn no_field_of_a_face_hides_a_rare_one() {
+            let face = &FaceDef::DEFAULT;
+            $(assert!(
+                std::ptr::eq(&raw const face.$field, &raw const face.rare.$field),
+                "`{}` stands in FaceDef and in rare_face!: take one away",
+                stringify!($field),
+            );)*
         }
 
         /// Puts one field of [`face!`](crate::face) where it belongs.
