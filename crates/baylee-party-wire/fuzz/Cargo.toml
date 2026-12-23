@@ -1,0 +1,47 @@
+# Coverage-guided fuzzing of everything a LAN party reads from another person.
+# Needs nightly and `cargo install cargo-fuzz`; no gate runs it. The same
+# functions run on seeded mutations in `tests/hostile.rs` on every gate.
+#   cargo +nightly fuzz run door -- -max_len=600 -max_total_time=600
+[package]
+name = "baylee-party-wire-fuzz"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+baylee-party-wire = { path = ".." }
+libfuzzer-sys = "0.4"
+
+[[bin]]
+name = "door"
+path = "fuzz_targets/door.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "opening"
+path = "fuzz_targets/opening.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "packet"
+path = "fuzz_targets/packet.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "room"
+path = "fuzz_targets/room.rs"
+test = false
+doc = false
+bench = false
+
+# A workspace of its own: the main one is built without it.
+[workspace]

@@ -3,7 +3,6 @@
 //! starts the game, so this process draws.
 
 use super::{Chair, LobbyEvent, Offline, Room, StoredDeck};
-use baylee_cardtext::DeckWarning;
 use baylee_client_core::lobby::{ChairDecks, ListedDeck, TableDecks};
 use baylee_protocol::decksets;
 
@@ -101,36 +100,6 @@ impl Offline {
         } else {
             baylee_cards::formats::FREEFORM.to_owned()
         }
-    }
-
-    /// What the chair's deck is warned of; for a set, what any of it is, as
-    /// far as it is held to one format.
-    pub(super) fn deck_warning(
-        &self,
-        room: &Room,
-        at: usize,
-        chair: &Chair,
-    ) -> Option<DeckWarning> {
-        let mut whole: Option<DeckWarning> = None;
-        for deck in self.possible_decks(room, at, chair) {
-            let Some(one) = self.warning_of(room, at, deck) else {
-                continue;
-            };
-            match &mut whole {
-                None => whole = Some(one),
-                Some(warning) if warning.format == one.format => {
-                    warning.unchecked |= one.unchecked;
-                    warning.catalog_missing |= one.catalog_missing;
-                    for problem in one.problems {
-                        if !warning.problems.contains(&problem) {
-                            warning.problems.push(problem);
-                        }
-                    }
-                }
-                Some(_) => {}
-            }
-        }
-        whole
     }
 
     /// Gives a chair the decks it draws from, as the gateway's route does.

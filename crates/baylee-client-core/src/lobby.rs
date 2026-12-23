@@ -23,6 +23,7 @@ pub mod gateway_use;
 pub mod home;
 pub mod hosted;
 pub mod library;
+pub mod local_table;
 pub mod observations;
 pub mod play;
 pub mod resume;

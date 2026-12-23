@@ -28,7 +28,8 @@ each with a `.sha256` and a signature (`.sig`, §"Signing") beside it. Every
 archive holds a permanent launcher (`baylee-client` / `baylee-client.exe`),
 the real client (`baylee-runtime` / `baylee-runtime.exe`), the seat bridge
 (`baylee-seat` / `baylee-seat.exe`, which seats a language model in a room;
-without it, as in beta.6, the room's Language model is off), `assets/` (the fonts load from there at run time,
+without it, as in beta.6, the room's Language model is off), the
+LAN party's program (`baylee-party` / `baylee-party.exe`, `docs/lan-party.md`), `assets/` (the fonts load from there at run time,
 together with their licences),
 `LICENSE`, `NOTICE` and a `README.txt`. `cargo tools package client` builds the
 archive and also runs locally. Beside each archive stand its installers (a
@@ -119,6 +120,10 @@ and `seat4`. Update the runners to builds that can read the new view and
 drain their existing matches during rollout. Test a real Ranked seat from
 the opening through the first decision on the gateway before publishing
 the client release.
+
+Run `cargo dev lan-network` on a Linux machine at the commit to be released. It
+reaches a LAN party from other addresses, which neither the gate nor CI does
+(`docs/lan-party.md` §"What the tests reach").
 
 1. On `main`, bump `version` in `[workspace.package]`, rewrite the API
    documents (`cargo dev api`: they name the version, and the gate's `api`
@@ -432,8 +437,8 @@ minutes of building and failed the row, and the re-run came 2 h 15 min
 later.
 
 `.github/workflows/client-packages.yml` is the one packaging recipe. Main CI
-builds the four desktop programs (`baylee-client`, `baylee-launch`,
-`baylee-engine-local`, and `baylee-seat`: `cargo build-client`, or its two
+builds the five desktop programs (`baylee-client`, `baylee-launch`,
+`baylee-engine-local`, `baylee-party` and `baylee-seat`: `cargo build-client`, or its two
 halves `cargo build-client-front` and `cargo build-engine`) on each of the five
 shipping targets, with `--workspace` as the selection so their dependencies'
 features unify as a whole-workspace build of those binaries would, checks

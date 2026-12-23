@@ -1,5 +1,5 @@
-<!-- version: 2026-12-09 -->
-<!-- updated: 2026-12-09 -->
+<!-- version: 2026-12-23 -->
+<!-- updated: 2026-12-23 -->
 
 # Terms of use of this gateway
 
@@ -114,6 +114,9 @@ notice, which its legal notice names. You sign in with your Baylee account;
 the gateway receives your account ID and display name, not your password. To
 run and moderate the gateway, the operator and its administrators see who is
 playing, at which table and with whom, and an account's recent games.
+Administrators can follow a running game even if the host allows no
+spectators, and the table learns nothing of it. They too see only what a
+spectator sees: the open table, no hand, nothing face down and no chat.
 
 ## 10. Changes
 

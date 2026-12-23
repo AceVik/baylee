@@ -14,6 +14,7 @@
 use baylee_cards_pool as _;
 
 use baylee_protocol::refusal::Refusal as WireRefusal;
+use baylee_protocol::seatrate;
 
 mod account;
 mod admin;
@@ -56,7 +57,6 @@ mod report;
 mod room;
 mod routes;
 mod seathost;
-mod seatrate;
 mod sessions;
 mod sets;
 mod social;

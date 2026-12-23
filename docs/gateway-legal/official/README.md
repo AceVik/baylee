@@ -80,6 +80,15 @@ baylee.app's, the gateway's start page being the way into the
 administration; § 5.1 loses its note on Central's age (13 is live); the
 former address is no longer named.
 
+On 23.12.2026 the owner released these sentences, and the draft has them word for
+word (`updated: 2026-12-23`): administrators follow a running game unseen (§ 6.3,
+§ 16.3) and end one with a reason (§ 16.6), what the client remembers on the
+device (§ 16.4), an AI opponent of the ranked ladder reports faults (§ 10.1). To
+stay under the gateway's 64 KiB with its draft notes removed, the list of what is
+new became shorter; nothing else changed. **Players are asked to accept them only
+once a version with them is published**: on 23.12.2026 the live gateway still
+serves 2026-10-21.
+
 The landing page shows whatever version is in force, read from the gateway
 (`web/site/nutzungsbedingungen.html`, `web/site/README.md` §"The terms of
 use").

@@ -24,6 +24,11 @@ serde_json.workspace = true
 sha2.workspace = true
 web-time.workspace = true
 
+# One table of a LAN party (`main.rs`): the program's, never the library's, which
+# the page and the phone link for solo play.
+[target.'cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))'.dependencies]
+baylee-engine-table.workspace = true
+
 [[test]]
 name = "integration"
 path = "tests/integration.rs"
@@ -31,5 +36,15 @@ path = "tests/integration.rs"
 [dev-dependencies]
 baylee-local-host.workspace = true
 baylee-cards.workspace = true
+baylee-party = { path = "../baylee-party" }
+baylee-party-guest.workspace = true
+baylee-party-trust.workspace = true
+baylee-party-wire.workspace = true
+baylee-protocol.workspace = true
+futures-util.workspace = true
+prost.workspace = true
+serde.workspace = true
 sysinfo.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
 uuid.workspace = true

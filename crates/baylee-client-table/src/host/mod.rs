@@ -62,12 +62,14 @@ mod embedded;
 ))]
 pub use embedded::LocalHost;
 
+pub(crate) mod record;
+
 fn record_name(seed: u64) -> String {
     baylee_client_core::bugreport::record_file_name(wall_ms(), seed)
 }
 /// The wall time the game log stamps its lines with (#300), through
 /// `web_time`, because `std::time::SystemTime::now` panics in a browser.
-fn wall_ms() -> u64 {
+pub(crate) fn wall_ms() -> u64 {
     web_time::SystemTime::now()
         .duration_since(web_time::UNIX_EPOCH)
         .map_or(0, |since| {

@@ -1901,6 +1901,7 @@ dependencies = [
  "baylee-local-host",
  "baylee-local-link",
  "baylee-media",
+ "baylee-party-client",
  "baylee-protocol",
  "baylee-record",
  "baylee-seal",
@@ -2089,10 +2090,14 @@ dependencies = [
  "baylee-core",
  "baylee-engine",
  "baylee-engine-local",
+ "baylee-engine-table",
  "baylee-gamehost",
  "baylee-local-host",
  "baylee-local-link",
  "baylee-media",
+ "baylee-party",
+ "baylee-party-client",
+ "baylee-party-wire",
  "baylee-protocol",
  "baylee-record",
  "baylee-view",
@@ -2122,6 +2127,7 @@ dependencies = [
  "swash",
  "sysinfo",
  "time",
+ "tokio",
  "tungstenite 0.30.0",
  "unicode-width",
  "ureq",
@@ -2320,17 +2326,56 @@ dependencies = [
  "baylee-client-core",
  "baylee-core",
  "baylee-engine",
+ "baylee-engine-table",
  "baylee-gamehost",
  "baylee-local-host",
  "baylee-local-link",
+ "baylee-party",
+ "baylee-party-guest",
+ "baylee-party-trust",
+ "baylee-party-wire",
  "baylee-protocol",
  "baylee-view",
  "baylee-worker",
+ "futures-util",
+ "prost",
+ "serde",
  "serde_json",
  "sha2 0.11.3",
  "sysinfo",
+ "tokio",
+ "tokio-tungstenite 0.30.0",
  "uuid",
  "web-time",
+]
+
+[[package]]
+name = "baylee-engine-runner"
+version = "0.4.4-beta.o1"
+dependencies = [
+ "baylee-ai",
+ "baylee-build",
+ "baylee-cards",
+ "baylee-cards-dsl",
+ "baylee-cards-pool",
+ "baylee-core",
+ "baylee-engine",
+ "baylee-gamehost",
+ "baylee-protocol",
+ "baylee-tower",
+ "baylee-tower-content",
+ "baylee-view",
+ "baylee-worker",
+ "bytes",
+ "flate2",
+ "prost",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "tempfile",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]
@@ -2342,10 +2387,10 @@ dependencies = [
  "baylee-ai",
  "baylee-build",
  "baylee-cards",
- "baylee-cards-dsl",
  "baylee-cards-pool",
  "baylee-core",
  "baylee-engine",
+ "baylee-engine-runner",
  "baylee-gamehost",
  "baylee-protocol",
  "baylee-tower",
@@ -2358,20 +2403,43 @@ dependencies = [
  "bytes",
  "clap",
  "criterion",
- "flate2",
  "futures-util",
  "prost",
- "rustix 1.1.6",
  "sea-orm",
  "serde",
  "serde_json",
- "sha2 0.11.3",
  "tempfile",
  "tokio",
  "tokio-tungstenite 0.30.0",
  "tracing",
  "tracing-subscriber",
  "url",
+ "uuid",
+]
+
+[[package]]
+name = "baylee-engine-table"
+version = "0.4.4-beta.o1"
+dependencies = [
+ "baylee-build",
+ "baylee-cards",
+ "baylee-cards-pool",
+ "baylee-cardtext",
+ "baylee-client-core",
+ "baylee-core",
+ "baylee-engine",
+ "baylee-engine-runner",
+ "baylee-gamehost",
+ "baylee-local-link",
+ "baylee-party-wire",
+ "baylee-protocol",
+ "baylee-view",
+ "baylee-worker",
+ "flate2",
+ "getrandom 0.4.4",
+ "prost",
+ "serde_json",
+ "thiserror 2.0.21",
  "uuid",
 ]
 
@@ -2641,6 +2709,106 @@ dependencies = [
  "sha2 0.11.3",
  "tar",
  "tempfile",
+]
+
+[[package]]
+name = "baylee-party"
+version = "0.4.4-beta.o1"
+dependencies = [
+ "baylee-build",
+ "baylee-cardtext",
+ "baylee-core",
+ "baylee-metered",
+ "baylee-party-guest",
+ "baylee-party-trust",
+ "baylee-party-wire",
+ "baylee-protocol",
+ "baylee-view",
+ "baylee-worker",
+ "futures-util",
+ "socket2",
+ "sysinfo",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
+ "tokio-tungstenite 0.30.0",
+ "uuid",
+]
+
+[[package]]
+name = "baylee-party-client"
+version = "0.4.4-beta.o1"
+dependencies = [
+ "baylee-build",
+ "baylee-core",
+ "baylee-party",
+ "baylee-party-client",
+ "baylee-party-firewall",
+ "baylee-party-guest",
+ "baylee-party-trust",
+ "baylee-party-wire",
+ "baylee-protocol",
+ "baylee-view",
+ "futures-util",
+ "tokio",
+ "tokio-tungstenite 0.30.0",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "baylee-party-firewall"
+version = "0.4.4-beta.o1"
+dependencies = [
+ "baylee-party-wire",
+ "thiserror 2.0.21",
+ "windows",
+ "windows-sys 0.101.0",
+]
+
+[[package]]
+name = "baylee-party-guest"
+version = "0.4.4-beta.o1"
+dependencies = [
+ "baylee-party-trust",
+ "baylee-party-wire",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-rustls",
+ "tokio-tungstenite 0.30.0",
+ "uuid",
+]
+
+[[package]]
+name = "baylee-party-trust"
+version = "0.4.4-beta.o1"
+dependencies = [
+ "baylee-party-trust",
+ "central-crypto",
+ "getrandom 0.4.4",
+ "rustls",
+ "sha2 0.11.3",
+ "subtle",
+ "thiserror 2.0.21",
+ "tungstenite 0.30.0",
+ "uuid",
+ "zeroize",
+]
+
+[[package]]
+name = "baylee-party-wire"
+version = "0.4.4-beta.o1"
+dependencies = [
+ "baylee-cardtext",
+ "baylee-core",
+ "baylee-protocol",
+ "rand_chacha 0.10.1",
+ "rand_core 0.10.1",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "uuid",
+ "zeroize",
 ]
 
 [[package]]
@@ -3084,6 +3252,10 @@ dependencies = [
 [[package]]
 name = "baylee-worker"
 version = "0.4.4-beta.o1"
+dependencies = [
+ "sysinfo",
+ "tokio",
+]
 
 [[package]]
 name = "baylee-world-client-core"

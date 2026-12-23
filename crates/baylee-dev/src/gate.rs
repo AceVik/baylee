@@ -183,6 +183,7 @@ pub fn wasm() -> i32 {
         "baylee-cardtext",
         "baylee-core",
         "baylee-deckio",
+        "baylee-party-wire",
         "baylee-protocol",
         "baylee-seal",
         "baylee-view",

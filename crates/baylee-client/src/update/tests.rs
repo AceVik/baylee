@@ -1410,7 +1410,9 @@ fn the_card_stands_symmetrically_in_the_bottom_right_corner() {
 fn at_a_networked_table_the_restart_waits_unless_the_gateway_runs_that_release() {
     use crate::host::{DuelHost, HostMessage, LinkState};
     use baylee_client_core::lobby::gateway_info::{GatewayInfo, Probe};
-    struct Seated;
+    struct Seated {
+        at_a_party: bool,
+    }
     impl DuelHost for Seated {
         fn poll(&mut self) -> Vec<HostMessage> {
             Vec::new()
@@ -1423,9 +1425,12 @@ fn at_a_networked_table_the_restart_waits_unless_the_gateway_runs_that_release()
         fn link(&self) -> LinkState {
             LinkState::Up
         }
+        fn at_a_party(&self) -> bool {
+            self.at_a_party
+        }
     }
     let mut app = headless();
-    app.insert_resource(crate::InstalledHost(Box::new(Seated)));
+    app.insert_resource(crate::InstalledHost(Box::new(Seated { at_a_party: false })));
     let mut lobby = crate::LobbyState::default();
     let gateway = lobby.gateway.clone();
     let runs = |version: &str| {
@@ -1454,6 +1459,11 @@ fn at_a_networked_table_the_restart_waits_unless_the_gateway_runs_that_release()
         .insert(gateway, runs("0.1.0-beta.3+build.5 (abcdef0123)"));
     app.update();
     assert_eq!(toasts(&mut app), 1, "it runs this one: the seat comes back");
+
+    // At a LAN party the gateway knows nothing of the seat, whatever it runs.
+    app.insert_resource(crate::InstalledHost(Box::new(Seated { at_a_party: true })));
+    app.update();
+    assert_eq!(toasts(&mut app), 0, "the party would lose this player");
 }
 
 /// The speed graph's bars and statistics line update in place as readings

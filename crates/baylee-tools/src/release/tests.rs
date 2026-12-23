@@ -786,7 +786,7 @@ fn every_release_build_makes_the_seat_bridge() {
     assert!(workflow.contains(
         "PACKAGE_PROFILE: ${{ (inputs.release || inputs.client-profile != '') && 'dist' || 'package-check' }}"
     ));
-    for program in ["baylee-seat", "baylee-engine-local"] {
+    for program in ["baylee-seat", "baylee-party", "baylee-engine-local"] {
         assert!(cargo_alias(&root, "build-client").contains(&format!("--bin {program}")));
     }
 }
@@ -905,6 +905,7 @@ fn client_check_covers_every_platform_cfg() {
             "baylee-client",
             "baylee-update",
             "baylee-seat",
+            "baylee-party",
             "baylee-engine-local",
         ],
     );

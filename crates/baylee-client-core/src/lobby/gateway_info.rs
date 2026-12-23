@@ -258,10 +258,9 @@ pub fn impressum_link(info: &GatewayInfo) -> Option<(String, String)> {
 /// Unicode's embeddings, overrides and isolates: characters that are not
 /// drawn and reorder the ones around them.
 ///
-/// The set the gateway refuses in its own name (`is_bidi_control` in
-/// `baylee-gateway`); the two lists are one list.
+/// The set the gateway refuses in its own name.
 fn is_bidi_control(c: char) -> bool {
-    matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+    baylee_core::decklimits::reorders(c)
 }
 
 /// What asking an address about itself came to.

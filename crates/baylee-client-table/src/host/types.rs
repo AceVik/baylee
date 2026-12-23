@@ -111,6 +111,12 @@ pub trait DuelHost: Send + Sync + 'static {
         LinkState::Local
     }
 
+    /// Whether the game runs at a LAN party: it has a connection, but no gateway knows
+    /// it, and no restart of this client finds the way back to its seat.
+    fn at_a_party(&self) -> bool {
+        false
+    }
+
     /// Releases the live transport before the OS can freeze the app. A
     /// network host keeps its seat, but never carries an unconfirmed answer
     /// over to the next connection. Local and replay hosts need no action.

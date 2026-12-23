@@ -125,7 +125,7 @@ impl SeatAutomation {
     /// How many yields, and how many remembered answers, one seat may hold.
     ///
     /// Three times the 1308 standing orders the busiest real client was
-    /// measured holding (`seatrate::BURST` in the gateway), so a real seat
+    /// measured holding (`baylee_protocol::seatrate::BURST`), so a real seat
     /// never reaches it; but the handles are the seat's to name, a setting
     /// moves no clock, and these lists are cloned with the engine at every
     /// checkpoint. An entry past this is not kept.

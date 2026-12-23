@@ -104,7 +104,7 @@ pub(super) async fn run(
         _ = child.wait() => Err("the local engine exited unexpectedly".into()),
         _ = &mut stop => Ok(()),
         result = exchange(stdin, stdout, initial, target, &budget, born) => result,
-        reason = watch(child_pid, &budget, born) => Err(reason),
+        reason = baylee_worker::watch(child_pid, &budget, born) => Err(reason.to_string()),
     };
     // Only this owned Child is signalled, never a sampled or reused PID.
     let _ = child.start_kill();
@@ -342,41 +342,6 @@ async fn write(
         .flush()
         .await
         .map_err(|_| "the local input pipe closed".into())
-}
-
-async fn watch(pid: u32, budget: &Mutex<Budget>, born: Instant) -> String {
-    let Ok(mut system) = sysinfo::System::new() else {
-        return "the local resource monitor is unavailable".into();
-    };
-    let pid = sysinfo::Pid::from_u32(pid);
-    let mut ticks = tokio::time::interval(Duration::from_millis(250));
-    ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-    let mut missing_since = None;
-    loop {
-        ticks.tick().await;
-        system.refresh_processes_specifics(
-            sysinfo::ProcessesToUpdate::Some(&[pid]),
-            true,
-            sysinfo::ProcessRefreshKind::nothing().with_memory(),
-        );
-        let Ok(budget) = budget.lock() else {
-            return "the local resource monitor failed".into();
-        };
-        let now = born.elapsed();
-        let memory = if let Some(process) = system.process(pid) {
-            missing_since = None;
-            process.memory()
-        } else {
-            let since = *missing_since.get_or_insert(now);
-            if now.saturating_sub(since) >= Duration::from_secs(1) {
-                return "the local resource monitor lost its process".into();
-            }
-            0
-        };
-        if let Err(reason) = budget.check(now, memory) {
-            return reason.to_string();
-        }
-    }
 }
 
 #[cfg(test)]

@@ -44,12 +44,14 @@ pub struct E2e {
 /// (`baylee-client-table`) is not named: `baylee-client`'s `dev-control`
 /// forwards to it, and the table has the same self-dev-dependency, so its
 /// `dev-control` arrives only through that forward, never through a `-p`.
-pub(crate) const BUILD: [&str; 8] = [
+pub(crate) const BUILD: [&str; 10] = [
     "build",
     "-p",
     "baylee-client",
     "-p",
     "baylee-engine-local",
+    "-p",
+    "baylee-party",
     "--features",
     "dev-control",
     "--message-format=json-render-diagnostics",
@@ -167,9 +169,11 @@ fn copy_client(dir: &Path, run: &str) -> Result<PathBuf> {
             built.display()
         )
     })?;
-    let engine = format!("baylee-engine-local{}", std::env::consts::EXE_SUFFIX);
-    fs::copy(Path::new("target/debug").join(&engine), bin.join(&engine))
-        .context("staging the local engine beside the e2e client")?;
+    for name in ["baylee-engine-local", "baylee-party"] {
+        let program = format!("{name}{}", std::env::consts::EXE_SUFFIX);
+        fs::copy(Path::new("target/debug").join(&program), bin.join(&program))
+            .with_context(|| format!("staging {name} beside the e2e client"))?;
+    }
     copy.canonicalize().context("the copied client")
 }
 

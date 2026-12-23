@@ -494,6 +494,10 @@ framework refuses any click on a gateway row that has no bin
 (`Screen::refuse_a_real_gateway`), so no test signs in there. The card
 images come from Scryfall, as in every client.
 
+A client built with `dev-control` opens a LAN party for this computer only. A second
+client comes in at `127.0.0.1` with the code from the first one's page, and no system asks
+anybody whether the program may be reached from the network.
+
 The signed Advent scenario uses an owned PostgreSQL 18, a loopback Central and
 gateway, a synthetic account and an invented campaign. Build the client with
 `cargo build -p baylee-client -p baylee-engine-local --features dev-control`, then run

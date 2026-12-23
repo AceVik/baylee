@@ -29,9 +29,9 @@ mod sample;
 pub use sample::SampleSimulation;
 
 /// Hard cap on a deck's expanded card count, matching the gateway.
-pub const MAX_DECK_CARDS: u32 = 250;
+pub const MAX_DECK_CARDS: u32 = baylee_core::decklimits::MAX_CARDS;
 /// Hard cap on how many distinct lines a deck may have, matching the gateway.
-pub const MAX_DECK_LINES: usize = 250;
+pub const MAX_DECK_LINES: usize = baylee_core::decklimits::MAX_ROWS;
 /// The smallest constructed deck the rules allow. Advice, not a refusal — the
 /// gateway saves a shorter one happily, and a half-built deck is a normal
 /// thing to keep.

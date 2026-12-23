@@ -599,7 +599,8 @@ fn gather(
     window: Option<&Window>,
     adapter: Option<&bevy::render::renderer::RenderAdapterInfo>,
 ) -> Gathered {
-    let networked = host.is_some_and(|h| h.0.link() != crate::host::LinkState::Local);
+    let networked =
+        host.is_some_and(|h| h.0.link() != crate::host::LinkState::Local && !h.0.at_a_party());
     let statics = duel.and_then(|d| d.statics.as_ref());
     let game = duel.and_then(|duel| {
         let view = duel.view.clone()?;
