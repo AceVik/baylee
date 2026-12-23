@@ -1642,6 +1642,19 @@ must match the full weight gradient for each start. Report the norm of
 the difference between partners separately for the four deck features
 and the known-spell mask. These are local sensitivities, with no updates.
 
+The Rust-only test in `plan_probe/alignment/relations.rs` links legal
+creature casts from hand to visible creatures the player owns and
+controls on the battlefield. It records a shared creature type separately
+from a narrow printed interaction. The latter requires a single,
+unconditional and untargeted trigger that adds one +1/+1 counter to its
+source when another permanent of the specified creature type enters.
+A creature with no printed abilities is a known negative. Other ability
+patterns are unknown. Ambiguous identities, changed rules faces and
+unavailable sources produce no link. Grouped members must agree before
+the link can carry their count. A match does not establish that the spell
+will resolve or that a counter will actually be placed. No interaction
+features enter the released model or PPO.
+
 The PyTorch test also batches its first five decisions. The training reader
 pads candidate references with zero and Rust inference pads them with −1.
 Check both conventions with the same candidate masks and compare all
