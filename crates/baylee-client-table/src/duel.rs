@@ -191,6 +191,7 @@ impl Duel {
             self.trigger_answer = piles.first().cloned();
         }
         self.note_answer(&action);
+        self.note_search(&action);
         if !action.is_automation_setting()
             && self
                 .interaction
@@ -426,6 +427,9 @@ impl Duel {
             .responses
             .see(&view, |a, b| crate::hud::same_team(statics, a, b));
         self.view = Some(view);
+        self.settle_search();
+        // The view and the question arrive in either order.
+        self.list_the_often();
         if self.ending().is_some() {
             self.hovered = None;
             self.hovered_at = None;
@@ -1726,6 +1730,7 @@ impl Duel {
         if let Some(v) = self.view.as_ref() {
             self.browser.follow(v, self.interaction.as_ref());
         }
+        self.list_the_often();
         self.clear_hover_for_new_browser(was_choosing);
         self.hover_the_river_label(label_before);
         // A chooser belongs to the choice it was opened under. It

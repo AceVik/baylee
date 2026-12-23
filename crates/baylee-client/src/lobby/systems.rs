@@ -67,6 +67,16 @@ fn name_the_deck(state: &LobbyState, duel: &mut ResMut<crate::Duel>) {
     if duel.recall.session.deck.as_ref() != Some(&deck.id) {
         duel.recall.session.deck = Some(deck.id.clone());
     }
+    if duel.searches.deck.is_none()
+        && let Some(deck) = state.lobby.certain_deck()
+    {
+        let account = if state.lobby.offline() {
+            ""
+        } else {
+            state.lobby.account_name()
+        };
+        duel.searches.deck = Some(baylee_client_core::searched::key(account, &deck.id));
+    }
 }
 
 /// Lends the table the gateway's facts about its cards, the way it lends the

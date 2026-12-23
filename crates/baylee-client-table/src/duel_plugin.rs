@@ -696,6 +696,7 @@ impl Plugin for DuelPlugin {
                     // The same for the life or mana chosen on the pay row.
                     answer_the_chosen_life,
                     recall::answer_what_is_known,
+                    searched::keep_searches,
                     run_autopilot,
                     flush_outbox,
                     // After the answer went out, so a question answered by

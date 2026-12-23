@@ -178,3 +178,10 @@ RecallForgetAll = Forget all
 
 # The second press that empties the list
 RecallForgetSure = Really forget all?
+
+# Heading over the cards of a library search that were found before with the
+# same card; also the title of that list where it can be forgotten.
+# Arguments: card
+OftenSearchedWith = Often searched with { $card }
+# Button: forget what every search of this deck found.
+ForgetDeckSearches = Forget all searches of this deck

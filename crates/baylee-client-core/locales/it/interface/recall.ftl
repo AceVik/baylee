@@ -60,3 +60,5 @@ RecallEmpty = Ancora niente. Premi «Ricorda» accanto a una risposta e comparir
 RecallHow = Il client dà queste risposte per te e chiede quando qualcosa è cambiato.
 RecallForgetAll = Dimentica tutto
 RecallForgetSure = Dimenticare davvero tutto?
+OftenSearchedWith = Cercate spesso con { $card }
+ForgetDeckSearches = Dimentica tutte le ricerche di questo mazzo

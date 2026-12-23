@@ -1630,6 +1630,7 @@ fn a_row_keeps_its_name_at_every_width() {
         token: false,
         time: None,
         symbols: None,
+        often: None,
     };
     let texts = crate::cardtext::CardTexts::default();
     let mode = crate::face::FaceMode::default();
@@ -1685,6 +1686,7 @@ fn a_row_keeps_its_name_at_every_width() {
                 fonts: &fonts,
                 measure: width - 2.0 * TRAY_SIDE,
                 headed: false,
+                often: None,
                 lit: &[],
             },
             &faces,

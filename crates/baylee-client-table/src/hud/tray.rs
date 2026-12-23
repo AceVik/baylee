@@ -599,6 +599,8 @@ pub struct TrayRevision {
     browser: super::BrowserGate,
     /// The snapshot the rows describe.
     seq: Option<u64>,
+    /// The cards that stand first in a search, and how often they were found.
+    often: Vec<(ObjectId, u16)>,
     /// Which rows are ticked — and, in an ordering, their place numbers.
     selected: Vec<ObjectId>,
     /// Where the keyboard is standing, as `(position, count)`.
@@ -785,6 +787,7 @@ pub fn sync_tray(
         && revision.facts == duel.pool_facts.is_some()
         && revision.lists == lists_lent(&duel)
         && revision.window == canvas
+        && revision.often == duel.browser.often()
         && revision.syntax == syntax_open
         && revision.stack_open == stack_open
         && showing == browser.sheet.open()
@@ -808,6 +811,7 @@ pub fn sync_tray(
     revision.stale = false;
     revision.browser = browser.clone();
     revision.seq = seq;
+    revision.often = duel.browser.often().to_vec();
     revision.selected.clone_from(&selected);
     revision.aim = aim;
     revision.arrangement = arrangement.cloned();
@@ -1550,6 +1554,9 @@ struct GridCtx<'a> {
     measure: f32,
     /// Whether to head each pile's run with its name.
     headed: bool,
+    /// What heads the cards a search found often before, where some stand
+    /// first. The rest of the list is headed too then.
+    often: Option<&'a str>,
     /// Which rows' cards this seat is offered, and by whom ([`pile_reach`]).
     lit: &'a [(ObjectId, crate::Reach)],
 }

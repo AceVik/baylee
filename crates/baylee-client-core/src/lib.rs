@@ -199,6 +199,7 @@ pub mod decision;
 pub mod decisionfold;
 /// What the client remembers of a player's answers to their triggers.
 pub mod recall;
+pub mod searched;
 /// The order a player's own simultaneous triggers go on the stack.
 pub mod triggerorder;
 

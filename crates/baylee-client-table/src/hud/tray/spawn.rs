@@ -821,6 +821,13 @@ pub(super) fn spawn_tray(
         commands.entity(empty).add_child(words);
         commands.entity(list).add_child(empty);
     }
+    let often = rows
+        .iter()
+        .any(|row| row.often.is_some())
+        .then(|| baylee_client_core::searched::searcher(view, interaction?.pending()))
+        .flatten()
+        .and_then(|card| crate::searched::name(card, Some(faces.texts)))
+        .map(|name| Phrase::OftenSearchedWith.fill(lang, &[&name]));
     let grid = GridCtx {
         browser,
         interaction,
@@ -833,6 +840,7 @@ pub(super) fn spawn_tray(
         // subtracted a second time.
         measure: place.width - 2.0 * TRAY_SIDE,
         headed: false,
+        often: often.as_deref(),
         lit,
     };
     match answering.and_then(baylee_client_core::Interaction::arrangement) {

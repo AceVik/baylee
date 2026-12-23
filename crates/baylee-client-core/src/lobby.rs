@@ -2798,6 +2798,17 @@ impl Lobby {
         }
     }
 
+    /// [`Self::played_deck`], where it is certain which deck that is: two
+    /// decks may carry one name, and then only the picked one is known. For
+    /// what is kept by deck, where a wrong one is worse than none.
+    #[must_use]
+    pub fn certain_deck(&self) -> Option<&DeckSummary> {
+        let deck = self.played_deck()?;
+        let picked = self.next_deck().is_some_and(|next| next.id == deck.id);
+        let mut named = self.decks.iter().filter(|other| other.name == deck.name);
+        (picked || (named.next().is_some() && named.next().is_none())).then_some(deck)
+    }
+
     /// Takes a deck off the shelf until its Undo runs out (S-10): it is
     /// hidden at once and deleted only by [`Self::flush_delete`]. A deck
     /// already waiting is flushed first, and that request is handed back.

@@ -2745,6 +2745,35 @@ stack panel) shows everything that holds at this table, passes and the taught or
 of triggers included: the span can be changed, an entry forgotten, all of them
 forgotten after a second press. Settings › Gameplay shows what the account keeps.
 
+### What a search found before stands first
+
+A player searches their library with the same card for the same few cards. The
+client counts what each card found, by deck (`client-core::searched`), and the next
+search with it lists those first, the most often found on top and of equals the
+latest, under "Often searched with Flooded Strand" and with a quiet "3×" each. One
+card stands for all its copies; the others, and everything else, stand below as
+ever. Nothing is picked for the player, and the filter works on both parts.
+
+- **Which searches count.** Every search of the player's own library that this seat
+  answers: a spell, an ability, a trigger, and the search another player's card gives
+  them. The searching card is read off the top of the stack, which names a fetch land
+  after its sacrifice; where the view names no card, nothing is counted. A find counts
+  once the cards have left the library on view, so a refused answer does not, and an
+  empty one never does. Somebody else's library is neither counted nor marked.
+- **Which deck.** The deck's own id with the account, as one digest, and only while the
+  client is certain which deck it plays (`Lobby::certain_deck`): not in a chair handed
+  back after a restart, not where two decks share the name and neither is picked.
+  A deck's variants are one deck, and a copy is a new one. An AI playing a lent deck
+  teaches nothing: only this seat's own answers do.
+- **What it may say.** Only cards the engine offers in this search are listed, so it
+  tells nothing about what a library no longer holds, or about its order.
+- **Where it is kept.** On this device alone, in `searched-cards.json` beside the
+  settings (`table::searched`), never with the preferences, which travel. The file
+  holds no names and no times, at most 256 searching cards with 24 finds each, and one
+  that cannot be read is put aside.
+- **Forgetting it.** "Forget…" in the heading opens the list above, where one card's
+  finds, or all of this deck's, are forgotten.
+
 ### The stack panel draws it
 
 `hud::spawn_stack_panel` is where that stops being theory. Each entry is a
