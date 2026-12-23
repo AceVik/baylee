@@ -9,6 +9,36 @@ use baylee_core::{
 use baylee_gamehost::{SeatKind, Session};
 use baylee_train_ops::evaluation::fair_duel::Opponent;
 
+pub(super) const fn profile_for(opponent: Opponent) -> AIProfile {
+    match opponent {
+        Opponent::Sharp => AIProfile::SHARP,
+        Opponent::Expert => AIProfile::EXPERT,
+    }
+}
+
+pub(super) fn check_players(
+    session: &Session,
+    network: PlayerId,
+    opponent: Opponent,
+    seed: u64,
+) -> Result<()> {
+    let house = PlayerId::new(1 - network.get());
+    let Some(SeatKind::Ai(agent)) = session.seat_kind(house) else {
+        anyhow::bail!("house seat unavailable");
+    };
+    ensure!(
+        session.fair_scouting()
+            && session.foresight_enabled()
+            && agent.profile() == profile_for(opponent)
+            && agent.seed() == seed
+            && matches!(session.seat_kind(network), Some(SeatKind::Human)),
+        "duel seats differ from plan"
+    );
+    ensure!(session.house_refusals() == 0, "rejected house action");
+    ensure!(agent.fallbacks() == 0, "corrected house action");
+    Ok(())
+}
+
 impl Admitted {
     /// Open a recorded, ranked-rules game before either seat acts. Only the
     /// controllers change across the four games of a table. Keep the session,
@@ -28,10 +58,7 @@ impl Admitted {
             Format::Highlander => (FormatId::Highlander, 20),
             Format::Commander => (FormatId::Commander, 40),
         };
-        let profile = match opponent {
-            Opponent::Sharp => AIProfile::SHARP,
-            Opponent::Expert => AIProfile::EXPERT,
-        };
+        let profile = profile_for(opponent);
         ensure!(
             profile.sight == Sight::Fair && profile.foresight().is_some(),
             "unexpected house profile"
@@ -75,21 +102,12 @@ impl Admitted {
                 && state.players.iter().all(|p| p.life == life),
             "initial duel conditions differ from plan"
         );
-        let Some(SeatKind::Ai(agent)) = session.seat_kind(PlayerId::new(house)) else {
-            anyhow::bail!("house seat unavailable");
-        };
-        ensure!(
-            session.fair_scouting()
-                && session.foresight_enabled()
-                && session.house_refusals() == 0
-                && agent.profile() == profile
-                && agent.seed() == table.house_seeds[usize::from(house)]
-                && matches!(
-                    session.seat_kind(PlayerId::new(network_seat)),
-                    Some(SeatKind::Human)
-                ),
-            "duel seats differ from plan"
-        );
+        check_players(
+            &session,
+            PlayerId::new(network_seat),
+            opponent,
+            table.house_seeds[usize::from(house)],
+        )?;
         Ok(session)
     }
 }

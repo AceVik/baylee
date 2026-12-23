@@ -1,0 +1,115 @@
+//! A private host for a single scheduled duel. Only a seat view and its
+//! own question cross the boundary to the network.
+use super::{Admitted, deal::check_players};
+use anyhow::{Context as _, Result, ensure};
+use baylee_core::{ids::PlayerId, preset::HouseRules};
+use baylee_engine::choice::{Pending, PlayerAction};
+use baylee_gamehost::Session;
+use baylee_train_ops::evaluation::fair_duel::Opponent;
+use baylee_view::PlayerView;
+
+#[cfg(test)]
+mod tests;
+
+/// One recorded session with a fixed house policy and decision cap.
+/// The caller controls the separate time budget and policy runtime.
+pub struct Duel {
+    session: Session,
+    network: PlayerId,
+    opponent: Opponent,
+    house_seed: u64,
+    limit: u64,
+    failed: bool,
+}
+
+impl Admitted {
+    /// Begin at the initial deal without allowing a caller-supplied session
+    /// or a replay to stand in for the original host.
+    ///
+    /// # Errors
+    /// Rejects invalid deals, a zero decision budget or a noninitial state.
+    pub fn duel(
+        &self,
+        index: usize,
+        opponent: Opponent,
+        network_seat: u8,
+        limit: u64,
+    ) -> Result<Duel> {
+        ensure!(limit > 0, "empty duel budget");
+        // Keep ordinary frame generation. It also seals the visible log
+        // lines whose count the host records with each accepted input.
+        let session = self.deal(index, opponent, network_seat)?;
+        ensure!(
+            session.decision_seq() == 0 && session.record_pending() > 0,
+            "invalid initial record"
+        );
+        let (table, _) = self.table(index).context("missing duel table")?;
+        Ok(Duel {
+            session,
+            network: PlayerId::new(network_seat),
+            opponent,
+            house_seed: table.house_seeds[usize::from(1 - network_seat)],
+            limit,
+            failed: false,
+        })
+    }
+}
+
+impl Duel {
+    fn check(&self) -> Result<()> {
+        ensure!(
+            self.session.state().rules_revision == HouseRules::ranked().rules_revision,
+            "unexpected duel revision"
+        );
+        check_players(&self.session, self.network, self.opponent, self.house_seed)
+    }
+
+    /// Advance one decision. On simultaneous questions the house answers
+    /// first. The callback must observe passively (return `None`) when no
+    /// question is supplied and provide exactly one original answer otherwise.
+    /// A callback unable to do so without substitution must return an error.
+    /// Returns true at game over. This alone does not certify the game.
+    ///
+    /// # Errors
+    /// Any failed check, rejected answer or exhausted budget permanently
+    /// invalidates this host, even if a subsequent answer would succeed.
+    pub fn step(
+        &mut self,
+        decide: impl FnOnce(&PlayerView, Option<&Pending>) -> Result<Option<PlayerAction>>,
+    ) -> Result<bool> {
+        ensure!(!self.failed, "duel already invalid");
+        self.failed = true;
+        self.check()?;
+        if !matches!(self.session.pending(), Pending::GameOver(_)) {
+            let before = self.session.decision_seq();
+            ensure!(before < self.limit, "duel decision limit");
+            if self.session.needs_pump() {
+                let view = self
+                    .session
+                    .observe_view_with_announcement_context(self.network);
+                ensure!(decide(&view, None)?.is_none(), "unexpected passive action");
+                self.session.pump_at_most(1);
+            } else {
+                let (pending, view) = self
+                    .session
+                    .view_for_with_announcement_context(self.network)
+                    .context("missing network question")?;
+                let action = decide(&view, Some(&pending))?.context("missing network action")?;
+                ensure!(
+                    !action.is_automation_setting(),
+                    "unexpected automation setting"
+                );
+                self.session
+                    .act_slice(self.network, action, 0)
+                    .map_err(anyhow::Error::msg)?;
+            }
+            self.check()?;
+            ensure!(
+                self.session.decision_seq() == before + 1,
+                "wrong decision count"
+            );
+        }
+        self.failed = false;
+        Ok(matches!(self.session.pending(), Pending::GameOver(_)))
+    }
+}

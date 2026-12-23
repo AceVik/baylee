@@ -67,6 +67,12 @@ fn check(facts: &Facts, lists: &Lists, time: i64) -> Result<Admitted> {
     admit(7, [1; 32], facts, time, &pools, &BTreeSet::new())
 }
 
+#[cfg(feature = "onnx")]
+pub(super) fn admitted_fixture() -> Result<Admitted> {
+    let (facts, lists) = fixture();
+    check(&facts, &lists, CAPTURED)
+}
+
 #[test]
 fn bind_physical_copies_to_the_host_deck() -> Result<()> {
     let (facts, mut lists) = fixture();
