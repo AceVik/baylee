@@ -86,3 +86,16 @@ fn the_caster_sees_the_card_they_cast_from_outside_the_game() {
     assert!(socket_view(&session, OWNER).owed.is_some());
     casts(&session, pacifism, "Pacifism");
 }
+
+/// Every reader up to view version 116, the last one released before The
+/// Holodeck, opens a sheet for whatever `looking_at` holds. It takes no table
+/// that names another version than its own, so the version this host names is
+/// what keeps these cards from it.
+#[test]
+fn no_reader_from_before_the_offer_sits_at_this_table() {
+    let session = session_beside(&[], &["The Holodeck"], &["Grizzly Bears"]);
+    let last_that_shows_a_sheet = 116;
+    for seat in [OWNER, OTHER] {
+        assert!(session.game_static(seat).view_version > last_that_shows_a_sheet);
+    }
+}

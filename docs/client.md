@@ -12128,6 +12128,11 @@ priority are therefore an **offer** and no question
   on no stack until it is paid for: the client reads its name and its price
   there, and no sheet opens for it (`Browser::asks_nothing_of_the_shown`).
 
+A reader that takes every card of `looking_at` for one revealed would open a
+sheet at each priority. That was every client and seat up to view version 116,
+the last one released before this; they take no table of another version than
+their own, so none of them is offered such a card.
+
 ### A choice for the hand whose rest goes to the graveyard (23.12.2026)
 
 "Put it into your hand or graveyard" (Dark Tutor) is asked as "which cards go
