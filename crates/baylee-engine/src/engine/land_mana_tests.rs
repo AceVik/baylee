@@ -917,15 +917,18 @@ fn attached_aura_with_host(
     card: CardIndex,
     face: usize,
     host_card: CardIndex,
+    hosted_by: PlayerId,
 ) -> Result<(Engine<RegistryLookup>, ObjectId), String> {
     let seat = PlayerId::new(0);
     let def = baylee_cards::by_index(card).ok_or("is not in the pool")?;
+    let mut boards = [vec![card], facing()];
+    boards[hosted_by.index()].push(host_card);
     let mut engine = Duel::new(7, basic_forest())
-        .battlefield(0, &[card, host_card])
-        .battlefield(1, &facing())
+        .battlefield(0, &boards[0])
+        .battlefield(1, &boards[1])
         .start();
     let aura = on_battlefield(&engine, seat, card).ok_or("Aura was not placed")?;
-    let host = on_battlefield(&engine, seat, host_card).ok_or("host was not placed")?;
+    let host = on_battlefield(&engine, hosted_by, host_card).ok_or("host was not placed")?;
     {
         let state = engine
             .dev_state_mut(seat)
@@ -954,13 +957,16 @@ fn attached_aura_board(
     card: CardIndex,
     face: usize,
 ) -> Result<(Engine<RegistryLookup>, ObjectId), String> {
-    for host in [
-        quiet_creature(),
-        basic_forest(),
-        quiet_legendary_creature(),
-        quiet_artifact(),
+    let (you, opponent) = (PlayerId::new(0), PlayerId::new(1));
+    for (host, hosted_by) in [
+        (quiet_creature(), you),
+        (basic_forest(), you),
+        (quiet_legendary_creature(), you),
+        (quiet_artifact(), you),
+        // Honest Work enchants "creature an opponent controls".
+        (quiet_creature(), opponent),
     ] {
-        if let Ok(placed) = attached_aura_with_host(card, face, host) {
+        if let Ok(placed) = attached_aura_with_host(card, face, host, hosted_by) {
             return Ok(placed);
         }
     }
