@@ -40,6 +40,7 @@ mod excavator;
 mod fellwar_stone;
 mod fire_diamond;
 mod fluctuator;
+mod foot_chopper;
 mod fyndhorn_bow;
 mod galvanic_key;
 mod genesis_chamber;

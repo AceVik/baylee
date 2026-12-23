@@ -5,6 +5,7 @@ use super::*;
 
 mod arvinox_the_mind_flail;
 mod iridescent_angel;
+mod mister_negative;
 mod murktide_regent;
 mod resolute_archangel;
 

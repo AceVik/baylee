@@ -218,6 +218,7 @@ mod vengeant_earth;
 mod vengeful_dreams;
 mod vitalizing_cascade;
 mod volcanic_geyser;
+mod waterbender_s_restoration;
 mod whiteout;
 mod wicked_reward;
 mod wild_might;

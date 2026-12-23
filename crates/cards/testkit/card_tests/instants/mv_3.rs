@@ -142,6 +142,7 @@ mod strength_of_night;
 mod sultai_charm;
 mod sundering_vitae;
 mod sunfire_balm;
+mod suspend_aggression;
 mod teferi_s_protection;
 mod thunderclap;
 mod touch_of_vitae;

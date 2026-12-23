@@ -18,6 +18,7 @@ mod conjurer_s_bauble;
 mod crystal_rod;
 mod cursed_scroll;
 mod darkwater_egg;
+mod dawn_blessed_pennant;
 mod delif_s_cube;
 mod despotic_scepter;
 mod didgeridoo;

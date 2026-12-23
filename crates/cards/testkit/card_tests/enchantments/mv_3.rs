@@ -40,6 +40,7 @@ mod enchantress_s_presence;
 mod endbringer_s_revel;
 mod energy_flux;
 mod engineered_plague;
+mod eye_of_nidhogg;
 mod fecundity;
 mod ferocity_of_the_wilds;
 mod fervor;

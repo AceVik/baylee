@@ -3,11 +3,13 @@
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 
+mod aang_at_the_crossroads;
 mod acidic_slime;
 mod aclazotz_deepest_betrayal;
 mod aerathi_berserker;
 mod airdrop_condor;
 mod aku_djinn;
+mod alpharael_stonechosen;
 mod ambush_commander;
 mod ambush_party;
 mod anarchist;
@@ -138,6 +140,7 @@ mod kami_of_tattered_shoji;
 mod karlach_fury_of_avernus;
 mod karmic_guide;
 mod karplusan_yeti;
+mod katara_water_tribe_s_hope;
 mod kavu_chameleon;
 mod kavu_climber;
 mod kenrith_the_returned_king;
@@ -182,6 +185,7 @@ mod ogre_enforcer;
 mod ogre_leadfoot;
 mod ogre_shaman;
 mod ojer_kaslem_deepest_growth;
+mod old_hob_alleycat_blues;
 mod orcish_squatters;
 mod ore_gorger;
 mod orgg;
@@ -228,6 +232,7 @@ mod screaming_seahawk;
 mod segmented_wurm;
 mod selenia_dark_angel;
 mod sengir_vampire;
+mod sephiroth_fallen_hero;
 mod serpentine_kavu;
 mod serra_angel;
 mod serra_inquisitors;
