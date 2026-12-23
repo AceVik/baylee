@@ -1179,6 +1179,7 @@ impl Offline {
             running_secs: None,
             spectators_allowed: false,
             spectators: 0,
+            removed: None,
             seats: room
                 .chairs
                 .iter()
@@ -1186,6 +1187,7 @@ impl Offline {
                 .map(|(at, chair)| GameSeat {
                     seat: at as u32,
                     guest: false,
+                    removable: false,
                     off_list: false,
                     deck_warning: self.deck_warning(room, at, chair),
                     kind: chair.kind,
