@@ -2999,6 +2999,28 @@ mod tests {
         assert!(!read[0].priced);
     }
 
+    /// Metalworker adds {C}{C} for each artifact card its player reveals, so
+    /// how much is known only once that is answered: its row says X, and no
+    /// plan counts on it, whatever lies in the hand.
+    #[test]
+    fn mana_a_reveal_counts_is_offered_and_never_planned() {
+        use baylee_client_core::{Interaction, Lang};
+        use baylee_engine::choice::Pending;
+
+        let (view, legal) = offering("Metalworker", &[0]);
+        assert!(sources(&view, &legal).is_empty(), "no number to plan with");
+
+        let priority = Pending::Priority {
+            player: view.seat,
+            legal: Box::new(legal),
+        };
+        let asked = Interaction::new(priority, view.seat);
+        let rows = crate::abilities::options(Lang::En, &view, &asked, ObjectId::new(1, 0));
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].mana);
+        assert_eq!(rows[0].label, "Tap for X mana ({C})");
+    }
+
     /// #149, and the whole of what it buys. Ancient Tomb prints one mana
     /// ability — `{T}: Add {C}{C}. This land deals 2 damage to you.` — and
     /// the strict reader refused it for the damage, so the land was not a
@@ -3268,10 +3290,12 @@ mod tests {
         // each printed beside the mana. The other 45 were in the pool before.
         //
         // Read on 23.12.2026 at 48: Cryptolith Fragment, whose mana costs each
-        // player 1 life.
+        // player 1 life. At 49 the same day: Metalworker, whose mana follows a
+        // reveal and is counted by it
+        // (`mana_a_reveal_counts_is_offered_and_never_planned`).
         assert_eq!(
             gained.len(),
-            48,
+            49,
             "{} cards gained a source: {gained:?}",
             gained.len()
         );
