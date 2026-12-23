@@ -23,7 +23,7 @@ fn asked(
     let (mut view, log) = board();
     view.battlefield.push(token(90, 0, "Flitwing", 2, 2));
     let mut request = request(view, pending, log);
-    request.note = Some(Box::new(DecisionNote {
+    request.note = Some(DecisionNote {
         source: Some(id(90)),
         tokens_instead: Some(TokensInsteadNote {
             declined,
@@ -31,7 +31,7 @@ fn asked(
             order,
         }),
         ..DecisionNote::default()
-    }));
+    });
     Narrator::new(&request.context)
         .wake(&request, &[], None)
         .text

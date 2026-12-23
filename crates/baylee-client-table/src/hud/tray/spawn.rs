@@ -699,10 +699,8 @@ pub(super) fn spawn_tray(
                 }
             )
         {
-            let offer = faces.texts.and_then(|texts| {
-                answering.token_offer(lang, &|token| {
-                    crate::face::offered_token_name(token, texts, lang)
-                })
+            let offer = answering.token_offer(lang, &|token| {
+                crate::face::offered_token_name(token, faces.texts, lang)
             });
             let question = offer.unwrap_or_else(|| {
                 answering.prompt_in(view).headline(
