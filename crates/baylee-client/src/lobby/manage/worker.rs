@@ -33,7 +33,7 @@ pub(super) enum Trouble {
     Busy,
     /// Central did not vouch for this act.
     Refused,
-    /// The table changed: what stands beside it says why.
+    /// The game is over, or its row says why it is left alone.
     NotNow,
     /// No place left to follow a game.
     Full,
@@ -42,6 +42,11 @@ pub(super) enum Trouble {
 }
 
 impl Trouble {
+    /// Whether nothing the right let one read may be shown any longer.
+    pub(super) fn ends(self) -> bool {
+        matches!(self, Self::RightEnded | Self::WhileRanked)
+    }
+
     pub(super) const fn phrase(self) -> Phrase {
         match self {
             Self::RightEnded => Phrase::ManageRightEnded,
@@ -71,6 +76,16 @@ impl Trouble {
             Error::Conflict => Self::NotNow,
             Error::TermsRequired => Self::Refused,
             Error::Rejected => Self::RightEnded,
+            Error::Busy => Self::Busy,
+            _ => Self::Unreachable,
+        }
+    }
+
+    /// What a read that brought nothing comes to. Only the gateway says that
+    /// the right is over: Central's directory is anybody's to read.
+    fn reading(what: What, error: Error) -> Self {
+        match error {
+            Error::Rejected if what != What::Gateways => Self::RightEnded,
             Error::Busy => Self::Busy,
             _ => Self::Unreachable,
         }
@@ -263,24 +278,26 @@ fn work(mut door: impl Door, asked: &mpsc::Receiver<Ask>, say: &mpsc::Sender<Sai
         let stood = open;
         // Nobody may be left to hear it: a followed table outlives the page.
         let _ = match ask {
-            Ask::Read(what) => say.send(match open {
-                Ok(()) => read(&mut door, what, &mut open),
-                Err(trouble) => Said::Failed(what, trouble),
-            }),
+            Ask::Read(what) => {
+                let read = asked_of(&mut door, &mut open, |door| read(door, what));
+                say.send(read.unwrap_or_else(|trouble| Said::Failed(what, trouble)))
+            }
             Ask::End { game, reason } => {
-                let ended = open.and_then(|()| door.end(&game, &reason));
+                let ended = asked_of(&mut door, &mut open, |door| door.end(&game, &reason));
                 say.send(Said::Ended(game, ended))
             }
             Ask::Follow { game } => {
-                let ticket = open.and_then(|()| door.follow(&game));
+                let ticket = asked_of(&mut door, &mut open, |door| door.follow(&game));
                 say.send(Said::Followed(game, ticket))
             }
             Ask::Ticket { game, give } => {
-                give(match open.and_then(|()| door.follow(&game)) {
-                    Ok(ticket) => TicketAnswer::Ticket(ticket.as_str().to_owned()),
-                    Err(Trouble::RightEnded) => TicketAnswer::Unauthorized,
-                    Err(trouble) => TicketAnswer::Failed(format!("{trouble:?}")),
-                });
+                give(
+                    match asked_of(&mut door, &mut open, |door| door.follow(&game)) {
+                        Ok(ticket) => TicketAnswer::Ticket(ticket.as_str().to_owned()),
+                        Err(Trouble::RightEnded) => TicketAnswer::Unauthorized,
+                        Err(trouble) => TicketAnswer::Failed(format!("{trouble:?}")),
+                    },
+                );
                 Ok(())
             }
         };
@@ -310,40 +327,45 @@ fn renewed(door: &mut impl Door, open: Result<(), Trouble>) -> Result<(), Troubl
     }
 }
 
-/// Reads `what`. Once the gateway takes the session no more and a word of this
-/// moment does not change that, `open` says so, and the page's next questions
-/// are answered here instead of there.
-fn read(door: &mut impl Door, what: What, open: &mut Result<(), Trouble>) -> Said {
-    let mut answer = once(door, what);
-    if what != What::Gateways && matches!(answer, Err(Error::Rejected)) {
-        // The session ended at the gateway, or Central's word on it grew old
-        // while the machine slept.
-        *open = door.renew();
-        if open.is_ok() {
-            answer = once(door, what);
-            if matches!(answer, Err(Error::Rejected)) {
-                *open = Err(Trouble::RightEnded);
-            }
-        }
-        if let Err(trouble) = *open {
-            return Said::Failed(what, trouble);
-        }
+/// Asks the gateway for something, and once more after a word of this moment
+/// where it takes the session no more: it ended there, or Central's word on it
+/// grew old while the machine slept. A session refused with a new word too is
+/// over: `open` says so, and what is asked for next is answered here instead
+/// of there.
+fn asked_of<D: Door, T>(
+    door: &mut D,
+    open: &mut Result<(), Trouble>,
+    ask: impl Fn(&D) -> Result<T, Trouble>,
+) -> Result<T, Trouble> {
+    (*open)?;
+    let answer = ask(door);
+    if !matches!(answer, Err(Trouble::RightEnded)) {
+        return answer;
     }
-    answer.unwrap_or_else(|error| Said::Failed(what, Trouble::opening(error)))
+    *open = door.renew();
+    (*open)?;
+    let answer = ask(door);
+    if matches!(answer, Err(Trouble::RightEnded)) {
+        *open = Err(Trouble::RightEnded);
+    }
+    answer
 }
 
-fn once(door: &impl Door, what: What) -> Result<Said, Error> {
-    fn from<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<Box<T>, Error> {
-        serde_json::from_slice(bytes).map_err(|_| Error::Unavailable)
+fn read(door: &impl Door, what: What) -> Result<Said, Trouble> {
+    fn from<T: serde::de::DeserializeOwned>(
+        answer: Result<Vec<u8>, Error>,
+    ) -> Result<Box<T>, Error> {
+        serde_json::from_slice(&answer?).map_err(|_| Error::Unavailable)
     }
-    Ok(match what {
-        What::Overview => Said::Overview(from(&door.read(Reading::Overview)?)?),
-        What::Live => Said::Live(from(&door.read(Reading::Live)?)?),
+    match what {
+        What::Overview => from(door.read(Reading::Overview)).map(Said::Overview),
+        What::Live => from(door.read(Reading::Live)).map(Said::Live),
         What::Metrics { since } => {
-            Said::Metrics(from(&door.read(Reading::Metrics { since, game: None })?)?)
+            from(door.read(Reading::Metrics { since, game: None })).map(Said::Metrics)
         }
-        What::Gateways => Said::Gateways(door.gateways()?),
-    })
+        What::Gateways => door.gateways().map(Said::Gateways),
+    }
+    .map_err(|error| Trouble::reading(what, error))
 }
 
 #[cfg(test)]
@@ -362,6 +384,10 @@ mod tests {
         forgets: Vec<u32>,
         /// The renewal from which on Central refuses.
         over: Option<u32>,
+        /// What every other read, the directory and an order come to.
+        fails: Option<Error>,
+        ends: Option<Trouble>,
+        ordered: Arc<AtomicU32>,
     }
 
     impl Door for Pretend {
@@ -377,13 +403,14 @@ mod tests {
             if self.forgets.contains(&nth) {
                 return Err(Error::Rejected);
             }
-            Ok(b"{}".to_vec())
+            self.fails.map_or_else(|| Ok(b"{}".to_vec()), Err)
         }
         fn gateways(&self) -> Result<Vec<ListedGateway>, Error> {
-            Ok(Vec::new())
+            Err(self.fails.unwrap_or(Error::Rejected))
         }
         fn end(&self, _: &str, _: &str) -> Result<(), Trouble> {
-            Err(Trouble::NotNow)
+            self.ordered.fetch_add(1, Ordering::SeqCst);
+            self.ends.map_or(Ok(()), Err)
         }
         fn follow(&self, game: &str) -> Result<Zeroizing<String>, Trouble> {
             Ok(Zeroizing::new(format!("ticket for {game}")))
@@ -473,6 +500,68 @@ mod tests {
             next(&mut worker),
             Said::Ended(_, Err(Trouble::RightEnded))
         ));
+    }
+
+    /// Only a refused session is a right that is over. Whatever else goes wrong
+    /// is said, and the next question goes to the gateway again.
+    #[test]
+    fn an_ordinary_refusal_leaves_the_page_reading() {
+        for (fails, says) in [
+            (Error::Conflict, Trouble::Unreachable),
+            (Error::Unavailable, Trouble::Unreachable),
+            (Error::TermsRequired, Trouble::Unreachable),
+            (Error::Busy, Trouble::Busy),
+        ] {
+            let door = Pretend {
+                fails: Some(fails),
+                ..Pretend::default()
+            };
+            let mut worker = Worker::start(door.clone()).expect("a thread");
+            for nth in 1..=2 {
+                assert!(worker.ask(Ask::Read(What::Live)));
+                let Said::Failed(What::Live, trouble) = next(&mut worker) else {
+                    panic!("{fails:?} is no answer");
+                };
+                assert_eq!(trouble, says, "{fails:?}");
+                assert_eq!(door.read.load(Ordering::SeqCst), nth);
+            }
+        }
+        // Central's directory is not this gateway's right.
+        let mut worker = Worker::start(Pretend::default()).expect("a thread");
+        assert!(worker.ask(Ask::Read(What::Gateways)));
+        assert!(matches!(
+            next(&mut worker),
+            Said::Failed(What::Gateways, Trouble::Unreachable)
+        ));
+        assert!(worker.ask(Ask::Read(What::Live)));
+        assert!(matches!(next(&mut worker), Said::Live(_)));
+    }
+
+    /// An order the gateway took no session for is given once more with a new
+    /// one; every other answer to it stands.
+    #[test]
+    fn an_order_is_given_again_only_for_a_session_that_was_gone() {
+        for (ends, orders) in [
+            (Trouble::NotNow, 1),
+            (Trouble::Refused, 1),
+            (Trouble::Unreachable, 1),
+            (Trouble::RightEnded, 2),
+        ] {
+            let door = Pretend {
+                ends: Some(ends),
+                ..Pretend::default()
+            };
+            let mut worker = Worker::start(door.clone()).expect("a thread");
+            assert!(worker.ask(Ask::End {
+                game: "g".into(),
+                reason: "stuck".into(),
+            }));
+            let Said::Ended(_, Err(trouble)) = next(&mut worker) else {
+                panic!("{ends:?} ends nothing");
+            };
+            assert_eq!(trouble, ends);
+            assert_eq!(door.ordered.load(Ordering::SeqCst), orders, "{ends:?}");
+        }
     }
 
     #[test]

@@ -725,7 +725,8 @@ client"; the page hides and shows, the gateway decides.
   of the processor and of memory. *Watch unseen* follows it; where the
   gateway's operator switched that off (`BAYLEE_ADMIN_WATCH=off`), no row offers
   it and the foot of the page says so. *End game* asks for a reason, which the
-  players are told. A game that cannot be followed or ended
+  players are told; an Adventure encounter and a Tower run are not ended from
+  here. A game that cannot be followed or ended
   says why under its name, "started before the update" among it. A ranked
   player is shown under the name of the match, as the gateway knows no other.
 - **Server**: the machine and the gateway side by side, and the machines the
@@ -738,8 +739,11 @@ People and games are read every five seconds, the counts every thirty, each a
 question of the worker's own thread, never of a frame. A row stays the entity it
 was and only changes its words (`rows::Kept`), so nothing flickers, the wheel
 keeps its place and a button keeps its focus. Without an answer the page keeps
-what it had and says that it is old. When the right ends, everything read under
-it is gone from the page. `/seed {"manage":40,"manage_tab":"games"}` stands the
+what it had, and its foot says what went wrong and how old that is, until the
+answer the tab shows comes again (`Page::trouble`). Only a refused session
+(`401`) is a right that ended: then everything read under it is gone from the
+page. A list longer than the gateway sends or the page draws says how many there
+are in all. `/seed {"manage":40,"manage_tab":"games"}` stands the
 page over made-up answers (`lobby/manage/seed.rs`).
 
 Following a game hands the table a ticket the page has bought already, so a

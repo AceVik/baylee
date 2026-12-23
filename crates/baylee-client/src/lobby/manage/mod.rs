@@ -155,11 +155,16 @@ struct Line {
     good: bool,
 }
 
-/// When something is asked for next, and whether an answer is on its way.
+/// When something is asked for next, whether an answer is on its way, and what
+/// came of asking.
 #[derive(Clone, Copy, Debug, Default)]
 struct Due {
     at: f64,
     asked: bool,
+    /// When the last answer came: that is what the page shows.
+    good: Option<f64>,
+    /// Why there was none since.
+    trouble: Option<Trouble>,
 }
 
 /// The page.
@@ -186,10 +191,12 @@ pub(crate) struct Page {
     keep: usize,
     history: History,
     gateways: Option<Vec<ListedGateway>>,
-    trouble: Option<Trouble>,
     said: Option<Line>,
     said_until: f64,
     pub(crate) ending: Option<Ending>,
+    /// The orders to end a game that are on their way, with its name: also when
+    /// the question was put away before the answer.
+    ordered: Vec<(String, String)>,
     /// The game whose first ticket is on its way.
     following: Option<String>,
     /// Counts what changed, for the drawing.
@@ -253,6 +260,27 @@ impl Page {
             METRICS => matches!(self.tab, Tab::Overview | Tab::Games | Tab::Server),
             _ => self.tab == Tab::Gateways,
         }
+    }
+
+    /// What is wrong with what the tab in front shows, and since when it shows
+    /// the same: a right that is over, wherever that was said, or the first of
+    /// its answers that did not come.
+    fn trouble(&self) -> Option<(Trouble, Option<f64>)> {
+        let shown: &[usize] = match self.tab {
+            Tab::Overview => &[OVERVIEW, LIVE, METRICS],
+            Tab::Players => &[LIVE],
+            Tab::Games | Tab::Server => &[LIVE, METRICS],
+            Tab::Gateways => &[GATEWAYS],
+        };
+        let over = self
+            .due
+            .iter()
+            .find(|due| due.trouble.is_some_and(Trouble::ends));
+        over.or_else(|| {
+            let mut shown = shown.iter().map(|what| &self.due[*what]);
+            shown.find(|due| due.trouble.is_some())
+        })
+        .and_then(|due| Some((due.trouble?, due.good)))
     }
 
     fn table(&self, game: &str) -> Option<&Table> {
@@ -430,7 +458,7 @@ fn follow_the_right(
         }
     }
     // The page's own session says it first when the right ends.
-    if page.trouble == Some(Trouble::RightEnded) && right.answer == Some(true) {
+    if matches!(page.trouble(), Some((Trouble::RightEnded, _))) && right.answer == Some(true) {
         right.answer = None;
         right.again_at = now + RIGHT_AGAIN;
     }
@@ -492,11 +520,12 @@ fn act(
             Action::GameSort(sort) => page.game_sort = sort,
             Action::Follow(game) => follow(&mut page, &game, now),
             Action::End(game) => {
+                let sent = page.ordered.iter().any(|(ordered, _)| *ordered == game);
                 let asked = page.table(&game).map(|table| Ending {
                     game: table.id.clone(),
                     name: table.name.clone(),
                     ranked: table.kind == Kind::Ranked,
-                    sent: false,
+                    sent,
                     trouble: None,
                 });
                 page.ending = asked;
@@ -538,7 +567,8 @@ fn end(page: &mut Page, reason: String) {
     if reason.is_empty() {
         return;
     }
-    let game = ending.game.clone();
+    let (game, name) = (ending.game.clone(), ending.name.clone());
+    let order = (game.clone(), name);
     let asked = page
         .worker
         .as_ref()
@@ -546,6 +576,9 @@ fn end(page: &mut Page, reason: String) {
     if let Some(ending) = page.ending.as_mut() {
         ending.sent = asked;
         ending.trouble = (!asked).then_some(Trouble::Unreachable);
+    }
+    if asked {
+        page.ordered.push(order);
     }
 }
 
@@ -633,8 +666,13 @@ fn take(page: &mut Page, state: Option<&mut LobbyState>, now: f64, said: Said) {
         page.due[what] = Due {
             at: now + next,
             asked: false,
+            good: Some(now),
+            trouble: None,
         };
-        page.trouble = None;
+        // An answer says that the right stands.
+        for due in &mut page.due {
+            due.trouble.take_if(|trouble| trouble.ends());
+        }
     };
     match said {
         Said::Overview(overview) => {
@@ -660,13 +698,18 @@ fn take(page: &mut Page, state: Option<&mut LobbyState>, now: f64, said: Said) {
             page.gateways = Some(gateways);
         }
         Said::Failed(what, trouble) => {
-            page.due[slot(what)] = Due {
+            let due = &mut page.due[slot(what)];
+            *due = Due {
                 at: now + AGAIN,
                 asked: false,
+                trouble: Some(trouble),
+                ..*due
             };
-            page.trouble = Some(trouble);
             // What was read under a right that is over is shown no longer.
-            if matches!(trouble, Trouble::RightEnded | Trouble::WhileRanked) {
+            if trouble.ends() {
+                for due in &mut page.due {
+                    due.good = None;
+                }
                 page.overview = None;
                 page.gateways = None;
                 page.live = None;
@@ -676,26 +719,30 @@ fn take(page: &mut Page, state: Option<&mut LobbyState>, now: f64, said: Said) {
                 page.keep_to_the_tabs();
             }
         }
-        Said::Ended(game, Ok(())) => {
+        Said::Ended(game, done) => {
             page.due[LIVE].at = now;
-            let about = page.ending.take_if(|asked| asked.game == game);
-            page.say(
-                now,
-                Line {
-                    text: Phrase::ManageEnded,
-                    about: about.map(|asked| asked.name),
-                    good: true,
-                },
-            );
-        }
-        Said::Ended(game, Err(trouble)) => {
-            page.due[LIVE].at = now;
-            if trouble == Trouble::NotNow {
-                page.ending = None;
-                page.say(now, line_of(trouble));
-            } else if let Some(asked) = page.ending.as_mut().filter(|asked| asked.game == game) {
-                asked.sent = false;
-                asked.trouble = Some(trouble);
+            let at = page
+                .ordered
+                .iter()
+                .position(|(ordered, _)| *ordered == game);
+            let name = at.map(|at| page.ordered.swap_remove(at).1);
+            let asked = page.ending.as_mut().filter(|asked| asked.game == game);
+            match (done, asked) {
+                (Err(trouble), Some(asked)) if trouble != Trouble::NotNow => {
+                    asked.sent = false;
+                    asked.trouble = Some(trouble);
+                }
+                (done, asked) => {
+                    if asked.is_some() {
+                        page.ending = None;
+                    }
+                    let line = done.map_or_else(line_of, |()| Line {
+                        text: Phrase::ManageEnded,
+                        about: name,
+                        good: true,
+                    });
+                    page.say(now, line);
+                }
             }
         }
         Said::Followed(game, ticket) => {

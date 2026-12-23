@@ -192,6 +192,12 @@ fn note(lang: Lang, page: &Page, drawn: usize, all: usize, none: Phrase) -> Opti
     })
 }
 
+/// How many there are, of which `found` are looked for: with `more` that the
+/// gateway holds and did not list, nobody can say how many of them match.
+const fn whole_list(found: usize, listed: usize, more: usize) -> usize {
+    if more > 0 { listed + more } else { found }
+}
+
 /// Whether a row stands in lines under each other. Only a narrow window needs
 /// it: a phone lies on its side, where width is what there is.
 pub(super) fn stacked(kit: Kit) -> bool {
@@ -327,7 +333,9 @@ pub(super) fn players(
         }
     }
     let ids = drawn.iter().map(|player| player.id.clone()).collect();
-    let note = note(lang, page, drawn.len(), all.len(), Phrase::ManageNobody);
+    let here = live.players.len();
+    let total = whole_list(all.len(), here, live.more_players);
+    let note = note(lang, page, drawn.len(), total, Phrase::ManageNobody);
     kept.arrange(commands, at, kit, ids, note);
 }
 
@@ -432,7 +440,8 @@ pub(super) fn games(
         }
     }
     let ids = drawn.iter().map(|game| game.id.clone()).collect();
-    let note = note(lang, page, drawn.len(), all.len(), Phrase::ManageNoGames);
+    let total = whole_list(all.len(), live.tables.len(), live.more_tables);
+    let note = note(lang, page, drawn.len(), total, Phrase::ManageNoGames);
     kept.arrange(commands, at, kit, ids, note);
     kept.count(commands);
 }

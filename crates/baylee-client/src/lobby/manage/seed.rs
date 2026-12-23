@@ -83,8 +83,12 @@ pub(super) fn page(page: &mut Page, players: usize, spec: &str) {
                 3 | 5 => json!("own_rules"),
                 _ => json!(null),
             };
-            json!({"id": format!("game-{n}"), "watch": watch,
-                   "close": if n == 4 { json!("seated") } else { json!(null) }})
+            let close = match n {
+                4 => json!("seated"),
+                _ if matches!(n % 6, 3 | 5) => json!("own_rules"),
+                _ => json!(null),
+            };
+            json!({"id": format!("game-{n}"), "watch": watch, "close": close})
         })
         .collect();
     let live = json!({

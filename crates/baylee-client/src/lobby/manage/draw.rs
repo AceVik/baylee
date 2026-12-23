@@ -4,7 +4,7 @@
 
 use super::super::orders::MANAGE;
 use super::rows::{self, Texts};
-use super::{Action, Field, GAME_SORTS, Line, PLAYER_SORTS, Page, Tab, charts};
+use super::{Action, Field, GAME_SORTS, Line, OVERVIEW, PLAYER_SORTS, Page, Tab, charts};
 use crate::hud::{UiFonts, glyph, tf};
 use crate::lobby::LobbyState;
 use crate::lobby::header::HeaderPress;
@@ -13,11 +13,13 @@ use crate::shellkit::controls::{self, Kit, Live, Weight};
 use crate::shellkit::focus::{ShellField, Stop};
 use crate::shellkit::surfaces::{self, SheetHeader, SheetWidth};
 use crate::shellkit::{InputClass, ShellMetrics, px_fixed, tokens};
+use baylee_account::ListedGateway;
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::manage::{Acts, Barred, GameSort, PlayerSort, Role, say};
 use baylee_client_kit::scroll::WheelScrolls;
 use bevy::input_focus::{InputFocus, InputFocusVisible};
 use bevy::prelude::*;
+use std::time::Duration;
 
 /// The page's height before the zoom, where the window has it.
 const HEIGHT: f32 = 760.0;
@@ -47,6 +49,16 @@ struct Shell {
     reading: bool,
 }
 
+/// What the foot says.
+#[derive(Clone, PartialEq)]
+struct Foot {
+    line: Line,
+    /// It is about the tab, not about something that happened.
+    quiet: bool,
+    /// How long ago what the tab shows came, where nothing newer did.
+    old: Option<String>,
+}
+
 /// What each part was last drawn from; `None` before it is drawn.
 #[derive(Default)]
 #[allow(clippy::option_option)] // not drawn yet, or drawn with nothing to say
@@ -56,7 +68,9 @@ pub(super) struct Drawn {
     find: Option<Tab>,
     sort: Option<(Tab, PlayerSort, GameSort)>,
     body: Option<(Tab, bool)>,
-    line: Option<Option<(Line, bool)>>,
+    /// The gateways the tab of that name shows.
+    gateways: Option<Vec<ListedGateway>>,
+    line: Option<Option<Foot>>,
     revision: Option<u64>,
     asked: String,
     rows: rows::Kept,
@@ -80,6 +94,7 @@ pub(super) fn metrics_of(
 #[allow(clippy::too_many_lines)] // one part after another
 pub(super) fn draw(
     mut commands: Commands,
+    time: Res<Time>,
     page: Res<Page>,
     state: Res<LobbyState>,
     settings: Option<Res<crate::settings::ClientSettings>>,
@@ -128,7 +143,7 @@ pub(super) fn draw(
             .or_else(|| state.gateway_name())
             .unwrap_or_else(|| Phrase::RowGateway.text(lang).to_owned()),
         role: page.role(),
-        reading: page.role().is_none() && page.trouble.is_none(),
+        reading: page.role().is_none() && page.due[OVERVIEW].trouble.is_none(),
     };
     let mut fresh: Vec<(Slot, Entity)> = Vec::new();
     if drawn.shell.as_ref() != Some(&shell) {
@@ -180,6 +195,15 @@ pub(super) fn draw(
         drawn.rows = rows::Kept::default();
         body(&mut commands, at, kit, &page, known);
         drawn.body = Some((page.tab, known));
+        drawn.gateways.clone_from(&page.gateways);
+    } else if page.tab == Tab::Gateways
+        && drawn.gateways != page.gateways
+        && let Some(at) = slot(Slot::Body)
+    {
+        // The list alone: one stays where one had scrolled to.
+        commands.entity(at).despawn_children();
+        body(&mut commands, at, kit, &page, known);
+        drawn.gateways.clone_from(&page.gateways);
     } else if changed {
         charts::renew(lang, &page, &cells, &mut texts, &mut bars);
     }
@@ -197,7 +221,7 @@ pub(super) fn draw(
             _ => {}
         }
     }
-    let line = line(&page);
+    let line = line(lang, &page, time.elapsed_secs_f64());
     if drawn.line.as_ref() != Some(&line)
         && let Some(at) = slot(Slot::Line)
     {
@@ -409,7 +433,7 @@ fn sorts(commands: &mut Commands, at: Entity, kit: Kit, page: &Page) {
 
 fn body(commands: &mut Commands, at: Entity, kit: Kit, page: &Page, known: bool) {
     if !known {
-        let waiting = page.trouble.is_none();
+        let waiting = page.trouble().is_none();
         if waiting {
             let line = parts::marked_line(
                 commands,
@@ -433,21 +457,33 @@ fn body(commands: &mut Commands, at: Entity, kit: Kit, page: &Page, known: bool)
 }
 
 /// What the foot says: what went wrong, what was done, or what the tab needs
-/// said about it (`true`).
-fn line(page: &Page) -> Option<(Line, bool)> {
+/// said about it.
+fn line(lang: Lang, page: &Page, now: f64) -> Option<Foot> {
+    let foot = |line: Line, quiet: bool| Foot {
+        line,
+        quiet,
+        old: None,
+    };
     let plain = |text: Phrase| {
         let line = Line {
             text,
             about: None,
             good: true,
         };
-        Some((line, true))
+        Some(foot(line, true))
     };
-    if let Some(trouble) = page.trouble {
-        return Some((super::line_of(trouble), false));
+    if let Some((trouble, good)) = page.trouble() {
+        let old = good.map(|good| {
+            let ago = Duration::from_secs_f64((now - good).max(0.0));
+            Phrase::ManageAsOf.fill(lang, &[&say::duration(lang, ago.as_secs())])
+        });
+        return Some(Foot {
+            old,
+            ..foot(super::line_of(trouble), false)
+        });
     }
     if let Some(said) = &page.said {
-        return Some((said.clone(), false));
+        return Some(foot(said.clone(), false));
     }
     match page.tab {
         Tab::Games => {
@@ -464,13 +500,16 @@ fn line(page: &Page) -> Option<(Line, bool)> {
     }
 }
 
-fn said(commands: &mut Commands, at: Entity, kit: Kit, (line, quiet): &(Line, bool)) {
-    let lang = kit.lang();
-    let words = match &line.about {
+fn said(commands: &mut Commands, at: Entity, kit: Kit, foot: &Foot) {
+    let (lang, line) = (kit.lang(), &foot.line);
+    let mut words = match &line.about {
         Some(table) => line.text.fill(lang, &[table]),
         None => line.text.text(lang).to_owned(),
     };
-    let ink = match (quiet, line.good) {
+    if let Some(old) = &foot.old {
+        words = format!("{words} {old}");
+    }
+    let ink = match (foot.quiet, line.good) {
         (true, _) => tokens::MUTED,
         (false, true) => tokens::GAIN,
         (false, false) => tokens::DANGER,

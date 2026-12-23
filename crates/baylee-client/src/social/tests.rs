@@ -3061,20 +3061,15 @@ mod badge {
 /// hears that somebody is there.
 #[test]
 fn whoever_follows_a_game_unseen_is_at_no_table() {
-    use baylee_client_core::lobby::{GameMode, LobbyEvent, SeatHandover};
+    use baylee_client_core::lobby::{GameListing, LobbyEvent};
     let mut lobby =
         crate::lobby::LobbyState::from_settings(crate::settings::ClientSettings::default());
     lobby.lobby.apply(LobbyEvent::LoggedIn {
         token: "tok".into(),
         username: None,
     });
-    lobby.lobby.host(GameMode::Ai);
-    lobby.lobby.apply(LobbyEvent::Seated(SeatHandover {
-        game_id: "g1".into(),
-        seat: SeatHandover::WATCH,
-        seat_token: "tok".into(),
-        local: false,
-    }));
+    lobby.lobby.apply(LobbyEvent::Games(GameListing::default()));
+    assert!(lobby.lobby.watch_table("g1"));
     let at = super::context_of(&lobby, None, true).expect("a spectator's table");
     assert!(at.watching && at.game == "g1");
     lobby.unseen = Some(crate::net::Unseen {

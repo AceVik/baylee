@@ -143,6 +143,10 @@ pub struct Live {
     pub agents: Vec<Agent>,
     /// What the reader may do at each table.
     pub acts: Vec<Acts>,
+    /// How many people are here beside `players`.
+    pub more_players: usize,
+    /// How many tables there are beside `tables`.
+    pub more_tables: usize,
 }
 
 /// Somebody who is here.

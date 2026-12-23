@@ -86,7 +86,7 @@ ManageBarStarting = This game is still starting.
 ManageBarBeforeUpdate = Cannot be watched: it started before the update.
 ManageBarSeated = You are sitting at this table.
 ManageBarTwoHosts = This match runs on two hosts.
-ManageBarOwnRules = Games of this kind cannot be watched.
+ManageBarOwnRules = Not possible with this kind of game.
 ManageReading = Reading the gateway…
 ManageRightEnded = You no longer administer this gateway.
 ManageWhileRanked = Not while you play a ranked match.
@@ -104,3 +104,5 @@ ManageClaims = What the gateways report about themselves.
 ManagePlayersCount = Players: { $count }
 # Arguments: count
 ManageGamesCount = Games: { $count }
+# Arguments: span
+ManageAsOf = Shown as it was { $span } ago.
