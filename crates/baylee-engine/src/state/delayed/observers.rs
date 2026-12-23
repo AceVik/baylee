@@ -28,7 +28,8 @@ impl DelayedWhen {
                         departure.version == watch.version
                             && match when {
                                 DelayedObservation::LeavesBattlefieldOrUntaps => true,
-                                DelayedObservation::YouLoseControl => {
+                                DelayedObservation::YouLoseControl
+                                | DelayedObservation::UntapsOrYouLoseControl => {
                                     departure.controller == controller
                                 }
                             }
@@ -36,7 +37,11 @@ impl DelayedWhen {
                 }
                 GameEvent::ObjectUntapped { object, .. }
                     if object == watch.object
-                        && when == DelayedObservation::LeavesBattlefieldOrUntaps =>
+                        && matches!(
+                            when,
+                            DelayedObservation::LeavesBattlefieldOrUntaps
+                                | DelayedObservation::UntapsOrYouLoseControl
+                        ) =>
                 {
                     return true;
                 }
@@ -44,7 +49,11 @@ impl DelayedWhen {
                     if object == watch.object
                         && old == controller
                         && new != controller
-                        && when == DelayedObservation::YouLoseControl =>
+                        && matches!(
+                            when,
+                            DelayedObservation::YouLoseControl
+                                | DelayedObservation::UntapsOrYouLoseControl
+                        ) =>
                 {
                     return true;
                 }

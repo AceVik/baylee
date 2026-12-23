@@ -1098,6 +1098,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     this_way_from: None,
                     coin_stake: None,
                 };
+                resolve::remember_delayed_group(&self.state, obj, &mut res);
                 if obj.riders.contains(&crate::object::Rider::EncoreAbility) {
                     self.resolve_encore(obj.controller, loc.source);
                     self.finish_resolution(&res);

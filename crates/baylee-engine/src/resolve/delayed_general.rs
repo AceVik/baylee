@@ -185,7 +185,73 @@ pub(super) fn resolve_remembered(
             ..RememberedContext::default()
         })
         .collect(),
+        TriggerRemember::AllMatching(_) | TriggerRemember::EachCounterPut(_) => {
+            together(state, res, remember)
+                .into_iter()
+                .map(|r| context_from_object(state, r.object, Some(r.version)))
+                .collect()
+        }
     }
+}
+
+/// What one trigger remembers together ([`TriggerRemember::AllMatching`],
+/// [`TriggerRemember::EachCounterPut`]), in the order of the battlefield.
+fn together(
+    state: &GameState,
+    res: &Resolution,
+    remember: TriggerRemember,
+) -> Vec<DamageSourceRef> {
+    let mut objects = Vec::new();
+    for &id in state.zones.list(crate::zone::ZoneLocation::Battlefield) {
+        let Some(object) = state
+            .object(id)
+            .filter(|o| !o.status.contains(crate::object::Status::PHASED_OUT))
+        else {
+            continue;
+        };
+        let times = match remember {
+            TriggerRemember::AllMatching(filter) => usize::from(super::matches_in_resolution(
+                filter,
+                state,
+                object,
+                res.controller,
+                res,
+                None,
+            )),
+            TriggerRemember::EachCounterPut(kind) => counters_put(state, res, id, kind),
+            _ => 0,
+        };
+        objects.extend(std::iter::repeat_n(
+            DamageSourceRef {
+                object: id,
+                version: object.version,
+            },
+            times,
+        ));
+    }
+    objects
+}
+
+/// How many counters of `kind` this resolution put on the permanent.
+fn counters_put(
+    state: &GameState,
+    res: &Resolution,
+    id: ObjectId,
+    kind: baylee_cards_dsl::CounterKind,
+) -> usize {
+    super::this_way::entries(state, res)
+        .iter()
+        .map(|entry| match entry.event {
+            GameEvent::CounterChanged {
+                object,
+                kind: put,
+                old,
+                new,
+                ..
+            } if object == id && put == kind => usize::from(new.saturating_sub(old)),
+            _ => 0,
+        })
+        .sum()
 }
 
 fn event_object_context(state: &GameState, res: &Resolution) -> SmallVec<[RememberedContext; 2]> {
@@ -443,18 +509,27 @@ fn register_at_step(
             when: delayed_when,
             action: build_spec(None),
         });
-    } else if remember == TriggerRemember::TargetAndSacrificed {
-        let objects: Vec<DamageSourceRef> = resolve_remembered(state, res, remember)
-            .into_iter()
-            .filter_map(|ctx| {
-                let obj = ctx.object?;
-                let (ver, _) = ctx.identity?;
-                Some(DamageSourceRef {
-                    object: obj,
-                    version: ver,
+    } else if matches!(
+        remember,
+        TriggerRemember::TargetAndSacrificed
+            | TriggerRemember::AllMatching(_)
+            | TriggerRemember::EachCounterPut(_)
+    ) {
+        let objects: Vec<DamageSourceRef> = if remember == TriggerRemember::TargetAndSacrificed {
+            resolve_remembered(state, res, remember)
+                .into_iter()
+                .filter_map(|ctx| {
+                    let obj = ctx.object?;
+                    let (ver, _) = ctx.identity?;
+                    Some(DamageSourceRef {
+                        object: obj,
+                        version: ver,
+                    })
                 })
-            })
-            .collect();
+                .collect()
+        } else {
+            together(state, res, remember)
+        };
         if !objects.is_empty() {
             let mut action = build_spec(None);
             if let DelayedAction::GeneralTrigger(spec) = &mut action {

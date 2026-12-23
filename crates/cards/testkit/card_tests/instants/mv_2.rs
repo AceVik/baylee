@@ -8,6 +8,7 @@ mod disturbed_slumber;
 mod elemental_uprising;
 mod final_fortune;
 mod jaded_response;
+mod rally_the_ancestors;
 mod reroute;
 mod unexpectedly_absent;
 
@@ -218,6 +219,7 @@ mod vengeant_earth;
 mod vengeful_dreams;
 mod vitalizing_cascade;
 mod volcanic_geyser;
+mod wake_the_dead;
 mod whiteout;
 mod wicked_reward;
 mod wild_might;

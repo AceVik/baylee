@@ -225,6 +225,39 @@ pub(crate) fn remember_trigger_group(state: &GameState, trigger: &Trigger, res: 
     res.subject.remembered_objects = Some(group.into());
 }
 
+/// Binds what a delayed trigger was made to remember together
+/// ([`TriggerRemember::AllMatching`](baylee_cards_dsl::TriggerRemember)) to the
+/// resolution of that trigger, as `Filter::IsRemembered` names it. An object
+/// that has become another since is not among them (CR 400.7).
+///
+/// `COMPAT(rules_revision 6)`: older delayed triggers carry related objects
+/// too, and a game below it goes on without this memory in its hashes.
+pub(crate) fn remember_delayed_group(state: &GameState, stack: &GameObject, res: &mut Resolution) {
+    if state.rules_revision < 6 || res.subject.remembered_objects.is_some() {
+        return;
+    }
+    let group: Vec<RememberedObject> = stack
+        .riders
+        .iter()
+        .filter_map(|rider| match rider {
+            crate::object::Rider::DelayedReturnObject(reference) => Some(*reference),
+            _ => None,
+        })
+        .filter_map(|reference| {
+            let object = state
+                .object(reference.object)
+                .filter(|object| object.version == reference.version)?;
+            Some(RememberedObject {
+                reference,
+                lki: RememberedLki::from_object(state, object),
+            })
+        })
+        .collect();
+    if !group.is_empty() {
+        res.subject.remembered_objects = Some(group.into());
+    }
+}
+
 fn sync_state_remembered(state: &mut GameState, res: &Resolution) {
     state.resolution_remembered = res
         .subject

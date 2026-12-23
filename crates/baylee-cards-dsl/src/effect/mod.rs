@@ -176,6 +176,10 @@ pub enum DelayedObservation {
     /// The ability's controller loses control of the watched permanent,
     /// including its departure while that player controls it.
     YouLoseControl,
+    /// The watched permanent becomes untapped or the ability's controller loses
+    /// control of it, whichever comes first (*Coffin Queen*). Appended to
+    /// preserve replay identities.
+    UntapsOrYouLoseControl,
 }
 
 /// Combat events supported by recurring, resolution-created observers.
@@ -228,6 +232,24 @@ pub enum TriggerRemember {
     /// registered when that player has left the game (`CR 800.4a`).
     /// Appended to preserve replay identities.
     TargetController,
+    // Package d2-1, appended to preserve replay identities.
+    /// Every permanent that matches now, all of them in one trigger: "exile
+    /// those creatures at the beginning of your next upkeep" (*Rally the
+    /// Ancestors*, with [`crate::Filter::IsRemembered`] inside the
+    /// [`Effect::CaptureAffected`] that returned them), "sacrifice those
+    /// creatures at the beginning of the next end step" (*Tears of Rage*). Its
+    /// instructions name them as [`crate::Filter::IsRemembered`], each only as
+    /// the permanent it is now (CR 400.7). With nothing to name there is no
+    /// trigger. Only for a trigger of a step.
+    AllMatching(&'static crate::Filter),
+    /// Every permanent this resolution put counters on, all of them in one
+    /// trigger and each once for every counter it got: "for each -1/-1 counter
+    /// you put on a creature this way, remove a -1/-1 counter from that
+    /// creature at the beginning of the next end step" (*Shambling Swarm*). Its
+    /// instructions go through them with [`Effect::ForEachRemembered`]. Only
+    /// for a trigger of a step.
+    EachCounterPut(crate::CounterKind),
+    // End of package d2-1.
 }
 
 /// What gates an on-resolution reflexive stack trigger (CR 603.12).

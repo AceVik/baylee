@@ -273,6 +273,7 @@ mod astral_confrontation;
 mod beacon_of_destruction;
 mod beast_attack;
 mod blessed_light;
+mod bounty_of_the_hunt;
 mod breath_of_malfegor;
 mod bright_reprisal;
 mod broken_visage;
