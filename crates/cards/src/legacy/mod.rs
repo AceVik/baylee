@@ -429,6 +429,7 @@ mod r5_skyclave_apparition;
 mod r5_skyshroud_cutter;
 mod r5_slave_of_bolas;
 mod r5_sneak_attack;
+mod r5_snort;
 mod r5_soar;
 mod r5_soldevi_sage;
 mod r5_solemn_simulacrum;
@@ -453,6 +454,7 @@ mod r5_teferi_s_wavecaster;
 mod r5_temper;
 mod r5_tempestra_dame_of_games;
 mod r5_temporary_insanity;
+mod r5_tempt_with_bunnies;
 mod r5_tempting_licid;
 mod r5_tempting_wurm;
 mod r5_thought_devourer;
@@ -2388,6 +2390,11 @@ static ROWS: &[Row] = &[
         old: &r5_sneak_attack::CARD,
     },
     Row {
+        card: baylee_core::generated::index::SNORT,
+        fixed_in: 6,
+        old: &r5_snort::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::SOAR,
         fixed_in: 6,
         old: &r5_soar::CARD,
@@ -2551,6 +2558,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::TEMPORARY_INSANITY,
         fixed_in: 6,
         old: &r5_temporary_insanity::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::TEMPT_WITH_BUNNIES,
+        fixed_in: 6,
+        old: &r5_tempt_with_bunnies::CARD,
     },
     Row {
         card: baylee_core::generated::index::TEMPTING_LICID,

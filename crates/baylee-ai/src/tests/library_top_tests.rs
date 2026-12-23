@@ -180,3 +180,26 @@ fn forced_zero_x_does_not_cast_a_stillborn_creature_even_with_a_tax() {
     );
     assert_eq!(agent().act(&view, &pending), PlayerAction::PassPriority);
 }
+
+/// A card from outside the game (The Holodeck) lies in no zone and is shown to
+/// its owner: its whole price is the engine's as well, here one mana less than
+/// is printed.
+#[test]
+fn a_card_from_outside_the_game_costs_what_the_engine_says() {
+    let mut forest = carded(permanent(obj(1), ME, 0), "Forest", TypeSet::LAND);
+    forest
+        .subtypes
+        .insert(baylee_core::generated::subtypes::land::FOREST);
+    let mut view = table("Grizzly Bears", 20, vec![forest]);
+    view.looking_at = std::mem::take(&mut view.library_tops);
+    let pending = offer(
+        &view,
+        CastModeKind::Normal,
+        baylee_core::mana::ManaCost::parse("{G}"),
+        vec![obj(1)],
+    );
+    assert_eq!(
+        agent().act(&view, &pending),
+        PlayerAction::ActivateManaAbility { source: obj(1) }
+    );
+}

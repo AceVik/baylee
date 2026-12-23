@@ -184,6 +184,14 @@ pub(super) fn event_amount_for(
     {
         return Some(u32::from(new.saturating_sub(*old)));
     }
+    // COMPAT(rules_revision 6): below it the damage of every source took life
+    // in an event of its own.
+    if state.rules_revision >= 6
+        && let Trigger::LosesLife(_) = trigger
+        && let GameEvent::LifeChanged { .. } = event
+    {
+        return Some(damage_events::life_lost(event, batch).0);
+    }
     // COMPAT(rules_revision 6): below it the amount was the damage of the
     // first of those creatures alone.
     if let Trigger::OneOrMoreDealCombatDamageToPlayer(filter) = trigger

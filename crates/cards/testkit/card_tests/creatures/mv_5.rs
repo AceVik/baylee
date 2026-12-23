@@ -279,6 +279,7 @@ mod totem_speaker;
 mod two_headed_giant_of_foriys;
 mod umara_wizard;
 mod ursapine;
+mod vampire_scrivener;
 mod vermiculos;
 mod vesuvan_doppelganger;
 mod veteran_bodyguard;

@@ -10069,7 +10069,7 @@ pub static UNCOMMON: [CardIndex; 9257] = [
 ];
 
 /// Cards whose reference printing is rare.
-pub static RARE: [CardIndex; 8419] = [
+pub static RARE: [CardIndex; 8420] = [
     CardIndex::new(5),
     CardIndex::new(7),
     CardIndex::new(8),
@@ -18452,6 +18452,7 @@ pub static RARE: [CardIndex; 8419] = [
     CardIndex::new(34150),
     CardIndex::new(34151),
     CardIndex::new(34154),
+    CardIndex::new(34155),
     CardIndex::new(34156),
     CardIndex::new(34159),
     CardIndex::new(34160),
@@ -18492,7 +18493,7 @@ pub static RARE: [CardIndex; 8419] = [
 ];
 
 /// Cards whose reference printing is mythic rare.
-pub static MYTHIC: [CardIndex; 1613] = [
+pub static MYTHIC: [CardIndex; 1614] = [
     CardIndex::new(6),
     CardIndex::new(10),
     CardIndex::new(14),
@@ -20104,6 +20105,7 @@ pub static MYTHIC: [CardIndex; 1613] = [
     CardIndex::new(34228),
     CardIndex::new(34229),
     CardIndex::new(34231),
+    CardIndex::new(34234),
     CardIndex::new(34235),
     CardIndex::new(34239),
 ];
@@ -228293,6 +228295,13 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
         },
     ),
     (
+        CardIndex::new(34155),
+        baylee_core::card_metadata::ReferencePrintRules {
+            watermarks: &[None],
+            is_un: false,
+        },
+    ),
+    (
         CardIndex::new(34156),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[None],
@@ -228835,6 +228844,13 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
         CardIndex::new(34233),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[None],
+            is_un: false,
+        },
+    ),
+    (
+        CardIndex::new(34234),
+        baylee_core::card_metadata::ReferencePrintRules {
+            watermarks: &[None, None],
             is_un: false,
         },
     ),

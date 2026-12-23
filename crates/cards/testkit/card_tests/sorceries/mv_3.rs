@@ -102,6 +102,7 @@ mod symbol_of_unsummoning;
 mod syphon_soul;
 mod taunting_challenge;
 mod temporal_spring;
+mod tempt_with_bunnies;
 mod thermokarst;
 mod threaten;
 mod time_ebb;

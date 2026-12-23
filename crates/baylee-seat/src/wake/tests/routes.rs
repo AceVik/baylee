@@ -548,3 +548,81 @@ fn a_library_kicker_taps_only_the_remaining_mana() {
     assert_eq!(view.seat(ME).unwrap().mana_pool.total(), 0);
     assert!(view.stack.iter().any(|object| object.id == card));
 }
+
+/// The Holodeck: a permanent card from outside the game is reached with the
+/// lands that pay for it, the menu names where it comes from, and the answer
+/// casts it. A land there is offered from outside the game as well.
+#[test]
+fn a_card_from_outside_the_game_is_offered_and_cast() {
+    use crate::narrator::{Act, Decision, Narrator};
+
+    let mut preset: GamePreset =
+        baylee_cards::decks::probe_preset(41, entry("Plains").card).unwrap();
+    preset.house_rules.starting_player = Some(0);
+    for seat in &mut preset.seats {
+        seat.controller = SeatController::Human { user_id: 0 };
+        seat.deck = (0..40).map(|_| entry("Plains")).collect();
+        seat.starting_hand = Some(Vec::new());
+        seat.starting_battlefield.clear();
+    }
+    preset.seats[0].starting_battlefield = ["The Holodeck", "Forest", "Forest"].map(entry).to_vec();
+    preset.seats[0].sideboard = ["Grizzly Bears", "Island", "Lightning Bolt"]
+        .map(entry)
+        .to_vec();
+    let mut session = Session::new(&preset).unwrap();
+    let (view, legal) = play_to(&mut session, 1, &mut |_| None);
+    let reach = reachable(&view, &legal);
+    let bears = reach_of(&reach, "Grizzly Bears").expect("two Forests pay for it");
+    assert_eq!(bears.from, super::super::ReachFrom::OutsideGame);
+
+    let pending = Pending::Priority {
+        player: ME,
+        legal: Box::new(legal),
+    };
+    let request = crate::narrator::tests::request(view, pending, baylee_view::LogTail::default());
+    let wake = Narrator::new(&request.context).wake(&request, &[], None);
+    assert!(
+        wake.text
+            .contains("Outside the game, for you to play now (2):"),
+        "{}",
+        wake.text
+    );
+    assert!(!wake.text.contains("Lightning Bolt"), "{}", wake.text);
+    let options = wake.menu.offered();
+    let named = |name: &str| {
+        let found = options
+            .iter()
+            .find(|it| it.text.contains(name) && it.text.contains("from outside the game"));
+        found
+            .unwrap_or_else(|| panic!("no {name} in {}", wake.text))
+            .id
+            .clone()
+    };
+    let _island = named("Island");
+    let resolved = wake
+        .menu
+        .resolve(&Decision {
+            ask: Some("q12".into()),
+            pick: vec![named("Grizzly Bears")],
+            ..Default::default()
+        })
+        .expect("the menu's own option");
+    // The option taps the Forests and then casts; here the cast comes first.
+    let Act::Taps { steps, then } = resolved.act else {
+        panic!("the Forests pay for it: {:?}", resolved.act);
+    };
+    assert_eq!(steps.len(), 2);
+    session.act_slice(ME, then, 0).unwrap();
+
+    // The card lies nowhere on the table until it is paid for.
+    let (pending, view) = session.view_for_with_context(ME).expect("it is paid for");
+    assert!(view.owed.is_some());
+    let request = crate::narrator::tests::request(view, pending, baylee_view::LogTail::default());
+    let wake = Narrator::new(&request.context).wake(&request, &[], None);
+    assert!(
+        wake.text
+            .contains("You are casting from outside the game (1):"),
+        "{}",
+        wake.text
+    );
+}

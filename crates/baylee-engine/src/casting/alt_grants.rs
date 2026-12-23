@@ -122,6 +122,14 @@ fn zone_matches_grant(
             obj.zone == Zone::Exile && obj.riders.contains(&Rider::ExiledBy(player))
         }
         AltCastZones::OwnExile => obj.zone == Zone::Exile && obj.owner == player,
+        AltCastZones::OwnGraveyardOrOutside => {
+            obj.owner == player
+                && match obj.zone {
+                    Zone::Graveyard => true,
+                    Zone::OutsideGame => state.outside_cards_may_enter(),
+                    _ => false,
+                }
+        }
     }
 }
 
@@ -444,7 +452,7 @@ pub(crate) fn alt_cast_graveyard_land_zone_open(state: &GameState, player: Playe
                 return false;
             }
             let reaches_gy = match grant.zones {
-                AltCastZones::AnyPermitted => true,
+                AltCastZones::AnyPermitted | AltCastZones::OwnGraveyardOrOutside => true,
                 AltCastZones::Zones(zs) => zs.iter().any(|z| Zone::Graveyard.matches_ref(*z)),
                 AltCastZones::TopOfLibrary
                 | AltCastZones::LinkedExile

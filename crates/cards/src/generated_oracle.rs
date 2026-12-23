@@ -108773,7 +108773,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Defender\n{4}, Sacrifice another nontoken creature: Return that card to the battlefield under its owner's control at the beginning of the next end step.",
     ],
-    &[],
+    // The Holodeck
+    &[
+        "Once during each of your turns, you may play a permanent card you own from outside the game or from your graveyard.",
+    ],
     // The Inner Light
     &[
         "(As this Saga enters and after your draw step, add a lore counter. Sacrifice after III.)\nI — Return target green or white creature card from your graveyard to the battlefield.\nII — Choose target creature. Whenever it deals combat damage to a player this turn, you draw that many cards.\nIII — You gain life equal to the greatest power among creatures you control. Create a Treasure token.",
@@ -109078,7 +109081,11 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Choose up to five {P} worth of modes. You may choose the same mode more than once.\n{P} — Target creature gets +1/+0 and gains deathtouch until end of turn.\n{P}{P} — Until end of turn, target creature gains \"When this creature dies, return it to the battlefield tapped under its owner's control.\"\n{P}{P}{P} — Destroy each non-Zombie creature with power 3 or less.",
     ],
-    &[],
+    // Hela, Mistress of Darkness
+    &[
+        "Whenever a player loses life during your turn, you may create that many tapped 2/2 black Zombie creature tokens. Do this only once each turn.",
+        "(Cast only from your graveyard. Then exile it.)\nSearch your library for a card, put it into your hand or graveyard, then shuffle. You lose 3 life.",
+    ],
     // Magik, Illyana Rasputin
     &[
         "At the beginning of your upkeep, exile the top card of your library. You may play that card this turn.\nAt the beginning of your end step, if you've sacrificed two or more permanents this turn, you may transform Magik.",

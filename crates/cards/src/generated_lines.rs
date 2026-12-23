@@ -154614,7 +154614,7 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
     &[FaceLines {
         sentences: 5,
         stackable: 3,
-        lines: &[Some(0), None, Some(2), Some(0)],
+        lines: &[Some(0), None, Some(2), Some(2)],
         modes: &[Some(3), Some(4)],
         alternatives: &[],
     }],
@@ -228407,7 +228407,7 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
     &[FaceLines {
         sentences: 5,
         stackable: 2,
-        lines: &[Some(0), Some(1)],
+        lines: &[Some(1), Some(1)],
         modes: &[Some(2), Some(3), Some(4)],
         alternatives: &[],
     }],
@@ -235519,7 +235519,14 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         modes: &[],
         alternatives: &[],
     }],
-    &[],
+    // The Holodeck
+    &[FaceLines {
+        sentences: 1,
+        stackable: 0,
+        lines: &[None],
+        modes: &[],
+        alternatives: &[],
+    }],
     // The Inner Light
     &[FaceLines {
         sentences: 4,
@@ -236144,7 +236151,23 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
         modes: &[Some(1), Some(2), Some(3)],
         alternatives: &[],
     }],
-    &[],
+    // Hela, Mistress of Darkness
+    &[
+        FaceLines {
+            sentences: 1,
+            stackable: 1,
+            lines: &[Some(0)],
+            modes: &[],
+            alternatives: &[],
+        },
+        FaceLines {
+            sentences: 2,
+            stackable: 0,
+            lines: &[None],
+            modes: &[],
+            alternatives: &[],
+        },
+    ],
     // Magik, Illyana Rasputin
     &[
         FaceLines {

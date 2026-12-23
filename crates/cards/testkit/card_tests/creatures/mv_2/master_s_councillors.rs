@@ -67,3 +67,47 @@ fn the_second_card_mills_three() {
     kit::cast_at(&mut e, P0, index::DIVINATION, &[], &[]);
     assert_eq!(theirs(&e), 7, "the third and the fourth card do nothing");
 }
+
+/// The size follows a seventh card that no effect puts there: one discarded
+/// to pay a cost, while the ability is still on the stack, and a creature
+/// that dies of its damage (CR 611.3a, 704.5g).
+#[test]
+fn a_cost_and_a_death_fill_it_as_well() {
+    let forest = index::FOREST;
+    let board = [COUNCILLORS, index::WILD_MONGREL];
+    let mut e = kit::game_now(SEED, &board, &[], &[forest; 7], &[]);
+    for _ in 0..6 {
+        kit::into_graveyard(&mut e, P0, forest);
+    }
+    assert_eq!(size(&e).0, Some(1), "six cards");
+    activate(&mut e, P0, index::WILD_MONGREL, 0);
+    if matches!(e.pending(), Pending::ChooseCards { .. }) {
+        let (_, options) = kit::card_choice(&mut e);
+        kit::choose(&mut e, &options);
+    }
+    assert!(!stack_is_empty(&e), "paid and not resolved");
+    assert_eq!(size(&e).0, Some(3), "the seventh is the cost");
+
+    let board = [COUNCILLORS, index::GRIZZLY_BEARS];
+    let hand = [
+        forest,
+        forest,
+        forest,
+        forest,
+        forest,
+        index::LIGHTNING_BOLT,
+    ];
+    let mut e = kit::game_now(SEED, &board, &[], &hand, &[]);
+    for _ in 0..5 {
+        kit::into_graveyard(&mut e, P0, forest);
+    }
+    let bears = kit::obj(&e, P0, index::GRIZZLY_BEARS);
+    kit::float(&mut e, P0, &[(ManaColor::Red, 1)]);
+    kit::cast_at(&mut e, P0, index::LIGHTNING_BOLT, &[bears], &[]);
+    assert_eq!(kit::zone_of(&e, bears), Zone::Graveyard);
+    assert_eq!(
+        size(&e).0,
+        Some(3),
+        "the sixth is the spell, then the Bears"
+    );
+}

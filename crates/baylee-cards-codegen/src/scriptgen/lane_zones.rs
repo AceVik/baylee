@@ -2535,8 +2535,9 @@ impl Tx<'_> {
             ));
         }
         self.zones_ends(sub);
+        // Nobody chooses to draw what they may not (CR 121.2b, 121.3).
         Some(vec![captured(
-            &asks("EachPlayer", "Nothing"),
+            &asks("EachPlayer", &format!("Draw({count})")),
             &then.join(", "),
         )])
     }

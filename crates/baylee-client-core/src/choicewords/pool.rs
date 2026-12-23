@@ -3,7 +3,7 @@
 //! language-model seat are held to the same list, so no card needs a row
 //! written by hand for either.
 
-use baylee_cards_dsl::{AbilityDef, Effect};
+use baylee_cards_dsl::{AbilityDef, ChooseMove, Effect};
 use baylee_core::ids::{AbilityRef, Defender, ObjectId, PlayerId};
 use baylee_core::mana::ManaCost;
 use baylee_engine::choice::{CastModeDesc, CastModeKind, ChoicePrompt, Pending};
@@ -114,6 +114,60 @@ pub fn pile_questions() -> Vec<[PoolQuestion; 2]> {
                         face_down,
                     ));
                 }
+            }
+        }
+    }
+    questions
+}
+
+/// The choice of cards for a hand of every ability of the pool that lets its
+/// controller choose among cards by [`Effect::ChooseCardEx`], over one card of
+/// theirs. Beside each, whether every such choice of the ability sends the
+/// cards not chosen to the graveyard.
+#[must_use]
+pub fn hand_questions() -> Vec<(PoolQuestion, bool)> {
+    let mut questions = Vec::new();
+    for def in baylee_cards::all() {
+        for (face, name) in (0..).zip(def.faces.iter().map(|face| face.name)) {
+            for (index, ability) in (0..).zip(def.abilities_for_face(usize::from(face))) {
+                let rest: Vec<ChooseMove> = asked::each_instruction(ability)
+                    .into_iter()
+                    .filter_map(|effect| match effect {
+                        Effect::ChooseCardEx {
+                            movement: ChooseMove::Hand,
+                            not_chosen_movement,
+                            ..
+                        } => Some(*not_chosen_movement),
+                        _ => None,
+                    })
+                    .collect();
+                if rest.is_empty() {
+                    continue;
+                }
+                let printed_on = RulesFace {
+                    card: def.index,
+                    face,
+                };
+                let spell = matches!(ability, AbilityDef::Spell { .. });
+                let ability = (!spell).then_some(index);
+                let offered = token(3, 0, "Bear", 2, 2);
+                let pending = Pending::ChooseCards {
+                    player: PlayerId::new(0),
+                    options: vec![offered.id],
+                    min: 0,
+                    max: 1,
+                    prompt: ChoicePrompt::PutIntoHand,
+                    total: None,
+                };
+                let (view, object) = resolves(name, printed_on, ability, vec![offered]);
+                let asked = PoolQuestion {
+                    name,
+                    view,
+                    pending,
+                    note: note(object, printed_on, ability),
+                };
+                let buried = rest.iter().all(|to| *to == ChooseMove::Graveyard);
+                questions.push((asked, buried));
             }
         }
     }

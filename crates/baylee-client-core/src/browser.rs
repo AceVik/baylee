@@ -831,6 +831,10 @@ pub struct Browser {
     /// Ids and not a count, because a reveal that ends and another that
     /// begins in the same frame is two reveals and the same length.
     looking_seen: Vec<ObjectId>,
+    /// What the player had ticked in the sheet they had open by hand when cards
+    /// shown to them took it over ([`Self::saw_reveal`]). Those cards may turn
+    /// out to be an offer and no question, and then it is theirs again.
+    under_reveal: Option<BTreeSet<BrowseZone>>,
 }
 
 impl Browser {
@@ -1388,6 +1392,7 @@ impl Browser {
     /// puts the library on screen, the pick sends, the next question wants
     /// nothing from the sheet and the sheet gets out of the way.
     pub fn follow(&mut self, view: &PlayerView, interaction: Option<&Interaction>) {
+        let under_reveal = self.under_reveal.take();
         self.obscured_battlefield = interaction.is_some_and(|it| {
             matches!(
                 it.pending(),
@@ -1424,8 +1429,15 @@ impl Browser {
             self.tabs = self.locked.into_iter().collect();
             self.search.field.clear();
         } else if self.open == Opening::ForChoice {
-            self.search.field.clear();
-            self.close();
+            let ticked =
+                under_reveal.filter(|_| Self::asks_nothing_of_the_shown(view, interaction));
+            if let Some(ticked) = ticked {
+                self.open = Opening::ByHand;
+                self.tabs = ticked;
+            } else {
+                self.search.field.clear();
+                self.close();
+            }
         } else if self.open == Opening::ByHand
             && interaction.is_some_and(|it| {
                 it.is_mine()
@@ -1518,6 +1530,7 @@ impl Browser {
                     self.close();
                 }
             } else {
+                self.under_reveal = (self.open == Opening::ByHand).then(|| self.tabs.clone());
                 self.open = Opening::ForChoice;
                 // Alone, and not added to whatever the player had ticked: the
                 // cards being shown are the event, and a reveal landing inside
@@ -1643,16 +1656,45 @@ impl Browser {
         )
     }
 
+    /// Whether the seat has priority and is shown cards: ones from outside the
+    /// game that a permission lets it play (The Holodeck). They ask nothing, so
+    /// no sheet opens for them; the player looks them up like a pile.
+    #[must_use]
+    pub fn offers_the_shown(view: &PlayerView, interaction: Option<&Interaction>) -> bool {
+        !view.looking_at.is_empty()
+            && !Self::shows_the_cast(view)
+            && interaction.is_some_and(|it| it.is_mine() && it.legal_actions().is_some())
+    }
+
+    /// Whether the one card shown is the card the seat is casting. A card cast
+    /// from outside the game lies in no zone until it is paid for, so the host
+    /// shows it for its name and its price, and no question is about it.
+    fn shows_the_cast(view: &PlayerView) -> bool {
+        matches!(view.looking_at.as_slice(), [only] if view.casting == Some(only.id))
+    }
+
+    /// Whether cards are shown that no question is about, so that no sheet
+    /// opens for them.
+    #[must_use]
+    pub fn asks_nothing_of_the_shown(view: &PlayerView, interaction: Option<&Interaction>) -> bool {
+        Self::shows_the_cast(view) || Self::offers_the_shown(view, interaction)
+    }
+
     /// Whether the question is about the cards the seat is being shown
     /// while it names none of them: a pile choice (Fact or Fiction), which
     /// is answered by position. `looking_at` holds only what the seat's own
     /// question is about, so shown cards and nothing to click is exactly
-    /// that, and the sheet the reveal opened stays open under it. Its
-    /// answer is the shelf's, so the sheet's filter box does not take the
-    /// keyboard for it (`input::browser_takes_the_keyboard`).
+    /// that where the seat is asked something and not only given priority
+    /// ([`Self::offers_the_shown`]), and the sheet the reveal opened stays open
+    /// under it. Its answer is the shelf's, so the sheet's filter box does not
+    /// take the keyboard for it (`input::browser_takes_the_keyboard`).
     #[must_use]
     pub fn about_the_shown(view: &PlayerView, interaction: &Interaction) -> bool {
-        interaction.is_mine() && interaction.selectable().is_empty() && !view.looking_at.is_empty()
+        interaction.is_mine()
+            && interaction.legal_actions().is_none()
+            && interaction.selectable().is_empty()
+            && !view.looking_at.is_empty()
+            && !Self::shows_the_cast(view)
     }
 
     /// Every zone with something in it, in tab order.

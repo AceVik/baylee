@@ -1339,6 +1339,8 @@ pub mod the_echoverse_fulcrum;
 pub mod the_everforger;
 #[path = "trc/the_guardian_of_forever.rs"]
 pub mod the_guardian_of_forever;
+#[path = "trk/the_holodeck.rs"]
+pub mod the_holodeck;
 #[path = "trk/the_inner_light.rs"]
 pub mod the_inner_light;
 #[path = "mbc/the_madcap_jester.rs"]

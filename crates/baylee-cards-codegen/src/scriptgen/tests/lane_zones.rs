@@ -1125,7 +1125,7 @@ fn every_hand_is_discarded_before_anyone_draws() {
     assert_reads(
         &may,
         &[
-            "first: &[Effect::AskPlayers { players: PlayerRel::EachPlayer, needs: AskNeeds::Nothing }]",
+            "first: &[Effect::AskPlayers { players: PlayerRel::EachPlayer, needs: AskNeeds::Draw(5) }]",
             "then: &[Effect::DiscardHand { who: PlayerRel::RememberedPlayer }, Effect::DrawCardsFor {",
         ],
     );

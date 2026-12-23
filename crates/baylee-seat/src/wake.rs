@@ -800,6 +800,9 @@ pub enum ReachFrom {
     Exile,
     /// The visible top of the seat's own library.
     LibraryTop,
+    /// Outside the game: a card the seat is shown while a permission lets it
+    /// play that card.
+    OutsideGame,
 }
 
 /// One activated ability the seat could activate by tapping what it has
@@ -1311,7 +1314,9 @@ fn graveyard_and_exile(
             });
         }
     }
-    for object in view.exile.iter().flatten().filter(|o| {
+    let exiled = view.exile.iter().flatten().map(|o| (o, ReachFrom::Exile));
+    let outside = view.looking_at.iter().map(|o| (o, ReachFrom::OutsideGame));
+    for (object, from) in exiled.chain(outside).filter(|(o, _)| {
         !legal.castable.contains(&o.id)
             && !o.types.contains(TypeSet::LAND)
             && legal.payable.contains(&o.id)
@@ -1332,7 +1337,7 @@ fn graveyard_and_exile(
             out.push(Reach {
                 object: object.id,
                 card,
-                from: ReachFrom::Exile,
+                from,
                 face_down: false,
                 way: None,
                 plan,

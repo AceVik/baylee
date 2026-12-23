@@ -12415,6 +12415,42 @@ cast with or what a removal spell was aimed at (report 23). What changed:
 - **A land played is one line** even when its entry asked first (the
   host's change; "Bo played a card" before was a card still in a hand).
 
+### Cards played from outside the game (23.12.2026)
+
+The Holodeck lets its controller play a card they own from outside the game
+(CR 400.11). Such a card lies nowhere on the table, so the host puts the ones
+the seat is offered into `PlayerView::looking_at` while that seat has priority,
+and only for the player whose cards they are (CR 724.4). Shown cards at
+priority are therefore an **offer** and no question
+(`Browser::offers_the_shown`):
+
+- no sheet opens for them, and one the player has open stays as they left it
+  (`Browser::follow`);
+- the permanent that gives the permission is lit while one of them can be
+  played (`reach::outside_doors`), and a tap on it that nothing else claims
+  opens the sheet at them (`BrowseZone::Looking`);
+- in the sheet they are lit and played like a card of a graveyard;
+- while the seat casts one, that card alone is in `looking_at`, because it is
+  on no stack until it is paid for: the client reads its name and its price
+  there, and no sheet opens for it (`Browser::asks_nothing_of_the_shown`).
+
+A reader that takes every card of `looking_at` for one revealed would open a
+sheet at each priority. That was every client and seat up to view version 116,
+the last one released before this; they take no table of another version than
+their own, so none of them is offered such a card.
+
+### A choice for the hand whose rest goes to the graveyard (23.12.2026)
+
+"Put it into your hand or graveyard" (Dark Tutor) is asked as "which cards go
+to your hand", and choosing none is an answer with a consequence. The line
+says it: "Choose up to 1 card to put into your hand; what you don't choose
+goes to your graveyard" (`Prompt::ChooseCards::rest_to_graveyard`). It is read
+off the definition of what resolves (`interaction::rest_to_graveyard`), as the
+use of a pile is, and only of cards the asked player owns. The language-model
+seat's question says the same, and the house takes the graveyard for a creature
+out of reach of its lands that a spell in its hand can return
+(`policy::bury`).
+
 ### Another seat's reveal is held up (07.10.2026)
 
 A reveal shows a card to every player "for a brief time" (CR 701.20a), and

@@ -2074,7 +2074,9 @@ fn matches(
             },
         ) => {
             (if matches!(trigger, Trigger::LosesLife(_)) {
-                new < old
+                // COMPAT(rules_revision 6): below it the damage of every
+                // source took life in an event of its own.
+                new < old && (state.rules_revision < 6 || damage_events::life_lost(event, batch).1)
             } else {
                 new > old
             }) && eval::players_for_source(*rel, state, you, Some(source))

@@ -195,3 +195,4 @@ ChoosePileDestroyed = Escolha o montão que será destruído
 ChoosePileSacrificed = Escolha o montão que será sacrificado
 ChoosePileExiled = Escolha o montão que será exilado; o outro vai para o campo de batalha
 ChooseOnePile = Escolha um dos dois montões
+RestToYourGraveyard = { $selection }; o que você não escolher vai para o seu cemitério

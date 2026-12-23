@@ -1259,7 +1259,8 @@ pub mod prelude {
     };
     // Lane "zones", 22.12.2026.
     pub use crate::effect::{
-        AskNeeds, CardPick, LibraryPlace, PickFrom, SearchShuffle, SpellDetour,
+        AskNeeds, CardPick, LibraryPlace, PickFrom, SearchCount, SearchDistinct, SearchShuffle,
+        SpellDetour,
     };
     pub use crate::effect::{Conjure, ConjureTo, DayOrNight, Likeness, ReselectedAttackers};
     pub use crate::filter::{

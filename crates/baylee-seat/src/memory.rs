@@ -239,6 +239,27 @@ mod tests {
         }
     }
 
+    /// A table is read only in the version this build knows. The seats and
+    /// clients released with view version 116 hold a table to theirs with the
+    /// same comparison, which is what keeps the cards from outside the game
+    /// that `looking_at` offers since 118 (The Holodeck) from a reader that
+    /// takes them for a reveal.
+    #[test]
+    fn a_table_of_another_view_version_is_refused() {
+        let ours = baylee_view::VIEW_VERSION;
+        for view_version in [116, ours - 1, ours + 1] {
+            let setup = Envelope {
+                msg: Some(v1::envelope::Msg::GameStatic(v1::GameStaticMsg {
+                    game_id: "g".into(),
+                    view_version,
+                    ..Default::default()
+                })),
+            };
+            let heard = TableMemory::default().hear(&setup.encode_to_vec());
+            assert!(matches!(heard, Heard::Incompatible(_)), "{heard:?}");
+        }
+    }
+
     fn delta(seq: u64, view_seq: u64, tail: Option<LogTail>) -> Vec<u8> {
         let mut view = baylee_client_core::test_support::ViewBuilder::new(2).build();
         view.seq = view_seq;
