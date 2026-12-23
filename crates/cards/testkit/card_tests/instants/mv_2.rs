@@ -4,6 +4,7 @@
 use super::*;
 
 mod chain_of_plasma;
+mod corpse_cobble;
 mod disturbed_slumber;
 mod elemental_uprising;
 mod final_fortune;
