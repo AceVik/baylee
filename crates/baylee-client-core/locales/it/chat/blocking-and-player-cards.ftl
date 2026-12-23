@@ -60,10 +60,6 @@ HistoryDays =
         [one] { $count } giorno
        *[other] { $count } giorni
     }
-SoundsLabel = Suoni
-SoundMention = Menzioni
-SoundFriendOnline = Un amico va online
-ToastTextLabel = Mostra il testo dei messaggi nelle notifiche
 YourDevices = I tuoi dispositivi
 ThisDevice = Questo dispositivo
 ForgetDevice = Dimentica questo dispositivo

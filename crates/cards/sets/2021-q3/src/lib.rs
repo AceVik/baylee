@@ -433,6 +433,8 @@ pub mod half_elf_monk;
 pub mod hall_of_storm_giants;
 #[path = "mid/hallowed_respite.rs"]
 pub mod hallowed_respite;
+#[path = "afr/hand_of_vecna.rs"]
+pub mod hand_of_vecna;
 #[path = "mid/harvesttide_infiltrator.rs"]
 pub mod harvesttide_infiltrator;
 #[path = "mid/harvesttide_sentry.rs"]

@@ -607,6 +607,8 @@ pub mod highland_game;
 pub mod highspire_mantis;
 #[path = "bng/hold_at_bay.rs"]
 pub mod hold_at_bay;
+#[path = "ktk/hooded_hydra.rs"]
+pub mod hooded_hydra;
 #[path = "ktk/hooting_mandrills.rs"]
 pub mod hooting_mandrills;
 #[path = "ktk/horde_ambusher.rs"]
@@ -815,6 +817,8 @@ pub mod meteorite;
 pub mod might_makes_right;
 #[path = "m15/military_intelligence.rs"]
 pub mod military_intelligence;
+#[path = "bng/mindreaver.rs"]
+pub mod mindreaver;
 #[path = "ktk/mindswipe.rs"]
 pub mod mindswipe;
 #[path = "m15/miner_s_bane.rs"]

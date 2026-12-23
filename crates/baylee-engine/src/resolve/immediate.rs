@@ -2804,7 +2804,7 @@ pub(super) fn exec_immediate(
             }
             let timestamp = state.next_timestamp();
             for &target in &res.targets {
-                let Some(reference) = super::continuous_subjects::target(state, res, target) else {
+                let Some(reference) = super::continuous_subjects::target_said(state, res, target, modifier) else {
                     continue;
                 };
                 let filter =

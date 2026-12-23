@@ -317,6 +317,8 @@ pub mod flitterwing_nuisance;
 pub mod flock_impostor;
 #[path = "tmc/foe_liage.rs"]
 pub mod foe_liage;
+#[path = "tmc/foot_chopper.rs"]
+pub mod foot_chopper;
 #[path = "tmt/foot_elite.rs"]
 pub mod foot_elite;
 #[path = "tmt/foot_headquarters.rs"]
@@ -443,6 +445,8 @@ pub mod karai_s_technique;
 pub mod keep_out;
 #[path = "ecl/kinbinding.rs"]
 pub mod kinbinding;
+#[path = "ecl/kindle_the_inner_flame.rs"]
+pub mod kindle_the_inner_flame;
 #[path = "ecl/kinsbaile_aspirant.rs"]
 pub mod kinsbaile_aspirant;
 #[path = "ecl/kinscaer_sentry.rs"]
@@ -475,6 +479,8 @@ pub mod lavaleaper;
 pub mod leader_s_talent;
 #[path = "tmc/leatherhead_iron_gator.rs"]
 pub mod leatherhead_iron_gator;
+#[path = "tmt/leatherhead_swamp_stalker.rs"]
+pub mod leatherhead_swamp_stalker;
 #[path = "tmc/leo_s_guidance.rs"]
 pub mod leo_s_guidance;
 #[path = "tmt/leonardo_big_brother.rs"]
@@ -787,6 +793,8 @@ pub mod skateboard;
 pub mod slash_reptile_rampager;
 #[path = "tmt/slithering_cryptid.rs"]
 pub mod slithering_cryptid;
+#[path = "ecl/slumbering_walker.rs"]
+pub mod slumbering_walker;
 #[path = "ecc/sodden_verdure.rs"]
 pub mod sodden_verdure;
 #[path = "ecl/soulbright_seeker.rs"]

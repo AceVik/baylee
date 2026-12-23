@@ -564,9 +564,10 @@ fn mana_fits(effects: &[baylee_cards_dsl::Effect], line: &str) -> bool {
     if printed == made {
         return true;
     }
-    // "{T}: Add {U} or {C}{U}." prints two outputs of different symbol counts
-    // in one clause, which compiles to one mana ability per arm rather than a
-    // single `ManaSource::Choice` (whose arms all share one `Amount`).
+    // "{T}: Add {U} or {C}{U}." and "Add {B}{B} or {G}{G}." print two outputs
+    // in one clause, which compile to one mana ability per arm where an arm is
+    // more than one symbol. Arms of one symbol each are a `ManaSource::Choice`
+    // of one ability, and one that makes less than the choice is not it.
     let first_sentence = body.split('.').next().unwrap_or(body);
     let arms: Vec<Vec<String>> = first_sentence
         .split(',')
@@ -574,7 +575,7 @@ fn mana_fits(effects: &[baylee_cards_dsl::Effect], line: &str) -> bool {
         .map(braced)
         .filter(|arm| !arm.is_empty())
         .collect();
-    if arms.len() > 1 && arms.iter().any(|arm| arm.len() != arms[0].len()) {
+    if arms.len() > 1 && arms.iter().any(|arm| arm.len() > 1) {
         return arms.into_iter().any(|mut arm| {
             arm.sort();
             arm.dedup();
@@ -684,6 +685,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         | T::BecomesTargetEx { .. } => &["becomes the target", "become the target"],
         T::TurnedFaceUp | T::TurnedFaceUpMatching(_) => &["turned face up"],
         T::BecomesAttached { .. } => &["becomes attached"],
+        T::LosesExactLifeTo { .. } => &["lose exactly"],
         T::TransformsIntoThis => &["transforms into"],
         T::Mutates => &["mutates"],
         T::UnlockThisDoor(_) => &["unlock this door"],
@@ -714,6 +716,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         | T::DealsDamageToOpponent(_)
         | T::DealsDamage(_)
         | T::DealsDamageOfExactly { .. }
+        | T::DealsExactDamageToPlayer { .. }
         | T::DealtDamage(_)
         | T::DealtCombatDamage(_) => &["damage"],
         // Living Artifact and Lich, "Whenever you're dealt damage".
@@ -907,6 +910,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::SearchesOwnLibrary(rel)
         | Trigger::GainsLife(rel)
         | Trigger::LosesLife(rel)
+        | Trigger::LosesExactLifeTo { who: rel, .. }
         | Trigger::LifeFirstTimeEachTurn { who: rel, .. }
         | Trigger::PlaysLand(rel)
         | Trigger::PlaysLandFrom { who: rel, .. }
@@ -981,6 +985,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::DealsDamageToOpponent(filter)
         | Trigger::DealsDamage(filter)
         | Trigger::DealsDamageOfExactly { source: filter, .. }
+        | Trigger::DealsExactDamageToPlayer { source: filter, .. }
         | Trigger::DealtDamage(filter)
         | Trigger::DealtCombatDamage(filter)
         | Trigger::Performs { filter, .. }

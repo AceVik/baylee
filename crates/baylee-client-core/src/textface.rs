@@ -1531,7 +1531,8 @@ mod tests {
             pair.iter().map(|d| d.1).collect::<Vec<_>>(),
             [Hue::White, Hue::Black]
         );
-        let one_row = cardrail::Strip::new(0b111, None, [None, None]).rect();
+        let one_row =
+            cardrail::Strip::new(0b111, None, [None; crate::cardcrest::MAX_CRESTS]).rect();
         for ([x, y], _) in pair {
             assert!(y - DISC_RADIUS >= r.band[1] + COST_LINE, "under the cost");
             assert!(y + DISC_RADIUS <= one_row[1], "over a one-row strip");
@@ -1577,7 +1578,8 @@ mod tests {
         for lines in [1, 2] {
             let r = Regions::table(lines);
             for n in 0..=cardrail::MARK_ORDER.len() {
-                let strip = cardrail::Strip::new((1 << n) - 1, None, [None, None]);
+                let strip =
+                    cardrail::Strip::new((1 << n) - 1, None, [None; crate::cardcrest::MAX_CRESTS]);
                 assert!(
                     strip.rect()[3] <= r.type_bar[1] + 1e-6,
                     "{n} marks reach into the type bar"

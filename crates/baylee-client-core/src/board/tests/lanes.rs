@@ -251,6 +251,39 @@ fn attacking_and_blocking_creatures_never_merge() {
     assert!(reasons.contains(&Some(Individual::Blocking)));
 }
 
+/// The Ring-bearer (CR 701.54) stands alone beside its twins and wears the
+/// crest, whoever controls it now; another bearer takes both over.
+#[test]
+fn a_ring_bearer_stands_out_of_its_pile_and_says_so() {
+    let objs: Vec<PublicObject> = (0..4).map(|i| token(i, 1, "Bear", 2, 2)).collect();
+    let ids: Vec<_> = objs.iter().map(|o| o.id).collect();
+    let mut view = ViewBuilder::new(3).with_battlefield(1, objs).build();
+    let bearers = |view: &PlayerView| {
+        let m = model(view);
+        let lane = m
+            .pod(PlayerId::new(1))
+            .and_then(|p| p.lane(LaneKind::Creatures))
+            .expect("lane")
+            .clone();
+        assert_eq!(lane.permanent_count(), 4);
+        let marked: Vec<_> = lane
+            .groups
+            .iter()
+            .filter(|g| g.ring_bearer)
+            .map(|g| (g.representative, g.count(), g.individual))
+            .collect();
+        (lane.groups.len(), marked)
+    };
+    assert_eq!(bearers(&view), (1, Vec::new()));
+    for bearer in [ids[2], ids[0]] {
+        view.seats[2].ring_bearer = Some(bearer);
+        assert_eq!(
+            bearers(&view),
+            (2, vec![(bearer, 1, Some(Individual::RingBearer))])
+        );
+    }
+}
+
 /// An aura lies tucked under the creature it enchants (#305), not in a row
 /// of its own, and the creature never piles with its bare twins: the aura is
 /// a visible difference, as a counter is.

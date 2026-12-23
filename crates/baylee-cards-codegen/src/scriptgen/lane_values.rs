@@ -2977,6 +2977,71 @@ impl Tx<'_> {
     }
 }
 
+impl Tx<'_> {
+    /// "Spend this mana only to cast an Equipment spell or activate an equip
+    /// ability", "only to turn permanents face up": a restriction that names
+    /// a kind of payment and not only a spell or a source.
+    pub(super) fn values_only_payments(
+        &self,
+        valid: &str,
+    ) -> Option<super::mana::SpendRestriction> {
+        let mut kinds: Vec<&str> = Vec::new();
+        let mut spells: Vec<String> = Vec::new();
+        let mut creatures = false;
+        let mut named = false;
+        for alt in valid.split(',').map(str::trim) {
+            let kind = match alt {
+                "Spell.isCastFaceDown" => "PaymentKind::FaceDownSpell",
+                "Spell.Disturb" => "PaymentKind::DisturbSpell",
+                "Activated.Equip" => "PaymentKind::Ability(ActivatedAbilityKind::Equip)",
+                "Activated.PowerUp" => "PaymentKind::Ability(ActivatedAbilityKind::PowerUp)",
+                "Activated.ClassLevelUp" => {
+                    "PaymentKind::Ability(ActivatedAbilityKind::ClassLevel)"
+                }
+                "Static.isTurnFaceUp" => "PaymentKind::TurningFaceUp",
+                "Static.isTurnFaceUp+Creature" => {
+                    creatures = true;
+                    "PaymentKind::TurningFaceUp"
+                }
+                "Static.Unlock" => "PaymentKind::UnlockingDoor",
+                "Static.Foretelling" => "PaymentKind::Foretelling",
+                spell => {
+                    let spell = spell
+                        .strip_prefix("Spell.")
+                        .filter(|rest| !rest.is_empty())?;
+                    spells.push(super::mana::normalize_spend_valid(spell));
+                    continue;
+                }
+            };
+            named = true;
+            kinds.push(kind);
+        }
+        // What is turned face up is the one thing here a filter says more of.
+        let others = kinds.iter().any(|kind| {
+            !matches!(
+                *kind,
+                "PaymentKind::TurningFaceUp"
+                    | "PaymentKind::FaceDownSpell"
+                    | "PaymentKind::DisturbSpell"
+            )
+        });
+        if !named || (creatures && others) {
+            return None;
+        }
+        let filter = if spells.is_empty() {
+            "Filter::Any".to_string()
+        } else {
+            kinds.insert(0, "PaymentKind::MatchingSpell");
+            self.parse_spend_side(false, &spells)?
+        };
+        Some((
+            filter,
+            Some(format!("ManaUse::Only(&[{}])", kinds.join(", ")).into()),
+            creatures.then(|| "Filter::CREATURE".to_string()),
+        ))
+    }
+}
+
 /// A condition that spells its number out (`ConditionCheckSVar$
 /// TriggeredSpellAbility$CardManaCostLKI`) says the same with a name for it,
 /// which is how the readers of conditions look a number up.
@@ -3012,4 +3077,111 @@ fn with_checks_named(script: &CardScript) -> Option<CardScript> {
     }
     out.svars.extend(named);
     Some(out)
+}
+
+/// "Exactly 1": the number of an `EQ` comparison.
+fn exactly(cmp: &str) -> Option<u32> {
+    cmp.strip_prefix("EQ")?.parse().ok().filter(|&n| n > 0)
+}
+
+impl Tx<'_> {
+    /// "Whenever a source you control deals exactly 1 damage to you" (Sahir,
+    /// Visitor in Darkness).
+    pub(super) fn values_exact_damage(&mut self, p: &mut Params) -> Option<String> {
+        let amount = exactly(p.peek("DamageAmount")?)?;
+        let player = match p.peek("ValidTarget")? {
+            "You" | "Player.You" => "PlayerRel::You",
+            "Player" => "PlayerRel::EachPlayer",
+            "Opponent" | "Player.Opponent" => "PlayerRel::EachOpponent",
+            _ => return None,
+        };
+        // An emblem is a source too, and has a controller as a card has.
+        let source = match p.peek("ValidSource")? {
+            "Card.YouCtrl,Emblem.YouCtrl" | "Emblem.YouCtrl,Card.YouCtrl" => "Card.YouCtrl",
+            one => one,
+        }
+        .to_string();
+        let filter = self.filter_expr(&source)?;
+        for claimed in ["DamageAmount", "ValidTarget", "ValidSource"] {
+            p.take(claimed);
+        }
+        let filter = self.body.filter_static("TRIGGER", &filter);
+        Some(format!(
+            "Trigger::DealsExactDamageToPlayer {{ source: &{filter}, player: {player}, amount: {amount} }}"
+        ))
+    }
+
+    /// "Whenever a spell or ability you control causes you to lose exactly 1
+    /// life" (Sahir, Visitor in Darkness): the loss names its cause and how
+    /// much it is, or it is not read.
+    pub(super) fn values_exact_life_lost(p: &mut Params, who: &str) -> Option<String> {
+        let amount = exactly(p.peek("LifeAmount")?)?;
+        if p.peek("ValidCause") != Some("SpellAbility.YouCtrl") || p.has("FirstTime") {
+            return None;
+        }
+        p.take("LifeAmount");
+        p.take("ValidCause");
+        Some(format!(
+            "Trigger::LosesExactLifeTo {{ who: {who}, by: PlayerRel::You, amount: {amount} }}"
+        ))
+    }
+
+    /// Whether what a trigger line executes asks how often "this ability" has
+    /// resolved this turn: a line for its second event is the same ability then.
+    pub(super) fn values_counts_its_resolutions(&self, p: &Params) -> bool {
+        let mut next = p.peek("Execute").map(str::to_string);
+        for _ in 0..8 {
+            let Some((_, line)) = next
+                .and_then(|name| self.svars.get(&name))
+                .and_then(|body| Params::parse(body))
+            else {
+                return false;
+            };
+            if line.peek("ConditionCheckSVar").is_some_and(|var| {
+                self.svars.get(var).map(|body| body.trim()) == Some("Count$ResolvedThisTurn")
+            }) {
+                return true;
+            }
+            next = line.peek("SubAbility").map(str::to_string);
+        }
+        false
+    }
+
+    /// "For each Aura attached to you, attach it to an opponent of your
+    /// choice" (The Unluckiest Planeswalker): each goes to a player it can
+    /// enchant, or stays.
+    pub(super) fn values_auras_to_players(&mut self, p: &Params) -> Option<String> {
+        let mut p = p.clone();
+        p.drop_prose();
+        p.take("SubAbility");
+        let valid = p.take("RepeatCards")?;
+        let body = self.svars.get(p.take("RepeatSubAbility")?.trim())?.clone();
+        let (api, mut attach) = Params::parse(&body)?;
+        attach.drop_prose();
+        attach.take("ChoiceTitle");
+        if !p.exhausted()
+            || api != "Attach"
+            || attach.take("Object")? != "Remembered"
+            || !valid.starts_with("Aura.AttachedTo ")
+        {
+            return None;
+        }
+        let who = match attach.take("PlayerChoices")?.as_str() {
+            "Opponent" | "Player.Opponent" => "PlayerRel::EachOpponent",
+            "Player" => "PlayerRel::EachPlayer",
+            _ => return None,
+        };
+        if !attach.exhausted() {
+            return None;
+        }
+        let expr = self.filter_expr(&valid)?;
+        let filter = self.body.filter_static("AURAS", &expr);
+        Some(format!(
+            "Effect::ForEachMatching {{ filter: &{filter}, effects: &[Effect::ChoosePlayerEx {{ \
+             chooser: PlayerRel::You, filter: PlayerFilter::EnchantableByEventObject({who}), \
+             random: false, remember: false, if_none: &[], \
+             then: &[Effect::AttachObject {{ object: TargetSpec::EventObject, \
+             to: TargetSpec::Player(PlayerRel::Chosen), optional: false }}] }}] }}"
+        ))
+    }
 }

@@ -279,6 +279,8 @@ pub mod champion_of_dusk;
 pub mod champion_of_the_flame;
 #[path = "grn/chance_for_glory.rs"]
 pub mod chance_for_glory;
+#[path = "dom/chandra_bold_pyromancer.rs"]
+pub mod chandra_bold_pyromancer;
 #[path = "dom/chandra_s_outburst.rs"]
 pub mod chandra_s_outburst;
 #[path = "m19/chaos_wand.rs"]
@@ -357,6 +359,8 @@ pub mod curator_s_ward;
 pub mod curious_obsession;
 #[path = "dom/d_avenant_trapper.rs"]
 pub mod d_avenant_trapper;
+#[path = "dom/damping_sphere.rs"]
+pub mod damping_sphere;
 #[path = "dom/danitha_capashen_paragon.rs"]
 pub mod danitha_capashen_paragon;
 #[path = "dom/daring_archaeologist.rs"]

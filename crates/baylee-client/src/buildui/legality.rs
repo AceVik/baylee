@@ -285,7 +285,7 @@ pub(super) fn sheet(commands: &mut Commands, env: &Env) -> Entity {
     // ---- Body Sections
     let mut body = Vec::new();
 
-    if deck.limited().is_some() {
+    if deck.limited().is_some() && !deck.drafted() {
         body.push(surfaces::prose(
             commands,
             kit,

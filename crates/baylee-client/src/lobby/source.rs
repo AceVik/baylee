@@ -122,9 +122,9 @@ pub(crate) enum ExternalLink {
     OpaqueKe,
     RustCrypto,
     Libsecret,
-    Vsco2,
-    FreePats,
-    Mutopia,
+    Artlist,
+    Higgsfield,
+    ElevenLabs,
     Fluent,
     Qrcodegen,
 }
@@ -149,9 +149,9 @@ impl ExternalLink {
         Self::OpaqueKe,
         Self::RustCrypto,
         Self::Libsecret,
-        Self::Vsco2,
-        Self::FreePats,
-        Self::Mutopia,
+        Self::Artlist,
+        Self::Higgsfield,
+        Self::ElevenLabs,
         Self::Fluent,
         Self::Qrcodegen,
     ];
@@ -177,9 +177,9 @@ impl ExternalLink {
             Self::OpaqueKe => "https://github.com/facebook/opaque-ke",
             Self::RustCrypto => "https://github.com/RustCrypto",
             Self::Libsecret => "https://gitlab.gnome.org/GNOME/libsecret",
-            Self::Vsco2 => "https://versilian-studios.com/vsco-community/",
-            Self::FreePats => "https://freepats.zenvoid.org",
-            Self::Mutopia => "https://www.mutopiaproject.org",
+            Self::Artlist => "https://artlist.io",
+            Self::Higgsfield => "https://higgsfield.ai",
+            Self::ElevenLabs => "https://elevenlabs.io",
             Self::Fluent => "https://projectfluent.org",
             Self::Qrcodegen => "https://www.nayuki.io/page/qr-code-generator-library",
         }
@@ -252,13 +252,26 @@ fn code(images: &mut Assets<Image>, url: &str) -> Option<Code> {
 /// one the tile drew, and nothing else is ever opened.
 pub(super) fn open(press: super::front::FrontPress, state: &LobbyState) {
     if let Some(url) = address_of(press, state) {
-        #[cfg(test)]
-        if let Ok(mut urls) = state.opened_urls.lock() {
-            urls.push(url);
-        }
-        #[cfg(not(test))]
-        browse(&url);
+        launch(url, state);
     }
+}
+
+/// Opens a page of ours a control names in the player's browser, on their
+/// click, checked as [`open`] checks it.
+pub(crate) fn open_address(url: &str, state: &LobbyState) {
+    if let Some(url) = web_address(url) {
+        launch(url, state);
+    }
+}
+
+#[cfg_attr(not(test), allow(unused_variables))] // a test reads what was opened
+fn launch(url: String, state: &LobbyState) {
+    #[cfg(test)]
+    if let Ok(mut urls) = state.opened_urls.lock() {
+        urls.push(url);
+    }
+    #[cfg(not(test))]
+    browse(&url);
 }
 
 /// The address a front-door press opens, if it opens one: the one hook

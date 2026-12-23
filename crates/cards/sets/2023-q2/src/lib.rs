@@ -471,6 +471,8 @@ pub mod golden_scale_aeronaut;
 pub mod gollum_patient_plotter;
 #[path = "ltr/gollum_s_bite.rs"]
 pub mod gollum_s_bite;
+#[path = "ltr/gorbag_of_minas_morgul.rs"]
+pub mod gorbag_of_minas_morgul;
 #[path = "moc/goro_goro_and_satoru.rs"]
 pub mod goro_goro_and_satoru;
 #[path = "ltr/gothmog_morgul_lieutenant.rs"]

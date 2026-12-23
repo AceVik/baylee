@@ -515,6 +515,8 @@ pub mod entrancing_melody;
 pub mod eternal_of_harsh_truths;
 #[path = "akh/exemplar_of_strength.rs"]
 pub mod exemplar_of_strength;
+#[path = "aer/exquisite_archangel.rs"]
+pub mod exquisite_archangel;
 #[path = "akh/failure.rs"]
 pub mod failure;
 #[path = "akh/faith_of_the_devoted.rs"]

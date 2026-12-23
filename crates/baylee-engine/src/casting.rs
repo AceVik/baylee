@@ -35,6 +35,7 @@ pub(crate) use additional::{
 pub(crate) use modes_instead::{modes_if_kicked, modes_now};
 mod pawprint;
 mod payment;
+mod payment_kind;
 mod permissions;
 pub(crate) mod player_locks;
 mod pricing;
@@ -69,6 +70,7 @@ pub(crate) use library_top::{
 pub(crate) use payment::*;
 #[cfg(feature = "test-support")]
 pub use payment::{SpellForm, SpendFor, pay_mana_for, spendable_units};
+pub use payment_kind::{AbilityKinds, PaidAction};
 pub(crate) use permissions::*;
 pub(crate) use pricing::{
     PreviewCastKind, PreviewDynamicDelta, card_has_self_spell_cost_statics,
@@ -1487,7 +1489,7 @@ pub(crate) fn split_front(
 /// `obj` as the spell it would be cast as `face` of `def`: that face's
 /// characteristics and no other's, its own name among them (CR 709.3a,
 /// 715.3a).
-fn spell_as_face(
+pub(crate) fn spell_as_face(
     state: &GameState,
     obj: &crate::object::GameObject,
     def: &baylee_cards_dsl::CardDef,

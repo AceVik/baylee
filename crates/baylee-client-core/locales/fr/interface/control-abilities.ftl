@@ -93,6 +93,14 @@ TapWithPower = Engagez n’importe quel nombre de vos créatures dégagées de f
 PowerTally = Force totale choisie : { $have } sur { $need }
 CollectEvidenceWithManaValue = Collecter des preuves { $mv } : exilez de votre cimetière n’importe quel nombre de cartes de valeur de mana totale supérieure ou égale à { $mv }
 ExileForSymbols = Exilez de votre cimetière des cartes totalisant au moins { $need } symboles de mana { $color } (choisis : { $have } sur { $need })
+SymbolsTally = { $have } sur { $need } symboles de mana { $color }
+SymbolsMissing =
+    { $missing ->
+        [one] Encore { $missing } symbole
+       *[other] Encore { $missing } symboles
+    }
+ManaValueTally = Valeur de mana totale choisie : { $have } sur { $need }
+TotalMissing = Il manque encore { $missing }
 RetargetContext = Cible { $position } sur { $total } : { $target }. { $question }
 TargetForPlayer = { $question } (uniquement chez { $player })
 RetargetOriginal = Cible précédente { $position } sur { $total } : { $target }

@@ -23,7 +23,14 @@ pub(super) fn table(
     let _ = ranked_desk;
     let lobby = &state.lobby;
     let lang = lobby.lang();
-    let phone = metrics.frame == Frame::Compact;
+    // The draft divides the window itself: its lists scroll inside it, and a
+    // running one has the footer's room for its cards.
+    let phone = metrics.frame == Frame::Compact && !state.draft.visible(state);
+    let footer = if state.draft.fills(state) {
+        0.0
+    } else {
+        super::memorial::CLOUD_FOOTER
+    };
 
     if phone {
         commands
@@ -46,7 +53,7 @@ pub(super) fn table(
                 flex_shrink: 0.0,
                 align_self: AlignSelf::Center,
                 flex_direction: FlexDirection::Column,
-                padding: UiRect::bottom(px(super::memorial::CLOUD_FOOTER)),
+                padding: UiRect::bottom(px(footer)),
                 ..default()
             },
             Pickable::IGNORE,
@@ -57,7 +64,7 @@ pub(super) fn table(
 
     // ---- the shell's header, its strips and popovers (WP0b-3);
     // lobby.status() notices and refusals are rendered in the unified
-    // top-left ToastLane (`header::toast_lane`) with 15s auto-dismiss and X.
+    // lane of notices (`crate::notices`), which goes by itself and has a cross.
     super::header::draw(commands, root, state, kit, retained_header);
 
     if let Some(handover) = lobby.awaiting().filter(|_| !state.room_away)

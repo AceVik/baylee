@@ -45,6 +45,8 @@ mod cards;
 mod chooser;
 mod compact;
 mod damage;
+mod dungeon;
+mod kept;
 pub(in crate::hud) mod place;
 mod review;
 mod targets;
@@ -52,6 +54,7 @@ mod touch;
 
 use cards::selected_targets;
 use chooser::chooser;
+pub use kept::DrawerReading;
 use place::Clear;
 use targets::{selected_target_cards, target_filters, target_reading};
 
@@ -173,6 +176,8 @@ struct SelectedTarget {
     tapped: bool,
     combat: Option<char>,
     endangered: bool,
+    /// What the pick comes to, and whether it kills.
+    outcome: Option<(String, bool)>,
     colors: baylee_core::color::ColorSet,
     pt: Option<(i16, i16)>,
 }
@@ -195,6 +200,8 @@ pub struct DrawerRevision {
     /// The value of the number being chosen, when one is.
     number: Option<u32>,
     damage: Option<damage::Share>,
+    /// The map a dungeon's question is answered on, in place of rows.
+    map: Option<crate::hud::dungeonmap::Page>,
     review: Option<review::Review>,
     /// What has been typed into the creature-type filter, when it is open.
     /// `Some("")` is an open and empty box, which is not the same as no box.
@@ -284,6 +291,7 @@ impl DrawerRevision {
             && self.lines.len() <= 1
             && self.number.is_none()
             && self.damage.is_none()
+            && self.map.is_none()
             && self.review.is_none()
             && self.filter.is_none()
             && self.rows.is_empty()
@@ -297,6 +305,7 @@ impl DrawerRevision {
             && self.lines.is_empty()
             && self.number.is_none()
             && self.damage.is_none()
+            && self.map.is_none()
             && self.review.is_none()
             && self.filter.is_none()
             // Rows are drawn even when the list is empty *if* a filter is
@@ -397,12 +406,16 @@ pub(in crate::hud) fn spawn_drawer_root(commands: &mut Commands) -> Entity {
 pub fn sync_drawer(
     mut commands: Commands,
     duel: Res<Duel>,
-    mut revision: ResMut<DrawerRevision>,
+    (mut revision, mut kept): (ResMut<DrawerRevision>, ResMut<DrawerReading>),
     mut root: Query<(Entity, Option<&Children>, &mut Node), With<DrawerRoot>>,
     mut zooms: Query<(&mut DrawerZoom, &mut Node, Has<SheetPill>), Without<DrawerRoot>>,
     fonts: Res<UiFonts>,
     settings: Res<crate::settings::ClientSettings>,
-    (texts, prefs): (Res<crate::cardtext::CardTexts>, Res<crate::prefs::Prefs>),
+    (texts, prefs, sheets): (
+        Res<crate::cardtext::CardTexts>,
+        Res<crate::prefs::Prefs>,
+        Option<Res<UiSheets>>,
+    ),
     (mut textures, assets): (Option<ResMut<CardTextures>>, Option<Res<AssetServer>>),
     mut cloth: Option<ResMut<crate::frontal::Cloth>>,
     mut materials: Option<ResMut<Assets<crate::frontal::FrontalMaterial>>>,
@@ -415,17 +428,15 @@ pub fn sync_drawer(
         Option<Res<UiScale>>,
         Option<Res<crate::hud::scale::SafeEdges>>,
     ),
-    (syntax, input): (
-        Option<Res<DrawerSyntax>>,
-        Option<Res<crate::shellkit::InputClass>>,
-    ),
+    (syntax, input): (Option<Res<DrawerSyntax>>, crate::hud::ledge::InputNow),
     (layout, beside): (
         Option<Res<LedgeLayout>>,
         Option<ResMut<crate::hud::lostbanner::DrawerBeside>>,
     ),
-    mut retained: Local<(Option<u64>, ForecastCache, place::Memory)>,
+    mut retained: Local<(Option<u64>, place::Memory, crate::hud::ledge::HeldInput)>,
 ) {
     let Ok((root, standing, mut node)) = root.single_mut() else {
+        kept::forget(&mut kept);
         return;
     };
     let replaying = duel.replay.is_some();
@@ -436,8 +447,9 @@ pub fn sync_drawer(
         node.padding.bottom = px(rise);
     }
     let lang = Lang::of(&settings.lang);
-    let (last_art, cache, held) = &mut *retained;
-    let mut next = reading(&duel, lang, &texts, cache);
+    let (last_art, held, held_input) = &mut *retained;
+    let input = held_input.of(&input);
+    let mut next = kept::read(&mut kept, &duel, &texts, lang);
     let raw_syntax = syntax.is_some_and(|s| s.open);
     if let Some(naming) = next.naming.as_mut() {
         naming.syntax_open = raw_syntax && naming.panel.is_none();
@@ -450,9 +462,10 @@ pub fn sync_drawer(
             w,
             ui.as_deref(),
             safe.as_deref().copied().unwrap_or_default(),
-            input.as_deref().copied().unwrap_or_default(),
+            input,
             &duel,
         );
+        next.fit_the_map(crate::hud::scale::space(w, ui.as_deref()).x);
         if let Some(room) = &mut next.room {
             *room = (*room - rise).max(64.);
         }
@@ -486,11 +499,14 @@ pub fn sync_drawer(
     let open = asked != Asked::Nothing;
     let asking = match (open, one_row(asked, &next)) {
         (false, _) => place::Asking::Nothing,
+        (true, None) if next.map.is_some() => place::Asking::Map,
         (true, None) => place::Asking::Sheet,
         (true, Some(need)) => place::Asking::Row(need),
     };
     let clear = match windows.single() {
-        Ok(w) if ring && (open || !kids.is_empty()) => {
+        // A map is as wide as the window, and a duel's strip too stands where
+        // it would be.
+        Ok(w) if (ring || next.map.is_some()) && (open || !kids.is_empty()) => {
             let window = crate::hud::scale::space(w, ui.as_deref());
             let stood = held.stood();
             let clear = held.place(window, super::players::laid_out(&strips), foot, asking);
@@ -630,6 +646,9 @@ pub fn sync_drawer(
                     .and_modify(move |node| lip(node, lifted, false));
                 panel
             });
+            if revision.map.is_some() {
+                dungeon::back(&mut commands, panel);
+            }
             let body = cards::bounded_body(&mut commands, panel, &revision, reset_scroll);
             fill_panel(
                 &mut commands,
@@ -638,6 +657,7 @@ pub fn sync_drawer(
                 (&revision, &duel),
                 body,
                 picture,
+                sheets.as_deref(),
             );
             if pictures {
                 commands.run_system_cached(cards::load);
@@ -656,6 +676,7 @@ fn fill_panel(
     (revision, duel): (&DrawerRevision, &Duel),
     panel: Entity,
     picture: Option<Handle<Image>>,
+    sheets: Option<&UiSheets>,
 ) {
     let gestures = revision.gestures(commands, fonts, lang);
     if let Some(head) = revision.head.as_ref() {
@@ -720,6 +741,11 @@ fn fill_panel(
             TextLayout::justify(Justify::Center),
         ));
         crate::hud::add_child_if_alive(commands, panel, written);
+    }
+
+    if let Some(map) = &revision.map {
+        let page = map.spawn(commands, fonts, sheets, lang);
+        crate::hud::add_child_if_alive(commands, panel, page);
     }
 
     if let Some(share) = &revision.damage {
@@ -1042,8 +1068,9 @@ fn resolving_lines(
 /// What the drawer would draw right now.
 ///
 /// Separate from the drawing for the reason every revision in this client is:
-/// it is run on every frame and the drawing is not, so what it costs is what
-/// the comparison costs.
+/// it is compared on every frame and the drawing is not done. It runs again
+/// only when what it reads has changed ([`kept`]), so it reads the duel, the
+/// texts and the language and nothing else.
 #[allow(clippy::too_many_lines)] // every decision kind shares one revision calculation
 fn reading(
     duel: &Duel,
@@ -1052,9 +1079,10 @@ fn reading(
     cache: &mut ForecastCache,
 ) -> DrawerRevision {
     let over = duel.ending().is_some();
-    if over {
+    if over || duel.recall.is_answering() {
         // A finished game asks nothing, and the panel that was open when the
         // last spell resolved must not be left standing over the end screen.
+        // An answer the memory gives is said on the shelf, with its stop.
         return DrawerRevision::default();
     }
     let waiting = !duel.is_my_turn_to_act();
@@ -1193,6 +1221,12 @@ fn reading(
     // and a drawer that dropped one and kept the other would draw one question
     // in two different places depending on how it had arrived.
     let mut rows = choice_rows(duel, lang, texts, waiting);
+    let map = (!waiting && !elsewhere)
+        .then(|| dungeon::page(duel))
+        .flatten();
+    if map.is_some() {
+        rows.clear();
+    }
     let (quick, group) = type_reading(duel, lang, waiting, &mut rows);
     if !waiting && !elsewhere {
         target_reading(duel, lang, texts, head.is_some(), &mut lines, &mut rows);
@@ -1220,6 +1254,7 @@ fn reading(
                 texts,
                 lang,
             )?;
+            face.outcome.clone_from(&picture.outcome);
             face.endangered = picture.copies == 1
                 && review
                     .as_ref()
@@ -1250,7 +1285,20 @@ fn reading(
     let selected_targets = if waiting || elsewhere {
         Vec::new()
     } else {
-        selected_target_cards(duel, lang, texts)
+        let chosen = selected_target_cards(duel, lang, texts);
+        // A run marks its targets where they are offered. A second row of the
+        // same cards would only lift the sheet over the table with each click.
+        let marked = targets::trigger_asks(duel)
+            && chosen.iter().all(|target| {
+                rows.iter().any(|row| {
+                    row.chosen
+                        && row
+                            .picture
+                            .as_ref()
+                            .is_some_and(|p| p.object == target.object)
+                })
+            });
+        if marked { Vec::new() } else { chosen }
     };
     DrawerRevision {
         decision_id: duel
@@ -1260,6 +1308,7 @@ fn reading(
         lines,
         number,
         damage,
+        map,
         review,
         filter,
         rows,
@@ -1953,7 +2002,11 @@ fn combat_card_name(
     }
 }
 
-fn target_seat_name(duel: &Duel, lang: Lang, seat: baylee_core::ids::PlayerId) -> String {
+pub(crate) fn target_seat_name(
+    duel: &Duel,
+    lang: Lang,
+    seat: baylee_core::ids::PlayerId,
+) -> String {
     use baylee_client_core::board::SeatRole;
     let role = duel
         .statics

@@ -12,9 +12,19 @@ use baylee_core::mana::ManaPool;
 /// a hand for each seat and a Forest library behind each.
 #[track_caller]
 pub fn table_now(seed: u64, seats: &[(&[CardIndex], &[CardIndex])]) -> Engine<RegistryLookup> {
+    table_at(baylee_core::preset::RULES_REVISION, seed, seats)
+}
+
+/// [`table_now`] under the rules of `rules_revision`.
+#[track_caller]
+pub fn table_at(
+    rules_revision: u16,
+    seed: u64,
+    seats: &[(&[CardIndex], &[CardIndex])],
+) -> Engine<RegistryLookup> {
     let mut table =
         Duel::table(seed, forest(), seats.len()).house_rules(baylee_core::preset::HouseRules {
-            rules_revision: baylee_core::preset::RULES_REVISION,
+            rules_revision,
             ..baylee_core::preset::HouseRules::default()
         });
     for (seat, (board, hand)) in seats.iter().enumerate() {

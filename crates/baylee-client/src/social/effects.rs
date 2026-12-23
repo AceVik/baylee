@@ -87,7 +87,8 @@ impl SocialHost {
                 }
                 self.save = Some((SAVE_DEBOUNCE, bytes));
             }
-            effect @ (Effect::AppendHistory { .. }
+            effect @ (Effect::SaveTables(_)
+            | Effect::AppendHistory { .. }
             | Effect::RewriteHistory { .. }
             | Effect::DeleteAllLocal) => {
                 if matches!(effect, Effect::DeleteAllLocal) {
@@ -104,11 +105,6 @@ impl SocialHost {
                 while self.toasts.len() > 6 {
                     self.toasts.pop_front();
                 }
-            }
-            Effect::Withdraw(about) => {
-                self.toasts
-                    .retain(|toast| toast.about.as_ref() != Some(&about));
-                self.withdrawn.push(about);
             }
             Effect::Sound(cue) => self.sounds.push(cue),
             Effect::OpenConversation(conv) => self.asks.push(UiAsk::Open(conv)),

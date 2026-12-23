@@ -158,8 +158,9 @@ fn play_or_pass(screen: &Screen, of: &Value, standing: &mut Standing) -> &'stati
         if others && standing.keys == 0 && !turn.is_multiple_of(5) {
             return SKIP;
         }
-        // A cost out of reach (an echo, a tax) is paid by no key: say no.
-        return if standing.keys % 6 == 5 { "N" } else { "Space" };
+        // A cost out of reach (an echo, a tax) is paid by no key: say no, and
+        // again, since one press only asks.
+        return if standing.keys % 6 >= 4 { "N" } else { "Space" };
     }
     match screen.hovered() {
         Some(card) if hand.contains(&card) && standing.walked.insert(card) => "Enter",

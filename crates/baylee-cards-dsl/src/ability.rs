@@ -2099,6 +2099,32 @@ pub enum Trigger {
         /// Where the land was.
         from: LandOrigin,
     },
+    // --- lane "values", newest sets (23.12.2026) ---
+    /// "Whenever a source you control deals exactly 1 damage to you" (*Sahir,
+    /// Visitor in Darkness*): once for each source and time it deals damage, in
+    /// combat or not. `EventObject` is the source, `EventPlayer` the player.
+    DealsExactDamageToPlayer {
+        /// What the source of the damage must match, for this ability's
+        /// controller.
+        source: &'static Filter,
+        /// Who is dealt it.
+        player: crate::effect::PlayerRel,
+        /// How much, no more and no less.
+        amount: u32,
+    },
+    /// "Whenever a spell or ability you control causes you to lose exactly 1
+    /// life" (*Sahir, Visitor in Darkness*): by an effect, or because the cost
+    /// of that spell or ability is paid with it (CR 119.4). Life lost with
+    /// damage does not count: the damage causes that (CR 120.3a).
+    LosesExactLifeTo {
+        /// Who loses it.
+        who: crate::effect::PlayerRel,
+        /// Who controls the spell or ability.
+        by: crate::effect::PlayerRel,
+        /// How much at one time, no more and no less.
+        amount: u32,
+    },
+    // --- end of lane "values" ---
 }
 
 /// The activated abilities [`Trigger::SpellOrAbility`] is about.

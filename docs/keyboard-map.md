@@ -31,10 +31,10 @@ the form and its draft alone. Reduced motion skips the fade.
 | Confirm / pass (ticks a row on a sheet holding the question, toggles nothing else, and does not declare an empty attack or block) | `Space` | implemented |
 | Undo the last local change to attacks, blocks, targets, discards or a numeric choice. A whole pile is one change. The current question stays open and nothing is sent. Text fields take precedence. | `Ctrl+Z` (`Cmd+Z` on macOS, using the active layout) | implemented |
 | While a payment is drafted (an armed spell or ability that taps for its mana, or this seat's CR 605.3a window): Pay — the chosen taps and the suggestion's, as one `PayWindow` in a window. A click (or `Enter`/`E` with the keyboard's card cursor on it; the pointer resting on a land is no cursor, so `Enter` after a correction by mouse pays) on a source that taps strikes it, on any other source of the payment chooses it, its colour settled where one answer will do | `Space` / `Enter` | implemented |
-| Cancel: a corrected payment draft back to its suggestion (nothing was sent), then the armed deed, then preview, then cards another seat revealed (one reveal a press), then the game menu, then the game log, then the zone browser *if the player may put it away*, then phase selection, then a corrected draft in this seat's payment window back to its suggestion (all at once; nothing was sent), then half-built answer, then a visit (home), then — only while the view names a cast (`PlayerView::casting`: its own questions and its payment window) — the cast itself (CR 734; the shelf's last answer "Abbrechen" / "Cancel cast" is the same door) | `Esc` | implemented |
+| Cancel: a corrected payment draft back to its suggestion (nothing was sent), then the armed deed, then the last target clicked for a trigger (its card's preview is still up), then preview, then cards another seat revealed (one reveal a press), then the game menu, then the game log, then the zone browser *if the player may put it away*, then phase selection, then a corrected draft in this seat's payment window back to its suggestion (all at once; nothing was sent), then half-built answer, then a visit (home), then — only while the view names a cast (`PlayerView::casting`: its own questions and its payment window) — the cast itself (CR 734; the shelf's last answer "Abbrechen" / "Cancel cast" is the same door) | `Esc` | implemented |
 | Put away cards another seat revealed (the sheet at the top; it also goes by itself after 7 s, longer for more cards) | `Esc`, or a press on the sheet | implemented |
 | Send what is armed (a second tap on the card does the same) | `Enter` / `Space` / `E` | implemented |
-| Move the card cursor (hand → own board → what a press does something with in own graveyard, exile, command zone or library top → opponents) | `W A S D` | implemented |
+| Move the card cursor (hand → own board → what a press does something with in own graveyard, exile, command zone or library top → opponents). Of a pile only the cards the table draws are stops; where one below them offers something, the cursor stops at the card that opens the browser, and the browser's cards are stops while it lists them | `W A S D` | implemented |
 | Activate the card under the cursor (play / select); on a merged card, one more of it — or one fewer, on a card of ones already chosen | `E` | implemented |
 | The whole merged card at once: declare, block or pick every permanent it stands for, as far as the choice takes (the pointer's `⇧`-click) | `⇧E` | implemented |
 | Visit the next seat in ring order — the camera stands behind a teammate's seat and across from an opponent's (`VisitCamera::Auto`), no card moves (past the last: home) | `F` | implemented |
@@ -44,13 +44,14 @@ the form and its draft alone. Reduced motion skips the fade.
 | Choose the table's arrangement (DESIGN-v8): the menu under the top-left pill; while it is up every key is the menu's — `↑` `↓` (or `W` `S`) walk the rows, `Enter`/`Space` choose, `1`–`9` choose a row, `Esc` or `P` shut it | `P`, the pill, or the game menu's row | implemented |
 | The next arrangement offered here (the pill flashes its name) | `⇧P` | implemented |
 | Arrange the free table's boards (the owner, 16.12.2026): the pointer moves, sizes and turns each board — its body, a corner, its knob; `Shift` held turns in 15° steps; a double click puts a board back — and the table's own presses answer nothing until it is pressed again, `Esc` or *Done*. Only at a free table | `M`, or *Bretter anordnen*, the arrangement menu's last row | implemented |
+| While a payment with Phyrexian mana is drafted: pay one more symbol with 2 life, from the left, then none again (`PayLife`; also a press on the symbol in the pay row; `docs/client.md` §"Colour or 2 life") | `Q` | implemented |
 | Open or shut the hand's drawer on a phone (DESIGN-v8 WA11; also the tab on the actions bar, tapped or swiped) | `I` | implemented |
 | Fold the question's sheet to its pill at the window's edge, or open it again; the question stands, and the table under the pill takes every pick (the owner, 08.10.2026; also the sheet's fold control and a press on the pill) | `X` | implemented |
 | Aim the next attack (or block) at the next defender; at a question that can name a player ("target player", "any target"), walk what it offers, and `E` takes the one aimed at | `C` / `⇧C` | implemented |
 | Declare nothing — no attackers, or no blockers | `O` | implemented |
 | Show a card's text instead of its art (while held) | `Cmd` / `Alt` | implemented |
 | Keep the card text on (latch, persisted) | `T` | implemented |
-| Open the zone browser (graveyards, exile, the stack) | `G`, a tap on the top card of a pile (unless that card is lit: then the tap casts it), or the tray's button | implemented |
+| Open the zone browser (graveyards, exile, the stack) | `G`, a tap on the top card of a pile, or on the one left under the hand a hover lifts off (unless that card is lit: then the tap casts it), or the tray's button | implemented |
 | Minimise the zone browser into the tray (the same three doors, and the button on its own head) | `G` / `Esc` / the button | implemented |
 | Open the game log, or shut it (#262) | `L`, the tray's scroll, or the cross on its head; `Esc` shuts it | implemented |
 | Log assistant, at the table and on the result sheet | `Ctrl`/`Cmd` + `P` toggles preview, with the same modifier `PageUp` and `PageDown` page through it. `Ctrl`/`Cmd` + `1`…`3` fills an empty draft. `Enter` asks the question. A wider excerpt requires an explicit press. `Esc` closes. | implemented |
@@ -67,7 +68,9 @@ the form and its draft alone. Reduced motion skips the fade.
 | Walk the ability sheet: its column / its mana pips | `W` `S` / `A` `D` | implemented |
 | Turn the ability sheet's page | `0` | implemented |
 | Mulligan keep / bottom | `K` / `B` | implemented |
-| Yes / no; in a payment window that pays for no cast (an echo, a tax), `N` is *Don't pay* | `Y` / `N` | implemented |
+| Yes / no; `N` is also *Don't pay* in a payment window that pays for no cast (an echo, a tax), pressed twice: the first press says that the card's consequence follows; and "Don't" where a trigger may go without a target | `Y` / `N` | implemented |
+| Remember this answer: this turn, this game, this deck, always, off (the bookmark beside the answers) | `⇧R` | implemented |
+| Take over from a remembered answer: hold any key to keep it waiting, `Esc` or *Stop* to answer everything yourself this turn | `Esc` | implemented |
 | Let the stack resolve (stop asking me) | `F6` | implemented |
 | Nothing more this turn (stop asking me) | `F7` | implemented |
 | Ask me again (cancel a hold) | `F6` / `F7`, or the way out on the shelf | implemented |
@@ -75,9 +78,13 @@ the form and its draft alone. Reduced motion skips the fade.
 | Report a problem: the report form, over the lobby or the table (#309); while it is up every key is the form's, `Esc` shuts it, `Ctrl`/`Cmd`+`V` pastes | `F8`, the table's corner button or game menu row, or the lobby's button | implemented |
 | Settings over the table (report of 30.10.2026): the settings screen's own sections that leave the table where it is; while it stands every key is the screen's: Tab and the arrows walk it, `Enter`/`Space` press, its search and a row being rebound type, and the table, the chat's `/` and `R` and a replay's keys hear none; `Esc` empties the search, closes a sheet, then puts it away (a report form over it has its `Esc` first) | the game menu's row | implemented |
 | Report sheet (window B): Tab walks kind → text → Attachments (and its rows while open) → What is sent → Copy as text (nowhere only) → Close → Send; the confirmation Back → Send now. `Ctrl`/`Cmd`+`Enter` sends from the text, `Enter` is a line break. `#` + a letter or `@` + a character opens suggestions (field behaviour, a text change, so `AltGr`+`Q` typing `@` fires nothing): `↑`/`↓` move, `Enter`/`Tab` take, `Esc` puts them away, a second `Esc` closes the sheet (draft kept) | in the report sheet | implemented |
-| Chat at the table (beta.8): `/` (by the character) opens the chat window on the last chat tab with `/` typed; `R` with `/r <last whisperer> `; `Ctrl`/`Cmd`+`Enter` empty. `Enter` stays the game's (`Primary`) until the box has the caret. While it does, every key is the box's but the F-keys: `Enter` sends (or takes a suggestion), `⇧Enter` a line break, `Esc` puts the suggestions away, then lets go of the keys (the draft is kept), `Tab`/`⇧Tab` take a suggestion or cycle the target (Table, Team, whisper partners, groups), `↑`/`↓` the suggestions or the lines sent, `Alt`+`1`…`6` the tabs. A right-press on a card while the box has the caret links it. `Action::Friends` (unbound) opens the friends drawer | at a table with a social session; Settings → Keys, group Chat | implemented |
+| Chat at the table (beta.8): folded to its button until it is taken out, then at the foot of the table. It takes no key until it is asked: a press into its field, or `/` (by the character) with `/` typed; `R` with `/r <last whisperer> `; `Ctrl`/`Cmd`+`Enter` empty. `Enter` stays the game's (`Primary`) until the box has the caret. While it does, every key is the box's but the F-keys: `Enter` sends (or takes a suggestion), `⇧Enter` a line break, `Esc` puts the suggestions away, then lets go of the keys (the draft is kept), `Tab`/`⇧Tab` take a suggestion or cycle the target (Table, Team, whisper partners, groups), `↑`/`↓` the suggestions or the lines sent, `Alt`+`1`…`6` the tabs, `Alt`+`↑` the chat's own buttons (next row). A right-press on a card while the box has the caret links it. `Action::Friends` (unbound) opens the friends drawer | at a table with a social session; Settings → Keys, group Chat | implemented |
+| The chat's own buttons: `Alt`+`↑` in the box puts the keyboard cursor on them, and until it is let go every key is the chat's. `Tab`/`⇧Tab` walk what is drawn: the older tables, larger, fold (in the window: close; in the waiting room: fold), then the older tables' back, delete and rows; `↑`/`↓` the rows, `Enter`/`Space` press. `Delete` or `Backspace` on a row asks, once more deletes that table's chat. `Esc` goes back a step (the question, the table read, the list) and then gives the keys back, `Alt`+`↓` goes back into the box. A press elsewhere, or the chat folded away, gives them back too (`social::window::stops`) | wherever the chat's box has the caret: at a table and in the lobby | implemented |
+| What the table has against a deck, in the waiting room: the focus on the gold tab at the deck opens it (`room::seat::reasons`) | `Enter`/`Space` keeps it open or puts it away, `Esc` puts it away before anything under it hears the key | implemented |
 | Chat in the lobby: the bottom-right chat pill opens the window and gives the box the caret; the friends button the drawer; keys in the box as at the table | lobby, deck builder | implemented |
 | Create or edit a table. Focusing starting life, decision time or free mulligans selects the value. `Enter` confirms just that number and keeps the sheet open. Use the primary button to submit after all values are valid. | `Tab`, `⇧Tab`, `Enter` | implemented |
+| Booster draft, the door: `Tab` walks parts, search, sets, seats and Create; the arrows walk the tiles by row and column; `Enter` chooses a set. `/` goes to the search. `Esc` closes the sheet, then the page | the draft's page before a pod | implemented |
+| Booster draft, the pack: the arrows choose a card by row and column; `Enter` takes it (the first `Enter` chooses, where nothing is chosen); `Space` shows it large and puts it down again; `P` opens and closes the pool where it is a sheet. `Esc` puts away the sheet, then the large card, then the choice, then the page; the draft goes on. Digits choose nothing: they stay the lobby's | while packs go round | implemented |
 | Deck builder: import a deck / export this one (`docs/deck-format.md`). In the import dialog `Ctrl`/`Cmd`+`V` pastes and `Enter` imports (asking first where something would be lost: `Enter` again imports, `Esc` goes back; or closes a finished import); with the caret in its search `Enter` takes the first card found (`⇧Enter` to the sideboard) and `Esc` goes back to the list; in the export dialog `←` `→` choose the format, `Ctrl`/`Cmd`+`C` copies, `Ctrl`/`Cmd`+`S` saves; `Esc` closes either | `Ctrl`/`Cmd`+`I` / `Ctrl`/`Cmd`+`E`, or the builder bar's buttons | implemented |
 | The assistant (`docs/client.md` §"The assistant"; only where Central offers it). In the deck builder the shortcut (`ShellAction::Assist`) or the wand beside the search opens its popover with the caret in the prompt, and closes it again; `Enter` in the prompt sends, `Esc` cancels the running job, else closes the popover. Atop the Create-table form `Enter` in the assistant's prompt sends it (not the form), and `Esc` cancels a running job before it closes the sheet. Tab walks the wand, prompt, tiers (arrows between them), Create filter or Cancel, the close mark, and Undo on the line an answer left | `Ctrl`/`Cmd`+`J`, `Enter`, `Esc` | implemented |
 | Deck builder, the card window (a row's body, `Space`, its picture or ⋯ › Choose printing…): `Enter` presses the focused control (from the window, Add to deck or Apply printing); `⇧Enter` adds to the other zone from any stop (the kit never takes `⇧Enter` for the focused control); `←` `→` the previous or next card of the list it came from, or the printings while the strip has the focus (`Home` `End` `PageUp` `PageDown` there too); `+` `−` the main count, with `Shift` on the keypad the sideboard's; `F` turns a two-faced printing; `C` sets or clears the commander; `Esc` closes it, never the builder | `Enter`, `⇧Enter`, `←` `→`, `+` `−`, `F`, `C`, `Esc` | implemented |
@@ -537,7 +544,8 @@ A card in hand can be lit two ways. **Gold** is the engine offering it: the
 mana is floating and one click casts it. **Indigo** is the client offering to
 tap for it: the mana is not floating, the lands to make it are, and one click
 taps them and then casts. Nothing is spent that a player would want to decide
-— Phyrexian mana is never paid with life, and `{X}` is never guessed at — and
+— Phyrexian mana is paid with life only where the player switched its symbol
+to life on the pay row (a press on it, or `Q`), and `{X}` is never guessed at — and
 if anything about the board changes mid-way the taps stop and the turn comes
 back with a line in the prompt bar saying why (see `docs/client.md`
 §"Tapping lands for a spell"). Tapping a land by hand still works and always
@@ -618,7 +626,7 @@ key can never take a way out the sheet does not show.
 
 | Action | Default | What it does |
 |---|---|---|
-| The click / confirm | `Enter` / `Space` | presses the lead answer — *play again* at a gateway's table, *back to the lobby* offline |
+| The click / confirm | `Enter` / `Space` | presses the lead answer, the first on the sheet: *play again* at a gateway's table, *back to the draft* after a draft's match, else *watch replay* or *back to the lobby* |
 | Cancel | `Esc` | always the way back to the lobby |
 
 A replay's end sheet leads with *Watch again*; `Esc` is *Back to replays*.
@@ -660,9 +668,11 @@ Every `Pending` variant is operable without a pointer device; focus is always
 visible; no action requires drag-and-drop (drag has a keyboard equivalent).
 Unbinding an action is allowed — a pointer can still reach everything.
 
-Repeated target choices: `Shift+Enter` explicitly confirms the selected targets
-for the current series (rebindable in Settings). Normal confirmation still answers
-only one choice.
+A run of equal triggers (`docs/client.md` §"Answering a run of equal triggers"):
+`E` or a click aims the next one, `Space` sends what is aimed, all of them where
+hits on the one target named add up, `Shift+Enter` (rebindable in Settings) does
+the same, and `N` is "Don't" for those without a target. `Space` with nothing aimed
+does nothing.
 
 ### Baylee's remembrance book
 

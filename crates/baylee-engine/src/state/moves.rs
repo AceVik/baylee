@@ -168,7 +168,10 @@ impl GameState {
             .collect();
         for (card, tap_on_phase_in) in phased {
             self.phase_in(card);
-            if tap_on_phase_in && self.set_tapped(card, true) {
+            let is_back = self
+                .object(card)
+                .is_some_and(|o| !o.status.contains(crate::object::Status::PHASED_OUT));
+            if tap_on_phase_in && is_back && self.set_tapped(card, true) {
                 self.record_tap_event(card, true, Cause::Effect);
             }
         }

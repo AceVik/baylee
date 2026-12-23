@@ -47,6 +47,11 @@ impl Kept {
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Primary(pub Press);
 
+/// What Space means where it is not what Enter means: a card of an open pack
+/// is shown large.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct OnSpace(pub Press);
+
 /// A deck tile, by its index in the deck list: `Delete` and `⇧F10` act on it.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct TileOf(pub usize);
@@ -58,7 +63,7 @@ pub(super) fn keys_press(
     mut clicks: MessageReader<PointerClick>,
     parents: Query<&ChildOf>,
     presses: Query<&Press>,
-    primaries: Query<&Primary>,
+    primaries: Query<(Option<&Primary>, Option<&OnSpace>)>,
     disabled: Query<(), With<crate::shellkit::controls::Disabled>>,
     focus: Res<InputFocus>,
     stops: Query<&Stop>,
@@ -95,10 +100,11 @@ pub(super) fn keys_press(
             if enter && radio(&a.stop, presses.get(a.entity).ok()) {
                 return Some(Press::Play(super::play::PlayPress::Open));
             }
-            primaries
-                .get(a.entity)
+            let (primary, space) = primaries.get(a.entity).unwrap_or_default();
+            space
+                .filter(|_| !enter)
                 .map(|p| p.0)
-                .ok()
+                .or_else(|| primary.map(|p| p.0))
                 .or_else(|| presses.get(a.entity).ok().copied())
         })
         .collect();
@@ -348,6 +354,16 @@ pub(super) fn initial_focus(
         Some("challenges") => first("challenges", "tasks")
             .or_else(|| first("challenges", "play"))
             .or_else(|| first("challenges", "refresh")),
+        Some("draft") => first("draft", "pack")
+            .or_else(|| first("draft", "sets"))
+            .or_else(|| first("draft", "start"))
+            .or_else(|| first("draft", "play"))
+            .or_else(|| first("draft", "build"))
+            .or_else(|| first("draft", "segments"))
+            .or_else(|| first("draft", "leave")),
+        Some("draft-sheet") => {
+            first("draft-sheet", "create").or_else(|| first("draft-sheet", "close"))
+        }
         Some("challenge-confirm") => first("challenge-confirm", "cancel"),
         Some("echoes") => {
             let chosen = first("echoes", "play")
@@ -469,6 +485,7 @@ pub(super) fn down_from_search(
     let list = match (here.table, here.id) {
         ("play", "search") => "tables",
         ("decks", "search") => "tiles",
+        ("draft", "search") => "sets",
         _ => return,
     };
     let first = stops

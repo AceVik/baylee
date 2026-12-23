@@ -66,6 +66,21 @@ fn delayed_admission_cannot_take_back_a_newer_socket_even_with_the_same_token() 
 }
 
 #[test]
+fn a_chair_knows_since_when_its_player_is_away() {
+    let (mut game, _frames) = game();
+    assert_eq!(game.seats[0].away_since(5), Some(5), "never came");
+    let socket = reserved(&mut game);
+    let link = socket.attach(&mut game, 0).unwrap();
+    assert_eq!(game.seats[0].away_since(5), None);
+    let before = crate::auth::now_secs();
+    socket.detach(&mut game, 0, &link);
+    let since = game.seats[0].away_since(5);
+    assert!(since.is_some_and(|since| since >= before), "{since:?}");
+    reserved(&mut game).attach(&mut game, 0).unwrap();
+    assert_eq!(game.seats[0].away_since(5), None, "back again");
+}
+
+#[test]
 fn replaced_socket_cannot_forward_resync_or_detach_the_current_socket() {
     let (mut game, mut frames) = game();
     let first = reserved(&mut game);

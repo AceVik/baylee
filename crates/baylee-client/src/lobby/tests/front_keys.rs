@@ -12,7 +12,7 @@ use bevy::input::ButtonState;
 use bevy::input_focus::InputFocus;
 
 /// One key as a keyboard sends it, then two frames.
-pub(super) fn press_key(app: &mut App, code: KeyCode, logical: Key, held: &[KeyCode]) {
+pub(in crate::lobby) fn press_key(app: &mut App, code: KeyCode, logical: Key, held: &[KeyCode]) {
     {
         let mut codes = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
         codes.reset_all();
@@ -44,12 +44,12 @@ pub(super) fn press_key(app: &mut App, code: KeyCode, logical: Key, held: &[KeyC
     app.update();
 }
 
-pub(super) fn tab(app: &mut App, back: bool) {
+pub(in crate::lobby) fn tab(app: &mut App, back: bool) {
     let held: &[KeyCode] = if back { &[KeyCode::ShiftLeft] } else { &[] };
     press_key(app, KeyCode::Tab, Key::Tab, held);
 }
 
-pub(super) fn focused(app: &App) -> Option<Stop> {
+pub(in crate::lobby) fn focused(app: &App) -> Option<Stop> {
     app.world().resource::<FocusReport>().stop
 }
 

@@ -95,6 +95,13 @@ struct Turning {
     rest: &'static str,
 }
 
+impl Turning {
+    /// One creature card is found: nothing else is assimilated (CR 701.72b).
+    fn finds_one_creature(&self) -> bool {
+        self.count == "Amount::Fixed(1)" && self.filter == "Filter::CREATURE"
+    }
+}
+
 impl Tx<'_> {
     /// `DigUntil`, with everything the following lines say of the cards.
     pub(super) fn zones2_reveal_until(
@@ -338,7 +345,7 @@ impl Tx<'_> {
                 }
                 "Assimilate" if names.found(step.peek("Defined")) => {
                     step.take("Defined");
-                    if turning.count != "Amount::Fixed(1)" || !libraries.is_one() {
+                    if !turning.finds_one_creature() || !libraries.is_one() {
                         return None;
                     }
                     follow

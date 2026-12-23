@@ -450,6 +450,7 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::DealsCombatDamageToCreature(_) => dst[5] = 1.0,
         Trigger::DealsDamage(_)
         | Trigger::DealsDamageOfExactly { .. }
+        | Trigger::DealsExactDamageToPlayer { .. }
         | Trigger::DealsDamageToOpponent(_)
         | Trigger::DealsDamageToPlayer { .. }
         | Trigger::DealsNoncombatDamageToPlayer { .. }
@@ -480,6 +481,7 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::PlaysAnotherLand
         | Trigger::GainsLife(_)
         | Trigger::LosesLife(_)
+        | Trigger::LosesExactLifeTo { .. }
         | Trigger::LifeFirstTimeEachTurn { .. }
         | Trigger::Draws(_)
         | Trigger::DrawsExceptFirst(_)

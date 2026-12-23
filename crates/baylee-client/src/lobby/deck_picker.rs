@@ -49,6 +49,10 @@ pub(crate) struct State {
     pub(crate) color_mask: u8,
     /// Hide illegal or gateway-blocked decks when enabled.
     pub(crate) only_legal: bool,
+    /// Hide decks of another format than the table's, where a room asks.
+    pub(crate) only_fitting: bool,
+    /// The page of a list too long for one, counted from 0.
+    pub(crate) page: usize,
     /// Bumped whenever filter/sort changes so retained screens (Ranked) repaint.
     pub(crate) revision: u64,
     /// Keep a library search independent from a transient selection dialog.
@@ -83,7 +87,7 @@ pub(super) fn finish(state: &mut LobbyState) {
 
 impl State {
     pub(crate) fn has_filters(&self, query: &str) -> bool {
-        !query.trim().is_empty() || self.color_mask != 0 || self.only_legal
+        !query.trim().is_empty() || self.color_mask != 0 || self.only_legal || self.only_fitting
     }
 
     fn bump(&mut self) {
@@ -97,12 +101,16 @@ pub(crate) enum DeckPickerPress {
     CycleSort,
     ToggleColor(u8),
     ToggleLegalOnly,
+    ToggleFitting,
     ClearSearch,
     ClearFilters,
+    Page(usize),
 }
 
 impl DeckPickerPress {
     pub(super) fn handle(self, state: &mut LobbyState) {
+        // What is listed changes, so the list starts again.
+        state.deck_picker.page = 0;
         match self {
             Self::CycleSort => {
                 let all = shelf::Sort::ALL;
@@ -118,6 +126,10 @@ impl DeckPickerPress {
             Self::ToggleLegalOnly => {
                 state.deck_picker.only_legal = !state.deck_picker.only_legal;
             }
+            Self::ToggleFitting => {
+                state.deck_picker.only_fitting = !state.deck_picker.only_fitting;
+            }
+            Self::Page(page) => state.deck_picker.page = page,
             Self::ClearSearch => {
                 state.lobby.set_field(Field::DeckSearch, "");
             }
@@ -125,6 +137,7 @@ impl DeckPickerPress {
                 state.lobby.set_field(Field::DeckSearch, "");
                 state.deck_picker.color_mask = 0;
                 state.deck_picker.only_legal = false;
+                state.deck_picker.only_fitting = false;
             }
         }
         state.deck_picker.bump();
@@ -259,7 +272,7 @@ mod league;
 pub(crate) use league::LeagueMark;
 
 mod toolbar;
-pub(crate) use toolbar::{color_filters, toolbar};
+pub(crate) use toolbar::{color_filters, filter_button, toolbar};
 
 mod tiles;
 pub(crate) use tiles::{choice_card, choice_grid, deck_tile};
@@ -268,6 +281,8 @@ pub(super) use tiles::{locked_card, trigger_card};
 
 mod dialog;
 pub(super) use dialog::{Dialog, dialog};
+mod pager;
+pub(super) use pager::pager;
 
 #[cfg(test)]
 mod tests {
@@ -379,8 +394,7 @@ mod tests {
             sort: shelf::Sort::Name,
             color_mask: 0,
             only_legal: true,
-            revision: 0,
-            previous_search: None,
+            ..default()
         };
         let shown = filter_and_sort(&decks, None, Some("standard"), "", &picker);
         assert_eq!(shown, vec![2, 1]);

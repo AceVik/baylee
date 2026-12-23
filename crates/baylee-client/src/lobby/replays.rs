@@ -54,6 +54,8 @@ pub(crate) enum Online {
     Asking(u64),
     /// Read.
     Read,
+    /// The first page did not come: the list offers to ask for it again.
+    Missed,
 }
 
 /// Sort order for the Replays list.
@@ -164,9 +166,12 @@ pub(crate) struct ReplaysUi {
     pub(crate) end_share: Option<(String, bool)>,
     /// What the gateway holds of that consent as far as it has said, with
     /// the game's id; a game it said nothing of is shared, as it begins.
-    end_held: Option<(String, bool)>,
-    /// A change of it is under way, in this epoch of the gateway.
-    end_asking: Option<u64>,
+    pub(super) end_held: Option<(String, bool)>,
+    /// The change of it that is under way.
+    end_asking: Option<ShareAsked>,
+    /// Why the last change of it was not taken, with the game's id, until
+    /// the box is pressed again.
+    end_refused: Option<(String, String)>,
     /// The end sheet's ways are drawn again (the consent was flipped).
     pub(crate) end_redraw: bool,
 }
@@ -179,10 +184,39 @@ impl ReplaysUi {
         self.archived = Online::Unasked;
     }
 
-    /// Whether the end sheet of `game` shows it as shared.
+    /// Whether the player wants `game` shared, as last pressed on its end
+    /// sheet.
     pub(super) fn end_shares(&self, game: &str) -> bool {
         shares(self.end_share.as_ref(), game)
     }
+
+    /// What the end sheet of `game` says of its consent. Neither shared nor
+    /// hidden while the gateway has not said so: a box that said "not shared"
+    /// from the press on was wrong until the answer came.
+    pub(super) fn end_consent(&self, game: &str) -> EndConsent<'_> {
+        let wish = self.end_shares(game);
+        let asking = self.end_asking.as_ref().is_some_and(|a| a.game == game);
+        EndConsent {
+            wish,
+            settled: !asking && wish == shares(self.end_held.as_ref(), game),
+            refused: self
+                .end_refused
+                .as_ref()
+                .filter(|(of, _)| of == game)
+                .map(|(_, why)| why.as_str()),
+        }
+    }
+}
+
+/// The consent as the end sheet draws it.
+pub(super) struct EndConsent<'a> {
+    /// What the player pressed.
+    pub(super) wish: bool,
+    /// Whether the gateway holds the same, and is not being asked for a
+    /// change.
+    pub(super) settled: bool,
+    /// Why it did not take the last press.
+    pub(super) refused: Option<&'a str>,
 }
 
 /// A control of the Replays tab.
@@ -215,7 +249,8 @@ pub(crate) enum ReplaysPress {
     /// Flip whether the viewer shares their hand and deck in entry `i`'s
     /// replays (§18.2; a hosted game).
     Share(usize),
-    /// The next page of online games.
+    /// The next page of online games, or the first one again after it was
+    /// missed.
     Older,
 }
 
@@ -274,7 +309,13 @@ impl ReplaysPress {
                 }
             }
             Self::Older => {
-                let offset = state.replays.library.online_held;
+                // The pages of an earlier visit may still be held: a first
+                // page that was missed is asked for from its beginning.
+                let offset = if state.replays.online == Online::Missed {
+                    0
+                } else {
+                    state.replays.library.online_held
+                };
                 ask_online(state, cx.mailbox, offset);
             }
         }
@@ -402,7 +443,7 @@ fn send_share(
 /// What came of a change: taken, or why not.
 type Taken = Result<(), NotTaken>;
 
-/// Why a change was not taken, in the gateway's words, and whether that is
+/// Why a change was not taken, as the player reads it, and whether that is
 /// certain: a request nobody answered may have arrived all the same.
 pub(crate) struct NotTaken {
     why: String,
@@ -412,6 +453,13 @@ pub(crate) struct NotTaken {
 /// A refusal alone is worth a word.
 fn refusal(taken: Taken) -> Option<Reply> {
     taken.err().map(|not| Reply::ReplayRefused { why: not.why })
+}
+
+/// A change of the end sheet's consent on its way to the gateway.
+pub(crate) struct ShareAsked {
+    epoch: u64,
+    game: String,
+    shared: bool,
 }
 
 /// What came of the end sheet's consent for `game`, asked to be `shared`.
@@ -433,8 +481,9 @@ fn shares(said: Option<&(String, bool)>, game: &str) -> bool {
 pub(super) fn share_from_the_end(state: &mut LobbyState, mailbox: &Mailbox, game: String) {
     let shared = state.replays.end_shares(&game);
     state.replays.end_share = Some((game, !shared));
+    state.replays.end_refused = None;
     state.replays.end_redraw = true;
-    if state.replays.end_asking != Some(state.gateway_epoch) {
+    if state.replays.end_asking.is_none() {
         ask_share(state, mailbox);
     }
 }
@@ -457,16 +506,24 @@ fn ask_share(state: &mut LobbyState, mailbox: &Mailbox) {
             taken,
         }))
     }) {
-        state.replays.end_asking = Some(state.gateway_epoch);
+        state.replays.end_asking = Some(ShareAsked {
+            epoch: state.gateway_epoch,
+            game,
+            shared,
+        });
     } else {
-        state.replays.end_share = Some((game, held));
+        // No session to send it with.
+        let why = Phrase::ReplayChangeUnconfirmed.text(state.lobby.lang());
+        state.replays.end_share = Some((game.clone(), held));
+        state.replays.end_refused = Some((game, why.to_string()));
+        state.replays.end_redraw = true;
     }
 }
 
-/// The gateway answered the end sheet's consent, or nobody did. The box shows
-/// what the gateway holds: left as pressed, it said "not shared" over a hand
-/// the others could go on seeing. Where that is not known it says "shared",
-/// which another press can change.
+/// The gateway answered the end sheet's consent, or nobody did. The box goes
+/// back to what the gateway holds, with the reason beside it: left as pressed,
+/// it said "not shared" over a hand the others could go on seeing. Where that
+/// is not known it says "shared", which another press can change.
 pub(super) fn share_answered(state: &mut LobbyState, mailbox: &Mailbox, answer: ShareAnswer) {
     let ShareAnswer {
         game,
@@ -474,6 +531,7 @@ pub(super) fn share_answered(state: &mut LobbyState, mailbox: &Mailbox, answer: 
         taken,
     } = answer;
     state.replays.end_asking = None;
+    state.replays.end_redraw = true;
     let held = match &taken {
         Ok(()) => shared,
         Err(not) => shares(state.replays.end_held.as_ref(), &game) || (shared && !not.certain),
@@ -482,10 +540,9 @@ pub(super) fn share_answered(state: &mut LobbyState, mailbox: &Mailbox, answer: 
     if let Err(not) = taken {
         // Pressed again since: that choice still stands, and goes out below
         // where the gateway holds another.
-        let asked = Some((game, shared));
-        if state.replays.end_share == asked {
-            state.replays.end_share = asked.map(|(game, _)| (game, held));
-            state.replays.end_redraw = true;
+        if state.replays.end_share == Some((game.clone(), shared)) {
+            state.replays.end_refused = Some((game.clone(), not.why.clone()));
+            state.replays.end_share = Some((game, held));
         }
         refused(state, not.why);
     }
@@ -512,6 +569,27 @@ pub(super) fn hear_share(mut state: ResMut<LobbyState>, mailbox: Res<Mailbox>) {
         {
             share_answered(&mut state, &mailbox, answer);
         }
+    }
+    // Asked of a gateway or a session that is gone: its answer is not heard.
+    let epoch = state.gateway_epoch;
+    if state
+        .replays
+        .end_asking
+        .as_ref()
+        .is_some_and(|asked| asked.epoch != epoch)
+        && let Some(ShareAsked { game, shared, .. }) = state.replays.end_asking.take()
+    {
+        let why = Phrase::ReplayChangeUnconfirmed.text(state.lobby.lang());
+        let taken = Err(NotTaken {
+            why: why.to_string(),
+            certain: false,
+        });
+        let answer = ShareAnswer {
+            game,
+            shared,
+            taken,
+        };
+        share_answered(&mut state, &mailbox, answer);
     }
 }
 
@@ -541,25 +619,17 @@ fn send(
         .insert("Authorization", format!("Bearer {token}"));
     let box_ = Arc::clone(&mailbox.0);
     let epoch = state.gateway_epoch;
+    let lang = state.lobby.lang();
     crate::transport::fetch(request, move |answer| {
         let taken = match answer {
             Ok(response) if response.ok => Ok(()),
-            Ok(response) => {
-                #[derive(serde::Deserialize)]
-                struct Refused {
-                    error: String,
-                }
-                Err(NotTaken {
-                    why: serde_json::from_slice::<Refused>(&response.bytes).map_or_else(
-                        |_| format!("{} {}", response.status, response.status_text),
-                        |r| r.error,
-                    ),
-                    // A 5xx may be a proxy's, for an answer it lost.
-                    certain: response.status < 500,
-                })
-            }
-            Err(why) => Err(NotTaken {
-                why,
+            Ok(response) => Err(NotTaken {
+                why: super::http::gateway_error(lang, &response),
+                // A 5xx may be a proxy's, for an answer it lost.
+                certain: response.status < 500,
+            }),
+            Err(_) => Err(NotTaken {
+                why: Phrase::ReplayChangeUnconfirmed.text(lang).to_string(),
                 certain: false,
             }),
         };
@@ -586,7 +656,10 @@ pub(super) fn unread(state: &mut LobbyState, archived: bool) {
     if archived {
         state.replays.archived = Online::Unasked;
     } else {
-        state.replays.online = Online::Read;
+        state.replays.online = match state.replays.online {
+            Online::Asking(0) => Online::Missed,
+            _ => Online::Read,
+        };
     }
     let lang = state.lobby.lang();
     state
@@ -1587,12 +1660,18 @@ pub(super) fn draw(
         let row = entry_row(commands, root, kit, state, i, entry, offset, lang);
         commands.entity(scroll).add_child(row);
     }
-    if ui.library.more_online() && ui.filters.source != SourceFilter::House {
+    let missed = ui.online == Online::Missed;
+    if (missed || ui.library.more_online()) && ui.filters.source != SourceFilter::House {
+        let (icon, words) = if missed {
+            (crate::hud::glyph::REFRESH, Phrase::ShellRetry.text(lang))
+        } else {
+            ('\u{f017}', ReplayPhrase::OlderOnline.text(lang))
+        };
         let older = controls::button_with_icon(
             commands,
             kit,
-            '\u{f017}',
-            ReplayPhrase::OlderOnline.text(lang),
+            icon,
+            words,
             Weight::Secondary,
             if matches!(ui.online, Online::Asking(_)) {
                 Live::No(Phrase::VeilTalking.text(lang))

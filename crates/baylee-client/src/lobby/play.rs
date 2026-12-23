@@ -172,7 +172,7 @@ pub(super) fn draw(
     if let Some(practice) = super::planes::current(state) {
         super::planes::draw(commands, root, practice, kit, scrolled, parent_scrolls);
     } else if state.draft.visible(state) {
-        super::drafting::draw(commands, root, state, kit, scrolled, parent_scrolls);
+        super::drafting::draw(commands, root, state, kit, scrolled);
     } else {
         home(commands, root, state, metrics, kit, scrolled);
     }
@@ -228,51 +228,43 @@ fn home(
         ))
         .id();
     commands.entity(root).add_child(body);
+    // Under each other the tables come first, with the row that finds and
+    // opens one as their head; beside the lane that row opens the lane.
+    let tables_first = tables_first(state, kit);
+    walk_as_drawn(commands, tables_first);
+    let mut tables_more = None;
+    if tables_first {
+        tables_more = tables(commands, body, state, metrics, kit, scrolled);
+    }
     let lane = activity_lane(commands, body, metrics, kit, scrolled, solo);
-    if !state.lobby.offline() && state.lobby.token().is_some() && state.lobby.awaiting().is_none() {
-        super::drafting::entry(commands, lane, kit);
-    }
-    if super::planes::available(state) {
-        super::planes::entry(commands, lane, kit);
-    }
-    // Where the lane carries the Daily and Weekly tasks the Adventure stands
-    // below them (owner, 15.12.2026); elsewhere it opens the lane.
-    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-    if !activities {
-        activities::adventure(commands, lane, state, kit);
-    }
-    // A guest at a gateway has the ranked tile alone; an account has it in
-    // the modes' rows (`activities::draw`).
-    #[cfg(not(target_arch = "wasm32"))]
-    if !state.lobby.offline() && !activities {
-        activities::guest_mode(commands, lane, kit);
-    }
-    let hero_more = if activities {
-        activities::draw(commands, lane, state, kit);
-        #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-        activities::adventure(commands, lane, state, kit);
-        HeroAnchors::default()
-    } else if state.lobby.offline() {
-        let hero = hero(commands, lane, state, metrics, kit);
+    // The same for a guest and for an account: a table first, then Ranked,
+    // the Adventure, and the two small entries.
+    let mut hero_more = HeroAnchors::default();
+    if state.lobby.offline() && !activities {
+        hero_more = hero(commands, lane, state, metrics, kit);
         #[cfg(not(target_arch = "wasm32"))]
         activities::leaderboards(commands, lane, kit);
-        hero
-    } else {
-        discovery::sidebar(commands, lane, state, kit);
-        HeroAnchors::default()
-    };
-    if side && !activities {
+    } else if !tables_first {
+        discovery::next_table(commands, lane, state, kit);
+    }
+    if activities {
+        activities::draw(commands, lane, state, kit);
+    } else if !state.lobby.offline() {
+        #[cfg(not(target_arch = "wasm32"))]
+        activities::guest_mode(commands, lane, kit);
+    }
+    #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+    activities::adventure(commands, lane, state, kit);
+    activities::small(commands, lane, state, kit);
+    #[cfg(target_arch = "wasm32")]
+    if !state.lobby.offline() {
+        discovery::not_here(commands, lane, kit);
+    }
+    if !activities {
         recent(commands, lane, state, kit);
     }
-    let tables_more = if solo {
-        None
-    } else {
-        tables(commands, body, state, metrics, kit, scrolled)
-    };
-    if !side && !activities {
-        // A landscape phone keeps recent games in its scrollable activity
-        // lane, so they never form a third column beside the table list.
-        recent(commands, body, state, kit);
+    if !tables_first && !solo {
+        tables_more = tables(commands, body, state, metrics, kit, scrolled);
     }
     menu(commands, root, state, kit, hero_more, tables_more);
     if state.play.picker {
@@ -286,6 +278,26 @@ fn home(
             commands, root, state, metrics, kit, draft, *editing, scrolled,
         );
     }
+}
+
+/// Whether the tables stand over the lane: a window too narrow for one
+/// beside the other, and a gateway to find tables at.
+fn tables_first(state: &LobbyState, kit: Kit) -> bool {
+    matches!(kit.m.frame, ShellFrame::Compact | ShellFrame::Narrow) && state.can_play_online()
+}
+
+/// Tab goes through the page in the order it is read as it is drawn now.
+fn walk_as_drawn(commands: &mut Commands, tables_first: bool) {
+    let order = if tables_first {
+        &orders::PLAY_TABLES_FIRST
+    } else {
+        &orders::PLAY
+    };
+    commands.queue(move |world: &mut World| {
+        if let Some(mut tables) = world.get_resource_mut::<crate::shellkit::focus::TabTables>() {
+            tables.walk(order);
+        }
+    });
 }
 
 fn activity_lane(
@@ -363,7 +375,11 @@ fn activity_lane(
             if fold_gap > 0.0 {
                 n.margin.right = px_fixed(-fold_gap);
             }
-            n.flex_shrink = 0.0;
+            // Under the tables it gives way to them, and scrolls.
+            n.flex_shrink = if side || solo { 0.0 } else { 1.0 };
+            if !side {
+                n.min_height = px(0);
+            }
         });
     commands.entity(body).add_child(band);
     lane

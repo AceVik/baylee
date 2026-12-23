@@ -922,10 +922,9 @@ fn parts_payable(view: &PlayerView, card: ObjectId, parts: &[CostPart]) -> bool 
                 .seat(resource_player(view))
                 .is_some_and(|seat| seat.library_count >= u32::from(*n)),
             // The engine offers the spell only while every other player can
-            // gain life; the view says nothing that contradicts it.
-            CostDeed::OthersGainLife(_) => true,
-            // No spell in the pool; the engine says whether it can be paid.
-            CostDeed::PayLife(_) => true,
+            // gain life; the view says nothing that contradicts it. No spell in
+            // the pool pays life this way, and the engine says whether one can.
+            CostDeed::OthersGainLife(_) | CostDeed::PayLife(_) => true,
             CostDeed::UnattachSelf | CostDeed::UnattachGrantor => false,
         },
         CostPart::Behold(filter) | CostPart::BeholdAndExile(filter) => {

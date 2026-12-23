@@ -25,6 +25,7 @@ mod ai_target_sides;
 mod ai_upkeep_payments;
 mod ai_ward;
 mod ai_wave28_combat_survival;
+mod draft_decks;
 mod fair_house;
 mod generation_pins;
 mod house_table;

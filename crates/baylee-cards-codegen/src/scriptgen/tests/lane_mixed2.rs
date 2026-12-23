@@ -395,8 +395,17 @@ fn a_library_is_exiled_but_for_its_bottom_cards() {
         &sorcery(each),
         &[&said_of("PlayerRel::EachPlayer", 6, true)],
     );
-    // Whose library is counted has to be whose library is exiled.
-    refused(&sorcery(&each.replace("RememberedPlayerCtrl", "YouCtrl")));
+    // Where the script counts the caster's library, each player exiles by that
+    // number: another sentence, which "all but the bottom six" must not say.
+    let yours = sorcery(&each.replace("RememberedPlayerCtrl", "YouCtrl"));
+    says(
+        &yours,
+        &[
+            "library: PlayerRel::EventPlayer",
+            "Amount::SaturatingSub { base: &Amount::CountOf { filter: &Filter::Any, zone: ZoneSel::LibraryYou }, subtract: 6 }",
+        ],
+    );
+    assert!(!said(&yours).contains("ExileAllButBottom"));
 }
 
 /// A permanent with `statics`, one per line.

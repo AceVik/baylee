@@ -26,6 +26,9 @@ pub(super) struct SubmittedDeck {
     playmat: Option<String>,
 }
 
+/// What a deck lent to one table has as its kind; it has no row.
+pub(crate) const SUBMITTED: &str = "submitted";
+
 pub(super) async fn chosen(
     state: &Shared,
     owner: &str,
@@ -70,7 +73,7 @@ pub(super) async fn chosen(
     let deck = Deck {
         id: auth::new_id(),
         account_id: owner.to_owned(),
-        kind: "submitted".into(),
+        kind: SUBMITTED.into(),
         name: body.name,
         format: body
             .format

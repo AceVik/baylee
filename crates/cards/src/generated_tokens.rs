@@ -9140,6 +9140,7 @@ pub static LEVIATHAN_6_5_BLUE_HEXPROOF: TokenDef = TokenDef {
     keywords: KeywordSet::HEXPROOF,
     ..TokenDef::DEFAULT
 };
+
 /// black legendary enchantment Selenia's Curse with enchant player.
 pub static SELENIA_S_CURSE_LEGENDARY_ENCHANTMENT_BLACK_ENCHANT_PLAYER_AB698B339: TokenDef =
     TokenDef {
@@ -9164,6 +9165,66 @@ pub static SELENIA_S_CURSE_LEGENDARY_ENCHANTMENT_BLACK_ENCHANT_PLAYER_AB698B339:
         ],
         ..TokenDef::DEFAULT
     };
+
+/// 2/1 black green Spider with menace and reach.
+pub static SPIDER_2_1_BLACK_GREEN_MENACE_REACH: TokenDef = TokenDef {
+    name: "Spider",
+    colors: ColorSet::from_slice(&[Color::Black, Color::Green]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::SPIDER],
+    power: Some(2),
+    toughness: Some(1),
+    keywords: KeywordSet::MENACE.union(KeywordSet::REACH),
+    ..TokenDef::DEFAULT
+};
+
+/// 1/1 green legendary Porthos.
+pub static PORTHOS_LEGENDARY_1_1_GREEN: TokenDef = TokenDef {
+    name: "Porthos",
+    colors: ColorSet::from_slice(&[Color::Green]),
+    types: TypeSet::CREATURE,
+    supertypes: SupertypeSet::LEGENDARY,
+    subtypes: &[creature::DOG],
+    power: Some(1),
+    toughness: Some(1),
+    ..TokenDef::DEFAULT
+};
+
+/// 3/1 red artifact Construct with haste.
+pub static CONSTRUCT_ARTIFACT_3_1_RED_HASTE: TokenDef = TokenDef {
+    name: "Construct",
+    colors: ColorSet::from_slice(&[Color::Red]),
+    types: TypeSet::ARTIFACT.union(TypeSet::CREATURE),
+    subtypes: &[creature::CONSTRUCT],
+    power: Some(3),
+    toughness: Some(1),
+    keywords: KeywordSet::HASTE,
+    ..TokenDef::DEFAULT
+};
+
+/// 4/4 white Bird Soldier with flying.
+pub static BIRD_SOLDIER_4_4_WHITE_FLYING: TokenDef = TokenDef {
+    name: "Bird Soldier",
+    colors: ColorSet::from_slice(&[Color::White]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::BIRD, creature::SOLDIER],
+    power: Some(4),
+    toughness: Some(4),
+    keywords: KeywordSet::FLYING,
+    ..TokenDef::DEFAULT
+};
+
+/// 0/1 white Human.
+pub static HUMAN_0_1_WHITE_A98EA4067: TokenDef = TokenDef {
+    name: "Human",
+    colors: ColorSet::from_slice(&[Color::White]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::HUMAN],
+    power: Some(0),
+    toughness: Some(1),
+    abilities: &[static_ability!(Filter::Any, Modifier::CantPhaseIn)],
+    ..TokenDef::DEFAULT
+};
 
 /// Every token there is, in the order ids were assigned.
 pub static ALL: &[&TokenDef] = &[
@@ -10648,6 +10709,11 @@ pub static ALL: &[&TokenDef] = &[
     &SANCTUM_A20C146E5,
     &LEVIATHAN_6_5_BLUE_HEXPROOF,
     &SELENIA_S_CURSE_LEGENDARY_ENCHANTMENT_BLACK_ENCHANT_PLAYER_AB698B339,
+    &SPIDER_2_1_BLACK_GREEN_MENACE_REACH,
+    &PORTHOS_LEGENDARY_1_1_GREEN,
+    &CONSTRUCT_ARTIFACT_3_1_RED_HASTE,
+    &BIRD_SOLDIER_4_4_WHITE_FLYING,
+    &HUMAN_0_1_WHITE_A98EA4067,
 ];
 
 /// The entries a reader wrote, as a subset of [`ALL`] — never a second
@@ -11338,6 +11404,11 @@ pub static GENERATED: &[&TokenDef] = &[
     &SANCTUM_A20C146E5,
     &LEVIATHAN_6_5_BLUE_HEXPROOF,
     &SELENIA_S_CURSE_LEGENDARY_ENCHANTMENT_BLACK_ENCHANT_PLAYER_AB698B339,
+    &SPIDER_2_1_BLACK_GREEN_MENACE_REACH,
+    &PORTHOS_LEGENDARY_1_1_GREEN,
+    &CONSTRUCT_ARTIFACT_3_1_RED_HASTE,
+    &BIRD_SOLDIER_4_4_WHITE_FLYING,
+    &HUMAN_0_1_WHITE_A98EA4067,
 ];
 
 /// Legacy duplicate ids and the canonical ids they now resolve to.

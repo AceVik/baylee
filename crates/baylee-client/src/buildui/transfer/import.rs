@@ -47,6 +47,8 @@ mod sign {
     pub(super) const IMPORT: char = '\u{f56f}';
     /// The clipboard.
     pub(super) const PASTE: char = '\u{f0ea}';
+    /// Folder open: choose a file.
+    pub(super) const FOLDER: char = '\u{f07c}';
     /// Back to what was read.
     pub(super) const UNDO: char = '\u{f2ea}';
     /// The text as it was pasted.
@@ -412,6 +414,19 @@ fn paste_face(
             Phrase::ImportHowTo.text(lang),
             Some(paste),
         );
+        if crate::filepick::AVAILABLE {
+            let choose = controls::button_with_icon(
+                commands,
+                kit,
+                sign::FOLDER,
+                Phrase::ImportChooseFile.text(lang),
+                Weight::Secondary,
+                Live::Yes,
+                None,
+                Press::Build(BuildPress::ImportChoose),
+            );
+            commands.entity(said).add_child(choose);
+        }
         // A page reaches its own gateway and the card pictures, no file of
         // anybody else's.
         if cfg!(not(target_arch = "wasm32")) {

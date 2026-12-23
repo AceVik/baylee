@@ -775,3 +775,40 @@ fn a_permanent_kept_tapped_says_so_to_every_seat_until_its_untap_step() {
     main_of(&mut engine, me, None);
     assert_eq!(seen(&engine), (false, true), "held once, still tapped");
 }
+
+/// "The same number and kind of counters": the ability's row says which, and
+/// only while it is on the stack.
+#[test]
+fn an_ability_about_counters_shows_them_on_its_row() {
+    use baylee_engine::object::{CounterKind, Rider};
+    let engine = Engine::new(&commander_preset(), Registry).expect("game starts");
+    let mut state = engine.state().clone();
+    let card = baylee_cards::all().next().expect("the pool has cards");
+    let mut row = stacked(
+        &mut state,
+        card.index,
+        0,
+        baylee_engine::object::AbilityList {
+            acquisition: 0,
+            token: None,
+            abilities: card.abilities_for_face(0).into(),
+            printed: PrintedFace::new(card.index, 0),
+        },
+    );
+    row.riders.push(Rider::CounterJustPut(CounterKind::M1M1, 3));
+    row.riders
+        .push(Rider::CounterJustPut(CounterKind::Charge, 1));
+    let shown: Vec<_> = super::super::object::counters_shown(&row)
+        .into_iter()
+        .map(|entry| (entry.kind, entry.count))
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            (counter(CounterKind::M1M1), 3),
+            (counter(CounterKind::Charge), 1)
+        ]
+    );
+    row.zone = Zone::Battlefield;
+    assert!(super::super::object::counters_shown(&row).is_empty());
+}

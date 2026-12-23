@@ -1187,6 +1187,15 @@ async fn a_socket_over_its_bounds_is_closed_with_the_code_that_says_why() {
     }
     assert_eq!(sock.closed().await, Some(1008), "60 frames at once");
 
+    // Frames nobody answers count as a seat's do. The code can be lost with a
+    // connection that still had more to say.
+    let (mut sock, _) = Chat::open(&a1).await;
+    for _ in 0..10_000 {
+        sock.raw(Message::Pong(Vec::new().into())).await;
+    }
+    let code = sock.closed().await;
+    assert!(matches!(code, None | Some(1008)), "{code:?}");
+
     // The edge of the burst is fine: forty frames are.
     let (mut sock, _) = Chat::open(&a1).await;
     for _ in 0..40 {

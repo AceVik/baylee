@@ -85,10 +85,17 @@ pub(super) fn spawn_footer(
             }),
         ))
         .id();
+    // A button held back for a sum says what is missing from it.
+    let missing = it
+        .sum_tally()
+        .filter(|_| !ready)
+        .and_then(|sum| sum.missing(lang));
     let words = dialog_label(
         commands,
         fonts,
-        if matches!(
+        if let Some(missing) = &missing {
+            missing.as_str()
+        } else if matches!(
             it.pending(),
             baylee_engine::choice::Pending::ChooseCards {
                 prompt: baylee_engine::choice::ChoicePrompt::CastFaceDown { .. },
@@ -96,14 +103,13 @@ pub(super) fn spawn_footer(
             }
         ) {
             if it.selected().next().is_some() {
-                Phrase::ConfirmFaceDown
+                Phrase::ConfirmFaceDown.text(lang)
             } else {
-                Phrase::DeclineCast
+                Phrase::DeclineCast.text(lang)
             }
         } else {
-            Phrase::BrowseConfirm
-        }
-        .text(lang),
+            Phrase::BrowseConfirm.text(lang)
+        },
         13.0,
         if ready {
             palette::DIALOG

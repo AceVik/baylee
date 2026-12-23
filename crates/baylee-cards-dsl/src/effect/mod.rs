@@ -7791,6 +7791,11 @@ pub enum PlayerFilter {
     /// recorded: "choose an opponent with the highest number" after
     /// [`Effect::SecretChooseNumbers`] recorded everybody tied for it.
     Remembered(PlayerRel),
+    // --- lane "values" ---
+    /// Any living player matching `PlayerRel` whom the event object, an Aura,
+    /// can enchant (CR 303.4c, 303.4j): "attach it to an opponent of your
+    /// choice" (*The Unluckiest Planeswalker*).
+    EnchantableByEventObject(PlayerRel),
 }
 
 /// Simultaneous secret numeric choice specification for [`Effect::SecretChooseNumbers`].

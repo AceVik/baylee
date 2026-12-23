@@ -1767,3 +1767,19 @@ fn both_optional_outcomes_are_visited() {
     assert_eq!(seen, 4);
     assert!(done && declined);
 }
+
+/// "… unless you pay its mana cost": what happens otherwise is one effect.
+#[test]
+fn what_an_unpaid_mana_cost_does_is_visited() {
+    static EFFECTS: &[Effect] = &[Effect::PlayerMayPayItsManaCostOr {
+        player: PlayerRel::You,
+        effect: &Effect::SacrificeEvent,
+    }];
+    let mut seen = 0;
+    let mut otherwise = false;
+    Effect::walk(EFFECTS, &mut seen, &mut |effect| {
+        otherwise |= matches!(effect, Effect::SacrificeEvent);
+    });
+    assert_eq!(seen, 2);
+    assert!(otherwise);
+}

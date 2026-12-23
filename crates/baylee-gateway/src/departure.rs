@@ -63,6 +63,7 @@ pub(crate) fn leave_waiting_rooms(state: &Shared, account_id: &str) -> usize {
     }
     if !left.is_empty() {
         state.lobby_moved();
+        tokio::spawn(crate::lobby::warnings::catch_up(state.clone()));
     }
     left.len()
 }
@@ -119,6 +120,7 @@ fn depart_running(lobby: &mut crate::lobby::Lobby, account_id: &str) {
         };
         chair.socket_pending = None;
         chair.socket_owner = None;
+        chair.socket_lost = Some(auth::now_secs());
         routes::to_engine(
             link,
             v1::envelope::Msg::SeatDetached(v1::SeatDetached {

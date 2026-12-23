@@ -588,7 +588,7 @@ impl Book {
         let mut ledger = self.read()?;
         let answer = change(&mut ledger)?;
         super::store::write_whole(&self.path, ledger.to_json().as_bytes()).map_err(io)?;
-        drop(lock);
+        // The lock goes with this call.
         Ok(answer)
     }
 

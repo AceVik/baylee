@@ -544,9 +544,14 @@ impl Tx<'_> {
             return None;
         }
         let count = self.amount_or_count_ext(&p.take("DigNum")?)?;
-        // The script leaves the reveal out where the card prints it.
-        let public =
-            p.take("Reveal").as_deref() == Some("True") || self.zones2_prints(&["reveal the top "]);
+        // The script leaves the reveal out where the card prints it. A card that
+        // prints a look as well does not say which of the two this one is.
+        let said = p.take("Reveal").as_deref() == Some("True");
+        let printed = self.zones2_prints(&["reveal the top "]);
+        if !said && printed && self.zones2_prints(&["look at the top "]) {
+            return None;
+        }
+        let public = said || printed;
         let expr = self.filter_expr_in_zone(&p.take("ChangeValid")?, true)?;
         let filter = self.body.filter_static("DIG", &expr);
         let max = u8::try_from(self.plain_num(&p.take("ChangeNum")?)?)

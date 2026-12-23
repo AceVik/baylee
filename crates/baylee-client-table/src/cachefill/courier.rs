@@ -8,7 +8,7 @@
 use baylee_client_core::cachefill::{Answer, Fill, Job, Next};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, LazyLock, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant};
+use web_time::{Duration, Instant};
 
 /// How long an idle worker sleeps at most before looking again; a change of
 /// steering wakes it sooner.

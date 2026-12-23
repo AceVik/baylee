@@ -255,6 +255,7 @@ fn reads_event(effect: &Effect) -> bool {
                     baylee_cards_dsl::PlayerFilter::Among(rel)
                     | baylee_cards_dsl::PlayerFilter::NotYetRemembered(rel)
                     | baylee_cards_dsl::PlayerFilter::Remembered(rel) => reads_player(*rel),
+                    baylee_cards_dsl::PlayerFilter::EnchantableByEventObject(_) => true,
                     baylee_cards_dsl::PlayerFilter::OpponentControlsMoreThanYou(_)
                     | baylee_cards_dsl::PlayerFilter::OpponentWithGreatestLife
                     | baylee_cards_dsl::PlayerFilter::OpponentNotAttackedBySourceLastCombat => {

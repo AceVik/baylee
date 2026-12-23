@@ -169,7 +169,7 @@ pub(super) fn choose_number_ex_resume(
                 } else if let Ok(life) = i32::try_from(number)
                     && state.can_pay_life(chooser, life)
                 {
-                    state.change_life(chooser, -life, Cause::Cost);
+                    state.change_life_for(res.controller, chooser, -life, Cause::Cost);
                     true
                 } else {
                     false

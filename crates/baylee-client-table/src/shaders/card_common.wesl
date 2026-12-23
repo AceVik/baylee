@@ -1104,16 +1104,20 @@ const LABEL_CREST_SHIFT: u32 = 1u;
 const LABEL_CREST_BITS: u32 = 2u;
 const LABEL_UNMARKED_SHIFT: u32 = 5u;
 const LABEL_TOTAL_SHIFT: u32 = 15u;
+/// The Ring-bearer's crest, a bit of its own above the meter's ten.
+const LABEL_BEARER_SHIFT: u32 = 25u;
+/// How many crests have a two-bit field; the bearer's comes after them.
+const LABEL_CREST_FIELDS: u32 = 2u;
 
 /// How many things a strip can carry: a delta, the damage meter,
-/// every mark and two crests, in the order they are packed from the
+/// every mark and three crests, in the order they are packed from the
 /// left.
-const LABEL_ITEMS: u32 = 19u;
+const LABEL_ITEMS: u32 = 20u;
 
 /// How long a row runs inside the strip's margin before a cell opens a row
 /// above it. `cardrail::ROW_MAX`.
 const ROW_MAX: f32 = 0.70;
-const UPPER_ROW_MAX: f32 = 0.77;
+const UPPER_ROW_MAX: f32 = 0.865;
 
 /// How far the strip's shadow is thrown up the card past the sides', in
 /// card widths: the lamp stands at the player's side of the table, so a
@@ -1126,6 +1130,19 @@ const SHADOW_THROW: f32 = 0.006;
 const STRIP_LIT: vec3<f32> = vec3<f32>(0.34, 0.36, 0.40);
 const STRIP_LIP: vec3<f32> = vec3<f32>(0.010, 0.011, 0.014);
 
+/// The projected toughness the damage meter stands on, zero without one.
+fn label_total(label: u32) -> u32 {
+    return (label >> LABEL_TOTAL_SHIFT) & PLATE_SLOT_MASK;
+}
+
+/// Which crest the label carries in place `n`, `glyph + 1`, or zero for none.
+fn label_crest(label: u32, n: u32) -> u32 {
+    if n >= LABEL_CREST_FIELDS {
+        return select(0u, CREST_RING + 1u, (label & (1u << LABEL_BEARER_SHIFT)) != 0u);
+    }
+    return (label >> (LABEL_CREST_SHIFT + LABEL_CREST_BITS * n)) & 3u;
+}
+
 /// Item `i`'s size, `(width, height)` in card widths, or zero for one this
 /// strip does not carry. `cardrail::Strip`'s items, in their order.
 fn label_item(i: u32, bits: u32, swing: u32, label: u32) -> vec2<f32> {
@@ -1134,14 +1151,13 @@ fn label_item(i: u32, bits: u32, swing: u32, label: u32) -> vec2<f32> {
     }
     // Reuse the old sleep moon's slot without moving the marks or crests.
     if i == 1u {
-        return select(vec2<f32>(0.0), vec2<f32>(HEALTH_W, PLATE_H), (label >> LABEL_TOTAL_SHIFT) != 0u);
+        return select(vec2<f32>(0.0), vec2<f32>(HEALTH_W, PLATE_H), label_total(label) != 0u);
     }
     if i < 2u + MARK_COUNT {
         return select(vec2<f32>(0.0), vec2<f32>(MARK), (bits & (1u << (i - 2u))) != 0u);
     }
-    let n = i - 2u - MARK_COUNT;
-    let field = (label >> (LABEL_CREST_SHIFT + LABEL_CREST_BITS * n)) & 3u;
-    return select(vec2<f32>(0.0), vec2<f32>(MARK), field != 0u);
+    let crest = label_crest(label, i - 2u - MARK_COUNT);
+    return select(vec2<f32>(0.0), vec2<f32>(MARK), crest != 0u);
 }
 
 /// The keyword strip, and since #298 the card's label: the chip, the marks
@@ -1165,7 +1181,7 @@ fn label_strip(
     marks: texture_2d<f32>,
     marks_s: sampler,
 ) -> vec4<f32> {
-    let first = select(MARK, PLATE_H, (swing & SWING_SET) != 0u || (label >> LABEL_TOTAL_SHIFT) != 0u);
+    let first = select(MARK, PLATE_H, (swing & SWING_SET) != 0u || label_total(label) != 0u);
     let x0 = SHADOW_MARGIN;
     let seam = quad.y - STRIP_PAD;
 
@@ -1257,8 +1273,7 @@ fn label_strip(
 
     // A crest.
     if hit >= 2u + MARK_COUNT {
-        let n = hit - 2u - MARK_COUNT;
-        let which = ((label >> (LABEL_CREST_SHIFT + LABEL_CREST_BITS * n)) & 3u) - 1u;
+        let which = label_crest(label, hit - 2u - MARK_COUNT) - 1u;
         out = crest_cell(cell, which, e, out, marks, marks_s);
         return strip_over_shadow(out, cover, shade);
     }
@@ -1337,6 +1352,12 @@ const CREST_BASE: u32 = 31u;
 const CREST_TOKEN: u32 = 0u;
 const CREST_COPY: u32 = 1u;
 const CREST_COMMANDER: u32 = 2u;
+/// The Ring-bearer's, `cardcrest::GLYPH_RING`: a circle drawn here, with no
+/// cell in the atlas.
+const CREST_RING: u32 = 3u;
+/// That circle's radius and half its stroke, in the cell's units.
+const RING_RADIUS: f32 = 0.27;
+const RING_STROKE: f32 = 0.055;
 
 /// The paper a token, a copy and a commander are printed on, by glyph.
 /// `cardcrest::PAPER`.
@@ -1348,8 +1369,9 @@ const CREST_COMMANDER: u32 = 2u;
 const PAPER_TOKEN: vec3<f32> = vec3<f32>(0.396, 0.440, 0.418);
 const PAPER_COPY: vec3<f32> = vec3<f32>(0.429, 0.385, 0.506);
 const PAPER_COMMANDER: vec3<f32> = vec3<f32>(0.44, 0.17, 0.15);
+const PAPER_RING: vec3<f32> = vec3<f32>(0.50, 0.40, 0.06);
 
-/// The crests' ink, near-black so it holds on all three papers.
+/// The crests' ink, near-black so it holds on every paper.
 /// `cardcrest::CREST_INK`.
 const CREST_INK: vec3<f32> = vec3<f32>(0.008, 0.007, 0.006);
 
@@ -1371,10 +1393,15 @@ fn crest_cell(
         paper = PAPER_COPY;
     } else if which == CREST_COMMANDER {
         paper = PAPER_COMMANDER;
+    } else if which == CREST_RING {
+        paper = PAPER_RING;
     }
     let square = sd_round_box(cell, vec2<f32>(0.5), 0.18);
     var out = mix(under, paper, 1.0 - smoothstep(-e, e, square));
-    let d = cell_sdf(CREST_BASE + which, cell, MARK_RANGE, marks, marks_s);
+    var d = abs(length(cell) - RING_RADIUS) - RING_STROKE;
+    if which != CREST_RING {
+        d = cell_sdf(CREST_BASE + which, cell, MARK_RANGE, marks, marks_s);
+    }
     out = mix(out, CREST_INK, 1.0 - smoothstep(-e, e, d));
     return out;
 }
@@ -1741,7 +1768,7 @@ fn chip_width(swing: u32) -> f32 {
 // Keep the real P/T on its plate. A heart identifies this fraction as the
 // remaining margin for damage, even on a monochrome display.
 fn damage_cell(p: vec2<f32>, label: u32, aa: f32, base: vec3<f32>, marks: texture_2d<f32>, marks_s: sampler) -> vec3<f32> {
-    let total = label >> LABEL_TOTAL_SHIFT;
+    let total = label_total(label);
     let left = (label >> LABEL_UNMARKED_SHIFT) & PLATE_SLOT_MASK;
     let half = vec2<f32>(HEALTH_W, PLATE_H) * 0.5;
     let body = sd_round_box(p, half, PLATE_H * 0.28);

@@ -263,6 +263,8 @@ pub mod disciple_of_the_sun;
 pub mod double_major;
 #[path = "pstx/draconic_intervention.rs"]
 pub mod draconic_intervention;
+#[path = "stx/dragon_s_approach.rs"]
+pub mod dragon_s_approach;
 #[path = "mh2/dragon_s_rage_channeler.rs"]
 pub mod dragon_s_rage_channeler;
 #[path = "pstx/dragonsguard_elite.rs"]

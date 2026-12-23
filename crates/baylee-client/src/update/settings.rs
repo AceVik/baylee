@@ -380,7 +380,7 @@ pub(super) fn show_settings(
     let checked = notice.checked.map(|then| {
         Phrase::UpdateLastChecked.fill(
             lang,
-            &[&words::ago(lang, then, std::time::SystemTime::now())],
+            &[&words::ago(lang, then, web_time::SystemTime::now())],
         )
     });
     for (mut text, readout) in &mut texts {

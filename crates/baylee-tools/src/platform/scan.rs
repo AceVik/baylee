@@ -28,10 +28,10 @@ pub struct Place {
 
 impl Place {
     /// A line that is there because of another place and goes when that one
-    /// goes: an import, a lint silenced where the code went missing, a pair's
-    /// second half, and the tests of code that stands on some platforms only.
+    /// goes: an import, a dependency, a lint silenced where the code went
+    /// missing, a pair's second half, and the tests of code that stands on some platforms only.
     pub fn follows(&self) -> bool {
-        self.test || self.twin || matches!(self.kind, Kind::Use | Kind::Lint)
+        self.test || self.twin || matches!(self.kind, Kind::Use | Kind::Lint | Kind::Dependency)
     }
 }
 
@@ -42,6 +42,8 @@ pub enum Kind {
     File,
     /// `use …;`
     Use,
+    /// `[target.'cfg(…)'.dependencies]` in the crate's manifest.
+    Dependency,
     /// `cfg_attr(…, allow(…))` and its like.
     Lint,
     /// Any other `cfg_attr`.
@@ -64,6 +66,7 @@ impl Kind {
         match self {
             Self::File => "file",
             Self::Use => "use",
+            Self::Dependency => "dependency",
             Self::Lint => "lint",
             Self::Attribute => "attribute",
             Self::Module => "mod",
@@ -87,6 +90,37 @@ pub enum Marker {
 
 /// The words a marker may name in its parentheses, one or several.
 pub const MARKED: [&str; 4] = ["browser", "android", "ios", "mobile"];
+
+/// The tables of a manifest that hold for some platforms only.
+pub fn target_tables(manifest: &str) -> Vec<Place> {
+    let mut found = Vec::new();
+    for (at, line) in manifest.lines().enumerate() {
+        let Some((condition, table)) = line
+            .trim()
+            .strip_prefix("[target.'cfg(")
+            .and_then(|rest| rest.split_once(")'."))
+        else {
+            continue;
+        };
+        let Ok(tokens) = condition.parse() else {
+            continue;
+        };
+        let read = predicate::read(&tokens);
+        if read.separates() {
+            found.push(Place {
+                line: at + 1,
+                end: at + 1,
+                predicate: read,
+                kind: Kind::Dependency,
+                name: table.trim_end_matches(']').to_owned(),
+                test: false,
+                twin: false,
+                marker: None,
+            });
+        }
+    }
+    found
+}
 
 /// Reads one file's places.
 pub fn places(source: &str) -> Result<Vec<Place>> {

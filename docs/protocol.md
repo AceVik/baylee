@@ -281,6 +281,50 @@ it is one more field after `rad`, which moves `VIEW_VERSION` to 118;
 has no such field: a reader that recognises that layout
 (`seats::with_legacy_mana`) neither reads nor writes it, and it reads as zero.
 
+## The Ring and completed dungeons (view 118)
+
+Three more public fields stand on every seat of a player and a spectator
+view, the same for everybody:
+
+- `ring_temptations`: how often the Ring tempted that player this game (CR
+  701.54), uncapped. How many of the Ring's four abilities are in force is
+  `SeatView::ring_level`, at most four; their words are
+  `baylee_core::ring::ABILITIES`.
+- `ring_bearer`: the creature that player chose, absent while they have none.
+  It is a designation and no characteristic, so it stands on the seat and not
+  on the object; `PlayerView::seat_of_ring_bearer` answers from the creature.
+- `dungeons_completed`: how many dungeons that player completed (CR 309.7).
+  The engine keeps the count and not which ones. The dungeon a player is in is
+  an object of the command zone whose name also says its room
+  (`Dungeon::from_public_name`).
+
+The log says each temptation: `LogEvent::RingTempted` with the player, the
+bearer they chose if they have a creature, and the count. The engine always
+recorded the event, so no hash and no rules revision changes.
+
+The version-113 layout has none of the three fields, by the same gate as
+`experience`; they read as zero and none there, and no worker that writes it
+writes the line.
+
+## The marks of a permanent (view 118)
+
+`PublicObject.marks` says which marks a permanent carries: monstrous (CR
+701.37b), renowned (CR 702.112b), saddled (CR 702.171b), solved (CR 720.3b)
+and harnessed (CR 701.64b). None of them is a characteristic, a counter or a
+status, and nothing else in a view tells them: a player could not see that The
+Soul Stone was harnessed, and paid for it again. They are public, the same for
+every seat and for spectators, and none is told off the battlefield or while
+the permanent is phased out. Suspected and the Ring-bearer have fields of
+their own, and goaded is no mark on the object but an effect, which a view does
+not tell yet.
+
+On the wire it is one number, a bit for each mark in the order of
+`PermanentMark`. A mark added later is a new bit at the end and moves no
+layout; a reader that does not know a bit ignores it. JSON leaves the field
+out where there is none, and the version-113 layout never has it, by the gate
+of `experience`. The seats' narrator names the marks on the board line, and the
+house AI reads them from generation 38 on (`docs/house-ai.md`).
+
 ## Colorless mana pays generic costs first (view 116)
 
 Where the engine chooses which floating units pay a cost, it pays the colored
@@ -492,12 +536,13 @@ that Minion Reflector, Chandra, Flameshaper and Electroduplicate make has
 "sacrifice this token" as its own ability from revision 6, so whoever controls
 it sacrifices it, and Heat Shimmer's has "exile this token"; a copy of such a
 token has the ability too (CR 707.9a). Below it a delayed ability of whoever
-made the token did it, and only to that token. Six more cards follow their
+made the token did it, and only to that token. Seven more cards follow their
 printed words from revision 6: Skyclave Apparition takes no token, Supernatural
 Rescue enchants and Totentanz, Swarm Piper strengthens only your own creature,
 Carrion Cruiser must return a card if there is one, Sigarda, Champion of Light
-puts the rest on the bottom in a random order, and Author of Shadows lets you
-cast the exiled card and not play its land face.
+puts the rest on the bottom in a random order, Author of Shadows lets you cast
+the exiled card and not play its land face, and Chatterfang, Squirrel General
+adds as many Squirrels as there are tokens, not one.
 From revision 6 the "you may" of a triggered ability is one question (CR 603.5)
 on 24 cards that put it twice below it, one question inside the other: Academy
 Wall, Cryptoplasm, Powerbalance, Priest of the Wakening Sun, Sage of the Falls,
@@ -527,6 +572,10 @@ the target chosen for that opponent: it is illegal once another player
 controls it (CR 608.2b), and a copy of the trigger that chooses new targets
 takes one of the same opponent's (CR 115.7d). Below it any opponent's would
 do.
+From revision 6 a spell cast "from among cards exiled with" its source is asked
+face by face whether it qualifies (CR 601.3e): Jeleva, Nephalia's Scourge,
+Boiling Rock Rioter, Summon: Esper Valigarmanda, Kylox's Voltstrider and Kaho,
+Minamo Historian. Below it the front of the card answered for every face.
 From revision 6 "that many" of a trigger on counters being put is the number
 put (none was known below it), "you may remove a time counter from this card"
 is asked for a card in exile (below it the question was skipped), and a
@@ -2600,7 +2649,12 @@ and adds no knowledge after the fact.
 
 A seat socket has a burst allowance of 512 frames and then 240 frames per
 second (#284), counted across game and transport frames. Exceeding the
-allowance closes the socket with code 1008. Changing a sharing setting still
+allowance closes the socket with code 1008. The lobby, spectator and chat
+sockets count their frames the same way. Beneath the frames, every socket a
+player opens is read at 512 KiB a second at most, after 4 MiB at once, in
+whatever pieces a message comes. That is above what any socket's own limits
+allow, so a client within them never waits, and one that sends more is read
+later and not closed. Changing a sharing setting still
 builds the teammate's views; only settings that change nothing are free.
 
 Tests: the hidden-information guarantees are in `crates/baylee-gamehost/src/view.rs`,
@@ -6453,8 +6507,12 @@ Both require the ordinary session bearer (including guests), check account
 standing and terms and return `Cache-Control: private, no-store`. The caller
 can belong to one draft at a time. A reconnect uses GET with the same account.
 The draft survives a dropped socket or a sign-in on another device. It lives
-in gateway memory for two hours while waiting or twelve hours from creation
-once started. A running duel follows the usual game recovery rules.
+in gateway memory only, for two hours while waiting or twelve hours from
+creation once started. **A gateway restart ends every draft**, with its packs,
+picks, decks and standings: `GET /lobby/draft` then has no `current`, and each
+command and the standings of the old `id` answer 404. A client that knew the
+draft and did not leave it tells its player that it is gone. A running duel
+follows the usual game recovery rules, but no longer counts for anything.
 
 The shared JSON records are in `baylee_cards::draft`. Commands use an
 externally tagged object, for example
@@ -6472,16 +6530,35 @@ externally tagged object, for example
 `Baylee` takes an optional set code and `Cube` takes `cards`, English names
 or counted rows, 45 copies per seat minimum and 1,000 copies maximum.
 Both deal three boosters of 15 per seat. `Edition` takes `set` (DRK, FEM
-or CHAOS) and deals six boosters of eight per seat. The request limit is
+or CHAOS) and deals six boosters of eight per seat. `Booster` takes `set`
+and deals the boosters that set was sold in: three per seat, or six where a
+booster holds fewer than twelve cards. The gateway refuses it with 400 unless every card
+those boosters can hold is playable in its build and not blocked. A gateway
+from before the list of sets below refuses `Booster` as an invalid request. The request limit is
 64 KiB. Up to 128 pods can be held concurrently. Each account can make 60
 requests in ten seconds. Creating a draft and launching a game each use the
 normal game allowance.
 
+`GET /lobby/draft/sets` lists every set with a booster made for drafting,
+newest first (`DraftSets`): code, name, release day, the kind and size of its booster, what
+one booster holds, how many cards are `missing` in this gateway's build (the
+first 40 by name) and which cards are `replaced` because no table can play them
+as printed. A set without missing cards is opened with `Booster`, the others
+with `Baylee` where `baylee` says so. The answer also names the whole time of a
+pick and of deck construction. `GET /lobby/draft/{id}/standings` gives a
+participant the round robin (`DraftStandings`): every chair, best first, with
+its match in every round. No release up to 0.4.4 has drafts, so its gateway answers
+404 to `GET /lobby/draft` itself. A gateway that has drafts but answers 404 to
+these two routes is a build from before them: a client then offers Baylee packs
+of every card, the two editions and cubes, and shows no standings.
+
 `DraftLobby.rooms` gives the identifier, name, size and handles in seating
-order. Only a participant receives `current`, including `room` and `host`.
+order, and in `product` what the table opens. A cube's product names no card.
+Only a participant receives `current`, including `room` and `host`.
 After the deal, `current.view` carries only that chair's pack, pool and main
 deck beside the basic lands, progress and ready flags. No request chooses
-a chair or supplies a shuffle seed. Each pick allows 60 seconds and deck
+a chair or supplies a shuffle seed. Every round of packs has a seed of its own
+from the operating system, so a pack says nothing about those of later rounds. Each pick allows 60 seconds and deck
 construction 600. The next observation after expiry has the house answer
 outstanding decisions and gives a new step its full time. Unused picks form
 the sideboard. Only the five ordinary basic lands can be added freely.
@@ -6494,6 +6571,21 @@ first player may press Play again for a house substitute. Each pairing runs
 at most once. Once the first match has started, unclaimed pairings stop
 holding up the round after four minutes. All running games must finish before
 the next round. The last round ends with `done`.
+
+A missing player does not hold up a round. While the opponent is at the table
+the house sits in after the reconnect window and the match goes on to its end.
+A match nobody is at, which an engine would keep for a day, ends after ten
+minutes: everybody who has been away from it that long has lost it (`away` in
+the standings), a house opponent has won, and the gateway tells the engine
+`SeatDetached { left: true }` for them, which closes the game. The ten minutes
+count from the moment the seat's last socket went, or from the start of the
+game if none ever came, and coming back starts them anew.
+
+The standings order chairs by matches won, then by fewer lost, then by drawn.
+Equal results share a `place` (1, 2, 2, 4), and a chair that has not played
+stands below every one that has. A match is one game. `Drawn` also stands for a
+game that ended without the engine naming a winner. `Skipped` is a match the
+round went on without: two house players, or a pairing nobody claimed.
 
 The gateway checks both registered decks against current blocks, checks
 participation under the lobby lock and orders an ordinary engine without
@@ -6663,6 +6755,76 @@ already arrived. An
 and a socket opened against it is accepted and then closed with nothing on it,
 because there is no game yet to describe. The host of an open table has to wait
 for its `state` to turn `"playing"`, which is what the lobby feed below is for.
+
+### Several decks for an AI's chair
+
+A chair no person sits in may hold up to twelve decks; one of them is drawn
+at the start (owner, 22.12.2026; `crates/baylee-gateway/src/lobby/pool.rs`,
+`routes/chair_decks.rs`). It holds for the house's chair, a seat bridge's, a
+hosted model's, a reserved MCP chair and an open one that is about to be
+given to one of them.
+
+| step | call | answer |
+| --- | --- | --- |
+| name the decks | `POST /lobby/games/{id}/chairs/{seat}/decks` `{"decks":[{"deck_id":"…"} or {"submitted_deck":{…}}]}` | the listing, as the host sees it |
+| read them | `GET /lobby/games/{id}/decks` | `{"chairs":[{"seat":1,"decks":[{"deck_id":"…","name":"…","format":"…"}]}],"illegal":[{"deck_id":"…","legality":{…}}],"max":12}` |
+
+- **What is sent replaces what was there.** Two decks or more are a set; one
+  is a fixed deck; an empty list gives the chair back what it plays by
+  itself: the deck its seat bridge brought or uploaded, else the house's.
+  A bridge's deck may be another player's, so it is not held to the list
+  here, where the answer would tell the host its cards: the chair is marked
+  `off_list`, and the start refuses it.
+- **Whose decks:** the host's own, one of `GET /decks/shared` played as it
+  stands (never copied into the account), or one the host's private library
+  lends (`submitted_deck`, "Playing a private library deck" above). Only the
+  host names them, only while the room waits, and not at a ranked, lab,
+  Tower, Adventure or challenge table (`409`).
+- **Every deck is checked as a single one is**, whatever will be drawn: it
+  reads, no card of it is blocked here, its printings are known, and it
+  keeps to the room's list. The start checks all of it again for the whole
+  set, so whether a table starts never hangs on the draw. It checks beside
+  the room and not in its way: a table that changed meanwhile does not start
+  (`409`, `the room is no longer ready`). A list changed later marks
+  the chair `off_list` when any deck of the set breaks it. The decks of one
+  room, those its bridges brought included, hold at most 2 MiB of text
+  together (`413`), one body 1 MiB, and an account names decks at most thirty
+  times a minute (`429`), as it starts tables, asks for rematches, picks a
+  list or a format and hands a room on. A rematch plays each deck as it is
+  saved now, and one that grew past the room's 2 MiB as it was.
+- **A deck that breaks its own format** is accepted here as it is on a chair
+  of its own, and the listing warns of it. `illegal` names those of the
+  shared shelf, with the `legality` a row of `GET /decks` has and for the
+  host alone, because the shelf's rows do not say. The client does not offer
+  them to an AI, except where a sideboard the format has none of is all that
+  is against the deck.
+- **The draw** is the gateway's, from the system's randomness, each deck as
+  likely as the others. It is made once per start, apart from the game's
+  seed, which it neither reads nor moves; the engine is ordered with the
+  drawn deck and never hears of the others. A start whose engine fails
+  gives the chair its set back, and the next one draws again. So does a
+  rematch.
+- **What is told before the start** is the set and nothing more, because
+  nothing more exists: the listing's `deck` holds the names as one line
+  (`Goblins / Elves / Merfolk`, cut at 60 characters with `+3` for the
+  rest) and `format` the one they share, else `freeform`. `GET …/decks` answers
+  whoever sits at the table (`403` otherwise); `deck_id` is `null` for a
+  deck its reader could not open. The listing keeps that line while the game
+  runs. From the start the table shows of the drawn deck what it shows of
+  any: its commanders, its sleeve and its playmat. The record holds the deck
+  that was played, as every record does.
+- **A gateway restart** keeps a running game's set for its rematch. A gateway
+  from before sets, put back in place of this one, does not read the kept row
+  of such a game and drops that game; every other row is as it was.
+- **A seat bridge** in such a chair is told the line as its deck's `name`,
+  with empty lists, while the room waits, so it may say it is ready; from
+  the start `GET …/chair` carries the drawn deck. State and deck change
+  together. A deck a bridge brings itself, or one it uploads, replaces the
+  set only where it would replace a single deck: never one the host chose.
+- **An older gateway** answers both with a `404` that has no body. A client
+  then draws one deck itself, sends that one, and says that it did. It holds
+  that for the room it is in and asks again when the room changes: a proxy
+  can answer the same for a newer gateway.
 
 ### Lab tables
 

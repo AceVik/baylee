@@ -79,6 +79,8 @@ pub mod belligerent_yearling;
 pub mod bessie_the_doctor_s_roadster;
 #[path = "lci/bitter_triumph.rs"]
 pub mod bitter_triumph;
+#[path = "lci/bloodletter_of_aclazotz.rs"]
+pub mod bloodletter_of_aclazotz;
 #[path = "lci/bloodthorn_flail.rs"]
 pub mod bloodthorn_flail;
 #[path = "rex/blue_loyal_raptor.rs"]
@@ -111,6 +113,8 @@ pub mod bygone_marvels;
 pub mod calamitous_cave_in;
 #[path = "lci/canonized_in_blood.rs"]
 pub mod canonized_in_blood;
+#[path = "lci/caparocti_sunborn.rs"]
+pub mod caparocti_sunborn;
 #[path = "lci/captain_storm_cosmium_raider.rs"]
 pub mod captain_storm_cosmium_raider;
 #[path = "lci/captivating_cave.rs"]
@@ -759,6 +763,8 @@ pub mod tinker_s_tote;
 pub mod tishana_s_tidebinder;
 #[path = "lci/tithing_blade.rs"]
 pub mod tithing_blade;
+#[path = "lcc/topography_tracker.rs"]
+pub mod topography_tracker;
 #[path = "who/traverse_eternity.rs"]
 pub mod traverse_eternity;
 #[path = "who/trenzalore_clocktower.rs"]

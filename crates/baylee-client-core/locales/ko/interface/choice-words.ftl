@@ -115,6 +115,7 @@ SideColoredCreature = { $creature } ({ $color })
 OptionDestroyArtifacts = 모든 마법물체 파괴하기
 OptionSacrificeNontokenCreature = 토큰이 아닌 생물 한 개 희생
 FacedControllerDraws = 조종자가 카드 { $count }장을 뽑음
+FacedControllerSurveils = 조종자가 서고 맨 위의 카드 { $count }장을 보고 원하는 만큼 무덤에 넣을 수 있음
 FacedMillDamage = 조종자가 서고 맨 위의 카드 { $count }장을 무덤에 넣음: 그 마나 값의 합만큼 피해 받기
 FacedMillLoseLife = 조종자가 { $counter } 한 개당 서고의 카드 한 장을 무덤에 넣음: 그 마나 값의 합만큼 생명 잃기
 FacedExileFreeCast = 대지가 아닌 카드가 나올 때까지 서고의 카드를 추방하기: 조종자가 그 카드를 무료로 발동할 수 있음

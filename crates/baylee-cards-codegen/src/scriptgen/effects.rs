@@ -11218,6 +11218,13 @@ impl Tx<'_> {
         if let Some(expr) = self.lane_filters_amount(&resolved) {
             return Some(expr);
         }
+        // "For each dilemma you've faced this turn". "If you've faced one" is a
+        // condition of its own.
+        if resolved == "Count$YouFaceDilemmaThisTurn" {
+            return Some(
+                "Amount::TimesDoneThisTurn(PlayerRel::You, &[TurnDeed::FaceDilemma])".to_string(),
+            );
+        }
         if let Some(expr) = Self::lane_whole_full_graveyards(&resolved) {
             return Some(expr);
         }

@@ -247,10 +247,11 @@ longer list first; every reader's document is then refused over it.
 ## Import into the builder
 
 A text reaches the import dialog from the clipboard (the Paste button or
-`Ctrl/Cmd+V`) or, on a desktop, as a file dropped on the window while the
-dialog is open (`transfer::read_deck_file`: whatever the file is called, at
-most one byte past the document limit is read, so a file too large is refused
-by the same check as a paste too large; a file that holds a zero byte is no
+`Ctrl/Cmd+V`), as a file chosen in the system's dialog (*Choose file…*, on a
+desktop and in the browser) or, on a desktop, as a file dropped on the window
+while the dialog is open (`filepick::read` for both: whatever the file is called, never
+more than one byte past the document limit is read, and a file too large is
+refused in the words of a paste too large; a file that holds a zero byte is no
 text and is said to be none, `Stage::NotText`). Pasting never starts a fetch.
 
 The text readers also recognize trailing `[Foil]`, `(Foil)`, `[Etched]`

@@ -33,8 +33,8 @@ pub struct SpectatorView {
     /// The other active player during a shared team turn.
     #[serde(
         default,
-        skip_serializing_if = "crate::seats::omit_partner",
-        deserialize_with = "crate::seats::read_partner"
+        skip_serializing_if = "crate::seats::omit_legacy",
+        deserialize_with = "crate::seats::read_legacy"
     )]
     pub active_partner: Option<PlayerId>,
     /// The seat the table waits for, as every seat but the asked one sees it.
