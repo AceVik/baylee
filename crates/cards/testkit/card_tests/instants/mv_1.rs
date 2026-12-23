@@ -129,6 +129,7 @@ mod mystical_tutor;
 mod natural_selection;
 mod nature_s_claim;
 mod obsessive_search;
+mod occult_epiphany;
 mod off_balance;
 mod opt;
 mod orim_s_chant;

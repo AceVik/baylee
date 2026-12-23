@@ -3,6 +3,9 @@
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 
+mod bride_s_gown;
+mod dancing_sword;
+mod groom_s_finery;
 mod mv_0;
 mod mv_1;
 mod mv_12;

@@ -317,6 +317,7 @@ mod austere_command;
 mod bad_deal;
 mod boon_of_the_wish_giver;
 mod catastrophe;
+mod celestial_judgment;
 mod certain_death;
 mod collective_unconscious;
 mod corrupt;

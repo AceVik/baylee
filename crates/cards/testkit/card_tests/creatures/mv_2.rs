@@ -190,6 +190,7 @@ mod ironshell_beetle;
 mod jadzia_dax_living_legacy;
 mod joined_researchers;
 mod kami_of_ancient_law;
+mod katilda_dawnhart_prime;
 mod kavu_titan;
 mod kazandu_blademaster;
 mod keeper_of_the_beasts;

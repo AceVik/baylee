@@ -99,5 +99,6 @@ mod unmask;
 mod unyaro_bee_sting;
 mod vengeance;
 mod venomous_vines;
+mod visions_of_ruin;
 mod wash_out;
 mod wrath_of_god;

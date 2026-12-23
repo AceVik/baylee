@@ -272,6 +272,7 @@ mod thresher_beast;
 mod thrull_champion;
 mod thrun_breaker_of_silence;
 mod thundering_giant;
+mod tiger_tribe_hunter;
 mod totem_speaker;
 mod two_headed_giant_of_foriys;
 mod umara_wizard;

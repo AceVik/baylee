@@ -215,6 +215,7 @@ mod sylvan_safekeeper;
 mod taunting_elf;
 mod thallid;
 mod thornscape_apprentice;
+mod thousand_faced_shadow;
 mod thunderscape_apprentice;
 mod tidal_visionary;
 mod timber_wolves;

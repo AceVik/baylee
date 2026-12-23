@@ -60,6 +60,7 @@ mod thoughtcast;
 mod tidings;
 mod traumatize;
 mod urborg_uprising;
+mod visions_of_glory;
 mod void;
 mod wave_of_reckoning;
 mod winds_of_rath;

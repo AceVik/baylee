@@ -3,5 +3,7 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
+mod arlinn_the_pack_s_hope;
+mod grand_master_of_flowers;
 mod serra_the_benevolent;
 mod zariel_archduke_of_avernus;

@@ -104,6 +104,7 @@ mod nightmare;
 mod nut_collector;
 mod oathsworn_giant;
 mod ojer_taq_deepest_foundation;
+mod olivia_crimson_bride;
 mod pavel_maliki;
 mod phyrexian_gargantua;
 mod picard_steadfast_captain;
