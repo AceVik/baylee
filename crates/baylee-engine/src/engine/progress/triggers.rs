@@ -544,7 +544,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             t.fire_key(),
         );
         match restriction {
-            ModalRestriction::None => None,
+            ModalRestriction::None | ModalRestriction::AtRandomUnless(_) => None,
             ModalRestriction::OncePerTurn => self.state.per_turn.modal_modes_this_turn.0.get(&key),
             ModalRestriction::OncePerPermanent => self.state.modal_modes_used.get(&key),
         }
@@ -570,7 +570,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .and_then(|(modes, _)| modes.get(mode))
             .is_some_and(|mode| mode.effects.is_empty() && mode.targets.is_none());
         if declined {
-            self.no_mode_chosen();
+            self.no_mode_chosen(t.source, t.ability_index);
         }
         declined
     }
@@ -592,12 +592,39 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 t.fire_key(),
             );
             let used = match restriction {
-                ModalRestriction::None => return,
+                ModalRestriction::None | ModalRestriction::AtRandomUnless(_) => return,
                 ModalRestriction::OncePerTurn => &mut self.state.per_turn.modal_modes_this_turn.0,
                 ModalRestriction::OncePerPermanent => &mut self.state.modal_modes_used,
             };
             *used.entry(key).or_default() |= 1 << mode;
         }
+    }
+
+    /// "Choose one at random" (CR 603.3c: as the ability goes on the stack,
+    /// among the modes that can be chosen), unless its controller chooses
+    /// this time.
+    fn choose_mode_at_random(
+        &mut self,
+        t: &crate::trigger::PendingTrigger,
+        restriction: baylee_cards_dsl::ModalRestriction,
+        options: &[CastModeDesc],
+    ) -> bool {
+        let baylee_cards_dsl::ModalRestriction::AtRandomUnless(unless) = restriction else {
+            return false;
+        };
+        if unless.is_some_and(|condition| {
+            crate::eval::condition_holds(&self.state, t.controller, t.source, *condition)
+        }) {
+            return false;
+        }
+        self.state.note_chance(t.controller);
+        let at = self.state.rng.below(options.len() as u64) as usize;
+        if let CastModeKind::Mode(mode) = options[at].kind
+            && let Some(front) = self.trigger_queue.front_mut()
+        {
+            front.chosen_mode = u8::try_from(mode).ok();
+        }
+        true
     }
 
     fn trigger_second_depends_on_first(spec: baylee_cards_dsl::TargetSpec) -> bool {
@@ -1028,6 +1055,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         self.collect_impending_end_step_triggers(scan_from, &mut found);
         crate::trigger::bird_entry::consume(&mut self.state, scan_from);
         crate::trigger::record_targeted_this_turn(&mut self.state, scan_from);
+        crate::trigger::first_tap::record(&mut self.state, scan_from);
         self.trigger_scan_seq = self.state.journal.last_seq();
         crate::resolve::linked_reanimation::prune(&mut self.state);
         // The scan has passed every journal entry a departed object could
@@ -1442,6 +1470,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     self.trigger_queue.pop_front();
                     continue;
                 }
+                if self.choose_mode_at_random(&t, restriction, &options) {
+                    continue;
+                }
                 self.pending_plan = Some(PlanKind::ModalTrigger {
                     source: t.source,
                     ability_index: t.ability_index,
@@ -1618,6 +1649,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             .map(|(_, total)| total);
                             (x, div)
                         }
+                        Some(AbilityDef::ModalTriggered {
+                            trigger: baylee_cards_dsl::Trigger::ETB,
+                            ..
+                        }) => (self.state.object(t.source).map_or(0, |o| o.x_value), None),
                         _ => (0, None),
                     };
                 let etb_kicks = self
@@ -1744,6 +1779,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             continue;
                         }
                     }
+                    let total = self.limit_total(req, etb_x, t.event_amount, max, &mut options);
                     let offered = options.len() + player_options.len();
                     if u32::try_from(offered).unwrap_or(u32::MAX) < min {
                         // No legal target: the trigger is removed from the stack
@@ -1808,6 +1844,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         };
                         self.awaiting_answer = true;
                         self.relate_targets(req);
+                        self.begin_total(total);
                         return;
                     }
                 }
@@ -1955,6 +1992,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 // Objects and players are answers to the same target choice.
                 // Counting only objects loses a mandatory "any target" ability
                 // or caps a multi-target one below its legal maximum.
+                let (_, most) = req.bounds(0);
+                let total = self.limit_total(req, 0, t.event_amount, most, &mut options);
                 let offered = options.len() + player_options.len();
                 if offered < usize::from(req.min) {
                     // No legal target, so the trigger is removed (CR 603.3d)
@@ -2005,6 +2044,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 };
                 self.awaiting_answer = true;
                 self.relate_targets(req);
+                self.begin_total(total);
                 return;
             }
             if let Some(synthetic) = t.synthetic_effects.as_ref() {

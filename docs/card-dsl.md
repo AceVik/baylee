@@ -1677,6 +1677,14 @@ the stack (CR 605.4a): write it as a plain `triggered!`, with no flag. One
 that targets (Forbidden Orchard's) or makes no mana (Manabarbs') is an
 ordinary trigger.
 
+`TappedForManaOf { by, filter, mana }` asks for one type of mana besides
+("whenever you tap a permanent for {C}", Forsaken Monument: `mana:
+TappedMana::Of(ManaColor::Colorless)`; "taps a land for mana of the chosen
+color", Gauntlet of Power: `TappedMana::Chosen`, the color chosen for the
+source, and nothing while none is chosen). It fires once for an activation
+that made some of that type, however much and whatever else it made. In all
+else it is `TappedForMana`, the mana ability included.
+
 `PlaysLand(rel)` is "whenever [a player] plays a land" (Fastbond): the
 special action (CR 116.2a, 305.1), out of the hand or from wherever a
 permission allows (Crucible of Worlds), and never a land an effect puts
@@ -2338,6 +2346,12 @@ Prevention is a shield the effect leaves behind (CR 615.7):
 would be dealt to <target> this turn", its `target` naming recipients as
 `DealDamage`'s does (Samite Healer's any target, Conservator's
 `Player(PlayerRel::You)`), and `PreventAllCombatDamageThisTurn` is Fog.
+`PreventNextAmountWithThen { target, amount, then }` is that shield with a
+sentence about what it prevented ("you gain life equal to the damage prevented
+this way", Candles' Glow; "for each 1 damage prevented this way, put a +1/+1
+counter on that creature", Temper): `then` is a `DamageRider` that runs each
+time the shield has prevented damage, `ThisWay::DamagePrevented` is what it
+prevented just then, and `AddCounterDamagedObject` names "that creature".
 `PreventNextFromChosenSource { sources, combat_only, all_but, gain_life }`
 is "the next time a <sources> of your choice would deal damage to you this
 turn, prevent that damage" (the Circles of Protection): the source is chosen
@@ -3213,6 +3227,21 @@ Triggers, reflexive events and amounts:
   copy "until end of turn" over it uncovers it again; a copy for good ends it.
   `CopyMod::SetSubtypes` is for "and he's a legendary Human creature", which
   leaves no other subtype (CR 205.1a).
+- **`Effect::BecomeCopyWhile { subject, original, original_is_second_target,
+  tie, mods }`** is a copy that lasts as long as something else goes on
+  (CR 611.2b): until this leaves the battlefield (Secret Invasion), while this
+  remains attached to it (Blade of Shared Souls), while the creature copied
+  remains tapped (Zygon Infiltrator). If that is already over as the effect
+  begins, nothing becomes a copy. `BecomeCopy` is for turns.
+- **`Effect::SkipNext { player, part }`** skips a part of a turn once
+  (CR 614.10): the next untap or draw step, every combat phase of the next
+  turn, or the next combat phase this turn. Two of them skip two steps. A step
+  that a static ability skips anyway uses none of them up.
+  `Effect::SkipNextCombatPhase` keeps its own count.
+- **`Trigger::BecomesAttached { what, to }`** is "whenever this Equipment
+  becomes attached to a creature", "whenever an Aura becomes attached to this
+  creature": by moving there or by entering attached (CR 701.3), never by
+  being attached again to what it is on. "That creature" is `EventObject`.
 - **`Trigger::LifeFirstTimeEachTurn { who, loses }`** is "whenever you gain
   life for the first time each turn", or lose some. It asks the turn's own
   record, so a permanent that came later does not take the second gain for the
@@ -3447,6 +3476,11 @@ Filters, conditions, modifiers and durations:
   "a Forest an opponent controls", Psychic Venom's enchanted land. The
   tapped permanent is the event's object: `PlayerRel::ControllerOfEvent` is
   "that land's controller".
+- **`Trigger::BecomesTappedFirstTimeEachTurn(filter)`** is the same event,
+  but only the first time in a turn that this one permanent becomes tapped
+  (Captain America, Living Legend). Each permanent is counted for itself,
+  whoever taps it and whether or not the trigger's source was there; one
+  that left and came back is a new object (CR 400.7) and starts again.
 - **`Effect::ToggleTapTarget`** taps each untapped target and untaps each
   tapped one. "Tap or untap target permanent" is `MayDo { effects:
   &[Effect::ToggleTapTarget] }` (Twiddle), with or without a printed "may":
@@ -3619,6 +3653,11 @@ and only a spell the filter matches sets its rider off, once per unit spent
 (CR 106.6, 106.6a; #232). A card printing a rider without "only" never uses
 `restricted`: that is the defect #232 fixed, where Path of Ancestry paid for
 almost nothing.
+
+`SpendRider::Effects(&[…])` is "When you spend this mana to cast …, draw a
+card": the effects are a delayed trigger of the player who made the mana, one
+for each unit spent, and resolve above the spell. They name no target and say
+nothing about the spell.
 
 `SpendRider::HasteUntilEndOfTurn` gives the matching creature spell haste
 through cleanup and follows that exact spell onto the battlefield. Use
@@ -4442,9 +4481,12 @@ or insufficient energy. Earlier instructions have already happened when asked.
 `Effect::Proliferate` chooses counter-bearing permanents without targeting, then
 players. It gathers all choices before putting one more counter of every kind
 present on each chosen recipient. Bounded choice pages keep the UI manageable
-without imposing a 255-permanent rules limit. Poison, energy and radiation totals
-are public, journalled player resources; permanent-only replacements do not
-multiply them.
+without imposing a 255-permanent rules limit. Poison, energy, radiation and
+experience totals are public, journalled player resources; permanent-only
+replacements do not multiply them. `Effect::PlayerCounters { who, kind, amount }`
+gives players counters that have no effect of their own name (experience).
+`Effect::AnotherCounterOfEachKind { target }` gives one target what
+proliferating would give it (Powerful Broker).
 
 `Trigger::CountersPlaced { filter, kind, by, first_this_turn }` observes actual
 positive placements, once per recipient/event rather than once per counter.
@@ -4870,6 +4912,27 @@ The verbs that go with it:
   `UnrememberedPlayer` (everybody else, also those who were not asked). A
   player who cannot do it is not asked: `AskNeeds::CardsInHand(1)` for "may
   discard a card", `AskNeeds::Search` for "may search their library".
+- `Effect::CantAttackYouNextTurn { players }` — "can't attack you during
+  their next turn": one restriction for each player named. It waits
+  (`Duration::DuringAffectedPlayersNextTurn`) until that player's next turn
+  begins and ends with that turn (CR 508.1c, CR 611.2).
+- `Effect::PlayersChooseMode` with one player in `players` is a choice that
+  somebody other than the ability's controller makes between two sentences:
+  a villainous choice (CR 701.55) and "target opponent may have you …. If
+  they don't, …". `labels` are the two printed halves and are what the
+  player reads; in a branch `PlayerRel::EventPlayer` is the player who
+  chose. "Each opponent faces a villainous choice" stands in a
+  `ForEachPlayer`, because each of them chooses and is dealt with before
+  the next one chooses.
+- `Effect::ForEachPlayer { players: PlayerRel::ControllerOfTarget, .. }` settles
+  who controls the target before anything in it happens: "Gain control of
+  target permanent. That opponent draws three cards" is about the player who
+  had it (CR 608.2h).
+- What a `CaptureAffected` remembers of `Effect::Amass` is the amassed Army
+  alone, whether or not counters were put on it (CR 701.47b–c), and of the
+  attach effects (`AttachSlot`, `AttachObject`) each Equipment, Aura or
+  Fortification that *became* attached: one that was on that permanent
+  already is not among them (CR 701.3b).
 - `Effect::PlayerScries { player, amount }` — each player named scries in
   their own library.
 - `Effect::PlayersSearch { players, filter, count, find, shuffle }` — each
@@ -5334,6 +5397,9 @@ chosen opponent makes it false. The filter scopes the whole population
 Combine its negation with `Trigger::State` for a state-triggered consequence.
 
 `PtCount::CountersOnAffected(kind)` reads each affected object's own counters.
+`PtCount::HighestLifeTotal(PlayerRel)` is the highest life total among those
+players still in the game, and `PtCount::HalfRoundedUp(&count)` half of another
+count (Malignus: "half the highest life total among your opponents, rounded up").
 `ModifyPTByCount` and `ReducePTByCount` use this count for layer 7c adjustments
 such as Clamavus's bonus and Toxrill's reduction.
 
@@ -6433,7 +6499,7 @@ Each triggers once per keyword instance (`layers::keyword_instances`):
   - `Trigger::Sacrificed { who, filter }` fires on `GameEvent::Sacrificed` whenever a permanent is sacrificed via cost, effect, or Saga completion SBA (`CR 701.21a`, `CR 715.4`, `CR 603.10a`; distinct from destruction, lethal damage, zero toughness, and the legend rule), looking back to pre-sacrifice characteristics and binding `EventPlayer` (sacrificer) + `EventObject`.
   - Player-attached Auras & Curses (`CR 303.4a–j`, `CR 704.5m`, `CR 702.16c`): `Effect::AttachSelf { target: TargetSpec::AnyPlayer | TargetSpec::AnyOpponent | TargetSpec::Player(...) }` attaches an Aura to a player (both via resolving Aura spell and untargeted battlefield entry), with `PlayerRel::EnchantedPlayer`, `Filter::ControlledByEnchantedPlayer`, and `Trigger::PlayerAttacked(PlayerRel)` (`CR 508.3b`) resolving across triggers, effects, and static abilities.
   - `Filter::Historic` (`CR 700.6`), `Filter::HasCounters(Option<CounterKind>)`, `Filter::AnyCountersAtLeast(u16)`, `Condition::ObjectMatches { what, filter }`, `Condition::AmountCompare { left, op, right }` (`AmountCmp`), resolution-bound `PlayerRel` seats on `Effect::CreateContinuousEffect` (`Orim's Chant` / `Render Silent` / `Xantid Swarm`), and `Modifier::MatchingSpellCastLimitPerTurn { who, filter, limit }` (`Deafening Silence` / `Ethersworn Canonist` / `Curse of Exhaustion`).
-  - `Condition::LifeTotalCompare { left, op, right }` compares signed life totals. `LifeTotalOperand::LowestOpponent` reads the least life among opponents still in the game and fails the comparison if none remain. An intervening-if clause reads current life at triggering and resolution. A conditional effect reads live totals after earlier instructions of the resolving spell or ability.
+  - `Condition::LifeTotalCompare { left, op, right }` compares signed life totals. `LifeTotalOperand::LowestOpponent` reads the least life among opponents still in the game, `HighestOpponent` the most ("if an opponent has more life than you"), and either fails the comparison if none remain. An intervening-if clause reads current life at triggering and resolution. A conditional effect reads live totals after earlier instructions of the resolving spell or ability.
   - `Condition::LifeLostLastTurn { by_opponent }` asks whether you or at least one of your opponents still in the game lost life in the last turn that actually took place. Later life gains leave that loss recorded. The first turn has no preceding loss history.
   - `Condition::CountersPlacedThisTurn { kind, by_you, on }` checks actual counter placements after replacements. Its subject is the exact source incarnation, a creature, or a permanent the ability controller controlled when the counter was placed. The history includes counters put on a permanent as it entered and survives later changes to the recipient.
 
@@ -6601,6 +6667,10 @@ Each triggers once per keyword instance (`layers::keyword_instances`):
   - `Effect::CreateTokenSized { token, amount, power, toughness, who, tapped, attacking, haste_until_eot, cleanup }` (`CR 111.3`, `CR 707.2`): evaluates `amount`, `power`, and `toughness` (`Amount`, clamped `>= 0`) at creation time and stamps `(power, toughness)` directly into the created tokens' copiable `base` characteristics (so `Populate`, `Clone`, and token-multiplying/substituting replacement effects see the defined size), supporting symmetric `X/X` (*Hydra Broodmaster*, *Finale of Glory*), asymmetric `X/1` (*Urabrask's Forge*), temporary `haste_until_eot`, `tapped` / `attacking` entry, and `CopyCleanup` delayed sacrifice/exile.
   - `Effect::PutCountersDivided { kind, amount }` (`CR 601.2d`, `CR 602.2b`, `CR 603.3d`, `CR 608.2b`, `CR 707.10`): announces a positive-integer distribution of `amount` counters of `kind` across chosen targets via `NumberPrompt::DivideCounters { kind, target, index, of, left }` across spells, choose-one modal spells, triggered abilities (preserving LKI source counters/power on dies triggers such as *Quirion Beastcaller*), activated abilities (*Bretagard Stronghold*), and loyalty abilities (*Ajani, Mentor of Heroes*), clamping maximum target counts to the available counter total, preserving shares across spell/ability copies, and leaving surviving targets' shares unchanged if other targets become illegal.
   - `AbilityDef::Modal { modes, choose, can_repeat_modes }` and `ModeCount::{THREE, FOUR, FIVE}` (`CR 700.2d`, `CR 608.2c`, `CR 707.10`): when `can_repeat_modes: true` (*Mystic Confluence*, *Fiery Confluence*, *Sublime Epiphany*/Confluence-style multi-picks), offers `CastModeKind::RepeatedModes(u32)` (4 bits per mode `0..8`) and stores `Rider::RepeatedModes(u32)` on the stack object, asking target clauses once per chosen mode occurrence in printed order (allowing repeated occurrences of a targeted mode to name either the same or different legal targets), preserving multiplicities and per-occurrence targets across spell copies, and resolving each chosen occurrence in printed order.
+  - `spell_mode!(.., pawprints = N)` (`CR 700.2i`): "choose up to five {P} worth of modes" is `choose: ModeCount { min: 0, max: 5 }` with `can_repeat_modes: true` and what each mode is worth. The question lists every choice that costs at most that many; a mode without a worth beside one that has it is a lint fault.
+  - `ModalRestriction::AtRandomUnless(Option<&Condition>)` (`CR 700.2b`): "choose one at random". The engine draws one of the modes that can be chosen with the game's RNG. With a condition the controller chooses instead whenever it holds as the ability is put on the stack.
+  - `cost: AbilityDef::LOYALTY_MINUS_X` (`CR 606.4`, `CR 107.3a`): a loyalty ability that costs −X. X is asked for as for any other cost, up to the loyalty there is, and `Amount::X`, target counts and target filters read it.
+  - `Duration::UntilNextMatchingSpell` with `Effect::AddGlobalTempModifier { filter, modifier, .. }`: "the next creature spell you cast this turn costs {2} less", "… can be cast as though it had flash". It ends as its controller casts a spell the filter matches, and at the latest with the turn.
 
 - **Modified Reanimation/Blink, Donor Activated Abilities, Continuous Alt-Cost Permissions, Same-Controller Targets, and Excess Damage (`CR 115.1`, `CR 118.9`, `CR 120.10`, `CR 601.3e`, `CR 611.2e`, `CR 613.1f`):**
   - `Effect::MoveAndModify { subject, expected_origin, blink, owner_control, tapped, face, counters, modifiers, duration, attach_source, when_source_leaves }` (`MoveSubject::{Target, AllInZone}`, `SourceLeaveAction::{Sacrifice, Exile}`) moves or blinks object(s) onto the battlefield with `modifiers` bound to the entering incarnation before ETB replacement/trigger checks (`CR 611.2e`), optional entry `counters`, optional source Aura attachment (`attach_source`), and optional source-LTB cleanup (`when_source_leaves`, e.g. *Animate Dead*, *Necromancy*, *Enduring Curiosity*, *Abuelo's Awakening*). From rules revision 6 the cards of one instruction, every card of `AllInZone` or several targets of one `Target`, move as one event: they leave together, their entry choices are made before any of them enters, and an Aura can't enchant another arrival (`CR 101.4`, `CR 303.4f`).
@@ -6648,6 +6718,7 @@ Each triggers once per keyword instance (`layers::keyword_instances`):
   - `Effect::WithSecondTarget(&'static [Effect])` and `Effect::WithThirdTarget(&'static [Effect])` (`CR 608.2b`): execute nested `Effect` slices with the active resolution target group (`res.targets`, `res.target_players`, `res.chosen_player`) temporarily swapped to the second or third target group and restored afterward via suspension-safe `TargetRestoreFrame` entries — so every existing `Effect` (including interactive `MayDo`, `PlayerMayPayOr`, `ChooseCardEx`, `SeparateIntoTwoPiles`, and `IfCondition` branches) works on independent target groups without per-verb slot duplication (*Aether Helix*, *Aether Tradewinds*, *Badlands Revival*, *Angrath's Fury*, *Cone of Flame*), while `TargetSlot::First` still addresses the outer first target group and illegal object targets never fall back to the source.
   - `third_targets: Option<TargetReq>` and `TargetSlot::Third` (`CR 601.2c`, `CR 602.2b`, `CR 603.3d`, `CR 608.2b`): supported across `AbilityDef::{Spell, Activated, Triggered, ActivatedConditional, Loyalty}` and `spell!`, `activated!`, `triggered!`, `loyalty!`, `chapter!`, and `chapters!` (default `None`), reusing `Pending::ChooseTargets` across spell casting, ability/loyalty activation, triggered abilities, `CR 115.7` retargeting, and `CR 608.2b` legality re-checks.
   - `TargetConstraint::DistinctFromPriorTargetGroups` (`TargetReq::with_constraint(TargetConstraint::DistinctFromPriorTargetGroups)`, `CR 115.1`, `CR 115.7`): requires targets chosen in a target group to be distinct from all targets (objects and players) already chosen in earlier target groups of the same spell or ability (*Arm the Cathars*, *Cone of Flame*), enforcing both backward exclusion and joint forward completability during cast/activation/trigger announcement as well as `CR 115.7` retargeting.
+  - `TargetReq::with_total_at_most(TargetMeasure::{ManaValue, Power}, &Amount)` (`TargetConstraint::TotalAtMost`, `CR 601.2c`, `CR 608.2b`): "any number of target creature cards with total power 10 or less". Only on "up to" and "any number of", with a limit known at announcement (`Fixed`, `X`, `EventAmount`); anything else is a compile error. The engine asks for one more target per question and offers only what still fits, so no answer can pass the limit and none ends the group. As the spell or ability resolves, a group that has come to more than the limit is illegal as a whole. New targets (`CR 115.7`) keep the limit too.
   - `Effect::AttachSlot { object: TargetSlot, to: TargetSlot, optional: bool }` (`CR 301.5c`, `CR 303.4d`, `CR 701.3`, `CR 702.16c`): attaches battlefield Equipment, Aura, or Fortification permanent(s) in `object` (`This`, `First`, `Second`, `Third`) to the single battlefield permanent (or player, for `EnchantPlayer` Auras) in `to`, prompting `YesNoPrompt::MayDo` when `optional: true` and at least one legal attachment can occur (*Aura Finesse*, *Barret, Avalanche Leader*, *Cloud, Ex-SOLDIER*, *Amy Rose*).
 
 - **Temporary Continuous Modifiers (`AddTempModifier` / `AddGlobalTempModifier`), Damage Halving & Prevention-with-Rider, and Generalized `GainControl` (`CR 509.1c`, `CR 602.5`, `CR 611.2b`, `CR 615`, `CR 616.1`, `CR 701.5`):**
@@ -6689,8 +6760,11 @@ Each triggers once per keyword instance (`layers::keyword_instances`):
 ## Countered spells' controllers, one player's casts and mana from creatures (17.12.2026)
 
 - `TriggerRemember::TargetController` (`CR 603.7a`, `CR 608.2h`): a delayed trigger binds the controller of the resolving ability's first target, as it last existed when the resolution began, as its `PlayerRel::EventPlayer`, with no object: "Counter target spell. Its controller may draw up to two cards at the beginning of the next turn's upkeep" (*Arcane Denial*). Read off the targets' look-back, so a countered copy that has ceased to exist (`CR 707.10a`) still names its controller; nothing is registered for a player who has left (`CR 800.4a`). The reader writes it for a `NextTurn$ True` upkeep `DelayedTrigger` (`DelayedTriggerWhen::AtStep { step: Upkeep, whose: None, .. }`, the next upkeep to begin) with `RememberObjects$ RememberedController` after a `Counter | RememberTargets$ True` line with one spell target; `Defined$ DelayTriggerRemembered` in its body is that player.
+- `Amount::OtherSpellsCastThisTurn { filter, caster }`: the spells of that turn that matched as they were cast, without this spell or the one this permanent was ("if you've cast another black spell this turn"). A card cast twice was two spells (`CR 400.7`).
 - `Amount::HighestSpellsCastThisTurn(PlayerRel)`: the most spells one player of `who` cast this turn, countered or not, an opponent who has left included (`CR 800.4a`). "If an opponent cast three or more spells this turn" is `Condition::AmountAtLeast(Amount::HighestSpellsCastThisTurn(PlayerRel::EachOpponent), 3)`: one opponent must cast three, not the opponents together (*Mindbreak Trap*'s ruling of 2025-09-19). The reader (`scriptgen::player_count`) writes it for `PlayerCount{Opponents,Players}$Condition<GE n> SpellsCastThisTurn` compared `GE1` (its negation for `EQ0`), in an alternative cost's or a static's `CheckSVar$` (*Ertai's Scorn*'s cost reduction reads too).
 - "Any number of target spells": a `TargetMax$` counting the stack (`Count$ValidStack <valid>`) is the whole target pool of a spell target, `TargetReq::up_to(TargetSpec::Spell(..), 255)` (*Mindbreak Trap*).
+- `Filter::XInManaCost` (CR 107.3): the printed mana cost has {X}, whatever X was announced as and also when the spell was cast without paying it: "whenever you cast a spell with {X} in its mana cost" (Zaxara, the Exemplary).
+- `Filter::LoyaltyAbility` (CR 606.2): a loyalty ability on the stack, beside `Filter::ActivatedAbilityFrom` for whose it is: "counter target loyalty ability of a planeswalker" (*Verdant Command*). The reader writes it when the printed text says so; the script names only the planeswalker.
 - `Filter::ManaFromSpentAtLeast(SpentManaSource, u8)` with `SpentManaSource::{Creature, Treasure}` (`CR 106.3`, `CR 601.2h`): a spell at least that many mana of which, spent to cast it, a source of that kind produced (the source of mana is the source of the ability that made it, CR 106.3; the engine takes its kind as the mana is made, `ManaProvenance::from_creature`, `from_treasure`, so a source sacrificed to make it still counts). Which floating units of one colour pay is not the player's choice: restricted units go first, then the ordinary ones in the order they were made (`docs/observed-faults.md` #86). Read off the spell's own payment, so it belongs in a cast trigger's filter, asked as the spell becomes cast; the intervening "if" asked again on resolution (CR 603.4) would read the same history, so it is not asked again: "whenever you cast a creature spell, if three or more mana from creatures was spent to cast it" is `Trigger::SpellCast(&Filter::And(&[Filter::YOUR_CREATURE, Filter::ManaFromSpentAtLeast(SpentManaSource::Creature, 3)]))` (*Inga and Esika*). A creature tapped for convoke spends no mana (`CR 702.51a`). The reader writes it for a cast trigger's `ValidSA$ Spell.ManaFrom{Creature,Treasure}[_n]` (one when unwritten); `Spell.ManaFromCard.StrictlySelf` keeps `Trigger::SpellCastUsingSourceMana`. The creature fact enters the provenance digest only from rules revision 3 (`COMPAT(rules_revision 3)`).
 
 ## First draws revealed, one player's any-color mana and cards found face down (19.12.2026)
@@ -6853,3 +6927,64 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
 - "You may reselect which player or permanent that creature is attacking" is `Effect::ReselectAttacked { creatures, players_only }` (`CR 508.7`). Write no `MayDo` around it for the "may": what the creature attacks now is among the answers. What it was declared against stays what it attacked.
 - "Until end of turn, you may activate loyalty abilities of [these] any time you could cast an instant" is `Effect::continuous` with `Modifier::MayActivateLoyaltyAsInstant`; a planeswalker that arrives later counts too.
 - "Choose one. If you control a commander as you cast this spell, you may choose both instead" is `ModeCount::ONE` in the ability and the higher count in the face: `modes_instead = Some(ModesInstead { condition, choose: ModeCount { min: 1, max: 2 } })`. The condition is asked as the modes are chosen and never again. "Choose both instead" without a "may" is not this.
+- "Airbend" is `Effect::Airbend { what: MoveSubject }`: the target, the event's permanent, or `AllInZone { zone: ZoneSel::Battlefield, filter }`. The permission to cast for {2} belongs to each card's owner and lasts while the card stays in exile.
+- "Gain control of target spell" is `Effect::GainControlOfSpell { target }`; "you may choose new targets for it" stays its own effect behind it.
+- "Exchange your life total with this creature's toughness" is `Effect::ExchangeLifeWithSource { player, toughness }`. If either half can't happen, neither does (`CR 701.12a`).
+- "Loses all creature types" is `Modifier::LoseAllCreatureTypes`; "becomes the creature type of your choice" is written behind it, never before.
+- "The greatest power among creatures that player controls" is `Filter::GreatestPowerOfItsController(&filter)`. It is asked for each permanent about its own controller, so one filter serves "each opponent sacrifices".
+- "Change the target of target spell to this creature" is `Effect::ChangeOneTarget { from, to, sole }` (`CR 115.7b`): one target changes and the others stay. `sole` is "if target spell has only one target". "Choose new targets for that spell", on what triggered, is `Effect::ChooseNewTargetsOfEvent`.
+- What "any player may" pay is an `AnyPlayerCost`: life, a discard, tapping what a filter names, or any of these with `OfOpponents(&cost)` for "any opponent may".
+- "Time travel" is `Effect::TimeTravel` (`CR 701.56a`), written as often as the card says it. The two questions are the permanents and suspended cards that get a time counter, then the ones that lose one.
+- A second target that is there only if the kicker or the optional cost was paid is `TargetReq::times_kicked_plus(spec, 0)`, with the effect behind `IfKicked` or `Condition::OptionalCostPaid`. The cost is not offered where that target is missing (`CR 601.2c`).
+- "If two cards that share a color were milled this way" is at least 2 of `ThisWay::Alike { of: &ThisWay::Milled(..), by: Likeness::Color }`; `Likeness::Name` is "with the same name". "If you do, repeat this process" after a card was put onto the battlefield is `ThisWay::PutOntoBattlefield(&filter)`. Both want `per_pass_this_way: true`.
+- "Choose a card type" while something resolves is `Effect::ChooseCardType { types, choices }`: one list of instructions for each type, with the type written into its filters. The choice made as a permanent enters stays `EnterModifier::ChooseCardType`.
+- "It becomes night" is `Effect::BecomeDayOrNight(DayOrNight::Night)` (`CR 732.1`); `TheOther` is "if it's night, it becomes day; otherwise, it becomes night".
+- "Conjure a card named …" is `Effect::Conjure(&Conjure { cards, count, to, reveal })`: a new card from outside the game that its conjurer owns, no token. Several `cards` are one of them at random. `ConjureTo::AttachedToEach(&filter)` makes one for each permanent it may be attached to. What a card can conjure is admitted when the game is set up, so the card named must be in the pool.
+- "Choose one that hasn't been chosen [this turn]" of a modal activated ability is `limit = ActivationLimit::EachModeOncePerPermanent` (`EachModeOncePerTurn`): a mode chosen before is not offered, and with none left neither is the ability. It is remembered for this object only (`CR 400.7`).
+- "Earthbend X, where X is …" is `Effect::EarthbendAmount(amount)`, counted as it resolves; "earthbend 1, then earthbend 1" is the second one in `Effect::WithSecondTarget` with a second target of its own, which may be the same land.
+- "Choose up to two" of a spell's modes is `ModeCount { min: 0, max: 2 }`: the empty set is an answer of its own. One sentence for the targets of all modes is `Effect::WithAllTargets` in each mode.
+- "Three or more lands with the same name" is `Condition::ControlSameName(&filter, 3)`; nameless permanents share none (`CR 201.2a`).
+- "If this spell was kicked, choose any number instead" is `modes_instead = Some(ModesInstead { condition: Condition::KickedWith(0), choose })`: a single mode is the spell as printed, a set of modes is the kicked spell, and nothing asks about the kicker again (`CR 601.2b`).
+- What happens later to several targets at once ("those planeswalkers phase out at the beginning of the next end step") is one delayed trigger, `remember: TriggerRemember::TargetsTogether`, with the instructions inside `Effect::WithRememberedObjects(&[..])`, where the remembered objects stand in the place of targets. `EachTarget` makes one trigger for each of them.
+
+### The spell that triggered, and the players a number was remembered for (23.12.2026)
+
+- `Effect::exile(TargetSpec::EventObject)` exiles a permanent from the
+  battlefield and a spell from the stack (CR 406.2): "whenever you cast your
+  first instant, sorcery, or Villain spell each turn, exile it". A copy of a
+  spell ceases to exist there, and a spell that already left the stack is not
+  followed. `Amount::EventManaValue` keeps the value it had as it was cast.
+- `Effect::RevealUntilThen` binds the event object to the card it found. Put it
+  into an `Effect::ForEachPlayer { players: PlayerRel::You, .. }` where a later
+  step still speaks of the first event: the loop gives the event back.
+- `PlayerFilter::Remembered(rel)` is every player of `rel` this resolution has
+  recorded: with `SecretNumberChoice::remember_highest`, "choose an opponent
+  with the highest number" is an `Effect::ChoosePlayerEx` over it. Players who
+  tie share one number, so `on_highest` keeps it once
+  (`Effect::AccumulateChosenNumber` behind a comparison with 0).
+
+### A face-down pile and a face-up pile (23.12.2026)
+
+- `Effect::SeparateFaceDownAndFaceUp` is "look at the top four cards of your
+  library and separate them into a face-down pile and a face-up pile"
+  (`separator`, `pile_chooser`, `library`, `count`, and the two branches of
+  `Effect::SeparateIntoTwoPiles`). "Target opponent looks at" is
+  `PlayerRel::Chosen` on a spell or ability that targets
+  `TargetSpec::AnyOpponent`; "an opponent" and "choose an opponent" are
+  `PlayerRel::Opponent`, chosen as it resolves.
+- The first pile is the face-down one: `ChoicePrompt::FirstPile` asks which
+  cards lie there, and `Pending::ChoosePile` carries it as `piles[0]`. Its ids
+  are `ObjectId::face_down_in_pile(place)`, which names no object, so the
+  chooser, a seat and the house AI read a count and no card. The face-up pile
+  is a `GameEvent::Revealed` for everybody.
+- Only the separating player looks at the cards, and only while separating.
+
+### A source that deals someone exactly n damage (23.12.2026)
+
+- `Trigger::DealsDamageOfExactly { source, amount }` is "whenever a source you
+  control deals damage, if at least one permanent or player was dealt exactly 2
+  of that damage": once for each source and event, to however many. All combat
+  damage of a step is one event (CR 510.2), and so is what one instruction
+  deals. "Deals exactly 1 damage to you" is about one player and needs no
+  trigger of its own: `Trigger::DealsDamageToPlayer` with a condition on
+  `Amount::EventAmount`.

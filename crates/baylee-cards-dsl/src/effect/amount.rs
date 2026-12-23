@@ -817,6 +817,18 @@ pub enum Amount {
     /// later (CR 702.139b, 903.6). A constant of the game.
     StartingDeckSize(super::PlayerRel),
     // End of lane mixed2.
+    // --- lane "values" ---
+    /// Spells matching `filter` as they were cast that players matching
+    /// `caster` cast this turn, other than this spell or the one this
+    /// permanent was: Soul Reap's "if you've cast another black spell this
+    /// turn". Appended to preserve replay identities.
+    OtherSpellsCastThisTurn {
+        /// What the spell was as it became cast.
+        filter: &'static Filter,
+        /// Who cast it, relative to "you".
+        caster: super::PlayerRel,
+    },
+    // --- end of lane "values" ---
 }
 
 /// The kinds of subtype [`Amount::SubtypesAmong`] counts (CR 205.3).
@@ -983,6 +995,32 @@ pub enum ThisWay {
     /// way". Appended to preserve replay identities.
     GreatestRevealedManaValue,
     // --- end of lane "values" ---
+    // Lane "effects".
+    /// The cards `of` counts that are alike another card it counts: "if two
+    /// cards that share a color were milled this way" is at least two of
+    /// them. Only [`Self::Milled`], [`Self::Exiled`] and
+    /// [`Self::ExiledFromLibrary`] name cards this can compare; every other
+    /// count has none. Appended to preserve replay identities.
+    Alike {
+        /// The cards that are compared with one another.
+        of: &'static Self,
+        /// What two of them have in common.
+        by: Likeness,
+    },
+    /// Cards put onto the battlefield, from any other zone, that match the
+    /// filter there; a token is not put, it is created. Appended to preserve
+    /// replay identities.
+    PutOntoBattlefield(&'static Filter),
+}
+
+/// What makes two cards alike for [`ThisWay::Alike`].
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum Likeness {
+    /// They share a color; a colorless card shares none (CR 105.2c).
+    Color,
+    /// They have the same name; a nameless card has none to share
+    /// (CR 201.2a).
+    Name,
 }
 
 impl Amount {

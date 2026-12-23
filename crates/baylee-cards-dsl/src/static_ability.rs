@@ -2658,6 +2658,10 @@ pub enum Modifier {
     /// until the end of your next turn, target creature attacks that player
     /// each combat if able"). The engine writes it; no card prints it.
     MustAttackSeats(baylee_core::ids::SeatSet),
+    // Lane "effects".
+    /// "[It] loses all creature types" (Nameless Inversion). A type another
+    /// effect gives it afterwards stays (CR 613.7).
+    LoseAllCreatureTypes,
 }
 
 /// What happens to a permanent instead of being destroyed
@@ -2665,7 +2669,7 @@ pub enum Modifier {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum DestructionInstead {
     /// All its counters of a kind are removed, and all damage dealt to it is
-    /// healed (Dr. McCoy).
+    /// healed (`Dr. Leonard "Bones" McCoy`).
     RemoveCountersAndHeal(crate::CounterKind),
     /// The source of the effect is sacrificed, and the permanent gains
     /// indestructible until end of turn (Harmonious Emergence).
@@ -3191,6 +3195,15 @@ pub enum PtCount {
     /// of Elf cards in your graveyard" (Abomination of Llanowar). Appended to
     /// preserve replay identities.
     Sum(&'static PtCount, &'static PtCount),
+    // --- lane "values" ---
+    /// The highest life total among players matching the relation who are
+    /// still in the game, zero if there is none (Malignus, Scourge of the
+    /// Skyclaves). Appended to preserve replay identities.
+    HighestLifeTotal(crate::PlayerRel),
+    /// Half of another count, rounded up (CR 107.1a). Appended to preserve
+    /// replay identities.
+    HalfRoundedUp(&'static PtCount),
+    // --- end of lane "values" ---
 }
 
 /// What [`Modifier::MaxHandSize`] does to a maximum hand size.
@@ -3278,6 +3291,7 @@ impl Modifier {
             | Self::AddSubtype(_)
             | Self::AllCreatureTypes
             | Self::ReplaceCreatureTypes(_)
+            | Self::LoseAllCreatureTypes
             | Self::AllBasicLandTypes
             | Self::SetLandType(_)
             | Self::SetLandTypeToChosen
@@ -3771,6 +3785,17 @@ pub enum Duration {
     /// own card. A source that leaves exile another way is no longer that
     /// card (CR 400.7), and the effect then never ends.
     UntilCastFromExile,
+    // Lane effects2.
+    /// "The next spell you cast this turn ...": until the effect's
+    /// controller casts a spell its filter matches, and no longer than this
+    /// turn. Only an effect with a filter can last like this
+    /// ([`crate::Effect::AddGlobalTempModifier`]).
+    UntilNextMatchingSpell,
+    /// "During their next turn", about one player's creatures: it begins with
+    /// the next turn of the player the effect is about and ends with it.
+    /// Until then the effect waits. [`crate::Effect::CantAttackYouNextTurn`]
+    /// registers it.
+    DuringAffectedPlayersNextTurn,
 }
 
 impl Duration {

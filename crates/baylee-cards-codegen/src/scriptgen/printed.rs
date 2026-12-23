@@ -88,9 +88,16 @@ impl Tx<'_> {
     pub(super) fn offer(chain: &mut Chain) {
         let asks = chain.target_up_to.is_some()
             || chain.effects.iter().any(|effect| {
-                ["May", "optional: true", "min: 0", "min_pick: 0", "Copy"]
-                    .iter()
-                    .any(|asked| effect.contains(asked))
+                [
+                    "May",
+                    "may: true",
+                    "optional: true",
+                    "min: 0",
+                    "min_pick: 0",
+                    "Copy",
+                ]
+                .iter()
+                .any(|asked| effect.contains(asked))
             });
         if !asks {
             let effects = chain.effects.join(", ");

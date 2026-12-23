@@ -158,8 +158,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .then(|| (at.addr() - list.start.addr()) / size)
                 // Counted as the printed list counts them: the reader has
                 // that list, not this game's rules revision.
+                // Of several modes, from where the one that asks began.
                 .map(|run| {
-                    let run = &res.effects[..run];
+                    let run = &res.effects[res.subject.mode_began().min(run)..run];
                     run.iter().map(crate::resolve::printed_width).sum::<usize>()
                 })
                 .and_then(|done| u32::try_from(done).ok())

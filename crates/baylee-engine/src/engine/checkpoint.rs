@@ -15,7 +15,7 @@ pub struct Checkpoint<D: LoopDetection = DetectLoops> {
     /// `GameState::roll_back` does. A shared journal would be copied whole
     /// by the answer's first event, once per answer, as long as the game.
     state: GameState,
-    journal: usize,
+    journal: crate::event::JournalMark,
     pending: Pending,
     house_rules: HouseRules,
     passes: u8,
@@ -71,7 +71,7 @@ impl<D: LoopDetection> Checkpoint<D> {
     pub(super) fn payment_fingerprint(&self) -> u64 {
         crate::state::structural_fingerprint(&(
             self.state.snapshot_hash(),
-            self.journal,
+            self.journal.entries,
             self.trigger_scan_seq,
             self.trigger_queue.len(),
             self.priority_holder,
@@ -108,6 +108,7 @@ impl<D: LoopDetection> Checkpoint<D> {
             loyalty_player_choice,
             loyalty_paid,
             activation_target_choice: _,
+            target_total: _,
             activation_payment: _,
             activation_mode: _,
             activation_target_players,
@@ -138,7 +139,7 @@ impl<D: LoopDetection> Checkpoint<D> {
         } = engine;
         Self {
             state: clone_without_journal(state),
-            journal: state.journal.len(),
+            journal: state.journal.mark(),
             pending: pending.clone(),
             house_rules: house_rules.clone(),
             passes: *passes,
@@ -219,6 +220,7 @@ impl<D: LoopDetection> Checkpoint<D> {
             loyalty_player_choice,
             loyalty_paid,
             activation_target_choice: _,
+            target_total: _,
             activation_payment: _,
             activation_mode: _,
             activation_target_players,
@@ -248,7 +250,7 @@ impl<D: LoopDetection> Checkpoint<D> {
             loop_control,
         } = engine;
         let mut journal = std::mem::take(&mut state.journal);
-        journal.cancel_from(self.journal);
+        journal.return_to(self.journal);
         *state = self.state;
         state.journal = journal;
         *pending = self.pending;
@@ -313,6 +315,7 @@ fn clone_without_journal(state: &GameState) -> GameState {
 #[derive(Clone)]
 struct ActivationContinuations<D: LoopDetection> {
     target_choice: targeting::ActivationTargetChoice,
+    target_total: Option<Box<super::target_total::TargetTotal>>,
     payment: Option<abilities::ActivationPayment<D>>,
     mode: Option<abilities::ActivationMode>,
 }
@@ -321,6 +324,7 @@ impl<D: LoopDetection> ActivationContinuations<D> {
     fn capture<L: CardLookup>(engine: &Engine<L, D>) -> Self {
         Self {
             target_choice: engine.activation_target_choice.clone(),
+            target_total: engine.target_total.clone(),
             payment: engine.activation_payment.clone(),
             mode: engine.activation_mode,
         }
@@ -328,6 +332,7 @@ impl<D: LoopDetection> ActivationContinuations<D> {
 
     fn restore<L: CardLookup>(self, engine: &mut Engine<L, D>) {
         engine.activation_target_choice = self.target_choice;
+        engine.target_total = self.target_total;
         engine.activation_payment = self.payment;
         engine.activation_mode = self.mode;
     }

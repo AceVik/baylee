@@ -83,6 +83,8 @@ pub mod crackling_cyclops;
 pub mod crypt_feaster;
 #[path = "fdn/crystal_barricade.rs"]
 pub mod crystal_barricade;
+#[path = "fdn/curator_of_destinies.rs"]
+pub mod curator_of_destinies;
 #[path = "j25/cynette_jelly_drover.rs"]
 pub mod cynette_jelly_drover;
 #[path = "fdn/dauntless_veteran.rs"]

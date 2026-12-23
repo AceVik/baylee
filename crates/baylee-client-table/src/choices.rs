@@ -171,10 +171,10 @@ fn face_sentence(
     // is computed against the English text and is unaffected; only what the
     // row draws is.
     let said = crate::cardtext::join_rules(&blocks);
-    let said = without_spree_cost(
+    let said = without_pawprints(without_spree_cost(
         said.trim_start_matches(['\u{2022}', '*', '\u{30fb}', ' '])
             .trim(),
-    );
+    ));
     (!said.is_empty()).then(|| said.to_string())
 }
 
@@ -205,6 +205,17 @@ fn without_spree_cost(said: &str) -> &str {
     }
 }
 
+/// A mode's words without the pawprints it is worth ("{P}{P} — Draw a card.",
+/// CR 700.2i): a row is a whole choice of modes, and only choices that fit
+/// are rows.
+fn without_pawprints(said: &str) -> &str {
+    let words = said.trim_start_matches("{P}").trim_start();
+    match words.strip_prefix(['\u{2014}', '\u{2013}', '-']) {
+        Some(words) if said.starts_with("{P}") => words.trim_start(),
+        _ => said,
+    }
+}
+
 /// What one mode of a modal card says: its printed sentence, the card's own
 /// words for a choice made inside one sentence, and failing both its number.
 pub(crate) fn mode_label(lang: Lang, object: ObjectId, names: FaceNames<'_>, i: usize) -> String {
@@ -222,9 +233,15 @@ pub(crate) fn face_mode_label(
 ) -> String {
     // One-based in the fallback, because the printed card numbers its
     // modes from one and a player reads the card, not the index.
-    cast_card(names, object)
-        .and_then(|card| face_mode_words(names.texts, card, face, i))
-        .unwrap_or_else(|| Phrase::CastModeNumber.fill(lang, &[&(i + 1).to_string()]))
+    let card = cast_card(names, object);
+    card.and_then(|card| face_mode_words(names.texts, card, face, i))
+        .unwrap_or_else(|| {
+            baylee_client_core::unprinted_mode::unprinted_mode(
+                lang,
+                card.map(|card| (card, face)),
+                i,
+            )
+        })
 }
 
 /// What mode `i` of `card` says: its printed sentence, else the card's own
@@ -1762,7 +1779,31 @@ fn base_target_question(
         }
         return lines;
     }
-    target_explanation(view, lang, texts)
+    let mut lines = target_explanation(view, lang, texts);
+    if let baylee_engine::choice::Pending::ChooseTargets {
+        reason: baylee_engine::choice::TargetPrompt::Targets,
+        ..
+    } = interaction.pending()
+        && view.targeting.as_ref().is_some_and(limits_total)
+    {
+        lines.push(Phrase::TargetingTotal.text(lang).to_string());
+    }
+    lines
+}
+
+/// Whether the printed sentence a target question comes from limits what the
+/// targets add up to, which the engine asks one target at a time.
+fn limits_total(context: &baylee_view::TargetingContext) -> bool {
+    use baylee_cards::oracle;
+    let rules = context.source.rules.or(context.source.card.map(Into::into));
+    rules
+        .and_then(|rules| match context.text {
+            Some(text) => oracle::sentence(rules.card, usize::from(text.face), text.line),
+            None => {
+                oracle::face(rules.card, usize::from(rules.face)).filter(|_| context.whole_spell)
+            }
+        })
+        .is_some_and(oracle::limits_target_total)
 }
 
 /// Explains in lines of text what the spell or ability being targeted is and what it needs, empty when no targeting is under way.

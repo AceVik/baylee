@@ -81,8 +81,8 @@ fn player_damage_triggers_refuse_unrepresented_event_restrictions() {
     for clause in [
         "ValidTarget$ Player,Battle",
         "ValidTarget$ Player.Other | CombatDamage$ True",
-        "ValidTarget$ Opponent | DamageAmount$ GE3",
-        "ValidTarget$ You | CombatDamage$ False | DamageAmount$ GE3",
+        "ValidTarget$ Opponent | DamageAmount$ LE3",
+        "ValidTarget$ You | CombatDamage$ False | DamageAmount$ GEX",
     ] {
         let bad = format!(
             "Name:Test Damage Watch\nManaCost:2 R\nTypes:Enchantment\n\

@@ -240,7 +240,8 @@ fn filter_uses_created_by_source(filter: &Filter) -> bool {
         Filter::Not(inner)
         | Filter::AttachedTo(inner)
         | Filter::HasAttached(inner)
-        | Filter::LowestManaValueOnBattlefield(inner) => filter_uses_created_by_source(inner),
+        | Filter::LowestManaValueOnBattlefield(inner)
+        | Filter::GreatestPowerOfItsController(inner) => filter_uses_created_by_source(inner),
         _ => false,
     }
 }

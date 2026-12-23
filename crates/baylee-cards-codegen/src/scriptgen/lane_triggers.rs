@@ -150,6 +150,13 @@ impl Tx<'_> {
             None | Some("Card") => "&Filter::Any".to_string(),
             // An emblem you control is a source you control, like a card.
             Some("Card.YouCtrl,Emblem.YouCtrl") => self.lane_triggers_filter("Card.YouCtrl")?,
+            // "An instant or sorcery spell you control": the card's ability
+            // that triggers when it is cycled deals damage too and is none.
+            Some(valid) if valid.split(',').all(names_a_spell) => {
+                let expr = self.filter_expr(valid)?;
+                let spell = format!("Filter::And(&[Filter::InZone(ZoneRef::Stack), {expr}])");
+                format!("&{}", self.body.filter_static("TRIGGER", &spell))
+            }
             Some(valid) => self.lane_triggers_filter(valid)?,
         };
         let to = match target {
@@ -232,6 +239,13 @@ impl Tx<'_> {
 pub(super) fn is_player_target(spec: &str) -> bool {
     matches!(spec, "TargetSpec::AnyPlayer" | "TargetSpec::AnyOpponent")
         || spec.starts_with("TargetSpec::Player(")
+}
+
+/// Whether what `alternative` names is a spell wherever it deals damage: no
+/// permanent is an instant or a sorcery.
+fn names_a_spell(alternative: &str) -> bool {
+    let base = alternative.split('.').next().unwrap_or_default().trim();
+    matches!(base, "Instant" | "Sorcery")
 }
 
 /// Whether the words beside a modal trigger's choice say no more than its

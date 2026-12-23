@@ -698,6 +698,7 @@ impl Effect {
             | Effect::AnyPlayerMayPayManaOr { effects, .. }
             | Effect::AnyPlayerMayPayLifeOr { life: _, effects }
             | Effect::ChooseOne { choices: effects }
+            | Effect::ChooseCardType { types: _, choices: effects }
             | Effect::ChooseOneRestricted {
                 choices: effects, ..
             }
@@ -772,6 +773,7 @@ impl Effect {
             | Effect::WithSecondTarget(effects)
             | Effect::WithThirdTarget(effects)
             | Effect::WithAllTargets(effects)
+            | Effect::WithRememberedObjects(effects)
             | Effect::ForEachRemembered { filter: _, effects }
             | Effect::AnyPlayerMayPayManaAmount {
                 on_payment: true,
@@ -951,6 +953,7 @@ impl Effect {
             }
  => (then, NONE),
             Effect::PreventNextDamageWithThen { then, .. }
+            | Effect::PreventNextAmountWithThen { then, .. }
             | Effect::PreventNextFromChosenSourceWithThen { then, .. } => {
                 (then.instruction(), NONE)
             }
@@ -1023,6 +1026,14 @@ impl Effect {
                 zone: _,
                 filter: _,
                 only_found: _,
+                chosen_pile: then,
+                unchosen_pile: otherwise,
+            }
+            | Effect::SeparateFaceDownAndFaceUp {
+                separator: _,
+                pile_chooser: _,
+                library: _,
+                count: _,
                 chosen_pile: then,
                 unchosen_pile: otherwise,
             }
@@ -1127,6 +1138,7 @@ impl Effect {
             | Effect::RemoveAllCountersTarget
             | Effect::RemoveUpToCountersTarget { .. }
             | Effect::Rad { .. }
+            | Effect::PlayerCounters { .. }
             | Effect::MillMayTakeOne { .. }
             | Effect::RevealAndSeparate { .. }
             | Effect::LookAtTopMayPut { .. }
@@ -1136,6 +1148,9 @@ impl Effect {
             | Effect::BecomeUnprepared { .. }
             | Effect::PermanentsToOwners { .. }
             | Effect::ReselectAttacked { .. }
+            | Effect::Airbend { .. }
+            | Effect::GainControlOfSpell { .. }
+            | Effect::ExchangeLifeWithSource { .. }
             | Effect::EndTheTurn
             | Effect::EndCombatPhase
             | Effect::Recruit { .. }
@@ -1220,6 +1235,10 @@ impl Effect {
             | Effect::TapAndPayEnergyForCounters { .. }
             | Effect::Radiation
             | Effect::Proliferate
+            | Effect::TimeTravel
+            | Effect::BecomeDayOrNight(_)
+            | Effect::Conjure(_)
+            | Effect::EarthbendAmount(_)
             | Effect::LoseGame
             | Effect::WinGame
             | Effect::DrawGame
@@ -1336,6 +1355,8 @@ impl Effect {
             | Effect::DelayedManaAtNextMain { .. }
             | Effect::ChangeTarget { .. }
             | Effect::ChooseNewTargets
+            | Effect::ChangeOneTarget { .. }
+            | Effect::ChooseNewTargetsOfEvent
             | Effect::ExchangeGreatestManaValue { .. }
             | Effect::ExchangeControlOrSacrifice
             | Effect::ExchangeControl
@@ -1449,6 +1470,7 @@ impl Effect {
         | Effect::CreateTokenPtPerCount { .. }
             | Effect::CreateToken { .. }
             | Effect::CreateTokensFor { .. }
+            | Effect::CantAttackYouNextTurn { .. }
             | Effect::DealDamageToMatchingTargets { .. }
             | Effect::RandomGraveyardToHand { .. }
             | Effect::MoveCounter { .. }
@@ -1567,6 +1589,7 @@ impl Effect {
             | Effect::ExchangeControlOfSourceAndTarget
             | Effect::UnattachAllEquipmentFromTarget
             | Effect::SkipNextCombatPhase { .. }
+            | Effect::SkipNext { .. }
             | Effect::ChoosePhaseToSkipThisTurn
             | Effect::FlipCoinsUntilLossOrStopCumulative
             | Effect::AttachedGainControlBy { .. }
@@ -1616,6 +1639,7 @@ impl Effect {
             | Effect::ChooseAndCreateTokenCopy { .. }
             | Effect::BecomeCopy { .. }
             | Effect::BecomeCopyUntilYourNextTurn { .. }
+            | Effect::BecomeCopyWhile { .. }
             | Effect::CopySpellOrAbility { .. }
             | Effect::RollDice { .. }
             | Effect::RollDiceEx { .. }
@@ -1660,6 +1684,7 @@ impl Effect {
             | Effect::PutCountersDivided { .. }
             | Effect::MoveAndModify { .. }
             | Effect::PutCounterChoice { .. }
+            | Effect::AnotherCounterOfEachKind { .. }
             | Effect::PutEachCounterKindFromSource { .. }
             | Effect::AttachSlot { .. }
             | Effect::SacrificeAnyNumber { .. }
@@ -1745,6 +1770,16 @@ impl Effect {
                 Self::walk(spec.on_not_lowest, seen, visit);
                 Self::walk(spec.on_matched, seen, visit);
                 Self::walk(spec.on_unmatched, seen, visit);
+            } else if let Effect::AddMana {
+                restriction:
+                    Some(super::ManaRestriction {
+                        rider: super::SpendRider::Effects(on_spent),
+                        ..
+                    }),
+                ..
+            } = effect
+            {
+                Self::walk(on_spent, seen, visit);
             }
             let (then, otherwise) = effect.branches();
             Self::walk(then, seen, visit);

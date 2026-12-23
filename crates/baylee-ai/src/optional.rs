@@ -209,6 +209,14 @@ pub(crate) fn not_now(
 // `Err` names a choice whose original resolution controller is not in the
 // decision context. The deciding seat must not become the meaning of "you".
 pub(crate) fn may_branch(effects: &[Effect]) -> Option<Result<&'static [Effect], ()>> {
+    first_may(effects, offers_only_searches(effects))
+}
+
+/// [`may_branch`], reading a search another player is offered only where that
+/// is the one thing the ability offers (`searches`): the context does not say
+/// which of two questions is asked, and a yes to the search is none to the
+/// other.
+fn first_may(effects: &[Effect], searches: bool) -> Option<Result<&'static [Effect], ()>> {
     effects.iter().find_map(|effect| match effect {
         Effect::MayDo { effects }
         | Effect::MayDoOnceEachTurn { effects }
@@ -226,7 +234,7 @@ pub(crate) fn may_branch(effects: &[Effect]) -> Option<Result<&'static [Effect],
         }),
         // "Its controller may search their library": the player who answers is
         // the one the search is for.
-        Effect::MayDoFor { player, effects } if searches_for(*player, effects) => {
+        Effect::MayDoFor { player, effects } if searches && searches_for(*player, effects) => {
             Some(Ok(*effects))
         }
         Effect::MayDoFor { .. } => Some(Err(())),
@@ -240,7 +248,24 @@ pub(crate) fn may_branch(effects: &[Effect]) -> Option<Result<&'static [Effect],
         }
         other => {
             let (then, otherwise) = other.branches();
-            may_branch(then).or_else(|| may_branch(otherwise))
+            first_may(then, searches).or_else(|| first_may(otherwise, searches))
+        }
+    })
+}
+
+/// Whether every "you may" in `effects` is a search of a library.
+fn offers_only_searches(effects: &[Effect]) -> bool {
+    effects.iter().all(|effect| match effect {
+        Effect::MayDo { effects } | Effect::MayDoFor { effects, .. } => matches!(
+            effects,
+            [Effect::SearchLibrary { .. } | Effect::SearchLibraryOf { .. }]
+        ),
+        Effect::MayDoOnceEachTurn { .. }
+        | Effect::RepeatProcess { optional: true, .. }
+        | Effect::RepeatProcessFor { .. } => false,
+        other => {
+            let (then, otherwise) = other.branches();
+            offers_only_searches(then) && offers_only_searches(otherwise)
         }
     })
 }

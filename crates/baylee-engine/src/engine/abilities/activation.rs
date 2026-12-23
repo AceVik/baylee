@@ -359,11 +359,19 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
 
         // Read before the cost moves the card (CR 702.29c needs to know,
         // after the discard, that it paid a cycling ability's cost).
-        let cycling = self.state.object(source).is_some_and(|o| {
-            o.abilities(&self.lookup)
-                .get(ability_index as usize)
-                .is_some_and(AbilityDef::is_cycling)
-        });
+        // COMPAT(rules_revision 6): below it only a cycling ability the card
+        // itself has was one, and "whenever you cycle a card" missed a card
+        // that was given cycling.
+        let cycling = if self.state.rules_revision >= 6 {
+            self.activation_definition(source, ability_index)
+                .is_some_and(|ability| ability.is_cycling())
+        } else {
+            self.state.object(source).is_some_and(|o| {
+                o.abilities(&self.lookup)
+                    .get(ability_index as usize)
+                    .is_some_and(AbilityDef::is_cycling)
+            })
+        };
         // Read before any cost is paid, because a cost may move the source
         // and a moved copy is no longer one — see `Engine::activating_abilities`.
         self.activating_abilities = self.state.object(source).map(|o| {
@@ -834,6 +842,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     baylee_core::ids::SeatSet::new(),
                     &later_pools,
                 );
+                let total =
+                    self.limit_total(req, self.activation_x.unwrap_or(0), None, max, &mut options);
                 if options.len() + player_options.len() < min as usize {
                     // The number was answered before this question was asked, so
                     // an activation that dies here has one to throw away.
@@ -869,6 +879,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     };
                     self.awaiting_answer = true;
                     self.relate_targets(req);
+                    self.begin_total(total);
                     return Ok(());
                 }
             }
@@ -1009,6 +1020,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     prior_players,
                     &later_pools,
                 );
+                let total =
+                    self.limit_total(req, self.activation_x.unwrap_or(0), None, max, &mut options);
                 if options.len() + player_options.len() < min as usize {
                     self.activation_x = None;
                     return Err(EngineError::IllegalAction("no legal targets"));
@@ -1041,6 +1054,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     };
                     self.awaiting_answer = true;
                     self.relate_targets(req);
+                    self.begin_total(total);
                     return Ok(());
                 }
             }
@@ -1179,6 +1193,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     prior_players,
                     &[],
                 );
+                let total =
+                    self.limit_total(req, self.activation_x.unwrap_or(0), None, max, &mut options);
                 if options.len() + player_options.len() < min as usize {
                     self.activation_x = None;
                     return Err(EngineError::IllegalAction("no legal targets"));
@@ -1211,6 +1227,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     };
                     self.awaiting_answer = true;
                     self.relate_targets(req);
+                    self.begin_total(total);
                     return Ok(());
                 }
             }

@@ -250,6 +250,47 @@ pub(super) fn matching_damage_total(
         .reduce(u32::saturating_add)
 }
 
+/// Whether `event` is the first row of its damage event with its source and
+/// amount: a combat damage step is one event (CR 510.2), and other damage is
+/// one with the rows before it that only the same instruction writes.
+pub(super) fn first_of_its_amount(event: &GameEvent, batch: &[JournalEntry]) -> bool {
+    let GameEvent::DamageDealt {
+        source,
+        amount,
+        is_combat,
+        ..
+    } = *event
+    else {
+        return false;
+    };
+    let Some(at) = index_of_event(event, batch) else {
+        return false;
+    };
+    !batch[..at]
+        .iter()
+        .rev()
+        .take_while(|entry| {
+            is_combat
+                || matches!(
+                    entry.event,
+                    GameEvent::DamageDealt {
+                        is_combat: false,
+                        ..
+                    } | GameEvent::LifeChanged { .. }
+                        | GameEvent::CounterChanged { .. }
+                        | GameEvent::PlayerCountersChanged { .. }
+                        | GameEvent::SpeedTriggered { .. }
+                )
+        })
+        .any(|entry| {
+            matches!(
+                entry.event,
+                GameEvent::DamageDealt { source: from, amount: dealt, is_combat: combat, .. }
+                    if from == source && dealt == amount && combat == is_combat
+            )
+        })
+}
+
 pub(super) const fn zone_ref_matches(
     zone_ref: baylee_cards_dsl::ZoneRef,
     zone: crate::zone::Zone,
@@ -337,6 +378,29 @@ pub(super) fn last_seq_of_move(batch: &[JournalEntry], at: usize) -> u64 {
     };
     batch[at..]
         .iter()
+        .take_while(|entry| match entry.event {
+            GameEvent::ZoneChanged {
+                from: other,
+                cause: why,
+                ..
+            } => other == from && why == cause,
+            ref event => !breaks_zone_run(event),
+        })
+        .filter(|entry| matches!(entry.event, GameEvent::ZoneChanged { .. }))
+        .last()
+        .map_or(batch[at].seq, |entry| entry.seq)
+}
+
+/// Sequence number of the first card that moved in one go with the one at `at`,
+/// the other end of [`last_seq_of_move`] with the same limit: a death that one
+/// check of state-based actions causes right after another reads as one with it.
+pub(super) fn first_seq_of_move(batch: &[JournalEntry], at: usize) -> u64 {
+    let GameEvent::ZoneChanged { from, cause, .. } = batch[at].event else {
+        return batch[at].seq;
+    };
+    batch[..=at]
+        .iter()
+        .rev()
         .take_while(|entry| match entry.event {
             GameEvent::ZoneChanged {
                 from: other,

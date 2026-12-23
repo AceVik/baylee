@@ -157,6 +157,7 @@ impl Tx<'_> {
         } else {
             self.dig_flag(p, "Reveal")?
         };
+        let reveal = reveal && !self.only_looks_at_the_top();
         // Keeps the reference from revealing a card a filter picked; with
         // no filter, nothing picked is revealed anyway.
         let no_reveal = self.dig_flag(p, "NoReveal")?;
@@ -221,6 +222,17 @@ impl Tx<'_> {
             (Some("Battlefield"), tapped) => First::Battlefield { tapped },
             (Some("Graveyard"), false)
                 if matches!(take, Take::Any | Take::Exactly(_)) && rest == Rest::Top =>
+            {
+                First::Graveyard
+            }
+            // "Reveal the top card. If it's a land card, put it into your
+            // graveyard": the card stays where it is otherwise.
+            (Some("Graveyard"), false)
+                if take == Take::All
+                    && rest == Rest::Top
+                    && reveal
+                    && has_valid
+                    && count_raw.trim() == "1" =>
             {
                 First::Graveyard
             }
@@ -504,17 +516,22 @@ impl Tx<'_> {
             if choser.is_none()
                 && !optional
                 && take == Take::All
-                && first == First::Hand
+                && matches!(first, First::Hand | First::Graveyard)
                 && let Some(who) =
                     self.wave11_player_of_line(defined.as_deref(), target, targets_a_player)
                 && Self::is_single_player_rel(who)
             {
                 let filter = self.filter_expr_in_zone(v, true)?;
                 let name = self.body.filter_static("DIG", &filter);
+                let picked = if first == First::Graveyard {
+                    "Graveyard"
+                } else {
+                    "Hand"
+                };
                 return Some(vec![format!(
                     "Effect::PeekAndReveal {{ library: {who}, count: Amount::Fixed(1), \
                      reveal_all: true, reveal_chosen: false, filter: &{name}, \
-                     min_pick: u8::MAX, max_pick: u8::MAX, picked: PeekPickDest::Hand, \
+                     min_pick: u8::MAX, max_pick: u8::MAX, picked: PeekPickDest::{picked}, \
                      rest: PeekRestDest::StayInOrder, if_picked: &[] }}"
                 )]);
             }
@@ -530,6 +547,23 @@ impl Tx<'_> {
             });
         }
         if first == First::Graveyard {
+            if take == Take::All
+                && !optional
+                && !random
+                && !force_reveal
+                && !no_reveal
+                && !p.has("Choser")
+                && let Some(v) = valid.as_deref()
+            {
+                let filter = self.filter_expr_in_zone(v, true)?;
+                let name = self.body.filter_static("DIG", &filter);
+                return Some(vec![format!(
+                    "Effect::PeekAndReveal {{ library: PlayerRel::You, count: Amount::Fixed(1), \
+                     reveal_all: true, reveal_chosen: false, filter: &{name}, \
+                     min_pick: u8::MAX, max_pick: u8::MAX, picked: PeekPickDest::Graveyard, \
+                     rest: PeekRestDest::StayInOrder, if_picked: &[] }}"
+                )]);
+            }
             return self.deny("a `Dig` destination `Graveyard`".to_string());
         }
         if first == First::Exile {
@@ -784,6 +818,17 @@ impl Tx<'_> {
                 ))
             }
         }
+    }
+
+    /// Whether the card has its player look at the top of a library and never
+    /// reveal it. Some scripts mark such a line with `Reveal$ True` for the
+    /// cards that are picked, which are shown without it; read as "reveal the
+    /// top cards" it would show every player what only one may see.
+    pub(super) fn only_looks_at_the_top(&self) -> bool {
+        let oracle = crate::lines::without_reminder(self.oracle).to_ascii_lowercase();
+        let any = |words: [&str; 2]| words.iter().any(|words| oracle.contains(words));
+        any(["look at the top ", "looks at the top "])
+            && !any(["reveal the top ", "reveals the top "])
     }
 
     fn try_conditional_change_num_dig(
@@ -1313,7 +1358,7 @@ impl Tx<'_> {
         self.chain_sub_ability(next_sub, chain)
     }
 
-    fn library_remembered_pile_move(&self, svar: &str) -> Option<&'static str> {
+    pub(super) fn library_remembered_pile_move(&self, svar: &str) -> Option<&'static str> {
         let body = self.svars.get(svar.trim())?;
         let (api, mut mp) = Params::parse(body)?;
         mp.drop_prose();

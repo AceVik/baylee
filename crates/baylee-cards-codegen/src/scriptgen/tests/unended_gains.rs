@@ -98,3 +98,30 @@ fn who_is_told_to_sacrifice_is_who_controls_the_ability() {
         "{its_controller}"
     );
 }
+
+/// The copy of a card on its way from a graveyard into exile or onto the
+/// battlefield keeps its haste like any other.
+#[test]
+fn a_copied_card_from_a_graveyard_keeps_its_haste_too() {
+    let copy = |oracle: &str| {
+        said(&format!(
+            "T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ Take | TriggerDescription$ {oracle}\n\
+             SVar:Take:DB$ ChangeZone | Origin$ Graveyard | Destination$ Exile | ValidTgts$ Creature.YouOwn | RememberChanged$ True | SubAbility$ Copy\n\
+             SVar:Copy:DB$ CopyPermanent | Defined$ Remembered | PumpKeywords$ Haste | SubAbility$ Done\n\
+             SVar:Done:DB$ Cleanup | ClearRemembered$ True\nOracle:{oracle}"
+        ))
+    };
+    let kept = copy(
+        "When CARDNAME enters, exile target creature card from your graveyard. Create a token that's a copy of it. It gains haste.",
+    );
+    assert!(kept.contains("haste_until_eot: false"), "{kept}");
+    assert!(
+        kept.contains("keywords: KeywordSet::HASTE, duration: Duration::Indefinitely"),
+        "{kept}"
+    );
+    let ends = copy(
+        "When CARDNAME enters, exile target creature card from your graveyard. Create a token that's a copy of it. It gains haste until end of turn.",
+    );
+    assert!(ends.contains("haste_until_eot: true"), "{ends}");
+    assert!(!ends.contains("Duration::Indefinitely"), "{ends}");
+}

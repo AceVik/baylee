@@ -7,6 +7,11 @@ use baylee_engine::engine::ability_effects;
 /// The question, the yes and the no where the only thing the ability offers
 /// is a search of a library. The no says what it is: who declines has not
 /// searched, which is not the same as a search that finds nothing.
+///
+/// The question names its ability and not which of its "you may"s is asked, so
+/// an ability that offers anything else beside the search gets the plain words.
+/// The ability is read as the current rules have it: the view does not tell a
+/// seat the revision, and below revision 6 a search now offered asked nothing.
 pub(super) fn words(source: Option<AbilityRef>) -> Option<(String, String, String)> {
     let source = source?;
     let ability = baylee_cards::by_index(source.card)?
@@ -23,6 +28,9 @@ pub(super) fn words(source: Option<AbilityRef>) -> Option<(String, String, Strin
                 [Effect::SearchLibrary { .. } | Effect::SearchLibraryOf { .. }] => searches += 1,
                 _ => others += 1,
             },
+            Effect::MayDoOnceEachTurn { .. }
+            | Effect::RepeatProcess { optional: true, .. }
+            | Effect::RepeatProcessFor { .. } => others += 1,
             _ => {}
         },
     );

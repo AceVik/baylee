@@ -590,13 +590,22 @@ pub(super) fn event_object_for(
             | Trigger::DealsCombatDamage(_)
             | Trigger::DealsCombatDamageToPlayerOrPlaneswalker(_)
             | Trigger::DealsNoncombatDamageToPlayer { .. }
-            | Trigger::DealsCombatDamageToPlayerOrBattle(_),
+            | Trigger::DealsCombatDamageToPlayerOrBattle(_)
+            | Trigger::DealsDamageOfExactly { .. },
             GameEvent::DamageDealt {
                 source: damage_source,
                 ..
             },
         ) => *damage_source,
         (Trigger::BlocksCreature(_), GameEvent::BecameBlocker { attacker, .. }) => Some(*attacker),
+        // COMPAT(rules_revision 6): below it "that creature" of an ability
+        // that watches others being turned face up named nothing.
+        (Trigger::TurnedFaceUpMatching(_), GameEvent::TurnedFaceUp { object })
+            if state.rules_revision >= 6 =>
+        {
+            Some(*object)
+        }
+        (Trigger::BecomesAttached { .. }, GameEvent::BecameAttached { host, .. }) => Some(*host),
         (
             Trigger::DamageAtOnce { once, .. },
             GameEvent::DamageDealt {

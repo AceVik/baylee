@@ -265,8 +265,10 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   controls the ability, and only while they control the permanent (CR
 ///   701.21a); before, whoever controlled it by then sacrificed it. The
 ///   tokens of four cards end themselves by an ability of their own. Six
-///   cards got back a word their script leaves out (`docs/protocol.md`
-///   §"Rules revision"). Each keeps its old definition.
+///   cards got back a word their script leaves out, 24 ask their "you may"
+///   once instead of twice, Redcap Melee counts a token as a permanent, and
+///   Timeless Witness is complete (`docs/protocol.md` §"Rules revision").
+///   Each keeps its old definition.
 ///   The cards that one instruction moves, all of a zone (Synod Sanctum) or
 ///   several targets (Ever After, Return to the Ranks, Brought Back), enter
 ///   together, so an Aura among them can't enchant another (CR 303.4f), and
@@ -308,7 +310,9 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   out what they say on more cards, a haste or an animation with no
 ///   printed end outlasts the turn (CR 611.2a), and "sacrifice it" is said to
 ///   the ability's controller, who can sacrifice only what they control
-///   (CR 701.21a). Earlier games keep the old definitions of all of them.
+///   (CR 701.21a). "Tap any number of untapped creatures you control" taps
+///   every one chosen; before, all of them counted and only the first was
+///   tapped. Earlier games keep the old definitions of all of them.
 ///   A spell or an activated ability with "for each opponent, up to one
 ///   target … that player controls" asks opponent by opponent (CR 601.2c).
 ///   Before, one question took several of one opponent's. A trigger with
@@ -331,6 +335,27 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   turn" (Thrilling Encore, Myojin of Grim Betrayal, Supper for Spiders) the
 ///   moves of the turn are part of the state's hash. Before, they were read
 ///   and not hashed.
+///   A card in a graveyard that waits for a creature to die (Nether Traitor,
+///   Bridge from Below) has to have been there right before (CR 603.10a).
+///   Before, a card that died together with the creature, and ahead of it,
+///   triggered too.
+///   A card that was given cycling is cycled like one that has it printed: "when
+///   you cycle" triggers for it (CR 702.29c). Before, it did not.
+///   "This ability triggers only once each turn" behind two events ("when
+///   MACH-1 enters and whenever you gain life", Moonstone Harbinger's
+///   "whenever you gain or lose life") is one ability with one limit. Before,
+///   each event had an ability and a limit of its own. Both cards keep their
+///   old definition in `crates/cards/src/legacy`.
+///   A card an instruction puts onto the battlefield is "it" in the rest of the
+///   sentence also while something about its entry is still to be settled
+///   (Vivien's Invocation beside Winding Constrictor; before, the damage was
+///   the power of the card before it entered, without Gaea's Anthem), and the
+///   owner of a token that is no more is still known (Dead Man's Chest on a
+///   token; before, no card was exiled).
+///   Of a spell that chooses several modes, each mode sees only its own
+///   target (Cosmium Confluence: "this creature" of one mode is not the land
+///   another mode targets), and a branch inside a mode keeps that mode's.
+///   Before, a mode without a target saw the last one's.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

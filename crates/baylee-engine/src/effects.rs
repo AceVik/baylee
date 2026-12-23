@@ -146,6 +146,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::AddSubtype(_)
         | Modifier::AllCreatureTypes
         | Modifier::ReplaceCreatureTypes(_)
+        | Modifier::LoseAllCreatureTypes
         | Modifier::AllBasicLandTypes
         | Modifier::SetLandType(_)
         | Modifier::SetLandTypeToChosen
@@ -1155,7 +1156,15 @@ impl EffectTable {
     pub(crate) fn begin_turn(&mut self, active: PlayerId) {
         let mut changed = false;
         for effect in self.effects.iter_mut().chain(&mut self.parked) {
-            if effect.controller == active && effect.duration == Duration::UntilEndOfYourNextTurn {
+            let theirs = match effect.duration {
+                Duration::UntilEndOfYourNextTurn => effect.controller == active,
+                Duration::DuringAffectedPlayersNextTurn => matches!(
+                    effect.filter,
+                    EffectFilter::DslControlledBy(_, seats) if seats.contains(active)
+                ),
+                _ => false,
+            };
+            if theirs {
                 effect.duration = Duration::UntilEndOfTurn;
                 changed = true;
             }
@@ -1678,7 +1687,7 @@ pub(crate) fn applies_to_snapshot(
                 Modifier::GrantActivatedDefinition(baylee_cards_dsl::AbilityDef::Activated {
                     zone: baylee_cards_dsl::ActivationZone::Graveyard,
                     ..
-                }),
+                }) | Modifier::Harmonize(_),
                 crate::zone::Zone::Graveyard
             )
         )
@@ -1864,8 +1873,8 @@ mod tests {
     use baylee_cards_dsl::{Duration, Filter, Layer};
     use baylee_core::ids::CardIndex;
     use baylee_core::preset::{
-        AIProfile, DeckEntry, FormatId, GamePreset, HouseRules, PrintInfo, SeatCapabilities,
-        SeatController, SeatSpec,
+        AIProfile, DeckEntry, FormatId, GamePreset, PrintInfo, SeatCapabilities, SeatController,
+        SeatSpec,
     };
     use std::collections::BTreeSet;
 
@@ -1906,7 +1915,7 @@ mod tests {
             rules: baylee_core::card_metadata::RulesMetadata::default(),
             format: FormatId::Freeform,
             seed: 8,
-            house_rules: HouseRules::default(),
+            house_rules: crate::engine::testkit::house_rules(),
             modifiers: vec![],
             prints: vec![PrintInfo {
                 scryfall_id: uuid::Uuid::nil(),
@@ -2643,6 +2652,7 @@ mod tests {
                 who: baylee_cards_dsl::PlayerRel::EachOpponent,
                 filter: &Filter::Any,
             },
+            Modifier::LoseAllCreatureTypes,
             Modifier::PlayerCantActivateNonMana {
                 who: baylee_cards_dsl::PlayerRel::EachOpponent,
             },
@@ -2981,7 +2991,7 @@ mod tests {
 
         assert_eq!(
             declared.len(),
-            358,
+            359,
             "read {} variants out of the declaration, which is not the enum",
             declared.len()
         );
@@ -3130,7 +3140,8 @@ mod tests {
         // SetColorToChosen, LoseAllOtherAbilities, GrantReplicate and Harmonize
         // change types, colours and abilities (+6 locking).
         // MustAttackSeats is a rule about attacking (+1 -> 262).
-        assert_eq!((locking, all.len() - locking), (101, 262));
+        // LoseAllCreatureTypes takes types away (+1 locking -> 102).
+        assert_eq!((locking, all.len() - locking), (102, 262));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole

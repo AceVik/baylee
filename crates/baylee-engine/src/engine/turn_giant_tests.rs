@@ -21,7 +21,7 @@ fn table() -> Duel {
         .team(3, 2)
         .house_rules(HouseRules {
             two_headed_giant: true,
-            ..HouseRules::default()
+            ..crate::engine::testkit::house_rules()
         })
 }
 
@@ -76,7 +76,9 @@ fn each_head_has_a_land_play_and_both_skip_only_the_opening_draw_step() {
 
 #[test]
 fn ordinary_teams_still_take_individual_turns_and_draw_on_turn_one() {
-    let mut game = table().house_rules(HouseRules::default()).start();
+    let mut game = table()
+        .house_rules(crate::engine::testkit::house_rules())
+        .start();
     keep_mulligans(&mut game);
     main_phase(&mut game, 1);
     assert_eq!(hands(&game), [1, 0, 0, 0]);

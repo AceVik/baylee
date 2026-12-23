@@ -99,7 +99,7 @@ fn cards_and_life(v: &str, add: &mut dyn FnMut(bool, &'static str)) {
     );
     add(v.starts_with("Destroy"), "destroy");
     add(
-        v.contains("Exile") && !v.starts_with("ReturnLinked"),
+        (v.contains("Exile") && !v.starts_with("ReturnLinked")) || v == "Airbend",
         "exile",
     );
     add(v.starts_with("Counter"), "counter_spell");
@@ -161,6 +161,7 @@ fn zones_and_board(v: &str, add: &mut dyn FnMut(bool, &'static str)) {
     add(
         (v.contains("Counter") && !v.starts_with("Counter"))
             || v == "Proliferate"
+            || v == "TimeTravel"
             || v == "Bolster"
             || v == "BecomeRenowned"
             || v == "Incubate"

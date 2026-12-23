@@ -302,7 +302,7 @@ fn commander_freerun_bench() -> Bench {
         seed: 702_173,
         house_rules: HouseRules {
             starting_player: Some(0),
-            ..HouseRules::default()
+            ..crate::engine::testkit::house_rules()
         },
         modifiers: vec![],
         prints: vec![PrintInfo {

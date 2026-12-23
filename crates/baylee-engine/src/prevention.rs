@@ -212,6 +212,21 @@ pub enum ShieldKind {
         /// Optional exact chosen damage source (*Harm's Way*).
         source: Option<ChosenSource>,
     },
+    /// [`Self::Next`] with something that happens each time it has prevented
+    /// damage ("you gain life equal to the damage prevented this way";
+    /// CR 615.5). Appended to preserve replay discriminants.
+    NextAmountWithThen {
+        /// How much is left of it.
+        remaining: u32,
+        /// What happens then.
+        then: baylee_cards_dsl::DamageRider,
+        /// The spell or ability's source.
+        origin_source: ObjectId,
+        /// The object that source was.
+        origin_version: Option<u32>,
+        /// Frozen text changes of the resolving instruction.
+        text: TextChangeMap,
+    },
 }
 
 /// The source a "source of your choice" shield waits for (CR 609.7a), and

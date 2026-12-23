@@ -74,12 +74,17 @@ impl ModeSets {
     /// such a chooser stays a list of rows. So does a "choose one" offered
     /// beside a set, which is entwine (CR 702.42a: one mode, or all of them
     /// for the entwine cost): its modes are not ticked, and its rows say so.
+    ///
+    /// Beside several sets it is the kicker that allows more than one mode
+    /// (*Inscription of Ruin*). Those are ticked: one tick is the spell as
+    /// printed, the first option that is that set, and two are the kicked one.
     #[must_use]
     pub fn of(options: impl IntoIterator<Item = (usize, CastModeKind)>) -> Option<Self> {
         let options: Vec<(usize, CastModeKind)> = options.into_iter().collect();
-        if options
-            .iter()
-            .any(|(_, kind)| matches!(kind, CastModeKind::Mode(_)))
+        let one = |kind: &CastModeKind| matches!(kind, CastModeKind::Mode(_));
+        let sets = |kind: &CastModeKind| matches!(kind, CastModeKind::Modes(_));
+        if options.iter().any(|(_, kind)| one(kind))
+            && options.iter().filter(|(_, kind)| sets(kind)).count() < 2
         {
             return None;
         }
@@ -90,7 +95,8 @@ impl ModeSets {
         let offered: Vec<(u8, usize)> = options
             .into_iter()
             .filter_map(|(at, kind)| match kind {
-                CastModeKind::Modes(set) if set != 0 => Some((set, at)),
+                CastModeKind::Modes(set) => Some((set, at)),
+                CastModeKind::Mode(mode) => bit(mode).map(|set| (set, at)),
                 _ => None,
             })
             .collect();
@@ -341,6 +347,23 @@ mod tests {
         assert_eq!(sets.keep(0b0101), 0b0101);
     }
 
+    /// "Choose up to two": nothing ticked is an answer of its own, and no
+    /// more than two are ticked. Where the board leaves only that answer, it
+    /// is the one the sheet starts with.
+    #[test]
+    fn choose_up_to_two_casts_with_nothing_ticked() {
+        let set = |set| CastModeKind::Modes(set);
+        let sets = ModeSets::of([(0, set(0)), (1, set(0b01)), (2, set(0b10)), (3, set(0b11))])
+            .expect("sets of modes");
+        assert_eq!(sets.start(), 0);
+        assert_eq!(sets.answer(0), Some(0));
+        assert_eq!(sets.answer(sets.toggle(0, 1)), Some(2));
+        assert_eq!(sets.answer(0b11), Some(3));
+        let none = ModeSets::of([(0, set(0))]).expect("the empty set");
+        assert_eq!(none.answer(none.start()), Some(0));
+        assert!(!none.may_tick(0, 0));
+    }
+
     /// The answer is the option's position among *all* the options, so a
     /// set offered beside other ways (a suspend row, an alternative cost)
     /// answers with its own index and not its place among the sets.
@@ -419,5 +442,19 @@ mod tests {
         assert_eq!(tick_of(MODE_TICK + 8), None);
         assert_eq!(tick_of(MODE_CAST), None);
         assert_eq!(tick_of(3), None);
+    }
+
+    /// One mode at the printed price, or any number of them kicked: the ticks
+    /// find the cheaper option for one, and the kicked one for two.
+    #[test]
+    fn one_tick_is_the_unkicked_spell() {
+        let mut offer: Vec<(usize, CastModeKind)> = (0..3)
+            .map(|mode| (mode, CastModeKind::Mode(mode)))
+            .collect();
+        offer.extend((0..8_u8).map(|set| (3 + usize::from(set), CastModeKind::Modes(set))));
+        let sets = ModeSets::of(offer).expect("ticked");
+        assert_eq!(sets.answer(0b010), Some(1));
+        assert_eq!(sets.answer(0b011), Some(3 + 0b011));
+        assert_eq!(sets.answer(0b111), Some(3 + 0b111));
     }
 }

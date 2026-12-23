@@ -351,7 +351,7 @@ fn exile_to_return(
 }
 
 /// The source and the targets that are still there, each once.
-fn source_and_targets(
+pub(super) fn source_and_targets(
     state: &GameState,
     res: &Resolution,
     target: TargetSpec,

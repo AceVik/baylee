@@ -13,7 +13,7 @@ card!(
     oracle_id = "36f5f161-b25e-48e4-b8f9-e6c36dfefe5b",
     scryfall_id = "416b000d-77d0-4c83-bbbd-d1107f746dde",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sorin's Guide",
         mana_cost = mana!("{3}{B}{B}"),
@@ -25,11 +25,9 @@ card!(
     abilities = &[triggered!(
         Trigger::ETB,
         &[Effect::MayDo {
-            effects: &[Effect::MayDo {
-                effects: &[Effect::SearchLibraryOrGraveyard {
-                    filter: &SEARCH1,
-                    find: &Find::HAND
-                }]
+            effects: &[Effect::SearchLibraryOrGraveyard {
+                filter: &SEARCH1,
+                find: &Find::HAND
             }]
         }]
     ),],

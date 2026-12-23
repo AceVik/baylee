@@ -930,7 +930,7 @@ impl Drop for SpellCostDepthGuard {
     }
 }
 
-const fn is_spell_cost_modifier(modifier: baylee_cards_dsl::Modifier) -> bool {
+pub(crate) const fn is_spell_cost_modifier(modifier: baylee_cards_dsl::Modifier) -> bool {
     matches!(
         modifier,
         baylee_cards_dsl::Modifier::SpellsCostMore(_)
@@ -2197,11 +2197,14 @@ fn clause_preview_targets(
             (min_c, max_c)
         }
         // A count relates no targets (`TargetReq::constraint` never reports one).
+        // How many a limited total lets through is not counted: a preview
+        // names the most there could be.
         None
         | Some(
             baylee_cards_dsl::TargetConstraint::DistinctFromPriorTargetGroups
             | baylee_cards_dsl::TargetConstraint::CountBetween { .. }
             | baylee_cards_dsl::TargetConstraint::CountSettled { .. }
+            | baylee_cards_dsl::TargetConstraint::TotalAtMost { .. }
             | baylee_cards_dsl::TargetConstraint::Related(_),
         ) => {
             let avail = u32::try_from(objs.len() + pls.len()).unwrap_or(u32::MAX);
@@ -3940,7 +3943,7 @@ mod tests {
         use baylee_core::color::{Color, ColorSet};
         use baylee_core::generated::subtypes;
         use baylee_core::ids::CardIndex;
-        use baylee_core::preset::{FormatId, GamePreset, HouseRules, SeatController, SeatSpec};
+        use baylee_core::preset::{FormatId, GamePreset, SeatController, SeatSpec};
         use baylee_core::types::TypeSet;
 
         struct EmptyLookup;
@@ -4009,7 +4012,7 @@ mod tests {
                 rules: baylee_core::card_metadata::RulesMetadata::default(),
                 format: FormatId::Freeform,
                 seed: 1,
-                house_rules: HouseRules::default(),
+                house_rules: crate::engine::testkit::house_rules(),
                 modifiers: vec![],
                 prints: vec![],
                 seats: vec![seat(), seat()],

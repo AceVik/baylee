@@ -18,6 +18,7 @@ mod stack_filters;
 pub(crate) mod target_count;
 pub(crate) mod target_domain;
 pub(crate) mod target_pair;
+pub(crate) mod target_total;
 mod targets;
 mod upkeep_history;
 
@@ -38,18 +39,19 @@ pub(crate) use amounts::{
     highest_life_lost_for_seats, highest_opponent_hand_size, left_zone_this_turn_for_seats,
     life_lost_for_seats, linked_exile_cards, mana_color_spent_on, mana_spent_on, mana_symbols_of,
     object_colors_of_mana_spent, object_convoked_count, object_mana_color_spent,
-    object_snow_mana_spent, permanents_sacrificed_for_seats, signed_greatest, snow_mana_spent_on,
-    spells_cast_matching_for_seats, subtypes_of_kind, tokens_created_this_turn_for_seats,
-    total_counters_among, treasure_mana_spent_on, turn_history_seats,
+    object_snow_mana_spent, other_spells_cast_for_seats, permanents_sacrificed_for_seats,
+    signed_greatest, snow_mana_spent_on, spells_cast_matching_for_seats, subtypes_of_kind,
+    tokens_created_this_turn_for_seats, total_counters_among, treasure_mana_spent_on,
+    turn_history_seats,
 };
 pub use amounts::{amount, amount_with_context, public_linked_exile_cards, tapped_power};
 #[cfg(test)]
 pub(crate) use conditions::intervening_if_for_incarnation;
 pub(crate) use conditions::{
     TriggerEventContext, attached_for_ability, condition_reads_attacked_player,
-    condition_reads_event, condition_with_event, condition_with_event_amount,
-    counters_placed_on_source_this_turn, discarded_for_cost, evolve_holds,
-    intervening_if_for_event, sacrificed_for_cost,
+    condition_reads_event, condition_reads_event_amount, condition_with_event,
+    condition_with_event_amount, counters_placed_on_source_this_turn, discarded_for_cost,
+    evolve_holds, intervening_if_for_event, sacrificed_for_cost,
 };
 pub use conditions::{
     condition_holds, condition_holds_with_context, controlled_matching,
@@ -783,6 +785,20 @@ pub(crate) fn matches_projected_with_choices(
                     .min()
                     .is_some_and(|lowest| chars.mana_value() == lowest)
         }
+        // Of each player's own, whoever asks: "a creature with the greatest
+        // power among creatures that player controls", ties included.
+        Filter::GreatestPowerOfItsController(inner) => {
+            matches(inner)
+                && chars.power.is_some_and(|power| {
+                    state
+                        .battlefield_seen()
+                        .filter_map(|id| state.object(id))
+                        .filter(|other| other.controller == obj.controller)
+                        .filter(|other| matches_with_context(inner, state, other, you, context))
+                        .filter_map(|other| other.characteristics().power)
+                        .all(|other| other <= power)
+                })
+        }
         Filter::SameNameAsLinkedExile => {
             linked_exile_cards(state, you, context, None, &Filter::Any)
                 .into_iter()
@@ -1289,6 +1305,8 @@ pub(crate) fn matches_projected_with_choices(
         Filter::ColorInManaCost(color) => {
             mana_symbols_of(obj, baylee_core::color::ColorSet::from_slice(&[*color])) > 0
         }
+        Filter::XInManaCost => chars.mana_cost.has_variable(),
+        Filter::LoyaltyAbility => stack_filters::is_loyalty_ability(state, obj),
         // Off the spell's own payment (CR 601.2h), which it gives up at its
         // next zone change: what a cast trigger asks as the spell becomes cast.
         Filter::ManaFromSpentAtLeast(kind, n) => obj.paid.as_ref().is_some_and(|paid| {
@@ -1374,7 +1392,8 @@ pub(crate) fn matches_projected_with_choices(
             })
             .unwrap_or_else(|| {
                 let x = Some(announced_x(state, this));
-                let mag = amounts::amount_with_context(amt, state, you, context, x);
+                let was = last_known::departed_source_version(state, this);
+                let mag = amounts::amount_with_version(amt, state, you, context, x, was);
                 (mag, amt.is_negative())
             });
             match_dynamic_amount_filter(filter, chars, mag, negative)
@@ -1812,6 +1831,7 @@ fn amount_reads_announced_x(amt: &baylee_cards_dsl::Amount, depth: u8) -> bool {
         | A::LeftZoneThisTurn { filter: f, .. }
         | A::PermanentsSacrificedThisTurn { filter: f, .. }
         | A::SpellsCastMatchingThisTurn { filter: f, .. }
+        | A::OtherSpellsCastThisTurn { filter: f, .. }
         | A::CreaturesAttackedThisTurn { filter: f, .. }
         | A::DistinctManaValuesInZone { filter: f, .. }
         | A::DistinctNames { filter: f, .. }

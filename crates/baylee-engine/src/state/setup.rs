@@ -62,6 +62,7 @@ impl GameState {
                     energy: 0,
                     speed: 0,
                     rad: 0,
+                    experience: 0,
                     enduring_story: false,
                     citys_blessing: false,
                     mana_pool: ManaPool::new(),
@@ -172,6 +173,7 @@ impl GameState {
             effect_text_overrides: Vec::new(),
             copy_snapshots: Vec::new(),
             temporary_copy_origins: Vec::new(),
+            pending_skips: Vec::new(),
             lasting_copies: Vec::new(),
             face_down_copied_bases: Vec::new(),
             numeric_failure: None,
@@ -391,7 +393,11 @@ impl GameState {
     ///
     /// A face of its own (an MDFC turned over, a half cast) goes through
     /// [`GameState::switch_face`], which builds it.
-    fn card_base(&mut self, def: &'static CardDef, index: CardIndex) -> Arc<Characteristics> {
+    pub(super) fn card_base(
+        &mut self,
+        def: &'static CardDef,
+        index: CardIndex,
+    ) -> Arc<Characteristics> {
         if let Some(base) = self.bases.cards.get(&index) {
             return Arc::clone(base);
         }
@@ -545,6 +551,7 @@ impl GameState {
             .card(entry.card)
             .ok_or(SetupError::UnknownCard(entry.card))?;
         self.admit_linked_rules(def, lookup)?;
+        self.admit_conjured(def, lookup)?;
         self.graveyard_order.enabled |= crate::graveyard_order::card_reads_order(def);
         self.per_turn.crimes_committed.tracked |= super::reads::card_reads_crime(def);
         self.per_turn.mana_expended_on_spells.tracked |= super::reads::card_reads_expend(def);
@@ -587,6 +594,7 @@ impl GameState {
             super::reads::card_reads_first_keyword_activation(def);
         self.per_turn.targeted_this_turn.tracked |=
             super::reads::card_reads_first_targeted_each_turn(def);
+        self.per_turn.tapped_this_turn.tracked |= super::reads::card_reads_first_tap_each_turn(def);
         self.last_turn_attacked_players.tracked |= reads_last_turn_attacked;
         self.per_turn.dilemmas_faced.0.tracked |= super::reads::card_reads_dilemmas(def);
         self.per_turn.deeds.tracked |= super::reads::card_reads_deeds(def);
@@ -663,7 +671,6 @@ impl GameState {
 /// A card admitted to a game as setup admits a deck entry, less the object:
 /// what a fork dealing from a public prior prints a new card with
 /// ([`GameState::admit_printed_card`]).
-#[cfg(any(feature = "fork", test))]
 pub(crate) struct PrintedCard {
     /// The printed front face, shared with every copy of the card.
     pub(crate) base: Arc<Characteristics>,
@@ -675,7 +682,7 @@ pub(crate) struct PrintedCard {
 
 /// Whether some face of `def` has a static ability that works outside the
 /// battlefield, which the static sync has to look for wherever the card is.
-fn has_offboard_static(def: &CardDef) -> bool {
+pub(super) fn has_offboard_static(def: &CardDef) -> bool {
     (0..def.faces.len()).any(|face| {
         def.abilities_for_face(face).iter().any(|ability| {
             matches!(ability, baylee_cards_dsl::AbilityDef::Static(sa) if sa.source_zone != baylee_cards_dsl::ZoneRef::Battlefield)
@@ -683,7 +690,6 @@ fn has_offboard_static(def: &CardDef) -> bool {
     })
 }
 
-#[cfg(any(feature = "fork", test))]
 impl GameState {
     /// Admits `index` to this game through the door setup admits a deck
     /// entry by (`create_card`), without creating an object: its rules and
@@ -701,6 +707,7 @@ impl GameState {
     ) -> Result<PrintedCard, SetupError> {
         let def = lookup.card(index).ok_or(SetupError::UnknownCard(index))?;
         self.admit_linked_rules(def, lookup)?;
+        self.admit_conjured(def, lookup)?;
         self.graveyard_order.enabled |= crate::graveyard_order::card_reads_order(def);
         self.per_turn.crimes_committed.tracked |= super::reads::card_reads_crime(def);
         self.per_turn.mana_expended_on_spells.tracked |= super::reads::card_reads_expend(def);
@@ -743,6 +750,7 @@ impl GameState {
             super::reads::card_reads_first_keyword_activation(def);
         self.per_turn.targeted_this_turn.tracked |=
             super::reads::card_reads_first_targeted_each_turn(def);
+        self.per_turn.tapped_this_turn.tracked |= super::reads::card_reads_first_tap_each_turn(def);
         self.last_turn_attacked_players.tracked |= reads_last_turn_attacked;
         self.per_turn.dilemmas_faced.0.tracked |= super::reads::card_reads_dilemmas(def);
         self.per_turn.deeds.tracked |= super::reads::card_reads_deeds(def);

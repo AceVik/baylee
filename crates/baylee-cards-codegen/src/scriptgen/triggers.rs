@@ -1143,8 +1143,18 @@ impl Tx<'_> {
             None | Some("True") => {}
             Some(other) => return self.deny(format!("`Static$ {other}`")),
         }
+        let mana = match p.take("Produced").as_deref() {
+            None => {
+                return Some(format!(
+                    "Trigger::TappedForMana {{ by: {by}, filter: {filter} }}"
+                ));
+            }
+            Some("C") => "TappedMana::Of(ManaColor::Colorless)",
+            Some("ChosenColor") => "TappedMana::Chosen",
+            Some(other) => return self.deny(format!("a permanent tapped for `{other}`")),
+        };
         Some(format!(
-            "Trigger::TappedForMana {{ by: {by}, filter: {filter} }}"
+            "Trigger::TappedForManaOf {{ by: {by}, filter: {filter}, mana: {mana} }}"
         ))
     }
 
@@ -1191,6 +1201,9 @@ impl Tx<'_> {
             // Brass), or any permanent the filter matches (Lifetap).
             "Taps" | "Untaps" => {
                 let untap = mode == "Untaps";
+                if !untap && p.has("FirstTime") {
+                    return self.lane_effects2_first_tap(p);
+                }
                 let Some(valid) = p.take("ValidCard") else {
                     return self.deny("a tap-state trigger with no `ValidCard$`".to_string());
                 };
@@ -1225,6 +1238,7 @@ impl Tx<'_> {
             "Drawn" => self.drawn_trigger(p, zoned),
             super::first_draw_reveal::REVEALED_MODE => self.draw_revealed_trigger(p),
             "TurnFaceUp" => self.turn_face_up_trigger(p, zoned),
+            "Attached" => self.values_attached_trigger(p, zoned),
             "Transformed" => self.transformed_trigger(p),
             "Cycled" => self.cycled_trigger(p, zoned),
             "Discarded" => self.discarded_trigger(p, zoned),
@@ -3109,6 +3123,12 @@ impl Tx<'_> {
                 always_trigger_only_clauses
                     .push("Condition::SourceAttackingForTheFirstTimeThisTurn".to_string());
             }
+            // "Deals 5 or more damage": part of the event, like the above.
+            if mode == "DamageDone"
+                && let Some(clause) = Self::values_damage_amount_clause(&mut p)
+            {
+                always_trigger_only_clauses.push(clause);
+            }
             // "If it's the first combat phase of the turn" (CR 603.4): an
             // intervening `if`, true again as it resolves in the same phase.
             if p.peek("FirstCombat") == Some("True") {
@@ -3326,9 +3346,6 @@ impl Tx<'_> {
             Some(other) => return self.deny(format!("trigger `Optional$ {other}`")),
         };
         let decider = p.take("OptionalDecider");
-        // Only a "may" read from the description alone (or `Optional$ Yes`)
-        // can meet an executed line that asks by itself; an `OptionalDecider$`
-        // keeps its old wrap.
         let may_from_prose = decider.is_none() && optional_flag.is_none() && prose_may;
         let (mut may, may_decider): (bool, Option<&'static str>) =
             match (decider.as_deref(), optional_flag) {
@@ -3457,10 +3474,16 @@ impl Tx<'_> {
             && api == "Charm"
         {
             cp.drop_prose();
+            let random = self.lane_effects2_random_mode(&mut cp)?;
             let restriction = match cp.take("ChoiceRestriction").as_deref() {
-                None => "",
-                Some("ThisTurn") => ", restriction = ModalRestriction::OncePerTurn",
-                Some("ThisGame") => ", restriction = ModalRestriction::OncePerPermanent",
+                None => random,
+                Some(_) if !random.is_empty() => {
+                    return self.deny("a random mode chosen once".to_string());
+                }
+                Some("ThisTurn") => ", restriction = ModalRestriction::OncePerTurn".to_string(),
+                Some("ThisGame") => {
+                    ", restriction = ModalRestriction::OncePerPermanent".to_string()
+                }
                 Some(other) => {
                     return self.deny(format!("a modal trigger with `ChoiceRestriction$ {other}`"));
                 }
@@ -3468,7 +3491,7 @@ impl Tx<'_> {
             let Some(choices) = cp.take("Choices") else {
                 return self.deny("a modal trigger with no `Choices$`".to_string());
             };
-            let up_to_one = Self::values_modal_trigger_up_to_one(&mut cp, restriction);
+            let up_to_one = Self::values_modal_trigger_up_to_one(&mut cp, &restriction);
             let several = self.several_trigger_modes(&mut cp, &choices, &trigger)?;
             if let Some(key) = cp.first_key() {
                 return self.deny(format!("unclaimed parameter `Charm.{key}`"));
@@ -3876,15 +3899,21 @@ impl Tx<'_> {
         // and an optional inner effect are one decision: a chain that already
         // asks (`Effect::MayDo` / `PlayerMayPay*`) is not asked twice. Likewise
         // a bare `TapOrUntap` already wraps its toggle in `MayDo`.
-        // An `OptionalDecider$` beside a line that asks by itself is one
-        // decision as well, and is read so where no card was read before it;
-        // everywhere else those cards keep the second question they have.
+        // An `OptionalDecider$ You` beside a line that asks you by itself is
+        // that one decision as well (Isochron Scepter's imprint).
         let asks_already = ((may_from_prose
             || optional_flag == Some(true)
             || trigger.starts_with("Trigger::PutIntoGraveyard "))
             && chain.effects.iter().all(|e| {
                 e.starts_with("Effect::MayDo {") || e.starts_with("Effect::PlayerMayPay")
             }))
+            || (may
+                && may_decider.is_none()
+                && chain.effects.iter().all(|e| {
+                    e.starts_with("Effect::MayDo {")
+                        || (e.starts_with("Effect::PlayerMayPay")
+                            && e.contains("player: PlayerRel::You,"))
+                }))
             || (chain.effects.len() == 1
                 && (chain.effects[0] == "Effect::MayDo { effects: &[Effect::ToggleTapTarget] }"
                     || chain.effects[0].starts_with("Effect::ReselectAttacked {")))
@@ -4274,6 +4303,7 @@ impl Tx<'_> {
         LegacyPhase::Fallthrough
     }
 
+    #[allow(clippy::too_many_lines)] // One word of the line after another.
     fn delayed_phase_trigger(
         &mut self,
         p: &mut Params,
@@ -4374,6 +4404,7 @@ impl Tx<'_> {
         let body = self.parse_delayed_body(p, None, optional);
         self.delayed_remembers_player = saved_player;
         let (effects, targets) = body?;
+        let (remember, effects) = Self::lane_effects_about_all_together(remember, effects);
         if let Some(key) = p.first_key() {
             return self.deny(format!("unclaimed parameter `DelayedTrigger.{key}`"));
         }
@@ -4763,6 +4794,9 @@ impl Tx<'_> {
             };
             Some(format!("&{}", this.body.filter_static("REFLEX", &expr)))
         };
+        if last.contains("Effect::GainControlEx {") && self.given_away.take().is_some() {
+            return Some("ReflexiveWhen::ThisWay(ThisWay::ControlChanged)".to_string());
+        }
         if last.starts_with("Effect::Mill {") {
             let f = zone_filter(self, true)?;
             return Some(format!("ReflexiveWhen::ThisWay(ThisWay::Milled({f}))"));

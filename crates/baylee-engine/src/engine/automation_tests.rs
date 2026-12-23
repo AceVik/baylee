@@ -1007,7 +1007,7 @@ fn a_stack_hold_wakes_for_the_trigger_that_replaces_its_spell() {
                 .hand(0, &[ondu_cleric()])
                 .house_rules(HouseRules {
                     stack_hold_tracks_objects: tracks,
-                    ..HouseRules::default()
+                    ..crate::engine::testkit::house_rules()
                 }),
         );
         assert!(walk_to_own_main(&mut engine, P0));

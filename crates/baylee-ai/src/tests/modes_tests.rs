@@ -141,6 +141,43 @@ fn a_spell_of_several_modes_takes_the_set_that_reaches_the_most() {
     }
 }
 
+/// "Choose up to": a spell cast for none of its modes is a card thrown away,
+/// so any set with nothing idle in it is worth more, one with a mode this
+/// agent cannot read included. Where every mode is idle, none is the answer.
+#[test]
+fn no_mode_at_all_is_the_last_answer() {
+    use baylee_engine::choice::{CastModeDesc, CastModeKind};
+    let options: Vec<CastModeDesc> = [0_u8, 0b0001, 0b1000]
+        .into_iter()
+        .zip(0..)
+        .map(|(set, index)| CastModeDesc {
+            index,
+            kind: CastModeKind::Modes(set),
+            cost: baylee_core::mana::ManaCost::parse("{4}{W}{W}"),
+        })
+        .collect();
+    let mut v = view(0, &[20, 20], vec![]);
+    v.stack = vec![carded(
+        permanent(obj(9), PlayerId::new(0), 0),
+        "Farewell",
+        TypeSet::SORCERY,
+    )];
+    for (offered, expected) in [(3, 2), (2, 0)] {
+        let answer = agent().act(
+            &v,
+            &Pending::ChooseCastMode {
+                player: v.seat,
+                object: obj(9),
+                options: options[..offered].to_vec(),
+            },
+        );
+        assert!(
+            matches!(answer, PlayerAction::ChooseMode(slot) if slot == expected),
+            "{answer:?} of {offered}"
+        );
+    }
+}
+
 /// "Choose a creature you control" reaches something when there is one
 /// of the agent's own to choose. Final Showdown against a board with a
 /// creature on each side: the destruction reaches, and so does keeping

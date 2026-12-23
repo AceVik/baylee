@@ -21,6 +21,7 @@ fn reads_filter(filter: &baylee_cards_dsl::Filter) -> bool {
         | F::HasAttached(inner)
         | F::BlockedThisTurnBy(inner)
         | F::LowestManaValueOnBattlefield(inner)
+        | F::GreatestPowerOfItsController(inner)
         | F::SharesAColorWith(inner)
         | F::SharesColorWithMostCommon(inner)
         | F::SharesCreatureTypeWith(inner)
@@ -123,6 +124,10 @@ fn reads_amount(value: Amount) -> bool {
         }
         | Amount::PermanentsSacrificedThisTurn { filter, who }
         | Amount::SpellsCastMatchingThisTurn {
+            filter,
+            caster: who,
+        }
+        | Amount::OtherSpellsCastThisTurn {
             filter,
             caster: who,
         }
@@ -244,7 +249,8 @@ fn reads_event(effect: &Effect) -> bool {
             reads_player(*chooser)
                 || match filter {
                     baylee_cards_dsl::PlayerFilter::Among(rel)
-                    | baylee_cards_dsl::PlayerFilter::NotYetRemembered(rel) => reads_player(*rel),
+                    | baylee_cards_dsl::PlayerFilter::NotYetRemembered(rel)
+                    | baylee_cards_dsl::PlayerFilter::Remembered(rel) => reads_player(*rel),
                     baylee_cards_dsl::PlayerFilter::OpponentControlsMoreThanYou(_)
                     | baylee_cards_dsl::PlayerFilter::OpponentWithGreatestLife
                     | baylee_cards_dsl::PlayerFilter::OpponentNotAttackedBySourceLastCombat => {
@@ -331,6 +337,7 @@ fn reads_event(effect: &Effect) -> bool {
                 || reads_player(*who)
         }
         Effect::Poison { amount, who }
+        | Effect::PlayerCounters { amount, who, .. }
         | Effect::DiscardAmountForPlayers { amount, who }
         | Effect::SacrificeAmountForPlayers { amount, who, .. }
         | Effect::GainLifeFor { amount, who, .. }
@@ -369,6 +376,9 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::BecomeCopyUntilYourNextTurn {
             original: target, ..
         }
+        | Effect::BecomeCopyWhile {
+            original: target, ..
+        }
         | Effect::ExileWithPermission { target, .. }
         | Effect::TurnFaceUp { target }
         | Effect::Plot { target }
@@ -376,12 +386,17 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::Unsuspect { target }
         | Effect::ConniveObject { target, .. }
         | Effect::BecomeUnprepared { target }
+        | Effect::GainControlOfSpell { target }
         | Effect::AddTempModifier { target, .. }
         | Effect::BecomeChosenBasicLandType { target, .. }
         | Effect::PutEachCounterKindFromSource { target }
+        | Effect::AnotherCounterOfEachKind { target }
         | Effect::BecomesBlocked(target)
         | Effect::SacrificeObject { target, .. }
-        | Effect::Unattach { target } => reads_target(*target),
+        | Effect::Unattach { target }
+        | Effect::Airbend {
+            what: baylee_cards_dsl::MoveSubject::Target(target),
+        } => reads_target(*target),
         Effect::SetState {
             subject,
             transition,
@@ -553,6 +568,18 @@ fn reads_event(effect: &Effect) -> bool {
                         if reads_player(*who)
                 )
         }
+        Effect::SeparateFaceDownAndFaceUp {
+            separator,
+            pile_chooser,
+            library,
+            count,
+            ..
+        } => {
+            [*separator, *pile_chooser, *library]
+                .into_iter()
+                .any(reads_player)
+                || reads_amount(*count)
+        }
         Effect::PeekAndReveal {
             library: player,
             count,
@@ -585,7 +612,8 @@ fn reads_event(effect: &Effect) -> bool {
             effect: baylee_cards_dsl::SpecialActionEffect::PreventNextDamage { target, amount },
             ..
         }
-        | Effect::PreventNextDamage { target, amount, .. } => {
+        | Effect::PreventNextDamage { target, amount, .. }
+        | Effect::PreventNextAmountWithThen { target, amount, .. } => {
             reads_target(*target) || reads_amount(*amount)
         }
         Effect::AtEndOfCombat { about, .. } | Effect::AtEndOfCombatThisTurn { about, .. } => {

@@ -57,6 +57,13 @@ pub enum ActivationLimit {
     /// activation bitmask and reset whenever the permanent changes zones.
     /// Appended to preserve replay identities.
     OncePerPermanent,
+    // Lane "effects".
+    /// "Choose one that hasn't been chosen this turn" of a modal activated
+    /// ability: each of its modes once a turn, on this object (`CR 400.7`).
+    EachModeOncePerTurn,
+    /// "Choose one that hasn't been chosen": each of its modes once, for as
+    /// long as this is the same object.
+    EachModeOncePerPermanent,
 }
 
 /// Where an activated ability may be activated from.
@@ -986,6 +993,11 @@ pub enum Condition {
     /// battlefield attacking was never declared (CR 508.4) and does not
     /// count.
     YouWereAttackedThisCombat,
+    /// "If you control three or more lands with the same name as one
+    /// another": at least this many permanents you control that match share
+    /// one name. A nameless one shares none (CR 201.2a). Appended to
+    /// preserve replay identities.
+    ControlSameName(&'static Filter, u8),
 }
 
 /// Trigger conditions for triggered abilities.
@@ -1942,6 +1954,52 @@ pub enum Trigger {
     /// the trigger's event player.
     SpellCastWithHelp(&'static Filter),
     // End of lane mixed2.
+    // --- lane "values", bundle 3 ---
+    /// [`Self::TappedForMana`] of one type of mana: "whenever you tap a
+    /// permanent for {C}" (Forsaken Monument), "whenever a basic land is
+    /// tapped for mana of the chosen color" (Gauntlet of Power). Once per
+    /// activation that produced some of it, whatever else it produced
+    /// (CR 106.12a). Appended to preserve replay identities.
+    TappedForManaOf {
+        /// Who tapped it.
+        by: crate::effect::PlayerRel,
+        /// What was tapped.
+        filter: &'static Filter,
+        /// The mana it must have produced.
+        mana: TappedMana,
+    },
+    /// "Whenever this Equipment becomes attached to a creature", "whenever an
+    /// Aura becomes attached to this": it moves onto that permanent or enters
+    /// attached to it; staying where it is is nothing (CR 701.3b).
+    /// `EventObject` is the permanent it is now attached to. Appended to
+    /// preserve replay identities.
+    BecomesAttached {
+        /// What becomes attached.
+        what: &'static Filter,
+        /// What it becomes attached to.
+        to: &'static Filter,
+    },
+    // --- end of lane "values", bundle 3 ---
+    // --- lane "newsets" ---
+    /// "Whenever a source you control deals damage, if at least one permanent
+    /// or player was dealt exactly 2 of that damage": once for each source and
+    /// damage event (CR 603.2c), to however many it was dealt and however many
+    /// of them were dealt exactly `amount`. The damage of a combat damage step
+    /// is one event (CR 510.2), and so is what one instruction deals; two
+    /// instructions that follow each other with nothing in between read as one.
+    /// The source is the event object, `EventAmount` is `amount`.
+    DealsDamageOfExactly {
+        /// What the source of the damage must match, for this ability's
+        /// controller.
+        source: &'static Filter,
+        /// What one permanent or player was dealt.
+        amount: u32,
+    },
+    // Lane "effects2", 22.12.2026.
+    /// "Whenever [a permanent] becomes tapped, if it's the first time that
+    /// permanent has become tapped this turn". A permanent that entered
+    /// tapped has not become tapped (CR 701.26a).
+    BecomesTappedFirstTimeEachTurn(&'static Filter),
 }
 
 /// Who or what is dealt the damage of [`Trigger::DamageAtOnce`].
@@ -1987,6 +2045,16 @@ pub enum KeywordAction {
     /// many they are. No keyword action of the rules, only what one sentence
     /// lists.
     LeaveToChance,
+}
+
+/// The mana [`Trigger::TappedForManaOf`] asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, crate::Parts)]
+pub enum TappedMana {
+    /// Mana of this colour, or colourless mana.
+    Of(baylee_core::mana::ManaColor),
+    /// Mana of the colour chosen for the ability's source; none while no
+    /// colour is.
+    Chosen,
 }
 
 /// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].
@@ -2654,6 +2722,26 @@ impl core::hash::Hash for AbilityDef {
 }
 
 impl AbilityDef {
+    /// The condition under which the controller of a mode picked at random
+    /// chooses it instead (`ModalRestriction::AtRandomUnless`). Read as the
+    /// ability goes on the stack, so whoever looks for what a card asks has to
+    /// look here too.
+    #[must_use]
+    pub const fn chosen_if(&self) -> Option<&'static Condition> {
+        match self {
+            Self::ModalTriggered {
+                restriction: crate::effect::ModalRestriction::AtRandomUnless(unless),
+                ..
+            } => *unless,
+            _ => None,
+        }
+    }
+
+    /// The loyalty cost "−X" (CR 606.4), beside the costs printed as a
+    /// number: [`AbilityDef::Loyalty::cost`] of an ability whose player
+    /// announces X.
+    pub const LOYALTY_MINUS_X: i8 = i8::MIN;
+
     /// Leyline opening-hand static ability (`CR 103.6a`).
     pub const OPENING_HAND_ON_BATTLEFIELD: Self =
         Self::Replacement(crate::static_ability::ReplacementRule::OpeningHandOnBattlefield);
@@ -2778,7 +2866,7 @@ impl AbilityDef {
 
     /// Whether this is a **triggered** mana ability (CR 605.1b): it has no
     /// target, it triggers from a mana ability — [`Trigger::TappedForMana`]
-    /// is the one trigger in the vocabulary that does — and it could add
+    /// and [`Trigger::TappedForManaOf`] are the ones that do — and it could add
     /// mana. Such an ability resolves the moment it triggers, off the stack
     /// (CR 605.4a).
     ///
@@ -2791,7 +2879,7 @@ impl AbilityDef {
         matches!(
             self,
             Self::Triggered {
-                trigger: Trigger::TappedForMana { .. },
+                trigger: Trigger::TappedForMana { .. } | Trigger::TappedForManaOf { .. },
                 targets: None,
                 second_targets: None,
                 third_targets: None,
@@ -3313,10 +3401,15 @@ pub struct SpellMode {
     /// chosen beyond the first, so the first of a set pays none. Every mode of
     /// such a spell says so, with the same cost.
     pub escalate: bool,
+    /// How many pawprint symbols this mode lists (CR 700.2i): what it takes
+    /// of the "up to five {P} worth of modes" that [`ModeCount::max`] then
+    /// counts. 0 for a mode with a bullet, and all modes of an ability have
+    /// some or none has.
+    pub pawprints: u8,
 }
 
-// `escalate` is hashed only when set, so that the definitions written before
-// it keep theirs.
+// `escalate` and `pawprints` are hashed only when set, so that the definitions
+// written before them keep theirs.
 impl core::hash::Hash for SpellMode {
     fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
         self.effects.hash(state);
@@ -3326,6 +3419,52 @@ impl core::hash::Hash for SpellMode {
         self.additional_cost.hash(state);
         if self.escalate {
             self.escalate.hash(state);
+        }
+        if self.pawprints != 0 {
+            // Not to be taken for `escalate`.
+            b'P'.hash(state);
+            self.pawprints.hash(state);
+        }
+    }
+}
+
+// lane triggers2
+impl AbilityDef {
+    /// Where this ability is activated, or `None` for one that isn't. Every
+    /// kind of ability answers here, so that a new one cannot be forgotten.
+    #[must_use]
+    pub const fn activation_zone(&self) -> Option<ActivationZone> {
+        match self {
+            Self::Activated { zone, .. }
+            | Self::ActivatedConditional { zone, .. }
+            | Self::ModalActivated { zone, .. } => Some(*zone),
+            // CR 702.84a, 702.141a.
+            Self::Unearth { .. } | Self::Encore { .. } => Some(ActivationZone::Graveyard),
+            // CR 606.3: of a permanent its player controls.
+            Self::Loyalty { .. } => Some(ActivationZone::Battlefield),
+            Self::Unimplemented
+            | Self::StartYourEngines
+            | Self::Spell { .. }
+            | Self::Triggered { .. }
+            | Self::Ward { .. }
+            | Self::Toxic { .. }
+            | Self::SagaChapter { .. }
+            | Self::Prepared { .. }
+            | Self::Echo { .. }
+            | Self::Static(_)
+            | Self::Replacement(_)
+            | Self::ModalSpell { .. }
+            // Exiled from the hand as a special action (CR 702.62a, 116.2f).
+            | Self::Suspend { .. }
+            | Self::CopyOnEnterUntilEot { .. }
+            | Self::CopyOnEnter { .. }
+            | Self::ModalTriggered { .. }
+            | Self::PerExtraTargetCost(_)
+            | Self::Splice { .. }
+            | Self::Awaken { .. }
+            | Self::Champion { .. }
+            | Self::Modal { .. }
+            | Self::WardWaterbend { .. } => None,
         }
     }
 }

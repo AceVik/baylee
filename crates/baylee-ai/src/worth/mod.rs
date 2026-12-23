@@ -35,9 +35,12 @@ use crate::combat::{self, Fighter};
 use crate::tactics::material;
 
 pub(crate) mod ask_players;
+mod faced_choice;
 mod landwalk;
 mod lane_effects;
 mod linked_exile;
+mod loyalty_x;
+mod next_spell;
 mod permissions;
 mod play_remembered;
 mod run_charges;
@@ -499,6 +502,13 @@ impl HeuristicAgent {
                 Some(gain - self.effective_cost_worth(view, origin, def, cost, mana_override)?)
             }
             AbilityDef::Loyalty {
+                cost: AbilityDef::LOYALTY_MINUS_X,
+                ..
+            } => (pick == Pick::Best)
+                .then(|| self.loyalty_x(view, origin, def, u32::MAX))
+                .flatten()
+                .map(|(worth, _)| worth),
+            AbilityDef::Loyalty {
                 cost,
                 effects,
                 targets,
@@ -525,31 +535,7 @@ impl HeuristicAgent {
                     return None;
                 }
                 let gain = aimed.map_or_else(|| self.effect_value(view, effects), |(gain, _)| gain);
-                let left = origin.object.map_or(0, |o| {
-                    o.counters
-                        .iter()
-                        .filter(|c| c.kind == baylee_view::CounterKind::Loyalty)
-                        .map(|c| i64::from(c.count))
-                        .sum::<i64>()
-                });
-                let mut net = gain + i64::from(*cost) * LOYALTY;
-                if *cost < 0 && left <= i64::from(cost.unsigned_abs()) {
-                    net -= 300;
-                }
-                // Loyalty is also the walker's life (CR 306.8): a minus that
-                // brings it into reach of what can attack it next turn risks
-                // the card, and a plus that lifts it out of reach saves it.
-                // Only the change counts — doing nothing leaves it where it
-                // stands — so a walker in reach either way still spends
-                // itself on what it does best before it goes.
-                if let Some(walker) = origin.object {
-                    let reach = self.reach(view, walker);
-                    let risk = material(walker) / 2;
-                    let exposed = |loyalty: i64| reach > 0 && loyalty <= reach;
-                    let after = left + i64::from(*cost);
-                    net += risk * (i64::from(exposed(left)) - i64::from(exposed(after)));
-                }
-                Some(net)
+                Some(gain + self.loyalty_spent(view, origin, i64::from(*cost)))
             }
             AbilityDef::Unearth { cost } if pick == Pick::Best => {
                 let obj = origin.object?;
@@ -964,6 +950,9 @@ impl HeuristicAgent {
             Amount::CountersOnYou(CounterKind::Energy) => view.seat(view.seat).map_or(0, |s| {
                 i64::from(s.energy).saturating_add(energy_gained).max(0)
             }),
+            Amount::CountersOnYou(baylee_cards_dsl::counters::EXPERIENCE) => view
+                .seat(view.seat)
+                .map_or(0, |seat| i64::from(seat.experience)),
             Amount::LifeTotal(who) => self
                 .players(view, who, aim)?
                 .first()
@@ -2229,6 +2218,16 @@ impl HeuristicAgent {
         ) {
             return None;
         }
+        if let Effect::PlayersChooseMode(choice) = effect {
+            return self.faced_worth(view, choice.players, choice, evaluation);
+        }
+        if let Effect::ForEachPlayer {
+            players,
+            effects: [Effect::PlayersChooseMode(choice)],
+        } = effect
+        {
+            return self.faced_worth(view, *players, choice, evaluation);
+        }
         if let Effect::RepeatEach { domain, effects } = effect {
             return self.repeat_each_worth(view, *domain, effects, evaluation);
         }
@@ -2239,15 +2238,16 @@ impl HeuristicAgent {
             then,
         } = effect
         {
-            // "That token gains haste": no part of a token's value, as the
-            // copy effects' own `haste_until_eot` is none.
+            // "That token gains haste", without an end: no part of a token's
+            // value, as the copy effects' own `haste_until_eot` is none.
             if *only_found
                 && matches!(
                     then,
                     [Effect::PumpEventObject {
                         power: Amount::Fixed(0),
                         toughness: Amount::Fixed(0),
-                        ..
+                        keywords: KeywordSet::HASTE,
+                        duration: Duration::Indefinitely,
                     }]
                 )
             {
@@ -2261,9 +2261,9 @@ impl HeuristicAgent {
                     evaluation,
                 );
             }
-            // "That token gains haste": what a keyword is worth on an object the
-            // sentence before made is part of that sentence's own worth.
-            if only_grants_keywords(then) {
+            // "That token gains haste": what a lasting keyword is worth on an
+            // object the sentence before made is part of that sentence's worth.
+            if only_grants_lasting_keywords(then) {
                 return Some(0);
             }
             return self.effects_worth_in(view, then, evaluation);
@@ -2371,6 +2371,15 @@ impl HeuristicAgent {
                 .effects_worth_in(view, unchosen_pile, &mut sub)
                 .unwrap_or(0);
             return Some(chosen_val.saturating_add(unchosen_val / 2));
+        }
+        if let Effect::SeparateFaceDownAndFaceUp { library, count, .. } = effect {
+            // About every second card, as [`Effect::PeekAndReveal`] counts
+            // one put into the hand.
+            let n = self.count(view, origin, *count, aim, x)?.max(0);
+            return Some(match library {
+                PlayerRel::You => n * 175,
+                _ => 0,
+            });
         }
         if let Effect::PeekAndReveal {
             library,
@@ -2665,6 +2674,27 @@ impl HeuristicAgent {
             // cannot say: half a draw, the even odds.
             Effect::DrawRevealDiscardUnless { .. } => self.draw_worth(view, me, 1) / 2,
             Effect::PutFromHandOnTop { count } => -i64::from(*count) * 250,
+            // A step gone is a draw not made or a board that stays tapped.
+            Effect::SkipNext { player, part } => {
+                let tapped = |p: PlayerId| {
+                    view.battlefield
+                        .iter()
+                        .filter(|o| o.controller == p && o.status.contains(ObjectStatus::TAPPED))
+                        .count() as i64
+                };
+                -players_for(*player)?
+                    .into_iter()
+                    .map(|p| {
+                        let lost = match part {
+                            baylee_cards_dsl::SkippedPart::UntapStep => 60 + 40 * tapped(p),
+                            baylee_cards_dsl::SkippedPart::DrawStep => CARD,
+                            baylee_cards_dsl::SkippedPart::CombatPhasesOfNextTurn
+                            | baylee_cards_dsl::SkippedPart::CombatPhaseThisTurn => 100,
+                        };
+                        if self.hostile(p, me) { -lost } else { lost }
+                    })
+                    .sum::<i64>()
+            }
             Effect::TargetPlayersExchangeLifeTotals => {
                 let playing: Vec<_> = view
                     .seats
@@ -3368,6 +3398,9 @@ impl HeuristicAgent {
                 modifier,
                 duration,
             } => {
+                if *duration == Duration::UntilNextMatchingSpell {
+                    return self.next_spell_worth(view, filter, modifier);
+                }
                 let objects: Vec<&PublicObject> = if matches!(filter, Filter::This) {
                     subject.into_iter().collect()
                 } else {
@@ -3404,7 +3437,10 @@ impl HeuristicAgent {
                     self.modifier_worth(view, origin, &objects, modifier, *duration)?
                 }
             }
-            Effect::PreventNextDamageWithThen { recipients, .. } => match recipients {
+            Effect::PreventNextDamageWithThen { recipients, .. }
+            | Effect::PreventNextAmountWithThen {
+                target: recipients, ..
+            } => match recipients {
                 TargetSpec::ThisObject => origin.object.map_or(0, |o| self.prevent(view, o, false)),
                 TargetSpec::Object(_) | TargetSpec::AnyTarget => {
                     subject.map_or(0, |o| self.prevent(view, o, false))
@@ -3550,12 +3586,27 @@ impl HeuristicAgent {
                         .map(|p| self.proliferate_player(view, p.player).max(0))
                         .sum::<i64>()
             }
+            Effect::AnotherCounterOfEachKind { .. } => match aim {
+                Aim::Player(player) => self.proliferate_player(view, player),
+                _ => subject.map_or(0, |o| self.proliferate_object(view, o)),
+            },
             Effect::IncreaseSpeed => {
                 if view.seat(me).is_some_and(|seat| seat.speed < 4) {
                     40
                 } else {
                     0
                 }
+            }
+            // Experience: what a card that hands it out scales with, for the
+            // rest of the game.
+            Effect::PlayerCounters { who, kind, amount }
+                if *kind == baylee_cards_dsl::counters::EXPERIENCE =>
+            {
+                let n = count(*amount)?;
+                self.players(view, *who, aim)?
+                    .into_iter()
+                    .map(|p| if self.hostile(p, me) { -60 * n } else { 60 * n })
+                    .sum()
             }
             Effect::Energy { who, amount } => {
                 let n = count(*amount)?;
@@ -3776,10 +3827,6 @@ impl HeuristicAgent {
             Effect::SacrificeSelf | Effect::ExileSource => {
                 -origin.object.map_or(0, |o| Self::permanent_worth(view, o))
             }
-            // Haunt moves a card that is in the graveyard already.
-            Effect::ExileSourceHaunting => 0,
-            // The view does not say who has the blessing already.
-            Effect::Ascend => 0,
             // Back on top: the card comes again next draw, for its price.
             Effect::PutSourceOnTopOfLibrary => {
                 -(origin.object.map_or(0, |o| i64::from(o.mana_value)) * 60 + 60)
@@ -3820,9 +3867,13 @@ impl HeuristicAgent {
                     .sum()
             }
             // The card that just died is spent either way; what the exile
-            // buys ("if you do, …") carries the worth.
+            // buys ("if you do, …") carries the worth, and haunt moves a card
+            // that is in the graveyard already. The view does not say who has
+            // the city's blessing (ascend).
             Effect::AddMana { .. }
             | Effect::ActivateOnlyIf { .. }
+            | Effect::ExileSourceHaunting
+            | Effect::Ascend
             | Effect::ExileEventCardFromGraveyard
             | Effect::ChooseColor
             | Effect::NoteActivationMana
@@ -4192,6 +4243,7 @@ impl HeuristicAgent {
             | Modifier::RemoveType(_)
             | Modifier::AddSubtype(_)
             | Modifier::AllCreatureTypes
+            | Modifier::LoseAllCreatureTypes
             | Modifier::AddColor(_)
             | Modifier::SetColor(_)
             | Modifier::SetColorToChosen => 0,
@@ -5202,8 +5254,8 @@ fn top_score_sum(scores: &mut [i64], min: u8, max_n: usize) -> i64 {
 }
 
 /// A stable order for ties: objects before players, each by handle.
-/// Whether `effects` do no more than give the object at hand keywords.
-fn only_grants_keywords(effects: &[Effect]) -> bool {
+/// Whether `effects` do no more than give the object at hand keywords for good.
+fn only_grants_lasting_keywords(effects: &[Effect]) -> bool {
     !effects.is_empty()
         && effects.iter().all(|effect| {
             matches!(
@@ -5211,6 +5263,7 @@ fn only_grants_keywords(effects: &[Effect]) -> bool {
                 Effect::PumpEventObject {
                     power: Amount::Fixed(0),
                     toughness: Amount::Fixed(0),
+                    duration: baylee_cards_dsl::Duration::Indefinitely,
                     ..
                 }
             )

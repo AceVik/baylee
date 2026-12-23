@@ -31,6 +31,9 @@ impl Tx<'_> {
                 ));
             }
         }
+        if p.peek("Type") == Some("Card") {
+            return self.lane_effects_choose_card_type(p, sub, chain);
+        }
         if p.peek("Type") == Some("Basic Land") {
             return self.wave18c_choose_basic_land_type_chain(p, sub, chain);
         }

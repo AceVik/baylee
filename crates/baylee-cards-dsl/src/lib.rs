@@ -132,8 +132,8 @@ pub static SPIRIT_X_X_WHITE: TokenDef = TokenDef {
 pub use ability::{
     AbilityDef, ActivationLimit, ActivationTiming, ActivationX, ActivationZone, AmountCmp,
     AttackedTargetKind, Condition, CopyMod, CounterPlacementSubject, DealtTo, KeywordAction,
-    LifeTotalOperand, ModeCount, OncePer, SpellMode, StepKind, TargetSourceKind, Trigger,
-    TriggerEventKind, TriggerModes, TriggerZone,
+    LifeTotalOperand, ModeCount, OncePer, SpellMode, StepKind, TappedMana, TargetSourceKind,
+    Trigger, TriggerEventKind, TriggerModes, TriggerZone,
 };
 pub use build::prelude;
 pub use build::{
@@ -146,19 +146,20 @@ pub use cost::{
 };
 pub use effect::{
     Amount, AnyPlayerCost, AttachHost, AttachmentSource, ChooseMove, ChooseZone, ColorSubject,
-    CombatWatchEvent, CopyCleanup, CounterDestination, CounterDonor, CounterKind, CounterScope,
-    CounterSubject, DamageRedirectTo, DamageRider, DamageTo, DefinedObjects, DelayedDuration,
-    DelayedObservation, DelayedStep, DelayedTriggerWhen, DiceRollMode, DivisionAmount,
-    DoublePtSubject, Effect, ExileMana, ExilePermission, ExilePlay, ExileUntil, FaceDownSpec, Find,
-    LookRest, ManaDistribution, ManaRestriction, ManaSource, ManaUse, ManaValueBound, ManaValueCmp,
-    ModalRestriction, MoveCounterCount, MoveCounterDest, MoveCounterSource, MoveSubject,
-    MultiPlayerChoice, MultiPlayerChoiceAggregate, NumberChoiceKind, PeekPickDest, PeekRestDest,
-    PlayCostMode, PlayCount, PlaySource, PlayWindow, PlayerFilter, PlayerRel, PriceTogether,
-    ReflexiveEvent, ReflexiveWhen, RemoveCounterCount, RemoveCounterSubject, RepeatDomain,
-    RevealUntilFound, RevealUntilRest, SearchDest, SecretNumberChoice, SourceLeaveAction,
-    SpendRider, StateSubject, StateTransition, SubtypeKind, TargetChooser, TargetConstraint,
-    TargetRelation, TargetReq, TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember,
-    TurnDeed, VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
+    CombatWatchEvent, CopyCleanup, CopyTie, CounterDestination, CounterDonor, CounterKind,
+    CounterScope, CounterSubject, DamageRedirectTo, DamageRider, DamageTo, DefinedObjects,
+    DelayedDuration, DelayedObservation, DelayedStep, DelayedTriggerWhen, DiceRollMode,
+    DivisionAmount, DoublePtSubject, Effect, ExileMana, ExilePermission, ExilePlay, ExileUntil,
+    FaceDownSpec, Find, LookRest, ManaDistribution, ManaRestriction, ManaSource, ManaUse,
+    ManaValueBound, ManaValueCmp, ModalRestriction, MoveCounterCount, MoveCounterDest,
+    MoveCounterSource, MoveSubject, MultiPlayerChoice, MultiPlayerChoiceAggregate,
+    NumberChoiceKind, PeekPickDest, PeekRestDest, PlayCostMode, PlayCount, PlaySource, PlayWindow,
+    PlayerFilter, PlayerRel, PriceTogether, ReflexiveEvent, ReflexiveWhen, RemoveCounterCount,
+    RemoveCounterSubject, RepeatDomain, RevealUntilFound, RevealUntilRest, SearchDest,
+    SecretNumberChoice, SkippedPart, SourceLeaveAction, SpendRider, StateSubject, StateTransition,
+    SubtypeKind, TargetChooser, TargetConstraint, TargetMeasure, TargetRelation, TargetReq,
+    TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember, TurnDeed, VariablePayKind,
+    VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
 };
 // Lane "zones", 22.12.2026.
 pub use effect::{AskNeeds, CardPick, LibraryPlace, PickFrom, SearchShuffle, SpellDetour};
@@ -167,7 +168,7 @@ pub use filter::{
 };
 // Lane "effects".
 pub use ability::ModesInstead;
-pub use effect::ReselectedAttackers;
+pub use effect::{Conjure, ConjureTo, DayOrNight, Likeness, ReselectedAttackers};
 pub use manaread::{
     BranchedMana, Conversion, SimpleMana, mana_branched, mana_bundle, mana_conversion, mana_made,
     mana_of_each_color, mana_offer, mana_shape, mana_with_riders, mana_written, simple_mana,

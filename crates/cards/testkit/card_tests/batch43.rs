@@ -56,7 +56,7 @@ fn copy_rules_fixture(
             target,
             mods: &[],
             copy_index: 0,
-            until_eot: temporary,
+            lasts: baylee_engine::copiable_abilities::CopyLasts::until_eot(temporary),
             resolving: None,
             text: baylee_engine::text_changes::TextChangeMap::IDENTITY,
         }

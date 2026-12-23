@@ -579,3 +579,47 @@ fn a_life_total_below_zero_is_what_the_others_become() {
         assert_eq!(life, [all, all]);
     }
 }
+
+const GATEKEEPER: u32 = 99_828;
+
+/// "Put a +1/+1 counter on each creature target player controls": theirs and
+/// nobody else's, whichever player is chosen.
+#[test]
+fn each_creature_of_the_chosen_player_gets_a_counter() {
+    static ABILITIES: &[AbilityDef] = &[activated!(
+        Cost::FREE,
+        &[Effect::AddCounterFilter {
+            filter: &Filter::And(&[Filter::CREATURE, Filter::ControlledBy(PlayerRel::Chosen)]),
+            kind: CounterKind::P1P1,
+            amount: Amount::Fixed(1),
+        }],
+        target = Some(TargetSpec::AnyPlayer)
+    )];
+    for chosen in [me(), them()] {
+        let none = KeywordSet::EMPTY;
+        let gatekeeper = face("Gatekeeper", "{0}", TypeSet::ARTIFACT);
+        let mut engine = bench(
+            839,
+            vec![
+                card(GATEKEEPER, gatekeeper, none, ABILITIES),
+                card(BEAR, creature_face("Bear", "{0}", 2, 2), none, &[]),
+                card(WASP, creature_face("Wasp", "{0}", 1, 1), none, &[]),
+            ],
+            [Seat::with(&[GATEKEEPER, BEAR]), Seat::with(&[WASP])],
+        );
+        to_main(&mut engine, me());
+        let gatekeeper = on_board(&engine, GATEKEEPER);
+        activate(&mut engine, me(), gatekeeper, 0);
+        let choice = PlayerAction::ChooseTargets {
+            objects: vec![],
+            players: vec![chosen],
+        };
+        engine.apply(me(), choice).expect("a player");
+        settle(&mut engine, me());
+        let on = |index| counters(&engine, on_board(&engine, index), CounterKind::P1P1);
+        let mine = u16::from(chosen == me());
+        assert_eq!((on(BEAR), on(WASP)), (mine, 1 - mine));
+        let on_it = on_board(&engine, GATEKEEPER);
+        assert_eq!(counters(&engine, on_it, CounterKind::P1P1), 0);
+    }
+}

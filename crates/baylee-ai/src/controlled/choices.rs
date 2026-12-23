@@ -146,7 +146,7 @@ impl HeuristicAgent {
             Pending::ChoosePile {
                 piles, label: None, ..
             } => {
-                let value = Self::card_value(theirs);
+                let value = Self::pile_card_value(theirs);
                 let worth =
                     |pile: &Vec<ObjectId>| pile.iter().map(|id| value(id).max(0)).sum::<i64>();
                 (0..piles.len())

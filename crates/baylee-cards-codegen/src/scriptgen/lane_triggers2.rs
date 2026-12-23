@@ -23,7 +23,13 @@ fn asks_the_monarch_again(body: &str) -> bool {
 fn either(first: &str, second: &str) -> Option<String> {
     let (one, rest) = split_trigger(first)?;
     let (other, same) = split_trigger(second)?;
-    (rest == same && one != other)
+    // An event that is looked back at (CR 603.10a) has no place in a list.
+    let looks_back = |trigger: &str| {
+        ["Dies", "Leaves", "Sacrific", "PutIntoGraveyard"]
+            .iter()
+            .any(|word| trigger.contains(word))
+    };
+    (rest == same && one != other && !looks_back(one) && !looks_back(other))
         .then(|| format!("triggered!(Trigger::AnyOf(&[{one}, {other}]), {rest}"))
 }
 
@@ -147,10 +153,7 @@ impl Tx<'_> {
                 1,
             )));
         }
-        if mode == "Surveil"
-            && p.peek("Secondary") == Some("True")
-            && p.peek("ActivationLimit") == Some("1")
-        {
+        if p.peek("Secondary") == Some("True") && p.peek("ActivationLimit") == Some("1") {
             return Some(self.lane_triggers2_second_event(&without(spec, "Secondary$ True")));
         }
         None
@@ -190,8 +193,9 @@ impl Tx<'_> {
     }
 
     /// "Whenever you scry or surveil, …. This ability triggers only once each
-    /// turn": the script's second line is the same ability for the other
-    /// event, so both are one ability with one limit (CR 603.2).
+    /// turn", "when this enters and whenever you gain life, …": the script's
+    /// second line is the same ability for the other event, so both are one
+    /// ability with one limit.
     fn lane_triggers2_second_event(&mut self, spec: &str) -> Option<()> {
         let from = self.body.abilities.len();
         self.triggered(spec)?;

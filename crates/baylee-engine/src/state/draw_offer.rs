@@ -2190,6 +2190,7 @@ impl GameState {
     }
 
     /// The question about one draw.
+    #[allow(clippy::too_many_lines)]
     pub(crate) fn draw_offer_question(
         &self,
         player: PlayerId,
@@ -2247,7 +2248,7 @@ impl GameState {
                 let n = u8::try_from(looked.len().saturating_sub(1)).unwrap_or(u8::MAX);
                 choose(looked, n, n, ChoicePrompt::PutOnBottom)
             }
-            DrawReplacement::LookPick { .. } => choose(
+            DrawReplacement::LookPick { .. } | DrawReplacement::ReturnFromGraveyard(_) => choose(
                 self.draw_front.looked.clone(),
                 1,
                 1,
@@ -2289,12 +2290,6 @@ impl GameState {
             DrawReplacement::LandOrNonland { source, .. } => {
                 Self::land_or_nonland_question(player, source)
             }
-            DrawReplacement::ReturnFromGraveyard(_) => choose(
-                self.draw_front.looked.clone(),
-                1,
-                1,
-                ChoicePrompt::PutIntoHand,
-            ),
             DrawReplacement::MultiOrder => {
                 let n = self.draws_to_offer.front().map_or(0, |&(_, n)| n);
                 let mut options = Vec::new();

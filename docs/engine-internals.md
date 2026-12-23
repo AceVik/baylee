@@ -3673,7 +3673,11 @@ marks a row dealt together with the damage row before it. The damage of one
 sentence is dealt together (`resolve::damage_together`), so "deals 2 damage to
 each creature and each player" (one event, CR 120.3) stays one event where it
 is written as two instructions, and damage a later instruction deals is
-another. The mark is in no state hash.
+another. The mark is in no state hash. A row of counters put on carries the
+same mark for the counters one instruction puts on (`Journal::begin_counters`),
+so that `Trigger::CountersPut` hears two instructions, or two players, apart.
+What `DealtTo::Permanent` asks of a permanent that the damage killed is asked
+of what left the battlefield (CR 603.10a), not of the card that is left.
 
 ## Several modes of a triggered ability
 
@@ -3687,5 +3691,8 @@ modes, in printed order (CR 700.2c); `ability_target_req` and its two
 companions ask it, so nothing else has to know. `engine/several_modes.rs`
 offers the sets and carries the modes out, each with its own targets
 (`Resolution::subject` modal steps, CR 608.2b for a mode whose target is
-gone). `AbilityDef::several_trigger_modes` is the one place that says which
+gone). Each mode begins a step that also says which mode it is
+(`Resolution::begin_mode`): "this" and `Filter::Reference` in it never mean
+another mode's target, and the question a mode asks names the mode to the
+seats. `AbilityDef::several_trigger_modes` is the one place that says which
 abilities these are. An ability granted by an effect chooses one mode.

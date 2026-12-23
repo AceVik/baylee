@@ -37,7 +37,7 @@ fn offer_life_payment(
     })
 }
 
-fn counter_choice_recipients(
+pub(super) fn counter_choice_recipients(
     state: &GameState,
     res: &Resolution,
     you: PlayerId,
@@ -179,16 +179,22 @@ pub(super) fn exec_choice(
             }
             let own_kinds: Vec<baylee_cards_dsl::CounterKind>;
             let choices = if choices.is_empty() {
-                let [only] = objects.as_slice() else {
-                    return None;
+                own_kinds = match (objects.as_slice(), players.as_slice()) {
+                    ([only], []) => state
+                        .object(only.object)?
+                        .counters
+                        .iter()
+                        .filter(|(_, count)| *count > 0)
+                        .map(|(kind, _)| kind)
+                        .collect(),
+                    ([], [only]) => state.players[usize::from(only.get())]
+                        .counters()
+                        .into_iter()
+                        .filter(|(_, count)| *count > 0)
+                        .map(|(kind, _)| kind)
+                        .collect(),
+                    _ => return None,
                 };
-                own_kinds = state
-                    .object(only.object)?
-                    .counters
-                    .iter()
-                    .filter(|(_, count)| *count > 0)
-                    .map(|(kind, _)| kind)
-                    .collect();
                 if own_kinds.is_empty() {
                     return None;
                 }
@@ -481,7 +487,10 @@ pub(super) fn exec_choice(
             if spec.labels.is_empty() {
                 return None;
             }
-            let mut seats = eval::players(spec.players, state, you).unwrap_or_default();
+            // Who is asked may be known to this resolution alone: its target,
+            // or the player its event was about.
+            let mut seats = eval::players(spec.players, state, you)
+                .unwrap_or_else(|| players_of(spec.players, state, you, res));
             seats.sort_by_key(|p| crate::battle::sba::apnap_distance(state, *p));
             seats.retain(|&p| !state.has_left(p));
             let (&first, rest) = seats.split_first()?;
@@ -524,7 +533,12 @@ pub(super) fn exec_choice(
                 .and_then(|o| o.ability)
                 .map_or(0, |a| a.index);
             let used_mask = match (restriction, source) {
-                (baylee_cards_dsl::ModalRestriction::None, _) | (_, None) => 0,
+                (
+                    baylee_cards_dsl::ModalRestriction::None
+                    | baylee_cards_dsl::ModalRestriction::AtRandomUnless(_),
+                    _,
+                )
+                | (_, None) => 0,
                 (baylee_cards_dsl::ModalRestriction::OncePerTurn, Some(src)) => state
                     .per_turn
                     .modal_modes_this_turn

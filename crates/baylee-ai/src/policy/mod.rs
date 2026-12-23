@@ -604,6 +604,9 @@ impl HeuristicAgent {
         let Some(seat) = view.seat(resource_player(view)) else {
             return min;
         };
+        if let Some(x) = self.announced_loyalty_x(view, max, context) {
+            return x.clamp(min, max);
+        }
         if context.life_x {
             // Pay the smallest amount giving the best exchange; preserving
             // life and friendly creatures matters more than maximizing X.
@@ -1106,6 +1109,12 @@ impl HeuristicAgent {
         let value = Self::card_value(view);
         let mut ranked = options.to_vec();
         let count = match prompt {
+            // A price paid with cards in exile: the one that helps its owner
+            // least where it goes.
+            ChoicePrompt::PutIntoGraveyard if Self::all_in_exile(view, options) => {
+                ranked.sort_by_key(|id| (value(id), *id));
+                usize::from(min.max(1).min(max))
+            }
             ChoicePrompt::SearchLibrary
             | ChoicePrompt::SearchLibraryOrGraveyard
             | ChoicePrompt::SearchLibraryTappedAndHand
@@ -1273,6 +1282,13 @@ impl HeuristicAgent {
         };
         ranked.truncate(count);
         Some(ranked)
+    }
+
+    fn all_in_exile(view: &PlayerView, options: &[ObjectId]) -> bool {
+        !options.is_empty()
+            && options
+                .iter()
+                .all(|id| view.exile.iter().flatten().any(|o| o.id == *id))
     }
 
     fn sort_cost_price(
@@ -1443,8 +1459,11 @@ impl HeuristicAgent {
     /// and by count where it does not or the worth is even: a card in hand
     /// is worth more than the same card in a graveyard, so the bigger pile
     /// is the answer with nothing else to go on. Ties keep the first pile.
+    ///
+    /// A card in a pile that lies face down counts as [`UNSEEN_CARD`]: how
+    /// many there are is all this seat is told.
     pub(crate) fn pile(&self, view: &PlayerView, piles: &[Vec<ObjectId>]) -> usize {
-        let value = Self::card_value(view);
+        let value = Self::pile_card_value(view);
         let reads = self.profile.card_skill() >= 2;
         let on_board = piles
             .iter()
@@ -1501,6 +1520,18 @@ impl HeuristicAgent {
         let mut away: Vec<ObjectId> = cards.iter().copied().filter(|id| value(id) < 0).collect();
         away.sort_by_key(|id| (value(id), *id));
         Some(away)
+    }
+
+    /// [`Self::card_value`] of a card in a pile, face up or face down.
+    pub(crate) fn pile_card_value(view: &PlayerView) -> impl Fn(&ObjectId) -> i64 + '_ {
+        let value = Self::card_value(view);
+        move |id| {
+            if id.is_face_down_in_pile() {
+                UNSEEN_CARD
+            } else {
+                value(id)
+            }
+        }
     }
 
     /// What a card is worth to this seat right now: a land by how many it
@@ -2652,7 +2683,9 @@ impl HeuristicAgent {
                 && crate::tactics::counterable(o)
                 && !crate::tactics::only_replaces_itself(o)
                 && match effect {
-                    Effect::CounterTargetSpell | Effect::CounterTargetSpellToExile => {
+                    Effect::CounterTargetSpell
+                    | Effect::CounterTargetSpellToExile
+                    | Effect::GainControlOfSpell { .. } => {
                         !matches!(o.stack_item, Some(baylee_view::StackItem::Ability { .. }))
                     }
                     Effect::CounterTargetAbility => {
@@ -2990,12 +3023,16 @@ fn counter(effect: &Effect) -> bool {
             | Effect::CounterTargetSpellToExile
             | Effect::CounterTargetAbility
             | Effect::CounterTargetSpellOrAbility
+            | Effect::GainControlOfSpell { .. }
     )
 }
 fn redirect(effect: &Effect) -> bool {
     matches!(
         effect,
-        Effect::ChangeTarget { .. } | Effect::ChooseNewTargets
+        Effect::ChangeTarget { .. }
+            | Effect::ChooseNewTargets
+            | Effect::ChangeOneTarget { .. }
+            | Effect::ChooseNewTargetsOfEvent
     )
 }
 /// An effect that takes a permanent off the battlefield for good.
@@ -3030,6 +3067,7 @@ fn harmful_targeted(effect: &Effect) -> bool {
         | Effect::DealDamageExcessToController { .. }
         | Effect::DealDamageWithCappedLifeGain { .. }
         | Effect::ReturnToHand { .. }
+        | Effect::Airbend { .. }
         | Effect::TapTarget
         | Effect::TapTargetSlot(baylee_cards_dsl::TargetSlot::First) => true,
         Effect::PumpTarget {
@@ -3054,6 +3092,10 @@ fn harmful_targeted(effect: &Effect) -> bool {
 /// The largest X a sweep is read at ([`HeuristicAgent::best_sweep_x`]): past
 /// the toughness of nearly every creature.
 const SWEEP_X_READ: u32 = 20;
+
+/// What a card nobody has shown this seat counts for in a pile: a spell it
+/// can cast (`HeuristicAgent::card_value`).
+const UNSEEN_CARD: i64 = 800;
 
 /// Whether `effect` is a symmetric board sweeper.
 fn board_sweeper(effect: &Effect) -> bool {
@@ -4347,6 +4389,7 @@ fn can_tap_other_helper(
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn mandatory_part_readable(
     view: &PlayerView,
     agent: &HeuristicAgent,

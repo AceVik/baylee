@@ -134,6 +134,15 @@ fn fields_code(fields: &Fields, label: &str, target: &str, is_enum: bool) -> (St
             .unwrap();
             continue;
         }
+        // Nor may the pawprints of the few modes that have some.
+        if label == "SpellMode" && field == "pawprints" {
+            writeln!(
+                present_only,
+                "if self.{field} != 0 {{ children.push(b.field(\"{label}.{field}\", {access})); }}"
+            )
+            .unwrap();
+            continue;
+        }
         if field == "third_targets" {
             let cond = if is_enum {
                 format!("{access}.is_some()")
@@ -189,6 +198,7 @@ fn main() {
         ("effect/search.rs", "effect::"),
         ("effect/state.rs", "effect::"),
         ("effect/targets.rs", "effect::"),
+        ("effect/target_total.rs", "effect::"),
     ];
     let mut out = String::new();
     let mut hash = Sha256::new();

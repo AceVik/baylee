@@ -4,7 +4,8 @@
 
 use super::*;
 use baylee_cards_dsl::{
-    CopyMod, Filter, Modifier, TargetReq, TargetSlot, TargetSpec, activated, static_ability,
+    CopyMod, Filter, Modifier, TargetReq, TargetSlot, TargetSpec, Trigger, activated,
+    static_ability, triggered,
 };
 use baylee_core::generated::subtypes;
 
@@ -14,6 +15,8 @@ const BEAR: u32 = 99_832;
 const TITAN: u32 = 99_833;
 
 const A_CREATURE: TargetSpec = TargetSpec::Object(&Filter::CREATURE);
+
+const BLOB: u32 = 99_834;
 
 const LASTING: u32 = 0;
 const THIS_TURN: u32 = 1;
@@ -107,9 +110,9 @@ static LORDS: &[AbilityDef] = &[
     activated!(Cost::FREE, &[Effect::gain_life(5)]),
 ];
 
-fn board(seed: u64) -> Bench {
+fn shapes() -> Vec<&'static CardDef> {
     let none = KeywordSet::EMPTY;
-    let cards = vec![
+    vec![
         card(PRISM, creature_face("Prism", "{0}", 1, 1), none, PRISMS),
         card(LORD, creature_face("Lord", "{0}", 2, 3), none, LORDS),
         card(BEAR, creature_face("Bear", "{0}", 2, 2), none, &[]),
@@ -123,10 +126,13 @@ fn board(seed: u64) -> Bench {
             none,
             &[],
         ),
-    ];
+    ]
+}
+
+fn board(seed: u64) -> Bench {
     let mut engine = bench(
         seed,
-        cards,
+        shapes(),
         [Seat::with(&[PRISM, LORD, TITAN]), Seat::with(&[BEAR])],
     );
     to_main(&mut engine, me());
@@ -226,6 +232,33 @@ fn somebody_elses_permanent_is_a_copy_until_my_turn() {
     assert_eq!(body(&engine, bear), (2, 2), "not until their turn");
     next_upkeep(&mut engine, me());
     assert_eq!(body(&engine, bear), (3, 3));
+}
+
+/// The player leaves: it lasts until their next turn would have begun, not
+/// for the rest of the game (CR 800.4m).
+#[test]
+fn a_copy_ends_where_the_turn_of_a_player_who_left_would_have_begun() {
+    for (revision, at_last) in [(6, (2, 2)), (5, (1, 1))] {
+        let mut engine = bench_at(
+            revision,
+            837,
+            shapes(),
+            [Seat::with(&[PRISM]), Seat::with(&[BEAR]), Seat::default()],
+        );
+        to_main(&mut engine, me());
+        let bear = on_board(&engine, BEAR);
+        shape(&mut engine, RESHAPE, bear);
+        assert_eq!(body(&engine, bear), (1, 1));
+        engine
+            .apply(me(), PlayerAction::Concede)
+            .expect("anybody may leave");
+        next_upkeep(&mut engine, them());
+        assert_eq!(body(&engine, bear), (1, 1));
+        next_upkeep(&mut engine, PlayerId::new(2));
+        assert_eq!(body(&engine, bear), (1, 1));
+        next_upkeep(&mut engine, them());
+        assert_eq!(body(&engine, bear), at_last, "revision {revision}");
+    }
 }
 
 /// Which of two targets becomes the other one.
@@ -365,4 +398,60 @@ fn a_copy_with_its_own_types_only() {
     assert!(!shown.subtypes.contains(subtypes::creature::GIANT));
     assert!(!shown.subtypes.contains(subtypes::artifact::EQUIPMENT));
     assert_eq!(body(&engine, prism), (8, 8));
+}
+
+/// "Whenever this creature deals combat damage to a creature, that creature
+/// becomes a copy of this creature." The creature it hurt is one for good;
+/// this one stays what it is, and a creature that died of it is nothing.
+#[test]
+fn what_it_hurt_becomes_a_copy_of_the_one_that_did() {
+    static BLOBS: &[AbilityDef] = &[triggered!(
+        Trigger::DealsCombatDamageToCreature(&Filter::This),
+        &[Effect::BecomeCopy {
+            subject: TargetSlot::EventObject,
+            subject_filter: None,
+            original: TargetSpec::ThisObject,
+            original_is_second_target: false,
+            until_eot: false,
+            mods: &[],
+        }]
+    )];
+    let none = KeywordSet::EMPTY;
+    let cards = vec![
+        card(BLOB, creature_face("Blob", "{0}", 1, 3), none, BLOBS),
+        card(BEAR, creature_face("Bear", "{0}", 2, 2), none, &[]),
+    ];
+    let mut engine = bench(839, cards, [Seat::with(&[BLOB]), Seat::with(&[BEAR])]);
+    to_main(&mut engine, me());
+    let (blob, bear) = (on_board(&engine, BLOB), on_board(&engine, BEAR));
+    walk_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == me()),
+    );
+    engine
+        .apply(
+            me(),
+            PlayerAction::DeclareAttackers {
+                attackers: vec![(blob, baylee_core::ids::Defender::Player(them()))],
+            },
+        )
+        .expect("a legal attack");
+    walk_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChooseBlockers { .. })
+    });
+    engine
+        .apply(
+            them(),
+            PlayerAction::DeclareBlockers {
+                blockers: vec![(bear, blob)],
+            },
+        )
+        .expect("a legal block");
+    walk_until(&mut engine, |e| {
+        holds_priority_in(e, me(), crate::turn::Step::End)
+    });
+    assert_eq!(body(&engine, blob), (1, 3));
+    assert_eq!(body(&engine, bear), (1, 3), "a Blob now");
+    next_upkeep(&mut engine, them());
+    assert_eq!(body(&engine, bear), (1, 3), "and for good");
 }

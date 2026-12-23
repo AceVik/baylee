@@ -261,6 +261,10 @@ fn collect_granted_entry_counters(
     }
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "one pass over everything a permanent can enter with, in rules order"
+)]
 fn prepare(state: &mut GameState, entry: &mut Attempt) {
     let Some(mut prospective) = state.object(entry.object).cloned() else {
         return;

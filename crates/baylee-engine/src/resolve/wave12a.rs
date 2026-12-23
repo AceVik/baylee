@@ -375,7 +375,9 @@ fn bind_hits_and_splice_then(
         return;
     }
     for &card in hits {
-        if let Some(id_ref) = state.source_identity(card) {
+        if let Some(id_ref) =
+            super::wave3_ops::still_entering(state, card).or_else(|| state.source_identity(card))
+        {
             res.subject.found.push(id_ref);
         }
     }
@@ -420,7 +422,7 @@ pub(super) fn repeat_each_object(
                 saved_event_player: res.subject.event_player(),
             });
     }
-    super::wave3_ops::advance_repeat_frame(state, res, then, op)
+    super::damage_together::advance(state, res, then, op)
 }
 
 fn build_object_steps(

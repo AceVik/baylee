@@ -33,6 +33,11 @@ NounTappedForCounters =
         [one] permanent engagé devant recevoir un marqueur
        *[other] permanents engagés devant recevoir un marqueur
     }
+NounForTimeCounter =
+    { $count ->
+        [one] permanent ou carte devant recevoir un marqueur « temps » de plus
+       *[other] permanents ou cartes devant recevoir un marqueur « temps » de plus
+    }
 ChooseCounterKind = Choisissez un type de marqueur
 LogCountersStun =
     { $count ->

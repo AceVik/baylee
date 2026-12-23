@@ -271,6 +271,16 @@ is active too. A patch sends `ViewField::ActivePartner` when this changes.
 An absent partner keeps the ordinary single active player. The frozen
 view 113 representation stays unchanged.
 
+## Experience counters (view 118)
+
+Every seat in a player or spectator view carries `experience`, the number of
+experience counters that player has (CR 122.1), beside `poison`, `energy` and
+`rad`. The number is public and the same for everybody. On a positional frame
+it is one more field after `rad`, which moves `VIEW_VERSION` to 118;
+`PROTOCOL_VERSION` stays 70. The frozen version-113 layout of a Tower worker
+has no such field: a reader that recognises that layout
+(`seats::with_legacy_mana`) neither reads nor writes it, and it reads as zero.
+
 ## Colorless mana pays generic costs first (view 116)
 
 Where the engine chooses which floating units pay a cost, it pays the colored
@@ -409,6 +419,17 @@ trigger while its source's controller has taken the action this turn (CR
 countered, leaves it triggering, and the source's next controller has a go of
 their own. Below it the ability triggers every time, asks for its targets and
 does nothing once the action was taken.
+Revision 6 also follows each chosen mode of a spell on its own (CR 700.2c,
+608.2c, `Resolution::begin_mode`): a mode sees its own targets, also
+where it has none, and counts "this way" from its own beginning. Below it a
+mode with one target could see the target of the mode after it. "Any player
+may" pay (`Effect::AnyPlayerMayPayCost`) asks every player from revision 6,
+carries out what they chose at once and does what follows one time; below it
+the first player who did it ended the asking. Changeling defines a
+characteristic, so it applies before every other effect of the type layer (CR
+613.3, 702.73a) and an effect that sets or takes creature types is no longer
+undone by it. An effect that gives a player control for good is not
+registered again while that player has it from the last such effect.
 Also from revision 6, Abeyance, Avenging Druid, Bestial Fury, Bone Harvest,
 Brine Seer, Broken Visage, Cinder Seer, Coral Fighters, Corrupting Licid,
 Dream Cache, Enraging Licid, Ensnare, Ferocity, Fugitive Druid, Gliding Licid,
@@ -444,13 +465,26 @@ that Minion Reflector, Chandra, Flameshaper and Electroduplicate make has
 "sacrifice this token" as its own ability from revision 6, so whoever controls
 it sacrifices it, and Heat Shimmer's has "exile this token"; a copy of such a
 token has the ability too (CR 707.9a). Below it a delayed ability of whoever
-made the token did it, and only to that token. Six more cards follow their printed words from revision
-6: Skyclave Apparition takes no token, Supernatural Rescue enchants and
-Totentanz, Swarm Piper strengthens only your own creature, Carrion Cruiser must
-return a card if there is one, Sigarda, Champion of Light puts the rest on the
-bottom in a random order, and Author of Shadows lets you cast the exiled card
-and not play its land face. All 37 keep their old definitions in
-`crates/cards/src/legacy`.
+made the token did it, and only to that token. Six more cards follow their
+printed words from revision 6: Skyclave Apparition takes no token, Supernatural
+Rescue enchants and Totentanz, Swarm Piper strengthens only your own creature,
+Carrion Cruiser must return a card if there is one, Sigarda, Champion of Light
+puts the rest on the bottom in a random order, and Author of Shadows lets you
+cast the exiled card and not play its land face.
+From revision 6 the "you may" of a triggered ability is one question (CR 603.5)
+on 24 cards that put it twice below it, one question inside the other: Academy
+Wall, Cryptoplasm, Powerbalance, Priest of the Wakening Sun, Sage of the Falls,
+Sanctum of All, Runeforge Champion and the 17 cards that search the library and
+the graveyard for a named card when they enter (Ajani's Aid, Ashiok's
+Forerunner, Chandra's Firemaw, Domri's Nodorog, Elspeth's Devotee, Ethereal
+Elk, Garruk's Warsteed, Gideon's Resolve, Goldmane Griffin, Niambi, Faithful
+Healer, Raven Clan War Axe, Rowan's Stalwarts, Sorin's Guide, Sun-Blessed
+Mount, Teferi's Wavecaster, Visage of Bolas, Yanling's Harbinger). Redcap Melee
+costs a land for a nonred token as well, and Timeless Witness, a stub below it,
+plays. Astor, Bearer of Blades, Forging the Anchor and Kamahl's Druidic Vow look
+at the top cards of the library from revision 6 and show the table only those
+the player takes; below it they revealed every card they looked at. All 66 of
+these cards keep their old definitions in `crates/cards/src/legacy`.
 From revision 6 a spell, an activated or a loyalty ability that prints "for
 each opponent, … up to one target … that player controls"
 (`TargetSpec::ObjectOfEachOpponent`: Mass Mutiny, Tempted by the Oriq, Mega
@@ -509,6 +543,41 @@ Fist of Suns) counted as well. An ability that asks about its source after it
 left ("if it has a counter on it") and "an equipped or enchanted creature dies"
 read the permanent as it left the battlefield (CR 603.10a, 608.2h,
 `eval::last_known`); below it they read the card where it went.
+Also from revision 6 finished cards play words they had left out; their lists
+are in `docs/set-progress.md`, 23.12.2026, and the old definitions in
+`crates/cards/src/legacy`:
+
+- A card that says a player "may search" asks `YesNoPrompt::MayDo` of the
+  player who would search, before the search. A no is no search: no
+  `ChooseCards` follows, no `LibrarySearched` is journalled and the library
+  keeps its order. Below it the search began unasked, with a minimum of 0, and
+  the library was shuffled whatever was found.
+- A haste, an animation or an ability with no printed end stays (CR 611.2a);
+  below it, it ended with the turn.
+- "Another target", "each other", "you control" and the noun of "Goblin
+  creature" keep out of `options` and of the effect what they exclude.
+- "Tap any number of untapped creatures you control" taps every one chosen;
+  below it all of them counted and only the first was tapped.
+- "Sacrifice it" at the next end step is said to the controller of the ability,
+  who can't sacrifice what another player controls by then (CR 701.21a).
+
+The questions are the existing ones.
+A trigger that works in a graveyard looks at the board as it was right before
+the event from revision 6 (CR 603.10a), so a card that went to the graveyard
+together with the creature does not see it die; and a card that was given
+cycling counts as cycled. Neither asks a new question.
+MACH-1, Swooping Scoundrel and Moonstone Harbinger name two events in one
+sentence that "triggers only once each turn": that is one ability with one
+limit (`Trigger::AnyOf`). Below revision 6 each event has an ability and a
+limit of its own.
+A card that an instruction puts onto the battlefield is "it" in the rest of the
+sentence also while its entry waits for an answer or for a counter replacement
+(CR 400.7, `resolve::wave3_ops::still_entering`: Vivien's Invocation, Armored
+Skyhunter and Aethermage's Touch beside Winding Constrictor). Whose a token was
+that is no more is known as it last was (CR 608.2h, `PlayerRel::OwnerOfEvent`:
+Dead Man's Chest). Below it the sentence was about the card before it
+entered (it joined no attack, and dealt damage without what an anthem gives it),
+and found no owner.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

@@ -15,10 +15,14 @@
 //! Where a test sets a board up directly it says so, and it is the board and
 //! never the rule that is set.
 
+mod a_card_type_is_chosen;
+mod airbend;
+mod alike_and_repeated;
 mod alone_attack;
 mod alternate_casting_wave3;
 mod amplify;
 mod animate_and_attach;
+mod any_player_may;
 mod ascend_on_a_spell;
 mod ask_players;
 mod assignment_restrictions;
@@ -43,6 +47,7 @@ mod combat_and_keywords_wave4;
 mod combat_memory;
 mod command_and_combat_wave3;
 mod compleated;
+mod conjured_cards;
 mod control;
 mod cost_deeds;
 mod cost_paid_instead;
@@ -57,6 +62,7 @@ mod cycling;
 mod damage_sentences;
 mod damage_to_players_and_toxic;
 mod damaged_object;
+mod day_by_instruction;
 mod delayed_departure;
 mod delayed_target_controller;
 mod departed;
@@ -67,11 +73,15 @@ mod draw_instead;
 mod draw_memory;
 mod draw_replacements;
 mod each_graveyard;
+mod each_mode_once;
+mod each_of_the_moved;
+mod earth_bent_by_a_count;
 mod effects;
 mod ending_turns;
 mod enters_attacking;
 mod enters_with;
 mod escalate;
+mod exchanges_and_taken_spells;
 mod exile_activation;
 mod exile_counters;
 mod exile_event_card;
@@ -93,10 +103,13 @@ mod graveyard_and_facedown_casting;
 mod greatest_power;
 mod greatest_toughness;
 mod hand_to_library;
+mod harmonize;
 mod haunt;
+mod increment_and_recover;
 mod instead_of;
 mod land_transformations;
 mod lane_effects;
+mod lane_effects2;
 mod lane_mixed2;
 mod lane_mixed2_base;
 mod lane_mixed2_entry_rules;
@@ -129,11 +142,17 @@ mod more_static_rules;
 mod name_and_chosen_color;
 mod named_subjects;
 mod names;
+mod newsets_exact_damage;
+mod newsets_face_down_piles;
+mod newsets_triggering_spell_and_remembered_players;
+mod no_mode_at_all;
 mod noncombat_damage;
 mod once_each_turn_choice;
 mod once_each_turn_copy;
+mod one_target_changed;
 mod outside;
 mod own_alternative_cost;
+mod own_targets_of_each_mode;
 mod paradigm;
 mod pick_each;
 mod play_receipts;
@@ -146,6 +165,7 @@ mod promo_w3w4_defects;
 mod provoke;
 mod put_into_graveyard;
 mod random_targets;
+mod readings_that_rest_on_old_parts;
 mod regeneration_prohibitions;
 mod related_targets;
 mod replacements_and_prevention;
@@ -158,6 +178,11 @@ mod spells_cast_by_one_player;
 mod stated_restrictions;
 mod static_rules;
 mod storm;
+mod targets_once_paid;
+mod the_second_target_dies;
+mod three_of_a_name;
+mod time_travels;
+mod together_at_the_end_step;
 mod tokens;
 mod top_face_down;
 mod transforms;
@@ -381,7 +406,8 @@ fn entry(card: u32) -> DeckEntry {
 
 /// [`bench`] at the current rules revision
 /// ([`baylee_core::preset::RULES_REVISION`]), as a new table plays it;
-/// [`bench`] plays revision 0, as training and every older record do.
+/// [`bench`] plays revision 0, as training and every older record do, unless
+/// the run says another (`testkit::rules_revision`).
 pub(super) fn bench_now<const N: usize>(
     seed: u64,
     cards: Vec<&'static CardDef>,
@@ -398,7 +424,7 @@ pub(super) fn bench<const N: usize>(
     cards: Vec<&'static CardDef>,
     seats: [Seat; N],
 ) -> Bench {
-    bench_at(0, seed, cards, seats)
+    bench_at(crate::engine::testkit::rules_revision(), seed, cards, seats)
 }
 
 /// [`bench`] at rules revision `revision`.
@@ -604,10 +630,26 @@ mod lane_filters_combat;
 mod lane_filters_counts;
 mod lane_filters_targets;
 mod lane_filters_teamwork;
+mod lane_values_at_once;
+mod lane_values_attached;
 mod lane_values_copies;
 mod lane_values_counts;
 mod lane_values_damage;
+mod lane_values_destroyed;
+mod lane_values_exiled_cost;
+mod lane_values_experience;
+mod lane_values_last_known;
+mod lane_values_life;
+mod lane_values_mana;
+mod lane_values_returns;
 mod lane_values_sacrifice;
+mod lane_values_shields;
+mod lane_values_skips;
+mod lane_values_spells;
+mod lane_values_spread;
+mod lane_values_this_way;
+mod lane_values_thresholds;
+mod lane_values_tied_copies;
 mod lane_values_tokens;
 mod mech_engine_gaps_w29;
 

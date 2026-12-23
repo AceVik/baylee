@@ -1355,6 +1355,7 @@ fn choose_cost_branch_words(index: u8, source: Option<AbilityRef>) -> (String, S
     )
 }
 
+#[allow(clippy::too_many_lines)]
 fn describe_cost(cost: &baylee_cards_dsl::Cost) -> String {
     use baylee_cards_dsl::CostPart;
     let mut clauses: Vec<String> = Vec::new();
@@ -2373,8 +2374,18 @@ fn spell_ending_label(ending: baylee_engine::choice::SpellEnding) -> &'static st
     }
 }
 
-#[allow(clippy::too_many_lines)] // Exhaustive one-arm-per-variant CastModeKind label table.
 fn cast_mode_label(card: Option<baylee_view::CardIdentity>, option: &CastModeDesc) -> String {
+    mode_label(card, option, None)
+}
+
+/// [`cast_mode_label`], with the ability that asks where the question's note
+/// names it: its place in the face's list.
+#[allow(clippy::too_many_lines)] // Exhaustive one-arm-per-variant CastModeKind label table.
+fn mode_label(
+    card: Option<baylee_view::CardIdentity>,
+    option: &CastModeDesc,
+    asking: Option<u32>,
+) -> String {
     let face = card.map_or(0, |c| usize::from(c.face));
     let sentence = |line: Option<baylee_cards::lines::AbilityLine>| {
         let card = card?;
@@ -2426,12 +2437,15 @@ fn cast_mode_label(card: Option<baylee_view::CardIdentity>, option: &CastModeDes
                 .or_else(|| {
                     card.and_then(|c| baylee_cards::lines::inline_mode_words(c.index, face, i))
                 });
+            if card.is_some_and(|c| baylee_cards::lines::mode_is_none(c.index, face, i)) {
+                return "Choose none of these modes: nothing happens".to_string();
+            }
             words.map_or_else(
                 || format!("Mode {} for {cost}", i + 1),
                 |w| format!("Mode \"{w}\" for {cost}"),
             )
         }
-        CastModeKind::Modes(set) => modes_label(card, face, set, &cost),
+        CastModeKind::Modes(set) => modes_label(card, face, set, &cost, asking),
         CastModeKind::RepeatedModes(packed) => repeated_modes_label(card, face, packed, &cost),
         CastModeKind::Face(i) | CastModeKind::PlayLandFace(i) => {
             let name = card
@@ -2715,39 +2729,56 @@ fn using_teamwork(total: u8, cost: &str) -> String {
 /// A set of modes in the card's own words. The set is a bitmask, and it was
 /// written out as a count: Journey of Discovery's two modes read "Choose 3
 /// modes". An entwined cast says so, because its price is what the set is for.
+///
+/// `asking` is the ability that asks, by its place in the face's list. The
+/// sentences known are those of the face's first modal ability
+/// ([`baylee_cards::lines::face_modes`]), so another one's modes have none.
 fn modes_label(
     card: Option<baylee_view::CardIdentity>,
     face: usize,
     set: u8,
     cost: &str,
+    asking: Option<u32>,
 ) -> String {
+    let abilities = card
+        .and_then(|c| baylee_cards::by_index(c.index))
+        .map(|def| def.abilities_for_face(face));
+    let asking = asking
+        .and_then(|at| abilities?.get(usize::try_from(at).ok()?))
+        .and_then(baylee_cards_dsl::AbilityDef::several_trigger_modes);
+    let casts = asking.is_none()
+        && abilities.is_none_or(|abilities| {
+            abilities.iter().any(|a| a.modal_spell().is_some())
+                || !abilities
+                    .iter()
+                    .any(|a| a.several_trigger_modes().is_some())
+        });
     if set == 0 {
-        return "Choose none of the modes".to_string();
+        return if casts {
+            format!("Cast it for {cost} and choose none of its modes: it does nothing")
+        } else {
+            "Choose none of the modes".to_string()
+        };
     }
+    let spoken = asking.is_none_or(|(modes, _)| {
+        abilities.is_some_and(|all| baylee_cards::lines::face_modes(all) == modes)
+    });
     let words: Vec<String> = (0..usize::try_from(u8::BITS).unwrap_or(8))
         .filter(|mode| set & (1 << mode) != 0)
         .map(|mode| {
-            card.and_then(|c| {
-                baylee_cards::lines::mode_line(c.index, face, mode)
-                    .and_then(|line| baylee_cards::oracle::sentence(c.index, face, line.line))
-                    .or_else(|| baylee_cards::lines::inline_mode_words(c.index, face, mode))
-            })
-            .map_or_else(|| format!("mode {}", mode + 1), |w| format!("\"{w}\""))
+            card.filter(|_| spoken)
+                .and_then(|c| {
+                    baylee_cards::lines::mode_line(c.index, face, mode)
+                        .and_then(|line| baylee_cards::oracle::sentence(c.index, face, line.line))
+                        .or_else(|| baylee_cards::lines::inline_mode_words(c.index, face, mode))
+                })
+                .map_or_else(|| format!("mode {}", mode + 1), |w| format!("\"{w}\""))
         })
         .collect();
     let entwine = card
         .and_then(|c| baylee_cards::by_index(c.index))
         .and_then(|def| def.faces.get(face))
         .and_then(|f| f.entwine);
-    let casts = card
-        .and_then(|c| baylee_cards::by_index(c.index))
-        .is_none_or(|def| {
-            let abilities = def.abilities_for_face(face);
-            abilities.iter().any(|a| a.modal_spell().is_some())
-                || !abilities
-                    .iter()
-                    .any(|a| a.several_trigger_modes().is_some())
-        });
     if !casts {
         return format!("Choose these modes: {}", words.join(" and "));
     }

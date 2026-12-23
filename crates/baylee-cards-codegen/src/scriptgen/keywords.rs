@@ -1026,6 +1026,11 @@ impl Tx<'_> {
         let Some(body) = self.svars.get(name).cloned() else {
             return self.deny(format!("chapter SVar `{name}` missing"));
         };
+        if let Some((api, charm)) = Params::parse(&body)
+            && api == "Charm"
+        {
+            return self.lane_effects2_modal_chapter(charm, chapters);
+        }
         let (chain, effects) = self.wave28b_read_chapter_chain(&body, name)?;
         let targets =
             Self::target_req_expr(&chain).map_or_default(|req| format!(", targets = Some({req})"));
@@ -2197,6 +2202,11 @@ impl Tx<'_> {
         if def == "Count$ThisTurnCast_Card" {
             return Some("Amount::SpellsCastThisTurn(PlayerRel::EachPlayer)".to_string());
         }
+        if let Some(valid) = def.strip_prefix("Count$ThisTurnCast_")
+            && let Some(expr) = self.values_other_spells_cast(valid)
+        {
+            return Some(expr);
+        }
         if def == "Count$YouDrewThisTurn" {
             return Some("Amount::CardsDrawnThisTurn(PlayerRel::You)".to_string());
         }
@@ -2454,7 +2464,7 @@ impl Tx<'_> {
         Some((mana, parts))
     }
 
-    fn parse_alt_cost_pieces(
+    pub(super) fn parse_alt_cost_pieces(
         &mut self,
         keyword: &str,
         rest: &str,
@@ -3745,6 +3755,9 @@ impl Tx<'_> {
     }
 
     pub(super) fn rule(&mut self, kind: char, spec: &str) -> Option<()> {
+        if kind == 'A' && spec.contains(" | NonBasicSpell$ ") {
+            return self.values_cleave_line(spec);
+        }
         self.has_x = kind == 'A';
         self.on_a_spell = kind == 'A' && spec.trim_start().starts_with("SP$");
         self.trigger_mode = None;

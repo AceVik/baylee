@@ -5,7 +5,8 @@
 //! (`PendingTrigger::chosen_mode`) and, once it is on the stack, in
 //! `GameObject::modes`, as a spell that chooses several keeps it. Its first,
 //! second and third target clauses are those of the chosen modes in the
-//! order they are printed (CR 700.2c).
+//! order they are printed (CR 700.2c). There are never more than those
+//! three: the card reader and a lint of the pool refuse such an ability.
 
 use baylee_cards_dsl::{AbilityDef, SpellMode, TargetConstraint, TargetReq, TriggerModes};
 use smallvec::SmallVec;
@@ -24,6 +25,7 @@ pub(crate) fn clauses(
                 first.into_iter().chain(second)
             })
             .collect();
+    debug_assert!(clauses.len() <= 3, "three instances of \"target\" at most");
     if choose.different_players {
         for (_, _, req) in clauses.iter_mut().skip(1) {
             *req = req.with_constraint(TargetConstraint::DistinctFromPriorTargetGroups);

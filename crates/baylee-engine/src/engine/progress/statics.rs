@@ -16,6 +16,10 @@ impl crate::state::GameState {
     #[allow(clippy::too_many_lines)] // Phasing, lapsed rules and provenance-aware registration form one sync pass.
     pub(crate) fn sync_board_rules(&mut self, lookup: &impl CardLookup) {
         use baylee_cards_dsl::Duration;
+        // First of all, so that what a copy goes back to is registered below.
+        if !self.lasting_copies.is_empty() {
+            crate::copiable_abilities::temporary::end_tied(self);
+        }
         // A phased-out permanent's statics apply to nothing (CR 702.26b):
         // set aside while it is phased out, back as they were once it has
         // phased in (CR 702.26d). First, so the departure sweep below also

@@ -602,7 +602,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             let flash_option = optional_flash_options
                 .iter()
                 .find(|choice| choice.mana_ready);
-            if (normal_optional || flash_option.is_some()) && has_targets(true) {
+            if (normal_optional || flash_option.is_some())
+                && has_targets(true)
+                && !self.paid_way_misses_target(player, card, CastModeKind::OptionalCost)
+            {
                 let insert_at = usize::from(
                     options
                         .first()
@@ -630,6 +633,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 &[],
             )
             .is_some()
+            && !self.paid_way_misses_target(player, card, CastModeKind::Kicked)
         {
             let cost = casting::kicked_mana_cost(face);
             let restricted = casting::planning_pool(
@@ -1439,6 +1443,35 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         kind: CastModeKind::Mode(i),
                         cost: modal_price(cost),
                     });
+                }
+            }
+            if let Some(kicked) = casting::modes_if_kicked(face) {
+                let base = face
+                    .additional_costs
+                    .iter()
+                    .fold(modal_base, |cost, kicker| cost.combine(&kicker.mana));
+                for set in casting::mode_sets(modes, kicked) {
+                    let cost = casting::mode_set_cost(base, modes, set);
+                    let affordable = if plot_only {
+                        afford_plot(&cost.with_x(0))
+                    } else {
+                        afford_normal(&cost.with_x(0))
+                    };
+                    if affordable
+                        && casting::mode_set_has_legal_targets(
+                            &self.state,
+                            &self.lookup,
+                            player,
+                            card,
+                            set,
+                        )
+                    {
+                        options.push(CastModeDesc {
+                            index: (options.len()) as u32,
+                            kind: CastModeKind::Modes(set),
+                            cost: modal_price(cost),
+                        });
+                    }
                 }
             }
             if let Some(entwine) = face.entwine {

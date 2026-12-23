@@ -9459,8 +9459,8 @@ main of 09.12.2026:
   The nontoken reading comes from the reader's assumption that `Card.<type>` on
   the battlefield excludes tokens. That holds for "a creature card is put into
   a graveyard this way" and not for "if you do" or "a Goblin is sacrificed
-  this way". These three keep their files; the reader rule is open
-  (`docs/generated-held-back.md`). Four imprint cards (Isochron Scepter,
+  this way". These three keep their files; the reader reads them right since
+  23.12.2026 (`docs/generated-held-back.md`). Four imprint cards (Isochron Scepter,
   Soul Foundry, Spellbinder, Prototype Portal) would nest one `MayDo` in
   another and ask "may" twice; they keep their files too.
 - **A card test at the default house rules plays revision 0.** Every
@@ -9599,7 +9599,19 @@ refused at, and completed Replenish (rules revision 5).
 - **Quotation marks change whose ability it is.** "It has 'At the beginning of
   the end step, sacrifice this token'" is the token's: whoever controls it
   sacrifices it, and a copy of the token has it (CR 707.9a). The script says
-  `AtEOTTrig$` for it and `AtEOT$` for the delayed one.
+  `AtEOTTrig$` for it, but one card has the same parameter for a delayed
+  "sacrifice it at the beginning of your next end step". Read the quotation
+  marks, and refuse the parameter without them.
+- **One printed "you may" is one question.** The script can say it twice, as
+  `OptionalDecider$` on the trigger and as `Optional$` on its line. 24 finished
+  cards asked twice, and no test noticed, because saying yes to everything
+  works. Count the questions in the test.
+- **"Card" in a condition leaves tokens out, no other word does.** "If a
+  creature card is put into a graveyard this way" and "if a Goblin is
+  sacrificed this way" are the same `Card.<type>` in the script (CR 111.6).
+- **Read the sentence without its reminder text.** "(… cards in their
+  graveyards is a crime.)" made every player exile a card for *Lazav, Familiar
+  Stranger*.
 - **Take the permanent away in the test.** Every one of the first fourteen had
   a green test, because the ability's controller still had the permanent. The
   shared shape (`card_tests/auto/misc/delayed_sacrifice.rs`) lets an opponent
@@ -9742,3 +9754,37 @@ their Oracle text, and what they needed from the engine.
   cards were assigned under the names of their first preview. `ledger
   --corpus` with a two-line list renames the rows; index and constant stay,
   so `THE_IGNOBLE_SERPENT` is The Noble Serpent for good.
+
+## 2026-12-23 — "Look at" and "reveal" are different promises
+
+- **`Reveal$ True` does not always mean "reveal the top cards".** On Astor,
+  Bearer of Blades, Forging the Anchor and Kamahl's Druidic Vow the script says
+  it of a look; the card shows only what is picked. Read as written it gave
+  hidden cards away to the whole table, and the card test passed, because it
+  asked where the cards went and not who saw them. The Oracle text decides.
+- **Test hidden information from the other seat.** Ask that seat's view and
+  its log (`baylee-gamehost`, `view/tests/revealed.rs`) at the moment of the
+  choice and afterwards, and once with nothing taken.
+
+## 2026-12-23 — The newest sets: piles, exact damage and cards written by hand
+
+- **Face down is an id, not a flag.** A pile the chooser may not see has to
+  reach them without a name, an order or an index that gives a card away. Ids
+  that name no object do this for the client, a seat and the house AI at once;
+  a flag beside the real ids would have to be honoured in three places.
+- **An AI that counts a hidden pile needs a price for a card it cannot see.**
+  With none it took every face-up card over three hidden ones. The price is a
+  constant of the unseen, not a look at the card.
+- **"Was dealt exactly 2 of that damage" counts events, not rows.** The journal
+  has a row for each recipient. One instruction may write several with counters,
+  life and speed between them, and a combat step is one event for all sources
+  together (CR 510.2).
+- **Damage is not "a spell or ability causes you to lose life".** CR 120.3a
+  makes the loss a result of the damage and CR 119.3 names spells and abilities
+  apart from it. Read both before a card with either sentence is written.
+- **The batch command admits only what the reader reads.** A card written by
+  hand is a file in its place and a name in `data/card-pool.txt`, then
+  `codegen --registry` and `codegen --tables`.
+- **A remembered player outlives the question.** "An opponent with the highest
+  number" is a choice among those the comparison recorded, and "that much
+  damage" is the number they share: added up over the tied players it doubles.

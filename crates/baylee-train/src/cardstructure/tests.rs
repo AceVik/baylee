@@ -156,7 +156,7 @@ fn a_plain_target_requirement_keeps_its_6_children() {
     assert_eq!(f.tags[tag as usize], "TargetReq.count_is_times_kicked");
 }
 
-/// The mode of a spell without escalate keeps the five children every frozen
+/// The mode of a spell without escalate or pawprints keeps the five children every frozen
 /// catalog wrote.
 #[test]
 fn a_plain_spell_mode_keeps_its_5_children() {
@@ -169,16 +169,25 @@ fn a_plain_spell_mode_keeps_its_5_children() {
         cost_override: None,
         additional_cost: None,
         escalate: false,
+        pawprints: 0,
     };
     let escalating = SpellMode {
         escalate: true,
         ..plain
     };
+    let printed = SpellMode {
+        pawprints: 2,
+        ..plain
+    };
+    let printed = printed.tree(&mut f);
     let (plain, escalating) = (plain.tree(&mut f), escalating.tree(&mut f));
     let children = |id: u32| f.nodes[id as usize].children.clone();
     assert_eq!(children(plain).len(), 5);
     assert_eq!(children(escalating)[..5], children(plain)[..]);
     assert_eq!(children(escalating).len(), 6);
+    assert_eq!(children(printed)[..5], children(plain)[..]);
+    assert_eq!(children(printed).len(), 6);
+    assert_ne!(children(printed)[5], children(escalating)[5]);
 }
 
 #[test]

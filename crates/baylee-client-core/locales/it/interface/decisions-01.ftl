@@ -33,6 +33,11 @@ NounTappedForCounters =
         [one] permanente TAPpato che riceve un segnalino
        *[other] permanenti TAPpati che ricevono un segnalino
     }
+NounForTimeCounter =
+    { $count ->
+        [one] permanente o carta che riceve un altro segnalino tempo
+       *[other] permanenti o carte che ricevono un altro segnalino tempo
+    }
 ChooseCounterKind = Scegli un tipo di segnalino
 LogCountersStun =
     { $count ->

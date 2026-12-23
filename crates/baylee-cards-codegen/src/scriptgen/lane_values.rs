@@ -6,6 +6,7 @@
 //! was read before is read differently.
 
 use super::chains::LineFlags;
+use super::effects::RememberedThisWay;
 use super::walk::{Straight, walk_card};
 use super::{CardScript, Chain, Params, Price, SubtypeCatalogs, TokenLookup, Tx};
 
@@ -206,12 +207,26 @@ impl Tx<'_> {
         let on = target?;
         if !flags.targets_here
             || !flags.single_target
-            || !on.starts_with("TargetSpec::Object(")
+            || !(on.starts_with("TargetSpec::Object(")
+                || on.starts_with("TargetSpec::PlayerOrObject("))
             || p.has("Choices")
             || p.has("OnlyNewKind")
             || p.has("PutOnDefined")
             || p.has("PutOnEachOther")
         {
+            return None;
+        }
+        // "For each kind of counter on [it], give [it] another of that kind."
+        if let Some(each) = p.take("EachExistingCounter") {
+            let one = p.take("CounterNum").is_none_or(|n| n == "1");
+            return (each == "True" && one).then(|| {
+                vec![format!(
+                    "Effect::AnotherCounterOfEachKind {{ target: {on} }}"
+                )]
+            });
+        }
+        // A chosen kind goes on a permanent only.
+        if !on.starts_with("TargetSpec::Object(") {
             return None;
         }
         let n = self.amount_or_count_ext(p.take("CounterNum").as_deref().unwrap_or("1"))?;
@@ -235,7 +250,11 @@ impl Tx<'_> {
                 self.values_another_counter(p, target, flags)
             }
             "PutCounter" => self.values_counter_of_choice(p, target, flags),
+            "PutCounterAll" if flags.targets_here => {
+                self.values_counters_on_a_players(p, target, flags)
+            }
             "PutCounterAll" => self.values_two_kinds_of_counters(p, target, flags),
+            "EachDamage" => self.values_each_deals(p, target, flags),
             "DamageAll" if p.has("DamageSource") => {
                 self.values_damage_each_by_another(p, target, flags)
             }
@@ -394,6 +413,23 @@ impl Tx<'_> {
         p.take("ValidDescription");
         let raw = p.take("NumDmg")?;
         let n = self.amount_or_count_ext(&raw)?;
+        // "Until end of turn, whenever he deals combat damage to an opponent,
+        // he deals that much damage to each other opponent."
+        if source == "EffectSource" {
+            let his_damage = self.in_delayed
+                && matches!(
+                    self.trigger_mode.as_deref(),
+                    Some("DamageDone" | "DamageDoneOnce")
+                )
+                && n == "Amount::EventAmount"
+                && players.as_deref() == Some("OppNonTriggeredTarget")
+                && !p.has("ValidCards");
+            return his_damage.then(|| {
+                vec![format!(
+                    "Effect::EventObjectDealsDamage {{ amount: {n}, target: TargetSpec::Player(PlayerRel::OtherOpponents) }}"
+                )]
+            });
+        }
         if !matches!(source.as_str(), "ParentTarget" | "Targeted")
             || !flags.single_target
             || !target.is_some_and(|t| t.starts_with("TargetSpec::Object("))
@@ -742,6 +778,83 @@ impl Tx<'_> {
         };
         *sub = np.take("SubAbility");
         np.exhausted().then(|| vec![create.clone(), counters])
+    }
+
+    /// Cleave (CR 702.148a). The reference writes the spell without the words
+    /// in square brackets as a second spell line at the cleave cost; it is
+    /// read like the first and kept until the card is read to its end.
+    pub(super) fn values_cleave_line(&mut self, spec: &str) -> Option<()> {
+        const OF_THE_KEYWORD: [&str; 4] = ["Cost$", "NonBasicSpell$", "PrecostDesc$", "CostDesc$"];
+        let (_, p) = Params::parse(spec)?;
+        if !spec.trim_start().starts_with("SP$")
+            || p.peek("NonBasicSpell") != Some("True")
+            || p.peek("PrecostDesc") != Some("Cleave")
+            || self.values_cleave.is_some()
+        {
+            return self.deny("a second spell line".to_string());
+        }
+        let cost = p.peek("Cost")?.to_string();
+        let (mana, parts) = self.parse_alt_cost_pieces("Cleave", &cost, true, true)?;
+        if mana.is_empty() || !parts.is_empty() {
+            return self.deny(format!("the cleave cost `{cost}`"));
+        }
+        let plain = spec
+            .split(" | ")
+            .filter(|part| {
+                let part = part.trim_start();
+                !OF_THE_KEYWORD.iter().any(|key| part.starts_with(key))
+            })
+            .collect::<Vec<_>>()
+            .join(" | ");
+        let before = self.body.abilities.len();
+        let printed_x = std::mem::replace(&mut self.has_x_mana_cost, mana.contains("{X}"));
+        let read = self.rule('A', &plain);
+        self.has_x_mana_cost = printed_x;
+        read?;
+        if self.body.abilities.len() != before + 1 {
+            return self.deny("a cleaved spell of several abilities".to_string());
+        }
+        self.values_cleave = Some((mana, self.body.abilities.pop()?));
+        Some(())
+    }
+
+    /// Puts the cleaved spell beside the printed one: an alternative cost with
+    /// its own text, which is a mode with a cost of its own, as overload is.
+    pub(super) fn values_apply_cleave(&mut self) -> Option<()> {
+        let Some((mana, cleaved)) = self.values_cleave.take() else {
+            return Some(());
+        };
+        let mode = |spell: &str| {
+            let inner = spell.strip_prefix("spell!(")?.strip_suffix(')')?;
+            Self::split_top_level_items(inner)
+                .iter()
+                .enumerate()
+                .all(|(at, part)| {
+                    let part = part.trim_start();
+                    if at == 0 {
+                        part.starts_with("&[")
+                    } else {
+                        part.starts_with("targets = ") || part.starts_with("second_targets = ")
+                    }
+                })
+                .then(|| inner.to_string())
+        };
+        let alone = self.overload_cost.is_none()
+            && self.body.alternative_costs.is_empty()
+            && self.body.additional_costs.is_empty()
+            && self.body.mandatory_additional_costs.is_empty()
+            && self.body.flashback_parts.is_empty();
+        let modes = match self.body.abilities.as_slice() {
+            [printed] if alone => mode(printed).zip(mode(&cleaved)),
+            _ => None,
+        };
+        let Some((printed, cleaved)) = modes else {
+            return self.deny("cleave beside another cost or ability".to_string());
+        };
+        self.body.abilities[0] = format!(
+            "AbilityDef::ModalSpell {{ choose: ModeCount::ONE, modes: &[mode!({printed}), mode!({cleaved}, cost_override = Some(mana!(\"{mana}\")))] }}"
+        );
+        Some(())
     }
 
     /// Whether `AtEOT$` stays on the line for
@@ -1265,10 +1378,7 @@ impl Tx<'_> {
         let own_cast = self.trigger_is_self
             && self.trigger_mode.as_deref() == Some("SpellCast")
             && !self.in_delayed;
-        let own_death = self.trigger_is_self
-            && self.trigger_mode.as_deref() == Some("ChangesZone")
-            && !own_etb
-            && !self.in_delayed;
+        let own_death = self.values_own_death();
         Some(
             match base {
                 "Count$ValidGraveyard Card.YouOwn$CardTypes" => {
@@ -1452,6 +1562,28 @@ fn with_targets_named(script: &CardScript) -> Option<CardScript> {
     named.then_some(out)
 }
 
+/// The script with the players its card prints, where it names fewer: a card
+/// that says "a creature you don't control" and nowhere speaks of an
+/// opponent also means a teammate's creature (CR 102.3), which a script that
+/// says "an opponent controls" leaves out.
+pub(super) fn as_printed(script: &CardScript) -> Option<CardScript> {
+    const FEWER: &str = "OppCtrl";
+    let print = script.oracle.to_ascii_lowercase().replace('\u{2019}', "'");
+    if !print.contains("you don't control") || print.contains("opponent") {
+        return None;
+    }
+    let mut out = script.clone();
+    let mut found = false;
+    let rules = out.rules.iter_mut().map(|(_, body)| body);
+    for body in rules.chain(out.svars.values_mut()) {
+        if body.contains(FEWER) {
+            *body = body.replace(FEWER, "YouDontCtrl");
+            found = true;
+        }
+    }
+    found.then_some(out)
+}
+
 /// A script the readers refused, with what it says in two ways or on two
 /// lines said once.
 pub(super) fn said_once(script: &CardScript) -> Option<CardScript> {
@@ -1462,6 +1594,10 @@ pub(super) fn said_once(script: &CardScript) -> Option<CardScript> {
         with_targets_named,
         with_first_target_bitten,
         with_same_name_set,
+        with_destroyed_remembered,
+        with_one_more_found,
+        with_checks_named,
+        with_bearer_named,
     ] {
         if let Some(next) = form(said.as_ref().unwrap_or(script)) {
             said = Some(next);
@@ -1594,6 +1730,32 @@ fn with_first_target_bitten(script: &CardScript) -> Option<CardScript> {
         kept.join(" | ")
     );
     Some(out)
+}
+
+/// "Whenever this Equipment becomes attached to a creature, … that creature
+/// … another target creature": as the ability is put on the stack, that
+/// creature is the one this is attached to, and once this is attached to
+/// something else what lasts "for as long as this remains attached to it"
+/// has ended before it began (CR 611.2b).
+fn with_bearer_named(script: &CardScript) -> Option<CardScript> {
+    const OTHER: &str = "!TriggeredTarget";
+    let mut out = script.clone();
+    let mut found = false;
+    for (_, body) in script.rules.iter().filter(|(_, body)| {
+        let has = |wanted: &str| body.split(" | ").any(|part| part.trim() == wanted);
+        has("Mode$ Attached") && has("ValidSource$ Card.Self")
+    }) {
+        let name = body
+            .split(" | ")
+            .find_map(|part| part.trim().strip_prefix("Execute$"))?
+            .trim();
+        let then = out.svars.get_mut(name)?;
+        if then.contains(OTHER) && then.contains("Duration$ UntilUnattached") {
+            *then = then.replace(OTHER, "!EquippedBy");
+            found = true;
+        }
+    }
+    found.then_some(out)
 }
 
 /// "… deals 1 damage to target creature and each other creature with the same
@@ -1801,6 +1963,88 @@ impl Tx<'_> {
         read
     }
 
+    /// "Deals 5 or more damage" (`DamageAmount$ GE5`). The amount belongs to
+    /// the event, so it is asked as the ability triggers.
+    pub(super) fn values_damage_amount_clause(p: &mut Params) -> Option<String> {
+        let least = p
+            .peek("DamageAmount")?
+            .strip_prefix("GE")?
+            .parse::<u32>()
+            .ok()
+            .filter(|n| *n >= 1)?;
+        p.take("DamageAmount");
+        Some(format!(
+            "Condition::AmountAtLeast(Amount::EventAmount, {least})"
+        ))
+    }
+
+    /// "Each player may draw up to that many cards", in turn order.
+    pub(super) fn values_each_may_draw_up_to(players: &str, max: &str) -> String {
+        format!(
+            "Effect::ForEachPlayer {{ players: {players}, effects: &[Effect::ChooseNumberEx {{ chooser: PlayerRel::EventPlayer, min: Amount::Fixed(0), max: {max}, prompt: NumberChoiceKind::Choice, pay_cost: None, then: &[Effect::DrawCardsFor {{ amount: Amount::ResolutionChosenNumber, who: PlayerRel::EventPlayer }}] }}] }}"
+        )
+    }
+
+    /// "Each player may draw up to two cards. For each card less than two a
+    /// player draws this way, that player gains 2 life": counted by what was
+    /// drawn, not by what was chosen.
+    pub(super) fn values_life_for_fewer_drawn_chain(
+        &mut self,
+        p: &Params,
+        sub: Option<&str>,
+        chain: &mut Chain,
+    ) -> Option<()> {
+        let mut p = p.clone();
+        p.take("Upto");
+        p.take("RememberDrawn");
+        let offered = p.take("NumCards")?.parse::<u32>().ok()?;
+        let every = p.take("Defined")? == "Player" && p.exhausted();
+        let (repeat, mut each) = Params::parse(self.svars.get(sub?.trim())?)?;
+        each.drop_prose();
+        let after = each.take("SubAbility");
+        let body = each.take("RepeatSubAbility")?;
+        let (api, mut gain) = Params::parse(self.svars.get(body.trim())?)?;
+        gain.drop_prose();
+        let amount = gain.take("LifeAmount")?;
+        if !every
+            || repeat != "RepeatEach"
+            || each.take("RepeatPlayers")? != "Player"
+            || !each.exhausted()
+            || api != "GainLife"
+            || gain.take("Defined")? != "Player.IsRemembered"
+            || !gain.exhausted()
+        {
+            return None;
+        }
+        let fewer = |def: &str| {
+            def.trim()
+                .strip_prefix("Remembered$Valid Card.RememberedPlayerOwn/NMinus.")
+                .and_then(|n| n.parse().ok())
+                == Some(offered)
+        };
+        let def = self.svars.get(amount.trim())?.trim();
+        let doubled = def
+            .strip_prefix("SVar$")
+            .and_then(|def| def.strip_suffix("/Twice"))
+            .and_then(|var| self.svars.get(var))
+            .is_some_and(|def| fewer(def));
+        let factor = if doubled {
+            2
+        } else if fewer(def) {
+            1
+        } else {
+            return None;
+        };
+        chain.effects.push(Self::values_each_may_draw_up_to(
+            "PlayerRel::EachPlayer",
+            &format!("Amount::Fixed({offered})"),
+        ));
+        chain.effects.push(format!(
+            "Effect::ForEachPlayer {{ players: PlayerRel::EachPlayer, effects: &[Effect::GainLifeFor {{ amount: Amount::Times {{ base: &Amount::ConstantMinus {{ constant: {offered}, subtract: &Amount::ThisWayBy {{ what: ThisWay::Drawn, who: PlayerRel::EventPlayer }} }}, factor: {factor} }}, who: PlayerRel::EventPlayer }}] }}"
+        ));
+        self.chain_sub_ability(after, chain)
+    }
+
     /// "Counter target spell. If a permanent spell is countered this way,
     /// exile it instead …. You may cast that card …": two lines for one
     /// counter, the second for the spells the sentence names.
@@ -1862,6 +2106,369 @@ impl Tx<'_> {
                 first.unwrap_or_default()
             )
         })
+    }
+
+    /// "Whenever this Equipment becomes attached to a creature", "whenever an
+    /// Aura becomes attached to this".
+    pub(super) fn values_attached_trigger(
+        &mut self,
+        p: &mut Params,
+        zoned: bool,
+    ) -> Option<String> {
+        if !zoned || p.has("Static") || p.has("TargetRelativeToSource") {
+            return self.deny("trigger mode `Attached`".to_string());
+        }
+        let mut one = |key: &str| match p.take(key).as_deref() {
+            None => Some("Filter::Any".to_string()),
+            Some("Card.Self") => Some("Filter::This".to_string()),
+            Some(valid) => {
+                let expr = self.filter_expr(valid)?;
+                Some(self.body.filter_static("TRIGGER", &expr))
+            }
+        };
+        let (what, to) = (one("ValidSource")?, one("ValidTarget")?);
+        self.values_attached_to_this = to == "Filter::This";
+        Some(format!(
+            "Trigger::BecomesAttached {{ what: &{what}, to: &{to} }}"
+        ))
+    }
+
+    /// The end of a copy that is not the end of a turn.
+    pub(super) fn values_copy_tie(duration: &str) -> Option<&'static str> {
+        Some(match duration {
+            "UntilHostLeavesPlay" => "UntilSourceLeaves",
+            "UntilUnattached" => "WhileSourceAttached",
+            "UntilTargetedUntaps" => "WhileOriginalTapped",
+            _ => return None,
+        })
+    }
+
+    /// "Enchanted creature becomes a copy of that creature until this Aura
+    /// leaves the battlefield", "[it] becomes a copy of that creature for as
+    /// long as that creature remains tapped", "for as long as this remains
+    /// attached to it, that creature becomes a copy of another target
+    /// creature": who becomes one (`CloneTarget$`), of what (`Defined$`).
+    pub(super) fn values_tied_copy(
+        &mut self,
+        tie: &str,
+        (subject, original): (Option<&str>, Option<&str>),
+        target: Option<&str>,
+        targets_here: bool,
+        (mods, optional): (&str, bool),
+    ) -> Option<Vec<String>> {
+        let original = match original {
+            None if targets_here => target?,
+            Some("Targeted" | "ParentTarget") if !targets_here => target?,
+            _ => return None,
+        };
+        let subject = match subject {
+            None | Some("Self") if !self.on_a_spell => "This",
+            Some("Enchanted" | "Equipped") if !self.on_a_spell => "Attached",
+            Some(it) if self.is_event_object_defined(it) => "EventObject",
+            _ => return None,
+        };
+        let fits = match tie {
+            "WhileOriginalTapped" => original.starts_with("TargetSpec::Object("),
+            "WhileSourceAttached" => subject != "This",
+            _ => true,
+        };
+        if !fits {
+            return None;
+        }
+        let copy = format!(
+            "Effect::BecomeCopyWhile {{ subject: TargetSlot::{subject}, original: {original}, original_is_second_target: false, tie: CopyTie::{tie}, mods: &[{mods}] }}"
+        );
+        Some(vec![if optional {
+            format!("Effect::MayDo {{ effects: &[{copy}] }}")
+        } else {
+            copy
+        }])
+    }
+
+    /// Whether this is read inside "when this dies" or leaves, whose card's
+    /// controller is "you".
+    pub(super) fn values_own_death(&self) -> bool {
+        self.trigger_is_self
+            && self.trigger_mode.as_deref() == Some("ChangesZone")
+            && !self.is_etb_self_trigger
+            && !self.in_delayed
+    }
+
+    /// The part of a turn a `SkipPhase` line has a player skip once.
+    pub(super) fn values_skipped_part(p: &mut Params) -> Option<&'static str> {
+        let mut probe = p.clone();
+        let part = match (
+            probe.take("Step").as_deref(),
+            probe.take("Phase").as_deref(),
+            probe.take("Start").as_deref(),
+            probe.take("Duration").as_deref(),
+        ) {
+            (Some("Untap"), None, None, None) => "UntapStep",
+            (Some("Draw"), None, None, None) => "DrawStep",
+            (
+                None,
+                Some("BeginCombat"),
+                Some("FromNext"),
+                Some("UntilTheEndOfTargetedNextTurn"),
+            ) => "CombatPhasesOfNextTurn",
+            (None, Some("BeginCombat"), None, Some("NextThisTurn")) => "CombatPhaseThisTurn",
+            _ => return None,
+        };
+        if probe.has("NumPhases") {
+            return None;
+        }
+        *p = probe;
+        Some(part)
+    }
+
+    /// "Another black spell [you cast] this turn", said by the spell itself
+    /// or by the permanent it became.
+    pub(super) fn values_other_spells_cast(&mut self, valid: &str) -> Option<String> {
+        if self.in_delayed || valid.contains(['$', '/', ',', ' ']) {
+            return None;
+        }
+        let atoms: Vec<&str> = valid.trim().strip_prefix("Card.")?.split('+').collect();
+        if !atoms.contains(&"!CastSaSource") {
+            return None;
+        }
+        let caster = if atoms.contains(&"YouCtrl") {
+            "PlayerRel::You"
+        } else {
+            "PlayerRel::EachPlayer"
+        };
+        let kinds: Vec<&str> = atoms
+            .into_iter()
+            .filter(|atom| !matches!(*atom, "!CastSaSource" | "YouCtrl"))
+            .collect();
+        let filter = match kinds.as_slice() {
+            // Every other spell of yours is read where it is asked (a self
+            // cast trigger, a spell, an enters ability).
+            [] if caster == "PlayerRel::You" => return None,
+            [] => "&Filter::Any".to_string(),
+            ["White" | "Blue" | "Black" | "Red" | "Green"] => {
+                let expr = self.filter_expr_in_zone(&format!("Card.{}", kinds[0]), true)?;
+                format!("&{}", self.body.filter_static("SPELLS", &expr))
+            }
+            _ => return None,
+        };
+        Some(format!(
+            "Amount::OtherSpellsCastThisTurn {{ filter: {filter}, caster: {caster} }}"
+        ))
+    }
+
+    /// What follows damage about what was "dealt damage this way", inside the
+    /// capture of it: "it gets +5/+0", "can't block", "attacks this turn if
+    /// able", "can't be regenerated", "when it dies this turn", and for a
+    /// player "if a player is dealt damage this way".
+    pub(super) fn values_after_damage(&mut self, api: &str, p: &Params) -> Option<Vec<String>> {
+        let mut p = p.clone();
+        p.take("SubAbility");
+        p.take("IsCurse");
+        p.take("ForgetOnMoved");
+        let each = |filter: &str, effect: &str| {
+            Some(vec![format!(
+                "Effect::ForEachRemembered {{ filter: &{filter}, effects: &[{effect}] }}"
+            )])
+        };
+        let objects = |raw: Option<String>| match raw.as_deref() {
+            Some("Remembered") => Some("Filter::Any"),
+            Some("Remembered.Creature") => Some("Filter::CREATURE"),
+            _ => None,
+        };
+        match api {
+            "Pump" => {
+                let filter = objects(p.take("Defined"))?;
+                let side = |raw: Option<String>| raw.map_or(Some(0), |n| n.parse::<i32>().ok());
+                let (power, toughness) = (side(p.take("NumAtt"))?, side(p.take("NumDef"))?);
+                let keyword = p.take("KW");
+                if !p.exhausted() {
+                    return None;
+                }
+                match keyword.as_deref() {
+                    None if (power, toughness) != (0, 0) => {
+                        let amount = |n: i32| {
+                            if n < 0 {
+                                format!("Amount::Negated(&Amount::Fixed({}))", n.unsigned_abs())
+                            } else {
+                                format!("Amount::Fixed({n})")
+                            }
+                        };
+                        each(
+                            filter,
+                            &format!(
+                                "Effect::PumpEventObject {{ power: {}, toughness: {}, keywords: KeywordSet::EMPTY, duration: Duration::UntilEndOfTurn }}",
+                                amount(power),
+                                amount(toughness)
+                            ),
+                        )
+                    }
+                    Some("HIDDEN CARDNAME can't block.") if (power, toughness) == (0, 0) => each(
+                        filter,
+                        "Effect::AddTempModifier { target: TargetSpec::EventObject, modifier: Modifier::CantBlock(&Filter::Any), duration: Duration::UntilEndOfTurn }",
+                    ),
+                    _ => None,
+                }
+            }
+            "Effect" => self.values_rule_after_damage(p),
+            // "When a creature dealt damage this way dies this turn", for each
+            // of them.
+            "DelayedTrigger" => {
+                let died = self.values_death_watch(p, "Remembered")?;
+                each("Filter::CREATURE", &died)
+            }
+            "RepeatEach" => {
+                if p.take("RepeatCards").as_deref() != Some("Card.IsRemembered")
+                    || p.take("UseImprinted").as_deref() != Some("True")
+                {
+                    return None;
+                }
+                let body = self.svars.get(p.take("RepeatSubAbility")?.trim())?.clone();
+                let (inner, mut watch) = Params::parse(&body)?;
+                watch.drop_prose();
+                if inner != "DelayedTrigger" || !p.exhausted() {
+                    return None;
+                }
+                let died = self.values_death_watch(watch, "Imprinted")?;
+                each("Filter::CREATURE", &died)
+            }
+            // "If a player is dealt damage this way": one target, so one.
+            "Scry" | "Discard" => {
+                if p.take("ConditionDefined").as_deref() != Some("Remembered")
+                    || p.take("ConditionPresent").as_deref() != Some("Player")
+                    || p.take("ConditionCompare").as_deref() != Some("GE1")
+                    || !self.capture_scope.as_ref()?.single_object
+                {
+                    return None;
+                }
+                let theirs = p.peek("Defined") == Some("Player.IsRemembered");
+                if theirs {
+                    p.take("Defined");
+                    p.entries.push(("Defined".into(), "Targeted".into()));
+                } else if p.peek("Defined") != Some("You") {
+                    return None;
+                }
+                let who = "TargetSpec::Player(PlayerRel::EventPlayer)";
+                let effects = self.effect_of(api, &mut p, theirs.then_some(who), false, theirs)?;
+                p.exhausted().then(|| {
+                    vec![format!(
+                        "Effect::ForEachPlayer {{ players: PlayerRel::RememberedPlayer, effects: &[{}] }}",
+                        effects.join(", ")
+                    )]
+                })
+            }
+            _ => None,
+        }
+    }
+
+    /// `Effect` lines of [`Self::values_after_damage`]: one rule about the
+    /// remembered ones, for this turn or for good.
+    fn values_rule_after_damage(&mut self, mut p: Params) -> Option<Vec<String>> {
+        let about = p.take("RememberObjects")?;
+        let duration = p.take("Duration");
+        if let Some(name) = p.take("Triggers") {
+            // "Whenever a creature you control dealt damage this way dies this
+            // turn, …"
+            let mut watch = self.svars.get(name.trim())?.clone();
+            let valid = "ValidCard$ Creature.YouCtrl+IsRemembered";
+            if about != "Remembered"
+                || duration.is_some()
+                || !p.exhausted()
+                || !watch.contains(valid)
+            {
+                return None;
+            }
+            watch = watch.replace(valid, "ValidCard$ Card.IsTriggerRemembered");
+            let (_, mut watch) = Params::parse(&format!("DB$ DelayedTrigger | {watch}"))?;
+            watch.drop_prose();
+            watch.entries.push(("ThisTurn".into(), "True".into()));
+            watch
+                .entries
+                .push(("RememberObjects".into(), "Remembered".into()));
+            let died = self.values_death_watch(watch, "Remembered")?;
+            let yours = died.replacen(
+                "&Trigger::Dies(&Filter::This)",
+                "&Trigger::Dies(&Filter::And(&[Filter::This, Filter::ControlledByYou]))",
+                1,
+            );
+            return (yours != died).then(|| {
+                vec![format!(
+                    "Effect::ForEachRemembered {{ filter: &Filter::CREATURE, effects: &[{yours}] }}"
+                )]
+            });
+        }
+        let rule = self.svars.get(p.take("StaticAbilities")?.trim())?.clone();
+        if !p.exhausted() {
+            return None;
+        }
+        let (_, mut rule) = Params::parse(&format!("DB$ Static | {rule}"))?;
+        rule.drop_prose();
+        let mode = rule.take("Mode")?;
+        let creatures = match about.as_str() {
+            "Remembered" => Some("Filter::Any"),
+            "Remembered.Creature" => Some("Filter::CREATURE"),
+            "Player.IsRemembered" => None,
+            _ => return None,
+        };
+        let is = |raw: Option<String>, wanted: &str| raw.as_deref() == Some(wanted);
+        let effect = match (mode.as_str(), creatures, duration.as_deref()) {
+            ("MustAttack", Some(_), None) if is(rule.take("ValidCreature"), "Card.IsRemembered") => {
+                "Effect::AddTempModifier { target: TargetSpec::EventObject, modifier: Modifier::AttacksEachCombat, duration: Duration::UntilEndOfTurn }".to_string()
+            }
+            ("CantRegenerate", Some(_), None) if is(rule.take("ValidCard"), "Card.IsRemembered") => {
+                "Effect::CantBeRegeneratedThisTurn { target: TargetSpec::EventObject }".to_string()
+            }
+            ("CantGainLife", None, Some("Permanent"))
+                if is(rule.take("ValidPlayer"), "Player.IsRemembered") =>
+            {
+                "Effect::continuous(&Filter::Any, Modifier::PlayersCantGainLife(PlayerRel::EventPlayer), Duration::Indefinitely)".to_string()
+            }
+            ("CantBeCast", None, None) if is(rule.take("Caster"), "Player.IsRemembered") => {
+                let spells = self.filter_expr_in_zone(&rule.take("ValidCard")?, true)?;
+                let filter = self.body.filter_static("SPELLS", &spells);
+                format!(
+                    "Effect::continuous(&Filter::Any, Modifier::PlayerCantCast {{ who: PlayerRel::EventPlayer, filter: &{filter} }}, Duration::UntilEndOfTurn)"
+                )
+            }
+            _ => return None,
+        };
+        rule.exhausted().then(|| {
+            vec![match creatures {
+                Some(filter) => format!(
+                    "Effect::ForEachRemembered {{ filter: &{filter}, effects: &[{effect}] }}"
+                ),
+                None => format!(
+                    "Effect::ForEachPlayer {{ players: PlayerRel::RememberedPlayer, effects: &[{effect}] }}"
+                ),
+            }]
+        })
+    }
+
+    /// "When it dies this turn, …", of the event's object.
+    fn values_death_watch(&mut self, mut p: Params, of: &str) -> Option<String> {
+        p.take("SubAbility");
+        if p.peek("Mode") != Some("ChangesZone")
+            || p.take("RememberObjects").as_deref() != Some(of)
+            || p.peek("ValidCard") != Some("Card.IsTriggerRemembered")
+            || p.peek("Origin") != Some("Battlefield")
+            || p.peek("Destination") != Some("Graveyard")
+            || p.peek("ThisTurn") != Some("True")
+        {
+            return None;
+        }
+        p.entries
+            .push(("RememberObjects".into(), "Targeted".into()));
+        let scope = self.capture_scope.take();
+        let read = self.delayed_trigger(
+            &mut p,
+            Some("TargetSpec::Object(&Filter::CREATURE)"),
+            false,
+            &Chain::default(),
+        );
+        self.capture_scope = scope;
+        let read = read?;
+        let watched = "watch: TriggerRemember::FirstTarget";
+        (read.matches("TriggerRemember::FirstTarget").count() == 1 && read.contains(watched))
+            .then(|| read.replace(watched, "watch: TriggerRemember::EventObject"))
     }
 
     /// "You may exile a card from your hand. If you do, …" (`Cost$
@@ -2051,4 +2658,358 @@ pub(super) fn overload_of_several(ability: &str, mana: &str) -> Option<String> {
     Some(format!(
         "AbilityDef::ModalSpell {{ choose: ModeCount::ONE, modes: &[mode!(&[{effects}], targets = Some(TargetReq::one(TargetSpec::Object({filter})))), mode!(&[{each}], cost_override = Some(mana!(\"{mana}\")))] }}"
     ))
+}
+
+/// `Destroy` that remembers "as last known" what it destroyed remembers the
+/// same objects as one that remembers them as destroyed. Not where the card
+/// says "dies this way": a creature that was exiled instead was destroyed and
+/// did not die (CR 700.4).
+fn with_destroyed_remembered(script: &CardScript) -> Option<CardScript> {
+    let print = script.oracle.to_ascii_lowercase();
+    if ["dies this way", "die this way", "died this way"]
+        .iter()
+        .any(|died| print.contains(died))
+    {
+        return None;
+    }
+    let mut out = script.clone();
+    let mut found = false;
+    let rules = out.rules.iter_mut().map(|(_, body)| body);
+    for body in rules.chain(out.svars.values_mut()) {
+        let api = body.split(" | ").next().unwrap_or_default();
+        if api.ends_with("$ Destroy") && body.contains("RememberLKI$ True") {
+            *body = body.replace("RememberLKI$ True", "RememberDestroyed$ True");
+            found = true;
+        }
+    }
+    found.then_some(out)
+}
+
+/// "If a land was destroyed this way, … up to two basic land cards …
+/// Otherwise, … a basic land card": the script finds "how many lands were
+/// destroyed, plus one" of them. One object was destroyed at most, so that is
+/// two sentences under a condition and its opposite.
+fn with_one_more_found(script: &CardScript) -> Option<CardScript> {
+    let one_destroyed = script
+        .rules
+        .iter()
+        .map(|(_, body)| body)
+        .chain(script.svars.values())
+        .any(|body| {
+            body.contains("$ Destroy |")
+                && body.contains("RememberDestroyed$ True")
+                && !body.contains("TargetMax$")
+        });
+    let (name, quality) = script.svars.iter().find_map(|(name, def)| {
+        let valid = def.trim().strip_prefix("Remembered$Valid ")?;
+        Some((name.clone(), valid.strip_suffix("/Plus.1")?.to_string()))
+    })?;
+    let number = format!("ChangeNum$ {name}");
+    let says = |body: &str| body.split(" | ").any(|part| part.trim() == number);
+    let mut lines = script.svars.iter().filter(|(_, body)| says(body));
+    let (line, body) = lines.next()?;
+    if !one_destroyed || lines.next().is_some() || body.contains("Condition") {
+        return None;
+    }
+    let mut parts: Vec<&str> = body.split(" | ").collect();
+    let after = parts
+        .iter()
+        .position(|part| part.trim().starts_with("SubAbility$"))
+        .map(|at| parts.remove(at).to_string());
+    parts.retain(|part| part.trim() != number);
+    let rest = parts.join(" | ");
+    let (count, otherwise) = (format!("{name}Destroyed"), format!("{line}Otherwise"));
+    let mut out = script.clone();
+    out.svars.insert(
+        line.clone(),
+        format!(
+            "{rest} | ChangeNum$ 2 | ConditionCheckSVar$ {count} | ConditionSVarCompare$ GE1 | SubAbility$ {otherwise}"
+        ),
+    );
+    let mut last =
+        format!("{rest} | ChangeNum$ 1 | ConditionCheckSVar$ {count} | ConditionSVarCompare$ EQ0");
+    if let Some(after) = after {
+        last.push_str(" | ");
+        last.push_str(&after);
+    }
+    out.svars.insert(otherwise, last);
+    out.svars
+        .insert(count, format!("Remembered$Valid {quality}"));
+    Some(out)
+}
+
+impl Tx<'_> {
+    /// A sentence about what this resolution destroyed that no count of it
+    /// alone says: one per object for its controller, one about the others
+    /// that died, or counters on a permanent chosen now.
+    pub(super) fn values_after_destroying(
+        &mut self,
+        api: &str,
+        sp: &mut Params,
+        kind: RememberedThisWay,
+        target: Option<&str>,
+    ) -> Option<Vec<String>> {
+        if kind != RememberedThisWay::Destroyed {
+            return None;
+        }
+        let mut line = sp.clone();
+        let statics = self.body.statics.len();
+        let before = self.unclaimed.borrow().clone();
+        let effects = match api {
+            "RepeatEach" => self.values_each_destroyed(&mut line),
+            "PutCounter" if line.has("Choices") => {
+                self.values_counters_for_the_destroyed(&mut line, kind)
+            }
+            _ if line.has("ConditionCheckSVar") => {
+                self.values_if_another_died(api, &mut line, target)
+            }
+            _ => None,
+        };
+        if effects.is_some() && line.exhausted() {
+            *sp = line;
+            return effects;
+        }
+        self.body.statics.truncate(statics);
+        self.unclaimed.replace(before);
+        None
+    }
+
+    /// "Each player loses life equal to the number of creatures they controlled
+    /// that were destroyed this way". A token destroyed this way counts, and
+    /// each is its last controller's. "For each creature destroyed this way,
+    /// its controller creates a … token" is [`Self::for_each_captured`]'s.
+    fn values_each_destroyed(&mut self, line: &mut Params) -> Option<Vec<String>> {
+        let inner = line.take("RepeatSubAbility")?;
+        let (api, mut each) = Params::parse(self.svars.get(inner.trim())?)?;
+        each.drop_prose();
+        let number = each.take("LifeAmount")?;
+        (line.take("RepeatPlayers").as_deref() == Some("Player")
+            && api == "LoseLife"
+            && each.take("Defined").as_deref() == Some("Player.IsRemembered")
+            && self.svars.get(number.trim()).map(|def| def.trim())
+                == Some("RememberedLKI$Valid Card.RememberedPlayerCtrl")
+            && each.exhausted())
+        .then(|| {
+            vec![
+                "Effect::LoseLife { amount: Amount::ThisWayBy { what: ThisWay::Destroyed(&Filter::Any), who: PlayerRel::Recipient }, target: PlayerRel::EachPlayer }"
+                    .to_string(),
+            ]
+        })
+    }
+
+    /// "Choose a planeswalker you control. Put two loyalty counters on it for
+    /// each planeswalker destroyed this way."
+    fn values_counters_for_the_destroyed(
+        &mut self,
+        line: &mut Params,
+        kind: RememberedThisWay,
+    ) -> Option<Vec<String>> {
+        let choices = line.take("Choices")?;
+        let quality = choices.strip_suffix(".YouCtrl")?;
+        line.take("ChoiceTitle");
+        let counter = super::counter_kind(&line.take("CounterType")?)?;
+        let (count, false) = self.remembered_this_way_amount(&line.take("CounterNum")?, kind)?
+        else {
+            return None;
+        };
+        let expr = self.filter_expr(quality)?;
+        let filter = self.body.filter_static("CHOSEN_COUNTER", &expr);
+        Some(vec![format!(
+            "Effect::PutCountersOnChosenControlled {{ who: PlayerRel::You, filter: &{filter}, kind: {counter}, count: {count} }}"
+        )])
+    }
+
+    /// "Destroy target creature. If another creature died this turn, …": one
+    /// more died this turn than died of this.
+    fn values_if_another_died(
+        &mut self,
+        api: &str,
+        line: &mut Params,
+        target: Option<&str>,
+    ) -> Option<Vec<String>> {
+        let var = line.take("ConditionCheckSVar")?;
+        let def = self.svars.get(var.trim())?.trim().to_string();
+        let quality = def
+            .strip_prefix("Count$ThisTurnEntered_Graveyard_from_Battlefield_")?
+            .strip_suffix(".!IsRemembered")?;
+        if quality.contains(['.', ',', '+'])
+            || !matches!(
+                line.take("ConditionSVarCompare").as_deref(),
+                None | Some("GE1")
+            )
+        {
+            return None;
+        }
+        let all = self.wave27a_count_expr(
+            &format!("Count$ThisTurnEntered_Graveyard_from_Battlefield_{quality}"),
+            0,
+            false,
+        )?;
+        let expr = self.filter_expr(quality)?;
+        let filter = self.body.filter_static("DIED", &expr);
+        let then = self.effect_of_followup(api, line, target)?;
+        Some(vec![format!(
+            "Effect::IfCondition {{ condition: Condition::AmountCompare {{ left: &{all}, op: AmountCmp::AtLeast, right: &Amount::Plus {{ base: &Amount::ThisWay(ThisWay::Died(&{filter})), offset: 1 }} }}, then: &[{}], otherwise: &[] }}",
+            then.join(", ")
+        )])
+    }
+}
+
+impl Tx<'_> {
+    /// "Put a +1/+1 counter on each creature target player controls."
+    fn values_counters_on_a_players(
+        &mut self,
+        p: &mut Params,
+        target: Option<&str>,
+        flags: LineFlags,
+    ) -> Option<Vec<String>> {
+        if target != Some(CHOSEN_PLAYER) || !flags.single_target || p.has("ValidCards2") {
+            return None;
+        }
+        let valid = p.take("ValidCards")?;
+        if names_the_resolution(&valid) || valid.contains("Ctrl") {
+            return None;
+        }
+        let kind = super::counter_kind(&p.take("CounterType")?)?;
+        let n = self.amount_or_count_ext(p.take("CounterNum").as_deref().unwrap_or("1"))?;
+        p.take("IsCurse");
+        let expr = self.filter_expr(&valid)?;
+        let filter = self.body.filter_static(
+            "COUNTERS",
+            &format!("Filter::And(&[{expr}, Filter::ControlledBy(PlayerRel::Chosen)])"),
+        );
+        Some(vec![format!(
+            "Effect::AddCounterFilter {{ filter: &{filter}, kind: {kind}, amount: {n} }}"
+        )])
+    }
+
+    /// "Each creature deals damage to itself equal to its power"; "each Dragon
+    /// creature you control deals damage equal to its power to target player
+    /// or planeswalker".
+    fn values_each_deals(
+        &mut self,
+        p: &mut Params,
+        target: Option<&str>,
+        flags: LineFlags,
+    ) -> Option<Vec<String>> {
+        p.claim_label("ValidDescription", "ValidCards");
+        p.claim_label("DamageDesc", "NumDmg");
+        let valid = p.take("ValidCards")?;
+        let power = p.take("NumDmg")?;
+        if !self.resolves_to_card_power(&power) || names_the_resolution(&valid) {
+            return None;
+        }
+        let to = match p.take("EachToItself").as_deref() {
+            Some("True") if target.is_none() => "TargetSpec::EventObject",
+            None if flags.targets_here && flags.single_target => target?,
+            _ => return None,
+        };
+        let expr = self.filter_expr(&valid)?;
+        let filter = self.body.filter_static("DAMAGERS", &expr);
+        Some(vec![format!(
+            "Effect::ForEachMatching {{ filter: &{filter}, effects: &[Effect::EventObjectDealsDamageEqualToPower {{ target: {to} }}] }}"
+        )])
+    }
+}
+
+impl Tx<'_> {
+    /// "Exile target creature. At the beginning of the next end step, return
+    /// that card to the battlefield under its owner's control with a +1/+1
+    /// counter on it." The delayed ability is about the card in exile
+    /// (CR 603.7c); a token has gone by then.
+    pub(super) fn values_return_with_counters(
+        exiled: &str,
+        tapped: bool,
+        counters: Option<&(String, String)>,
+    ) -> Vec<String> {
+        let back = Self::format_move_and_modify(
+            "MoveSubject::Target(TargetSpec::EventObject)",
+            Some("ZoneRef::Exile"),
+            false,
+            true,
+            tapped,
+            None,
+            counters,
+            &[],
+            "Duration::Indefinitely",
+        );
+        vec![
+            format!("Effect::exile({exiled})"),
+            format!(
+                "Effect::RegisterDelayedTrigger {{ when: DelayedTriggerWhen::AtStep {{ step: DelayedStep::EndStep, whose: None, this_turn_only: false, recurring: false }}, condition: None, targets: None, remember: TriggerRemember::EachExiledThisWay, effects: &[{back}] }}"
+            ),
+        ]
+    }
+}
+
+impl Tx<'_> {
+    /// What a shield does with the damage it has just prevented (CR 615.5):
+    /// "you gain life equal to the damage prevented this way", "for each 1
+    /// damage prevented this way, put a +1/+1 counter on that creature".
+    pub(super) fn values_prevented_then(
+        &self,
+        rider: &str,
+        shield: &mut Params,
+        to: &str,
+    ) -> Option<String> {
+        const PREVENTED: &str = "Amount::ThisWay(ThisWay::DamagePrevented)";
+        let whom = shield.take("ShieldEffectTarget");
+        let (api, mut then) = Params::parse(self.svars.get(rider.trim())?)?;
+        then.drop_prose();
+        if then.take("Defined").as_deref() != Some("ShieldEffectTarget") {
+            return None;
+        }
+        let op = match (api.as_str(), whom.as_deref()) {
+            ("GainLife", Some("You")) => (then.take("LifeAmount").as_deref()
+                == Some("PreventedDamage"))
+            .then(|| format!("Effect::GainLife {{ amount: {PREVENTED} }}"))?,
+            ("PutCounter", Some("Targeted")) if to.starts_with("TargetSpec::Object(") => {
+                let kind = super::counter_kind(then.take("CounterType")?.trim())?;
+                (then.take("CounterNum").as_deref() == Some("PreventedDamage")).then(|| {
+                    format!(
+                        "Effect::AddCounterDamagedObject {{ kind: {kind}, amount: {PREVENTED} }}"
+                    )
+                })?
+            }
+            _ => return None,
+        };
+        then.exhausted().then_some(op)
+    }
+}
+
+/// A condition that spells its number out (`ConditionCheckSVar$
+/// TriggeredSpellAbility$CardManaCostLKI`) says the same with a name for it,
+/// which is how the readers of conditions look a number up.
+fn with_checks_named(script: &CardScript) -> Option<CardScript> {
+    let mut out = script.clone();
+    let mut named: Vec<(String, String)> = Vec::new();
+    let rules = out.rules.iter_mut().map(|(_, body)| body);
+    for body in rules.chain(out.svars.values_mut()) {
+        let parts: Vec<String> = body
+            .split(" | ")
+            .map(|part| {
+                let Some((key, number)) = part.trim().split_once("$ ") else {
+                    return part.to_string();
+                };
+                if !matches!(key, "ConditionCheckSVar" | "CheckSVar") || !number.contains('$') {
+                    return part.to_string();
+                }
+                let number = number.trim();
+                let at = named
+                    .iter()
+                    .position(|(_, known)| known == number)
+                    .unwrap_or(named.len());
+                if at == named.len() {
+                    named.push((format!("CheckedNumber{at}"), number.to_string()));
+                }
+                format!("{key}$ {}", named[at].0)
+            })
+            .collect();
+        *body = parts.join(" | ");
+    }
+    if named.is_empty() || named.iter().any(|(name, _)| out.svars.contains_key(name)) {
+        return None;
+    }
+    out.svars.extend(named);
+    Some(out)
 }

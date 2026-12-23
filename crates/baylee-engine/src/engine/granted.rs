@@ -258,6 +258,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         )
     }
 
+    #[allow(clippy::too_many_lines)]
     pub(super) fn can_plan_activation_with_x(
         &self,
         player: PlayerId,

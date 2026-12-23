@@ -136,7 +136,7 @@ impl Tx<'_> {
                     .strip_prefix("Remembered$Valid ")
                     .or_else(|| trimmed.strip_prefix("RememberedLKI$Valid "))?
                     .trim();
-                Self::scope_guarantees_present(scope, valid)
+                Self::scope_guarantees_present(scope, valid, true)
                     .then(|| "Amount::RememberedCount".to_string())
             }
         }
@@ -383,6 +383,8 @@ impl Tx<'_> {
             "DealDamage" | "DamageAll" => "RememberDamaged",
             "PutCounter" => "RememberPut",
             "TargetOnly" => "RememberTargets",
+            "Amass" => "RememberAmass",
+            "Attach" => "RememberAttached",
             _ => return None,
         };
         if p.peek(primary) == Some("True") {
@@ -461,6 +463,8 @@ impl Tx<'_> {
                 | "DamageAll"
                 | "Token"
                 | "CopyPermanent"
+                | "Amass"
+                | "Attach"
         ) || (matches!(api, "ChangeZone" | "ChangeZoneAll")
             && p.peek("Origin") == Some("Battlefield"));
 
@@ -554,6 +558,8 @@ impl Tx<'_> {
                         ))
             }
             "Token" => matches!(p.peek("TokenAmount"), None | Some("1")),
+            "Amass" => true,
+            "Attach" => flags.targets_here && flags.single_target,
             "Discard" => {
                 matches!(p.peek("NumCards"), None | Some("1"))
                     && (flags.targets_a_player || matches!(p.peek("Defined"), None | Some("You")))
@@ -637,9 +643,40 @@ impl Tx<'_> {
         }
     }
 
+    /// Whether the condition on what an instruction did speaks of a *card*:
+    /// "if a creature card is put into a graveyard this way". A token is no
+    /// card (CR 111.6), so it does not meet such a condition. "If a Goblin is
+    /// sacrificed this way" and "if you do" are met by a token as well, and the
+    /// script writes `Card.<Type>` for all of them.
+    fn this_way_names_a_card(&self) -> bool {
+        let oracle = crate::lines::without_reminder(self.oracle).to_ascii_lowercase();
+        oracle.split(['.', '\n']).any(|sentence| {
+            let Some((clause, _)) = sentence.split_once("this way") else {
+                return false;
+            };
+            let condition = ["if ", "when ", "whenever "]
+                .iter()
+                .filter_map(|word| clause.rfind(word))
+                .max()
+                .map(|at| &clause[at..]);
+            condition.is_some_and(|condition| {
+                condition
+                    .split(|c: char| !c.is_ascii_alphabetic())
+                    .any(|word| matches!(word, "card" | "cards"))
+            })
+        })
+    }
+
     /// True if every object remembered in `scope` is guaranteed to satisfy
     /// Forge's `ConditionPresent$` / `Remembered$Valid` string `present`.
-    fn scope_guarantees_present(scope: &CaptureScope, present: &str) -> bool {
+    ///
+    /// `card_is_no_token` says how `Card.<Type>` reads for what was on the
+    /// battlefield: see [`Self::this_way_names_a_card`].
+    fn scope_guarantees_present(
+        scope: &CaptureScope,
+        present: &str,
+        card_is_no_token: bool,
+    ) -> bool {
         let present = present.trim();
         if matches!(present, "Card" | "Card.All") {
             return true;
@@ -654,9 +691,10 @@ impl Tx<'_> {
             if present == guaranteed {
                 return true;
             }
-            // On the battlefield, `Card.<Type>` excludes tokens (CR 111.8), so
-            // a bare `<Type>` guarantee does NOT guarantee `Card.<Type>`.
-            let present_card_only = scope.from_battlefield
+            // Where the sentence speaks of a card, `Card.<Type>` leaves tokens
+            // out, so a bare `<Type>` guarantee does not guarantee it.
+            let present_card_only = card_is_no_token
+                && scope.from_battlefield
                 && present.starts_with("Card.")
                 && !guaranteed.starts_with("Card.")
                 && !guaranteed.contains("!token")
@@ -1275,6 +1313,7 @@ impl Tx<'_> {
     /// Walk `then` sub-abilities inside an open `CaptureAffected` scope until
     /// `Cleanup | ClearRemembered$ True` (returning `(true, after_cleanup)`) or
     /// end-of-chain (returning `(false, None)`).
+    #[allow(clippy::too_many_lines)]
     pub(super) fn wave27c_walk_capture_then(
         &mut self,
         start_svar: &str,
@@ -1322,7 +1361,11 @@ impl Tx<'_> {
                     || sp.has("ForgetOnMoved")
                     || body.contains("Remembered"))
             {
-                return None;
+                then_chain
+                    .effects
+                    .extend(self.values_after_damage(&api, &sp)?);
+                cursor = sp.take("SubAbility");
+                continue;
             }
             // If this step itself starts a nested `CaptureAffected` (requires
             // `ForgetOtherRemembered$ True`, or non-battlefield `CopyPermanent`
@@ -1384,7 +1427,18 @@ impl Tx<'_> {
             } else {
                 body
             };
-            self.chain(&step_spec, then_chain)?;
+            let (effects, statics) = (then_chain.effects.len(), self.body.statics.len());
+            let unclaimed = self.unclaimed.borrow().clone();
+            if self.chain(&step_spec, then_chain).is_none() {
+                then_chain.effects.truncate(effects);
+                self.body.statics.truncate(statics);
+                let refused = self.unclaimed.replace(unclaimed);
+                let Some(read) = self.values_after_damage(&api, &sp) else {
+                    *self.unclaimed.borrow_mut() = refused;
+                    return None;
+                };
+                then_chain.effects.extend(read);
+            }
             if matches!(
                 api.as_str(),
                 "Play" | "ChangeZone" | "ChangeZoneAll" | "ChooseCard"
@@ -1412,7 +1466,7 @@ impl Tx<'_> {
     }
 
     /// Remove a single `Key$ Value` segment from a Forge ability line.
-    fn strip_param_key(spec: &str, key: &str) -> String {
+    pub(super) fn strip_param_key(spec: &str, key: &str) -> String {
         let mut parts = spec.split(" | ");
         let Some(head) = parts.next() else {
             return spec.to_string();
@@ -1995,7 +2049,8 @@ impl Tx<'_> {
 
         // Path A: every remembered object is guaranteed to satisfy `present` ->
         // compare `Amount::RememberedCount` directly!
-        if Self::scope_guarantees_present(&scope, &present) {
+        let names_a_card = self.this_way_names_a_card();
+        if Self::scope_guarantees_present(&scope, &present, names_a_card) {
             let cmp = cmp.trim();
             if cmp.len() < 3 {
                 return None;
@@ -2025,7 +2080,8 @@ impl Tx<'_> {
         // (e.g. Shredder's Technique: Destroy Creature,Enchantment -> if Enchantment, lose 2 life).
         if scope.single_object && matches!(cmp.trim(), "GE1" | "EQ1" | "GT0") {
             let mut filter_expr = self.filter_expr_in_zone(&present, !scope.from_battlefield)?;
-            if scope.from_battlefield
+            if names_a_card
+                && scope.from_battlefield
                 && present.starts_with("Card.")
                 && !present.contains("nonToken")
             {
@@ -2129,7 +2185,9 @@ impl Tx<'_> {
         if let Some(counted) = super::target_count::counted_req(spec, constraint) {
             return counted;
         }
-        let base = if let Some(max) = up_to {
+        let base = if range == Some(super::lane_effects::IF_PAID) {
+            format!("TargetReq::times_kicked_plus({spec}, 0)")
+        } else if let Some(max) = up_to {
             if max == 1 {
                 format!("TargetReq::up_to_one({spec})")
             } else {

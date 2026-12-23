@@ -191,6 +191,25 @@ pub(super) fn exec_immediate(
             None
         }
         Effect::Proliferate => super::proliferate::start(state, res),
+        Effect::AnotherCounterOfEachKind { target } => {
+            super::proliferate::targets(state, res, target)
+        }
+        Effect::TimeTravel => super::time_travel::start(state, res),
+        Effect::EarthbendAmount(amount) => {
+            let n = u16::try_from(super::amount2(&amount, state, you, res)).unwrap_or(u16::MAX);
+            exec_immediate(state, res, Effect::Earthbend(n))
+        }
+        Effect::Conjure(what) => {
+            super::lane_effects::conjure(state, res, what);
+            None
+        }
+        Effect::BecomeDayOrNight(what) => {
+            super::lane_effects::become_day_or_night(state, what);
+            None
+        }
+        Effect::ChooseCardType { types, choices } => {
+            super::lane_effects::choose_card_type(res, types, choices)
+        }
         Effect::Hideaway(count) => super::hidden_exile::hideaway(state, res, count),
         Effect::LookAtTopExileFaceDown { count, cast_types } => {
             super::hidden_exile::look_at_top(state, res, count, cast_types)
@@ -249,12 +268,14 @@ pub(super) fn exec_immediate(
         }
         Effect::Poison { who, amount }
         | Effect::Energy { who, amount }
-        | Effect::Rad { who, amount } => {
+        | Effect::Rad { who, amount }
+        | Effect::PlayerCounters { who, amount, .. } => {
             let amount = amount2(&amount, state, you, res);
             let kind = match op {
                 Effect::Poison { .. } => baylee_cards_dsl::CounterKind::Poison,
                 Effect::Energy { .. } => baylee_cards_dsl::CounterKind::Energy,
                 Effect::Rad { .. } => baylee_cards_dsl::CounterKind::Rad,
+                Effect::PlayerCounters { kind, .. } => kind,
                 _ => unreachable!("matched player counter effect"),
             };
             for player in players_of(who, state, you, res) {
@@ -367,6 +388,28 @@ pub(super) fn exec_immediate(
                     original,
                     original_is_second_target,
                     lasts: crate::copiable_abilities::CopyLasts::UntilNextTurnOf(res.controller),
+                    mods,
+                },
+            );
+            None
+        }
+        Effect::BecomeCopyWhile {
+            subject,
+            original,
+            original_is_second_target,
+            tie,
+            mods,
+        } => {
+            super::copying::become_copy_while(
+                state,
+                res,
+                tie,
+                super::copying::BecomeCopySpec {
+                    subject,
+                    subject_filter: None,
+                    original,
+                    original_is_second_target,
+                    lasts: crate::copiable_abilities::CopyLasts::Indefinitely,
                     mods,
                 },
             );
@@ -535,6 +578,7 @@ pub(super) fn exec_immediate(
         | Effect::RedirectNextDamage { .. }
         | Effect::LoseHalfLife { .. }
         | Effect::PreventNextDamage { .. }
+        | Effect::PreventNextAmountWithThen { .. }
         | Effect::PreventNextDamageFromTarget { .. }
         | Effect::PreventAllCombatDamageThisTurn
         | Effect::ChooseDamageSourcePreventAllThisTurn
@@ -1028,6 +1072,18 @@ pub(super) fn exec_immediate(
             creatures,
             players_only,
         } => super::reselect_attacked::start(state, res, creatures, players_only),
+        Effect::Airbend { what } => {
+            super::airbend::airbend(state, res, what);
+            None
+        }
+        Effect::GainControlOfSpell { target } => {
+            super::lane_effects::gain_control_of_spell(state, res, target);
+            None
+        }
+        Effect::ExchangeLifeWithSource { player, toughness } => {
+            super::lane_effects::exchange_life_with_source(state, res, player, toughness);
+            None
+        }
         Effect::Recruit { token } => loot::start(state, res, Amount::Fixed(1), Some(token)),
         Effect::DrawCardsFor { amount, who } => {
             // Every count is read before anybody draws: a draw is a later
@@ -1584,6 +1640,10 @@ pub(super) fn exec_immediate(
         }
         Effect::PickEach { from, picks, rest } => {
             super::pick_each::start(state, res, from, picks, rest, op)
+        }
+        Effect::CantAttackYouNextTurn { players } => {
+            super::lane_effects2::cant_attack_you_next_turn(state, res, players);
+            None
         }
         Effect::AskPlayers { players, needs } => {
             super::ask_players::start(state, res, players, needs)
@@ -2396,6 +2456,24 @@ pub(super) fn exec_immediate(
             zone,
             filter,
             only_found,
+            chosen_pile,
+            unchosen_pile,
+            op,
+        ),
+        Effect::SeparateFaceDownAndFaceUp {
+            separator,
+            pile_chooser,
+            library,
+            count,
+            chosen_pile,
+            unchosen_pile,
+        } => super::wave13a::separate_face_down_and_face_up(
+            state,
+            res,
+            separator,
+            pile_chooser,
+            library,
+            count,
             chosen_pile,
             unchosen_pile,
             op,
@@ -3478,6 +3556,10 @@ pub(super) fn exec_immediate(
         // The new targets are chosen at resolution (CR 115.7).
         Effect::ChangeTarget { to } => retarget::start(state, res, Some(to)),
         Effect::ChooseNewTargets => retarget::start(state, res, None),
+        Effect::ChangeOneTarget { from, to, sole } => {
+            retarget::start_one(state, res, from, to, sole)
+        }
+        Effect::ChooseNewTargetsOfEvent => retarget::start_event(state, res),
         // Added directly after this turn, ahead of any already queued:
         // "The most recently created turn will be taken first" (CR 500.7).
         Effect::LoseLifeAtNextDrawUnlessPaidBefore {
@@ -3509,6 +3591,20 @@ pub(super) fn exec_immediate(
                 } else {
                     state.numeric_failure = Some("combat skip obligations exceed u32");
                 }
+            }
+            None
+        }
+        Effect::SkipNext { player, part } => {
+            // As above: one instruction, one skip for a team.
+            let mut covered = baylee_core::ids::SeatSet::new();
+            for player in players_of(player, state, you, res) {
+                if covered.contains(player) {
+                    continue;
+                }
+                if let Some(partner) = state.other_head(player) {
+                    covered.insert(partner);
+                }
+                state.pending_skips.push((player, part));
             }
             None
         }
@@ -4303,7 +4399,7 @@ pub(super) fn exec_immediate(
             None
         }
         Effect::AttachSelf { target } => {
-            super::attachments::attach(state, res, target, false);
+            super::lane_effects2::attach_self(state, res, target);
             None
         }
         Effect::ChangeTargetToPlayerIfTargetsYou => {
@@ -4940,6 +5036,16 @@ pub(super) fn exec_immediate(
             );
             None
         }
+        Effect::WithRememberedObjects(effects) => {
+            with_target_group(
+                state,
+                res,
+                op,
+                effects,
+                super::subjects::ActiveTargetGroup::Remembered,
+            );
+            None
+        }
         Effect::CaptureAffected { first, then } => {
             super::remembered::exec_capture_affected(state, res, first, then, op)
         }
@@ -5515,6 +5621,10 @@ fn with_target_group(
                 }
                 (all_targets, all_players)
             }
+            super::subjects::ActiveTargetGroup::Remembered => (
+                super::lane_effects::remembered_together(state, res),
+                baylee_core::ids::SeatSet::new(),
+            ),
         };
     res.subject
         .target_restore_frames
@@ -6042,9 +6152,20 @@ fn resolution_object_matches(
         return false;
     };
     let context = res.rule_context();
+    // A card that was chosen where it lay is asked about itself. The permanent
+    // it had been before is another object (CR 400.7).
+    // COMPAT(rules_revision 6): below it the permanent was asked.
+    let chosen_as_a_card = state.rules_revision >= 6
+        && !matches!(what, TargetSpec::ThisObject | TargetSpec::EventObject)
+        && res.target_lki.as_ref().is_some_and(|targets| {
+            targets
+                .iter()
+                .any(|target| target.id == r.object && target.version == r.version)
+        });
     if object.zone != crate::zone::Zone::Battlefield
         && let Some(&(_, ltb_ver)) = state.ltb_versions.iter().find(|&&(id, ver)| {
-            id == r.object && (ver == r.version || ver.wrapping_add(1) == r.version)
+            id == r.object
+                && (ver == r.version || !chosen_as_a_card && ver.wrapping_add(1) == r.version)
         })
     {
         // InZone reads the successor's location, while combat history is

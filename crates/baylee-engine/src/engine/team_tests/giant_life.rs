@@ -25,7 +25,7 @@ fn opening() -> Engine<RegistryLookup> {
         .battlefield(1, &[super::creature()])
         .house_rules(HouseRules {
             two_headed_giant: true,
-            ..HouseRules::default()
+            ..crate::engine::testkit::house_rules()
         })
         .start()
 }

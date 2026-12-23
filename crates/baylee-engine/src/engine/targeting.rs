@@ -391,7 +391,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         {
             max = max.min(division.total);
         }
-        if max < u32::from(req.min) {
+        let total = self.limit_total_on_stack(top, req, max, &mut options);
+        if max < u32::from(req.min) || options.len() + player_options.len() < usize::from(req.min) {
             // No legal choice for a required target: "the ability is simply
             // removed from the stack" (CR 603.3d).
             self.cleanup_check_acted();
@@ -419,6 +420,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         };
         self.awaiting_answer = true;
         self.relate_targets(req);
+        self.begin_total(total);
         true
     }
 
@@ -602,6 +604,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if let Some(obj) = self.state.object_mut(top) {
             obj.set_third(SmallVec::new(), Some(req));
         }
+        let total = self.limit_total_on_stack(top, req, max, &mut options);
         if options.len() + player_options.len() < usize::from(req.min) {
             self.cleanup_check_acted();
             self.state
@@ -628,6 +631,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         };
         self.awaiting_answer = true;
         self.relate_targets(req);
+        self.begin_total(total);
         true
     }
 
@@ -636,9 +640,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// qualify. Only the already collected queue is examined.
     #[must_use]
     pub fn target_batch_count(&self) -> u32 {
-        // A question per opponent, or per target of a group in a relation, is
-        // one trigger's several answers, never several triggers' one.
+        // A question per opponent, or per target of a group in a relation or
+        // with a limited total, is one trigger's several answers, never
+        // several triggers' one.
         if self.related.is_some()
+            || self.target_total.is_some()
             || !matches!(self.pending, Pending::ChooseTargets { .. })
             || !matches!(
                 self.pending_plan,

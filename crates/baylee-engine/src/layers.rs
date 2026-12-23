@@ -144,6 +144,8 @@ impl LayerPlan {
                     .enumerate()
                     .filter(|(_, fx)| {
                         include(fx)
+                            // It waits for a spell and is about nothing yet.
+                            && fx.origin != crate::effects::EffectOrigin::NextMatchingSpell
                             && (fx.layer == layer
                                 || crate::artifact_animation::continues_in(fx.modifier, layer))
                     })
@@ -833,6 +835,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         Filter::AttachedTo(_)
         | Filter::HasAttached(_)
         | Filter::BlockedThisTurnBy(_)
+        | Filter::GreatestPowerOfItsController(_)
         | Filter::SharesNameWithAnotherPermanent
         | Filter::SharesNameWithPermanent(_)
         | Filter::SharesAColorWith(_)
@@ -874,6 +877,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
                     | Modifier::AddSubtype(_)
                     | Modifier::AllCreatureTypes
                     | Modifier::ReplaceCreatureTypes(_)
+                    | Modifier::LoseAllCreatureTypes
                     | Modifier::AllBasicLandTypes
                     | Modifier::SetLandType(_)
                     | Modifier::SetLandTypeToChosen
@@ -1086,6 +1090,8 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::WarpedInExile
         | Filter::CmcAtLeast(_)
         | Filter::ManaCostIs(_)
+        | Filter::XInManaCost
+        | Filter::LoyaltyAbility
         | Filter::InZone(_)
         | Filter::Kicked
         | Filter::CastUsingTeamwork
@@ -1435,6 +1441,9 @@ fn apply(
         Modifier::RemoveType(t) => c.types = c.types.difference(*t),
         Modifier::AddSubtype(s) => c.subtypes.insert(*s),
         Modifier::AllCreatureTypes => c.subtypes = c.subtypes.union(SubtypeSet::ALL_CREATURE),
+        Modifier::LoseAllCreatureTypes => {
+            c.subtypes = c.subtypes.difference(SubtypeSet::ALL_CREATURE);
+        }
         Modifier::ReplaceCreatureTypes(s) => {
             c.subtypes = c.subtypes.difference(SubtypeSet::ALL_CREATURE);
             c.subtypes.insert(*s);

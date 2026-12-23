@@ -614,6 +614,7 @@ impl SpellMode {
             cost_override: None,
             additional_cost: None,
             escalate: false,
+            pawprints: 0,
         }
     }
 }
@@ -1218,8 +1219,8 @@ pub mod prelude {
     pub use crate::ability::{
         AbilityDef, ActivationLimit, ActivationTiming, ActivationX, ActivationZone, AmountCmp,
         AttackedTargetKind, Condition, CopyMod, CounterPlacementSubject, DealtTo, KeywordAction,
-        LifeTotalOperand, ModeCount, OncePer, SpellMode, StepKind, TargetSourceKind, Trigger,
-        TriggerEventKind, TriggerModes, TriggerZone,
+        LifeTotalOperand, ModeCount, OncePer, SpellMode, StepKind, TappedMana, TargetSourceKind,
+        Trigger, TriggerEventKind, TriggerModes, TriggerZone,
     };
     pub use crate::build::{
         ActivatedParts, EQUIP_TARGET, LoyaltyParts, ModalTriggeredParts, SagaChapterParts,
@@ -1238,28 +1239,28 @@ pub mod prelude {
     pub use crate::counters;
     // Lane "effects".
     pub use crate::ability::ModesInstead;
-    pub use crate::effect::ReselectedAttackers;
     pub use crate::effect::{
         Amount, AnyPlayerCost, AttachHost, AttachmentSource, ChooseMove, ChooseZone, ColorSubject,
-        CombatWatchEvent, CopyCleanup, CounterDestination, CounterDonor, CounterKind, CounterScope,
-        CounterSubject, DamageRedirectTo, DamageRider, DamageTo, DefinedObjects, DelayedDuration,
-        DelayedObservation, DelayedStep, DelayedTriggerWhen, DiceRollMode, DivisionAmount,
-        DoublePtSubject, Effect, ExileMana, ExilePermission, ExilePlay, ExileUntil, FaceDownSpec,
-        Find, LookRest, ManaDistribution, ManaRestriction, ManaSource, ManaUse, ManaValueBound,
-        ManaValueCmp, ModalRestriction, MoveCounterCount, MoveCounterDest, MoveCounterSource,
-        MoveSubject, MultiPlayerChoice, MultiPlayerChoiceAggregate, NumberChoiceKind, PeekPickDest,
-        PeekRestDest, PlayCostMode, PlayCount, PlaySource, PlayWindow, PlayerFilter, PlayerRel,
-        PriceTogether, ReflexiveEvent, ReflexiveWhen, RemoveCounterCount, RemoveCounterSubject,
-        RepeatDomain, RevealUntilFound, RevealUntilRest, SearchDest, SecretNumberChoice,
-        SourceLeaveAction, SpendRider, StateSubject, StateTransition, SubtypeKind, TargetChooser,
-        TargetConstraint, TargetRelation, TargetReq, TargetSlot, TargetSpec, ThisWay, TokenDef,
-        TriggerRemember, TurnDeed, VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome,
-        ZoneSel,
+        CombatWatchEvent, CopyCleanup, CopyTie, CounterDestination, CounterDonor, CounterKind,
+        CounterScope, CounterSubject, DamageRedirectTo, DamageRider, DamageTo, DefinedObjects,
+        DelayedDuration, DelayedObservation, DelayedStep, DelayedTriggerWhen, DiceRollMode,
+        DivisionAmount, DoublePtSubject, Effect, ExileMana, ExilePermission, ExilePlay, ExileUntil,
+        FaceDownSpec, Find, LookRest, ManaDistribution, ManaRestriction, ManaSource, ManaUse,
+        ManaValueBound, ManaValueCmp, ModalRestriction, MoveCounterCount, MoveCounterDest,
+        MoveCounterSource, MoveSubject, MultiPlayerChoice, MultiPlayerChoiceAggregate,
+        NumberChoiceKind, PeekPickDest, PeekRestDest, PlayCostMode, PlayCount, PlaySource,
+        PlayWindow, PlayerFilter, PlayerRel, PriceTogether, ReflexiveEvent, ReflexiveWhen,
+        RemoveCounterCount, RemoveCounterSubject, RepeatDomain, RevealUntilFound, RevealUntilRest,
+        SearchDest, SecretNumberChoice, SkippedPart, SourceLeaveAction, SpendRider, StateSubject,
+        StateTransition, SubtypeKind, TargetChooser, TargetConstraint, TargetMeasure,
+        TargetRelation, TargetReq, TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember,
+        TurnDeed, VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
     };
     // Lane "zones", 22.12.2026.
     pub use crate::effect::{
         AskNeeds, CardPick, LibraryPlace, PickFrom, SearchShuffle, SpellDetour,
     };
+    pub use crate::effect::{Conjure, ConjureTo, DayOrNight, Likeness, ReselectedAttackers};
     pub use crate::filter::{
         DefenderIs, Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind,
     };

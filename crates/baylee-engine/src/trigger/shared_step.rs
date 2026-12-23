@@ -79,7 +79,8 @@ fn reads_amount(amount: &Amount) -> bool {
         Amount::HandSize(who)
         | Amount::LifeTotal(who)
         | Amount::SpellsCastThisTurn(who)
-        | Amount::SpellsCastMatchingThisTurn { caster: who, .. } => refers_to_player(*who),
+        | Amount::SpellsCastMatchingThisTurn { caster: who, .. }
+        | Amount::OtherSpellsCastThisTurn { caster: who, .. } => refers_to_player(*who),
         Amount::CountOf { filter, .. }
         | Amount::BasicLandTypesAmong(filter)
         | Amount::SubtypesAmong { filter, .. } => reads_filter(filter),
@@ -131,6 +132,7 @@ fn reads_effects(effects: &'static [Effect]) -> bool {
                 new_controller: who,
             }
             | Effect::CreateTokensFor { player: who, .. }
+            | Effect::CantAttackYouNextTurn { players: who }
             | Effect::MayDoFor { player: who, .. }
             | Effect::PlayerMayPayOr { player: who, .. }
             | Effect::PlayerMayPayLifeOr { player: who, .. }

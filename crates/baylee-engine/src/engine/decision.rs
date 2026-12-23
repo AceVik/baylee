@@ -418,6 +418,23 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     mode,
                 },
             ) => Some((*source, *ability_index, mode.map(usize::from))),
+            // Which of its modes: a face may print more than one ability to
+            // choose several modes of.
+            Some(PlanKind::ModalTrigger {
+                source,
+                ability_index,
+            }) if self
+                .trigger_queue
+                .front()
+                .and_then(|t| {
+                    self.trigger_abilities(t)
+                        .get(*ability_index as usize)?
+                        .several_trigger_modes()
+                })
+                .is_some() =>
+            {
+                Some((*source, *ability_index, None))
+            }
             // The trigger is on the stack already, its first instance chosen:
             // the ability it asks for is the one its stack object names, and
             // the first targets are shown beside the second question as an
@@ -440,9 +457,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // activator, who answers unless an opponent was named to choose the
         // targets (`activation_target_choice`).
         let actor = match &self.pending_plan {
-            Some(PlanKind::Trigger { .. } | PlanKind::ChooseTriggerTargetGroup { .. }) => {
-                self.trigger_queue.front().map(|t| t.controller)
-            }
+            Some(
+                PlanKind::Trigger { .. }
+                | PlanKind::ChooseTriggerTargetGroup { .. }
+                | PlanKind::ModalTrigger { .. },
+            ) => self.trigger_queue.front().map(|t| t.controller),
             Some(
                 PlanKind::TriggerSecondTarget { on_stack, .. }
                 | PlanKind::ChooseTriggerSecondGroup { on_stack }
@@ -565,7 +584,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .as_ref()
             .map_or_else(DecisionContext::default, |res| {
                 let stack = self.state.object(res.on_stack);
-                let mode = stack.and_then(|o| o.mode_index).map(usize::from);
+                // Of several modes the one that is being carried out.
+                let mode = stack
+                    .and_then(|o| o.mode_index)
+                    .or_else(|| res.subject.mode())
+                    .map(usize::from);
                 let provenance = stack.and_then(|object| {
                     let index = object.ability?.index;
                     crate::effects::granted_definition(&self.state, index)

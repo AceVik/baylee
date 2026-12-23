@@ -276,7 +276,7 @@ pub(super) fn modes_fault(ability: &AbilityDef) -> Option<&'static str> {
     if modes.is_empty() {
         return Some("prints no modes");
     }
-    if choose.max == 0 || choose.min > choose.max || (!can_repeat && choose.min == 0) {
+    if choose.max == 0 || choose.min > choose.max {
         return Some("chooses a count of modes that no cast can meet");
     }
     if !can_repeat && usize::from(choose.min) > modes.len() {
@@ -284,6 +284,12 @@ pub(super) fn modes_fault(ability: &AbilityDef) -> Option<&'static str> {
     }
     if can_repeat && choose.max > 8 {
         return Some("repeats more modes than bounded selection allows");
+    }
+    let worth = modes.iter().filter(|m| m.pawprints != 0).count();
+    if worth != 0
+        && (!can_repeat || worth != modes.len() || modes.iter().any(|m| m.pawprints > choose.max))
+    {
+        return Some("counts pawprints and cannot choose by them");
     }
     if choose.is_one() && !can_repeat {
         if modes.iter().any(|m| m.additional_cost.is_some()) {
@@ -587,4 +593,21 @@ pub(super) fn mana_ability_fault_of(
         return Some("meets CR 605.1a but is not marked a mana ability");
     }
     None
+}
+
+/// What a triggered ability that chooses several modes may not be: the
+/// engine asks for at most three instances of "target" as it goes on the
+/// stack (`baylee_engine::trigger_modes`), each mode for one, so a set of
+/// modes with more would go on without the rest.
+pub(super) fn several_modes_fault(ability: &AbilityDef) -> Option<&'static str> {
+    let (modes, choose) = ability.several_trigger_modes()?;
+    if modes.iter().any(|mode| mode.second_targets.is_some()) {
+        return Some("a mode with two instances of \"target\"");
+    }
+    let most = match choose.max {
+        crate::dsl::Amount::Fixed(most) => usize::try_from(most).unwrap_or(usize::MAX),
+        _ => usize::MAX,
+    };
+    let targeting = modes.iter().filter(|mode| mode.targets.is_some()).count();
+    (targeting.min(most) > 3).then_some("more than three targeting modes at once")
 }

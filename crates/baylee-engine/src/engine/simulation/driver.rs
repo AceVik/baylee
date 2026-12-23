@@ -68,6 +68,7 @@ pub(super) fn check_settled<L: CardLookup, D: crate::engine::LoopDetection>(
         loyalty_player_choice,
         loyalty_paid,
         activation_target_choice,
+        target_total,
         activation_payment,
         activation_mode,
         activation_target_players,
@@ -140,6 +141,7 @@ pub(super) fn check_settled<L: CardLookup, D: crate::engine::LoopDetection>(
                 || !activation_target_choice.second_groups.is_empty(),
             "activation_target_choice",
         ),
+        (target_total.is_some(), "target_total"),
         (
             !activation_target_references.first.is_empty()
                 || !activation_target_references.second.is_empty(),
@@ -227,6 +229,7 @@ pub(super) fn duplicate<L: CardLookup + Clone, D: crate::engine::LoopDetection>(
         loyalty_player_choice,
         loyalty_paid,
         activation_target_choice,
+        target_total,
         activation_payment,
         activation_mode,
         activation_target_players,
@@ -281,6 +284,7 @@ pub(super) fn duplicate<L: CardLookup + Clone, D: crate::engine::LoopDetection>(
         loyalty_player_choice: *loyalty_player_choice,
         loyalty_paid: loyalty_paid.clone(),
         activation_target_choice: activation_target_choice.clone(),
+        target_total: target_total.clone(),
         activation_payment: activation_payment.clone(),
         activation_mode: *activation_mode,
         activation_target_players: activation_target_players.clone(),

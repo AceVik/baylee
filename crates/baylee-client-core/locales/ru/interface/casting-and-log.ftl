@@ -24,6 +24,7 @@ Attack = Атаковать
 Block = Блокировать
 TargetingFor = Цели для { $source }
 TargetingSecond = Второе условие цели
+TargetingTotal = Выбирайте цели по одной. Предлагаются только те, что ещё укладываются в сумму; не выбирайте ничего, чтобы закончить.
 TargetingExactly =
     Выбрано: { $selected }/{ $min } • { $count } { $count ->
         [one] доступная цель

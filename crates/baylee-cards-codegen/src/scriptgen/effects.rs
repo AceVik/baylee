@@ -215,6 +215,12 @@ impl Tx<'_> {
         let owner = match raw_owner.as_deref() {
             Some("You") => "PlayerRel::You",
             Some("TriggeredCardController") if self.trigger_is_self => "PlayerRel::You",
+            Some("TriggeredTargetController")
+                if self.values_attached_to_this
+                    && self.trigger_mode.as_deref() == Some("Attached") =>
+            {
+                "PlayerRel::You"
+            }
             other => match self.wave11_player_of_line(other, target, targets_a_player) {
                 Some(rel) => rel,
                 None => {
@@ -2443,6 +2449,12 @@ impl Tx<'_> {
         self.unclaimed.borrow_mut().clone_from(&saved_unclaimed);
         self.body.statics.truncate(saved_statics_len);
         if let Some(effects) = self.try_one_shot_spell_effect(p, target) {
+            return Some(effects);
+        }
+        p.clone_from(&snap);
+        self.unclaimed.borrow_mut().clone_from(&saved_unclaimed);
+        self.body.statics.truncate(saved_statics_len);
+        if let Some(effects) = self.lane_effects2_next_spell(p, target) {
             return Some(effects);
         }
         *p = snap;
@@ -6850,6 +6862,7 @@ impl Tx<'_> {
                 return self.deny(format!("a blink delayed return with `Tapped$ {other}`"));
             }
         };
+        let counters = self.take_with_counters_amount(&mut rp).ok()?;
         if let Some(key) = rp.first_key() {
             return self.deny(format!("unclaimed parameter `DelayedReturn.{key}`"));
         }
@@ -6868,6 +6881,21 @@ impl Tx<'_> {
             if let Some(key) = cp.first_key() {
                 return self.deny(format!("unclaimed parameter `Cleanup.{key}`"));
             }
+        }
+        if counters.is_some() {
+            // The script does not say who controls it then; the card does.
+            if !self.zones_prints(&[
+                "under its owner's control",
+                "under their owner's control",
+                "under their owners' control",
+            ]) {
+                return self.deny("a return with counters under nobody's named control".into());
+            }
+            return Some(Self::values_return_with_counters(
+                &blink_target,
+                tapped,
+                counters.as_ref(),
+            ));
         }
         if lands_tapped {
             return Some(vec![
@@ -9265,7 +9293,9 @@ impl Tx<'_> {
         };
         if !explicit_chooser
             && owner_rel == "PlayerRel::EachPlayer"
-            && self.oracle.to_ascii_lowercase().contains("their graveyard")
+            && crate::lines::without_reminder(self.oracle)
+                .to_ascii_lowercase()
+                .contains("their graveyard")
         {
             return Some(vec![format!(
                 "Effect::RepeatEach {{ domain: RepeatDomain::EachPlayer, effects: &[\
@@ -10616,6 +10646,8 @@ impl Tx<'_> {
         {
             return None;
         }
+        // Whether the card is public in exile, which it always is.
+        np.take("Hidden");
         let face = match np.take("Transformed").as_deref() {
             None | Some("False") => 0u8,
             Some("True") => 1u8,
@@ -10889,7 +10921,7 @@ impl Tx<'_> {
             "TriggeredTargetLKICopy" | "TriggeredTarget" => {
                 matches!(
                     self.trigger_mode.as_deref(),
-                    Some("DamageDone" | "DamageDoneOnce")
+                    Some("DamageDone" | "DamageDoneOnce" | "Attached")
                 ) || (self.becomes_target_binds_target
                     && self.trigger_mode.as_deref() == Some("BecomesTarget"))
             }
@@ -11735,6 +11767,7 @@ impl Tx<'_> {
         self.wave28_copy_mods_pre(p, &mut mods)?;
         Self::copy_mods_extra(p, allow_keep_self_name, &mut mods)?;
         self.wave28_copy_mods_post(p, allow_keep_self_name, &mut mods)?;
+        self.copy_ending(p, &mut mods)?;
         Some(mods)
     }
 
@@ -11874,7 +11907,7 @@ impl Tx<'_> {
             Some(_) => return None,
         };
         let haste_until_eot = CopyHaste::take(p)?;
-        let cleanup = match p.take("AtEOT").or_else(|| p.take("AtEOTTrig")).as_deref() {
+        let cleanup = match p.take("AtEOT").as_deref() {
             None => "CopyCleanup::None",
             Some("Sacrifice") => "CopyCleanup::SacrificeAtNextEndStep",
             Some("Exile") => "CopyCleanup::ExileAtNextEndStep",
@@ -11927,32 +11960,13 @@ impl Tx<'_> {
                 Some(raw) => self.amount_or_count_ext(&raw)?,
             }
         };
-        // `AtEOTTrig$` is an ability of the copy itself ("except it has […]
-        // \"At the beginning of the end step, sacrifice this token\""):
-        // whoever controls the token by then has the trigger, and a copy of the
-        // token has the ability too (CR 707.9a). `AtEOT$` is the delayed
-        // ability of whoever made the token.
-        let own_ending = match (p.peek("AtEOT"), p.peek("AtEOTTrig")) {
-            (None, Some("Sacrifice")) => Some("Effect::SacrificeSelf"),
-            (None, Some("Exile")) => Some("Effect::exile(TargetSpec::ThisObject)"),
-            _ => None,
-        };
-        if own_ending.is_some() {
-            p.take("AtEOTTrig");
-        }
         let (tapped, attacking, haste_until_eot, cleanup) = Self::take_copy_permanent_riders(p)?;
         let optional = match p.take("Optional").as_deref() {
             None | Some("False") => false,
             Some("True") => true,
             Some(_) => return None,
         };
-        let mut mods = self.copy_mods(p, false)?;
-        if let Some(ending) = own_ending {
-            mods.push(format!(
-                "CopyMod::GrantAbility(&triggered!(Trigger::StepBegin {{ step: StepKind::End, \
-                 whose: PlayerRel::EachPlayer }}, &[{ending}]))"
-            ));
-        }
+        let mods = self.copy_mods(p, false)?;
         let mods_list = mods.join(", ");
         let populate = match p.take("Populate").as_deref() {
             None | Some("False") => false,
@@ -12130,10 +12144,13 @@ impl Tx<'_> {
         if !matches!(p.take("CloneZone").as_deref(), None | Some("Battlefield")) {
             return None;
         }
-        let (until_eot, until_your_next_turn) = match p.take("Duration").as_deref() {
+        let duration = p.take("Duration");
+        let tie = duration.as_deref().and_then(Self::values_copy_tie);
+        let (until_eot, until_your_next_turn) = match duration.as_deref() {
             None | Some("Permanent") => (false, false),
             Some("UntilEndOfTurn") => (true, false),
             Some("UntilYourNextTurn") => (false, true),
+            Some(_) if tie.is_some() => (false, false),
             Some(_) => return None,
         };
         let optional = match p.take("Optional").as_deref() {
@@ -12153,10 +12170,22 @@ impl Tx<'_> {
             p.take("AddSVars");
         }
         let obj_target = target.filter(|t| {
-            t.starts_with("TargetSpec::Object(") || t.starts_with("TargetSpec::CardInGraveyard(")
+            t.starts_with("TargetSpec::Object(")
+                || t.starts_with("TargetSpec::CardInGraveyard(")
+                || t.starts_with("TargetSpec::ObjectOrCardInAnyGraveyard(")
         });
         let clone_target = p.take("CloneTarget");
         let defined = p.take("Defined");
+        if let Some(tie) = tie {
+            let mods = mods.join(", ");
+            return self.values_tied_copy(
+                tie,
+                (clone_target.as_deref(), defined.as_deref()),
+                obj_target.filter(|_| !second_target_here),
+                targets_here,
+                (&mods, optional),
+            );
+        }
         let (subject, subject_filter, original, original_is_second) = if second_target_here {
             if let Some(slots) = Self::values_second_becomes_first(
                 clone_target.as_deref(),
@@ -12202,6 +12231,19 @@ impl Tx<'_> {
         {
             (
                 "TargetSlot::First",
+                "None".to_string(),
+                "TargetSpec::ThisObject".to_string(),
+                false,
+            )
+        } else if clone_target
+            .as_deref()
+            .is_some_and(|it| self.is_event_object_defined(it))
+            && defined.as_deref() == Some("Self")
+            && !self.on_a_spell
+            && target.is_none()
+        {
+            (
+                "TargetSlot::EventObject",
                 "None".to_string(),
                 "TargetSpec::ThisObject".to_string(),
                 false,
@@ -14140,7 +14182,7 @@ impl Tx<'_> {
             *p = probe;
             *sub = trailing;
             return Some(vec![format!(
-                "Effect::CaptureAffected {{                  first: &[Effect::RepeatEach {{ domain: RepeatDomain::EachPlayer,                  effects: &[Effect::SacrificeFilter {{ who: PlayerRel::EventPlayer,                  filter: &{sac_name} }}] }}],                  then: &[Effect::IfCondition {{ condition: Condition::AmountCompare {{                  left: &Amount::ThisWayBy {{ what: ThisWay::SacrificedCount, who: PlayerRel::You }},                  op: AmountCmp::AtLeast, right: &Amount::Fixed(1) }},                  then: &[Effect::CreateToken {{ token: &generated_tokens::{} }}],                  otherwise: &[] }}] }}",
+                "Effect::CaptureAffected {{                  first: &[Effect::SacrificeFilter {{ who: PlayerRel::EachPlayer, filter: &{sac_name} }}], then: &[Effect::IfCondition {{ condition: Condition::AmountCompare {{                  left: &Amount::ThisWayBy {{ what: ThisWay::SacrificedCount, who: PlayerRel::You }},                  op: AmountCmp::AtLeast, right: &Amount::Fixed(1) }},                  then: &[Effect::CreateToken {{ token: &generated_tokens::{} }}],                  otherwise: &[] }}] }}",
                 tok_body.constant
             )]);
         }
@@ -15237,6 +15279,12 @@ impl Tx<'_> {
         }
         *self.unclaimed.borrow_mut() = saved_unclaimed;
         self.body.statics.truncate(saved_statics_len);
+        if self
+            .lane_effects_each_of_the_moved(&p, sub, chain)
+            .is_some()
+        {
+            return Some(());
+        }
         self.wave8_repeat_each(p, sub, chain)
     }
 
@@ -15750,7 +15798,7 @@ impl Tx<'_> {
     }
 
     #[allow(clippy::too_many_lines)]
-    fn compile_wave8_scoped_step(
+    pub(super) fn compile_wave8_scoped_step(
         &mut self,
         body: &str,
         scope: Wave8Scope,
@@ -18593,6 +18641,11 @@ impl Tx<'_> {
         targets_here: bool,
         single_target: bool,
     ) -> Option<Vec<String>> {
+        if let Some(effects) =
+            self.lane_effects_change_one_target(p, target.filter(|_| targets_here && single_target))
+        {
+            return Some(effects);
+        }
         if (targets_here && !single_target)
             || p.has("RandomTarget")
             || p.has("Chooser")
@@ -18772,6 +18825,20 @@ impl Tx<'_> {
                 )]);
             }
             return None;
+        }
+        if let Some(part) = Self::values_skipped_part(p) {
+            let defined = p.take("Defined");
+            let player = if defined.as_deref() == Some("TriggeredCardController")
+                && target.is_none()
+                && self.values_own_death()
+            {
+                "PlayerRel::You"
+            } else {
+                self.wave11_player_of_line(defined.as_deref(), target, targets_a_player)?
+            };
+            return Some(vec![format!(
+                "Effect::SkipNext {{ player: {player}, part: SkippedPart::{part} }}"
+            )]);
         }
         if p.has("Step") || p.has("Duration") || p.has("NumPhases") {
             return None;
@@ -19927,8 +19994,9 @@ impl Tx<'_> {
                 continue;
             }
             let next_sub = sp.take("SubAbility");
-            if let Some(step_effects) =
-                self.try_remembered_this_way_counted(&s_api, &mut sp, kind, chain)
+            if let Some(step_effects) = self
+                .values_after_destroying(&s_api, &mut sp, kind, target)
+                .or_else(|| self.try_remembered_this_way_counted(&s_api, &mut sp, kind, chain))
             {
                 if let Some(prev) = pending_cond.take() {
                     out.push(format!(
@@ -20824,7 +20892,7 @@ impl Tx<'_> {
             .join(",")
     }
 
-    fn this_way_amount_for_filter(
+    pub(super) fn this_way_amount_for_filter(
         &mut self,
         kind: RememberedThisWay,
         valid: Option<&str>,
@@ -20916,7 +20984,7 @@ impl Tx<'_> {
         }
     }
 
-    fn remembered_this_way_amount(
+    pub(super) fn remembered_this_way_amount(
         &mut self,
         raw: &str,
         kind: RememberedThisWay,
@@ -20965,7 +21033,9 @@ impl Tx<'_> {
                 neg,
             ));
         }
-        let base = if matches!(head, "Remembered$Amount" | "Count$RememberedSize") {
+        let base = if let Some(alike) = self.lane_effects_alike_amount(head, kind) {
+            alike
+        } else if matches!(head, "Remembered$Amount" | "Count$RememberedSize") {
             self.this_way_amount_for_filter(kind, None)?
         } else if kind == RememberedThisWay::RevealedTopToHand
             && matches!(
@@ -22166,6 +22236,7 @@ impl Tx<'_> {
         }
         let max_times = match p.take("MaxRepeat") {
             None => None,
+            Some(raw) if self.lane_effects_library_bound(&raw) => None,
             Some(raw) => {
                 let amt = self.amount_or_count_ext(&raw)?;
                 if amt == "Amount::Fixed(0)" {
@@ -22200,6 +22271,12 @@ impl Tx<'_> {
         let Some(repeat_body) = self.svars.get(repeat_sub.trim()).cloned() else {
             return self.deny(format!("`RepeatSubAbility$ {repeat_sub}` names no SVar"));
         };
+        let (repeat_body, repeat_svar_compare) = self.lane_effects_repeat_pass(
+            repeat_body,
+            repeat_check_svar.is_some(),
+            repeat_compare.is_some(),
+            repeat_svar_compare,
+        );
         let wants_remembered_post = repeat_defined.as_deref() == Some("Remembered")
             || repeat_check_svar.as_deref().is_some_and(|v| {
                 self.svars.get(v.trim()).is_some_and(|def| {
@@ -22217,7 +22294,19 @@ impl Tx<'_> {
             ..Chain::default()
         };
         let per_pass_this_way;
-        let post_condition = if wants_remembered_post {
+        let post_condition = if wants_remembered_post
+            && repeat_check_svar.is_none()
+            && repeat_svar_compare.is_none()
+            && let Some(cond) = self.lane_effects_steps_of_a_pass(
+                &repeat_body,
+                repeat_present.as_deref(),
+                repeat_compare.as_deref(),
+                chain,
+                &mut pass_chain,
+            ) {
+            per_pass_this_way = true;
+            Some(cond)
+        } else if wants_remembered_post {
             let (raw_api, mut rp) = Params::parse(&repeat_body)?;
             rp.drop_prose();
             if rp.has("ValidTgts") || rp.has("SubAbility") {
@@ -23192,6 +23281,17 @@ impl Tx<'_> {
     ) -> Option<(String, Vec<String>)> {
         let body = self.svars.get(svar_name.trim())?.clone();
         let (api, mut sp) = Params::parse(&body)?;
+        // Outside a Planechase game neither does anything (CR 701.31a,
+        // CR 311.7): the vote is all there is.
+        if sp.exhausted()
+            && let Some(name) = match api.as_str() {
+                "Planeswalk" => Some("planeswalk"),
+                "ChaosEnsues" => Some("chaos"),
+                _ => None,
+            }
+        {
+            return Some((name.to_string(), Vec::new()));
+        }
         let label = sp.take("SpellDescription")?.trim().to_string();
         if label.is_empty() {
             return None;
@@ -24415,7 +24515,7 @@ impl Tx<'_> {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum RememberedThisWay {
+pub(super) enum RememberedThisWay {
     Destroyed,
     Milled,
     Discarded,
@@ -24428,7 +24528,7 @@ enum RememberedThisWay {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Wave8Scope {
+pub(super) enum Wave8Scope {
     RepeatPlayer,
     RepeatPermanent,
     ChosenObject,

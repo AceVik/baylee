@@ -16,6 +16,7 @@ pub(crate) fn is_legacy_omitted_field(key: &str) -> bool {
                 | "does_not_untap"
                 | "colorless_first"
                 | "active_partner"
+                | "experience"
         )
 }
 
@@ -54,6 +55,20 @@ fn read_carried_mana<'de, D: serde::Deserializer<'de>>(reader: D) -> Result<[u32
         Ok([0; 6])
     } else {
         <[u32; 6]>::deserialize(reader)
+    }
+}
+
+/// A count the frozen version-113 layout does not have, as a flag is not.
+#[allow(clippy::trivially_copy_pass_by_ref)] // serde's `skip_serializing_if` hands a reference
+fn omit_legacy_count(value: &u16) -> bool {
+    LEGACY_MANA.get() || baylee_core::wire::left_out(value)
+}
+
+fn read_legacy_count<'de, D: serde::Deserializer<'de>>(reader: D) -> Result<u16, D::Error> {
+    if LEGACY_MANA.get() {
+        Ok(0)
+    } else {
+        u16::deserialize(reader)
     }
 }
 
@@ -237,6 +252,13 @@ pub struct SeatView {
     /// Radiation counters.
     #[serde(default)]
     pub rad: u16,
+    /// Experience counters.
+    #[serde(
+        default,
+        skip_serializing_if = "omit_legacy_count",
+        deserialize_with = "read_legacy_count"
+    )]
+    pub experience: u16,
     /// Cards in hand. Contents are only in [`PlayerView::hand`], and only for
     /// the viewing seat.
     ///

@@ -21,6 +21,7 @@ mod play;
 mod search;
 mod state;
 mod target_count;
+mod target_total;
 mod targets;
 mod verbs;
 
@@ -32,6 +33,7 @@ pub use mana::*;
 pub use play::*;
 pub use search::*;
 pub use state::*;
+pub use target_total::*;
 pub use targets::*;
 
 /// A damage prevention or replacement instruction sequence that commits
@@ -228,6 +230,12 @@ pub enum TriggerRemember {
     /// registered when that player has left the game (`CR 800.4a`).
     /// Appended to preserve replay identities.
     TargetController,
+    // Lane "effects".
+    /// Everything targeted, in one trigger that handles all of it together
+    /// ("those planeswalkers phase out at the beginning of the next end
+    /// step"), where [`Self::EachTarget`] makes one trigger for each.
+    /// [`Effect::WithRememberedObjects`] says what happens to them.
+    TargetsTogether,
 }
 
 /// What gates an on-resolution reflexive stack trigger (CR 603.12).
@@ -362,6 +370,12 @@ pub enum ModalRestriction {
     /// ("choose one that hasn't been chosen"); cleared on zone change per
     /// `CR 400.7`.
     OncePerPermanent,
+    // Lane effects2.
+    /// No repeat restriction, and the mode is chosen at random among those
+    /// that can be chosen ("choose one at random") unless the condition
+    /// holds as the choice is made: then the controller chooses. [`None`] is
+    /// always at random.
+    AtRandomUnless(Option<&'static crate::ability::Condition>),
 }
 
 /// A single effect operation.
@@ -5676,8 +5690,8 @@ pub enum Effect {
         /// Object(s) or player(s) receiving the chosen counter kind.
         target: TargetSpec,
         /// Eligible counter kinds offered to the resolving ability's controller.
-        /// Empty: the kinds of counters already on the one object `target`
-        /// names ("choose a counter on it, then put another counter of that
+        /// Empty: the kinds of counters already on the one object or player
+        /// `target` names ("choose a counter on it, then put another counter of that
         /// kind on it", Dathon, His Heart Open). With none there is nothing
         /// to choose and nothing happens.
         choices: &'static [CounterKind],
@@ -7271,6 +7285,165 @@ pub enum Effect {
         /// (*Capricopian*).
         players_only: bool,
     },
+    // --- lane "values", bundle 3 ---
+    /// These players skip a part of a turn, once (CR 614.10): "skip your next
+    /// untap step" (Avizoa), "target player skips all combat phases of their
+    /// next turn" (False Peace). A part that another effect already skips
+    /// leaves the obligation waiting (CR 614.10a). Appended to preserve replay
+    /// identities.
+    SkipNext {
+        /// Who skips.
+        player: PlayerRel,
+        /// What.
+        part: SkippedPart,
+    },
+    /// The named players each get `amount` counters of a kind that has no
+    /// instruction of its own ("you get an experience counter").
+    PlayerCounters {
+        /// Recipients relative to the resolution.
+        who: PlayerRel,
+        /// Which counters.
+        kind: CounterKind,
+        /// How many.
+        amount: Amount,
+    },
+    /// "Prevent the next N damage that would be dealt to any target this turn.
+    /// You gain life equal to the damage prevented this way" (Candles' Glow):
+    /// [`Self::PreventNextDamage`] whose shield runs `then` each time it has
+    /// prevented some, with [`ThisWay::DamagePrevented`] bound to what it
+    /// prevented just then (CR 615.5, 615.7).
+    PreventNextAmountWithThen {
+        /// Whom the shield is on.
+        target: TargetSpec,
+        /// How much it prevents in all.
+        amount: Amount,
+        /// What happens each time it has prevented damage.
+        then: DamageRider,
+    },
+    /// "For each kind of counter on target permanent or player, give that
+    /// permanent or player another counter of that kind" (Skyship Plunderer):
+    /// what proliferating does to one it chooses, here to a target.
+    AnotherCounterOfEachKind {
+        /// The permanent or player.
+        target: TargetSpec,
+    },
+    /// [`Self::BecomeCopyUntilYourNextTurn`] with another end: "enchanted
+    /// creature becomes a copy of that creature until this Aura leaves the
+    /// battlefield" (Secret Invasion). Nothing happens once that has come
+    /// already (CR 611.2b).
+    BecomeCopyWhile {
+        /// Who becomes the copy.
+        subject: TargetSlot,
+        /// What it becomes a copy of.
+        original: TargetSpec,
+        /// Reads the original from the second targets instead.
+        original_is_second_target: bool,
+        /// How long.
+        tie: CopyTie,
+        /// Characteristic exceptions applied in Layer 1 (CR 707.9b).
+        mods: &'static [crate::ability::CopyMod],
+    },
+    // --- end of lane "values", bundle 3 ---
+    // --- lane "newsets" ---
+    /// "Look at the top four cards of your library and separate them into a
+    /// face-down pile and a face-up pile. An opponent chooses one of the
+    /// piles": `separator` looks at the cards and names the face-down pile,
+    /// the rest are shown to everybody, and either pile may be empty (CR
+    /// 700.3, 700.3d, 701.20e). `pile_chooser` learns of the face-down pile
+    /// how many cards it has and nothing else. The branches run as those of
+    /// [`Self::SeparateIntoTwoPiles`] do.
+    SeparateFaceDownAndFaceUp {
+        /// Who looks at the cards and separates them.
+        separator: PlayerRel,
+        /// Who chooses one of the two piles.
+        pile_chooser: PlayerRel,
+        /// Whose library.
+        library: PlayerRel,
+        /// How many cards from the top.
+        count: Amount,
+        /// Effects on the chosen pile, bound as `Found`.
+        chosen_pile: &'static [Effect],
+        /// Effects on the other pile, bound as `Found`.
+        unchosen_pile: &'static [Effect],
+    },
+    /// Airbend (CR 701.65a): exile them, permanents or spells, and for as
+    /// long as each card stays exiled, its owner may cast it by paying {2}
+    /// rather than its mana cost. A land is never cast, and a token is gone.
+    Airbend {
+        /// What is exiled.
+        what: MoveSubject,
+    },
+    /// "Gain control of target spell" (*Commandeer*). A permanent spell's
+    /// permanent enters under its new controller (CR 608.3a), and "you" in
+    /// the spell is that player from here on.
+    GainControlOfSpell {
+        /// The spell.
+        target: TargetSpec,
+    },
+    /// "Exchange \[player\]'s life total with this creature's toughness" or
+    /// its power (CR 701.12g; *Tree of Perdition*). All of it happens or none
+    /// (CR 701.12a): the creature is on the battlefield, and the player may
+    /// gain or lose the difference. The value it sets lasts.
+    ExchangeLifeWithSource {
+        /// Whose life total.
+        player: PlayerRel,
+        /// Its toughness, or its power.
+        toughness: bool,
+    },
+    /// "Change a target of target spell or ability to this creature"
+    /// (*Spellskite*, CR 115.7b) and "if target spell has only one target and
+    /// that target is a creature, change that spell's target to another
+    /// creature" (*Meddle*): one of the first target's targets moves to
+    /// another that is legal for it, or none does.
+    ChangeOneTarget {
+        /// What a target must be to be changed. Only `Filter::Any` lets a
+        /// player through.
+        from: &'static Filter,
+        /// What the new target must match, beside being legal for the spell.
+        to: &'static Filter,
+        /// Whether a spell with more targets than one is left alone.
+        sole: bool,
+    },
+    /// "You may choose new targets for that spell" (CR 115.7d), about the
+    /// spell the trigger is about (*Speedball, New Warrior*).
+    ChooseNewTargetsOfEvent,
+    /// Time travel (CR 701.56a): for each permanent you control with a time
+    /// counter on it and each suspended card you own, you may add a time
+    /// counter or remove one.
+    TimeTravel,
+    /// It becomes day, or night, or the other of the two (CR 732.1).
+    /// Appended to preserve replay identities.
+    BecomeDayOrNight(DayOrNight),
+    /// Choose one of these card types and carry out what stands beside it
+    /// (CR 205.2a, CR 608.2d): "choose creature or land", then what the card
+    /// says of "the chosen type", written out for each. Appended to preserve
+    /// replay identities.
+    ChooseCardType {
+        /// The types on offer, in the order they are listed.
+        types: &'static [baylee_core::types::TypeSet],
+        /// What is done for each of them, one for one.
+        choices: &'static [Effect],
+    },
+    /// "Conjure a card named …": a new card from outside the game, owned by
+    /// this ability's controller and a card in every respect, not a token.
+    /// Appended to preserve replay identities.
+    Conjure(&'static Conjure),
+    /// [`Self::Earthbend`] with a number counted as the ability resolves
+    /// ("earthbend X, where X is the number of Forests you control").
+    EarthbendAmount(Amount),
+    /// These instructions with everything the resolving delayed trigger
+    /// remembers ([`TriggerRemember::TargetsTogether`]) in the place of
+    /// their targets. An object that has become another one since is left
+    /// out (CR 603.7c, 400.7).
+    WithRememberedObjects(&'static [Effect]),
+    // Lane "effects2", 22.12.2026.
+    /// "Each opponent who does can't attack you during their next turn":
+    /// one restriction for each player named, which holds while that player
+    /// takes the next turn of theirs and ends with it (CR 508.1c).
+    CantAttackYouNextTurn {
+        /// Who can't attack.
+        players: PlayerRel,
+    },
     // Lane "targets", December 2026.
     /// "Prevent the next 5 damage that would be dealt this turn to any number
     /// of targets, divided as you choose" (Remedy): a shield on each target of
@@ -7283,6 +7456,44 @@ pub enum Effect {
     },
 }
 
+/// What [`Effect::Conjure`] brings into the game.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub struct Conjure {
+    /// The card; where there are several, one of them at random each time.
+    pub cards: &'static [baylee_core::ids::CardIndex],
+    /// How many. [`ConjureTo::AttachedToEach`] counts for itself.
+    pub count: Amount,
+    /// Where they go.
+    pub to: ConjureTo,
+    /// Whether they are revealed.
+    pub reveal: bool,
+}
+
+/// Where a conjured card goes.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum ConjureTo {
+    /// Onto the battlefield under the conjurer's control.
+    Battlefield,
+    /// Onto the battlefield, one for each of these permanents and attached
+    /// to it. One that may not be attached there is not conjured (CR 303.4g).
+    AttachedToEach(&'static Filter),
+    /// Into the conjurer's hand.
+    Hand,
+    /// Into the conjurer's library, which is then shuffled.
+    Library,
+}
+
+/// What [`Effect::BecomeDayOrNight`] makes it.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum DayOrNight {
+    /// "It becomes day."
+    Day,
+    /// "It becomes night."
+    Night,
+    /// "If it's night, it becomes day. Otherwise, it becomes night."
+    TheOther,
+}
+
 /// The creatures of an [`Effect::ReselectAttacked`].
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ReselectedAttackers {
@@ -7292,6 +7503,30 @@ pub enum ReselectedAttackers {
     This,
     /// Every attacking creature that matches as this resolves.
     All(&'static Filter),
+}
+
+/// What ends the copy of [`Effect::BecomeCopyWhile`].
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum CopyTie {
+    /// "Until this leaves the battlefield."
+    UntilSourceLeaves,
+    /// "For as long as this remains attached to it."
+    WhileSourceAttached,
+    /// "For as long as that creature remains tapped", the one copied.
+    WhileOriginalTapped,
+}
+
+/// The part of a turn [`Effect::SkipNext`] takes from a player.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum SkippedPart {
+    /// Their next untap step.
+    UntapStep,
+    /// Their next draw step.
+    DrawStep,
+    /// Every combat phase of their next turn.
+    CombatPhasesOfNextTurn,
+    /// Their next combat phase this turn, if one is still to come.
+    CombatPhaseThisTurn,
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).
@@ -7322,6 +7557,11 @@ pub enum PlayerFilter {
     /// Any living opponent whom the source permanent did not attack during its
     /// controller's most recent combat phase (*Territorial Hellkite*).
     OpponentNotAttackedBySourceLastCombat,
+    // --- lane "newsets" ---
+    /// Any living player matching `PlayerRel` whom this resolution has
+    /// recorded: "choose an opponent with the highest number" after
+    /// [`Effect::SecretChooseNumbers`] recorded everybody tied for it.
+    Remembered(PlayerRel),
 }
 
 /// Simultaneous secret numeric choice specification for [`Effect::SecretChooseNumbers`].
@@ -7380,6 +7620,21 @@ pub enum AnyPlayerCost {
         /// Exact number of matching graveyard cards to exile.
         count: u8,
     },
+    // Lane effects.
+    /// Pay that much life.
+    PayLife(u16),
+    /// Discard that many cards.
+    Discard(u8),
+    /// Tap `count` untapped permanents matching `filter`.
+    Tap {
+        /// Permanents eligible to be tapped.
+        filter: &'static Filter,
+        /// Exact number of matching permanents to tap.
+        count: u8,
+    },
+    /// "Any opponent may …": the same price, offered only to the opponents
+    /// of the effect's controller. Written around one of the others.
+    OfOpponents(&'static AnyPlayerCost),
 }
 
 /// Which kinds of stack objects [`Effect::CounterAll`] can counter.

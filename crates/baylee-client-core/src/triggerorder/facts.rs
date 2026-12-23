@@ -184,25 +184,33 @@ pub fn follower(ability: &AbilityDef, reading: &Reading<'_>) -> Option<Follower>
     let AbilityDef::Triggered { trigger, .. } = ability else {
         return None;
     };
-    let wakes = match trigger.events().first()? {
-        Trigger::EntersBattlefield(_) | Trigger::EntersBattlefieldFromGraveyardOrCast(_) => {
-            Stuff::BOARD
-        }
-        Trigger::Draws(PlayerRel::You) => Stuff::HAND,
-        Trigger::GainsLife(PlayerRel::You)
-        | Trigger::LifeFirstTimeEachTurn {
-            who: PlayerRel::You,
-            loses: false,
-        } => Stuff::LIFE,
-        Trigger::CountersPlaced { .. }
-        | Trigger::CountersPut { .. }
-        | Trigger::CountersPutTogether { .. } => Stuff::COUNTERS,
-        // A card's own way there is told in the graveyard, not from here.
-        Trigger::PutIntoGraveyard { filter, .. } if !matches!(filter, Filter::This) => {
-            Stuff::GRAVEYARD
-        }
-        _ => return None,
-    };
+    // An ability of two events ("whenever this creature enters or attacks") is
+    // woken by each of them that a trigger can bring about.
+    let mut wakes = Stuff::default();
+    for event in trigger.events() {
+        wakes.add(match event {
+            Trigger::EntersBattlefield(_) | Trigger::EntersBattlefieldFromGraveyardOrCast(_) => {
+                Stuff::BOARD
+            }
+            Trigger::Draws(PlayerRel::You) => Stuff::HAND,
+            Trigger::GainsLife(PlayerRel::You)
+            | Trigger::LifeFirstTimeEachTurn {
+                who: PlayerRel::You,
+                loses: false,
+            } => Stuff::LIFE,
+            Trigger::CountersPlaced { .. }
+            | Trigger::CountersPut { .. }
+            | Trigger::CountersPutTogether { .. } => Stuff::COUNTERS,
+            // A card's own way there is told in the graveyard, not from here.
+            Trigger::PutIntoGraveyard { filter, .. } if !matches!(filter, Filter::This) => {
+                Stuff::GRAVEYARD
+            }
+            _ => Stuff::default(),
+        });
+    }
+    if wakes == Stuff::default() {
+        return None;
+    }
     let facts = of_ability(ability, reading);
     facts.known().then_some(Follower { wakes, facts })
 }
@@ -781,7 +789,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
             facts.makes.add(Stuff::BOARD);
             facts.makes.add(Stuff::GRAVEYARD);
         }
-        Effect::Proliferate => {
+        Effect::Proliferate | Effect::AnotherCounterOfEachKind { .. } | Effect::TimeTravel => {
             facts.reads.add(Stuff::COUNTERS);
             facts.makes.add(Stuff::COUNTERS);
         }
@@ -812,6 +820,8 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::BecomeUnprepared { .. }
         | Effect::PermanentsToOwners { .. }
         | Effect::ReselectAttacked { .. }
+        | Effect::Airbend { .. }
+        | Effect::GainControlOfSpell { .. }
         | Effect::ReturnChampioned => {
             facts.makes.add(Stuff::BOARD);
         }
@@ -992,6 +1002,10 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
                 | baylee_cards::dsl::ZoneSel::GraveyardAll => facts.reads.add(Stuff::GRAVEYARD),
                 _ => {}
             }
+        }
+        Effect::SeparateFaceDownAndFaceUp { count, .. } => {
+            facts.deeds.add(Deeds::ASKS);
+            facts.reads.add(counted(count));
         }
         Effect::PutOntoBattlefieldAttached { host, .. } => {
             if matches!(

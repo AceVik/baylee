@@ -535,7 +535,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             }
                         };
                         if kind == CastModeKind::Modes(0) {
-                            self.no_mode_chosen();
+                            self.no_mode_chosen(source, ability_index);
                             return Ok(());
                         }
                         // A broken loop empties the queue (`on_loop_detected`),
@@ -1342,6 +1342,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 Pending::ChooseTargets { player: p, .. },
                 PlayerAction::ChooseTargets { objects, players },
             ) if *p == player => {
+                let Some(objects) = self.answer_total(objects) else {
+                    return Ok(());
+                };
                 // Checked against the question (`Pending::answer_fault`):
                 // the count across objects and seats, membership, and that
                 // nothing is named twice. The same target can't be chosen
@@ -2147,6 +2150,33 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     obj.remember_name(obj.rules_acquisition(), named, name);
                 }
                 self.state.invalidate_projections();
+                Ok(())
+            }
+            (
+                Pending::ChooseCardType { player: p, options },
+                PlayerAction::ChooseCardType(card_type),
+            ) if *p == player
+                && options.contains(&card_type)
+                && self.resolution.as_ref().is_some_and(|res| {
+                    matches!(
+                        res.awaiting,
+                        Some(resolve::AwaitingOp::ChooseCardType { .. })
+                    )
+                }) =>
+            {
+                let mut res = self.resolution.take().expect("resolution suspended");
+                match resolve::resume_with_card_type(&mut self.state, &mut res, card_type) {
+                    resolve::Flow::Enter => {
+                        self.resolution = Some(res);
+                        self.awaiting_answer = false;
+                    }
+                    resolve::Flow::Wait(pending) => {
+                        self.resolution = Some(res);
+                        self.pending = pending;
+                        self.awaiting_answer = true;
+                    }
+                    resolve::Flow::Complete => self.finish_resolution(&res),
+                }
                 Ok(())
             }
             (

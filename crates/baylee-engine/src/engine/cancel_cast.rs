@@ -114,6 +114,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if self.cancellable_cast(player).is_none() {
             return Err(EngineError::IllegalAction("no cast to cancel"));
         }
+        self.target_total = None;
         let wizard = match self.cast_wizard.take() {
             Some(wizard) => wizard,
             None => match self.mana_window.take().map(|w| w.suspended) {
