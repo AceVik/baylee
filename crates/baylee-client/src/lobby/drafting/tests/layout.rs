@@ -235,7 +235,7 @@ fn every_card_of_a_pack_has_the_size_the_design_gives_it() {
                     .iter()
                     .filter(|card| (card.min.y - first.min.y).abs() < 1.)
                     .collect();
-                let middle = |row: &[&Rect]| (row[0].min.x + row[row.len() - 1].max.x) / 2.;
+                let middle = |row: &[&Rect]| f32::midpoint(row[0].min.x, row[row.len() - 1].max.x);
                 assert!(
                     (middle(&row) - middle(&full)).abs() <= 1.,
                     "a short last row stands in the middle"
