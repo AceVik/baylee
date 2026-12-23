@@ -102,6 +102,22 @@ fn counters_put_on_a_permanent_say_who_puts_them() {
 }
 
 #[test]
+fn what_is_turned_face_up_is_on_the_battlefield_said_or_not() {
+    for (with, without) in [
+        ("Permanent.inZoneBattlefield", "Permanent"),
+        ("Permanent.YouCtrl+inZoneBattlefield", "Permanent.YouCtrl"),
+        (
+            "Card.Self,Creature.Other+YouCtrl+inZoneBattlefield",
+            "Card.Self,Creature.Other+YouCtrl",
+        ),
+    ] {
+        let turned = |valid: &str| said(&when(&format!("TurnFaceUp | ValidCard$ {valid}")));
+        assert!(turned(with).contains("Trigger::TurnedFaceUp"));
+        assert_eq!(turned(with), turned(without));
+    }
+}
+
+#[test]
 fn the_counters_just_put_are_put_again() {
     let on = |source: &str, valid: &str, rest: &str| {
         format!(

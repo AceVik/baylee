@@ -97,6 +97,34 @@ impl Tx<'_> {
         })
     }
 
+    /// "Mill four cards. When you do": the condition that all four of them
+    /// were, in the words `try_wave26e_mill_trigger_chain` has for it, so
+    /// that a card reads the same on either way. `None` for anything else,
+    /// with nothing taken from `p`.
+    pub(super) fn reflexive_all_milled(&self, p: &mut Params, chain: &Chain) -> Option<String> {
+        let n: u8 = p
+            .peek("ConditionCompare")?
+            .strip_prefix("EQ")?
+            .parse()
+            .ok()
+            .filter(|&n| n > 1)?;
+        let mill = chain.effects.last()?;
+        if !matches!(
+            p.peek("ConditionDefined"),
+            Some("Remembered" | "RememberedLKI")
+        ) || p.peek("ConditionPresent") != Some("Card")
+            || !mill.starts_with(&format!("Effect::Mill {{ amount: Amount::Fixed({n}),"))
+        {
+            return None;
+        }
+        for key in ["ConditionCompare", "ConditionDefined", "ConditionPresent"] {
+            p.take(key);
+        }
+        Some(format!(
+            "Condition::AmountAtLeast(Amount::ThisWay(ThisWay::Milled(&Filter::Any)), {n})"
+        ))
+    }
+
     /// "When you do, choose one —": the modes of an `ImmediateTrigger` that
     /// executes a `Charm`, as the arguments of a `modal_triggered!`. `None`
     /// where it executes anything else, which `p` still names then.

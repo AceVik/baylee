@@ -2536,6 +2536,12 @@ impl Tx<'_> {
         let Some(valid) = p.take("ValidCard") else {
             return self.deny("a `TurnFaceUp` trigger with no `ValidCard$`".to_string());
         };
+        // Only a permanent is ever turned face up here, so a line that says
+        // so is about the same permanents as one that doesn't.
+        let valid = valid
+            .replace("+inZoneBattlefield", "")
+            .replace(".inZoneBattlefield+", ".")
+            .replace(".inZoneBattlefield", "");
         if valid != "Card.Self" {
             return self
                 .wave18c_turn_face_up_matching(p, zoned, &valid)
@@ -4635,8 +4641,12 @@ impl Tx<'_> {
                 return self.deny(format!("an `ImmediateTrigger` `OptionalDecider$ {other}`"));
             }
         };
+        let mut all_milled = None;
         let (when, once, extra_cond) = if let Some(number) = &number {
             (number.when(), true, None)
+        } else if let Some(condition) = self.reflexive_all_milled(p, chain) {
+            all_milled = Some(condition);
+            ("ReflexiveWhen::Always".to_string(), true, None)
         } else if matches!(
             p.peek("ConditionDefined"),
             Some("Remembered" | "RememberedLKI")
@@ -4740,6 +4750,9 @@ impl Tx<'_> {
         }
         let targets_expr = targets.map_or_else(|| "None".to_string(), |req| format!("Some({req})"));
         if let Ok(Some(modes)) = modes {
+            if all_milled.is_some() {
+                return self.deny("modes when all cards were milled".to_string());
+            }
             let effect = self.reflexive_with_modes(&when, once, &cond, remember, modes)?;
             return Some(match number {
                 Some(number) => number.behind_its_price(effect),
@@ -4750,6 +4763,12 @@ impl Tx<'_> {
             "Effect::ReflexiveTrigger {{ when: {when}, once: {once}, condition: {cond}, \
              targets: {targets_expr}, remember: {remember}, effects: &[{effects}] }}"
         );
+        if let Some(condition) = all_milled {
+            return Some(format!(
+                "Effect::IfCondition {{ condition: {condition}, then: &[{trigger}], \
+                 otherwise: &[] }}"
+            ));
+        }
         Some(match number {
             Some(number) => number.behind_its_price(trigger),
             None => trigger,
@@ -4786,15 +4805,7 @@ impl Tx<'_> {
         let compare = p.take("ConditionCompare");
         // "Exactly one" of an instruction that moves one is "one or more".
         let one_is_all = compare.as_deref() == Some("EQ1") && Self::moves_one_card(last);
-        let all_of_them = compare
-            .as_deref()
-            .and_then(|compare| compare.strip_prefix("EQ")?.parse::<u8>().ok())
-            .filter(|n| {
-                last.starts_with("Effect::Mill {")
-                    && last.contains(&format!("amount: Amount::Fixed({n})"))
-            });
-        if !matches!(compare.as_deref(), None | Some("GE1")) && !one_is_all && all_of_them.is_none()
-        {
+        if !matches!(compare.as_deref(), None | Some("GE1")) && !one_is_all {
             return self
                 .deny("an `ImmediateTrigger` with unsupported `ConditionCompare$`".to_string());
         }
@@ -4812,14 +4823,6 @@ impl Tx<'_> {
         };
         if last.starts_with("Effect::Mill {") {
             let f = zone_filter(self, true)?;
-            if let Some(n) = all_of_them {
-                // "Mill four cards. When you do": all four of them.
-                return Some(format!(
-                    "ReflexiveWhen::Number(Amount::IfCondition {{ \
-                     condition: &Condition::AmountAtLeast(Amount::ThisWay(ThisWay::Milled({f})), \
-                     {n}), then: &Amount::Fixed({n}), otherwise: &Amount::Fixed(0) }})"
-                ));
-            }
             return Some(format!("ReflexiveWhen::ThisWay(ThisWay::Milled({f}))"));
         }
         if last.starts_with("Effect::Discard") || last.starts_with("Effect::RevealHandDiscard") {
