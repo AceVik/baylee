@@ -423,8 +423,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 });
             }
         }
-        // COMPAT(rules_revision 6): below it a part without a target saw the
-        // targets of the part before it.
+        // COMPAT(rules_revision 6): below it a part without a target counted
+        // as one whose target is gone.
         let says = (self.state.rules_revision >= 6)
             .then_some(|clauses, first| Self::mode_says(&self.state, obj, clauses, first));
         Some(assemble_segment_steps(obj, segments, says))

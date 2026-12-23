@@ -57,12 +57,21 @@ fn rite(index: u32, cost: &'static str, flashback: Option<&'static str>) -> &'st
     )
 }
 
+/// Mana floats in a player's pool while they hold priority.
+fn float(engine: &mut Bench, seat: PlayerId, color: baylee_core::mana::ManaColor, amount: u32) {
+    engine.state.players[usize::from(seat.get())]
+        .mana_pool
+        .add(color, amount);
+    engine.pending = Pending::Priority {
+        player: seat,
+        legal: Box::new(engine.compute_legal(seat)),
+    };
+}
+
 /// Casts it with exactly `mana` in the pool, and gives what the watcher paid.
 fn cast_for(engine: &mut Bench, from: ZoneLocation, index: u32, mana: u32) -> i32 {
     let before = life(engine, me());
-    engine.state.players[usize::from(me().get())]
-        .mana_pool
-        .add(baylee_core::mana::ManaColor::Green, mana);
+    float(engine, me(), baylee_core::mana::ManaColor::Green, mana);
     let spell = objects(engine, from, index)[0];
     engine
         .apply(me(), PlayerAction::CastSpell { card: spell })
@@ -118,9 +127,7 @@ fn a_spell_somebody_else_casts_is_asked_about_its_own_payment() {
         [Seat::with(&[WATCH]), Seat::default().holding(&[FOUR])],
     );
     to_main(&mut engine, them());
-    engine.state.players[1]
-        .mana_pool
-        .add(baylee_core::mana::ManaColor::Green, 4);
+    float(&mut engine, them(), baylee_core::mana::ManaColor::Green, 4);
     let spell = objects(&engine, ZoneLocation::Hand(them()), FOUR)[0];
     engine
         .apply(them(), PlayerAction::CastSpell { card: spell })
@@ -331,9 +338,8 @@ fn colorless_mana_is_not_colored() {
     to_main(&mut engine, me());
     for (green, colorless, gained) in [(0, 3, 1), (1, 2, 0), (3, 0, 0)] {
         let before = life(&engine, me());
-        let pool = &mut engine.state.players[usize::from(me().get())].mana_pool;
-        pool.add(ManaColor::Green, green);
-        pool.add(ManaColor::Colorless, colorless);
+        float(&mut engine, me(), ManaColor::Green, green);
+        float(&mut engine, me(), ManaColor::Colorless, colorless);
         let spell = objects(&engine, ZoneLocation::Hand(me()), THREE)[0];
         engine
             .apply(me(), PlayerAction::CastSpell { card: spell })

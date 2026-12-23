@@ -104,7 +104,7 @@ fn everybody_it_is_true_of_loses_at_once_the_controller_too() {
     with_life(&mut engine, [13, 14, 13]);
     let door = the(&engine, ZoneLocation::Battlefield, DOOR);
     activate(&mut engine, me(), door, 1);
-    settle(&mut engine, me());
+    walk_until(&mut engine, |e| matches!(e.pending(), Pending::GameOver(_)));
     let left = [0, 1, 2].map(|p| engine.state().has_left(PlayerId::new(p)));
     assert_eq!(left, [true, false, true]);
 }

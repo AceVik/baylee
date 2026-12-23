@@ -31,7 +31,13 @@ pub(super) fn matches(
             _,
         ) => performed(event, state).is_some_and(|(done, player, object)| {
             done == *action
-                && names(*who, player, state, you, context)
+                && if done == KeywordAction::LoseGame {
+                    // Whoever lost has left the game by now (CR 800.4a).
+                    crate::eval::turn_history_seats(*who, state, you, Some(context.source))
+                        .is_some_and(|seats| seats.contains(&player))
+                } else {
+                    names(*who, player, state, you, context)
+                }
                 && (matches!(filter, Filter::Any)
                     || object
                         .and_then(|object| state.source_object(object))

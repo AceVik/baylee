@@ -38,7 +38,7 @@ fn instant(index: u32, name: &'static str, abilities: &'static [AbilityDef]) -> 
 fn body(index: u32) -> &'static CardDef {
     card(
         index,
-        creature_face("Test body", "{0}", 2, 2),
+        creature_face("Test body", "{0}", 2, 4),
         KeywordSet::EMPTY,
         &[],
     )
@@ -56,14 +56,16 @@ fn cast(engine: &mut Bench, seat: PlayerId, index: u32) {
 }
 
 fn aim(engine: &mut Bench, seat: PlayerId, objects: &[ObjectId], players: &[PlayerId]) {
+    // A target that can only be one player is asked for as one.
+    let action = match (engine.pending(), players) {
+        (Pending::ChoosePlayer { .. }, &[player]) => PlayerAction::ChoosePlayer(player),
+        _ => PlayerAction::ChooseTargets {
+            objects: objects.to_vec(),
+            players: players.to_vec(),
+        },
+    };
     engine
-        .apply(
-            seat,
-            PlayerAction::ChooseTargets {
-                objects: objects.to_vec(),
-                players: players.to_vec(),
-            },
-        )
+        .apply(seat, action)
         .unwrap_or_else(|error| panic!("{error:?} for {:?}", engine.pending()));
 }
 
@@ -86,8 +88,20 @@ fn attack(engine: &mut Bench, seat: PlayerId, attackers: &[ObjectId]) {
         .expect("a legal attack");
 }
 
+/// How often any ability of the watcher has triggered.
 fn heard(engine: &Bench) -> usize {
-    triggered(engine, the(engine, ZoneLocation::Battlefield, WATCH))
+    let watch = the(engine, ZoneLocation::Battlefield, WATCH);
+    engine
+        .journal()
+        .entries()
+        .iter()
+        .filter(|entry| {
+            matches!(
+                entry.event,
+                crate::event::GameEvent::AbilityTriggered { source, .. } if source == watch
+            )
+        })
+        .count()
 }
 
 // ------------------------------------------------------------- attackers

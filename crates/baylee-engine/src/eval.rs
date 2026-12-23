@@ -853,14 +853,19 @@ pub(crate) fn matches_projected_with_choices(
         Filter::DealtDamageThisTurn => state.per_turn.damage_log.iter().any(|e| {
             e.to == crate::event::DamageTarget::Object(obj.id) && e.to_version == Some(obj.version)
         }),
+        // Of a creature that died: as the permanent it was, which is one move
+        // before the card in the graveyard (CR 603.10a).
         Filter::DealtDamageThisTurnAtLeast(least) => {
+            let left = obj.zone != crate::zone::Zone::Battlefield;
             state
                 .per_turn
                 .damage_log
                 .iter()
                 .filter(|dealt| {
                     dealt.to == crate::event::DamageTarget::Object(obj.id)
-                        && dealt.to_version == Some(obj.version)
+                        && dealt.to_version.is_some_and(|version| {
+                            version == obj.version || left && version.wrapping_add(1) == obj.version
+                        })
                 })
                 .map(|dealt| dealt.amount)
                 .fold(0_u32, u32::saturating_add)

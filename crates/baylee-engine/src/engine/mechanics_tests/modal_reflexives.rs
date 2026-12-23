@@ -221,8 +221,9 @@ fn the_modes_chosen_are_carried_out_and_the_card_is_named() {
         .mana_pool
         .add(baylee_core::mana::ManaColor::Green, 2);
     tap(&mut engine, TOLL);
-    answer(&mut engine, true);
-    answer(&mut engine, true);
+    for yes in [true, true, false] {
+        answer(&mut engine, yes);
+    }
     choose(&mut engine, CastModeKind::Modes(0b110));
     at(&mut engine, bear);
     let ability = engine

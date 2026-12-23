@@ -628,6 +628,20 @@ fn what_a_player_does_triggers_for_the_player_asked_about() {
             let grower = the(&engine, ZoneLocation::Battlefield, GROWER);
             aim(&mut engine, me(), grower);
         }
+        if index == 4 {
+            let grower = the(&engine, ZoneLocation::Battlefield, GROWER);
+            walk_until(&mut engine, |e| {
+                matches!(e.pending(), Pending::ChooseCards { .. })
+            });
+            engine
+                .apply(
+                    me(),
+                    PlayerAction::ChooseObjects {
+                        objects: vec![grower],
+                    },
+                )
+                .expect("it can bear the Ring");
+        }
         settle(&mut engine, me());
         assert_eq!(fired(&engine, watch), only(heard), "action {index}");
     }
@@ -657,6 +671,17 @@ fn a_nonland_card_that_is_explored_is_not_a_land_card() {
     use_tool(&mut engine, me(), 5);
     let grower = the(&engine, ZoneLocation::Battlefield, GROWER);
     aim(&mut engine, me(), grower);
+    walk_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::Arrange { .. })
+    });
+    engine
+        .apply(
+            me(),
+            PlayerAction::Arrange {
+                piles: vec![vec![ogre], vec![]],
+            },
+        )
+        .expect("it stays on top");
     settle(&mut engine, me());
     assert_eq!(fired(&engine, watch), only(&[4, 6]));
 }

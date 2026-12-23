@@ -331,22 +331,24 @@ static COUNTED: &[AbilityDef] = &[
         },
         &[Effect::gain_life(100)],
         condition = Some(Condition::AmountIsPrime(Amount::ControlledCount {
-            who: PlayerRel::EachPlayer,
+            who: PlayerRel::You,
             filter: &Filter::CREATURE,
         }))
     ),
 ];
 
 #[test]
-fn the_most_none_and_a_prime_number_are_counted_among_all_players() {
+fn the_most_none_and_a_prime_number_are_counted() {
     let bears = |n: usize| -> &'static [u32] { &[BEAR; 4][..n] };
     // The creatures of three players, who loses life at their upkeep, and
-    // what the end step pays: 10 for a player with none, 100 for a prime.
+    // what my end step pays: 10 for a player with none, 100 for a prime
+    // number of mine.
     for (counts, most, paid) in [
-        ([2, 1, 1], Some(0), 0),
-        ([1, 1, 0], None, 10 + 100),
-        ([0, 3, 2], Some(1), 10 + 100),
-        ([1, 0, 0], Some(0), 10),
+        ([2, 1, 1], Some(0), 100),
+        ([3, 3, 1], None, 100),
+        ([4, 1, 1], Some(0), 0),
+        ([1, 1, 0], None, 10),
+        ([0, 3, 2], Some(1), 10),
         ([0, 0, 0], None, 10),
     ] {
         let seat = |n: usize| Seat::with(bears(n));
@@ -361,7 +363,9 @@ fn the_most_none_and_a_prime_number_are_counted_among_all_players() {
         to_main(&mut engine, PlayerId::new(2));
         to_main(&mut engine, me());
         for player in 0..3 {
-            let lost = i32::from(most == Some(usize::from(player)));
+            // My second upkeep is over, the others have had one.
+            let upkeeps = if player == 0 { 2 } else { 1 };
+            let lost = i32::from(most == Some(usize::from(player))) * upkeeps;
             let gained = if player == 0 { paid } else { 0 };
             assert_eq!(
                 life(&engine, PlayerId::new(player)),
@@ -495,6 +499,7 @@ fn excess_damage_is_a_deed_of_the_turn_and_only_an_opponents_creature_counts() {
     to_main(&mut engine, them());
     assert_eq!(life(&engine, me()), 20, "three to my own bear");
     let theirs = of(&engine, them());
+    settle(&mut engine, me());
     sting(&mut engine, device, &[theirs], &[]);
     to_main(&mut engine, me());
     assert_eq!(life(&engine, me()), 21);

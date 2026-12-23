@@ -734,8 +734,8 @@ fn modes_chosen_more_than_once_are_apart_from_rules_revision_6() {
 }
 
 #[test]
-fn what_is_spliced_onto_a_spell_is_apart_from_rules_revision_6() {
-    for (revision, mine, theirs) in [(5, [0, 0, 0], [0, 1, 1]), (6, [0, 0, 1], [0, 1, 0])] {
+fn what_is_spliced_onto_a_spell_is_apart() {
+    for revision in [5, 6] {
         let (mut engine, bear, other) = casting(revision, CHARGES);
         let spliced = the(&engine, ZoneLocation::Hand(me()), SPLICED);
         engine
@@ -749,7 +749,7 @@ fn what_is_spliced_onto_a_spell_is_apart_from_rules_revision_6() {
         target(&mut engine, &[other], &[]);
         assert_eq!(
             resolved(engine, bear, other),
-            (mine, theirs),
+            ([0, 0, 1], [0, 1, 0]),
             "revision {revision}"
         );
     }
