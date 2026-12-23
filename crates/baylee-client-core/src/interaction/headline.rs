@@ -441,6 +441,10 @@ fn choice_noun(reason: ChoicePrompt) -> Phrase {
         ChoicePrompt::BlockWith { .. } => Phrase::NounAttackersToBlock,
         ChoicePrompt::LeftPile => Phrase::NounCreaturesForLeft,
         ChoicePrompt::CamouflagePile { .. } => Phrase::NounCreaturesForPile,
+        // Time travel gives time counters to what has them, tapped or not.
+        ChoicePrompt::TappedForCounters {
+            kind: baylee_cards_dsl::CounterKind::Time,
+        } => Phrase::NounForTimeCounter,
         ChoicePrompt::TappedForCounters { .. } => Phrase::NounTappedForCounters,
         ChoicePrompt::Amass => Phrase::NounArmiesToAmass,
         ChoicePrompt::Proliferate => Phrase::NounProliferatePermanents,

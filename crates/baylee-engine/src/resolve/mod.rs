@@ -78,6 +78,7 @@ mod landwalk;
 mod target_groups;
 mod untap_suppression;
 pub use landwalk::resume_with_subtype;
+pub use lane_effects::resume_with_card_type;
 mod any_player_payment;
 mod attacking_tokens;
 mod blocked_returns;
@@ -96,6 +97,9 @@ pub(crate) use remembered::{
     RememberedObject, matches_remembered_filter, remembered_amount, remembered_controllers,
     remembered_owners, remembered_players_live,
 };
+mod airbend;
+mod alike;
+mod any_player_pays;
 mod regeneration;
 mod reselect_attacked;
 pub use reselect_attacked::resume_reselected_player;
@@ -160,6 +164,7 @@ mod reveal_search_tests;
 mod set_state;
 pub mod tap_energy;
 pub(crate) mod tap_group;
+pub mod time_travel;
 use permissions::grant_play;
 mod each_search;
 mod graveyard_top;
@@ -2119,6 +2124,7 @@ fn filter_reads_resolution_player_at(filter: &baylee_cards_dsl::Filter, depth: u
         | Filter::AttachedTo(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
+        | Filter::GreatestPowerOfItsController(f)
         | Filter::SharesAColorWith(f)
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
@@ -2817,6 +2823,14 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
                 .into_iter()
                 .collect();
         }
+        if let Some(targeted) = res.subject.take_mode_start(res.effects.len() - res.pc) {
+            // Each mode is followed on its own: "this way" in it is about
+            // what it did itself.
+            res.targeted = targeted;
+            res.this_way_from = Some(state.journal.len());
+            res.subject.counters_moved = 0;
+            res.subject.damage_prevented = 0;
+        }
         while let Some(step) = res.subject.take_modal_step(res.effects.len() - res.pc) {
             res.targets = step.targets;
             res.target_players = step.target_players;
@@ -3307,6 +3321,9 @@ fn run_nested_with(
     let repeat_before = res.subject.repeat_frames.len();
     let acting_before = res.subject.acting_frames.len();
     let outer_after_len = res.effects.len().saturating_sub(res.pc + 1);
+    // COMPAT(rules_revision 6): below it a later mode could begin inside a
+    // nested instruction with as many effects left as the mode has.
+    let later_modes = (state.rules_revision >= 6).then(|| res.subject.set_modes_aside());
     let mut nested = Resolution {
         source: res.source,
         on_stack: res.on_stack,
@@ -3335,6 +3352,9 @@ fn run_nested_with(
     };
     let flow = run(state, &mut nested);
     res.subject = nested.subject.clone();
+    if let Some(later_modes) = later_modes {
+        res.subject.put_modes_back(later_modes);
+    }
     state.resolution_chosen_color = res.subject.chosen_color.map(|c| (res.source, c));
     state.resolution_chosen_number = res.subject.chosen_number.map(|n| (res.source, n));
     state.resolution_remembered = res
@@ -3652,6 +3672,11 @@ pub fn gain_control(state: &mut GameState, changes: &[(ObjectId, PlayerId)]) {
                 && crate::effects::applies_to(state, fx, obj)
         });
         if !held && obj.base_controller == player {
+            continue;
+        }
+        // COMPAT(rules_revision 6): below it Brooding Saurian added one more
+        // of these for every permanent at every end step.
+        if state.rules_revision >= 6 && lane_effects::keeps_control(state, obj, player) {
             continue;
         }
         let filter = crate::effects::EffectFilter::object(state, id);

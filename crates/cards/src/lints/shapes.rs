@@ -159,7 +159,7 @@ pub(super) fn modes_fault(ability: &AbilityDef) -> Option<&'static str> {
     if modes.is_empty() {
         return Some("prints no modes");
     }
-    if choose.max == 0 || choose.min > choose.max || (!can_repeat && choose.min == 0) {
+    if choose.max == 0 || choose.min > choose.max {
         return Some("chooses a count of modes that no cast can meet");
     }
     if !can_repeat && usize::from(choose.min) > modes.len() {

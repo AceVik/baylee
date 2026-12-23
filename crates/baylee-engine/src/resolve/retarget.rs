@@ -9,6 +9,10 @@
 //! - "You may choose new targets for target spell or ability"
 //!   ([`Effect::ChooseNewTargets`], CR 115.7d): any number of the targets
 //!   may stay, and a new one must be legal.
+//! - "Change **a** target of target spell" ([`Effect::ChangeOneTarget`], CR
+//!   115.7b): one of them, the others staying as they are. The player is
+//!   asked about each that can change until one does, and about the last of
+//!   them without the choice to keep it.
 //!
 //! "Legal" is the spell's own requirement, asked of the spell's own
 //! controller: [`eval::stack_target_options`], the enumeration CR 608.2b's
@@ -34,6 +38,7 @@
 //!
 //! [`Effect::ChangeTarget`]: baylee_cards_dsl::Effect::ChangeTarget
 //! [`Effect::ChooseNewTargets`]: baylee_cards_dsl::Effect::ChooseNewTargets
+//! [`Effect::ChangeOneTarget`]: baylee_cards_dsl::Effect::ChangeOneTarget
 
 use baylee_cards_dsl::{Filter, TargetReq, TargetSpec};
 use baylee_core::ids::{ObjectId, PlayerId, SeatSet};
@@ -52,7 +57,7 @@ mod player_tests;
 pub use crate::choice::TargetRef as Aim;
 
 /// A change of targets waiting on its next answer.
-#[derive(Clone, Debug, Hash)]
+#[derive(Clone, Debug)]
 pub struct Retarget {
     /// The spell or ability whose targets change.
     spell: ObjectId,
@@ -71,6 +76,25 @@ pub struct Retarget {
     copy: bool,
     /// Only players may be chosen as the new target (Reflecting Mirror).
     players_only: bool,
+    /// For [`Effect::ChangeOneTarget`](baylee_cards_dsl::Effect::ChangeOneTarget):
+    /// what a target must be to be changed, and only one is.
+    one: Option<&'static Filter>,
+}
+
+/// What it was before `one`, which says something only when it is there: a
+/// suspended change of targets keeps the hash every older record has of it.
+impl std::hash::Hash for Retarget {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.spell.hash(state);
+        self.change_to.hash(state);
+        self.was.hash(state);
+        self.now.hash(state);
+        self.copy.hash(state);
+        self.players_only.hash(state);
+        if self.one.is_some() {
+            self.one.hash(state);
+        }
+    }
 }
 
 /// Starts a change of the first target's targets. `change_to` is `Some` for
@@ -82,7 +106,7 @@ pub(super) fn start(
     change_to: Option<&'static Filter>,
 ) -> Option<Pending> {
     let &spell = res.targets.first()?;
-    begin(state, res, spell, change_to, false, false)
+    begin(state, res, spell, change_to, None, false, false)
 }
 
 /// Reflecting Mirror: "Change the target of target spell with a single target
@@ -92,7 +116,35 @@ pub(super) fn start_player_if_targets_you(
     res: &mut Resolution,
 ) -> Option<Pending> {
     let &spell = res.targets.first()?;
-    begin(state, res, spell, Some(&Filter::Any), false, true)
+    begin(state, res, spell, Some(&Filter::Any), None, false, true)
+}
+
+/// "Change a target of target spell to …" (CR 115.7b), of a target matching
+/// `from`. A spell with several targets is left alone where the card says
+/// "if it has only one target" (`sole`).
+pub(super) fn start_one(
+    state: &mut GameState,
+    res: &mut Resolution,
+    from: &'static Filter,
+    to: &'static Filter,
+    sole: bool,
+) -> Option<Pending> {
+    let &spell = res.targets.first()?;
+    begin(
+        state,
+        res,
+        spell,
+        Some(to),
+        Some((from, sole)),
+        false,
+        false,
+    )
+}
+
+/// "You may choose new targets for that spell", the one the trigger is about.
+pub(super) fn start_event(state: &mut GameState, res: &mut Resolution) -> Option<Pending> {
+    let spell = res.event_object?;
+    begin(state, res, spell, None, None, false, false)
 }
 
 /// "You may choose new targets for the copy" (CR 707.10c): the copy's
@@ -112,7 +164,7 @@ pub(super) fn start_copy(
         record_new_targets(state, copy, &[], &[]);
         return None;
     }
-    begin(state, res, copy, None, true, false)
+    begin(state, res, copy, None, None, true, false)
 }
 
 /// Finalizes a stack copy whose targets are kept unchanged without offering
@@ -126,6 +178,7 @@ fn begin(
     res: &mut Resolution,
     spell: ObjectId,
     change_to: Option<&'static Filter>,
+    one: Option<(&'static Filter, bool)>,
     copy: bool,
     players_only: bool,
 ) -> Option<Pending> {
@@ -205,7 +258,8 @@ fn begin(
                 }),
         )
         .collect();
-    if was.is_empty() || (change_to.is_some() && was.len() != 1) {
+    let several = one.is_some_and(|(_, sole)| !sole);
+    if was.is_empty() || (change_to.is_some() && !several && was.len() != 1) {
         return None;
     }
     if players_only && was.first() != Some(&(0, Aim::Player(res.controller))) {
@@ -221,6 +275,7 @@ fn begin(
             now: Vec::new(),
             copy,
             players_only,
+            one: one.map(|(from, _)| from),
         },
     )
 }
@@ -244,6 +299,9 @@ pub(super) fn answer(
 /// Asks about the next target, skipping one under 115.7d that has nothing
 /// to become. Writes the change once every target has been asked about.
 fn ask(state: &mut GameState, res: &mut Resolution, mut retarget: Retarget) -> Option<Pending> {
+    if retarget.one.is_some() {
+        return ask_one(state, res, retarget);
+    }
     while retarget.now.len() < retarget.was.len() {
         let (options, player_options) = options(state, res, &retarget)?;
         if !options.is_empty() || !player_options.is_empty() {
@@ -280,6 +338,122 @@ fn ask(state: &mut GameState, res: &mut Resolution, mut retarget: Retarget) -> O
     }
     write(state, &retarget);
     None
+}
+
+/// CR 115.7b: asks about each target that can change until one does. Only
+/// the last of them has to, so a spell with one such target asks one
+/// question with no way to keep it.
+fn ask_one(state: &mut GameState, res: &mut Resolution, mut retarget: Retarget) -> Option<Pending> {
+    if retarget.now.iter().any(Option::is_some) {
+        retarget.now.resize(retarget.was.len(), None);
+        write(state, &retarget);
+        return None;
+    }
+    while retarget.now.len() < retarget.was.len() {
+        let (objects, players) = one_options(state, res, &retarget)?;
+        let slot = retarget.now.len();
+        if objects.is_empty() && players.is_empty() {
+            retarget.now.push(None);
+            continue;
+        }
+        let mut later = retarget.clone();
+        let mut another = false;
+        while !another && later.now.len() + 1 < later.was.len() {
+            later.now.push(None);
+            let (objects, players) = one_options(state, res, &later)?;
+            another = !objects.is_empty() || !players.is_empty();
+        }
+        let reason = TargetPrompt::Retarget {
+            current: retarget.was[slot].1,
+            index: u32::try_from(slot).unwrap_or(u32::MAX),
+            of: u32::try_from(retarget.was.len()).unwrap_or(u32::MAX),
+        };
+        res.awaiting = Some(AwaitingOp::NewTargets(Box::new(retarget)));
+        return Some(Pending::ChooseTargets {
+            player: res.controller,
+            options: objects,
+            player_options: players,
+            min: u32::from(!another),
+            max: 1,
+            reason,
+        });
+    }
+    None
+}
+
+/// What the target being asked about may become while every other target
+/// stays: nothing, where it is not one that may be changed.
+fn one_options(
+    state: &GameState,
+    res: &Resolution,
+    retarget: &Retarget,
+) -> Option<(Vec<ObjectId>, Vec<PlayerId>)> {
+    let from = retarget.one?;
+    let may_change = match retarget.was[retarget.now.len()].1 {
+        Aim::Object(reference) => state
+            .object(reference.object)
+            .filter(|o| o.version == reference.version)
+            .is_some_and(|o| eval::matches(from, state, o, res.controller, res.source)),
+        Aim::Player(_) => matches!(from, Filter::Any),
+    };
+    let (mut objects, mut players) = options(state, res, retarget)?;
+    if !may_change {
+        return Some((Vec::new(), Vec::new()));
+    }
+    objects.retain(|&id| {
+        state
+            .source_identity(id)
+            .is_some_and(|reference| others_may_stay(state, retarget, Aim::Object(reference)))
+    });
+    players.retain(|&player| others_may_stay(state, retarget, Aim::Player(player)));
+    Some((objects, players))
+}
+
+/// Whether every target after the one asked about is still legal beside
+/// `candidate` as it stands (CR 115.7e). [`can_finish`] looked at those
+/// before it, and at what those after it could become.
+fn others_may_stay(state: &GameState, retarget: &Retarget, candidate: Aim) -> bool {
+    let Some(obj) = state.object(retarget.spell) else {
+        return false;
+    };
+    let slot = retarget.now.len();
+    let group = retarget.was[slot].0;
+    let mut after = retarget.clone();
+    after.now.push(Some(candidate));
+    retarget.was[slot + 1..].iter().all(|&(other, original)| {
+        let Some(req) = dependent::requirement(obj, &after, other, None) else {
+            return false;
+        };
+        let apart = if other == group {
+            !conflict(state, &req, candidate, original)
+        } else {
+            req.constraint()
+                != Some(baylee_cards_dsl::TargetConstraint::DistinctFromPriorTargetGroups)
+                || candidate != original
+        };
+        let stays = apart && dependent::may_keep(state, obj, &after, other, original);
+        after.now.push(None);
+        stays
+    })
+}
+
+/// Whether two targets of one instance of the word can't stand beside each
+/// other.
+fn conflict(state: &GameState, req: &TargetReq, left: Aim, right: Aim) -> bool {
+    let value = |aim: Aim| match aim {
+        Aim::Object(reference) => state
+            .object(reference.object)
+            .map(|object| object.characteristics().mana_value()),
+        Aim::Player(_) => None,
+    };
+    let group_of = |aim: Aim| match aim {
+        Aim::Object(reference) => eval::same_controller_group(state, reference.object),
+        Aim::Player(_) => None,
+    };
+    left == right
+        || (req.distinct_mana_values && value(left).is_some_and(|mana| value(right) == Some(mana)))
+        || (req.constraint() == Some(baylee_cards_dsl::TargetConstraint::SameController)
+            && group_of(left).is_some_and(|g| group_of(right).is_some_and(|h| g != h)))
 }
 
 /// What the target being asked about may become. `None` when the spell has
@@ -543,7 +717,6 @@ fn can_finish(state: &GameState, retarget: &Retarget, candidate: Aim) -> bool {
         Aim::Object(reference) => eval::same_controller_group(state, reference.object),
         Aim::Player(_) => None,
     };
-    let same_ctrl = req.constraint() == Some(baylee_cards_dsl::TargetConstraint::SameController);
     let one_per_player = req.constraint() == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer);
     if one_per_player {
         let group_slot = u32::try_from(
@@ -563,13 +736,7 @@ fn can_finish(state: &GameState, retarget: &Retarget, candidate: Aim) -> bool {
         }
         return !used.contains(&candidate);
     }
-    let conflicts = |left: Aim, right: Aim| {
-        left == right
-            || (req.distinct_mana_values
-                && value(left).is_some_and(|mana| value(right) == Some(mana)))
-            || (same_ctrl
-                && group_of(left).is_some_and(|g| group_of(right).is_some_and(|h| g != h)))
-    };
+    let conflicts = |left: Aim, right: Aim| conflict(state, &req, left, right);
     if used.iter().any(|&aim| conflicts(aim, candidate)) {
         return false;
     }
@@ -843,6 +1010,7 @@ mod tests {
                 now: vec![Some(Aim::Player(caster)), None],
                 copy: false,
                 players_only: false,
+                one: None,
             },
         );
         assert_eq!(state.object(spell).unwrap().targets.as_slice(), &[kept]);
@@ -980,6 +1148,7 @@ mod tests {
             now: vec![Some(Aim::Player(opponent)), Some(Aim::Object(reference))],
             copy: true,
             players_only: false,
+            one: None,
         };
         write(&mut state, &choice);
         assert_eq!(
@@ -1045,6 +1214,7 @@ mod tests {
             now: vec![],
             copy: true,
             players_only: false,
+            one: None,
         };
         assert!(
             can_finish(&state, &choice, Aim::Object(b_ref)),
@@ -1125,6 +1295,7 @@ mod tests {
                 now: vec![None],
                 copy: true,
                 players_only: false,
+                one: None,
             },
         );
         assert_eq!(
@@ -1141,6 +1312,7 @@ mod tests {
                 now: vec![Some(Aim::Object(current))],
                 copy: false,
                 players_only: false,
+                one: None,
             },
         );
         assert_eq!(state.journal.entries()[start..].iter().filter(|entry| matches!(entry.event, GameEvent::BecameTarget { target: id, .. } if id == target)).count(), 1);
@@ -1157,6 +1329,7 @@ mod tests {
                 now: vec![Some(Aim::Player(player))],
                 copy: false,
                 players_only: false,
+                one: None,
             },
         );
         assert_eq!(state.recorded_target_reference(spell, false, 0), None);

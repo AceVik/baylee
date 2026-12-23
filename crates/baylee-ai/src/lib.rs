@@ -664,6 +664,9 @@ impl HeuristicAgent {
                 {
                     return PlayerAction::ChooseObjects { objects: vec![id] };
                 }
+                if let Some(objects) = Self::time_travels(view, &options, prompt, context) {
+                    return PlayerAction::ChooseObjects { objects };
+                }
                 if let ChoicePrompt::TappedForCounters { kind } = prompt {
                     return PlayerAction::ChooseObjects {
                         objects: options
@@ -886,6 +889,11 @@ impl HeuristicAgent {
                 worth::subtype_choice(self, view, &options, context)
                     .unwrap_or_else(|| self.subtype(view, &options)),
             ),
+            Pending::ChooseCardType { options, .. }
+                if let Some(best) = self.card_type_worth_most(view, &options, context) =>
+            {
+                PlayerAction::ChooseCardType(best)
+            }
             Pending::ChooseCardType { options, .. } => {
                 let preferred = [
                     baylee_core::types::TypeSet::CREATURE,
@@ -1278,6 +1286,11 @@ impl HeuristicAgent {
                                     && !o.types.contains(baylee_core::types::TypeSet::CREATURE)
                             });
                     PlayerAction::YesNo(is_excess_land)
+                }
+                YesNoPrompt::Generic
+                    if let Some(pays) = self.pays_any_player_cost(view, context) =>
+                {
+                    PlayerAction::YesNo(pays)
                 }
                 YesNoPrompt::SacrificeToEnter { .. }
                 | YesNoPrompt::CommanderZone { .. }

@@ -40,6 +40,7 @@ fn mixed_target_replacement_updates_the_scalar_player_alias() {
                     now: vec![Some(next)],
                     copy: false,
                     players_only: false,
+                    one: None,
                 },
             );
             let obj = state.object(spell).unwrap();

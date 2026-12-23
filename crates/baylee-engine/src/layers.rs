@@ -830,6 +830,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         // may move them.
         Filter::AttachedTo(_)
         | Filter::BlockedThisTurnBy(_)
+        | Filter::GreatestPowerOfItsController(_)
         | Filter::SharesNameWithAnotherPermanent
         | Filter::SharesAColorWith(_)
         | Filter::SharesColorWithMostCommon(_)
@@ -863,6 +864,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
                     | Modifier::AddSubtype(_)
                     | Modifier::AllCreatureTypes
                     | Modifier::ReplaceCreatureTypes(_)
+                    | Modifier::LoseAllCreatureTypes
                     | Modifier::AllBasicLandTypes
                     | Modifier::SetLandType(_)
                     | Modifier::SetLandTypeToChosen
@@ -1354,6 +1356,9 @@ fn apply(
         Modifier::RemoveType(t) => c.types = c.types.difference(*t),
         Modifier::AddSubtype(s) => c.subtypes.insert(*s),
         Modifier::AllCreatureTypes => c.subtypes = c.subtypes.union(SubtypeSet::ALL_CREATURE),
+        Modifier::LoseAllCreatureTypes => {
+            c.subtypes = c.subtypes.difference(SubtypeSet::ALL_CREATURE);
+        }
         Modifier::ReplaceCreatureTypes(s) => {
             c.subtypes = c.subtypes.difference(SubtypeSet::ALL_CREATURE);
             c.subtypes.insert(*s);

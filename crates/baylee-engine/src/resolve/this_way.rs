@@ -74,6 +74,9 @@ pub(super) fn count(
             0
         };
     }
+    if let ThisWay::Alike { of, by } = what {
+        return super::alike::count(state, res, of, by, only);
+    }
     let mine = |player: PlayerId| only.is_none_or(|p| p == player);
     let mut total: u32 = 0;
     for entry in entries(state, res) {
@@ -225,6 +228,30 @@ pub(super) fn count(
                 },
                 ThisWay::CountersRemovedAny,
             ) if mine(*player) && new < old => u32::from(old - new),
+            (
+                GameEvent::ZoneChanged {
+                    object,
+                    from:
+                        Zone::Library
+                        | Zone::Graveyard
+                        | Zone::Hand
+                        | Zone::Exile
+                        | Zone::Stack
+                        | Zone::Command,
+                    to: Zone::Battlefield,
+                    ..
+                },
+                ThisWay::PutOntoBattlefield(filter),
+            ) => u32::from(state.object(*object).is_some_and(|card| {
+                mine(card.controller)
+                    && eval::matches_with_context(
+                        filter,
+                        state,
+                        card,
+                        res.controller,
+                        res.rule_context(),
+                    )
+            })),
             (GameEvent::ControllerChanged { .. }, ThisWay::ControlChanged)
             | (GameEvent::SpellCountered { .. }, ThisWay::Countered) => 1,
             (

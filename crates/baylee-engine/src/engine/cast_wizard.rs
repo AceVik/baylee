@@ -564,6 +564,12 @@ impl CastWizard {
         let option = desc.kind;
         self.option = Some(option);
         self.kicked = option == CastModeKind::Kicked;
+        // A set of modes is what the kicked spell chooses where kicking it is
+        // what allows more than one.
+        self.kicked |= matches!(option, CastModeKind::Modes(_))
+            && def
+                .and_then(|def| def.faces.get(self.face_index()))
+                .is_some_and(|face| casting::modes_if_kicked(face).is_some());
         self.optional_cost_paid = option == CastModeKind::OptionalCost;
         let matched_route = self
             .alt_cast
@@ -2394,7 +2400,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     ) -> eval::DistinctGroupPool {
         let distinct_from_prior = req.constraint()
             == Some(baylee_cards_dsl::TargetConstraint::DistinctFromPriorTargetGroups);
-        let (min, _) = req.bounds_with_kicks(wizard.x, u32::from(wizard.times_kicked()));
+        let (min, _) = req.bounds_with_kicks(wizard.x, wizard.times_paid());
         if min == 0
             || matches!(
                 req.spec,

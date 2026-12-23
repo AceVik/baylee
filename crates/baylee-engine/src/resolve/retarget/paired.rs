@@ -110,6 +110,7 @@ mod tests {
             now: Vec::new(),
             copy: false,
             players_only: false,
+            one: None,
         };
         let object = state.object(spell).unwrap();
         assert!(

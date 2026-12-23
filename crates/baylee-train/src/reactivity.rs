@@ -71,6 +71,9 @@ fn removes_one(effect: &Effect) -> bool {
     match effect {
         Effect::Destroy { target, .. }
         | Effect::Exile { target }
+        | Effect::Airbend {
+            what: baylee_cards_dsl::MoveSubject::Target(target),
+        }
         | Effect::DealDamage { target, .. }
         | Effect::DamagePermanentAndController { target, .. }
         | Effect::ReturnToHand { target } => reaches_permanents(target),

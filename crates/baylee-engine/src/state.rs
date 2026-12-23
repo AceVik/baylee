@@ -18,6 +18,7 @@ use baylee_core::mana::{ManaPool, ManaSymbol};
 use baylee_core::preset::{FormatId, GamePreset, PresetError};
 use rustc_hash::FxHashMap;
 
+mod conjured;
 mod delayed;
 mod discard;
 mod draw_offer;

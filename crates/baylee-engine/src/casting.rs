@@ -31,7 +31,7 @@ pub(crate) use additional::{
     additional_payment_capacity_for_x, additional_spell_costs, distinct_answers_exist,
     extend_sacrifices_per_mana_symbol, pitch_costs_payable, remaining_spell_card_costs,
 };
-pub(crate) use modes_instead::modes_now;
+pub(crate) use modes_instead::{modes_if_kicked, modes_now};
 mod payment;
 mod permissions;
 pub(crate) mod player_locks;
@@ -54,7 +54,9 @@ pub(crate) use alt_grants::{
 pub(crate) use escape::{
     escape_grants, granted_escape_options, granted_escape_options_with_diag, mana_cost_mode,
 };
-pub(crate) use face_options::{optional_flash_cost_options, ordinary_face_kind};
+pub(crate) use face_options::{
+    may_choose_no_mode, optional_flash_cost_options, ordinary_face_kind,
+};
 pub use intrinsic::*;
 pub use lands::*;
 pub use library_top::library_top_visible_to;
@@ -530,6 +532,7 @@ pub fn has_priced_ways(def: &baylee_cards_dsl::CardDef) -> bool {
         return false;
     };
     face.entwine.is_some()
+        || modes_if_kicked(face).is_some()
         || face.kicked_targets.is_some()
         || face.dash.is_some()
         || face.blitz.is_some()
@@ -629,7 +632,8 @@ pub fn entwine_set(modes: &[baylee_cards_dsl::SpellMode]) -> u8 {
 
 /// Every set of modes a spell that chooses more than one may be cast with
 /// (CR 700.2a), as a bitmask — bit `i` is mode `i` — in increasing order:
-/// each holds as many modes as `choose` allows, none twice (CR 700.2d).
+/// each holds as many modes as `choose` allows, none twice (CR 700.2d). The
+/// set of no mode at all is one only of a spell that says "choose up to".
 ///
 /// Eight modes at most, which is a byte. The pool's widest is four.
 pub fn mode_sets(
@@ -637,7 +641,7 @@ pub fn mode_sets(
     choose: baylee_cards_dsl::ModeCount,
 ) -> impl Iterator<Item = u8> {
     let every = 1_u16 << modes.len().min(8);
-    (1..every).filter_map(move |set| {
+    (u16::from(choose.min > 0)..every).filter_map(move |set| {
         let set = u8::try_from(set).ok()?;
         let count = u8::try_from(set.count_ones()).ok()?;
         (choose.min <= count && count <= choose.max).then_some(set)

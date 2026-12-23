@@ -1202,6 +1202,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // alike — the chosen mode or fused rider is stored on the spell object).
         let mut modal_initial: Option<crate::resolve::ModalTargetStep> = None;
         let mut modal_steps: Vec<crate::resolve::ModalTargetStep> = Vec::new();
+        let mut mode_starts = Vec::new();
         let mut spell_fx = self
             .extended_stack_program(&resolution_object)
             .map(|(program, targeted, retarget_left, initial, steps)| {
@@ -1233,6 +1234,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .or_else(|| {
                 let (program, targeted, retarget_left, initial, steps) =
                     self.modal_program(&resolution_object)?;
+                mode_starts = self.mode_starts(&resolution_object);
                 modal_initial = initial;
                 modal_steps = steps;
                 Some((program, targeted, retarget_left))
@@ -1356,7 +1358,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .with_second_players(init_second_players)
                     .with_third_targets(init_third)
                     .with_third_players(init_third_players)
-                    .with_modal_steps(modal_steps),
+                    .with_modal_steps(modal_steps)
+                    .with_mode_starts(mode_starts),
                 text: crate::text_changes::TextChangeMap::IDENTITY,
                 retarget_left,
                 loot: None,
@@ -1484,6 +1487,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .abilities_for_face(obj.face_index as usize)
             .iter()
             .find_map(|a| a.modal_spell().map(|(modes, ..)| modes))?;
+        // COMPAT(rules_revision 6): below it a mode saw the targets of the
+        // mode after it, and one without a target those of the mode before.
+        if self.state.rules_revision >= 6
+            && let Some(steps) = super::mode_steps::of_chosen_modes(obj, modes)
+        {
+            return Some(steps);
+        }
         if let Some(packed) = obj.repeated_modes() {
             return Some(Self::build_multi_modal_steps(
                 obj,
@@ -1514,7 +1524,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 crate::casting::chosen_modes(modes, obj.modes).map(|(_, m)| m),
             ));
         }
-        let mode = modes.get(usize::from(obj.mode_index?))?;
+        let Some(only) = obj.mode_index else {
+            // "Choose up to two", and none was: it resolves and does nothing.
+            return crate::casting::may_choose_no_mode(
+                def.abilities_for_face(obj.face_index as usize),
+            )
+            .then(|| (Vec::new(), false, None, None, Vec::new()));
+        };
+        let mode = modes.get(usize::from(only))?;
         Some((
             resolve::flatten(mode.effects),
             mode.targets.is_some(),

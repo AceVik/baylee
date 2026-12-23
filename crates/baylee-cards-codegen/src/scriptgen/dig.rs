@@ -223,6 +223,17 @@ impl Tx<'_> {
             {
                 First::Graveyard
             }
+            // "Reveal the top card. If it's a land card, put it into your
+            // graveyard": the card stays where it is otherwise.
+            (Some("Graveyard"), false)
+                if take == Take::All
+                    && rest == Rest::Top
+                    && reveal
+                    && has_valid
+                    && count_raw.trim() == "1" =>
+            {
+                First::Graveyard
+            }
             (Some("Exile"), false) => First::Exile,
             (Some("Library"), false)
                 if lib_pos.as_deref() == Some("0")
@@ -503,17 +514,22 @@ impl Tx<'_> {
             if choser.is_none()
                 && !optional
                 && take == Take::All
-                && first == First::Hand
+                && matches!(first, First::Hand | First::Graveyard)
                 && let Some(who) =
                     self.wave11_player_of_line(defined.as_deref(), target, targets_a_player)
                 && Self::is_single_player_rel(who)
             {
                 let filter = self.filter_expr_in_zone(v, true)?;
                 let name = self.body.filter_static("DIG", &filter);
+                let picked = if first == First::Graveyard {
+                    "Graveyard"
+                } else {
+                    "Hand"
+                };
                 return Some(vec![format!(
                     "Effect::PeekAndReveal {{ library: {who}, count: Amount::Fixed(1), \
                      reveal_all: true, reveal_chosen: false, filter: &{name}, \
-                     min_pick: u8::MAX, max_pick: u8::MAX, picked: PeekPickDest::Hand, \
+                     min_pick: u8::MAX, max_pick: u8::MAX, picked: PeekPickDest::{picked}, \
                      rest: PeekRestDest::StayInOrder, if_picked: &[] }}"
                 )]);
             }
@@ -529,6 +545,23 @@ impl Tx<'_> {
             });
         }
         if first == First::Graveyard {
+            if take == Take::All
+                && !optional
+                && !random
+                && !force_reveal
+                && !no_reveal
+                && !p.has("Choser")
+                && let Some(v) = valid.as_deref()
+            {
+                let filter = self.filter_expr_in_zone(v, true)?;
+                let name = self.body.filter_static("DIG", &filter);
+                return Some(vec![format!(
+                    "Effect::PeekAndReveal {{ library: PlayerRel::You, count: Amount::Fixed(1), \
+                     reveal_all: true, reveal_chosen: false, filter: &{name}, \
+                     min_pick: u8::MAX, max_pick: u8::MAX, picked: PeekPickDest::Graveyard, \
+                     rest: PeekRestDest::StayInOrder, if_picked: &[] }}"
+                )]);
+            }
             return self.deny("a `Dig` destination `Graveyard`".to_string());
         }
         if first == First::Exile {

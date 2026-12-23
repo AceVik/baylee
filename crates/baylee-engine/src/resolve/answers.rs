@@ -1058,6 +1058,9 @@ pub(super) fn resume_yes_no_inner(
         res.pc += 1;
         return run(state, res);
     }
+    if matches!(res.awaiting, Some(AwaitingOp::AnyPlayersPay(_))) {
+        return super::any_player_pays::yes_or_no(state, res, answer);
+    }
     if matches!(res.awaiting, Some(AwaitingOp::AnyPlayerPayCost { .. })) {
         return super::wave18c::any_player_pay_cost_yesno(state, res, answer);
     }

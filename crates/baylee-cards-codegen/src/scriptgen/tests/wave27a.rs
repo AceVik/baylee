@@ -593,10 +593,10 @@ fn wave27a_honest_refusals_and_non_paper_guards() {
          A:SP$ Draw | NumCards$ X\n\
          SVar:X:Count$ThisTurnCast_Instant.YouCtrl,Sorcery.YouCtrl$GreatestCardManaCost",
         // Alchemy / digital effects alongside Wave 27a SVars must remain strictly refused.
-        "Name:Alchemy MakeCard With Celebration\nManaCost:2 W\nTypes:Enchantment\n\
+        "Name:Alchemy Seek With Celebration\nManaCost:2 W\nTypes:Enchantment\n\
          T:Mode$ Phase | Phase$ End of Turn | ValidPlayer$ You | TriggerZones$ Battlefield | \
          CheckSVar$ X | SVarCompare$ GE2 | Execute$ TrigMake\n\
-         SVar:TrigMake:DB$ MakeCard | Conjure$ True | Name$ Lightning Bolt | Zone$ Hand\n\
+         SVar:TrigMake:DB$ Seek | Type$ Creature\n\
          SVar:X:Count$ThisTurnEntered_Battlefield_Permanent.nonLand+YouCtrl",
         "Name:Alchemy Draft With Distinct MV\nManaCost:2 B\nTypes:Sorcery\n\
          A:SP$ Draft | ConditionCheckSVar$ Count$ValidGraveyard Card.YouOwn$DifferentCardManaCost | \

@@ -2380,6 +2380,9 @@ fn cast_mode_label(card: Option<baylee_view::CardIdentity>, option: &CastModeDes
                 .or_else(|| {
                     card.and_then(|c| baylee_cards::lines::inline_mode_words(c.index, face, i))
                 });
+            if card.is_some_and(|c| baylee_cards::lines::mode_is_none(c.index, face, i)) {
+                return "Choose none of these modes: nothing happens".to_string();
+            }
             words.map_or_else(
                 || format!("Mode {} for {cost}", i + 1),
                 |w| format!("Mode \"{w}\" for {cost}"),
@@ -2666,6 +2669,9 @@ fn modes_label(
     set: u8,
     cost: &str,
 ) -> String {
+    if set == 0 {
+        return format!("Cast it for {cost} and choose none of its modes: it does nothing");
+    }
     let words: Vec<String> = (0..usize::try_from(u8::BITS).unwrap_or(8))
         .filter(|mode| set & (1 << mode) != 0)
         .map(|mode| {

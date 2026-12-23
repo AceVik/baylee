@@ -2,10 +2,25 @@
 //! an instruction, and to have a named permanent connive.
 
 use super::{Aim, Evaluation, HeuristicAgent, Phase, PlayerView, PublicObject, ZoneRef, hurt};
-use baylee_cards_dsl::{Amount, Effect, PlayerRel, ReselectedAttackers, TargetSpec};
+use baylee_cards_dsl::{
+    Amount, AnyPlayerCost, Effect, MoveSubject, PlayerRel, ReselectedAttackers, TargetSpec,
+};
 use baylee_core::ids::{Defender, ObjectId};
 use baylee_view::AttackerView;
 use std::ops::ControlFlow;
+
+/// Whether something good happens to a permanent or card when its last time
+/// counter goes: a suspended card is cast (CR 702.62a), and what entered for
+/// its impending cost becomes the creature it is printed as (CR 702.176a).
+fn waited_for(o: &PublicObject) -> bool {
+    use baylee_core::types::TypeSet;
+    let printed = || {
+        o.rules
+            .and_then(|r| baylee_cards::by_index(r.card))
+            .is_some_and(|def| def.faces[0].types.contains(TypeSet::CREATURE))
+    };
+    o.suspended || (!o.types.contains(TypeSet::CREATURE) && printed())
+}
 
 impl HeuristicAgent {
     /// What an effect of this module is worth, where `None` is a use of it
@@ -19,6 +34,38 @@ impl HeuristicAgent {
     ) -> ControlFlow<Option<i64>> {
         ControlFlow::Break(match effect {
             Effect::EndTheTurn => Some(self.end_worth(view, evaluation, true)),
+            // What turns over at night is not something the view says.
+            Effect::BecomeDayOrNight(_) => Some(0),
+            Effect::Conjure(what) => self.conjure_worth(view, what, evaluation),
+            // The best of what is on offer is what this seat will take.
+            Effect::ChooseCardType { choices, .. } => choices
+                .iter()
+                .filter_map(|choice| {
+                    self.effects_worth(
+                        view,
+                        evaluation.origin,
+                        std::slice::from_ref(choice),
+                        evaluation.aim,
+                        0,
+                    )
+                })
+                .max(),
+            // One upkeep nearer or further for each clock of this seat's.
+            Effect::TimeTravel => Some(
+                150 * i64::try_from(
+                    view.battlefield
+                        .iter()
+                        .chain(view.exile.iter().flatten())
+                        .filter(|o| {
+                            o.controller == view.seat
+                                && o.counters.iter().any(|c| {
+                                    c.kind == baylee_view::CounterKind::Time && c.count > 0
+                                })
+                        })
+                        .count(),
+                )
+                .unwrap_or(0),
+            ),
             Effect::EndCombatPhase => Some(self.end_worth(view, evaluation, false)),
             Effect::AsPlayer { who, effects } => {
                 self.as_player_worth(view, *who, effects, evaluation)
@@ -45,6 +92,21 @@ impl HeuristicAgent {
                         sum
                     })
                 }),
+            Effect::Airbend { what } => self.airbend_worth(view, *what, evaluation),
+            Effect::GainControlOfSpell { .. } => Some(match evaluation.aim {
+                Aim::Object(id) => view.stack.iter().find(|o| o.id == id).map_or(0, |spell| {
+                    let card = 2 * (200 + i64::from(spell.mana_value) * 100);
+                    if self.hostile(spell.controller, view.seat) {
+                        card
+                    } else {
+                        0
+                    }
+                }),
+                _ => 0,
+            }),
+            Effect::ExchangeLifeWithSource { player, toughness } => {
+                self.exchange_worth(view, *player, *toughness, evaluation)
+            }
             Effect::ReselectAttacked { creatures, .. } => Some(
                 view.combat
                     .attackers
@@ -61,6 +123,91 @@ impl HeuristicAgent {
             ),
             _ => return ControlFlow::Continue(()),
         })
+    }
+
+    /// A new card: one in hand is a card drawn, one in the library a draw
+    /// that comes later, and one on the battlefield is worth its price.
+    fn conjure_worth(
+        &self,
+        view: &PlayerView,
+        what: &baylee_cards_dsl::Conjure,
+        evaluation: &Evaluation<'_>,
+    ) -> Option<i64> {
+        use baylee_cards_dsl::ConjureTo;
+        let count = match what.to {
+            ConjureTo::AttachedToEach(filter) => {
+                let source = Some(evaluation.origin.id);
+                view.battlefield.iter().try_fold(0_i64, |sum, o| {
+                    self.filter_matches(filter, view, o, ZoneRef::Battlefield, source)
+                        .map(|host| sum + i64::from(host))
+                })?
+            }
+            _ => self.count(
+                view,
+                evaluation.origin,
+                what.count,
+                evaluation.aim,
+                evaluation.x,
+            )?,
+        };
+        let one = match what.to {
+            ConjureTo::Hand => 300,
+            ConjureTo::Library => 60,
+            ConjureTo::Battlefield | ConjureTo::AttachedToEach(_) => what
+                .cards
+                .iter()
+                .filter_map(|&card| baylee_cards::by_index(card))
+                .map(|def| 150 + 100 * i64::from(def.faces[0].mana_cost.cmc()))
+                .min()?,
+        };
+        Some(count.max(0).saturating_mul(one))
+    }
+
+    /// CR 701.12g: what the player's life total moves by, towards or away
+    /// from this seat's good. What the creature becomes is left out.
+    fn exchange_worth(
+        &self,
+        view: &PlayerView,
+        player: PlayerRel,
+        toughness: bool,
+        evaluation: &Evaluation<'_>,
+    ) -> Option<i64> {
+        let source = view.object(evaluation.origin.id)?;
+        let value = i64::from(if toughness {
+            source.toughness?
+        } else {
+            source.power?
+        });
+        let player = *self.players(view, player, evaluation.aim)?.first()?;
+        let moved = value - i64::from(view.seat(player)?.life);
+        Some(match (self.hostile(player, view.seat), moved < 0) {
+            (true, true) => hurt(view, player, -moved),
+            (true, false) => -moved * 20,
+            (false, true) => -hurt(view, player, -moved),
+            (false, false) => moved * 20,
+        })
+    }
+
+    /// CR 701.65a: its owner may cast it again, for {2}, so it is a bounce
+    /// that costs a card's owner less, and a token's controller everything.
+    fn airbend_worth(
+        &self,
+        view: &PlayerView,
+        what: MoveSubject,
+        evaluation: &Evaluation<'_>,
+    ) -> Option<i64> {
+        match what {
+            MoveSubject::Target(target) => {
+                Some(Self::named(view, target, evaluation).map_or(0, |o| self.bounce(view, o)))
+            }
+            MoveSubject::AllInZone { filter, .. } => {
+                let source = Some(evaluation.origin.id);
+                view.battlefield.iter().try_fold(0, |sum, o| {
+                    let hit = self.filter_matches(filter, view, o, ZoneRef::Battlefield, source)?;
+                    Some(if hit { sum + self.bounce(view, o) } else { sum })
+                })
+            }
+        }
     }
 
     /// What it saves this seat to have `attacker` attack somebody else.
@@ -196,6 +343,108 @@ impl HeuristicAgent {
                 })
                 .sum(),
         )
+    }
+
+    /// The card type whose instructions do this seat the most good, where
+    /// the choice is one of [`Effect::ChooseCardType`]. A type the view says
+    /// nothing about loses to one it does.
+    pub(crate) fn card_type_worth_most(
+        &self,
+        view: &PlayerView,
+        options: &[baylee_core::types::TypeSet],
+        context: &baylee_engine::engine::DecisionContext<'_>,
+    ) -> Option<baylee_core::types::TypeSet> {
+        let Some(Effect::ChooseCardType { types, choices }) = context.effects.first() else {
+            return None;
+        };
+        let origin = super::Origin::of(view, context.source?);
+        types
+            .iter()
+            .zip(choices.iter())
+            .filter(|(offered, _)| options.contains(offered))
+            .filter_map(|(offered, choice)| {
+                self.effects_worth(view, origin, std::slice::from_ref(choice), Aim::Source, 0)
+                    .map(|worth| (worth, *offered))
+            })
+            .fold(None, |best: Option<(i64, _)>, next| match best {
+                Some(best) if best.0 >= next.0 => Some(best),
+                _ => Some(next),
+            })
+            .filter(|(worth, _)| *worth > 0)
+            .map(|(_, offered)| offered)
+    }
+
+    /// The answer to either question of a time travel, and `None` to any
+    /// other: a clock on something this seat wants to keep runs longer, and
+    /// one on something it is waiting for runs shorter.
+    pub(crate) fn time_travels(
+        view: &PlayerView,
+        options: &[ObjectId],
+        prompt: baylee_engine::choice::ChoicePrompt,
+        context: &baylee_engine::engine::DecisionContext<'_>,
+    ) -> Option<Vec<ObjectId>> {
+        use baylee_engine::choice::ChoicePrompt;
+        let sooner = match prompt {
+            ChoicePrompt::TappedForCounters {
+                kind: baylee_cards_dsl::CounterKind::Time,
+            } => false,
+            ChoicePrompt::CostRemoveCounter => true,
+            _ => return None,
+        };
+        if !context
+            .effects
+            .iter()
+            .any(|effect| matches!(effect, Effect::TimeTravel))
+        {
+            return None;
+        }
+        Some(
+            options
+                .iter()
+                .copied()
+                .filter(|&id| view.object(id).is_some_and(|o| waited_for(o) == sooner))
+                .collect(),
+        )
+    }
+
+    /// Whether this seat pays what "any player may": the price against what
+    /// is lost when somebody does, the permanent or the spell the ability is
+    /// about. `None` where paying does something else, or nothing.
+    pub(crate) fn pays_any_player_cost(
+        &self,
+        view: &PlayerView,
+        context: &baylee_engine::engine::DecisionContext<'_>,
+    ) -> Option<bool> {
+        let (cost, effects) = context.effects.iter().find_map(|effect| match *effect {
+            Effect::AnyPlayerMayPayCost {
+                cost,
+                on_payment: true,
+                effects,
+            } => Some((cost, effects)),
+            _ => None,
+        })?;
+        if !effects.iter().any(|effect| {
+            matches!(
+                effect,
+                Effect::SacrificeSelf | Effect::CounterEventSpellOrAbility
+            )
+        }) {
+            return None;
+        }
+        let cost = if let AnyPlayerCost::OfOpponents(&of_opponents) = cost {
+            of_opponents
+        } else {
+            cost
+        };
+        let price = match cost {
+            AnyPlayerCost::DamageToYou(n) | AnyPlayerCost::PayLife(n) => {
+                hurt(view, view.seat, i64::from(n))
+            }
+            AnyPlayerCost::Discard(n) => i64::from(n) * 150,
+            _ => return None,
+        };
+        let lost = context.source.and_then(|id| view.object(id))?;
+        Some(self.hostile(lost.controller, view.seat) && crate::tactics::material(lost) > price)
     }
 
     /// The permanent an instruction names, as the view shows it.

@@ -60,6 +60,8 @@ pub(in crate::resolve) enum ActiveTargetGroup {
     Second,
     Third,
     All,
+    /// What the resolving delayed trigger remembers.
+    Remembered,
 }
 
 /// Saved outer target bindings pushed on entry to
@@ -115,6 +117,9 @@ pub struct SubjectContext {
     third_targets: smallvec::SmallVec<[baylee_core::ids::ObjectId; 2]>,
     third_target_players: baylee_core::ids::SeatSet,
     modal_steps: Vec<ModalTargetStep>,
+    /// Where each chosen mode begins, counted in effects from the end, and
+    /// whether it has a target of its own.
+    mode_starts: Vec<(usize, bool)>,
     followed: Vec<DamageSourceRef>,
     pub(super) reanimation_links: Vec<super::linked_reanimation::PendingLink>,
     /// Exact future/current battlefield incarnations from the latest search.
@@ -314,6 +319,32 @@ impl SubjectContext {
         self
     }
 
+    pub(crate) fn with_mode_starts(mut self, starts: Vec<(usize, bool)>) -> Self {
+        self.mode_starts = starts;
+        self
+    }
+
+    /// Whether a mode begins here, and if so whether it targets.
+    pub(super) fn take_mode_start(&mut self, left_from_end: usize) -> Option<bool> {
+        self.mode_starts
+            .first()
+            .is_some_and(|&(left, _)| left == left_from_end)
+            .then(|| self.mode_starts.remove(0).1)
+    }
+
+    /// Takes away what waits for a later mode, for a run of instructions
+    /// that has its own end to count from; [`Self::put_modes_back`] after it.
+    pub(super) fn set_modes_aside(&mut self) -> (Vec<ModalTargetStep>, Vec<(usize, bool)>) {
+        (
+            std::mem::take(&mut self.modal_steps),
+            std::mem::take(&mut self.mode_starts),
+        )
+    }
+
+    pub(super) fn put_modes_back(&mut self, modes: (Vec<ModalTargetStep>, Vec<(usize, bool)>)) {
+        (self.modal_steps, self.mode_starts) = modes;
+    }
+
     pub(crate) fn modal_steps(&self) -> &[ModalTargetStep] {
         &self.modal_steps
     }
@@ -337,6 +368,7 @@ impl SubjectContext {
             third_targets: smallvec::SmallVec::new(),
             third_target_players: baylee_core::ids::SeatSet::new(),
             modal_steps: Vec::new(),
+            mode_starts: Vec::new(),
             followed: paid.source_after_cost.into_iter().collect(),
             reanimation_links: Vec::new(),
             found: Vec::new(),
@@ -496,6 +528,14 @@ impl SubjectContext {
         h = h
             .wrapping_mul(31)
             .wrapping_add(crate::state::structural_fingerprint(&self.payment_batches));
+        if !self.mode_starts.is_empty() {
+            h = h
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(&(
+                    787_u16,
+                    &self.mode_starts,
+                )));
+        }
         if !self.modal_steps.is_empty() {
             h = h
                 .wrapping_mul(31)
@@ -975,6 +1015,7 @@ pub(super) fn names_targets(state: &GameState, res: &Resolution) -> bool {
                             || !announced.second_targets().is_empty()
                             || !announced.third_targets().is_empty()
                     }
+                    Some(ActiveTargetGroup::Remembered) => true,
                 }
             }))
 }

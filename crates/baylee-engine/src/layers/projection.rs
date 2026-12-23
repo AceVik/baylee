@@ -120,6 +120,7 @@ pub(super) fn recompute_observing<'a>(
     let all = state.effects.as_slice();
     let mut prohibited = KeywordSet::EMPTY;
     let mut max_ability_ts = 0_u64;
+    let mut changeling_defined = false;
     for layer in LAYERS {
         if layer == Layer::Text {
             // Text changes affect the type line and printed/copied keywords
@@ -137,6 +138,19 @@ pub(super) fn recompute_observing<'a>(
                     }
                     c_mut.keywords = new_keywords;
                 }
+            }
+        }
+        // CR 702.73a, CR 613.3: changeling defines a characteristic, so it
+        // applies before every other effect of this layer, and one that sets
+        // or takes creature types is not undone by it.
+        // COMPAT(rules_revision 6): below it the types came back at the end.
+        if layer == Layer::Type
+            && state.rules_revision >= 6
+            && c.keywords.contains(KeywordSet::CHANGELING)
+        {
+            changeling_defined = true;
+            if !c.subtypes.contains_all(SubtypeSet::ALL_CREATURE) {
+                c.to_mut().subtypes = c.subtypes.union(SubtypeSet::ALL_CREATURE);
             }
         }
         if layer == Layer::Type
@@ -322,8 +336,10 @@ pub(super) fn recompute_observing<'a>(
             apply_pt_counters(&mut c, obj, state);
         }
     }
-    // Changeling (CR 702.73): every creature type, in eight word ORs.
-    if c.keywords.contains(KeywordSet::CHANGELING)
+    // Changeling (CR 702.73) that a later layer gave: every creature type, in
+    // eight word ORs.
+    if !changeling_defined
+        && c.keywords.contains(KeywordSet::CHANGELING)
         && !c.subtypes.contains_all(SubtypeSet::ALL_CREATURE)
     {
         c.to_mut().subtypes = c.subtypes.union(SubtypeSet::ALL_CREATURE);

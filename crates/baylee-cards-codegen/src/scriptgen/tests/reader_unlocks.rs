@@ -5456,7 +5456,8 @@ fn wave16c_multiply_counter_and_earthbend() {
         dbl_multi.abilities[0]
     );
 
-    // Earthbend: implicit YOUR_LAND target; refuses Num$ X and chained double-Earthbend.
+    // Earthbend: implicit YOUR_LAND target. A counted number and a second
+    // earthbend are in `tests/lane_effects.rs`.
     let eb = read(
         "Name:LandBender\nManaCost:1 G\nTypes:Creature\nPT:2/2\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ E\n\
@@ -5468,11 +5469,6 @@ fn wave16c_multiply_counter_and_earthbend() {
         "{}",
         eb.abilities[0]
     );
-    assert!(refused(
-        "Name:DoubleEarthbendBad\nManaCost:3 G\nTypes:Sorcery\n\
-         A:SP$ Earthbend | Num$ 1 | SubAbility$ E2\n\
-         SVar:E2:DB$ Earthbend | Num$ 1"
-    ));
 }
 
 #[test]
@@ -5509,11 +5505,16 @@ fn wave16c_change_targets_and_sweeps() {
         "{}",
         swat.abilities[0]
     );
-    assert!(refused(
-        "Name:NonSingleMagnetBad\nManaCost:2 U\nTypes:Creature\nPT:1/4\n\
+    let one_of_many = read(
+        "Name:OneOfManyMagnet\nManaCost:2 U\nTypes:Creature\nPT:1/4\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ C\n\
-         SVar:C:DB$ ChangeTargets | TargetType$ Spell,Activated,Triggered | ValidTgts$ Card,Emblem | DefinedMagnet$ Self | ChangeSingleTarget$ True"
-    ));
+         SVar:C:DB$ ChangeTargets | TargetType$ Spell,Activated,Triggered | ValidTgts$ Card,Emblem | DefinedMagnet$ Self | ChangeSingleTarget$ True",
+    );
+    assert!(
+        one_of_many.abilities[0].contains("Effect::ChangeOneTarget {"),
+        "{}",
+        one_of_many.abilities[0]
+    );
 
     // DealDamage sweep: DamageSource$ TriggeredTarget on DamageDoneOnce.
     let reflect_dmg = read(
@@ -8090,7 +8091,7 @@ fn cg_player_static_zones_and_repeat_targeted_tokens() {
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigDestroy\n\
          SVar:TrigDestroy:DB$ Destroy | TargetMin$ 0 | TargetMax$ 3 | ValidTgts$ Permanent.nonCreature | SubAbility$ MakeTokens\n\
          SVar:MakeTokens:DB$ RepeatEach | RepeatSubAbility$ DBToken | DefinedCards$ Targeted | ChangeZoneTable$ True\n\
-         SVar:DBToken:DB$ Token | ConditionDefined$ Remembered | ConditionPresent$ Card.inRealZoneGraveyard | TokenScript$ walker | TokenOwner$ RememberedController"
+         SVar:DBToken:DB$ Token | ConditionDefined$ Remembered | ConditionPresent$ Card.inRealZoneExile | TokenScript$ walker | TokenOwner$ RememberedController"
     ));
 }
 

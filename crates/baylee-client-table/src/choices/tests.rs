@@ -1094,7 +1094,7 @@ fn every_mode_in_the_pool_is_a_row_in_the_card_s_words() {
             if mode.effects.is_empty() {
                 assert_eq!(
                     row.label,
-                    number,
+                    Phrase::NoneOfTheModes.text(Lang::De),
                     "{} mode {at} declines, and is printed nowhere",
                     def.name()
                 );

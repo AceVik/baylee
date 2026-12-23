@@ -727,6 +727,20 @@ pub(crate) fn matches_projected_with_choices(
                     .min()
                     .is_some_and(|lowest| chars.mana_value() == lowest)
         }
+        // Of each player's own, whoever asks: "a creature with the greatest
+        // power among creatures that player controls", ties included.
+        Filter::GreatestPowerOfItsController(inner) => {
+            matches(inner)
+                && chars.power.is_some_and(|power| {
+                    state
+                        .battlefield_seen()
+                        .filter_map(|id| state.object(id))
+                        .filter(|other| other.controller == obj.controller)
+                        .filter(|other| matches_with_context(inner, state, other, you, context))
+                        .filter_map(|other| other.characteristics().power)
+                        .all(|other| other <= power)
+                })
+        }
         Filter::SameNameAsLinkedExile => {
             linked_exile_cards(state, you, context, None, &Filter::Any)
                 .into_iter()

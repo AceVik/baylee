@@ -84,6 +84,13 @@ NounTappedForCounters =
        *[other] tapped permanents to receive a counter
     }
 
+# Time travel (CR 701.56a): permanents and suspended cards that get a time counter.
+NounForTimeCounter =
+    { $count ->
+        [one] permanent or card to get one more time counter
+       *[other] permanents or cards to get one more time counter each
+    }
+
 # A resolving effect asks which kind of counter to move.
 ChooseCounterKind = Choose a counter kind
 

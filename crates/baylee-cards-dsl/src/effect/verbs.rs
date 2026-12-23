@@ -691,6 +691,7 @@ impl Effect {
             | Effect::AnyPlayerMayPayManaOr { effects, .. }
             | Effect::AnyPlayerMayPayLifeOr { life: _, effects }
             | Effect::ChooseOne { choices: effects }
+            | Effect::ChooseCardType { types: _, choices: effects }
             | Effect::ChooseOneRestricted {
                 choices: effects, ..
             }
@@ -765,6 +766,7 @@ impl Effect {
             | Effect::WithSecondTarget(effects)
             | Effect::WithThirdTarget(effects)
             | Effect::WithAllTargets(effects)
+            | Effect::WithRememberedObjects(effects)
             | Effect::ForEachRemembered { filter: _, effects }
             | Effect::AnyPlayerMayPayManaAmount {
                 on_payment: true,
@@ -1128,6 +1130,9 @@ impl Effect {
             | Effect::BecomeUnprepared { .. }
             | Effect::PermanentsToOwners { .. }
             | Effect::ReselectAttacked { .. }
+            | Effect::Airbend { .. }
+            | Effect::GainControlOfSpell { .. }
+            | Effect::ExchangeLifeWithSource { .. }
             | Effect::EndTheTurn
             | Effect::EndCombatPhase
             | Effect::Recruit { .. }
@@ -1210,6 +1215,10 @@ impl Effect {
             | Effect::TapAndPayEnergyForCounters { .. }
             | Effect::Radiation
             | Effect::Proliferate
+            | Effect::TimeTravel
+            | Effect::BecomeDayOrNight(_)
+            | Effect::Conjure(_)
+            | Effect::EarthbendAmount(_)
             | Effect::LoseGame
             | Effect::WinGame
             | Effect::DrawGame
@@ -1316,6 +1325,8 @@ impl Effect {
             | Effect::DelayedManaAtNextMain { .. }
             | Effect::ChangeTarget { .. }
             | Effect::ChooseNewTargets
+            | Effect::ChangeOneTarget { .. }
+            | Effect::ChooseNewTargetsOfEvent
             | Effect::ExchangeGreatestManaValue { .. }
             | Effect::ExchangeControlOrSacrifice
             | Effect::ExchangeControl

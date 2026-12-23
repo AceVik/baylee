@@ -303,6 +303,15 @@ pub fn inline_mode_words(card: CardIndex, face: usize, mode: usize) -> Option<&'
         )
 }
 
+/// Whether a mode is the choice of none: "choose up to one" as a trigger is
+/// put on the stack (CR 700.2b). No card prints a sentence for it.
+#[must_use]
+pub fn mode_is_none(card: CardIndex, face: usize, mode: usize) -> bool {
+    crate::by_index(card)
+        .and_then(|def| face_modes(def.abilities_for_face(face)).get(mode))
+        .is_some_and(|mode| mode.effects.is_empty())
+}
+
 /// "Choose odd or even" (CR 608.2d) names its options by the quality each of
 /// the two sentences it chooses between looks for.
 fn odd_or_even(card: CardIndex, face: usize, mode: usize) -> Option<&'static str> {

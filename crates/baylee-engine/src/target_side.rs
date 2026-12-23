@@ -342,6 +342,8 @@ fn turns_a_spell(effects: &[Effect]) -> bool {
             effect,
             Effect::ChangeTarget { .. }
                 | Effect::ChooseNewTargets
+                | Effect::ChangeOneTarget { .. }
+                | Effect::ChooseNewTargetsOfEvent
                 | Effect::CopyTargetSpell { .. }
                 | Effect::CopyThisSpell { .. }
         ) || {

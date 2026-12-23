@@ -2111,6 +2111,33 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             (
                 Pending::ChooseCardType { player: p, options },
                 PlayerAction::ChooseCardType(card_type),
+            ) if *p == player
+                && options.contains(&card_type)
+                && self.resolution.as_ref().is_some_and(|res| {
+                    matches!(
+                        res.awaiting,
+                        Some(resolve::AwaitingOp::ChooseCardType { .. })
+                    )
+                }) =>
+            {
+                let mut res = self.resolution.take().expect("resolution suspended");
+                match resolve::resume_with_card_type(&mut self.state, &mut res, card_type) {
+                    resolve::Flow::Enter => {
+                        self.resolution = Some(res);
+                        self.awaiting_answer = false;
+                    }
+                    resolve::Flow::Wait(pending) => {
+                        self.resolution = Some(res);
+                        self.pending = pending;
+                        self.awaiting_answer = true;
+                    }
+                    resolve::Flow::Complete => self.finish_resolution(&res),
+                }
+                Ok(())
+            }
+            (
+                Pending::ChooseCardType { player: p, options },
+                PlayerAction::ChooseCardType(card_type),
             ) if *p == player && options.contains(&card_type) => {
                 let Some(PlanKind::ChooseCardType { object }) = self.pending_plan.take() else {
                     return Err(EngineError::IllegalAction("no card-type choice pending"));

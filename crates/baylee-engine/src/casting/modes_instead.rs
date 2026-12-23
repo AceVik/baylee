@@ -13,6 +13,16 @@ use baylee_cards_dsl::{Condition, FaceDef, ModeCount};
 use baylee_core::ids::{ObjectId, PlayerId};
 use baylee_core::types::TypeSet;
 
+/// "If this spell was kicked, choose any number instead" (*Inscription of
+/// Ruin*): the count of a kicked cast. Modes and kicker are announced together
+/// (CR 601.2b), so the two are one choice: a mode on its own is the spell as
+/// printed, and a set of them is the kicked spell.
+pub(crate) fn modes_if_kicked(face: &FaceDef) -> Option<ModeCount> {
+    face.modes_instead
+        .filter(|instead| instead.condition == Condition::KickedWith(0))
+        .map(|instead| instead.choose)
+}
+
 /// The count `player` chooses modes by, casting this face of `card` now:
 /// `printed`, or what the face says instead.
 pub(crate) fn modes_now(
@@ -23,6 +33,8 @@ pub(crate) fn modes_now(
     printed: ModeCount,
 ) -> ModeCount {
     let holds = |condition| match condition {
+        // `modes_if_kicked`: nothing about the game says it.
+        Condition::KickedWith(0) => false,
         // Its modes are chosen with the card on the stack (CR 601.2a), so one
         // cast from the graveyard is not among the cards there.
         Condition::GraveyardTypesAtLeast(least) => {

@@ -145,6 +145,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::AddSubtype(_)
         | Modifier::AllCreatureTypes
         | Modifier::ReplaceCreatureTypes(_)
+        | Modifier::LoseAllCreatureTypes
         | Modifier::AllBasicLandTypes
         | Modifier::SetLandType(_)
         | Modifier::SetLandTypeToChosen

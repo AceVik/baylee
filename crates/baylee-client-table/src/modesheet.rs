@@ -162,7 +162,8 @@ pub fn standing(duel: &Duel) -> Option<ModeSheet> {
         options
             .iter()
             .enumerate()
-            .filter(|(_, o)| !matches!(o.kind, CastModeKind::Modes(_)))
+            // A mode on its own is a tick too, where the kicker allows more.
+            .filter(|(_, o)| !matches!(o.kind, CastModeKind::Modes(_) | CastModeKind::Mode(_)))
             .map(|(at, _)| CastRow::Way(at)),
     );
     // This client's own suspend row stands after its casting rows, at the

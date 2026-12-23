@@ -2531,6 +2531,10 @@ pub enum Modifier {
     /// Opponents of the effect's controller cannot activate abilities of
     /// matching permanents, including abilities any player can activate.
     OpponentsCantActivate,
+    // Lane "effects".
+    /// "[It] loses all creature types" (Nameless Inversion). A type another
+    /// effect gives it afterwards stays (CR 613.7).
+    LoseAllCreatureTypes,
 }
 
 /// Which defenders an attack-tax static ability protects (`CR 508.1h`).
@@ -2962,6 +2966,7 @@ impl Modifier {
             | Self::AddSubtype(_)
             | Self::AllCreatureTypes
             | Self::ReplaceCreatureTypes(_)
+            | Self::LoseAllCreatureTypes
             | Self::AllBasicLandTypes
             | Self::SetLandType(_)
             | Self::SetLandTypeToChosen

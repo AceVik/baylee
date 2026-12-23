@@ -707,6 +707,11 @@ pub enum Filter {
         /// `true` for odd.
         odd: bool,
     },
+    /// Matches the inner filter, with the greatest power among the
+    /// permanents its controller controls that do, ties included ("a creature
+    /// with the greatest power among creatures that player controls",
+    /// *Crackling Doom*).
+    GreatestPowerOfItsController(&'static Filter),
 }
 
 /// What kind of source produced mana a spell was cast with

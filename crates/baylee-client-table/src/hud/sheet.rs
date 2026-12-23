@@ -955,7 +955,17 @@ fn mode_opening(
             CastRow::Cast => SheetRow {
                 answer: MODE_CAST,
                 blocks: None,
-                line: Some(Phrase::CastNormally.text(lang).to_string()),
+                // With nothing ticked it says so, where the card allows that:
+                // the spell is spent and does nothing.
+                line: Some(
+                    if sheet.ticks.set == 0 && sheet.answer().is_some() {
+                        Phrase::CastWithoutModes
+                    } else {
+                        Phrase::CastNormally
+                    }
+                    .text(lang)
+                    .to_string(),
+                ),
                 // The price once, on the row that pays it: the ticked set's,
                 // or before anything is ticked the cheapest set's, so the row
                 // never changes its width by losing its cost.

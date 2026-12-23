@@ -1627,6 +1627,41 @@ fn a_choice_made_on_the_board_is_not_a_way_to_cast() {
     assert!(text.contains("How do you cast"), "{text}");
 }
 
+/// The third choice of Ertai's "choose up to one" is none of the two, and a
+/// number would not say so.
+#[test]
+fn choosing_no_mode_is_said() {
+    use baylee_engine::choice::{CastModeDesc, CastModeKind};
+    let (mut view, _) = board();
+    let ertai = card(95, "Ertai Resurrected");
+    let object = ertai.id;
+    view.battlefield.push(ertai);
+    let pending = Pending::ChooseCastMode {
+        player: ME,
+        object,
+        options: (0..3)
+            .map(|index| CastModeDesc {
+                index: u32::try_from(index).unwrap(),
+                kind: CastModeKind::Mode(index),
+                cost: baylee_core::mana::ManaCost::ZERO,
+            })
+            .collect(),
+    };
+    let log = LogTail {
+        from: 0,
+        entries: Vec::new(),
+    };
+    let request = request(view, pending, log);
+    let text = Narrator::new(&request.context)
+        .wake(&request, &[], None)
+        .text;
+    assert!(
+        text.contains("Choose none of these modes: nothing happens"),
+        "{text}"
+    );
+    assert!(!text.contains("Mode 3"), "{text}");
+}
+
 /// A resolved spell's ending is not a way to cast it: the question says the
 /// spell has resolved, and each answer says what it does, since the outcomes
 /// are what a model has to weigh. Answering takes a position like any mode.

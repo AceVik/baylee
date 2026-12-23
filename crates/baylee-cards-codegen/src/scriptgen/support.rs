@@ -112,6 +112,9 @@ pub const SUPPORTED_APIS: &[&str] = &[
     "RemoveCounter",
     "RemoveCounterAll",
     "Proliferate",
+    "DayTime",
+    "MakeCard",
+    "TimeTravel",
     "SetState",
     "Meld",
     "Cleanup",
@@ -176,6 +179,15 @@ pub const SUPPORTED_APIS: &[&str] = &[
     "ChangeText",
     "ExchangeLife",
     "Nothing",
+    "EndTurn",
+    "EndCombatPhase",
+    "GainControlVariant",
+    "Assimilate",
+    "ChangeCombatants",
+    "Airbend",
+    "ControlSpell",
+    "ExchangeLifeVariant",
+    "AddOrRemoveCounter",
 ];
 
 /// A cost token that names an object, split into its kind and its body.

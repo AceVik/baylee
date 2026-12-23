@@ -4009,6 +4009,7 @@ impl HeuristicAgent {
             | Modifier::RemoveType(_)
             | Modifier::AddSubtype(_)
             | Modifier::AllCreatureTypes
+            | Modifier::LoseAllCreatureTypes
             | Modifier::AddColor(_)
             | Modifier::SetColor(_) => 0,
             _ => return None,

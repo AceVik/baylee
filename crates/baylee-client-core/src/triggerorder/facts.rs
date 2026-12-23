@@ -763,7 +763,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
             facts.makes.add(Stuff::BOARD);
             facts.makes.add(Stuff::GRAVEYARD);
         }
-        Effect::Proliferate => {
+        Effect::Proliferate | Effect::TimeTravel => {
             facts.reads.add(Stuff::COUNTERS);
             facts.makes.add(Stuff::COUNTERS);
         }
@@ -794,6 +794,8 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::BecomeUnprepared { .. }
         | Effect::PermanentsToOwners { .. }
         | Effect::ReselectAttacked { .. }
+        | Effect::Airbend { .. }
+        | Effect::GainControlOfSpell { .. }
         | Effect::ReturnChampioned => {
             facts.makes.add(Stuff::BOARD);
         }

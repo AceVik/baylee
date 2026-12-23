@@ -319,6 +319,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 ))
                 .or_insert(0) += 1;
         }
+        if let Some(version) = activated_source_version {
+            let identity = baylee_core::ids::DamageSourceRef {
+                object: source,
+                version,
+            };
+            self.record_activation_mode(identity, ability_index, limit, mode_index);
+        }
         if limit == ActivationLimit::Exhaust {
             // Costs may have moved the source. Do not exhaust a new incarnation.
             if let Some(object) = self.state.object_mut(source)

@@ -1191,7 +1191,16 @@ impl Tx<'_> {
         }
         let replace_creature_types = self.take_true_flag(p, "RemoveCreatureTypes")?;
         let set_land_type = self.take_true_flag(p, "RemoveLandTypes")?;
-        let types = p.take("Types").unwrap_or_default();
+        let mut types = p.take("Types").unwrap_or_default();
+        // "Target creature loses all creature types": it stays the creature
+        // it is for as long as it is one, and no effect makes it one.
+        if replace_creature_types
+            && types.trim() == "Creature"
+            && !p.has("Power")
+            && !p.has("Toughness")
+        {
+            types.clear();
+        }
         self.animate_types_for(
             &types,
             (replace_creature_types, set_land_type),
@@ -1581,7 +1590,15 @@ impl Tx<'_> {
             ));
         }
         if replace_creature_types && !replaced {
-            return self.deny("`RemoveCreatureTypes$` naming no creature type".to_string());
+            if !types.trim().is_empty() {
+                return self.deny("`RemoveCreatureTypes$` naming no creature type".to_string());
+            }
+            out.push(Self::animate_modifier_expr(
+                filter,
+                controlled_by,
+                "Modifier::LoseAllCreatureTypes",
+                duration,
+            ));
         }
         if set_land_type && !set {
             return self.deny("`RemoveLandTypes$` naming no basic land type".to_string());

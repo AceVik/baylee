@@ -2,6 +2,8 @@
 
 use baylee_cards_dsl::CardDef;
 
+mod lane_effects;
+
 /// Whether a DSL filter reads **board state** rather than a characteristic:
 /// whether an object is tapped, or whether it is attacking.
 ///
@@ -110,6 +112,7 @@ fn filter_reads_reference_at(filter: &baylee_cards_dsl::Filter, depth: u8) -> bo
         | Filter::AttachedTo(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
+        | Filter::GreatestPowerOfItsController(f)
         | Filter::SharesAColorWith(f)
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
@@ -271,8 +274,9 @@ pub(crate) fn filter_reaches_other_zones(filter: &baylee_cards_dsl::Filter) -> b
 }
 
 pub(crate) fn card_reads_crime(def: &CardDef) -> bool {
-    (0..def.faces.len().max(1))
-        .any(|face| def.abilities_for_face(face).iter().any(ability_reads_crime))
+    lane_effects::modes_condition(def, condition_reads_crime)
+        || (0..def.faces.len().max(1))
+            .any(|face| def.abilities_for_face(face).iter().any(ability_reads_crime))
 }
 
 pub(crate) fn ability_reads_crime(ability: &baylee_cards_dsl::AbilityDef) -> bool {
@@ -393,6 +397,7 @@ fn condition_reads_crime_at(cond: &baylee_cards_dsl::Condition, depth: u8) -> bo
         | Condition::OpponentControlsMore(f)
         | Condition::OpponentControlsMoreBy(f, _)
         | Condition::ControlMoreThanEachOtherPlayer(f)
+        | Condition::ControlSameName(f, _)
         | Condition::SomeDefendingPlayerControlsNone(f)
         | Condition::ChosenOpponentControls(f)
         | Condition::ChosenColorIsUniqueMostCommon(f)
@@ -437,6 +442,7 @@ fn filter_reads_crime(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
         | Filter::AttachedTo(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
+        | Filter::GreatestPowerOfItsController(f)
         | Filter::SharesAColorWith(f)
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
@@ -493,6 +499,9 @@ fn amount_reads_crime_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bool {
         | Amount::Times { base: a, .. } => amount_reads_crime_at(a, depth + 1),
         Amount::Sum { left: a, right: b } | Amount::Difference { left: a, right: b } => {
             amount_reads_crime_at(a, depth + 1) || amount_reads_crime_at(b, depth + 1)
+        }
+        Amount::ThisWay(what) => {
+            lane_effects::this_way_filter(what).is_some_and(|f| filter_reads_crime(f, depth + 1))
         }
         _ => false,
     }
@@ -575,18 +584,23 @@ fn effects_read_crime(effects: &'static [baylee_cards_dsl::Effect]) -> bool {
                 grant_abilities, ..
             } => grant_abilities.iter().any(ability_reads_crime),
             Effect::MoveAndModify { modifiers, .. } => modifiers.iter().any(modifier_reads_crime),
-            _ => false,
+            _ => lane_effects::Asks {
+                amount: &|amount| amount_reads_crime_at(amount, 0),
+                filter: &|filter| filter_reads_crime(filter, 0),
+            }
+            .of_effect(effect),
         };
     });
     found
 }
 
 pub(crate) fn card_reads_expend(def: &CardDef) -> bool {
-    (0..def.faces.len().max(1)).any(|face| {
-        def.abilities_for_face(face)
-            .iter()
-            .any(ability_reads_expend)
-    })
+    lane_effects::modes_condition(def, condition_reads_expend)
+        || (0..def.faces.len().max(1)).any(|face| {
+            def.abilities_for_face(face)
+                .iter()
+                .any(ability_reads_expend)
+        })
 }
 
 pub(crate) fn ability_reads_expend(ability: &baylee_cards_dsl::AbilityDef) -> bool {
@@ -685,6 +699,7 @@ fn condition_reads_expend_at(cond: &baylee_cards_dsl::Condition, depth: u8) -> b
         | Condition::OpponentControlsMore(f)
         | Condition::OpponentControlsMoreBy(f, _)
         | Condition::ControlMoreThanEachOtherPlayer(f)
+        | Condition::ControlSameName(f, _)
         | Condition::SomeDefendingPlayerControlsNone(f)
         | Condition::ChosenOpponentControls(f)
         | Condition::ChosenColorIsUniqueMostCommon(f)
@@ -729,6 +744,7 @@ fn filter_reads_expend(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
         | Filter::AttachedTo(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
+        | Filter::GreatestPowerOfItsController(f)
         | Filter::SharesAColorWith(f)
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
@@ -790,6 +806,9 @@ fn amount_reads_expend_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bool 
         | Amount::Times { base: a, .. } => amount_reads_expend_at(a, depth + 1),
         Amount::Sum { left: a, right: b } | Amount::Difference { left: a, right: b } => {
             amount_reads_expend_at(a, depth + 1) || amount_reads_expend_at(b, depth + 1)
+        }
+        Amount::ThisWay(what) => {
+            lane_effects::this_way_filter(what).is_some_and(|f| filter_reads_expend(f, depth + 1))
         }
         _ => false,
     }
@@ -900,7 +919,14 @@ fn effect_reads_expend(effect: &baylee_cards_dsl::Effect) -> bool {
             counters.iter().any(|(_, amt)| amount_reads_expend(amt))
                 || modifiers.iter().any(modifier_reads_expend)
         }
-        other => effect_reads_expend_amount(other),
+        other => {
+            effect_reads_expend_amount(other)
+                || lane_effects::Asks {
+                    amount: &amount_reads_expend,
+                    filter: &|filter| filter_reads_expend(filter, 0),
+                }
+                .of_effect(other)
+        }
     }
 }
 
@@ -1368,6 +1394,9 @@ fn card_reads_pred(
         cr || alt || em
     });
     face_reads
+        || lane_effects::modes_condition(def, |condition| {
+            cond_matches(condition, cond_pred, amt_pred, 0)
+        })
         || (0..def.faces.len().max(1)).any(|face| {
             def.abilities_for_face(face)
                 .iter()
@@ -1526,6 +1555,7 @@ fn cond_matches(
         | Condition::OpponentControlsMore(f)
         | Condition::OpponentControlsMoreBy(f, _)
         | Condition::ControlMoreThanEachOtherPlayer(f)
+        | Condition::ControlSameName(f, _)
         | Condition::SomeDefendingPlayerControlsNone(f)
         | Condition::ChosenOpponentControls(f)
         | Condition::ChosenColorIsUniqueMostCommon(f)
@@ -1578,6 +1608,7 @@ fn filter_matches(
         | Filter::AttachedTo(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
+        | Filter::GreatestPowerOfItsController(f)
         | Filter::SharesAColorWith(f)
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
@@ -1646,6 +1677,8 @@ fn amt_matches(
             amt_matches(a, cond_pred, amt_pred, depth + 1)
                 || amt_matches(b, cond_pred, amt_pred, depth + 1)
         }
+        Amount::ThisWay(what) => lane_effects::this_way_filter(what)
+            .is_some_and(|f| filter_matches(f, cond_pred, amt_pred, depth + 1)),
         _ => false,
     }
 }
@@ -1952,7 +1985,11 @@ fn effects_match(
                 );
                 from_m || to_m
             }
-            _ => false,
+            _ => lane_effects::Asks {
+                amount: &|amount| amt_matches(amount, cond_pred, amt_pred, 0),
+                filter: &|filter| filter_matches(filter, cond_pred, amt_pred, 0),
+            }
+            .of_effect(effect),
         };
     });
     found
@@ -2068,11 +2105,12 @@ pub(crate) fn card_reads_cast_origin_zone(def: &CardDef) -> bool {
     ) {
         return true;
     }
-    (0..def.faces.len().max(1)).any(|face| {
-        def.abilities_for_face(face)
-            .iter()
-            .any(ability_reads_cast_origin_zone)
-    })
+    lane_effects::modes_condition(def, |condition| cond_reads_cast_origin_zone(condition, 0))
+        || (0..def.faces.len().max(1)).any(|face| {
+            def.abilities_for_face(face)
+                .iter()
+                .any(ability_reads_cast_origin_zone)
+        })
 }
 
 fn filter_reads_cast_origin_zone(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
@@ -2089,6 +2127,7 @@ fn filter_reads_cast_origin_zone(filter: &baylee_cards_dsl::Filter, depth: u8) -
         | Filter::AttachedTo(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
+        | Filter::GreatestPowerOfItsController(f)
         | Filter::SharesAColorWith(f)
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
@@ -2130,6 +2169,7 @@ fn cond_reads_cast_origin_zone(cond: &baylee_cards_dsl::Condition, depth: u8) ->
         | Condition::OpponentControlsMore(f)
         | Condition::OpponentControlsMoreBy(f, _)
         | Condition::ControlMoreThanEachOtherPlayer(f)
+        | Condition::ControlSameName(f, _)
         | Condition::SomeDefendingPlayerControlsNone(f)
         | Condition::ChosenOpponentControls(f)
         | Condition::ChosenColorIsUniqueMostCommon(f)
@@ -2202,6 +2242,8 @@ fn amt_reads_cast_origin_zone(amount: &baylee_cards_dsl::Amount, depth: u8) -> b
         Amount::Sum { left: a, right: b } | Amount::Difference { left: a, right: b } => {
             amt_reads_cast_origin_zone(a, depth + 1) || amt_reads_cast_origin_zone(b, depth + 1)
         }
+        Amount::ThisWay(what) => lane_effects::this_way_filter(what)
+            .is_some_and(|f| filter_reads_cast_origin_zone(f, depth + 1)),
         _ => false,
     }
 }
@@ -2520,7 +2562,11 @@ fn effects_read_cast_origin_zone(effects: &'static [baylee_cards_dsl::Effect]) -
                             if trigger_reads_cast_origin_zone(trigger)
                     )
             }
-            _ => false,
+            _ => lane_effects::Asks {
+                amount: &|amount| amt_reads_cast_origin_zone(amount, 0),
+                filter: &|filter| filter_reads_cast_origin_zone(filter, 0),
+            }
+            .of_effect(effect),
         };
     });
     found
@@ -2531,21 +2577,22 @@ fn card_reads_filter_or_modifier(
     filter_pred: &impl Fn(&baylee_cards_dsl::Filter) -> bool,
     mod_pred: &impl Fn(&baylee_cards_dsl::Modifier) -> bool,
 ) -> bool {
-    (0..def.faces.len().max(1)).any(|face| {
-        def.faces.get(face).is_some_and(|f| {
-            cost_reduction_reads_fm(f.cost_reduction.as_ref(), filter_pred)
-                || f.alternative_costs.iter().any(|alt| {
-                    matches!(
-                        alt.condition,
-                        baylee_cards_dsl::AltCondition::If(cond)
-                            if cond_reads_fm(cond, filter_pred, 0)
-                    )
-                })
-        }) || def
-            .abilities_for_face(face)
-            .iter()
-            .any(|a| ability_reads_fm(a, filter_pred, mod_pred))
-    })
+    lane_effects::modes_condition(def, |condition| cond_reads_fm(condition, filter_pred, 0))
+        || (0..def.faces.len().max(1)).any(|face| {
+            def.faces.get(face).is_some_and(|f| {
+                cost_reduction_reads_fm(f.cost_reduction.as_ref(), filter_pred)
+                    || f.alternative_costs.iter().any(|alt| {
+                        matches!(
+                            alt.condition,
+                            baylee_cards_dsl::AltCondition::If(cond)
+                                if cond_reads_fm(cond, filter_pred, 0)
+                        )
+                    })
+            }) || def
+                .abilities_for_face(face)
+                .iter()
+                .any(|a| ability_reads_fm(a, filter_pred, mod_pred))
+        })
 }
 
 fn filter_reads_fm(
@@ -2568,6 +2615,7 @@ fn filter_reads_fm(
         | Filter::AttachedTo(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
+        | Filter::GreatestPowerOfItsController(f)
         | Filter::SharesAColorWith(f)
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
@@ -2613,6 +2661,7 @@ fn cond_reads_fm(
         | Condition::OpponentControlsMore(f)
         | Condition::OpponentControlsMoreBy(f, _)
         | Condition::ControlMoreThanEachOtherPlayer(f)
+        | Condition::ControlSameName(f, _)
         | Condition::SomeDefendingPlayerControlsNone(f)
         | Condition::ChosenOpponentControls(f)
         | Condition::ChosenColorIsUniqueMostCommon(f)
@@ -2692,6 +2741,8 @@ fn amt_reads_fm(
         Amount::Sum { left: a, right: b } | Amount::Difference { left: a, right: b } => {
             amt_reads_fm(a, filter_pred, depth + 1) || amt_reads_fm(b, filter_pred, depth + 1)
         }
+        Amount::ThisWay(what) => lane_effects::this_way_filter(what)
+            .is_some_and(|f| filter_reads_fm(f, filter_pred, depth + 1)),
         _ => false,
     }
 }
@@ -3682,7 +3733,6 @@ fn effects_read_fm(
             | Effect::LookAtTopPickThenReorder { count: amount, .. }
             | Effect::ExileTop { count: amount, .. }
             | Effect::Connive { amount }
-            | Effect::ConniveObject { amount, .. }
             | Effect::LoseLife { amount, .. }
             | Effect::DrawCards { amount }
             | Effect::DrawCardsFor { amount, .. }
@@ -3783,9 +3833,13 @@ fn effects_read_fm(
             | Effect::ExileWithPermission { target, .. }
             | Effect::TurnFaceUp { target }
             | Effect::Plot { target }
+            | Effect::Airbend {
+                what: baylee_cards_dsl::MoveSubject::Target(target),
+            }
             | Effect::Suspect { target }
             | Effect::Unsuspect { target }
             | Effect::BecomeUnprepared { target }
+            | Effect::GainControlOfSpell { target }
             | Effect::Detain { target }
             | Effect::GainControlEx { target, .. }
             | Effect::PutEachCounterKindFromSource { target }
@@ -3797,7 +3851,11 @@ fn effects_read_fm(
             | Effect::PhaseOut { target } => {
                 target.is_some_and(|t| target_spec_reads_fm(&t, filter_pred))
             }
-            _ => false,
+            _ => lane_effects::Asks {
+                amount: &|amount| amt_reads_fm(amount, filter_pred, 0),
+                filter: &|filter| filter_reads_fm(filter, filter_pred, 0),
+            }
+            .of_effect(effect),
         };
     });
     found
@@ -3825,6 +3883,7 @@ fn filter_has_surveilled(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
         | Filter::AttachedTo(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
+        | Filter::GreatestPowerOfItsController(f)
         | Filter::SharesAColorWith(f)
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)

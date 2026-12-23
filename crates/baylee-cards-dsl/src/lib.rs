@@ -151,7 +151,7 @@ pub use effect::{
 };
 // Lane "effects".
 pub use ability::ModesInstead;
-pub use effect::ReselectedAttackers;
+pub use effect::{Conjure, ConjureTo, DayOrNight, Likeness, ReselectedAttackers};
 pub use filter::{Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind};
 pub use manaread::{
     BranchedMana, Conversion, SimpleMana, mana_branched, mana_bundle, mana_conversion, mana_made,

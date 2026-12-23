@@ -585,11 +585,11 @@ fn wave26a_refusals_soundness_and_non_paper() {
         // `MustBlock` with extra/unsupported attacker restriction must stay refused.
         "Name:BadMustBlockAttacker\nManaCost:2 G\nTypes:Creature\nPT:2/2\n\
          S:Mode$ MustBlock | ValidCreature$ Card.Self | ValidAttacker$ Creature.withFlying",
-        // Alchemy / digital-only conjure alongside Wave 26a static must stay refused.
+        // Alchemy / digital-only seek alongside Wave 26a static must stay refused.
         "Name:BadAlchemy\nManaCost:2 W\nTypes:Creature\nPT:2/2\n\
          S:Mode$ MustBlock | ValidCreature$ Card.Self\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ C\n\
-         SVar:C:DB$ MakeCard | Conjure$ True | Name$ Plains | Zone$ Hand",
+         SVar:C:DB$ Seek | Type$ Creature",
         // Un-set / Sticker / Planechase mechanics alongside Wave 26a static must stay refused.
         "Name:BadUnset\nManaCost:2 R\nTypes:Creature\nPT:2/2\n\
          S:Mode$ MustBlock | ValidCreature$ Card.Self\n\

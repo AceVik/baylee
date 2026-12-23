@@ -391,7 +391,7 @@ fn a_modes_fault_fires_on_each_bad_shape() {
         (
             "choosing none",
             spell(
-                ModeCount { min: 0, max: 2 },
+                ModeCount { min: 0, max: 0 },
                 leak(vec![mode(None, None, None)]),
             ),
         ),

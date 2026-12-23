@@ -3,7 +3,7 @@ use super::{
     AbilityDef, CardLookup, Engine, EngineError, ObjectId, Pending, PlanKind, PlayerId, eval,
 };
 use crate::choice::{CastModeDesc, CastModeKind};
-use baylee_cards_dsl::SpellMode;
+use baylee_cards_dsl::{ActivationLimit, SpellMode};
 use baylee_core::ids::DamageSourceRef;
 
 #[derive(Clone, Copy, Debug, Hash)]
@@ -91,6 +91,50 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             )
     }
 
+    /// "Choose one that hasn't been chosen": whether the mode at `position`
+    /// was chosen for this ability of this object before.
+    fn activation_mode_spent(
+        &self,
+        source: ObjectId,
+        index: u32,
+        definition: &AbilityDef,
+        position: usize,
+    ) -> bool {
+        let AbilityDef::ModalActivated { limit, .. } = definition else {
+            return false;
+        };
+        let used = match limit {
+            ActivationLimit::EachModeOncePerTurn => &self.state.per_turn.modal_modes_this_turn.0,
+            ActivationLimit::EachModeOncePerPermanent => &self.state.modal_modes_used,
+            _ => return false,
+        };
+        self.state
+            .source_identity(source)
+            .and_then(|identity| used.get(&(identity, index)))
+            .is_some_and(|mask| position < 64 && mask & (1 << position) != 0)
+    }
+
+    /// Remembers a mode chosen for an ability whose modes are each chosen
+    /// once, on the object that was activated.
+    pub(super) fn record_activation_mode(
+        &mut self,
+        source: DamageSourceRef,
+        index: u32,
+        limit: ActivationLimit,
+        mode: Option<u8>,
+    ) {
+        let used = match limit {
+            ActivationLimit::EachModeOncePerTurn => {
+                &mut self.state.per_turn.modal_modes_this_turn.0
+            }
+            ActivationLimit::EachModeOncePerPermanent => &mut self.state.modal_modes_used,
+            _ => return,
+        };
+        if let Some(mode) = mode.filter(|&mode| mode < 64) {
+            *used.entry((source, index)).or_default() |= 1 << mode;
+        }
+    }
+
     /// Offers use the same selected requirements as announcement, without storing a choice.
     pub(super) fn activation_offer_definition(
         &self,
@@ -127,8 +171,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         modes
             .iter()
-            .find(|mode| self.activation_mode_legal(player, source, index, mode))
-            .map(|mode| selected_definition(definition, mode))
+            .enumerate()
+            .find(|&(position, mode)| {
+                !self.activation_mode_spent(source, index, definition, position)
+                    && self.activation_mode_legal(player, source, index, mode)
+            })
+            .map(|(_, mode)| selected_definition(definition, mode))
     }
 
     pub(super) fn announce_activation_mode(
@@ -176,7 +224,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let options = modes
             .iter()
             .enumerate()
-            .filter(|(_, mode)| self.activation_mode_legal(player, source, ability_index, mode))
+            .filter(|&(position, mode)| {
+                !self.activation_mode_spent(source, ability_index, &definition, position)
+                    && self.activation_mode_legal(player, source, ability_index, mode)
+            })
             .enumerate()
             .map(|(position, (index, _))| CastModeDesc {
                 index: position as u32,

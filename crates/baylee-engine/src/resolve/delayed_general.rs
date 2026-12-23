@@ -110,7 +110,7 @@ pub(super) fn resolve_remembered(
                 SmallVec::new()
             }
         }
-        TriggerRemember::EachTarget => {
+        TriggerRemember::EachTarget | TriggerRemember::TargetsTogether => {
             if res.targets.is_empty() {
                 res.target_players
                     .iter()
@@ -443,7 +443,10 @@ fn register_at_step(
             when: delayed_when,
             action: build_spec(None),
         });
-    } else if remember == TriggerRemember::TargetAndSacrificed {
+    } else if matches!(
+        remember,
+        TriggerRemember::TargetAndSacrificed | TriggerRemember::TargetsTogether
+    ) {
         let objects: Vec<DamageSourceRef> = resolve_remembered(state, res, remember)
             .into_iter()
             .filter_map(|ctx| {

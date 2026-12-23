@@ -1308,6 +1308,17 @@ pub enum AwaitingOp {
     AttackingTokens(Box<super::attacking_tokens::Tokens>),
     /// What the creatures of `Effect::ReselectAttacked` attack from now on.
     ReselectAttacked(Box<super::reselect_attacked::Reselection>),
+    /// Which time counters `Effect::TimeTravel` adds and which it removes.
+    TimeTravel(Box<super::time_travel::Journey>),
+    /// Who does what `Effect::AnyPlayerMayPayCost` offers.
+    AnyPlayersPay(Box<super::any_player_pays::Offer>),
+    /// Which card type `Effect::ChooseCardType` goes on with.
+    ChooseCardType {
+        /// The types offered.
+        types: &'static [baylee_core::types::TypeSet],
+        /// What each of them does.
+        choices: &'static [Effect],
+    },
     /// Which tapped permanents `Effect::UntapChosenPayingEach` pays for.
     UntapPayingEach {
         /// Who chooses and pays.
@@ -2551,6 +2562,19 @@ impl AwaitingOp {
                 254_u8, asked, filter, kind, count, remaining, chosen,
             ))
             .max(1),
+            Self::AnyPlayersPay(offer) => {
+                crate::state::structural_fingerprint(&(255_u8, 785_u16, offer)).max(1)
+            }
+            Self::TimeTravel(journey) => {
+                crate::state::structural_fingerprint(&(255_u8, 787_u16, journey)).max(1)
+            }
+            Self::ReselectAttacked(asked) => {
+                crate::state::structural_fingerprint(&(255_u8, 789_u16, asked)).max(1)
+            }
+            Self::AttackingTokens(tokens) => tokens.fingerprint(),
+            Self::ChooseCardType { types, choices } => {
+                crate::state::structural_fingerprint(&(255_u8, 788_u16, types, choices)).max(1)
+            }
             Self::AnyPlayerPayCost {
                 asked,
                 remaining,

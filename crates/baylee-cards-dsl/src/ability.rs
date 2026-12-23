@@ -57,6 +57,13 @@ pub enum ActivationLimit {
     /// activation bitmask and reset whenever the permanent changes zones.
     /// Appended to preserve replay identities.
     OncePerPermanent,
+    // Lane "effects".
+    /// "Choose one that hasn't been chosen this turn" of a modal activated
+    /// ability: each of its modes once a turn, on this object (`CR 400.7`).
+    EachModeOncePerTurn,
+    /// "Choose one that hasn't been chosen": each of its modes once, for as
+    /// long as this is the same object.
+    EachModeOncePerPermanent,
 }
 
 /// Where an activated ability may be activated from.
@@ -957,6 +964,11 @@ pub enum Condition {
     /// "If you've surveilled this turn" (CR 701.25), as
     /// [`Self::ScriedThisTurn`].
     SurveilledThisTurn,
+    /// "If you control three or more lands with the same name as one
+    /// another": at least this many permanents you control that match share
+    /// one name. A nameless one shares none (CR 201.2a). Appended to
+    /// preserve replay identities.
+    ControlSameName(&'static Filter, u8),
 }
 
 /// Trigger conditions for triggered abilities.

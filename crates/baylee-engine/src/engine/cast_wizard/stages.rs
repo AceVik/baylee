@@ -654,7 +654,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 };
                 let mut options =
                     self.wizard_target_options_relative(&wizard, &req.spec, reference);
-                let (min, max) = req.bounds_with_kicks(wizard.x, u32::from(wizard.times_kicked()));
+                let (min, max) = req.bounds_with_kicks(wizard.x, wizard.times_paid());
                 let mut wizard = wizard;
                 match self.advance_wizard_one_per_player(&mut wizard, req, &options) {
                     OnePerPlayerStep::NotApplicable => {}
@@ -709,7 +709,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         "not enough legal targets",
                     )));
                 }
-                if (options.is_empty() && player_options.is_empty()) || req.max == 0 {
+                if (options.is_empty() && player_options.is_empty())
+                    || (req.max == 0 && (max == 0 || !req.count_is_times_kicked))
+                {
                     // "Up to one" with nothing to point at: the empty answer
                     // is the only one, for the reason the first stage gives.
                     let mut wizard = wizard;
@@ -744,7 +746,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .flatten();
                 let mut options =
                     self.wizard_target_options_relative(&wizard, &req.spec, reference);
-                let (min, max) = req.bounds_with_kicks(wizard.x, u32::from(wizard.times_kicked()));
+                let (min, max) = req.bounds_with_kicks(wizard.x, wizard.times_paid());
                 let mut wizard = wizard;
                 match self.advance_wizard_one_per_player(&mut wizard, req, &options) {
                     OnePerPlayerStep::NotApplicable => {}
@@ -805,7 +807,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         "not enough legal targets",
                     )));
                 }
-                if (options.is_empty() && player_options.is_empty()) || req.max == 0 {
+                if (options.is_empty() && player_options.is_empty())
+                    || (req.max == 0 && (max == 0 || !req.count_is_times_kicked))
+                {
                     let mut wizard = wizard;
                     wizard.target_references.extra.push(Vec::new());
                     wizard
@@ -903,6 +907,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 if skip
                     || (face.additional_costs.len() == 1 && wizard.kicked)
                     || wizard.option == Some(CastModeKind::Kicked)
+                    || matches!(wizard.option, Some(CastModeKind::Mode(_)))
+                        && casting::modes_if_kicked(face).is_some()
                 {
                     let mut wizard = wizard;
                     wizard.stage = WizardStage::OptionalCost;
@@ -956,7 +962,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 }
                 let mut probe = wizard.clone();
                 probe.kicked = true;
-                if !self.announced_cost_payable(&probe) {
+                if !self.announced_cost_payable(&probe) || self.paid_target_missing(&probe) {
                     let mut wizard = wizard;
                     wizard.stage = WizardStage::OptionalCost;
                     self.cast_wizard = Some(wizard);
@@ -1070,7 +1076,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 }
                 let mut paying = wizard.clone();
                 paying.optional_cost_paid = true;
-                if !self.announced_cost_payable(&paying) {
+                if !self.announced_cost_payable(&paying) || self.paid_target_missing(&paying) {
                     let mut wizard = wizard;
                     wizard.optional_cost_decided = true;
                     wizard.stage = WizardStage::Buyback;
