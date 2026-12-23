@@ -6445,9 +6445,9 @@ given to one of them.
   the chair `off_list` when any deck of the set breaks it. The decks of one
   room, those its bridges brought included, hold at most 2 MiB of text
   together (`413`), one body 1 MiB, and an account names decks at most thirty
-  times a minute (`429`), as it starts tables, asks for rematches and picks a
-  list or a format. A rematch plays each deck as it is saved now, and one
-  that grew past the room's 2 MiB as it was.
+  times a minute (`429`), as it starts tables, asks for rematches, picks a
+  list or a format and hands a room on. A rematch plays each deck as it is
+  saved now, and one that grew past the room's 2 MiB as it was.
 - **A deck that breaks its own format** is accepted here as it is on a chair
   of its own, and the listing warns of it. `illegal` names those of the
   shared shelf, with the `legality` a row of `GET /decks` has and for the

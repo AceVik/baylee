@@ -523,6 +523,8 @@ pub struct LobbyGame {
     /// (`docs/protocol.md` §"Spectators"). The host's choice; on unless
     /// they say otherwise.
     pub allow_spectators: bool,
+    /// Whether the decks' warnings are those of the table as it stands.
+    pub(crate) judged: warnings::Judged,
     /// What the engine sends every spectator, one stream for all of them.
     pub spectator_outbox: broadcast::Sender<Bytes>,
     /// How many spectator sockets are open: the listing's count and the
@@ -719,15 +721,23 @@ impl LobbyGame {
             .min_by_key(|s| s.joined_seq.unwrap_or(u64::MAX));
         match next.and_then(|s| s.account_id.clone()) {
             Some(account_id) => {
-                for seat in &mut self.seats {
-                    seat.mcp_offer = None;
-                }
-                self.host = Some(account_id);
-                self.review_after_handover();
+                self.hand_to(account_id);
                 true
             }
             None => false,
         }
+    }
+
+    /// Makes `account_id` the host. The decks of a table that goes by its
+    /// host's are then to be read by another format, which is not done here
+    /// under the lobby's lock but right after it, by the caller
+    /// ([`warnings::catch_up`]).
+    pub(crate) fn hand_to(&mut self, account_id: String) {
+        for seat in &mut self.seats {
+            seat.mcp_offer = None;
+        }
+        self.host = Some(account_id);
+        self.judged = warnings::Judged::No;
     }
 
     /// `account_id` gives up its chair in this waiting room; whether it had
@@ -823,6 +833,7 @@ impl LobbyGame {
             rematch: None,
             parent: None,
             allow_spectators: true,
+            judged: warnings::Judged::Yes,
             spectator_outbox: broadcast::channel(OUTBOX_DEPTH).0,
             watching: 0,
         }

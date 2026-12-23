@@ -995,6 +995,7 @@ pub(crate) struct HostBody {
 /// @return 403: `$ErrorBody` "The account is banned (`ban`) or must accept the terms first (`terms_required`), or the caller is not the host (`not your room`)"
 /// @return 404: `$ErrorBody` "No such room (`no such game`) or chair (`no such seat`)"
 /// @return 409: `$ErrorBody` "The game has started, or nobody sits in that chair"
+/// @return 429: `$ErrorBody` "More than 30 hand-overs by this account in a minute"
 pub(crate) async fn hand_over(
     State(state): State<Shared>,
     headers: HeaderMap,
@@ -1002,7 +1003,9 @@ pub(crate) async fn hand_over(
     Json(body): Json<HostBody>,
 ) -> Result<Json<LobbyListing>, (StatusCode, Json<ErrorBody>)> {
     let account_id = authed(&state, &headers).await?;
-    let facts = state.pool_table().await;
+    if !state.chair_limiter.allow(&format!("host:{account_id}")) {
+        return Err(err(StatusCode::TOO_MANY_REQUESTS, "too many attempts"));
+    }
     {
         let mut lobby = state.lobby.lock();
         let game = lobby
@@ -1023,12 +1026,9 @@ pub(crate) async fn hand_over(
             return Err(err(StatusCode::CONFLICT, "nobody is sitting there"));
         };
         game.places.changed();
-        for seat in &mut game.seats {
-            seat.mcp_offer = None;
-        }
-        game.host = Some(new_host);
-        game.review_decks(facts.as_ref(), None);
+        game.hand_to(new_host);
     }
+    crate::lobby::warnings::catch_up(state.clone()).await;
     // The chairs it handed out and nobody took yet were the host's to give.
     chair::revoke(&state, &id, &account_id);
     state.lobby_moved();
@@ -1072,6 +1072,7 @@ pub(crate) async fn leave_game(
     chair::revoke(&state, &id, &account_id);
     crate::seathost::stop_unseated(&state);
     state.lobby_moved();
+    tokio::spawn(crate::lobby::warnings::catch_up(state));
     Ok(StatusCode::NO_CONTENT)
 }
 

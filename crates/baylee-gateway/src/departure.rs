@@ -63,6 +63,7 @@ pub(crate) fn leave_waiting_rooms(state: &Shared, account_id: &str) -> usize {
     }
     if !left.is_empty() {
         state.lobby_moved();
+        tokio::spawn(crate::lobby::warnings::catch_up(state.clone()));
     }
     left.len()
 }
