@@ -48,7 +48,7 @@ pub use commands::{Command, CommandFault, GroupRef, Target};
 pub use compose::{
     ComposeContext, Composer, ComposerKey, ComposerOutcome, LinkedCard, Suggest, SuggestItem,
 };
-pub use contacts::{Contacts, FriendsView, HeldInvite, place_name, shown_by_central};
+pub use contacts::{Contacts, FriendsView, HeldInvite, Invited, place_name, shown_by_central};
 pub use convs::{
     Body, BodyLink, BodyMention, BodyPrint, ChatLine, ConvId, ConvKind, Conversation, LineKey,
     LineKind, LineState,
@@ -298,6 +298,13 @@ pub enum Effect {
         /// The invite that stands in for its password.
         invite: Option<String>,
     },
+    /// Take a chair in a draft (the lobby takes it from here).
+    JoinDraft {
+        /// The draft.
+        draft: String,
+        /// The invite that stands in for its password.
+        invite: String,
+    },
     /// Watch a table.
     WatchTable {
         /// The lobby game.
@@ -463,7 +470,7 @@ pub enum Intent {
         /// Which.
         id: String,
     },
-    /// Invite a friend to this player's table.
+    /// Invite a friend to this player's table or waiting draft.
     InviteToTable {
         /// Whom.
         tag: String,

@@ -5,6 +5,7 @@ use baylee_cards::draft::{
     DraftAction, DraftPhase, DraftProduct, DraftRoom, DraftStandings, DraftTable,
 };
 use baylee_draft::Draft;
+use baylee_protocol::social::TableBrief;
 
 pub(super) const PICK: u64 = 60;
 pub(super) const BUILD: u64 = 600;
@@ -17,6 +18,10 @@ pub(super) struct Player {
 pub(super) struct Pod {
     pub id: String,
     name: String,
+    /// See [`crate::door`].
+    pub lock: Option<String>,
+    /// Whether a guest opened it.
+    pub guest: bool,
     product: DraftProduct,
     seats: usize,
     created: u64,
@@ -40,6 +45,8 @@ impl Pod {
         Self {
             id: auth::new_id(),
             name,
+            lock: None,
+            guest: false,
             product,
             seats,
             created: now,
@@ -160,7 +167,20 @@ impl Pod {
                 })
                 .collect(),
             product: Some(self.product.clone()),
+            locked: self.lock.is_some(),
         }
+    }
+
+    /// The table as an invite shows it, and what it opens.
+    pub fn brief(&self) -> (TableBrief, Option<String>) {
+        let table = TableBrief {
+            name: self.name.clone(),
+            seats: self.seats as u8,
+            taken: self.players.len() as u8,
+            state: "waiting".to_owned(),
+            locked: self.lock.is_some(),
+        };
+        (table, self.product.name.clone())
     }
 
     pub fn table(&self, seat: usize, lobby: &Lobby, now: u64) -> DraftTable {

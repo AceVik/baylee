@@ -618,7 +618,7 @@ pub(super) fn field_drawn(state: &LobbyState) -> bool {
         Field::TableAssist => matches!(state.play.sheet, Some((_, false))),
         Field::RoomAssist => super::room::presets::here(state),
         Field::TeamName => room && super::room::teams::editing(state),
-        Field::RoomPassword => sheet,
+        Field::RoomPassword => sheet || (!room && state.draft.takes_a_password(state)),
         Field::RoomBoard(seat) => room && state.room_setup_seat == Some(seat),
         Field::RoomCounter => room && state.room_setup_seat.is_some(),
         Field::DeckSearch => (!room && !sheet) || state.room_deck_seat.is_some(),
@@ -987,6 +987,13 @@ fn text_field_keys(
                     let request = state.lobby.join(&game);
                     dispatch(state, mailbox, request);
                 }
+            }
+            Key::Enter
+                if table
+                    && state.lobby.focus() == Field::RoomPassword
+                    && state.draft.takes_a_password(state) =>
+            {
+                super::drafting::password_entered(state, mailbox);
             }
             Key::Enter if table && state.play.sheet.is_some() => {
                 let field = state.lobby.focus();

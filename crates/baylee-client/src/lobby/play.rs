@@ -178,6 +178,35 @@ pub(super) fn draw(
     }
 }
 
+/// The question for the password of the locked table whose Join was pressed.
+fn protected(
+    commands: &mut Commands,
+    root: Entity,
+    state: &LobbyState,
+    metrics: Metrics,
+    kit: Kit,
+) {
+    let Some(id) = &state.play.password_for else {
+        return;
+    };
+    let Some(game) = state.lobby.games().iter().find(|game| game.id == *id) else {
+        return;
+    };
+    let ask = discovery::Protected {
+        name: &strips::table_name(game),
+        refused: None,
+        live: if state.lobby.busy() {
+            Live::No(Phrase::VeilTalking.text(state.lobby.lang()))
+        } else {
+            Live::Yes
+        },
+        join: Press::Play(PlayPress::JoinProtected),
+        close: Press::Play(PlayPress::CloseSheet),
+        order: &super::orders::CREATE,
+    };
+    discovery::password_sheet(commands, root, state, metrics, kit, ask);
+}
+
 fn home(
     commands: &mut Commands,
     root: Entity,
@@ -270,9 +299,7 @@ fn home(
     if state.play.picker {
         picker(commands, root, state, kit, scrolled);
     }
-    if let Some(id) = &state.play.password_for {
-        discovery::password_sheet(commands, root, state, metrics, kit, id);
-    }
+    protected(commands, root, state, metrics, kit);
     if let Some((draft, editing)) = &state.play.sheet {
         create_sheet(
             commands, root, state, metrics, kit, draft, *editing, scrolled,

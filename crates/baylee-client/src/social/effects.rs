@@ -109,6 +109,9 @@ impl SocialHost {
             Effect::Sound(cue) => self.sounds.push(cue),
             Effect::OpenConversation(conv) => self.asks.push(UiAsk::Open(conv)),
             Effect::JoinTable { game, invite } => self.asks.push(UiAsk::Join { game, invite }),
+            Effect::JoinDraft { draft, invite } => {
+                self.asks.push(UiAsk::JoinDraft { draft, invite });
+            }
             Effect::WatchTable { game } => self.asks.push(UiAsk::Watch { game }),
             Effect::OpenDrawer => self.asks.push(UiAsk::Drawer),
             Effect::Copy(text) => self.copy = Some(text),

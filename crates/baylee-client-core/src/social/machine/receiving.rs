@@ -519,25 +519,18 @@ impl Social {
         }
     }
 
-    pub(super) fn invite(&mut self, invite: TableInvite, now_ms: u64, out: &mut Vec<Effect>) {
+    pub(super) fn invite(&mut self, invite: HeldInvite, out: &mut Vec<Effect>) {
         if self.contacts.is_blocked(&invite.from.tag) {
             return;
         }
-        let watch = invite.kind == baylee_protocol::social::InviteKind::Watch;
+        let watch = matches!(invite.to, Invited::Watch(_));
         let name = self.shown_name(&invite.from);
-        let table = super::super::text::clean_name(&invite.table.name);
         let id = invite.id.clone();
-        self.contacts.invites.retain(|i| i.invite.id != id);
-        self.contacts.invites.push(HeldInvite {
-            expires_at: now_ms + u64::from(invite.expires_in) * 1000,
-            invite,
-        });
+        let (phrase, table) = (invite.asks(), invite.table.clone());
+        self.contacts.invites.retain(|i| i.id != id);
+        self.contacts.invites.push(invite);
         let asks = ChatToast {
-            phrase: if watch {
-                ChatPhrase::ToastWatchInvite
-            } else {
-                ChatPhrase::ToastJoinInvite
-            },
+            phrase,
             args: vec![name, table],
             about: About::TableInvite(id.clone()),
             actions: vec![

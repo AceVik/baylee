@@ -138,6 +138,7 @@ impl Bridge {
         let mut snapshot = self.personal.clone();
         snapshot.tables.clone_from(&self.game.tables);
         snapshot.invites.clone_from(&self.game.invites);
+        snapshot.draft_invites.clone_from(&self.game.draft_invites);
         snapshot.settings = self.game.settings;
         // Once Baylee Central's push socket has said who is online, it alone
         // says who is shown: a friend who chose offline there is offline

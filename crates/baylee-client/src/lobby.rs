@@ -1141,11 +1141,18 @@ impl LobbyState {
 #[derive(Resource, Clone, Default)]
 pub(crate) struct Mailbox(Arc<Mutex<Vec<Reply>>>);
 
-/// Tables the chat asked to sit down at: a friend's invite's Join (the
-/// beta.8 social design §11.7), with the invite that stands in for the
+/// Where the chat asked to sit down, with the invite that stands in for the
 /// password.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum ChatJoin {
+    Table(String, Option<String>),
+    Draft(String, String),
+}
+
+/// Tables and drafts the chat asked to sit down at: a friend's invite's Join
+/// (the beta.8 social design §11.7).
 #[derive(Resource, Default)]
-pub(crate) struct ChatJoins(pub(crate) Vec<(String, Option<String>)>);
+pub(crate) struct ChatJoins(pub(crate) Vec<ChatJoin>);
 
 /// Sits down where the chat asked, as the listing's Join does.
 fn chat_joins(mut asks: ResMut<ChatJoins>, mut state: ResMut<LobbyState>, mailbox: Res<Mailbox>) {
@@ -1154,10 +1161,16 @@ fn chat_joins(mut asks: ResMut<ChatJoins>, mut state: ResMut<LobbyState>, mailbo
     }
     state.hub = Hub::Play;
     state.room_away = false;
-    for (game, invite) in std::mem::take(&mut asks.0) {
-        let request = match invite.as_deref() {
-            Some(invite) => state.lobby.join_invited(&game, invite),
-            None => state.lobby.join(&game),
+    for ask in std::mem::take(&mut asks.0) {
+        // A table this player waits at keeps its chair behind the draft.
+        state.room_away = matches!(ask, ChatJoin::Draft(..)) && state.lobby.awaiting().is_some();
+        let request = match ask {
+            ChatJoin::Table(game, Some(invite)) => state.lobby.join_invited(&game, &invite),
+            ChatJoin::Table(game, None) => state.lobby.join(&game),
+            ChatJoin::Draft(draft, invite) => {
+                drafting::join_invited(&mut state, draft, invite);
+                None
+            }
         };
         http::dispatch(&mut state, &mailbox, request);
     }

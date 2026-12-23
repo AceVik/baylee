@@ -3,7 +3,7 @@
 use super::{access::Role, relay::Principal, socket};
 use crate::{
     ErrorBody, HeaderMap, Json, Query, Router, Shared, State, StatusCode, WebSocketUpgrade,
-    authed_session, central, err, get, presence, store,
+    authed_session, central, connection, err, get, presence, store,
 };
 use axum::{
     http::header,
@@ -15,15 +15,16 @@ use std::sync::atomic::Ordering;
 
 type Error = (StatusCode, Json<ErrorBody>);
 
-pub(crate) fn routes() -> Router<Shared> {
+pub(crate) fn routes(state: &Shared) -> Router<Shared> {
     Router::new()
         .route("/world/status", get(world_status))
         .route("/world/realm", get(world_realm))
         .route("/world/worker", get(world_worker))
-        .route(
-            "/world/ws",
-            get(world_player).layer(axum::middleware::from_fn(crate::connection::keep_pace)),
-        )
+        .merge(connection::players(
+            &state.player_sockets,
+            connection::WORLD,
+            Router::new().route("/world/ws", get(world_player)),
+        ))
 }
 
 #[derive(Deserialize)]
@@ -206,6 +207,7 @@ async fn world_player(
     Ok(ws
         .max_message_size(MAX_CLIENT)
         .max_frame_size(MAX_CLIENT)
+        .read_buffer_size(crate::routes::PLAYER_READ_BUFFER)
         .on_upgrade(move |socket| async move {
             let _place = place;
             socket::serve(socket, link, principal, state).await;

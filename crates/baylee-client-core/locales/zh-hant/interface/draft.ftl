@@ -8,11 +8,10 @@ DraftComplete = 完整
 DraftMissing = 缺 { $count } 張
 DraftPackPlay = 對戰補充包
 DraftPackDraft = 輪抽補充包
-DraftPackClassic = 印張
 DraftPackOther = 補充包
 DraftPackBaylee = Baylee 補充包
 DraftCards = { $count } 張牌
-DraftPacksEach = 每人 { $count } 包
+DraftPacksEach = 每人打開 { $count } 包
 DraftPacksOf = { $packs } 包，每包 { $count } 張
 DraftHolds = { $size } 張牌：{ $parts }。
 DraftSlotCommon =
@@ -32,13 +31,13 @@ DraftSlotRareOrMythic =
        *[other] { $range } 張稀有或祕稀牌
     }
 DraftSlotAny = { $range } 張任意稀有度
-DraftSlotSpecial = { $range } 張來自單獨印張
+DraftSlotSpecial = { $range } 張特殊牌
 DraftSlotLand =
     { $count ->
        *[other] { $range } 張地
     }
 DraftSlotOther = 另外 { $range } 張
-DraftReplaced = 無法按印刷內容使用，改用同一印張的另一張牌：{ $names }
+DraftReplaced = 無法按印刷內容使用，由另一張牌代替：{ $names }
 DraftNotBuilt = { $all } 張牌中有 { $missing } 張尚未實作，不會出現。
 DraftSearch = 搜尋系列或代碼
 DraftYear = 年份：{ $year }
@@ -68,10 +67,13 @@ DraftHost = 房主
 DraftChairOpen = 空位
 DraftHouseFills = 空位由系統玩家補上。
 DraftPodClosed = 牌桌已關閉。
+# After eight wrong passwords. Said under the password box of a locked pod.
+DraftAskInvite = 密碼錯誤次數過多。請等五分鐘，或請人邀請你：有邀請就能馬上加入。
 # A draft that had begun and is no longer there.
 DraftGone = 此輪抽已結束。伺服器已重新啟動或時間已用完。
 DraftLeavePod = 要離開這張牌桌嗎？
 DraftLeaveAsk = 要離開輪抽嗎？系統會替你抓完牌，你的對局將判負。
+DraftLeaveDone = 輪抽已結束。離開後將無法再開啟結果和這副套牌。
 DraftStay = 留下
 DraftLeave = 離開
 DraftPackOf = 第 { $pack } 包，共 { $packs } 包
@@ -82,6 +84,7 @@ DraftPassRight = 向右傳給 { $name }
 DraftChoose = 請選擇一張牌
 DraftPickCard = 抓取 { $name }
 DraftPick = 抓取
+DraftSending = 正在傳送…
 DraftPickedForYou = 已替你抓取：{ $name }
 DraftNextPack = 正在等待下一包
 DraftStillPicking = { $count } 人仍在選擇
@@ -109,6 +112,7 @@ DraftKeepBuilding = 繼續組牌
 DraftAutoAsk = 要用推薦套牌取代你的套牌嗎？
 DraftReplace = 取代
 DraftLocked = 套牌已登記。正在等待 { $count } 位玩家。
+DraftNotHandedIn = 你的套牌沒有提交：{ $reason }
 DraftTimeRanOut = 時間已到：已登記推薦套牌。
 DraftRoundOf = 第 { $round } 輪，共 { $rounds } 輪
 DraftYourMatch = 你的對手：{ $name }
@@ -128,6 +132,7 @@ DraftLost = 負 { $name }
 # Arguments: name
 DraftLostAway = 負 { $name } (缺席)
 DraftDrawn = 平 { $name }
+DraftLegend = 勝：獲勝 · 負：落敗 · 平：平手
 DraftPlaying = 正與 { $name } 對局
 DraftVersus = 對 { $name }
 DraftLineLost = 連線中斷。正在重試…

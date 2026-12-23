@@ -2607,7 +2607,9 @@ dependencies = [
 name = "baylee-metered"
 version = "0.4.4-beta.o1"
 dependencies = [
+ "axum",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -2934,6 +2936,7 @@ dependencies = [
  "axum",
  "baylee-account",
  "baylee-core",
+ "baylee-metered",
  "baylee-protocol",
  "baylee-tower",
  "baylee-tower-api",

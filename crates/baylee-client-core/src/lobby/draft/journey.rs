@@ -40,7 +40,9 @@ impl Journey {
 
     /// Takes a reading in. `known` is how many cards of this draft an earlier
     /// visit had seen, if one is on record; it only counts for the first.
-    pub fn read(&mut self, table: &DraftTable, known: Option<usize>) {
+    /// `watched` is whether the player had the draft before them ever since
+    /// the reading before.
+    pub fn read(&mut self, table: &DraftTable, known: Option<usize>, watched: bool) {
         let Some(view) = &table.view else {
             return;
         };
@@ -71,9 +73,10 @@ impl Journey {
             self.last = Some(LastPick { card, house: !own });
         }
         self.sent = None;
-        // One card the clock took is said where the last pick stands. More
-        // than one, or one from before this visit, happened out of sight.
-        if first || taken.len() > 1 {
+        // One card the clock took before the player's eyes is said where the
+        // last pick stands. More than one, or any while they were elsewhere,
+        // happened out of sight.
+        if first || !watched || taken.len() > 1 {
             self.away.extend(taken);
         }
         self.seen = view.pool.len();

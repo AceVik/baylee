@@ -7,7 +7,7 @@ use zeroize::Zeroizing;
 
 use baylee_protocol::social::{
     Conv, Delivered, DeviceList, Down, FriendEvent, GroupEvent, KeysAnswer, MAX_KEY_TAGS, Notice,
-    Person, PresenceSet, Sender, Shown, Status, TableInvite, Up, Why,
+    Person, PresenceSet, Sender, Shown, Status, Up, Why,
 };
 use baylee_seal::b64::url;
 use baylee_seal::{DeviceSecrets, Entropy, RestKind, at_rest_open, at_rest_seal};
@@ -17,7 +17,7 @@ use crate::bugreport::refs::{Candidates, CardRef, PlayerRef};
 
 use super::commands::{GroupRef, Target};
 use super::compose::{ComposeContext, Composer, ComposerKey, ComposerOutcome, LinkedCard};
-use super::contacts::{Contacts, FriendsView, HeldInvite};
+use super::contacts::{Contacts, FriendsView, HeldInvite, Invited};
 use super::convs::{Body, ChatLine, ConvId, ConvKind, Conversation, LineKey, LineKind, LineState};
 use super::disk::{ChatDisk, STATE_FILE};
 use super::history::{self, Evidence, Record};
@@ -258,6 +258,8 @@ pub struct Social {
     retry_register_at: Option<u64>,
     registering: bool,
     table: Option<TableContext>,
+    /// The draft the player waits in, while a friend can be invited to it.
+    draft: Option<String>,
     /// Who sat at the kept tables, on this device only.
     notes: tables::TableNotes,
     /// Whether a game ran at `table` while this player sat at it.
@@ -390,6 +392,7 @@ impl Social {
             retry_register_at: None,
             registering: false,
             table: None,
+            draft: None,
             notes: tables::TableNotes::default(),
             played_here: false,
             composer: Composer::new(),
@@ -636,7 +639,7 @@ impl Social {
                 .group_invites
                 .iter()
                 .any(|invite| invite.group == *id),
-            About::TableInvite(id) => !self.contacts.invites.iter().any(|i| i.invite.id == *id),
+            About::TableInvite(id) => !self.contacts.invites.iter().any(|i| i.id == *id),
             About::People
             | About::Devices
             | About::MyTable
@@ -809,9 +812,7 @@ impl Social {
                     if let Ok(Id { id }) = serde_json::from_slice::<Id>(body) {
                         self.sent_invites.insert(id, person.clone());
                     }
-                    if let Some(conv) = self.table.as_ref().and_then(TableContext::table_conv) {
-                        self.notice(&conv, ChatPhrase::Invited, vec![person.handle], now_ms);
-                    }
+                    self.tell_the_inviter(ChatPhrase::Invited, person.handle, now_ms, &mut out);
                 } else {
                     out.push(refusal_toast(status));
                 }
@@ -1073,19 +1074,15 @@ impl Social {
                     self.request_keys(&[tag], &mut out);
                 }
             }
-            Down::Invite(invite) => self.invite(invite, now_ms, &mut out),
+            Down::Invite(invite) => self.invite(HeldInvite::table(invite, now_ms), &mut out),
+            Down::DraftInvite(invite) => self.invite(HeldInvite::draft(invite, now_ms), &mut out),
             Down::InviteGone { id, answer } => {
-                self.contacts.invites.retain(|i| i.invite.id != id);
+                self.contacts.invites.retain(|i| i.id != id);
                 if let Some(person) = self.sent_invites.remove(&id)
                     && answer == Some(baylee_protocol::social::InviteAnswer::Declined)
-                    && let Some(conv) = self.table.as_ref().and_then(TableContext::table_conv)
                 {
-                    self.notice(
-                        &conv,
-                        ChatPhrase::InviteDeclined,
-                        vec![person.handle],
-                        now_ms,
-                    );
+                    let handle = person.handle;
+                    self.tell_the_inviter(ChatPhrase::InviteDeclined, handle, now_ms, &mut out);
                 }
             }
             Down::Notice { conv, notice } => {
@@ -1497,6 +1494,43 @@ impl Social {
     #[must_use]
     pub fn person(&self, tag: &str) -> Person {
         self.person_of(tag)
+    }
+
+    /// The draft the player waits in, while it has a free chair and its
+    /// gateway takes invites to it.
+    pub fn on_draft(&mut self, draft: Option<String>) {
+        if self.draft != draft {
+            self.draft = draft;
+            self.bump();
+        }
+    }
+
+    /// The draft last told by [`Self::on_draft`].
+    #[must_use]
+    pub fn draft(&self) -> Option<&str> {
+        self.draft.as_deref()
+    }
+
+    /// Whether a friend can be invited to where the player sits.
+    #[must_use]
+    pub fn has_a_chair_to_offer(&self) -> bool {
+        self.draft.is_some() || self.table.as_ref().is_some_and(|table| !table.watching)
+    }
+
+    /// What became of an invite: a line in the table's chat, and a notice
+    /// where the player waits in a draft, which has none.
+    fn tell_the_inviter(
+        &mut self,
+        phrase: ChatPhrase,
+        handle: String,
+        now_ms: u64,
+        out: &mut Vec<Effect>,
+    ) {
+        if let Some(conv) = self.table.as_ref().and_then(TableContext::table_conv) {
+            self.notice(&conv, phrase, vec![handle], now_ms);
+        } else if self.draft.is_some() {
+            out.push(Effect::Toast(notice(About::Answer, phrase, vec![handle])));
+        }
     }
 
     /// The table the player is at, as the client last said.

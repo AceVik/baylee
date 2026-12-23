@@ -1,11 +1,13 @@
 //! What comes back from the gateway, and the clock that runs meanwhile.
-use super::act::{enter, send};
-use super::desk::{Desk, InFlight, Side, Tab, What};
+use super::act::{close_question, enter, send};
+use super::desk::{Desk, SetCode, Side, Tab, What};
 use super::http::{self, Fault};
+use super::kept;
 use crate::DuelPhase;
 use crate::hud::palette;
 use crate::lobby::{Hub, LobbyState, Mailbox, Screen};
-use baylee_cards::draft::{DraftLobby, DraftPhase, DraftStandings};
+use crate::shellkit::InputClass;
+use baylee_cards::draft::{DraftLobby, DraftPhase, DraftRequest, DraftStandings};
 use baylee_client_core::{i18n::Phrase, lobby::draft::SetShelf};
 use bevy::prelude::*;
 use std::time::Duration;
@@ -55,6 +57,7 @@ pub(in crate::lobby) fn update(
     mut clipboard: Option<ResMut<bevy::clipboard::Clipboard>>,
     mut pending: Local<Option<(u64, bevy::clipboard::ClipboardRead)>>,
     touch: Option<Res<crate::ui_button::TouchHelp>>,
+    pinned: Option<Res<crate::shellkit::size::PinnedInput>>,
     windows: Query<&Window>,
     mailbox: Res<Mailbox>,
     mut clocks: Clocks,
@@ -80,9 +83,10 @@ pub(in crate::lobby) fn update(
                 ..default()
             };
         }
-        raw.draft.touch = touch
-            .as_deref()
-            .is_some_and(crate::ui_button::TouchHelp::active);
+        raw.draft.touch = pinned.is_some_and(|input| input.0 == InputClass::Touch)
+            || touch
+                .as_deref()
+                .is_some_and(crate::ui_button::TouchHelp::active);
         raw.draft.since += delta;
         if let Some(window) = windows.iter().next() {
             raw.draft.window = window.size();
@@ -125,7 +129,11 @@ pub(in crate::lobby) fn keep_time(mut state: ResMut<LobbyState>, phase: Res<Stat
     if !state.draft.owned(&state) || !Desk::reachable(&state) {
         return;
     }
-    if (*phase.get() != DuelPhase::Closed || !at_home(&state))
+    let away = *phase.get() != DuelPhase::Closed || !at_home(&state);
+    if away || !state.draft.visible(&state) {
+        state.bypass_change_detection().draft.turned_away = true;
+    }
+    if away
         && let Some((what, answer)) = state.draft.request.as_ref().and_then(|request| {
             let answer = request.reply.lock().ok()?.take()?;
             Some((request.what.clone(), answer))
@@ -154,8 +162,33 @@ fn hear_away(state: &mut LobbyState, what: &What, answer: Result<DraftLobby, Fau
             }
         }
         // Nobody asked for a reading here, and the page will read again.
-        Err(fault) if *what != What::Read => state.lobby.say(fault.text),
+        Err(fault) if *what != What::Read => {
+            let said = told(state, what, fault);
+            state.lobby.say(said);
+        }
         Err(_) => (),
+    }
+}
+
+/// How a refusal is told where its button is not in sight.
+fn told(state: &LobbyState, what: &What, fault: Fault) -> String {
+    match what {
+        What::Deck => Phrase::DraftNotHandedIn.fill(state.lobby.lang(), &[&fault.text]),
+        What::Join(_) if fault.many => Phrase::DraftAskInvite.text(state.lobby.lang()).into(),
+        _ => fault.text,
+    }
+}
+
+/// The pod whose password is asked for took the player, or went away.
+fn settle_the_question(state: &mut LobbyState) {
+    let data = &state.draft.data;
+    if data.current.is_some() {
+        close_question(state);
+    } else if let Some((id, _)) = &state.draft.door.asks
+        && !data.rooms.iter().any(|room| room.id == *id)
+    {
+        close_question(state);
+        state.draft.vanished = Some(Phrase::DraftPodClosed);
     }
 }
 
@@ -277,7 +310,7 @@ const LAST_SECONDS: Duration = Duration::from_secs(5);
 /// Whether the player's own deck would be lost with the next few seconds.
 /// Once they are over the gateway has registered its suggestion.
 fn out_of_time(desk: &Desk) -> bool {
-    !desk.request.as_ref().is_some_and(InFlight::writing)
+    !desk.sending()
         && desk.in_time.as_deref() != Some(desk.edit.room())
         && desk.view().is_some_and(|v| v.phase == DraftPhase::Building)
         && desk
@@ -296,7 +329,7 @@ fn register_in_time(state: &mut LobbyState) {
         return;
     };
     state.draft.in_time = Some(state.draft.edit.room().to_owned());
-    send(state, Some(request), None, What::Act);
+    send(state, Some(request), None, What::Deck);
     let note = Phrase::DraftInTime.text(state.lobby.lang());
     state.lobby.note_said(note);
 }
@@ -316,6 +349,16 @@ fn pause(desk: &Desk) -> f32 {
 fn poll(state: &mut ResMut<LobbyState>, delta: f32, mailbox: &Mailbox) {
     let raw = state.bypass_change_detection();
     let Some(request) = raw.draft.request.as_mut() else {
+        if let Some((id, invite)) = raw.draft.invited.take() {
+            let what = What::Join(id.clone());
+            let request = DraftRequest::Join {
+                id,
+                password: None,
+                invite: Some(invite),
+            };
+            send(state, Some(request), None, what);
+            return;
+        }
         raw.draft.interval += delta;
         // Whether a draft of this account still runs is asked once, so that
         // the lobby can lead back into it.
@@ -360,14 +403,17 @@ fn arrived(state: &mut ResMut<LobbyState>, mut data: DraftLobby, what: &What, ma
                 && raw.draft.open
                 && (*what != What::Read || room(&raw.draft.data) == room(&data))
         });
-        let known = (room(&raw.draft.data) != room(&data))
-            .then(kept::known)
-            .flatten();
+        let first = room(&raw.draft.data) != room(&data);
+        let known = first.then(kept::known).flatten();
         state.draft.apply(data, known);
+        if first {
+            super::build::take_up(state);
+        }
         if *what == What::Leave {
             // Who left knows why it is gone.
             state.draft.vanished = None;
         }
+        settle_the_question(state);
         if let Some((id, seen)) = state.draft.journey.seen() {
             kept::keep(id, seen);
         }
@@ -377,7 +423,9 @@ fn arrived(state: &mut ResMut<LobbyState>, mut data: DraftLobby, what: &What, ma
         }
     }
     let bare = state.draft.clock.is_none() != left.is_none();
-    state.bypass_change_detection().draft.wind(left);
+    let raw = state.bypass_change_detection();
+    raw.draft.turned_away = false;
+    raw.draft.wind(left);
     if heard || bare {
         state.draft.failures = 0;
         if *what != What::Read || state.draft.unreached {
@@ -395,6 +443,12 @@ fn failed(state: &mut ResMut<LobbyState>, fault: Fault, what: &What) {
     }
     let raw = state.bypass_change_detection();
     if !raw.draft.open {
+        // The page is closed, so the lobby says it: a deck that went out in
+        // the last seconds and was refused is lost otherwise unheard.
+        if *what != What::Read {
+            let said = told(state, what, fault);
+            state.lobby.say(said);
+        }
         return;
     }
     if fault.line || *what == What::Read {
@@ -416,20 +470,29 @@ fn failed(state: &mut ResMut<LobbyState>, fault: Fault, what: &What) {
             return;
         }
         What::Join(id) => {
-            state.draft.door.refused = Some((id.clone(), fault.text));
             state.draft.interval = f32::MAX;
-            return;
+            let door = &state.draft.data;
+            // A pod that is on no list, an invite's most of all, has no line
+            // to say it in.
+            if door.current.is_none() && door.rooms.iter().any(|room| room.id == *id) {
+                if state.draft.door.asks.is_some() {
+                    state.lobby.select_all();
+                }
+                state.draft.door.refused = Some((id.clone(), told(state, what, fault)));
+                return;
+            }
         }
         _ => {}
     }
     // A refusal the player has not read yet outranks a reading that failed
     // behind it.
+    let said = told(state, what, fault);
     let raw = state.bypass_change_detection();
     let writing = *what != What::Read;
     if writing || raw.draft.unreached || raw.draft.error.is_empty() {
         raw.draft.unreached = !writing;
-        if raw.draft.error != fault.text {
-            state.draft.error = fault.text;
+        if raw.draft.error != said {
+            state.draft.error = said;
         }
     }
 }
@@ -467,6 +530,8 @@ fn lists(state: &mut ResMut<LobbyState>, delta: f32) {
             Ok((404, _)) => desk.shelf.older_gateway(),
             _ => desk.shelf_side.failed = true,
         }
+        let [complete, _] = desk.shelf.search("");
+        desk.newest = complete.first().and_then(|set| SetCode::of(&set.code));
     } else if raw.draft.shelf.is_empty()
         && raw.draft.shelf_side.reply.is_none()
         && !raw.draft.shelf_side.failed
@@ -527,25 +592,4 @@ fn board(bytes: &[u8]) -> Option<DraftStandings> {
                 && row.matches.iter().all(|played| played.opponent < 8)
         });
     fits.then_some(board)
-}
-
-/// How much of a draft's pool this player has seen, kept beside the client's
-/// settings: a client started again can say what the house took meanwhile.
-mod kept {
-    use crate::settings::store;
-
-    const FILE: &str = "draft-seen.json";
-
-    pub(super) fn known() -> Option<(String, usize)> {
-        serde_json::from_str(&store::read_named(FILE)?).ok()
-    }
-
-    pub(super) fn keep(id: &str, seen: usize) {
-        if known().is_some_and(|(kept, n)| kept == id && n == seen) {
-            return;
-        }
-        if let Ok(text) = serde_json::to_string(&(id, seen)) {
-            store::write_named(FILE, &text);
-        }
-    }
 }

@@ -128,6 +128,8 @@ pub(crate) enum UiAsk {
         game: String,
         invite: Option<String>,
     },
+    /// Take a chair in a draft (an invite's Join).
+    JoinDraft { draft: String, invite: String },
     /// Watch a table.
     Watch { game: String },
     /// Open the friends drawer.
@@ -804,17 +806,15 @@ pub(crate) fn waiting(
         detail: None,
         about: About::FriendRequest(person.tag.clone()),
     }));
-    notices.extend(view.invites.iter().map(|held| {
-        let invite = &held.invite;
-        let (glyph, phrase) = match invite.kind {
-            baylee_protocol::social::InviteKind::Join => (glyph::PLAY, ChatPhrase::ToastJoinInvite),
-            baylee_protocol::social::InviteKind::Watch => {
-                (glyph::EYE, ChatPhrase::ToastWatchInvite)
-            }
-        };
+    notices.extend(view.invites.iter().map(|invite| {
         Notice {
-            glyph,
-            text: phrase.fill(lang, &[&invite.from.handle, &invite.table.name]),
+            glyph: match invite.to {
+                social::Invited::Watch(_) => glyph::EYE,
+                social::Invited::Join(_) | social::Invited::Draft(_) => glyph::PLAY,
+            },
+            text: invite
+                .asks()
+                .fill(lang, &[&invite.from.handle, &invite.table]),
             detail: None,
             about: About::TableInvite(invite.id.clone()),
         }
@@ -1015,6 +1015,12 @@ fn table_context(
     let next = context_of(&lobby, duel.as_deref().filter(|_| at_table), at_table);
     #[cfg(feature = "dev-control")]
     let next = next.or_else(|| host.staged_table.clone().filter(|_| at_table));
+    let draft = lobby.draft_takes_friends();
+    if host.machine().and_then(social::Social::draft) != draft.as_deref()
+        && let Some(machine) = host.machine.as_mut()
+    {
+        machine.on_draft(draft);
+    }
     if host.table.as_ref() == Some(&next) {
         return;
     }
@@ -1180,7 +1186,14 @@ pub(crate) fn state_json(host: &SocialHost, ui: &ChatUi) -> serde_json::Value {
         "outgoing": friends.outgoing.iter().map(|p| p.handle.clone()).collect::<Vec<_>>(),
         "groups": machine.contacts().groups.iter().map(|g| serde_json::json!({"id": g.id, "name": g.name, "members": g.members.len()})).collect::<Vec<_>>(),
         "group_invites": machine.contacts().group_invites.iter().map(|i| serde_json::json!({"group": i.group, "name": i.name, "from": i.inviter.handle})).collect::<Vec<_>>(),
-        "invites": machine.contacts().invites.iter().map(|i| serde_json::json!({"id": i.invite.id, "from": i.invite.from.handle, "game": i.invite.game})).collect::<Vec<_>>(),
+        "invites": machine.contacts().invites.iter().map(|i| {
+            let (kind, to) = match &i.to {
+                social::Invited::Join(game) => ("game", game),
+                social::Invited::Watch(game) => ("watch", game),
+                social::Invited::Draft(draft) => ("draft", draft),
+            };
+            serde_json::json!({"id": i.id, "from": i.from.handle, kind: to})
+        }).collect::<Vec<_>>(),
         "conversations": machine.conversations().iter().map(|c| serde_json::json!({
             "id": c.id.to_string(),
             "title": c.title,

@@ -4,7 +4,7 @@
 //! table invites (`403`); it may register its one device, fetch keys, block
 //! and set its settings.
 
-use super::invites::Invite;
+use super::invites::{Draft, Invite};
 use super::{members, person, presence, refresh_friends, socket::group_info, tag_number, uid};
 use crate::{ErrorBody, Shared, authed_session, db_down, err, store};
 use axum::Router;
@@ -17,9 +17,9 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use baylee_db::social::{self as db, Who};
 use baylee_protocol::social::{
     self as wire, AccountKeys, Conv, Created, DeviceKey, DeviceList, DeviceRegistration, DeviceRow,
-    Down, FriendEvent, FriendRequest, GroupEvent, GroupName, InviteDecline, InviteKind,
-    InviteRequest, KeysAnswer, Notice, PlayerLookup, RequestAnswer, RequestState, SocialSettings,
-    TableBrief, TagBody,
+    Down, DraftInviteRequest, FriendEvent, FriendRequest, GroupEvent, GroupName, InviteDecline,
+    InviteKind, InviteRequest, KeysAnswer, Notice, PlayerLookup, RequestAnswer, RequestState,
+    SocialSettings, TableBrief, TagBody,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use uuid::Uuid;
@@ -56,6 +56,7 @@ pub(crate) fn routes() -> Router<Shared> {
         .route("/social/groups/{id}/members/{tag}", delete(remove_member))
         .route("/social/groups/{id}/owner", post(hand_over))
         .route("/social/invites", post(invite_to_table))
+        .route("/social/invites/draft", post(invite_to_draft))
         .route("/social/invites/{id}", delete(close_invite))
         .route("/social/reports", post(super::report::post_report))
 }
@@ -755,7 +756,8 @@ async fn cancel(
 /// @scope public
 /// @operation-id `social_unfriend`
 /// @summary End a friendship
-/// @description Ends the friendship with this player; both are told.
+/// @description Ends the friendship with this player, and the open invites
+/// between the two; both are told.
 /// @tag Social
 /// @security bearer
 /// @insert `SessionRefusals`
@@ -777,6 +779,7 @@ async fn unfriend(
     {
         return Err(err(StatusCode::NOT_FOUND, "not friends"));
     }
+    close_invites_between(&state, &caller, other.id);
     let me = me(&state, &caller).await?;
     refresh_friends(&state, &[caller.id, other.id]).await;
     state.social.push(
@@ -790,6 +793,15 @@ async fn unfriend(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// Only friends are invited, so an invite ends with the friendship.
+fn close_invites_between(state: &Shared, caller: &Caller, other: Uuid) {
+    let other = other.to_string();
+    let mut invites = state.social.invites.lock();
+    let tell = invites.close_between(&caller.account, &other);
+    drop(invites);
+    state.social.tell(tell);
+}
+
 /// `POST /social/blocks`: also ends any friendship and requests both ways.
 ///
 /// @route POST /social/blocks
@@ -797,7 +809,7 @@ async fn unfriend(
 /// @operation-id `social_block`
 /// @summary Block a player
 /// @description Blocks a player, by tag, which also ends a friendship and
-/// the requests both ways. Their messages are no longer delivered to the
+/// the requests and open invites both ways. Their messages are no longer delivered to the
 /// caller; they are told that a friendship or request ended, never of the
 /// block.
 /// @tag Social
@@ -820,6 +832,7 @@ async fn block(
     let ended = db::block(&state.db, caller.id, other.id)
         .await
         .map_err(down)?;
+    close_invites_between(&state, &caller, other.id);
     let me = me(&state, &caller).await?;
     let them = other.id.to_string();
     refresh_friends(&state, &[caller.id, other.id]).await;
@@ -1447,82 +1460,164 @@ async fn invite_to_table(
     headers: HeaderMap,
     Json(body): Json<InviteRequest>,
 ) -> Answer<(StatusCode, Json<Created>)> {
-    let caller = caller(&state, &headers).await?;
-    registered(&caller)?;
-    let invitee = by_tag(&state, &body.tag).await?;
-    let friend = db::relation(&state.db, caller.id, invitee.id)
-        .await
-        .map_err(down)?
-        .friend;
-    if !friend {
-        return Err(err(StatusCode::FORBIDDEN, "only friends are invited"));
-    }
-    let (kind, table) = {
-        let lobby = state.lobby.lock();
-        let game = lobby
-            .games
-            .get(&body.game)
-            .ok_or_else(|| err(StatusCode::FORBIDDEN, "you do not sit at that table"))?;
-        if !members::seated(game, None).contains(&caller.account) {
-            return Err(err(StatusCode::FORBIDDEN, "you do not sit at that table"));
+    invite(&state, &headers, &body.tag, &Table::Game(body.game)).await
+}
+
+/// `POST /social/invites/draft`: to the caller's waiting draft.
+///
+/// @route POST /social/invites/draft
+/// @scope public
+/// @operation-id `social_invite_to_draft`
+/// @summary Invite a friend to the caller's draft
+/// @description Invites a friend to the draft the caller sits in, while it
+/// waits for players and has a free seat. It stands ten minutes, ends with
+/// the draft's start and replaces an earlier invite of that friend to that
+/// draft. It also ends when the caller leaves the draft and with the
+/// friendship. It stands in for the draft's password as `invite` of `Join`
+/// at `POST /lobby/draft`. A gateway from before it answers `405`: `doors` of
+/// `GET /lobby/draft` says beforehand whether there is one.
+/// @tag Social
+/// @security bearer
+/// @insert `SessionRefusals`
+/// @return 201: `$Created` "The invite's id"
+/// @return 403: `$ErrorBody` "This gateway has no chat, the caller is a guest (who has no friends list), the invitee is not a friend, the caller does not sit in that draft, or it has started or no free seat, or the account is banned (`ban`) or must accept the terms in force first (`terms_required`)"
+/// @return 404: `$ErrorBody` "No such player"
+/// @return 429: `$ErrorBody` "Past 30 invites an hour (group and table invites together)"
+async fn invite_to_draft(
+    State(state): State<Shared>,
+    headers: HeaderMap,
+    Json(body): Json<DraftInviteRequest>,
+) -> Answer<(StatusCode, Json<Created>)> {
+    invite(&state, &headers, &body.tag, &Table::Draft(body.draft)).await
+}
+
+/// Where somebody is invited to.
+enum Table {
+    Game(String),
+    Draft(String),
+}
+
+/// What an invite there offers now.
+struct Offer {
+    kind: InviteKind,
+    draft: Option<Draft>,
+    table: TableBrief,
+}
+
+/// What `account` may offer at `table`, where it has to sit.
+fn offer(state: &Shared, account: &str, table: &Table) -> Answer<Offer> {
+    let refused = |why| err(StatusCode::FORBIDDEN, why);
+    let id = match table {
+        Table::Game(id) => id,
+        Table::Draft(id) => {
+            let (table, opens) = state
+                .drafts
+                .invitable(id, account)
+                .ok_or_else(|| refused("you do not sit in a waiting draft with a free seat"))?;
+            return Ok(Offer {
+                kind: InviteKind::Join,
+                draft: Some(Draft { opens }),
+                table,
+            });
         }
-        let kind = match game.state {
-            crate::LobbyState::Waiting
-                if game
-                    .seats
-                    .iter()
-                    .any(|s| s.kind == crate::lobby::SeatKind::Human && !s.occupied()) =>
-            {
-                InviteKind::Join
-            }
-            crate::LobbyState::Playing if game.allow_spectators => InviteKind::Watch,
-            _ => {
-                return Err(err(
-                    StatusCode::FORBIDDEN,
-                    "that table has no chair or watching to offer",
-                ));
-            }
-        };
-        let state_word = match game.state {
-            crate::LobbyState::Waiting => "waiting",
-            crate::LobbyState::Playing => "playing",
-            crate::LobbyState::Over => "over",
-        };
-        (
-            kind,
-            TableBrief {
-                name: game.name.clone(),
-                seats: u8::try_from(game.seats.len()).unwrap_or(u8::MAX),
-                taken: u8::try_from(game.seats.iter().filter(|s| s.occupied()).count())
-                    .unwrap_or(u8::MAX),
-                state: state_word.to_owned(),
-                locked: game.password_hash.is_some(),
-            },
-        )
     };
+    let lobby = state.lobby.lock();
+    let game = lobby
+        .games
+        .get(id)
+        .filter(|game| members::seated(game, None).iter().any(|a| a == account))
+        .ok_or_else(|| refused("you do not sit at that table"))?;
+    let mut people = game
+        .seats
+        .iter()
+        .filter(|s| s.kind == crate::lobby::SeatKind::Human);
+    let (kind, state) = match game.state {
+        crate::LobbyState::Waiting if people.any(|s| !s.occupied()) => {
+            (InviteKind::Join, "waiting")
+        }
+        crate::LobbyState::Playing if game.allow_spectators => (InviteKind::Watch, "playing"),
+        _ => return Err(refused(NOTHING_TO_OFFER)),
+    };
+    Ok(Offer {
+        kind,
+        draft: None,
+        table: TableBrief {
+            name: game.name.clone(),
+            seats: u8::try_from(game.seats.len()).unwrap_or(u8::MAX),
+            taken: u8::try_from(game.seats.iter().filter(|s| s.occupied()).count())
+                .unwrap_or(u8::MAX),
+            state: state.to_owned(),
+            locked: game.password_hash.is_some(),
+        },
+    })
+}
+
+const NOTHING_TO_OFFER: &str = "that table has no chair or watching to offer";
+
+/// The friend of the caller's with this tag. Nobody else is invited.
+async fn invitee(state: &Shared, caller: &Caller, tag: &str) -> Answer<Uuid> {
+    let invitee = by_tag(state, tag).await?.id;
+    let relation = db::relation(&state.db, caller.id, invitee)
+        .await
+        .map_err(down)?;
+    if relation.friend {
+        Ok(invitee)
+    } else {
+        Err(err(StatusCode::FORBIDDEN, "only friends are invited"))
+    }
+}
+
+async fn invite(
+    state: &Shared,
+    headers: &HeaderMap,
+    tag: &str,
+    to: &Table,
+) -> Answer<(StatusCode, Json<Created>)> {
+    let caller = caller(state, headers).await?;
+    registered(&caller)?;
+    let friend = invitee(state, &caller, tag).await?;
+    let offered = offer(state, &caller.account, to)?;
     if !state.social.invite_limiter.allow(&caller.account) {
         return Err(err(StatusCode::TOO_MANY_REQUESTS, "too many invites"));
     }
-    let me = me(&state, &caller).await?;
-    let now = std::time::Instant::now();
-    let invite = Invite {
-        id: Uuid::now_v7().to_string(),
+    let me = me(state, &caller).await?;
+    let (Table::Game(game) | Table::Draft(game)) = to;
+    let kind = offered.kind;
+    let id = Uuid::now_v7().to_string();
+    let replaced = state.social.invites.lock().add(Invite {
+        id: id.clone(),
         from: caller.account.clone(),
         from_person: person(&me),
-        to: invitee.id.to_string(),
-        game: body.game,
+        to: friend.to_string(),
+        game: game.clone(),
         kind,
-        table,
-        issued: now,
-    };
-    let id = invite.id.clone();
-    let frame = Down::Invite(invite.wire(now));
-    let to = invite.to.clone();
-    let tell = state.social.invites.lock().add(invite);
-    for (account, frame) in tell {
-        state.social.push(&account, &frame);
+        draft: offered.draft,
+        table: offered.table,
+        issued: std::time::Instant::now(),
+    });
+    state.social.tell(replaced);
+    // Asked once more: whoever ends the friendship, the draft or the wait for
+    // players from here on finds the invite and closes it.
+    let stands = invitee(state, &caller, tag)
+        .await
+        .and_then(|_| offer(state, &caller.account, to))
+        .and_then(|now| {
+            (now.kind == kind)
+                .then_some(())
+                .ok_or_else(|| err(StatusCode::FORBIDDEN, NOTHING_TO_OFFER))
+        });
+    let mut invites = state.social.invites.lock();
+    if let Err(refused) = stands {
+        let withdrawn = invites.close(&id, &caller.account, false);
+        drop(invites);
+        state.social.tell(withdrawn.unwrap_or_default());
+        return Err(refused);
     }
-    state.social.push(&to, &frame);
+    // Under the lock, so that the news of its end cannot come before it.
+    let Some((account, news)) = invites.news(&id, std::time::Instant::now()) else {
+        return Err(err(StatusCode::FORBIDDEN, NOTHING_TO_OFFER));
+    };
+    state.social.push(account, &news);
     Ok((StatusCode::CREATED, Json(Created { id })))
 }
 
@@ -1558,9 +1653,7 @@ async fn close_invite(
         .lock()
         .close(&id, &caller.account, declined)
         .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such invite"))?;
-    for (account, frame) in tell {
-        state.social.push(&account, &frame);
-    }
+    state.social.tell(tell);
     Ok(StatusCode::NO_CONTENT)
 }
 

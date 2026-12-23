@@ -339,26 +339,32 @@ pub(in crate::lobby) fn animate_loading(
     }
 }
 
-/// Ask only after choosing a protected table, leaving every listing column aligned.
-pub(super) fn password_sheet(
+/// What the question for a password stands before.
+pub(in crate::lobby) struct Protected<'a> {
+    /// The table's name.
+    pub name: &'a str,
+    /// Why the last try was refused, where the page behind does not say it.
+    pub refused: Option<&'a str>,
+    /// Whether Join can be pressed now.
+    pub live: Live<'a>,
+    pub join: Press,
+    pub close: Press,
+    /// The focus order of the sheet: `password`, `cancel` and `open`.
+    pub order: &'static crate::shellkit::focus::TabOrder,
+}
+
+/// Ask only after choosing a protected table, leaving every listing column
+/// aligned. A table and a draft ask with the same sheet.
+pub(in crate::lobby) fn password_sheet(
     commands: &mut Commands,
     root: Entity,
     state: &LobbyState,
     metrics: Metrics,
     kit: Kit,
-    id: &str,
+    ask: Protected,
 ) {
-    let Some(game) = state.lobby.games().iter().find(|game| game.id == id) else {
-        return;
-    };
     let lang = state.lobby.lang();
-    let name = parts::line(
-        commands,
-        kit,
-        &strips::table_name(game),
-        kit.m.head,
-        tokens::INK,
-    );
+    let name = parts::line(commands, kit, ask.name, kit.m.head, tokens::INK);
     let input = text_field(
         commands,
         kit.fonts,
@@ -384,7 +390,7 @@ pub(super) fn password_sheet(
         Weight::Secondary,
         Live::Yes,
         None,
-        Press::Play(PlayPress::CloseSheet),
+        ask.close,
     );
     let join = controls::button_with_icon(
         commands,
@@ -392,29 +398,27 @@ pub(super) fn password_sheet(
         crate::hud::glyph::PLAY,
         Phrase::Join.text(lang),
         Weight::Primary,
-        if state.lobby.busy() {
-            Live::No(Phrase::VeilTalking.text(lang))
-        } else {
-            Live::Yes
-        },
+        ask.live,
         Some("Enter"),
-        Press::Play(PlayPress::JoinProtected),
+        ask.join,
     );
-    orders::field(commands, input, &orders::CREATE, "password");
-    orders::stop(commands, cancel, &orders::CREATE, "cancel");
-    orders::stop(commands, join, &orders::CREATE, "open");
+    orders::field(commands, input, ask.order, "password");
+    orders::stop(commands, cancel, ask.order, "cancel");
+    orders::stop(commands, join, ask.order, "open");
+    let mut body = vec![name, input];
+    if let Some(why) = ask.refused {
+        body.push(parts::line(commands, kit, why, kit.m.text, palette::DANGER));
+    }
     let surface = surfaces::sheet_box(
         commands,
         kit,
         SheetWidth::Small,
         Phrase::DiscoveryProtected.text(lang),
-        &[name, input],
+        &body,
         &[cancel, join],
     );
     let scrim = surfaces::sheet(commands, surface);
-    commands
-        .entity(scrim)
-        .insert(Press::Play(PlayPress::CloseSheet));
+    commands.entity(scrim).insert(ask.close);
     commands
         .entity(surface)
         .insert(Press::Shared(SharedPress::PickerNothing));

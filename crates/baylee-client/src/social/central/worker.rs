@@ -79,7 +79,7 @@ pub(super) enum Metadata {
     /// Not asked for this time.
     Skipped,
     /// Read.
-    Read(wire::Snapshot),
+    Read(Box<wire::Snapshot>),
     /// Asked for and refused, while the inbox read beside it was served: the
     /// session stands, and this build cannot read what Central answered.
     /// Central's types refuse a field they do not know, so a newer Central
@@ -92,7 +92,7 @@ pub(super) enum Metadata {
 /// The contacts half of a read, judged once the inbox half was served.
 pub(super) fn judged(read: Result<wire::Snapshot, Error>) -> Result<Metadata, Error> {
     match read {
-        Ok(snapshot) => Ok(Metadata::Read(snapshot)),
+        Ok(snapshot) => Ok(Metadata::Read(Box::new(snapshot))),
         Err(Error::Rejected) => Ok(Metadata::Unreadable),
         Err(error) => Err(error),
     }

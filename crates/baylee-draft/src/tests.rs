@@ -1,5 +1,7 @@
 use super::*;
-use baylee_cards::draft::{DraftRoom, DraftSet, MatchResult, PackKind, SlotKind};
+use baylee_cards::draft::{
+    DraftLobby, DraftRequest, DraftRoom, DraftSet, MatchResult, PackKind, SlotKind,
+};
 use baylee_core::generated::index::{
     COUNTERSPELL, DARK_RITUAL, GRIZZLY_BEARS, LIGHTNING_BOLT, SERRA_ANGEL, SNOW_COVERED_FOREST,
     WASTES,
@@ -371,6 +373,58 @@ fn a_view_holds_the_seats_own_cards_and_nothing_else() {
     }
 }
 
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+#[allow(dead_code)]
+enum OldSource {
+    Baylee { set: Option<String> },
+    Edition { set: String },
+    Cube { cards: Vec<String> },
+}
+
+/// A gateway from before drafts had a door reads what it knows as ever, and
+/// refuses to open a table its host wanted locked.
+#[test]
+fn a_door_is_only_sent_where_one_is_asked_for() {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    #[allow(dead_code)]
+    enum OldRequest {
+        Create {
+            name: String,
+            seats: usize,
+            source: OldSource,
+        },
+        Join {
+            id: String,
+        },
+    }
+    let create = |password: &str| DraftRequest::Create {
+        name: "Friday".into(),
+        seats: 2,
+        source: DraftSource::Baylee { set: None },
+        password: password.into(),
+    };
+    let join = |password: Option<&str>, invite: Option<&str>| DraftRequest::Join {
+        id: "a".into(),
+        password: password.map(Into::into),
+        invite: invite.map(Into::into),
+    };
+    for (request, known) in [
+        (create(""), true),
+        (join(None, None), true),
+        (create("x"), false),
+        (join(Some("x"), None), false),
+        (join(None, Some("b")), false),
+    ] {
+        let json = serde_json::to_string(&request).unwrap();
+        let old = serde_json::from_str::<OldRequest>(&json);
+        assert_eq!(old.is_ok(), known, "{json}");
+        let read: DraftRequest = serde_json::from_str(&json).unwrap();
+        assert_eq!(read, request);
+    }
+}
+
 /// The records of a build from before the list of sets, as its client and
 /// gateway read and write them. No release up to 0.4.4 has drafts.
 #[test]
@@ -384,12 +438,10 @@ fn records_of_an_older_build_and_of_this_one_read_each_other() {
         players: Vec<String>,
     }
     #[derive(serde::Deserialize)]
-    #[serde(deny_unknown_fields)]
     #[allow(dead_code)]
-    enum OldSource {
-        Baylee { set: Option<String> },
-        Edition { set: String },
-        Cube { cards: Vec<String> },
+    struct OldLobby {
+        rooms: Vec<OldRoom>,
+        current: Option<()>,
     }
     let room = DraftRoom {
         id: "a".into(),
@@ -397,17 +449,31 @@ fn records_of_an_older_build_and_of_this_one_read_each_other() {
         seats: 2,
         players: vec!["Ada".into()],
         product: Some(product(&DraftSource::Booster { set: "drk".into() })),
+        locked: true,
     };
     let json = serde_json::to_string(&room).unwrap();
     assert_eq!(
         serde_json::from_str::<OldRoom>(&json).unwrap().name,
         "Friday"
     );
+    // The list says that doors are taken, or, from before them, nothing.
+    let lobby = DraftLobby {
+        rooms: vec![room.clone()],
+        doors: true,
+        ..DraftLobby::default()
+    };
+    let json = serde_json::to_string(&lobby).unwrap();
+    assert!(json.contains(r#""doors":true"#), "{json}");
+    let old = serde_json::from_str::<OldLobby>(&json).unwrap();
+    assert_eq!(old.rooms.len(), 1);
+    let before = r#"{"rooms":[],"current":null}"#;
+    assert!(!serde_json::from_str::<DraftLobby>(before).unwrap().doors);
     let old = r#"{"id":"a","name":"Friday","seats":2,"players":["Ada"]}"#;
     assert_eq!(
         serde_json::from_str::<DraftRoom>(old).unwrap().product,
         None
     );
+    assert!(!serde_json::from_str::<DraftRoom>(old).unwrap().locked);
     let product = room.product.unwrap();
     assert_eq!(product.set.as_deref(), Some("DRK"));
     assert_eq!(product.name.as_deref(), Some("The Dark"));

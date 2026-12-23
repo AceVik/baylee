@@ -642,14 +642,14 @@ fn sync(
             if let Some(visit) = visit {
                 items.push((visit.label(), RowPress::Visit(visit)));
             }
-            if let Some(table) = machine.table().filter(|t| !t.watching)
+            if machine.has_a_chair_to_offer()
                 && machine
                     .contacts()
                     .friend(&from.tag)
                     .is_some_and(|f| f.presence.status != baylee_protocol::social::Shown::Offline)
             {
                 items.push((
-                    if table.playing {
+                    if machine.table().is_some_and(|t| t.playing && !t.watching) {
                         ChatPhrase::InviteToWatch
                     } else {
                         ChatPhrase::InviteToTable

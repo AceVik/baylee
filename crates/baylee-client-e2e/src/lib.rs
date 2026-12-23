@@ -42,6 +42,7 @@ pub mod layout;
 pub mod monitor;
 pub mod player;
 pub mod screen;
+pub mod stack;
 pub mod viewport;
 pub mod wire;
 

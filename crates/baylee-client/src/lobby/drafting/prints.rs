@@ -1,11 +1,13 @@
 //! The pictures of an open pack: they are read for this pack alone, they
 //! give way to the next one, and the card that was taken goes to its place.
-use super::desk::Slot;
+use super::desk::{Slot, Spot};
 use crate::hud::palette;
 use crate::lobby::LobbyState;
 use baylee_core::ids::CardIndex;
 use bevy::{
-    picking::events::{PointerDrag, PointerDragEnd, PointerPress, PointerRelease, PointerScroll},
+    picking::events::{
+        PointerDrag, PointerDragEnd, PointerMove, PointerPress, PointerRelease, PointerScroll,
+    },
     prelude::*,
     ui::UiSystems,
 };
@@ -17,6 +19,10 @@ pub(super) struct PackCard {
     pub slot: Slot,
     pub card: CardIndex,
 }
+
+/// A card of a list that a tap or the keyboard shows large.
+#[derive(Component, Clone, Copy)]
+pub(super) struct Shown(pub Spot);
 
 /// A row whose large view stands beside it, not where the pointer came in,
 /// and leaves the page's foot free.
@@ -192,6 +198,46 @@ struct Resting {
     shown: bool,
 }
 
+type Spots<'w, 's> = Query<
+    'w,
+    's,
+    (
+        Entity,
+        &'static Shown,
+        &'static ComputedNode,
+        &'static UiGlobalTransform,
+    ),
+>;
+
+/// Puts a card that was read large down again: a press beside the lists
+/// does, and so does a mouse that moves on to another of their cards.
+fn put_down(
+    mut presses: MessageReader<PointerPress>,
+    mut moves: MessageReader<PointerMove>,
+    parents: Query<&ChildOf>,
+    spots: Query<&Shown>,
+    mut state: ResMut<LobbyState>,
+) {
+    let on = |entity: Entity| {
+        std::iter::successors(Some(entity), |e| parents.get(*e).ok().map(ChildOf::parent))
+            .find_map(|e| spots.get(e).ok())
+            .map(|shown| shown.0)
+    };
+    let Some(reading) = state.draft.reading else {
+        presses.clear();
+        moves.clear();
+        return;
+    };
+    let beside = presses.read().any(|press| on(press.entity).is_none());
+    let moved_on = moves
+        .read()
+        .filter(|to| !to.pointer.id.is_touch())
+        .any(|to| on(to.entity).is_some_and(|spot| spot != reading));
+    if beside || moved_on {
+        state.bypass_change_detection().draft.reading = None;
+    }
+}
+
 /// Shows the card the keyboard or a resting finger asked for.
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 fn pin(
@@ -201,6 +247,7 @@ fn pin(
     mut drags: MessageReader<PointerDrag>,
     parents: Query<&ChildOf>,
     cards: Query<(Entity, &PackCard, &ComputedNode, &UiGlobalTransform)>,
+    spots: Spots,
     mut finger: Local<Resting>,
     mut pinned: ResMut<Pinned>,
     mut state: ResMut<LobbyState>,
@@ -257,6 +304,11 @@ fn pin(
     let next = wanted
         .and_then(|slot| cards.iter().find(|(_, card, ..)| card.slot == slot))
         .map(|(entity, _, node, place)| (entity, rect_of(node, place).center()));
+    let listed = state.draft.reading.and_then(|spot| {
+        let (entity, _, node, place) = spots.iter().find(|(_, shown, ..)| shown.0 == spot)?;
+        Some((entity, rect_of(node, place).center()))
+    });
+    let next = next.or(listed);
     if pinned.0 != next {
         pinned.0 = next;
     }
@@ -465,11 +517,12 @@ pub(super) fn install(app: &mut App) {
     // A test's app has no picking plugin that would bring them.
     app.add_message::<PointerPress>()
         .add_message::<PointerRelease>()
+        .add_message::<PointerMove>()
         .init_resource::<Prints>()
         .init_resource::<Pinned>()
         .add_systems(
             Update,
-            (load, pin, slide)
+            (load, put_down, pin, slide)
                 .chain()
                 .before(crate::lobby::shell::ui)
                 .run_if(in_state(crate::DuelPhase::Closed)),

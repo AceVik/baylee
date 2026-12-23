@@ -104,6 +104,10 @@ ToastFriendRequest = { $player } quer sua amizade
 ToastFriendAccepted = { $player } aceitou seu pedido de amizade
 ToastJoinInvite = { $player } convida você para { $table }
 ToastWatchInvite = { $player } convida você para assistir a { $table }
+
+# An invite to a booster draft that waits for players.
+# Arguments: player, table
+ToastDraftInvite = { $player } convida você para um draft de boosters: { $table }
 ToastGroupInvite = { $player } convida você para o grupo { $group }
 ToastGroupInvited = Você foi convidado para o grupo { $group }
 ToastReported = Denunciado. Obrigado.

@@ -166,12 +166,16 @@ pub(crate) const DRAFT: TabOrder = TabOrder {
         "pack",
         "pick",
         "pool-sheet",
+        "last",
         "order",
         "pool",
+        "fan",
         "seats",
+        "password",
         "create",
         "decks",
         "pods",
+        "friends",
         "baylee",
         "donate",
         "quit",
@@ -179,11 +183,13 @@ pub(crate) const DRAFT: TabOrder = TabOrder {
     modal: false,
 };
 
-/// A sheet of the draft: the chosen set, or the pool where it has no room
-/// beside the pack.
+/// A sheet of the draft: the chosen set, the pool where it has no room
+/// beside the pack, or the question for a locked pod's password.
 pub(crate) const DRAFT_SHEET: TabOrder = TabOrder {
     name: "draft-sheet",
-    stops: &["seats", "create", "order", "pool", "close"],
+    stops: &[
+        "fan", "seats", "password", "create", "last", "order", "pool", "cancel", "open", "close",
+    ],
     modal: true,
 };
 

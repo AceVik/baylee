@@ -8,7 +8,6 @@ DraftComplete = Полный
 DraftMissing = Не хватает: { $count }
 DraftPackPlay = игровой бустер
 DraftPackDraft = драфт-бустер
-DraftPackClassic = печатный лист
 DraftPackOther = бустер
 DraftPackBaylee = бустер Baylee
 DraftCards =
@@ -42,13 +41,13 @@ DraftSlotRareOrMythic =
        *[other] редких или раритетных: { $range }
     }
 DraftSlotAny = любой редкости: { $range }
-DraftSlotSpecial = с отдельного листа: { $range }
+DraftSlotSpecial = особых: { $range }
 DraftSlotLand =
     { $count ->
        *[other] земель: { $range }
     }
 DraftSlotOther = прочих: { $range }
-DraftReplaced = Как напечатано, играть нельзя; заменены другой картой того же листа: { $names }
+DraftReplaced = Сыграть как напечатано нельзя, вместо неё другая карта: { $names }
 DraftNotBuilt = Карт, которые ещё не готовы и не встречаются: { $missing } из { $all }.
 DraftSearch = Поиск: выпуск или код
 DraftYear = Год: { $year }
@@ -78,10 +77,13 @@ DraftHost = хозяин
 DraftChairOpen = свободно
 DraftHouseFills = Свободные места займёт дом.
 DraftPodClosed = Стол закрыт.
+# After eight wrong passwords. Said under the password box of a locked pod.
+DraftAskInvite = Слишком много неверных паролей. Подождите пять минут или попросите приглашение: оно сразу открывает стол.
 # A draft that had begun and is no longer there.
 DraftGone = Этого драфта больше нет. Сервер перезапустили или время вышло.
 DraftLeavePod = Покинуть этот стол?
 DraftLeaveAsk = Покинуть драфт? Дом доберёт карты за вас, а матчи будут проиграны.
+DraftLeaveDone = Драфт окончен. После выхода его результаты и эту колоду уже не открыть.
 DraftStay = Остаться
 DraftLeave = Выйти
 DraftPackOf = Бустер { $pack } из { $packs }
@@ -92,6 +94,7 @@ DraftPassRight = передаём направо: { $name }
 DraftChoose = Выберите карту
 DraftPickCard = Взять: { $name }
 DraftPick = Взять
+DraftSending = Отправка…
 DraftPickedForYou = Выбрано за вас: { $name }
 DraftNextPack = Ждём следующий бустер
 DraftStillPicking = Ещё выбирают: { $count }
@@ -119,6 +122,7 @@ DraftKeepBuilding = Продолжить сборку
 DraftAutoAsk = Заменить вашу колоду предложенной?
 DraftReplace = Заменить
 DraftLocked = Колода принята. Ждём игроков: { $count }.
+DraftNotHandedIn = Ваша колода не принята: { $reason }
 DraftTimeRanOut = Время вышло: зарегистрирована предложенная колода.
 DraftRoundOf = Раунд { $round } из { $rounds }
 DraftYourMatch = Ваш матч: { $name }
@@ -138,6 +142,7 @@ DraftLost = П { $name }
 # Arguments: name
 DraftLostAway = П { $name } (не было)
 DraftDrawn = Н { $name }
+DraftLegend = В победа · П поражение · Н ничья
 DraftPlaying = играет: { $name }
 DraftVersus = против { $name }
 DraftLineLost = Связь потеряна. Повторяем…

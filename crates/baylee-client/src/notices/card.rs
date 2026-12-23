@@ -256,8 +256,8 @@ fn social(
             .contacts()
             .invites
             .iter()
-            .find(|i| i.invite.id == *id)
-            .map(|i| i.invite.from.clone()),
+            .find(|i| i.id == *id)
+            .map(|i| i.from.clone()),
         _ => m.toast_line(toast).map(|(from, _)| from),
     });
     let plain = tf(kit.fonts, kit.m.small);

@@ -85,6 +85,7 @@ ToastFriendRequest
 ToastFriendAccepted
 ToastJoinInvite
 ToastWatchInvite
+ToastDraftInvite
 ToastGroupInvite
 ToastGroupInvited
 ToastReported

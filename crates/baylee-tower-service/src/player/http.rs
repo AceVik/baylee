@@ -3,19 +3,31 @@ use axum::{
     Router,
     body::to_bytes,
     extract::State,
+    middleware::from_fn_with_state,
     response::Response,
     routing::{get, post},
 };
+use baylee_metered::{LEAST_A_READ, Pace, keep_pace};
 use baylee_tower_api as api;
 use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
 
+/// How a player's socket is read, in whatever pieces its messages come: the
+/// sixteen greatest requests at once, and then more than the two short ones a
+/// second an account has.
+const PACE: Pace = Pace::new(16, 272);
+const _: () =
+    assert!(272 * 1024 > 16 * (api::socket::MAX_CLIENT_BYTES + 14 + LEAST_A_READ as usize));
+
 pub(super) fn router(players: Arc<Players>) -> Router {
     Router::new()
         .route(api::PLAYER_PATH, post(player))
-        .route(api::socket::PATH, get(super::socket::upgrade))
+        .route(
+            api::socket::PATH,
+            get(super::socket::upgrade).layer(from_fn_with_state(PACE, keep_pace)),
+        )
         .with_state(players)
 }
 

@@ -2643,10 +2643,15 @@ A seat socket has a burst allowance of 512 frames and then 240 frames per
 second (#284), counted across game and transport frames. Exceeding the
 allowance closes the socket with code 1008. The lobby, spectator and chat
 sockets count their frames the same way. Beneath the frames, every socket a
-player opens is read at 512 KiB a second at most, after 4 MiB at once, in
-whatever pieces a message comes. That is above what any socket's own limits
-allow, so a client within them never waits, and one that sends more is read
-later and not closed. Changing a sharing setting still
+player opens is read at a pace, in whatever pieces a message comes: a seat's
+at 512 KiB a second at most, after 4 MiB at once; the chat's at 256 KiB, after
+2 MiB; the Adventure's at 128 KiB, after 256 KiB; the lobby's and a
+spectator's, which have nothing to say, at 16 KiB, after 256 KiB. What comes
+in one read counts for 256 bytes at least. A client
+that sends more is read later and not closed. A seat or an Adventure link
+within its own limits never waits, nor does a chat within what it may send at
+once. An address may hold 256 players' sockets, beside the 32 of an account
+or seat token; past that the upgrade is refused with 429. Changing a sharing setting still
 builds the teammate's views; only settings that change nothing are free.
 
 Tests: the hidden-information guarantees are in `crates/baylee-gamehost/src/view.rs`,
@@ -3026,7 +3031,7 @@ messages, invalid envelopes and excess input close the offending socket.
   token. A missing or wrong credential returns 401. A second coordinator gets
   409. A worker needs an attached coordinator, a player needs a ready realm
   (503 while unavailable). Player links count against the 32 sockets per
-  account (429). One relay admits up to 160 player and 16 worker links.
+  account and the 256 per address (429). One relay admits up to 160 player and 16 worker links.
 - A fresh UUIDv7 labels each connection. `Join` carries a gateway-derived
   pseudonym and public display name. The gateway attaches the source link
   to every player command and worker update. Neither peer can send an
@@ -5329,7 +5334,7 @@ built only by `baylee_protocol::social::social_socket_path`. JSON text
 frames, tagged by `"t"`: `Up` from the client (`hello`, `send`, `ack`,
 `presence`), `Down` from the gateway (`welcome`, `snapshot`, `msg`, `sent`,
 `refused`, `presence`, `friend`, `group`, `members`, `keys_changed`,
-`invite`, `invite_gone`, `notice`).
+`invite`, `draft_invite`, `invite_gone`, `notice`).
 
 The client's **first frame is `hello`** `{device, presence}`, naming one of
 its account's registered devices; nothing else is accepted before it, and a
@@ -5337,7 +5342,7 @@ device that is not this account's is answered `refused {why:"device"}` and
 the socket closes (the client registers again). The gateway answers
 `welcome`, then a whole `snapshot` (friends with their presence, requests
 both ways, blocks, groups, group invites, the table and team conversations
-the account is in, open table invites, settings), then up to 256 pending
+the account is in, open invites to tables and to drafts, settings), then up to 256 pending
 deliveries.
 
 - **One socket per device.** A second `hello` for a device closes the older
@@ -5491,6 +5496,7 @@ its one device, fetch keys, block, set its settings and report.
 | `POST /social/groups/{id}/owner` | `{tag}` | `204` | `403`, `404` |
 | `DELETE /social/groups/{id}` | — | `204` | `403` anyone but the owner |
 | `POST /social/invites` | `{tag, game}` | `201 {id}` | `403` unless friends and the caller sits in `game`: a waiting room with an open person's chair (`join`) or a running table that allows spectators (`watch`); `429` past 30 an hour |
+| `POST /social/invites/draft` | `{tag, draft}` | `201 {id}` | `403` unless friends and the caller sits in `draft`, a waiting one with a free seat; `429` past the same 30 an hour; `405` from a gateway without invites to drafts (`doors` of `GET /lobby/draft` says so before) |
 | `DELETE /social/invites/{id}` | `{"answer":"declined"}` or nothing | `204` | `404` |
 | `POST /social/reports` | `{conv, sealed, mk, body, note}` | `201 {report_id}` | `400`; `429` past 10 an hour; `503` without reports configured |
 
@@ -5508,12 +5514,23 @@ joined first; a group nobody is left in is deleted.
 `join` invite for the caller and this room stands in for the room's password
 and is spent by the join (`invite_gone {answer:"accepted"}` to both). Any
 join, with or without one named, also spends every other live `join` invite
-the caller holds to that room, each answered the same way. Once the room
-starts, its remaining `join` invites are closed: `invite_gone {answer:null}`
-to both ends. `watch` invites and invites to other rooms are left as they
-are. A
+the caller holds to that room, each answered the same way. `watch` invites
+and invites to other rooms are left as they are. An invite also ends with
+what it stands on, as `invite_gone {answer:null}` to both ends: a room's
+`join` invites once it starts or is given up, those of a player who leaves
+their chair in it, and every invite between two players, both ways, when
+their friendship ends or one blocks the other. A
 `watch` invite is only a pointer: watching uses the spectator door as
 always.
+
+An invite to a **draft** follows the rules of a `join` invite, with `Join` at
+`POST /lobby/draft` in place of the room's route. It is a message of its own,
+`draft_invite` (`DraftInvite`: `draft`, `table` and in `opens` what the packs
+are of), and a list of its own in the snapshot, `draft_invites`, absent when
+empty. It is never an `invite` or in `invites`: a client up to 0.4.4 passes
+over a message it does not know, but would lose the whole snapshot over an
+unknown `kind`, and would join a game that is none. That client's player is
+not told of the invite. `invite_gone` ends both sorts.
 
 ### Reporting a message
 
@@ -6542,8 +6559,8 @@ externally tagged object, for example
 
 | Command | Accepted fields and effect |
 |---|---|
-| `Create` | `name`, `seats` (2, 4, 6 or 8), `source`. The gateway validates and shuffles independently before publishing the table. |
-| `Join` | `id`. Take a free seat in a waiting draft. |
+| `Create` | `name`, `seats` (2, 4, 6 or 8), `source` and optionally `password`. The gateway validates and shuffles independently before publishing the table. |
+| `Join` | `id` and optionally `password` or `invite`. Take a free seat in a waiting draft. |
 | `Start` | `id`. Only the host can start. The house fills empty chairs. |
 | `Leave` | `id`. A waiting host hands the table to the next player. After dealing the house takes the chair for the remainder of the draft. Leaving a draft does not concede a running duel. |
 | `Act` | `id`, `action`. Send `{"Pick":{"round":1,"pick":1,"index":0}}` with the current one-based booster and pick and zero-based card position. During construction send `{"Submit":{"main":[…]}}` with one card index per copy, or `"AutoBuild"` to register the suggestion. |
@@ -6557,7 +6574,8 @@ and deals the boosters that set was sold in: three per seat, or six where a
 booster holds fewer than twelve cards. The gateway refuses it with 400 unless every card
 those boosters can hold is playable in its build and not blocked. A gateway
 from before the list of sets below refuses `Booster` as an invalid request. The request limit is
-64 KiB. Up to 128 pods can be held concurrently. Each account can make 60
+64 KiB. Up to 128 pods can be held concurrently, up to 64
+of them opened by guests. Each account can make 60
 requests in ten seconds. Creating a draft and launching a game each use the
 normal game allowance.
 
@@ -6565,7 +6583,9 @@ normal game allowance.
 newest first (`DraftSets`): code, name, release day, the kind and size of its booster, what
 one booster holds, how many cards are `missing` in this gateway's build (the
 first 40 by name) and which cards are `replaced` because no table can play them
-as printed. A set without missing cards is opened with `Booster`, the others
+as printed. `faces` names up to five of its cards to show the set by, one of
+each colour where it has them; gateways from before it send none. A set
+without missing cards is opened with `Booster`, the others
 with `Baylee` where `baylee` says so. The answer also names the whole time of a
 pick and of deck construction. `GET /lobby/draft/{id}/standings` gives a
 participant the round robin (`DraftStandings`): every chair, best first, with
@@ -6574,8 +6594,15 @@ its match in every round. No release up to 0.4.4 has drafts, so its gateway answ
 these two routes is a build from before them: a client then offers Baylee packs
 of every card, the two editions and cubes, and shows no standings.
 
+A draft has a room's door (§"Rooms"): open, or locked with a `password`, which
+is kept, checked and counted the same way and gives way to an invite of the
+caller to this draft. `DraftLobby.doors` is `true` where a draft takes both. A
+gateway of 0.5.0 does not send it; it knows neither field and refuses a command
+that has one with 400, so it never opens a table its host wanted locked.
+
 `DraftLobby.rooms` gives the identifier, name, size and handles in seating
-order, and in `product` what the table opens. A cube's product names no card.
+order, in `locked` whether joining needs a password, and in `product` what the
+table opens. A cube's product names no card.
 Only a participant receives `current`, including `room` and `host`.
 After the deal, `current.view` carries only that chair's pack, pool and main
 deck beside the basic lands, progress and ready flags. No request chooses
@@ -6631,6 +6658,13 @@ else about the room, so a stranger with the wrong password cannot learn how
 full it is. Argon2 guards an account; this guards a table for an evening and
 is checked on every join, which is a different trade. The listing says only
 `"locked": true`.
+
+Wrong passwords are counted over five minutes, for rooms and drafts together:
+eight by one account at one table, 32 from one address at all tables (this
+machine has no such count), 96 at one table from everybody. Past any of them
+the answer is `429` `too many attempts`, to the right password as well, until
+the oldest are five minutes old. An invite opens the table all the same. Seven
+friends behind one connection may each mistype four times.
 
 `GET /lobby/games` describes a room completely, because deciding whether to sit
 down means seeing what is already at the table. It answers **one page**:
@@ -7948,6 +7982,9 @@ bounded to 256 KiB independently of the 128-KiB mutable run state limit.
 The native client ignores stale run revisions and never treats a pushed snapshot
 as acknowledgment of an uncertain command.
 
+A socket is read at 16 KiB a second at most, after 272 KiB at once, in whatever
+pieces a message comes, and what comes in one read counts for 256 bytes at
+least; more is read later and closes nothing.
 There are at most 256 sockets and two per account; ordinary operation admission
 and account budgets still apply. Identity is rechecked on every request/push and
 every 15-second heartbeat. Unresponsive peers expire after 45 seconds; sends have

@@ -99,6 +99,10 @@ ToastFriendRequest = { $player } 님이 친구가 되고 싶어 합니다
 ToastFriendAccepted = { $player } 님이 친구 요청을 수락했습니다
 ToastJoinInvite = { $player } 님이 { $table }에 초대합니다
 ToastWatchInvite = { $player } 님이 { $table } 관전에 초대합니다
+
+# An invite to a booster draft that waits for players.
+# Arguments: player, table
+ToastDraftInvite = { $player } 님이 부스터 드래프트에 초대합니다: { $table }
 ToastGroupInvite = { $player } 님이 { $group } 그룹에 초대합니다
 ToastGroupInvited = { $group } 그룹에 초대되었습니다
 ToastReported = 신고되었습니다. 감사합니다.

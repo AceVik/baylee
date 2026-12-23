@@ -173,6 +173,25 @@ impl DraftDesk {
         }
     }
 
+    /// Go on with a deck from before the client was closed. One with a copy
+    /// this player did not draft is let go.
+    pub fn restore(&mut self, main: Vec<CardIndex>) {
+        let Some(view) = self
+            .view
+            .as_ref()
+            .filter(|v| pending(v, DraftPhase::Building))
+        else {
+            return;
+        };
+        let copies = |deck: &[CardIndex], card| deck.iter().filter(|&&c| c == card).count();
+        let had = |&card: &CardIndex| {
+            view.basics.contains(&card) || copies(&main, card) <= copies(&view.pool, card)
+        };
+        if main.len() <= MAX_MAIN && main.iter().all(had) {
+            self.main = main;
+        }
+    }
+
     /// Restore the suggested deck without submitting it.
     pub fn reset(&mut self) {
         if let Some(view) = self

@@ -15,7 +15,7 @@ fn with_a_gateway() -> (App, Pod) {
     (app, pod)
 }
 
-fn enter(app: &mut App) {
+pub(super) fn enter(app: &mut App) {
     press_key(app, KeyCode::Enter, Key::Enter, &[]);
 }
 
@@ -28,7 +28,7 @@ fn phase_of(app: &App) -> Option<DraftPhase> {
 }
 
 /// Tab to the control `id` of the page.
-fn tab_to(app: &mut App, id: &str) {
+pub(super) fn tab_to(app: &mut App, id: &str) {
     for _ in 0..40 {
         if focused(app).is_some_and(|stop| stop.id == id) {
             return;
@@ -96,6 +96,16 @@ fn a_whole_draft_is_played_by_the_keyboard() {
     // The arrow went from eight seats to six.
     assert_eq!(rounds, 5);
     assert!(presses(&mut app).contains(&Press::Draft(Action::Save)));
+    assert!(said(&mut app).contains("W won · L lost · D drawn"));
+
+    // Nothing is forfeited by leaving a draft that is over.
+    press(&mut app, Press::Draft(Action::Ask(Ask::Leave)));
+    let asked = said(&mut app);
+    assert!(asked.contains("The draft is over."), "{asked}");
+    assert!(!asked.contains("forfeit"), "{asked}");
+    press(&mut app, Press::Shared(SharedPress::ConfirmDestructive));
+    app.update();
+    assert!(lobby(&app).draft.data.current.is_none());
 }
 
 /// A finger's draft: a tap chooses, the second tap or the button takes.
@@ -127,7 +137,8 @@ fn a_whole_draft_is_played_by_touch() {
         if picks % 2 == 0 {
             press(&mut app, Press::Draft(Action::Confirm));
         } else {
-            // The second tap on the chosen card.
+            // The second tap on the chosen card, however late it comes.
+            lobby_mut(&mut app).draft.since = 10.;
             press(&mut app, Press::Draft(Action::Choose(card)));
         }
         app.update();
@@ -163,6 +174,13 @@ fn a_broken_line_keeps_the_pack_and_sends_no_pick_twice() {
         "no pick can be sent"
     );
     assert_eq!(acts(&pod).len(), 1);
+    // Enter on a card asks for the same without the button.
+    tab_to(&mut app, "pack");
+    for _ in 0..3 {
+        enter(&mut app);
+    }
+    assert!(lobby(&app).draft.card.is_some());
+    assert_eq!(acts(&pod).len(), 1, "the line is down");
     for _ in 0..3 {
         lobby_mut(&mut app).draft.interval = f32::MAX;
         app.update();

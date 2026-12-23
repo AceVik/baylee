@@ -3,10 +3,14 @@
 //! computes the list (`baylee_draft::draft_sets`).
 
 use super::DraftSource;
+use baylee_core::ids::CardIndex;
 use serde::{Deserialize, Serialize};
 
 /// How many missing cards a set names. [`DraftSet::missing`] counts them all.
 pub const MISSING_NAMED: usize = 40;
+
+/// How many of its cards a set is shown by.
+pub const FACES: usize = 5;
 
 /// The sets a gateway deals, newest first. Answered by
 /// `GET /lobby/draft/sets`; an older gateway has no such route.
@@ -50,6 +54,10 @@ pub struct DraftSet {
     /// game within the game). A pack takes another card of the same sheet.
     #[serde(default)]
     pub replaced: Vec<String>,
+    /// At most [`FACES`] of its cards to show the set by, one of each colour
+    /// where it has them. A gateway from before them names none.
+    #[serde(default)]
+    pub faces: Vec<CardIndex>,
     /// Whether `Baylee` packs can be dealt from the cards that are here.
     #[serde(default)]
     pub baylee: bool,

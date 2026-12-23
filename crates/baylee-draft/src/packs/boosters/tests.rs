@@ -1,7 +1,7 @@
 use super::*;
 use crate::packs::{playable, seeds};
 use crate::{draft_sets, rounds};
-use baylee_cards::draft::DraftSource;
+use baylee_cards::draft::{DraftSource, FACES};
 use baylee_core::generated::index::{
     COUNTERSPELL, DARK_RITUAL, DELIF_S_CONE, GRIZZLY_BEARS, HIGH_TIDE, ISLAND, LIGHTNING_BOLT,
     MAZE_OF_ITH, PLAINS, SERRA_ANGEL, SWAMP,
@@ -417,4 +417,34 @@ fn what_the_import_took_for_unplayable_still_is() {
             }
         }
     }
+}
+
+/// What a set is shown by: its own best cards, a colour each, never a land.
+#[test]
+fn a_set_is_shown_by_its_best_cards_in_every_colour() {
+    use baylee_core::color::{Color, ColorSet};
+    let sets = draft_sets(|_| true).sets;
+    let set = |code: &str| sets.iter().find(|set| set.code == code).unwrap();
+    for set in sets.iter().filter(|set| set.complete()) {
+        assert_eq!(set.faces.len(), FACES, "{}", set.code);
+        let cards = sheets::product(&set.code).unwrap().cards();
+        assert!(
+            set.faces.iter().all(|id| cards.contains(id)),
+            "{}",
+            set.code
+        );
+    }
+    for code in ["LEA", "LEG", "DRK"] {
+        let colours: Vec<_> = set(code)
+            .faces
+            .iter()
+            .map(|&id| baylee_cards::formats::identity(id).unwrap())
+            .collect();
+        assert_eq!(colours, Color::ALL.map(ColorSet::of), "{code}");
+    }
+    // What a gateway does not deal it does not show either.
+    let shown = set("DRK").faces[0];
+    let without = draft_sets(|id| id != shown).sets;
+    let dark = without.iter().find(|set| set.code == "DRK").unwrap();
+    assert!(!dark.faces.contains(&shown));
 }

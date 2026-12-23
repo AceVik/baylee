@@ -3,7 +3,7 @@
 //! registry deals the packs.
 
 use baylee_cards::draft::{
-    DraftSet, DraftSets, DraftSource, MISSING_NAMED, PackKind, PackSlot, SlotKind,
+    DraftSet, DraftSets, DraftSource, FACES, MISSING_NAMED, PackKind, PackSlot, SlotKind,
 };
 
 /// A list longer than this is no answer of a gateway.
@@ -144,6 +144,7 @@ fn edition(code: &str, released: &str) -> DraftSet {
         missing: 0,
         missing_names: Vec::new(),
         replaced: Vec::new(),
+        faces: Vec::new(),
         baylee: true,
     }
 }
@@ -168,6 +169,7 @@ fn read(bytes: &[u8]) -> Option<DraftSets> {
             && set.slots.len() <= 20
             && named(&set.missing_names)
             && named(&set.replaced)
+            && set.faces.len() <= FACES
     };
     (answer.sets.len() <= MAX_SETS && answer.sets.iter().all(fits)).then_some(answer)
 }

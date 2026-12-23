@@ -12,7 +12,7 @@ use super::zoom::{z, zpx};
 use crate::ui_button::{Clicks, UiButton};
 use baylee_client_core::i18n::Lang;
 use baylee_client_core::social::presence::Choice;
-use baylee_client_core::social::{ChatPhrase, ChatTab, Intent, place_name};
+use baylee_client_core::social::{ChatPhrase, ChatTab, Intent, Invited, place_name};
 use baylee_protocol::social::{Place, Shown};
 use bevy::prelude::*;
 use bevy::ui::{RelativeCursorPosition, ScrollPosition};
@@ -580,7 +580,16 @@ fn asks(
                 if let Some(joins) = joins.as_deref_mut()
                     && !at_table
                 {
-                    joins.0.push((game, invite));
+                    joins.0.push(crate::lobby::ChatJoin::Table(game, invite));
+                    ui.drawer = false;
+                    ui.typing = false;
+                }
+            }
+            UiAsk::JoinDraft { draft, invite } => {
+                if let Some(joins) = joins.as_deref_mut()
+                    && !at_table
+                {
+                    joins.0.push(crate::lobby::ChatJoin::Draft(draft, invite));
                     ui.drawer = false;
                     ui.typing = false;
                 }
@@ -1851,23 +1860,20 @@ fn sync_drawer(
         }
     }
     // Table invites.
-    for held in view.invites {
-        let invite = &held.invite;
-        let phrase = match invite.kind {
-            baylee_protocol::social::InviteKind::Join => ChatPhrase::ToastJoinInvite,
-            baylee_protocol::social::InviteKind::Watch => ChatPhrase::ToastWatchInvite,
-        };
+    for invite in view.invites {
         let line = row(&mut commands);
         let text = label(
             &mut commands,
             &fonts,
-            phrase.fill(lang, &[&invite.from.handle, &invite.table.name]),
+            invite
+                .asks()
+                .fill(lang, &[&invite.from.handle, &invite.table]),
             tokens::INK,
             true,
         );
-        let go = match invite.kind {
-            baylee_protocol::social::InviteKind::Join => ChatPhrase::JoinButton,
-            baylee_protocol::social::InviteKind::Watch => ChatPhrase::WatchButton,
+        let go = match invite.to {
+            Invited::Watch(_) => ChatPhrase::WatchButton,
+            Invited::Join(_) | Invited::Draft(_) => ChatPhrase::JoinButton,
         };
         let yes = small_button(
             &mut commands,

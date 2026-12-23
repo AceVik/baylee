@@ -319,6 +319,10 @@ ToastJoinInvite = { $player } invites you to { $table }
 # Arguments: player, table
 ToastWatchInvite = { $player } invites you to watch { $table }
 
+# An invite to a booster draft that waits for players.
+# Arguments: player, table
+ToastDraftInvite = { $player } invites you to a booster draft: { $table }
+
 # A group invite.
 # Arguments: player, group
 ToastGroupInvite = { $player } invites you to the group { $group }

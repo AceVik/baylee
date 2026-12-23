@@ -32,6 +32,33 @@ async fn connect(origin: &str, token: &central_api::Token) -> Socket {
     socket
 }
 
+/// How long the Tower reads `kib` of one message that comes in pieces without
+/// content and never ends: it answers the ping behind them.
+async fn read_in_pieces(mut socket: Socket, kib: usize) -> Duration {
+    use tokio::io::AsyncWriteExt as _;
+    let mut pieces = vec![0x02, 0x80, 0, 0, 0, 0];
+    pieces.extend([0x00, 0x80, 0, 0, 0, 0].repeat(kib * 1024 / 6));
+    let began = std::time::Instant::now();
+    socket.get_mut().write_all(&pieces).await.unwrap();
+    socket
+        .send(Message::Ping(b"last"[..].into()))
+        .await
+        .unwrap();
+    let read = async {
+        loop {
+            match socket.next().await {
+                Some(Ok(Message::Pong(data))) if &data[..] == b"last" => return,
+                Some(Ok(_)) => {}
+                gone => panic!("the socket went: {gone:?}"),
+            }
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(60), read)
+        .await
+        .expect("the socket is still read");
+    began.elapsed()
+}
+
 async fn receive(socket: &mut Socket) -> wire::Server {
     tokio::time::timeout(Duration::from_secs(8), async {
         loop {
@@ -118,6 +145,10 @@ async fn live_run_updates_are_owned_committed_deduplicated_and_revocable() {
         let mut third = format!("{}{}", origin.replacen("http", "ws", 1), wire::PATH).into_client_request().unwrap();
         third.headers_mut().insert("authorization", authority.tokens[0].bearer().parse().unwrap());
         assert!(matches!(tokio_tungstenite::connect_async(third).await, Err(tokio_tungstenite::tungstenite::Error::Http(reply)) if reply.status().as_u16() == 429));
+        // What may come at once, and five seconds of what comes after it.
+        let last = connect(&origin, &authority.tokens[1]).await;
+        let took = read_in_pieces(last, 272 + 5 * 16).await;
+        assert!(took > Duration::from_secs(4), "{took:?}");
         authority.status.store(401, Ordering::SeqCst);
         assert_eq!(exchange(&mut first, Request::Run { run: initial.id }).await, Err(Refusal::Unauthorized));
         let _ = first.close(None).await;

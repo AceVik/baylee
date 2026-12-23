@@ -1,8 +1,10 @@
 //! The deck stands and the matches run: who plays whom, and how it went.
 use super::act::Action;
-use super::bits::{Page, button, chair, column, label, notice, row, words};
+use super::bits::{Page, button, chair, clipped, column, label, notice, row, words};
+use super::pack::PLAYER;
 use super::page::{head, notices};
 use crate::hud::palette;
+use crate::lobby::{decks::shortened, orders};
 use crate::shellkit::{
     Role,
     controls::{Live, Weight},
@@ -93,19 +95,9 @@ fn deck(c: &mut Commands, panel: Entity, page: Page, view: &DraftView) {
     c.entity(panel).add_child(list);
     let mut cards = view.main.clone();
     cards.sort_unstable();
-    for copies in cards.chunk_by(|a, b| a == b) {
-        let name = super::pack::title(page.state, copies[0]);
-        let line = words(
-            c,
-            list,
-            page,
-            &format!("{}× {name}", copies.len()),
-            page.kit.m.text,
-            palette::MUTED,
-        );
-        c.entity(line)
-            .remove::<Pickable>()
-            .insert(crate::lobby::preview::hover_of_index(copies[0].get()));
+    for (at, copies) in cards.chunk_by(|a, b| a == b).enumerate() {
+        let row = (copies[0], copies.len());
+        super::pool::card_row(c, list, page, row, (&orders::DRAFT, at));
     }
 }
 
@@ -128,13 +120,33 @@ pub(super) fn draw(
     });
     notices(c, panel, page);
     ran_out(c, panel, page);
-    next(c, panel, page, table);
+    // The next match and the results stand over each other in one column, as
+    // wide as the table: the button is where its rows begin.
+    let wide = wide(page, table);
+    let middle = column(c, panel, kit.m.gap);
+    c.entity(middle).entry::<Node>().and_modify(move |mut n| {
+        n.width = percent(100);
+        n.max_width = px_fixed(wide);
+        n.align_self = AlignSelf::Center;
+        n.flex_grow = 1.;
+        n.flex_basis = px_fixed(0.);
+        n.min_height = px_fixed(0.);
+    });
+    next(c, middle, page, table);
     let board = &page.state.draft.board;
     if !board.rows.rows.is_empty() {
-        standings(c, panel, page, table, view, &board.rows.rows);
+        standings(c, middle, page, table, view, &board.rows.rows);
+        words(
+            c,
+            middle,
+            page,
+            page.say(Phrase::DraftLegend),
+            kit.m.small,
+            palette::MUTED,
+        );
     } else if !board.missing && !page.state.draft.line_down() {
         let waiting = crate::shellkit::states::skeleton(c, kit, 3);
-        c.entity(panel).add_child(waiting);
+        c.entity(middle).add_child(waiting);
     }
 }
 
@@ -142,9 +154,10 @@ pub(super) fn draw(
 fn next(c: &mut Commands, panel: Entity, page: Page, table: &DraftTable) {
     let desk = &page.state.draft;
     let line = row(c, panel, page, true);
+    // The words begin where the table's do.
     c.entity(line)
         .entry::<Node>()
-        .and_modify(|mut n| n.justify_content = JustifyContent::Center);
+        .and_modify(|mut n| n.padding = UiRect::left(px_fixed(EDGE)));
     if table.done {
         let saved = desk.saved;
         button(
@@ -171,7 +184,7 @@ fn next(c: &mut Commands, panel: Entity, page: Page, table: &DraftTable) {
             Some(Phrase::DraftRejoin),
         )
     } else if let Some(other) = table.opponent.filter(|_| !table.waiting) {
-        let name = chair(&table.room, other);
+        let name = shortened(&chair(&table.room, other), PLAYER);
         (
             Phrase::DraftYourMatch.fill(page.lang(), &[&name]),
             Some(Phrase::DraftPlay),
@@ -187,7 +200,7 @@ fn next(c: &mut Commands, panel: Entity, page: Page, table: &DraftTable) {
         let live = if desk.line_down() {
             Live::No(page.say(Phrase::DraftNoConnection))
         } else {
-            Live::Yes
+            page.free()
         };
         button(
             c,
@@ -221,9 +234,19 @@ fn running(page: Page, table: &DraftTable) -> usize {
 }
 
 const RANK: f32 = 64.;
-const NAME: f32 = 220.;
+const NAME: f32 = 200.;
 const RECORD: f32 = 84.;
-const ROUND: f32 = 132.;
+const ROUND: f32 = 136.;
+/// The air at both ends of a line.
+const EDGE: f32 = 12.;
+
+/// As wide as its columns and no wider: short names stand near what they
+/// won.
+fn wide(page: Page, table: &DraftTable) -> f32 {
+    #[allow(clippy::cast_precision_loss)] // seven rounds at most
+    let columns = RANK + NAME + RECORD + ROUND * table.rounds as f32;
+    page.kit.m.scaled(columns) + 2. * EDGE
+}
 
 fn standings(
     c: &mut Commands,
@@ -234,15 +257,15 @@ fn standings(
     rows: &[DraftStanding],
 ) {
     let rounds = table.rounds;
-    #[allow(clippy::cast_precision_loss)] // seven rounds at most
-    let wide = RANK + NAME + RECORD + ROUND * rounds as f32 + 24.;
+    let wide = wide(page, table);
     let frame = c
         .spawn((
             Role::Scroll,
             Node {
                 width: percent(100),
-                flex_grow: 1.,
-                flex_basis: px_fixed(0.),
+                // As high as its rows, so that what they mean stands under
+                // them, and less where the page is lower.
+                flex_shrink: 1.,
                 min_height: px_fixed(0.),
                 overflow: Overflow::scroll(),
                 ..default()
@@ -258,12 +281,9 @@ fn standings(
     c.entity(panel).add_child(frame);
     let grid = column(c, frame, 2.);
     c.entity(grid).entry::<Node>().and_modify(move |mut n| {
-        // As wide as its columns and no wider, in the middle: short names
-        // stand near what they won.
         n.width = px_fixed(wide);
         n.min_width = px_fixed(wide);
         n.flex_shrink = 0.;
-        n.margin = UiRect::horizontal(auto());
     });
     let heads: Vec<String> = (1..=rounds)
         .map(|round| Phrase::DraftRoundShort.fill(page.lang(), &[&round.to_string()]))
@@ -347,10 +367,10 @@ fn line(c: &mut Commands, grid: Entity, page: Page, cells: &Cells) {
             Role::Row,
             Node {
                 width: percent(100),
-                height: px_fixed(if page.phone() { 44. } else { 36. }),
+                height: px_fixed(kit.m.scaled(36.)),
                 flex_shrink: 0.,
                 align_items: AlignItems::Center,
-                padding: UiRect::horizontal(px_fixed(12.)),
+                padding: UiRect::horizontal(px_fixed(EDGE)),
                 border_radius: BorderRadius::all(px_fixed(6.)),
                 ..default()
             },
@@ -363,13 +383,13 @@ fn line(c: &mut Commands, grid: Entity, page: Page, cells: &Cells) {
         ))
         .id();
     c.entity(grid).add_child(line);
-    let cell = |c: &mut Commands, text: &str, width: Option<f32>, right: bool, ink: Color| {
+    let cell = |c: &mut Commands, text: &str, width: f32, right: bool, ink: Color| {
+        let width = kit.m.scaled(width);
         let held = c
             .spawn((
                 Node {
-                    width: width.map_or(auto(), px_fixed),
-                    flex_grow: if width.is_none() { 1. } else { 0. },
-                    flex_basis: width.map_or(px_fixed(0.), px_fixed),
+                    width: px_fixed(width),
+                    flex_basis: px_fixed(width),
                     flex_shrink: 0.,
                     min_width: px_fixed(0.),
                     justify_content: if right {
@@ -378,20 +398,24 @@ fn line(c: &mut Commands, grid: Entity, page: Page, cells: &Cells) {
                         JustifyContent::FlexStart
                     },
                     padding: UiRect::right(px_fixed(16.)),
-                    overflow: Overflow::clip(),
                     ..default()
                 },
                 Pickable::IGNORE,
             ))
             .id();
         c.entity(line).add_child(held);
-        label(c, held, page, text, size, ink);
+        // Numbers stand at the right edge of their column and are never cut.
+        if right {
+            label(c, held, page, text, size, ink);
+        } else {
+            clipped(c, held, page, text, size, ink);
+        }
     };
     let gold = if cells.first { palette::ACTIVE } else { ink };
-    cell(c, &cells.rank, Some(RANK), true, gold);
-    cell(c, &cells.name, None, false, ink);
-    cell(c, &cells.record, Some(RECORD), true, ink);
+    cell(c, &cells.rank, RANK, true, gold);
+    cell(c, &cells.name, NAME, false, ink);
+    cell(c, &cells.record, RECORD, true, ink);
     for (text, ink) in &cells.rounds {
-        cell(c, text, Some(ROUND), false, *ink);
+        cell(c, text, ROUND, false, *ink);
     }
 }

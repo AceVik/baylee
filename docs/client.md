@@ -6144,7 +6144,8 @@ bridge, a listing or a key answer moved it (`bypass_change_detection`, then
   `DraftDesk`, which registers the deck.
 - **Leaving the page leaves nothing behind.** The desk belongs to one session
   of one gateway. `draft-seen.json` keeps the id of the draft and how much of
-  its pool this player saw, so a return can name what the house picked.
+  its pool this player saw, so a return can name what the house picked, and
+  `draft-deck.json` the deck as far as it was built (`drafting::kept`).
 - Tests and the harness put `drafting::fixture::Pod` behind the page's one
   seam, `drafting::http`: the real packs and house drafters without a
   gateway. `POST /shell {"draft": "door"}` stages it after `ranked_lobby`.
@@ -13217,6 +13218,10 @@ doing (Central's `docs/push-socket.md` §"Status"; types in
   may omit a shared table entirely, so the gateway still decides access.
   Both use the normal lobby paths (`Intent::Join` → `ChatJoins` without
   an invite, or `Intent::Watch` → `Lobby::watch_table`).
+- **An invite** to a table and one to a booster draft are one
+  `social::HeldInvite`, told apart by `Invited`; the notice, the drawer's row
+  and the answer are the same. An accepted draft invite goes through
+  `ChatJoins` to the draft's page (`drafting::join_invited`).
 - **Do not disturb is no status** (owner, 19.11.2026: a mute switch). It is
   the menu's fourth row and `/dnd`, kept on this device (`Social::quiet`):
   the chat's pop-ups and sounds rest, friends see nothing of it. `/busy` is
