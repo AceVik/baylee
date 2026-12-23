@@ -14,6 +14,7 @@ use crate::limits::{ASK_BYTES, CHAIRS, PEOPLE, TABLES, TELL_BYTES};
 use crate::{Broken, text};
 use baylee_cardtext::DeckWarning;
 use baylee_core::decklimits::{self, Oversize};
+use baylee_core::deckrow;
 use baylee_core::preset::RoomSetup;
 use baylee_protocol::seating::{SeatCommand, SeatLayout, TeamNames};
 use serde::{Deserialize, Serialize};
@@ -95,6 +96,30 @@ pub struct SentDeck {
 }
 
 impl SentDeck {
+    /// The same deck without its notes, which are the sender's own business and go
+    /// to nobody. A client sends no other.
+    ///
+    /// # Errors
+    /// The first row that is none, counted as [`Refusal::DeckCard`] counts.
+    pub fn without_notes(mut self) -> Result<Self, usize> {
+        let rows = self.cards.iter_mut().chain(&mut self.sideboard);
+        for (at, text) in rows.enumerate() {
+            let mut row = deckrow::parse(text).map_err(|_| at)?;
+            row.note = None;
+            *text = row.to_string();
+        }
+        Ok(self)
+    }
+
+    /// The row a host complained about ([`Refusal::DeckCard`]). `None`: there is
+    /// no such row, whatever the host says.
+    #[must_use]
+    pub fn row(&self, number: u16) -> Option<&str> {
+        let all = [&self.cards, &self.sideboard, &self.commanders];
+        let mut rows = all.into_iter().flatten();
+        rows.nth(number.into()).map(String::as_str)
+    }
+
     /// Whether the host takes a deck of this size
     /// ([`baylee_core::decklimits`]). Asked by the guest before sending and by
     /// the host before anything reads it.

@@ -9,7 +9,7 @@ use baylee_worker::{Budget, Limits};
 use std::io;
 use std::path::PathBuf;
 use std::process::Stdio;
-use std::sync::Mutex;
+use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::process::{Child, Command};
@@ -22,6 +22,22 @@ const WAITING: usize = 64 * 1024 * 1024;
 
 /// Players' frames on their way to one table. Whoever sends more waits.
 const FRAMES: usize = 64;
+
+/// What an engine gets of our surroundings: where the system and its temporary
+/// files are. Whatever else stands there is no business of a process that reads
+/// what guests send.
+const SURROUNDINGS: [&str; 5] = ["SystemRoot", "windir", "TEMP", "TMP", "TMPDIR"];
+
+/// Held while a child is started and while a connection is taken. On Windows a
+/// child gets every socket that is not marked yet, and between taking a
+/// connection and marking it there is a moment.
+static STARTING: Mutex<()> = Mutex::new(());
+
+/// Does `work` while no child is being started.
+pub(crate) fn without_a_child<T>(work: impl FnOnce() -> T) -> T {
+    let _held = STARTING.lock().unwrap_or_else(PoisonError::into_inner);
+    work()
+}
 
 /// A started engine: its pipes, and the process when it is one.
 pub struct Started {
@@ -72,13 +88,18 @@ impl Engines for Program {
             const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             command.creation_flags(CREATE_NO_WINDOW);
         }
-        let mut child = command
+        let surroundings = SURROUNDINGS
+            .into_iter()
+            .filter_map(|name| Some((name, std::env::var_os(name)?)));
+        command
             .arg("table")
+            .env_clear()
+            .envs(surroundings)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
-            .kill_on_drop(true)
-            .spawn()?;
+            .kill_on_drop(true);
+        let mut child = without_a_child(|| command.spawn())?;
         // Taken out: waiting for a child that still holds its input closes it.
         let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
             return Err(io::ErrorKind::BrokenPipe.into());
@@ -270,6 +291,22 @@ mod tests {
                 output: Box::new(child.stdout.take().unwrap()),
                 child: Some(child),
             })
+        }
+    }
+
+    /// What stands in our surroundings can be a key. `yes table` says "table" until
+    /// it is killed, which is long enough to look at what it was given.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn an_engine_is_told_nothing_of_our_surroundings_but_where_the_system_is() {
+        assert!(std::env::var_os("PATH").is_some());
+        let started = Program("/usr/bin/yes".into()).start().unwrap();
+        let pid = started.child.as_ref().unwrap().id().unwrap();
+        let given = std::fs::read(format!("/proc/{pid}/environ")).unwrap();
+        for one in given.split(|byte| *byte == 0).filter(|one| !one.is_empty()) {
+            let one = String::from_utf8_lossy(one);
+            let (name, _) = one.split_once('=').unwrap();
+            assert!(SURROUNDINGS.contains(&name), "{name}");
         }
     }
 

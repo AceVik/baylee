@@ -18,8 +18,27 @@ pub const TABLES: usize = 8;
 /// Connections that have proven nothing yet, from one address.
 pub const STRANGERS_PER_ADDRESS: usize = 4;
 
-/// Connections that have proven nothing yet, in all.
+/// The same from an address somebody at the party speaks from: they come back to
+/// the room and to every table at once.
+pub const KNOWN_PER_ADDRESS: usize = 12;
+
+/// Connections that have proven nothing yet, in all, without those of people at
+/// the party.
 pub const STRANGERS: usize = 16;
+
+/// New connections a second from one address, and how many of them at once.
+/// Looking, proving the code and coming in are three.
+pub const ARRIVALS_PER_ADDRESS: (u32, u32) = (1, 10);
+
+/// The same from an address somebody at the party speaks from.
+pub const ARRIVALS_KNOWN: (u32, u32) = (4, 40);
+
+/// The same from all strangers together.
+pub const ARRIVALS: (u32, u32) = (8, 40);
+
+/// How long somebody who proved the code has to come into the room. Their place
+/// at the party is another's then.
+pub const COMING_IN: Duration = Duration::from_secs(30);
 
 /// How long a connection may take to prove itself, handshake included.
 pub const STRANGER_TIME: Duration = Duration::from_secs(10);

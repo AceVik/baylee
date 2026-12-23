@@ -3,7 +3,6 @@
 #[allow(dead_code, reason = "each test binary uses its share")]
 mod samples;
 
-use baylee_party_wire::Broken;
 use baylee_party_wire::door::{self, FromGuest, FromHost, Hello, Standing};
 use baylee_party_wire::find::{Answer, PACKET, Question};
 use baylee_party_wire::host::FromParty;
@@ -11,6 +10,7 @@ use baylee_party_wire::limits::{ASK_BYTES, CHAIRS, DOOR_BYTES, PEOPLE, TELL_BYTE
 use baylee_party_wire::opening::{Opening, Reply};
 use baylee_party_wire::room::{Ask, DeckState, Request, SentDeck, Sitter, Tell};
 use baylee_party_wire::table::{FromTable, Message, ToTable};
+use baylee_party_wire::{Broken, Versions};
 use samples::{at_the_door, deck, id, openings, packets, party, requests, tells, versions};
 
 #[test]
@@ -237,5 +237,54 @@ fn a_frame_passes_the_engines_pipe_unopened() {
     assert_eq!(Message::read(said.write().unwrap()), Ok(said));
     for broken in [vec![], vec![2], vec![5, 0], vec![4], vec![1, b'{']] {
         assert_eq!(Message::<FromTable>::read(broken), Err(Broken));
+    }
+}
+
+#[test]
+fn a_deck_travels_without_its_notes_and_a_row_is_looked_up_with_care() {
+    let deck = SentDeck {
+        name: "Green".into(),
+        format: String::new(),
+        cards: vec!["60 Forest # from Ana, give back".into()],
+        sideboard: vec!["1 Forest # never".into(), "2 Forest".into()],
+        commanders: vec!["Ruth".into()],
+    };
+    let sent = deck.clone().without_notes().unwrap();
+    assert_eq!(sent.cards, ["60 Forest"]);
+    assert_eq!(sent.sideboard, ["1 Forest", "2 Forest"]);
+    let rows: Vec<_> = (0..6).map(|number| sent.row(number)).collect();
+    let all = ["60 Forest", "1 Forest", "2 Forest", "Ruth"].map(Some);
+    assert_eq!(rows, [&all[..], &[None, None]].concat());
+    assert_eq!(sent.row(u16::MAX), None);
+    let mut broken = deck;
+    broken.sideboard[1] = String::new();
+    assert_eq!(broken.without_notes().unwrap_err(), 2);
+}
+
+#[test]
+fn a_release_is_a_number_and_no_address() {
+    for (release, fine) in [
+        ("0.5.0", true),
+        ("0.5.0-beta.2+g1a2b", true),
+        ("https://x.invalid", false),
+        ("x.invalid/0.5.0", false),
+        ("0.5.0/../x", false),
+        ("0.5.0@x", false),
+        ("v0.5.0", false),
+    ] {
+        let hello = Hello {
+            versions: Versions {
+                release: release.into(),
+                ..versions()
+            },
+            party: id(1),
+            round: 1,
+            standing: Standing::Open,
+            name: "Party".into(),
+            host: "Mira".into(),
+        };
+        let bytes = FromHost::Hello(hello).write();
+        let read = FromHost::read(bytes[0], &bytes[door::HEAD..]);
+        assert_eq!(read.is_ok(), fine, "{release}");
     }
 }

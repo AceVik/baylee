@@ -3,4 +3,6 @@
 
 mod common;
 mod evening;
+#[cfg(target_os = "linux")]
+mod network;
 mod siege;

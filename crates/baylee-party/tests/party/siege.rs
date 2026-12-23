@@ -6,7 +6,7 @@ use baylee_party_trust::host::HostKey;
 use baylee_party_trust::tls;
 use baylee_party_wire::door::{FromGuest, FromHost, HEAD, Standing, length};
 use baylee_party_wire::host::Order;
-use baylee_party_wire::limits::{ASKS, OPENINGS, STRANGERS_PER_ADDRESS, WRONG_PER_ADDRESS};
+use baylee_party_wire::limits::{ASKS, KNOWN_PER_ADDRESS, OPENINGS, WRONG_PER_ADDRESS};
 use baylee_party_wire::opening::{LENGTH, Opening, Place, Reply};
 use baylee_party_wire::room::{Ask, Request};
 use baylee_party_wire::table::ToTable;
@@ -82,13 +82,13 @@ async fn bytes_that_are_no_handshake_get_no_answer_of_ours() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn whoever_says_nothing_is_hung_up_on_and_holds_four_places_at_most() {
+async fn whoever_says_nothing_is_hung_up_on_and_holds_only_so_many_places() {
     let host = Host::new().await;
     let mut silent = Vec::new();
-    for _ in 0..STRANGERS_PER_ADDRESS {
+    for _ in 0..KNOWN_PER_ADDRESS {
         silent.push(TcpStream::connect(host.address).await.unwrap());
     }
-    // Until the program has taken them all, a fifth may still slip in.
+    // Until the program has taken them all, another may still slip in.
     let refused = async {
         loop {
             let mut one = TcpStream::connect(host.address).await.unwrap();
@@ -338,14 +338,16 @@ async fn a_guest_who_comes_again_and_again_does_not_keep_the_table_busy() {
         .count();
     assert!(attached <= (OPENINGS + since + 1) as usize, "{attached}");
     assert!(refused > 0);
-    // Nobody else waits for it, and they are welcome a moment later.
-    assert!(alva.seat(table).await.is_ok());
-    soon("coming back", async {
-        while Box::pin(mira.seat(table)).await.is_err() {
-            tokio::time::sleep(Duration::from_secs(1)).await;
-        }
-    })
-    .await;
+    // Everybody is welcome a moment later. Here they share an address, and so
+    // what it may do; on a network each has their own.
+    for guest in [&alva, &mira] {
+        soon("coming back", async {
+            while Box::pin(guest.seat(table)).await.is_err() {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+        })
+        .await;
+    }
 }
 
 #[tokio::test(flavor = "multi_thread")]

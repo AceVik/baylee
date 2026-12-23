@@ -4,7 +4,7 @@ use crate::common::{Host, begin, next_frame, next_news, next_tell, program, soon
 use baylee_party::Stopped;
 use baylee_party_guest::{Outside, look, prove};
 use baylee_party_wire::door::Standing;
-use baylee_party_wire::host::{Failure, FromParty, News, Order, Reach};
+use baylee_party_wire::host::{Failure, FromParty, News, Order};
 use baylee_party_wire::room::{Ask, Bye, Refusal, Sitter, TableState, Tell};
 use baylee_party_wire::table::{Player, ToTable};
 use futures_util::SinkExt as _;
@@ -126,14 +126,6 @@ async fn nothing_listens_after_the_host_is_gone_or_before_it_began() {
             },
             Failure::Versions,
         ),
-        (
-            // Not beyond this computer before its review.
-            baylee_party_wire::host::Begin {
-                reach: Reach::Network,
-                ..begin()
-            },
-            Failure::NoNetwork,
-        ),
     ] {
         let (orders, mut news, ran, _) = program(&begin).await;
         assert_eq!(
@@ -234,6 +226,10 @@ async fn a_lost_connection_keeps_the_chair_and_a_lost_pass_gets_it_back_from_the
     // The same pass: the same person in the same chair.
     let mut mira = crate::common::Guest::enter(address, inside).await;
     assert_eq!(mira.party.you, person);
+    alva.see("she is back", |party| {
+        party.person(person).is_some_and(|mira| mira.here)
+    })
+    .await;
     let chair = &mira.party.tables[0].chairs[1];
     assert_eq!(
         (&chair.sitter, chair.ready),

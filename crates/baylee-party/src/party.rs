@@ -8,6 +8,8 @@ use crate::engine::{Engine, Engines};
 use crate::guesses::Guesses;
 use crate::people::People;
 use crate::queue::Queue;
+use crate::reach::{Choice, Network};
+use crate::strangers::Strangers;
 use crate::tables::{Answered, Asker, Effect, Tables};
 use baylee_party_trust::JoinCode;
 use baylee_party_trust::host::{CodeLock, HostKey, Pending};
@@ -21,16 +23,19 @@ use baylee_party_wire::room::{Bye, PartyView, Refusal, Request, Tell};
 use baylee_party_wire::table::{FromTable, Message, ToTable};
 use baylee_worker::Limits;
 use std::collections::{BTreeMap, VecDeque};
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinSet;
 use uuid::Uuid;
 
 /// The people see the party at most this often. Whatever changed meanwhile is
 /// in the next one: nobody can make the program describe itself faster.
 const SHOWN_EVERY: Duration = Duration::from_millis(100);
+
+/// How long the host reads that the door is crowded after it last was.
+const CROWDED_FOR: Duration = Duration::from_secs(30);
 
 /// Something that happened.
 pub(crate) enum Event {
@@ -58,6 +63,7 @@ pub(crate) enum Event {
     },
     /// Somebody shows a pass.
     Open {
+        from: IpAddr,
         opening: Opening,
         reply: oneshot::Sender<Result<Entry, Reply>>,
     },
@@ -70,8 +76,12 @@ pub(crate) enum Event {
     },
     /// A table's engine is gone.
     EngineGone { table: Uuid },
-    /// This computer is reached at other addresses now.
-    Moved(Vec<SocketAddr>),
+    /// This computer is on other networks now.
+    Moved(Vec<Network>),
+    /// The party is heard on this network now, or on none.
+    Heard(Option<Network>),
+    /// Strangers were turned away because there are too many.
+    Crowded,
     /// The code of this round is ready to be shown.
     Coded {
         round: u64,
@@ -111,6 +121,7 @@ enum At {
 
 struct Connection {
     person: u32,
+    from: IpAddr,
     at: At,
     queue: Queue,
 }
@@ -133,7 +144,10 @@ pub(crate) struct Start<E> {
     pub versions: Versions,
     pub name: String,
     pub key: Arc<HostKey>,
-    pub addresses: Vec<SocketAddr>,
+    pub networks: Vec<Network>,
+    /// Which network the program is to listen on.
+    pub wanted: watch::Sender<Option<Network>>,
+    pub strangers: Strangers,
     pub engines: E,
     pub limits: Limits,
     pub news: Queue,
@@ -148,6 +162,11 @@ pub(crate) struct Party<E> {
     guesses: Guesses,
     way: Way,
     round: u64,
+    choice: Choice,
+    /// The network it is heard on.
+    heard: Option<Network>,
+    /// When strangers were last turned away.
+    crowded: Option<Instant>,
     connections: BTreeMap<u64, Connection>,
     last_connection: u64,
     gone: mpsc::UnboundedSender<u64>,
@@ -167,7 +186,7 @@ impl<E: Engines> Party<E> {
         gone: mpsc::UnboundedSender<u64>,
     ) -> Result<(Self, Pass), Turned> {
         let mut people = People::default();
-        let (host, pass) = people.admit(host)?;
+        let (host, pass) = people.admit(host, Instant::now())?;
         let party = Self {
             id: Uuid::now_v7(),
             start,
@@ -177,6 +196,9 @@ impl<E: Engines> Party<E> {
             guesses: Guesses::default(),
             way: Way::Making,
             round: 0,
+            choice: Choice::default(),
+            heard: None,
+            crowded: None,
             connections: BTreeMap::new(),
             last_connection: 0,
             gone,
@@ -203,6 +225,7 @@ impl<E: Engines> Party<E> {
             person: self.host,
             pass,
         });
+        self.go_where_it_belongs();
         self.new_code();
         let mut shown = Instant::now();
         loop {
@@ -215,6 +238,13 @@ impl<E: Engines> Party<E> {
                 () = tokio::time::sleep_until((shown + SHOWN_EVERY).into()), if self.stale => {
                     self.show();
                     shown = Instant::now();
+                    continue;
+                }
+                () = tokio::time::sleep_until((self.crowded.unwrap_or(shown) + CROWDED_FOR).into()),
+                    if self.crowded.is_some() =>
+                {
+                    self.crowded = None;
+                    self.show_door();
                     continue;
                 }
                 // Owners that are done are let go of.
@@ -272,15 +302,21 @@ impl<E: Engines> Party<E> {
                 let admitted = self.proven(from, round, &name);
                 if let Err(Ok((person, _))) = reply.send(admitted) {
                     // They hung up over it and will never know their pass.
-                    self.people.remove(person);
+                    self.gone_for_good(person);
                 }
             }
-            Event::Open { opening, reply } => {
+            Event::Open {
+                from,
+                opening,
+                reply,
+            } => {
                 let person = self.people.by_pass(&opening.pass);
                 let now = Instant::now();
-                if person.is_none_or(|person| self.people.may_open(person, now)) {
+                if self.reaches(from)
+                    && person.is_none_or(|person| self.people.may_open(person, now))
+                {
                     // An entry nobody takes says so itself when it is dropped.
-                    let _ = reply.send(self.open(person, opening.place));
+                    let _ = reply.send(self.open(person, from, opening.place));
                 }
             }
             Event::Asked {
@@ -295,9 +331,20 @@ impl<E: Engines> Party<E> {
                     self.carry_out(out);
                 }
             }
-            Event::Moved(addresses) => {
-                if self.start.addresses != addresses {
-                    self.start.addresses = addresses;
+            Event::Moved(networks) => {
+                if self.start.networks != networks {
+                    self.start.networks = networks;
+                    self.go_where_it_belongs();
+                    self.show_door();
+                }
+            }
+            Event::Heard(network) => {
+                self.heard = network;
+                self.show_door();
+            }
+            Event::Crowded => {
+                let new = self.crowded.replace(Instant::now()).is_none();
+                if new {
                     self.show_door();
                 }
             }
@@ -351,13 +398,64 @@ impl<E: Engines> Party<E> {
             },
             locked: matches!(self.way, Way::Locked { .. }),
             guessed: matches!(self.way, Way::Locked { guessed: true }),
-            addresses: self.start.addresses.clone(),
+            crowded: self.crowded.is_some(),
+            networks: {
+                let open = self.heard.as_ref().map(|network| network.address);
+                let all = self.start.networks.iter();
+                all.map(|network| network.view(open)).collect()
+            },
         };
         self.tell_host(News::Door(door));
         self.stale = true;
     }
 
+    /// Has the program listen on the network the party is on.
+    fn go_where_it_belongs(&mut self) {
+        let network = self.choice.of(&self.start.networks).cloned();
+        self.start.wanted.send_if_modified(|wanted| {
+            let changed = *wanted != network;
+            *wanted = network;
+            changed
+        });
+    }
+
+    /// Holds the party on another network. Nobody stays who came over the old one:
+    /// the host may have picked it by mistake.
+    fn move_to(&mut self, address: Ipv4Addr) -> Result<(), Refusal> {
+        if !self.choice.pick(address, &self.start.networks) {
+            return Err(Refusal::NotNow);
+        }
+        self.go_where_it_belongs();
+        let network = self.start.wanted.borrow().clone();
+        for one in self.connections.values() {
+            if !network.as_ref().is_some_and(|new| new.holds(one.from)) && !one.from.is_loopback() {
+                one.queue.finish();
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether somebody there is on the party's network still, or at this computer.
+    fn reaches(&self, from: IpAddr) -> bool {
+        let network = self.start.wanted.borrow();
+        from.is_loopback() || network.as_ref().is_some_and(|network| network.holds(from))
+    }
+
+    /// Somebody is not at the party any more.
+    fn gone_for_good(&mut self, person: u32) {
+        self.people.remove(person);
+        self.start.strangers.forget(person);
+    }
+
+    /// Lets go of those who proved the code and never came in.
+    fn give_up_waiting(&mut self) {
+        for person in self.people.give_up(Instant::now()) {
+            self.start.strangers.forget(person);
+        }
+    }
+
     fn hello(&mut self, from: IpAddr) -> Hello {
+        self.give_up_waiting();
         let wait = self.guesses.wait(from, Instant::now());
         let standing = match (&self.way, wait) {
             (Way::Locked { .. }, _) => Standing::Locked,
@@ -402,14 +500,15 @@ impl<E: Engines> Party<E> {
             return Err(Turned::Closed);
         }
         self.guesses.right(from);
-        let admitted = self.people.admit(name)?;
-        self.stale = true;
+        self.give_up_waiting();
+        let admitted = self.people.admit(name, Instant::now())?;
+        self.start.strangers.know(admitted.0, from);
         Ok(admitted)
     }
 
     // ---- Connections ----------------------------------------------------
 
-    fn open(&mut self, person: Option<u32>, place: Place) -> Result<Entry, Reply> {
+    fn open(&mut self, person: Option<u32>, from: IpAddr, place: Place) -> Result<Entry, Reply> {
         let person = person.ok_or(Reply::Unknown)?;
         let at = match place {
             Place::Room => At::Room,
@@ -440,15 +539,23 @@ impl<E: Engines> Party<E> {
             connection,
             Connection {
                 person,
+                from,
                 at,
                 queue: queue.clone(),
             },
         );
         self.people.set_here(person, true);
         self.stale = true;
+        self.start.strangers.know(person, from);
         match at {
             At::Room => {
                 queue.put_newest(self.party(person));
+                if person != self.host {
+                    self.tell_host(News::Came {
+                        person,
+                        address: from,
+                    });
+                }
             }
             At::Seat(table, seat) => {
                 self.carry_out(vec![Effect::Say(table, ToTable::Attached { seat })]);
@@ -573,7 +680,7 @@ impl<E: Engines> Party<E> {
                     return Err(Refusal::NotNow);
                 }
                 self.hang_up(person, Some(Bye::Removed));
-                self.people.remove(person);
+                self.gone_for_good(person);
                 self.tables.removed(person, host, out);
                 // They know the code.
                 if !matches!(self.way, Way::Locked { .. }) {
@@ -585,7 +692,9 @@ impl<E: Engines> Party<E> {
                     return Err(Refusal::NotNow);
                 }
                 tables.hand_over(was, person);
+                self.start.strangers.forget(was);
             }
+            Order::Network { address } => self.move_to(address)?,
             Order::OpenTable { chairs } => tables.open(chairs, out)?,
             Order::CloseTable { table } => tables.close(table, out)?,
             Order::Configure {

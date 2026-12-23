@@ -8,21 +8,10 @@
 
 use baylee_party_wire::limits::{TRIES_PER_MINUTE, WRONG_IN_ALL, WRONG_PER_ADDRESS, WRONG_WAIT};
 use std::collections::BTreeMap;
-use std::net::{IpAddr, Ipv6Addr};
+use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
 const MINUTE: Duration = Duration::from_secs(60);
-
-/// One machine as far as its address tells: an IPv6 host picks its last 64 bits
-/// as it likes.
-pub(crate) fn neighbour(address: IpAddr) -> IpAddr {
-    match address.to_canonical() {
-        IpAddr::V6(address) if !address.is_loopback() => {
-            IpAddr::V6(Ipv6Addr::from_bits(address.to_bits() & (u128::MAX << 64)))
-        }
-        address => address,
-    }
-}
 
 #[derive(Debug, Default)]
 struct Wrong {
@@ -50,7 +39,7 @@ impl Guesses {
             .retain(|at| now.saturating_duration_since(*at) < MINUTE);
         let own = self
             .addresses
-            .get(&neighbour(from))
+            .get(&from)
             .and_then(|wrong| wrong.until)
             .map(|until| until.saturating_duration_since(now));
         let everybody = (self.recent.len() >= TRIES_PER_MINUTE as usize)
@@ -67,7 +56,7 @@ impl Guesses {
         }
         self.recent.push(now);
         self.wrong += 1;
-        let wrong = self.addresses.entry(neighbour(from)).or_default();
+        let wrong = self.addresses.entry(from).or_default();
         if wrong.until.take().is_some() {
             wrong.count = 0;
         }
@@ -81,7 +70,7 @@ impl Guesses {
     /// The try was right after all.
     pub fn right(&mut self, from: IpAddr) {
         self.wrong = self.wrong.saturating_sub(1);
-        self.addresses.remove(&neighbour(from));
+        self.addresses.remove(&from);
     }
 
     /// Whether the party has to lock.
@@ -125,7 +114,7 @@ mod tests {
         let mut tried = 0;
         let mut waited = Duration::ZERO;
         for round in 0..10_000_u32 {
-            let from = IpAddr::from(Ipv6Addr::from_bits(u128::from(round) << 64));
+            let from = IpAddr::from((0x0a00_0000 + round).to_be_bytes());
             if guesses.begin(from, now) {
                 tried += 1;
             } else if guesses.exhausted() {
@@ -153,15 +142,5 @@ mod tests {
             now += Duration::from_secs(10);
         }
         assert!(!guesses.exhausted());
-    }
-
-    #[test]
-    fn one_machine_with_many_ipv6_addresses_is_one_neighbour() {
-        let one: IpAddr = "fe80::1".parse().unwrap();
-        let two: IpAddr = "fe80::ffff:2".parse().unwrap();
-        assert_eq!(neighbour(one), neighbour(two));
-        let mapped: IpAddr = "::ffff:192.168.0.1".parse().unwrap();
-        assert_eq!(neighbour(mapped), address(1));
-        assert!(neighbour("::1".parse().unwrap()).is_loopback());
     }
 }

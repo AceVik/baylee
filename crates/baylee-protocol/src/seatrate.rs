@@ -130,7 +130,7 @@ impl Meter {
 /// more were sent. A frame moves it one interval later. A frame that would
 /// put it more than `burst` intervals ahead of now is refused and moves
 /// nothing. One `Instant` per socket, nothing to refill and no timer.
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub struct Allowance {
     /// `1 s / rate`: what one frame spends.
     interval: Duration,
@@ -163,6 +163,12 @@ impl Allowance {
             tolerance: interval.saturating_mul(burst.saturating_sub(1)),
             whole_at: now,
         }
+    }
+
+    /// Whether nothing of it is spent at `now`: forgetting it changes nothing.
+    #[must_use]
+    pub fn whole(&self, now: Instant) -> bool {
+        self.whole_at <= now
     }
 
     /// Whether a frame arriving at `now` is within the allowance, which it

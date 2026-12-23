@@ -17,7 +17,7 @@ use crate::{Broken, Versions};
 use baylee_core::preset::RoomSetup;
 use baylee_protocol::seating::{SeatCommand, TeamNameCommand};
 use serde::{Deserialize, Serialize};
-use std::net::SocketAddr;
+use std::net::{IpAddr, Ipv4Addr};
 use uuid::Uuid;
 
 /// The longest message in either direction, with its kind: the pipe is private,
@@ -30,7 +30,8 @@ pub const MESSAGE_BYTES: usize = 8 * 1024 * 1024;
 pub enum Reach {
     /// This computer only.
     Computer,
-    /// The networks this computer is on, and private addresses.
+    /// One network this computer is on as well: the likely one, until the host
+    /// picks another ([`Order::Network`]). Never a tunnel by itself.
     Network,
 }
 
@@ -84,6 +85,12 @@ pub enum Order {
         person: u32,
         /// Who they were. Not connected; their old pass is void from now on.
         was: u32,
+    },
+    /// Hold the party on this network instead. Whoever came over the other one is
+    /// hung up on.
+    Network {
+        /// This computer's address there, one of [`Door::networks`].
+        address: Ipv4Addr,
     },
     /// End the party for everybody.
     End,
@@ -166,8 +173,8 @@ pub enum Order {
     },
 }
 
-/// The six digits as they are read out, "482 913".
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// The six digits as they are read out, "482 913". Wiped when dropped.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, zeroize::ZeroizeOnDrop)]
 #[serde(transparent)]
 pub struct ShownCode(pub String);
 
@@ -196,6 +203,14 @@ pub enum News {
     },
     /// The door, at the beginning and whenever it changes.
     Door(Door),
+    /// Somebody came into the room from this address. For the host alone: before
+    /// [`Order::Same`] it says whether the newcomer is where they were.
+    Came {
+        /// Who.
+        person: u32,
+        /// Where they are.
+        address: IpAddr,
+    },
     /// The order with this number is done.
     Done {
         /// The order's number.
@@ -223,9 +238,27 @@ pub struct Door {
     pub locked: bool,
     /// Whether it locked itself because somebody was guessing the code.
     pub guessed: bool,
-    /// Where a guest can reach it, one address a network, cable first; empty
-    /// while it is heard on this computer only.
-    pub addresses: Vec<SocketAddr>,
+    /// Whether more people knock than it opens for: somebody may be keeping others
+    /// out. Whoever was in before still comes in.
+    pub crowded: bool,
+    /// The networks this computer is on, the likely one first; empty while the
+    /// party is for this computer only.
+    pub networks: Vec<NetworkView>,
+}
+
+/// One network the party can be held on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NetworkView {
+    /// What the system calls it: "Wi-Fi", "eth0".
+    pub name: String,
+    /// This computer's address there, which guests type.
+    pub address: Ipv4Addr,
+    /// Whether it looks like a tunnel to somewhere else, a company's for example.
+    /// The people at its other end could reach the party.
+    pub tunnel: bool,
+    /// Whether the party is heard there. At most one.
+    pub open: bool,
 }
 
 /// Why there is no party.

@@ -10,7 +10,7 @@ use baylee_party_wire::room::{Ask, PartyView, Refusal, Request, SentDeck, Tell};
 use baylee_party_wire::table::{FromTable, MESSAGE_BYTES, Message, ToTable};
 use futures_util::{SinkExt as _, StreamExt as _};
 use std::io;
-use std::net::{Ipv4Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, DuplexStream, duplex};
@@ -127,6 +127,8 @@ pub struct Host {
     pub inside: Inside,
     pub door: Door,
     pub records: Vec<(Uuid, Vec<u8>)>,
+    /// Who came in, and from where.
+    pub came: Vec<(u32, IpAddr)>,
     pub told: Told,
     last: u32,
 }
@@ -169,7 +171,11 @@ pub async fn next_news(news: &mut DuplexStream) -> Option<FromParty> {
 impl Host {
     /// A party with its code on the screen.
     pub async fn new() -> Self {
-        let (orders, mut news, ran, told) = program(&begin()).await;
+        Self::with(begin()).await
+    }
+
+    pub async fn with(begin: Begin) -> Self {
+        let (orders, mut news, ran, told) = program(&begin).await;
         let Some(FromParty::News(News::Begun {
             party,
             port,
@@ -195,9 +201,11 @@ impl Host {
                 code: None,
                 locked: false,
                 guessed: false,
-                addresses: Vec::new(),
+                crowded: false,
+                networks: Vec::new(),
             },
             records: Vec::new(),
+            came: Vec::new(),
             told,
             last: 0,
         };
@@ -209,6 +217,7 @@ impl Host {
     async fn hear(&mut self) -> Option<(u32, Result<(), Refusal>)> {
         match next_news(&mut self.news).await.expect("the party ended") {
             FromParty::News(News::Door(door)) => self.door = door,
+            FromParty::News(News::Came { person, address }) => self.came.push((person, address)),
             FromParty::News(News::Done { id }) => return Some((id, Ok(()))),
             FromParty::News(News::Refused { id, why }) => return Some((id, Err(why))),
             FromParty::News(other) => panic!("{other:?}"),

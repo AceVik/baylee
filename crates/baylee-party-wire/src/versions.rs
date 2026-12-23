@@ -11,7 +11,8 @@ const RELEASE_BYTES: usize = 32;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Versions {
-    /// The release, as `/info` spells it.
+    /// The release, as `/info` spells it. From another computer it is what somebody
+    /// there wrote: text to show, never an address to open.
     pub release: String,
     /// `baylee_protocol::PROTOCOL_VERSION`.
     pub protocol: u32,
@@ -19,6 +20,14 @@ pub struct Versions {
     pub view: u32,
     /// `baylee_core::preset::RULES_REVISION`.
     pub rules: u16,
+}
+
+/// Whether this is a release's name: a number, and what follows one.
+fn is_release(name: &str) -> bool {
+    name.starts_with(|c: char| c.is_ascii_digit())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'+'))
 }
 
 impl Versions {
@@ -53,7 +62,7 @@ impl Versions {
 
     pub(crate) fn read(from: &mut Reader<'_>) -> Result<Self, Broken> {
         let release = from.text(RELEASE_BYTES)?;
-        if release.is_empty() || !release.bytes().all(|b| b.is_ascii_graphic()) {
+        if release.is_empty() || !is_release(release) {
             return Err(Broken);
         }
         Ok(Self {

@@ -80,8 +80,9 @@ pub enum Turned {
 }
 
 /// What lets a person back in without the code: 32 random bytes, made for one
-/// person at one party and void with it. Never written to a disk or a log.
-#[derive(Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+/// person at one party and void with it. Never written to a disk or a log, and wiped when
+/// dropped.
+#[derive(Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, zeroize::ZeroizeOnDrop)]
 #[serde(transparent)]
 pub struct Pass(pub [u8; 32]);
 

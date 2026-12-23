@@ -78,7 +78,12 @@ async fn enter(
             let mut opening = [0; opening::LENGTH];
             stream.read_exact(&mut opening).await.ok()?;
             let opening = Opening::read(&opening).ok()?;
-            let entry = ask(events, |reply| Event::Open { opening, reply }).await?;
+            let entry = ask(events, |reply| Event::Open {
+                from,
+                opening,
+                reply,
+            })
+            .await?;
             let reply = entry.as_ref().err().copied().unwrap_or(Reply::Come);
             stream.write_all(&[reply.write()]).await.ok()?;
             stream.flush().await.ok()?;

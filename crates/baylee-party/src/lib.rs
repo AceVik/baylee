@@ -31,15 +31,17 @@ use baylee_party_wire::door::Turned;
 use baylee_party_wire::host::{self, Begin, Failure, FromParty, News, Reach};
 use baylee_party_wire::{Versions, text};
 use baylee_protocol::names;
+use baylee_protocol::seatrate::Allowance;
 use baylee_worker::Limits;
 use party::{Event, Party, Start};
 use queue::Queue;
-use reach::{Listeners, Network};
-use std::net::{Ipv4Addr, SocketAddr};
+use reach::{Door, Network};
+use std::net::IpAddr;
 use std::sync::Arc;
-use std::time::Duration;
-use strangers::Strangers;
+use std::time::{Duration, Instant};
+use strangers::{Strangers, TooMany};
 use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::net::TcpStream;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinSet;
 use tokio_rustls::TlsAcceptor;
@@ -115,15 +117,14 @@ async fn begun(
         .filter(|name| name.len() <= text::PARTY_BYTES)
         .ok_or(Stopped::Failed(Failure::Name))?;
     let key = HostKey::generate().map_err(|_| Stopped::Failed(Failure::Internal))?;
-    let listeners = Listeners::open(begin.reach, begin.port).map_err(Stopped::Failed)?;
-    let port = listeners
-        .port()
-        .map_err(|_| Stopped::Failed(Failure::Internal))?;
-    let around = look_around(begin.reach, port).await;
-    if around.addresses.is_empty() {
+    let own = Door::of_this_computer(begin.port).map_err(|_| Stopped::Failed(Failure::Port))?;
+    let port = own.port().map_err(|_| Stopped::Failed(Failure::Internal))?;
+    let networks = look_around(begin.reach).await;
+    if begin.reach == Reach::Network && networks.is_empty() {
         return Err(Stopped::Failed(Failure::NoNetwork));
     }
-    let (own, networks) = watch::channel(around.own);
+    let (wanted, want) = watch::channel(None);
+    let strangers = Strangers::new(Instant::now());
     let acceptor = TlsAcceptor::from(key.server_config());
     let (events, happened) = mpsc::channel(EVENTS);
     let (gone, went) = mpsc::unbounded_channel();
@@ -132,7 +133,9 @@ async fn begun(
             versions: versions(),
             name,
             key: Arc::new(key),
-            addresses: around.addresses,
+            networks: networks.clone(),
+            wanted,
+            strangers: strangers.clone(),
             engines,
             limits: Limits::default(),
             news,
@@ -149,8 +152,14 @@ async fn begun(
     })?;
     let (close, closed) = oneshot::channel();
     let orders = tokio::spawn(hear_orders(input, events.clone()));
-    let watched = tokio::spawn(watch_networks(begin.reach, port, own, events.clone()));
-    let crowd = tokio::spawn(receive(listeners, networks, acceptor, events, closed));
+    let watched = tokio::spawn(watch_networks(begin.reach, networks, events.clone()));
+    let doors = Doors {
+        own,
+        outside: None,
+        want,
+        port,
+    };
+    let crowd = tokio::spawn(receive(doors, strangers, acceptor, events, closed));
     party.run(port, pass, happened, went).await;
     orders.abort();
     watched.abort();
@@ -159,52 +168,27 @@ async fn begun(
     Ok(())
 }
 
-/// Where this computer is, for the listener and for the screen.
-struct Around {
-    own: Vec<Network>,
-    addresses: Vec<SocketAddr>,
-}
-
-async fn look_around(reach: Reach, port: u16) -> Around {
+/// The networks this computer is on, as far as this party has to do with them.
+async fn look_around(reach: Reach) -> Vec<Network> {
     match reach {
-        Reach::Computer => Around {
-            own: Vec::new(),
-            addresses: vec![(Ipv4Addr::LOCALHOST, port).into()],
-        },
-        Reach::Network => {
-            let (own, preferred) =
-                tokio::task::spawn_blocking(|| (reach::networks(), reach::preferred()))
-                    .await
-                    .unwrap_or_default();
-            let addresses = reach::shown(&own, preferred, port);
-            Around { own, addresses }
-        }
+        Reach::Computer => Vec::new(),
+        Reach::Network => tokio::task::spawn_blocking(reach::networks)
+            .await
+            .unwrap_or_default(),
     }
 }
 
 /// Notices a cable pulled or another network joined while the party is open.
-async fn watch_networks(
-    reach: Reach,
-    port: u16,
-    own: watch::Sender<Vec<Network>>,
-    events: mpsc::Sender<Event>,
-) {
+async fn watch_networks(reach: Reach, mut last: Vec<Network>, events: mpsc::Sender<Event>) {
     if reach == Reach::Computer {
         return;
     }
-    let mut shown = Vec::new();
     loop {
         tokio::time::sleep(LOOK_AROUND).await;
-        let around = look_around(reach, port).await;
-        own.send_if_modified(|own| {
-            let changed = *own != around.own;
-            *own = around.own;
-            changed
-        });
-        if around.addresses != shown {
-            shown.clone_from(&around.addresses);
-            let moved = Event::Moved(around.addresses);
-            if events.send(moved).await.is_err() {
+        let networks = look_around(reach).await;
+        if networks != last {
+            last.clone_from(&networks);
+            if events.send(Event::Moved(networks)).await.is_err() {
                 return;
             }
         }
@@ -222,37 +206,106 @@ async fn hear_orders(mut input: impl AsyncRead + Unpin, events: mpsc::Sender<Eve
     let _ = events.send(Event::ClientGone).await;
 }
 
+/// Where the party listens: always for this computer, whose host plays along,
+/// and on the network it is on.
+struct Doors {
+    own: Door,
+    outside: Option<Door>,
+    want: watch::Receiver<Option<Network>>,
+    port: u16,
+}
+
+/// What a door brings.
+enum Next {
+    /// Somebody who may be there.
+    Come(TcpStream, IpAddr),
+    /// Nobody this time.
+    Nobody,
+    /// The party is heard somewhere else now, or nowhere.
+    Heard(Option<Network>),
+}
+
+impl Doors {
+    async fn next(&mut self) -> Next {
+        let outside = async {
+            match &self.outside {
+                Some(door) => door.accept().await,
+                None => std::future::pending().await,
+            }
+        };
+        let missing = self.outside.is_none() && self.want.borrow().is_some();
+        let accepted = tokio::select! {
+            // The party is over soon if nobody wants anything any more.
+            Ok(()) = self.want.changed() => return self.open(),
+            // The address was not free, or not there yet.
+            () = tokio::time::sleep(LOOK_AROUND), if missing => return self.open(),
+            accepted = self.own.accept() => accepted,
+            accepted = outside => accepted,
+        };
+        match accepted {
+            Ok(Some((stream, from))) => Next::Come(stream, from),
+            Ok(None) => Next::Nobody,
+            Err(error) if reach::left(&error) => Next::Nobody,
+            Err(_) => {
+                // Out of file handles, mostly. Others may give theirs back.
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                Next::Nobody
+            }
+        }
+    }
+
+    /// Listens where the party is wanted, and nowhere else.
+    fn open(&mut self) -> Next {
+        let network = self.want.borrow_and_update().clone();
+        self.outside = None;
+        let door =
+            network.map(|network| Door::of(network.clone(), self.port).map(|it| (it, network)));
+        let heard = match door {
+            Some(Ok((door, network))) => {
+                self.outside = Some(door);
+                Some(network)
+            }
+            Some(Err(_)) | None => None,
+        };
+        Next::Heard(heard)
+    }
+}
+
 /// Takes connections until the party is over, then lets everybody hear so.
 async fn receive(
-    listeners: Listeners,
-    networks: watch::Receiver<Vec<Network>>,
+    mut doors: Doors,
+    strangers: Strangers,
     acceptor: TlsAcceptor,
     events: mpsc::Sender<Event>,
     mut closed: oneshot::Receiver<()>,
 ) {
-    let strangers = Strangers::default();
     let mut crowd = JoinSet::new();
+    let mut told = Allowance::every(Instant::now(), LOOK_AROUND, 1);
     loop {
-        let accepted = tokio::select! {
+        let next = tokio::select! {
             _ = &mut closed => break,
             Some(_) = crowd.join_next() => continue,
-            accepted = listeners.accept() => accepted,
+            next = doors.next() => next,
         };
-        let Ok((stream, from)) = accepted else {
-            // Out of file handles, mostly. Others may give theirs back.
-            tokio::time::sleep(Duration::from_millis(100)).await;
-            continue;
+        let (stream, from) = match next {
+            Next::Come(stream, from) => (stream, from),
+            Next::Nobody => continue,
+            Next::Heard(network) => {
+                let _ = events.send(Event::Heard(network)).await;
+                continue;
+            }
         };
-        let from = from.ip();
-        if !reach::admits(from, &networks.borrow()) {
-            continue;
-        }
-        let Some(stranger) = strangers.enter(from) else {
-            continue;
+        let stranger = match strangers.enter(from, Instant::now()) {
+            Ok(stranger) => stranger,
+            Err(TooMany::OfTheirs) => continue,
+            Err(TooMany::Crowded) => {
+                // A word for the host now and then, never as often as they come.
+                if told.admit(Instant::now()) {
+                    let _ = events.try_send(Event::Crowded);
+                }
+                continue;
+            }
         };
-        if !reach::keep_to_ourselves(&stream) {
-            continue;
-        }
         let _ = stream.set_nodelay(true);
         crowd.spawn(guest::serve(
             stream,
@@ -262,7 +315,7 @@ async fn receive(
             stranger,
         ));
     }
-    drop(listeners);
+    drop(doors);
     let _ = tokio::time::timeout(GOODBYE, async {
         while crowd.join_next().await.is_some() {}
     })
