@@ -24,6 +24,7 @@
 
 use baylee_cards_dsl::CardDef;
 use baylee_core::ids::CardIndex;
+use std::sync::LazyLock;
 
 mod r0_balduvian_dead;
 mod r0_bifurcate;
@@ -2828,20 +2829,97 @@ static ROWS: &[Row] = &[
     },
 ];
 
+/// The table as [`before`] searches it, made from [`ROWS`] on the first
+/// lookup: whoever adds a row need not keep any order.
+static BY_CARD: LazyLock<ByCard> = LazyLock::new(|| ByCard::of(ROWS));
+
+struct ByCard {
+    /// Every row, by card and then by the revision its fix was written for.
+    rows: Vec<&'static Row>,
+    /// The newest revision a fix was written for: from it on, no row speaks.
+    newest: u16,
+}
+
+impl ByCard {
+    fn of(table: &'static [Row]) -> Self {
+        let mut rows: Vec<_> = table.iter().collect();
+        rows.sort_by_key(|row| (row.card, row.fixed_in));
+        let newest = rows.iter().map(|row| row.fixed_in).max().unwrap_or(0);
+        Self { rows, newest }
+    }
+
+    fn before(&self, card: CardIndex, revision: u16) -> Option<&'static CardDef> {
+        if revision >= self.newest {
+            return None;
+        }
+        // The first row of this card that a later revision fixed, if it has
+        // one: the rows up to it are of lower cards or of fixes the revision
+        // already plays.
+        let at = self
+            .rows
+            .partition_point(|row| (row.card, row.fixed_in) <= (card, revision));
+        let row = self.rows.get(at)?;
+        (row.card == card).then_some(row.old)
+    }
+}
+
 /// The definition `card` had at rules revision `revision`, when a later fix
 /// changed it; `None` when the card's own file is what that revision plays.
 /// With two fixes of one card, the earliest one the revision is below wins.
+///
+/// The engine asks this at every card lookup of a game, so it does not read
+/// the table through.
 #[must_use]
 pub fn before(card: CardIndex, revision: u16) -> Option<&'static CardDef> {
-    ROWS.iter()
-        .filter(|row| row.card == card && revision < row.fixed_in)
-        .min_by_key(|row| row.fixed_in)
-        .map(|row| row.old)
+    BY_CARD.before(card, revision)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// What [`before`] answers, read off the whole table: the yardstick.
+    fn scanned(card: CardIndex, revision: u16) -> Option<&'static CardDef> {
+        ROWS.iter()
+            .filter(|row| row.card == card && revision < row.fixed_in)
+            .min_by_key(|row| row.fixed_in)
+            .map(|row| row.old)
+    }
+
+    /// The search gives every card of the pool, at every revision up to one
+    /// past the current one, the very copy the whole table gives it, a card
+    /// fixed twice among them.
+    #[test]
+    fn the_search_answers_what_the_whole_table_does() {
+        let revisions = 0..=baylee_core::preset::RULES_REVISION + 1;
+        let (mut asked, mut copies) = (0_usize, 0_usize);
+        for card in crate::all() {
+            for revision in revisions.clone() {
+                let (found, scanned) =
+                    (before(card.index, revision), scanned(card.index, revision));
+                assert_eq!(
+                    found.map(std::ptr::from_ref),
+                    scanned.map(std::ptr::from_ref),
+                    "{} at revision {revision}",
+                    card.name()
+                );
+                asked += 1;
+                copies += usize::from(found.is_some());
+            }
+        }
+        assert_eq!(asked, crate::count() * revisions.count());
+        assert!(
+            copies >= ROWS.len(),
+            "{copies} copies of {} rows",
+            ROWS.len()
+        );
+        assert!(
+            ROWS.iter().any(|row| ROWS
+                .iter()
+                .any(|other| other.card == row.card && other.fixed_in != row.fixed_in)),
+            "no card was fixed twice, so nothing here proves which row wins"
+        );
+    }
 
     /// Every copy names the card its row is for, no fix is written for a
     /// revision this build does not play, and a card fixed twice has the older
