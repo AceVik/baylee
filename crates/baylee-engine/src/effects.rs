@@ -213,6 +213,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::GrantsBeamMeUpManaCost { .. }
         | Modifier::Sneak(_)
         | Modifier::GainControl
+        | Modifier::ControlledByMonarch
         | Modifier::AddTypeIfCountersAtLeast { .. }
         | Modifier::AddKeywordIfCountersAtLeast { .. }
         | Modifier::GrantActivated { .. }
@@ -598,6 +599,10 @@ pub struct EffectTable {
     /// ids and timestamps, including the ones registered once and never
     /// rescanned (a copy's own statics, a token's).
     parked: Vec<ContinuousEffect>,
+    /// Effects that begin with the next turn of the player beside them
+    /// ([`Duration::DuringNextTurnOf`]). They apply to nothing yet, so no
+    /// reader of the table sees them here.
+    waiting: Vec<(PlayerId, ContinuousEffect)>,
     next_id: u32,
     /// Derived monotone hints; absent bits prove the corresponding scan unnecessary.
     hints: RuleHints,
@@ -815,7 +820,10 @@ impl EffectTable {
             RuleHints::SOURCE_DURATION,
             matches!(
                 fx.duration,
-                Duration::WhileYouControlSource | Duration::WhileSourceTapped { .. }
+                Duration::WhileYouControlSource
+                    | Duration::WhileSourceTapped { .. }
+                    | Duration::WhileAffected(_)
+                    | Duration::WhileControllerStays
             ),
         );
         self.hints.insert_if(
@@ -1153,8 +1161,28 @@ impl EffectTable {
         }
     }
 
+    /// Keeps `effect` until the next turn of `player` begins. It takes its
+    /// place in the table then, for that turn only, with the timestamp it was
+    /// made with.
+    pub(crate) fn wait_for_turn(&mut self, player: PlayerId, mut effect: ContinuousEffect) {
+        effect.duration = Duration::UntilEndOfTurn;
+        self.waiting.push((player, effect));
+    }
+
+    /// The effects that wait for a turn to begin.
+    pub(crate) fn waiting(&self) -> &[(PlayerId, ContinuousEffect)] {
+        &self.waiting
+    }
+
     /// Stage "until the end of your next turn" effects when their controller's turn starts.
     pub(crate) fn begin_turn(&mut self, active: PlayerId) {
+        for (_, effect) in self
+            .waiting
+            .extract_if(.., |(player, _)| *player == active)
+            .collect::<Vec<_>>()
+        {
+            self.register(effect);
+        }
         let mut changed = false;
         for effect in self.effects.iter_mut().chain(&mut self.parked) {
             if effect.controller == active && effect.duration == Duration::UntilEndOfYourNextTurn {
@@ -1366,6 +1394,8 @@ impl EffectTable {
         let Self {
             effects,
             parked,
+            // Hashed on its own, and only where something waits.
+            waiting: _,
             next_id,
             counter_limit_kinds: _,
             hints: _,
@@ -2845,6 +2875,7 @@ mod tests {
             Modifier::LoseAbility(0),
             Modifier::GrantBloodthirst(3),
             Modifier::GrantToxic(1),
+            Modifier::ControlledByMonarch,
             Modifier::ProtectionBy(baylee_cards_dsl::ProtectionBy::OutsideCommanderIdentity),
             Modifier::LandwalkOf(baylee_cards_dsl::Donors::Permanents(
                 &baylee_cards_dsl::Filter::CREATURE,
@@ -3122,8 +3153,9 @@ mod tests {
         // SetColorToChosen, LoseAllOtherAbilities, GrantReplicate and Harmonize
         // change types, colours and abilities (+6 locking). GrantToxic,
         // ProtectionBy, LandwalkOf, HexproofFromOf, LoseKind and AsItBegins give
-        // abilities or take them (+6 locking).
-        assert_eq!((locking, all.len() - locking), (107, 261));
+        // abilities or take them (+6 locking); ControlledByMonarch changes who
+        // controls (+1 locking).
+        assert_eq!((locking, all.len() - locking), (108, 261));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole

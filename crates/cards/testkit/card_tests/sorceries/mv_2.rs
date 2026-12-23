@@ -87,6 +87,7 @@ mod skullscorch;
 mod skulltap;
 mod song_of_blood;
 mod soul_exchange;
+mod sphinx_s_decree;
 mod spitting_earth;
 mod steadfastness;
 mod stitch_together;

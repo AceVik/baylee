@@ -1721,6 +1721,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             };
             self.state.per_turn.spells_cast_log.items.push(record);
         }
+        self.state.end_with_the_cast_of(card);
         self.state.journal.record(GameEvent::SpellCast {
             instant_number,
             object: card,

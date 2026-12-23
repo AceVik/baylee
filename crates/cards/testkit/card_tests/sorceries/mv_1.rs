@@ -82,6 +82,7 @@ mod steelshaper_s_gift;
 mod stir_the_grave;
 mod stream_of_life;
 mod sylvan_tutor;
+mod taunt;
 mod tendrils_of_despair;
 mod thoughtseize;
 mod thrive;

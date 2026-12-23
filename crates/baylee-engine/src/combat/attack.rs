@@ -441,6 +441,9 @@ impl<'a> AttackRules<'a> {
                 score = score.saturating_add(1);
             }
         }
+        score = score.saturating_add(crate::static_rules::attack_requirements(
+            self.state, obj, defender,
+        ));
         for rider in &obj.riders {
             if let crate::object::Rider::MustAttackPlayerThisTurn(opp)
             | crate::object::Rider::MustAttackPlayerThisCombat(opp) = rider

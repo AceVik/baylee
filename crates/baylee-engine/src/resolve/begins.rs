@@ -1,9 +1,11 @@
-//! What an effect works out once, as it begins to apply (CR 608.2h).
+//! What an effect works out once, as it begins to apply (CR 608.2h), and the
+//! effects that do not begin before a later turn.
 
 use super::{Resolution, event_object_as_seen};
+use crate::effects::{ContinuousEffect, EffectFilter, EffectOrigin};
 use crate::eval::borrowed;
 use crate::state::GameState;
-use baylee_cards_dsl::{AtTheStart, Effect, Modifier, Whose};
+use baylee_cards_dsl::{AtTheStart, Duration, Effect, Modifier, PlayerRel, StaticRule, Whose};
 use baylee_core::color::ColorSet;
 
 /// The modifiers `start` turns into now. None when what it reads names no
@@ -61,5 +63,59 @@ pub(super) fn begin(state: &mut GameState, res: &mut Resolution, op: Effect, sta
             _ => return,
         };
         super::immediate::exec_immediate(state, res, concrete);
+    }
+}
+
+/// Makes the effect of `op` wait for the next turn of each player `whose`
+/// names (`Duration::DuringNextTurnOf`). A filter is asked during that turn, so
+/// a creature that comes in between is meant too; the targets are these ones.
+pub(super) fn wait_for_turn(state: &mut GameState, res: &Resolution, op: Effect, whose: PlayerRel) {
+    let (layer, modifier, filters) = match op {
+        Effect::CreateContinuousEffect {
+            layer,
+            filter,
+            modifier,
+            ..
+        } => (layer, modifier, vec![EffectFilter::Dsl(filter)]),
+        Effect::ModifyTargets { modifier, .. } => {
+            let targets = res
+                .targets
+                .iter()
+                .filter_map(|target| super::continuous_subjects::target(state, res, *target))
+                .map(|target| EffectFilter::ObjectIs(target.object, target.version))
+                .collect();
+            (modifier.layer(), modifier, targets)
+        }
+        _ => return,
+    };
+    let modifier = match modifier {
+        Modifier::Rule(StaticRule::AttacksItsSource { .. }) => {
+            let Some(source) = super::subjects::source(state, res) else {
+                return;
+            };
+            Modifier::Rule(StaticRule::AttacksItsSource {
+                version: source.version,
+            })
+        }
+        other => other,
+    };
+    let timestamp = state.next_timestamp();
+    for player in super::players_of(whose, state, res.controller, res) {
+        for &filter in &filters {
+            state.effects.wait_for_turn(
+                player,
+                ContinuousEffect {
+                    id: baylee_core::ids::EffectId::new(0),
+                    source: Some(res.source),
+                    controller: res.controller,
+                    origin: EffectOrigin::Resolution,
+                    layer,
+                    timestamp,
+                    duration: Duration::UntilEndOfTurn,
+                    filter,
+                    modifier,
+                },
+            );
+        }
     }
 }

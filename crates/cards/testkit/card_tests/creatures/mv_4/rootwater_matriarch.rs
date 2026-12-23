@@ -1,37 +1,58 @@
-//! The remaining Partial body is cast; unsupported approximations are absent.
+//! Rootwater Matriarch: a creature is hers for as long as it is enchanted,
+//! whatever becomes of the Matriarch.
 
-#[allow(clippy::wildcard_imports)]
 use super::*;
-use baylee_card_testkit::card_tests::legends_kit as lk;
+use baylee_card_testkit::card_tests::legends_kit as kit;
+use baylee_core::generated::index;
+use kit::{P0, P1};
+
+fn card() -> CardIndex {
+    card_index("1d260526-db57-486d-b0bc-d523139a0148")
+}
 
 #[test]
-fn unsupported_approximation_is_not_an_ability() {
-    let card = card_index("1d260526-db57-486d-b0bc-d523139a0148");
-    let p0 = PlayerId::new(0);
-    let mut e = Duel::new(SEED, forest())
-        .battlefield(1, &[baylee_core::generated::index::GRIZZLY_BEARS])
-        .hand(0, &[card, baylee_core::generated::index::HOLY_STRENGTH])
-        .start();
-    keep_mulligans(&mut e);
-    reach_main_phase(&mut e, p0);
-    lk::float(&mut e, p0, &ManaColor::ALL.map(|color| (color, 10)));
-    cast_with_floating(&mut e, p0, card);
-    pass_until(&mut e, stack_is_empty);
-    let creature = on_battlefield(&e, p0, card).expect("the remaining body is cast");
-    let bears = on_battlefield(
-        &e,
-        PlayerId::new(1),
-        baylee_core::generated::index::GRIZZLY_BEARS,
+fn control_lasts_while_the_creature_is_enchanted() {
+    let hand = [index::HOLY_STRENGTH, index::DISENCHANT];
+    let own = [card(), index::CLAWS_OF_GIX];
+    let mut e = kit::game_now(SEED, &own, &[index::HILL_GIANT], &hand, &[]);
+    let giant = kit::obj(&e, P1, index::HILL_GIANT);
+    let matriarch = kit::obj(&e, P0, card());
+    let owner = |e: &Engine<RegistryLookup>| e.state().object(giant).unwrap().controller;
+    kit::float(&mut e, P0, &[(ManaColor::White, 1)]);
+    kit::cast_at(&mut e, P0, index::HOLY_STRENGTH, &[giant], &[]);
+    kit::use_ability(&mut e, P0, card(), 0, &[giant], &[]);
+    assert_eq!(owner(&e), P0);
+    // The Matriarch is no part of the duration.
+    kit::float(&mut e, P0, &[(ManaColor::White, 1)]);
+    let claws = kit::obj(&e, P0, index::CLAWS_OF_GIX);
+    e.apply(
+        P0,
+        PlayerAction::ActivateAbility {
+            source: claws,
+            ability_index: 0,
+        },
     )
     .unwrap();
-    cast_with_floating(&mut e, p0, baylee_core::generated::index::HOLY_STRENGTH);
-    lk::aim(&mut e, &[bears], &[]);
-    lk::settle(&mut e);
-    reach_their_main_phase(&mut e, PlayerId::new(1));
-    reach_their_main_phase(&mut e, p0);
-    lk::float(&mut e, p0, &ManaColor::ALL.map(|color| (color, 10)));
-    let Pending::Priority { legal, .. } = e.pending() else {
-        panic!("priority after resolving the creature");
-    };
-    assert!(legal.abilities.iter().all(|(id, _)| *id != creature));
+    kit::card_choice(&mut e);
+    kit::choose(&mut e, &[matriarch]);
+    kit::settle(&mut e);
+    assert_eq!(kit::zone_of(&e, matriarch), Zone::Graveyard);
+    assert_eq!(owner(&e), P0);
+    let aura = kit::obj(&e, P0, index::HOLY_STRENGTH);
+    kit::float(&mut e, P0, &[(ManaColor::White, 2)]);
+    kit::cast_at(&mut e, P0, index::DISENCHANT, &[aura], &[]);
+    assert_eq!(owner(&e), P1, "no longer enchanted");
+}
+
+/// CR 611.2b: a duration that is over before it begins does nothing, and an
+/// Aura that comes later does not start it.
+#[test]
+fn a_creature_without_an_aura_is_not_taken() {
+    let hand = [index::HOLY_STRENGTH];
+    let mut e = kit::game_now(SEED, &[card()], &[index::HILL_GIANT], &hand, &[]);
+    let giant = kit::obj(&e, P1, index::HILL_GIANT);
+    kit::use_ability(&mut e, P0, card(), 0, &[giant], &[]);
+    kit::float(&mut e, P0, &[(ManaColor::White, 1)]);
+    kit::cast_at(&mut e, P0, index::HOLY_STRENGTH, &[giant], &[]);
+    assert_eq!(e.state().object(giant).unwrap().controller, P1);
 }

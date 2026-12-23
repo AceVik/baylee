@@ -562,6 +562,13 @@ impl GameState {
         if previous == Some(player) {
             return;
         }
+        if self
+            .effects
+            .iter()
+            .any(|fx| fx.modifier == baylee_cards_dsl::Modifier::ControlledByMonarch)
+        {
+            self.invalidate_projections();
+        }
         self.journal.record(GameEvent::BecameMonarch { player });
         self.return_linked(|state, _, until| {
             matches!(

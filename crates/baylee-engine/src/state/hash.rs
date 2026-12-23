@@ -2766,6 +2766,16 @@ fn hash_effects(h: &mut Hasher, table: &crate::effects::EffectTable) {
             hash_effect(h, fx);
         }
     }
+    // Written only while an effect waits for a turn to begin.
+    let waiting = table.waiting();
+    if !waiting.is_empty() {
+        h.u16(1340);
+        h.usize(waiting.len());
+        for (player, fx) in waiting {
+            player.hash(h);
+            hash_effect(h, fx);
+        }
+    }
 }
 
 fn hash_effect(h: &mut Hasher, fx: &crate::effects::ContinuousEffect) {

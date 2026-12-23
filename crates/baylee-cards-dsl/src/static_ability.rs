@@ -2670,6 +2670,10 @@ pub enum Modifier {
     /// Worked out as the effect begins, and then a modifier of its own. Only an
     /// effect that begins at a resolution takes it, never a static ability.
     AsItBegins(crate::borrowed::AtTheStart),
+    /// "The monarch controls [the affected permanent]" (CR 613.1b, 726.1): the
+    /// designation is read as it is, so control passes with the crown. With no
+    /// monarch nobody gains control.
+    ControlledByMonarch,
     // --- end of build package d2-6 ---
 }
 
@@ -3198,7 +3202,7 @@ impl Modifier {
     pub const fn layer(&self) -> Layer {
         match self {
                         Self::BecomeCopyOf(_) => Layer::Copy,
-                        Self::GainControl => Layer::Control,
+                        Self::GainControl | Self::ControlledByMonarch => Layer::Control,
             // Layer 4: type-changing effects.
             Self::AddType(_)
             | Self::AddSupertype(_)
@@ -3703,6 +3707,27 @@ pub enum Duration {
     },
     /// Lasts until the cleanup step of the effect controller's next turn.
     UntilEndOfYourNextTurn,
+    // --- build package d2-6 ---
+    /// "For as long as [that permanent] remains tapped", "… is enchanted"
+    /// (CR 611.2b): while the one permanent the effect was made about matches
+    /// the filter, whose "this" is the effect's source. It ends for good at the
+    /// first moment that is no longer so, or as the permanent phases out
+    /// (CR 702.26f), and never starts if it is not so.
+    WhileAffected(&'static crate::Filter),
+    /// "For as long as they control it": until somebody else gains control of
+    /// the one permanent the effect was made about. A change of control made
+    /// earlier in the same resolution is the one it starts from.
+    WhileControllerStays,
+    /// "During that player's next turn": the effect waits until the next turn
+    /// of each player this names begins, and lasts for that turn. What it is
+    /// about is worked out then, with [`crate::PlayerRel::ActivePlayer`] as
+    /// "that player". Understood by [`crate::Effect::CreateContinuousEffect`]
+    /// and [`crate::Effect::ModifyTargets`].
+    DuringNextTurnOf(crate::PlayerRel),
+    /// "Until a player casts [such a] spell": it ends as anybody casts one the
+    /// filter names, before a player could respond to it (CR 601.2i).
+    UntilSpellCast(&'static crate::Filter),
+    // --- end of build package d2-6 ---
 }
 
 impl Duration {
@@ -4446,6 +4471,7 @@ mod tests {
         let rows: Vec<(Modifier, Layer)> = vec![
             (Modifier::BecomeCopyOf(ObjectId::new(1, 0)), Layer::Copy),
             (Modifier::GainControl, Layer::Control),
+            (Modifier::ControlledByMonarch, Layer::Control),
             (Modifier::AddType(TypeSet::ARTIFACT), Layer::Type),
             (Modifier::AnimateNoncreatureArtifact, Layer::Type),
             (Modifier::CreatureWithManaValuePT, Layer::Type),

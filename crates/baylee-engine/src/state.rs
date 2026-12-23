@@ -1704,12 +1704,16 @@ impl GameState {
             obj.status.remove(crate::object::Status::TAPPED);
         }
         if !tapped && self.effects.may_have_source_duration() {
-            self.effects.remove_where(|effect| {
-                effect.source == Some(id)
-                    && matches!(
-                        effect.duration,
-                        baylee_cards_dsl::Duration::WhileSourceTapped { .. }
+            self.effects.remove_where(|effect| match effect.duration {
+                baylee_cards_dsl::Duration::WhileSourceTapped { .. } => effect.source == Some(id),
+                // Over although it may be tapped again before anybody looks.
+                baylee_cards_dsl::Duration::WhileAffected(baylee_cards_dsl::Filter::Tapped) => {
+                    matches!(
+                        effect.filter,
+                        crate::effects::EffectFilter::ObjectIs(affected, _) if affected == id
                     )
+                }
+                _ => false,
             });
         }
         self.board_state_changed();

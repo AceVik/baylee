@@ -71,6 +71,10 @@ pub(super) fn modify_source(
     else {
         return;
     };
+    if duration == baylee_cards_dsl::Duration::WhileControllerStays {
+        // A change of control made just before is what it starts from.
+        state.refresh_characteristics();
+    }
     let timestamp = state.next_timestamp();
     let filter = crate::effects::EffectFilter::object(state, source.object);
     if !state.source_duration_holds(duration, res.source, res.controller, filter) {

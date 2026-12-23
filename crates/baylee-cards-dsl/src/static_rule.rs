@@ -171,6 +171,13 @@ pub enum StaticRule {
     /// "Can be the target of spells and abilities controlled by [the effect's
     /// controller] as though it didn't have shroud" (CR 702.18a, 609.4).
     TargetableDespiteShroud,
+    /// "Attacks [this permanent] if able", the permanent the effect comes from
+    /// (CR 508.1d). `version` tells that very permanent from one that comes
+    /// back later (CR 400.7); a card writes 0 and the resolution fills it in.
+    AttacksItsSource {
+        /// The source's version as the effect was made.
+        version: u32,
+    },
     // --- end of build package d2-6 ---
 }
 
@@ -241,6 +248,7 @@ impl StaticRule {
             Self::Damage(_) => 54,
             Self::CantPayWith(_) => 55,
             Self::TargetableDespiteShroud => 56,
+            Self::AttacksItsSource { .. } => 57,
         }
     }
 
@@ -283,6 +291,7 @@ impl StaticRule {
             | Self::AttacksAsThoughHasteAgainst(_)
             | Self::DamageLeavesOneLoyalty
             | Self::TargetableDespiteShroud
+            | Self::AttacksItsSource { .. }
             | Self::InCombat(_)
             | Self::Damage(_) => None,
         }
@@ -442,6 +451,7 @@ mod tests {
                 sacrifice: None,
             }),
             StaticRule::TargetableDespiteShroud,
+            StaticRule::AttacksItsSource { version: 0 },
         ];
         let all = rules.iter().fold(0u64, |seen, rule| {
             assert_eq!(seen & rule.bit(), 0, "{rule:?} shares its bit");

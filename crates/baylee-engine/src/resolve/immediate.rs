@@ -2437,6 +2437,17 @@ pub(super) fn exec_immediate(
             super::begins::begin(state, res, op, start);
             None
         }
+        Effect::CreateContinuousEffect {
+            duration: baylee_cards_dsl::Duration::DuringNextTurnOf(whose),
+            ..
+        }
+        | Effect::ModifyTargets {
+            duration: baylee_cards_dsl::Duration::DuringNextTurnOf(whose),
+            ..
+        } => {
+            super::begins::wait_for_turn(state, res, op, whose);
+            None
+        }
         // CR 611.2b: a "for as long as you control" that is already over
         // does nothing.
         Effect::CreateContinuousEffect {

@@ -946,7 +946,12 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::ControlledByChooser
         | Filter::ControlledByPlayerWhoChoseMode(_)
         | Filter::NotControlledByReferenceController
-        | Filter::ControlledSinceTurnBegan => matches!(modifier, Modifier::GainControl),
+        | Filter::ControlledSinceTurnBegan => {
+            matches!(
+                modifier,
+                Modifier::GainControl | Modifier::ControlledByMonarch
+            )
+        }
         Filter::Historic => {
             matches!(
                 modifier,
@@ -1292,6 +1297,11 @@ fn apply(
         Modifier::GainControl => {
             if !state.has_left(fx.controller) {
                 *controller = fx.controller;
+            }
+        }
+        Modifier::ControlledByMonarch => {
+            if let Some(monarch) = state.monarch.filter(|&player| !state.has_left(player)) {
+                *controller = monarch;
             }
         }
         Modifier::BecomeCopyOf(id) => {

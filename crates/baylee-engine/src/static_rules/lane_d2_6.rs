@@ -354,3 +354,25 @@ pub(crate) fn targetable_despite_shroud(
     of_kind(state, StaticRule::TargetableDespiteShroud)
         .any(|(effect, _)| effect.controller == you && applies_to(state, effect, object))
 }
+
+/// How many effects ask `creature` to attack `defender` because it is the
+/// permanent they come from (CR 508.1d), and still the same object
+/// (CR 400.7).
+pub(crate) fn attack_requirements(
+    state: &GameState,
+    creature: &GameObject,
+    defender: Defender,
+) -> u32 {
+    let (Defender::Planeswalker(attacked) | Defender::Battle(attacked)) = defender else {
+        return 0;
+    };
+    let wanted = of_kind(state, StaticRule::AttacksItsSource { version: 0 })
+        .filter(|(effect, rule)| {
+            effect.source == Some(attacked)
+                && matches!(rule, StaticRule::AttacksItsSource { version }
+                    if state.object(attacked).is_some_and(|object| object.version == *version))
+                && applies_to(state, effect, creature)
+        })
+        .count();
+    u32::try_from(wanted).unwrap_or(u32::MAX)
+}
