@@ -314,6 +314,18 @@ fn freeze(format: Format, deck: &Rows) -> Result<Frozen> {
     )
 }
 
+fn check_schedule(opponents: &[Rows], seed: u64, tables: u32) -> Result<()> {
+    ensure!(
+        tables > 0 && !opponents.is_empty(),
+        "a comparison needs tables and opponents"
+    );
+    ensure!(
+        seed.checked_add(u64::from(tables - 1)).is_some(),
+        "table seeds overflow"
+    );
+    Ok(())
+}
+
 #[allow(
     clippy::too_many_arguments,
     reason = "explicitly opt in to catalog drift per comparison"
@@ -334,14 +346,7 @@ pub(super) fn evaluate(
         plans.is_none_or(|p| p.control.is_some() == control.is_some()),
         "control list and plan disagree"
     );
-    ensure!(
-        tables > 0 && !opponents.is_empty(),
-        "a comparison needs tables and opponents"
-    );
-    ensure!(
-        seed.checked_add(u64::from(tables - 1)).is_some(),
-        "table seeds overflow"
-    );
+    check_schedule(opponents, seed, tables)?;
     let base = freeze(format, base)?;
     let challenger = freeze(format, challenger)?;
     let mut trial = challenger.loaded.clone();
