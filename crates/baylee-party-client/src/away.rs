@@ -27,6 +27,19 @@ pub(crate) fn host(_: Hosted) -> (Page, Option<Line>) {
     (Page::NotOpen(NotOpen::System), None)
 }
 
+#[cfg(any(test, feature = "test-support"))]
+pub trait Pipe {}
+
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn rehearse<P: Pipe>(
+    party: Hosted,
+    _: P,
+    _: P,
+    _: std::sync::mpsc::Sender<std::net::SocketAddr>,
+) -> (Page, Option<Line>) {
+    host(party)
+}
+
 /// No game begins here.
 #[derive(Debug)]
 pub(crate) enum SeatCall {}

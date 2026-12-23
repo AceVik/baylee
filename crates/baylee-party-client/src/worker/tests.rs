@@ -1,12 +1,10 @@
 //! Whole evenings: a host's page and guests' pages against the real party, whose
 //! engines only send every frame back.
 
-use super::helm::{self, Helm};
-use super::{begin, inside};
 use crate::page::{NoAnswer, NotIn, Over, Page, Standing, Way};
-use crate::{Code, Lan, LanTable, Press, SeatEvent, SeatLine};
+use crate::{Code, Hosted, Lan, LanTable, Press, SeatEvent, SeatLine};
 use baylee_party::{Engines, Started};
-use baylee_party_wire::host::{Begin, Heard, Order, Reach};
+use baylee_party_wire::host::{Heard, Order};
 use baylee_party_wire::room::{Ask, DeckState, Refusal, SentDeck, TableState};
 use baylee_party_wire::table::{FromTable, Message, ToTable};
 use std::io;
@@ -99,25 +97,18 @@ async fn evening() -> Evening {
             },
         );
     });
-    let (told, opened) = tokio::sync::oneshot::channel();
     let records = Kept::default();
     let kept = records.clone();
-    let page = begin(Page::Opening, |desk| async move {
-        let party = Begin {
-            reach: Reach::Computer,
-            port: 0,
-            ..helm::begin("Tuesday", "Alva")
-        };
-        let opened = Helm::over(&party, orders, news, None).await;
-        let (helm, address, me) = opened.expect("a party");
-        told.send(address).unwrap();
-        let keep = move |table, piece: &[u8]| kept.lock().unwrap().push((table, piece.to_vec()));
-        let host = inside::Host::new(helm, Box::new(keep));
-        inside::stay(desk, address, me, Some(host)).await
-    });
+    let party = Hosted {
+        party: "Tuesday".into(),
+        host: "Alva".into(),
+        records: Box::new(move |table, piece| kept.lock().unwrap().push((table, piece.to_vec()))),
+    };
+    let (host, address) = Lan::rehearsal(party, orders, news);
+    let address = tokio::task::spawn_blocking(move || address.recv());
     let mut evening = Evening {
-        host: Lan::new(page),
-        address: opened.await.unwrap(),
+        host,
+        address: address.await.unwrap().unwrap(),
         records,
         program,
         pipes,
@@ -188,12 +179,9 @@ struct Seat {
 
 fn connect(table: &LanTable) -> Seat {
     let (heard, events) = mpsc::channel();
-    let heard = Mutex::new(heard);
-    let line = table.connect(Arc::new(move |event| {
-        match heard.lock().unwrap().send(event) {
-            Ok(()) => ControlFlow::Continue(()),
-            Err(_) => ControlFlow::Break(()),
-        }
+    let line = table.connect(Box::new(move |event| match heard.send(event) {
+        Ok(()) => ControlFlow::Continue(()),
+        Err(_) => ControlFlow::Break(()),
     }));
     Seat { line, events }
 }
@@ -275,7 +263,9 @@ async fn two_pages_play_a_game_and_the_host_ends_the_evening() {
     }
     // The table calls again after its connection was lost, and gets the same seat.
     let (seat, line) = seats.pop().unwrap();
+    let Seat { line, events } = line;
     drop(line);
+    assert!(matches!(events.recv().unwrap(), SeatEvent::Closed));
     let line = connect(&seat);
     assert!(matches!(line.next().await, SeatEvent::Opened));
     assert!(line.line.send(b"over".to_vec()));
@@ -296,6 +286,8 @@ async fn two_pages_play_a_game_and_the_host_ends_the_evening() {
     for lan in [&mut evening.host, &mut mira] {
         until(lan, "the end", |page| *page == Page::Over(Over::Ended)).await;
     }
+    // Out of the party there is nobody left to call, and the table hears that too.
+    assert!(matches!(connect(&seat).next().await, SeatEvent::Gone));
     evening.program.await.unwrap().unwrap();
 }
 

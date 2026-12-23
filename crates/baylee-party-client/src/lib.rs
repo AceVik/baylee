@@ -26,7 +26,6 @@ pub use page::{
 use baylee_party_wire::host::Order;
 use baylee_party_wire::room::Ask;
 use std::ops::ControlFlow;
-use std::sync::Arc;
 use uuid::Uuid;
 
 /// Whether this build opens a party for others.
@@ -103,8 +102,9 @@ pub enum SeatEvent {
     Gone,
 }
 
-/// Takes a seat's events, on the worker's thread: it must not wait. `Break` hangs up.
-pub type SeatHeard = Arc<dyn Fn(SeatEvent) -> ControlFlow<()> + Send + Sync>;
+/// Takes a seat's events, mostly on the worker's thread: it must not wait. `Break` hangs
+/// up. The last event is always [`SeatEvent::Closed`] or [`SeatEvent::Gone`].
+pub type SeatHeard = Box<dyn FnMut(SeatEvent) -> ControlFlow<()> + Send>;
 
 /// Where a seat's frames go. Dropping it hangs up.
 #[derive(Debug)]
@@ -188,6 +188,21 @@ impl Lan {
     #[must_use]
     pub fn knock(address: String) -> Self {
         Self::new(worker::knock(address))
+    }
+
+    /// [`Self::host`] with a program at these pipes, for tests: it gets its orders at
+    /// `orders`, its news are read from `news`, and it opens on this computer only. The
+    /// address comes once it is open.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn rehearsal<P: worker::Pipe>(
+        party: Hosted,
+        orders: P,
+        news: P,
+    ) -> (Self, std::sync::mpsc::Receiver<std::net::SocketAddr>) {
+        let (told, address) = std::sync::mpsc::channel();
+        let line = worker::rehearse(party, orders, news, told);
+        (Self::new(line), address)
     }
 
     fn new((page, line): (Page, Option<worker::Line>)) -> Self {

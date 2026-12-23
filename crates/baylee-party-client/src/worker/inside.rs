@@ -123,7 +123,7 @@ pub(super) async fn stay(
     if let Some(host) = stay.host {
         host.helm.end().await;
     } else if let Room::Open(mut room) = stay.room {
-        let _ = timeout(Duration::from_secs(1), room.close(None)).await;
+        let _ = timeout(Duration::from_secs(1), room.as_mut().close(None)).await;
     }
     shown
 }
@@ -272,8 +272,8 @@ impl Stay {
     fn told(&mut self, news: Option<FromParty>) -> Option<Over> {
         let host = self.host.as_mut()?;
         match news {
-            None if host.ending => return Some(Over::Ended),
-            None | Some(FromParty::News(News::Failed(_))) => return Some(Over::Program),
+            None => return Some(self.ended()),
+            Some(FromParty::News(News::Failed(_))) => return Some(Over::Program),
             Some(FromParty::Record { table, piece }) => (host.records)(table, &piece),
             Some(FromParty::News(News::Door(door))) => host.look_at(door),
             Some(FromParty::News(News::Came { person, address })) => {
@@ -286,6 +286,14 @@ impl Stay {
             Some(FromParty::News(News::Begun { .. })) => {}
         }
         None
+    }
+
+    /// The party is over. If its host did not end it, their program stopped by itself.
+    fn ended(&self) -> Over {
+        match &self.host {
+            Some(host) if !host.ending => Over::Program,
+            _ => Over::Ended,
+        }
     }
 
     /// What the room said.
@@ -304,7 +312,7 @@ impl Stay {
             }
             Ok(Tell::Done { id }) => self.answered(To::Room, id, None),
             Ok(Tell::Refused { id, why }) => self.answered(To::Room, id, Some(why)),
-            Ok(Tell::Bye(Bye::Ended)) => return Some(Over::Ended),
+            Ok(Tell::Bye(Bye::Ended)) => return Some(self.ended()),
             Ok(Tell::Bye(Bye::Removed)) => return Some(Over::Removed),
             // Our own party says nothing like it.
             Err(_) => return self.call_again(),

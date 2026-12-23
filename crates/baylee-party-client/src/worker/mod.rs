@@ -16,6 +16,7 @@ use baylee_party_wire::Versions;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use tokio::sync::mpsc;
+use tracing::dispatcher::{self, Dispatch};
 
 pub(crate) use seat::{SeatCall, SeatLine};
 
@@ -116,6 +117,9 @@ where
     let thread = std::thread::Builder::new()
         .name("lan-party".into())
         .spawn(move || {
+            // The socket library writes whole frames to the log, and they are what this
+            // player alone may see.
+            let _quiet = dispatcher::set_default(&Dispatch::none());
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
@@ -140,6 +144,38 @@ where
 
 pub(crate) fn knock(address: String) -> (Page, Option<Line>) {
     begin(Page::Knocking, |desk| guest::knock(desk, address))
+}
+
+#[cfg(any(test, feature = "test-support"))]
+pub trait Pipe: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin + 'static {}
+#[cfg(any(test, feature = "test-support"))]
+impl<P: tokio::io::AsyncRead + tokio::io::AsyncWrite + Send + Unpin + 'static> Pipe for P {}
+
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn rehearse<P: Pipe>(
+    party: Hosted,
+    orders: P,
+    news: P,
+    told: std::sync::mpsc::Sender<std::net::SocketAddr>,
+) -> (Page, Option<Line>) {
+    begin(Page::Opening, |desk| async move {
+        let begin = baylee_party_wire::host::Begin {
+            reach: baylee_party_wire::host::Reach::Computer,
+            port: 0,
+            ..helm::begin(&party.party, &party.host)
+        };
+        match helm::Helm::over(&begin, orders, news, None).await {
+            Ok((helm, address, me)) => {
+                let _ = told.send(address);
+                let host = inside::Host::new(helm, party.records);
+                inside::stay(desk, address, me, Some(host)).await
+            }
+            Err(why) => {
+                desk.show(Page::NotOpen(why));
+                Ok(())
+            }
+        }
+    })
 }
 
 pub(crate) fn host(party: Hosted) -> (Page, Option<Line>) {
