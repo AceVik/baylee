@@ -1487,7 +1487,7 @@ pub(crate) fn split_front(
 /// `obj` as the spell it would be cast as `face` of `def`: that face's
 /// characteristics and no other's, its own name among them (CR 709.3a,
 /// 715.3a).
-fn spell_as_face(
+pub(crate) fn spell_as_face(
     state: &GameState,
     obj: &crate::object::GameObject,
     def: &baylee_cards_dsl::CardDef,
