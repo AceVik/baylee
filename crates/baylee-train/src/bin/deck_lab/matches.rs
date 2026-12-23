@@ -29,6 +29,17 @@ enum Outcome {
     Error(String),
 }
 
+#[cfg(any(feature = "onnx", test))]
+impl Outcome {
+    fn check_trace(&self) -> Result<()> {
+        match self {
+            Self::Win | Self::Draw | Self::Loss => Ok(()),
+            Self::AnswerCap => anyhow::bail!("trace reached the answer cap"),
+            Self::Error(error) => anyhow::bail!("trace failed: {error}"),
+        }
+    }
+}
+
 #[derive(Serialize)]
 struct Game {
     outcome: Outcome,
@@ -227,9 +238,8 @@ impl Pilot {
             }
         };
         #[cfg(feature = "onnx")]
-        if let Some(writer) = observations.trace
-            && matches!(outcome, Outcome::Win | Outcome::Loss | Outcome::Draw)
-        {
+        if let Some(writer) = observations.trace {
+            outcome.check_trace()?;
             let (_, coverage) = observations.probe.as_mut().context("missing plan")?;
             coverage.trace = Some(writer.finish(coverage.neural_decisions)?);
         }
@@ -352,7 +362,7 @@ impl Pairing<'_> {
         plan: Option<(&crate::Plan, &str, [u8; 32])>,
     ) -> Result<([Game; 2], Option<f64>)> {
         let arms = [deck, self.opponent];
-        let play = |seat| {
+        let mut play = |seat| {
             let observations = Observations::new(names, plan.map(|p| p.0));
             #[cfg(feature = "onnx")]
             let observations =
@@ -378,8 +388,7 @@ impl Pairing<'_> {
             self.pilot
                 .game(arms, seat, self.format, self.seed, self.table, observations)
         };
-        let [first, second] = [0, 1].map(play);
-        let games = [first?, second?];
+        let games = [play(0)?, play(1)?];
         let [a, b] = games.each_ref().map(|g| counts.score(g));
         Ok((games, a.zip(b).map(|(a, b)| a.midpoint(b))))
     }
@@ -574,6 +583,7 @@ mod tests {
     fn unfinished_games_invalidate_the_comparison() {
         let mut totals = Totals::default();
         for outcome in [Outcome::AnswerCap, Outcome::Error("refusal".into())] {
+            assert!(outcome.check_trace().is_err());
             let score = totals.score(&Game {
                 outcome,
                 turn: 8,

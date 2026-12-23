@@ -166,11 +166,14 @@ fn trace_is_explicit_and_never_part_of_confirmation() -> Result<()> {
     args.out = dir.path().join("fresh");
     assert!(args.plan_probe == Some(ProbeMode::Summary));
     validate(&args)?;
+    assert!(!should_compare(&args, true)?);
     let mut trace = parse("--plan-probe=trace")?;
     trace.out.clone_from(&args.out);
     assert!(validate(&trace).is_err());
     trace.model = Some(PathBuf::from("net"));
     validate(&trace)?;
+    assert!(should_compare(&trace, false)?);
+    assert!(should_compare(&trace, true).is_err());
     trace.confirm_tables = 1;
     assert!(validate(&trace).is_err());
     assert!(!trace.out.exists());
