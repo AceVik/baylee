@@ -876,6 +876,16 @@ pub mod store {
         }
     }
 
+    /// The folder `name` beside the settings: a page has none.
+    // PLATFORM-TODO(browser): a store for whole files would let a page keep its records.
+    #[must_use]
+    pub const fn folder(_name: &str) -> Option<std::path::PathBuf> {
+        None
+    }
+
+    /// Writes a file in such a folder, so never here.
+    pub fn write_at(_path: &std::path::Path, _bytes: impl AsRef<[u8]>) {}
+
     /// The origin's `localStorage`, or `None` when it is unavailable.
     ///
     /// Every step here is genuinely fallible: there is no window off the main

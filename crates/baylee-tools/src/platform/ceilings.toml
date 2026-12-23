@@ -24,8 +24,8 @@ places = 0
 unmarked = 0
 
 [baylee-client-table]
-places = 160
-unmarked = 132
+places = 146
+unmarked = 118
 
 [baylee-client-world]
 places = 0
