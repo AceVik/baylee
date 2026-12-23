@@ -1636,6 +1636,11 @@ the initial hand reversed. The four additional frozen decisions report
 the Cylian Elf logit minus the Grizzly Bears logit, and subtract the
 Willow margin from the Vanguard margin for each hand order. No sign is
 required. The board and recurrent state may differ across starts.
+At zero projection weights, split the gradient of this logit margin
+between the two hand rows and the partner on the battlefield. Their sum
+must match the full weight gradient for each start. Report the norm of
+the difference between partners separately for the four deck features
+and the known-spell mask. These are local sensitivities, with no updates.
 
 The PyTorch test also batches its first five decisions. The training reader
 pads candidate references with zero and Rust inference pads them with −1.

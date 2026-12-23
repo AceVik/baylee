@@ -115,10 +115,33 @@ class FrozenDeckPlanTests(unittest.TestCase):
         self.assertTrue(known[0, [i, j]].all().item())
         return a, b, i, j
 
+    def _margin_gradient(self, net, inputs, features, known, a, b, i, j):
+        # Use the same signed contrast in every position, independent of
+        # the policy's preferred action. Never optimize on these cases.
+        args = tuple(inputs[name] for name in M4.INPUT_NAMES)
+        encoded = net.encode_board(*args[:8], inputs["entity_rules"])
+        layer = DeckPlanProjection(net.cfg.d_model)
+        projected = layer(encoded, features, known)
+        logits = net(*args, encoded_board=projected)[1]
+        grad, signal = torch.autograd.grad(logits[0, b] - logits[0, a],
+                                           (layer.weight, projected[0]))
+        visible = known & inputs["entity_mask"]
+        partner = visible.clone()
+        partner[0, [i, j]] = False
+        self.assertEqual(partner.sum().item(), 1)
+        rows = signal[:, M4.RECURRENT_SLOTS:]
+        values = torch.cat((features, known.unsqueeze(-1).float()), dim=-1)
+        hand = rows[0, [i, j]].T @ values[0, [i, j]]
+        board = rows[partner].T @ values[partner]
+        self.assertTrue(torch.isfinite(grad).all().item())
+        torch.testing.assert_close(hand + board, grad, rtol=1e-5, atol=1e-8)
+        return torch.stack((grad, hand, board))
+
     def _check_payoff(self, net, session, cases):
         hand = None
         for suffix in ("", "_reversed"):
             margins = {}
+            gradients = {}
             for board in ("vanguard", "willow"):
                 key = board + suffix
                 with self.subTest(case=key):
@@ -129,6 +152,8 @@ class FrozenDeckPlanTests(unittest.TestCase):
                     if hand is None:
                         hand = rows
                     self.assertTrue(torch.equal(rows, hand))
+                    gradients[board] = self._margin_gradient(net, inputs, features, known,
+                                                            a, b, i, j)
                     bear, elf = baseline[1][0, [a, b]].tolist()
                     margins[board] = elf - bear
                     print(f"case={key} entities={i},{j} candidates={a},{b} "
@@ -138,6 +163,11 @@ class FrozenDeckPlanTests(unittest.TestCase):
                 delta = margins["vanguard"] - margins["willow"]
                 print(f"order={suffix[1:] or 'original'} vanguard_minus_willow={delta:.8g}",
                       flush=True)
+                diff = gradients["vanguard"] - gradients["willow"]
+                for part, values in zip(("total", "hand", "partner"), diff, strict=True):
+                    print(f"order={suffix[1:] or 'original'} part={part} "
+                          f"feature_grad_delta={values[:, :-1].norm().item():.8g} "
+                          f"known_grad_delta={values[:, -1].norm().item():.8g}", flush=True)
 
     def _check_decision(self, net, session, fixture, case):
         inputs = self._inputs(fixture["tensors"])
