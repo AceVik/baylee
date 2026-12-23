@@ -81,6 +81,11 @@ pub(crate) struct Chair {
     pub(crate) deck_name: String,
     /// The deck.
     pub(crate) deck: Option<Deck>,
+    /// The set `deck` was drawn from, for the rematch to draw from again.
+    /// Absent for every chair without one, so such a row is what it was
+    /// before sets existed.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) pool: Vec<Deck>,
     /// The team.
     pub(crate) team: Option<u8>,
     /// Its arrival number.
@@ -197,6 +202,7 @@ impl Chair {
             participation_ended: seat.participation_ended,
             deck_name: seat.deck_name.clone(),
             deck: seat.deck.clone(),
+            pool: seat.pool.iter().map(|one| one.deck.clone()).collect(),
             team: seat.team,
             joined_seq: seat.joined_seq,
             delegate: seat.delegate.clone(),
@@ -220,6 +226,7 @@ impl Chair {
         chair.participation_ended = self.participation_ended;
         chair.deck_name = self.deck_name;
         chair.deck = self.deck;
+        chair.pool = self.pool.into_iter().map(Into::into).collect();
         chair.team = self.team;
         chair.joined_seq = self.joined_seq;
         chair.delegate = self.delegate;

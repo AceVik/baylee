@@ -68,13 +68,7 @@ impl Guard {
     /// be read is left unmarked: the next door refuses it anyway.
     fn mark_the_table(&self, game: &mut LobbyGame) {
         for seat in &mut game.seats {
-            let problems = seat
-                .loaded()
-                .filter(|_| seat.deck.is_some())
-                .map_or_else(Vec::new, |deck| {
-                    formats::validate_loaded(deck, self.rules()).problems
-                });
-            seat.mark_list(problems);
+            seat.mark_list(|deck| formats::validate_loaded(deck, self.rules()).problems);
         }
     }
 
@@ -82,16 +76,18 @@ impl Guard {
     /// about to start. A chair that no longer passes loses its ready, and the
     /// refusal names the chair and not its cards: the host may not read
     /// another player's deck, and that player reads why at their next ready.
+    /// Of a set every deck is held to it, so a start never hangs on the draw.
     fn check_table(&self, game: &mut LobbyGame) -> Result<(), (StatusCode, Json<ErrorBody>)> {
         if game.setup.two_headed_giant {
             return self.check_giant(game);
         }
         let mut failed = None;
         for seat in &mut game.seats {
-            let Some(deck) = &seat.deck else {
-                continue;
-            };
-            if !self.report(deck)?.problems.is_empty() {
+            let mut passes = true;
+            for deck in seat.possible_decks() {
+                passes &= self.report(deck)?.problems.is_empty();
+            }
+            if !passes {
                 seat.said_ready = false;
                 failed = failed.or(Some(seat.seat));
             }
@@ -109,27 +105,28 @@ impl Guard {
         let decks = game
             .seats
             .iter()
-            .map(|seat| match &seat.deck {
-                Some(deck) => loaded_deck(deck).map(Some),
-                None if seat.kind == lobby::SeatKind::Ai => super::house_deck().map(Some),
-                None => Ok(None),
+            .map(|seat| match seat.assigned() {
+                true => seat.possible_decks().map(loaded_deck).collect(),
+                false if seat.kind == lobby::SeatKind::Ai => super::house_deck().map(|d| vec![d]),
+                false => Ok(Vec::new()),
             })
             .collect::<Result<Vec<_>, _>>()?;
+        let sixty = game.setup.starting_life == 60;
+        let team =
+            |deck, mate| formats::two_headed_giant(deck, mate, &self.format, sixty).is_empty();
         let mut failed = false;
-        for (at, deck) in decks.iter().enumerate() {
-            let Some(deck) = deck else { continue };
-            let teammate = game.giant_partner(at).and_then(|i| decks[i].as_ref());
-            if !formats::validate_loaded(deck, self.rules())
-                .problems
-                .is_empty()
-                || !formats::two_headed_giant(
-                    deck,
-                    teammate,
-                    &self.format,
-                    game.setup.starting_life == 60,
-                )
-                .is_empty()
-            {
+        for (at, set) in decks.iter().enumerate() {
+            // Every deck of a set beside every deck of the partner's: what
+            // the draw makes of the two is not known yet.
+            let mates = game.giant_partner(at).map_or(&[][..], |i| &decks[i][..]);
+            let passes = set.iter().all(|deck| {
+                formats::validate_loaded(deck, self.rules())
+                    .problems
+                    .is_empty()
+                    && (!mates.is_empty() || team(deck, None))
+                    && mates.iter().all(|mate| team(deck, Some(mate)))
+            });
+            if !passes {
                 failed = true;
                 game.seats[at].said_ready = false;
             }
@@ -387,7 +384,7 @@ pub(crate) async fn choose(
             .mark_the_table(game);
         } else {
             for seat in &mut game.seats {
-                seat.mark_list(Vec::new());
+                seat.mark_list(|_| Vec::new());
             }
         }
     }
@@ -415,7 +412,7 @@ async fn readable_by(
 }
 
 /// Whether `account` is at this table: in a chair, or its host.
-fn at_the_table(game: &LobbyGame, account: &str) -> bool {
+pub(super) fn at_the_table(game: &LobbyGame, account: &str) -> bool {
     game.hosted_by(account)
         || game
             .seats
@@ -518,5 +515,55 @@ mod tests {
         game.seats[1].team = Some(2);
         game.seats[2].team = Some(1);
         assert!(hold_the_table(&mut game, Some(&guard)).is_ok());
+
+        // Of a set every deck is held to it, whichever would be drawn.
+        let fine = game.seats[3].deck.clone().unwrap();
+        let clash = game.seats[0].deck.clone().unwrap();
+        game.seats[2].deck = None;
+        game.seats[2].give_set(vec![fine.clone(), fine.clone()]);
+        assert!(hold_the_table(&mut game, Some(&guard)).is_ok());
+        game.seats[2].give_set(vec![fine, clash]);
+        assert!(hold_the_table(&mut game, Some(&guard)).is_err());
+    }
+
+    #[test]
+    fn a_set_with_one_deck_the_list_refuses_keeps_the_table_from_starting() {
+        let deck = |cards: &str| Deck {
+            id: cards.into(),
+            account_id: "host".into(),
+            kind: "account".into(),
+            name: cards.into(),
+            format: FREEFORM.into(),
+            description: None,
+            origin: None,
+            version: 1,
+            cards: vec![cards.into()],
+            sideboard: vec![],
+            commanders: vec![],
+            sleeve: None,
+            playmat: None,
+            updated_at: 0,
+            offered: true,
+        };
+        let mut body = ListBody::default();
+        body.row.format = "modern".into();
+        let guard = Guard {
+            list: RoomList::of(Uuid::now_v7(), body),
+            format: "modern".into(),
+            facts: None,
+        };
+        let mut game = LobbyGame::blank("table".into(), 1);
+        game.list = Some(guard.list.clone());
+        game.seats = vec![lobby::LobbySeat::open(0)];
+        game.seats[0].kind = lobby::SeatKind::Ai;
+        game.seats[0].give_set(vec![deck("60 Forest"), deck("60 Island")]);
+        assert!(hold_the_table(&mut game, Some(&guard)).is_ok());
+        game.seats[0].give_set(vec![deck("60 Forest"), deck("59 Island")]);
+        assert!(hold_the_table(&mut game, Some(&guard)).is_err());
+        guard.mark_the_table(&mut game);
+        assert!(!game.seats[0].off_list, "nothing has read the decks yet");
+        game.review_decks(None, None);
+        guard.mark_the_table(&mut game);
+        assert!(game.seats[0].off_list);
     }
 }

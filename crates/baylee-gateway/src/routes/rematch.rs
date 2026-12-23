@@ -1,7 +1,7 @@
 //! Playing the same table again.
 
 use crate::{
-    Deck, ErrorBody, HeaderMap, Json, LobbyGame, LobbyState, Path, Shared, State, StatusCode, auth,
+    ErrorBody, HeaderMap, Json, LobbyGame, LobbyState, Path, Shared, State, StatusCode, auth,
     authed, db_down, err, routes::SeatGrant, store, try_start,
 };
 
@@ -62,7 +62,7 @@ pub(crate) async fn rematch(
     // store is asked what those decks say today. `None` where the caller
     // addressed the room instead: it exists already, and nothing about it is
     // being built from a deck.
-    let played: Option<Vec<Option<String>>> = {
+    let played: Option<Vec<String>> = {
         let lobby = state.lobby.lock();
         let game = lobby
             .games
@@ -76,12 +76,9 @@ pub(crate) async fn rematch(
             LobbyState::Over => Some(
                 game.seats
                     .iter()
-                    .map(|s| {
-                        s.deck
-                            .as_ref()
-                            .filter(|d| d.kind != "submitted")
-                            .map(|d| d.id.clone())
-                    })
+                    .flat_map(|s| s.deck.iter().chain(s.pool.iter().map(|one| &one.deck)))
+                    .filter(|d| d.kind != super::SUBMITTED)
+                    .map(|d| d.id.clone())
                     .collect(),
             ),
             // The room itself. Both ends address the same rematch, because
@@ -93,16 +90,10 @@ pub(crate) async fn rematch(
         }
     };
     // One query for the whole table's decks rather than one per chair.
-    let wanted: Vec<String> = played.iter().flatten().flatten().cloned().collect();
-    let known = store::decks_by_id(&state.db, wanted)
+    let known = store::decks_by_id(&state.db, played.iter().flatten().cloned())
         .await
         .map_err(|e| db_down(&e))?;
     let facts = state.pool_table().await;
-    let fresh: Vec<Option<Deck>> = played
-        .iter()
-        .flatten()
-        .map(|deck| deck.as_deref().and_then(|d| known.get(d)).cloned())
-        .collect();
     let (room_id, seat) = {
         let mut lobby = state.lobby.lock();
         super::participation::account(&lobby, &account_id, None)?;
@@ -131,16 +122,9 @@ pub(crate) async fn rematch(
                         .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such game"))?;
                     LobbyGame::rematch_of(over, room_id.clone(), auth::now_secs())
                 };
-                // Seat for seat with what was read above: a finished game's
-                // chairs do not move, every route that rearranges them
-                // wanting a room that is still waiting. A deck deleted in
-                // between leaves its chair the copy the table played.
-                for (chair, fresh) in room.seats.iter_mut().zip(&fresh) {
-                    if let Some(deck) = fresh {
-                        chair.deck_name.clone_from(&deck.name);
-                        chair.deck = Some(deck.clone());
-                    }
-                }
+                // A deck deleted in between leaves its chair the copy the
+                // table played.
+                room.refresh_decks(&known);
                 lobby.games.insert(room_id.clone(), room);
                 if let Some(over) = lobby.games.get_mut(&id) {
                     over.rematch = Some(room_id.clone());

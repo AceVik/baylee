@@ -4,6 +4,7 @@
 
 pub(crate) mod advent;
 mod catalog;
+mod chair_decks;
 pub(super) mod deck_export;
 mod deck_lines;
 mod decks;
@@ -33,6 +34,9 @@ mod tickets;
 mod watch;
 
 pub(crate) use catalog::*;
+pub(crate) use chair_decks::{
+    MAX_BODY as MAX_CHAIR_DECKS_BODY, read as read_chair_decks, set as set_chair_decks,
+};
 pub(crate) use deck_lines::*;
 pub(crate) use decks::*;
 pub(crate) use info::*;
@@ -45,6 +49,7 @@ pub(crate) use seat_socket::*;
 pub(crate) use settings::*;
 pub(crate) use signin::*;
 pub(crate) use stats::*;
+pub(crate) use submitted_deck::SUBMITTED;
 pub(crate) use table_view::*;
 pub(crate) use tables::*;
 pub(crate) use terms::mark_standing;

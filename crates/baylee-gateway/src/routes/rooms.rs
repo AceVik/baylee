@@ -166,7 +166,7 @@ pub(crate) async fn create_game(
             .ok_or_else(|| err(StatusCode::BAD_REQUEST, "no such difficulty"))?;
         {
             let mut preset = ai_preset(&state.blocks, &deck, auth::new_game_seed())?;
-            if deck.kind == "submitted" {
+            if deck.kind == super::SUBMITTED {
                 super::hydrate_rules(&state, &mut preset).await?;
             }
             preset.house_rules = house_rules.clone();
@@ -394,11 +394,11 @@ pub(crate) async fn join_game(
         chair.account_id = Some(account_id);
         chair.seat_token_hash = Some(auth::token_hash(&seat_token));
         chair.central_session = central_session;
+        // A set the host left on the open chair was for an AI, not for the
+        // person who now sits down.
+        chair.drop_set();
         if let Some((name, deck)) = chosen {
-            chair.deck_name = name;
-            chair.deck = Some(deck);
-            chair.review = None;
-            chair.off_list = false;
+            chair.give_deck(name, deck);
         }
         chair.joined_seq = Some(seq);
         let seat = chair.seat;
@@ -674,7 +674,9 @@ pub(crate) async fn set_seat(
                         .is_some_and(|d| d.mcp && d.by != account_id)
                     {
                         chair.deck = None;
+                        chair.drop_set();
                     }
+                    let set = std::mem::take(&mut chair.pool);
                     let deck = chair.deck.take();
                     let deck_name = std::mem::take(&mut chair.deck_name);
                     let profile = chair.ai.take();
@@ -682,8 +684,9 @@ pub(crate) async fn set_seat(
                     chair.kind = lobby::SeatKind::Ai;
                     chair.ai = Some(profile.unwrap_or_else(|| "steady".to_string()));
                     chair.deck = deck;
+                    chair.pool = set;
                     chair.off_list = false;
-                    chair.deck_name = if chair.deck.is_some() {
+                    chair.deck_name = if chair.assigned() {
                         deck_name
                     } else {
                         // The house deck is not seated while it holds a
@@ -747,12 +750,9 @@ pub(crate) async fn set_seat(
             if let Some(guard) = &guard {
                 guard.admit(&deck)?;
             }
-            chair.deck_name = deck_name;
+            chair.give_deck(deck_name, deck);
             chair.mcp_offer = None;
             chair.mcp_upload = None;
-            chair.deck = Some(deck);
-            chair.review = None;
-            chair.off_list = false;
             // A deck they have not seen yet is not a deck they said yes to.
             // Without this the host could swap an opponent into a game they
             // had already declared themselves ready for.
