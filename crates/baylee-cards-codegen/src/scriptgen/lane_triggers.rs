@@ -638,16 +638,7 @@ impl Tx<'_> {
         combat: &str,
         once: &str,
     ) -> Option<String> {
-        let source_filter = match source {
-            // "An instant or sorcery spell you control": the card's ability
-            // that triggers when it is cycled deals damage too and is none.
-            Some(valid) if valid.split(',').all(names_a_spell) => {
-                let expr = self.filter_expr(valid)?;
-                let spell = format!("Filter::And(&[Filter::InZone(ZoneRef::Stack), {expr}])");
-                format!("&{}", self.body.filter_static("TRIGGER", &spell))
-            }
-            _ => self.damage_source_filter(source.unwrap_or("Card"))?,
-        };
+        let source_filter = self.lane_triggers_damage_source(source)?;
         let to = match target {
             None => "DealtTo::Anything".to_string(),
             Some(valid) => {
@@ -676,6 +667,20 @@ impl Tx<'_> {
             "Trigger::DamageAtOnce {{ source: {source_filter}, to: {to}, combat: {combat}, \
              once: OncePer::{once} }}"
         ))
+    }
+
+    /// The source of `Trigger::DamageAtOnce` and `Trigger::DamagedBySource`.
+    pub(super) fn lane_triggers_damage_source(&mut self, source: Option<&str>) -> Option<String> {
+        match source {
+            // "An instant or sorcery spell you control": the card's ability
+            // that triggers when it is cycled deals damage too and is none.
+            Some(valid) if valid.split(',').all(names_a_spell) => {
+                let expr = self.filter_expr(valid)?;
+                let spell = format!("Filter::And(&[Filter::InZone(ZoneRef::Stack), {expr}])");
+                Some(format!("&{}", self.body.filter_static("TRIGGER", &spell)))
+            }
+            _ => self.damage_source_filter(source.unwrap_or("Card")),
+        }
     }
 
     /// One step whose object is `TriggeredSources`, what dealt the damage, or

@@ -72,6 +72,48 @@ fn a_source_that_deals_damage_is_named_by_its_controller() {
 }
 
 #[test]
+fn a_kind_of_source_that_deals_damage_is_named_or_its_controller_is() {
+    let line = |source: &str, target: &str, body: &str| {
+        format!(
+            "T:Mode$ DamageDone | ValidSource$ {source} | ValidTarget$ {target} | \
+             TriggerZones$ Battlefield | Execute$ Do\n\
+             SVar:X:TriggerCount$DamageAmount\nSVar:Do:DB$ {body}"
+        )
+    };
+    let creature = "Creature.inZoneBattlefield";
+    says(
+        &line(
+            creature,
+            "Card.Self",
+            "Destroy | Defined$ TriggeredSourceLKICopy",
+        ),
+        &[
+            "Trigger::DamageAtOnce { source: &",
+            "to: DealtTo::Permanent(&Filter::This), combat: None, once: OncePer::Source }",
+        ],
+    );
+    says(
+        &line(
+            "Instant,Sorcery",
+            "Card.Self",
+            "DealDamage | Defined$ TriggeredSourceController | NumDmg$ X",
+        ),
+        &[
+            "Filter::InZone(ZoneRef::Stack)",
+            "Trigger::DamagedBySource { source: &",
+            "recipient: &Filter::This }",
+            "PlayerRel::EventPlayer",
+        ],
+    );
+    // Of any number of permanents that die of it nothing is known.
+    refused(&line(
+        creature,
+        "Creature.YouCtrl",
+        "Destroy | Defined$ TriggeredSourceLKICopy",
+    ));
+}
+
+#[test]
 fn energy_a_player_gets_is_a_trigger() {
     let line = |more: &str| {
         format!(

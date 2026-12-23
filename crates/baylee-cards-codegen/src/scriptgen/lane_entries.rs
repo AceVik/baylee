@@ -59,6 +59,41 @@ impl Tx<'_> {
         )
     }
 
+    /// "Whenever a creature deals damage to this, …" that goes on to say what
+    /// happens to that creature or to its controller: the trigger that knows
+    /// each source of the damage. `None` where the effect names neither.
+    pub(super) fn damaged_by_such_a_source_trigger(
+        &mut self,
+        p: &Params,
+        source: &str,
+        target: Option<&str>,
+        damage: DamageHeard,
+    ) -> Option<String> {
+        let target = target?;
+        let one_permanent =
+            matches!(target, "Card.Self" | "Creature.Self") || target.ends_with(".EnchantedBy");
+        if damage != DamageHeard::Any || !one_permanent || p.has("DamageAmount") {
+            return None;
+        }
+        let effect = self.svars.get(p.peek("Execute")?.trim())?;
+        let names = |what: &str| {
+            effect
+                .split('|')
+                .any(|part| part.trim().strip_prefix("Defined$ ").map(str::trim) == Some(what))
+        };
+        if names("TriggeredSourceLKICopy") || names("TriggeredSource") {
+            return self.damage_at_once(Some(source), Some(target), damage.word(), "Source");
+        }
+        if !names("TriggeredSourceController") {
+            return None;
+        }
+        let source = self.lane_triggers_damage_source(Some(source))?;
+        let recipient = self.lane_triggers_filter(target)?;
+        Some(format!(
+            "Trigger::DamagedBySource {{ source: {source}, recipient: {recipient} }}"
+        ))
+    }
+
     /// `ChangesZone` onto the battlefield from this zone.
     pub(super) fn enters_from_trigger(&self, origin: &str, filter: &str) -> Option<String> {
         let from = match origin {

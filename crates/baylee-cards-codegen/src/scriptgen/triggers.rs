@@ -33,7 +33,7 @@ pub(super) enum DamageHeard {
 
 impl DamageHeard {
     /// The `combat` of `Trigger::DamageAtOnce`.
-    const fn word(self) -> &'static str {
+    pub(super) const fn word(self) -> &'static str {
         match self {
             Self::Any => "None",
             Self::Combat => "Some(true)",
@@ -927,6 +927,11 @@ impl Tx<'_> {
                 && p.peek("TriggerController") == Some("TriggeredSourceController")
             {
                 p.take("TriggerController");
+            }
+            if let Some(trigger) = self.damaged_by_such_a_source_trigger(p, &source, target, damage)
+            {
+                self.damage_trigger_source_is_attached = false;
+                return Some(trigger);
             }
             self.damage_trigger_source_is_attached =
                 Self::wave28b_is_attached_damage_source(&source);
