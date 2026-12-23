@@ -734,11 +734,17 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             None
         }
         Effect::PhaseOutFilter(filter) => {
+            let targeted = crate::target_side::asks_the_targeted_player(filter);
             let objects: Vec<_> = state
                 .battlefield_seen()
                 .filter(|id| {
                     state.object(*id).is_some_and(|object| {
-                        eval::matches_with_context(filter, state, object, you, res.rule_context())
+                        if targeted {
+                            super::matches_in_resolution(filter, state, object, you, res, None)
+                        } else {
+                            let context = res.rule_context();
+                            eval::matches_with_context(filter, state, object, you, context)
+                        }
                     })
                 })
                 .collect();
@@ -2098,9 +2104,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             None
         }
         Effect::CounterTargetSpellOrAbility => {
-            if let Some(&target_id) = res.targets.first()
-                && state.spell_can_be_countered(target_id)
-            {
+            for target_id in counterable_targets(state, res) {
                 let kind = state.object(target_id).map(|o| o.kind);
                 if kind == Some(ObjectKind::AbilityOnStack) {
                     counter_ability(state, res, target_id);
@@ -2145,9 +2149,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             None
         }
         Effect::CounterTargetSpell => {
-            if let Some(&target_id) = res.targets.first()
-                && state.spell_can_be_countered(target_id)
-            {
+            for target_id in counterable_targets(state, res) {
                 state
                     .journal
                     .record(GameEvent::SpellCountered { object: target_id });
@@ -2167,6 +2169,16 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
         }
         _ => unreachable!("not a zone effect"),
     }
+}
+
+/// The targets of "counter target spell" and of "counter up to two target
+/// spells" that can be countered, all told before the first one leaves.
+fn counterable_targets(state: &GameState, res: &Resolution) -> smallvec::SmallVec<[ObjectId; 2]> {
+    res.targets
+        .iter()
+        .copied()
+        .filter(|&id| state.spell_can_be_countered(id))
+        .collect()
 }
 
 /// Shared countering door; the caller resolves targeting or event identity first.

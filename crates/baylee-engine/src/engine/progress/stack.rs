@@ -110,14 +110,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
 
     /// The damage or counters a triggered ability on the stack divides as its
     /// controller chooses (`CR 601.2d`), read off the list it was put on the
-    /// stack with.
+    /// stack with. A reflexive or delayed trigger has that list beside it.
     pub(in crate::engine) fn stack_divided_spec(
         &self,
         on_stack: ObjectId,
-    ) -> Option<(crate::engine::division::DividedKind, u32)> {
+    ) -> Option<crate::engine::division::StackDivision> {
         let obj = self.state.object(on_stack)?;
         let loc = obj.ability?;
-        if obj.kind != ObjectKind::AbilityOnStack || loc.index == AbilityRef::SYNTHETIC {
+        if obj.kind != ObjectKind::AbilityOnStack {
             return None;
         }
         let abilities = obj.own_abilities.as_ref().map_or_else(
@@ -130,8 +130,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             },
             crate::copiable_abilities::AbilityDefs::from,
         );
-        let AbilityDef::Triggered { effects, .. } = abilities.get(loc.index as usize)? else {
-            return None;
+        let runtime = loc.index == AbilityRef::SYNTHETIC;
+        let effects = if runtime {
+            *self.synthetic_fx.get(&on_stack)?
+        } else {
+            let AbilityDef::Triggered { effects, .. } = abilities.get(loc.index as usize)? else {
+                return None;
+            };
+            *effects
         };
         let source_version = obj.riders.iter().find_map(|r| match *r {
             crate::object::Rider::AbilitySourceVersion(v) => Some(v),
@@ -139,7 +145,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         });
         let context = crate::text_changes::RuleContext {
             source: loc.source,
-            text: if obj.own_abilities.is_some() {
+            text: if obj.own_abilities.is_some() && !runtime {
                 abilities.base_text(loc.index as usize)
             } else {
                 crate::text_changes::TextChangeMap::IDENTITY
@@ -149,7 +155,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             reference: obj.event_object,
             event_mana_value: None,
         };
-        crate::engine::division::effects_divided_spec(
+        crate::engine::division::StackDivision::of(
             effects,
             &self.state,
             obj.controller,
@@ -160,7 +166,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     }
 
     pub(in crate::engine) fn stack_divided_amount(&self, on_stack: ObjectId) -> Option<u32> {
-        self.stack_divided_spec(on_stack).map(|(_, total)| total)
+        self.stack_divided_spec(on_stack)
+            .map(|division| division.total)
     }
 
     /// What the top of the stack may target with its **second** instance of

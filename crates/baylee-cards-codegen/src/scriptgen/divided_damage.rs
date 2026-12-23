@@ -27,7 +27,10 @@ impl Tx<'_> {
         let amount = match definition.as_str() {
             // "When this creature dies, it deals damage equal to its power".
             "TriggeredCard$CardPower" if self.trigger_is_self => "Amount::SourcePower".to_string(),
-            _ => self.amount_or_count_ext(raw.trim())?,
+            _ => match self.lane_targets_counted_as_cast(&definition) {
+                Some(amount) => amount,
+                None => self.amount_or_count_ext(raw.trim())?,
+            },
         };
         (super::target_count::known_when_damage_is_divided(&amount)
             && !super::several_players::filter_asks_them(&self.body.statics, &amount))

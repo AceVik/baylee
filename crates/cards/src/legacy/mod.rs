@@ -139,6 +139,8 @@ mod r4_replenish;
 mod r4_rowen;
 mod r5_final_fortune;
 mod r5_grand_abolisher;
+mod r5_redeem;
+mod r5_serene_sunset;
 mod r5_wan_shi_tong_librarian;
 
 /// One card's definition below the revision that changed it.
@@ -542,6 +544,11 @@ static ROWS: &[Row] = &[
         old: &r2_reality_scramble::CARD,
     },
     Row {
+        card: baylee_core::generated::index::REDEEM,
+        fixed_in: 6,
+        old: &r5_redeem::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::RELENTLESS_ASSAULT,
         fixed_in: 1,
         old: &r0_relentless_assault::CARD,
@@ -600,6 +607,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::SEISMIC_STOMP,
         fixed_in: 3,
         old: &r2_seismic_stomp::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::SERENE_SUNSET,
+        fixed_in: 6,
+        old: &r5_serene_sunset::CARD,
     },
     Row {
         card: baylee_core::generated::index::SKY_CRIER,

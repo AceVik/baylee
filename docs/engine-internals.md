@@ -1425,7 +1425,13 @@ the original announcement remains available to later copies.
 Retargeting compares exact pairs, including when an old illegal target and a
 newly chosen returned incarnation share one arena id. Fixed divided damage keeps
 its shares paired to those identities; even division recomputes over the legal
-resolution targets. New-target events and Ward use the same distinction.
+resolution targets. Shares belong to one group of targets, the first unless the
+division stands inside `Effect::WithSecondTarget` (`engine::division`,
+`StackDivision`), and move only when a target of that group is changed.
+Retargeting has no card to ask, so it tells the group from the requirements:
+the second one where the first names a single target and the second several.
+`lints::shapes` keeps that the same answer: it lets only a trigger with at most
+one first target divide among its second ones. New-target events and Ward use the same distinction.
 Historical target projections carry their own entitled identity and do not
 link a target arrow to a newer object. Integration acceptance is tracked in
 `docs/set-progress.md`.

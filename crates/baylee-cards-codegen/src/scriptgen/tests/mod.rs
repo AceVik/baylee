@@ -40,6 +40,7 @@ mod lane_static_rules;
 mod lane_zones;
 mod lane_zones2;
 mod lane_zones2_finds;
+mod lane_targets;
 mod linked_steps;
 mod mana_from_spent;
 mod names;

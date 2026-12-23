@@ -238,10 +238,10 @@ fn wave29_top_soundness_refusal_pins() {
          T:Mode$ Attacks | ValidCard$ Card.Self | TriggerZones$ Battlefield | Execute$ TrigTap\n\
          SVar:TrigTap:DB$ Tap | ValidTgts$ Creature | TargetsWithDefinedController$ RememberedPlayer"
     ));
-    // 6. PutCounterAll targeting a player stays refused (AddCounterFilter cannot read res.chosen_player).
+    // 6. PutCounterAll on your own creatures beside a targeted player stays refused.
     assert!(refused(
         "Name:BadPutCounterAllPlayer\nManaCost:2 W\nTypes:Sorcery\n\
-         A:SP$ PutCounterAll | ValidTgts$ Player | ValidCards$ Creature | CounterType$ P1P1 | CounterNum$ 1"
+         A:SP$ PutCounterAll | ValidTgts$ Player | ValidCards$ Creature.YouCtrl | CounterType$ P1P1 | CounterNum$ 1"
     ));
     // 7. DamageDealtOnce + TriggeredSourceController stays refused (event_object unbound).
     assert!(refused(

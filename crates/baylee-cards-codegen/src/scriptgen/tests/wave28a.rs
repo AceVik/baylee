@@ -130,7 +130,7 @@ fn nonzero_target_ranges_and_multi_graveyard_top() {
         gy_top_single.abilities[0]
     );
 
-    // Refusals: multi-player targets, 0..=X (Count$xPaid), inverted bounds, literal 255, multi Counter.
+    // Refusals: multi-player targets, 0..=X (Count$xPaid), inverted bounds, literal 255, several spells countered for a price.
     for bad in [
         "Name:MultiPlayerRange\nManaCost:2 B\nTypes:Sorcery\n\
          A:SP$ LoseLife | ValidTgts$ Player | TargetMin$ 1 | TargetMax$ 2 | LifeAmount$ 2",
@@ -141,7 +141,7 @@ fn nonzero_target_ranges_and_multi_graveyard_top() {
         "Name:Literal255\nManaCost:2 U\nTypes:Instant\n\
          A:SP$ Tap | ValidTgts$ Creature | TargetMin$ 1 | TargetMax$ 255",
         "Name:MultiCounter\nManaCost:U U R\nTypes:Instant\n\
-         A:SP$ Counter | TargetType$ Spell | ValidTgts$ Card | TargetMin$ 1 | TargetMax$ 2",
+         A:SP$ Counter | TargetType$ Spell | ValidTgts$ Card | TargetMin$ 1 | TargetMax$ 2 | UnlessCost$ 1",
     ] {
         assert!(refused_w28a(bad), "must refuse:\n{bad}");
     }

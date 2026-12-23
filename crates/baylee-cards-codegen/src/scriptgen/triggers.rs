@@ -3706,6 +3706,7 @@ impl Tx<'_> {
                     "MayPlayLinkedExile",
                     "Modifier::CastSpellsFromGraveyard",
                     "ChooseAndCreateTokenCopy",
+                    "DiscardUpToForPlayers",
                 ]
                 .iter()
                 .any(|needle| e.contains(needle))
@@ -4501,6 +4502,7 @@ impl Tx<'_> {
                 return self.deny(format!("an `ImmediateTrigger` `OptionalDecider$ {other}`"));
             }
         };
+        let done_this_way = p.peek("ConditionPresent").map(str::to_string);
         let (when, once, extra_cond) = if matches!(
             p.peek("ConditionDefined"),
             Some("Remembered" | "RememberedLKI")
@@ -4553,9 +4555,12 @@ impl Tx<'_> {
         let saved_player = self
             .lane_filter_reflexive_player
             .replace(self.lane_filter_reflexive_player());
+        let counts = done_this_way.filter(|_| once && when.starts_with("ReflexiveWhen::ThisWay("));
+        let saved_counts = std::mem::replace(&mut self.reflexive_counts_this_way, counts);
         let body = self.parse_delayed_body(p, None, optional);
         let keeps_player = self.lane_filter_reflexive_player.replace(saved_player)
             == Some(super::lane_filter::ReflexivePlayer::DamagedAsked);
+        self.reflexive_counts_this_way = saved_counts;
         self.reflexive_remembers_active_player = saved_active;
         let read_active = self.reflexive_active_player_read.replace(saved_read);
         let (effects, targets) = body?;
@@ -4941,7 +4946,9 @@ impl Tx<'_> {
             std::mem::replace(&mut self.damage_trigger_binds_single_source, false);
         let saved_dmg_player = std::mem::replace(&mut self.damage_trigger_binds_player, false);
         let saved_block = self.block_line.take();
-        let read = self.chain(body, &mut inner);
+        let read = self
+            .lane_targets_divided_body(body, &mut inner)
+            .or_else(|| self.chain(body, &mut inner));
         self.in_delayed = saved_delayed;
         self.trigger_mode = saved_mode;
         self.trigger_is_self = saved_self;

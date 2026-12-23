@@ -243,3 +243,48 @@ fn an_x_is_counted_only_where_its_trigger_has_one() {
          SVar:R:DB$ ImmediateTrigger | Execute$ T\nSVar:T:DB$ {TAP}\n{COUNT}"
     )));
 }
+
+/// "When you discard one or more nonland cards this way, tap up to that many
+/// target creatures": the reflexive trigger carries the number, and only the
+/// number of what set it off.
+#[test]
+fn a_reflexive_trigger_counts_what_was_done_this_way() {
+    let script = |counted: &str| {
+        format!(
+            "Name:X\nManaCost:2 U\nTypes:Creature Wizard\nPT:2/2\n\
+             T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self \
+             | Execute$ TrigDraw | TriggerDescription$ When this creature enters, draw a card, \
+             then discard two cards. When you discard one or more nonland cards this way, tap up \
+             to that many target creatures and put a stun counter on each of them.\n\
+             SVar:TrigDraw:DB$ Draw | NumCards$ 1 | SubAbility$ DBDiscard\n\
+             SVar:DBDiscard:DB$ Discard | NumCards$ 2 | Mode$ TgtChoose \
+             | RememberDiscarded$ True | SubAbility$ DBTrigger\n\
+             SVar:DBTrigger:DB$ ImmediateTrigger | ConditionDefined$ Remembered \
+             | RememberObjects$ RememberedCard | ConditionPresent$ Card.nonLand \
+             | Execute$ TrigTap | SubAbility$ DBCleanup | TriggerDescription$ When you discard \
+             one or more nonland cards this way, tap up to that many target creatures and put a \
+             stun counter on each of them.\n\
+             SVar:TrigTap:DB$ Tap | ValidTgts$ Creature | TargetMin$ 0 | TargetMax$ X \
+             | SubAbility$ DBStun\n\
+             SVar:DBStun:DB$ PutCounter | Defined$ Targeted | CounterType$ STUN | CounterNum$ 1\n\
+             SVar:DBCleanup:DB$ Cleanup | ClearRemembered$ True\n\
+             SVar:X:TriggerRemembered$Valid {counted}\n"
+        )
+    };
+    let read = transcode(&parse(&script("Card.nonLand")), &cats(), None)
+        .expect("the count is what set the trigger off")
+        .abilities
+        .join("\n");
+    assert!(
+        read.contains(
+            "targets: Some(TargetReq::up_to_amount(TargetSpec::Object(&Filter::CREATURE), \
+             &Amount::EventAmount))"
+        ),
+        "{read}"
+    );
+    assert!(read.contains("once: true"), "{read}");
+    assert!(
+        transcode(&parse(&script("Card.Creature")), &cats(), None).is_none(),
+        "another count than the one that set it off"
+    );
+}

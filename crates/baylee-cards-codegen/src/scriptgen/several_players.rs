@@ -26,6 +26,9 @@ const EACH_OF_THEM: &[&str] = &[
     "Effect::ExileGraveyard {",
 ];
 
+/// What two of them do with each other: read only for exactly two.
+const THE_TWO: &str = "Effect::TargetPlayersExchangeLifeTotals";
+
 /// What the controller does once, whoever was named.
 const YOURS: &[&str] = &[
     "Effect::DrawCards {",
@@ -142,6 +145,9 @@ impl Tx<'_> {
             return self.deny("a second target beside several target players".to_string());
         }
         for effect in &mut chain.effects {
+            if effect == THE_TWO && chain.target_exact == Some(2) {
+                continue;
+            }
             if let Some(rest) = effect.strip_prefix(EACH_SEARCHES)
                 && !rest.contains("PlayerRel::")
             {

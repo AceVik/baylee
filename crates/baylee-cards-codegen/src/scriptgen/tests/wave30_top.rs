@@ -120,7 +120,7 @@ fn wave30_top_balance_and_exchange_life_and_nothing() {
         "Name:BadBalTgt\nManaCost:W\nTypes:Sorcery\n\
          A:SP$ Balance | Valid$ Land | ValidTgts$ Player",
         "Name:BadTwoPlayerExchange\nManaCost:6\nTypes:Artifact\n\
-         A:AB$ ExchangeLife | Cost$ T | ValidTgts$ Player | TargetMin$ 2 | TargetMax$ 2",
+         A:AB$ ExchangeLife | Cost$ T | ValidTgts$ Player | TargetMin$ 1 | TargetMax$ 2",
         "Name:BadExchangeRemember\nManaCost:3 B\nTypes:Sorcery\n\
          A:SP$ ExchangeLife | ValidTgts$ Opponent | RememberOwnLoss$ True",
         "Name:BadNothingDefined\nManaCost:1\nTypes:Sorcery\n\

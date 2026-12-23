@@ -504,7 +504,8 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         }),
         Effect::LoseHalfLife { .. }
         | Effect::SetLifeTotal { .. }
-        | Effect::ExchangeLifeTotals { .. } => {
+        | Effect::ExchangeLifeTotals { .. }
+        | Effect::TargetPlayersExchangeLifeTotals => {
             facts.reads.add(Stuff::LIFE);
         }
 

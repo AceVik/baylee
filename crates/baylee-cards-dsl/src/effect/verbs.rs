@@ -1287,6 +1287,7 @@ impl Effect {
             | Effect::DealHalfOfSpellDamage { .. }
             | Effect::MoveTargetAuraToAnother { .. }
             | Effect::ExchangeLifeTotals { .. }
+            | Effect::TargetPlayersExchangeLifeTotals
             | Effect::GainControlAll { .. }
             | Effect::DestroyAurasOnTargets
             | Effect::ReturnPerBlockedDeath { .. }

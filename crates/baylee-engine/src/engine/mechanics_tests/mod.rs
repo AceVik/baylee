@@ -80,6 +80,7 @@ mod lane_zones2_finds;
 mod lane_zones2_pair;
 mod lane_zones2_search;
 mod lane_zones2_tuck;
+mod lane_targets;
 mod library_top;
 mod life_gain;
 mod looks_and_prompts;

@@ -283,6 +283,19 @@ fn a_division_fault_fires_on_each_bad_shape() {
     const TOO_LATE: &[Effect] = &[Effect::DealDamageDivided {
         amount: baylee_cards_dsl::DivisionAmount::Counted(&baylee_cards_dsl::Amount::TargetPower),
     }];
+    const LATER: [&[Effect]; 2] = {
+        const fn when_you_do(max: u8) -> Effect {
+            Effect::ReflexiveTrigger {
+                when: baylee_cards_dsl::ReflexiveWhen::Always,
+                once: true,
+                condition: None,
+                targets: Some(TargetReq::up_to(TargetSpec::AnyTarget, max)),
+                remember: baylee_cards_dsl::TriggerRemember::None,
+                effects: DIVIDE,
+            }
+        }
+        [&[when_you_do(4)], &[when_you_do(5)]]
+    };
     let targets = |max| {
         Some(TargetReq::up_to(
             TargetSpec::Object(&Filter::CREATURE_OR_PLANESWALKER),
@@ -321,7 +334,14 @@ fn a_division_fault_fires_on_each_bad_shape() {
     };
     assert_eq!(division_fault(&trigger(DIVIDE, any(1))), None);
     assert_eq!(division_fault(&trigger(LAST_POWER, any(0))), None);
+    // "When you do, it deals 4 damage divided …": the trigger that is put on
+    // the stack later has the targets.
+    assert_eq!(division_fault(&trigger(LATER[0], None)), None);
     for (shape, ability) in [
+        (
+            "among more later targets than damage",
+            trigger(LATER[1], None),
+        ),
         (
             "of an amount no target answers yet",
             trigger(TOO_LATE, any(0)),
@@ -331,6 +351,56 @@ fn a_division_fault_fires_on_each_bad_shape() {
         ("more targets than damage", trigger(DIVIDE, targets(5))),
         ("inside a may", trigger(IN_A_MAY, targets(4))),
         ("twice", trigger(TWICE, targets(2))),
+    ] {
+        assert!(
+            division_fault(&ability).is_some(),
+            "a division {shape} was not reported"
+        );
+    }
+}
+
+/// "Destroy target artifact. Distribute three counters among up to three other
+/// target creatures": the second targets of a trigger share a division of
+/// their own, and nothing else does.
+#[test]
+fn a_division_among_second_targets_is_judged_by_their_number() {
+    use crate::dsl::ability::Trigger;
+    const SECOND: &[Effect] = &[Effect::WithSecondTarget(COUNTERS)];
+    const COUNTERS: &[Effect] = &[Effect::PutCountersDivided {
+        kind: baylee_cards_dsl::CounterKind::P1P1,
+        amount: baylee_cards_dsl::Amount::Fixed(3),
+    }];
+    let creatures = |max| Some(TargetReq::up_to(TargetSpec::Object(&Filter::CREATURE), max));
+    let one = Some(TargetReq::one(TargetSpec::Object(&Filter::ARTIFACT)));
+    let second = |targets, second_targets| AbilityDef::Triggered {
+        trigger: Trigger::ETB,
+        effects: SECOND,
+        targets,
+        second_targets,
+        third_targets: None,
+        zone: baylee_cards_dsl::TriggerZone::Battlefield,
+        once_per_turn: false,
+        condition: None,
+        resolves_if_targets_illegal: false,
+    };
+    assert_eq!(division_fault(&second(one, creatures(3))), None);
+    for (shape, ability) in [
+        ("among too many second targets", second(one, creatures(4))),
+        ("among no second targets", second(one, None)),
+        (
+            "beside several first targets",
+            second(creatures(2), creatures(3)),
+        ),
+        (
+            "among a spell's second targets",
+            AbilityDef::Spell {
+                effects: SECOND,
+                targets: one,
+                second_targets: creatures(3),
+                third_targets: None,
+                condition: None,
+            },
+        ),
     ] {
         assert!(
             division_fault(&ability).is_some(),

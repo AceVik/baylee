@@ -313,11 +313,19 @@ impl Tx<'_> {
         {
             return Some(());
         }
+        if self
+            .lane_targets_second_group(&api, &p, spec, chain)
+            .is_some()
+        {
+            return Some(());
+        }
         let mut local_kicked_target: Option<String> = None;
         let (targets_here, mut sub) = if let Some(child_sub) =
             self.try_kicked_target_replacement(&api, &mut p, chain)
         {
             (true, child_sub)
+        } else if self.lane_targets_kicked_instead(&api, &p, chain).is_some() {
+            return Some(());
         } else if let Some(kicked_target) = self.try_kicked_only_target(&api, &mut p, chain) {
             local_kicked_target = Some(kicked_target);
             (true, p.take("SubAbility"))
@@ -4693,6 +4701,7 @@ impl Tx<'_> {
                         | "SwitchBlock"
                         | "BecomesBlocked"
                 ) || api == "MultiplyCounter"
+                    || Self::lane_targets_counters_several(api, p)
                     || (api == "Protection"
                         && !p.has("Choices")
                         && p.peek("Gains") != Some("Choice"))
@@ -5500,7 +5509,8 @@ impl Tx<'_> {
                 Self::wave30_top_change_text_effect(p, target, targets_here, single_target)?
             }
             "ExchangeLife" => {
-                Self::wave30_top_exchange_life_effect(p, target, targets_here, single_target)?
+                Self::wave30_top_exchange_life_effect(p, target, targets_here, single_target)
+                    .or_else(|| Self::lane_targets_life_exchange(p, target, targets_here))?
             }
             "Nothing" => {
                 Self::wave30_top_nothing_effect(p, target, targets_here, prior_target_used)?
@@ -6599,6 +6609,9 @@ impl Tx<'_> {
                 }
                 emit_target()
             }
+            "PutCounterAll" if targets_here && targets_a_player => {
+                self.lane_targets_counters_on_their_permanents(p)?
+            }
             "PutCounterAll" => {
                 if targets_here || (target.is_some() && !prior_target_used) {
                     return None;
@@ -7373,7 +7386,11 @@ impl Tx<'_> {
                 let saved_unclaimed = self.unclaimed.borrow().clone();
                 let saved_statics_len = self.body.statics.len();
                 if let Some(effects) = self.static_effect(p, target) {
-                    effects
+                    if targets_here && !single_target {
+                        Self::lane_targets_modify_each(effects)
+                    } else {
+                        effects
+                    }
                 } else {
                     p.clone_from(&snapshot);
                     self.unclaimed.borrow_mut().clone_from(&saved_unclaimed);
