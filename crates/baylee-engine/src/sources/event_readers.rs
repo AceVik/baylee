@@ -790,7 +790,8 @@ fn reads_event(effect: &Effect) -> bool {
                 || match source {
                     baylee_cards_dsl::PlaySource::Subject(spec) => reads_target(*spec),
                     baylee_cards_dsl::PlaySource::Zone { owner, .. } => reads_player(*owner),
-                    baylee_cards_dsl::PlaySource::LinkedExile => false,
+                    baylee_cards_dsl::PlaySource::LinkedExile
+                    | baylee_cards_dsl::PlaySource::EveryTarget => false,
                 }
         }
         _ => false,

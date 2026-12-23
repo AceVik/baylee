@@ -1144,3 +1144,17 @@ pub static RAGNAROK_DIVINE_DELIVERANCE: TokenDef = TokenDef {
     scryfall_id: "01c5bafe-c995-4cef-90fb-7ccb95858511",
     ..TokenDef::DEFAULT
 };
+
+// Package d2-5 (23.12.2026).
+
+/// 4/4 green Phyrexian Beast (Ezuri's Predation).
+pub static PHYREXIAN_BEAST_4_4_GREEN: TokenDef = TokenDef {
+    name: "Phyrexian Beast",
+    colors: ColorSet::from_slice(&[Color::Green]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::PHYREXIAN, creature::BEAST],
+    power: Some(4),
+    toughness: Some(4),
+    scryfall_id: "cb06a798-4808-476b-bc0f-1f432b431464",
+    ..TokenDef::DEFAULT
+};

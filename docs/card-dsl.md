@@ -6842,3 +6842,4 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
 - "That player" of another ability of the same permanent, chosen or targeted by one that resolved, is `Effect::ChoosePlayerForSource { who }` first and `PlayerRel::ChosenBySource` then.
 - "Exile target … until target [permanent you control] leaves the battlefield" is `Effect::ExileUntilOtherTargetLeaves` with the second target group for the permanent that holds it (`CR 610.3`).
 - A token whose own ability speaks of "the exiled card" gets it with `Effect::LinkExiledToFound` right after the token instruction.
+- "You may cast up to one target instant card and/or up to one target sorcery card" is one `Effect::Play` with `PlaySource::EveryTarget`: the cards of both target groups are offered together, so the player says which is cast first. Around it, `CaptureAffected` remembers what was cast ("copy each of those spells").

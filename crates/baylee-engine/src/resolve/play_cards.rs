@@ -139,6 +139,15 @@ fn gather_candidates(
 ) -> Vec<DamageSourceRef> {
     match source {
         PlaySource::LinkedExile => super::hidden_exile::linked(state, res),
+        PlaySource::EveryTarget => res
+            .targets
+            .iter()
+            .chain(&res.second_targets)
+            .filter_map(|&id| {
+                subjects::target(state, res, id).or_else(|| state.source_identity(id))
+            })
+            .filter(|r| subjects::is_current(state, *r))
+            .collect(),
         PlaySource::Subject(spec) => match spec {
             TargetSpec::ThisObject => subjects::moving_source(state, res).into_iter().collect(),
             TargetSpec::EventObject => subjects::event(state, res)

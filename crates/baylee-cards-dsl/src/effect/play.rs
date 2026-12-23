@@ -217,6 +217,11 @@ pub enum PlaySource {
         /// Player(s) whose zone is inspected.
         owner: super::PlayerRel,
     },
+    /// Every card the spell or ability targets, those of its second target
+    /// group as well, so that the player says which is played first ("you may
+    /// cast up to one target instant card and/or up to one target sorcery
+    /// card").
+    EveryTarget,
 }
 
 /// How many candidate cards [`super::Effect::Play`] offers to play/cast.
