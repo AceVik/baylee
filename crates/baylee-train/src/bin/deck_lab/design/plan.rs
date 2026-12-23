@@ -119,9 +119,10 @@ mod tests {
             assert!((f64::from(leader[2]) - expected).abs() < 1e-6);
             assert!((leader[3] - 2.0).abs() < 1e-6);
             let artist = plan.features(BLOOD_ARTIST).unwrap();
-            let expected = (d.pair(BLOOD_ARTIST, VISCERA_SEER).mechanical
-                + d.pair(BLOOD_ARTIST, KRENKO_MOB_BOSS).mechanical)
-                / 2.0;
+            let expected = d
+                .pair(BLOOD_ARTIST, VISCERA_SEER)
+                .mechanical
+                .midpoint(d.pair(BLOOD_ARTIST, KRENKO_MOB_BOSS).mechanical);
             assert!((f64::from(artist[2]) - expected).abs() < 1e-6);
             assert!(artist[3].abs() < 1e-6);
             list.main.reverse();
