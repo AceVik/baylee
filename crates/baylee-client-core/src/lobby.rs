@@ -2449,7 +2449,7 @@ impl Lobby {
         if self.settings_open {
             return self.focus == Field::SettingsSearch;
         }
-        if self.bans.is_open() {
+        if self.bans_open() {
             return self.focus == Field::BanSearch;
         }
         if matches!(self.focus, Field::SettingsSearch | Field::BanSearch) {

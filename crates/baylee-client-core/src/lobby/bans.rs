@@ -1,7 +1,7 @@
 //! The page of ban lists over the lobby (`docs/client.md` §"The ban lists'
 //! page"): what was read of `GET /bans`, the format shown and the search.
 
-use super::{Field, Lobby};
+use super::{Field, Lobby, Screen};
 use crate::bans::{self, Mark, Page};
 use crate::i18n::Lang;
 use crate::textbuf::TextBuffer;
@@ -22,10 +22,6 @@ pub(super) struct Bans {
 }
 
 impl Bans {
-    pub(super) const fn is_open(&self) -> bool {
-        self.open.is_some()
-    }
-
     pub(super) fn read(&mut self, body: Option<Arc<BansBody>>) {
         self.missed = body.is_none();
         // A question that failed leaves the lists read before it.
@@ -53,7 +49,7 @@ impl Lobby {
             let format = body.formats.get(at)?;
             Some(format.key.clone())
         });
-        if key.is_some() && self.bans.is_open() {
+        if key.is_some() && self.bans_open() {
             self.bans.open = key;
         }
     }
@@ -68,10 +64,11 @@ impl Lobby {
         }
     }
 
-    /// Whether the page is open.
+    /// Whether the page stands over the screen. A game that begins under it
+    /// puts it away, and its keys are the table's.
     #[must_use]
     pub const fn bans_open(&self) -> bool {
-        self.bans.is_open()
+        self.bans.open.is_some() && !matches!(self.screen, Screen::Seated(_) | Screen::Replay(_))
     }
 
     /// Whether the lists were asked for and did not come.
@@ -124,5 +121,82 @@ impl Lobby {
         let listed = body.formats.iter().find(|format| format.key == open);
         let format = listed.or_else(|| body.formats.first())?;
         Some(format.key.as_str())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lobby::SeatHandover;
+    use baylee_cardtext::FormatBans;
+
+    fn lobby() -> Lobby {
+        let format = |key: &str| FormatBans {
+            key: key.into(),
+            name: key.into(),
+            ..FormatBans::default()
+        };
+        let mut lobby = Lobby::new();
+        lobby.screen = Screen::Table;
+        lobby.bans.read(Some(Arc::new(BansBody {
+            version: "v1".into(),
+            formats: vec![format("standard"), format("modern")],
+            ..BansBody::default()
+        })));
+        lobby
+    }
+
+    fn shown(lobby: &Lobby) -> Vec<bool> {
+        lobby.ban_formats().iter().map(|(_, on)| *on).collect()
+    }
+
+    #[test]
+    fn it_opens_at_the_format_asked_for_or_the_first() {
+        let mut lobby = lobby();
+        lobby.open_bans("modern");
+        assert_eq!(shown(&lobby), [false, true]);
+        lobby.open_bans("historic");
+        assert_eq!(shown(&lobby), [true, false]);
+        lobby.choose_bans(1);
+        assert_eq!(shown(&lobby), [false, true]);
+        lobby.choose_bans(7);
+        assert_eq!(shown(&lobby), [false, true]);
+    }
+
+    #[test]
+    fn it_takes_the_caret_and_gives_it_back() {
+        let mut lobby = lobby();
+        lobby.focus_on(Field::DeckSearch);
+        lobby.open_bans("modern");
+        assert!(lobby.typing_here());
+        assert_eq!(lobby.focus(), Field::BanSearch);
+        lobby.close_bans();
+        assert_eq!(lobby.focus(), Field::DeckSearch);
+        assert!(lobby.typing_here());
+    }
+
+    #[test]
+    fn a_game_that_begins_puts_it_away() {
+        let mut lobby = lobby();
+        lobby.open_bans("modern");
+        lobby.screen = Screen::Seated(SeatHandover {
+            game_id: "g1".to_owned(),
+            seat: 0,
+            seat_token: "t".to_owned(),
+            local: false,
+        });
+        assert!(!lobby.bans_open());
+        assert!(!lobby.typing_here());
+    }
+
+    #[test]
+    fn lists_once_read_outlive_a_question_that_failed() {
+        let mut lobby = Lobby::new();
+        lobby.bans.read(None);
+        assert!(lobby.bans_missed());
+        let mut lobby = self::lobby();
+        lobby.bans.read(None);
+        assert!(!lobby.bans_missed());
+        assert_eq!(lobby.bans_version(), Some("v1"));
     }
 }
