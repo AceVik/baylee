@@ -1,9 +1,11 @@
 //! The chair's sheet (`docs/llm-seat.md` §"A language model at your
-//! table"): a form of four selects (adapter, model, effort, deck) over a
-//! draft, with the adapter's access beside it.
+//! table"): a form of three selects (adapter, model, effort) over a draft,
+//! with the adapter's access beside it, and the chair's decks under them.
 //!
 //! Nothing here starts or stops a bridge. Every select changes the sheet's
 //! draft (`tableseats::ChairDraft`); only *Seat* makes it the chair's plan.
+//! The decks are the chair's already, whoever takes it: their row opens the
+//! room's own picker over this sheet.
 //! An adapter is set up where it is chosen: one added from the list of
 //! ready-made ones is written to the settings file at once, an API with the
 //! key box of its address right in the sheet. The way to Settings is not needed for any
@@ -15,7 +17,7 @@ mod rows;
 use super::form::{self, Tone};
 #[allow(clippy::wildcard_imports)] // the room's UI vocabulary
 use super::*;
-use crate::tableseats::{ChairDraft, ChairPress, DraftDeck, Listing, Preset};
+use crate::tableseats::{ChairDraft, ChairPress, Listing, Preset};
 use baylee_client_core::llmseat::Profile;
 use baylee_client_core::llmseat::keys::{KeyEntry, KeyState};
 use baylee_client_core::llmseat::seating::{DECKS, protocol_label};
@@ -135,7 +137,7 @@ pub(super) fn sheet(
     let setup = super::section(commands, kit, tokens::GOLD);
     let model = rows::model(commands, ctx, &mut hung);
     let effort = rows::effort(commands, ctx, draft, &mut hung);
-    let deck = rows::deck(commands, ctx, draft, game, &mut hung);
+    let deck = rows::deck(commands, ctx, chair, game);
     commands.entity(setup).add_children(&[model, effort, deck]);
     body.extend([service, setup]);
 
@@ -228,15 +230,13 @@ pub(super) fn press(state: &mut LobbyState, mailbox: &Mailbox, index: usize, pre
             };
             state.close_chair();
             // The house's chair is the gateway's: open it, and the bridge
-            // takes it once the room lists it open.
+            // takes it once the room lists it open. The decks shown in the
+            // sheet go with it.
             if seated.open_it && house {
+                aidecks::carry(state, chair);
                 let request = state
                     .lobby
                     .set_seat(&game, chair, Some(SeatKind::Human), None);
-                dispatch(state, mailbox, request);
-            }
-            if let Some(deck) = seated.account_deck {
-                let request = deck_request(state, index, chair, deck);
                 dispatch(state, mailbox, request);
             }
         }

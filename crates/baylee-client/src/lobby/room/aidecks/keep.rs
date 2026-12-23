@@ -1,0 +1,176 @@
+//! What each AI played last time, on this device: short lists of deck ids
+//! for each server and account. A deck that is gone since is passed over by
+//! whoever reads the list.
+
+use crate::lobby::LobbyState;
+use baylee_protocol::decksets;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+/// The document's name in the client's store.
+const FILE: &str = "ai-decks.json";
+
+/// What one AI is remembered by.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+struct Kept {
+    /// The player wants nothing remembered for it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    off: bool,
+    /// What it was given last, for the next table. Empty: its own deck.
+    #[serde(default)]
+    decks: Vec<String>,
+    /// The last several it drew one of, also while it has a fixed deck.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    several: Vec<String>,
+}
+
+/// Server and account, then the AI.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub(super) struct Memory(BTreeMap<String, BTreeMap<String, Kept>>);
+
+impl Memory {
+    pub(super) fn load() -> Self {
+        crate::settings::store::read_named(FILE)
+            .and_then(|text| serde_json::from_str(&text).ok())
+            .unwrap_or_default()
+    }
+
+    fn save(&self) {
+        if let Ok(text) = serde_json::to_string(self) {
+            crate::settings::store::write_named(FILE, &text);
+        }
+    }
+
+    fn kept(&self, scope: &str, ai: &str) -> Option<&Kept> {
+        self.0.get(scope)?.get(ai).filter(|kept| !kept.off)
+    }
+
+    /// The decks this AI was given last; empty where nothing is kept.
+    pub(super) fn decks(&self, scope: &str, ai: &str) -> &[String] {
+        self.kept(scope, ai).map_or(&[], |kept| &kept.decks)
+    }
+
+    /// The several decks it drew from last; empty where nothing is kept.
+    pub(super) fn several(&self, scope: &str, ai: &str) -> &[String] {
+        self.kept(scope, ai).map_or(&[], |kept| &kept.several)
+    }
+
+    /// Whether a choice for this AI is kept for the next table.
+    pub(super) fn remembers(&self, scope: &str, ai: &str) -> bool {
+        self.0
+            .get(scope)
+            .and_then(|ais| ais.get(ai))
+            .is_none_or(|kept| !kept.off)
+    }
+
+    /// Keeps a choice; none at all is the AI's own deck.
+    pub(super) fn keep(&mut self, scope: &str, ai: &str, mut decks: Vec<String>) {
+        if !self.remembers(scope, ai) {
+            return;
+        }
+        decks.truncate(decksets::MAX);
+        let ais = self.0.entry(scope.to_owned()).or_default();
+        let old = ais.remove(ai).unwrap_or_default();
+        let kept = Kept {
+            off: false,
+            several: if decks.len() > 1 {
+                decks.clone()
+            } else {
+                old.several.clone()
+            },
+            decks,
+        };
+        let changed = kept != old;
+        if kept != Kept::default() {
+            ais.insert(ai.to_owned(), kept);
+        }
+        if changed {
+            self.save();
+        }
+    }
+
+    /// Switches remembering on or off. Off forgets what was kept.
+    pub(super) fn switch(&mut self, scope: &str, ai: &str, on: bool) {
+        let ais = self.0.entry(scope.to_owned()).or_default();
+        if on {
+            ais.remove(ai);
+        } else {
+            let off = Kept {
+                off: true,
+                ..Kept::default()
+            };
+            ais.insert(ai.to_owned(), off);
+        }
+        self.save();
+    }
+}
+
+/// Whose memory this is: the server, whose decks the ids are of, and the
+/// account signed in to it.
+pub(super) fn scope(state: &LobbyState) -> String {
+    if state.offline.is_some() {
+        return "offline".into();
+    }
+    // PLATFORM-TODO(browser): the signed-in account's id; without it the
+    // accounts of one browser share this memory, and each finds its own decks.
+    #[cfg(not(target_arch = "wasm32"))]
+    let account = state
+        .central_handle()
+        .and_then(|handle| handle.public_id)
+        .map(|id| uuid::Uuid::from_bytes(id).to_string());
+    // PLATFORM-TODO(browser): as above.
+    #[cfg(target_arch = "wasm32")]
+    let account: Option<String> = None;
+    let account = account.unwrap_or_else(|| "_".to_owned());
+    format!("{account}@{}", state.gateway.trim_end_matches('/'))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ids(names: &[&str]) -> Vec<String> {
+        names.iter().map(|&name| name.to_owned()).collect()
+    }
+
+    #[test]
+    fn each_ai_keeps_its_own_choice_on_each_server() {
+        let mut memory = Memory::default();
+        memory.keep("me@one", "house:steady", ids(&["a", "b", "c"]));
+        memory.keep("me@one", "house:expert", ids(&["d"]));
+        assert_eq!(
+            memory.decks("me@one", "house:steady"),
+            ids(&["a", "b", "c"])
+        );
+        assert_eq!(memory.decks("me@one", "house:expert"), ids(&["d"]));
+        assert!(memory.decks("me@two", "house:steady").is_empty());
+        assert!(memory.decks("you@one", "house:steady").is_empty());
+    }
+
+    #[test]
+    fn a_fixed_deck_does_not_forget_the_several_before_it() {
+        let mut memory = Memory::default();
+        memory.keep("s", "ai", ids(&["a", "b"]));
+        memory.keep("s", "ai", ids(&["b"]));
+        assert_eq!(memory.decks("s", "ai"), ids(&["b"]));
+        assert_eq!(memory.several("s", "ai"), ids(&["a", "b"]));
+        memory.keep("s", "ai", Vec::new());
+        assert!(memory.decks("s", "ai").is_empty(), "back to its own deck");
+        assert_eq!(memory.several("s", "ai"), ids(&["a", "b"]));
+    }
+
+    #[test]
+    fn switched_off_it_forgets_and_keeps_nothing_until_switched_on() {
+        let mut memory = Memory::default();
+        memory.keep("s", "ai", ids(&["a", "b"]));
+        memory.switch("s", "ai", false);
+        assert!(memory.several("s", "ai").is_empty());
+        memory.keep("s", "ai", ids(&["a"]));
+        assert!(memory.decks("s", "ai").is_empty());
+        assert!(!memory.remembers("s", "ai"));
+        memory.switch("s", "ai", true);
+        memory.keep("s", "ai", ids(&["a"]));
+        assert_eq!(memory.decks("s", "ai"), ids(&["a"]));
+    }
+}

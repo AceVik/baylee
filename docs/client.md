@@ -5898,7 +5898,9 @@ other bars stand: Play's deck picker (Change deck) is a sheet whose body is
 a `Scrollable` with its bar (`surfaces::sheet_box_listed`; before a report
 of 30.10.2026 its body scrolled to no wheel and showed no bar), and the
 room under its header has its bar back (lost with WP3's rebuild,
-b0dd3c480), which is where a seat's long list of decks is scrolled.
+b0dd3c480). A chair's decks are a sheet of their own since 22.12.2026, the
+same one as Play's and Ranked's (`docs/client-lobby.md` §"Several decks for
+an AI").
 
 **One click is one press** (owner, 09.10.2026: "buttons need 2 clicks").
 A press on a button while a field held the caret moved the kit's focus
@@ -14973,7 +14975,8 @@ The same choices are available by tapping a player or a target. Wheel
 scrolling and swipes outside the drag handles still move the room.
 The circular seat map highlights the viewer and the represented seat.
 It opens the seat picker. Decks, starting positions and player details
-open in sheets with a separate scroll position.
+open in sheets with a separate scroll position. The deck sheet takes
+several decks for a chair an AI plays; the chair then says "One of 4 decks".
 
 The rail counts occupied seats, decks and readiness. A registered
 player's avatar and public rank share the profile cache and use the

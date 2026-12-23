@@ -1429,6 +1429,10 @@ fn llm_deck_room(hosted: bool, host: bool) -> App {
         } else {
             assert_eq!(followup, None);
         }
+        // Nor does this gateway know of several decks for one chair.
+        state.lobby.apply(LobbyEvent::ChairDecks(
+            client_core::lobby::Reading::Unsupported,
+        ));
         assert!(!state.lobby.busy());
     }
     app.update();

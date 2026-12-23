@@ -455,7 +455,7 @@ pub(crate) async fn redeem(
         let chair = &mut game.seats[seat];
         // A bridge's own deck comes through this door, and a table's list
         // stands at it as at every other.
-        if chair.deck.is_none()
+        if !chair.assigned()
             && let Some(guard) = &guard
         {
             guard.admit(&deck)?;
@@ -473,10 +473,9 @@ pub(crate) async fn redeem(
         // The host may have chosen a saved deck while this bridge was
         // starting. Its ticket hands over that chair, including that deck;
         // the bridge's acceptance deck is only the fallback.
-        if chair.deck.is_none() {
-            chair.deck_name.clone_from(&deck.name);
-            chair.deck = Some(deck);
-            chair.review = None;
+        chair.brought = Some(Box::new(deck.clone()));
+        if !chair.assigned() {
+            chair.give_deck(deck.name.clone(), deck);
         }
         chair.seat_token_hash = Some(auth::token_hash(&seat_token));
         chair.central_session = central_session;
@@ -595,12 +594,23 @@ pub(crate) async fn status(
         }),
         // Only this chair's bearer can read its final deck. The public
         // listing still contains names, never another seat's card list.
-        deck: game.seats[seat].deck.as_ref().map(|deck| ChairDeck {
-            name: deck.name.clone(),
-            cards: deck.cards.clone(),
-            sideboard: deck.sideboard.clone(),
-            commanders: deck.commanders.clone(),
-        }),
+        // A set is told by its names until one of it is drawn: a companion
+        // waits for a named deck before it says ready.
+        deck: match &game.seats[seat].deck {
+            Some(deck) => Some(ChairDeck {
+                name: deck.name.clone(),
+                cards: deck.cards.clone(),
+                sideboard: deck.sideboard.clone(),
+                commanders: deck.commanders.clone(),
+            }),
+            None if game.seats[seat].assigned() => Some(ChairDeck {
+                name: game.seats[seat].deck_name.clone(),
+                cards: Vec::new(),
+                sideboard: Vec::new(),
+                commanders: Vec::new(),
+            }),
+            None => None,
+        },
     }))
 }
 
@@ -624,7 +634,8 @@ pub(crate) struct ChairStatus {
     /// decision clock.
     decide_secs: u32,
     /// @description The deck the chair will play; `null` while it has
-    /// none.
+    /// none. While the room waits, a chair that draws one of several decks
+    /// at the start has their names here and no cards.
     deck: Option<ChairDeck>,
     /// @description The game.
     game_id: String,
@@ -713,13 +724,14 @@ pub(crate) async fn ready(
             return Err(err(StatusCode::CONFLICT, "game already started"));
         }
         let chair = &mut game.seats[seat];
+        let playable = chair.assigned() && !chair.off_list;
         let Some(delegate) = chair.delegate.as_mut() else {
             return Err(err(
                 StatusCode::FORBIDDEN,
                 "a player says ready with their session, not their seat token",
             ));
         };
-        if delegate.mcp && body.ready && (chair.deck.is_none() || chair.off_list) {
+        if delegate.mcp && body.ready && !playable {
             return Err(err(
                 StatusCode::CONFLICT,
                 "choose a legal deck for this chair",
@@ -780,6 +792,7 @@ pub(crate) async fn leave(
             let keep_deck = delegate.mcp && game.host.as_ref() == Some(&delegate.by);
             let upload = chair.mcp_upload.take();
             let deck = keep_deck.then(|| std::mem::take(&mut chair.deck)).flatten();
+            let set = keep_deck.then(|| std::mem::take(&mut chair.pool));
             let deck_name = keep_deck.then(|| std::mem::take(&mut chair.deck_name));
             let review = chair.review.take();
             let off_list = chair.off_list;
@@ -788,6 +801,7 @@ pub(crate) async fn leave(
             if let Some(name) = deck_name {
                 chair.mcp_upload = upload;
                 chair.deck = deck;
+                chair.pool = set.unwrap_or_default();
                 chair.review = review;
                 chair.deck_name = name;
                 chair.off_list = off_list;
