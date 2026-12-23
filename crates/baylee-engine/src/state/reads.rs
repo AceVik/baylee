@@ -71,9 +71,7 @@ pub(crate) fn filter_reads_board_state(filter: &baylee_cards_dsl::Filter) -> boo
         Filter::Not(f)
         | Filter::ControllerControls(f)
         | Filter::ControllerHadEnterThisTurn { filter: f, .. }
-        | Filter::TargetsYouControl(f) => {
-            filter_reads_board_state(f)
-        }
+        | Filter::TargetsYouControl(f) => filter_reads_board_state(f),
         _ => false,
     }
 }
@@ -2283,6 +2281,7 @@ fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
         | Trigger::CountersPutTogether { filter: f, .. }
         | Trigger::CardsMilled { filter: f, .. }
         | Trigger::Crews { crew: f, .. }
+        | Trigger::EntersFrom { filter: f, .. }
         | Trigger::AttackersNumber { attackers: f, .. }
         | Trigger::LoyaltyCountersPaid { filter: f, .. }
         | Trigger::DamageAtOnce {
@@ -2306,6 +2305,14 @@ fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
         }
         Trigger::AttachmentChanges { attachment, to, .. } => {
             filter_reads_cast_origin_zone(attachment, 0) || filter_reads_cast_origin_zone(to, 0)
+        }
+        Trigger::DamagedBySource { source, recipient } => {
+            filter_reads_cast_origin_zone(source, 0) || filter_reads_cast_origin_zone(recipient, 0)
+        }
+        Trigger::BlockedByAtLeast {
+            attacker, blockers, ..
+        } => {
+            filter_reads_cast_origin_zone(attacker, 0) || filter_reads_cast_origin_zone(blockers, 0)
         }
         Trigger::SpellOrAbility { spell, ability, .. } => {
             spell.is_some_and(|sf| filter_reads_cast_origin_zone(sf, 0))
@@ -2812,6 +2819,7 @@ fn trigger_reads_fm(
         | Trigger::CountersPutTogether { filter: f, .. }
         | Trigger::CardsMilled { filter: f, .. }
         | Trigger::Crews { crew: f, .. }
+        | Trigger::EntersFrom { filter: f, .. }
         | Trigger::AttackersNumber { attackers: f, .. }
         | Trigger::LoyaltyCountersPaid { filter: f, .. }
         | Trigger::DamageAtOnce {
@@ -2836,6 +2844,12 @@ fn trigger_reads_fm(
         Trigger::AttachmentChanges { attachment, to, .. } => {
             filter_reads_fm(attachment, filter_pred, 0) || filter_reads_fm(to, filter_pred, 0)
         }
+        Trigger::DamagedBySource { source, recipient } => {
+            filter_reads_fm(source, filter_pred, 0) || filter_reads_fm(recipient, filter_pred, 0)
+        }
+        Trigger::BlockedByAtLeast {
+            attacker, blockers, ..
+        } => filter_reads_fm(attacker, filter_pred, 0) || filter_reads_fm(blockers, filter_pred, 0),
         Trigger::SpellOrAbility { spell, ability, .. } => {
             spell.is_some_and(|sf| filter_reads_fm(sf, filter_pred, 0))
                 || ability.is_some_and(|used| filter_reads_fm(used.source, filter_pred, 0))

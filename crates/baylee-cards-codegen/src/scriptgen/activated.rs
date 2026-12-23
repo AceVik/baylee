@@ -48,6 +48,9 @@ pub(super) enum OptionalTriggerPrice {
         prompt: &'static str,
         max: String,
     },
+    /// One counter of any kind from the permanent itself, before a reflexive
+    /// trigger.
+    AnyCounterSelf,
 }
 
 enum Wave14aCost {

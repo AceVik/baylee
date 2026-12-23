@@ -3,9 +3,10 @@
 //! something watches, and how often an event sets one off.
 
 use super::lane_triggers::names;
-use crate::event::{GameEvent, JournalEntry};
+use crate::event::{DamageTarget, GameEvent, JournalEntry};
 use crate::state::GameState;
 use crate::text_changes::RuleContext;
+use crate::zone::Zone;
 use baylee_cards_dsl::{CounterKind, Filter, KeywordAction, MilledOnce, Trigger};
 use baylee_core::ids::{DamageSourceRef, ObjectId, PlayerId};
 
@@ -102,6 +103,12 @@ pub(super) fn amount(
             counters_put_together(trigger, event, batch, state, you, context)
         }
         Trigger::CardsMilled { .. } => cards_milled(trigger, event, batch, state, you, context),
+        Trigger::PlayerGetsCounters { .. } => match event {
+            GameEvent::PlayerCountersChanged { old, new, .. } => {
+                Some(u32::from(new.saturating_sub(*old)))
+            }
+            _ => None,
+        },
         _ => None,
     }
 }
@@ -363,4 +370,118 @@ impl GameState {
             self.note_performed(KeywordAction::HaveSpellCountered, caster, Some(spell));
         }
     }
+}
+
+/// How the triggers about one event of a permanent or player match it.
+pub(super) fn single(
+    trigger: &Trigger,
+    event: &GameEvent,
+    batch: &[JournalEntry],
+    state: &GameState,
+    you: PlayerId,
+    context: RuleContext,
+) -> bool {
+    let is = |filter: &Filter, id: ObjectId| {
+        state.object(id).is_some_and(|object| {
+            crate::eval::matches_with_context(filter, state, object, you, context)
+        })
+    };
+    match (trigger, event) {
+        (
+            Trigger::EntersFrom { from, filter },
+            GameEvent::ZoneChanged {
+                object,
+                from: left,
+                to: Zone::Battlefield,
+                ..
+            },
+        ) => super::event_groups::zone_ref_matches(*from, *left) && is(filter, *object),
+        (
+            Trigger::DamagedBySource { source, recipient },
+            GameEvent::DamageDealt {
+                target: DamageTarget::Object(dealt),
+                amount,
+                ..
+            },
+        ) => {
+            let after = super::event_groups::index_of_event(event, batch)
+                .map_or(&[][..], |at| &batch[at + 1..]);
+            *amount > 0
+                && super::lane_triggers::damaged_matches(
+                    recipient, state, after, *dealt, you, context,
+                )
+                && damage_dealer(event, batch, state).is_some_and(|dealer| {
+                    crate::eval::matches_damage_source_with_context(
+                        source, state, dealer, you, context,
+                    )
+                })
+        }
+        (
+            Trigger::PlayerGetsCounters { who, kind },
+            GameEvent::PlayerCountersChanged {
+                player,
+                kind: of,
+                old,
+                new,
+            },
+        ) => kind == of && new > old && names(*who, *player, state, you, context),
+        (
+            Trigger::BlockedByAtLeast {
+                attacker,
+                blockers,
+                at_least,
+            },
+            GameEvent::BecameBlocker {
+                attacker: blocked,
+                object,
+            },
+        ) => {
+            // The blockers this batch adds are counted at the first of them.
+            let now = usize::from(*at_least);
+            let added: Vec<ObjectId> = batch
+                .iter()
+                .filter_map(|entry| match entry.event {
+                    GameEvent::BecameBlocker { object, attacker }
+                        if attacker == *blocked && is(blockers, object) =>
+                    {
+                        Some(object)
+                    }
+                    _ => None,
+                })
+                .collect();
+            let all = state
+                .combat
+                .blockers_of(*blocked)
+                .iter()
+                .filter(|&&blocker| is(blockers, blocker))
+                .count();
+            added.first() == Some(object)
+                && all >= now
+                && all.saturating_sub(added.len()) < now
+                && is(attacker, *blocked)
+        }
+        _ => false,
+    }
+}
+
+/// What dealt the damage of `event`, as it was then.
+fn damage_dealer<'a>(
+    event: &GameEvent,
+    batch: &[JournalEntry],
+    state: &'a GameState,
+) -> Option<&'a crate::object::GameObject> {
+    let GameEvent::DamageDealt {
+        source: Some(dealer),
+        ..
+    } = event
+    else {
+        return None;
+    };
+    let entry = super::event_groups::index_of_event(event, batch).and_then(|at| batch.get(at));
+    super::matching::damage_source_at_event(state, entry, batch, *dealer)
+}
+
+/// "That source's controller" of [`Trigger::DamagedBySource`].
+pub(super) fn dealers_controller(entry: &JournalEntry, state: &GameState) -> Option<PlayerId> {
+    damage_dealer(&entry.event, std::slice::from_ref(entry), state).map(|dealer| dealer.controller)
 }

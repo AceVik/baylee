@@ -68,6 +68,7 @@ mod imprison;
 mod instead;
 mod keywords;
 mod kicker;
+mod lane_entries;
 mod lane_events;
 mod lane_filter;
 mod lane_reflexive;
@@ -639,6 +640,9 @@ struct Tx<'a> {
     damage_trigger_binds_source: bool,
     /// Whether the active damage trigger binds `event_object` to a single damage source.
     damage_trigger_binds_single_source: bool,
+    /// Whether the active trigger is about each source that deals damage to
+    /// a permanent (`Trigger::DamagedBySource`).
+    damaged_by_a_source: bool,
     /// Whether the active damage trigger binds `event_player` to the damaged player.
     damage_trigger_binds_player: bool,
     /// Whether the active damage trigger's `ValidSource$` is the attached permanent.
@@ -986,6 +990,7 @@ impl<'a> Tx<'a> {
             in_repeat_player: false,
             damage_trigger_binds_source: false,
             damage_trigger_binds_single_source: false,
+            damaged_by_a_source: false,
             damage_trigger_binds_player: false,
             damage_trigger_finds_sources: false,
             damage_trigger_source_is_attached: false,

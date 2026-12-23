@@ -4752,6 +4752,9 @@ impl Tx<'_> {
         }
         match raw {
             None | Some("You") => Some("PlayerRel::You"),
+            Some("TriggeredSourceController") if self.damaged_by_a_source => {
+                Some("PlayerRel::EventPlayer")
+            }
             Some("TriggeredSourceController")
                 if matches!(
                     self.trigger_mode.as_deref(),

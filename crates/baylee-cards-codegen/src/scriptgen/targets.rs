@@ -2648,6 +2648,7 @@ impl Tx<'_> {
             {
                 "PlayerRel::EventPlayer"
             }
+            "TriggeredSourceController" if self.damaged_by_a_source => "PlayerRel::EventPlayer",
             "TriggeredSourceController"
                 if matches!(trigger, Some("DamageDone" | "DamageDoneOnce"))
                     && self.damage_trigger_binds_single_source =>

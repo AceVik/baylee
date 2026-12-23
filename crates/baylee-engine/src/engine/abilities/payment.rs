@@ -320,6 +320,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .or_insert(0) += 1;
         }
         if limit == ActivationLimit::Exhaust {
+            self.state.note_performed(
+                baylee_cards_dsl::KeywordAction::ActivateExhaust,
+                player,
+                None,
+            );
             // Costs may have moved the source. Do not exhaust a new incarnation.
             if let Some(object) = self.state.object_mut(source)
                 && Some(object.version) == activated_source_version

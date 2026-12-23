@@ -2376,6 +2376,9 @@ impl Tx<'_> {
             return Some((rest_without_cost(), OptionalTriggerPrice::DiscardHand));
         }
         let is_immediate = body.trim_start().starts_with("AB$ ImmediateTrigger");
+        if is_immediate && super::lane_entries::is_a_counter_of_its_own(cost) {
+            return Some((rest_without_cost(), OptionalTriggerPrice::AnyCounterSelf));
+        }
         if self.is_dies_self_trigger
             && cost == "ExileAnyGrave<1/Card.TriggeredNewCard>"
             && !rest_without_cost().contains("Triggered")
@@ -2802,6 +2805,9 @@ impl Tx<'_> {
                 prompt,
                 max,
             } => Self::wrap_choose_number_pay_price(pay_kind, prompt, &max, effects, has_targets)?,
+            OptionalTriggerPrice::AnyCounterSelf => {
+                super::lane_entries::behind_a_counter(effects, has_targets)?
+            }
         })
     }
 

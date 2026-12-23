@@ -2161,6 +2161,13 @@ fn matches(
             | Trigger::Crews { .. },
             _,
         ) => super::lane_events::hits(trigger, event, batch, state, you, context) > 0,
+        (
+            Trigger::EntersFrom { .. }
+            | Trigger::DamagedBySource { .. }
+            | Trigger::PlayerGetsCounters { .. }
+            | Trigger::BlockedByAtLeast { .. },
+            _,
+        ) => super::lane_events::single(trigger, event, batch, state, you, context),
         _ => false,
     }
 }

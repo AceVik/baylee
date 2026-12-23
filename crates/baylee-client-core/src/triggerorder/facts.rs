@@ -185,15 +185,16 @@ pub fn follower(ability: &AbilityDef, reading: &Reading<'_>) -> Option<Follower>
         return None;
     };
     let wakes = match trigger {
-        Trigger::EntersBattlefield(_) | Trigger::EntersBattlefieldFromGraveyardOrCast(_) => {
-            Stuff::BOARD
-        }
+        Trigger::EntersBattlefield(_)
+        | Trigger::EntersBattlefieldFromGraveyardOrCast(_)
+        | Trigger::EntersFrom { .. } => Stuff::BOARD,
         Trigger::Draws(PlayerRel::You) => Stuff::HAND,
         Trigger::GainsLife(PlayerRel::You) => Stuff::LIFE,
         Trigger::CountersPlaced { .. }
         | Trigger::CountersPut { .. }
         | Trigger::CounterPut { .. }
-        | Trigger::CountersPutTogether { .. } => Stuff::COUNTERS,
+        | Trigger::CountersPutTogether { .. }
+        | Trigger::PlayerGetsCounters { .. } => Stuff::COUNTERS,
         Trigger::CardsMilled { .. } => Stuff::GRAVEYARD,
         // A card's own way there is told in the graveyard, not from here.
         Trigger::PutIntoGraveyard { filter, .. } if !matches!(filter, Filter::This) => {

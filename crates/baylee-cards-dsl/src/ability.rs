@@ -1970,6 +1970,48 @@ pub enum Trigger {
     /// "When you do": no event is heard for it. The ability before it in the
     /// list makes it trigger ([`crate::Effect::ReflexiveAbility`]).
     WhenYouDo,
+    /// A matching permanent enters from this zone: "whenever a creature
+    /// enters from your graveyard" (a card is in its owner's), "whenever a
+    /// land you control enters from exile". A spell that resolves enters from
+    /// the stack, wherever it was cast from.
+    EntersFrom {
+        /// Where it comes from.
+        from: crate::ZoneRef,
+        /// The permanent.
+        filter: &'static Filter,
+    },
+    /// "Whenever a source deals damage to this creature": once for each
+    /// source that deals damage to such a permanent, combat damage dealt at
+    /// one time included. `EventPlayer` is that source's controller,
+    /// `EventObject` the permanent and `EventAmount` the damage.
+    DamagedBySource {
+        /// The source.
+        source: &'static Filter,
+        /// The permanent dealt the damage.
+        recipient: &'static Filter,
+    },
+    /// A player gets one or more counters of a kind: "whenever you get one
+    /// or more {E}", once for all that one instruction gives. `EventAmount`
+    /// is how many, `EventPlayer` the player.
+    PlayerGetsCounters {
+        /// Who gets them.
+        who: crate::PlayerRel,
+        /// The kind.
+        kind: crate::CounterKind,
+    },
+    /// "Whenever an attacking creature becomes blocked by two or more
+    /// creatures": once for each such attacker as that many blockers first
+    /// block it, also when an effect adds the one that was missing. "Whenever
+    /// equipped creature blocks a creature" is the same of any attacker with
+    /// that blocker. `EventObject` is the attacker.
+    BlockedByAtLeast {
+        /// The attacking creature.
+        attacker: &'static Filter,
+        /// What blocks it.
+        blockers: &'static Filter,
+        /// How many of them at least.
+        at_least: u8,
+    },
 }
 
 /// How often [`Trigger::CardsMilled`] triggers for cards milled at once.
@@ -2067,6 +2109,9 @@ pub enum KeywordAction {
     LoseGame,
     /// A player copies a spell (CR 707.10); the copy is the object.
     CopySpell,
+    /// A player activates an exhaust ability (CR 702.177), a mana ability
+    /// among them.
+    ActivateExhaust,
 }
 
 /// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].

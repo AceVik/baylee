@@ -208,7 +208,9 @@ pub(super) fn amount(
         Trigger::AttackersNumber { attackers, .. } => {
             attackers_number(attackers, event, batch, state, you, context)
         }
-        Trigger::CountersPutTogether { .. } | Trigger::CardsMilled { .. } => {
+        Trigger::CountersPutTogether { .. }
+        | Trigger::CardsMilled { .. }
+        | Trigger::PlayerGetsCounters { .. } => {
             super::lane_events::amount(trigger, event, batch, state, you, context)
         }
         _ => None,

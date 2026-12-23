@@ -34,6 +34,7 @@ mod hand_and_draw;
 mod hand_written_sentences;
 mod imprison;
 mod kicker;
+mod lane_entries;
 mod lane_filter;
 mod lane_reflexive;
 mod lane_triggers;

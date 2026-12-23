@@ -699,6 +699,9 @@ impl Tx<'_> {
             Some("Opponent" | "Player.Opponent") => "PlayerRel::EachOpponent",
             Some(other) => return self.deny(format!("an `AbilityCast` trigger by `{other}`")),
         };
+        if p.peek("ValidSA") == Some("Activated.Exhaust") {
+            return self.exhaust_activated_trigger(who, p);
+        }
         let mut valid_sa = p.take("ValidSA");
         let (who, counters_paid) = Self::lane_triggers_loyalty(who, &mut valid_sa);
         let is_loyalty = valid_sa.as_deref() == Some("Activated.Loyalty");
@@ -937,6 +940,7 @@ impl Tx<'_> {
         } else {
             return self
                 .wave29_modal_mana_damage_no_source(p, target, damage)
+                .or_else(|| self.damaged_by_a_source_trigger(p, target, damage))
                 .or_else(|| {
                     self.deny("a `DamageDone` trigger with no `ValidSource$`".to_string())
                 });
@@ -1838,7 +1842,7 @@ impl Tx<'_> {
             Some(other) => return self.deny(format!("`Secondary$ {other}`")),
         }
         let Some(valid) = p.take("ValidCard") else {
-            return self.deny("a `CounterAddedOnce` trigger with no `ValidCard$`".to_string());
+            return self.player_gets_counters_trigger(p);
         };
         let Some(kind_code) = p.take("CounterType") else {
             return self.deny("a `CounterAddedOnce` trigger with no `CounterType$`".to_string());
@@ -2010,6 +2014,7 @@ impl Tx<'_> {
                 Some("Trigger::EnteredThisFrom(ZoneRef::Graveyard)".to_string())
             }
             ("Battlefield", "Any") => Some(format!("Trigger::LeavesBattlefield({filter})")),
+            ("Graveyard" | "Exile", "Battlefield") => self.enters_from_trigger(&origin, &filter),
             _ => self.deny(format!("trigger on a move from {origin} to {dest}")),
         }
     }
@@ -2105,8 +2110,7 @@ impl Tx<'_> {
         if valid.as_deref() != Some("Card.Self") {
             if let Some(blocker) = p.take("ValidBlocker") {
                 if blocker != "Card.Self" {
-                    return self
-                        .deny("an `AttackerBlocked` trigger not on `Card.Self`".to_string());
+                    return self.blocked_by_at_least_trigger(valid.as_deref(), &blocker, p);
                 }
                 let attacker = valid.as_deref().unwrap_or("Creature");
                 if attacker.split([',', '.', '+']).any(|atom| {
@@ -3505,6 +3509,7 @@ impl Tx<'_> {
         self.damage_trigger_binds_single_source =
             Self::single_source_damage_trigger_binds_source(&trigger)
                 || super::lane_triggers::binds_damage_source(&trigger);
+        self.damaged_by_a_source = super::lane_entries::by_a_source(&trigger);
         self.damage_trigger_binds_player = Self::wave28b_trigger_binds_damage_player(&trigger)
             || super::lane_triggers::binds_damaged_player(&trigger);
         self.damage_trigger_finds_sources = trigger.starts_with("Trigger::DamageAtOnce {")
@@ -3685,6 +3690,7 @@ impl Tx<'_> {
                 self.trigger_blocks_creature = false;
                 self.damage_trigger_binds_source = false;
                 self.damage_trigger_binds_single_source = false;
+                self.damaged_by_a_source = false;
                 self.damage_trigger_binds_player = false;
                 self.damage_trigger_finds_sources = false;
                 self.damage_trigger_source_is_attached = false;
@@ -3714,6 +3720,7 @@ impl Tx<'_> {
         self.trigger_blocks_creature = false;
         self.damage_trigger_binds_source = false;
         self.damage_trigger_binds_single_source = false;
+        self.damaged_by_a_source = false;
         self.damage_trigger_binds_player = false;
         self.damage_trigger_finds_sources = false;
         self.damage_trigger_source_is_attached = false;
@@ -5064,6 +5071,7 @@ impl Tx<'_> {
         let saved_dmg_src = std::mem::replace(&mut self.damage_trigger_binds_source, false);
         let saved_dmg_single_src =
             std::mem::replace(&mut self.damage_trigger_binds_single_source, false);
+        let saved_by_a_source = std::mem::replace(&mut self.damaged_by_a_source, false);
         let saved_dmg_player = std::mem::replace(&mut self.damage_trigger_binds_player, false);
         let saved_dmg_found = std::mem::replace(&mut self.damage_trigger_finds_sources, false);
         let saved_block = self.block_line.take();
@@ -5078,6 +5086,7 @@ impl Tx<'_> {
         self.in_graveyard_trigger = saved_gy_trigger;
         self.damage_trigger_binds_source = saved_dmg_src;
         self.damage_trigger_binds_single_source = saved_dmg_single_src;
+        self.damaged_by_a_source = saved_by_a_source;
         self.damage_trigger_binds_player = saved_dmg_player;
         self.block_line = saved_block;
         read?;

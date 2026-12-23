@@ -301,6 +301,14 @@ pub(super) fn event_player_for(
     if let Trigger::Performs { .. } = trigger {
         return super::lane_triggers::performed(&entry.event, state).map(|(_, player, _)| player);
     }
+    if let Trigger::DamagedBySource { .. } = trigger {
+        return super::lane_events::dealers_controller(entry, state);
+    }
+    if let (Trigger::PlayerGetsCounters { .. }, GameEvent::PlayerCountersChanged { player, .. }) =
+        (trigger, &entry.event)
+    {
+        return Some(*player);
+    }
     if let (Trigger::CardsMilled { once, .. }, GameEvent::Milled { player, .. }) =
         (trigger, &entry.event)
     {
@@ -523,9 +531,10 @@ pub(super) fn event_object_for(
                 *blocker
             })
         }
-        (Trigger::ControlledBecomesBlocked(_), GameEvent::BecameBlocker { attacker, .. }) => {
-            Some(*attacker)
-        }
+        (
+            Trigger::ControlledBecomesBlocked(_) | Trigger::BlockedByAtLeast { .. },
+            GameEvent::BecameBlocker { attacker, .. },
+        ) => Some(*attacker),
         (
             Trigger::BecomesBlockedBy(_) | Trigger::BecomesBlocked,
             GameEvent::BecameBlocker {
@@ -535,6 +544,7 @@ pub(super) fn event_object_for(
         (
             Trigger::DealsCombatDamageToCreature(_)
             | Trigger::DealsDamageToObject { .. }
+            | Trigger::DamagedBySource { .. }
             | Trigger::DealtDamage(_)
             | Trigger::DealtCombatDamage(_),
             GameEvent::DamageDealt {

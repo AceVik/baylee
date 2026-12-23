@@ -383,6 +383,7 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
     match trigger {
         Trigger::EntersBattlefield(_)
         | Trigger::EntersBattlefieldFromGraveyardOrCast(_)
+        | Trigger::EntersFrom { .. }
         | Trigger::EnteredThisFrom(_)
         | Trigger::EntersBattlefieldEvoked => {
             dst[0] = 1.0;
@@ -496,6 +497,8 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::Crews { .. }
         | Trigger::LoyaltyCountersPaid { .. }
         | Trigger::WhenYouDo
+        | Trigger::PlayerGetsCounters { .. }
+        | Trigger::BlockedByAtLeast { .. }
         | Trigger::Cycled { .. } => dst[9] = 1.0,
         _ => dst[8] = 0.5,
     }

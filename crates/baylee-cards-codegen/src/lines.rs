@@ -803,6 +803,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
             baylee_cards_dsl::KeywordAction::Transform => &["transforms"],
             baylee_cards_dsl::KeywordAction::LoseGame => &["loses the game"],
             baylee_cards_dsl::KeywordAction::CopySpell => &["copy", "copies"],
+            baylee_cards_dsl::KeywordAction::ActivateExhaust => &["exhaust ability"],
         },
         T::CounterPut { .. } | T::CountersPutTogether { .. } => &["counter"],
         T::CardsMilled { .. } => &["mill"],
@@ -812,6 +813,10 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::DamageAtOnce { .. } => &["deal", "damage"],
         T::AttackersNumber { .. } => &["attack"],
         T::SpellOrAbility { .. } => &["cast", "activate"],
+        T::EntersFrom { .. } => &["enter"],
+        T::DamagedBySource { .. } => &["deals damage to"],
+        T::PlayerGetsCounters { .. } => &["get", "gets"],
+        T::BlockedByAtLeast { .. } => &["blocked by", "blocks"],
     }
 }
 
@@ -910,6 +915,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::EntersBattlefieldFromGraveyardOrCast(filter)
         | Trigger::LeavesBattlefield(filter)
         | Trigger::PutIntoGraveyard { filter, .. }
+        | Trigger::EntersFrom { filter, .. }
         | Trigger::Dies(filter)
         | Trigger::DiesNotSacrificed(filter)
         | Trigger::Attacks(filter)

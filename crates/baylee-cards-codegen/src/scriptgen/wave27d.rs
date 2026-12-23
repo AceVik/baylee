@@ -783,7 +783,7 @@ impl Tx<'_> {
                 if matches!(
                     self.trigger_mode.as_deref(),
                     Some("DamageDone" | "DamageDoneOnce")
-                ) =>
+                ) && !self.damaged_by_a_source =>
             {
                 "PlayerRel::ControllerOfEvent"
             }
