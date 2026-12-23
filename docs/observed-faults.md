@@ -4342,19 +4342,30 @@ spot, before anybody has priority. Measured: with Stifle ready in the end step,
 the stack is empty and the token is gone. The exile form is right: it registers
 `DelayedAction::TriggerAbout`, which is the shape to follow.
 
-The same action is registered in three more places: for
-`sacrifice_at_next_end_step: true` twice in `resolve/tokens.rs` and once in
-`engine/disguise.rs`.
+The same action is registered in three more places: twice in
+`resolve/tokens.rs`, for `sacrifice_at_next_end_step: true`, and once in
+`engine/disguise.rs`, for encore (`create_encore_token`, CR 702.141a).
 
-Cards with the copy form: Blastoneuron; Cabaretti Confluence; Calamity,
-Galloping Inferno; Chandra, Flameshaper; Chrome Dome; Determined Iteration;
-Devastating Onslaught; Electroduplicate; Feldon of the Third Path; Gray and
-Adira, Forever Joined; Jaxis, the Troublemaker; Loki, the Deceiver; Minion
-Reflector; Mishra, Eminent One; Molten Duplication; Orthion, Hero of
-Lavabrink; Redoubled Stormsinger; Saheeli, Radiant Creator; Saheeli, the Sun's
-Brilliance; Sandstorm Crasher; Sun-Blessed Guardian; Tasha Yar, Out of Time;
-Tempestra, Dame of Games; The Fire Crystal; The Jolly Balloon Man; Venser,
-Fervent Forger. With the other field: Dalkovan Encampment; Fable of the Mirror
-Breaker; Fire Navy Trebuchet; Kiki-Jiki, Mirror Breaker; War Effort. At the end
-of combat: Phantom Steed. The repair
-changes how recorded games play, so it belongs to a rules revision.
+- The copy form: Blastoneuron; Cabaretti Confluence; Calamity, Galloping
+  Inferno; Chrome Dome; Determined Iteration; Devastating Onslaught; Feldon of
+  the Third Path; Gray and Adira, Forever Joined; Jaxis, the Troublemaker;
+  Loki, the Deceiver; Mishra, Eminent One; Molten Duplication; Orthion, Hero
+  of Lavabrink; Redoubled Stormsinger; Saheeli, Radiant Creator; Saheeli, the
+  Sun's Brilliance; Sandstorm Crasher; Sun-Blessed Guardian; Tasha Yar, Out of
+  Time; Tempestra, Dame of Games; The Fire Crystal; The Jolly Balloon Man;
+  Venser, Fervent Forger.
+- The copy form only below rules revision 6, in their old definitions:
+  Chandra, Flameshaper; Electroduplicate; Minion Reflector. They print the
+  sacrifice as an ability of the token, and from revision 6 the token has it.
+- `sacrifice_at_next_end_step: true`: Dalkovan Encampment; Fable of the Mirror
+  Breaker; Fire Navy Trebuchet; Kiki-Jiki, Mirror Breaker; War Effort.
+- At the end of combat: Phantom Steed.
+- Encore: Amphin Mutineer; Angel of Indemnity; Belonging; Briarblade Adept;
+  Broodmate Tyrant; Coastline Marauders; Elvish Dreadlord; Exquisite
+  Huntmaster; Fin-Clade Fugitives; Impulsive Pilferer; Impulsivity;
+  Jubilation; Kangee's Lieutenant; Kinsbaile Courier; Lamentation; Mist
+  Dancer; Phyrexian Triniform; Rakshasa Debaser; Soul of Eternity;
+  Spellbinding Soprano; Subterfuge; Trove Tracker; and every card Wire
+  Surgeons gives encore.
+
+The repair changes how recorded games play, so it belongs to a rules revision.
