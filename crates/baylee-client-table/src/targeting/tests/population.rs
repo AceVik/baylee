@@ -30,12 +30,15 @@ fn unreadable_leaf_at<'f>(
         Filter::And(parts) | Filter::Or(parts) => parts
             .iter()
             .find_map(|p| unreadable_leaf_at(view, probe, p, walk)),
-        Filter::ByGift { ordinary, promised } => unreadable_leaf_at(view, probe, ordinary, walk)
-            .or_else(|| unreadable_leaf_at(view, probe, promised, walk)),
-        Filter::ByOptionalCost { ordinary, paid } => {
-            unreadable_leaf_at(view, probe, ordinary, walk)
-                .or_else(|| unreadable_leaf_at(view, probe, paid, walk))
+        Filter::ByGift {
+            ordinary,
+            promised: other,
         }
+        | Filter::ByOptionalCost {
+            ordinary,
+            paid: other,
+        } => unreadable_leaf_at(view, probe, ordinary, walk)
+            .or_else(|| unreadable_leaf_at(view, probe, other, walk)),
         Filter::Not(f) => unreadable_leaf_at(view, probe, f, walk),
         Filter::AttachedTo(f) | Filter::HasAttached(f) => {
             unreadable_leaf_at(view, probe, f, Walk::STRICT)
