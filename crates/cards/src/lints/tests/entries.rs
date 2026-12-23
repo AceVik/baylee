@@ -474,6 +474,9 @@ fn every_station_is_the_ability_its_keyword_spells() {
 /// became transforms). Nim Devourer raises the pool ceiling to seventeen.
 /// Grist, Voracious Larva's owner-controlled transformation and Unstoppable
 /// Slasher's owner-controlled, tapped return raise it to nineteen.
+///
+/// A return inside a mode is held to the mode's own sentence (Kimoyo Beads'
+/// Prime Bead).
 #[test]
 fn every_self_return_comes_back_under_the_control_its_sentence_prints() {
     let mut wrong = Vec::new();
@@ -481,7 +484,11 @@ fn every_self_return_comes_back_under_the_control_its_sentence_prints() {
     for def in crate::all() {
         for face in 0..def.faces.len() {
             for (index, ability) in def.abilities_for_face(face).iter().enumerate() {
+                let modes = crate::lines::face_modes(core::slice::from_ref(ability));
                 for (effects, _, door) in resolving_lists(ability) {
+                    let mode = modes
+                        .iter()
+                        .position(|mode| core::ptr::eq(mode.effects, effects));
                     let mut seen = 0_usize;
                     Effect::walk(effects, &mut seen, &mut |effect| {
                         let (Effect::ExileSelfReturnAsFace { owner_control, .. }
@@ -494,7 +501,12 @@ fn every_self_return_comes_back_under_the_control_its_sentence_prints() {
                         let sentence = u32::try_from(index)
                             .ok()
                             .filter(|_| matches!(door, Door::Printed))
-                            .and_then(|index| crate::lines::ability_line(def.index, face, index))
+                            .and_then(|index| {
+                                mode.map_or_else(
+                                    || crate::lines::ability_line(def.index, face, index),
+                                    |mode| crate::lines::mode_line(def.index, face, mode),
+                                )
+                            })
                             .and_then(|at| crate::oracle::sentence(def.index, face, at.line));
                         match sentence {
                             None => {

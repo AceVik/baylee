@@ -40,7 +40,7 @@ card!(
             })]
         ),
         activated!(
-            cost!(ReturnSelfToHand, TapSelf),
+            cost!(TapSelf, ReturnSelfToHand),
             &[
                 Effect::destroy_no_regen(TargetSpec::Object(&Filter::CREATURE)),
                 Effect::CreateTokenForTargetController {

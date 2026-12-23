@@ -2803,6 +2803,18 @@ impl Tx<'_> {
                 return self.deny(format!("cost `{head}`"));
             }
         }
+        // `Return<1/CARDNAME> T` (Ovinomancer): the parts may be paid in any
+        // order (CR 601.2h), and the source is tapped while it is still there.
+        if let Some(tap) = parts.iter().position(|part| part == "TapSelf")
+            && parts[..tap].iter().any(|part| {
+                matches!(
+                    part.as_str(),
+                    "SacrificeSelf" | "ReturnSelfToHand" | "ExileSelf" | "PutSelfOnLibraryBottom"
+                )
+            })
+        {
+            parts[..=tap].rotate_right(1);
+        }
         Some((mana, parts))
     }
 
