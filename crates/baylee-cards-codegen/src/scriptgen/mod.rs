@@ -41,8 +41,11 @@ mod activated;
 mod alternative_cost;
 mod animation;
 mod archon_kismet;
+mod as_printed;
 mod atoms;
 mod attachments;
+mod attack_count;
+mod captured_loop;
 mod chains;
 mod choices_players;
 mod constants;
@@ -50,12 +53,15 @@ mod cost_modifiers;
 mod counters;
 
 mod copy;
+mod copy_haste;
 mod creature_type;
 mod damage_pair;
+mod delayed_sacrifice;
 mod diagnose;
 mod dig;
 mod divided_damage;
 mod effects;
+mod event_cards;
 mod face_down_search;
 mod final_portals;
 mod first_draw_reveal;
@@ -67,14 +73,31 @@ mod horse_johan;
 mod imprison;
 mod keywords;
 mod kicker;
+mod lane_effects;
+mod lane_faults;
+mod lane_filter;
+mod lane_filters;
+mod lane_mixed2;
+mod lane_static;
+mod lane_static_decks;
+mod lane_static_haunt;
+mod lane_static_loses;
+mod lane_static_rules;
+mod lane_targets;
+mod lane_triggers;
+mod lane_triggers2;
 mod lane_values;
+mod lane_zones;
 mod linked_steps;
 mod mana;
 mod meld;
 mod names;
 mod numeric_conditions;
+mod offered_search;
 mod player_count;
 mod prevention;
+mod printed;
+mod printed_creature;
 mod protection52;
 mod put_into_graveyard;
 mod regeneration;
@@ -82,13 +105,17 @@ mod reveal_top_rest_optional;
 mod riftstone_portal;
 mod saga_ward_convoke;
 mod set_state;
+mod several_players;
 mod song52;
 mod statics;
 mod support;
+mod target_count;
 mod targets;
+mod teamwork;
 mod trace;
 mod transform48;
 mod triggers;
+mod unended_gains;
 mod walk;
 mod wall52;
 mod wave16a;
@@ -133,6 +160,7 @@ mod wave30a;
 mod wave30b;
 mod wave30c;
 mod wave30d;
+mod when_you_do;
 mod zone_grants;
 mod zones;
 
@@ -146,7 +174,9 @@ use constants::{
     keyword_enter_modifier, keyword_static, on_the_battlefield,
 };
 pub use constants::{keyword_const_of, keyword_enter_modifier_of, keyword_static_of};
-pub use diagnose::{Blocker, Diagnosis, Evidence, Unjudged, diagnose, shared_wording};
+pub use diagnose::{
+    Blocker, Diagnosis, Evidence, Unjudged, diagnose, leaves_the_parameter_open, shared_wording,
+};
 use support::{CLUE_TOKEN_SCRIPT, asks_for_an_object, generic_mana, object_cost, printed_mana};
 pub use support::{SUPPORTED_APIS, apis_used, is_supported_api, is_vanilla, refusal_reason};
 use trace::Reader;
@@ -284,13 +314,12 @@ fn parse_face(lines: &[&str]) -> CardScript {
                     out.unknown_lines.push(line.to_string());
                 }
             }
-            "AlternateMode" => {
-                if out.alternate_mode.is_none() {
-                    out.alternate_mode = Some(rest.trim().to_string());
-                } else {
-                    out.unknown_lines.push(line.to_string());
-                }
-            }
+            "AlternateMode" => match out.alternate_mode.as_deref() {
+                None => out.alternate_mode = Some(rest.trim().to_string()),
+                // A few scripts say it twice, and the same thing both times.
+                Some(mode) if mode == rest.trim() => {}
+                Some(_) => out.unknown_lines.push(line.to_string()),
+            },
             "Variant" if rest.starts_with("UniversesWithin:FlavorName:") => {}
             "Loyalty" if rest.trim().parse::<u32>().is_ok() => {
                 out.loyalty = Some(rest.trim().to_string());
@@ -300,12 +329,16 @@ fn parse_face(lines: &[&str]) -> CardScript {
             }
             "Text" => deferred_text_lines.push((line.to_string(), rest.to_string())),
             "K" => out.keywords.push(rest.to_string()),
-            "A" | "T" | "S" | "R" => out
-                .rules
-                .push((prefix.chars().next().unwrap_or('A'), rest.to_string())),
+            // Read beside the keyword lines (`lane_static_decks`).
+            "DeckRule" => out.keywords.push(line.to_string()),
+            "A" | "T" | "S" | "R" => out.rules.push((
+                prefix.chars().next().unwrap_or('A'),
+                lane_effects::bars_apart(rest),
+            )),
             "SVar" => {
                 if let Some((name, body)) = rest.split_once(':') {
-                    out.svars.insert(name.to_string(), body.to_string());
+                    out.svars
+                        .insert(name.to_string(), lane_effects::bars_apart(body));
                 } else {
                     out.unknown_lines.push(line.to_string());
                 }
@@ -319,6 +352,12 @@ fn parse_face(lines: &[&str]) -> CardScript {
             out.unknown_lines.push(raw_line);
         }
     }
+    as_printed::correct(&mut out);
+    printed_creature::correct(&mut out);
+    teamwork::in_known_words(&mut out);
+    lane_filters::others_in_known_words(&mut out);
+    attack_count::in_known_words(&mut out);
+    lane_static_haunt::write_out(&mut out);
     out
 }
 
@@ -377,7 +416,7 @@ impl Params {
     /// Splits `"DealDamage | ValidTgts$ Any | NumDmg$ 3"` into the API name
     /// and its parameters.
     fn parse(spec: &str) -> Option<(String, Self)> {
-        let mut parts = spec.split(" | ");
+        let mut parts = lane_filters::parameters(spec).into_iter();
         let head = parts.next()?.trim();
         // `AB$ DealDamage`, `DB$ …`, `SP$ …`, `ST$ …`, or a bare `Mode$ …`.
         // Every one of those has a `$`, and a head without one is none of
@@ -467,7 +506,7 @@ impl Params {
 }
 
 /// A chain of effects and its independently announced target instances.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 #[allow(clippy::struct_excessive_bools)]
 struct Chain {
     effects: Vec<String>,
@@ -530,6 +569,9 @@ enum Price {
     Part(String),
     /// Repeated colored mana cost (`UnlessColor$ G | UnlessCost$ Y`).
     RepeatedMana { each: String, times: String },
+    /// Several like objects, life, or cards another player draws, paid
+    /// together: `PlayerMayPayTogether` (lane "faults").
+    Together(lane_faults::Together),
 }
 
 /// Which side of a block a `T:Mode$ AttackerBlockedByCreature` line puts
@@ -564,6 +606,7 @@ struct ScriptFlags {
     has_flash: bool,
     has_delve: bool,
     has_linked_named_card: bool,
+    static_reads_exiled_with: bool,
     is_split_front: bool,
     is_double_faced_front: bool,
 }
@@ -627,6 +670,9 @@ struct Tx<'a> {
     /// `NamedCard`: a static, a printed trigger, or a trigger another ability
     /// registers (Medomai's Prophecy). The source then keeps the name.
     has_linked_named_card: bool,
+    /// Whether a static ability of this card speaks of the cards exiled with
+    /// it, so the line that exiles them links them.
+    static_reads_exiled_with: bool,
     /// Whether the activated ability being read sacrifices `CARDNAME` in its cost.
     cost_sacrifices_self: bool,
     /// Whether the activated ability being read sacrifices another object in its cost.
@@ -648,6 +694,8 @@ struct Tx<'a> {
     damage_trigger_binds_player: bool,
     /// Whether the active damage trigger's `ValidSource$` is the attached permanent.
     damage_trigger_source_is_attached: bool,
+    /// Whether the active trigger finds the sources of the damage it is about.
+    damage_trigger_finds_sources: bool,
     /// Whether the active damage trigger is a combat-damage trigger.
     damage_trigger_is_combat: bool,
     /// Whether the active `BecomesTarget` trigger binds `EventObject` to the targeted permanent.
@@ -696,6 +744,11 @@ struct Tx<'a> {
     dual_kicker_remap: Option<[u8; 2]>,
     /// Whether the triggered ability being read triggers on `Card.Self`.
     trigger_is_self: bool,
+    /// Whether the `T:` line being read is "whenever this attacks", whose
+    /// source is the attacker a defending player is asked of.
+    trigger_about_self_attacking: bool,
+    /// "That player" while the body of an `ImmediateTrigger` is read.
+    lane_filter_reflexive_player: std::cell::Cell<Option<lane_filter::ReflexivePlayer>>,
     /// Whether the triggered ability being read is a dies / battlefield-to-graveyard
     /// trigger (`Trigger::Dies(...)` / `Trigger::DiesThis`).
     trigger_changes_zone_to_graveyard: bool,
@@ -723,6 +776,13 @@ struct Tx<'a> {
     /// `Card.Self+kicked <1|2>` on a dual-kicker permanent, carrying the
     /// remapped 0-based Oracle kicker index for `Condition::KickedWith`.
     trigger_self_etb_kicked_with: Option<u8>,
+    /// The `SVar` an effect line repeats as its condition although the trigger
+    /// already asks it (`lane_mixed2_outgrown_entry`).
+    outgrown_check: Option<String>,
+    /// The switch with which the card remembers that something happened "for the
+    /// first time each turn", when a trigger of this reader asks that by itself
+    /// (`lane_mixed2_find_switch`).
+    first_time_switch: Option<String>,
     /// Set by `spell_cast_trigger` when a zoneless self-cast trigger carries an
     /// inline cast predicate (`+kicked`, `+wasCastFromYourHandByYou`,
     /// `+!wasCastFromExile`) alongside `Trigger::SpellCast(&Filter::This)`.
@@ -825,6 +885,9 @@ struct Tx<'a> {
     /// active player (Kitt Kanto, Mayhem Diva; upstream's spelling since
     /// November 2026 of `ActivePlayerCtrl`).
     reflexive_remembers_active_player: bool,
+    /// The `ConditionPresent$` of the reflexive trigger being read, where it
+    /// fires once for all that was done this way: "up to that many".
+    reflexive_counts_this_way: Option<String>,
     /// Set when such a body read `ControlledBy DelayTriggerRemembered` as the
     /// active player, so the remembered player may be dropped.
     reflexive_active_player_read: std::cell::Cell<bool>,
@@ -862,6 +925,12 @@ struct Tx<'a> {
     dice_different: bool,
     /// Named `SetChosenMode$ True` ETB choices in prompt order (`0..n`).
     etb_chosen_modes: Vec<String>,
+    /// Escalate's mana cost, for the modes read after it (`lane_static`).
+    lane_escalate: Option<String>,
+    /// Whether this spell ascends as it resolves (`lane_ascend_first`).
+    lane_ascend: bool,
+    /// Whether this spell has paradigm (`lane_paradigm_last`).
+    lane_paradigm: bool,
     /// Named `NotedFor<Name>` tags for `ETBReplacement:Other` `EachPlayerChooseMode` (`0..n`).
     etb_player_chosen_modes: Vec<String>,
     /// True when the face declares the exact pair `K:Hexproof:Activated:...` and
@@ -939,6 +1008,9 @@ impl<'a> Tx<'a> {
                 .iter()
                 .any(|(k, s)| matches!(k, 'S' | 'T') && s.contains("NamedCard"))
                 || names::a_later_trigger_reads_the_name(script),
+            static_reads_exiled_with: script.rules.iter().any(|(k, s)| {
+                *k == 'S' && s.contains("ExiledWithSource") && s.contains("MayPlay$")
+            }),
             is_split_front: script.alternate_mode.as_deref() == Some("Split"),
             is_double_faced_front: script.alternate_mode.as_deref() == Some("DoubleFaced"),
         }
@@ -973,6 +1045,7 @@ impl<'a> Tx<'a> {
             has_resolution_chosen_color: false,
             has_resolution_chosen_name: false,
             has_linked_named_card: f.has_linked_named_card,
+            static_reads_exiled_with: f.static_reads_exiled_with,
             cost_sacrifices_self: false,
             cost_sacrifices_other: false,
             cost_discards_single_for_cost: false,
@@ -982,6 +1055,7 @@ impl<'a> Tx<'a> {
             damage_trigger_binds_source: false,
             damage_trigger_binds_single_source: false,
             damage_trigger_binds_player: false,
+            damage_trigger_finds_sources: false,
             damage_trigger_source_is_attached: false,
             damage_trigger_is_combat: false,
             becomes_target_binds_target: false,
@@ -1009,6 +1083,8 @@ impl<'a> Tx<'a> {
             has_delve: f.has_delve,
             dual_kicker_remap: None,
             trigger_is_self: false,
+            trigger_about_self_attacking: false,
+            lane_filter_reflexive_player: std::cell::Cell::new(None),
             trigger_changes_zone_to_graveyard: false,
             trigger_changes_zone_to_graveyard_or_exile: false,
             in_alternative_cost: false,
@@ -1017,6 +1093,8 @@ impl<'a> Tx<'a> {
             trigger_blocks_creature: false,
             trigger_self_etb_kicked: false,
             trigger_self_etb_kicked_with: None,
+            outgrown_check: None,
+            first_time_switch: None,
             trigger_self_spell_cond: None,
             in_granted_trigger: false,
             on_printed_trigger: false,
@@ -1047,6 +1125,7 @@ impl<'a> Tx<'a> {
             counter_remembered_target: false,
             delayed_remembers_player: false,
             reflexive_remembers_active_player: false,
+            reflexive_counts_this_way: None,
             reflexive_active_player_read: std::cell::Cell::new(false),
             vote_option_idx: None,
             wave30a_allow_clear_imprinted: false,
@@ -1064,6 +1143,9 @@ impl<'a> Tx<'a> {
             dice_max_rolls: false,
             dice_different: false,
             etb_chosen_modes: Vec::new(),
+            lane_escalate: None,
+            lane_ascend: false,
+            lane_paradigm: false,
             etb_player_chosen_modes: Vec::new(),
             has_hexproof_from_abilities_pair: f.has_hexproof_from_abilities_pair,
             commander_tax_pair: cost_modifiers::CommanderTaxLifePair::default(),
@@ -1366,6 +1448,23 @@ pub(super) fn finalize_two_face_bodies(
             return Some("Room split card with incompatible split/DFC mechanic".to_string());
         }
     }
+    // "(Cast only from your graveyard. Then exile it.)" is what aftermath says.
+    if mode == "Vengeance" {
+        if front.aftermath || back.aftermath {
+            return Some("`Aftermath` beside a Vengeance face".to_string());
+        }
+        back.aftermath = true;
+    }
+    if back.copies.is_some() {
+        return Some("a number of copies printed on a card's second face".to_string());
+    }
+    if !back.deck_rules.is_empty() {
+        return Some("a deck rule printed on a card's second face".to_string());
+    }
+    // The engine reads the cost of the card in the graveyard, its front face.
+    if back.beam_me_up.is_some() {
+        return Some("`Beam me up` on a card's second face".to_string());
+    }
     if front.fuse {
         if mode != "Split" || front.aftermath || back.aftermath || back.fuse {
             return Some(
@@ -1458,7 +1557,8 @@ impl ScriptLookup {
                     .iter()
                     .find(|(k, _)| k.split(" // ").any(|half| half == name))
                     .map(|(_, path)| path)
-            })?;
+            })
+            .or_else(|| self.index.get(&crate::scripts::typed_spelling(name)))?;
         let text = std::fs::read_to_string(self.root.join(key)).ok()?;
         Some(parse(&text))
     }

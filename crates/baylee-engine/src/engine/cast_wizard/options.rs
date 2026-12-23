@@ -10,19 +10,19 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         card: ObjectId,
         pay_in_window: bool,
     ) -> Result<Vec<CastModeDesc>, EngineError> {
-        self.cast_options_with_routes(player, card, pay_in_window)
-            .map(|(options, _)| options)
+        self.cast_ways(player, card, pay_in_window)
+            .map(|ways| ways.options)
     }
 
-    /// All legal ways to cast `card` right now, paired with any continuous
-    /// `MayCastWithAltCost` routes indexed by position in the returned slice.
-    #[allow(clippy::too_many_lines, clippy::type_complexity)] // one branch per printed way to cast; splitting hides the list
-    pub(in crate::engine) fn cast_options_with_routes(
+    /// All legal ways to cast `card` right now, with what the wizard needs
+    /// to know of a way beyond its kind ([`CastWays`]).
+    #[allow(clippy::too_many_lines)] // one branch per printed way to cast; splitting hides the list
+    pub(in crate::engine) fn cast_ways(
         &self,
         player: PlayerId,
         card: ObjectId,
         pay_in_window: bool,
-    ) -> Result<(Vec<CastModeDesc>, Vec<(usize, casting::AltCastGrantRoute)>), EngineError> {
+    ) -> Result<CastWays, EngineError> {
         let obj = self
             .state
             .object(card)
@@ -73,7 +73,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     err,
                 )));
             }
-            return Ok((opts, routes));
+            return Ok(CastWays {
+                options: opts,
+                alt_routes: routes,
+                emerges: Vec::new(),
+            });
         }
         let commanded = self.commanded_card(card);
         // Each way of casting is asked as the spell it makes: what a lock on
@@ -231,7 +235,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     || casting::any_graveyard_alt_open(&self.state, player, card)
             });
             if !front_too && !casting::has_alt_cast_grant(&self.state, &self.lookup, player, card) {
-                return Ok((options, Vec::new()));
+                return Ok(CastWays {
+                    options,
+                    alt_routes: Vec::new(),
+                    emerges: Vec::new(),
+                });
             }
         }
         // Printed flashback (CR 702.34a) from the graveyard: its own cost,
@@ -498,7 +506,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             && casting::has_a_printed_cost(&face.mana_cost)
             && (face.kicked_targets.is_none()
                 || casting::ordinary_targets_reachable(&self.state, def, player, card));
-        let normal_route_ok = normal_route_base_ok && afford_normal(&min_normal_cost.with_x(0));
+        let has_targets =
+            |pays| casting::announced_targets_reachable(&self.state, def, player, card, pays);
+        let normal_route_ok =
+            normal_route_base_ok && afford_normal(&min_normal_cost.with_x(0)) && has_targets(false);
         if normal_route_ok {
             // Keep the ordinary cast first beside alternative graveyard costs.
             // The final pass assigns indices after every option is assembled.
@@ -580,11 +591,18 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     Some(CastModeKind::OptionalCost),
                     &[],
                 )
-                .is_some();
+                .is_some()
+                && self.way_beside_the_mana(
+                    player,
+                    card,
+                    face,
+                    CastModeKind::OptionalCost,
+                    &opt_preview,
+                );
             let flash_option = optional_flash_options
                 .iter()
                 .find(|choice| choice.mana_ready);
-            if normal_optional || flash_option.is_some() {
+            if (normal_optional || flash_option.is_some()) && has_targets(true) {
                 let insert_at = usize::from(
                     options
                         .first()
@@ -1041,7 +1059,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         // Emerge (CR 702.119a–c): its emerge cost reduced by the sacrificed
         // permanent's mana value, "rather than paying this spell's mana cost".
-        if front_timing_ok && let Some(emerge) = face.emerge {
+        // Printed and given to it are two ways (CR 118.9a: only one of them
+        // is paid), each remembered by the index it is pushed at.
+        let emerge_costs = if front_timing_ok {
+            casting::effective_emerge_costs(&self.state, player, card, face, 0)
+        } else {
+            SmallVec::new()
+        };
+        let mut emerges: Vec<(usize, baylee_cards_dsl::Emerge)> = Vec::new();
+        for emerge in emerge_costs {
             let candidates = casting::emerge_candidates(&self.state, player, card, face, emerge);
             let best_payable_mv = candidates
                 .into_iter()
@@ -1069,6 +1095,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 })
                 .max();
             if let Some(best_mv) = best_payable_mv {
+                emerges.push((options.len(), emerge));
                 options.push(CastModeDesc {
                     index: (options.len()) as u32,
                     kind: CastModeKind::Emerge,
@@ -1324,6 +1351,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             let Some((modes, choose, can_repeat)) = ability.modal_spell() else {
                 continue;
             };
+            let choose = casting::modes_now(&self.state, player, card, face, choose);
             if !(front_additional_ok
                 && (front_timing_ok || plot_only && casting::sorcery_window(&self.state, player)))
             {
@@ -1431,6 +1459,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         &[],
                     )
                     .is_some()
+                    && self.way_beside_the_mana(
+                        player,
+                        card,
+                        face,
+                        CastModeKind::Modes(set),
+                        &modal_price(cost),
+                    )
                     && casting::mode_set_has_legal_targets(
                         &self.state,
                         &self.lookup,
@@ -1631,12 +1666,29 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         != Some(false)
             });
         }
+        // An option still carries the index it was pushed at; one the
+        // filters above took off has no emerge cost left to remember.
+        let emerges = options
+            .iter()
+            .enumerate()
+            .filter(|(_, option)| option.kind == CastModeKind::Emerge)
+            .filter_map(|(at, option)| {
+                emerges
+                    .iter()
+                    .find(|(pushed, _)| u32::try_from(*pushed) == Ok(option.index))
+                    .map(|&(_, emerge)| (at, emerge))
+            })
+            .collect();
         for (i, option) in options.iter_mut().enumerate() {
             option.index = u32::try_from(i).expect("cast option index fits the protocol");
         }
         if options.is_empty() {
             return Err(EngineError::IllegalAction("no way to cast this spell"));
         }
-        Ok((options, alt_routes))
+        Ok(CastWays {
+            options,
+            alt_routes,
+            emerges,
+        })
     }
 }

@@ -722,6 +722,61 @@ impl GameState {
                     .is_some_and(CardDef::is_meld_card))
     }
 
+    /// Whether `obj` is a "transformed permanent" (CR 701.27g): a double-faced
+    /// permanent with its back face up. A melded or merged permanent is never
+    /// one, and a copy is one only by what represents it: a copy effect on a
+    /// single-faced card turns no back face up.
+    #[must_use]
+    pub(crate) fn is_transformed_permanent(&self, obj: &crate::object::GameObject) -> bool {
+        use crate::state::CardLookup as _;
+        if obj.zone != Zone::Battlefield
+            || obj.face_index == 0
+            || obj.status.contains(crate::object::Status::FACE_DOWN)
+            || obj.status.contains(crate::object::Status::PHASED_OUT)
+            || obj.riders.iter().any(|rider| {
+                matches!(
+                    rider,
+                    crate::object::Rider::MergedComponent(_) | crate::object::Rider::MergedToken(_)
+                )
+            })
+        {
+            return false;
+        }
+        obj.token.is_some_and(|token| token.back_face.is_some())
+            || obj
+                .card
+                .and_then(|card| self.bases.card(card.index))
+                .is_some_and(CardDef::is_double_faced)
+    }
+
+    /// Whether `obj` has suspend (CR 702.62b): given by an effect, or printed
+    /// on its face-up card. A face-down card in exile has no printed abilities
+    /// (CR 708.2).
+    #[must_use]
+    pub fn has_suspend(&self, obj: &crate::object::GameObject) -> bool {
+        use crate::state::CardLookup as _;
+        obj.riders.contains(&crate::object::Rider::Suspend)
+            || (!obj.status.contains(crate::object::Status::FACE_DOWN)
+                && obj
+                    .card
+                    .and_then(|card| self.bases.card(card.index))
+                    .is_some_and(|def| {
+                        def.abilities_for_face(0)
+                            .iter()
+                            .any(|a| matches!(a, baylee_cards_dsl::AbilityDef::Suspend { .. }))
+                    }))
+    }
+
+    /// Whether `obj` is a suspended card (CR 702.62b): in exile, with suspend
+    /// and with a time counter on it.
+    #[must_use]
+    pub fn is_suspended(&self, obj: &crate::object::GameObject) -> bool {
+        obj.zone == Zone::Exile
+            && obj.is_card()
+            && obj.counters.get(baylee_cards_dsl::CounterKind::Time) > 0
+            && self.has_suspend(obj)
+    }
+
     /// Whether `id` is a double-faced card or token, a melded permanent, or a
     /// merged permanent containing any double-faced card or token component
     /// (`CR 712.1`, `CR 712.16`, `CR 727.2`).
@@ -1038,7 +1093,7 @@ impl GameState {
             },
             crate::copiable_abilities::AbilityDefs::from,
         );
-        let announcing = object.mode_index.is_none()
+        let announcing = object.announced_modes().is_none()
             && matches!(
                 abilities.get(loc.index as usize),
                 Some(AbilityDef::ModalTriggered { .. } | AbilityDef::ModalActivated { .. })
@@ -1047,11 +1102,11 @@ impl GameState {
             && (foreign(crate::object::ability_target_req(
                 abilities.clone(),
                 loc.index,
-                object.mode_index,
+                object.announced_modes(),
             )) || foreign(crate::object::ability_second_target_req(
                 abilities,
                 loc.index,
-                object.mode_index,
+                object.announced_modes(),
             )))
     }
 
@@ -1145,6 +1200,27 @@ impl GameState {
     #[must_use]
     pub fn battlefield_view(&self) -> Vec<ObjectId> {
         self.battlefield_seen().collect()
+    }
+
+    /// Whether the last that happened to `spell` as a stack object was
+    /// resolving: not countered, not removed for want of a legal target.
+    #[must_use]
+    pub(crate) fn last_resolved(&self, spell: ObjectId) -> bool {
+        self.journal
+            .entries()
+            .iter()
+            .rev()
+            .find_map(|entry| match entry.event {
+                GameEvent::StackObjectResolved { object } if object == spell => Some(true),
+                GameEvent::StackObjectDidNotResolve { object }
+                | GameEvent::SpellCountered { object }
+                    if object == spell =>
+                {
+                    Some(false)
+                }
+                _ => None,
+            })
+            == Some(true)
     }
 
     /// [`Self::battlefield_view`] without the allocation, for a walk that

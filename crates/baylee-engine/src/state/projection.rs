@@ -45,6 +45,7 @@ impl GameState {
             self.stack_projection_set_is_consistent(),
             "stack_projectable drifted from the stack"
         );
+        self.watch_unspent_mana();
         if self.characteristics_generation == self.effects.generation {
             return;
         }

@@ -4,61 +4,83 @@
 use super::*;
 use baylee_card_testkit::card_tests::legends_kit as lk;
 use baylee_core::generated::index;
+use baylee_core::preset::RULES_REVISION;
 
-const P0: PlayerId = PlayerId::new(0);
-const P1: PlayerId = PlayerId::new(1);
-
-// oracle_id = "cdda63d7-e3ea-455c-b7d4-c6cfdda2703c"
 fn shadow_guildmage() -> CardIndex {
     card_index("cdda63d7-e3ea-455c-b7d4-c6cfdda2703c")
 }
 
-/// "{R}, {T}: 1 damage to any target and 1 damage to you."
+/// "{U}, {T}: Put target creature you control on top of its owner's library."
+/// Player 0's Ogre is a target, player 1's Giant is not, and nobody is asked
+/// about the bottom. Below revision 6 the ability was missing.
 #[test]
-fn shadow_guildmage_pings_a_player_and_hurts_its_controller() {
-    let mut engine = lk::game(SEED, &[shadow_guildmage()], &[], &[], &[]);
-    let mage = lk::obj(&engine, P0, shadow_guildmage());
-
-    lk::float(&mut engine, P0, &[(ManaColor::Red, 1)]);
-    lk::use_ability(&mut engine, P0, shadow_guildmage(), 0, &[], &[P1]);
-
-    assert_eq!(lk::life(&engine, P1), 19);
-    assert_eq!(lk::life(&engine, P0), 19);
-    assert!(lk::tapped(&engine, mage));
-}
-
-/// A creature is a target too, and the second point of damage still goes to
-/// the controller; the {T} cost allows one ping a turn.
-#[test]
-fn shadow_guildmage_pings_a_creature_and_only_once_a_turn() {
-    let mut engine = lk::game(
+fn shadow_guildmage_puts_your_creature_on_top_of_its_library() {
+    let mut e = lk::game_now(
         SEED,
-        &[shadow_guildmage()],
-        &[index::GRIZZLY_BEARS],
+        &[shadow_guildmage(), gray_ogre()],
+        &[index::HILL_GIANT],
         &[],
         &[],
     );
-    let bears = lk::obj(&engine, P1, index::GRIZZLY_BEARS);
+    let mage = lk::obj(&e, lk::P0, shadow_guildmage());
+    let ogre = lk::obj(&e, lk::P0, gray_ogre());
+    lk::float(&mut e, lk::P0, &[(ManaColor::Blue, 1)]);
+    activate(&mut e, lk::P0, shadow_guildmage(), 0);
+    let mut options = aim_at(&mut e, lk::P0, ogre);
+    options.sort_unstable();
+    let mut mine = vec![mage, ogre];
+    mine.sort_unstable();
+    assert_eq!(options, mine, "creatures you control");
+    lk::settle(&mut e);
+    let library = e.state().zones.list(ZoneLocation::Library(lk::P0));
+    assert_eq!(library.last(), Some(&ogre));
+    assert!(lk::tapped(&e, mage));
 
-    lk::float(&mut engine, P0, &[(ManaColor::Red, 2)]);
-    lk::use_ability(&mut engine, P0, shadow_guildmage(), 0, &[bears], &[]);
-
-    assert_eq!(lk::damage_on(&engine, bears), 1);
-    assert_eq!(lk::life(&engine, P1), 20);
-    assert_eq!(lk::life(&engine, P0), 19);
-    assert!(
-        !lk::offered(&engine, shadow_guildmage(), P0, 0),
-        "tapped, it cannot ping again"
-    );
+    let mut old = lk::game_at(5, SEED, &[shadow_guildmage()], &[], &[], &[]);
+    lk::float(&mut old, lk::P0, &[(ManaColor::Blue, 1)]);
+    let mage = lk::obj(&old, lk::P0, shadow_guildmage());
+    let Pending::Priority { legal, .. } = old.pending() else {
+        panic!("priority expected")
+    };
+    assert!(legal.abilities.iter().all(|(id, _)| *id != mage));
 }
 
-/// "{U}, {T}: put target creature you control on top of its owner's library"
-/// is not on the card (no top-only tuck exists): with only {U} to spend,
-/// nothing is offered.
+/// "{R}, {T}: This creature deals 1 damage to any target and 1 damage to you."
+/// It is the second ability now and was the only one below revision 6.
 #[test]
-fn shadow_guildmage_has_no_blue_ability() {
-    let mut engine = lk::game(SEED, &[shadow_guildmage()], &[], &[], &[]);
-
-    lk::float(&mut engine, P0, &[(ManaColor::Blue, 1)]);
-    assert!(!lk::offered(&engine, shadow_guildmage(), P0, 0));
+fn shadow_guildmage_pings_any_target_and_its_controller() {
+    for (revision, ability) in [(RULES_REVISION, 1), (5, 0)] {
+        for at_player in [true, false] {
+            let mut e = lk::game_at(
+                revision,
+                SEED,
+                &[shadow_guildmage()],
+                &[index::HILL_GIANT],
+                &[],
+                &[],
+            );
+            let giant = lk::obj(&e, lk::P1, index::HILL_GIANT);
+            lk::float(&mut e, lk::P0, &[(ManaColor::Red, 2)]);
+            let (objects, players): (&[ObjectId], &[PlayerId]) = if at_player {
+                (&[], &[lk::P1])
+            } else {
+                (&[giant], &[])
+            };
+            lk::use_ability(
+                &mut e,
+                lk::P0,
+                shadow_guildmage(),
+                ability,
+                objects,
+                players,
+            );
+            assert_eq!(lk::life(&e, lk::P0), 19);
+            assert_eq!(lk::life(&e, lk::P1), 20 - i32::from(at_player));
+            assert_eq!(lk::damage_on(&e, giant), u16::from(!at_player));
+            assert!(
+                !lk::offered(&e, shadow_guildmage(), lk::P0, ability),
+                "tapped"
+            );
+        }
+    }
 }

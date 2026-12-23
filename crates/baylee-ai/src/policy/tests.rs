@@ -1173,3 +1173,26 @@ fn tinker_cost_guard_retries_multi_lotus_petal_exhaustion() {
         retry_plan.steps
     );
 }
+
+/// A gift that adds a target is worth what a gifted clause is, and one that
+/// takes a target away or leaves the number alone adds nothing.
+#[test]
+fn a_gift_is_worth_the_targets_it_adds() {
+    use baylee_cards_dsl::{Amount, Condition, Filter, TargetReq, TargetSpec};
+    const fn told(with: &'static Amount, without: &'static Amount) -> Amount {
+        Amount::IfCondition {
+            condition: &Condition::GiftWasPromised,
+            then: with,
+            otherwise: without,
+        }
+    }
+    const WHAT: TargetSpec = TargetSpec::Object(&Filter::CREATURE);
+    const MORE: Amount = told(&Amount::Fixed(3), &Amount::Fixed(1));
+    const FEWER: Amount = told(&Amount::Fixed(0), &Amount::Fixed(1));
+    let more = Some(TargetReq::exactly_amount(WHAT, &MORE));
+    let fewer = Some(TargetReq::exactly_amount(WHAT, &FEWER));
+    let one = Some(TargetReq::one(WHAT));
+    assert_eq!(super::gift_targets_upside([more, one, None]), 440);
+    assert_eq!(super::gift_targets_upside([more, fewer, None]), 220);
+    assert_eq!(super::gift_targets_upside([fewer, one, None]), 0);
+}

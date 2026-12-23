@@ -225,7 +225,7 @@ pub(super) fn asks_for_an_object(part: &str) -> bool {
         "ExilePermanent(",
         "PutCounterOnOther {",
         "RevealFromHand(",
-        "PutExiledIntoGraveyard(",
+        "MoveCard(",
     ]
     .iter()
     .any(|kind| part.starts_with(kind))

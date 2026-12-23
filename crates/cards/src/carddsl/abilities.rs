@@ -313,7 +313,8 @@ fn encode_cost_into(cost: &Cost, dst: &mut [f32]) {
             | CostPart::TapX(_)
             | CostPart::TapN { .. }
             | CostPart::Crew(_)
-            | CostPart::Saddle(_) => dst[0] = 1.0,
+            | CostPart::Saddle(_)
+            | CostPart::Teamwork(_) => dst[0] = 1.0,
             CostPart::UntapSelf => dst[1] = 1.0,
             CostPart::SacrificeSelf | CostPart::SacrificeGrantor | CostPart::ReturnSelfToHand => {
                 dst[2] = 1.0;
@@ -334,8 +335,9 @@ fn encode_cost_into(cost: &Cost, dst: &mut [f32]) {
             | CostPart::DiscardRandom
             | CostPart::DiscardLastDrawnThisTurn => dst[5] = 1.0,
             CostPart::ExileSelf
+            | CostPart::PutSelfOnLibraryBottom
             | CostPart::ExileFromGraveyard(_)
-            | CostPart::PutExiledIntoGraveyard(_)
+            | CostPart::MoveCard(_)
             | CostPart::ExileFromGraveyardX(_)
             | CostPart::ExileFromHand(_)
             | CostPart::ExilePermanent(_)
@@ -361,6 +363,13 @@ fn encode_cost_into(cost: &Cost, dst: &mut [f32]) {
             | CostPart::PutCounterOnOther { .. }
             | CostPart::PayEnergy(_)
             | CostPart::PayEnergyX => dst[7] = 1.0,
+            CostPart::Do(deed) => match deed {
+                CostDeed::Mill(_) => dst[6] = 1.0,
+                CostDeed::UnattachSelf | CostDeed::UnattachGrantor => dst[2] = 0.5,
+                CostDeed::OthersGainLife(n) => {
+                    dst[4] = dst[4].max(unit(f32::from(*n), 20.0));
+                }
+            },
             CostPart::Waterbend(n) => {
                 dst[0] = (dst[0] + unit(f32::from(*n), 6.0)).clamp(0.0, 1.0);
                 dst[1] = 1.0;
@@ -382,6 +391,11 @@ fn encode_cost_into(cost: &Cost, dst: &mut [f32]) {
 fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
     // dst has length 10: [etb, dies, ltb, attacks, blocks, combat_damage, spell_cast, step_upkeep_end, landfall_or_life, counter_or_sac]
     match trigger {
+        Trigger::AnyOf(_) | Trigger::OnlyOnce(_) => {
+            for event in trigger.events() {
+                encode_trigger_into(event, dst);
+            }
+        }
         Trigger::EntersBattlefield(_)
         | Trigger::EntersBattlefieldFromGraveyardOrCast(_)
         | Trigger::EnteredThisFrom(_)
@@ -397,12 +411,15 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::PhasesOutOrLeavesBattlefield(_)
         | Trigger::ExiledFromBattlefield(_)
         | Trigger::DiesOrExiled(_)
+        | Trigger::LeavesBattlefieldTo { .. }
         | Trigger::LinkedCreatureLeaves => dst[2] = 1.0,
         Trigger::Attacks(_)
         | Trigger::OneOrMoreAttack(_)
         | Trigger::AttackersDeclaredAtTarget { .. }
         | Trigger::AttackWithAtLeast(_)
         | Trigger::AttackWithAtLeastMatching { .. }
+        | Trigger::AttackWithExactly(_)
+        | Trigger::FirstAttackWithTotalPower(_)
         | Trigger::AttacksAndIsntBlocked(_)
         | Trigger::AttacksAlone(_)
         | Trigger::Exerted(_)
@@ -433,9 +450,11 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::DealtDamage(_)
         | Trigger::DealtDamageFirstTimeEachTurn(_)
         | Trigger::DealtCombatDamage(_)
-        | Trigger::PlayerDealtDamage(_) => dst[5] = 0.7,
+        | Trigger::PlayerDealtDamage(_)
+        | Trigger::DamageAtOnce { .. } => dst[5] = 0.7,
         Trigger::SpellCast(_)
         | Trigger::SpellCastUsingSourceMana(_)
+        | Trigger::SpellCastWithHelp(_)
         | Trigger::SpellCastOrCopied(_)
         | Trigger::CastThisWithMana(_)
         | Trigger::NthSpellCast { .. }
@@ -471,6 +490,7 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::Discarded { .. }
         | Trigger::OneOrMoreCardsDiscarded { .. }
         | Trigger::DiscardedThisByOpponent
+        | Trigger::DiscardedThis
         | Trigger::Sacrificed { .. }
         | Trigger::Exploited { .. }
         | Trigger::ChangesZoneAll { .. }
@@ -487,6 +507,8 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::Firebends(_)
         | Trigger::DayNightChanges
         | Trigger::CycledThis
+        | Trigger::Performs { .. }
+        | Trigger::CountersPut { .. }
         | Trigger::Cycled { .. } => dst[9] = 1.0,
         _ => dst[8] = 0.5,
     }
@@ -588,6 +610,7 @@ fn encode_static_into(sa: &StaticAbility, ch: &mut EffectChannels) {
         }
         Modifier::Goaded
         | Modifier::MustAttackPlayer(_)
+        | Modifier::MustAttackDefender(_)
         | Modifier::AssignCombatDamageUsingToughness
         | Modifier::AssignCombatDamageUsingToughnessIfToughnessGreater
         | Modifier::MayAssignCombatDamageAsThoughUnblocked
@@ -671,7 +694,8 @@ fn encode_replacement_into(rule: &ReplacementRule, ch: &mut EffectChannels) {
         }
         ReplacementRule::OpeningHandOnBattlefield
         | ReplacementRule::EnterTappedIf { .. }
-        | ReplacementRule::EnterUntappedIf { .. } => {
+        | ReplacementRule::EnterUntappedIf { .. }
+        | ReplacementRule::EnterTappedAttacking { .. } => {
             ch.pump_pt += 0.5;
         }
         ReplacementRule::OpeningHandRevealAtFirstUpkeep(effects) => {

@@ -368,8 +368,10 @@ pub enum Amount {
     /// Greatest power among objects matching `filter` (`0` if none match or
     /// their greatest power is negative, `CR 107.1b`; scans the battlefield by
     /// default or all zones when `filter` reaches non-battlefield zones;
-    /// *Bouncer's Beatdown*, *Selvala, Heart of the Wilds*). Appended to
-    /// preserve replay identities.
+    /// *Bouncer's Beatdown*, *Selvala, Heart of the Wilds*). A filter that
+    /// compares with it (`Filter::PowerEqualsAmount`, *Topple*) uses the
+    /// negative number itself from rules revision 6. Appended to preserve
+    /// replay identities.
     GreatestPowerAmong(&'static Filter),
     /// Greatest mana value among objects matching `filter` (`0` if none match;
     /// scans the battlefield by default or all zones when `filter` reaches
@@ -772,6 +774,30 @@ pub enum Amount {
     /// Every counter on the ability's source, regardless of type or target.
     /// Uses the original incarnation's last known information (CR 608.2h).
     TotalCountersOnSource,
+    // Lane filters.
+    /// "Your speed" (CR 702.179f), zero while you have none. Appended to
+    /// preserve replay identities.
+    YourSpeed,
+    /// "The number of creature types among creatures you control": the
+    /// different subtypes of one kind the matching permanents have between
+    /// them, each counted once (every creature type for a changeling). Appended
+    /// to preserve replay identities.
+    SubtypesAmong {
+        /// Which kind of subtype is counted.
+        kind: SubtypeKind,
+        /// Whose subtypes.
+        filter: &'static Filter,
+    },
+    /// "The number of colors that spell is": the colors of the event object as
+    /// the trigger saw it. Appended to preserve replay identities.
+    EventColors,
+    /// How many mana symbols of this color the event object has in its mana
+    /// cost (CR 107.4), hybrid symbols among them. Appended to preserve replay
+    /// identities.
+    EventManaSymbols(baylee_core::color::Color),
+    /// Extra turns the ability's controller has begun this game. Appended to
+    /// preserve replay identities.
+    ExtraTurnsBegun,
     // --- lane "values" ---
     /// Counters of this kind on the event's object, which inside
     /// [`crate::Effect::ForEachTarget`] is that target: "target planeswalker
@@ -779,6 +805,18 @@ pub enum Amount {
     /// (Compel Brutality, CR 306.5c). Read as it last was if it has left.
     /// Appended to preserve replay identities.
     EventCounters(CounterKind),
+    // Lane "triggers2", appended to preserve replay identities.
+    /// How often a player the relation names has done one of these things this
+    /// turn: "if you've scried or surveilled this turn", "if you cycled two or
+    /// more cards this turn".
+    TimesDoneThisTurn(super::PlayerRel, &'static [TurnDeed]),
+    // Lane mixed2.
+    /// Number of cards in the named player's starting deck (CR 103.2a): the deck
+    /// without its sideboard, and with the commander that is set aside from it
+    /// later (CR 702.139b, 903.6). A constant of the game.
+    StartingDeckSize(super::PlayerRel),
+    // End of lane mixed2.
+    // --- lane "values" ---
     /// Spells matching `filter` as they were cast that players matching
     /// `caster` cast this turn, other than this spell or the one this
     /// permanent was: Soul Reap's "if you've cast another black spell this
@@ -790,6 +828,33 @@ pub enum Amount {
         caster: super::PlayerRel,
     },
     // --- end of lane "values" ---
+}
+
+/// The kinds of subtype [`Amount::SubtypesAmong`] counts (CR 205.3).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum SubtypeKind {
+    /// Creature types (CR 205.3m).
+    Creature,
+    /// Planeswalker types (CR 205.3j).
+    Planeswalker,
+}
+
+/// What a player does that a later sentence of the turn asks about
+/// ([`Amount::TimesDoneThisTurn`]).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum TurnDeed {
+    /// Scries (CR 701.22), however many cards but at least one.
+    Scry,
+    /// Surveils (CR 701.25), however many cards but at least one.
+    Surveil,
+    /// Activates a loyalty ability (CR 606).
+    ActivateLoyalty,
+    /// Activates a cycling or typecycling ability (CR 702.29).
+    Cycle,
+    /// Activates an ability of a card in a graveyard.
+    ActivateInGraveyard,
+    /// Casts a spell from a graveyard.
+    CastFromGraveyard,
 }
 
 /// The recipient [`Amount::DamageThisTurn`] counts.

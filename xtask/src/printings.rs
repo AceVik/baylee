@@ -2,6 +2,7 @@
 //! printings, and filling both.
 
 use crate::{BTreeMap, Path, acceptance, card_files, front_face_slug, fs, scryfall, stubgen};
+use anyhow::Context as _;
 
 #[cfg(test)]
 mod tests;
@@ -233,6 +234,25 @@ pub(crate) fn scryfall_cache(root: &Path, cache: &Path, refetch: bool) -> anyhow
     );
     fill_pinned_printings(root, &names, &agent, &cache)?;
     refetch_disagreeing_payloads(root, &names, &agent, &cache)?;
+    Ok(())
+}
+
+/// `scryfall-cache --names`: fills the cache for the cards a file lists, in
+/// the pool or not, and says which of them Scryfall does not know.
+///
+/// It looks at no card file and at nothing the cache already holds, so it is
+/// safe on a cache other checkouts read at the same time.
+pub(crate) fn scryfall_names(root: &Path, cache: &Path, file: &Path) -> anyhow::Result<()> {
+    let file = root.join(file);
+    let text = fs::read_to_string(&file).with_context(|| format!("read {}", file.display()))?;
+    let names = scryfall::listed_names(&text);
+    anyhow::ensure!(!names.is_empty(), "{} names no card", file.display());
+    let report = scryfall::fill_names(&names, &ureq::Agent::new_with_defaults(), &root.join(cache));
+    println!("scryfall cache: {report}");
+    anyhow::ensure!(
+        report.stopped.is_none(),
+        "the list is not finished; run it again later"
+    );
     Ok(())
 }
 

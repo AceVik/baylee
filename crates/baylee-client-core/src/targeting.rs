@@ -1,7 +1,7 @@
 //! Renderer-independent target choices and bounded batch confirmation.
 use crate::Interaction;
 use baylee_core::ids::{ObjectId, PlayerId};
-use baylee_engine::choice::{Pending, PlayerAction};
+use baylee_engine::choice::{Pending, PlayerAction, TargetPrompt};
 use baylee_view::PlayerView;
 
 pub mod preview;
@@ -31,6 +31,51 @@ pub fn options(pending: &Pending) -> Vec<Target> {
             .collect(),
         _ => Vec::new(),
     }
+}
+
+/// The player a target question is about where its card asks once for each
+/// player or opponent ("for each opponent, up to one target creature that
+/// player controls", CR 601.2c). The same question comes again for the next
+/// one, and only the options tell them apart: they are this player's things.
+/// `None` for every other question.
+#[must_use]
+pub fn asked_for(view: &PlayerView, pending: &Pending) -> Option<PlayerId> {
+    let Pending::ChooseTargets {
+        options,
+        player_options,
+        max: 1,
+        reason: TargetPrompt::Targets,
+        ..
+    } = pending
+    else {
+        return None;
+    };
+    let rules = view.targeting.as_ref()?.source.rules?;
+    let (card, face) = (baylee_cards::by_index(rules.card)?, usize::from(rules.face));
+    let kicked = card.faces.get(face)?.kicked_targets;
+    let asks = kicked.is_some_and(|req| req.asks_player_by_player())
+        || card
+            .abilities_for_face(face)
+            .iter()
+            .any(baylee_cards_dsl::AbilityDef::asks_player_by_player);
+    if !asks || !player_options.is_empty() {
+        return None;
+    }
+    let whose = |id: ObjectId| {
+        let buried = view
+            .graveyards
+            .iter()
+            .position(|cards| cards.iter().any(|card| card.id == id));
+        match buried {
+            Some(seat) => u8::try_from(seat).ok().map(PlayerId::new),
+            None => view.object(id).map(|object| object.controller),
+        }
+    };
+    let (first, rest) = options.split_first()?;
+    let player = whose(*first)?;
+    rest.iter()
+        .all(|&id| whose(id) == Some(player))
+        .then_some(player)
 }
 
 /// Two-stage confirmation: a selection must already be valid. A batch is
@@ -149,6 +194,72 @@ mod tests {
         for index in [0, 6, PAGE_SIZE, PREVIOUS, NEXT] {
             assert_eq!(filter_at(index), None);
         }
+    }
+
+    /// Mass Mutiny's question about seat 2 carries seat 2's creatures only,
+    /// and says so; the same options under a spell that asks once say no
+    /// player, and so does a question over several players' creatures.
+    #[test]
+    fn a_question_that_comes_once_for_each_opponent_names_this_one() {
+        use crate::{Turn, i18n::Lang};
+        use baylee_core::generated::index;
+        let me = PlayerId::new(0);
+        let asked = |card, options: &[u32], in_grave: bool| {
+            let mut view = ViewBuilder::new(3)
+                .with_battlefield(1, vec![token(10, 1, "Bear", 2, 2)])
+                .build();
+            let theirs = vec![token(11, 2, "Bear", 2, 2), token(12, 2, "Cat", 2, 2)];
+            if in_grave {
+                view.graveyards[2].extend(theirs);
+            } else {
+                view.battlefield.extend(theirs);
+            }
+            let mut source = token(20, 0, "source", 0, 0);
+            source.rules = Some(baylee_view::RulesFace { card, face: 0 });
+            view.targeting = Some(baylee_view::TargetingContext {
+                source,
+                text: None,
+                whole_spell: true,
+                second: false,
+                batch_count: 1,
+                side: None,
+            });
+            let pending = Pending::ChooseTargets {
+                player: me,
+                options: options.iter().map(|&n| ObjectId::new(n, 0)).collect(),
+                player_options: vec![],
+                min: 0,
+                max: 1,
+                reason: TargetPrompt::Targets,
+            };
+            let whose = asked_for(&view, &pending);
+            let line = Interaction::new(pending, me).prompt_in(&view).headline(
+                Lang::En,
+                Turn::Mine,
+                None,
+                false,
+            );
+            (whose, line)
+        };
+        let (nobody, plain) = asked(index::GIANT_GROWTH, &[11, 12], false);
+        assert_eq!(nobody, None);
+        let mut lines = std::collections::BTreeSet::new();
+        for (player, options) in [(1, &[10][..]), (2, &[11, 12][..])] {
+            let (whose, line) = asked(index::MASS_MUTINY, options, false);
+            assert_eq!(whose, Some(PlayerId::new(player)));
+            assert!(
+                line.starts_with(&format!("{plain} (only ")) && line.ends_with("'s)"),
+                "{line}"
+            );
+            lines.insert(line);
+        }
+        assert_eq!(lines.len(), 2, "each opponent is named: {lines:?}");
+        assert_eq!(asked(index::MASS_MUTINY, &[10, 11], false).0, None);
+        // Whose graveyard it is tells the player there.
+        assert_eq!(
+            asked(index::MASS_MUTINY, &[11, 12], true).0,
+            Some(PlayerId::new(2))
+        );
     }
 
     #[test]

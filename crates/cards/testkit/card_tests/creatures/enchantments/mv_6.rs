@@ -5,3 +5,4 @@ use super::*;
 
 mod athreos_shroud_veiled;
 mod goldenhide_ox;
+mod nykthos_paragon;

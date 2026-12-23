@@ -425,6 +425,9 @@ One pick covers every listed tap and the cast. For example, when
 `{"ask":"q12","pick":["a2"],"then":{"targets":["P2"]}}` can also name
 its target. The API and [MCP seats](client-mcp.md#pay-and-cast-with-one-answer)
 share the payment and target checks (`llm::Payment`, `llm::NamedTargets`).
+A card that asks once for each opponent (Mass Mutiny) takes the target named
+for each as its question comes, in any order; an opponent for whom none was
+named is declined where the card says "up to one".
 Each tap still has its own engine decision. These decisions do not need
 a new model call. A tap with a real choice can pause payment (below).
 
@@ -475,7 +478,7 @@ each (`narrator::GRAMMAR`, parsed by `narrator::Step::parse`):
 | `choose <name or #id>[, …]` | cards, piles, a legend, targets, cards to the bottom | the options; a name only when every option it names shares one card (a search shows fresh ids), and each use of a name takes the next one |
 | `yes`, `no` | a card's yes or no; never a draw offer | |
 | `color W/U/B/R/G` | a colour | |
-| `mode m<n>` | how to cast it | the modes offered; `n` is a printed mode's own number (Rith's Charm's Saprolings are `m2` even when the first mode has no target and is missing from the list), and a mode not offered stops the plan |
+| `mode m<n>` | how to cast it, and a choice made as something resolves or enters | the modes offered, a choice's options in words for what each does, a secret number (The Toymaker's Trap) under itself; `n` is a printed mode's own number (Rith's Charm's Saprolings are `m2` even when the first mode has no target and is missing from the list), and a mode not offered stops the plan |
 | `n <number>` | a number | its range |
 | `attack none`, `attack #id@P<n> …` | attackers | every pair offered |
 | `pass` | priority | |

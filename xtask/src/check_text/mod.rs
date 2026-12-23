@@ -5,6 +5,7 @@ use crate::{Path, Pinned, PrintingTally, lines, pinned_printing, set_header_line
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 
 mod oracle;
+pub(crate) mod words;
 pub(crate) use oracle::{check_oracle_matches_the_printing, header_disagrees};
 
 /// The `//! Set:` line against the printing it claims to name.
@@ -75,7 +76,9 @@ pub(crate) fn check_set_line_matches_the_printing(
 ///
 /// The check is textual on purpose. It reads the printing's own sentence and
 /// then asks whether the card's source says a minimum of none *anywhere* —
-/// `TargetReq::up_to_one`, `up_to`, `x_targets` or a written-out `min: 0`.
+/// `TargetReq::up_to_one`, `up_to`, `up_to_amount`, `x_targets` or a
+/// written-out `min: 0` — or counts its targets between two amounts
+/// (`counted`: "exile target artifact … you may exile up to one other").
 /// That is coarse: a card with two targeted abilities where only one prints
 /// "up to" passes on the other's count. It is still worth having, because the
 /// failure it is written for is a card that says "up to" in its header and
@@ -111,6 +114,8 @@ pub(crate) fn check_target_counts_match_the_printing(
         "up_to_one(",
         "up_to(",
         "up_to_x(",
+        "up_to_amount(",
+        "TargetReq::counted(",
         "up_to_times_kicked(",
         "x_targets(",
         "min: 0",
@@ -123,11 +128,32 @@ pub(crate) fn check_target_counts_match_the_printing(
     ]
     .iter()
     .any(|way| content.contains(way))
+        || a_repeated_keyword_offers_each(&printed, &phrase, content)
     {
         return;
     }
     println!("{slug}: the printing says \"{phrase}\" and the code says exactly one");
     *problems += 1;
+}
+
+/// Whether `phrase` only sums up a keyword printed more than once.
+///
+/// "Soulshift 4, soulshift 4 (… return up to two target Spirit cards …)": each
+/// instance triggers separately (CR 702.46b), so the card is two triggers with
+/// one declinable target each, and never one trigger with two. The sentence
+/// has to stand in the reminder alone, and the code has to make as many offers
+/// of one target as the reminder counts.
+fn a_repeated_keyword_offers_each(printed: &str, phrase: &str, content: &str) -> bool {
+    let told = phrase
+        .split_whitespace()
+        .nth(2)
+        .and_then(|word| ["two", "three", "four"].iter().position(|w| *w == word))
+        .map(|at| at + 2);
+    let offers = content
+        .matches("Effect::MayDo")
+        .count()
+        .min(content.matches("TargetReq::one(").count());
+    up_to_target_phrase(&strip_reminders(printed)).is_none() && told.is_some_and(|n| offers == n)
 }
 
 /// A card whose printing names a **player** as a target has to be able to
@@ -159,9 +185,14 @@ pub(crate) fn check_target_counts_match_the_printing(
 ///   check above skips them.
 /// - It reads the **printing**, not the `//! Oracle:` header, so a card whose
 ///   header drifted cannot hide the gap by agreeing with its own code.
+/// - A **token's own ability** targets too ("… tokens with 'Whenever this
+///   token becomes tapped, it deals 1 damage to target player'"). Its
+///   definition stands in the token table and not in the card's file, so a
+///   card that makes one is also asked through its compiled `def`.
 pub(crate) fn check_player_targets_match_the_printing(
     slug: &str,
     content: &str,
+    def: Option<&baylee_cards::dsl::CardDef>,
     payload: &serde_json::Value,
     tally: &mut PrintingTally,
     problems: &mut usize,
@@ -178,14 +209,21 @@ pub(crate) fn check_player_targets_match_the_printing(
         return;
     };
     tally.player_targets += 1;
+    let made = def
+        .filter(|_| content.contains("generated_tokens::"))
+        .map_or_default(|def| format!("{def:?}"));
+    let names = |specs: &[&str]| {
+        specs.iter().any(|spec| {
+            content.contains(&format!("TargetSpec::{spec}"))
+                || made.contains(&format!("spec: {spec}"))
+                || made.contains(&format!("target: Some({spec}"))
+        })
+    };
     if bare.contains("target opponent")
         && !bare.contains("target player")
         && !bare.contains("any target")
     {
-        if ["TargetSpec::AnyOpponent", "TargetSpec::OpponentOrObject"]
-            .iter()
-            .any(|spec| content.contains(spec))
-        {
+        if names(&["AnyOpponent", "OpponentOrObject"]) {
             return;
         }
         println!(
@@ -196,19 +234,16 @@ pub(crate) fn check_player_targets_match_the_printing(
     }
     // `OpponentOrObject` is "target opponent or [filter]" (Huntmaster of
     // the Fells' back face): one instance of the word that may name a player.
-    if [
-        "TargetSpec::AnyPlayer",
-        "TargetSpec::AnyOpponent",
-        "TargetSpec::AnyTarget",
-        "TargetSpec::OpponentOrObject",
-        "TargetSpec::PlayerOrObject",
-        "TargetSpec::PlayerWhoAttackedThisTurn",
-        "TargetSpec::OpponentWithMoreThanActivePlayer",
-        "TargetSpec::OpponentWithMoreThanPlayer",
-    ]
-    .iter()
-    .any(|spec| content.contains(spec))
-    {
+    if names(&[
+        "AnyPlayer",
+        "AnyOpponent",
+        "AnyTarget",
+        "OpponentOrObject",
+        "PlayerOrObject",
+        "PlayerWhoAttackedThisTurn",
+        "OpponentWithMoreThanActivePlayer",
+        "OpponentWithMoreThanPlayer",
+    ]) {
         return;
     }
     println!("{slug}: the printing says \"{phrase}\" and the code names no player to target");
@@ -318,6 +353,12 @@ pub(crate) fn check_player_targets_match_the_printing(
 /// - "you may play the exiled card without paying its mana cost" —
 ///   `MayPlayLinkedExile` asks with `min: 0` during resolution, including
 ///   each separately playable card linked by a copied hideaway trigger.
+/// - "you may activate abilities of creatures you control as though those
+///   creatures had haste" (Thousand-Year Elixir) —
+///   `ActivatesAsThoughWithHaste`, a permission again.
+/// - "you may exile up to one other target" (Return to Dust) — a count of
+///   targets between two amounts, read by [`a_target_count_has_room`]:
+///   naming the smaller number is the decline.
 ///
 /// A stub claims nothing and a `Partial` card has said in writing that it
 /// diverges, so both are skipped — the same two exemptions the checks above
@@ -332,7 +373,7 @@ pub(crate) fn check_player_targets_match_the_printing(
 // Every construct that hands a choice to the player, as the compiled
 // definition spells it. `min: 0` is a target requirement's and nothing
 // else's — it is the one `min` field in the whole DSL.
-const OFFERS_A_CHOICE: &[&str] = &[
+pub(crate) const OFFERS_A_CHOICE: &[&str] = &[
     "MayDo",
     "MayChooseNotToUntap",
     "Exploit",
@@ -411,6 +452,8 @@ const OFFERS_A_CHOICE: &[&str] = &[
     "MillMayTakeOne",
     "RevealTopOnePerType",
     "RevealTopPutOntoBattlefield",
+    "PickEach",
+    "AskPlayers",
     "ExileTopMayCast",
     "ExileTopToPlay",
     "ExileTopWithPermission",
@@ -470,8 +513,36 @@ const OFFERS_A_CHOICE: &[&str] = &[
     "TaintedPact",
     "revert_cost: Some(",
     "grant_zone_permission: true",
+    "ActivatesAsThoughWithHaste",
 ];
 
+/// Whether a target count of the compiled definition runs between two
+/// different amounts, so that the player decides how many to name. "Exactly N"
+/// is written with the same amount twice and offers nothing.
+fn a_target_count_has_room(compiled: &str) -> bool {
+    const BETWEEN: &str = ", max: ";
+    let flat = compiled.split_whitespace().collect::<Vec<_>>().join(" ");
+    flat.split("CountBetween { min: ").skip(1).any(|rest| {
+        let mut depth = 0_i32;
+        let end = rest.find(|c: char| {
+            depth += i32::from(matches!(c, '{' | '(' | '['));
+            depth -= i32::from(matches!(c, '}' | ')' | ']'));
+            depth < 0
+        });
+        let bounds = rest[..end.unwrap_or(rest.len())]
+            .trim_end()
+            .trim_end_matches(',');
+        // The two amounts are equal exactly when `BETWEEN` stands in the
+        // middle between two equal halves.
+        let half = bounds.len().saturating_sub(BETWEEN.len()) / 2;
+        !(bounds.is_char_boundary(half)
+            && bounds[half..].strip_prefix(BETWEEN) == Some(&bounds[..half]))
+    })
+}
+
+/// See above [`OFFERS_A_CHOICE`] for what it closes. A draft instruction is
+/// followed while the cards are drafted (CR 905.2), so its "you may" is
+/// nothing the game could ask.
 pub(crate) fn check_optional_clauses_are_offered(
     slug: &str,
     def: &baylee_cards::dsl::CardDef,
@@ -482,7 +553,7 @@ pub(crate) fn check_optional_clauses_are_offered(
     if !def.is_fully_read() {
         return;
     }
-    let printed = printed_text(payload).to_lowercase();
+    let printed = without_draft_instructions(&printed_text(payload).to_lowercase());
     if !strip_reminders(&printed).contains("you may") {
         return;
     }
@@ -514,11 +585,28 @@ pub(crate) fn check_optional_clauses_are_offered(
     }
     // Everything else is a construct that appears in the rendering.
     let compiled = format!("{def:#?}");
-    if OFFERS_A_CHOICE.iter().any(|c| compiled.contains(c)) {
+    if OFFERS_A_CHOICE.iter().any(|c| compiled.contains(c)) || a_target_count_has_room(&compiled) {
         return;
     }
     println!("{slug}: the printing says \"you may\" and the code never asks");
     *problems += 1;
+}
+
+/// The printed paragraphs without those that act during the draft alone. What
+/// a card noted there and reads in the game stands in a paragraph of its own.
+fn without_draft_instructions(printed: &str) -> String {
+    const OPENINGS: [&str; 5] = [
+        "as you draft a card,",
+        "draft this card face up",
+        "during the draft,",
+        "immediately after the draft,",
+        "reveal this card as you draft it",
+    ];
+    printed
+        .lines()
+        .filter(|line| !OPENINGS.iter().any(|opening| line.starts_with(opening)))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// The printed phrase that states a target count of "up to", if there is one.
@@ -936,6 +1024,24 @@ fn counter_amount_controller_is_you(fields: TokenStream) -> bool {
         })
 }
 
+/// Whether an effect or a rule names its controller in a field of its own,
+/// beside the filter that says what it reaches.
+fn names_you_in_a_field(built: &str) -> bool {
+    [
+        "controller_lki: Some(You)",
+        "SpellsCantBeCountered { who: You",
+        "SacrificeAnyNumber { who: You",
+        // Devotion / Chroma counts mana symbols on permanents controlled by `who`.
+        "Devotion { who: You",
+        "source_controller: Some(You)",
+        // "A creature dealt damage this turn by a source you controlled"
+        // (`replacement.rs` compares the damaging source's controller).
+        "damaged_by: SourceControllerThisTurn",
+    ]
+    .iter()
+    .any(|field| built.contains(field))
+}
+
 /// What the card says about *whose* permanents it reaches, against what it
 /// does.
 ///
@@ -1031,17 +1137,13 @@ pub(crate) fn check_scope_matches_the_text(
         || built.contains("Domain(You)")
         || built.contains("Revolt")
         || built.contains("ControlPlayerNextTurn")
-        || built.contains("controller_lki: Some(You)")
-        || built.contains("SpellsCantBeCountered { who: You")
-        || built.contains("SacrificeAnyNumber { who: You")
-        // Devotion / Chroma counts mana symbols on permanents controlled by `who`.
-        || built.contains("Devotion { who: You")
+        || names_you_in_a_field(&built)
         // Combat tax modifiers always require tapping/returning permanents you control.
         || built.contains("CantAttackUnlessYouTap")
         || built.contains("CantBlockUnlessYouTap")
         || built.contains("CantAttackUnlessYouReturn")
-        || built.contains("source_controller: Some(You)")
-        || built.contains("DamagedByScope::SourceControllerThisTurn")
+        // `eval::conditions` counts only what the ability's controller controls.
+        || built.contains("YouControlSharingCreatureType(")
         || built.contains("PlaneswalkersYouControl");
     let filters_theirs = compares_controllers
         || built.contains("ControlledByOpponent")
@@ -1065,6 +1167,8 @@ pub(crate) fn check_scope_matches_the_text(
         // rather than the controller of a permanent selected by a filter.
         || built.contains("TargetedByOpponent")
         || built.contains("DiscardedThisByOpponent")
+        // `state::discard` asks for an opponent as the cause of the discard.
+        || built.contains("PutOntoBattlefieldOnOpponentDiscard")
         || built.contains("MayRevealOpponentDiscardToLibraryTop")
         || built.contains("opponents_only: true")
         || built.contains("controller_lki: Some(Opponent)")
@@ -1102,12 +1206,15 @@ pub(crate) fn strip_reminders(text: &str) -> String {
 }
 
 #[cfg(test)]
+mod printing_tests;
+
+#[cfg(test)]
 mod tests {
     use super::{
-        check_scope_matches_the_text, keyword_mentioned, total_counters_among_yours,
-        up_to_target_phrase,
+        a_target_count_has_room, check_scope_matches_the_text, keyword_mentioned,
+        total_counters_among_yours, up_to_target_phrase,
     };
-    use baylee_cards::dsl::KeywordSet;
+    use baylee_cards::dsl::{Amount, Condition, Filter, KeywordSet, TargetReq, TargetSpec};
 
     #[test]
     fn total_counter_scope_reads_the_typed_entry_and_static_amounts() {
@@ -1176,6 +1283,82 @@ mod tests {
         }
     }
 
+    /// Three rules that scope to a player without a filter: the engine reads
+    /// the player off the condition, the damaging source or the discard.
+    #[test]
+    fn a_rule_that_names_its_player_itself_needs_no_controller_filter() {
+        use baylee_cards::dsl::{
+            AbilityDef, CardDef, Condition, Coverage, DamagedByScope, Effect, Filter,
+            ReplacementRule, Trigger, triggered,
+        };
+
+        const fn dies(damaged_by: DamagedByScope) -> AbilityDef {
+            AbilityDef::Replacement(ReplacementRule::ExileInsteadOfGraveyard {
+                filter: &Filter::CREATURE,
+                origin: None,
+                owner: None,
+                controller_lki: None,
+                damaged_by,
+                link_to_source: false,
+                counter: None,
+            })
+        }
+        const fn card(abilities: &'static [AbilityDef]) -> CardDef {
+            CardDef {
+                abilities,
+                coverage: Coverage::Generated,
+                ..CardDef::DEFAULT
+            }
+        }
+        static KIN: [AbilityDef; 1] = [triggered!(
+            Trigger::ETB,
+            &[Effect::draw(1)],
+            condition = Some(Condition::YouControlSharingCreatureType(3))
+        )];
+        static YOUR_SOURCE: [AbilityDef; 1] = [dies(DamagedByScope::SourceControllerThisTurn)];
+        static ANY_SOURCE: [AbilityDef; 1] = [dies(DamagedByScope::Any)];
+        static DISCARDED: [AbilityDef; 1] = [AbilityDef::Replacement(
+            ReplacementRule::PutOntoBattlefieldOnOpponentDiscard {
+                counter_kind: None,
+                counter_count: 0,
+            },
+        )];
+
+        for (abilities, printed, expected) in [
+            (&KIN, "If you control creatures that share a type, draw.", 0),
+            (
+                &YOUR_SOURCE,
+                "Damage by a source you controlled exiles it.",
+                0,
+            ),
+            (
+                &ANY_SOURCE,
+                "Damage by a source you controlled exiles it.",
+                1,
+            ),
+            (
+                &DISCARDED,
+                "When an opponent controls the cause, keep it.",
+                0,
+            ),
+            (
+                &ANY_SOURCE,
+                "When an opponent controls the cause, keep it.",
+                1,
+            ),
+        ] {
+            let mut problems = 0;
+            check_scope_matches_the_text(
+                "scope_proxy",
+                "Scope Proxy",
+                &card(abilities),
+                &serde_json::json!({ "oracle_text": printed }),
+                &mut problems,
+            );
+            assert_eq!(problems, expected, "{abilities:?}: {printed}");
+        }
+    }
+
     #[test]
     fn cant_block_allows_cant_attack_or_block_phrase() {
         assert!(keyword_mentioned(
@@ -1188,6 +1371,27 @@ mod tests {
             KeywordSet::CANT_BLOCK,
             "can't block",
         ));
+    }
+
+    #[test]
+    fn a_count_of_targets_offers_a_choice_only_between_two_amounts() {
+        const ONE: Amount = Amount::Fixed(1);
+        const MAYBE_TWO: Amount = Amount::IfCondition {
+            condition: &Condition::YourTurn,
+            then: &Amount::Fixed(2),
+            otherwise: &ONE,
+        };
+        let spec = TargetSpec::Object(&Filter::CREATURE);
+        for (req, room) in [
+            (TargetReq::counted(spec, &ONE, &MAYBE_TWO), true),
+            (TargetReq::up_to_amount(spec, &MAYBE_TWO), true),
+            (TargetReq::exactly_amount(spec, &MAYBE_TWO), false),
+            (TargetReq::one(spec), false),
+        ] {
+            for compiled in [format!("{req:#?}"), format!("{req:?}")] {
+                assert_eq!(a_target_count_has_room(&compiled), room, "{compiled}");
+            }
+        }
     }
 
     #[test]

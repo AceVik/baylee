@@ -71,6 +71,30 @@ pub(super) fn create_for_target(
     }
 }
 
+/// The permanents `Effect::ChooseAndCreateTokenCopy` offers to copy.
+fn choices(
+    state: &GameState,
+    res: &Resolution,
+    filter: &'static Filter,
+) -> impl Iterator<Item = ObjectId> {
+    let context = res.rule_context();
+    let you = res.controller;
+    state.battlefield_seen().filter(move |&id| {
+        state
+            .object(id)
+            .is_some_and(|obj| eval::matches_with_context(filter, state, obj, you, context))
+    })
+}
+
+/// Whether there is a permanent to copy at all.
+pub(in crate::resolve) fn any_choice(
+    state: &GameState,
+    res: &Resolution,
+    filter: &'static Filter,
+) -> bool {
+    choices(state, res, filter).next().is_some()
+}
+
 pub(super) fn choose_and_create(
     state: &mut GameState,
     res: &mut Resolution,
@@ -84,15 +108,7 @@ pub(super) fn choose_and_create(
         res.subject.found.clear();
         return None;
     }
-    let context = res.rule_context();
-    let options: Vec<ObjectId> = state
-        .battlefield_seen()
-        .filter(|&id| {
-            state
-                .object(id)
-                .is_some_and(|obj| eval::matches_with_context(filter, state, obj, you, context))
-        })
-        .collect();
+    let options: Vec<ObjectId> = choices(state, res, filter).collect();
     match options.as_slice() {
         [] => {
             res.subject.found.clear();
@@ -187,6 +203,7 @@ fn filter_uses_created_by_source(filter: &Filter) -> bool {
         Filter::And(parts) | Filter::Or(parts) => parts.iter().any(filter_uses_created_by_source),
         Filter::Not(inner)
         | Filter::AttachedTo(inner)
+        | Filter::HasAttached(inner)
         | Filter::LowestManaValueOnBattlefield(inner) => filter_uses_created_by_source(inner),
         _ => false,
     }

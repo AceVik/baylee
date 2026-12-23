@@ -1013,7 +1013,8 @@ fn pile_reach(duel: &crate::Duel) -> Vec<(ObjectId, crate::Reach)> {
 
 /// Lights a row's picture the way the hand lights a card
 /// (`hud::hand`'s halo): gold for the engine's yes, indigo for this
-/// client's offer to tap lands first (#242).
+/// client's offer to tap lands first (#242), candlelight for a card the
+/// spell being cast could target at the X on the dial.
 ///
 /// On the picture and not the row, because the row's own ground already
 /// carries the answer being built, and a card's edge is where the hand
@@ -1022,6 +1023,8 @@ fn light_thumb(commands: &mut Commands, thumb: Entity, reach: Option<crate::Reac
     let halo = match reach {
         Some(crate::Reach::Offered) => super::hand::halo(palette::ACTIVE, 1.0),
         Some(crate::Reach::Taps) => super::hand::halo(palette::REACHABLE, 0.88),
+        // The weight a stack row's choosable picture wears (`stack::Picks`).
+        Some(crate::Reach::AtThisX) => super::hand::halo(palette::CANDLE, 0.70),
         None => return,
     };
     commands.entity(thumb).insert(halo);

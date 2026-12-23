@@ -35,6 +35,7 @@ const TWO_TO_EACH: Effect = Effect::DealDamageEach {
     amount: Amount::Fixed(2),
     filter: &Filter::CREATURE,
 };
+const ONE_LIFE: &[Effect] = &[Effect::gain_life(1)];
 const fn when_it_dies(trigger: &'static Trigger) -> Effect {
     Effect::RegisterDelayedTrigger {
         when: DelayedTriggerWhen::OnTrigger {
@@ -45,7 +46,7 @@ const fn when_it_dies(trigger: &'static Trigger) -> Effect {
         condition: None,
         targets: None,
         remember: TriggerRemember::None,
-        effects: &[Effect::gain_life(1)],
+        effects: ONE_LIFE,
     }
 }
 
@@ -76,7 +77,7 @@ static BELLS: &[AbilityDef] = &[
                 filter: &Filter::Any,
                 effects: &[Effect::AddTempModifier {
                     target: TargetSpec::EventObject,
-                    modifier: Modifier::CantBlock,
+                    modifier: Modifier::CantBlock(&Filter::Any),
                     duration: Duration::UntilEndOfTurn,
                 }],
             }],
@@ -223,7 +224,7 @@ fn creatures_dealt_damage_this_way_cannot_block() {
     let stays = |id| {
         let state = engine.state();
         state.effects.iter().any(|fx| {
-            fx.modifier == Modifier::CantBlock
+            matches!(fx.modifier, Modifier::CantBlock(_))
                 && crate::effects::applies_to(state, fx, state.object(id).expect("still there"))
         })
     };

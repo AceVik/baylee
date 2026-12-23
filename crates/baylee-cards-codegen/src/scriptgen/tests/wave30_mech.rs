@@ -175,7 +175,7 @@ fn surveil_triggers_first_time_amount_and_graveyard_self() {
         "Name:BadSurveilWho\nManaCost:1 U\nTypes:Creature\nPT:1/1\n\
          T:Mode$ Surveil | ValidPlayer$ ActivePlayer | Execute$ D\nSVar:D:DB$ Draw | NumCards$ 1",
         "Name:BadSharedOncePerTurn\nManaCost:3 W W\nTypes:Creature\nPT:4/4\n\
-         T:Mode$ Scry | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ D | ActivationLimit$ 1\n\
+         T:Mode$ Scry | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ D | ActivationLimit$ 2\n\
          T:Mode$ Surveil | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ D | ActivationLimit$ 1 | Secondary$ True\n\
          SVar:D:DB$ Draw | Defined$ You | NumCards$ 1",
     ] {

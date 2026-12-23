@@ -82,6 +82,9 @@ impl GameState {
             discard_answers,
             discards_on_top,
             extra_turns: _,
+            // Public, and by incarnation: a card that went back to a hidden
+            // zone is another object by now.
+            game_facts: _,
             turn_controls: _,
             resume_after: _,
             skip_followups: _,
@@ -111,6 +114,7 @@ impl GameState {
             resolution_remembered_players: _,
             active_exiler: _,
             discovered,
+            ending: _,
             divided: _,
             synthetic_copies: _,
             commanders,
@@ -122,6 +126,7 @@ impl GameState {
             day_night: _,
             previous_turn: _,
             last_turn_attacked_players: _,
+            first_spells: _,
             starting_player: _,
             // Rewritten: entries naming a dealt card's old id are dropped.
             ability_fires: _,
@@ -167,6 +172,7 @@ impl GameState {
             source_memory: _,
             // Rewritten: invalidated and refreshed by the settle.
             characteristics_generation: _,
+            projected_mana: _,
             // The refresh's scratch, rebuilt by every refresh.
             projection_ids: _,
             projected_cross_zone: _,

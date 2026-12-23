@@ -103,6 +103,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .retain(|d| !d.when.lapses_with_the_turn());
             if extra.is_some() {
                 self.start_extra_turn_triggers();
+                for head in self.active_heads() {
+                    self.state.game_facts.note_extra_turn(head);
+                }
             }
             // Control of a player's turn ends as the next one begins, and
             // one waiting for this player's turn begins it (CR 724.1).
@@ -537,20 +540,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// a face-up card. A face-down card in exile has no printed abilities
     /// (CR 708.2).
     pub(crate) fn object_has_suspend(&self, object: &crate::object::GameObject) -> bool {
-        if object.riders.contains(&crate::object::Rider::Suspend) {
-            return true;
-        }
-        if object.status.contains(crate::object::Status::FACE_DOWN) {
-            return false;
-        }
-        object
-            .card
-            .and_then(|c| self.lookup.card(c.index))
-            .is_some_and(|def| {
-                def.abilities_for_face(0)
-                    .iter()
-                    .any(|a| matches!(a, baylee_cards_dsl::AbilityDef::Suspend { .. }))
-            })
+        self.state.has_suspend(object)
     }
 
     fn advance_suspend(&mut self, active: PlayerId) {

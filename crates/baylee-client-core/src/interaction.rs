@@ -38,6 +38,7 @@ use baylee_engine::choice::{
     DamageChoiceId, DamageEffectOption, DamagePartView, LegalActions, NumberPrompt, Pending,
     PlayerAction, TargetPrompt, YesNoPrompt,
 };
+use baylee_engine::engine::DecisionNote;
 use baylee_engine::win::{EndReason, GameResult, Victor};
 use baylee_view::{GameStatic, HouseAnswer, LossCause, PlayerView, SeatView};
 
@@ -46,7 +47,9 @@ pub use attack::AttackOption;
 mod block;
 pub use block::BlockRow;
 mod cost_choice;
-pub use cost_choice::{cost_choice_labels, either_cost_branch, nonmana_price};
+pub use cost_choice::{
+    cost_choice_labels, cost_words, either_cost_branch, nonmana_price, sacrifice_words,
+};
 mod opening_hand;
 pub use opening_hand::{luck_offer, luck_offer_card, luck_offer_labels, luck_offer_line};
 mod ending;
@@ -235,6 +238,9 @@ pub enum Prompt {
         /// (Bribery), named by the line; `None` for the deciding player's
         /// own, and wherever [`Interaction::prompt_in`] was not asked.
         library: Option<PlayerId>,
+        /// The total power the chosen creatures have to reach, where the
+        /// question states one: a teamwork cost's reason does not say it.
+        power: Option<i32>,
     },
     /// Choose targets.
     ChooseTargets {
@@ -244,6 +250,10 @@ pub enum Prompt {
         max: u32,
         /// Why.
         reason: TargetPrompt,
+        /// The one player this is about, where the card asks once for each:
+        /// `None` for every other question, and wherever
+        /// [`Interaction::prompt_in`] was not asked.
+        whose: Option<PlayerId>,
     },
     /// Choose a creature type, or a basic land type where those are all
     /// that is offered (Phantasmal Terrain).
@@ -573,6 +583,8 @@ pub struct Interaction {
     history: undo::History,
     /// The answer built here went to the host ([`Self::mark_sent`]).
     sent: bool,
+    /// What the host says the question is about ([`Self::about`]).
+    note: Option<Box<DecisionNote>>,
 }
 
 impl Interaction {
@@ -596,6 +608,7 @@ impl Interaction {
             split_choices: false,
             history: undo::History::default(),
             sent: false,
+            note: None,
             mode,
             picks: Vec::new(),
             number,
@@ -668,6 +681,20 @@ impl Interaction {
             *fresh = built.clone();
         }
         next
+    }
+
+    /// This question with what the host sent beside it: the printed ability
+    /// that asks, where one does (`docs/protocol.md` §"What a question is
+    /// about").
+    #[must_use]
+    pub fn about(self, note: Option<Box<DecisionNote>>) -> Self {
+        Self { note, ..self }
+    }
+
+    /// What the host says the question is about.
+    #[must_use]
+    pub fn note(&self) -> Option<&DecisionNote> {
+        self.note.as_deref()
     }
 
     /// The answer built here has gone to the host. The same question asked
@@ -837,6 +864,30 @@ impl Interaction {
         self.pending_prompt()
     }
 
+    /// A choice of cards, with the total power it has to reach if it states one.
+    fn choose_cards_prompt(&self) -> Prompt {
+        let Pending::ChooseCards {
+            min,
+            max,
+            prompt,
+            total,
+            ..
+        } = &self.pending
+        else {
+            unreachable!("only asked of a choice of cards")
+        };
+        Prompt::ChooseCards {
+            min: *min,
+            max: *max,
+            reason: *prompt,
+            library: None,
+            power: total
+                .as_ref()
+                .filter(|total| total.of == baylee_engine::choice::Measure::Power)
+                .and_then(|total| total.at_least),
+        }
+    }
+
     /// The active seat's decision, after waiting and text entry are resolved.
     fn pending_prompt(&self) -> Prompt {
         match &self.pending {
@@ -858,20 +909,14 @@ impl Interaction {
             },
             Pending::DiscardChoice { count, .. } => Prompt::Discard { count: *count },
             Pending::LegendChoice { .. } => Prompt::LegendRule,
-            Pending::ChooseCards {
-                min, max, prompt, ..
-            } => Prompt::ChooseCards {
-                min: *min,
-                max: *max,
-                reason: *prompt,
-                library: None,
-            },
+            Pending::ChooseCards { .. } => self.choose_cards_prompt(),
             Pending::ChooseTargets {
                 min, max, reason, ..
             } => Prompt::ChooseTargets {
                 min: *min,
                 max: *max,
                 reason: reason.clone(),
+                whose: None,
             },
             Pending::ChooseSubtype { options, .. } => Prompt::ChooseSubtype {
                 options: options.clone(),
@@ -963,6 +1008,9 @@ impl Interaction {
                 *library = self.library_in(view);
             }
             Prompt::YesNo { whose, .. } => *whose = self.permanent_in(view),
+            Prompt::ChooseTargets { whose, .. } => {
+                *whose = crate::targeting::asked_for(view, &self.pending);
+            }
             _ => {}
         }
         prompt
@@ -2162,6 +2210,25 @@ impl Interaction {
             Mode::Mulligan | Mode::YesNo | Mode::Idle | Mode::GameOver => false,
         };
         complete && self.answer_fault().is_none()
+    }
+
+    /// The total power of the creatures picked so far, and the total the
+    /// question asks for (crew, saddle, teamwork).
+    #[must_use]
+    pub fn power_tally(&self) -> Option<(i64, i32)> {
+        let Pending::ChooseCards {
+            options,
+            total: Some(total),
+            ..
+        } = &self.pending
+        else {
+            return None;
+        };
+        let need = total
+            .at_least
+            .filter(|_| total.of == baylee_engine::choice::Measure::Power)?;
+        let picked: Vec<ObjectId> = self.selected().collect();
+        Some((total.sum(options, &picked), need))
     }
 
     /// Why the answer picked so far is one the engine refuses, by a bound

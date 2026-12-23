@@ -213,6 +213,7 @@ pub fn activate_card(duel: &mut Duel, object: ObjectId) -> Answer {
         duel.ability_menu = None;
         duel.last_error = None;
         duel.cast_answer = Some((object, mode.kind));
+        duel.cast_price = Some(mode.cost);
         arm(
             duel,
             object,
@@ -620,14 +621,17 @@ pub fn chosen_cast_plan(
     if card != object {
         return None;
     }
-    crate::castmodes::reachable_modes(
+    let mut modes = crate::castmodes::reachable_modes(
         duel.view.as_ref()?,
         duel.interaction.as_ref()?.legal_actions()?,
         object,
-    )
-    .into_iter()
-    .find(|mode| mode.kind == kind)
-    .map(|mode| mode.plan)
+    );
+    let at = crate::castmodes::way_at_price(
+        modes.iter().map(|mode| (mode.kind, mode.cost)),
+        kind,
+        duel.cast_price,
+    )?;
+    Some(modes.swap_remove(at).plan)
 }
 
 /// One ability: sent outright when the whole cost is this permanent's own

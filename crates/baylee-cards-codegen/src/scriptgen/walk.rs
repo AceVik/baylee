@@ -133,7 +133,7 @@ pub(super) fn faces(script: &CardScript) -> Result<Faces<'_>, String> {
     }
     if !matches!(
         mode,
-        "Split" | "Adventure" | "Omen" | "Flip" | "Modal" | "DoubleFaced" | "Prepare"
+        "Split" | "Adventure" | "Omen" | "Flip" | "Modal" | "DoubleFaced" | "Prepare" | "Vengeance"
     ) {
         return Err(format!("unsupported alternate mode `{mode}`"));
     }
@@ -142,6 +142,12 @@ pub(super) fn faces(script: &CardScript) -> Result<Faces<'_>, String> {
     };
     if mode == "Omen" && !back.type_line.split_whitespace().any(|w| w == "Omen") {
         return Err("Omen alternate face without Omen subtype".to_string());
+    }
+    if mode == "Vengeance"
+        && (!back.type_line.split_whitespace().any(|w| w == "Vengeance")
+            || !super::is_pure_spell_face(&back.type_line.replace("Vengeance", "")))
+    {
+        return Err("Vengeance alternate face that is no Vengeance spell".to_string());
     }
     let room = script.is_room || back.is_room;
     if room && (mode != "Split" || !script.is_room || !back.is_room) {
@@ -252,6 +258,7 @@ pub(super) fn walk_face<W: Walk>(
         tx.swap_line_context(line);
         tx.body.abilities.extend(abilities);
     }
+    tx.lane_mixed2_find_switch(&script.rules);
     if !tx.wave29_effects_try_idle_last_turn_rules(&script.rules) {
         for (idx, rule) in script.rules.iter().enumerate() {
             if !optional_cost(&rule) {
@@ -264,7 +271,11 @@ pub(super) fn walk_face<W: Walk>(
     }
     let whole = walk.whole();
     walk.step(tx, Unit::Closing, |tx| {
+        tx.lane_link_donors(&script.rules)?;
         close_face(tx)?;
+        tx.ask_before_searching(&script.oracle);
+        tx.gains_without_an_end(&script.oracle);
+        tx.sacrifices_as_printed(&script.oracle);
         let says_something =
             tx.body.has_own_rules() || context.allow_vanilla && is_vanilla_face(script);
         if whole && !says_something {
@@ -280,6 +291,8 @@ fn close_face(tx: &mut Tx<'_>) -> Option<()> {
     tx.paired_may_play_all_consumed()?;
     tx.paired_gy_etb_all_consumed()?;
     tx.wave30_apply_extra_spell_conditions()?;
+    tx.lane_ascend_first()?;
+    tx.lane_paradigm_last()?;
     let abilities = &tx.body.abilities;
     if abilities
         .iter()

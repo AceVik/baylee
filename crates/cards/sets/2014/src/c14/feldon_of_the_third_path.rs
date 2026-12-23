@@ -24,16 +24,29 @@ card!(
     ),],
     abilities = &[activated!(
         cost!("{2}{R}", TapSelf),
-        &[Effect::CreateTokenCopy {
-            target: TargetSpec::CardInGraveyard(&Filter::CREATURE, PlayerRel::You),
-            controller: PlayerRel::You,
-            amount: Amount::Fixed(1),
-            mods: &[CopyMod::AddType(TypeSet::ARTIFACT)],
-            tapped: false,
-            attacking: false,
-            haste_until_eot: true,
-            cleanup: CopyCleanup::SacrificeAtNextEndStep
-        }],
+        &[Effect::Sequence(&[
+            Effect::CreateTokenCopy {
+                target: TargetSpec::CardInGraveyard(&Filter::CREATURE, PlayerRel::You),
+                controller: PlayerRel::You,
+                amount: Amount::Fixed(1),
+                mods: &[CopyMod::AddType(TypeSet::ARTIFACT)],
+                tapped: false,
+                attacking: false,
+                haste_until_eot: false,
+                cleanup: CopyCleanup::SacrificeAtNextEndStep
+            },
+            Effect::RepeatEachObject {
+                zone: ZoneSel::Battlefield,
+                filter: &Filter::Any,
+                only_found: true,
+                then: &[Effect::PumpEventObject {
+                    power: Amount::Fixed(0),
+                    toughness: Amount::Fixed(0),
+                    keywords: KeywordSet::HASTE,
+                    duration: Duration::Indefinitely
+                }]
+            }
+        ])],
         target = Some(TargetSpec::CardInGraveyard(
             &Filter::CREATURE,
             PlayerRel::You

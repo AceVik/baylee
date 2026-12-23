@@ -107,6 +107,19 @@ const fn counter_benefit(kind: CounterKind) -> Option<i32> {
     }
 }
 
+/// Whether `filter` asks who the targeted player is ("each creature target
+/// player controls"): only the resolution, and whoever weighs its target,
+/// knows.
+#[must_use]
+pub fn asks_the_targeted_player(filter: &Filter) -> bool {
+    match filter {
+        Filter::ControlledBy(PlayerRel::Chosen) | Filter::OwnedBy(PlayerRel::Chosen) => true,
+        Filter::And(parts) | Filter::Or(parts) => parts.iter().any(asks_the_targeted_player),
+        Filter::Not(inner) => asks_the_targeted_player(inner),
+        _ => false,
+    }
+}
+
 /// What `effect` itself does to what it names: `1` helps, `-1` hurts, `0` has
 /// no sign of its own; `None` where this reading has no row, and what the
 /// effect runs inside itself ([`Effect::branches`]) keeps its word.
@@ -118,6 +131,10 @@ pub fn effect_benefit(effect: &Effect, x: u32) -> Option<i32> {
             counter_benefit(*kind)
         }
         Effect::PutCounterChoice { choices, .. } => put_counter_choice_benefit(choices),
+        Effect::AddCounterFilter { filter, kind, .. } if asks_the_targeted_player(filter) => {
+            counter_benefit(*kind)
+        }
+        Effect::PhaseOutFilter(filter) if asks_the_targeted_player(filter) => Some(-1),
         Effect::PumpTarget {
             power,
             toughness,
@@ -212,6 +229,7 @@ pub fn effect_benefit(effect: &Effect, x: u32) -> Option<i32> {
         | Effect::AttachLtbAttachments { .. }
         | Effect::PutOntoBattlefieldAttached { .. }
         | Effect::PutOntoBattlefieldAttacking { .. }
+        | Effect::JoinAttack(_)
         | Effect::CreateTokenAttached { .. }
         | Effect::CreateTokenCopy { .. }
         | Effect::GrantFlashback
@@ -248,7 +266,10 @@ fn modifier_benefit(modifier: &Modifier) -> i32 {
         Modifier::ModifyPT(p, t) => (i32::from(*p) + i32::from(*t)).signum(),
         Modifier::AddKeyword(_) | Modifier::SpellsCantBeCountered { .. } => 1,
         Modifier::PlayerCantCast { .. } | Modifier::PlayerCantActivateNonMana { .. } => -1,
-        Modifier::Goaded | Modifier::MustBlock | Modifier::MustAttackPlayer(_) => -2,
+        Modifier::Goaded
+        | Modifier::MustBlock
+        | Modifier::MustAttackPlayer(_)
+        | Modifier::MustAttackDefender(_) => -2,
         _ => 0,
     }
 }
@@ -285,7 +306,10 @@ fn hurts(effect: &Effect, x: u32) -> bool {
             controller_amount,
             ..
         } => amount(*permanent_amount, x) > 0 || amount(*controller_amount, x) > 0,
-        Effect::DealDamageDivided { amount: n } => n.total(x) > 0,
+        Effect::DealDamageDivided { amount: n } => match n {
+            baylee_cards_dsl::DivisionAmount::Counted(n) => amount(**n, x) > 0,
+            announced => announced.total(x).is_some_and(|total| total > 0),
+        },
         _ => false,
     }
 }
@@ -535,6 +559,9 @@ pub fn aura_side(abilities: &[AbilityDef]) -> Option<TargetSide> {
                 | Modifier::PlayersCantGainLife(PlayerRel::EnchantedPlayer)
                 | Modifier::PlayersCantWin(PlayerRel::EnchantedPlayer) => sign -= 1,
                 Modifier::PlayerHexproof {
+                    who: PlayerRel::EnchantedPlayer,
+                }
+                | Modifier::PlayerShroud {
                     who: PlayerRel::EnchantedPlayer,
                 }
                 | Modifier::PlayerProtectionFrom {

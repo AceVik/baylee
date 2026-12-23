@@ -1,9 +1,11 @@
-//! A card in exile as a price (`CostPart::PutExiledIntoGraveyard`): "put a
-//! card an opponent owns from exile into that player's graveyard".
+//! A card in exile as a price (`CostPart::MoveCard` out of exile): "put a card
+//! an opponent owns from exile into that player's graveyard".
 
 use super::*;
 use crate::choice::ChoicePrompt;
-use baylee_cards_dsl::{Filter, PlayerRel, TargetSpec, activated, spell};
+use baylee_cards_dsl::{
+    CostFrom, CostTo, Filter, MoveCost, PlayerRel, TargetSpec, activated, spell,
+};
 
 const ORACLE: u32 = 99_976;
 const STRIDER: u32 = 99_977;
@@ -15,7 +17,11 @@ const THEIR_OTHER: u32 = 99_982;
 
 static OPPONENTS: Filter = Filter::OwnedBy(PlayerRel::EachOpponent);
 const A_CREATURE: TargetSpec = TargetSpec::Object(&Filter::CREATURE);
-const PRICE: CostPart = CostPart::PutExiledIntoGraveyard(&OPPONENTS);
+const PRICE: CostPart = CostPart::MoveCard(&MoveCost {
+    from: CostFrom::Exile,
+    to: CostTo::Graveyard,
+    filter: &OPPONENTS,
+});
 
 const ONE: u32 = 0;
 const TWO: u32 = 1;
@@ -39,8 +45,8 @@ static STRIDERS: &[AbilityDef] = &[activated!(
     Cost::FREE,
     &[Effect::PlayerMayPayCostThen {
         player: PlayerRel::You,
-        cost: PRICE,
-        effects: &[Effect::gain_life(5)],
+        cost: &PRICE,
+        effect: &Effect::gain_life(5),
     }]
 )];
 static ASSAULTS: &[AbilityDef] = &[spell!(
@@ -93,7 +99,7 @@ fn choose(engine: &mut Bench, one: ObjectId) {
             objects,
             players: vec![],
         },
-        Pending::ChooseObjects { .. } => PlayerAction::ChooseObjects { objects },
+        Pending::ChooseCards { .. } => PlayerAction::ChooseObjects { objects },
         other => panic!("no question of objects: {other:?}"),
     };
     engine.apply(me(), answer).expect("one of the offer");
@@ -131,7 +137,7 @@ fn an_opponents_card_in_exile_pays_for_an_ability() {
     assert!(offered(&engine, oracle, TWO));
 
     activate(&mut engine, me(), oracle, ONE);
-    let Pending::ChooseObjects {
+    let Pending::ChooseCards {
         options, prompt, ..
     } = engine.pending().clone()
     else {
@@ -160,7 +166,7 @@ fn a_card_in_exile_pays_as_an_ability_resolves() {
         let card = banish(&mut engine, THEIRS);
         activate(&mut engine, me(), strider, 0);
         walk_until(&mut engine, |e| {
-            matches!(e.pending(), Pending::ChooseObjects { .. })
+            matches!(e.pending(), Pending::ChooseCards { .. })
         });
         let objects = if pays { vec![card] } else { vec![] };
         engine

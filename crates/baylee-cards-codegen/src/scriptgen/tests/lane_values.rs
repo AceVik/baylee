@@ -43,10 +43,15 @@ fn a_trigger_may_choose_up_to_one_mode() {
         ),
         &["modal_triggered!(Trigger::ETB", "mode!(&[])"],
     );
-    refuses(&enters(
-        "Greedy Adept",
-        &format!("SVar:Go:DB$ Charm | Choices$ Hit,Gain | MinCharmNum$ 0 | CharmNum$ 2\n{modes}"),
-    ));
+    holds(
+        &enters(
+            "Greedy Adept",
+            &format!(
+                "SVar:Go:DB$ Charm | Choices$ Hit,Gain | MinCharmNum$ 0 | CharmNum$ 2\n{modes}"
+            ),
+        ),
+        &["choose = &TriggerModes::up_to(Amount::Fixed(2))"],
+    );
 }
 
 #[test]
@@ -1512,7 +1517,7 @@ fn what_was_dealt_damage_this_way() {
         (
             all,
             "SVar:Next:DB$ Pump | Defined$ Remembered | KW$ HIDDEN CARDNAME can't block. | SubAbility$ Done",
-            &["modifier: Modifier::CantBlock, duration: Duration::UntilEndOfTurn"],
+            &["modifier: Modifier::CantBlock(&Filter::Any), duration: Duration::UntilEndOfTurn"],
         ),
         (
             all,
@@ -2212,7 +2217,7 @@ fn a_copy_tied_to_what_else_goes_on() {
 /// the cost of an ability, of a spell, and of what a trigger offers.
 #[test]
 fn a_card_in_exile_pays() {
-    let part = "PutExiledIntoGraveyard(&COST";
+    let part = "MoveCard(&MoveCost { from: CostFrom::Exile, to: CostTo::Graveyard, filter: &COST";
     holds(
         "Name:Ash Oracle\nManaCost:4 U\nTypes:Creature Eldrazi\nPT:3/5\n\
          A:AB$ Draw | Cost$ 2 ExiledMoveToGrave<1/Card.OppOwn/card an opponent owns> | NumCards$ 1",
@@ -2233,7 +2238,7 @@ fn a_card_in_exile_pays() {
              SVar:Go:AB$ ChangeZone | Cost$ ExiledMoveToGrave<1/Card.OppOwn/card an opponent owns> | ValidTgts$ Creature | Origin$ Battlefield | Destination$ Hand"
         ),
         &[
-            "Effect::PlayerMayPayCostThen { player: PlayerRel::You, cost: CostPart::PutExiledIntoGraveyard(&",
+            "Effect::PlayerMayPayCostThen { player: PlayerRel::You, cost: CostPart::MoveCard(&MoveCost { from: CostFrom::Exile, to: CostTo::Graveyard,",
         ],
     );
 }

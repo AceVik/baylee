@@ -209,7 +209,7 @@ impl Tx<'_> {
                     );
                 }
                 Some(vec![Self::animate_expr(
-                    "Modifier::AddKeyword(KeywordSet::UNBLOCKABLE)",
+                    &super::lane_faults::granted_rule("UNBLOCKABLE", duration),
                     duration,
                 )])
             }
@@ -223,7 +223,7 @@ impl Tx<'_> {
                     );
                 }
                 Some(vec![Self::animate_expr(
-                    "Modifier::AddKeyword(KeywordSet::CANT_BLOCK)",
+                    &super::lane_faults::granted_rule("CANT_BLOCK", duration),
                     duration,
                 )])
             }
@@ -1358,9 +1358,13 @@ impl Tx<'_> {
         if !r.exhausted() {
             return None;
         }
-        Some(vec![format!(
-            "Effect::continuous(&Filter::This, {modifier}, {duration})"
-        )])
+        // The first form acts on one permanent, the first target. A kicked
+        // spell may have more (`kicker.rs`).
+        Some(vec![if self.body.kicked_targets.is_some() {
+            format!("Effect::ModifyTargets {{ modifier: {modifier}, duration: {duration} }}")
+        } else {
+            format!("Effect::continuous(&Filter::This, {modifier}, {duration})")
+        }])
     }
 
     fn prevent_combat_damage_from_effect(&mut self, p: &mut Params) -> Option<Vec<String>> {

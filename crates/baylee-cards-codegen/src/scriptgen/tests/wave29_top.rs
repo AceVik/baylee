@@ -238,18 +238,17 @@ fn wave29_top_soundness_refusal_pins() {
          T:Mode$ Attacks | ValidCard$ Card.Self | TriggerZones$ Battlefield | Execute$ TrigTap\n\
          SVar:TrigTap:DB$ Tap | ValidTgts$ Creature | TargetsWithDefinedController$ RememberedPlayer"
     ));
-    // 6. DamageDealtOnce + TriggeredSourceController stays refused (event_object unbound).
+    // 6. PutCounterAll on your own creatures beside a targeted player stays refused.
+    assert!(refused(
+        "Name:BadPutCounterAllPlayer\nManaCost:2 W\nTypes:Sorcery\n\
+         A:SP$ PutCounterAll | ValidTgts$ Player | ValidCards$ Creature.YouCtrl | CounterType$ P1P1 | CounterNum$ 1"
+    ));
+    // 7. DamageDealtOnce + TriggeredSourceController stays refused (event_object unbound).
     assert!(refused(
         "Name:BadSliverLife\nManaCost:3 W\nTypes:Creature Sliver\nPT:3/3\n\
          T:Mode$ DamageDone | ValidSource$ Sliver | TriggerZones$ Battlefield | Execute$ TrigGain\n\
          SVar:TrigGain:DB$ GainLife | Defined$ TriggeredSourceController | LifeAmount$ X\n\
          SVar:X:TriggerCount$DamageAmount"
-    ));
-    // 7. Multi-player TargetMin$ 0 | TargetMax$ MaxTgt stays refused (TargetPlayerOrController reads first only).
-    assert!(refused(
-        "Name:BadMultiPlayerGain\nManaCost:3 G\nTypes:Sorcery\n\
-         A:SP$ GainLife | ValidTgts$ Player | TargetMin$ 0 | TargetMax$ MaxTgt | LifeAmount$ 6\n\
-         SVar:MaxTgt:PlayerCountPlayers$Amount"
     ));
 
     // Conflicting `OptionalDecider$` across two triggers sharing `Execute$` on an

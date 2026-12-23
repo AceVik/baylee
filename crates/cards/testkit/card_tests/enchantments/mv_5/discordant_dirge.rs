@@ -68,3 +68,52 @@ fn discordant_dirge_sacrifices_to_reveal_target_opponent_hand() {
     assert!(on_battlefield(&engine, p0, discordant_dirge()).is_none());
     assert!(in_graveyard(&engine, p0, discordant_dirge()).is_some());
 }
+/// "{B}, Sacrifice this enchantment: Look at target opponent's hand and choose
+/// up to X cards from it, where X is the number of verse counters on this
+/// enchantment. That player discards those cards." From rules revision 6 it
+/// can be more than one.
+#[test]
+fn discordant_dirge_discards_a_card_for_each_verse_counter() {
+    use baylee_card_testkit::card_tests::legends_kit as lk;
+    let mut e = lk::game_at_with(
+        baylee_core::preset::RULES_REVISION,
+        SEED,
+        &[discordant_dirge()],
+        &[],
+        &[],
+        &[grizzly_bears(), gray_ogre(), sol_ring()],
+        |e| lk::yes_no(e, true),
+    );
+    let dirge = lk::obj(&e, lk::P0, discordant_dirge());
+    lk::set_counters(&mut e, dirge, baylee_cards_dsl::counters::VERSE, 2);
+    let [bears, ogre, ring] =
+        [grizzly_bears(), gray_ogre(), sol_ring()].map(|card| in_hand(&e, lk::P1, card).unwrap());
+    lk::float(&mut e, lk::P0, &[(ManaColor::Black, 1)]);
+    activate(&mut e, lk::P0, discordant_dirge(), 1);
+    if matches!(e.pending(), Pending::ChoosePlayer { .. }) {
+        e.apply(lk::P0, PlayerAction::ChoosePlayer(lk::P1)).unwrap();
+    } else {
+        lk::aim(&mut e, &[], &[lk::P1]);
+    }
+    let (player, mut options) = lk::card_choice(&mut e);
+    assert_eq!(player, lk::P0);
+    if matches!(e.pending(), Pending::ChooseCards { max: 0, .. }) {
+        lk::choose(&mut e, &[]);
+        (_, options) = lk::card_choice(&mut e);
+    }
+    assert!(
+        [bears, ogre, ring]
+            .iter()
+            .all(|card| options.contains(card))
+    );
+    assert!(matches!(
+        e.pending(),
+        Pending::ChooseCards { min: 0, max: 2, .. }
+    ));
+    lk::choose(&mut e, &[bears, ring]);
+    lk::settle(&mut e);
+    for card in [bears, ring] {
+        assert_eq!(lk::zone_of(&e, card), Zone::Graveyard);
+    }
+    assert_eq!(lk::zone_of(&e, ogre), Zone::Hand);
+}

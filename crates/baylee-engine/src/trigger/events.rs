@@ -1,6 +1,6 @@
 //! What a journal entry tells a trigger: its damage, player and objects, the targets it adds, and where a source stood.
 
-use super::watches::{combat_damage_by_in_batch, combat_damage_in_batch};
+use super::damage_events;
 use crate::event::GameEvent;
 use crate::state::GameState;
 use baylee_cards_dsl::Trigger;
@@ -26,53 +26,31 @@ pub(super) fn event_damage_of(
     match event {
         GameEvent::DamageDealt {
             source: Some(source),
-            is_combat: true,
+            amount,
+            is_combat,
             ..
-        } if matches!(
-            trigger,
-            Trigger::DealsDamage(_) | Trigger::DealsCombatDamage(_)
-        ) =>
+        } if matches!(trigger, Trigger::DealsDamage(_))
+            || (*is_combat && matches!(trigger, Trigger::DealsCombatDamage(_))) =>
         {
-            Some(combat_damage_by_in_batch(batch, *source))
+            Some(damage_events::amount_by(event, batch, *source).unwrap_or(*amount))
         }
-        GameEvent::DamageDealt {
-            source: Some(source),
-            ..
-        } if matches!(trigger, Trigger::DealsDamage(_)) => {
-            Some(super::event_groups::dealt_at_once(
-                event,
-                batch,
-                super::event_groups::dealt_by(*source),
-            ))
+        GameEvent::DamageDealt { amount, .. } if matches!(trigger, Trigger::DealsDamage(_)) => {
+            Some(*amount)
         }
         GameEvent::DamageDealt {
             target,
-            is_combat: true,
+            amount,
+            is_combat,
             ..
         } if matches!(
             trigger,
             Trigger::PlayerDealtDamage(_)
                 | Trigger::DealtDamage(_)
                 | Trigger::DealtDamageFirstTimeEachTurn(_)
-                | Trigger::DealtCombatDamage(_)
-        ) =>
+        ) || (*is_combat && matches!(trigger, Trigger::DealtCombatDamage(_)))
+            || (!*is_combat && matches!(trigger, Trigger::PlayerDealtNoncombatDamage(_))) =>
         {
-            Some(combat_damage_in_batch(batch, *target))
-        }
-        GameEvent::DamageDealt { target, .. }
-            if matches!(
-                trigger,
-                Trigger::PlayerDealtDamage(_)
-                    | Trigger::PlayerDealtNoncombatDamage(_)
-                    | Trigger::DealtDamage(_)
-                    | Trigger::DealtDamageFirstTimeEachTurn(_)
-            ) =>
-        {
-            Some(super::event_groups::dealt_at_once(
-                event,
-                batch,
-                super::event_groups::dealt_to(*target),
-            ))
+            Some(damage_events::amount_to(event, batch, *target).unwrap_or(*amount))
         }
         GameEvent::DamageDealt { amount, .. } => Some(*amount),
         GameEvent::LifeChanged { old, new, .. } => Some(new.abs_diff(*old)),
@@ -116,6 +94,14 @@ pub(super) fn event_amount_for(
     you: PlayerId,
     context: crate::text_changes::RuleContext,
 ) -> Option<u32> {
+    if let Some(amount) = super::lane_triggers::amount(trigger, event, batch, state, you, context) {
+        return Some(amount);
+    }
+    if let Some(amount) =
+        super::compound::counters_put_together(trigger, event, batch, state, context, you)
+    {
+        return Some(amount);
+    }
     if let Trigger::ChangesZoneAll {
         origin,
         destination,
@@ -185,6 +171,26 @@ pub(super) fn event_amount_for(
             .count();
         return (count > 0).then(|| u32::try_from(count).unwrap_or(u32::MAX));
     }
+    if let Trigger::AttackWithExactly(n) = trigger {
+        return Some(u32::from(*n));
+    }
+    // "That many", of the counters that were put. COMPAT(rules_revision 6):
+    // below it such a trigger carried no number.
+    if state.rules_revision >= 6
+        && let Trigger::CountersPlaced { .. } = trigger
+        && let GameEvent::CounterChanged { old, new, .. } = event
+    {
+        return Some(u32::from(new.saturating_sub(*old)));
+    }
+    // COMPAT(rules_revision 6): below it the amount was the damage of the
+    // first of those creatures alone.
+    if let Trigger::OneOrMoreDealCombatDamageToPlayer(filter) = trigger
+        && state.rules_revision >= 6
+    {
+        return super::event_groups::matching_damage_total(
+            event, batch, state, you, context, filter,
+        );
+    }
     event_damage_of(trigger, event, batch)
 }
 
@@ -220,10 +226,17 @@ pub(super) fn event_found_for(
         .filter(|(_, found)| !found.is_empty())
         .map(|(_, found)| std::sync::Arc::new(found.into_vec()));
     }
+    if let Trigger::AttackWithExactly(n) = trigger {
+        return super::event_groups::exact_attackers(event, batch, state, you, *n)
+            .map(std::sync::Arc::new);
+    }
     if let Trigger::GroupDealsCombatDamageToPlayer(filter) = trigger {
         return Some(std::sync::Arc::new(super::event_groups::damage_dealers(
             event, batch, state, you, context, filter,
         )));
+    }
+    if let Trigger::DamageAtOnce { .. } = trigger {
+        return super::lane_triggers::found(trigger, event, batch, state, you, context);
     }
     let Trigger::AttackersDeclaredAtTarget {
         attackers,
@@ -280,6 +293,7 @@ pub(super) fn event_player_of(event: &GameEvent) -> Option<PlayerId> {
         | GameEvent::ManaProduced { player, .. }
         | GameEvent::LibrarySearched { player }
         | GameEvent::OtherLibrarySearched { player }
+        | GameEvent::TappedForTeamwork { player, .. }
         | GameEvent::CoinFlipped { player, .. }
         | GameEvent::DiceRolled { player, .. }
         | GameEvent::DiceBatchRolled { player, .. }
@@ -297,6 +311,8 @@ pub(super) fn event_player_of(event: &GameEvent) -> Option<PlayerId> {
         | GameEvent::CreatureExploited { player, .. }
         | GameEvent::SpellWarped { player, .. }
         | GameEvent::CommittedCrime { player }
+        | GameEvent::Performed { player, .. }
+        | GameEvent::Connived { player, .. }
         | GameEvent::ManaExpended { player, .. }
         | GameEvent::Clashed { player, .. }
         | GameEvent::DrawRevealed { player, .. }
@@ -339,6 +355,14 @@ pub(super) fn event_player_for(
             baylee_core::ids::Defender::Battle(id) => state.last_known_controller(id),
             _ => None,
         });
+    }
+    if let (Trigger::SpellCastWithHelp(_), GameEvent::SpellCast { object, .. }) =
+        (trigger, &entry.event)
+    {
+        return state
+            .object(*object)
+            .and_then(|spell| spell.paid.as_ref())
+            .and_then(|paid| paid.helped_by);
     }
     event_player_of(&entry.event)
 }
@@ -396,9 +420,9 @@ fn graveyard_identity(state: &GameState, seq: u64, id: ObjectId) -> Option<(u32,
 
 pub(super) const fn tap_event_object(event: &GameEvent) -> Option<ObjectId> {
     match *event {
-        GameEvent::ObjectTapped { object, .. } | GameEvent::ObjectUntapped { object, .. } => {
-            Some(object)
-        }
+        GameEvent::ObjectTapped { object, .. }
+        | GameEvent::ObjectUntapped { object, .. }
+        | GameEvent::TappedForTeamwork { object, .. } => Some(object),
         _ => None,
     }
 }
@@ -582,6 +606,24 @@ pub(super) fn event_object_for(
         }
         (Trigger::BecomesAttached { .. }, GameEvent::BecameAttached { host, .. }) => Some(*host),
         (
+            Trigger::DamageAtOnce { once, .. },
+            GameEvent::DamageDealt {
+                source: damage_source,
+                target,
+                ..
+            },
+        ) => match (once, target) {
+            (baylee_cards_dsl::OncePer::Source, _) => *damage_source,
+            (
+                baylee_cards_dsl::OncePer::Recipient,
+                crate::event::DamageTarget::Object(recipient),
+            ) => Some(*recipient),
+            _ => None,
+        },
+        (Trigger::Performs { .. }, event) => super::lane_triggers::performed(event)?
+            .2
+            .map(|it| it.object),
+        (
             Trigger::BlocksOrBecomesBlockedBy(_) | Trigger::BlocksOrBecomesBlockedByOneOrMore(_),
             GameEvent::BecameBlocker {
                 object: blocker,
@@ -668,6 +710,7 @@ pub(super) fn event_object_of(event: &GameEvent) -> Option<ObjectId> {
         // The permanent that changed tap state: "that land's controller"
         // of Psychic Venom and "that permanent's controller" of Mesmeric Orb.
         | GameEvent::ObjectTapped { object, .. }
+        | GameEvent::TappedForTeamwork { object, .. }
         | GameEvent::ObjectUntapped { object, .. }
         | GameEvent::PhaseChanged { object, .. }
         // The permanent tapped for mana (CR 106.12a): "its controller" and

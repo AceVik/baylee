@@ -61,6 +61,7 @@ pub fn land_face(name: &'static str) -> FaceDef {
         foretell: None,
         miracle: None,
         entwine: None,
+        modes_instead: None,
         flashback: None,
         flashback_parts: &[],
         beam_me_up: None,
@@ -118,9 +119,9 @@ pub fn land(index: u32, name: &'static str, abilities: &'static [AbilityDef]) ->
         keywords: KeywordSet::EMPTY,
         commander: CommanderRule::NotEligible,
         partner: baylee_cards_dsl::PartnerKind::None,
-        fuse: false,
         coverage: Coverage::Implemented,
         abilities,
+        ..CardDef::DEFAULT
     }))
 }
 
@@ -170,9 +171,9 @@ pub fn creature(
         keywords: KeywordSet::EMPTY,
         commander: CommanderRule::NotEligible,
         partner: baylee_cards_dsl::PartnerKind::None,
-        fuse: false,
         coverage: Coverage::Implemented,
         abilities: &[],
+        ..CardDef::DEFAULT
     }))
 }
 

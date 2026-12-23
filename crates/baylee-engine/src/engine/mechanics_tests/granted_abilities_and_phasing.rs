@@ -345,6 +345,7 @@ fn granted_triggered_definition_enforces_intervening_if_both_checks_and_once_per
 fn until_eot_animation_grants_modal_triggered_definition_and_expires_at_cleanup() {
     static MODAL_ATTACK: AbilityDef = AbilityDef::ModalTriggered {
         trigger: Trigger::Attacks(&Filter::This),
+        choose: &baylee_cards_dsl::TriggerModes::ONE,
         restriction: baylee_cards_dsl::ModalRestriction::None,
         modes: &[
             SpellMode {
@@ -356,6 +357,7 @@ fn until_eot_animation_grants_modal_triggered_definition_and_expires_at_cleanup(
                 second_targets: None,
                 additional_cost: None,
                 cost_override: None,
+                escalate: false,
             },
             SpellMode {
                 effects: &[Effect::GainLife {
@@ -365,6 +367,7 @@ fn until_eot_animation_grants_modal_triggered_definition_and_expires_at_cleanup(
                 second_targets: None,
                 additional_cost: None,
                 cost_override: None,
+                escalate: false,
             },
         ],
         zone: TriggerZone::Battlefield,

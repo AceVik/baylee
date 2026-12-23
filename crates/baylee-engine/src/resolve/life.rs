@@ -13,7 +13,6 @@ mod attached_shield;
 pub(super) mod batch57;
 #[cfg(test)]
 mod damage_pair_tests;
-pub(super) mod each_deals;
 pub(super) mod ice_combat;
 
 /// CR 810.9d: setting both heads' life totals affects just one head,
@@ -878,7 +877,15 @@ fn sacrifice_blocked_event(
 
 fn start(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pending> {
     let mut assignments = assignments(state, res, op);
-    if let Some(players) = simultaneous_player_half(res, op) {
+    if let Some(held) = &mut res.subject.held_damage {
+        held.append(&mut assignments);
+        return None;
+    }
+    // COMPAT(rules_revision 6): from it `damage_together::program` folds the
+    // whole sentence, targets included.
+    if state.rules_revision < 6
+        && let Some(players) = simultaneous_player_half(res, op)
+    {
         assignments.extend(self::assignments(state, res, players));
         // The documented creature/player pair is one damage instruction.
         // Keep the PC on its final operation even while replacement choices
@@ -926,6 +933,46 @@ fn start(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pend
         work = work.with_cause(&cause);
     }
     finish_or_suspend(state, res, DamageResolution { work, after })
+}
+
+/// Deals the damage several instructions determined as one event
+/// (`resolve::damage_together`).
+pub(super) fn deal_together(
+    state: &mut GameState,
+    res: &mut Resolution,
+    assignments: Vec<Assignment>,
+) -> Option<Pending> {
+    let cause = batch57::cause(state, res);
+    let mut work = DamageWork::new(state, super::damage_together::one_amount_each(assignments));
+    if let Some(cause) = cause {
+        work = work.with_cause(&cause);
+    }
+    finish_or_suspend(
+        state,
+        res,
+        DamageResolution {
+            work,
+            after: AfterDamage::Done,
+        },
+    )
+}
+
+/// One sentence of damage, each part counted before any of it is dealt
+/// (CR 608.2h).
+pub(super) fn sentence(
+    state: &mut GameState,
+    res: &mut Resolution,
+    parts: &'static [Effect],
+) -> Option<Pending> {
+    let mut all = Vec::new();
+    for part in parts {
+        all.append(&mut assignments(state, res, *part));
+    }
+    if let Some(held) = &mut res.subject.held_damage {
+        held.append(&mut all);
+        return None;
+    }
+    deal_together(state, res, all)
 }
 
 /// Reveal until a land, deal the resulting damage, then order those same cards
@@ -1703,7 +1750,22 @@ pub(super) fn deal_to_players(
         .filter(|(_, n)| *n > 0)
         .map(|&(p, n)| assignment(state, res, res.source, DamageTarget::Player(p), n))
         .collect();
-    each_deals::all_at_once(state, res, list)
+    if list.is_empty() {
+        return None;
+    }
+    let cause = batch57::cause(state, res);
+    let mut work = DamageWork::new(state, list);
+    if let Some(cause) = cause {
+        work = work.with_cause(&cause);
+    }
+    finish_or_suspend(
+        state,
+        res,
+        DamageResolution {
+            work,
+            after: AfterDamage::Done,
+        },
+    )
 }
 
 /// Whom `target` names as this resolves: the objects and players an

@@ -478,7 +478,7 @@ impl Tx<'_> {
                     .to_string();
                 if op_code == "EQ" && rhs_def == "Count$ManaPool:All" {
                     return Some(
-                        "Condition::ObjectMatches { what: &TargetSpec::Object(&Filter::Any), filter: &Filter::CmcEqualsManaPool }"
+                        "Condition::ObjectMatches { what: &TargetSpec::Object(&Filter::Any), filter: &Filter::CmcEqualsYourUnspentMana }"
                             .to_string(),
                     );
                 }

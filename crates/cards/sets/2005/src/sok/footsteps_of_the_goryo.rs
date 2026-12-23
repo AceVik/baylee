@@ -11,7 +11,7 @@ card!(
     oracle_id = "d0e8d9f0-86e9-46b7-ba6f-2976ff9148d6",
     scryfall_id = "ca7bedbe-8b87-402f-9a0c-83e46ae10279",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Footsteps of the Goryo",
         mana_cost = mana!("{2}{B}"),
@@ -37,7 +37,9 @@ card!(
                     condition: None,
                     targets: None,
                     remember: TriggerRemember::EventObject,
-                    effects: &[Effect::SacrificeEvent]
+                    effects: &[Effect::SacrificeObject {
+                        target: TargetSpec::EventObject
+                    }]
                 }]
             }]
         }],

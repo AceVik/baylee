@@ -22,6 +22,9 @@ impl Tx<'_> {
     }
 
     pub(super) fn counter_total_pt(&mut self, def: &str) -> Option<String> {
+        if def.trim() == "Count$CardCounters.ALL" {
+            return Some(super::lane_static::COUNTERS_ON_THIS.to_string());
+        }
         let (filter, kind, _) = self.counter_total_parts(def, false, true)?;
         Some(format!(
             "PtCount::TotalCountersAmong {{ filter: {filter}, kind: {kind} }}"
@@ -59,7 +62,8 @@ impl Tx<'_> {
                     | "Planeswalker"
                     | "Battle"
                     | "Saga"
-            ) {
+            ) && self.cats.const_path(base).is_none()
+            {
                 return None;
             }
             let mut clean = vec![base];

@@ -100,6 +100,12 @@ pub(crate) fn cast_card(names: FaceNames<'_>, object: ObjectId) -> Option<CardIn
         .map(|card| card.index)
 }
 
+/// What a cast costs besides its mana when `cost` is a teamwork cost.
+fn teamwork_row(lang: Lang, cost: Option<baylee_cards_dsl::Cost>) -> Option<String> {
+    let total = cost?.teamwork()?;
+    Some(Phrase::TapWithPower.fill(lang, &[&total.to_string()]))
+}
+
 /// One printed sentence of the card `object` is, in the player's own
 /// language — the label a row of the cast chooser wants.
 ///
@@ -902,32 +908,51 @@ pub fn options<'a>(
                 })
                 .collect(),
         ),
-        Prompt::CastMode { object, options } => Some(
-            options
-                .iter()
-                .enumerate()
-                .map(|(i, desc)| ChoiceOption {
-                    // The cost is the part that actually distinguishes two
-                    // alternative costs from each other; the words above it
-                    // only say which kind of thing it is. It is *also* what
-                    // fails for a pathway, whose two options cost nothing and
-                    // differ only in the name they print — which is why the
-                    // label names the face rather than the kind.
-                    //
-                    // The normal way has no words at all, so its cost is the
-                    // whole row, and a spell cast for nothing says `{0}`
-                    // rather than drawing an empty row.
-                    cost: if desc.cost.is_empty() {
-                        matches!(desc.kind, baylee_engine::choice::CastModeKind::Normal)
-                            .then(|| ManaCost::try_parse("{0}").ok())
-                            .flatten()
-                    } else {
-                        Some(desc.cost)
-                    },
-                    ..ChoiceOption::text(i, cast_label(desc.kind, lang, *object, names))
-                })
-                .collect(),
-        ),
+        Prompt::CastMode { object, options } => {
+            // A choice made while something resolves or enters is asked as
+            // modes are, and no sentence is printed per option.
+            let words = names.view.and_then(|view| {
+                baylee_client_core::choicewords::option_words(
+                    lang,
+                    view,
+                    *object,
+                    options,
+                    search.asks,
+                )
+            });
+            Some(
+                options
+                    .iter()
+                    .enumerate()
+                    .map(|(i, desc)| ChoiceOption {
+                        // The cost is the part that actually distinguishes two
+                        // alternative costs from each other; the words above it
+                        // only say which kind of thing it is. It is *also* what
+                        // fails for a pathway, whose two options cost nothing and
+                        // differ only in the name they print — which is why the
+                        // label names the face rather than the kind.
+                        //
+                        // The normal way has no words at all, so its cost is the
+                        // whole row, and a spell cast for nothing says `{0}`
+                        // rather than drawing an empty row.
+                        cost: if desc.cost.is_empty() {
+                            matches!(desc.kind, baylee_engine::choice::CastModeKind::Normal)
+                                .then(|| ManaCost::try_parse("{0}").ok())
+                                .flatten()
+                        } else {
+                            Some(desc.cost)
+                        },
+                        ..ChoiceOption::text(
+                            i,
+                            words
+                                .as_ref()
+                                .and_then(|words| words.get(i).cloned())
+                                .unwrap_or_else(|| cast_label(desc.kind, lang, *object, names)),
+                        )
+                    })
+                    .collect(),
+            )
+        }
         Prompt::ChooseSubtype { options } => Some(subtype_rows(options, filter, lang)),
         Prompt::ChooseCardType { options } => Some(card_type_rows(options, lang)),
         Prompt::ChooseCounterKind { choices } => Some(
@@ -1020,6 +1045,9 @@ pub struct Search<'a> {
     pub facts: Option<&'a baylee_client_core::cardquery::PoolFacts>,
     /// The ban lists the client holds, which `list:` reads.
     pub lists: Option<&'a baylee_client_core::cardquery::ListShelf>,
+    /// What the host says the question is about, which tells whose options a
+    /// choice made while something resolves lists.
+    pub asks: Option<&'a baylee_engine::engine::DecisionNote>,
 }
 
 impl<'a> From<&'a str> for Search<'a> {
@@ -1029,6 +1057,7 @@ impl<'a> From<&'a str> for Search<'a> {
             pool: None,
             facts: None,
             lists: None,
+            asks: None,
         }
     }
 }
@@ -1358,15 +1387,20 @@ fn walk_the_names(
 /// the row then draws its cost and nothing invented beside it: it said
 /// "Alternative cost" before.
 ///
-/// A mode that has no sentence of its own is one of three modal triggers
-/// that state their choice **inside** one sentence (Derevi, Inspirit,
-/// Tireless Provisioner): "put your choice of a +1/+1 counter or two charge
+/// A mode that has no sentence of its own is one of two modal triggers
+/// that state their choice **inside** one sentence (Inspirit, Tireless
+/// Provisioner): "put your choice of a +1/+1 counter or two charge
 /// counters". Its row says the card's own words for it, "a +1/+1 counter",
 /// which [`baylee_cards::lines::inline_mode_words`] holds as a verbatim
 /// slice of the English Oracle sentence. English, because nothing can say
 /// where inside a translated sentence the choice sits; the player's language
 /// falls back to English everywhere the card's text cannot be paired. These
 /// rows read "Mode 1" and "Mode 2" until #319.
+///
+/// A choice made while something resolves or enters ("your choice of flying
+/// or haste") never comes here with words to find: its rows are written by
+/// [`baylee_client_core::choicewords::option_words`], from what each option
+/// does.
 ///
 /// Only a mode that is neither keeps its number: one whose card cannot be
 /// found, and the effect-less mode a player declines "choose up to one"
@@ -1381,6 +1415,17 @@ pub(crate) fn cast_label(
 ) -> String {
     use baylee_engine::choice::CastModeKind as K;
     match kind {
+        // A card that opens its own graveyard to itself names the keyword.
+        K::Permission(Some(source))
+            if source == object
+                && cast_card(names, object)
+                    .and_then(baylee_cards::by_index)
+                    .is_some_and(|def| {
+                        baylee_cards_dsl::harmonize_cost(def.abilities).is_some()
+                    }) =>
+        {
+            Phrase::CastHarmonize.text(lang).to_string()
+        }
         K::Permission(source) => source.and_then(|source| names.of(source, 0)).map_or_else(
             || Phrase::CastPermissionUnlimited.text(lang).to_string(),
             |name| format!("{}: {name}", Phrase::CastPermission.text(lang)),
@@ -1419,9 +1464,13 @@ pub(crate) fn cast_label(
         K::Normal => String::new(),
         K::Kicked => Phrase::CastKicked.text(lang).to_string(),
         K::OptionalCost => {
-            let grants_flash = cast_card(names, object)
+            let face = cast_card(names, object)
                 .and_then(baylee_cards::by_index)
-                .is_some_and(|def| def.faces[0].optional_cost_grants_flash);
+                .map(|def| &def.faces[0]);
+            if let Some(row) = teamwork_row(lang, face.and_then(|face| face.optional_cost)) {
+                return row;
+            }
+            let grants_flash = face.is_some_and(|face| face.optional_cost_grants_flash);
             if grants_flash {
                 Phrase::CastOptionalFlash
             } else {
@@ -1439,11 +1488,22 @@ pub(crate) fn cast_label(
         // words, in the order the card prints them, which is the order they
         // happen in (CR 608.2c), joined by the plus a spree card lists them
         // under.
-        K::Modes(set) => (0..u8::BITS as usize)
-            .filter(|i| set & (1 << i) != 0)
-            .map(|i| mode_label(lang, object, names, i))
-            .collect::<Vec<_>>()
-            .join(" + "),
+        K::Modes(set) => {
+            let modes = (0..u8::BITS as usize)
+                .filter(|i| set & (1 << i) != 0)
+                .map(|i| mode_label(lang, object, names, i))
+                .collect::<Vec<_>>()
+                .join(" + ");
+            // "Choose both instead" for a price that is no mana: the row says
+            // it, since the mana it draws beside the words is unchanged.
+            let entwine = cast_card(names, object)
+                .and_then(baylee_cards::by_index)
+                .and_then(|def| def.faces[0].entwine);
+            match teamwork_row(lang, entwine) {
+                Some(price) => format!("{price}: {modes}"),
+                None => modes,
+            }
+        }
         K::RepeatedModes(packed) => {
             let parts: Vec<String> = (0..8usize)
                 .filter_map(|i| {

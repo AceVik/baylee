@@ -10,7 +10,7 @@ card!(
     oracle_id = "5c80d39e-f3af-4d24-bca0-19f0bd0f5082",
     scryfall_id = "86956f26-3761-4841-a9b5-f8205bf01f19",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Heat Shimmer",
         mana_cost = mana!("{2}{R}"),
@@ -21,11 +21,20 @@ card!(
             target: TargetSpec::Object(&Filter::CREATURE),
             controller: PlayerRel::You,
             amount: Amount::Fixed(1),
-            mods: &[CopyMod::AddKeyword(KeywordSet::HASTE)],
+            mods: &[
+                CopyMod::AddKeyword(KeywordSet::HASTE),
+                CopyMod::GrantAbility(&triggered!(
+                    Trigger::StepBegin {
+                        step: StepKind::End,
+                        whose: PlayerRel::EachPlayer
+                    },
+                    &[Effect::exile(TargetSpec::ThisObject)]
+                ))
+            ],
             tapped: false,
             attacking: false,
             haste_until_eot: false,
-            cleanup: CopyCleanup::ExileAtNextEndStep
+            cleanup: CopyCleanup::None
         }],
         targets = Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE)))
     ),],

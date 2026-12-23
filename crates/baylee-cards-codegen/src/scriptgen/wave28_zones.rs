@@ -50,6 +50,9 @@ impl Tx<'_> {
         ) {
             return Some(effs);
         }
+        if let Some(effs) = Self::lane_mixed2_library_exile_all_but_bottom(p) {
+            return Some(effs);
+        }
         if let Some(effs) =
             Self::wave28_zones_cza_library_to_exile(p, target, targets_a_player, prior_target_used)
         {
@@ -1352,10 +1355,13 @@ impl Tx<'_> {
         }
 
         let cond_expr = self.filter_expr(&cond_present)?;
-        let cond_ref = if cond_expr == "Filter::Any" {
-            "&Filter::Any".to_string()
+        let returned = if cond_expr == "Filter::Any" {
+            "Filter::IsRemembered".to_string()
         } else {
-            format!("&{}", self.body.filter_static("REANIMATE_COND", &cond_expr))
+            self.body.filter_static(
+                "REANIMATE_COND",
+                &format!("Filter::And(&[Filter::IsRemembered, {cond_expr}])"),
+            )
         };
         let move_eff = if tapped {
             format!(
@@ -1380,10 +1386,8 @@ impl Tx<'_> {
         Some(vec![format!(
             "Effect::CaptureAffected {{ \
              first: &[{move_eff}], \
-             then: &[Effect::ForEachRemembered {{ \
-             filter: {cond_ref}, \
-             effects: &[Effect::AddCounter {{ target: TargetSpec::EventObject, \
-             kind: {kind}, amount: {amount} }}] }}] }}"
+             then: &[Effect::AddCounterFilter {{ filter: &{returned}, \
+             kind: {kind}, amount: {amount} }}] }}"
         )])
     }
 
@@ -2142,7 +2146,7 @@ impl Tx<'_> {
                  rest: PeekRestDest::StayInOrder, if_picked: &[] }}"
             );
             let eff = format!(
-                "Effect::IfCondition {{ condition: Condition::WasBargained, \
+                "Effect::IfCondition {{ condition: Condition::Bargained, \
                  then: &[{bf_peek}, Effect::ShuffleLibrary {{ who: PlayerRel::You }}], \
                  otherwise: &[{hand_peek}, Effect::ShuffleLibrary {{ who: PlayerRel::You }}] }}"
             );
@@ -2656,7 +2660,7 @@ impl Tx<'_> {
     /// 2. `Graveyard -> Hand | DestinationAlternative$ Battlefield | DestAltSVar$ MANDATORY X`
     ///    where `X = Count$Kicked.1.0` -> `Effect::IfKicked`.
     /// 3. `Graveyard -> Hand | DestinationAlternative$ Battlefield | DestAltSVar$ TriggeredCard$Valid <Subtype>`
-    ///    -> `Effect::IfObjectMatches(EventObject, <Subtype>, ChooseOne([Battlefield, Hand]), Hand)`.
+    ///    -> `Effect::IfCondition(ObjectMatches(EventObject, <Subtype>), ChooseOne([Battlefield, Hand]), Hand)`.
     pub(super) fn wave28_zones_destination_alt(
         &mut self,
         p: &mut Params,
@@ -2723,7 +2727,7 @@ impl Tx<'_> {
                 };
                 *p = probe;
                 return Some(vec![format!(
-                    "Effect::IfObjectMatches {{ target: TargetSpec::EventObject,                      filter: {cond_ref},                      then: &[Effect::ChooseOne {{ choices: &[                     Effect::GraveyardToBattlefield {{ target: {target}, owner_control: false, counters: None }},                      Effect::GraveyardToHand {{ target: {target} }}] }}],                      otherwise: &[Effect::GraveyardToHand {{ target: {target} }}] }}"
+                    "Effect::IfCondition {{ condition: Condition::ObjectMatches {{ what: &TargetSpec::EventObject, filter: {cond_ref} }},                      then: &[Effect::ChooseOne {{ choices: &[                     Effect::GraveyardToBattlefield {{ target: {target}, owner_control: false, counters: None }},                      Effect::GraveyardToHand {{ target: {target} }}] }}],                      otherwise: &[Effect::GraveyardToHand {{ target: {target} }}] }}"
                 )]);
             }
         }

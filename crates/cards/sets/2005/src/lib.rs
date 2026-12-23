@@ -31,6 +31,8 @@ pub mod akuta_born_of_ash;
 pub mod araba_mothrider;
 #[path = "sok/arashi_the_sky_asunder.rs"]
 pub mod arashi_the_sky_asunder;
+#[path = "psal/arctic_nishoba.rs"]
+pub mod arctic_nishoba;
 #[path = "bok/ashen_monstrosity.rs"]
 pub mod ashen_monstrosity;
 #[path = "sok/ashes_of_the_fallen.rs"]
@@ -87,6 +89,8 @@ pub mod brainspoil;
 pub mod breath_of_fury;
 #[path = "sok/briarknit_kami.rs"]
 pub mod briarknit_kami;
+#[path = "rav/brightflame.rs"]
+pub mod brightflame;
 #[path = "bok/budoka_pupil.rs"]
 pub mod budoka_pupil;
 #[path = "psal/burning_tree_bloodscale.rs"]
@@ -107,6 +111,8 @@ pub mod carven_caryatid;
 pub mod celestial_kirin;
 #[path = "rav/centaur_safeguard.rs"]
 pub mod centaur_safeguard;
+#[path = "rav/cerulean_sphinx.rs"]
+pub mod cerulean_sphinx;
 #[path = "rav/chant_of_vitu_ghazi.rs"]
 pub mod chant_of_vitu_ghazi;
 #[path = "rav/char.rs"]
@@ -121,6 +127,8 @@ pub mod chord_of_calling;
 pub mod civic_wayfinder;
 #[path = "bok/clash_of_realities.rs"]
 pub mod clash_of_realities;
+#[path = "rav/cleansing_beam.rs"]
+pub mod cleansing_beam;
 #[path = "rav/clinging_darkness.rs"]
 pub mod clinging_darkness;
 #[path = "sok/cloudhoof_kirin.rs"]
@@ -137,6 +145,8 @@ pub mod conclave_equenaut;
 pub mod conclave_phalanx;
 #[path = "rav/conclave_s_blessing.rs"]
 pub mod conclave_s_blessing;
+#[path = "rav/congregation_at_dawn.rs"]
+pub mod congregation_at_dawn;
 #[path = "rav/consult_the_necrosages.rs"]
 pub mod consult_the_necrosages;
 #[path = "rav/convolute.rs"]
@@ -179,6 +189,8 @@ pub mod dense_canopy;
 pub mod descendant_of_kiyomaro;
 #[path = "sok/descendant_of_masumaro.rs"]
 pub mod descendant_of_masumaro;
+#[path = "sok/descendant_of_soramaro.rs"]
+pub mod descendant_of_soramaro;
 #[path = "psal/detainment_spell.rs"]
 pub mod detainment_spell;
 #[path = "rav/devouring_light.rs"]
@@ -197,6 +209,8 @@ pub mod dimir_infiltrator;
 pub mod dimir_machinations;
 #[path = "rav/dimir_signet.rs"]
 pub mod dimir_signet;
+#[path = "rav/disembowel.rs"]
+pub mod disembowel;
 #[path = "rav/divebomber_griffin.rs"]
 pub mod divebomber_griffin;
 #[path = "rav/dizzy_spell.rs"]
@@ -209,6 +223,8 @@ pub mod dosan_s_oldest_chant;
 pub mod doubling_season;
 #[path = "rav/dowsing_shaman.rs"]
 pub mod dowsing_shaman;
+#[path = "rav/drake_familiar.rs"]
+pub mod drake_familiar;
 #[path = "sok/dreamcatcher.rs"]
 pub mod dreamcatcher;
 #[path = "rav/drift_of_phantasms.rs"]
@@ -221,6 +237,8 @@ pub mod drooling_groodion;
 pub mod dryad_s_caress;
 #[path = "rav/duskmantle_house_of_shadow.rs"]
 pub mod duskmantle_house_of_shadow;
+#[path = "sok/ebony_owl_netsuke.rs"]
+pub mod ebony_owl_netsuke;
 #[path = "sok/elder_pine_of_jukai.rs"]
 pub mod elder_pine_of_jukai;
 #[path = "rav/elvish_skysweeper.rs"]
@@ -281,6 +299,8 @@ pub mod flow_of_ideas;
 pub mod followed_footsteps;
 #[path = "sok/footsteps_of_the_goryo.rs"]
 pub mod footsteps_of_the_goryo;
+#[path = "bok/forked_branch_garami.rs"]
+pub mod forked_branch_garami;
 #[path = "sok/freed_from_the_real.rs"]
 pub mod freed_from_the_real;
 #[path = "psal/freewind_equenaut.rs"]
@@ -291,6 +311,8 @@ pub mod frenzied_goblin;
 pub mod frost_ogre;
 #[path = "bok/frostling.rs"]
 pub mod frostling;
+#[path = "bok/fumiko_the_lowblood.rs"]
+pub mod fumiko_the_lowblood;
 #[path = "rav/galvanic_arc.rs"]
 pub mod galvanic_arc;
 #[path = "rav/gate_hound.rs"]
@@ -443,6 +465,8 @@ pub mod iizuka_the_ruthless;
 pub mod in_the_web_of_war;
 #[path = "sok/iname_as_one.rs"]
 pub mod iname_as_one;
+#[path = "rav/incite_hysteria.rs"]
+pub mod incite_hysteria;
 #[path = "bok/indebted_samurai.rs"]
 pub mod indebted_samurai;
 #[path = "rav/indentured_oaf.rs"]
@@ -479,6 +503,8 @@ pub mod ishi_ishi_akki_crackshot;
 pub mod ivory_crane_netsuke;
 #[path = "rav/ivy_dancer.rs"]
 pub mod ivy_dancer;
+#[path = "bok/iwamori_of_the_open_fist.rs"]
+pub mod iwamori_of_the_open_fist;
 #[path = "psal/jedit_ojanen_of_efrava.rs"]
 pub mod jedit_ojanen_of_efrava;
 #[path = "psal/jedit_s_dragoons.rs"]
@@ -545,6 +571,8 @@ pub mod kuro_s_taken;
 pub mod kyoki_sanity_s_eclipse;
 #[path = "rav/last_gasp.rs"]
 pub mod last_gasp;
+#[path = "rav/leave_no_trace.rs"]
+pub mod leave_no_trace;
 #[path = "psal/leyline_of_the_meek.rs"]
 pub mod leyline_of_the_meek;
 #[path = "rav/life_from_the_loam.rs"]
@@ -589,6 +617,8 @@ pub mod masumaro_first_to_live;
 pub mod matsu_tribe_birdstalker;
 #[path = "bok/matsu_tribe_sniper.rs"]
 pub mod matsu_tribe_sniper;
+#[path = "sok/measure_of_wickedness.rs"]
+pub mod measure_of_wickedness;
 #[path = "sok/meishin_the_mind_cage.rs"]
 pub mod meishin_the_mind_cage;
 #[path = "bok/mending_hands.rs"]
@@ -603,6 +633,8 @@ pub mod minamo_sightbender;
 pub mod mindmoil;
 #[path = "sok/miren_the_moaning_well.rs"]
 pub mod miren_the_moaning_well;
+#[path = "bok/mirror_gallery.rs"]
+pub mod mirror_gallery;
 #[path = "bok/mistblade_shinobi.rs"]
 pub mod mistblade_shinobi;
 #[path = "rav/mnemonic_nexus.rs"]
@@ -649,6 +681,8 @@ pub mod ninja_of_the_deep_hours;
 pub mod nullmage_shepherd;
 #[path = "rav/nullstone_gargoyle.rs"]
 pub mod nullstone_gargoyle;
+#[path = "sok/o_naginata.rs"]
+pub mod o_naginata;
 #[path = "rav/oathsworn_giant.rs"]
 pub mod oathsworn_giant;
 #[path = "sok/oboro_breezecaller.rs"]
@@ -701,6 +735,8 @@ pub mod petalmane_baku;
 pub mod phytohydra;
 #[path = "sok/pithing_needle.rs"]
 pub mod pithing_needle;
+#[path = "rav/plague_boiler.rs"]
+pub mod plague_boiler;
 #[path = "psal/plagued_rusalka.rs"]
 pub mod plagued_rusalka;
 #[path = "sok/plow_through_reito.rs"]
@@ -731,8 +767,12 @@ pub mod pus_kami;
 pub mod putrefy;
 #[path = "rav/quickchange.rs"]
 pub mod quickchange;
+#[path = "bok/quillmane_baku.rs"]
+pub mod quillmane_baku;
 #[path = "rav/rain_of_embers.rs"]
 pub mod rain_of_embers;
+#[path = "rav/rally_the_righteous.rs"]
+pub mod rally_the_righteous;
 #[path = "sok/raving_oni_slave.rs"]
 pub mod raving_oni_slave;
 #[path = "rav/razia_boros_archangel.rs"]
@@ -751,6 +791,8 @@ pub mod reki_the_history_of_kamigawa;
 pub mod remand;
 #[path = "sok/rending_vines.rs"]
 pub mod rending_vines;
+#[path = "rav/reroute.rs"]
+pub mod reroute;
 #[path = "sok/reverence.rs"]
 pub mod reverence;
 #[path = "rav/ribbons_of_night.rs"]
@@ -775,6 +817,8 @@ pub mod sabertooth_alley_cat;
 pub mod sacred_foundry;
 #[path = "rav/sadistic_augermage.rs"]
 pub mod sadistic_augermage;
+#[path = "sok/sakashima_the_impostor.rs"]
+pub mod sakashima_the_impostor;
 #[path = "bok/sakiko_mother_of_summer.rs"]
 pub mod sakiko_mother_of_summer;
 #[path = "sok/sakura_tribe_scout.rs"]
@@ -943,6 +987,8 @@ pub mod sunhome_fortress_of_the_legion;
 pub mod supply;
 #[path = "rav/suppression_field.rs"]
 pub mod suppression_field;
+#[path = "rav/surge_of_zeal.rs"]
+pub mod surge_of_zeal;
 #[path = "rav/surveilling_sprite.rs"]
 pub mod surveilling_sprite;
 #[path = "rav/svogthos_the_restless_tomb.rs"]
@@ -1051,6 +1097,8 @@ pub mod veteran_armorer;
 pub mod viashino_fangtail;
 #[path = "rav/viashino_slasher.rs"]
 pub mod viashino_slasher;
+#[path = "rav/vigor_mortis.rs"]
+pub mod vigor_mortis;
 #[path = "rav/vindictive_mob.rs"]
 pub mod vindictive_mob;
 #[path = "rav/vinelasher_kudzu.rs"]
@@ -1063,6 +1111,10 @@ pub mod vitu_ghazi_the_city_tree;
 pub mod votary_of_the_conclave;
 #[path = "rav/voyager_staff.rs"]
 pub mod voyager_staff;
+#[path = "rav/vulturous_zombie.rs"]
+pub mod vulturous_zombie;
+#[path = "bok/walker_of_secret_ways.rs"]
+pub mod walker_of_secret_ways;
 #[path = "rav/war_torch_goblin.rs"]
 pub mod war_torch_goblin;
 #[path = "bok/ward_of_piety.rs"]
@@ -1081,6 +1133,10 @@ pub mod wine_of_blood_and_iron;
 pub mod wizened_snitches;
 #[path = "rav/woebringer_demon.rs"]
 pub mod woebringer_demon;
+#[path = "rav/wojek_embermage.rs"]
+pub mod wojek_embermage;
+#[path = "rav/wojek_siren.rs"]
+pub mod wojek_siren;
 #[path = "rav/woodwraith_corrupter.rs"]
 pub mod woodwraith_corrupter;
 #[path = "rav/woodwraith_strangler.rs"]

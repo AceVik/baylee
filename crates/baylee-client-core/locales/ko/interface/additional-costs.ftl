@@ -1,4 +1,4 @@
-CostChoiceHeading = 추가비용 선택
+CostChoiceHeading = 지불 방법 선택
 CostChoiceMana = { $mana } 지불
 CostChoiceCreature = 생물 한 개 희생
 CostChoiceArtifact = 마법물체 한 개 희생
@@ -10,3 +10,4 @@ CostChoiceReveal = 손에서 { $subtype } 카드 한 장 공개
 CostChoiceExileTwo = 내 무덤에서 카드 두 장 추방
 CostChoiceForage = 먹이찾기
 CostChoiceBlight = 내 생물에 −1/−1 카운터 { $amount }개
+CostChoiceLoyalty = 내 플레인즈워커에서 충성 카운터 1개 제거

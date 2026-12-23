@@ -3,7 +3,9 @@
 
 use super::*;
 use crate::object::Status;
-use baylee_cards_dsl::{Amount, Filter, TargetReq, TargetSpec, activated, spell, triggered};
+use baylee_cards_dsl::{
+    Amount, Filter, TargetReq, TargetSpec, Trigger, activated, spell, triggered,
+};
 use baylee_core::generated::subtypes::{artifact::EQUIPMENT, enchantment::AURA};
 
 const BLADE: u32 = 99_950;

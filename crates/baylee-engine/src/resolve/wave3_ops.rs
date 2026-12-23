@@ -342,7 +342,7 @@ pub(super) fn advance_repeat_frame(
                 return None;
             }
         };
-        let mut pass = flatten(step_effects);
+        let mut pass = program(state, step_effects);
         pass.push(op);
         let at = res.pc + 1;
         res.effects.splice(at..at, pass);
@@ -369,7 +369,19 @@ pub(super) fn exec_for_each_player(
             return None;
         }
         let cap = super::immediate::REPEAT_CAP as usize;
-        let mut seats = eval::players(players, state, res.controller).unwrap_or_default();
+        // Who the resolution remembers, and which players "two target players"
+        // are, only the resolution can say.
+        let mut seats = if matches!(
+            players,
+            PlayerRel::RememberedPlayer
+                | PlayerRel::RememberedOpponent
+                | PlayerRel::UnrememberedPlayer
+                | PlayerRel::Chosen
+        ) {
+            super::players_of(players, state, res.controller, res)
+        } else {
+            eval::players(players, state, res.controller).unwrap_or_default()
+        };
         seats.sort_by_key(|p| crate::battle::sba::apnap_distance(state, *p));
         seats.truncate(cap);
         seats.reverse();
@@ -384,7 +396,7 @@ pub(super) fn exec_for_each_player(
             saved_event_player: res.subject.event_player(),
         });
     }
-    advance_repeat_frame(state, res, effects, op)
+    damage_together::advance(state, res, effects, op)
 }
 
 /// Start executing ordered `(player, branch_index)` steps for [`Effect::PlayersChooseMode`].
@@ -474,7 +486,7 @@ pub(super) fn choose_card_start(
     let avail = u8::try_from(options.len()).unwrap_or(u8::MAX);
     let max_clamped = u8::try_from(max_n).unwrap_or(u8::MAX).min(avail);
     let min_clamped = min.min(max_clamped);
-    let prompt = super::wave13a::choose_prompt_for(zone, movement);
+    let prompt = super::wave13a::choose_prompt_in(res, zone, movement, then);
     res.awaiting = Some(AwaitingOp::ChooseCardOp {
         zone,
         movement,
@@ -724,7 +736,7 @@ fn schedule_chosen_then(
 ) {
     if chosen.len() == 1 {
         let next = res.pc + 1;
-        res.effects.splice(next..next, flatten(then));
+        res.effects.splice(next..next, program(state, then));
         return;
     }
     let sentinel = Effect::RepeatEach {
@@ -812,7 +824,12 @@ pub(super) fn peek_and_reveal_start(
             })
             .collect()
     };
-    if max_pick == 0 && !reveal_all && matches!(rest, PeekRestDest::StayInOrder) {
+    // One card to put back has no order to ask about, and is seen all the same.
+    if max_pick == 0
+        && !reveal_all
+        && (matches!(rest, PeekRestDest::StayInOrder)
+            || (matches!(rest, PeekRestDest::TopAnyOrder) && top.len() == 1))
+    {
         res.awaiting = Some(AwaitingOp::InspectHand);
         return Some(Pending::ChooseCards {
             player: you,
@@ -981,7 +998,7 @@ fn peek_and_reveal_finish_inner(
     }
     if !chosen.is_empty() && !if_picked.is_empty() {
         let next = res.pc + 1;
-        res.effects.splice(next..next, flatten(if_picked));
+        res.effects.splice(next..next, program(state, if_picked));
     }
     place_peek_rest(state, res, lib_owner, remaining, rest)
 }
@@ -1315,7 +1332,7 @@ fn advance_hand_reveal(
     }
     if any_revealed && !if_revealed.is_empty() {
         let next = res.pc + 1;
-        res.effects.splice(next..next, flatten(if_revealed));
+        res.effects.splice(next..next, program(state, if_revealed));
     }
     None
 }

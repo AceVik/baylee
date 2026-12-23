@@ -26,10 +26,12 @@ card!(
     abilities = &[triggered!(
         Trigger::ETB,
         &[Effect::CaptureAffected {
-            first: &[Effect::SearchLibrary {
-                filter: &SEARCH1,
-                finds: &[Find::HAND],
-                optional: true
+            first: &[Effect::MayDo {
+                effects: &[Effect::SearchLibrary {
+                    filter: &SEARCH1,
+                    finds: &[Find::HAND],
+                    optional: false
+                }]
             }],
             then: &[Effect::IfCondition {
                 condition: Condition::Not(&Condition::AmountAtLeast(Amount::RememberedCount, 1)),

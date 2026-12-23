@@ -1071,9 +1071,9 @@ fn a_comparison_with_the_sources_power_and_a_destroy_at_the_next_end_step() {
         giant.statics
     );
     for refused_card in [
-        // `X` is not the source's power.
+        // `X` is not a number the reader knows.
         "A:AB$ Pump | Cost$ T | ValidTgts$ Creature.toughnessLTX | KW$ Flying\n\
-         SVar:X:Count$Valid Island.YouCtrl",
+         SVar:X:Count$NoSuchNumber",
         // Another delayed sentence, and a delayed one about no target.
         "A:AB$ Pump | Cost$ T | ValidTgts$ Creature | KW$ Haste | AtEOT$ Sacrifice",
         "A:AB$ Pump | Cost$ R | Defined$ Self | NumAtt$ +1 | AtEOT$ Destroy",
@@ -5351,7 +5351,7 @@ fn wave22b_effect_static_modes_and_one_shot_spells() {
     for expected in [
         "Modifier::LifeTotalCantChange { who: PlayerRel::EachPlayer }",
         "Modifier::CantLoseLife { who: PlayerRel::EachOpponent }",
-        "Modifier::OpponentsCantSearch",
+        "Modifier::Rule(StaticRule::CantSearchLibraries { who: PlayerRel::EachOpponent })",
         "Modifier::PlayersCantPlay(&Filter::LAND)",
     ] {
         assert!(
@@ -5359,6 +5359,21 @@ fn wave22b_effect_static_modes_and_one_shot_spells() {
             "missing {expected}: {lock_out}"
         );
     }
+
+    // "Players can't search libraries this turn. Draw a card."
+    let doubt = read(
+        "Name:NoSearchTurn\nManaCost:2 U\nTypes:Instant\n\
+         A:SP$ Effect | StaticAbilities$ S | SubAbility$ D\n\
+         SVar:S:Mode$ Continuous | Affected$ Player | AddKeyword$ CantSearchLibrary\n\
+         SVar:D:DB$ Draw",
+    );
+    assert!(
+        doubt.abilities.join("").contains(
+            "Modifier::Rule(StaticRule::CantSearchLibraries { who: PlayerRel::EachPlayer }), Duration::UntilEndOfTurn"
+        ),
+        "{:?}",
+        doubt.abilities
+    );
 
     // One-shot ForgetOnCast$ specials: Improvise and mana-any-type.
     let improvise = read(
@@ -5383,12 +5398,11 @@ fn wave22b_effect_static_modes_and_one_shot_spells() {
     );
 
     // Refusals: per-player CantPlayLand, resolution-pinned CantChangeLife/CantLoseLife,
-    // all-player CantSearchLibrary, non-combat CantPreventDamage, Mode$ MustBlock.
+    // non-combat CantPreventDamage, Mode$ MustBlock.
     for bad in [
         "Name:BadLandLock\nManaCost:1 R\nTypes:Sorcery\nA:SP$ Effect | StaticAbilities$ S\nSVar:S:Mode$ CantPlayLand | Player$ You",
         "Name:BadRemChange\nManaCost:2 W\nTypes:Instant\nA:SP$ Effect | ValidTgts$ Player | RememberObjects$ Targeted | StaticAbilities$ S\nSVar:S:Mode$ CantChangeLife | ValidPlayer$ Player.IsRemembered",
         "Name:BadRemLose\nManaCost:2 W\nTypes:Instant\nA:SP$ Effect | ValidTgts$ Player | RememberObjects$ Targeted | StaticAbilities$ S\nSVar:S:Mode$ CantLoseLife | ValidPlayer$ Player.IsRemembered",
-        "Name:BadAllSearch\nManaCost:2 U\nTypes:Instant\nA:SP$ Effect | StaticAbilities$ S\nSVar:S:Mode$ CantSearchLibrary | ValidPlayer$ Player",
         "Name:BadNoPrev\nManaCost:1 R\nTypes:Instant\nA:SP$ Effect | StaticAbilities$ S\nSVar:S:Mode$ CantPreventDamage | ValidTarget$ Creature",
         "Name:BadMustBlock\nManaCost:1 G\nTypes:Instant\nA:SP$ Effect | ValidTgts$ Creature | RememberObjects$ Targeted | StaticAbilities$ S\nSVar:S:Mode$ MustBlock | ValidCreature$ Creature.IsRemembered",
     ] {
@@ -5628,7 +5642,6 @@ fn wave22b_hand_exile_targetmin_and_zone_all() {
         "Name:BadOppHandEx\nManaCost:B\nTypes:Sorcery\nA:SP$ ChangeZone | Origin$ Hand | Destination$ Exile | DefinedPlayer$ Opponent | ChangeType$ Card | ChangeNum$ 1 | Hidden$ True",
         "Name:BadTwoHandEx\nManaCost:B\nTypes:Sorcery\nA:SP$ ChangeZone | Origin$ Hand | Destination$ Exile | ChangeType$ Card | ChangeNum$ 2 | Hidden$ True",
         "Name:BadFaceDownHandEx\nManaCost:B\nTypes:Sorcery\nA:SP$ ChangeZone | Origin$ Hand | Destination$ Exile | ChangeType$ Card | ChangeNum$ 1 | Hidden$ True | ExileFaceDown$ True",
-        "Name:BadMaxMismatch\nManaCost:B\nTypes:Sorcery\nA:SP$ ChangeZone | ValidTgts$ Creature.YouOwn | TgtZone$ Graveyard | TargetMin$ 0 | TargetMax$ X | Origin$ Graveyard | Destination$ Exile\nSVar:X:Count$ValidGraveyard Artifact.YouOwn",
     ] {
         assert!(refused(bad), "must refuse: {bad}");
     }
@@ -6990,8 +7003,9 @@ fn temporal_firestorm_taborax_durkwood_and_trigger_optionality_fixes() {
         ooze.abilities[0]
     );
 
-    // 8. Rikala / Timeless Witness: OptionalDecider$ You when Oracle lacks "may" is refused.
-    for bad in [
+    // 8. Rikala / Timeless Witness: `OptionalDecider$ You` on a card that
+    // prints no "may" is done, not offered.
+    for mandatory in [
         "Name:Rikala, Homarid King\nManaCost:1 G U\nTypes:Legendary Creature Lobster Noble\nPT:0/4\n\
          T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | OptionalDecider$ You | Execute$ TrigPut\n\
          SVar:TrigPut:DB$ PutCounter | Defined$ Self | CounterType$ TIDE | CounterNum$ 1\n\
@@ -7001,7 +7015,14 @@ fn temporal_firestorm_taborax_durkwood_and_trigger_optionality_fixes() {
          SVar:TrigRet:DB$ ChangeZone | Origin$ Graveyard | Destination$ Hand | ValidTgts$ Card.YouCtrl\n\
          Oracle:When Timeless Witness enters, return target card from your graveyard to your hand.",
     ] {
-        assert!(refused(bad), "must refuse:\n{bad}");
+        let body = read(mandatory);
+        assert!(
+            !body.abilities[0].contains("MayDo") && !body.abilities[0].contains("optional: true"),
+            "{}",
+            body.abilities[0]
+        );
+        let offered = mandatory.replace("Oracle:", "Oracle:You may do this: ");
+        assert!(read(&offered).abilities[0].contains("MayDo"), "{offered}");
     }
 }
 
@@ -8091,7 +8112,7 @@ fn wave28_effects_special_actions_and_combat_watches() {
     assert!(
         combat_ping.abilities[0].contains("TargetSpec::ObjectOfEventPlayer(")
             && combat_ping.abilities[0].contains(
-                "Effect::EventObjectDealsDamage { amount: Amount::EventAmount, target: TargetSpec::Target }"
+                "Effect::EventObjectDealsDamage { amount: Amount::EventAmount, target: TargetSpec::ObjectOfEventPlayer(&Filter::CREATURE) }"
             ),
         "expected ObjectOfEventPlayer + EventObjectDealsDamage: {}",
         combat_ping.abilities[0]

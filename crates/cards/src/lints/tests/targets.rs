@@ -432,6 +432,48 @@ fn every_layer_in_the_pool_is_the_one_its_modifier_derives() {
     );
 }
 
+/// A size counted by an amount that asks for a size is caught, however deep
+/// the count holds it, and no card of the pool states one.
+#[test]
+fn a_size_is_counted_by_nothing_that_asks_for_a_size() {
+    use crate::dsl::effect::{Amount, ZoneSel};
+    use crate::dsl::static_ability::PtCount;
+    static STRONG: Filter = Filter::And(&[Filter::CREATURE, Filter::PowerAtLeast(4)]);
+    static MANY: Amount = Amount::CountOf {
+        filter: &Filter::CREATURE,
+        zone: ZoneSel::Battlefield,
+    };
+    static STRONG_ONES: Amount = Amount::CountOf {
+        filter: &STRONG,
+        zone: ZoneSel::Battlefield,
+    };
+    static POWERS: Amount = Amount::TotalPowerAmong(&Filter::CREATURE);
+    static DEEP: PtCount = PtCount::Twice(&PtCount::Of(&POWERS));
+    let sized = |count| {
+        AbilityDef::Static(crate::dsl::StaticAbility {
+            source_zone: baylee_cards_dsl::ZoneRef::Battlefield,
+            layer: Layer::PtCda,
+            filter: Filter::This,
+            modifier: Modifier::ModifyPTByCount(count),
+            condition: None,
+        })
+    };
+    let fault = |count| counted_size_fault(&sized(count));
+    assert_eq!(fault(PtCount::Of(&MANY)), None);
+    assert_eq!(fault(PtCount::YouControl(&STRONG)), None, "not an amount");
+    assert_eq!(fault(PtCount::Of(&STRONG_ONES)), Some(&STRONG_ONES));
+    assert_eq!(
+        fault(PtCount::Sum(&PtCount::Fixed(1), &DEEP)),
+        Some(&POWERS)
+    );
+    for def in crate::all() {
+        let faces = def.faces.iter().flat_map(|f| f.abilities.iter());
+        for ability in def.abilities.iter().chain(faces) {
+            assert_eq!(counted_size_fault(ability), None, "{}", def.name());
+        }
+    }
+}
+
 #[test]
 fn divided_counters_beside_team_pump_is_allowed_but_lone_team_pump_is_caught() {
     use crate::dsl::prelude::*;

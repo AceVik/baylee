@@ -268,22 +268,83 @@ pub static MODES_PRINTED_INLINE: &[InlineModes] = &[
         face: 0,
         words: &["a Food token", "a Treasure token"],
     },
+    InlineModes {
+        card: baylee_core::generated::index::BOOT_NIPPER,
+        face: 0,
+        words: &["a deathtouch counter", "a lifelink counter"],
+    },
+    InlineModes {
+        card: baylee_core::generated::index::FEROCIOUS_TIGORILLA,
+        face: 0,
+        words: &["a trample counter", "a menace counter"],
+    },
+    InlineModes {
+        card: baylee_core::generated::index::FLYCATCHER_GIRAFFID,
+        face: 0,
+        words: &["a vigilance counter", "a reach counter"],
+    },
+    InlineModes {
+        card: baylee_core::generated::index::HELICA_GLIDER,
+        face: 0,
+        words: &["a flying counter", "a first strike counter"],
+    },
+    InlineModes {
+        card: baylee_core::generated::index::WINGFOLD_PTERON,
+        face: 0,
+        words: &["a flying counter", "a hexproof counter"],
+    },
 ];
 
 /// Choices made during resolution, separate from announcement-time modes.
-pub static RESOLUTION_CHOICES_PRINTED_INLINE: &[InlineModes] = &[InlineModes {
-    card: baylee_core::generated::index::DEREVI_EMPYRIAL_TACTICIAN,
-    face: 0,
-    words: &["tap", "untap"],
-}];
+pub static RESOLUTION_CHOICES_PRINTED_INLINE: &[InlineModes] = &[
+    InlineModes {
+        card: baylee_core::generated::index::DEREVI_EMPYRIAL_TACTICIAN,
+        face: 0,
+        words: &["tap", "untap"],
+    },
+    InlineModes {
+        card: baylee_core::generated::index::AVATAR_OF_DISCORD,
+        face: 0,
+        words: &["discard two cards", "sacrifice it"],
+    },
+    InlineModes {
+        card: baylee_core::generated::index::MAGMATIC_SPRINTER,
+        face: 0,
+        words: &[
+            "remove two oil counters",
+            "return this creature to its owner's hand",
+        ],
+    },
+    InlineModes {
+        card: baylee_core::generated::index::PILLAGING_HORDE,
+        face: 0,
+        words: &["discard a card at random", "sacrifice it"],
+    },
+    InlineModes {
+        card: baylee_core::generated::index::PLAGUE_BOILER,
+        face: 0,
+        words: &["Put a plague counter", "remove a plague counter"],
+    },
+];
 
 /// Names for resolution choices whose finite options are implicit in Oracle.
 /// These are rule-defined names, rather than verbatim printed sentence slices.
-static RESOLUTION_CHOICE_NAMES: &[InlineModes] = &[InlineModes {
-    card: baylee_core::generated::index::UNSTABLE_FRONTIER,
-    face: 0,
-    words: &["Plains", "Island", "Swamp", "Mountain", "Forest"],
-}];
+static RESOLUTION_CHOICE_NAMES: &[InlineModes] = &[
+    InlineModes {
+        card: baylee_core::generated::index::UNSTABLE_FRONTIER,
+        face: 0,
+        words: &["Plains", "Island", "Swamp", "Mountain", "Forest"],
+    },
+    InlineModes {
+        card: baylee_core::generated::index::GRIMDANCER,
+        face: 0,
+        words: &[
+            "Menace and deathtouch",
+            "Menace and lifelink",
+            "Deathtouch and lifelink",
+        ],
+    },
+];
 
 /// English words for an inline mode or a named resolution choice.
 /// Printed fragments use [`InlineModes`]; implicit options use rule-defined names.
@@ -296,10 +357,61 @@ pub fn inline_mode_words(card: CardIndex, face: usize, mode: usize) -> Option<&'
         .iter()
         .chain(RESOLUTION_CHOICES_PRINTED_INLINE)
         .chain(RESOLUTION_CHOICE_NAMES)
-        .find(|entry| entry.card == card && usize::from(entry.face) == face)?
-        .words
-        .get(mode)
-        .copied()
+        .find(|entry| entry.card == card && usize::from(entry.face) == face)
+        .map_or_else(
+            || {
+                draw_kind_words(card, face)
+                    .get(mode)
+                    .copied()
+                    .or_else(|| odd_or_even(card, face, mode))
+            },
+            |entry| entry.words.get(mode).copied(),
+        )
+}
+
+/// "Choose odd or even" (CR 608.2d) names its options by the quality each of
+/// the two sentences it chooses between looks for.
+fn odd_or_even(card: CardIndex, face: usize, mode: usize) -> Option<&'static str> {
+    use baylee_cards_dsl::{AbilityDef, Effect};
+    let mut odd = None;
+    for ability in crate::by_index(card)?.abilities_for_face(face) {
+        let (AbilityDef::Spell { effects, .. }
+        | AbilityDef::Triggered { effects, .. }
+        | AbilityDef::Activated { effects, .. }
+        | AbilityDef::ActivatedConditional { effects, .. }) = ability
+        else {
+            continue;
+        };
+        Effect::walk(effects, &mut 0, &mut |effect| {
+            if let Effect::ChooseOne { choices } = effect
+                && let Some(
+                    Effect::DestroyAll { filter, .. }
+                    | Effect::ExileAll { filter, .. }
+                    | Effect::ReturnAllToHand { filter, .. },
+                ) = choices.get(mode)
+            {
+                odd = filter.mana_value_parity();
+            }
+        });
+    }
+    odd.map(|odd| if odd { "odd" } else { "even" })
+}
+
+/// "Choose land or nonland", said of any card whose draw replacement asks it.
+fn draw_kind_words(card: CardIndex, face: usize) -> &'static [&'static str] {
+    use baylee_cards_dsl::{DrawInstead, ReplacementRule};
+    let asks = crate::by_index(card).is_some_and(|def| {
+        def.abilities_for_face(face).iter().any(|ability| {
+            matches!(
+                ability,
+                AbilityDef::Replacement(ReplacementRule::DrawInstead {
+                    instead: DrawInstead::RevealUntilKind { .. },
+                    ..
+                })
+            )
+        })
+    });
+    if asks { &["land", "nonland"] } else { &[] }
 }
 
 /// Which printed sentence one **alternative cost** is stated by, if it is
@@ -1094,6 +1206,8 @@ mod tests {
     /// through Kuon, Ogre Ascendant), Plargg, Poppet
     /// Stitcher, Concealing Curtains, Azusa's Many Journeys, Polukranos
     /// Reborn, and Tetzin, Gnome Champion.
+    /// Card package 1 adds Aetherblade Agent, Invasion of Kamigawa and
+    /// Jennifer Walters.
     #[test]
     fn the_back_of_a_card_is_a_rarity() {
         let named: Vec<&str> = crate::generated::BY_INDEX
@@ -1119,6 +1233,7 @@ mod tests {
         "Bushi Tenderfoot",
         "Initiate of Blood",
         "Jushi Apprentice",
+        "Kitsune Mystic",
         "Nezumi Graverobber",
         "Nezumi Shortfang",
         "Orochi Eggwatcher",
@@ -1165,6 +1280,7 @@ mod tests {
         "Duskwatch Recruiter",
         "Elusive Tormentor",
         "Gatstaf Arsonists",
+        "Geier Reach Bandit",
         "Hanweir Militia Captain",
         "Harvest Hand",
         "Hermit of the Natterknolls",
@@ -1200,6 +1316,7 @@ mod tests {
         "Journey to Eternity",
         "Path of Mettle",
         "Profane Procession",
+        "Nicol Bolas, the Ravager",
         "Birgi, God of Storytelling",
         "Esika, God of the Tree",
         "Halvar, God of Battle",
@@ -1236,6 +1353,7 @@ mod tests {
         "Ballista Watcher",
         "Biolume Egg",
         "Bloodsworn Squire",
+        "Brine Comber",
         "Concealing Curtains",
         "Edgar, Charmed Groom",
         "Foreboding Statue",
@@ -1248,6 +1366,7 @@ mod tests {
         "Panicked Bystander",
         "Ragged Recluse",
         "Restless Bloodseeker",
+        "Soulcipher Board",
         "Volatile Arsonist",
         "Wolfkin Outcast",
         "Azusa's Many Journeys",
@@ -1258,6 +1377,7 @@ mod tests {
         "The Restoration of Eiganjo",
         "Tribute to Horobi",
         "Casal, Lurkwood Pathfinder",
+        "Aetherblade Agent",
         "Ayara, Widow of the Realm",
         "Blightreaper Thallid",
         "Captive Weird",
@@ -1271,6 +1391,7 @@ mod tests {
         "Invasion of Ixalan",
         "Invasion of Kaladesh",
         "Invasion of Kaldheim",
+        "Invasion of Kamigawa",
         "Invasion of Karsus",
         "Invasion of Mercadia",
         "Invasion of Moag",
@@ -1280,6 +1401,7 @@ mod tests {
         "Invasion of Theros",
         "Invasion of Tolvada",
         "Invasion of Ulgrotha",
+        "Invasion of Vryn",
         "Khenra Spellspear",
         "Nezumi Freewheeler",
         "Order of the Mirror",
@@ -1287,6 +1409,7 @@ mod tests {
         "Pyretic Prankster",
         "Seraph of New Capenna",
         "Sheoldred",
+        "Skyclave Aerialist",
         "Sun-Blessed Guardian",
         "Aclazotz, Deepest Betrayal",
         "Brass's Tunnel-Grinder",
@@ -1312,6 +1435,7 @@ mod tests {
         "Visage of Dread",
         "Waterlogged Hulk",
         "Grist, Voracious Larva",
+        "Sorin of House Markov",
         "Tamiyo, Inquisitive Student",
         "Bottomless Pool",
         "Defiled Crypt",
@@ -1334,8 +1458,10 @@ mod tests {
         "Cecil, Dark Knight",
         "Clive, Ifrit's Dominant",
         "Crystal Fragments",
+        "Dion, Bahamut's Dominant",
         "Garland, Knight of Cornelia",
         "Jecht, Reluctant Guardian",
+        "Jill, Shiva's Dominant",
         "Sidequest: Card Collection",
         "Sidequest: Catch a Fish",
         "Sidequest: Hunt the Mark",
@@ -1351,6 +1477,7 @@ mod tests {
         "Sygg, Wanderwine Wisdom",
         "Trystan, Callous Cultivator",
         "Bruce Banner",
+        "Jennifer Walters",
         "King T'Challa",
         "Monica Rambeau",
         "Tony Stark",

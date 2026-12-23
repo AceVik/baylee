@@ -446,6 +446,7 @@ pub(in crate::lobby) fn dispatch(
 
 pub(in crate::lobby) fn summary(value: DeckSummary) -> baylee_client_core::lobby::DeckSummary {
     let mut colors = baylee_core::color::ColorSet::EMPTY;
+    let mut led_by = Vec::new();
     let leaders: Vec<baylee_core::deckdigest::Leader> = value
         .commanders
         .iter()
@@ -453,6 +454,7 @@ pub(in crate::lobby) fn summary(value: DeckSummary) -> baylee_client_core::lobby
             let index = baylee_cards::decks::by_name(name)?;
             let def = baylee_cards::by_index(index)?;
             colors = colors.union(def.color_identity);
+            led_by.push(index);
             Some(baylee_core::deckdigest::Leader {
                 name: name.clone(),
                 scryfall_id: def.scryfall_id.to_owned(),
@@ -475,6 +477,7 @@ pub(in crate::lobby) fn summary(value: DeckSummary) -> baylee_client_core::lobby
         value.copies,
         value.side_copies,
         value.commanders.len(),
+        &led_by,
     );
     baylee_client_core::lobby::DeckSummary {
         id: value.id.to_string(),
@@ -498,12 +501,13 @@ fn shape_legality_hint(
     copies: u32,
     side_copies: u32,
     commanders: usize,
+    led_by: &[baylee_core::ids::CardIndex],
 ) -> baylee_client_core::lobby::DeckLegality {
-    use baylee_cards::formats::{Shape, limits_of, shape_of};
+    use baylee_cards::formats::{Shape, limits_led_by, shape_of};
 
     // Central only lists counts. A passing shape cannot confirm singleton
     // or catalog legality, so defer that verdict to the full check.
-    let bad = limits_of(format).is_some_and(|limits| {
+    let bad = limits_led_by(format, led_by).is_some_and(|limits| {
         let main = copies as usize;
         if side_copies as usize > limits.side {
             return true;
@@ -511,7 +515,7 @@ fn shape_legality_hint(
         if shape_of(format) == Some(Shape::Commander) {
             // A stored leader may already be included in the main rows.
             return !(1..=2).contains(&commanders)
-                || main > limits.main
+                || (limits.exact && main > limits.main)
                 || main.saturating_add(commanders) < limits.main;
         }
         commanders > 0 || main < limits.main || (limits.exact && main != limits.main)
@@ -621,7 +625,7 @@ mod tests {
     #[test]
     fn summary_uses_the_sideboard_limit_of_each_format() {
         let illegal =
-            |key, main, side, leaders| shape_legality_hint(key, main, side, leaders).illegal();
+            |key, main, side, leaders| shape_legality_hint(key, main, side, leaders, &[]).illegal();
         assert!(!illegal("highlander", 100, 15, 0));
         assert!(illegal("highlander", 100, 16, 0));
         assert!(illegal("highlander", 101, 0, 0));

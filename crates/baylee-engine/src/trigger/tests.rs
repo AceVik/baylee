@@ -2,6 +2,7 @@ use super::events::event_object_of;
 use super::matching::{hits, repeats};
 use super::watches::first_mana_of_a_tap;
 use super::*;
+mod lane_mixed2;
 mod speed;
 mod ward;
 use crate::object::ObjectKind;
@@ -471,7 +472,7 @@ fn damage_to_an_opponent_and_damage_dealt_to_this_count_their_events() {
         departure: None,
         damage_source_version: None,
         excess_damage: 0,
-        damage_event: None,
+        same_damage: false,
     };
     let blocked = vec![
         entry(1, dealt(one, DamageTarget::Object(fungusaur), 1, true)),
@@ -533,7 +534,7 @@ fn being_dealt_damage_is_one_event_per_combat_step_and_counts_all_of_it() {
         departure: None,
         damage_source_version: None,
         excess_damage: 0,
-        damage_event: None,
+        same_damage: false,
     };
     let you = Trigger::PlayerDealtDamage(PlayerRel::You);
     let fired =
@@ -1065,7 +1066,7 @@ fn step_begin_each_other_player_fires_on_other_players_steps_and_not_yours() {
                 departure: None,
                 damage_source_version: None,
                 excess_damage: 0,
-                damage_event: None,
+                same_damage: false,
             },
             &state,
         ),

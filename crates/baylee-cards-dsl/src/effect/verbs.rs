@@ -660,6 +660,13 @@ impl Effect {
     pub fn branches(&self) -> (&'static [Effect], &'static [Effect]) {
         const NONE: &[Effect] = &[];
         match self {
+            Effect::PlayerMayPayTogether(crate::effect::PriceTogether {
+                player: _,
+                objects: _,
+                life: _,
+                paid,
+                unpaid,
+            }) => (paid, unpaid),
             Effect::SacrificeNOrElse { filter: _, count: _, otherwise }
             | Effect::PlayerMayPayOneOfCostsOr {
                 player: _,
@@ -776,6 +783,7 @@ impl Effect {
                 effects,
                 ..
             }
+            | Effect::AsPlayer { who: _, effects }
             | Effect::ForEachPlayer { players: _, effects } => (effects, NONE),
             Effect::RevealTopByNameThen { otherwise_effects: then, .. }
             | Effect::IfCreaturesDiedAtLeast { n: _, then }
@@ -1125,6 +1133,12 @@ impl Effect {
             | Effect::LookAtTopMayPut { .. }
             | Effect::DiscardUpToThenDraw { .. }
             | Effect::Connive { .. }
+            | Effect::ConniveObject { .. }
+            | Effect::BecomeUnprepared { .. }
+            | Effect::PermanentsToOwners { .. }
+            | Effect::ReselectAttacked { .. }
+            | Effect::EndTheTurn
+            | Effect::EndCombatPhase
             | Effect::Recruit { .. }
             | Effect::SearchLibraryOrGraveyard { .. }
             | Effect::SearchLibraryAndGraveyard { .. }
@@ -1222,6 +1236,8 @@ impl Effect {
             | Effect::SkipNextTurn
             | Effect::TakeExtraTurn
             | Effect::ExileSource
+            | Effect::ExileSourceHaunting
+            | Effect::Ascend
             | Effect::ExileSourceThenCastTransformed { .. }
             | Effect::TapTarget
             | Effect::TapEventObject
@@ -1289,12 +1305,18 @@ impl Effect {
             | Effect::DealHalfOfSpellDamage { .. }
             | Effect::MoveTargetAuraToAnother { .. }
             | Effect::ExchangeLifeTotals { .. }
+            | Effect::TargetPlayersExchangeLifeTotals
             | Effect::GainControlAll { .. }
             | Effect::DestroyAurasOnTargets
             | Effect::ReturnPerBlockedDeath { .. }
             | Effect::ReturnFromGraveyardOf { .. }
             | Effect::DestroyRandom { .. }
             | Effect::RevealTopPutOntoBattlefield { .. }
+            | Effect::PickEach { .. }
+            | Effect::AskPlayers { .. }
+            | Effect::PlayerScries { .. }
+            | Effect::ShuffleSourceAndTargetsIntoOwnersLibraries
+            | Effect::PlayersSearch { .. }
             | Effect::ChoosePlayerFrom { .. }
             | Effect::ChoosePlayerAtRandom { .. }
             | Effect::CantBeBlockedByPlayerThisTurn { .. }
@@ -1360,6 +1382,9 @@ impl Effect {
             | Effect::BecomeTargetPrepared
             | Effect::BecomeSaddled
             | Effect::BecomePrepared
+            | Effect::AttacksWhom { .. }
+            | Effect::JoinAttack(_)
+            | Effect::ReturnExiledGroupLandsTapped
             | Effect::GainLifeDoubleX
             | Effect::SearchLibrary { .. }
             | Effect::SearchLibraryBeforeShuffle { .. }
@@ -1489,6 +1514,8 @@ impl Effect {
             | Effect::ExileSourceWithCounters { .. }
             | Effect::ExileEventFromGraveyardWithCounters { .. }
             | Effect::ExileEventCardFromGraveyard
+            | Effect::ExileAllButBottom { .. }
+            | Effect::ActivateOnlyIf { .. }
             | Effect::ExileTargetsWithCounters { .. }
             | Effect::RemoveCountersFromChosenExile { .. }
             | Effect::MoveSourceToOwnerGraveyard
@@ -1543,11 +1570,13 @@ impl Effect {
             | Effect::ExileChosenFromHandWithSourceAndCast(_)
             | Effect::MayPlayLinkedExile
             | Effect::MayCopyCastLinkedExile
+            | Effect::CastParadigmCopy
             | Effect::ReturnLinkedExile { .. }
             | Effect::SacrificeObject { .. }
             | Effect::AtNextUpkeepPrinted { .. }
             | Effect::PayManaOrLose { .. }
             | Effect::CreateEmblem { .. }
+            | Effect::Paradigm
             | Effect::BecomeMonarch(_)
             | Effect::TakeInitiative(_)
             | Effect::IncreaseSpeed

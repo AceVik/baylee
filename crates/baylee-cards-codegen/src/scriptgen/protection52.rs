@@ -238,7 +238,7 @@ impl Tx<'_> {
     /// Player-targeted (and mixed `You,<permanent>`) `S: Mode$ Continuous` rules:
     /// `NoMaxHandSize`, `ChosenPlayerMaxHandSize`, `ExtraLandDrops`,
     /// `PlayerHexproof`, `PlayerProtectionFrom`, `PlayerProtectionFromOpponents`,
-    /// `OpponentsCantSearch`, and `SearchTakeover`.
+    /// `StaticRule::CantSearchLibraries`, and `SearchTakeover`.
     pub(super) fn continuous_player_rule(&mut self, mut p: Params) -> Option<()> {
         p.drop_prose();
         if p.has("AffectedZone") || !matches!(p.take("Secondary").as_deref(), None | Some("True")) {
@@ -268,8 +268,27 @@ impl Tx<'_> {
                     "Filter::Any",
                     format!("Modifier::ChosenPlayerMaxHandSize({n})"),
                 ));
+            } else if let Some(who) = super::lane_filters::line_players(&affected)
+                && let Some(change) = self.lane_filters_hand_size(Some(&max_hand), None)
+            {
+                mods.push((
+                    "Filter::Any",
+                    format!("Modifier::MaxHandSize {{ who: {who}, change: {change} }}"),
+                ));
             } else {
                 return self.deny(format!("`Continuous.SetMaxHandSize` `{max_hand}`"));
+            }
+        }
+        if let Some(raise) = p.take("RaiseMaxHandSize") {
+            if let Some(who) = super::lane_filters::line_players(&affected)
+                && let Some(change) = self.lane_filters_hand_size(None, Some(&raise))
+            {
+                mods.push((
+                    "Filter::Any",
+                    format!("Modifier::MaxHandSize {{ who: {who}, change: {change} }}"),
+                ));
+            } else {
+                return self.deny(format!("`Continuous.RaiseMaxHandSize` `{raise}`"));
             }
         }
         if let Some(no_hand) = p.take("NoHandSize") {
@@ -285,6 +304,14 @@ impl Tx<'_> {
                 && n > 0
             {
                 mods.push(("Filter::Any", format!("Modifier::ExtraLandDrops({n})")));
+            } else if let Ok(count @ 1..) = lands.trim().parse::<u8>()
+                && let Some(rule) = super::lane_static_rules::rule_for_players(
+                    "ExtraLandPlays",
+                    &affected,
+                    &format!(", count: {count}"),
+                )
+            {
+                mods.push(("Filter::Any", rule));
             } else {
                 return self.deny(format!("`Continuous.AdjustLandPlays` `{lands}`"));
             }
@@ -337,8 +364,20 @@ impl Tx<'_> {
             ));
             return Some(());
         }
-        if kw == "CantSearchLibrary" && matches!(affected, "Opponent" | "Player.Opponent") {
-            mods.push(("Filter::Any", "Modifier::OpponentsCantSearch".to_string()));
+        if kw == "Shroud"
+            && let Some(who) = who
+        {
+            mods.push((
+                "Filter::Any",
+                format!("Modifier::PlayerShroud {{ who: {who} }}"),
+            ));
+            return Some(());
+        }
+        if kw == "CantSearchLibrary"
+            && let Some(rule) =
+                super::lane_static_rules::rule_for_players("CantSearchLibraries", affected, "")
+        {
+            mods.push(("Filter::Any", rule));
             return Some(());
         }
         if kw == "LimitSearchLibrary" && matches!(affected, "Opponent" | "Player.Opponent") {
@@ -500,6 +539,15 @@ impl Tx<'_> {
                 }
                 clauses.push(cond.to_string());
             }
+        }
+        // "… unless you have an enduring story" (Bombur, Gentle Dreamer).
+        match p.take("EnduringStory").as_deref().map(str::trim) {
+            None => {}
+            Some("True") => clauses.push("Condition::EnduringStory".to_string()),
+            Some("False") => {
+                clauses.push("Condition::Not(&Condition::EnduringStory)".to_string());
+            }
+            Some(_) => return None,
         }
         Some(())
     }
@@ -855,7 +903,9 @@ impl Tx<'_> {
             None => false,
             Some("True") => {
                 // Same-timestamp Layer 6 grants would be wiped by `abilities_lost <= lost`.
-                if p.has("AddKeyword")
+                // A keyword is the exception: it stands when it comes second.
+                let loss = Self::lane_lost_beside_keywords(p, filter);
+                if loss.is_none() && p.has("AddKeyword")
                     || p.has("AddAbility")
                     || p.has("AddTrigger")
                     || p.has("AddStaticAbility")
@@ -864,7 +914,9 @@ impl Tx<'_> {
                         "continuous `RemoveAllAbilities$ True` paired with a Layer 6 grant".into(),
                     );
                 }
-                true
+                let last = loss.is_none();
+                out.extend(loss);
+                last
             }
             Some(_) => {
                 return self.deny("unclaimed parameter `Continuous.RemoveAllAbilities`".into());
@@ -911,7 +963,7 @@ impl Tx<'_> {
         Some(())
     }
 
-    fn lower_become_or_replace_types(
+    pub(super) fn lower_become_or_replace_types(
         &self,
         p: &mut Params,
         filter: &str,
@@ -967,7 +1019,7 @@ impl Tx<'_> {
         }
         if !remove_card && remove_creature && !remove_artifact {
             p.take("RemoveCreatureTypes");
-            if subtypes.len() != 1 || !subtypes[0].starts_with("subtypes::creature::") {
+            if !super::lane_static::creature_types_only(&subtypes) {
                 return self.deny("`RemoveCreatureTypes` with unsupported `AddType$`".into());
             }
             if !types.is_empty() {
@@ -981,6 +1033,7 @@ impl Tx<'_> {
                 filter,
                 &format!("Modifier::ReplaceCreatureTypes({})", subtypes[0]),
             ));
+            super::lane_static::push_further_types(filter, &subtypes, out);
             return Some(());
         }
         self.deny("`RemoveCardTypes` without matching subtype removal".into())
@@ -1322,7 +1375,7 @@ impl Tx<'_> {
             );
             return Some(());
         }
-        self.deny("static ability `S: Mode$ ManaConvert`".into())
+        self.mana_convert_on(player, card, sa, conv.trim(), &cond)
     }
 
     /// Extended `S: Mode$ CantBeActivated`: `ChosenNameCantActivate`,
@@ -1616,6 +1669,9 @@ impl Tx<'_> {
             }
             Some("EnchantedPlayer" | "Player.EnchantedBy" | "Player.EnchantedPlayer") => format!(
                 "Modifier::PlayersCantCast {{ who: PlayerRel::EnchantedPlayer, filter: {filter_ref} }}"
+            ),
+            Some("Player.!Active") => format!(
+                "Modifier::PlayersCantCast {{ who: PlayerRel::NonactivePlayers, filter: {filter_ref} }}"
             ),
             Some("Player.EnchantedController") => format!(
                 "Modifier::PlayersCantCast {{ who: PlayerRel::ControllerOfAttached, filter: {filter_ref} }}"
@@ -3930,7 +3986,7 @@ fn excluded_card_types(valid_cards: &str) -> Option<String> {
     (!types.is_empty()).then(|| join_const_union(&types))
 }
 
-fn join_const_union(items: &[&str]) -> String {
+pub(super) fn join_const_union(items: &[&str]) -> String {
     items
         .iter()
         .skip(1)
@@ -3942,7 +3998,7 @@ fn join_const_union(items: &[&str]) -> String {
         })
 }
 
-fn mana_color_const(word: &str) -> Option<&'static str> {
+pub(super) fn mana_color_const(word: &str) -> Option<&'static str> {
     match word {
         "White" | "W" => Some("ManaColor::White"),
         "Blue" | "U" => Some("ManaColor::Blue"),

@@ -632,6 +632,7 @@ pub(crate) fn apply_characteristic_exceptions_with_names(
             | CopyMod::AddCounter(..)
             | CopyMod::AddCounterIf(..)
             | CopyMod::AddCounterX(..)
+            | CopyMod::AddCountersOfCopied
             | CopyMod::KeepOtherAbilities
             | CopyMod::Grant(_)
             | CopyMod::GrantAbility(_)
@@ -763,6 +764,16 @@ pub(crate) fn apply_copy_from_reference(
         CopyLasts::While(_) => (Some(Duration::Indefinitely), controller),
     };
     let x = object.x_value;
+    // Read off the copied permanent before anything of the copy is written.
+    let on_copied: smallvec::SmallVec<[(baylee_cards_dsl::CounterKind, u16); 4]> =
+        if mods.contains(&CopyMod::AddCountersOfCopied) {
+            state
+                .object(target)
+                .filter(|copied| copied.version == target_identity.version)
+                .map_or_default(|copied| copied.counters.iter().collect())
+        } else {
+            smallvec::SmallVec::new()
+        };
     let mut base = (*target_base).clone();
     apply_characteristic_exceptions_with_names(
         &mut base,
@@ -844,10 +855,15 @@ pub(crate) fn apply_copy_from_reference(
         if matches!(modifier, CopyMod::EnterTapped) {
             state.set_tapped(source, true);
         }
-        let counters = copy_entry_counter(modifier, became, x);
-        if let Some((kind, amount)) = counters
-            && amount > 0
-        {
+        let counters: smallvec::SmallVec<[(baylee_cards_dsl::CounterKind, u16); 4]> =
+            if matches!(modifier, CopyMod::AddCountersOfCopied) {
+                on_copied.clone()
+            } else {
+                copy_entry_counter(modifier, became, x)
+                    .into_iter()
+                    .collect()
+            };
+        for (kind, amount) in counters.into_iter().filter(|(_, amount)| *amount > 0) {
             if entering {
                 crate::entry::put_counters(state, controller, source, kind, amount);
             } else {

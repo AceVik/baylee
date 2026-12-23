@@ -221,11 +221,15 @@ fn any_color_mana_is_one_players_unless_it_names_what_it_pays_for() {
         body.abilities,
         ["static_ability!(Filter::Any, Modifier::SpendManaAsAnyColor)"]
     );
-    let only = why(
+    let only = read(
         "Types:Enchantment\nS:Mode$ ManaConvert | ValidPlayer$ You | ValidCard$ Planeswalker.YouCtrl | \
          ValidSA$ Spell | ManaConversion$ AnyType->AnyColor",
     );
-    assert!(only.contains("ManaConvert"), "{only}");
+    assert!(
+        only.abilities[0].contains("Modifier::SpendManaOn"),
+        "{:?}",
+        only.abilities
+    );
 }
 
 /// A card found face down is linked to its source, and the lines that speak

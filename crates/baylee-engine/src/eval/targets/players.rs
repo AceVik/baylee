@@ -22,6 +22,7 @@ struct PlayerProtection<'a> {
     specific: Vec<&'a crate::effects::ContinuousEffect>,
     hexproof_from: Vec<&'a crate::effects::ContinuousEffect>,
     hexproof: baylee_core::ids::SeatSet,
+    shroud: baylee_core::ids::SeatSet,
     everything: baylee_core::ids::SeatSet,
     ignores_hexproof: bool,
 }
@@ -32,6 +33,7 @@ impl<'a> PlayerProtection<'a> {
             specific: Vec::new(),
             hexproof_from: Vec::new(),
             hexproof: baylee_core::ids::SeatSet::new(),
+            shroud: baylee_core::ids::SeatSet::new(),
             everything: baylee_core::ids::SeatSet::new(),
             ignores_hexproof: false,
         };
@@ -61,6 +63,11 @@ impl<'a> PlayerProtection<'a> {
                 baylee_cards_dsl::Modifier::PlayerHexproof { who } => {
                     for player in effect_players(effect, who, state) {
                         protection.hexproof.insert(player);
+                    }
+                }
+                baylee_cards_dsl::Modifier::PlayerShroud { who } => {
+                    for player in effect_players(effect, who, state) {
+                        protection.shroud.insert(player);
                     }
                 }
                 baylee_cards_dsl::Modifier::IgnoreOpponentsHexproof
@@ -147,6 +154,10 @@ pub fn target_player_options_from(
             if p.has_lost() || protection.everything.contains(p.id) || (self_only && p.id != you) {
                 return false;
             }
+            // Shroud stops every chooser, that player included (CR 702.18a).
+            if protection.shroud.contains(p.id) {
+                return false;
+            }
             // "Target opponent" is a choice over a smaller set, not a
             // different kind of choice (CR 115.1) — and the set is the
             // opponents, so a teammate is out of it as surely as you are.
@@ -225,6 +236,24 @@ pub fn target_player_options_from(
         })
         .map(|p| p.id)
         .collect()
+}
+
+/// Whether `spec` can only ever name players: "target player", "target
+/// opponent".
+#[must_use]
+pub(crate) const fn names_only_players(spec: &TargetSpec) -> bool {
+    matches!(spec, TargetSpec::AnyPlayer | TargetSpec::AnyOpponent)
+}
+
+/// Whether a requirement within these bounds is "target player" and one
+/// player exactly, which is asked as `Pending::ChoosePlayer`.
+///
+/// Any other number of them ("up to one", "two", "any number of target
+/// players") is asked the way every other target is, with its bounds, and
+/// its players are kept in `target_players`.
+#[must_use]
+pub(crate) const fn asks_for_one_player(spec: &TargetSpec, bounds: (u32, u32)) -> bool {
+    names_only_players(spec) && matches!(bounds, (1, 1))
 }
 
 /// Every player the first instance of "target" of `obj` named, read off

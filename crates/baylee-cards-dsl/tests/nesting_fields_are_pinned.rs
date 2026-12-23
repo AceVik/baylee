@@ -125,7 +125,8 @@
 // AttachChosenThen (`then_if_attached`) and RelocateAttachment (`then_if_moved`) add 2 bodies.
 // Each conditional or turn-bound end step adds one effects slice.
 // PreventNextAmountWithThen (`then: DamageRider`) adds one walker-tested body.
-const NESTING_FIELDS: usize = 148;
+// AsPlayer (`effects`) adds one walker-tested body.
+const NESTING_FIELDS: usize = 149;
 
 /// How many variants contain those fields.
 ///
@@ -225,9 +226,10 @@ const NESTING_FIELDS: usize = 148;
 /// `AttachChosenThen` + `RelocateAttachment` bring total carrying variants to 120.
 /// `RepeatProcessFor` brings total carrying variants to 127 (`repeat_process_for_body_is_visited`).
 /// `ExtraTurnWithEndStep` and `AtNextEndStepIfStillExiled` bring it to 129
-/// (`turn_bound_and_conditional_end_step_bodies_are_visited`), and
-/// `PreventNextAmountWithThen` to 130 (`a_shields_and_spent_manas_bodies_are_visited`).
-const CARRYING_VARIANTS: usize = 130;
+/// (`turn_bound_and_conditional_end_step_bodies_are_visited`).
+/// `AsPlayer` brings it to 130 (`another_players_instructions_are_visited`), and
+/// `PreventNextAmountWithThen` to 131 (`a_shields_and_spent_manas_bodies_are_visited`).
+const CARRYING_VARIANTS: usize = 131;
 
 /// The floor under the reader itself.
 ///

@@ -81,9 +81,9 @@ fn reads_amount(amount: &Amount) -> bool {
         | Amount::SpellsCastThisTurn(who)
         | Amount::SpellsCastMatchingThisTurn { caster: who, .. }
         | Amount::OtherSpellsCastThisTurn { caster: who, .. } => refers_to_player(*who),
-        Amount::CountOf { filter, .. } | Amount::BasicLandTypesAmong(filter) => {
-            reads_filter(filter)
-        }
+        Amount::CountOf { filter, .. }
+        | Amount::BasicLandTypesAmong(filter)
+        | Amount::SubtypesAmong { filter, .. } => reads_filter(filter),
         Amount::Half { base, .. } => reads_amount(base),
         Amount::Difference { left, right } => reads_amount(left) || reads_amount(right),
         Amount::UntappedLandsAtTurnStart => true,
@@ -125,6 +125,7 @@ fn reads_effects(effects: &'static [Effect]) -> bool {
             | Effect::DiscardHand { who }
             | Effect::DiscardRandom { who, .. }
             | Effect::ExileTop { who, .. }
+            | Effect::ExileAllButBottom { who, .. }
             | Effect::ReturnChosenToHand { who, .. }
             | Effect::UntapChosenPayingEach { who, .. }
             | Effect::ChangeController {
@@ -135,6 +136,9 @@ fn reads_effects(effects: &'static [Effect]) -> bool {
             | Effect::PlayerMayPayOr { player: who, .. }
             | Effect::PlayerMayPayLifeOr { player: who, .. }
             | Effect::PlayerMayPayCostOr { player: who, .. }
+            | Effect::PlayerMayPayTogether(baylee_cards_dsl::PriceTogether {
+                player: who, ..
+            })
             | Effect::PayManaToPreventDamage { player: who, .. }
             | Effect::RevealTop { player: who, .. }
             | Effect::RevealTopPlayerMayPutOntoBattlefield { player: who, .. }

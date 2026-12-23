@@ -93,16 +93,6 @@ pub(super) fn modify_source(
     }
 }
 
-/// Whether the filter asks for what the chosen player controls.
-fn names_the_chosen_player(filter: &baylee_cards_dsl::Filter) -> bool {
-    use baylee_cards_dsl::{Filter, PlayerRel};
-    match filter {
-        Filter::ControlledBy(PlayerRel::Chosen) => true,
-        Filter::And(parts) => parts.iter().any(names_the_chosen_player),
-        _ => false,
-    }
-}
-
 /// Executes one counter/P-T effect.
 #[allow(clippy::too_many_lines)] // the family is one flat table
 pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pending> {
@@ -275,7 +265,17 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             })
         }
         Effect::AddCounter { kind, amount } => {
-            let n = u16::try_from(amount2(&amount, state, you, res)).unwrap_or(u16::MAX);
+            // Only a station ability puts charge counters equal to the power of
+            // the creature tapped for it (CR 702.184a), and rules may count
+            // another number there (CR 702.184c).
+            let n = if kind == baylee_cards_dsl::CounterKind::Charge
+                && matches!(amount, Amount::TappedPower)
+            {
+                crate::static_rules::station_power(state, res.on_stack, res.source)
+            } else {
+                amount2(&amount, state, you, res)
+            };
+            let n = u16::try_from(n).unwrap_or(u16::MAX);
             // "Put a +1/+1 counter on **each of** up to two target
             // creatures": every target, not the first. `this_object` answers
             // `res.targets.first()`, which is the whole truth for a
@@ -536,14 +536,12 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                 return None;
             }
             let n = u16::try_from(amount2(&amount, state, you, res)).unwrap_or(u16::MAX);
-            // "Each creature target player controls": only the resolution knows
-            // whom it chose.
-            let of_the_chosen_player = names_the_chosen_player(filter);
+            let targeted = crate::target_side::asks_the_targeted_player(filter);
             let objects: Vec<ObjectId> = state
                 .battlefield_seen()
                 .filter(|id| {
                     state.object(*id).is_some_and(|o| {
-                        if of_the_chosen_player {
+                        if targeted {
                             super::matches_in_resolution(filter, state, o, you, res, None)
                         } else {
                             eval::matches_with_context(filter, state, o, you, res.rule_context())

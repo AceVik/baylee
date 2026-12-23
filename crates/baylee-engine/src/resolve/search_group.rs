@@ -12,18 +12,32 @@ pub struct Selection {
     filter: &'static baylee_cards_dsl::Filter,
     find: &'static baylee_cards_dsl::Find,
     found: Vec<(PlayerId, ObjectId, Option<PlayerId>, baylee_cards_dsl::Find)>,
+    /// `Effect::PlayersSearch`: up to that many cards each, and each player
+    /// who searched shuffles in the end. `None` for the search of one card
+    /// whose shuffle stands after another instruction.
+    several: Option<Several>,
+}
+
+/// See [`Selection::several`].
+#[derive(Clone, Debug, Hash)]
+struct Several {
+    count: u8,
+    searched: Vec<PlayerId>,
 }
 
 impl Selection {
     pub(super) fn fingerprint(&self) -> u64 {
-        crate::state::structural_fingerprint(&(
+        let group = crate::state::structural_fingerprint(&(
             self.operation.search_fingerprint(),
             &self.players,
             self.next,
             self.filter,
             self.find,
             &self.found,
-        ))
+        ));
+        self.several.as_ref().map_or(group, |several| {
+            crate::state::structural_fingerprint(&(862_u16, group, several))
+        })
     }
 }
 
@@ -49,6 +63,37 @@ pub(super) fn begin(
             filter,
             find,
             found: Vec::new(),
+            several: None,
+        },
+    )
+}
+
+/// [`baylee_cards_dsl::Effect::PlayersSearch`].
+pub(super) fn begin_for(
+    state: &mut GameState,
+    res: &mut Resolution,
+    mut players: Vec<PlayerId>,
+    filter: &'static baylee_cards_dsl::Filter,
+    count: u8,
+    find: &'static baylee_cards_dsl::Find,
+) -> Option<Pending> {
+    players.retain(|&player| search::allowed(state, res, player, player));
+    players.sort_by_key(|&player| crate::battle::sba::apnap_distance(state, player));
+    next(
+        state,
+        res,
+        Selection {
+            // Replaced before this state can be suspended or observed.
+            operation: Box::new(AwaitingOp::ChooseNumber),
+            players,
+            next: 0,
+            filter,
+            find,
+            found: Vec::new(),
+            several: Some(Several {
+                count,
+                searched: Vec::new(),
+            }),
         },
     )
 }
@@ -64,7 +109,8 @@ pub(super) fn resume(
         AwaitingOp::SearchTakeover { library, agent, .. } => (*library, Some(*agent)),
         _ => unreachable!("group holds one ordinary search"),
     };
-    if let Some(&card) = chosen.first() {
+    let most = usize::from(selection.several.as_ref().map_or(1, |s| s.count));
+    for &card in chosen.iter().take(most) {
         let find = search::resolve_find(state, res, library, *selection.find, card);
         selection.found.push((library, card, agent, find));
     }
@@ -74,6 +120,9 @@ pub(super) fn resume(
 fn next(state: &mut GameState, res: &mut Resolution, mut selection: Selection) -> Option<Pending> {
     while let Some(&player) = selection.players.get(selection.next) {
         selection.next += 1;
+        if let Some(several) = &mut selection.several {
+            several.searched.push(player);
+        }
         let pending = search::begin_search(
             state,
             res,
@@ -83,10 +132,10 @@ fn next(state: &mut GameState, res: &mut Resolution, mut selection: Selection) -
                 filter: selection.filter,
                 finds: core::slice::from_ref(selection.find),
                 bound: None,
-                count: None,
+                count: selection.several.as_ref().map(|s| s.count),
                 distinct_names: false,
                 split: None,
-                optional: false,
+                optional: selection.several.is_some(),
             },
         );
         if let Some(pending) = pending {
@@ -135,6 +184,11 @@ fn next(state: &mut GameState, res: &mut Resolution, mut selection: Selection) -
             if let Some(reference) = crate::entry::battlefield_reference(state, card) {
                 res.subject.found.push(reference);
             }
+        }
+    }
+    for player in selection.several.into_iter().flat_map(|s| s.searched) {
+        if !state.has_left(player) {
+            state.shuffle_library(player);
         }
     }
     None

@@ -876,7 +876,35 @@ pub(crate) fn ability_mana_price(
     let increased = base.with_more_generic(legal.activation_increase(source));
     let reduced = effective_activation_mana(view, source, def, increased);
     let target_reduction = ability_target_mana_reduction(view, source, def);
-    reduced.with_less_mana(&target_reduction, false)
+    let price = reduced.with_less_mana(&target_reduction, false);
+    if may_pay_nothing_instead(view, def) && !in_reach(view, source, &price) {
+        return ManaCost::ZERO.with_more_generic(legal.activation_increase(source));
+    }
+    price
+}
+
+/// Whether a permanent of the acting seat lets it pay {0} for an ability of this
+/// keyword (`StaticRule::AlternativeActivationCost`), its condition and "the
+/// first each turn" left open: no view says either. The engine offered the
+/// ability, though, so where its own price is out of reach this one is meant.
+fn may_pay_nothing_instead(view: &PlayerView, def: &AbilityDef) -> bool {
+    view.battlefield_of(resource_player(view)).any(|perm| {
+        active_abilities(perm).iter().any(|ability| {
+            matches!(ability, AbilityDef::Static(sa) if matches!(
+                sa.modifier,
+                baylee_cards_dsl::Modifier::Rule(
+                    baylee_cards_dsl::StaticRule::AlternativeActivationCost { kind, cost, .. },
+                ) if cost.mana == ManaCost::ZERO && kind.names(def)
+            ))
+        })
+    })
+}
+
+fn in_reach(view: &PlayerView, source: ObjectId, price: &ManaCost) -> bool {
+    let (sources, _) = crate::mana_sources_in_view_for(view, source);
+    view.seat(resource_player(view)).is_some_and(|seat| {
+        baylee_client_core::manaplan::plan_frozen(price, &seat.mana_pool, &sources).is_some()
+    })
 }
 
 /// Optimistic colored+generic mana reduction from battlefield

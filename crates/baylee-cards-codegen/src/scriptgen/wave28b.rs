@@ -2568,6 +2568,19 @@ impl Tx<'_> {
         if !mana.is_empty()
             && !mana.contains("{X}")
             && let [only] = cost_parts.as_slice()
+            && let Some(filter) = only
+                .strip_prefix("ExileFromGraveyard(")
+                .and_then(|s| s.strip_suffix(')'))
+        {
+            let filter = filter.to_string();
+            return Some((
+                rest_without_cost(),
+                OptionalTriggerPrice::ManaAndGraveyardCard { mana, filter },
+            ));
+        }
+        if !mana.is_empty()
+            && !mana.contains("{X}")
+            && let [only] = cost_parts.as_slice()
             && let Some(life) = only
                 .strip_prefix("PayLife(")
                 .and_then(|s| s.strip_suffix(')'))
@@ -2800,6 +2813,9 @@ impl Tx<'_> {
                 "Effect::MayExileFromYourGraveyardThen {{ count: {count}, \
                  filter: {filter}, then: &[{effects}] }}"
             ),
+            OptionalTriggerPrice::ManaAndGraveyardCard { mana, filter } => {
+                Self::lane_triggers2_mana_and_graveyard_card(&mana, &filter, effects)
+            }
             OptionalTriggerPrice::ManaAndLife { mana, life } => format!(
                 "Effect::PlayerMayPayManaAndLifeEachThenElse {{ player: PlayerRel::You, \
                  mana: mana!(\"{mana}\"), life: {life}, times: Amount::Fixed(1), \

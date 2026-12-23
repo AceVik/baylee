@@ -106,17 +106,19 @@ impl Tx<'_> {
 
     /// "Choose up to one —" on a trigger: `MinCharmNum$ 0`, said as one more
     /// mode that does nothing. A trigger that may choose each mode only once
-    /// would use that mode up like any other, so the two are not combined.
-    pub(super) fn values_modal_trigger_up_to_one(
-        &self,
-        p: &mut Params,
-        restriction: &str,
-    ) -> Option<bool> {
-        match p.take("MinCharmNum").as_deref() {
-            None => Some(false),
-            Some("0") if restriction.is_empty() => Some(true),
-            Some(n) => self.deny(format!("a modal trigger choosing at least `{n}`")),
+    /// would use that mode up like any other, so the two are not combined;
+    /// there, and where more modes may be chosen, the choice says its own
+    /// numbers ([`Self::several_trigger_modes`]).
+    pub(super) fn values_modal_trigger_up_to_one(p: &mut Params, restriction: &str) -> bool {
+        let up_to_one = restriction.is_empty()
+            && p.peek("MinCharmNum") == Some("0")
+            && matches!(p.peek("CharmNum"), None | Some("1"))
+            && !p.has("Optional");
+        if up_to_one {
+            p.take("MinCharmNum");
+            p.take("CharmNum");
         }
+        up_to_one
     }
 
     /// "For the first time each turn", of a permanent that is dealt damage.
@@ -1214,9 +1216,18 @@ impl Tx<'_> {
     /// The price of an "unless" line: what the older rules read, and what this
     /// module adds where they refuse. Only [`Self::unless`] may ask here: the
     /// marks are no `CostPart`, and only [`Self::unless_wrap`] spells them out.
-    pub(super) fn values_price_of_unless(&mut self, raw: &str) -> Option<Price> {
+    /// Several permanents, and several cards of your own hand, keep the words
+    /// of this module; [`Price::Together`] takes every other price of several
+    /// like things.
+    pub(super) fn values_price_of_unless(&mut self, raw: &str, payer: &str) -> Option<Price> {
         let before = self.unclaimed.borrow().clone();
         if let Some(price) = self.unless_price(raw) {
+            if matches!(price, Price::Together(_))
+                && let Some(part) = self.values_unless_price(raw)
+                && (part.starts_with(UNLESS_SACRIFICE) || payer == "PlayerRel::You")
+            {
+                return Some(Price::Part(part));
+            }
             return Some(price);
         }
         let refused = self.unclaimed.replace(before);
@@ -1268,9 +1279,13 @@ impl Tx<'_> {
     ) -> Option<String> {
         if let Some(rest) = part.strip_prefix(UNLESS_SACRIFICE) {
             let (n, filter) = rest.split_once(':')?;
-            let outcome = if switched { "Then" } else { "Or" };
+            let effect = if switched {
+                "PlayerMaySacrificeNThen"
+            } else {
+                "PlayerMaySacrificeNOr"
+            };
             return Some(format!(
-                "Effect::PlayerMaySacrificeN{outcome} {{ player: {payer}, filter: {filter}, count: {n}, effect: &{one} }}"
+                "Effect::{effect} {{ player: {payer}, filter: {filter}, count: {n}, effect: &{one} }}"
             ));
         }
         let (condition, pay) = if let Some(rest) = part.strip_prefix(UNLESS_HAND) {
@@ -1298,25 +1313,6 @@ impl Tx<'_> {
                 "Effect::IfCondition {{ condition: {condition}, then: &[Effect::ChooseOne {{ choices: &[{pay}, {one}] }}], otherwise: &[{one}] }}"
             )
         })
-    }
-
-    /// "Put two cards your opponents own from exile into their owners'
-    /// graveyards" as a cost: one part for each card.
-    pub(super) fn values_exiled_into_graveyard_cost(&mut self, token: &str) -> Option<Vec<String>> {
-        let body = token
-            .strip_prefix("ExiledMoveToGrave<")?
-            .strip_suffix('>')?;
-        let mut fields = body.splitn(3, '/');
-        let count = fields.next().and_then(|n| n.parse::<usize>().ok());
-        let (Some(count @ 1..=4), Some(spec)) = (count, fields.next()) else {
-            return self.deny(format!("cost `{token}`"));
-        };
-        let filter = match spec {
-            "Card.OppOwn" => "Filter::OwnedBy(PlayerRel::EachOpponent)".to_string(),
-            _ => self.filter_expr_in_zone(spec, true)?,
-        };
-        let name = self.body.filter_static("COST", &filter);
-        Some(vec![format!("PutExiledIntoGraveyard(&{name})"); count])
     }
 
     /// "You may draw two cards. If you do, …" on a trigger: `Cost$
@@ -2361,7 +2357,7 @@ impl Tx<'_> {
                     }
                     Some("HIDDEN CARDNAME can't block.") if (power, toughness) == (0, 0) => each(
                         filter,
-                        "Effect::AddTempModifier { target: TargetSpec::EventObject, modifier: Modifier::CantBlock, duration: Duration::UntilEndOfTurn }",
+                        "Effect::AddTempModifier { target: TargetSpec::EventObject, modifier: Modifier::CantBlock(&Filter::Any), duration: Duration::UntilEndOfTurn }",
                     ),
                     _ => None,
                 }

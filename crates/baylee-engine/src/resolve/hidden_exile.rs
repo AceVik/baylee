@@ -209,6 +209,11 @@ pub(super) fn exile_top(state: &mut GameState, res: &Resolution) {
     }
 }
 
+/// A card goes to exile face down and no player may look at it (CR 406.3).
+pub(super) fn exile_unseen(state: &mut GameState, res: &Resolution, card: ObjectId) {
+    exile(state, res, card, false, SeatSet::new());
+}
+
 /// A searched card goes to exile face down (CR 406.3): the player who found
 /// it knows it and may look at it, nobody else learns it.
 pub(super) fn exile_found(

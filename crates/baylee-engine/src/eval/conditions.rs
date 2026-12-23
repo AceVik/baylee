@@ -4,7 +4,9 @@ use super::{amount_with_context, live_context, matches, matches_with_context, mo
 use crate::state::GameState;
 use crate::text_changes::RuleContext;
 use crate::zone::{Zone, ZoneLocation};
-use baylee_cards_dsl::{Condition, CounterKind, CounterPlacementSubject, Filter, LifeTotalOperand};
+use baylee_cards_dsl::{
+    Amount, Condition, CounterKind, CounterPlacementSubject, Filter, LifeTotalOperand,
+};
 use baylee_core::ids::{DamageSourceRef, ObjectId, PlayerId};
 
 fn counters_were_placed_this_turn(
@@ -187,11 +189,13 @@ pub fn condition_holds_with_context(
         // These need the triggering incarnation, supplied separately, or a
         // resolution (`resolve::immediate::resolution_condition`).
         Condition::ControlCountExceptEvent(_, _)
+        | Condition::AttackedPlayerIs(_)
         | Condition::EventBlockedByOthers { .. }
         | Condition::SourceWasBlockedThisTurn
         | Condition::SoulbondEventCanPair
         | Condition::TargetSpellWouldDestroy(_)
         | Condition::EvolveFromEvent
+        | Condition::EventManaSpentAboveStats
         | Condition::RememberedMatches(_)
         | Condition::RelatedCardStillExiled
         | Condition::YouAreRememberedPlayer => false,
@@ -310,6 +314,11 @@ pub fn condition_holds_with_context(
                     == 1
             })
         }
+        Condition::YouWereAttackedThisCombat => state
+            .combat
+            .declared_against_players
+            .iter()
+            .any(|&(_, attacked)| attacked == you),
         Condition::FirstCombatPhaseOfTurn => {
             state.turn.phase == crate::turn::Phase::Combat
                 && state.per_turn.combat_phases.begun == 1
@@ -384,6 +393,12 @@ pub fn condition_holds_with_context(
             player.life < player.starting_life
         }
         Condition::APlayerHasMostLife => most_life(state).is_some(),
+        Condition::PlayerIs(who, what) => super::players_for_source(who, state, you, Some(source))
+            .is_some_and(|seats| {
+                seats
+                    .into_iter()
+                    .any(|player| super::defender_is::player_is(what, state, player, you, context))
+            }),
         // The announced X on the source (or resolving ability on the stack),
         // where `cast_wizard` / activation writes it and `Filter::CmcAtMostX` reads it.
         Condition::XAtLeast(n) => super::announced_x(state, source) >= n,
@@ -949,6 +964,13 @@ pub fn condition_holds_with_context(
                         || state.holds_commander(&entry.snapshot))
             })
         }
+        Condition::FacedDilemmaThisTurn(who) => {
+            super::players_for_source(who, state, you, Some(source)).is_some_and(|seats| {
+                seats
+                    .iter()
+                    .any(|p| state.per_turn.dilemmas_faced.0.items.contains(p))
+            })
+        }
         Condition::CommittedCrimeThisTurn(who) => {
             super::players_for_source(who, state, you, Some(source))
                 .is_some_and(|seats| seats.iter().any(|&p| state.per_turn.committed_crime(p)))
@@ -991,6 +1013,7 @@ pub fn condition_holds_with_context(
             .items
             .iter()
             .any(|rec| rec.defender == you),
+        Condition::FirstSpellOfGame => state.is_first_spell(source, you),
         Condition::IsNight => state.day_night == Some(crate::turn::DayNight::Night),
         Condition::IsDay => state.day_night == Some(crate::turn::DayNight::Day),
         Condition::AllMatchShareColor(filter) => {
@@ -1281,11 +1304,13 @@ pub(crate) fn intervening_if_for_event(
 pub(crate) fn condition_reads_event(condition: Condition) -> bool {
     match condition {
         Condition::ControlCountExceptEvent(_, _)
+        | Condition::AttackedPlayerIs(_)
         | Condition::EventBlockedByOthers { .. }
         | Condition::SourceWasBlockedThisTurn
         | Condition::SoulbondSelfCanPair
         | Condition::SoulbondEventCanPair
         | Condition::EvolveFromEvent
+        | Condition::EventManaSpentAboveStats
         | Condition::ObjectMatches {
             what: &baylee_cards_dsl::TargetSpec::EventObject,
             ..
@@ -1329,6 +1354,21 @@ pub(crate) fn condition_reads_event_amount(condition: Condition) -> bool {
     }
 }
 
+/// Whether a condition asks about the player the triggering creature attacked.
+pub(crate) fn condition_reads_attacked_player(condition: Condition) -> bool {
+    match condition {
+        Condition::AttackedPlayerIs(_) => true,
+        Condition::All(conditions) | Condition::Any(conditions) => conditions
+            .iter()
+            .copied()
+            .any(condition_reads_attacked_player),
+        Condition::Not(condition) | Condition::TriggerOnly(condition) => {
+            condition_reads_attacked_player(*condition)
+        }
+        _ => false,
+    }
+}
+
 /// Evaluate a condition with the source and event incarnations available.
 pub(crate) fn condition_with_event(
     state: &GameState,
@@ -1353,6 +1393,12 @@ pub(crate) fn condition_with_event_amount(
     event: Option<baylee_core::ids::DamageSourceRef>,
     event_amount: Option<u32>,
 ) -> bool {
+    if let Condition::SourceMatches(filter) = condition
+        && let Some(answer) =
+            super::last_known::source_matches(state, filter, you, context, source_version)
+    {
+        return answer;
+    }
     match condition {
         Condition::ClassLevelExactly(level) => state
             .damage_source(context.source, source_version)
@@ -1386,6 +1432,9 @@ pub(crate) fn condition_with_event_amount(
                 .iter()
                 .any(|record| record.attacker == attacker)
         }),
+        Condition::AttackedPlayerIs(what) => event
+            .and_then(|attacker| crate::combat::defending_player_for_incarnation(state, attacker))
+            .is_some_and(|player| super::defender_is::player_is(what, state, player, you, context)),
         // Wall of Caltrops: the creature it blocks, as that event names it.
         Condition::EventBlockedByOthers { some, none } => {
             let Some(event) = event else { return false };
@@ -1468,6 +1517,9 @@ pub(crate) fn condition_with_event_amount(
             )
         }),
         Condition::EvolveFromEvent => evolve_holds(state, context.source, source_version, event),
+        Condition::EventManaSpentAboveStats => {
+            increment_holds(state, context.source, source_version, event)
+        }
         Condition::TributeWasNotPaid => tribute_was_not_paid(state, context.source, source_version),
         Condition::OptionalCostPaid => state
             .damage_source(context.source, source_version)
@@ -1667,6 +1719,46 @@ pub(crate) fn evolve_holds(
         return false;
     };
     ent_p > src_p || ent_t > src_t
+}
+
+/// Increment (CR 702.191a), when it triggers and again as it resolves. The
+/// spell is read where it still is, and through the resolving ability's own
+/// note of it once it has been countered.
+fn increment_holds(
+    state: &GameState,
+    source: ObjectId,
+    source_version: Option<u32>,
+    event: Option<baylee_core::ids::DamageSourceRef>,
+) -> bool {
+    let Some(chars) = battlefield_or_lki_chars(state, source, source_version)
+        .filter(|chars| chars.types.contains(baylee_core::types::TypeSet::CREATURE))
+    else {
+        return false;
+    };
+    let spell = event
+        .and_then(|event| {
+            state
+                .object(event.object)
+                .filter(|o| o.version == event.version)
+        })
+        .and_then(|o| o.paid.as_ref())
+        .map(|paid| paid.mana_spent);
+    let spent = spell.or_else(|| {
+        let top = *state.zones.list(crate::zone::ZoneLocation::Stack).last()?;
+        state
+            .object(top)?
+            .riders
+            .iter()
+            .find_map(|rider| match rider {
+                crate::object::Rider::EventManaSpent(spent) => Some(*spent),
+                _ => None,
+            })
+    });
+    let spent = i64::from(spent.unwrap_or(0));
+    [chars.power, chars.toughness]
+        .into_iter()
+        .flatten()
+        .any(|stat| spent > i64::from(stat))
 }
 
 /// A resolving ability reads its source's current attachment, or the

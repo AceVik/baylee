@@ -25,11 +25,17 @@ pub(crate) fn filter_reads_board_state(filter: &baylee_cards_dsl::Filter) -> boo
     match filter {
         Filter::EnteredThisTurn
         | Filter::SurveilledByYouThisTurn
+        | Filter::YouPutCounterOnThisTurn(_)
         | Filter::Tapped
         | Filter::Untapped
         | Filter::Attacking
+        | Filter::AttackingAlone
+        | Filter::HasDealtCombatDamage
         | Filter::AttackingYouOrYourPlaneswalker
         | Filter::DefendingPlayerIsYou
+        | Filter::AttackingDefender(_)
+        | Filter::Prepared
+        | Filter::NthMatchingSpellThisTurn(..)
         | Filter::FirstMatchingSpellThisTurn(_)
         | Filter::Blocking
         | Filter::Blocked
@@ -42,6 +48,9 @@ pub(crate) fn filter_reads_board_state(filter: &baylee_cards_dsl::Filter) -> boo
         | Filter::Flipped
         | Filter::Monstrous
         | Filter::Suspected
+        | Filter::Goaded
+        | Filter::Renowned
+        | Filter::Transformed
         | Filter::Solved
         | Filter::Saddled
         | Filter::RingBearer
@@ -51,12 +60,15 @@ pub(crate) fn filter_reads_board_state(filter: &baylee_cards_dsl::Filter) -> boo
         | Filter::SharesCreatureTypeWith(_)
         | Filter::SharesColorWithExiledWithSource
         | Filter::SharesColorWithSource
+        | Filter::SameNameAsSource
         | Filter::CmcAtMostAmount(_)
         | Filter::CmcEqualsAmount(_)
         | Filter::PowerAtMostAmount(_)
         | Filter::PowerAtLeastAmount(_)
         | Filter::PowerEqualsAmount(_)
         | Filter::ToughnessEqualsAmount(_)
+        | Filter::ToughnessAtMostAmount(_)
+        | Filter::ToughnessAtLeastAmount(_)
         | Filter::CmcEqualsChosenNumber
         | Filter::PowerEqualsChosenNumber
         | Filter::ToughnessEqualsChosenNumber
@@ -66,11 +78,13 @@ pub(crate) fn filter_reads_board_state(filter: &baylee_cards_dsl::Filter) -> boo
         | Filter::SharesNameWithRemembered
         | Filter::AttachedHostOfRemembered
         | Filter::BlockedByRemembered
+        | Filter::SharesNameWithPermanent(_)
         | Filter::SharesNameWithAnotherPermanent => true,
         Filter::And(parts) | Filter::Or(parts) => parts.iter().any(filter_reads_board_state),
-        Filter::Not(f) | Filter::ControllerControls(f) | Filter::TargetsYouControl(f) => {
-            filter_reads_board_state(f)
-        }
+        Filter::Not(f)
+        | Filter::HasAttached(f)
+        | Filter::ControllerControls(f)
+        | Filter::TargetsYouControl(f) => filter_reads_board_state(f),
         _ => false,
     }
 }
@@ -102,18 +116,22 @@ fn filter_reads_reference_at(filter: &baylee_cards_dsl::Filter, depth: u8) -> bo
         | Filter::PowerAtMostAmount(amt)
         | Filter::PowerAtLeastAmount(amt)
         | Filter::PowerEqualsAmount(amt)
-        | Filter::ToughnessEqualsAmount(amt) => amount_reads_reference_at(amt, depth + 1),
+        | Filter::ToughnessEqualsAmount(amt)
+        | Filter::ToughnessAtMostAmount(amt)
+        | Filter::ToughnessAtLeastAmount(amt) => amount_reads_reference_at(amt, depth + 1),
         Filter::And(parts) | Filter::Or(parts) => {
             parts.iter().any(|f| filter_reads_reference_at(f, depth))
         }
         Filter::Not(f)
         | Filter::AttachedTo(f)
+        | Filter::HasAttached(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
         | Filter::SharesAColorWith(f)
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
+        | Filter::SharesNameWithPermanent(f)
         | Filter::TargetsYouControl(f) => filter_reads_reference_at(f, depth),
         _ => false,
     }
@@ -127,6 +145,7 @@ fn amount_reads_reference_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bo
     match amount {
         Amount::DistinctColorsAmong(f)
         | Amount::BasicLandTypesAmong(f)
+        | Amount::SubtypesAmong { filter: f, .. }
         | Amount::CountOf { filter: f, .. }
         | Amount::ControlledCount { filter: f, .. }
         | Amount::DamageThisTurn { by: f, .. }
@@ -250,7 +269,13 @@ fn pt_count_reads_combat(count: baylee_cards_dsl::PtCount) -> bool {
         | PtCount::Complement { count: base, .. }
         | PtCount::HalfRoundedUp(base)
         | PtCount::Twice(base) => pt_count_reads_combat(*base),
-        PtCount::DefendingPlayerControls(_) | PtCount::ControllerOrDefenderControls(_) => true,
+        PtCount::Sum(left, right) => pt_count_reads_combat(*left) || pt_count_reads_combat(*right),
+        // An amount may read anything the board says: as with
+        // `ModifyPTByAmount`, every announced change counts it again.
+        PtCount::Of(_)
+        | PtCount::DefendingPlayerControls(_)
+        | PtCount::ControllerOrDefenderControls(_)
+        | PtCount::UnspentMana(_) => true,
         PtCount::DistinctColorsAmong(f)
         | PtCount::DistinctNamesAmong(f)
         | PtCount::GreatestManaValueAmong(f)
@@ -313,13 +338,30 @@ pub(crate) fn filter_reaches_other_zones(filter: &baylee_cards_dsl::Filter) -> b
     }
 }
 
+/// Whether a face counts the targets of its kicked cast by an amount that
+/// passes `test`: the one requirement that stands on the face and not on an
+/// ability.
+fn kicked_targets_count_by(
+    def: &CardDef,
+    test: impl Fn(&baylee_cards_dsl::Amount) -> bool,
+) -> bool {
+    def.faces
+        .iter()
+        .filter_map(|face| face.kicked_targets)
+        .any(|req| req.counts_by(&test))
+}
+
 pub(crate) fn card_reads_crime(def: &CardDef) -> bool {
     (0..def.faces.len().max(1))
         .any(|face| def.abilities_for_face(face).iter().any(ability_reads_crime))
+        || kicked_targets_count_by(def, |a| amount_reads_crime_at(a, 0))
 }
 
 pub(crate) fn ability_reads_crime(ability: &baylee_cards_dsl::AbilityDef) -> bool {
     use baylee_cards_dsl::{AbilityDef, Trigger};
+    if ability.counts_targets_by(|a| amount_reads_crime_at(a, 0)) {
+        return true;
+    }
     match ability {
         AbilityDef::Triggered {
             trigger,
@@ -377,6 +419,9 @@ pub(crate) fn ability_reads_crime(ability: &baylee_cards_dsl::AbilityDef) -> boo
                 condition: Some(c), ..
             }
             | baylee_cards_dsl::ReplacementRule::SubstituteTokenCreation {
+                condition: Some(c), ..
+            }
+            | baylee_cards_dsl::ReplacementRule::TokensBecomeOneOfEach {
                 condition: Some(c), ..
             }
             | baylee_cards_dsl::ReplacementRule::ReplaceDrawWithDraws {
@@ -472,18 +517,22 @@ fn filter_reads_crime(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
         | Filter::PowerAtMostAmount(a)
         | Filter::PowerAtLeastAmount(a)
         | Filter::PowerEqualsAmount(a)
-        | Filter::ToughnessEqualsAmount(a) => amount_reads_crime_at(a, depth + 1),
+        | Filter::ToughnessEqualsAmount(a)
+        | Filter::ToughnessAtMostAmount(a)
+        | Filter::ToughnessAtLeastAmount(a) => amount_reads_crime_at(a, depth + 1),
         Filter::And(parts) | Filter::Or(parts) => {
             parts.iter().any(|f| filter_reads_crime(f, depth))
         }
         Filter::Not(f)
         | Filter::AttachedTo(f)
+        | Filter::HasAttached(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
         | Filter::SharesAColorWith(f)
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
+        | Filter::SharesNameWithPermanent(f)
         | Filter::TargetsYouControl(f) => filter_reads_crime(f, depth),
         _ => false,
     }
@@ -506,6 +555,7 @@ fn amount_reads_crime_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bool {
         }
         Amount::DistinctColorsAmong(f)
         | Amount::BasicLandTypesAmong(f)
+        | Amount::SubtypesAmong { filter: f, .. }
         | Amount::CountOf { filter: f, .. }
         | Amount::ControlledCount { filter: f, .. }
         | Amount::DamageThisTurn { by: f, .. }
@@ -544,6 +594,9 @@ fn amount_reads_crime_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bool {
 
 fn modifier_reads_crime(modifier: &baylee_cards_dsl::Modifier) -> bool {
     use baylee_cards_dsl::Modifier;
+    if modifier.any_counted_amount(&|a| amount_reads_crime_at(a, 0)) {
+        return true;
+    }
     match modifier {
         Modifier::GrantTriggered {
             trigger, effects, ..
@@ -574,6 +627,7 @@ fn modifier_reads_crime(modifier: &baylee_cards_dsl::Modifier) -> bool {
         Modifier::PreventDamageRemovingCounters {
             then: Some(rider), ..
         } => effects_read_crime(rider.instruction()),
+        Modifier::Rule(rule) => rule.filter().is_some_and(|f| filter_reads_crime(f, 0)),
         _ => false,
     }
 }
@@ -583,6 +637,7 @@ fn effects_read_crime(effects: &'static [baylee_cards_dsl::Effect]) -> bool {
     let mut found = false;
     baylee_cards_dsl::Effect::walk(effects, &mut seen, &mut |effect| {
         use baylee_cards_dsl::{DelayedTriggerWhen, Effect, Trigger};
+        found |= effect.counts_targets_by(|a| amount_reads_crime_at(a, 0));
         found |= match effect {
             Effect::IfCondition { condition, .. } | Effect::RepeatWhile { condition, .. } => {
                 condition_reads_crime(condition)
@@ -630,11 +685,14 @@ pub(crate) fn card_reads_expend(def: &CardDef) -> bool {
         def.abilities_for_face(face)
             .iter()
             .any(ability_reads_expend)
-    })
+    }) || kicked_targets_count_by(def, amount_reads_expend)
 }
 
 pub(crate) fn ability_reads_expend(ability: &baylee_cards_dsl::AbilityDef) -> bool {
     use baylee_cards_dsl::{AbilityDef, Trigger};
+    if ability.counts_targets_by(amount_reads_expend) {
+        return true;
+    }
     match ability {
         AbilityDef::Triggered {
             trigger,
@@ -681,6 +739,9 @@ pub(crate) fn ability_reads_expend(ability: &baylee_cards_dsl::AbilityDef) -> bo
                 condition: Some(c), ..
             }
             | baylee_cards_dsl::ReplacementRule::SubstituteTokenCreation {
+                condition: Some(c), ..
+            }
+            | baylee_cards_dsl::ReplacementRule::TokensBecomeOneOfEach {
                 condition: Some(c), ..
             }
             | baylee_cards_dsl::ReplacementRule::ReplaceDrawWithDraws {
@@ -765,18 +826,22 @@ fn filter_reads_expend(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
         | Filter::PowerAtMostAmount(a)
         | Filter::PowerAtLeastAmount(a)
         | Filter::PowerEqualsAmount(a)
-        | Filter::ToughnessEqualsAmount(a) => amount_reads_expend_at(a, depth + 1),
+        | Filter::ToughnessEqualsAmount(a)
+        | Filter::ToughnessAtMostAmount(a)
+        | Filter::ToughnessAtLeastAmount(a) => amount_reads_expend_at(a, depth + 1),
         Filter::And(parts) | Filter::Or(parts) => {
             parts.iter().any(|f| filter_reads_expend(f, depth))
         }
         Filter::Not(f)
         | Filter::AttachedTo(f)
+        | Filter::HasAttached(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
         | Filter::SharesAColorWith(f)
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
+        | Filter::SharesNameWithPermanent(f)
         | Filter::TargetsYouControl(f) => filter_reads_expend(f, depth),
         _ => false,
     }
@@ -804,6 +869,7 @@ fn amount_reads_expend_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bool 
         }
         Amount::DistinctColorsAmong(f)
         | Amount::BasicLandTypesAmong(f)
+        | Amount::SubtypesAmong { filter: f, .. }
         | Amount::CountOf { filter: f, .. }
         | Amount::ControlledCount { filter: f, .. }
         | Amount::DamageThisTurn { by: f, .. }
@@ -842,6 +908,9 @@ fn amount_reads_expend_at(amount: &baylee_cards_dsl::Amount, depth: u8) -> bool 
 
 fn modifier_reads_expend(modifier: &baylee_cards_dsl::Modifier) -> bool {
     use baylee_cards_dsl::Modifier;
+    if modifier.any_counted_amount(&|a| amount_reads_expend(a)) {
+        return true;
+    }
     match modifier {
         Modifier::GrantTriggered {
             trigger, effects, ..
@@ -875,6 +944,7 @@ fn modifier_reads_expend(modifier: &baylee_cards_dsl::Modifier) -> bool {
         Modifier::PreventDamageRemovingCounters {
             then: Some(rider), ..
         } => effects_read_expend(rider.instruction()),
+        Modifier::Rule(rule) => rule.filter().is_some_and(|f| filter_reads_expend(f, 0)),
         _ => false,
     }
 }
@@ -884,6 +954,7 @@ fn effects_read_expend(effects: &'static [baylee_cards_dsl::Effect]) -> bool {
     let mut seen = 0;
     let mut found = false;
     baylee_cards_dsl::Effect::walk(effects, &mut seen, &mut |effect| {
+        found |= effect.counts_targets_by(amount_reads_expend);
         found |= effect_reads_expend(effect);
     });
     found
@@ -1045,12 +1116,62 @@ pub(crate) fn card_reads_opponents_attacked(def: &CardDef) -> bool {
     })
 }
 
+/// Whether `def` asks which permanents have dealt combat damage
+/// ([`GameFacts`](super::game_facts::GameFacts)).
+pub(crate) fn card_reads_combat_damagers(def: &CardDef) -> bool {
+    card_reads_filter_or_modifier(
+        def,
+        &|filter| matches!(filter, baylee_cards_dsl::Filter::HasDealtCombatDamage),
+        &|_| false,
+    )
+}
+
+/// Whether `def` asks how many extra turns a player has begun this game
+/// ([`GameFacts`](super::game_facts::GameFacts)).
+pub(crate) fn card_reads_extra_turns_begun(def: &CardDef) -> bool {
+    card_reads_pred(def, &|_| false, &|amount| {
+        matches!(amount, baylee_cards_dsl::Amount::ExtraTurnsBegun)
+    })
+}
+
+/// Whether `def` asks "if you've been attacked this step": a game with such
+/// a card hashes who was declared as attacked this combat.
+pub(crate) fn card_reads_attacked_this_combat(def: &CardDef) -> bool {
+    card_reads_pred(
+        def,
+        &|cond| matches!(cond, baylee_cards_dsl::Condition::YouWereAttackedThisCombat),
+        &|_| false,
+    )
+}
+
 /// Whether `def` asks "if it's the first combat phase of the turn"
 /// ([`PerTurnCombatPhases`](super::per_turn::PerTurnCombatPhases)).
 pub(crate) fn card_reads_first_combat_phase(def: &CardDef) -> bool {
     card_reads_pred(
         def,
         &|cond| matches!(cond, baylee_cards_dsl::Condition::FirstCombatPhaseOfTurn),
+        &|_| false,
+    )
+}
+
+pub(crate) fn card_reads_dilemmas(def: &CardDef) -> bool {
+    card_reads_pred(
+        def,
+        &|cond| matches!(cond, baylee_cards_dsl::Condition::FacedDilemmaThisTurn(_)),
+        &|_| false,
+    )
+}
+
+pub(crate) fn card_reads_deeds(def: &CardDef) -> bool {
+    card_reads_pred(def, &|_| false, &|amt| {
+        matches!(amt, baylee_cards_dsl::Amount::TimesDoneThisTurn(..))
+    })
+}
+
+pub(crate) fn card_reads_first_spell_of_game(def: &CardDef) -> bool {
+    card_reads_pred(
+        def,
+        &|cond| matches!(cond, baylee_cards_dsl::Condition::FirstSpellOfGame),
         &|_| false,
     )
 }
@@ -1068,6 +1189,23 @@ pub(crate) fn card_reads_first_activated_each_turn(def: &CardDef) -> bool {
         def.abilities_for_face(face)
             .iter()
             .any(ability_reads_first_activated_each_turn)
+    })
+}
+
+/// Whether the card asks for the first ability of a keyword a player activates
+/// in a turn. Only a static ability says so (`StaticRule`).
+pub(crate) fn card_reads_first_keyword_activation(def: &CardDef) -> bool {
+    use baylee_cards_dsl::{AbilityDef, Modifier, StaticRule};
+    (0..def.faces.len().max(1)).any(|face| {
+        def.abilities_for_face(face).iter().any(|ability| {
+            matches!(ability, AbilityDef::Static(sa) if matches!(
+                sa.modifier,
+                Modifier::Rule(StaticRule::AlternativeActivationCost {
+                    first_each_turn: true,
+                    ..
+                })
+            ))
+        })
     })
 }
 
@@ -1259,6 +1397,25 @@ pub(crate) fn card_reads_zone_changes(def: &CardDef) -> bool {
     )
 }
 
+/// Whether `def` asks if a creature emerged (`Filter::Emerged`).
+pub(crate) fn card_reads_emerged(def: &CardDef) -> bool {
+    card_reads_filter_or_modifier(
+        def,
+        &|f| matches!(f, baylee_cards_dsl::Filter::Emerged),
+        &|_| false,
+    )
+}
+
+/// Whether `def` asks if a permanent has dealt damage
+/// (`Filter::HasDealtDamage`).
+pub(crate) fn card_reads_has_dealt_damage(def: &CardDef) -> bool {
+    card_reads_filter_or_modifier(
+        def,
+        &|f| matches!(f, baylee_cards_dsl::Filter::HasDealtDamage),
+        &|_| false,
+    )
+}
+
 /// Whether `def` reads who exiled an exile-zone card (`Filter::ExiledByYou` or
 /// `AltCastZones::ExiledByYou`).
 pub(crate) fn card_reads_exiled_by(def: &CardDef) -> bool {
@@ -1280,6 +1437,21 @@ pub(crate) fn card_reads_exiled_by(def: &CardDef) -> bool {
     )
 }
 
+/// Whether `def` asks for a base power or toughness (CR 208.4b).
+pub(crate) fn card_reads_base_pt(def: &CardDef) -> bool {
+    use baylee_cards_dsl::Filter;
+    card_reads_filter_or_modifier(
+        def,
+        &|filter| {
+            matches!(
+                filter,
+                Filter::BasePower(..) | Filter::BaseToughness(..) | Filter::PowerAgainstBase(_)
+            )
+        },
+        &|_| false,
+    )
+}
+
 /// Whether `def` reads per-turn cast spell logs (`SpellsCastMatchingThisTurn`
 /// or `DistinctCardTypesCastThisTurn`).
 pub(crate) fn card_reads_spells_cast_log(def: &CardDef) -> bool {
@@ -1294,7 +1466,8 @@ pub(crate) fn card_reads_spells_cast_log(def: &CardDef) -> bool {
 }
 
 /// Whether `def` reads per-turn who placed counters on a permanent
-/// (`Condition::CountersPlacedOnSourceThisTurn { by_you: true, .. }`).
+/// (`Condition::CountersPlacedOnSourceThisTurn { by_you: true, .. }`,
+/// `Filter::YouPutCounterOnThisTurn`).
 pub(crate) fn card_reads_counter_placers(def: &CardDef) -> bool {
     card_reads_pred(
         def,
@@ -1304,6 +1477,10 @@ pub(crate) fn card_reads_counter_placers(def: &CardDef) -> bool {
                 baylee_cards_dsl::Condition::CountersPlacedOnSourceThisTurn { by_you: true, .. }
             )
         },
+        &|_| false,
+    ) || card_reads_filter_or_modifier(
+        def,
+        &|filter| matches!(filter, baylee_cards_dsl::Filter::YouPutCounterOnThisTurn(_)),
         &|_| false,
     )
 }
@@ -1330,10 +1507,11 @@ pub(crate) fn card_reads_counter_placement_facts(def: &CardDef) -> bool {
 }
 
 /// Whether `def` reads the exact mana colors, color count, or triggering spell
-/// mana spent (`ManaColorSpentToCast`, `ColorsOfManaSpentToCast`, or
-/// `EventManaSpentToCast`).
+/// mana spent (`ManaColorSpentToCast`, `ColorsOfManaSpentToCast`,
+/// `EventManaSpentToCast`, or increment's condition).
 pub(crate) fn card_reads_mana_types_spent(def: &CardDef) -> bool {
-    card_reads_pred(def, &|_| false, &|amt| {
+    let asks = |cond: &_| matches!(cond, baylee_cards_dsl::Condition::EventManaSpentAboveStats);
+    card_reads_pred(def, &asks, &|amt| {
         matches!(
             amt,
             baylee_cards_dsl::Amount::ManaColorSpentToCast(_)
@@ -1386,6 +1564,7 @@ fn card_reads_pred(
         cr || alt || em
     });
     face_reads
+        || kicked_targets_count_by(def, |a| amt_matches(a, cond_pred, amt_pred, 0))
         || (0..def.faces.len().max(1)).any(|face| {
             def.abilities_for_face(face)
                 .iter()
@@ -1400,6 +1579,9 @@ fn ability_matches(
     amt_pred: &impl Fn(&baylee_cards_dsl::Amount) -> bool,
 ) -> bool {
     use baylee_cards_dsl::{AbilityDef, ActivationLimit, ActivationX, CostReduction};
+    if ability.counts_targets_by(|a| amt_matches(a, cond_pred, amt_pred, 0)) {
+        return true;
+    }
     let cr_hit = |cr: Option<&CostReduction>| {
         cr.is_some_and(|c| match c {
             CostReduction::If { condition, .. } | CostReduction::IfMana { condition, .. } => {
@@ -1492,6 +1674,9 @@ fn ability_matches(
                 condition: Some(c), ..
             }
             | baylee_cards_dsl::ReplacementRule::SubstituteTokenCreation {
+                condition: Some(c), ..
+            }
+            | baylee_cards_dsl::ReplacementRule::TokensBecomeOneOfEach {
                 condition: Some(c), ..
             }
             | baylee_cards_dsl::ReplacementRule::ReplaceDrawWithDraws {
@@ -1588,18 +1773,22 @@ fn filter_matches(
         | Filter::PowerAtMostAmount(a)
         | Filter::PowerAtLeastAmount(a)
         | Filter::PowerEqualsAmount(a)
-        | Filter::ToughnessEqualsAmount(a) => amt_matches(a, cond_pred, amt_pred, depth + 1),
+        | Filter::ToughnessEqualsAmount(a)
+        | Filter::ToughnessAtMostAmount(a)
+        | Filter::ToughnessAtLeastAmount(a) => amt_matches(a, cond_pred, amt_pred, depth + 1),
         Filter::And(parts) | Filter::Or(parts) => parts
             .iter()
             .any(|f| filter_matches(f, cond_pred, amt_pred, depth)),
         Filter::Not(f)
         | Filter::AttachedTo(f)
+        | Filter::HasAttached(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
         | Filter::SharesAColorWith(f)
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
+        | Filter::SharesNameWithPermanent(f)
         | Filter::TargetsYouControl(f) => filter_matches(f, cond_pred, amt_pred, depth),
         _ => false,
     }
@@ -1630,6 +1819,7 @@ fn amt_matches(
         }
         Amount::DistinctColorsAmong(f)
         | Amount::BasicLandTypesAmong(f)
+        | Amount::SubtypesAmong { filter: f, .. }
         | Amount::CountOf { filter: f, .. }
         | Amount::ControlledCount { filter: f, .. }
         | Amount::DamageThisTurn { by: f, .. }
@@ -1675,6 +1865,9 @@ fn modifier_matches(
     amt_pred: &impl Fn(&baylee_cards_dsl::Amount) -> bool,
 ) -> bool {
     use baylee_cards_dsl::Modifier;
+    if modifier.any_counted_amount(&|a| amt_matches(a, cond_pred, amt_pred, 0)) {
+        return true;
+    }
     match modifier {
         Modifier::GrantTriggered { effects, .. } | Modifier::GrantActivated { effects, .. } => {
             effects_match(effects, cond_pred, amt_pred)
@@ -1739,6 +1932,9 @@ fn modifier_matches(
         Modifier::PreventDamageRemovingCounters {
             then: Some(rider), ..
         } => effects_match(rider.instruction(), cond_pred, amt_pred),
+        Modifier::Rule(rule) => rule
+            .filter()
+            .is_some_and(|f| filter_matches(f, cond_pred, amt_pred, 0)),
         _ => false,
     }
 }
@@ -1753,6 +1949,7 @@ fn effects_match(
     let mut found = false;
     baylee_cards_dsl::Effect::walk(effects, &mut seen, &mut |effect| {
         use baylee_cards_dsl::Effect;
+        found |= effect.counts_targets_by(|a| amt_matches(a, cond_pred, amt_pred, 0));
         found |= match effect {
             Effect::IfCondition { condition, .. } | Effect::RepeatWhile { condition, .. } => {
                 cond_matches(condition, cond_pred, amt_pred, 0)
@@ -1905,6 +2102,7 @@ fn effects_match(
                 )
             }
             Effect::PutOntoBattlefieldAttacking { subject, .. }
+            | Effect::JoinAttack(subject)
             | Effect::DiscardDefined { cards: subject } => matches!(
                 subject,
                 baylee_cards_dsl::DefinedObjects::AllInZone { filter, .. }
@@ -1997,6 +2195,7 @@ pub(crate) fn card_reads_first_spell_each_turn(def: &CardDef) -> bool {
             matches!(
                 filter,
                 baylee_cards_dsl::Filter::FirstMatchingSpellThisTurn(_)
+                    | baylee_cards_dsl::Filter::NthMatchingSpellThisTurn(..)
             )
         },
         &|_| false,
@@ -2097,7 +2296,7 @@ pub(crate) fn card_reads_cast_origin_zone(def: &CardDef) -> bool {
         def.abilities_for_face(face)
             .iter()
             .any(ability_reads_cast_origin_zone)
-    })
+    }) || kicked_targets_count_by(def, |a| amt_reads_cast_origin_zone(a, 0))
 }
 
 fn filter_reads_cast_origin_zone(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
@@ -2112,20 +2311,26 @@ fn filter_reads_cast_origin_zone(filter: &baylee_cards_dsl::Filter, depth: u8) -
             .any(|f| filter_reads_cast_origin_zone(f, depth + 1)),
         Filter::Not(f)
         | Filter::AttachedTo(f)
+        | Filter::HasAttached(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
         | Filter::SharesAColorWith(f)
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
+        | Filter::SharesNameWithPermanent(f)
         | Filter::TargetsYouControl(f)
-        | Filter::ActivatedAbilityFrom(f) => filter_reads_cast_origin_zone(f, depth + 1),
+        | Filter::ActivatedAbilityFrom(f)
+        | Filter::AbilityFrom(f)
+        | Filter::TriggeredAbilityFrom(f) => filter_reads_cast_origin_zone(f, depth + 1),
         Filter::CmcAtMostAmount(a)
         | Filter::CmcEqualsAmount(a)
         | Filter::PowerAtMostAmount(a)
         | Filter::PowerAtLeastAmount(a)
         | Filter::PowerEqualsAmount(a)
-        | Filter::ToughnessEqualsAmount(a) => amt_reads_cast_origin_zone(a, depth + 1),
+        | Filter::ToughnessEqualsAmount(a)
+        | Filter::ToughnessAtMostAmount(a)
+        | Filter::ToughnessAtLeastAmount(a) => amt_reads_cast_origin_zone(a, depth + 1),
         _ => false,
     }
 }
@@ -2198,6 +2403,7 @@ fn amt_reads_cast_origin_zone(amount: &baylee_cards_dsl::Amount, depth: u8) -> b
         }
         Amount::DistinctColorsAmong(f)
         | Amount::BasicLandTypesAmong(f)
+        | Amount::SubtypesAmong { filter: f, .. }
         | Amount::CountOf { filter: f, .. }
         | Amount::ControlledCount { filter: f, .. }
         | Amount::DamageThisTurn { by: f, .. }
@@ -2259,11 +2465,12 @@ fn target_spec_reads_cast_origin_zone(spec: &baylee_cards_dsl::TargetSpec) -> bo
 }
 
 fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
-    use baylee_cards_dsl::Trigger;
+    use baylee_cards_dsl::{DealtTo, Trigger};
     match trigger {
         Trigger::EntersBattlefield(f)
         | Trigger::EntersBattlefieldFromGraveyardOrCast(f)
         | Trigger::LeavesBattlefield(f)
+        | Trigger::LeavesBattlefieldTo { filter: f, .. }
         | Trigger::LeavesGraveyard(f)
         | Trigger::PutIntoGraveyard { filter: f, .. }
         | Trigger::Dies(f)
@@ -2272,9 +2479,25 @@ fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
         | Trigger::DiesOrExiled(f)
         | Trigger::SpellCast(f)
         | Trigger::SpellCastUsingSourceMana(f)
+        | Trigger::SpellCastWithHelp(f)
         | Trigger::SpellCastOrCopied(f)
         | Trigger::NthSpellCast { filter: f, .. }
-        | Trigger::ChangesZoneAll { filter: f, .. } => filter_reads_cast_origin_zone(f, 0),
+        | Trigger::ChangesZoneAll { filter: f, .. }
+        | Trigger::Performs { filter: f, .. }
+        | Trigger::CountersPut { filter: f, .. }
+        | Trigger::CountersPutTogether { filter: f, .. }
+        | Trigger::DamageAtOnce {
+            source: f,
+            to: DealtTo::Anything | DealtTo::Player(_),
+            ..
+        } => filter_reads_cast_origin_zone(f, 0),
+        Trigger::DamageAtOnce {
+            source,
+            to: DealtTo::Permanent(f),
+            ..
+        } => filter_reads_cast_origin_zone(source, 0) || filter_reads_cast_origin_zone(f, 0),
+        Trigger::AnyOf(alternatives) => alternatives.iter().any(trigger_reads_cast_origin_zone),
+        Trigger::OnlyOnce(event) => trigger_reads_cast_origin_zone(event),
         Trigger::SpellCastTargeting { spell, target, .. } => {
             filter_reads_cast_origin_zone(spell, 0)
                 || target.is_some_and(|tf| filter_reads_cast_origin_zone(tf, 0))
@@ -2293,6 +2516,9 @@ fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
 
 fn modifier_reads_cast_origin_zone(modifier: &baylee_cards_dsl::Modifier) -> bool {
     use baylee_cards_dsl::Modifier;
+    if modifier.any_counted_amount(&|a| amt_reads_cast_origin_zone(a, 0)) {
+        return true;
+    }
     match modifier {
         Modifier::GrantTriggered {
             trigger, effects, ..
@@ -2334,6 +2560,9 @@ fn modifier_reads_cast_origin_zone(modifier: &baylee_cards_dsl::Modifier) -> boo
             spell_filter: filter,
             ..
         } => filter_reads_cast_origin_zone(filter, 0),
+        Modifier::Rule(rule) => rule
+            .filter()
+            .is_some_and(|f| filter_reads_cast_origin_zone(f, 0)),
         _ => false,
     }
 }
@@ -2343,6 +2572,7 @@ fn replacement_reads_cast_origin_zone(rule: &baylee_cards_dsl::ReplacementRule) 
     match rule {
         ReplacementRule::EnterTapped(f)
         | ReplacementRule::EnterUntapped(f)
+        | ReplacementRule::EntryTriggerSuppress(f)
         | ReplacementRule::EnterWithCountersFromSource { filter: f }
         | ReplacementRule::RedirectGraveyard { filter: f, .. }
         | ReplacementRule::ExileInsteadOfGraveyardWithRider { filter: f, .. }
@@ -2350,7 +2580,8 @@ fn replacement_reads_cast_origin_zone(rule: &baylee_cards_dsl::ReplacementRule) 
             filter_reads_cast_origin_zone(f, 0)
         }
         ReplacementRule::EnterTappedIf { filter, condition }
-        | ReplacementRule::EnterUntappedIf { filter, condition } => {
+        | ReplacementRule::EnterUntappedIf { filter, condition }
+        | ReplacementRule::EnterTappedAttacking { filter, condition } => {
             filter_reads_cast_origin_zone(filter, 0) || cond_reads_cast_origin_zone(condition, 0)
         }
         ReplacementRule::TriggerMultiplier { source_filter, .. }
@@ -2387,6 +2618,9 @@ fn replacement_reads_cast_origin_zone(rule: &baylee_cards_dsl::ReplacementRule) 
 #[allow(clippy::too_many_lines)]
 fn ability_reads_cast_origin_zone(ability: &baylee_cards_dsl::AbilityDef) -> bool {
     use baylee_cards_dsl::AbilityDef;
+    if ability.counts_targets_by(|a| amt_reads_cast_origin_zone(a, 0)) {
+        return true;
+    }
     let req_hit = |req: Option<baylee_cards_dsl::TargetReq>| {
         req.is_some_and(|r| target_spec_reads_cast_origin_zone(&r.spec))
     };
@@ -2515,6 +2749,7 @@ fn effects_read_cast_origin_zone(effects: &'static [baylee_cards_dsl::Effect]) -
     let mut found = false;
     baylee_cards_dsl::Effect::walk(effects, &mut seen, &mut |effect| {
         use baylee_cards_dsl::Effect;
+        found |= effect.counts_targets_by(|a| amt_reads_cast_origin_zone(a, 0));
         found |= match effect {
             Effect::AddMana { restriction, .. } => {
                 mana_restriction_reads_cast_origin_zone(*restriction)
@@ -2571,7 +2806,7 @@ fn card_reads_filter_or_modifier(
             .abilities_for_face(face)
             .iter()
             .any(|a| ability_reads_fm(a, filter_pred, mod_pred))
-    })
+    }) || kicked_targets_count_by(def, |a| amt_reads_fm(a, filter_pred, 0))
 }
 
 fn filter_reads_fm(
@@ -2592,21 +2827,29 @@ fn filter_reads_fm(
             .any(|f| filter_reads_fm(f, filter_pred, depth + 1)),
         Filter::Not(f)
         | Filter::AttachedTo(f)
+        | Filter::HasAttached(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
         | Filter::SharesAColorWith(f)
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
+        | Filter::SharesNameWithPermanent(f)
         | Filter::TargetsYouControl(f)
         | Filter::FirstMatchingSpellThisTurn(f)
-        | Filter::ActivatedAbilityFrom(f) => filter_reads_fm(f, filter_pred, depth + 1),
+        | Filter::NthMatchingSpellThisTurn(_, f)
+        | Filter::AttackingDefender(baylee_cards_dsl::DefenderIs::PlayerControlling(f, _))
+        | Filter::ActivatedAbilityFrom(f)
+        | Filter::AbilityFrom(f)
+        | Filter::TriggeredAbilityFrom(f) => filter_reads_fm(f, filter_pred, depth + 1),
         Filter::CmcAtMostAmount(a)
         | Filter::CmcEqualsAmount(a)
         | Filter::PowerAtMostAmount(a)
         | Filter::PowerAtLeastAmount(a)
         | Filter::PowerEqualsAmount(a)
-        | Filter::ToughnessEqualsAmount(a) => amt_reads_fm(a, filter_pred, depth + 1),
+        | Filter::ToughnessEqualsAmount(a)
+        | Filter::ToughnessAtMostAmount(a)
+        | Filter::ToughnessAtLeastAmount(a) => amt_reads_fm(a, filter_pred, depth + 1),
         _ => false,
     }
 }
@@ -2686,6 +2929,7 @@ fn amt_reads_fm(
         }
         Amount::DistinctColorsAmong(f)
         | Amount::BasicLandTypesAmong(f)
+        | Amount::SubtypesAmong { filter: f, .. }
         | Amount::CountOf { filter: f, .. }
         | Amount::ControlledCount { filter: f, .. }
         | Amount::DamageThisTurn { by: f, .. }
@@ -2752,15 +2996,23 @@ fn target_spec_reads_fm(
     }
 }
 
+/// Whether a trigger asks for the name chosen for its source.
+pub(crate) fn trigger_reads_chosen_name(trigger: &baylee_cards_dsl::Trigger) -> bool {
+    trigger_reads_fm(trigger, &|filter| {
+        matches!(filter, baylee_cards_dsl::Filter::NamedBySource)
+    })
+}
+
 fn trigger_reads_fm(
     trigger: &baylee_cards_dsl::Trigger,
     filter_pred: &impl Fn(&baylee_cards_dsl::Filter) -> bool,
 ) -> bool {
-    use baylee_cards_dsl::Trigger;
+    use baylee_cards_dsl::{DealtTo, Trigger};
     match trigger {
         Trigger::EntersBattlefield(f)
         | Trigger::EntersBattlefieldFromGraveyardOrCast(f)
         | Trigger::LeavesBattlefield(f)
+        | Trigger::LeavesBattlefieldTo { filter: f, .. }
         | Trigger::PutIntoGraveyard { filter: f, .. }
         | Trigger::Dies(f)
         | Trigger::DiesNotSacrificed(f)
@@ -2768,9 +3020,27 @@ fn trigger_reads_fm(
         | Trigger::DiesOrExiled(f)
         | Trigger::SpellCast(f)
         | Trigger::SpellCastUsingSourceMana(f)
+        | Trigger::SpellCastWithHelp(f)
         | Trigger::SpellCastOrCopied(f)
         | Trigger::NthSpellCast { filter: f, .. }
-        | Trigger::ChangesZoneAll { filter: f, .. } => filter_reads_fm(f, filter_pred, 0),
+        | Trigger::ChangesZoneAll { filter: f, .. }
+        | Trigger::Performs { filter: f, .. }
+        | Trigger::CountersPut { filter: f, .. }
+        | Trigger::CountersPutTogether { filter: f, .. }
+        | Trigger::DamageAtOnce {
+            source: f,
+            to: DealtTo::Anything | DealtTo::Player(_),
+            ..
+        } => filter_reads_fm(f, filter_pred, 0),
+        Trigger::DamageAtOnce {
+            source,
+            to: DealtTo::Permanent(f),
+            ..
+        } => filter_reads_fm(source, filter_pred, 0) || filter_reads_fm(f, filter_pred, 0),
+        Trigger::AnyOf(alternatives) => alternatives
+            .iter()
+            .any(|one| trigger_reads_fm(one, filter_pred)),
+        Trigger::OnlyOnce(event) => trigger_reads_fm(event, filter_pred),
         Trigger::SpellCastTargeting { spell, target, .. } => {
             filter_reads_fm(spell, filter_pred, 0)
                 || target.is_some_and(|tf| filter_reads_fm(tf, filter_pred, 0))
@@ -2786,7 +3056,7 @@ fn modifier_reads_fm(
     mod_pred: &impl Fn(&baylee_cards_dsl::Modifier) -> bool,
 ) -> bool {
     use baylee_cards_dsl::Modifier;
-    if mod_pred(modifier) {
+    if mod_pred(modifier) || modifier.any_counted_amount(&|a| amt_reads_fm(a, filter_pred, 0)) {
         return true;
     }
     match modifier {
@@ -2928,6 +3198,9 @@ fn modifier_reads_fm(
         | Modifier::CastCostIncreaseUnlessTargets { filter, .. } => {
             filter_reads_fm(filter, filter_pred, 0)
         }
+        Modifier::Rule(rule) => rule
+            .filter()
+            .is_some_and(|f| filter_reads_fm(f, filter_pred, 0)),
         _ => false,
     }
 }
@@ -2940,11 +3213,13 @@ fn replacement_reads_fm(
     match rule {
         ReplacementRule::EnterTapped(f)
         | ReplacementRule::EnterUntapped(f)
+        | ReplacementRule::EntryTriggerSuppress(f)
         | ReplacementRule::EnterWithCountersFromSource { filter: f } => {
             filter_reads_fm(f, filter_pred, 0)
         }
         ReplacementRule::EnterTappedIf { filter, condition }
-        | ReplacementRule::EnterUntappedIf { filter, condition } => {
+        | ReplacementRule::EnterUntappedIf { filter, condition }
+        | ReplacementRule::EnterTappedAttacking { filter, condition } => {
             filter_reads_fm(filter, filter_pred, 0) || cond_reads_fm(condition, filter_pred, 0)
         }
         ReplacementRule::TriggerMultiplier { source_filter, .. }
@@ -3000,6 +3275,9 @@ fn ability_reads_fm(
     mod_pred: &impl Fn(&baylee_cards_dsl::Modifier) -> bool,
 ) -> bool {
     use baylee_cards_dsl::AbilityDef;
+    if ability.counts_targets_by(|a| amt_reads_fm(a, filter_pred, 0)) {
+        return true;
+    }
     let req_hit = |req: Option<baylee_cards_dsl::TargetReq>| {
         req.is_some_and(|r| target_spec_reads_fm(&r.spec, filter_pred))
     };
@@ -3155,6 +3433,7 @@ fn effects_read_fm(
     };
     baylee_cards_dsl::Effect::walk(effects, &mut seen, &mut |effect| {
         use baylee_cards_dsl::Effect;
+        found |= effect.counts_targets_by(|a| amt_reads_fm(a, filter_pred, 0));
         found |= match effect {
             Effect::CreateContinuousEffect {
                 filter, modifier, ..
@@ -3277,6 +3556,7 @@ fn effects_read_fm(
                 amt_reads_fm(amount, filter_pred, 0) || host_hit(host)
             }
             Effect::PutOntoBattlefieldAttacking { subject: cards, .. }
+            | Effect::JoinAttack(cards)
             | Effect::DiscardDefined { cards } => defined_hit(cards),
             Effect::Play { source, filter, .. } => {
                 filter_reads_fm(filter, filter_pred, 0)
@@ -3421,6 +3701,17 @@ fn effects_read_fm(
                 filters.iter().any(|f| filter_reads_fm(f, filter_pred, 0))
                     || filter_reads_fm(rest, filter_pred, 0)
             }
+            Effect::PickEach { from, picks, .. } => {
+                (match from {
+                    baylee_cards_dsl::PickFrom::RevealedTop(count)
+                    | baylee_cards_dsl::PickFrom::LookedTop { count, .. } => {
+                        amt_reads_fm(count, filter_pred, 0)
+                    }
+                    baylee_cards_dsl::PickFrom::Zone(_) => false,
+                }) || picks
+                    .iter()
+                    .any(|pick| filter_reads_fm(pick.filter, filter_pred, 0))
+            }
             Effect::RevealTopPutOntoBattlefield { count, picks } => {
                 amt_reads_fm(count, filter_pred, 0)
                     || picks.iter().any(|f| filter_reads_fm(f, filter_pred, 0))
@@ -3513,6 +3804,11 @@ fn effects_read_fm(
                 value: amount,
             }
             | Effect::SearchLibraryUpTo {
+                filter,
+                count: amount,
+                ..
+            }
+            | Effect::PlayersSearch {
                 filter,
                 count: amount,
                 ..
@@ -3717,6 +4013,7 @@ fn effects_read_fm(
             | Effect::LookAtTopPickThenReorder { count: amount, .. }
             | Effect::ExileTop { count: amount, .. }
             | Effect::Connive { amount }
+            | Effect::ConniveObject { amount, .. }
             | Effect::LoseLife { amount, .. }
             | Effect::DrawCards { amount }
             | Effect::DrawCardsFor { amount, .. }
@@ -3735,6 +4032,7 @@ fn effects_read_fm(
             }
             | Effect::PlayersWhoCastRevealedNameThisTurnLoseLife { amount, .. }
             | Effect::Scry { amount }
+            | Effect::PlayerScries { amount, .. }
             | Effect::Surveil { amount }
             | Effect::ScryFor { amount, .. }
             | Effect::Mill { amount, .. }
@@ -3822,6 +4120,7 @@ fn effects_read_fm(
             | Effect::Plot { target }
             | Effect::Suspect { target }
             | Effect::Unsuspect { target }
+            | Effect::BecomeUnprepared { target }
             | Effect::Detain { target }
             | Effect::GainControlEx { target, .. }
             | Effect::PutEachCounterKindFromSource { target }
@@ -3859,12 +4158,14 @@ fn filter_has_surveilled(filter: &baylee_cards_dsl::Filter, depth: u8) -> bool {
         }
         Filter::Not(f)
         | Filter::AttachedTo(f)
+        | Filter::HasAttached(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
         | Filter::SharesAColorWith(f)
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
+        | Filter::SharesNameWithPermanent(f)
         | Filter::TargetsYouControl(f) => filter_has_surveilled(f, depth + 1),
         _ => false,
     }
@@ -4408,4 +4709,56 @@ pub(super) fn card_reads_first_surveil_each_turn(def: &baylee_cards_dsl::CardDef
         .flat_map(|f| f.abilities.iter())
         .chain(def.abilities.iter())
         .any(ability_reads)
+}
+
+/// Whether `def` triggers on the first attack of a turn with some total power
+/// (`Trigger::FirstAttackWithTotalPower`), printed or granted.
+pub(crate) fn card_reads_attack_powers(def: &CardDef) -> bool {
+    card_has_trigger(def, |trigger| {
+        matches!(
+            trigger,
+            baylee_cards_dsl::Trigger::FirstAttackWithTotalPower(_)
+        )
+    })
+}
+
+/// Whether `def` triggers on a spell another player helped to pay for
+/// (`Trigger::SpellCastWithHelp`), printed or granted.
+pub(crate) fn card_reads_spell_helpers(def: &CardDef) -> bool {
+    card_has_trigger(def, |trigger| {
+        matches!(trigger, baylee_cards_dsl::Trigger::SpellCastWithHelp(_))
+    })
+}
+
+fn card_has_trigger(def: &CardDef, asked: fn(&baylee_cards_dsl::Trigger) -> bool) -> bool {
+    (0..def.faces.len().max(1)).any(|face| {
+        def.abilities_for_face(face)
+            .iter()
+            .any(|ability| ability_has_trigger(ability, asked, 0))
+    })
+}
+
+fn ability_has_trigger(
+    ability: &baylee_cards_dsl::AbilityDef,
+    asked: fn(&baylee_cards_dsl::Trigger) -> bool,
+    depth: u8,
+) -> bool {
+    use baylee_cards_dsl::{AbilityDef, Modifier};
+    if depth >= 8 {
+        return false;
+    }
+    match ability {
+        AbilityDef::Triggered { trigger, .. } | AbilityDef::ModalTriggered { trigger, .. } => {
+            asked(trigger)
+        }
+        AbilityDef::Static(rule) => match &rule.modifier {
+            Modifier::GrantTriggered { trigger, .. }
+            | Modifier::GrantTriggeredUpToOne { trigger, .. } => asked(trigger),
+            Modifier::GrantTriggeredDefinition(granted) => {
+                ability_has_trigger(granted, asked, depth + 1)
+            }
+            _ => false,
+        },
+        _ => false,
+    }
 }

@@ -257,6 +257,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let Some(mut req) = self.stack_second_target_req(top) else {
             return self.ask_trigger_third_target();
         };
+        req = self.settle_stacked_count(top, req);
         req.spec = bind_to_first_targets_player(&self.state, obj, req.spec);
         let event_player = obj.riders.iter().find_map(|rider| match rider {
             crate::object::Rider::EventPlayer(player) => Some(*player),
@@ -290,6 +291,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .stack_third_target_req(top)
             .into_iter()
             .map(|r3| {
+                let r3 = self.settle_stacked_count(top, r3);
                 let mut spec3 = bind_to_first_targets_player(&self.state, obj, r3.spec);
                 if let (baylee_cards_dsl::TargetSpec::ObjectOfEventPlayer(filter), Some(player)) =
                     (spec3, event_player)
@@ -393,7 +395,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             // "Up to one" with nothing to point at: nothing to decide.
             return self.ask_trigger_third_target();
         }
-        let max = max.min(u32::try_from(options.len() + player_options.len()).unwrap_or(u32::MAX));
+        let mut max =
+            max.min(u32::try_from(options.len() + player_options.len()).unwrap_or(u32::MAX));
+        // What is divided among them gives each at least 1 (CR 601.2d).
+        if let Some(division) = self.stack_divided_spec(top)
+            && division.second
+        {
+            max = max.min(division.total);
+        }
         self.pending_plan = Some(PlanKind::TriggerSecondTarget {
             on_stack: top,
             per_opponent: None,
@@ -477,6 +486,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let Some(mut req) = self.stack_third_target_req(top) else {
             return false;
         };
+        req = self.settle_stacked_count(top, req);
         req.spec = bind_to_first_targets_player(&self.state, obj, req.spec);
         let event_player = obj.riders.iter().find_map(|rider| match rider {
             crate::object::Rider::EventPlayer(player) => Some(*player),

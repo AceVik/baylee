@@ -1,6 +1,7 @@
 //! Reading the effects that are more than one line: tokens, animation,
 //! pumps, zone changes and library searches.
 
+use super::copy_haste::CopyHaste;
 use super::{
     CLUE_TOKEN_SCRIPT, Chain, Params, Tx, card_type_const, color_word, keyword_const, pump_amount,
 };
@@ -236,6 +237,9 @@ impl Tx<'_> {
             Some("True") => true,
             Some(other) => return self.deny(format!("token `TokenAttacking$ {other}`")),
         };
+        // "A token that's attacking", not tapped: the one effect that says how
+        // each token enters takes its size as well.
+        let has_sized_pt = has_sized_pt || (attacking && !tapped);
         let haste = if p.peek("PumpKeywords") == Some("Haste")
             && matches!(p.peek("PumpDuration"), Some("EOT" | "EndOfTurn"))
         {
@@ -918,6 +922,7 @@ impl Tx<'_> {
             && p.peek("KW").is_some_and(|kw| {
                 let t = kw.trim();
                 t == "Hexproof"
+                    || (t == "Shroud" && p.peek("Defined") == Some("You"))
                     || (!t.is_empty()
                         && t.split(" & ").all(|part| {
                             let part = part.trim();
@@ -936,6 +941,13 @@ impl Tx<'_> {
             let def = p.take("Defined")?;
             let kw = p.take("KW")?;
             p.take("IsCurse");
+            if kw.trim() == "Shroud" {
+                return (def == "You").then(|| {
+                    vec![format!(
+                        "Effect::continuous(&Filter::Any, Modifier::PlayerShroud {{ who: PlayerRel::You }}, {duration})"
+                    )]
+                });
+            }
             if kw.trim() == "Hexproof" {
                 return if def == "You" {
                     Some(vec![format!(
@@ -2478,6 +2490,9 @@ impl Tx<'_> {
             if let Some(effects) = self.wave29_effects_effect_api(p, target) {
                 return Some(effects);
             }
+            if let Some(effects) = self.lane_triggers2_cant_attack_yours(p, target) {
+                return Some(effects);
+            }
             *p = snap;
             *self.unclaimed.borrow_mut() = saved_unclaimed;
             self.body.statics.truncate(saved_statics_len);
@@ -3559,6 +3574,7 @@ impl Tx<'_> {
             return Some(fx);
         }
         match mode {
+            "Panharmonicon" => self.lane_mixed2_triggers_again(st, subject, duration),
             "CantBlockBy" => self.effect_cant_block_by(st, subject, duration),
             "MustAttack" => {
                 if let Some(az) = st.peek("AffectedZone")
@@ -3644,15 +3660,10 @@ impl Tx<'_> {
                 )])
             }
             "CantSearchLibrary" if subject == EffectSubject::Unbound => {
-                if !matches!(
-                    st.take("ValidPlayer").as_deref(),
-                    Some("Opponent" | "Player.Opponent")
-                ) || !st.exhausted()
-                {
-                    return None;
-                }
+                let who = self.effect_static_player(Some(&st.take("ValidPlayer")?), subject)?;
+                st.exhausted().then_some(())?;
                 Some(vec![format!(
-                    "Effect::continuous(&Filter::Any, Modifier::OpponentsCantSearch, {duration})"
+                    "Effect::continuous(&Filter::Any, Modifier::Rule(StaticRule::CantSearchLibraries {{ who: {who} }}), {duration})"
                 )])
             }
             "IgnoreLegendRule" if subject == EffectSubject::Unbound => {
@@ -3688,6 +3699,21 @@ impl Tx<'_> {
                 }
                 Some(vec![format!(
                     "Effect::continuous(&Filter::Any, Modifier::PlayersCantPlay(&Filter::LAND), {duration})"
+                )])
+            }
+            "CantPlayLand"
+                if matches!(subject, EffectSubject::Player(_))
+                    && st.peek("Player") == Some("Player.IsRemembered") =>
+            {
+                st.take("Player");
+                let EffectSubject::Player(who) = subject else {
+                    return None;
+                };
+                let whole_hand = !st.has("ValidCard") && !st.has("Origin");
+                (whole_hand && st.exhausted()).then_some(())?;
+                Some(vec![format!(
+                    "Effect::continuous(&Filter::Any, Modifier::Rule(StaticRule::CantPlayLands {{ \
+                     who: {who}, cards: &Filter::Any }}), {duration})"
                 )])
             }
             "CanAttackDefender" => {
@@ -3790,6 +3816,12 @@ impl Tx<'_> {
                 ) =>
             {
                 self.wave11_effect_cant_be_cast(st, subject, duration)
+            }
+            "CastWithFlash"
+                if subject == EffectSubject::Unbound
+                    && st.peek("ValidSA") == Some("Activated.Loyalty") =>
+            {
+                self.lane_effects_loyalty_any_time(st, duration)
             }
             "CastWithFlash" if subject == EffectSubject::Unbound => {
                 Self::wave3_cast_with_flash(st, duration)
@@ -4374,6 +4406,14 @@ impl Tx<'_> {
             return None;
         }
         let affected = st.take("Affected")?;
+        if st.peek("AddKeyword") == Some("CantSearchLibrary") {
+            st.take("AddKeyword");
+            let who = self.effect_static_player(Some(&affected), subject)?;
+            st.exhausted().then_some(())?;
+            return Some(vec![format!(
+                "Effect::continuous(&Filter::Any, Modifier::Rule(StaticRule::CantSearchLibraries {{ who: {who} }}), {duration})"
+            )]);
+        }
         if let Some(player_who) = match (subject, affected.as_str()) {
             (EffectSubject::Unbound, "You") => Some("PlayerRel::You"),
             (EffectSubject::Player(who), "Player.IsRemembered") => Some(who),
@@ -4388,6 +4428,10 @@ impl Tx<'_> {
                 {
                     st.take("SetMaxHandSize");
                     "Modifier::NoMaxHandSize".to_string()
+                } else if st.has("RaiseMaxHandSize") {
+                    let raise = st.take("RaiseMaxHandSize")?;
+                    let change = self.lane_filters_hand_size(None, Some(&raise))?;
+                    format!("Modifier::MaxHandSize {{ who: {player_who}, change: {change} }}")
                 } else if st.peek("AddKeyword") == Some("Hexproof") {
                     st.take("AddKeyword");
                     format!("Modifier::PlayerHexproof {{ who: {player_who} }}")
@@ -4494,7 +4538,8 @@ impl Tx<'_> {
         }
         match st.take("RemoveAllAbilities").as_deref() {
             None => {}
-            Some("True") => mods.push("Modifier::LoseAllAbilities".to_string()),
+            // First, or it takes away what the same line gives (CR 613.7).
+            Some("True") => mods.insert(0, "Modifier::LoseAllAbilities".to_string()),
             Some(_) => return None,
         }
         match st.take("Goad").as_deref() {
@@ -6395,13 +6440,22 @@ impl Tx<'_> {
             }
         };
         let affected = sp.take("Affected")?;
-        let Some((cast_only, spell_types, extra_filter)) =
+        let Some((mut cast_only, spell_types, extra_filter)) =
             self.parse_exile_affected(&affected, marker, allow_you_own)
         else {
             return self.deny(format!(
                 "exile play static ability with unsupported `Affected$ {affected}`"
             ));
         };
+        // `MayPlay$` is the script's word for both; the printed sentence says
+        // whether a land face may be played too (CR 305.1).
+        if !cast_only
+            && spell_types.is_none()
+            && desc_lower.contains("may cast")
+            && !desc_lower.contains("may play")
+        {
+            cast_only = true;
+        }
         let free = match sp.take("MayPlayWithoutManaCost").as_deref() {
             None | Some("False") => false,
             Some("True") => true,
@@ -6770,6 +6824,7 @@ impl Tx<'_> {
             return self.deny("a blink return ability with no `$` in it".into());
         };
         rp.drop_prose();
+        let (ret_api, mut rp, lands_tapped) = self.lane_triggers2_lands_tapped(ret_api, rp);
         if ret_api != "ChangeZone"
             || !matches!(
                 rp.take("Defined").as_deref(),
@@ -6817,6 +6872,14 @@ impl Tx<'_> {
                 counters.as_ref(),
             ));
         }
+        if lands_tapped {
+            return Some(vec![
+                format!("Effect::exile({blink_target})"),
+                "Effect::AtNextEndStepIfStillExiled { effects: \
+                 &[Effect::ReturnExiledGroupLandsTapped] }"
+                    .to_string(),
+            ]);
+        }
         Some(vec![if tapped {
             "Effect::ExileAndReturnTappedAtEndStep".to_string()
         } else {
@@ -6845,11 +6908,13 @@ impl Tx<'_> {
     }
 
     pub(super) fn has_linked_exile_reader(&self) -> bool {
-        self.svars.values().any(|s| {
-            s.contains("Defined$ ExiledWith")
-                || s.contains(".ExiledWithSource")
-                || s.contains("+ExiledWithSource")
-        }) || self.oracle.to_ascii_lowercase().contains("exiled with ")
+        self.static_reads_exiled_with
+            || self.svars.values().any(|s| {
+                s.contains("Defined$ ExiledWith")
+                    || s.contains(".ExiledWithSource")
+                    || s.contains("+ExiledWithSource")
+            })
+            || self.oracle.to_ascii_lowercase().contains("exiled with ")
     }
 
     /// Whether every line that reads this card's linked exile is the plain
@@ -7889,13 +7954,16 @@ impl Tx<'_> {
             // "Return target creature card from your graveyard to the
             // battlefield" (Resurrection): it enters under the control of
             // the player whose effect put it there (CR 110.2a), which is
-            // `owner_control: false`. A line that says otherwise carries a
-            // key (`GainControl$`, `WithCountersType$`) this does not claim.
+            // `owner_control: false`. Out of another player's graveyard the
+            // sentence has to name the controller: `GainControl$ True` is
+            // "under your control", and its absence "under its owner's
+            // control" (Bilbo, Unexpected Adventurer).
             ("Graveyard", "Battlefield", false)
                 if target.starts_with("TargetSpec::CardInGraveyard") =>
             {
                 let owner_control = match p.take("GainControl").as_deref() {
-                    None | Some("True") => false,
+                    None => !target.ends_with("PlayerRel::You)"),
+                    Some("True") => false,
                     Some("False") => true,
                     Some(gain) => {
                         return self.deny(format!("`ChangeZone` with `GainControl$ {gain}`"));
@@ -8525,7 +8593,7 @@ impl Tx<'_> {
         saw_any.then(|| alts.join(","))
     }
 
-    fn is_permanent_card_filter(valid: &str) -> bool {
+    pub(super) fn is_permanent_card_filter(valid: &str) -> bool {
         let mut any = false;
         for alt in valid.split(',').map(str::trim) {
             if alt.is_empty() {
@@ -9825,8 +9893,9 @@ impl Tx<'_> {
         } else {
             base_find.clone()
         };
-        // "You may search" and "search for up to two" are both this flag:
-        // the player may end up with fewer cards than `finds` allows.
+        // "You may search" and "search for up to two" are both this flag: the
+        // player may end up with fewer cards than `finds` allows. The question
+        // a "may" asks first is put around the search in `offered_search`.
         let optional = match p.take("Optional").as_deref() {
             None => false,
             Some("True") => true,
@@ -10448,7 +10517,7 @@ impl Tx<'_> {
         up_to: bool,
     ) -> Option<bool> {
         if count <= 1 {
-            return Some(optional);
+            return Some(optional || (!mandatory && self.offers_its_one_search_later()));
         }
         let branch_opt = optional || (!mandatory && up_to);
         if branch_opt || (mandatory && filter == "Filter::Any") {
@@ -11095,7 +11164,13 @@ impl Tx<'_> {
         if let Some(expr) = self.wave30_top_amount_ext(trimmed, &resolved) {
             return Some(expr);
         }
+        if let Some(expr) = self.lane_filter_amount(&resolved) {
+            return Some(expr);
+        }
         if let Some(expr) = self.values_amount_last(&resolved) {
+            return Some(expr);
+        }
+        if let Some(expr) = self.lane_filters_amount(&resolved) {
             return Some(expr);
         }
         *self.unclaimed.borrow_mut() = after_unclaimed;
@@ -11129,7 +11204,9 @@ impl Tx<'_> {
             .wave6_count_expr_depth(&resolved, 0)
             .or_else(|| self.wave28b_amount_ext(body, &resolved))
             .or_else(|| self.wave29b_amount_ext(body, &resolved))
+            // Asked first: it counts this card's own counters as it last was.
             .or_else(|| self.values_amount_last(&resolved))
+            .or_else(|| self.wave28_damage_draw_amount_ext(body, &resolved))
         {
             return Some(if neg {
                 format!("Amount::Negated(&{expr})")
@@ -11366,6 +11443,7 @@ impl Tx<'_> {
                             | "BecomeMonstrous"
                             | "BecomesMonstrous"
                             | "Scry"
+                            | "CounterAddedAll"
                     )
                 ) =>
             {
@@ -11781,7 +11859,7 @@ impl Tx<'_> {
         Some(mana)
     }
 
-    fn take_copy_permanent_riders(p: &mut Params) -> Option<(bool, bool, bool, &'static str)> {
+    fn take_copy_permanent_riders(p: &mut Params) -> Option<(bool, bool, CopyHaste, &'static str)> {
         let tapped = match p
             .take("TokenTapped")
             .or_else(|| p.take("Tapped"))
@@ -11796,14 +11874,7 @@ impl Tx<'_> {
             Some("True") => true,
             Some(_) => return None,
         };
-        let haste_until_eot = match (
-            p.take("PumpKeywords").as_deref(),
-            p.take("PumpDuration").as_deref(),
-        ) {
-            (None, None) => false,
-            (Some("Haste"), None | Some("EOT" | "UntilEndOfTurn")) => true,
-            _ => return None,
-        };
+        let haste_until_eot = CopyHaste::take(p)?;
         let cleanup = match p.take("AtEOT").or_else(|| p.take("AtEOTTrig")).as_deref() {
             None => "CopyCleanup::None",
             Some("Sacrifice") => "CopyCleanup::SacrificeAtNextEndStep",
@@ -11857,13 +11928,32 @@ impl Tx<'_> {
                 Some(raw) => self.amount_or_count_ext(&raw)?,
             }
         };
+        // `AtEOTTrig$` is an ability of the copy itself ("except it has […]
+        // \"At the beginning of the end step, sacrifice this token\""):
+        // whoever controls the token by then has the trigger, and a copy of the
+        // token has the ability too (CR 707.9a). `AtEOT$` is the delayed
+        // ability of whoever made the token.
+        let own_ending = match (p.peek("AtEOT"), p.peek("AtEOTTrig")) {
+            (None, Some("Sacrifice")) => Some("Effect::SacrificeSelf"),
+            (None, Some("Exile")) => Some("Effect::exile(TargetSpec::ThisObject)"),
+            _ => None,
+        };
+        if own_ending.is_some() {
+            p.take("AtEOTTrig");
+        }
         let (tapped, attacking, haste_until_eot, cleanup) = Self::take_copy_permanent_riders(p)?;
         let optional = match p.take("Optional").as_deref() {
             None | Some("False") => false,
             Some("True") => true,
             Some(_) => return None,
         };
-        let mods = self.copy_mods(p, false)?;
+        let mut mods = self.copy_mods(p, false)?;
+        if let Some(ending) = own_ending {
+            mods.push(format!(
+                "CopyMod::GrantAbility(&triggered!(Trigger::StepBegin {{ step: StepKind::End, \
+                 whose: PlayerRel::EachPlayer }}, &[{ending}]))"
+            ));
+        }
         let mods_list = mods.join(", ");
         let populate = match p.take("Populate").as_deref() {
             None | Some("False") => false,
@@ -11923,11 +12013,11 @@ impl Tx<'_> {
         };
         if let Some(filter) = choose_filter {
             return Some(wrap(&|amt| {
-                format!(
+                haste_until_eot.on(&format!(
                     "Effect::ChooseAndCreateTokenCopy {{ filter: &{filter}, amount: {amt}, \
                      mods: &[{mods_list}], tapped: {tapped}, attacking: {attacking}, \
                      haste_until_eot: {haste_until_eot}, cleanup: {cleanup} }}"
-                )
+                ))
             }));
         }
         let controller = match p.take("Controller").as_deref() {
@@ -12006,11 +12096,11 @@ impl Tx<'_> {
             return None;
         }
         Some(wrap(&|amt| {
-            format!(
+            haste_until_eot.on(&format!(
                 "Effect::CreateTokenCopy {{ target: {copy_target}, controller: {controller}, \
                  amount: {amt}, mods: &[{mods_list}], tapped: {tapped}, attacking: {attacking}, \
                  haste_until_eot: {haste_until_eot}, cleanup: {cleanup} }}"
-            )
+            ))
         }))
     }
 
@@ -12442,6 +12532,9 @@ impl Tx<'_> {
             return None;
         }
         if let Some(valid) = p.take("AllValid") {
+            if let Some(effects) = self.lane_targets_phase_theirs_out(&valid, target, p) {
+                return Some(effects);
+            }
             if target.is_some() || p.has("Defined") {
                 return None;
             }
@@ -12593,9 +12686,6 @@ impl Tx<'_> {
     ) -> Option<Vec<String>> {
         let who =
             self.wave11_player_of_line(p.take("Defined").as_deref(), target, targets_a_player)?;
-        if who != "PlayerRel::You" {
-            return self.deny("`Amass` for somebody other than you".to_string());
-        }
         let raw_type = p.take("Type")?;
         let subtype = self
             .cats
@@ -12609,10 +12699,17 @@ impl Tx<'_> {
         };
         let raw_num = p.take("Num")?;
         let amount = self.amount_or_count_ext(&raw_num)?;
-        Some(vec![format!(
+        let amass = format!(
             "Effect::Amass {{ token: &generated_tokens::{}, subtype: {subtype}, amount: {amount} }}",
             body.constant
-        )])
+        );
+        if who == "PlayerRel::You" {
+            return Some(vec![amass]);
+        }
+        let Some(effect) = Self::lane_effects_as_player(who, &amount, &amass) else {
+            return self.deny("`Amass` for somebody other than you".to_string());
+        };
+        Some(vec![effect])
     }
 
     /// `DB$/AB$/SP$ BecomeMonarch` (CR 724.1): one player becomes the monarch.
@@ -12694,6 +12791,17 @@ impl Tx<'_> {
             } else {
                 effect
             }]);
+        }
+        if attr == "Prepared" && activate.as_deref() == Some("False") && !optional {
+            let named = self.resolve_suspect_target(
+                defined.as_deref(),
+                target.filter(|_| single_target),
+                targets_here,
+                object_target,
+            )?;
+            return Some(vec![format!(
+                "Effect::BecomeUnprepared {{ target: {named} }}"
+            )]);
         }
         if activate.is_some_and(|v| v != "True") {
             return None;
@@ -12958,6 +13066,7 @@ impl Tx<'_> {
         let saved_up_to = chain.target_up_to;
         let saved_exact = chain.target_exact;
         let saved_range = chain.target_range;
+        let saved_constraint = chain.target_constraint;
         let saved_is_x = chain.target_is_x;
         let saved_up_to_x = chain.target_up_to_x;
         let saved_distinct_cmc = chain.target_distinct_mana_values;
@@ -12970,6 +13079,7 @@ impl Tx<'_> {
             c.target_up_to = saved_up_to;
             c.target_exact = saved_exact;
             c.target_range = saved_range;
+            c.target_constraint = saved_constraint;
             c.target_is_x = saved_is_x;
             c.target_up_to_x = saved_up_to_x;
             c.target_distinct_mana_values = saved_distinct_cmc;
@@ -13739,6 +13849,7 @@ impl Tx<'_> {
         let saved_up_to = chain.target_up_to;
         let saved_exact = chain.target_exact;
         let saved_range = chain.target_range;
+        let saved_constraint = chain.target_constraint;
         let saved_is_x = chain.target_is_x;
         let saved_up_to_x = chain.target_up_to_x;
         let saved_distinct_cmc = chain.target_distinct_mana_values;
@@ -13751,6 +13862,7 @@ impl Tx<'_> {
             c.target_up_to = saved_up_to;
             c.target_exact = saved_exact;
             c.target_range = saved_range;
+            c.target_constraint = saved_constraint;
             c.target_is_x = saved_is_x;
             c.target_up_to_x = saved_up_to_x;
             c.target_distinct_mana_values = saved_distinct_cmc;
@@ -13801,6 +13913,7 @@ impl Tx<'_> {
             let step_saved_up_to = chain.target_up_to;
             let step_saved_exact = chain.target_exact;
             let step_saved_range = chain.target_range;
+            let step_saved_constraint = chain.target_constraint;
             let step_saved_is_x = chain.target_is_x;
             let step_saved_up_to_x = chain.target_up_to_x;
             let step_saved_distinct_cmc = chain.target_distinct_mana_values;
@@ -13857,6 +13970,7 @@ impl Tx<'_> {
                 chain.target_up_to = step_saved_up_to;
                 chain.target_exact = step_saved_exact;
                 chain.target_range = step_saved_range;
+                chain.target_constraint = step_saved_constraint;
                 chain.target_is_x = step_saved_is_x;
                 chain.target_up_to_x = step_saved_up_to_x;
                 chain.target_distinct_mana_values = step_saved_distinct_cmc;
@@ -14042,7 +14156,7 @@ impl Tx<'_> {
             *p = probe;
             *sub = trailing;
             return Some(vec![format!(
-                "Effect::CaptureAffected {{                  first: &[Effect::RepeatEach {{ domain: RepeatDomain::EachPlayer,                  effects: &[Effect::SacrificeFilter {{ who: PlayerRel::EventPlayer,                  filter: &{sac_name} }}] }}],                  then: &[Effect::IfCondition {{ condition: Condition::AmountCompare {{                  left: &Amount::ThisWayBy {{ what: ThisWay::SacrificedCount, who: PlayerRel::You }},                  op: AmountCmp::AtLeast, right: &Amount::Fixed(1) }},                  then: &[Effect::create_token(&generated_tokens::{}, 1)],                  otherwise: &[] }}] }}",
+                "Effect::CaptureAffected {{                  first: &[Effect::RepeatEach {{ domain: RepeatDomain::EachPlayer,                  effects: &[Effect::SacrificeFilter {{ who: PlayerRel::EventPlayer,                  filter: &{sac_name} }}] }}],                  then: &[Effect::IfCondition {{ condition: Condition::AmountCompare {{                  left: &Amount::ThisWayBy {{ what: ThisWay::SacrificedCount, who: PlayerRel::You }},                  op: AmountCmp::AtLeast, right: &Amount::Fixed(1) }},                  then: &[Effect::CreateToken {{ token: &generated_tokens::{} }}],                  otherwise: &[] }}] }}",
                 tok_body.constant
             )]);
         }
@@ -15116,6 +15230,10 @@ impl Tx<'_> {
     ) -> Option<()> {
         let saved_unclaimed = self.unclaimed.borrow().clone();
         let saved_statics_len = self.body.statics.len();
+        if let Some(effects) = self.lane_filters_each_loses_and_you_gain(&p) {
+            chain.effects.extend(effects);
+            return self.chain_sub_ability(sub.map(str::to_string), chain);
+        }
         if let Some(effects) = self.repeat_each_effect(p.clone(), sub, chain) {
             chain.effects.extend(effects);
             return Some(());
@@ -15285,9 +15403,9 @@ impl Tx<'_> {
         }
         let body_effects = self.compile_wave8_scoped_chain(&repeat_sub, scope, None, false)?;
         if change_zone_table
-            && !body_effects
-                .iter()
-                .all(|e| e.starts_with("Effect::CreateToken"))
+            && !body_effects.iter().all(|e| {
+                e.starts_with("Effect::CreateToken") || e.starts_with("Effect::AttacksWhom")
+            })
         {
             return self.deny("`RepeatEach` with `ChangeZoneTable$ True`".to_string());
         }
@@ -15682,6 +15800,10 @@ impl Tx<'_> {
                     )
                 {
                     *v = "TriggeredPlayer".to_string();
+                } else if matches!(k.as_str(), "TokenAttacking" | "Attacking") {
+                    *v = v
+                        .replace("RememberedPlayer", "Remembered")
+                        .replace("Remembered", "TriggeredPlayer");
                 } else if api == "ChooseCard" && k == "Choices" {
                     if v.contains("RememberedPlayerCtrl") {
                         *v = v.replace("RememberedPlayerCtrl", "TriggeredPlayerCtrl");
@@ -16403,7 +16525,9 @@ impl Tx<'_> {
                 .filter(|a| !a.is_empty())
             {
                 let rel = match atom {
-                    "TargetedPlayerCtrl" if targets_a_player => Some("PlayerRel::Chosen"),
+                    "TargetedPlayerCtrl" | "ControlledBy Targeted" if targets_a_player => {
+                        Some("PlayerRel::Chosen")
+                    }
                     "TriggeredPlayerCtrl" if self.trigger_mode.is_some() => {
                         Some("PlayerRel::EventPlayer")
                     }
@@ -20132,12 +20256,12 @@ impl Tx<'_> {
                 *sub = Some(aname);
             }
         }
-        let copy_fx = format!(
+        let copy_fx = haste_until_eot.on(&format!(
             "Effect::CreateTokenCopy {{ target: {tgt}, controller: {controller}, amount: {amount}, \
              mods: &[{}], tapped: {tapped}, attacking: {attacking}, \
              haste_until_eot: {haste_until_eot}, cleanup: {cleanup} }}",
             mods.join(", ")
-        );
+        ));
         Some(vec![
             format!("Effect::exile({tgt})"),
             format!(
@@ -20934,6 +21058,7 @@ impl Tx<'_> {
         let saved_up_to = chain.target_up_to;
         let saved_exact = chain.target_exact;
         let saved_range = chain.target_range;
+        let saved_constraint = chain.target_constraint;
         let saved_is_x = chain.target_is_x;
         sp.claim_label("ValidTgtsDesc", "ValidTgts");
         let targets_here = if let Some(valid) = sp.take("ValidTgts") {
@@ -20942,6 +21067,7 @@ impl Tx<'_> {
                 chain.target_up_to = saved_up_to;
                 chain.target_exact = saved_exact;
                 chain.target_range = saved_range;
+                chain.target_constraint = saved_constraint;
                 chain.target_is_x = saved_is_x;
                 return None;
             }
@@ -20954,6 +21080,7 @@ impl Tx<'_> {
             c.target_up_to = saved_up_to;
             c.target_exact = saved_exact;
             c.target_range = saved_range;
+            c.target_constraint = saved_constraint;
             c.target_is_x = saved_is_x;
         };
         let target = Self::effect_target(chain);

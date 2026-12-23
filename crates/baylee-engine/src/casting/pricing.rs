@@ -75,7 +75,55 @@ pub fn ability_mana_spending(
             }
         }
     }
+    if let Some(object) = state
+        .object(source)
+        .filter(|object| object.zone == Zone::Battlefield && object.controller == player)
+    {
+        allow_named_spending(state, player, object, false, &mut spending);
+    }
     spending
+}
+
+/// Adds what `player` may spend on this spell or this source's abilities alone
+/// ([`Modifier::SpendManaOn`](baylee_cards_dsl::Modifier::SpendManaOn),
+/// CR 609.4b).
+pub(super) fn allow_named_spending(
+    state: &GameState,
+    player: PlayerId,
+    object: &crate::object::GameObject,
+    casting: bool,
+    spending: &mut ManaSpending,
+) {
+    if !state.effects.may_change_mana_spending() {
+        return;
+    }
+    for effect in state.effects.iter().filter(|fx| fx.controller == player) {
+        let baylee_cards_dsl::Modifier::SpendManaOn {
+            filter,
+            spells,
+            abilities,
+            from,
+            any_type,
+        } = effect.modifier
+        else {
+            continue;
+        };
+        if !(if casting { spells } else { abilities })
+            || !crate::static_rules::payload_names(state, effect, filter, object)
+        {
+            continue;
+        }
+        for actual in ManaColor::ALL {
+            if from.is_some_and(|only| only != actual) {
+                continue;
+            }
+            for required in ManaColor::ALL {
+                if any_type || required != ManaColor::Colorless {
+                    spending.allow(actual, required);
+                }
+            }
+        }
+    }
 }
 
 /// Spending permission follows the exact exiled card incarnation, not its owner.
@@ -270,6 +318,25 @@ pub fn has_improvise_for(
             .contains(baylee_cards_dsl::KeywordSet::IMPROVISE)
 }
 
+/// Whether `card`'s `face` has assist (printed or granted on stack, CR 702.132a).
+#[must_use]
+pub fn has_assist(
+    state: &GameState,
+    card: ObjectId,
+    face: &baylee_cards_dsl::FaceDef,
+    player: PlayerId,
+    face_idx: usize,
+) -> bool {
+    const ASSIST: baylee_cards_dsl::KeywordSet = baylee_cards_dsl::KeywordSet::ASSIST;
+    let granted = || {
+        state.effects.iter().any(|fx| {
+            matches!(fx.modifier, baylee_cards_dsl::Modifier::AddKeyword(words)
+                if words.contains(ASSIST))
+        }) && stack_granted_keywords(state, player, card, face_idx).contains(ASSIST)
+    };
+    face.keywords.contains(ASSIST) || granted()
+}
+
 /// Tap-to-pay sources parameterized directly by `convoke`/`improvise` flags.
 #[must_use]
 pub fn tap_to_pay_sources_for(
@@ -354,6 +421,42 @@ pub fn effective_blitz_cost(
         mana: face.mana_cost,
         parts: &[],
     })
+}
+
+/// The emerge abilities `card` has as the spell `face` makes (CR 702.119a),
+/// in the order they are offered: the printed one, then the one an effect
+/// gives it at its mana cost ([`baylee_cards_dsl::Modifier::GrantEmergeCardManaCost`]).
+///
+/// The two are two ways to cast the spell and the player takes either: Elder
+/// Deep-Fiend beside Xeketh emerges for {5}{U}{U} or for {8}. A grant equal to
+/// the printed cost, or a second grant, is the same way again. A face without
+/// a mana cost is given no way to be paid for (CR 118.6).
+#[must_use]
+pub fn effective_emerge_costs(
+    state: &GameState,
+    player: PlayerId,
+    card: ObjectId,
+    face: &baylee_cards_dsl::FaceDef,
+    face_idx: usize,
+) -> SmallVec<[baylee_cards_dsl::Emerge; 1]> {
+    let mut ways: SmallVec<[baylee_cards_dsl::Emerge; 1]> = face.emerge.into_iter().collect();
+    let granted = state.effects.may_change_spell_costs()
+        && has_a_printed_cost(&face.mana_cost)
+        && !collect_stack_modifiers(state, player, card, face_idx, |fx| {
+            matches!(
+                fx.modifier,
+                baylee_cards_dsl::Modifier::GrantEmergeCardManaCost
+            )
+            .then_some(())
+        })
+        .is_empty();
+    if granted {
+        let way = baylee_cards_dsl::Emerge::creature(face.mana_cost);
+        if !ways.contains(&way) {
+            ways.push(way);
+        }
+    }
+    ways
 }
 
 /// Alternative costs granted onto a spell on the stack (`GrantProwl`, `GrantFreerunning`).
@@ -482,7 +585,7 @@ pub fn keyword_reduction(
     } else {
         0
     };
-    let assist = if face.keywords.contains(baylee_cards_dsl::KeywordSet::ASSIST) {
+    let assist = if has_assist(state, card, face, player, face_idx) {
         state
             .players
             .iter()
@@ -2044,7 +2147,12 @@ fn clause_preview_targets(
         player,
         crate::eval::live_context(state, card),
     );
-    let (min_c, max_c) = match req.constraint() {
+    let constraint = if crate::eval::asks_player_by_player(state, &req) {
+        Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer)
+    } else {
+        req.constraint()
+    };
+    let (min_c, max_c) = match constraint {
         Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer) => {
             let seats = crate::eval::one_per_player_seats(state, &req.spec, player);
             let eligible = u32::try_from(
@@ -2087,8 +2195,24 @@ fn clause_preview_targets(
             };
             (min_c, max_c)
         }
-        None | Some(baylee_cards_dsl::TargetConstraint::DistinctFromPriorTargetGroups) => {
+        // A count relates no targets (`TargetReq::constraint` never reports one).
+        None
+        | Some(
+            baylee_cards_dsl::TargetConstraint::DistinctFromPriorTargetGroups
+            | baylee_cards_dsl::TargetConstraint::CountBetween { .. }
+            | baylee_cards_dsl::TargetConstraint::CountSettled { .. },
+        ) => {
             let avail = u32::try_from(objs.len() + pls.len()).unwrap_or(u32::MAX);
+            if req.counted_bounds().is_some() {
+                let context = crate::eval::live_context(state, card);
+                let (least, most) = crate::eval::target_count::span(req, state, player, context);
+                return ClauseTargets {
+                    min: least,
+                    max: most.min(avail),
+                    objects: objs,
+                    players: pls,
+                };
+            }
             let min_c = if req.count_is_x {
                 0
             } else {
@@ -2539,22 +2663,14 @@ fn modal_matches_target_filter(
     let mut all_guaranteed = true;
     for mode in modes {
         let wall_only = crate::eval::target_domain::walls(mode.targets, mode.second_targets);
-        let reachable = super::requirement_is_reachable_for(
-            mode.targets,
+        if !super::mode_targets_are_reachable(
+            mode,
             state,
             player,
             card,
             Some((def, face_idx)),
             wall_only,
-        ) && super::requirement_is_reachable_for(
-            mode.second_targets,
-            state,
-            player,
-            card,
-            Some((def, face_idx)),
-            wall_only,
-        );
-        if !reachable {
+        ) {
             continue;
         }
         any_mode = true;
@@ -2759,15 +2875,8 @@ fn face_matches_preview_predicate(
                     for mode in modes {
                         let w =
                             crate::eval::target_domain::walls(mode.targets, mode.second_targets);
-                        if !super::requirement_is_reachable_for(
-                            mode.targets,
-                            state,
-                            player,
-                            card,
-                            Some((def, f)),
-                            w,
-                        ) || !super::requirement_is_reachable_for(
-                            mode.second_targets,
+                        if !super::mode_targets_are_reachable(
+                            mode,
                             state,
                             player,
                             card,
@@ -2864,6 +2973,7 @@ fn preview_distinct_target_bounds(
         .find_map(baylee_cards_dsl::AbilityDef::modal_spell)
     {
         let abilities = def.abilities_for_face(face_idx);
+        let choose = super::modes_now(state, player, card, face, choose);
         min_d = if choose.min == 0 { 0 } else { u32::MAX };
         // CR 601.2b–f: price the targets of the complete set of modes.
         // Two modes naming the same object still contribute only one target.
@@ -3877,7 +3987,7 @@ mod tests {
             partner: baylee_cards_dsl::PartnerKind::None,
             coverage: Coverage::Implemented,
             abilities: ABILITIES,
-            fuse: false,
+            ..CardDef::DEFAULT
         };
 
         let seat = || SeatSpec {

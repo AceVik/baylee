@@ -1079,22 +1079,6 @@ pub(super) fn first_combat_damage_to(
     })
 }
 
-/// Whether `event` is where `dealt` is dealt damage in its damage event: a
-/// step's combat damage is one (CR 510.2), and so is what several sources
-/// deal at once outside combat (CR 120.4).
-pub(super) fn dealt_damage_once(
-    event: &GameEvent,
-    batch: &[crate::event::JournalEntry],
-    dealt: crate::event::DamageTarget,
-    is_combat: bool,
-) -> bool {
-    if is_combat {
-        first_combat_damage_to(event, batch, dealt)
-    } else {
-        event_groups::first_dealt_at_once(event, batch, event_groups::dealt_to(dealt))
-    }
-}
-
 /// All the combat damage a batch dealt to `recipient`: the one event
 /// [`first_combat_damage_to`] fires on, as an amount (CR 510.2).
 pub(super) fn combat_damage_in_batch(

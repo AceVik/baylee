@@ -127,6 +127,8 @@ pub mod erudite_wizard;
 pub mod evereth_viceroy_of_plunder;
 #[path = "fdn/exemplar_of_light.rs"]
 pub mod exemplar_of_light;
+#[path = "fdn/faebloom_trick.rs"]
+pub mod faebloom_trick;
 #[path = "j25/faithful_pikemaster.rs"]
 pub mod faithful_pikemaster;
 #[path = "fdn/felidar_savior.rs"]
@@ -165,6 +167,8 @@ pub mod grappling_kraken;
 pub mod guarded_heir;
 #[path = "fdn/gutless_plunderer.rs"]
 pub mod gutless_plunderer;
+#[path = "fdn/hare_apparent.rs"]
+pub mod hare_apparent;
 #[path = "j25/hearts_on_fire.rs"]
 pub mod hearts_on_fire;
 #[path = "fdn/helpful_hunter.rs"]
@@ -227,6 +231,8 @@ pub mod mossborn_hydra;
 pub mod nazar_the_velvet_fang;
 #[path = "fdn/needletooth_pack.rs"]
 pub mod needletooth_pack;
+#[path = "fdn/niv_mizzet_visionary.rs"]
+pub mod niv_mizzet_visionary;
 #[path = "j25/ozox_the_clattering_king.rs"]
 pub mod ozox_the_clattering_king;
 #[path = "fdn/perforating_artist.rs"]
@@ -239,6 +245,8 @@ pub mod pol_jamaar_illusionist;
 pub mod preposterous_proportions;
 #[path = "fdn/prideful_parent.rs"]
 pub mod prideful_parent;
+#[path = "j25/psemilla_meletian_poet.rs"]
+pub mod psemilla_meletian_poet;
 #[path = "fdn/quakestrider_ceratops.rs"]
 pub mod quakestrider_ceratops;
 #[path = "fdn/quick_draw_katana.rs"]

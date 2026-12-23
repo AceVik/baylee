@@ -382,7 +382,7 @@ fn bind_hits_and_splice_then(
     super::wave3_ops::bind_remembered_object(state, res, hits[0]);
     if !then.is_empty() {
         let next = res.pc + 1;
-        res.effects.splice(next..next, super::flatten(then));
+        res.effects.splice(next..next, super::program(state, then));
     }
 }
 
@@ -410,30 +410,6 @@ pub(super) fn repeat_each_object(
         if steps.is_empty() {
             return None;
         }
-        if let Some(each) = super::life::each_deals::read(state, then) {
-            let dealers: Vec<DamageSourceRef> = steps
-                .iter()
-                .rev()
-                .filter_map(|step| match step {
-                    super::wave3_ops::RepeatStep::ObjectInZone {
-                        identity,
-                        zone: Zone::Battlefield,
-                        ..
-                    } => Some(*identity),
-                    _ => None,
-                })
-                .collect();
-            if dealers.len() == steps.len() {
-                let object = res.event_object;
-                let identity = res.subject.event_identity();
-                let player = res.subject.event_player();
-                let asked = super::life::each_deals::deal(state, res, each, &dealers);
-                res.event_object = object;
-                res.subject.set_event_identity(identity);
-                res.subject.set_event_player(player);
-                return asked;
-            }
-        }
         res.subject
             .repeat_frames
             .push(super::wave3_ops::RepeatFrame {
@@ -444,7 +420,7 @@ pub(super) fn repeat_each_object(
                 saved_event_player: res.subject.event_player(),
             });
     }
-    super::wave3_ops::advance_repeat_frame(state, res, then, op)
+    super::damage_together::advance(state, res, then, op)
 }
 
 fn build_object_steps(

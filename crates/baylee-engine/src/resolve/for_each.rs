@@ -122,15 +122,16 @@ pub(super) fn step(
         }
         return advance(state, res, effects, op);
     }
-    if res.subject.for_each_remaining.is_none()
-        && let Some(each) = life::each_deals::read(state, effects)
-    {
-        let mut dealers = listed(state, res, op);
-        dealers.reverse();
-        return life::each_deals::deal(state, res, each, &dealers);
+    // COMPAT(rules_revision 6): below it each turn of an iteration that only
+    // deals damage was an event of its own.
+    let together = state.rules_revision >= 6 && damage_together::only_damage(effects);
+    if together {
+        damage_together::collect(res);
     }
-    one_by_one(state, res, effects, op);
-    None
+    if one_by_one(state, res, effects, op, together) || !together {
+        return None;
+    }
+    damage_together::deal(state, res)
 }
 
 /// Whether `effects` sacrifice through `Effect::SacrificeFilter`, which a
@@ -208,10 +209,10 @@ fn advance(
             res.subject
                 .set_event_identity(Some((next.identity, next.power)));
             res.subject.set_event_player(Some(next.controller));
-            let mut program = flatten(effects);
-            program.push(op);
+            let mut ops = program(state, effects);
+            ops.push(op);
             let at = res.pc + 1;
-            res.effects.splice(at..at, program);
+            res.effects.splice(at..at, ops);
             return None;
         }
         let count = res.subject.counted.take()?;
@@ -301,54 +302,56 @@ pub(super) fn held(
     }
 }
 
-/// The objects of an iteration as it begins, the next one last.
-fn listed(state: &GameState, res: &Resolution, op: Effect) -> Vec<DamageSourceRef> {
-    let you = res.controller;
-    let context = res.rule_context();
-    if matches!(op, Effect::ForEachTarget { .. }) {
-        let mut targets: Vec<_> = res
-            .targets
-            .iter()
-            .filter_map(|id| subjects::target(state, res, *id))
-            .collect();
-        targets.reverse();
-        return targets;
-    }
-    let Effect::ForEachMatching { filter, .. } = op else {
-        unreachable!("iteration instruction");
-    };
-    let mut matched: Vec<(DamageSourceRef, PlayerId)> = state
-        .battlefield_seen()
-        .filter_map(|id| {
-            let o = state.object(id)?;
-            eval::matches_with_context(filter, state, o, you, context).then_some((
-                DamageSourceRef {
-                    object: id,
-                    version: o.version,
-                },
-                o.controller,
-            ))
-        })
-        .collect();
-    // CR 101.4 for whatever the instructions ask. No permanent this
-    // reaches in the pool is matched under two controllers at a table
-    // of two, so the order there is the battlefield's, as it was.
-    if !one_at_a_time() {
-        matched
-            .sort_by_key(|(_, controller)| crate::battle::sba::apnap_distance(state, *controller));
-    }
-    matched.reverse();
-    matched.into_iter().map(|(identity, _)| identity).collect()
-}
-
 /// The iteration as it always ran, for targets and for instructions that do
 /// not sacrifice: the objects are listed as it begins and one is taken per
-/// turn, an object that has left in the meantime passed over.
-fn one_by_one(state: &GameState, res: &mut Resolution, effects: &'static [Effect], op: Effect) {
-    let mut remaining = match res.subject.for_each_remaining.take() {
-        Some(remaining) => remaining,
-        None => listed(state, res, op),
-    };
+/// turn, an object that has left in the meantime passed over. `false` once
+/// there is none left to take; `again` comes back to say so.
+fn one_by_one(
+    state: &GameState,
+    res: &mut Resolution,
+    effects: &'static [Effect],
+    op: Effect,
+    again: bool,
+) -> bool {
+    let you = res.controller;
+    let mut remaining = res.subject.for_each_remaining.take().unwrap_or_else(|| {
+        let context = res.rule_context();
+        if matches!(op, Effect::ForEachTarget { .. }) {
+            let mut targets: Vec<_> = res
+                .targets
+                .iter()
+                .filter_map(|id| subjects::target(state, res, *id))
+                .collect();
+            targets.reverse();
+            return targets;
+        }
+        let Effect::ForEachMatching { filter, .. } = op else {
+            unreachable!("iteration instruction");
+        };
+        let mut matched: Vec<(DamageSourceRef, PlayerId)> = state
+            .battlefield_seen()
+            .filter_map(|id| {
+                let o = state.object(id)?;
+                eval::matches_with_context(filter, state, o, you, context).then_some((
+                    DamageSourceRef {
+                        object: id,
+                        version: o.version,
+                    },
+                    o.controller,
+                ))
+            })
+            .collect();
+        // CR 101.4 for whatever the instructions ask. No permanent this
+        // reaches in the pool is matched under two controllers at a table
+        // of two, so the order there is the battlefield's, as it was.
+        if !one_at_a_time() {
+            matched.sort_by_key(|(_, controller)| {
+                crate::battle::sba::apnap_distance(state, *controller)
+            });
+        }
+        matched.reverse();
+        matched.into_iter().map(|(identity, _)| identity).collect()
+    });
     while let Some(next_ref) = remaining.pop() {
         let Some(obj) = state
             .object(next_ref.object)
@@ -361,13 +364,14 @@ fn one_by_one(state: &GameState, res: &mut Resolution, effects: &'static [Effect
         res.event_object = Some(next_ref.object);
         res.subject.set_event_identity(Some((next_ref, power)));
         res.subject.set_event_player(Some(controller));
-        let mut spliced = flatten(effects);
-        if !remaining.is_empty() {
+        let mut spliced = program(state, effects);
+        if again || !remaining.is_empty() {
             res.subject.for_each_remaining = Some(remaining);
             spliced.push(op);
         }
         let at = res.pc + 1;
         res.effects.splice(at..at, spliced);
-        return;
+        return true;
     }
+    false
 }

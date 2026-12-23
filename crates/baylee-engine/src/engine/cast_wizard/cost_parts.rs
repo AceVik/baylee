@@ -506,6 +506,7 @@ pub(crate) fn additional_card_costs_for_x(
         matches!(
             p,
             CostPart::Sacrifice(_)
+                | CostPart::Discard(_)
                 | CostPart::ReturnToHand(_)
                 | CostPart::TapOther(_)
                 | CostPart::TapN { .. }
@@ -527,7 +528,7 @@ pub(crate) fn additional_card_costs_for_x(
                     | CostPart::ExilePermanent(_)
                     | CostPart::ExileFromHand(_)
                     | CostPart::ExileFromGraveyard(_)
-                    | CostPart::PutExiledIntoGraveyard(_)
+                    | CostPart::MoveCard(_)
                     | CostPart::ExileFromGraveyardX(_)
                     | CostPart::Discard(_)
                     | CostPart::DiscardX(_)
