@@ -325,7 +325,11 @@ pub(super) fn text_field_hinted(
             .id();
         commands.entity(column).add_child(caption);
     }
-    let radius = if look.lead == Some(crate::hud::glyph::MAGNIFIER) {
+    // On paper it is a frame drawn in ink, as what stands beside it is.
+    let paper = metrics.hour == crate::shellkit::look::Hour::Paper;
+    let radius = if paper {
+        3.0
+    } else if look.lead == Some(crate::hud::glyph::MAGNIFIER) {
         tokens::RADIUS_PILL
     } else {
         tokens::RADIUS_CONTROL
@@ -352,7 +356,11 @@ pub(super) fn text_field_hinted(
             },
             BackgroundColor(box_bg),
             BorderColor::all(border),
-            field_box_shadow(),
+            if paper {
+                BoxShadow::default()
+            } else {
+                field_box_shadow()
+            },
             look.press,
         ))
         .id();
@@ -465,7 +473,9 @@ fn lead_mark(
     glyph: char,
     focused: bool,
 ) -> Entity {
-    let ink = if focused {
+    let ink = if metrics.hour == crate::shellkit::look::Hour::Paper {
+        metrics.hour.look().muted
+    } else if focused {
         LEAD_FOCUS_INK
     } else {
         LEAD_REST_INK
@@ -542,8 +552,9 @@ fn icon_button(
     } else {
         tail.glyph
     };
+    let colours = metrics.hour.look();
     let rest_bg = if tail.lit {
-        tokens::SELECTED
+        colours.selected
     } else {
         Color::NONE
     };
@@ -553,9 +564,9 @@ fn icon_button(
             Text::new(glyph.to_string()),
             crate::hud::icon_tf(fonts, metrics.small),
             TextColor(if tail.lit {
-                tokens::ACCENT
+                colours.accent
             } else {
-                tokens::MUTED
+                colours.muted
             }),
             Pickable::IGNORE,
         ))
@@ -575,7 +586,7 @@ fn icon_button(
             },
             BackgroundColor(rest_bg),
             BoxShadow::default(),
-            crate::ambience::Feel::tinting_to(rest_bg, tokens::HOVER),
+            crate::ambience::Feel::tinting_to(rest_bg, colours.hover),
             crate::ambience::ClickPulse::ghost(&crate::shellkit::look::TAVERN),
             tail.press,
         ))
@@ -860,6 +871,7 @@ fn spawn_run(
         run.insert(BackgroundColor(match metrics.hour {
             crate::shellkit::look::Hour::Tavern => crate::shellkit::tokens::SELECTION,
             crate::shellkit::look::Hour::Dusk => palette::SELECTION,
+            crate::shellkit::look::Hour::Paper => crate::shellkit::look::PAPER.selected,
         }));
     }
     run.id()

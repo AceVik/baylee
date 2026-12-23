@@ -9,6 +9,7 @@ use crate::lobby::home;
 use crate::lobby::play::StepPage;
 use crate::shellkit::focus::Stop;
 use baylee_client_core::lobby::home::{Page, Place, Says, Stand, Why};
+use baylee_client_core::lobby::play::Chip;
 use bevy::input_focus::InputFocus;
 use bevy::window::PrimaryWindow;
 
@@ -204,7 +205,8 @@ fn the_tables_keys_lead_from_the_home_to_the_tables() {
     let mut app = lobby((1280.0, 720.0), everything());
     press_key(&mut app, KeyCode::Slash, Key::Character("/".into()), &[]);
     let state = app.world().resource::<LobbyState>();
-    assert_eq!((state.hub, state.play.page), (Hub::Tables, StepPage::All));
+    assert_eq!((state.hub, state.play.page), (Hub::Tables, StepPage::Step));
+    assert!(state.play.unfolded, "the sheet has the search");
     assert_eq!(
         state.lobby.focus(),
         Field::Search,
@@ -340,28 +342,57 @@ fn the_keys_walk_the_step() {
     }
 }
 
-/// The bell and the last line lead to a page each, and Escape goes back one
-/// table at a time.
+/// The bell leads to a page, and Escape goes back one table at a time.
 #[test]
-fn the_pages_behind_the_step_lead_back_to_it() {
-    for (way, page, there) in [
-        (PlayPress::House, StepPage::House, PlayPress::PlayHouse),
-        (PlayPress::AllTables, StepPage::All, PlayPress::CreateTable),
-    ] {
-        let mut app = lobby((1280.0, 720.0), everything());
-        step(&mut app);
-        press(&mut app, Press::Play(way));
+fn the_page_behind_the_step_leads_back_to_it() {
+    let mut app = lobby((1280.0, 720.0), everything());
+    step(&mut app);
+    press(&mut app, Press::Play(PlayPress::House));
+    app.update();
+    app.update();
+    let state = app.world().resource::<LobbyState>();
+    assert_eq!((state.hub, state.play.page), (Hub::Tables, StepPage::House));
+    assert!(presses(&mut app).contains(&Press::Play(PlayPress::PlayHouse)));
+    assert!(stops_of(&mut app, &orders::STEP).is_empty());
+    press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
+    assert!(in_step(&app));
+    press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
+    assert!(in_front(&app));
+}
+
+/// The last line unfolds the sheet where it lies to every table with its
+/// search, order and chips; the same line and Escape fold it again, and only
+/// then does Escape leave the step.
+#[test]
+fn the_sheet_unfolds_to_every_table_and_folds_again() {
+    let mut app = lobby((1280.0, 720.0), everything());
+    app.world_mut().remove_resource::<home::Staged>();
+    step(&mut app);
+    waiting(&mut app, &[("One", 1), ("Two", 2)]);
+    for escape in [false, true] {
+        press(&mut app, Press::Play(PlayPress::AllTables));
         app.update();
         app.update();
-        let state = app.world().resource::<LobbyState>();
-        assert_eq!((state.hub, state.play.page), (Hub::Tables, page));
-        assert!(presses(&mut app).contains(&Press::Play(there)), "{page:?}");
-        assert!(stops_of(&mut app, &orders::STEP).is_empty(), "{page:?}");
-        press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
-        assert!(in_step(&app), "{page:?}");
-        press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
-        assert!(in_front(&app), "{page:?}");
+        assert!(in_step(&app), "the table from close stays");
+        let there = stops_of(&mut app, &orders::STEP);
+        for id in ["find", "sort", "chips", "all"] {
+            assert!(there.contains(&id), "{id}: {there:?}");
+        }
+        let there = presses(&mut app);
+        assert!(there.contains(&Press::Play(PlayPress::Chip(Chip::Commander))));
+        if escape {
+            press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
+        } else {
+            press(&mut app, Press::Play(PlayPress::AllTables));
+        }
+        app.update();
+        app.update();
+        assert!(in_step(&app), "folded, not left");
+        assert!(!app.world().resource::<LobbyState>().play.unfolded);
+        assert!(!stops_of(&mut app, &orders::STEP).contains(&"find"));
     }
+    press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
+    assert!(in_front(&app));
 }
 
 /// A newer version stands in the book as soon as the client knows of it, and

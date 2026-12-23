@@ -8,7 +8,19 @@ mod row;
 mod tests;
 mod window;
 use row::table_row;
+pub(in crate::lobby) use row::{Summary, way_in};
 pub(in crate::lobby) use window::TableWindow;
+
+/// The tables the search and the chips leave, in the chosen order: their places
+/// in the listing.
+pub(in crate::lobby) fn listed(state: &LobbyState) -> Vec<usize> {
+    let games = state.lobby.games();
+    let query = state.lobby.field(Field::Search).trim();
+    model::table_order(games, state.play.filter, state.play.sort)
+        .into_iter()
+        .filter(|&i| model::matches_search(&games[i], query))
+        .collect()
+}
 
 /// The tables panel: head, chips, rows, pager. Answers the Sort button.
 #[allow(clippy::too_many_lines)] // one panel, read top to bottom
@@ -65,11 +77,7 @@ pub(super) fn tables(
         .id();
     commands.entity(parent).add_child(panel);
     let offline = !state.can_play_online();
-    let query = lobby.field(Field::Search).trim();
-    let order: Vec<usize> = model::table_order(lobby.games(), state.play.filter, state.play.sort)
-        .into_iter()
-        .filter(|&i| model::matches_search(&lobby.games()[i], query))
-        .collect();
+    let order = listed(state);
 
     // Keep room counts in the status line so a live update cannot reflow
     // search and Create under the pointer.

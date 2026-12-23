@@ -38,7 +38,10 @@ On Play's step the focus starts on the deck box. `Tab` walks deck box, packs,
 bell, the list of open tables, "All tables" and then the beam. `←` `→` go
 between the three things, `↓` into the list and along it, `↑` back and up onto
 the beam, and `Home` `End` to the ends of the list. `Enter` or `Space` opens a thing or sits down at a table, `/`
-goes to the search on the page of all tables, and `Esc` steps back to the home.
+unfolds the list to every table with the caret in its search, and `Esc` steps
+back to the home. On the unfolded list `Tab` also walks the search, the order
+and the filter chips, `↑` `↓` go between those rows and the tables, `←` `→`
+along the chips, and `Esc` folds it first.
 
 In the opened guest book the focus starts on what waits, or else on the first
 way on. `Tab` walks the left page, the right one and then the beam; `↑` `↓` go

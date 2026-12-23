@@ -239,18 +239,31 @@ pub(super) fn on_the_step(
     if let Some(kind) = Kind::ALL.into_iter().find(|kind| kind.id() == at) {
         return match step {
             Step::Up => Some(("back", 0)),
+            Step::Down if has("find") => Some(("find", 0)),
             Step::Down if lines > 0 => Some(("open", 0)),
             Step::Down => Some(("all", 0)),
             Step::Left | Step::Right => kind.beside(step).map(|kind| (kind.id(), 0)),
         };
     }
+    let list = if lines > 0 { "open" } else { "all" };
     match (at, step) {
+        // The unfolded sheet: the search and the order, the chips, the lines.
+        // Along the search field an arrow moves the caret.
+        ("find" | "sort", Step::Down) => Some(("chips", 0)),
+        ("sort", Step::Left) | ("chips", Step::Up) => Some(("find", 0)),
+        ("chips", Step::Down) => Some((list, 0)),
+        ("chips", Step::Left) => item.checked_sub(1).map(|item| ("chips", item)),
+        ("chips", Step::Right) => Some(("chips", item + 1)),
+        ("pages", Step::Left) => Some(("pages", 0)),
+        ("pages", Step::Right) => Some(("pages", 1)),
+        ("open", Step::Up) if item == 0 && has("chips") => Some(("chips", 0)),
+        ("all", Step::Up) if lines == 0 && has("chips") => Some(("chips", 0)),
         ("open", Step::Up) if item > 0 => Some(("open", item - 1)),
         ("open", Step::Down) if item + 1 < lines => Some(("open", item + 1)),
-        ("open", Step::Down) => Some(("all", 0)),
-        ("all", Step::Up) if lines > 0 => Some(("open", lines - 1)),
-        ("open" | "all", Step::Up) => Some((table, 0)),
-        ("open" | "all", _) | (_, Step::Up) => None,
+        ("open" | "pages", Step::Down) => Some(("all", 0)),
+        ("all" | "pages", Step::Up) if lines > 0 => Some(("open", lines - 1)),
+        ("open" | "all" | "find" | "sort", Step::Up) => Some((table, 0)),
+        ("open" | "all" | "find" | "sort", _) | (_, Step::Up) => None,
         (_, Step::Down) => Some((table, 0)),
         (_, Step::Left) => {
             let i = beam.iter().position(|id| *id == at)?;

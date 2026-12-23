@@ -36,10 +36,21 @@ Under them lies a sheet of paper with the open tables: friends' tables first,
 then the fullest. Each line names the table, its format, how many sit there,
 and at most one more thing (a friend, a password), and the whole line is the
 press. It is there whenever this player may join a table now. Its last line
-leads to the page of all tables (`StepPage::All`) with its filters, sorting and
-watching. `lobby::home::step` in the core says what lies where and what the
-lines are, `home/sheet.rs` draws them. Smaller windows have no step: there
-`Hub::Tables` is the page of all tables.
+unfolds the sheet where it lies (`PlayUi::unfolded`; owner, 23.12.2026: one
+list of tables, not a note and a page) to every table, those one can only
+watch included: the search, the order (a press takes the next one), the filter
+chips, a line for each table with its chairs, format, life, clock and host,
+the lock, and the way in, or back, or to watch. Its title stands beside the
+search and what lies below beside the way back, so it stays under the signs of
+the three things (`step::UNFOLDED`) and scrolls past that. The same line and
+`Esc` fold it again, which also empties the search, since the folded sheet
+says who waits. With every table on the folded sheet already the line says
+"Search and filter", and with no table at all there is none.
+`lobby::home::step` in the core says what lies where and what the folded lines
+are, `home/sheet.rs` draws the sheet and `home/sheet/unfolded.rs` what
+unfolding adds. What is listed, said and pressed for a table is
+`play::tables`' own (`listed`, `Summary`, `way_in`), which the list of panels
+draws too: smaller windows have no step, there `Hub::Tables` is that list.
 
 **The guest book.** It opens on the table (`LobbyState::book`, `View::Book`):
 the same book from straight above, with a few lines of ink on its two pages. It

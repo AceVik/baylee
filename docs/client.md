@@ -5603,8 +5603,9 @@ edges, a brass primary, a candle's gold for focus and selection, the
 parchment's cream for ink (`shellkit::tokens`). *Dusk* is the blue hour of the
 sign-in with its sheets, the advent calendar and everything over the game
 table (the hand ledge's drawer, the tower's panel, the chat while it floats
-there), which keep the colours they were tuned in (`tokens::dusk`). A builder
-asks its kit, `kit.look()`; a screen of the blue hour is given a kit made
+there), which keep the colours they were tuned in (`tokens::dusk`). What
+is written on a sheet of the tavern's paper takes `look::PAPER`, dark ink in a
+thin frame. A builder asks its kit, `kit.look()`; a screen of the blue hour is given a kit made
 `ShellMetrics::at_dusk`, and the systems that repaint a control later (sheen,
 focus ring, field edge) read the family off its `look::Kept`. A file that is
 always blue imports `tokens::dusk as tokens`. Colours that say something are

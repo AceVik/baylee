@@ -27,6 +27,9 @@ pub enum Kind {
 pub const SHEET: Area = Area::of(31.0, 52.0, 69.0, 90.0);
 /// The same lower edge in a window under 900 high.
 pub const SHEET_LOW: f32 = 95.0;
+/// How far the sheet reaches when it is unfolded to every table: wider, and up
+/// to the signs of the three things, none of whose words it may cover.
+pub const UNFOLDED: Area = Area::of(24.0, 50.5, 76.0, 97.0);
 /// Nothing of ours stands above this, but for the cards in the deck box: the
 /// guests of this picture sit there.
 pub const ROOM_ENDS: f32 = 28.5;

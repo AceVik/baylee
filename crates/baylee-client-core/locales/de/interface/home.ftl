@@ -47,6 +47,8 @@ StepMore =
     }
 StepNobody = Niemand wartet. Öffne selbst einen Tisch: Wähl eines der drei oben.
 StepAll = Alle Tische
+StepSearch = Suchen und filtern
+StepFold = Liste einklappen
 StepOffline = Braucht eine Verbindung
 BookTitle = Gästebuch
 BookLeftOff = Wo du warst

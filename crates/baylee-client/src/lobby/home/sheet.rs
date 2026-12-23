@@ -1,8 +1,11 @@
 //! The sheet of open tables on Play's step: a paper on the close table, a
 //! line for each table that waits for players.
 //!
-//! It is written again only when what it says or where it lies changes, so
+//! It unfolds in place to every table (`unfolded`). It is written again only
+//! when what it says or where it lies changes, so
 //! that the list keeps its place while the lobby around it is drawn anew.
+
+mod unfolded;
 
 use super::paper::Papers;
 use super::words::{Face, INK, font_of};
@@ -11,6 +14,7 @@ use crate::ambience::Feel;
 use crate::hud::{UiFonts, glyph};
 use crate::lobby::play::PlayPress;
 use crate::lobby::{LobbyScreen, LobbyState, Press, orders};
+use crate::shellkit::controls::Kit;
 use crate::shellkit::focus::{OwnArrows, Stop};
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::lobby::home::step::{self, Leads, SHEET, SHEET_LOW, Waiting};
@@ -20,6 +24,8 @@ use baylee_client_kit::scroll::WheelScrolls;
 use bevy::input_focus::{InputFocus, InputFocusVisible};
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
+use bevy::window::PrimaryWindow;
+use unfolded::{Room, Tools};
 
 /// The room of the sentence for no table: two lines, in type sizes.
 const NOBODY: f32 = 2.7;
@@ -41,7 +47,42 @@ const BRASS_EDGE: Color = Color::srgb(0.420, 0.294, 0.094);
 pub(in crate::lobby) struct Sheet {
     fit: Fit,
     lang: Lang,
-    lines: Vec<Waiting>,
+    lines: Vec<Line>,
+    /// What its last line says, if it has one.
+    link: Option<Phrase>,
+    /// The least height of what a finger presses on it.
+    finger: f32,
+    /// What it has on it while it is unfolded.
+    tools: Option<Tools>,
+}
+
+/// One line: what it says, and what a press on it does.
+#[derive(Clone, PartialEq, Debug)]
+pub(super) struct Line {
+    press: Option<Press>,
+    name: String,
+    facts: String,
+    locked: bool,
+    /// The word at its end.
+    says: &'static str,
+    hint: Option<String>,
+}
+
+impl Line {
+    /// A table that waits for players, on the folded sheet.
+    fn of(waiting: Waiting, lang: Lang) -> Self {
+        Self {
+            press: Some(match waiting.to {
+                Leads::Table(index) => Press::Play(PlayPress::Join(index)),
+                Leads::Draft(_) => Press::Draft(crate::lobby::drafting::Action::Open),
+            }),
+            name: waiting.name,
+            facts: waiting.facts,
+            locked: waiting.locked,
+            says: Phrase::StepSit.text(lang),
+            hint: None,
+        }
+    }
 }
 
 /// The lines, and how high one is.
@@ -73,6 +114,8 @@ pub(super) struct Measures {
     pub(super) foot: f32,
     /// The type size.
     pub(super) text: f32,
+    /// What the tools of the unfolded sheet take.
+    tools: Room,
 }
 
 impl Measures {
@@ -88,7 +131,15 @@ impl Measures {
             head: (30.0 * fit.u).max(24.0),
             foot: (24.0 * fit.u).max(20.0),
             text: fit.size(15.0, 12.5),
+            tools: Room::default(),
         }
+    }
+
+    /// The same with room for a finger on what is pressed.
+    fn for_fingers(mut self, finger: f32) -> Self {
+        self.pitch = self.pitch.max(finger);
+        self.foot = self.foot.max(finger);
+        self
     }
 
     /// How high the sheet is with this many lines.
@@ -98,8 +149,13 @@ impl Measures {
         } else {
             self.pitch * self.shown(lines)
         };
-        let more = if lines > self.seen { self.foot } else { 0.0 };
-        self.margin * 1.5 + self.head + list + more + self.foot
+        // Unfolded, what lies below is said beside the way back.
+        let more = if lines > self.seen && self.tools == Room::default() {
+            self.foot
+        } else {
+            0.0
+        };
+        self.margin * 1.5 + self.head + self.tools.high() + list + more + self.foot
     }
 
     #[allow(clippy::cast_precision_loss)] // six at most
@@ -141,11 +197,17 @@ pub(super) fn write(
     papers: Option<Res<Papers>>,
     standing: Query<(Entity, &Sheet)>,
     lists: Query<&ScrollPosition, With<Lines>>,
+    screen: Screen,
 ) {
     let known = social.as_ref().is_some_and(Res::is_changed)
         || staged.as_ref().is_some_and(Res::is_changed);
     let staged = staged.as_ref().and_then(|staged| staged.sheet.as_ref());
-    if !(home.is_changed() || state.is_changed() || known || standing.is_empty()) {
+    if !(home.is_changed()
+        || state.is_changed()
+        || known
+        || screen.changed()
+        || standing.is_empty())
+    {
         return;
     }
     let place = match staged {
@@ -154,6 +216,18 @@ pub(super) fn write(
     };
     let next = place.map(|fit| {
         let lang = state.lobby.lang();
+        let m = screen.measures();
+        let finger = if m.touch() { m.hit } else { 0.0 };
+        if state.play.unfolded && staged.is_none() {
+            return Sheet {
+                fit,
+                lang,
+                lines: unfolded::lines(&state),
+                link: None,
+                finger,
+                tools: Some(Tools::of(&state, m)),
+            };
+        }
         let lines = staged.cloned().unwrap_or_else(|| {
             step::waiting(
                 state.lobby.games(),
@@ -162,7 +236,21 @@ pub(super) fn write(
                 lang,
             )
         });
-        Sheet { fit, lang, lines }
+        let more =
+            staged.is_some() || state.lobby.total().max(state.lobby.games().len()) > lines.len();
+        let link = if more {
+            Some(Phrase::StepAll)
+        } else {
+            (!lines.is_empty()).then_some(Phrase::StepSearch)
+        };
+        Sheet {
+            fit,
+            lang,
+            lines: lines.into_iter().map(|line| Line::of(line, lang)).collect(),
+            link,
+            finger,
+            tools: None,
+        }
     });
     let old = standing.iter().next();
     if old.map(|(_, sheet)| sheet) == next.as_ref() {
@@ -174,11 +262,55 @@ pub(super) fn write(
         }
         return;
     };
-    let at = lists.iter().next().map_or(0.0, |list| list.0.y);
+    let same = old.is_some_and(|(_, old)| match (&old.tools, &sheet.tools) {
+        (None, None) => true,
+        (Some(old), Some(new)) => !new.turned(old),
+        _ => false,
+    });
+    let at = lists
+        .iter()
+        .next()
+        .filter(|_| same)
+        .map_or(0.0, |list| list.0.y);
     for (old, _) in &standing {
         commands.entity(old).try_despawn();
     }
-    draw(&mut commands, &fonts, sheet, papers.as_deref(), at);
+    let kit = Kit {
+        fonts: &fonts,
+        m: screen.measures(),
+        language: sheet.lang,
+    };
+    draw(&mut commands, kit, sheet, papers.as_deref(), &state, at);
+}
+
+/// What the shell measures its controls by.
+#[derive(bevy::ecs::system::SystemParam)]
+pub(super) struct Screen<'w, 's> {
+    windows: Query<'w, 's, &'static Window, With<PrimaryWindow>>,
+    ui: Option<Res<'w, UiScale>>,
+    settings: Option<Res<'w, crate::settings::ClientSettings>>,
+    input: Option<Res<'w, crate::shellkit::InputClass>>,
+}
+
+impl Screen<'_, '_> {
+    fn changed(&self) -> bool {
+        self.settings
+            .as_ref()
+            .is_some_and(DetectChanges::is_changed)
+            || self.input.as_ref().is_some_and(DetectChanges::is_changed)
+    }
+
+    fn measures(&self) -> crate::shellkit::ShellMetrics {
+        let (w, h) = self.windows.iter().next().map_or((1280.0, 720.0), |w| {
+            crate::hud::scale::desktop_dimensions(w, self.ui.as_deref())
+        });
+        crate::lobby::header::kit_metrics(
+            w,
+            h,
+            self.settings.as_deref().map_or_default(|s| s.text_size),
+            self.input.as_deref().copied().unwrap_or_default(),
+        )
+    }
 }
 
 pub(super) fn words(fonts: &UiFonts, face: Face, text: &str, size: f32, ink: Color) -> impl Bundle {
@@ -191,16 +323,14 @@ pub(super) fn words(fonts: &UiFonts, face: Face, text: &str, size: f32, ink: Col
     )
 }
 
-fn draw(
+/// The empty sheet on the table, turned a little and with its shadow.
+fn ground(
     commands: &mut Commands,
-    fonts: &UiFonts,
-    sheet: Sheet,
+    fit: &Fit,
+    m: &Measures,
+    count: usize,
     papers: Option<&Papers>,
-    scrolled: f32,
-) {
-    let m = Measures::of(&sheet.fit);
-    let lang = sheet.lang;
-    let count = sheet.lines.len();
+) -> Entity {
     let paper = commands
         .spawn((
             LobbyScreen,
@@ -219,9 +349,9 @@ fn draw(
             BoxShadow::new(
                 Color::srgba(0.0, 0.0, 0.0, 0.62),
                 px(0),
-                px(5.0 * sheet.fit.u),
+                px(5.0 * fit.u),
                 px(0),
-                px(16.0 * sheet.fit.u),
+                px(16.0 * fit.u),
             ),
             // Over the painting and under every page's own sheets.
             super::scene::OVER_THE_PAINTING,
@@ -232,9 +362,45 @@ fn draw(
         commands.spawn((ChildOf(paper), papers.ground(1.0)));
         commands.spawn((ChildOf(paper), papers.grain()));
     }
-    head(commands, fonts, paper, &m, lang, count);
+    paper
+}
+
+fn draw(
+    commands: &mut Commands,
+    kit: Kit,
+    sheet: Sheet,
+    papers: Option<&Papers>,
+    state: &LobbyState,
+    scrolled: f32,
+) {
+    let fonts = kit.fonts;
+    let lang = sheet.lang;
+    let count = sheet.lines.len();
+    let mut m = Measures::of(&sheet.fit).for_fingers(sheet.finger);
+    if let Some(tools) = &sheet.tools {
+        m = m.unfolded(&sheet.fit, tools, count);
+    }
+    let m = m;
+    let paper = ground(commands, &sheet.fit, &m, count, papers);
+    if sheet.tools.is_some() {
+        unfolded::tools(commands, kit, paper, &m, state);
+    } else {
+        let said = (count > 0).then(|| Phrase::StepWaiting.fill_count(lang, count, &[]));
+        head(
+            commands,
+            fonts,
+            paper,
+            &m,
+            Phrase::DiscoveryWaiting.text(lang),
+            said.as_deref(),
+        );
+    }
     if count == 0 {
-        nobody(commands, fonts, paper, &m, lang);
+        let text = sheet
+            .tools
+            .as_ref()
+            .map_or(Phrase::StepNobody.text(lang), |tools| &tools.nothing);
+        nobody(commands, fonts, paper, &m, text);
     } else {
         let list = commands
             .spawn((
@@ -247,7 +413,9 @@ fn draw(
                 Node {
                     flex_direction: FlexDirection::Column,
                     height: px(m.pitch * m.shown(count)),
-                    flex_shrink: 0.0,
+                    // The chips of a wordy language may take a second line.
+                    flex_shrink: if sheet.tools.is_some() { 1.0 } else { 0.0 },
+                    min_height: px(0),
                     overflow: Overflow::scroll_y(),
                     ..default()
                 },
@@ -257,25 +425,55 @@ fn draw(
             ))
             .id();
         for (i, line) in sheet.lines.iter().enumerate() {
-            row(commands, fonts, list, &m, lang, i, line);
+            row(commands, fonts, list, &m, i, line);
         }
     }
-    if count > m.seen {
-        let foot = foot(commands, paper, &m);
-        commands.spawn((
-            ChildOf(foot),
-            More(lang),
-            words(
-                fonts,
-                Face::Slant,
-                &below(count - m.seen, lang),
-                m.text * 0.92,
-                INK,
-            ),
-        ));
+    if let Some(tools) = &sheet.tools {
+        unfolded::foot(commands, kit, paper, &m, tools, count);
+    } else {
+        if count > m.seen {
+            let foot = foot(commands, paper, &m);
+            more(commands, fonts, foot, &m, count, lang);
+        }
+        if let Some(link) = sheet.link {
+            fold(commands, fonts, paper, &m, link, lang);
+        }
     }
-    let all = foot(commands, paper, &m);
-    let text = format!("{} \u{203a}", Phrase::StepAll.text(lang));
+    commands.entity(paper).insert(sheet);
+}
+
+/// How many lines lie below what is seen.
+fn more(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    parent: Entity,
+    m: &Measures,
+    count: usize,
+    lang: Lang,
+) {
+    let said = below(count - m.seen, lang);
+    commands.spawn((
+        ChildOf(parent),
+        More(lang),
+        words(fonts, Face::Slant, &said, m.text * 0.92, INK),
+    ));
+}
+
+/// The quiet last line: it unfolds the sheet, and folds it again.
+fn fold(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    paper: Entity,
+    m: &Measures,
+    link: Phrase,
+    lang: Lang,
+) {
+    let all = foot(commands, paper, m);
+    let text = if link == Phrase::StepFold {
+        format!("\u{2039} {}", link.text(lang))
+    } else {
+        format!("{} \u{203a}", link.text(lang))
+    };
     commands.entity(all).insert((
         Press::Play(PlayPress::AllTables),
         Stop::new(orders::STEP.name, "all"),
@@ -289,12 +487,10 @@ fn draw(
         ChildOf(all),
         words(fonts, Face::Slant, &text, m.text * 0.92, INK),
     ));
-    commands.entity(paper).insert(sheet);
 }
 
 /// What the sheet says while no table waits.
-fn nobody(commands: &mut Commands, fonts: &UiFonts, paper: Entity, m: &Measures, lang: Lang) {
-    let text = Phrase::StepNobody.text(lang);
+fn nobody(commands: &mut Commands, fonts: &UiFonts, paper: Entity, m: &Measures, text: &str) {
     commands.spawn((
         ChildOf(paper),
         Node {
@@ -314,8 +510,8 @@ fn head(
     fonts: &UiFonts,
     paper: Entity,
     m: &Measures,
-    lang: Lang,
-    count: usize,
+    title: &str,
+    said: Option<&str>,
 ) {
     let head = commands
         .spawn((
@@ -331,17 +527,12 @@ fn head(
             Pickable::IGNORE,
         ))
         .id();
-    let title = Phrase::DiscoveryWaiting.text(lang);
     commands.spawn((
         ChildOf(head),
         words(fonts, Face::Name, title, m.text * 1.12, INK),
     ));
-    if count > 0 {
-        let waiting = Phrase::StepWaiting.fill_count(lang, count, &[]);
-        commands.spawn((
-            ChildOf(head),
-            words(fonts, Face::Slant, &waiting, m.text, INK),
-        ));
+    if let Some(said) = said {
+        commands.spawn((ChildOf(head), words(fonts, Face::Slant, said, m.text, INK)));
     }
 }
 
@@ -369,18 +560,12 @@ fn row(
     fonts: &UiFonts,
     list: Entity,
     m: &Measures,
-    lang: Lang,
     at: usize,
-    line: &Waiting,
+    line: &Line,
 ) {
-    let press = match line.to {
-        Leads::Table(index) => Press::Play(PlayPress::Join(index)),
-        Leads::Draft(_) => Press::Draft(crate::lobby::drafting::Action::Open),
-    };
     let row = commands
         .spawn((
             ChildOf(list),
-            press,
             Stop::item(
                 orders::STEP.name,
                 "open",
@@ -406,6 +591,14 @@ fn row(
             Pickable::default(),
         ))
         .id();
+    if let Some(press) = line.press {
+        commands.entity(row).insert(press);
+    }
+    if let Some(hint) = &line.hint {
+        commands
+            .entity(row)
+            .insert(crate::lobby::hint::HoverHint(hint.clone()));
+    }
     let what = commands
         .spawn((
             ChildOf(row),
@@ -447,11 +640,18 @@ fn row(
             words(fonts, Face::Sign, &lock, m.text * 0.85, INK),
         ));
     }
-    plate(commands, fonts, row, m, lang);
+    if line.press.is_some() {
+        plate(commands, fonts, row, m, line.says);
+    } else {
+        commands.spawn((
+            ChildOf(row),
+            words(fonts, Face::Slant, line.says, m.text * 0.92, INK),
+        ));
+    }
 }
 
 /// The brass plate at a line's end that says what the press does.
-fn plate(commands: &mut Commands, fonts: &UiFonts, row: Entity, m: &Measures, lang: Lang) {
+fn plate(commands: &mut Commands, fonts: &UiFonts, row: Entity, m: &Measures, says: &str) {
     let plate = commands
         .spawn((
             ChildOf(row),
@@ -477,10 +677,9 @@ fn plate(commands: &mut Commands, fonts: &UiFonts, row: Entity, m: &Measures, la
             Pickable::IGNORE,
         ))
         .id();
-    let sit = Phrase::StepSit.text(lang);
     commands.spawn((
         ChildOf(plate),
-        words(fonts, Face::Name, sit, m.text * 0.92, INK),
+        words(fonts, Face::Name, says, m.text * 0.92, INK),
     ));
 }
 

@@ -33,7 +33,7 @@ pub(super) use places::Ways;
 pub(crate) use sounds::opened_from;
 
 use super::play::StepPage;
-use super::{Hub, LobbyState, Screen};
+use super::{Field, Hub, LobbyState, Mailbox, Screen, dispatch};
 use baylee_client_core::lobby::home::{Fit, Says, Thing, View};
 use baylee_client_core::lobby::strips;
 use bevy::prelude::*;
@@ -102,7 +102,7 @@ pub(super) fn in_step(state: &LobbyState) -> bool {
     under_play(state) && state.play.page == StepPage::Step
 }
 
-/// Whether Play's step or one of the two pages that hang on it is in front.
+/// Whether Play's step or the page that hangs on it is in front.
 pub(super) fn under_play(state: &LobbyState) -> bool {
     state.hub == Hub::Tables && at_the_table(state)
 }
@@ -198,6 +198,8 @@ pub(super) fn come_back(state: &mut LobbyState) -> bool {
         state.book.open = false;
     } else if state.hub == Hub::Tables && state.play.page != StepPage::Step {
         state.play.page = StepPage::Step;
+    } else if state.hub == Hub::Tables && state.play.unfolded {
+        state.play.unfolded = false;
     } else {
         state.hub = Hub::Play;
     }
@@ -217,9 +219,12 @@ fn measure(
     if state.covered != fit.is_some() {
         state.covered = fit.is_some();
     }
-    // Whoever leaves Play finds its step there again.
-    if state.play.page != StepPage::Step && !(state.covered && state.hub == Hub::Tables) {
+    // Whoever leaves Play finds its step there again, and the sheet folded.
+    if !(state.covered && state.hub == Hub::Tables)
+        && (state.play.page != StepPage::Step || state.play.unfolded)
+    {
         state.play.page = StepPage::Step;
+        state.play.unfolded = false;
     }
     if state.book.open && !keeps_the_book(&state) {
         state.book.open = false;
@@ -231,6 +236,20 @@ fn measure(
         step: in_step(&state),
         view: view_of(&state),
     });
+}
+
+/// The folded sheet says who waits, not who was looked for: whoever folds the
+/// long one, or leaves it, gets the whole listing back from its first page.
+fn unsearched(mut state: ResMut<LobbyState>, mailbox: Res<Mailbox>) {
+    let lobby = &state.lobby;
+    if !state.covered || state.play.unfolded || lobby.busy() || lobby.unreachable() {
+        return;
+    }
+    if !lobby.field(Field::Search).is_empty() || lobby.offset() > 0 {
+        state.lobby.set_field(Field::Search, "");
+        let request = state.lobby.search_again();
+        dispatch(&mut state, &mailbox, request);
+    }
 }
 
 pub(super) fn install(app: &mut App) {
@@ -257,6 +276,7 @@ pub(super) fn install(app: &mut App) {
             (
                 facts::read,
                 sounds::press,
+                unsearched,
                 paper::paint.run_if(not(resource_exists::<paper::Papers>)),
                 (
                     words::write,

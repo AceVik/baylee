@@ -43,6 +43,8 @@ StepMore =
     }
 StepNobody = Nessuno in attesa. Apri tu un tavolo: scegli uno dei tre oggetti qui sopra.
 StepAll = Tutti i tavoli
+StepSearch = Cerca e filtra
+StepFold = Chiudi l’elenco
 StepOffline = Serve una connessione
 BookTitle = Libro degli ospiti
 BookLeftOff = Dove eri rimasto

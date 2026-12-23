@@ -37,8 +37,8 @@ use client_core::lobby::shelf;
 use client_core::lobby::strips::{self, Strip};
 use create::create_sheet;
 use hero::hero;
-pub(super) use tables::TableWindow;
 use tables::tables;
+pub(super) use tables::{Summary, TableWindow, listed, way_in};
 
 /// What the Play screen remembers between rebuilds that the lobby's model
 /// does not. Presses write it; nothing else does.
@@ -64,10 +64,13 @@ pub(crate) struct PlayUi {
     pub(crate) password_for: Option<String>,
     /// What Play shows in a window the home covers.
     pub(crate) page: StepPage,
+    /// Whether the sheet of open tables on Play's step is unfolded to every
+    /// table, with what finds, filters and sorts them.
+    pub(crate) unfolded: bool,
 }
 
-/// What Play shows in a window the home covers: its step, or one of the two
-/// pages of panels that hang on it.
+/// What Play shows in a window the home covers: its step, or the page of panels
+/// that hangs on it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(crate) enum StepPage {
     /// The table from close, with the open tables on it.
@@ -75,8 +78,6 @@ pub(crate) enum StepPage {
     Step,
     /// The next game against the house: its deck and how well it plays.
     House,
-    /// Every table, with what sorts and filters them.
-    All,
 }
 
 impl Default for PlayUi {
@@ -92,6 +93,7 @@ impl Default for PlayUi {
             picker: false,
             password_for: None,
             page: StepPage::Step,
+            unfolded: false,
         }
     }
 }
@@ -114,11 +116,11 @@ pub(crate) enum PlayPress {
     CreateTable,
     /// From the bell on Play's step to the game against the house.
     House,
-    /// From Play's step to the page of all tables.
+    /// Unfolds the sheet of open tables to every table, and folds it again.
     AllTables,
-    /// The same with the caret in its search field.
+    /// Unfolds it with the caret in its search field.
     FindTable,
-    /// From one of those two back to the step.
+    /// From the game against the house back to the step.
     Step,
     /// Open the deck picker.
     ChangeDeck,
@@ -212,6 +214,7 @@ pub(super) fn draw(
     } else if state.covered && state.play.page == StepPage::House {
         against_the_house(commands, root, state, metrics, kit, scrolled);
     } else {
+        // A window the painting does not cover: a phone, or one that stands.
         home(commands, root, state, metrics, kit, scrolled);
     }
 }
@@ -324,15 +327,11 @@ fn home(
     if state.lobby.offline() && !activities {
         hero_more = hero(commands, lane, state, metrics, kit);
         #[cfg(not(target_arch = "wasm32"))]
-        if !state.covered {
-            activities::leaderboards(commands, lane, kit);
-        }
+        activities::leaderboards(commands, lane, kit);
     } else if !tables_first {
         discovery::next_table(commands, lane, state, kit);
     }
-    if state.covered {
-        // Every other mode lies on the home's table.
-    } else if activities {
+    if activities {
         activities::draw(commands, lane, state, kit);
     } else if !state.lobby.offline() {
         #[cfg(not(target_arch = "wasm32"))]
@@ -865,7 +864,8 @@ impl PlayPress {
             PlayPress::House => state.play.page = StepPage::House,
             PlayPress::AllTables | PlayPress::FindTable => {
                 state.hub = Hub::Tables;
-                state.play.page = StepPage::All;
+                state.play.page = StepPage::Step;
+                state.play.unfolded = self == PlayPress::FindTable || !state.play.unfolded;
                 if self == PlayPress::FindTable {
                     state.lobby.focus_on(Field::Search);
                 }

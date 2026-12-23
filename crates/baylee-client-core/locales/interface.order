@@ -5582,3 +5582,5 @@ DungeonOffered
 DungeonEnter
 RoomDeckStillPlays
 RoomDeckWarned
+StepSearch
+StepFold
