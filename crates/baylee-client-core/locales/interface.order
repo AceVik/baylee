@@ -1309,6 +1309,13 @@ RiotAskNamed
 UnleashAsk
 UnleashAskNamed
 HudSuspected
+HudMonstrous
+HudRenowned
+HudSaddled
+HudSolved
+HudHarnessed
+AlreadyMonstrous
+AlreadyHarnessed
 HudDoesNotUntap
 ChooseFirstCostBranchAsk
 OpeningHandBattlefieldAsk
