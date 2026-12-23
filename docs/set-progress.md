@@ -61,8 +61,8 @@ remaining" claim was incorrect. This complete inventory supersedes those counts.
 
 ## The fourth bundle of the reader lanes — 2026-12-23
 
-- **245 cards enter.** 43 of them are played in a card test of their own, 15 of
-  those written by hand. The other 202 are the reader's, and the sweeps over
+- **245 cards enter.** 45 of them are played in a card test of their own, 15 of
+  those written by hand. The other 200 are the reader's, and the sweeps over
   the whole pool play them. A review compared each definition with its Oracle
   text, and `xtask oracle-check` asked once more for every printed word no part
   of a definition answers.

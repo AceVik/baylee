@@ -17,7 +17,7 @@ card!(
     oracle_id = "c7d8ed66-d66e-42fd-9c3e-8c2d8194e009",
     scryfall_id = "33ade614-3593-4055-8ecc-2d9e4858ba19",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Infinite Diversity",
         mana_cost = mana!("{7}{R}{R}"),
