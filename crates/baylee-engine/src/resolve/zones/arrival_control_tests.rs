@@ -482,11 +482,17 @@ fn an_exile_until_the_host_leaves_does_nothing_once_it_has_been_blinked() {
         let name = state.names.intern("Enters Trigger");
         let ability =
             state.create_bare(me(), ObjectKind::AbilityOnStack, name, ZoneLocation::Stack);
-        state.object_mut(ability).expect("fresh").ability = Some(crate::object::AbilityLoc {
+        // It says which object it came from, as every ability in a game does.
+        let version = state.object(host).expect("there").version;
+        let object = state.object_mut(ability).expect("fresh");
+        object.ability = Some(crate::object::AbilityLoc {
             card: None,
             index: 0,
             source: host,
         });
+        object
+            .riders
+            .push(crate::object::Rider::AbilitySourceVersion(version));
         ability
     };
     let ability = waits(&mut state);
