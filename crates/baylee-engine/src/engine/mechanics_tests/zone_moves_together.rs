@@ -822,15 +822,16 @@ fn both_returned_targets_are_altered() {
             }
         }
     }
-    let mut engine = with_graveyard(RULES_REVISION, &[], &[OMEN, BEAR]);
-    let omen = the(&engine, ZoneLocation::Graveyard(me()), OMEN);
-    let bear = the(&engine, ZoneLocation::Graveyard(me()), BEAR);
-    drive_at(&mut engine, me(), ALTER_TWO, vec![omen, bear]);
+    // Neither Aura finds a creature that was there before.
+    let mut engine = with_graveyard(RULES_REVISION, &[], &[VEST, GRIEF]);
+    let auras = [VEST, GRIEF].map(|card| the(&engine, ZoneLocation::Graveyard(me()), card));
+    drive_at(&mut engine, me(), ALTER_TWO, auras.to_vec());
     settle(&mut engine, me());
-    assert_eq!(zone(&engine, bear), Zone::Battlefield);
-    let left = engine.state().object(omen).expect("the instant");
-    assert_eq!(left.zone, Zone::Graveyard);
-    assert!(!left.status.contains(Status::TAPPED));
+    for id in auras {
+        let left = engine.state().object(id).expect("a card");
+        assert_eq!(left.zone, Zone::Graveyard);
+        assert!(!left.status.contains(Status::TAPPED));
+    }
     assert_eq!(engine.state.entries.staged(), 0);
 }
 
