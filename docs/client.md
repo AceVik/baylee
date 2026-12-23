@@ -2669,7 +2669,8 @@ gesture (`recall.rs`, `client-core::interaction::series`):
   more likely a slip: a target on the player's own side while others are offered,
   one that costs the player the game (`second_thought` names the reason), and one
   picked within `TOO_SOON` of the question, which is the second half of a double
-  click on the one before. A spell and an activated ability keep pick and confirm.
+  click on the one before. `Y`, `N`, `Enter`, `Space` and the buttons of an answer send
+  nothing that soon, for the same reason (`Duel::own_press`). A spell and an activated ability keep pick and confirm.
 - **"Don't" is a button** (`N`), wherever no target is an answer. An empty confirm
   sends nothing: `Space` is also the key that passes priority.
 - **Equal triggers are aimed together.** How many wait is what the engine calls
@@ -2680,7 +2681,8 @@ gesture (`recall.rs`, `client-core::interaction::series`):
   targets: one at a time, never all of them). Where hits on one target add
   up and only one is named, the confirm sends all of them there; destroying one
   artifact four times is nothing, so there it sends what is aimed, and "Don't"
-  declines the others.
+  declines the others. `⇧Enter` sends the same (`Duel::send_the_run`): one message
+  for all is only for one target for all, different picks go out one by one.
 - **The preview says what the run comes to** (`targeting::preview`): the amount as
   the table counts it now, together with this player's own triggers already on the
   stack, and the life before and after. Every tile on the sheet carries it, the
@@ -2688,8 +2690,8 @@ gesture (`recall.rs`, `client-core::interaction::series`):
   counter says what that leaves. An amount nobody can count says so.
 
 The rest of a run is a `recall::run::Plan`: ordinary answers, each checked again
-when its question comes. A target that is gone, a refusal, or another question
-ends the plan and asks.
+when its question comes. A target that is gone, a refusal, another question or the
+end of the turn ends the plan and asks.
 
 ### What the client remembers
 
@@ -2697,8 +2699,9 @@ One store holds every kind of answer an ability asks for
 (`client-core::recall`): yes, no, no target, a target, and "pass while it is on
 top of the stack". Each is filed under the ability (`Subject`, the key the order
 of triggers uses too) and for one `Span`: this turn, this game, this deck, always.
-The last two are the account's (`Preferences::recall`, at most `MAX_KEPT`), the
-others the session's. The older standing answers (`ability_orders`) move into it
+The last two are the account's (`Preferences::recall`, at most `MAX_KEPT`; the
+line that has gone longest without a use makes room), the others the session's.
+The older standing answers (`ability_orders`) move into it
 as the settings are read.
 
 **The client answers, never the engine.** The engine's standing answer fires before
@@ -2709,17 +2712,24 @@ and only for a card the table has shown.
 **It answers only the situation the player spoke about** (`recall::verdict`).
 Otherwise the question stands with the old answer picked and the reason said
 (`Why`): the target is gone, or several fit; an earlier trigger already destroys
-it; it is on the player's own side now; the hit kills, or no longer does, or takes an
-amount nobody can count; it costs the player the game; an opponent has something on the stack; the player decides
-for somebody else. Giving the old answer there teaches that it holds in that
-situation too. Giving another is an exception and changes nothing.
+it; another player controls it now, whoever that is; the hit kills, or no longer
+does, or takes an amount nobody can count; what a yes does cannot be read; it costs
+the player the game; an opponent has something on the stack, or has answered the
+player and that has resolved (`recall::responses`); the player decides for somebody
+else. An answer set in the stack panel or taken over from the older standing ones
+was said without a question and asks in the same places. Giving the old answer
+there teaches a memory for this turn or this game that it holds in that situation
+too; one that outlives the game is confirmed for this once and asks again. Giving
+another is an exception and changes nothing.
 
 **Every answer it gives is seen, and can be taken over.** The question opens with
 the answer picked on the table and the shelf naming it with the life it leaves (no
 sheet: it would come up only to go again), and it goes out after a beat (`BEAT`;
 `BEAT_IN_A_ROW` for the same again). Anything held down, a key, a button or a
-finger, stops the clock; another target takes the answer over; `Esc` or *Stop*
-silences the memory until the turn ends. A note over the table then says what was
+finger, stops the clock, and a frame that hangs counts as one frame; a target or an
+answer of the player's own takes the question over, and so does a stop asked for on
+the stack or a marked entry on top of it; `Esc` or *Stop* silences the memory until
+the turn ends. A note over the table then says what was
 answered and how often (`hud::recallnote`), with *Stop* and the way to the list.
 
 **It is taught where the decision is made**: the bookmark beside the answers (`⇧R`)

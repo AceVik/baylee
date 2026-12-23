@@ -4,21 +4,27 @@
 //!
 //! A gateway and Central keep that object whole and read nothing in it, so
 //! this needs nothing from a server. It is bounded for the same reason the
-//! trigger orders are ([`MAX_KEPT`]), and read one entry at a time: an entry
+//! trigger orders are ([`MAX_KEPT`]): a gateway takes 16 KiB of preferences,
+//! and everything else a player sets has to fit beside it. It is read one entry at a time: an entry
 //! of a newer client is dropped rather than costing the player the rest.
 
 use super::{Aim, Answer, Entry, Kills, Seen, Span, Subject};
 use baylee_core::ids::CardIndex;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-/// How many entries are kept, the oldest given up first.
-pub const MAX_KEPT: usize = 128;
+/// How many entries are kept. The one that has gone longest without being
+/// taught or used is given up first ([`Kept::used`]).
+pub const MAX_KEPT: usize = 64;
+
+/// A line used among the newest this many stays where it is: every move is a
+/// save of the account's preferences.
+const FRESH: usize = MAX_KEPT / 2;
 
 /// The longest deck id worth keeping: a UUID with room to spare. A longer
 /// one never came from a deck of ours.
 const MAX_DECK: usize = 80;
 
-/// The entries of the account, the newest last.
+/// The entries of the account, the newest or last used at the end.
 #[derive(Clone, Default, PartialEq, Eq, Debug)]
 pub struct Kept(Vec<Entry>);
 
@@ -49,6 +55,19 @@ impl Kept {
         }
     }
 
+    /// The memory has just answered from this line, so it is not the next to
+    /// be given up. Answers whether anything moved.
+    pub fn used(&mut self, entry: &Entry) -> bool {
+        let Some(at) = self.0.iter().position(|e| e.same_line(entry)) else {
+            return false;
+        };
+        if self.0.len() - at <= FRESH {
+            return false;
+        }
+        self.0[at..].rotate_left(1);
+        true
+    }
+
     /// Keeps what `keep` says, and answers whether anything went.
     pub fn retain(&mut self, keep: impl FnMut(&Entry) -> bool) -> bool {
         let before = self.0.len();
@@ -69,9 +88,8 @@ impl Kept {
     }
 
     /// Takes over what a client from before this store kept as "always yes",
-    /// "always no" and "always pass". They were said about every situation,
-    /// so an opponent's things on the stack do not stop them; a yes that
-    /// costs the game asks, as every one does.
+    /// "always no" and "always pass". They were said without a question, as
+    /// one from the stack panel is, and ask where that one asks.
     pub fn adopt(&mut self, orders: &mut Vec<crate::automation::AbilityOrder>) {
         for order in orders.drain(..) {
             self.push(Entry {
@@ -83,17 +101,13 @@ impl Kept {
                     }
                 }),
                 pass: order.pass,
-                seen: Seen {
-                    opposed: true,
-                    ..Seen::default()
-                },
                 ..Entry::empty(Subject::Card(order.ability), Span::Always)
             });
         }
     }
 }
 
-/// One entry as it is written: short names, because a hundred of them travel
+/// One entry as it is written: short names, because all of them travel
 /// with every save of the preferences.
 #[derive(Serialize, Deserialize)]
 struct Written {
@@ -158,9 +172,6 @@ impl From<&Entry> for Written {
         if entry.seen.opposed {
             s.push('o');
         }
-        if entry.seen.own {
-            s.push('w');
-        }
         Self {
             k: entry.subject.to_string(),
             d: entry.deck.clone(),
@@ -200,7 +211,7 @@ impl Written {
             seen: Seen {
                 kills,
                 opposed: self.s.contains('o'),
-                own: self.s.contains('w'),
+                of: None,
             },
             ..Entry::empty(subject, Span::Always)
         })

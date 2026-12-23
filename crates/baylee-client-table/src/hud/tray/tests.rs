@@ -1581,6 +1581,7 @@ fn a_row_keeps_its_name_at_every_width() {
         types: baylee_core::types::TypeSet::EMPTY,
         token: false,
         time: None,
+        symbols: None,
     };
     let texts = crate::cardtext::CardTexts::default();
     let mode = crate::face::FaceMode::default();
