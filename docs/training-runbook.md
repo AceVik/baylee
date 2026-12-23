@@ -1671,6 +1671,14 @@ These counts do not require a partner on the battlefield and cannot
 establish that the player cast the spell or that it resolved. With
 `--require-subtype-menus=by-table`, use `hand_by_seat` for the two seats.
 
+The synthetic test `offered_source_only_buffs_the_other_elf_after_resolution`
+plays both spells in each order and reverses the opening hand. It checks
+the chosen object through hand, stack and battlefield. When the Archdruid
+is cast first, the next menu contrasts Cylian Elf and Grizzly Bears.
+When the Elf is cast first, it stays 2/2 until the Archdruid resolves.
+Replacing the Archdruid with Elvish Warrior leaves both choices at 2/2.
+This tests the relation against the rules engine without scoring a policy.
+
 For a diagnostic sample, run the opt-in screen with a fresh gateway
 catalog and an unused output path. It checks family separation before
 opening only `train_active` lists. It reserves a copy of the source and
