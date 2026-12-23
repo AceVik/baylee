@@ -37,16 +37,6 @@ fn blistering_firecat_attacks_with_haste_and_sacrifices_at_end_step() {
     lk::through_combat(&mut e);
     assert_eq!(lk::life(&e, lk::P1), 13);
 
-    pass_until(&mut e, |e| {
-        matches!(e.pending(), Pending::ChooseCards { .. })
-    });
-    e.apply(
-        lk::P0,
-        PlayerAction::ChooseObjects {
-            objects: vec![firecat],
-        },
-    )
-    .unwrap();
     reach_their_main_phase(&mut e, lk::P1);
 
     assert!(in_graveyard(&e, lk::P0, blistering_firecat()).is_some());
@@ -127,16 +117,6 @@ fn blistering_firecat_morph_survives_end_step_face_down_then_sacrifices_after_fl
     assert_eq!(pt(&e, firecat), (7, 1));
     assert!(keywords(&e, firecat).contains(KeywordSet::TRAMPLE));
 
-    pass_until(&mut e, |e| {
-        matches!(e.pending(), Pending::ChooseCards { .. })
-    });
-    e.apply(
-        lk::P0,
-        PlayerAction::ChooseObjects {
-            objects: vec![firecat],
-        },
-    )
-    .unwrap();
     reach_their_main_phase(&mut e, lk::P1);
     assert!(in_graveyard(&e, lk::P0, blistering_firecat()).is_some());
 }

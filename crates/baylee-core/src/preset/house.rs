@@ -276,6 +276,9 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   608.2h). Before, they read the card where it went.
 ///   A cost that puts a counter where none can be put cannot be paid
 ///   (CR 118.3). Before, it was paid with nothing.
+///   "Sacrifice this" is only ever the permanent the ability came from
+///   (CR 400.7), and asks nothing. Before, the card that came back was
+///   offered for sacrifice too.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

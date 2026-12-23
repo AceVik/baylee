@@ -427,7 +427,9 @@ left ("if it has a counter on it") and "an equipped or enchanted creature dies"
 read the permanent as it left the battlefield (CR 603.10a, 608.2h,
 `eval::last_known`); below it they read the card where it went.
 A cost that puts a counter on what can't have one cannot be paid (CR 118.3);
-below it the cost was paid with nothing.
+below it the cost was paid with nothing. "Sacrifice this" is only the permanent
+the ability came from (CR 400.7) and no question; below it one `ChooseCards`
+offered it, and the card that had left and come back as well.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

@@ -20,13 +20,7 @@ fn ichorid_triggers_from_graveyard_at_upkeep_and_sacrifices_at_end_step() {
 
     // At end step Ichorid sacrifices itself.
     let next_turn = e.state().turn.number;
-    pass_until(&mut e, |e| {
-        e.state().turn.number > next_turn || matches!(e.pending(), Pending::ChooseCards { .. })
-    });
-    if matches!(e.pending(), Pending::ChooseCards { .. }) {
-        choose(&mut e, vec![ichorid]);
-        pass_until(&mut e, stack_is_empty);
-    }
+    pass_until(&mut e, |e| e.state().turn.number > next_turn);
     assert_eq!(kit2::zone_of(&e, ichorid), Zone::Graveyard);
 }
 

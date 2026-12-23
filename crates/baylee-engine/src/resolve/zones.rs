@@ -1488,6 +1488,16 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             if super::for_each::hold(state, res, who, filter) {
                 return None;
             }
+            // "Sacrifice this" is the permanent the ability came from, never
+            // the one its card became after leaving (CR 400.7), and no choice.
+            // COMPAT(rules_revision 6): below it the filter found that one too
+            // and asked.
+            if state.rules_revision >= 6
+                && who == PlayerRel::You
+                && *filter == baylee_cards_dsl::Filter::This
+            {
+                return exec(state, res, Effect::SacrificeSelf);
+            }
             let mut players = players_of(who, state, you, res);
             chosen::order_apnap(state, &mut players);
             let Some((player, options)) =

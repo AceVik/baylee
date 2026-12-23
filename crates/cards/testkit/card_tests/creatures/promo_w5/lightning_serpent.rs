@@ -35,17 +35,6 @@ fn lightning_serpent_enters_with_x_power_counters_attacks_and_sacrifices_at_end_
     lk::through_combat(&mut e);
     assert_eq!(lk::life(&e, lk::P1), 15);
 
-    pass_until(
-        &mut e,
-        |e| matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == lk::P0),
-    );
-    e.apply(
-        lk::P0,
-        PlayerAction::ChooseObjects {
-            objects: vec![serpent],
-        },
-    )
-    .unwrap();
-    lk::settle(&mut e);
+    pass_until(&mut e, |e| e.state().turn.active == lk::P1);
     assert_eq!(lk::zone_of(&e, serpent), Zone::Graveyard);
 }
