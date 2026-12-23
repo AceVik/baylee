@@ -272,15 +272,15 @@ fn kinzu_copies_the_creature_and_not_its_card() {
 #[test]
 fn kinzu_asks_only_for_another_creature_of_yours() {
     let kinzu = index::KINZU_OF_THE_BLEAK_COVEN;
-    let mut e = lk::game_now(SEED, &[kinzu], &[index::HILL_GIANT], &[], &[]);
     for (seat, card) in [(P1, index::HILL_GIANT), (P0, kinzu)] {
+        let mut e = lk::game_now(SEED, &[kinzu], &[index::HILL_GIANT], &[], &[]);
         let dies = lk::obj(&e, seat, card);
         baylee_engine::sba::destroy(e.dev_state_mut(P0).unwrap(), dies);
         e.apply(P0, PlayerAction::PassPriority).unwrap();
         assert!(play(&mut e, true, &[]).is_empty(), "{seat:?}");
         assert_eq!(lk::zone_of(&e, dies), Zone::Graveyard);
+        assert_eq!(lk::life(&e, P0), 20);
     }
-    assert_eq!(lk::life(&e, P0), 20);
 }
 
 /// Case of the Gateway Express: "When this Case enters, choose target creature
