@@ -73,7 +73,8 @@ information is unrepresentable in a view, and the gateway runs no rules.
 - `baylee-protocol`: protobuf `Envelope`; `Pending`/`PlayerAction` ride as `serde_json`; shared by `LocalHost` and both servers.
 - `baylee-engine-runner` (gamehost → engine-server, engine-table): the hosted game as frames in and frames out, `EngineRunner`; no socket, no clock and no process of its own.
 - `baylee-engine-table` (engine-runner, client-core → engine-local): one table of a LAN party over a private pipe: reads decks, deals, plays, and keeps the clocks. Desktop only; the page and the phone do not link it.
-- `baylee-party` (party-trust, party-wire → the host's client starts it): the LAN party's program, the only part of one that listens: who is in, who sits where, and one engine process a table (`docs/lan-party.md`).
+- `baylee-party` (party-trust, party-wire → the host's client starts it): the LAN party's program, the only part of one that listens: who is in, who sits where, and one engine process a table ([lan-party.md](lan-party.md)).
+- `baylee-metered` (→ party program): a stream read at a set pace in bytes, beneath whatever reads frames out of it. Links nothing of ours.
 - `baylee-party-firewall` (→ client): asks Windows once to let guests through to a LAN party, and takes that back; elsewhere there is nothing to ask. Its `unsafe` is the call that shows Windows' own question; every word it hands over is fixed here.
 - `baylee-party-guest` (party-trust, party-wire → client): a guest's connections to a LAN party: look, prove the code, come in.
 - `baylee-party-wire` (core, protocol → client, party program, engine-table): every message of a LAN party with its limits, and its hostile-input tests; no I/O (`docs/lan-party.md`).

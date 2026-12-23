@@ -22,3 +22,7 @@ windows-sys = { version = "0.101", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+[dev-dependencies]
+# The port, for the program that tries the rule by hand.
+baylee-party-wire.workspace = true

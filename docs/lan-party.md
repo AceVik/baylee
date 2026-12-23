@@ -231,10 +231,6 @@ crate that links it adds it to the workspace's dependencies and to `check-client
 `.cargo/config.toml`, which a test in `baylee-tools` asks for. A
 network that Windows counts as public stays closed; the screen names the setting.
 
-To try by hand on a clean Windows, as administrator and as standard user: whether
-the rule keeps Windows' own question away, and whether "own subnet" takes in IPv6
-link-local addresses. No automated test can answer either.
-
 **macOS.** Joining, and later finding parties, asks for the local network once;
 the sentence is in the bundle's `Info.plist`. The first attempt may fail before
 the player has answered, so the client tries again. The app has no paid Apple
@@ -246,3 +242,30 @@ Local Network."
 
 **Linux.** Nothing to ask. Where a distribution brings a firewall, the screen names
 the port: TCP 28799.
+
+### To try on Windows
+
+No automated test can answer Windows' own questions. By hand, on a network set
+to *private*, with a second computer on it:
+
+`cargo build --release -p baylee-party-firewall --example by_hand`, then from a
+folder the player may write to, first as an administrator, then as a standard user:
+
+1. `by_hand rule` says `Missing`. If Windows Security, "Allow an app through
+   firewall", already lists `by_hand`, remove it there first.
+2. `by_hand allow`, answer Windows with *No*: `Err(Refused)`, and `rule` still says
+   `Missing`. Write down which program and publisher the question names.
+3. `by_hand allow`, answer *Yes* (the standard user: an administrator's password):
+   `Ok(())`, and `rule` says `Present`.
+4. `by_hand listen`: Windows must ask nothing. From the second computer
+   `Test-NetConnection <address> -Port 28799` succeeds with the IPv4 address, and
+   with the `fe80::` address (`%` and the second computer's interface number
+   behind it). The window here says from where.
+5. Set the network to *public*: the same call fails. Back to private.
+6. `by_hand forget`, *Yes*: `Ok(())`, and `rule` says `Missing`.
+7. Last, because it leaves a rule behind: `by_hand listen` without ours. Windows
+   asks; close the question, then `allow`. The second computer is expected to stay
+   outside, because a rule that blocks wins. Remove `by_hand` as in step 1.
+
+What decides: step 4 without a question for both kinds of user, and whether
+`fe80::` comes through. If it does not, the screen shows IPv4 addresses only.
