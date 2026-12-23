@@ -92,6 +92,12 @@ fn builder(format: &str) -> App {
     app
 }
 
+/// The page's link stands in the deck check.
+fn open_page(app: &mut App) {
+    press(app, Press::Build(BuildPress::OpenCheck));
+    press(app, bans(BansPress::Open));
+}
+
 fn says(app: &mut App, words: &str) -> bool {
     labels(app).iter().any(|label| label.contains(words))
 }
@@ -113,8 +119,7 @@ fn escape(app: &mut App) {
 #[test]
 fn the_page_opens_from_the_deck_check_at_the_decks_format_and_gives_it_back() {
     let mut app = builder("legacy");
-    press(&mut app, Press::Build(BuildPress::OpenCheck));
-    press(&mut app, bans(BansPress::Open));
+    open_page(&mut app);
     read(&mut app, Some(lists()));
     assert!(!app.world().resource::<LobbyState>().build.check_sheet);
     assert!(says(&mut app, "No change since 25 Dec 2026"));
@@ -153,9 +158,9 @@ fn the_page_opens_from_the_deck_check_at_the_decks_format_and_gives_it_back() {
 fn the_page_takes_the_keys_while_it_is_open() {
     let mut app = builder("legacy");
     read(&mut app, Some(lists()));
-    press(&mut app, bans(BansPress::Open));
+    open_page(&mut app);
     app.update();
-    assert!(says(&mut app, "Banned · 2"));
+    assert!(says(&mut app, "BANNED · 2"));
     for ch in "fore".chars() {
         app.world_mut()
             .resource_mut::<Messages<KeyboardInput>>()
@@ -165,7 +170,7 @@ fn the_page_takes_the_keys_while_it_is_open() {
     app.update();
     let state = app.world().resource::<LobbyState>();
     assert_eq!(state.lobby.field(Field::BanSearch), "fore");
-    assert!(says(&mut app, "Banned · 1"));
+    assert!(says(&mut app, "BANNED · 1"));
 
     escape(&mut app);
     let state = app.world().resource::<LobbyState>();
@@ -183,7 +188,7 @@ fn the_page_takes_the_keys_while_it_is_open() {
 fn the_page_over_the_builder_is_not_redrawn_for_nothing() {
     let mut app = builder("legacy");
     read(&mut app, Some(lists()));
-    press(&mut app, bans(BansPress::Open));
+    open_page(&mut app);
     app.update();
     let before = app.world().resource::<UiRebuilds>().total;
     for _ in 0..3 {
@@ -196,14 +201,14 @@ fn the_page_over_the_builder_is_not_redrawn_for_nothing() {
 #[test]
 fn a_gateway_that_does_not_answer_is_said_and_asked_again() {
     let mut app = builder("legacy");
-    press(&mut app, bans(BansPress::Open));
+    open_page(&mut app);
     read(&mut app, None);
     assert!(says(&mut app, "could not be loaded"));
     assert!(presses(&mut app).contains(&bans(BansPress::Again)));
     // Lists once read outlive a question that failed.
     read(&mut app, Some(lists()));
     read(&mut app, None);
-    assert!(says(&mut app, "Banned · 2"));
+    assert!(says(&mut app, "BANNED · 2"));
 }
 
 #[test]

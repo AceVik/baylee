@@ -725,7 +725,11 @@ async fn a_refresh_of_an_official_list_does_not_reach_a_running_game() {
     let (status, body) = http(gw.port, "GET", "/banlists", Some(&host), "");
     assert_eq!(status, 200, "{body}");
     let lists: Value = serde_json::from_str(&body).expect("lists");
-    let official = lists["lists"][0].clone();
+    let official = lists["lists"]
+        .as_array()
+        .and_then(|lists| lists.iter().find(|list| list["format"] == "modern"))
+        .expect("Modern's list")
+        .clone();
     let frozen = official["version"].as_i64().expect("a version");
 
     let deck = make_deck(

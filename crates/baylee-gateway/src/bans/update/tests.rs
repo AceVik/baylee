@@ -87,26 +87,37 @@ fn oracle(name: &str) -> &'static str {
 fn page(more: &[&str], extra: &str) -> String {
     let mut out = String::from("<h2>Ban list</h2>");
     let mut cards = String::new();
+    let mut groups = [
+        ("Dexterity", String::new()),
+        ("Policy of the council", String::new()),
+    ];
     for (oracle_id, ruling) in List::compiled().iter() {
         let name = crate::banlists::card_of(oracle_id).1;
-        if let Ruling::Trial { .. } = ruling {
-            let _ = write!(
-                out,
-                "<p>* {name} is allowed for a trial period between November 15th, 2026 and \
-                 February 15th, 2027.</p>"
-            );
-        } else {
-            let _ = write!(cards, "<li>{name}</li>");
-        }
+        let entries = match ruling {
+            Ruling::Trial { .. } => {
+                let _ = write!(
+                    out,
+                    "<p>* {name} is allowed for a trial period between November 15th, 2026 \
+                     and February 15th, 2027.</p>"
+                );
+                continue;
+            }
+            Ruling::Banned { group } => match group {
+                Group::Power => &mut cards,
+                Group::Dexterity => &mut groups[0].1,
+                Group::Policy => &mut groups[1].1,
+            },
+        };
+        let _ = write!(entries, "<li>{name}</li>");
     }
     for name in more {
         let _ = write!(cards, "<li>{name}</li>");
     }
-    out + "<ul>"
-        + &cards
-        + "</ul>"
-        + extra
-        + "<h3>Categories</h3><ul><li>Ante</li><li>Conspiracy</li>\
+    let _ = write!(out, "<ul>{cards}</ul>{extra}");
+    for (heading, entries) in groups {
+        let _ = write!(out, "<h3>{heading}</h3><ul>{entries}</ul>");
+    }
+    out + "<h3>Categories</h3><ul><li>Ante</li><li>Conspiracy</li>\
            <li>Stickers and Attractions</li></ul>"
 }
 
@@ -123,7 +134,6 @@ fn answer(more: &[&str], effective: Option<&str>) -> Answer {
         effective: effective.map(str::to_owned),
         many: None,
     };
-    let group = Group::Power;
     for (oracle_id, ruling) in List::compiled().iter() {
         let name = crate::banlists::card_of(oracle_id).1;
         match ruling {
@@ -137,7 +147,7 @@ fn answer(more: &[&str], effective: Option<&str>) -> Answer {
     }
     read.banned.extend(more.iter().map(|name| Banned {
         name: (*name).to_owned(),
-        group,
+        group: Group::Power,
     }));
     Answer::List(read)
 }

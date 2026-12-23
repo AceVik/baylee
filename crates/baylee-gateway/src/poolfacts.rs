@@ -359,7 +359,9 @@ mod tests {
             ("Mind Stone", "vintage", "legal"),
             ("Sol Ring", "vintage", "restricted"),
             ("Ponder", "vintage", "restricted"),
-            ("Contract from Below", "vintage", "banned"),
+            // Stands for Vintage's own bans, such as those for ante, of which
+            // the pool holds none.
+            ("Giant Growth", "vintage", "banned"),
             ("Skullclamp", "vintage", "legal"),
             ("Opt", "modern", "legal"),
         ] {
@@ -377,7 +379,7 @@ mod tests {
         assert_eq!(said("Mind Stone"), Some(Legality::Legal));
         assert_eq!(said("Sol Ring"), Some(Legality::Banned));
         assert_eq!(said("Ponder"), Some(Legality::Legal));
-        assert_eq!(said("Contract from Below"), Some(Legality::Banned));
+        assert_eq!(said("Giant Growth"), Some(Legality::Banned));
         assert_eq!(said("Skullclamp"), Some(Legality::Legal), "on trial");
         assert_eq!(said("Opt"), None, "no word of Vintage's");
     }

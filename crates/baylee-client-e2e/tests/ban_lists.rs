@@ -39,7 +39,7 @@ fn ban_lists_are_read_and_searched_over_the_deck_builder() {
         let page = client.settled()?;
         page.expect_layout_ok()?;
         page.expect_shows("Skullclamp ist auf Probe erlaubt bis 15. Feb. 2027")?;
-        page.expect_shows("Gebannt · 33")?;
+        page.expect_shows("GEBANNT · 33")?;
         client.screenshot("ban-lists")?;
 
         client.click(press("Shared(Bans(Format(1)))"))?;
@@ -49,13 +49,13 @@ fn ban_lists_are_read_and_searched_over_the_deck_builder() {
         client.click(press("Shared(Bans(Format(0)))"))?;
         client.type_text("mox")?;
         let found = client.settled()?;
-        found.expect_shows("Gebannt · 5")?;
+        found.expect_shows("GEBANNT · 5")?;
         found.expect_not_shown("Black Lotus")?;
         client.screenshot("ban-lists-search")?;
 
         // Esc clears the search, then gives the deck check back.
         client.press("Escape")?;
-        client.settled()?.expect_shows("Gebannt · 33")?;
+        client.settled()?.expect_shows("GEBANNT · 33")?;
         client.press("Escape")?;
         client.wait_until("the deck check again", |s| s.control(OPEN).is_some())?;
         Ok(())
