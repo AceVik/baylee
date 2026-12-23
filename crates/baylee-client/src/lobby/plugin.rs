@@ -55,10 +55,15 @@ impl Plugin for LobbyPlugin {
                 .before(ui),
         );
         #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
-        app.add_systems(Update, room::mcp::sync.before(poll));
+        {
+            app.add_systems(Update, room::mcp::sync.before(poll));
+            let mut ways = app.world_mut().get_resource_or_init::<home::Ways>();
+            ways.adventure = Some(LobbyState::way_to_adventure);
+        }
         // Closing the application only disconnects. Explicit table actions
         // alone may depart; dropping the World must leave the seat resumable.
         crate::vista::install(app);
+        home::install(app);
         scenery::install(app);
         app.add_plugins((memorial::CloudPlugin, memorial::BookPlugin));
         // The same orchestra continues through the lobby and every table.

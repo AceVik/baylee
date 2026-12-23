@@ -32,6 +32,7 @@ mod front_terms;
 mod gateway;
 mod guests;
 mod header;
+mod home;
 mod legality;
 mod perf;
 mod play_lane;

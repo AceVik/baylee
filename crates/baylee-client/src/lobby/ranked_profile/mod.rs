@@ -293,7 +293,39 @@ const CAPACITY: usize = 512;
 const LIFETIME: f64 = 120.0;
 const RETRY: f64 = 30.0;
 
+/// The player's best rank and rating, for the page of the home's guest book.
+fn tell_the_home(
+    book: Res<Book>,
+    state: Res<LobbyState>,
+    mut rank: ResMut<super::home::Rank>,
+    mut told: Local<Option<(u64, baylee_client_core::i18n::Lang)>>,
+) {
+    let now = (book.revision, state.lobby.lang());
+    if *told == Some(now) {
+        return;
+    }
+    *told = Some(now);
+    let lang = state.lobby.lang();
+    let line = book
+        .own_profile()
+        .and_then(model::Profile::best_standing)
+        .map(|s| format!("{} · {}", model::rank_name(s.rank, lang), s.elo));
+    rank.set_if_neq(super::home::Rank(line));
+}
+
 pub(super) fn install(app: &mut App) {
+    app.init_resource::<super::home::Rank>()
+        .add_systems(Update, tell_the_home);
+    let mut ways = app.world_mut().get_resource_or_init::<super::home::Ways>();
+    ways.profile = Some(|state| {
+        let page = state.central_ready();
+        (
+            super::home::Stand::Open,
+            page.then_some(super::Press::Header(
+                super::header::HeaderPress::PlayerProfile,
+            )),
+        )
+    });
     app.init_resource::<Book>()
         .init_resource::<Page>()
         .init_resource::<NewDiscs>()

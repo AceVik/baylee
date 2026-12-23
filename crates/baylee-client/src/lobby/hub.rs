@@ -122,7 +122,7 @@ pub(super) fn table(
     // the account and its decks go when its session lapses, about thirty
     // days after its last visit (the expiry slides on every request, not
     // only on a game), or at once when it signs out.
-    if lobby.guest() {
+    if lobby.guest() && !super::home::in_front(state) {
         let banner = commands
             .spawn((
                 Node {
@@ -155,6 +155,10 @@ pub(super) fn table(
         commands.entity(root).add_child(banner);
     }
 
+    // The home draws itself, under this tree (`super::home`).
+    if super::home::in_front(state) {
+        return;
+    }
     // The two screens under the header (WP2, WP3): the header's nav is
     // the way between them.
     match state.hub {

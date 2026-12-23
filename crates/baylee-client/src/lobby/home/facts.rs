@@ -1,0 +1,175 @@
+//! What the lobby knows, as the table says it.
+
+use super::places::Ways;
+use super::{Home, Said};
+use crate::lobby::header::{self, activity};
+use crate::lobby::{LobbyState, Screen, parts};
+use crate::shellkit::header::Reach;
+use baylee_client_core::challenges::api;
+use baylee_client_core::i18n::Phrase;
+use baylee_client_core::lobby::home::{Left, News, Page, Place, Says, Stand, Tasks, Why};
+use baylee_client_core::lobby::strips::{self, Strip};
+use bevy::prelude::*;
+use std::time::Duration;
+
+/// The player's best rank and rating, as a line, told by the module that
+/// reads the ladder.
+#[derive(Resource, Default, PartialEq, Clone, Debug)]
+pub(in crate::lobby) struct Rank(pub(in crate::lobby) Option<String>);
+
+/// Reads the lobby again when it changed, and once in a while for the hours
+/// a task has left.
+#[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
+pub(super) fn read(
+    time: Res<Time<Real>>,
+    home: Res<Home>,
+    state: Res<LobbyState>,
+    ways: Res<Ways>,
+    rank: Res<Rank>,
+    staged: Option<Res<Staged>>,
+    mut said: ResMut<Said>,
+    mut waited: Local<Duration>,
+) {
+    if home.fit.is_none() {
+        return;
+    }
+    *waited += time.delta();
+    let due = *waited >= Duration::from_secs(20);
+    if !(due
+        || home.is_changed()
+        || state.is_changed()
+        || rank.is_changed()
+        || staged.as_ref().is_some_and(Res::is_changed))
+    {
+        return;
+    }
+    *waited = Duration::ZERO;
+    let next = match staged {
+        Some(staged) => staged.0.clone(),
+        None => says(&state, &ways, rank.0.clone(), now()),
+    };
+    said.set_if_neq(Said(next));
+}
+
+/// A table laid out by hand, for a picture or a measurement.
+#[derive(Resource, Clone)]
+pub(crate) struct Staged(pub(crate) Says);
+
+fn now() -> i64 {
+    i64::try_from(parts::now_secs()).unwrap_or(0)
+}
+
+/// How a place that wants an account of Baylee Central stands before its own
+/// module is asked.
+fn wants_an_account(state: &LobbyState) -> Option<Stand> {
+    if state.lobby.offline() || activity::reach(state) == Reach::Down {
+        Some(Stand::Barred(Why::Unreachable))
+    } else if state.lobby.guest() || state.lobby.token().is_none() {
+        Some(Stand::Barred(Why::SignIn))
+    } else {
+        None
+    }
+}
+
+/// Everything the table says about this lobby.
+pub(super) fn says(state: &LobbyState, ways: &Ways, rank: Option<String>, now: i64) -> Says {
+    let barred = wants_an_account(state);
+    let mut says = Says::default();
+    for place in Place::ALL {
+        says.stands[place as usize] = match place {
+            Place::Play | Place::Profile => Stand::Open,
+            Place::Ranked => match ways.ranked {
+                Some(way) => barred.unwrap_or_else(|| way(state).0),
+                None => Stand::Missing,
+            },
+            Place::Adventure => ways.adventure.map_or(Stand::Missing, |way| way(state).0),
+            Place::Tower => barred.unwrap_or(if state.tower_live() {
+                Stand::Open
+            } else {
+                Stand::Missing
+            }),
+            Place::Tasks => barred.unwrap_or(if state.can_enter_challenges() {
+                Stand::Open
+            } else {
+                Stand::Missing
+            }),
+        };
+    }
+    says.tables = strips::listed_activity(state.lobby.games()).joinable;
+    if says.stand(Place::Tasks) == Stand::Open {
+        says.tasks = tasks(state, now);
+    }
+    says.page = page(state, rank);
+    says
+}
+
+/// How the challenges stand: the newest live one of each cadence.
+fn tasks(state: &LobbyState, now: i64) -> Option<Tasks> {
+    let model = &state.challenges.model;
+    let live = |kind: api::Kind| {
+        model
+            .catalogue
+            .iter()
+            .filter(|task| {
+                !task.withdrawn
+                    && task.description.period.kind == kind
+                    && task.description.period.live_at(now)
+            })
+            .max_by_key(|task| task.description.period.starts_at)
+    };
+    let open = |kind| {
+        live(kind)
+            .filter(|task| !model.solved(task.id))
+            .and_then(|task| Left::until(now, task.description.period.ends_at))
+    };
+    if let Some(left) = open(api::Kind::Daily) {
+        return Some(Tasks::New(left));
+    }
+    if let Some(left) = open(api::Kind::Weekly) {
+        return Some(Tasks::Week(left));
+    }
+    (live(api::Kind::Daily).is_some() || live(api::Kind::Weekly).is_some()).then_some(Tasks::Done)
+}
+
+/// The guest book's page.
+fn page(state: &LobbyState, rank: Option<String>) -> Option<Page> {
+    let lang = state.lobby.lang();
+    let news = match strips::strip(&state.lobby) {
+        Some(Strip::Playing { .. }) => Some(News::Game),
+        Some(Strip::Seated { .. }) => Some(News::Table),
+        None => None,
+    };
+    if state.lobby.offline() {
+        return Some(Page {
+            name: Phrase::HomeGuest.text(lang).into(),
+            rank: Some(Phrase::HomeNotConnected.text(lang).into()),
+            news: Some(News::Connect),
+        });
+    }
+    if state.lobby.guest() {
+        return Some(Page {
+            name: Phrase::HomeGuest.text(lang).into(),
+            rank: None,
+            news: news.or(Some(News::SignIn)),
+        });
+    }
+    if !matches!(state.lobby.screen(), Screen::Table) {
+        return None;
+    }
+    let handle = header::handle(state)?;
+    let name = handle.split('#').next().unwrap_or_default().trim();
+    // The header's placeholder while the name is still on its way.
+    if name.is_empty() || name == "\u{2026}" {
+        return None;
+    }
+    Some(Page {
+        name: name.into(),
+        rank,
+        news: news.or_else(|| {
+            state
+                .lobby
+                .next_deck()
+                .map(|deck| News::Deck(deck.name.clone()))
+        }),
+    })
+}

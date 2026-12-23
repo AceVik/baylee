@@ -276,7 +276,9 @@ pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press
     let hub = table && !in_room && state.lobby.awaiting().is_none_or(|_| state.room_away);
     let sheet = hub_sheet_open(state);
     let play = hub
-        && (state.hub == Hub::Tables || (state.hub == Hub::Play && !state.can_enter_challenges()))
+        && (state.hub == Hub::Tables
+            || super::home::in_front(state)
+            || (state.hub == Hub::Play && !state.can_enter_challenges()))
         && !sheet;
     let decks = hub && state.hub == Hub::Decks && !sheet;
     let builder = matches!(state.lobby.screen(), Screen::Build)
@@ -327,6 +329,10 @@ pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press
                     || state.can_enter_challenges()) =>
         {
             Some(Press::Hub(HubPress::Refresh))
+        }
+        // On the painted home the list is a page away.
+        ShellAction::Search if play && super::home::in_front(state) => {
+            Some(Press::Hub(HubPress::Tab(Hub::Tables)))
         }
         ShellAction::Search if play && state.can_play_online() => {
             Some(Press::Shared(SharedPress::Focus(Field::Search)))

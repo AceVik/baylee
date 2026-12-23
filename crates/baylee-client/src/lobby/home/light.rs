@@ -1,0 +1,474 @@
+//! The light on the table: what is under the pointer or the keys, how bright
+//! it is, how far the camera has moved in, and what that does to the letters.
+
+use super::places::On;
+use super::scene::{LIGHTS, Stage, shape};
+use super::{Home, Said, places};
+use crate::lobby::{Hub, LobbyState, Screen};
+use crate::shellkit::focus::Stop;
+use baylee_client_core::lobby::home::{
+    CARDS_BREATH, Curve, FLAME, LANTERN, Place, SAND, TOWER_LIGHT, Tasks, Tween, flicker,
+};
+use baylee_client_kit::motion::ReduceMotion;
+use bevy::input_focus::{InputFocus, InputFocusVisible};
+use bevy::picking::hover::HoverMap;
+use bevy::picking::pointer::{PointerAction, PointerInput};
+use bevy::prelude::*;
+
+/// Seconds: a light comes and goes, a press widens it, a slip of paper waits
+/// and rises, the camera moves in and out, the words leave with it.
+const LIGHT_IN: f32 = 0.16;
+const LIGHT_OUT: f32 = 0.24;
+const WIDEN: f32 = 0.09;
+const NARROW: f32 = 0.16;
+const SLIP_WAIT: f32 = 0.12;
+const SLIP_IN: f32 = 0.14;
+const CAMERA_IN: f32 = 0.26;
+const CAMERA_OUT: f32 = 0.16;
+const WORDS_IN: f32 = 0.2;
+const WORDS_OUT: f32 = 0.12;
+/// The stage's layer while it lies over a page: under the top line, which
+/// stands still (`shellkit::tokens::z`).
+const OVER: GlobalZIndex = GlobalZIndex(1);
+/// Where the camera moves in for a page that lies on the table nowhere: the
+/// middle of the table, per cent of the master.
+const ELSEWHERE: (f32, f32) = (50.0, 84.0);
+/// How much larger the picture is once the camera has moved in.
+const CLOSER: f32 = 0.075;
+/// How much wider a light is under a press.
+const WIDER: f32 = 0.25;
+/// How much a word near the flame brightens with it.
+const WARMTH: f32 = 0.06;
+/// A page waits for the camera and then comes up through the table.
+const PAGE_WAIT: f32 = 0.18;
+const PAGE_IN: f32 = 0.14;
+/// The new words of a carrier come up in this many seconds.
+const WORDS_FRESH: f32 = 0.15;
+
+/// The lantern calls once when the first open table stands: up in the first
+/// of these, down in the second, this much brighter.
+const CALL_UP: f32 = 0.4;
+const CALL_DOWN: f32 = 0.9;
+const CALL: f32 = 0.5;
+
+/// The lights' places in the shader after one for each place on the table.
+const LAMP: usize = 6;
+const CARDS: usize = 7;
+const GLASS: usize = 8;
+const TURRET: usize = 9;
+
+/// What is hot, and how far everything has got.
+#[derive(Resource)]
+pub(in crate::lobby) struct Heat {
+    /// The place under the pointer.
+    pub(super) pointed: Option<Place>,
+    /// The place the keys are on, while the focus shows.
+    pub(super) keyed: Option<Place>,
+    /// The place a press went down on and has not come up from.
+    down: Option<Place>,
+    light: [Tween; 6],
+    wide: [Tween; 6],
+    slip: [Tween; 6],
+    /// How long each place has been hot, for the slip that waits.
+    since: [f32; 6],
+    camera: Tween,
+    /// What the camera moves in on, per cent of the master.
+    about: (f32, f32),
+    /// The place whose page was opened last: the keys come back to it.
+    pub(in crate::lobby) left: Option<Place>,
+    words: Tween,
+    /// The renderer's clock when the last place went cold.
+    cold: f32,
+    /// Whether the home was in front a frame ago.
+    was_front: bool,
+    /// How long ago the page in front was opened from the table, while it is
+    /// still coming up.
+    page: Option<f32>,
+    /// How many tables were open a frame ago, and how long ago the lantern
+    /// began to call for the first of them.
+    tables: usize,
+    call: Option<f32>,
+}
+
+impl Default for Heat {
+    fn default() -> Self {
+        Self {
+            pointed: None,
+            keyed: None,
+            down: None,
+            light: [Tween::at(0.0); 6],
+            wide: [Tween::at(0.0); 6],
+            slip: [Tween::at(0.0); 6],
+            since: [0.0; 6],
+            camera: Tween::at(0.0),
+            about: ELSEWHERE,
+            left: None,
+            words: Tween::at(0.0),
+            cold: 0.0,
+            was_front: false,
+            page: None,
+            tables: 0,
+            call: None,
+        }
+    }
+}
+
+impl Heat {
+    /// Whether this place is under the pointer or the keys.
+    fn hot(&self, place: Place) -> bool {
+        self.pointed == Some(place) || self.keyed == Some(place)
+    }
+
+    /// How far this place's slip of paper has come up, 0 to 1.
+    pub(super) fn slip(&self, place: Place) -> f32 {
+        self.slip[place as usize].now()
+    }
+
+    /// How bright this place's own light is, 0 to 1.
+    pub(super) fn light(&self, place: Place) -> f32 {
+        self.light[place as usize].now()
+    }
+
+    /// The lights as the shader reads them: where each falls, and how
+    /// strongly.
+    pub(super) fn lights(&self, said: &Said) -> ([Vec4; LIGHTS], [Vec4; LIGHTS]) {
+        let mut shapes = [Vec4::ZERO; LIGHTS];
+        let mut powers = [Vec4::ZERO; LIGHTS];
+        for place in Place::ALL {
+            let i = place as usize;
+            shapes[i] = shape(place.light().grown(1.0 + WIDER * self.wide[i].now()));
+            powers[i] = Vec4::X * self.light[i].now();
+        }
+        shapes[LAMP] = shape(LANTERN);
+        powers[LAMP] = Vec4::new(0.10 + CALL * self.calls(), 0.08, 0.0, 0.0);
+        shapes[CARDS] = shape(CARDS_BREATH);
+        let cold = Place::ALL.iter().all(|p| !self.hot(*p));
+        powers[CARDS] = Vec4::W * if cold { 0.35 } else { 0.0 };
+        shapes[GLASS] = shape(SAND);
+        if matches!(said.0.tasks, Some(Tasks::New(_))) {
+            powers[GLASS] = Vec4::new(0.67, 0.0, 0.14, 0.0);
+        }
+        shapes[TURRET] = shape(TOWER_LIGHT);
+        if said.0.stand(Place::Tower).lights() {
+            powers[TURRET] = Vec4::new(0.76, 0.04, 0.0, 0.0);
+        }
+        (shapes, powers)
+    }
+
+    /// How loud the lantern calls, 0 to 1.
+    fn calls(&self) -> f32 {
+        self.call.map_or(0.0, |age| {
+            let up = (age / CALL_UP).min(1.0);
+            up * (1.0 - ((age - CALL_UP) / CALL_DOWN).clamp(0.0, 1.0))
+        })
+    }
+
+    /// The lantern calls when a table opens where there was none.
+    fn follow_the_tables(&mut self, tables: usize, seen: bool, seconds: f32) {
+        self.call = match self.call {
+            Some(age) if seen && age < CALL_UP + CALL_DOWN => Some(age + seconds),
+            None if seen && self.tables == 0 && tables > 0 => Some(0.0),
+            _ => None,
+        };
+        self.tables = tables;
+    }
+
+    /// How much of the table still lies over a page that is coming up out of
+    /// it. `None` once the page stands, and while there is none.
+    pub(super) fn over_the_page(&self) -> Option<f32> {
+        self.page
+            .map(|age| 1.0 - ((age - PAGE_WAIT) / PAGE_IN).clamp(0.0, 1.0))
+    }
+
+    /// When the wait for the next invitation began.
+    pub(super) const fn waiting_since(&self) -> f32 {
+        self.cold
+    }
+}
+
+/// Which thing on the table the page in front came out of.
+fn came_from(state: &LobbyState) -> Option<Place> {
+    if state.lobby.awaiting().is_some() && !state.room_away {
+        return Some(Place::Play);
+    }
+    match state.hub {
+        Hub::Play | Hub::Tables | Hub::Decks | Hub::Gateways => Some(Place::Play),
+        Hub::Challenges if state.echoes.opened => Some(Place::Tower),
+        Hub::Challenges => Some(Place::Tasks),
+        // Ranked, where the device has it.
+        other => (other != Hub::Replays).then_some(Place::Ranked),
+    }
+}
+
+/// Reads the pointer, the focus and the page in front, and sends every light
+/// and the camera on their way.
+#[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
+pub(super) fn feel(
+    time: Res<Time>,
+    reduce: Option<Res<ReduceMotion>>,
+    home: Res<Home>,
+    said: Res<Said>,
+    state: Res<LobbyState>,
+    hover: Option<Res<HoverMap>>,
+    mut inputs: MessageReader<PointerInput>,
+    focus: Option<Res<InputFocus>>,
+    visible: Option<Res<InputFocusVisible>>,
+    stops: Query<(Entity, &Stop, &On)>,
+    on: Query<&On>,
+    parents: Query<&ChildOf>,
+    mut heat: ResMut<Heat>,
+) {
+    let still = ReduceMotion::on(reduce.as_deref());
+    let took = |seconds: f32| if still { 0.0 } else { seconds };
+    let under = |entity: Entity| {
+        std::iter::successors(Some(entity), |e| parents.get(*e).ok().map(ChildOf::parent))
+            .find_map(|e| on.get(e).ok())
+            .map(|on| on.0)
+    };
+    let heat = heat.bypass_change_detection();
+    let pointed = hover.as_deref().filter(|_| home.front).and_then(|map| {
+        map.iter()
+            .filter(|(pointer, _)| !pointer.is_touch() || heat.down.is_some())
+            .flat_map(|(_, hits)| hits.keys())
+            .find_map(|e| under(*e))
+    });
+    let was_hot = Place::ALL.map(|p| heat.hot(p));
+    heat.pointed = pointed;
+    heat.keyed = visible
+        .is_some_and(|v| v.0)
+        .then(|| places::focused(focus.as_deref(), &stops))
+        .flatten()
+        .map(|(_, place)| place);
+    for input in inputs.read() {
+        match input.action {
+            PointerAction::Press(PointerButton::Primary) => {
+                heat.down = hover
+                    .as_deref()
+                    .and_then(|map| map.get(&input.pointer_id))
+                    .and_then(|hits| hits.keys().find_map(|e| under(*e)))
+                    .filter(|place| said.0.stand(*place).answers());
+            }
+            PointerAction::Release(PointerButton::Primary) | PointerAction::Cancel => {
+                heat.down = None;
+            }
+            _ => {}
+        }
+    }
+    if !home.front {
+        heat.down = None;
+    }
+    let seconds = time.delta_secs();
+    for place in Place::ALL {
+        let i = place as usize;
+        let hot = home.front && heat.hot(place);
+        let lit = hot && said.0.stand(place).lights();
+        let (to, time) = if lit {
+            (1.0, LIGHT_IN)
+        } else {
+            (0.0, LIGHT_OUT)
+        };
+        heat.light[i].send(to, took(time), Curve::Out);
+        let pressed = heat.down == Some(place) && hot;
+        let (to, time) = if pressed { (1.0, WIDEN) } else { (0.0, NARROW) };
+        heat.wide[i].send(to, took(time), Curve::Out);
+        heat.since[i] = if hot { heat.since[i] + seconds } else { 0.0 };
+        if hot && (still || heat.since[i] >= SLIP_WAIT) {
+            heat.slip[i].send(1.0, took(SLIP_IN), Curve::Out);
+        } else if !hot {
+            heat.slip[i].send(0.0, took(LIGHT_OUT), Curve::Out);
+        }
+    }
+    if was_hot.contains(&true) && Place::ALL.iter().all(|p| !heat.hot(*p)) {
+        heat.cold = time.elapsed_secs_wrapped();
+    }
+    heat.follow_the_tables(said.0.tables, home.front && !still, seconds);
+    heat.follow_the_page(&home, &state, still, seconds);
+    heat.pass(seconds);
+}
+
+impl Heat {
+    /// A page over the home: the camera is in, and the words are gone.
+    fn follow_the_page(&mut self, home: &Home, state: &LobbyState, still: bool, seconds: f32) {
+        let heat = self;
+        let took = |seconds: f32| if still { 0.0 } else { seconds };
+        let paged = home.fit.is_some()
+            && !home.front
+            && match state.lobby.screen() {
+                Screen::Table | Screen::Build => true,
+                Screen::SignIn { .. } => state.central_ready() && !state.showing_gateway_hub(),
+                _ => false,
+            };
+        heat.page = match heat.page {
+            Some(age) if paged && !still && age < PAGE_WAIT + PAGE_IN => Some(age + seconds),
+            None if paged && !still && heat.was_front => Some(0.0),
+            _ => None,
+        };
+        heat.was_front = home.front;
+        if paged && heat.camera.goal() < 0.5 {
+            heat.left = came_from(state);
+            heat.about = heat.left.map_or(ELSEWHERE, |place| {
+                let light = place.light();
+                (light.x, light.y)
+            });
+        }
+        if paged {
+            // Without motion there is no camera at all.
+            let to = if still { 0.0 } else { 1.0 };
+            heat.camera.send(to, took(CAMERA_IN), Curve::In);
+        } else {
+            heat.camera.send(0.0, took(CAMERA_OUT), Curve::Out);
+        }
+        // The words belong to the table alone: not behind a page, and not under
+        // the front door either.
+        if home.front {
+            heat.words.send(1.0, took(WORDS_IN), Curve::Out);
+        } else {
+            heat.words.send(0.0, took(WORDS_OUT), Curve::Out);
+        }
+    }
+
+    /// Lets this much time go by for every light, the camera and the words.
+    fn pass(&mut self, seconds: f32) {
+        let Self {
+            light,
+            wide,
+            slip,
+            camera,
+            words,
+            ..
+        } = self;
+        for tween in light
+            .iter_mut()
+            .chain(wide)
+            .chain(slip)
+            .chain([camera, words])
+        {
+            tween.pass(seconds);
+        }
+    }
+}
+
+/// Moves the camera: the whole stage, picture, film and words together.
+/// While a page is still coming up, the stage lies over it.
+pub(super) fn move_in(
+    home: Res<Home>,
+    heat: Res<Heat>,
+    mut stages: Query<(&mut UiTransform, &mut GlobalZIndex), With<Stage>>,
+) {
+    let layer = if heat.over_the_page().is_some() {
+        OVER
+    } else {
+        super::scene::UNDER
+    };
+    let next = home.fit.map_or(UiTransform::IDENTITY, |fit| {
+        let closer = CLOSER * heat.camera.now();
+        if closer <= 0.0 {
+            return UiTransform::IDENTITY;
+        }
+        // A node grows about its own middle; this keeps `about` where it is.
+        let (x, y) = fit.point(heat.about);
+        let off = Vec2::new(fit.window.0 * 0.5 - x, fit.window.1 * 0.5 - y) * closer;
+        UiTransform {
+            scale: Vec2::splat(1.0 + closer),
+            translation: Val2::px(off.x, off.y),
+            ..default()
+        }
+    });
+    for (mut at, mut z) in &mut stages {
+        at.set_if_neq(next);
+        z.set_if_neq(layer);
+    }
+}
+
+/// A letter on the table: its colour at rest and in the light, and how near
+/// the flame it lies.
+#[derive(Component, Clone, Copy)]
+pub(super) struct Letter {
+    pub(super) place: Place,
+    pub(super) rest: Color,
+    pub(super) hot: Color,
+    pub(super) near: f32,
+}
+
+/// Colours the letters: with their place's light, with the flame, and with
+/// the page that comes over them.
+#[allow(clippy::type_complexity, clippy::too_many_arguments)] // a Bevy system: three disjoint queries over one tree
+pub(super) fn colour(
+    time: Res<Time>,
+    reduce: Option<Res<ReduceMotion>>,
+    heat: Res<Heat>,
+    mut roots: Query<&mut Visibility, With<super::words::Words>>,
+    mut fresh: Query<(Entity, &mut super::words::Fresh)>,
+    parents: Query<&ChildOf>,
+    mut letters: Query<(Entity, &Letter, &mut TextColor, Option<&mut TextShadow>)>,
+    mut halos: Query<(&super::words::Halo, &mut BoxShadow)>,
+    mut commands: Commands,
+) {
+    let shown = heat.words.now();
+    for mut root in &mut roots {
+        root.set_if_neq(if shown > 0.0 {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
+    let still = ReduceMotion::on(reduce.as_deref());
+    let mut coming = Vec::new();
+    for (entity, mut age) in &mut fresh {
+        age.0 += time.delta_secs();
+        if still || age.0 >= WORDS_FRESH {
+            commands.entity(entity).remove::<super::words::Fresh>();
+        } else {
+            coming.push((entity, age.0 / WORDS_FRESH));
+        }
+    }
+    if shown <= 0.0 {
+        return;
+    }
+    let flame = if still {
+        0.0
+    } else {
+        flicker(time.elapsed_secs_wrapped())
+    };
+    for (entity, letter, mut ink, shadow) in &mut letters {
+        let up = if coming.is_empty() {
+            1.0
+        } else {
+            std::iter::successors(Some(entity), |e| parents.get(*e).ok().map(ChildOf::parent))
+                .find_map(|e| coming.iter().find(|(c, _)| *c == e))
+                .map_or(1.0, |(_, up)| *up)
+        };
+        let base = letter.rest.mix(&letter.hot, heat.light(letter.place));
+        let warm = 1.0 + WARMTH * flame * letter.near;
+        let c = base.to_srgba();
+        // To a part in 255: anything finer is written for nobody to see.
+        let step = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() / 255.0;
+        let next = Color::srgba(
+            step(c.red * warm),
+            step(c.green * warm),
+            step(c.blue * warm),
+            step(c.alpha * shown * up),
+        );
+        if ink.0 != next {
+            ink.0 = next;
+        }
+        if let Some(mut shadow) = shadow {
+            let edge = super::words::EDGE.with_alpha(step(super::words::EDGE.alpha() * shown * up));
+            if shadow.color != edge {
+                shadow.color = edge;
+            }
+        }
+    }
+    for (halo, mut shadow) in &mut halos {
+        let next = super::words::halo(*halo, heat.light(halo.place), shown);
+        if *shadow != next {
+            *shadow = next;
+        }
+    }
+}
+
+/// How near the flame a point of the master lies: 1 at it, 0 from thirty per
+/// cent away.
+pub(super) fn near_the_flame((x, y): (f32, f32)) -> f32 {
+    (1.0 - (x - FLAME.0).hypot(y - FLAME.1) / 30.0).max(0.0)
+}

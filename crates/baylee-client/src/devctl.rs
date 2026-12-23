@@ -494,6 +494,7 @@ fn stage_reveals(mut control: ResMut<DevControl>, duel: Option<ResMut<Duel>>) {
 /// image assets hold (`images.rs`).
 #[allow(clippy::too_many_arguments)]
 fn seed_the_scenario(
+    mut commands: Commands,
     mut control: ResMut<DevControl>,
     host: Option<ResMut<crate::social::SocialHost>>,
     lobby: Option<ResMut<crate::lobby::LobbyState>>,
@@ -526,6 +527,9 @@ fn seed_the_scenario(
                 images::answer(&images)
             }
         } else {
+            if let Some(home) = seed::lay_the_home(&job.body) {
+                commands.insert_resource(home);
+            }
             seed::apply_visual_overrides(
                 &job.body,
                 theme.as_deref_mut(),

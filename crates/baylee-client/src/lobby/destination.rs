@@ -117,6 +117,30 @@ impl super::LobbyState {
         .then_some(target)
     }
 
+    /// How the Adventure stands on the home's map, and what a press there
+    /// does: enter, ask again, or go to the gateway it runs at.
+    pub(super) fn way_to_adventure(&self) -> (super::home::Stand, Option<super::Press>) {
+        use super::home::{Stand, Why};
+        use super::{HubPress, Press};
+        if self.can_adventure() {
+            (Stand::Open, Some(Press::Hub(HubPress::Adventure)))
+        } else if self.can_retry_local_world() {
+            (
+                Stand::Barred(Why::Unreachable),
+                Some(Press::Hub(HubPress::RetryAdventure)),
+            )
+        } else if self.checking_local_world() {
+            (Stand::Barred(Why::Asking), None)
+        } else if self.adventure_switch().is_some() {
+            (
+                Stand::Closed,
+                Some(Press::Header(super::header::HeaderPress::SwitchGateway)),
+            )
+        } else {
+            (Stand::Missing, None)
+        }
+    }
+
     fn free_to_adventure(&self) -> bool {
         self.showing_play()
             && matches!(self.lobby.screen(), super::Screen::Table)

@@ -1,0 +1,211 @@
+//! The slips of paper: a sentence about a place, while it is hot.
+
+use super::light::Heat;
+use super::{Home, Said};
+use crate::hud::UiFonts;
+use crate::lobby::LobbyState;
+use baylee_client_core::lobby::home::{Fit, Place};
+use bevy::prelude::*;
+
+/// Type size at a master 1080 high, and its least.
+const SIZE: f32 = 15.0;
+const LEAST: f32 = 12.0;
+/// How far a slip rises as it comes, at a master 1080 high.
+const RISE: f32 = 6.0;
+/// Its margins and its line's height, in shares of the type size.
+const SIDES: f32 = 0.75;
+const ENDS: f32 = 0.22;
+const LINE: f32 = 1.2;
+/// How it lies: a turn in degrees.
+const TURN: f32 = -2.0;
+/// Laid out twice as large as it is drawn, like every turned word here.
+const SHARP: f32 = 2.0;
+
+/// Its upper and its lower edge.
+const PAPER: [Color; 2] = [
+    Color::srgb(0.945, 0.875, 0.706),
+    Color::srgb(0.863, 0.769, 0.557),
+];
+
+/// A slip of paper, and what it was written from.
+#[derive(Component, PartialEq, Clone, Debug)]
+pub(super) struct Slip {
+    pub(super) place: Place,
+    text: String,
+    fit: Fit,
+}
+
+/// The paper itself, inside the slip's anchor.
+#[derive(Component)]
+pub(super) struct Paper(Place);
+
+/// Its words.
+#[derive(Component)]
+pub(super) struct Sentence(Place);
+
+/// The room a slip takes, to each side of its middle: its words this wide
+/// per pixel of type size, its margins, and its rise from below.
+#[cfg(test)]
+pub(super) fn reach(fit: &Fit, wide: f32) -> (f32, f32) {
+    let size = fit.size(SIZE, LEAST);
+    let half = (
+        wide * size * 0.5 + size * SIDES,
+        size * LINE * 0.5 + size * ENDS,
+    );
+    let (sin, cos) = TURN.to_radians().abs().sin_cos();
+    (
+        half.0 * cos + half.1 * sin,
+        half.0 * sin + half.1 * cos + RISE * fit.u,
+    )
+}
+
+/// Where a slip's middle lies in the window: where the design has it, and in
+/// the smallest windows, whose letters do not shrink with the picture, far
+/// enough from the lower edge to be whole.
+pub(super) fn middle(fit: &Fit, at: (f32, f32)) -> (f32, f32) {
+    let (x, y) = fit.point(at);
+    // Half its line, its margin, and what the turn adds at its longest.
+    let below = fit.size(SIZE, LEAST) * (LINE * 0.5 + ENDS + 0.25) + RISE * fit.u;
+    (x, y.min(fit.window.1 - below))
+}
+
+/// Writes the slips whose sentence or window changed.
+pub(super) fn write(
+    mut commands: Commands,
+    home: Res<Home>,
+    said: Res<Said>,
+    state: Res<LobbyState>,
+    fonts: Option<Res<UiFonts>>,
+    stages: Query<Entity, With<super::scene::Stage>>,
+    slips: Query<(Entity, &Slip)>,
+) {
+    if !(home.is_changed() || said.is_changed() || state.is_changed()) {
+        return;
+    }
+    let (Some(fonts), Ok(stage)) = (fonts, stages.single()) else {
+        return;
+    };
+    for place in Place::ALL {
+        let old = slips.iter().find(|(_, s)| s.place == place);
+        let next = home.fit.zip(place.slip()).and_then(|(fit, at)| {
+            let text = said.0.slip(place, state.lobby.lang())?;
+            Some((Slip { place, text, fit }, at))
+        });
+        if old.map(|(_, s)| s) == next.as_ref().map(|(s, _)| s) {
+            continue;
+        }
+        if let Some((old, _)) = old {
+            commands.entity(old).try_despawn();
+        }
+        let Some((slip, at)) = next else {
+            continue;
+        };
+        let (x, y) = middle(&slip.fit, at);
+        let size = slip.fit.size(SIZE, LEAST) * SHARP;
+        // A point with nothing in it but its middle: the paper is as wide as
+        // its words, to both sides of it.
+        let anchor = commands
+            .spawn((
+                ChildOf(stage),
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(x),
+                    top: px(y),
+                    width: px(0),
+                    height: px(0),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                },
+                ZIndex(3),
+                Visibility::Hidden,
+                Pickable::IGNORE,
+            ))
+            .id();
+        let paper = commands
+            .spawn((
+                Paper(place),
+                ChildOf(anchor),
+                Node {
+                    flex_shrink: 0.0,
+                    padding: UiRect::axes(px(size * SIDES), px(size * ENDS)),
+                    border_radius: BorderRadius::all(px(size * 0.1)),
+                    ..default()
+                },
+                UiTransform {
+                    rotation: Rot2::degrees(TURN),
+                    scale: Vec2::splat(1.0 / SHARP),
+                    ..default()
+                },
+                BackgroundGradient::default(),
+                BoxShadow::default(),
+                Pickable::IGNORE,
+            ))
+            .id();
+        commands.spawn((
+            Sentence(place),
+            ChildOf(paper),
+            Text::new(slip.text.clone()),
+            super::words::font_of(&fonts, super::words::Face::Slant, &slip.text, size),
+            bevy::text::LineHeight::RelativeToFont(LINE),
+            TextLayout::no_wrap(),
+            TextColor(super::words::INK.with_alpha(0.0)),
+            Pickable::IGNORE,
+        ));
+        commands.entity(anchor).insert(slip);
+    }
+}
+
+/// Lifts the slips of what is hot, and lets the others sink.
+#[allow(clippy::type_complexity)] // three disjoint queries over one tree
+pub(super) fn lift(
+    heat: Res<Heat>,
+    mut slips: Query<(&Slip, &mut Visibility)>,
+    mut papers: Query<(
+        &Paper,
+        &ChildOf,
+        &mut UiTransform,
+        &mut BackgroundGradient,
+        &mut BoxShadow,
+    )>,
+    mut words: Query<(&Sentence, &mut TextColor)>,
+    mut drawn: Local<[f32; 6]>,
+) {
+    for (slip, mut shown) in &mut slips {
+        shown.set_if_neq(if heat.slip(slip.place) > 0.0 {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
+    }
+    for (paper, anchor, mut at, mut ground, mut shadow) in &mut papers {
+        let up = heat.slip(paper.0);
+        let u = slips.get(anchor.parent()).map_or(1.0, |(s, _)| s.fit.u);
+        if up <= 0.0 && drawn[paper.0 as usize] <= 0.0 {
+            continue;
+        }
+        at.translation = Val2::px(0.0, RISE * u * (1.0 - up));
+        *ground = BackgroundGradient::from(LinearGradient {
+            angle: LinearGradient::TO_BOTTOM,
+            stops: PAPER
+                .iter()
+                .map(|c| ColorStop::from(c.with_alpha(up)))
+                .collect(),
+            ..default()
+        });
+        *shadow = BoxShadow::new(
+            Color::srgba(0.0, 0.0, 0.0, 0.5 * up),
+            px(0),
+            px(3.0 * u * SHARP),
+            px(0),
+            px(8.0 * u * SHARP),
+        );
+    }
+    for (said, mut ink) in &mut words {
+        let next = super::words::INK.with_alpha(heat.slip(said.0));
+        if ink.0 != next {
+            ink.0 = next;
+        }
+    }
+    *drawn = Place::ALL.map(|p| heat.slip(p));
+}

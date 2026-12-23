@@ -5,6 +5,7 @@
 use super::{
     LobbyState, Screen,
     destination::{Destination, LobbyShown},
+    home::again::{self, Again, Parts},
     shell::LobbyScreen,
 };
 use crate::{
@@ -38,7 +39,8 @@ const FADE_SECONDS: f32 = 0.32;
 pub(crate) struct Scenery {
     requested: bool,
     pub(crate) progress: f32,
-    opaque: Option<Entity>,
+    /// What the cover is drawn with, once it hides everything else.
+    opaque: [Option<Entity>; 2],
 }
 
 impl Scenery {
@@ -68,6 +70,10 @@ struct Cover;
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct SceneryInput;
 
+/// When the clear view has been laid out for this frame, or taken away.
+#[derive(SystemSet, Clone, PartialEq, Eq, Hash, Debug)]
+pub(super) struct Painted;
+
 pub(super) fn install(app: &mut App) {
     app.init_resource::<Scenery>()
         .add_systems(
@@ -84,6 +90,7 @@ pub(super) fn install(app: &mut App) {
             PostUpdate,
             (
                 paint
+                    .in_set(Painted)
                     .before(UiSystems::Prepare)
                     .before(bevy::asset::AssetEventSystems),
                 cursor.after(paint),
@@ -195,6 +202,37 @@ fn cursor(
     }
 }
 
+/// The painted home over everything, this much of it, or gone. Returns the
+/// two nodes it is made of, once they stand.
+fn lay_the_table(
+    commands: &mut Commands,
+    tables: &mut Query<(Entity, &mut Again, Option<&Parts>), With<Cover>>,
+    shown: Option<f32>,
+) -> Option<[Option<Entity>; 2]> {
+    let Some(alpha) = shown else {
+        for (entity, ..) in &*tables {
+            commands.entity(entity).try_despawn();
+        }
+        return None;
+    };
+    if tables.is_empty() {
+        commands.spawn((
+            Cover,
+            LobbyScreen,
+            Again(alpha),
+            again::full(),
+            GlobalZIndex(1_000_000),
+            Pickable::default(),
+        ));
+    }
+    let mut laid = None;
+    for (_, mut again, parts) in tables {
+        again.set_if_neq(Again(alpha));
+        laid = parts.map(|Parts(parts)| parts.map(Some));
+    }
+    laid
+}
+
 type Surface<'a> = (&'a Vista, &'a ComputedNode, &'a MaterialNode<VistaMaterial>);
 
 #[allow(clippy::too_many_arguments)] // Bevy system: one screen, its two backgrounds and the cover.
@@ -207,9 +245,11 @@ fn paint(
     clock: Res<VistaClock>,
     originals: Query<Surface, With<Settled>>,
     covers: Query<(Entity, &Vista, &MaterialNode<VistaMaterial>), With<Cover>>,
+    home: Option<Res<super::home::Home>>,
+    mut tables: Query<(Entity, &mut Again, Option<&Parts>), With<Cover>>,
     materials: Option<ResMut<Assets<VistaMaterial>>>,
 ) {
-    if !view.active() && covers.is_empty() {
+    if !view.active() && covers.is_empty() && tables.is_empty() {
         return;
     }
     let kind = if scene.front.shown {
@@ -219,6 +259,22 @@ fn paint(
     };
     let mut next = view.clone();
     let alpha = next.advance(time.delta_secs(), prefs.all().reduce_motion);
+    // The home's painting is more than its film: the table stands before it.
+    let table = home.is_some_and(|home| home.fit.is_some()) && kind == Vista::Interior;
+    let shows = next.active() && scene.available();
+    let laid = lay_the_table(
+        &mut commands,
+        &mut tables,
+        (table && shows).then_some(alpha),
+    );
+    if table {
+        next.opaque = laid.filter(|_| next.progress >= 1.0).unwrap_or_default();
+        view.set_if_neq(if shows { next } else { Scenery::default() });
+        for (entity, ..) in &covers {
+            commands.entity(entity).try_despawn();
+        }
+        return;
+    }
     let source = originals.iter().find(|(vista, ..)| **vista == kind);
     let mut existing = None;
     for (entity, vista, handle) in &covers {
@@ -284,7 +340,7 @@ fn paint(
             ))
             .id()
     };
-    next.opaque = (next.progress >= 1.0).then_some(entity);
+    next.opaque = [(next.progress >= 1.0).then_some(entity), None];
     view.set_if_neq(next);
 }
 
@@ -296,14 +352,22 @@ fn omit_covered_ui(
     pipelines: Res<PipelineCache>,
     mut phases: ResMut<ViewSortedRenderPhases<TransparentUi>>,
 ) {
-    let Some(cover) = view.opaque else { return };
+    let cover = || view.opaque.iter().flatten();
+    if cover().next().is_none() {
+        return;
+    }
     for phase in phases.values_mut() {
         if phase.items.len() == phase.transient_items.len()
-            && phase.items.values().any(|ui| {
-                ui.entity.1.id() == cover && pipelines.get_render_pipeline(ui.pipeline).is_some()
+            && cover().all(|part| {
+                phase.items.values().any(|ui| {
+                    ui.entity.1.id() == *part
+                        && pipelines.get_render_pipeline(ui.pipeline).is_some()
+                })
             })
         {
-            phase.items.retain(|_, ui| ui.entity.1.id() == cover);
+            phase
+                .items
+                .retain(|_, ui| cover().any(|part| ui.entity.1.id() == *part));
         }
     }
 }

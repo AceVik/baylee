@@ -58,9 +58,86 @@ struct Seed {
     table_theme: Option<String>,
     /// `ranked_1v1`, `ffa_N`, `teams_N`, `seats:12132000` (0 = solo) or `clear`.
     arrival_preview: Option<String>,
+    /// The lobby's painted home, laid out by hand.
+    home: Option<SeededHome>,
     /// Optional seat names in order and team names indexed from team 1.
     arrival_names: Vec<String>,
     arrival_teams: Vec<String>,
+}
+
+/// The home for `/seed`: `{"name":"Wanderer","rank":"Gold II · 1712",
+/// "tables":2,"tasks":"new","tower":"closed","news":"draft"}`. Every place is
+/// open unless it is said to be `closed`, `sign-in`, `unreachable` or
+/// `missing`.
+#[derive(serde::Deserialize, Default)]
+#[serde(default)]
+struct SeededHome {
+    name: String,
+    rank: Option<String>,
+    tables: usize,
+    /// `new`, `week` or `done`.
+    tasks: String,
+    ranked: String,
+    tower: String,
+    adventure: String,
+    challenges: String,
+    /// `game`, `table`, `draft`, `sign-in`, `connect`, `version` or a deck's
+    /// name.
+    news: String,
+}
+
+impl SeededHome {
+    fn says(self) -> baylee_client_core::lobby::home::Says {
+        use baylee_client_core::lobby::home::{Left, News, Page, Place, Says, Stand, Tasks, Why};
+        let stand = |word: &str| match word {
+            "closed" => Stand::Closed,
+            "sign-in" => Stand::Barred(Why::SignIn),
+            "unreachable" => Stand::Barred(Why::Unreachable),
+            "missing" => Stand::Missing,
+            _ => Stand::Open,
+        };
+        let mut says = Says {
+            stands: [Stand::Open; 6],
+            tables: self.tables,
+            tasks: match self.tasks.as_str() {
+                "new" => Some(Tasks::New(Left::Hours(9))),
+                "week" => Some(Tasks::Week(Left::Days(3))),
+                "done" => Some(Tasks::Done),
+                _ => None,
+            },
+            page: (!self.name.is_empty()).then_some(Page {
+                name: self.name,
+                rank: self.rank,
+                news: match self.news.as_str() {
+                    "" => None,
+                    "game" => Some(News::Game),
+                    "table" => Some(News::Table),
+                    "draft" => Some(News::Draft),
+                    "sign-in" => Some(News::SignIn),
+                    "connect" => Some(News::Connect),
+                    "version" => Some(News::Version(baylee_build::VERSION.to_owned())),
+                    deck => Some(News::Deck(deck.to_owned())),
+                },
+            }),
+        };
+        for (place, word) in [
+            (Place::Ranked, &self.ranked),
+            (Place::Tower, &self.tower),
+            (Place::Adventure, &self.adventure),
+            (Place::Tasks, &self.challenges),
+        ] {
+            says.stands[place as usize] = stand(word);
+        }
+        says
+    }
+}
+
+/// Lays the lobby's home out as `/seed` says it.
+pub(super) fn lay_the_home(body: &str) -> Option<crate::lobby::home::Staged> {
+    serde_json::from_str::<Seed>(body)
+        .ok()?
+        .home
+        .map(|home| crate::lobby::home::Staged(home.says()))
 }
 
 /// A table for `/seed`: who else sits there, and whether the player only

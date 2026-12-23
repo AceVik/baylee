@@ -247,7 +247,9 @@ fn home(
     } else if !tables_first {
         discovery::next_table(commands, lane, state, kit);
     }
-    if activities {
+    if state.covered {
+        // Every other mode lies on the home's table.
+    } else if activities {
         activities::draw(commands, lane, state, kit);
     } else if !state.lobby.offline() {
         #[cfg(not(target_arch = "wasm32"))]
@@ -744,6 +746,9 @@ impl PlayPress {
             PlayPress::Difficulty(at) => state.play.difficulty = at,
             PlayPress::CreateTable => {
                 if starts_off(state, state.lobby.lang()).is_none() {
+                    if super::home::in_front(state) {
+                        state.hub = Hub::Tables;
+                    }
                     open_sheet(
                         state,
                         scrolled,

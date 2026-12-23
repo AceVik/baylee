@@ -14,7 +14,8 @@
 //!   change, and the stop that had the ring gets it back by its name.
 //! - **A tile's keys**: `Delete` (`⌫` on macOS) deletes with an Undo,
 //!   `⇧F10` and the context-menu key open its `⋯` (`KEYBOARD.md` §7.6).
-//! - **Initial focus** (§1.7): Play's first table row (else Create table),
+//! - **Initial focus** (§1.7): the home's Play, or the thing on its table
+//!   whose page was open; Play's first table row (else Create table),
 //!   Decks' next-game tile (else the first), the room's first seat.
 
 use super::menus::ShellMenu;
@@ -301,12 +302,14 @@ pub(super) fn follow_focus(
 
 /// The initial focus of a screen as it appears (`KEYBOARD.md` §1.7), the
 /// ring hidden until a key is pressed.
+#[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 pub(super) fn initial_focus(
     mut focus: ResMut<InputFocus>,
     report: Res<crate::shellkit::focus::FocusReport>,
     stops: Query<(Entity, &Stop)>,
     current: Query<&Current>,
     state: Res<LobbyState>,
+    heat: Option<Res<super::home::Heat>>,
     mut was: Local<Option<&'static str>>,
     mut kept: ResMut<Kept>,
 ) {
@@ -341,6 +344,11 @@ pub(super) fn initial_focus(
             .map(|(e, _)| *e)
     };
     let pick = match report.table {
+        // Back on the thing whose page was open, and on Play at first.
+        Some("home") => heat
+            .and_then(|heat| heat.left)
+            .and_then(|place| first("home", place.id()))
+            .or_else(|| first("home", "play")),
         Some("play") => first("play", "tables")
             .or_else(|| first("play", "minis"))
             .or_else(|| first("play", "create")),

@@ -1,0 +1,143 @@
+//! The lobby's home: a painted table whose six objects are the lobby
+//! (`docs/client-lobby.md` §"The home").
+//!
+//! What is where, which windows it covers and what it says is decided in
+//! [`baylee_client_core::lobby::home`]; this module reads the lobby for it
+//! ([`facts`]) and draws it. The home is a tree of its own under the lobby's
+//! rebuilt one: the picture and the film stand for as long as the lobby
+//! does, the words are set again only when what they say changes, and
+//! whatever moves by itself is the shader's.
+
+pub(super) mod again;
+pub(super) mod beam;
+mod facts;
+mod light;
+mod places;
+pub(super) mod scene;
+mod slips;
+#[cfg(test)]
+mod tests;
+mod words;
+
+pub(super) use baylee_client_core::lobby::home::{Stand, Why};
+pub(super) use facts::Rank;
+pub(crate) use facts::Staged;
+pub(super) use light::Heat;
+pub(super) use places::Ways;
+
+use super::{Hub, LobbyState, Screen};
+use baylee_client_core::lobby::home::{Fit, Says};
+use baylee_client_core::lobby::strips;
+use bevy::prelude::*;
+use bevy::window::PrimaryWindow;
+
+/// How the home lies in the window, while the window is one it covers.
+#[derive(Resource, Clone, Copy, PartialEq, Default, Debug)]
+pub(crate) struct Home {
+    /// The picture's place, or `None` where the window keeps the lobby of
+    /// panels.
+    pub(super) fit: Option<Fit>,
+    /// Whether the home is what the player looks at, and no page over it.
+    pub(super) front: bool,
+}
+
+/// What the table says now.
+#[derive(Resource, Clone, PartialEq, Default, Debug)]
+pub(super) struct Said(pub(super) Says);
+
+/// The home in this window.
+pub(super) fn fit_of(window: &Window, ui: Option<&UiScale>) -> Option<Fit> {
+    Fit::of(
+        (window.width(), window.height()),
+        crate::hud::scale::desktop_dimensions(window, ui),
+    )
+}
+
+/// Whether the home itself is in front, and not a page over it or a window
+/// it does not cover: the one question the lobby's tree, the rectangles, the
+/// keys and the camera all ask.
+pub(super) fn in_front(state: &LobbyState) -> bool {
+    state.covered
+        && matches!(state.lobby.screen(), Screen::Table)
+        && state.hub != Hub::Tables
+        && state.showing_play()
+        && (state.room_away || !strips::in_the_room(&state.lobby, false))
+        && !state.settings_open()
+        && !state.library_open()
+        && state.planes.is_none()
+        && !state.draft.visible(state)
+}
+
+/// Whether Escape leaves the page in front for the home: one of the lobby's
+/// own pages, with nothing open on it and no caret in a field. Challenges,
+/// the Tower and Ranked answer their own Escape.
+pub(super) fn escapes(state: &LobbyState) -> bool {
+    state.covered
+        && !in_front(state)
+        && matches!(state.lobby.screen(), Screen::Table)
+        && matches!(state.hub, Hub::Tables | Hub::Decks)
+        && (state.room_away || !strips::in_the_room(&state.lobby, false))
+        && !state.settings_open()
+        && !state.library_open()
+        && !state.draft.visible(state)
+        && state.header_menu.is_none()
+        && !(state.lobby.typing_here() && super::keyboard::field_drawn(state))
+}
+
+/// Back to the home from a page that is one of its places.
+pub(super) fn come_back(state: &mut LobbyState) {
+    state.planes = None;
+    state.hub = Hub::Play;
+}
+
+/// Follows the window and the page.
+fn measure(
+    windows: Query<&Window, With<PrimaryWindow>>,
+    ui: Option<Res<UiScale>>,
+    mut state: ResMut<LobbyState>,
+    mut home: ResMut<Home>,
+) {
+    let fit = windows.single().ok().and_then(|w| fit_of(w, ui.as_deref()));
+    if state.covered != fit.is_some() {
+        state.covered = fit.is_some();
+    }
+    home.set_if_neq(Home {
+        fit,
+        front: in_front(&state),
+    });
+}
+
+pub(super) fn install(app: &mut App) {
+    app.init_resource::<Home>()
+        .init_resource::<Said>()
+        .init_resource::<Rank>()
+        .init_resource::<Ways>()
+        .init_resource::<light::Heat>()
+        .add_systems(
+            Update,
+            // After every press of this frame: a page opened by one is drawn in
+            // the same frame, and the table has to know of it by then.
+            measure
+                .after(super::poll)
+                .after(super::clicks)
+                .after(super::focusing::keys_press)
+                .after(super::shortcuts::run_fired)
+                .before(super::ui)
+                .run_if(in_state(super::destination::LobbyShown)),
+        )
+        .add_systems(
+            Update,
+            (
+                facts::read,
+                (words::write, slips::write, places::lay, places::draw_marks),
+                (beam::hang, beam::turn, beam::stops, places::no_ring),
+                places::arrows,
+                light::feel,
+                (light::move_in, light::colour, slips::lift, places::mark),
+            )
+                .chain()
+                .after(measure)
+                .run_if(in_state(super::destination::LobbyShown)),
+        );
+    scene::install(app);
+}

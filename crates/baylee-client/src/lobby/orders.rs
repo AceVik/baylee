@@ -8,6 +8,33 @@
 use crate::shellkit::focus::{Stop, TabOrder};
 use bevy::prelude::*;
 
+/// The home (§1.3 "Home"): what waits for the player, the six things on the
+/// table, then the top line from left to right.
+pub(crate) const HOME: TabOrder = TabOrder {
+    name: "home",
+    stops: &[
+        "return",
+        "play",
+        "ranked",
+        "adventure",
+        "profile",
+        "tower",
+        "tasks",
+        "baylee",
+        "lobby",
+        "decks",
+        "replays",
+        "advent",
+        "gateway",
+        "chat",
+        "friends",
+        "bell",
+        "settings",
+        "quit",
+    ],
+    modal: false,
+};
+
 /// Play (§1.3 "Play"), in the order its lane and its tables are read: what
 /// the lane is there for first (the offline start, or finding and opening a
 /// table), then the other ways to play, then the tables beside or under it.
@@ -31,7 +58,6 @@ pub(crate) const PLAY: TabOrder = TabOrder {
         "weekly",
         "adventure",
         "draft",
-        "planes",
         "recent",
         "search",
         "chips",
@@ -73,7 +99,6 @@ pub(crate) const PLAY_TABLES_FIRST: TabOrder = TabOrder {
         "weekly",
         "adventure",
         "draft",
-        "planes",
         "recent",
         "baylee",
         "donate",
@@ -272,7 +297,8 @@ pub(crate) const MENU: TabOrder = TabOrder {
 };
 
 /// Every table this module holds ([`register`] adds them to the walker's).
-pub(crate) const ALL: [&TabOrder; 11] = [
+pub(crate) const ALL: [&TabOrder; 12] = [
+    &HOME,
     &PLAY,
     &DECKS,
     &CHALLENGES,

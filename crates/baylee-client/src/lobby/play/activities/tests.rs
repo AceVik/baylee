@@ -1,4 +1,4 @@
-//! The small entries as they are laid out, with the real fonts.
+//! The small entry as it is laid out, with the real fonts.
 
 #[allow(clippy::wildcard_imports)]
 use super::*;
@@ -28,12 +28,12 @@ const LANES: [(f32, f32, f32); 5] = [
     (667., 375., 200.),
 ];
 
-/// Side by side or one under the other: the two are as wide as each other,
-/// stand inside their pane, and no word is cut.
+/// The draft's entry stands inside its pane and no word of it is cut. The
+/// Planechase practice has no entry beside it (owner, 23.12.2026: it returns
+/// with 0.5.1 as a kind of table).
 #[test]
-fn draft_and_planes_look_equal_and_whole_at_every_width_and_language() {
+fn draft_stands_whole_and_alone_at_every_width_and_language() {
     let (mut app, fonts) = layout_app();
-    let mut beside = 0;
     for lang in LANGS {
         for (width, height, lane) in LANES {
             let mut state = LobbyState::from_settings(crate::settings::ClientSettings::default());
@@ -63,39 +63,24 @@ fn draft_and_planes_look_equal_and_whole_at_every_width_and_language() {
             let at = format!("{lang:?} in {width} by {height}");
             let world = app.world_mut();
             let mut stops = world.query::<(&Stop, &Children)>();
-            // Each entry's visible face, not the touch area around it.
-            let faces: Vec<Entity> = ["draft", "planes"]
-                .iter()
-                .map(|id| {
-                    let found = stops.iter(world).find(|(s, _)| s.id == *id);
-                    found.unwrap_or_else(|| panic!("{id}: {at}")).1[0]
-                })
-                .collect();
+            let found: Vec<(&str, Entity)> = stops.iter(world).map(|(s, c)| (s.id, c[0])).collect();
+            let [("draft", face)] = found[..] else {
+                panic!("{at}: {found:?}");
+            };
             let pane = bounds(app.world(), app.world().get::<Children>(root).unwrap()[0]);
-            let [draft, planes] = [bounds(app.world(), faces[0]), bounds(app.world(), faces[1])];
+            let inside = bounds(app.world(), face);
             assert!(
-                (draft.width() - planes.width()).abs() < 1.0,
-                "{at}: {draft:?} {planes:?}"
+                inside.min.x >= pane.min.x && inside.max.x <= pane.max.x,
+                "{at}: {inside:?} leaves {pane:?}"
             );
-            for face in [draft, planes] {
+            for part in app.world().get::<Children>(face).unwrap() {
+                let part = bounds(app.world(), *part);
                 assert!(
-                    face.min.x >= pane.min.x && face.max.x <= pane.max.x,
-                    "{at}: {face:?} leaves {pane:?}"
+                    part.min.x >= inside.min.x && part.max.x <= inside.max.x,
+                    "{at}: cut"
                 );
             }
-            for face in &faces {
-                let inside = bounds(app.world(), *face);
-                for part in app.world().get::<Children>(*face).unwrap() {
-                    let part = bounds(app.world(), *part);
-                    assert!(
-                        part.min.x >= inside.min.x && part.max.x <= inside.max.x,
-                        "{at}: cut"
-                    );
-                }
-            }
-            beside += usize::from((draft.min.y - planes.min.y).abs() < 1.0);
             app.world_mut().entity_mut(root).despawn();
         }
     }
-    assert!(beside >= LANGS.len(), "a wide lane has them side by side");
 }
