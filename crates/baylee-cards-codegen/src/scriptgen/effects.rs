@@ -9801,8 +9801,9 @@ impl Tx<'_> {
         } else {
             base_find.clone()
         };
-        // "You may search" and "search for up to two" are both this flag:
-        // the player may end up with fewer cards than `finds` allows.
+        // "You may search" and "search for up to two" are both this flag: the
+        // player may end up with fewer cards than `finds` allows. The question
+        // a "may" asks first is put around the search in `offered_search`.
         let optional = match p.take("Optional").as_deref() {
             None => false,
             Some("True") => true,

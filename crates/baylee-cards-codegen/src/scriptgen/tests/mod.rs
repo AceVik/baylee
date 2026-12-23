@@ -44,6 +44,7 @@ mod mana_from_spent;
 mod names;
 mod noncombat_damage;
 mod numeric_conditions;
+mod offered_search;
 mod player_count;
 mod prevention_rules;
 mod printed;

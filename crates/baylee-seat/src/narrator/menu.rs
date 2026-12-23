@@ -27,6 +27,7 @@ use serde_json::Value;
 use std::fmt::Write as _;
 
 mod builder;
+mod offered_search;
 mod payment;
 mod plan;
 
@@ -1746,7 +1747,7 @@ fn yes_no_words(
             "choose a number for another kind of counter".into(),
             "stop removing counters".into(),
         ),
-        YesNoPrompt::MayDo => may_do_words(),
+        YesNoPrompt::MayDo => offered_search::words(source).unwrap_or_else(may_do_words),
         YesNoPrompt::TopOfLibrary { card } => (
             format!(
                 "Put {} on the top of its owner's library? (No puts it on the bottom.)",

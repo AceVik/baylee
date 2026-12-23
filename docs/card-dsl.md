@@ -2047,12 +2047,16 @@ the printed sentence is: "you may return …" is the same effect wrapped in
 siblings, identical but for where the permanent ends up.
 Zones: `SearchLibrary`, `SearchLibraryOf` (the search `SearchLibrary`
 cannot say: another player's library — `library: ControllerOfTarget` with
-`owner_searches: true` is "that player may search their library", `library:
+`owner_searches: true`, inside a `MayDoFor` of the same player, is "that
+player may search their library", `library:
 Chosen` with `owner_searches: false` is Bribery's "search target opponent's
 library … under your control" — or a `mana_value: Some(ManaValueBound { cmp,
 amount })` the resolution computes, such as `Amount::Plus { base:
 &Amount::SacrificedManaValue, offset: 2 }` for Eldritch Evolution; the
-library searched is the one shuffled), `SearchLibraryUpTo { filter, count,
+library searched is the one shuffled; a search begins whatever its player
+wants, so a printed "may search" is a `MayDo` or `MayDoFor` around it, with
+`optional: false` inside: who declines has not searched, sees nothing and
+shuffles nothing), `SearchLibraryUpTo { filter, count,
 find }` ("search your library for up to X … cards": the count an `Amount`
 read as the search begins, every card found going where `&Find` says; X = 0
 shuffles and asks nobody — Nylea's Intervention), `SearchOpponentSplits {

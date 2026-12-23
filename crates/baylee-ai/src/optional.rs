@@ -6,7 +6,9 @@
 //! Each answer reads only the view and the question, and is cheap: a pass
 //! over the battlefield at most.
 
-use baylee_cards_dsl::{AbilityDef, Condition, Effect, KeywordSet, ReplacementRule, StepKind};
+use baylee_cards_dsl::{
+    AbilityDef, Condition, Effect, KeywordSet, PlayerRel, ReplacementRule, StepKind,
+};
 use baylee_core::ids::{AbilityRef, ObjectId, PlayerId};
 use baylee_core::types::TypeSet;
 use baylee_view::{PlayerView, PublicObject, Step};
@@ -217,17 +219,30 @@ pub(crate) fn may_branch(effects: &[Effect]) -> Option<Result<&'static [Effect],
         } => Some(Ok(*effects)),
         Effect::RepeatProcessFor {
             decider, effects, ..
-        } => Some(if *decider == baylee_cards_dsl::PlayerRel::You {
+        } => Some(if *decider == PlayerRel::You {
             Ok(*effects)
         } else {
             Err(())
         }),
+        // "Its controller may search their library": the player who answers is
+        // the one the search is for.
+        Effect::MayDoFor { player, effects } if searches_for(*player, effects) => {
+            Some(Ok(*effects))
+        }
         Effect::MayDoFor { .. } => Some(Err(())),
         other => {
             let (then, otherwise) = other.branches();
             may_branch(then).or_else(|| may_branch(otherwise))
         }
     })
+}
+
+/// Whether `effects` are one search `player` makes of their own library.
+fn searches_for(player: PlayerRel, effects: &[Effect]) -> bool {
+    matches!(
+        effects,
+        [Effect::SearchLibraryOf { library, owner_searches: true, .. }] if *library == player
+    )
 }
 
 /// Whether the ability `source` names is Island Sanctuary's "you may skip
@@ -321,9 +336,28 @@ impl HeuristicAgent {
             // A legal decline is safer than valuing another controller's
             // instructions as though the pending choosing player owned them.
             Some(Err(())) => return false,
+            // Path to Exile's search has its question in the effect itself.
+            None if context
+                .effects
+                .iter()
+                .any(|effect| matches!(effect, Effect::OptionalBasicLandSearchFor { .. })) =>
+            {
+                return true;
+            }
             None if !context.effects.is_empty() => context.effects,
             None => return true,
         };
+        // A card out of the library costs nothing, and the search itself may
+        // still find none.
+        if matches!(
+            then,
+            [Effect::SearchLibraryOf {
+                owner_searches: true,
+                ..
+            }]
+        ) {
+            return true;
+        }
         // An unbounded, doubling contest cannot be valued as one effect:
         // always repeating eventually exceeds the numeric limits. Declining
         // also ends the contest legally after its first, still-valid flip.

@@ -18,6 +18,18 @@ the old definitions.
   Games; Venser, Fervent Forger. Emperor of Bones and Depthshaker Titan also
   sacrifice only what their controller controls, and the Titan every target
   instead of the first.
+- **"May search" is asked first** (`MayDo`, `MayDoFor`): 70,000 Light-Years
+  from Home; Arcum Dagsson; Assassin's Trophy; Avengers Disassembled; Boldwyr
+  Heavyweights; Borderland Explorer; Boseiju, Who Endures; Charitable Levy;
+  Cleansing Wildfire; Courier of Comestibles; Demolition Field; Dune Mover;
+  Flagstones of Trokair; Flamekin Harbinger; General Tazri; Geomancer's
+  Gambit; Ghost Quarter; Guidelight Pathmaker; Jungle Wayfinder; Myr
+  Kinsmith; Noble Benefactor; Oath of Lieges; Old Thrush; Old-Growth Dryads;
+  One with Nature; Price of Freedom; Primeval Titan; Ranger-Captain of Eos;
+  Recruiter of the Guard; Sandworm; Sift Through Sands; Spellseeker; Veteran
+  Explorer; Volatile Fault; White Orchid Phantom; Yavimaya Granger.
+  Charitable Levy, Dune Mover and Myr Kinsmith have no old copy: no released
+  build knows them.
 
 ## Scope and evidence
 

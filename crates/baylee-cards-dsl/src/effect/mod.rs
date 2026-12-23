@@ -2569,13 +2569,21 @@ pub enum Effect {
     /// and Rampant Growth is one. A single `dest`/`tapped` pair used to be
     /// the whole vocabulary here, which is why every card that fetches two
     /// lands was inexpressible.
+    ///
+    /// The search begins whatever its player wants, and it is a search even
+    /// where nothing is found. "You **may** search your library" is asked
+    /// before it begins: [`Self::MayDo`] around this effect
+    /// ([`Self::MayDoFor`] around [`Self::SearchLibraryOf`] for another
+    /// player), so whoever declines has not searched and shuffles nothing.
     SearchLibrary {
         /// What to find.
         filter: &'static Filter,
         /// Where each found card goes, positionally. `finds.len()` is how
         /// many cards may be found.
         finds: &'static [Find],
-        /// Whether you may find fewer than `finds.len()` ("up to", "you may").
+        /// Whether you may find fewer than `finds.len()` ("up to"). Older
+        /// definitions also write "you may" with it, which begins the search
+        /// unasked.
         optional: bool,
     },
     /// Search your library for one matching card and reveal it without
@@ -3600,7 +3608,8 @@ pub enum Effect {
     ///
     /// - Boseiju, Who Endures and Assassin's Trophy: "**that player** may
     ///   search **their** library for …, put it onto the battlefield" —
-    ///   `library: ControllerOfTarget`, `owner_searches: true`, `optional`.
+    ///   `library: ControllerOfTarget`, `owner_searches: true`, inside a
+    ///   [`Self::MayDoFor`] of the same player.
     /// - Bribery: "search **target opponent's** library for a creature card
     ///   and put that card onto the battlefield **under your control**. Then
     ///   that player shuffles." — `library: Chosen`, `owner_searches: false`.
@@ -3623,7 +3632,8 @@ pub enum Effect {
         mana_value: Option<ManaValueBound>,
         /// Where each found card goes, positionally, as for `SearchLibrary`.
         finds: &'static [Find],
-        /// Whether fewer than `finds.len()` may be found ("up to", "may").
+        /// Whether fewer than `finds.len()` may be found ("up to"); "may" is
+        /// a question before the search, as for `SearchLibrary`.
         optional: bool,
     },
     /// "Search your library for up to `count` `filter` cards", where the

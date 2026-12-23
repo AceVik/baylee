@@ -820,8 +820,14 @@ pub(super) fn taken_over_by(state: &GameState, searcher: PlayerId) -> Option<Pla
 /// searching player's, decided before the search begins and so before the
 /// Agent controls anything (CR 724.2). The Agent's controller was handed
 /// the whole search, with "find nothing" the only way left to decline, and
-/// Spellseeker's controller was never asked (report 01a234ee). Without an
-/// Agent the search's own `min: 0` is the "may", as it always was.
+/// Spellseeker's controller was never asked (report 01a234ee).
+///
+/// This is the question of a definition that has the "may" in the search's own
+/// `optional`. Without an Agent such a search begins unasked, which is not
+/// what "may search" says: who declines has not searched, sees no card of the
+/// library and does not shuffle it. A definition asks with
+/// [`Effect::MayDo`](baylee_cards_dsl::Effect::MayDo) around a search that is
+/// not `optional`; the older ones have not all been changed.
 /// From rules revision 1 (`HouseRules::rules_revision`): below it (every
 /// record from before the fix) the Agent's controller is handed the search
 /// at once, as it was played.

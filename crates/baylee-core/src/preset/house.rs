@@ -268,6 +268,10 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   order of entry is left out where it can't matter: at most one arrival of
 ///   the player has anything to settle, and at most one brings a static
 ///   ability.
+///   "May search" is asked before the search begins. Who declines has not
+///   searched: nobody sees the library, it is not shuffled, and nothing that
+///   waits for a search triggers. Before, the search began unasked and could
+///   end with nothing found.
 ///   "Another target", "each other", "Goblin creature" and "you control" leave
 ///   out what they say on more cards, a haste or an animation with no
 ///   printed end outlasts the turn (CR 611.2a), and "sacrifice it" is said to
