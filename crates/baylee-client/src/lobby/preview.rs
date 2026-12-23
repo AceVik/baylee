@@ -100,6 +100,41 @@ pub(crate) struct CardPreview {
     closing: bool,
 }
 
+/// The cards of an open pack and the room they stand in.
+type Pack<'w, 's> = Query<
+    'w,
+    's,
+    (
+        &'static ComputedNode,
+        &'static UiGlobalTransform,
+        Has<super::drafting::Area>,
+    ),
+    Or<(With<super::drafting::Beside>, With<super::drafting::Area>)>,
+>;
+
+/// On the House templates tab only the open template's sheet previews cards.
+fn house_tab_without_preview(state: &LobbyState) -> bool {
+    !matches!(state.lobby.screen(), Screen::Build)
+        && state.hub == Hub::Decks
+        && !state.echoes.opened
+        && state.decks.tab == decks::DecksTab::House
+        && state.lobby.library().page == Some(client_core::lobby::library::Page::House)
+        && state.decks.preview.is_none()
+}
+
+/// The card a chat link or a chosen card of the pack holds in the preview.
+fn pinned(
+    chat: Option<Res<crate::social::window::preview::Pinned>>,
+    draft: Option<Res<super::drafting::Pinned>>,
+    cards: &Query<&HoverCard>,
+) -> Option<Under> {
+    let (entity, at) = chat
+        .and_then(|pin| pin.0)
+        .or_else(|| draft.and_then(|pin| pin.0))?;
+    let card = cards.get(entity).ok()?;
+    Some(Under::Row(entity, card.clone(), at))
+}
+
 /// Tracks which row the pointer is over, and keeps a text face's preview
 /// while the pointer travels onto it (#289).
 ///
@@ -124,21 +159,8 @@ pub(super) fn hovers(
     chat_pin: Option<Res<crate::social::window::preview::Pinned>>,
     chat_links: Query<(), With<crate::social::rows::ChatCardLink>>,
     draft_pin: Option<Res<super::drafting::Pinned>>,
-    beside: Query<
-        (
-            &ComputedNode,
-            &UiGlobalTransform,
-            Has<super::drafting::Area>,
-        ),
-        Or<(With<super::drafting::Beside>, With<super::drafting::Area>)>,
-    >,
+    beside: Pack,
 ) {
-    let house_tab_without_preview = !matches!(state.lobby.screen(), Screen::Build)
-        && state.hub == Hub::Decks
-        && !state.echoes.opened
-        && state.decks.tab == decks::DecksTab::House
-        && state.lobby.library().page == Some(client_core::lobby::library::Page::House)
-        && state.decks.preview.is_none();
     if state.confirmation.is_some()
         || state.echoes.confirmation.is_some()
         || state.lobby.builder().picker().is_some()
@@ -146,7 +168,7 @@ pub(super) fn hovers(
         // A deck's history sheet previews its own diff rows; its scrim
         // keeps the pointer off whatever stands under it. On the House
         // templates tab, only the open template preview sheet previews cards.
-        || house_tab_without_preview
+        || house_tab_without_preview(&state)
     {
         overs.clear();
         outs.clear();
@@ -213,15 +235,7 @@ pub(super) fn hovers(
         next = None;
         source = None;
     }
-    let pin = chat_pin
-        .and_then(|pin| pin.0)
-        .or_else(|| draft_pin.and_then(|pin| pin.0));
-    let pinned = pin.and_then(|(entity, at)| {
-        cards
-            .get(entity)
-            .ok()
-            .map(|card| Under::Row(entity, card.clone(), at))
-    });
+    let pinned = pinned(chat_pin, draft_pin, &cards);
     match pinned.as_ref().unwrap_or(&under) {
         // On the preview, or back on its own row: the card stays.
         Under::Preview => {}

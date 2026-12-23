@@ -23,7 +23,7 @@ struct Bench {
     state: LobbyState,
     window: Vec2,
     root: Option<Entity>,
-    /// How much smaller than its canvas the page is drawn.
+    /// How much smaller than its canvas the page is drawn ([`Self::drawn_at`]).
     ui: f32,
 }
 
@@ -54,6 +54,28 @@ impl Bench {
             root: None,
             ui: 1.,
         }
+    }
+
+    /// Lays the page out in the pixels of a window that is `ui` times as large
+    /// as the canvas.
+    fn drawn_at(&mut self, ui: f32) {
+        use bevy::camera::{ComputedCameraValues, RenderTargetInfo};
+        self.ui = ui;
+        let world = self.app.world_mut();
+        world.resource_mut::<UiScale>().0 = ui;
+        world.spawn((
+            bevy::ui::IsDefaultUiCamera,
+            Camera {
+                computed: ComputedCameraValues {
+                    target_info: Some(RenderTargetInfo {
+                        physical_size: (self.window * ui).round().as_uvec2(),
+                        scale_factor: 1.,
+                    }),
+                    ..default()
+                },
+                ..default()
+            },
+        ));
     }
 
     fn phone(&self) -> bool {
@@ -321,8 +343,7 @@ fn a_canvas_drawn_smaller_keeps_the_rows_of_the_pack() {
     let ui = 390. / 720.;
     for size in 5..=15 {
         let mut bench = Bench::new((844. / ui, 720.), Lang::De);
-        bench.ui = ui;
-        bench.app.world_mut().resource_mut::<UiScale>().0 = ui;
+        bench.drawn_at(ui);
         let mut data = pack(&DraftSource::Baylee { set: None });
         let view = data.current.as_mut().unwrap().view.as_mut().unwrap();
         view.pack.truncate(size);

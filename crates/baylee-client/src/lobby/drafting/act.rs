@@ -144,7 +144,7 @@ impl Action {
                 }
             }
             Self::Create | Self::Join(..) | Self::Start | Self::Play(_) => {
-                self.ask_the_gateway(state, cx.mailbox)
+                self.ask_the_gateway(state, cx.mailbox);
             }
         }
     }

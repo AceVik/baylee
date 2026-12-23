@@ -437,8 +437,11 @@ fn failed(state: &mut ResMut<LobbyState>, fault: Fault, what: &What) {
 /// Seconds an answer to a plain question may take.
 const LATE: f32 = 30.;
 
+/// No answer came to a plain question.
+struct Lost;
+
 /// What came back for `side`: none while it is on its way.
-fn heard(side: &mut Side, delta: f32) -> Option<Option<(u16, Vec<u8>)>> {
+fn heard(side: &mut Side, delta: f32) -> Option<Result<(u16, Vec<u8>), Lost>> {
     let reply = side.reply.as_ref()?;
     side.age += delta;
     let answer = reply.lock().ok().and_then(|mut slot| slot.take());
@@ -448,7 +451,7 @@ fn heard(side: &mut Side, delta: f32) -> Option<Option<(u16, Vec<u8>)>> {
     };
     side.reply = None;
     side.age = 0.;
-    Some(answer)
+    Some(answer.ok_or(Lost))
 }
 
 /// The sets to choose from, and the results once the matches run.
@@ -460,8 +463,8 @@ fn lists(state: &mut ResMut<LobbyState>, delta: f32) {
     if let Some(answer) = heard(&mut raw.draft.shelf_side, delta) {
         let desk = &mut state.draft;
         match answer {
-            Some((200, bytes)) => desk.shelf_side.failed = !desk.shelf.answered(&bytes),
-            Some((404, _)) => desk.shelf.older_gateway(),
+            Ok((200, bytes)) => desk.shelf_side.failed = !desk.shelf.answered(&bytes),
+            Ok((404, _)) => desk.shelf.older_gateway(),
             _ => desk.shelf_side.failed = true,
         }
     } else if raw.draft.shelf.is_empty()
@@ -487,14 +490,14 @@ fn lists(state: &mut ResMut<LobbyState>, delta: f32) {
     };
     if let Some(answer) = heard(&mut raw.draft.board.side, delta) {
         match answer {
-            Some((200, bytes)) => {
+            Ok((200, bytes)) => {
                 if let Some(rows) = board(&bytes)
                     && rows != raw.draft.board.rows
                 {
                     state.draft.board.rows = rows;
                 }
             }
-            Some((404, _)) => state.draft.board.missing = true,
+            Ok((404, _)) => state.draft.board.missing = true,
             _ => {}
         }
         return;

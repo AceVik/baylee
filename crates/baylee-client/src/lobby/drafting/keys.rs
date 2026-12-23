@@ -82,6 +82,7 @@ fn tile(count: usize, row: usize, at: usize, step: Step) -> usize {
     to.min(count.saturating_sub(1))
 }
 
+#[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 fn arrows(
     mut keys: MessageReader<KeyboardInput>,
     mut ring: Ring,

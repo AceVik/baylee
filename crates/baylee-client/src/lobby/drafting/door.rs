@@ -22,9 +22,7 @@ use bevy::prelude::*;
 /// The decades sets were sold in, newest first.
 const DECADES: [u16; 4] = [2020, 2010, 2000, 1990];
 
-pub(super) fn draw(c: &mut Commands, root: Entity, panel: Entity, page: Page) {
-    let kit = page.kit;
-    let desk = &page.state.draft;
+fn head(c: &mut Commands, panel: Entity, page: Page) -> Entity {
     let head = row(c, panel, page, false);
     button(
         c,
@@ -40,9 +38,16 @@ pub(super) fn draw(c: &mut Commands, root: Entity, panel: Entity, page: Page) {
         head,
         page,
         page.say(Phrase::DraftTitle),
-        kit.m.head,
+        page.kit.m.head,
         palette::INK,
     );
+    head
+}
+
+pub(super) fn draw(c: &mut Commands, root: Entity, panel: Entity, page: Page) {
+    let kit = page.kit;
+    let desk = &page.state.draft;
+    let head = head(c, panel, page);
     if desk.absent {
         let empty = states::empty(c, kit, glyph::LAYERS, page.say(Phrase::DraftNone), None);
         c.entity(panel).add_child(empty);
@@ -65,30 +70,7 @@ pub(super) fn draw(c: &mut Commands, root: Entity, panel: Entity, page: Page) {
         super::bits::notice(c, panel, page, &desk.error, palette::DANGER);
     }
 
-    let mut tabs = vec![
-        (Tab::Sets, Phrase::DraftSets),
-        (Tab::Baylee, Phrase::DraftBaylee),
-        (Tab::Cube, Phrase::DraftCube),
-    ];
-    if page.one_column() {
-        tabs.push((Tab::Pods, Phrase::DraftOpen));
-    }
-    let tools = row(c, panel, page, true);
-    let names: Vec<_> = tabs.iter().map(|(_, name)| page.say(*name)).collect();
-    let at = tabs
-        .iter()
-        .position(|(tab, _)| *tab == desk.door.tab)
-        .unwrap_or(0);
-    let bar = controls::segmented(c, kit, &names, at, |i| {
-        (Press::Draft(Action::Tab(tabs[i].0)), Current(i == at))
-    });
-    orders::items_of(c, bar, &orders::DRAFT, "segments");
-    c.entity(tools).add_child(bar);
-    let listed = matches!(desk.door.tab, Tab::Sets | Tab::Baylee);
-    let year = listed.then(|| {
-        search(c, tools, page);
-        year(c, tools, page)
-    });
+    let year = tools(c, panel, page);
 
     let body = c
         .spawn((
@@ -138,20 +120,53 @@ pub(super) fn draw(c: &mut Commands, root: Entity, panel: Entity, page: Page) {
     if page.state.menu == Some(menus::ShellMenu::DraftYear)
         && let Some(anchor) = year
     {
-        let mut items = vec![menus::item(
-            page.say(Phrase::DraftYearAll),
-            Press::Draft(Action::Decade(None)),
-        )];
-        let decades =
-            DECADES.map(|decade| Phrase::DraftDecade.fill(page.lang(), &[&decade.to_string()]));
-        for (decade, name) in DECADES.into_iter().zip(&decades) {
-            items.push(menus::item(
-                name,
-                Press::Draft(Action::Decade(Some(decade))),
-            ));
-        }
-        menus::draw(c, root, kit, anchor, items);
+        years(c, root, page, anchor);
     }
+}
+
+/// The parts of the door, and what narrows the list. The decade's button is
+/// what its menu hangs from.
+fn tools(c: &mut Commands, panel: Entity, page: Page) -> Option<Entity> {
+    let mut tabs = vec![
+        (Tab::Sets, Phrase::DraftSets),
+        (Tab::Baylee, Phrase::DraftBaylee),
+        (Tab::Cube, Phrase::DraftCube),
+    ];
+    if page.one_column() {
+        tabs.push((Tab::Pods, Phrase::DraftOpen));
+    }
+    let tools = row(c, panel, page, true);
+    let names: Vec<_> = tabs.iter().map(|(_, name)| page.say(*name)).collect();
+    let at = tabs
+        .iter()
+        .position(|(tab, _)| *tab == page.state.draft.door.tab)
+        .unwrap_or(0);
+    let bar = controls::segmented(c, page.kit, &names, at, |i| {
+        (Press::Draft(Action::Tab(tabs[i].0)), Current(i == at))
+    });
+    orders::items_of(c, bar, &orders::DRAFT, "segments");
+    c.entity(tools).add_child(bar);
+    let listed = matches!(page.state.draft.door.tab, Tab::Sets | Tab::Baylee);
+    listed.then(|| {
+        search(c, tools, page);
+        year(c, tools, page)
+    })
+}
+
+fn years(c: &mut Commands, root: Entity, page: Page, anchor: Entity) {
+    let mut items = vec![menus::item(
+        page.say(Phrase::DraftYearAll),
+        Press::Draft(Action::Decade(None)),
+    )];
+    let decades =
+        DECADES.map(|decade| Phrase::DraftDecade.fill(page.lang(), &[&decade.to_string()]));
+    for (decade, name) in DECADES.into_iter().zip(&decades) {
+        items.push(menus::item(
+            name,
+            Press::Draft(Action::Decade(Some(decade))),
+        ));
+    }
+    menus::draw(c, root, page.kit, anchor, items);
 }
 
 /// A column of the body that scrolls by itself.
@@ -773,53 +788,60 @@ fn cube(c: &mut Commands, parent: Entity, page: Page) {
         crate::lobby::front::faces::field_metrics(kit),
     );
     for (at, deck) in page.state.lobby.decks().iter().enumerate() {
-        let on = desk.door.deck.as_deref() == Some(deck.id.as_str());
-        let ground = if on {
-            parts::tinted(
-                palette::SELECTION.with_alpha(1.),
-                palette::SELECTION.alpha(),
-            )
-        } else {
-            palette::PANEL_LIT
-        };
-        let face = c
-            .spawn((
-                Role::Row,
-                Node {
-                    height: px_fixed(44.),
-                    flex_shrink: 0.,
-                    align_items: AlignItems::Center,
-                    column_gap: px_fixed(10.),
-                    padding: UiRect::horizontal(px_fixed(12.)),
-                    border: UiRect::all(px_fixed(2.)),
-                    border_radius: BorderRadius::all(px_fixed(10.)),
-                    overflow: Overflow::clip(),
-                    ..default()
-                },
-                BackgroundColor(ground),
-                BorderColor::all(if on { palette::ACCENT } else { Color::NONE }),
-                crate::ambience::Feel::rising_to(
-                    ground,
-                    if on { ground } else { palette::PANEL_HOT },
-                ),
-                Press::Draft(Action::Deck(at)),
-                Current(on),
-            ))
-            .id();
-        orders::item(c, face, &orders::DRAFT, "decks", at);
-        c.entity(list).add_child(face);
-        label(c, face, page, &deck.name, kit.m.text, palette::INK);
-        grow(c, face);
-        let cards = (deck.copies + deck.side_copies) as usize;
-        label(
-            c,
-            face,
-            page,
-            &Phrase::DraftCards.text_count(page.lang(), cards),
-            kit.m.small,
-            palette::MUTED,
-        );
+        deck_row(c, list, page, (at, deck));
     }
+}
+
+fn deck_row(
+    c: &mut Commands,
+    list: Entity,
+    page: Page,
+    (at, deck): (usize, &baylee_client_core::lobby::DeckSummary),
+) {
+    let kit = page.kit;
+    let on = page.state.draft.door.deck.as_deref() == Some(deck.id.as_str());
+    let ground = if on {
+        parts::tinted(
+            palette::SELECTION.with_alpha(1.),
+            palette::SELECTION.alpha(),
+        )
+    } else {
+        palette::PANEL_LIT
+    };
+    let face = c
+        .spawn((
+            Role::Row,
+            Node {
+                height: px_fixed(44.),
+                flex_shrink: 0.,
+                align_items: AlignItems::Center,
+                column_gap: px_fixed(10.),
+                padding: UiRect::horizontal(px_fixed(12.)),
+                border: UiRect::all(px_fixed(2.)),
+                border_radius: BorderRadius::all(px_fixed(10.)),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            BackgroundColor(ground),
+            BorderColor::all(if on { palette::ACCENT } else { Color::NONE }),
+            crate::ambience::Feel::rising_to(ground, if on { ground } else { palette::PANEL_HOT }),
+            Press::Draft(Action::Deck(at)),
+            Current(on),
+        ))
+        .id();
+    orders::item(c, face, &orders::DRAFT, "decks", at);
+    c.entity(list).add_child(face);
+    label(c, face, page, &deck.name, kit.m.text, palette::INK);
+    grow(c, face);
+    let cards = (deck.copies + deck.side_copies) as usize;
+    label(
+        c,
+        face,
+        page,
+        &Phrase::DraftCards.text_count(page.lang(), cards),
+        kit.m.small,
+        palette::MUTED,
+    );
 }
 
 /// The pods that wait for players.

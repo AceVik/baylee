@@ -285,9 +285,9 @@ fn a_draft_match_ends_with_the_way_back_and_no_rematch() {
     }
 }
 
-/// The time runs out while the player looks into the library, has closed the
-/// page or plays another game: the deck they changed goes out all the same,
-/// once. It was the suggested one that was registered.
+/// The time runs out while the player looks into the library or plays another
+/// game: the deck they changed goes out all the same, once. It was the
+/// suggested one that was registered.
 #[test]
 fn a_changed_draft_deck_is_submitted_wherever_the_player_is() {
     let sent = |app: &App| {
@@ -300,18 +300,18 @@ fn a_changed_draft_deck_is_submitted_wherever_the_player_is() {
     let left = |app: &mut App, seconds: u64| {
         lobby_mut(app).draft.ends = Instant::now().checked_add(Duration::from_secs(seconds));
     };
-    for place in ["library", "closed", "game"] {
+    // Looking into the library closes the page.
+    for place in ["library", "game"] {
         let (mut app, mut data) = building(300);
         let mine = mine(&app);
-        if place != "game" {
+        if place == "game" {
+            phase(&mut app, DuelPhase::Playing);
+        } else {
             press(&mut app, Press::Build(BuildPress::CloseBuilder));
-        }
-        match place {
-            "library" => lobby_mut(&mut app).hub = Hub::Decks,
-            "closed" => press(&mut app, Press::Draft(Action::Close)),
-            _ => phase(&mut app, DuelPhase::Playing),
+            lobby_mut(&mut app).hub = Hub::Decks;
         }
         app.update();
+        assert_eq!(lobby(&app).draft.open, place == "game");
         assert!(!sent(&app), "{place}: five minutes left");
         left(&mut app, 4);
         app.update();
