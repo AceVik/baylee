@@ -1655,6 +1655,10 @@ the link can carry their count. The opt-in PyTorch test receives the
 links through the same pipe as the frozen inputs. It checks both cast
 rows and the partner against the actual candidate and entity masks in
 both hand orders. The first five positions must have no links.
+The Rust test summarizes each cast with four counts. These count the
+eligible permanents, those sharing a creature type, those whose trigger
+presence or absence is known, and those matching the printed trigger.
+All counts include group multiplicity. A missing row stays masked.
 A match does not establish that the spell
 will resolve or that a counter will actually be placed. No interaction
 features enter the released model or PPO.
