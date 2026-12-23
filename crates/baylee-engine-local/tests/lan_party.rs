@@ -182,7 +182,7 @@ impl Seat {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_host_and_a_guest_play_over_the_network_with_this_engine() {
     // Each wait below names itself. This one is for those that were forgotten.
-    let evening = tokio::time::timeout(EVENING, a_host_and_a_guest_play());
+    let evening = tokio::time::timeout(EVENING, Box::pin(a_host_and_a_guest_play()));
     evening.await.expect("an evening with an end");
 }
 
