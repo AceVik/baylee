@@ -76,6 +76,7 @@ OptionTakeDamage = 피해 { $count }점 받기
 OptionControllerDraws = 아무것도 지불하지 않기: 조종자가 카드 { $count }장을 뽑음
 OptionErupt = 희생: { $counter } 한 개당 피해 1점을 각 플레이어와 비행이 없는 각 생물에게 입히기
 OptionSacrificeSelf = 희생
+OptionPayUpkeep = 누적 유지비 지불
 OptionHandToTop = 손에 있는 카드 { $count }장을 서고 맨 위에 놓기
 OptionHandToBottom = 손에 있는 카드 { $count }장을 서고 맨 밑에 놓기
 OptionWithCounters = { $counter } { $count }개
@@ -106,3 +107,36 @@ SideBelieve = 믿음
 SideDoubt = 의심
 SideNcr = NCR
 SideLegion = 군단
+OptionPayUpkeepEach = 누적 유지비 지불: { $counter } 한 개당 { $price }
+OptionRemoveCountersTarget = 목표에서 { $counter } { $count }개 제거하기
+OptionTurnFaceUp = 앞면으로 돌리기
+OptionPutCountersOnIt = 그 위에 { $counter } { $count }개 올려놓기
+SideColoredCreature = { $creature } ({ $color })
+OptionDestroyArtifacts = 모든 마법물체 파괴하기
+OptionSacrificeNontokenCreature = 토큰이 아닌 생물 한 개 희생
+FacedControllerDraws = 조종자가 카드 { $count }장을 뽑음
+FacedMillDamage = 조종자가 서고 맨 위의 카드 { $count }장을 무덤에 넣음: 그 마나 값의 합만큼 피해 받기
+FacedMillLoseLife = 조종자가 { $counter } 한 개당 서고의 카드 한 장을 무덤에 넣음: 그 마나 값의 합만큼 생명 잃기
+FacedExileFreeCast = 대지가 아닌 카드가 나올 때까지 서고의 카드를 추방하기: 조종자가 그 카드를 무료로 발동할 수 있음
+FacedExileDamage = 서고 맨 위의 카드 { $count }장 추방하기: 그 마나 값의 합만큼 피해 받기
+FacedControllerCastsFree = 조종자가 손에 있는 주문 한 개를 마나 비용을 지불하지 않고 발동할 수 있음
+FacedControllerPutsFromHand = 조종자가 손에 있는 카드 한 장을 전장에 놓을 수 있음 ({ $kinds })
+FacedControllerToken = 조종자가 { $token } 토큰 한 개 생성
+FacedControllerTokens = 조종자가 { $token } 토큰 { $count }개 생성
+SideBrotherhood = 브라더후드
+SideEnclave = 엔클레이브
+SideNonAuraEnchantment = 마법진이 아닌 부여마법
+NounCardsForFaceDownPile =
+    { $count ->
+       *[other] 뒷면 더미의 카드 (나머지는 앞면 더미)
+    }
+ChoosePileForHandOf = { $player } 님의 손으로 갈 더미 선택; 다른 더미는 그 플레이어의 무덤으로 갑니다
+FaceDownPileRow =
+    { $count ->
+       *[other] 뒷면 더미: 카드 { $count }장
+    }
+FaceUpPileRow = 앞면 더미: { $cards }
+ChoosePileDestroyed = 파괴할 더미 선택
+ChoosePileSacrificed = 희생할 더미 선택
+ChoosePileExiled = 추방할 더미 선택; 다른 더미는 전장으로 갑니다
+ChooseOnePile = 두 더미 중 하나 선택

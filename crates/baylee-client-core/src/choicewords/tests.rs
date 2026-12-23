@@ -1,7 +1,7 @@
 use super::asked::{self, Options};
 use super::pool::{modes, offers, pool_questions};
 use super::words::Onto;
-use super::{no_mode_words, option_words, topmost_does};
+use super::{option_words, topmost_instructions};
 use crate::i18n::Lang;
 use crate::test_support::{ViewBuilder, printed};
 use baylee_cards_dsl::{AbilityDef, CardDef};
@@ -186,14 +186,17 @@ fn every_question_of_the_pool_is_read_off_the_table() {
             }
         }
     }
-    assert!(wordless.is_empty(), "{wordless:?}");
+    // It prints modes besides (`a_question_of_the_pool_has_one_reading`), so
+    // only the note says that this is not the question which of those.
+    assert_eq!(wordless, [("Season of Gathering", false)]);
     assert!(questions.len() > 60, "only {} questions", questions.len());
 }
 
 /// What lets a question be read at all: one ability asks no two different
 /// choices of one size, and a face that prints modes asks no other choice by
-/// number. A card that breaks either keeps its numbers in the chooser, and
-/// this says so before a player finds out.
+/// number. A card that breaks the first keeps its numbers in the chooser, and
+/// one that breaks the second is read only with the note of its question.
+/// This says so before a player finds out.
 #[test]
 fn a_question_of_the_pool_has_one_reading() {
     let mut torn = Vec::new();
@@ -228,7 +231,10 @@ fn a_question_of_the_pool_has_one_reading() {
             }
         }
     }
-    assert!(torn.is_empty(), "{torn:#?}");
+    assert_eq!(
+        torn,
+        ["Season of Gathering: prints modes and asks another choice"]
+    );
 }
 
 fn card(name: &str) -> CardIndex {
@@ -870,32 +876,16 @@ fn a_keyword_for_the_second_target_is_named() {
     }
 }
 
-/// The mode that declines "choose up to one" does nothing and says so in
-/// every language. A mode that does something keeps its printed sentence, and
-/// a card without modes has none to decline.
-#[test]
-fn choosing_no_mode_is_said() {
-    let horror = card("Hullbreaker Horror");
-    assert_eq!(
-        no_mode_words(Lang::En, horror, 0, 2).as_deref(),
-        Some("Do nothing")
-    );
-    for lang in Lang::SUPPORTED {
-        assert!(no_mode_words(lang, horror, 0, 2).is_some(), "{lang:?}");
-        for printed in [0, 1, 3] {
-            assert_eq!(no_mode_words(lang, horror, 0, printed), None);
-        }
-        assert_eq!(no_mode_words(lang, card("Lightning Bolt"), 0, 0), None);
-    }
-}
-
 /// What is resolving is read off the top of the stack only, and off the one
 /// ability the row names: Urborg's other abilities ask for nothing.
 #[test]
 fn only_the_topmost_ability_is_asked_what_it_does() {
     use baylee_cards_dsl::Effect;
-    let asks =
-        |view: &PlayerView| topmost_does(view, |effect| matches!(effect, Effect::ChooseOne { .. }));
+    let asks = |view: &PlayerView| {
+        topmost_instructions(view)
+            .iter()
+            .any(|effect| matches!(effect, Effect::ChooseOne { .. }))
+    };
     let name = "Urborg";
     let source = permanent(1, name);
     let id = source.id;
@@ -933,4 +923,453 @@ fn a_replaced_draw_says_what_is_revealed() {
             "Reveal cards until you reveal a nonland card".to_owned()
         ])
     );
+}
+
+/// What the paid side of cumulative upkeep costs where that is no mana (CR
+/// 702.24a): the price once for each age counter, or only that it is the
+/// upkeep where no few words say it. Never the number of counters, which the
+/// question does not carry.
+#[test]
+fn an_upkeep_without_mana_is_paid_in_words() {
+    use baylee_cards_dsl::{Amount, CounterKind, Effect, Filter, PlayerRel, counters};
+    const AGE: Amount = Amount::CountersOnSource(counters::AGE);
+    static CREATURES: &[Effect] = &[
+        Effect::SacrificeAmountForPlayers {
+            who: PlayerRel::You,
+            filter: &Filter::CREATURE,
+            amount: AGE,
+        },
+        Effect::SacrificeSelf,
+    ];
+    static CARDS: &[Effect] = &[
+        Effect::DiscardAmountForPlayers {
+            who: PlayerRel::You,
+            amount: AGE,
+        },
+        Effect::SacrificeSelf,
+    ];
+    static COUNTERS: &[Effect] = &[
+        Effect::AddCounter {
+            kind: CounterKind::M1M1,
+            amount: AGE,
+        },
+        Effect::SacrificeSelf,
+    ];
+    static ANYTHING: &[Effect] = &[
+        Effect::Repeat {
+            times: AGE,
+            effects: &[Effect::GainLife {
+                amount: Amount::Fixed(1),
+            }],
+        },
+        Effect::SacrificeSelf,
+    ];
+    // No upkeep: another player pays, or something else is counted.
+    static OTHERS: &[Effect] = &[
+        Effect::DiscardAmountForPlayers {
+            who: PlayerRel::EachOpponent,
+            amount: AGE,
+        },
+        Effect::Repeat {
+            times: Amount::Fixed(2),
+            effects: &[],
+        },
+    ];
+    let rows = |options, lang| {
+        Options::Effects(options, Onto::Source)
+            .words(lang, &[0, 1], None)
+            .expect("words for both")
+    };
+    assert_eq!(
+        rows(CREATURES, Lang::En),
+        [
+            "Pay the cumulative upkeep: sacrifice a creature per age counter",
+            "Sacrifice it"
+        ]
+    );
+    assert_eq!(
+        rows(CREATURES, Lang::De)[0],
+        "Die kumulativen Versorgungskosten bezahlen: je Altersmarke eine Kreatur opfern"
+    );
+    assert_eq!(
+        rows(CARDS, Lang::En)[0],
+        "Pay the cumulative upkeep: discard a card per age counter"
+    );
+    assert_eq!(
+        rows(COUNTERS, Lang::En)[0],
+        "Pay the cumulative upkeep: put 1 -1/-1 counter on this permanent per age counter"
+    );
+    assert_eq!(rows(ANYTHING, Lang::En)[0], "Pay the cumulative upkeep");
+    for lang in Lang::SUPPORTED {
+        for options in [CREATURES, CARDS, COUNTERS, ANYTHING] {
+            let rows = rows(options, lang);
+            assert_ne!(rows[0], rows[1], "{lang:?}");
+            assert!(rows[0].chars().count() <= TWO_LINES, "{lang:?}: {rows:?}");
+        }
+    }
+    for other in OTHERS.chunks(1) {
+        let other = Options::Effects(other, Onto::Source);
+        assert_eq!(other.words(Lang::En, &[0], None), None);
+    }
+}
+
+/// Where a countered spell, a returned creature or a card of a graveyard goes
+/// is one set of words, and a counter goes on or off what the option names.
+#[test]
+fn where_it_goes_and_what_is_put_on_it_is_said() {
+    use baylee_cards_dsl::effect::{CounterDestination, RemoveCounterCount, RemoveCounterSubject};
+    use baylee_cards_dsl::{Amount, CounterKind, Effect, Filter, TargetSpec};
+    static PLACES: &[Effect] = &[
+        Effect::CounterTargetSpellTo(CounterDestination::Hand),
+        Effect::CounterTargetSpellTo(CounterDestination::TopOfLibrary),
+        Effect::CounterTargetSpellTo(CounterDestination::BottomOfLibrary),
+        Effect::bounce(TargetSpec::Object(&Filter::CREATURE)),
+        Effect::PutTargetOnTopOfLibrary,
+    ];
+    static CHANGES: &[Effect] = &[
+        Effect::TurnFaceUp {
+            target: TargetSpec::EventObject,
+        },
+        Effect::AddCounterFilter {
+            filter: &Filter::Reference,
+            kind: CounterKind::P1P1,
+            amount: Amount::Fixed(1),
+        },
+        Effect::RemoveCounters {
+            subject: RemoveCounterSubject::Targets,
+            kind: Some(CounterKind::Lore),
+            count: RemoveCounterCount::Exact(Amount::Fixed(1)),
+        },
+    ];
+    // More than one thing, or a number the row would not say.
+    static UNSAID: &[Effect] = &[
+        Effect::AddCounterFilter {
+            filter: &Filter::CREATURE,
+            kind: CounterKind::P1P1,
+            amount: Amount::Fixed(1),
+        },
+        Effect::RemoveCounters {
+            subject: RemoveCounterSubject::Targets,
+            kind: Some(CounterKind::Lore),
+            count: RemoveCounterCount::AnyNumber,
+        },
+    ];
+    let rows = |options: &'static [Effect], lang| {
+        let all: Vec<usize> = (0..options.len()).collect();
+        Options::Effects(options, Onto::Target)
+            .words(lang, &all, None)
+            .expect("words for each")
+    };
+    assert_eq!(
+        rows(PLACES, Lang::En),
+        [
+            "Return it to its owner's hand",
+            "Put it on top of its owner's library",
+            "Put it on the bottom of its owner's library",
+            "Return it to its owner's hand",
+            "Put it on top of its owner's library",
+        ]
+    );
+    assert_eq!(
+        rows(CHANGES, Lang::En),
+        [
+            "Turn it face up",
+            "Put 1 +1/+1 counter on it",
+            "Remove 1 lore counter from the target"
+        ]
+    );
+    for lang in Lang::SUPPORTED {
+        let mut said = rows(CHANGES, lang);
+        said.dedup();
+        assert_eq!(said.len(), CHANGES.len(), "{lang:?}: {said:?}");
+    }
+    for option in UNSAID.chunks(1) {
+        assert_eq!(
+            Options::Effects(option, Onto::Target).words(Lang::En, &[0], None),
+            None
+        );
+    }
+}
+
+/// A side called by a color and a creature type, or by keywords, is told with
+/// the words those have in the player's language. A word of neither list is
+/// not guessed at.
+#[test]
+fn a_side_made_of_known_words_is_told_in_the_players_language() {
+    static CREATURES: &[&str] = &["White Citizen", "Green Saproling"];
+    static KEYWORDS: &[&str] = &["First strike and vigilance", "Vigilance and lifelink"];
+    static KINDS: &[&str] = &["Creature.", "Non-Aura enchantment."];
+    static FACTIONS: &[&str] = &["Brotherhood", "Enclave"];
+    static UNKNOWN: &[&[&str]] = &[
+        &["White Citizens of old"],
+        &["Plaid Citizen"],
+        &["Vigilance and valor"],
+    ];
+    let rows = |labels, lang| {
+        Options::Labels(labels)
+            .words(lang, &[0, 1], None)
+            .expect("words for both")
+    };
+    assert_eq!(
+        rows(CREATURES, Lang::En),
+        ["White Citizen", "Green Saproling"]
+    );
+    assert_eq!(
+        rows(KEYWORDS, Lang::En),
+        ["First strike, vigilance", "Vigilance, lifelink"]
+    );
+    assert_eq!(
+        rows(KEYWORDS, Lang::De),
+        ["Erstschlag, Wachsamkeit", "Wachsamkeit, Lebensverknüpfung"]
+    );
+    assert_eq!(rows(CREATURES, Lang::De)[0], "Bürger (weiß)");
+    assert_eq!(
+        rows(KINDS, Lang::De),
+        ["Kreatur", "Verzauberung, die keine Aura ist"]
+    );
+    assert_eq!(rows(FACTIONS, Lang::De), ["Bruderschaft", "Enklave"]);
+    for lang in Lang::SUPPORTED {
+        for labels in [CREATURES, KEYWORDS, KINDS, FACTIONS] {
+            let rows = rows(labels, lang);
+            assert_ne!(rows[0], rows[1], "{lang:?}");
+        }
+    }
+    for labels in UNKNOWN {
+        assert_eq!(Options::Labels(labels).words(Lang::En, &[0], None), None);
+    }
+}
+
+/// What a player chooses for somebody else's card (CR 701.55) is said to the
+/// one who chooses: "you" in the card is its controller, whoever is asked. A
+/// sentence of the definition is never shown.
+#[test]
+#[allow(clippy::too_many_lines)] // one entry per shape of side, and what each says
+fn a_choice_faced_for_anothers_card_is_said_to_who_faces_it() {
+    use baylee_cards::tokens::TREASURE;
+    use baylee_cards_dsl::effect::{
+        MultiPlayerChoice, MultiPlayerChoiceAggregate, PlayCostMode, PlayCount, PlaySource,
+        RevealUntilFound, RevealUntilRest,
+    };
+    use baylee_cards_dsl::{
+        Amount, CounterKind, Effect, Filter, PlayerRel, TargetSpec, ZoneRef, counters,
+    };
+    use baylee_core::generated::subtypes;
+    const YOU: PlayerRel = PlayerRel::You;
+    const IT: PlayerRel = PlayerRel::EventPlayer;
+    const TARGET: PlayerRel = PlayerRel::Chosen;
+    const fn faced(
+        players: PlayerRel,
+        branches: &'static [&'static [Effect]],
+    ) -> MultiPlayerChoice {
+        MultiPlayerChoice {
+            players,
+            labels: &["The one", "The other"],
+            branches,
+            secret: false,
+            aggregate: MultiPlayerChoiceAggregate::PerModeChooser,
+        }
+    }
+    const fn free(source: PlaySource) -> Effect {
+        Effect::Play {
+            source,
+            filter: &Filter::Any,
+            controller: YOU,
+            count: PlayCount::One,
+            cost: PlayCostMode::WithoutPayingManaCost,
+            cast_only: true,
+            copy: false,
+            exile_instead_of_graveyard: false,
+            optional: true,
+        }
+    }
+    const fn worth(hit: PlayerRel) -> Effect {
+        Effect::DealDamage {
+            amount: Amount::RememberedManaValue,
+            target: TargetSpec::Player(hit),
+        }
+    }
+    static CHOICES: [MultiPlayerChoice; 7] = [
+        faced(
+            TARGET,
+            &[
+                &[Effect::draw(3)],
+                &[Effect::CaptureAffected {
+                    first: &[Effect::Mill {
+                        amount: Amount::Fixed(3),
+                        target: YOU,
+                    }],
+                    then: &[worth(TARGET)],
+                }],
+            ],
+        ),
+        faced(
+            PlayerRel::DamagedPlayer,
+            &[
+                &[Effect::SacrificeFilter {
+                    who: IT,
+                    filter: &Filter::NONTOKEN_CREATURE,
+                }],
+                &[
+                    Effect::LoseLife {
+                        amount: Amount::Fixed(2),
+                        target: IT,
+                    },
+                    Effect::draw(1),
+                ],
+            ],
+        ),
+        faced(
+            IT,
+            &[
+                &[Effect::DiscardForPlayers { who: IT, count: 1 }],
+                &[Effect::PutFromHandOntoBattlefield {
+                    tapped: false,
+                    filter: &Filter::Or(&[
+                        Filter::HasSubtype(subtypes::creature::ROBOT),
+                        Filter::HasSubtype(subtypes::artifact::VEHICLE),
+                    ]),
+                    mana_value: None,
+                    optional: true,
+                }],
+            ],
+        ),
+        faced(
+            IT,
+            &[
+                &[Effect::RevealUntilThen {
+                    library: IT,
+                    filter: &Filter::NONLAND,
+                    count: Amount::Fixed(1),
+                    max_revealed: None,
+                    exile_while_revealing: true,
+                    found: RevealUntilFound::Exile,
+                    rest: RevealUntilRest::Exile,
+                    then: &[free(PlaySource::Subject(TargetSpec::EventObject))],
+                }],
+                &[Effect::CaptureAffected {
+                    first: &[Effect::ExileTop {
+                        who: IT,
+                        count: Amount::Fixed(4),
+                    }],
+                    then: &[worth(IT)],
+                }],
+            ],
+        ),
+        faced(
+            TARGET,
+            &[
+                &[Effect::DiscardForPlayers {
+                    who: TARGET,
+                    count: 3,
+                }],
+                &[free(PlaySource::Zone {
+                    zone: ZoneRef::Hand,
+                    owner: YOU,
+                })],
+            ],
+        ),
+        faced(
+            TARGET,
+            &[
+                &[Effect::CaptureAffected {
+                    first: &[Effect::Mill {
+                        amount: Amount::CountersOnSource(counters::INFLUENCE),
+                        target: YOU,
+                    }],
+                    then: &[Effect::LoseLife {
+                        amount: Amount::RememberedManaValue,
+                        target: TARGET,
+                    }],
+                }],
+                &[Effect::AddCounterFilter {
+                    filter: &Filter::This,
+                    kind: CounterKind::P1P1,
+                    amount: Amount::Fixed(2),
+                }],
+            ],
+        ),
+        faced(
+            IT,
+            &[
+                &[Effect::SacrificeFilter {
+                    who: IT,
+                    filter: &Filter::CREATURE,
+                }],
+                &[Effect::CreateTokenN {
+                    token: &TREASURE,
+                    amount: Amount::Fixed(2),
+                }],
+            ],
+        ),
+    ];
+    static THIRD: MultiPlayerChoice = faced(
+        IT,
+        &[
+            &[Effect::DiscardForPlayers {
+                who: PlayerRel::EachOpponent,
+                count: 1,
+            }],
+            &[Effect::LoseLife {
+                amount: Amount::Fixed(2),
+                target: TARGET,
+            }],
+        ],
+    );
+    let rows = |choice: &'static MultiPlayerChoice, lang| {
+        Options::Sides(choice).words(lang, &[0, 1], None)
+    };
+    let english: Vec<Vec<String>> = CHOICES
+        .iter()
+        .map(|choice| rows(choice, Lang::En).expect("words for both"))
+        .collect();
+    assert_eq!(
+        english,
+        [
+            [
+                "Its controller draws 3 cards",
+                "Its controller mills 3 cards: damage to you equal to their total mana value",
+            ],
+            [
+                "Sacrifice a nontoken creature",
+                "Lose 2 life, its controller draws a card",
+            ],
+            [
+                "Discard a card",
+                "Its controller may put a card from hand onto the battlefield (Robot / Vehicle)",
+            ],
+            [
+                "Exile cards from your library up to a nonland card, which its controller may cast \
+                 for free",
+                "Exile the top 4 cards of your library: damage to you equal to their total mana \
+                 value",
+            ],
+            [
+                "Discard 3 cards",
+                "Its controller may cast a spell from hand without paying its mana cost",
+            ],
+            [
+                "Its controller mills a card per influence counter: lose life equal to their \
+                 total mana value",
+                "Put 2 +1/+1 counters on this permanent",
+            ],
+            [
+                "Sacrifice a creature",
+                "Its controller creates 2 Treasure tokens",
+            ],
+        ]
+    );
+    for lang in Lang::SUPPORTED {
+        for choice in &CHOICES {
+            let said = rows(choice, lang).expect("words for both");
+            assert_ne!(said[0], said[1], "{lang:?}");
+            for row in said {
+                assert!(row.chars().count() <= TWO_LINES, "{lang:?}: {row}");
+                assert!(!row.contains("{0}"), "{lang:?}: {row}");
+            }
+        }
+    }
+    // What another player than the one asked loses is not theirs to read.
+    for at in 0..2 {
+        assert_eq!(super::sides::chosen(Lang::En, &THIRD, at), None);
+    }
 }

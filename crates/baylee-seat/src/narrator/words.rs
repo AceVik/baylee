@@ -9,7 +9,8 @@
 //! second path, named as such.
 
 use baylee_cards_dsl::KeywordSet;
-use baylee_client_core::interaction::Reselect;
+use baylee_client_core::interaction::{PileUse, Reselect};
+use baylee_core::ids::PlayerId;
 use baylee_core::mana::ManaColor;
 use baylee_core::types::{SupertypeSet, TypeSet};
 use baylee_engine::choice::{CardTotal, ChoicePrompt, Measure};
@@ -532,6 +533,30 @@ pub const fn reselect_prompt(about: Reselect) -> &'static str {
             "Choose the planeswalker or battle the creature attacks instead; choose none to have \
              it attack the player"
         }
+    }
+}
+
+/// What becomes of the pile chosen, and of the other one, `named` saying a
+/// player.
+#[must_use]
+pub fn pile_use(used: Option<PileUse>, named: impl Fn(PlayerId) -> String) -> String {
+    match used {
+        Some(PileUse::Hand { of: Some(player) }) => {
+            let player = named(player);
+            format!(
+                "it goes into the hand of {player}, and the other pile goes into that player's \
+                 graveyard."
+            )
+        }
+        Some(PileUse::Hand { of: None }) => {
+            "it goes into your hand, and the other pile goes into the graveyard.".into()
+        }
+        Some(PileUse::Destroyed) => "its permanents are destroyed.".into(),
+        Some(PileUse::Sacrificed) => "its permanents are sacrificed.".into(),
+        Some(PileUse::Exiled) => {
+            "it is exiled, and the other pile goes onto the battlefield.".into()
+        }
+        Some(PileUse::Other) | None => "the ability or spell says what becomes of it.".into(),
     }
 }
 

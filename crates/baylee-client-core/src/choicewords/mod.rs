@@ -89,17 +89,6 @@ pub fn option_words(
     one_reading(entering)
 }
 
-/// The words of choosing no mode: the mode without an instruction that
-/// "choose up to one" is offered beside the printed ones as (CR 603.3c). The
-/// card prints no sentence for it, and a number says nothing. `None` for
-/// every mode that does something, and for a card without such a mode.
-#[must_use]
-pub fn no_mode_words(lang: Lang, card: CardIndex, face: usize, mode: usize) -> Option<String> {
-    let modes = face_modes(baylee_cards::by_index(card)?.abilities_for_face(face));
-    let declines = modes.get(mode)?.effects.is_empty();
-    declines.then(|| words::nothing(lang))
-}
-
 /// How many modes the front modal ability of `card`'s face prints.
 fn printed_modes(card: CardIndex, face: usize) -> usize {
     baylee_cards::by_index(card).map_or(0, |def| face_modes(def.abilities_for_face(face)).len())
@@ -177,39 +166,58 @@ fn exactly(ability: Option<AbilityRef>, printed: RulesFace) -> Option<&'static A
         .get(usize::try_from(named.index).ok()?)
 }
 
-/// Whether the ability on top of the stack may carry out an instruction `is`
-/// knows. That is the ability resolving, and what a question asked now is
-/// about: it stays on the stack while it resolves (CR 608.2n), and nothing
+/// Every instruction that what is on top of the stack may carry out. That is
+/// what is resolving, and what a question asked now is about: a spell and an
+/// ability stay on the stack while they resolve (CR 608.2n), and nothing
 /// resolves but the topmost (CR 608.1).
-pub(crate) fn topmost_does(view: &PlayerView, is: fn(&Effect) -> bool) -> bool {
-    let Some(StackItem::Ability {
-        ability,
-        rules,
-        token,
-        ..
-    }) = view.stack.last().and_then(|row| row.stack_item.as_ref())
-    else {
-        return false;
+pub(crate) fn topmost_instructions(view: &PlayerView) -> Vec<&'static Effect> {
+    topmost(view)
+        .into_iter()
+        .flat_map(asked::each_instruction)
+        .collect()
+}
+
+/// The ability on top of the stack, or the spell as the ability it is; more
+/// than one where the row does not say which of its card it is.
+fn topmost(view: &PlayerView) -> Vec<&'static AbilityDef> {
+    let of_face = |(card, face): (CardIndex, usize)| {
+        baylee_cards::by_index(card)
+            .into_iter()
+            .flat_map(move |def| def.abilities_for_face(face))
     };
-    if let Some(named) = token {
-        return listed_by_token(named.token, named.index)
-            .is_some_and(|ability| asked::does(ability, is));
-    }
-    let Some(printed) = *rules else {
-        return false;
+    let Some(row) = view.stack.last() else {
+        return Vec::new();
     };
-    match exactly(*ability, printed) {
-        Some(ability) => asked::does(ability, is),
-        None => baylee_cards::by_index(printed.card).is_some_and(|def| {
-            def.abilities_for_face(usize::from(printed.face))
-                .iter()
-                .any(|ability| asked::does(ability, is))
-        }),
+    match &row.stack_item {
+        Some(StackItem::Ability {
+            token: Some(named), ..
+        }) => listed_by_token(named.token, named.index)
+            .into_iter()
+            .collect(),
+        Some(StackItem::Ability {
+            ability,
+            rules: Some(printed),
+            ..
+        }) => exactly(*ability, *printed).map_or_else(
+            || of_face((printed.card, usize::from(printed.face))).collect(),
+            |ability| vec![ability],
+        ),
+        Some(StackItem::Spell) => holder(view, row.id)
+            .into_iter()
+            .flat_map(of_face)
+            .filter(|ability| {
+                matches!(
+                    ability,
+                    AbilityDef::Spell { .. } | AbilityDef::ModalSpell { .. }
+                )
+            })
+            .collect(),
+        _ => Vec::new(),
     }
 }
 
 /// What the ability on top of the stack asks, when `object` is its source
-/// ([`topmost_does`] says why that one).
+/// ([`topmost_instructions`] says why that one).
 fn topmost_ability(view: &PlayerView, object: ObjectId) -> Option<Vec<Options>> {
     let Some(StackItem::Ability {
         source,

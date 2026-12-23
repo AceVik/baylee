@@ -83,6 +83,86 @@ pub fn pool_questions() -> Vec<PoolQuestion> {
     questions
 }
 
+/// Both questions about two piles (CR 700.3) of every card of the pool that
+/// has them made, as the player who makes them and then chooses would get
+/// them: which cards are the first pile, and which pile.
+#[must_use]
+pub fn pile_questions() -> Vec<[PoolQuestion; 2]> {
+    let mut questions = Vec::new();
+    for def in baylee_cards::all() {
+        for (face, name) in (0..).zip(def.faces.iter().map(|face| face.name)) {
+            for (index, ability) in (0..).zip(def.abilities_for_face(usize::from(face))) {
+                let face_down = asked::each_instruction(ability)
+                    .into_iter()
+                    .find_map(|effect| match effect {
+                        Effect::RevealAndSeparate { .. } | Effect::SeparateIntoTwoPiles { .. } => {
+                            Some(false)
+                        }
+                        Effect::SeparateFaceDownAndFaceUp { .. } => Some(true),
+                        _ => None,
+                    });
+                if let Some(face_down) = face_down {
+                    let printed_on = RulesFace {
+                        card: def.index,
+                        face,
+                    };
+                    let spell = matches!(ability, AbilityDef::Spell { .. });
+                    questions.push(piles(
+                        name,
+                        printed_on,
+                        (!spell).then_some(index),
+                        face_down,
+                    ));
+                }
+            }
+        }
+    }
+    questions
+}
+
+fn piles(
+    name: &'static str,
+    printed_on: RulesFace,
+    ability: Option<u32>,
+    face_down: bool,
+) -> [PoolQuestion; 2] {
+    let (first, second) = (token(3, 0, "Bear", 2, 2), token(4, 0, "Cat", 1, 1));
+    let player = PlayerId::new(0);
+    let hidden = ObjectId::face_down_in_pile(0);
+    [
+        Pending::ChooseCards {
+            player,
+            options: vec![first.id, second.id],
+            min: 0,
+            max: 2,
+            prompt: ChoicePrompt::FirstPile,
+            total: None,
+        },
+        Pending::ChoosePile {
+            player,
+            piles: vec![
+                vec![if face_down { hidden } else { first.id }],
+                vec![second.id],
+            ],
+            label: None,
+        },
+    ]
+    .map(|pending| {
+        let (view, object) = resolves(
+            name,
+            printed_on,
+            ability,
+            vec![first.clone(), second.clone()],
+        );
+        PoolQuestion {
+            name,
+            view,
+            pending,
+            note: note(object, printed_on, ability),
+        }
+    })
+}
+
 /// Both questions of every ability of the pool that sends a creature at
 /// something else (CR 508.7), as it resolves over one that attacks its
 /// controller: an attacking creature is offered, or a planeswalker of the
@@ -93,7 +173,7 @@ pub fn reselect_questions() -> Vec<(PoolQuestion, Reselect)> {
     for def in baylee_cards::all() {
         for (face, name) in (0..).zip(def.faces.iter().map(|face| face.name)) {
             for (index, ability) in (0..).zip(def.abilities_for_face(usize::from(face))) {
-                let reselects = asked::does(ability, |effect| {
+                let reselects = asked::each_instruction(ability).iter().any(|effect| {
                     matches!(
                         effect,
                         Effect::ReselectAttacked {
@@ -193,20 +273,10 @@ fn question(
     ability: Option<u32>,
     offered: &[usize],
 ) -> PoolQuestion {
-    let source = source(name, printed_on);
-    let object = source.id;
-    let view = ViewBuilder::new(2);
-    let view = if let Some(index) = ability {
-        view.with_battlefield(0, vec![source])
-            .with_stack(vec![resolving(name, object, printed_on, index)])
-    } else {
-        let mut spell = source;
-        spell.stack_item = Some(StackItem::Spell);
-        view.with_stack(vec![spell])
-    };
+    let (view, object) = resolves(name, printed_on, ability, Vec::new());
     PoolQuestion {
         name,
-        view: view.build(),
+        view,
         pending: Pending::ChooseCastMode {
             player: PlayerId::new(0),
             object,
@@ -214,6 +284,30 @@ fn question(
         },
         note: note(object, printed_on, ability),
     }
+}
+
+/// The table while an ability of `source`, or the spell itself, resolves
+/// beside `others`, and the object it is.
+fn resolves(
+    name: &str,
+    printed_on: RulesFace,
+    ability: Option<u32>,
+    mut others: Vec<PublicObject>,
+) -> (PlayerView, ObjectId) {
+    let mut source = source(name, printed_on);
+    let object = source.id;
+    let stack = if let Some(index) = ability {
+        others.push(source);
+        resolving(name, object, printed_on, index)
+    } else {
+        source.stack_item = Some(StackItem::Spell);
+        source
+    };
+    let view = ViewBuilder::new(2)
+        .with_battlefield(0, others)
+        .with_stack(vec![stack])
+        .build();
+    (view, object)
 }
 
 fn source(name: &str, printed_on: RulesFace) -> PublicObject {

@@ -203,3 +203,89 @@ fn a_reselecting_ability_of_the_pool_asks_both_questions_in_words() {
         assert!(text.contains(words), "{}: {text}", asked.name);
     }
 }
+
+/// Both questions about two piles (CR 700.3) of every card of the pool: which
+/// pile is chosen is told with what becomes of it, and a pile that lies face
+/// down is a number of cards and no name.
+#[test]
+fn the_piles_of_the_pool_say_what_becomes_of_them() {
+    let mut lost = Vec::new();
+    for [made, chosen] in baylee_client_core::choicewords::pool::pile_questions() {
+        let hidden = matches!(&chosen.pending, Pending::ChoosePile { piles, .. }
+            if piles[0].iter().any(|id| id.is_face_down_in_pile()));
+        let name = chosen.name;
+        let menu = |asked: baylee_client_core::choicewords::pool::PoolQuestion| {
+            let mut request = request(asked.view, asked.pending, LogTail::default());
+            request.note = Some(asked.note);
+            told(&request)
+        };
+        let (made, chosen) = (menu(made), menu(chosen));
+        assert_eq!(
+            made.contains("the cards of the face-down pile"),
+            hidden,
+            "{name}: {made}"
+        );
+        let row = "the face-down pile, 1 card that only the player who made it saw";
+        assert_eq!(chosen.contains(row), hidden, "{name}: {chosen}");
+        if !chosen.contains("it goes into your hand, and the other pile") {
+            lost.push(name);
+        }
+    }
+    lost.sort_unstable();
+    assert_eq!(
+        lost,
+        [
+            "Brilliant Ultimatum",
+            "Death or Glory",
+            "Do or Die",
+            "Liliana of the Veil",
+            "Truth or Tale"
+        ]
+    );
+}
+
+/// Do or Die, aimed at the seat itself: the creatures it separates are its
+/// own and the pile it then chooses is destroyed. "It goes into your hand" was
+/// said of it. The spell is read where the engine leaves it while it resolves.
+#[test]
+fn do_or_die_says_that_the_chosen_pile_is_destroyed() {
+    let (mut session, view, _) = position(
+        &["Swamp", "Swamp", "Golem Artisan", "Grizzly Bears"],
+        &["Do or Die"],
+        &[],
+    );
+    for land in view.battlefield.iter().filter(|o| o.name == "Swamp") {
+        session
+            .act_slice(ME, PlayerAction::ActivateManaAbility { source: land.id }, 0)
+            .expect("a Swamp");
+    }
+    let card = view.hand[0].id;
+    session
+        .act_slice(ME, PlayerAction::CastSpell { card }, 0)
+        .expect("Do or Die is paid for");
+    for _ in 0..50 {
+        let pending = session.pending().clone();
+        let player = pending.asked().expect("someone is asked");
+        let action = match pending {
+            Pending::ChoosePile { .. } => break,
+            Pending::ChooseTargets { .. } => PlayerAction::ChooseTargets {
+                objects: Vec::new(),
+                players: vec![ME],
+            },
+            Pending::ChoosePlayer { .. } => PlayerAction::ChoosePlayer(ME),
+            Pending::Priority { .. } => PlayerAction::PassPriority,
+            Pending::ChooseCards { options, .. } => PlayerAction::ChooseObjects {
+                objects: vec![options[0]],
+            },
+            other => panic!("unexpected question on the way: {other:?}"),
+        };
+        session
+            .act_slice(player, action, 0)
+            .expect("an offered answer");
+    }
+    let text = told(&asked_with_note(&session));
+    assert!(
+        text.contains("QUESTION: Choose one pile: its permanents are destroyed."),
+        "{text}"
+    );
+}

@@ -100,6 +100,7 @@ OptionControllerDraws =
     }
 OptionErupt = sacrificá-la: 1 de dano por { $counter } a cada jogador e a cada criatura sem voar
 OptionSacrificeSelf = sacrificar
+OptionPayUpkeep = pagar a manutenção cumulativa
 OptionHandToTop =
     { $count ->
         [one] colocar um card da sua mão no topo do seu grimório
@@ -142,3 +143,50 @@ SideBelieve = Acreditar
 SideDoubt = Duvidar
 SideNcr = RNC
 SideLegion = Legião
+OptionPayUpkeepEach = pagar a manutenção cumulativa: { $price } por { $counter }
+OptionRemoveCountersTarget = remover { $count } { $counter } do alvo
+OptionTurnFaceUp = virá-la com a face para cima
+OptionPutCountersOnIt = colocar { $count } { $counter } nela
+SideColoredCreature = { $creature } ({ $color })
+OptionDestroyArtifacts = destruir todos os artefatos
+OptionSacrificeNontokenCreature = sacrificar uma criatura que não seja ficha
+FacedControllerDraws =
+    { $count ->
+        [one] o controlador dela compra um card
+       *[other] o controlador dela compra { $count } cards
+    }
+FacedMillDamage =
+    { $count ->
+        [one] o controlador dela tritura um card: dano a você igual ao valor de mana dele
+       *[other] o controlador dela tritura { $count } cards: dano a você igual ao valor de mana total deles
+    }
+FacedMillLoseLife = o controlador dela tritura um card por { $counter }: perder vida igual ao valor de mana total deles
+FacedExileFreeCast = exilar cards do seu grimório até um que não seja terreno, que o controlador dela pode conjurar de graça
+FacedExileDamage =
+    { $count ->
+        [one] exilar o card do topo do seu grimório: dano a você igual ao valor de mana dele
+       *[other] exilar os { $count } cards do topo do seu grimório: dano a você igual ao valor de mana total deles
+    }
+FacedControllerCastsFree = o controlador dela pode conjurar uma mágica da mão sem pagar o custo de mana
+FacedControllerPutsFromHand = o controlador dela pode colocar um card da mão no campo de batalha ({ $kinds })
+FacedControllerToken = o controlador dela cria uma ficha de { $token }
+FacedControllerTokens = o controlador dela cria { $count } fichas de { $token }
+SideBrotherhood = Irmandade
+SideEnclave = Enclave
+SideNonAuraEnchantment = Encantamento que não seja Aura
+NounCardsForFaceDownPile =
+    { $count ->
+        [one] card para o montão virado para baixo (o resto forma o montão virado para cima)
+       *[other] cards para o montão virado para baixo (o resto forma o montão virado para cima)
+    }
+ChoosePileForHandOf = Escolha um montão para a mão de { $player }; o outro vai para o cemitério de { $player }
+FaceDownPileRow =
+    { $count ->
+        [one] Montão virado para baixo: { $count } card
+       *[other] Montão virado para baixo: { $count } cards
+    }
+FaceUpPileRow = Montão virado para cima: { $cards }
+ChoosePileDestroyed = Escolha o montão que será destruído
+ChoosePileSacrificed = Escolha o montão que será sacrificado
+ChoosePileExiled = Escolha o montão que será exilado; o outro vai para o campo de batalha
+ChooseOnePile = Escolha um dos dois montões

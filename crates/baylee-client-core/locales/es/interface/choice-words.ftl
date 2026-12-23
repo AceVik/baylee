@@ -100,6 +100,7 @@ OptionControllerDraws =
     }
 OptionErupt = sacrificarla: 1 de daño por { $counter } a cada jugador y a cada criatura sin volar
 OptionSacrificeSelf = sacrificar
+OptionPayUpkeep = pagar el mantenimiento acumulativo
 OptionHandToTop =
     { $count ->
         [one] poner una carta de tu mano en la parte superior de tu biblioteca
@@ -142,3 +143,50 @@ SideBelieve = Creer
 SideDoubt = Dudar
 SideNcr = RNC
 SideLegion = Legión
+OptionPayUpkeepEach = pagar el mantenimiento acumulativo: { $price } por { $counter }
+OptionRemoveCountersTarget = quitar { $count } { $counter } del objetivo
+OptionTurnFaceUp = ponerla boca arriba
+OptionPutCountersOnIt = poner { $count } { $counter } sobre ella
+SideColoredCreature = { $creature } ({ $color })
+OptionDestroyArtifacts = destruir todos los artefactos
+OptionSacrificeNontokenCreature = sacrificar una criatura que no sea ficha
+FacedControllerDraws =
+    { $count ->
+        [one] su controlador roba una carta
+       *[other] su controlador roba { $count } cartas
+    }
+FacedMillDamage =
+    { $count ->
+        [one] su controlador muele una carta: recibes daño igual a su valor de maná
+       *[other] su controlador muele { $count } cartas: recibes daño igual a su valor de maná total
+    }
+FacedMillLoseLife = su controlador muele una carta por { $counter }: pierdes vidas iguales a su valor de maná total
+FacedExileFreeCast = exiliar cartas de tu biblioteca hasta una que no sea tierra, que su controlador puede lanzar gratis
+FacedExileDamage =
+    { $count ->
+        [one] exiliar la primera carta de tu biblioteca: recibes daño igual a su valor de maná
+       *[other] exiliar las primeras { $count } cartas de tu biblioteca: recibes daño igual a su valor de maná total
+    }
+FacedControllerCastsFree = su controlador puede lanzar un hechizo de su mano sin pagar su coste de maná
+FacedControllerPutsFromHand = su controlador puede poner una carta de su mano en el campo de batalla ({ $kinds })
+FacedControllerToken = su controlador crea una ficha de { $token }
+FacedControllerTokens = su controlador crea { $count } fichas de { $token }
+SideBrotherhood = Hermandad
+SideEnclave = Enclave
+SideNonAuraEnchantment = Encantamiento que no sea aura
+NounCardsForFaceDownPile =
+    { $count ->
+        [one] carta para el montón boca abajo (el resto forma el montón boca arriba)
+       *[other] cartas para el montón boca abajo (el resto forma el montón boca arriba)
+    }
+ChoosePileForHandOf = Elige un montón para la mano de { $player }; el otro va a su cementerio
+FaceDownPileRow =
+    { $count ->
+        [one] Montón boca abajo: { $count } carta
+       *[other] Montón boca abajo: { $count } cartas
+    }
+FaceUpPileRow = Montón boca arriba: { $cards }
+ChoosePileDestroyed = Elige el montón que será destruido
+ChoosePileSacrificed = Elige el montón que será sacrificado
+ChoosePileExiled = Elige el montón que va al exilio; el otro va al campo de batalla
+ChooseOnePile = Elige uno de los dos montones

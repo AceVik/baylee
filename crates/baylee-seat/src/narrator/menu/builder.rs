@@ -256,6 +256,15 @@ impl Builder<'_, '_> {
                     _ if let Some(about) = reselects => {
                         self.table.for_decider(words::reselect_prompt(about))
                     }
+                    baylee_engine::choice::ChoicePrompt::FirstPile
+                        if baylee_client_core::interaction::first_pile_lies_face_down(
+                            self.table.view,
+                        ) =>
+                    {
+                        "Separate the cards into two piles: choose the cards of the face-down \
+                         pile (the rest form the face-up pile, which everybody sees)"
+                            .into()
+                    }
                     baylee_engine::choice::ChoicePrompt::SacrificeFor { player } => format!(
                         "Choose the permanents that {} sacrifices",
                         self.table.player(*player)
@@ -464,27 +473,46 @@ impl Builder<'_, '_> {
                 ..
             } => self.arrange(cards, piles, *prompt),
             Pending::ChoosePile { piles, label, .. } => {
-                match label {
-                    Some(attacker) => {
-                        let attacker = self.table.named(*attacker);
-                        self.line(self.table.for_decider(&format!(
-                            "QUESTION: Raging River: choose \"left\" (pile1) or \"right\" \
+                if let Some(attacker) = label {
+                    let attacker = self.table.named(*attacker);
+                    self.line(self.table.for_decider(&format!(
+                        "QUESTION: Raging River: choose \"left\" (pile1) or \"right\" \
                              (pile2) for your attacking {attacker}. This combat only \
                              creatures with flying and creatures in the chosen pile may \
                              block it."
-                        )));
-                    }
-                    None => self.line(self.table.for_decider(
-                        "QUESTION: Choose one pile: it goes into your hand, and the other pile \
-                         goes into the graveyard.",
-                    )),
+                    )));
+                } else {
+                    let used = baylee_client_core::interaction::pile_use(
+                        &self.request.pending,
+                        self.table.view,
+                    );
+                    let becomes = words::pile_use(used, |player| self.table.player(player));
+                    self.line(
+                        self.table
+                            .for_decider(&format!("QUESTION: Choose one pile: {becomes}")),
+                    );
                 }
+                let face_down = label.is_none()
+                    && baylee_client_core::interaction::first_pile_lies_face_down(self.table.view);
                 for (i, pile) in piles.iter().enumerate() {
-                    let names: Vec<String> = pile.iter().map(|&o| self.table.named(o)).collect();
-                    let label = if names.is_empty() {
-                        "(an empty pile)".into()
+                    let label = if face_down && i == 0 {
+                        format!(
+                            "the face-down pile, {} that only the player who made it saw",
+                            words::count(pile.len(), "card")
+                        )
                     } else {
-                        names.join(", ")
+                        let names: Vec<String> =
+                            pile.iter().map(|&o| self.table.named(o)).collect();
+                        let cards = if names.is_empty() {
+                            "(an empty pile)".into()
+                        } else {
+                            names.join(", ")
+                        };
+                        if face_down {
+                            format!("the face-up pile: {cards}")
+                        } else {
+                            cards
+                        }
                     };
                     self.option(
                         format!("pile{}", i + 1),

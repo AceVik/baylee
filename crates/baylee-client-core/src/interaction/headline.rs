@@ -149,6 +149,7 @@ impl Prompt {
 
     /// Names historical retargets only through an exact-incarnation callback.
     #[must_use]
+    #[allow(clippy::too_many_lines)] // One line per question.
     pub fn headline_naming_targets(
         &self,
         lang: Lang,
@@ -257,9 +258,7 @@ impl Prompt {
                 .unwrap_or_else(|| number_line(lang, *min, *max, *reason, &name)),
             Self::ChoosePlayer { .. } => Phrase::ChoosePlayer.text(lang).to_string(),
             Self::CastMode { options, .. } => cast_choice_headline(options, lang),
-            Self::ChoosePile { label: None, .. } => {
-                Phrase::ChoosePileForHand.text(lang).to_string()
-            }
+            Self::ChoosePile { label: None, .. } => Phrase::ChooseOnePile.text(lang).to_string(),
             // Raging River asks once per attacker, and the question can only
             // be answered when it says which attacker it is about.
             Self::ChoosePile {
@@ -282,6 +281,13 @@ impl Prompt {
             }
             .text(lang)
             .to_string(),
+            Self::FaceDownPile { min, max } => choose_line(
+                lang,
+                Phrase::NounCardsForFaceDownPile,
+                u32::from(*min),
+                u32::from(*max),
+            ),
+            Self::TakePile(used) => pile_line(lang, *used, statics),
             Self::YesNo { question, whose } => yes_no_line(lang, *question, *whose, statics, &name),
             Self::GameOver => Phrase::TheGameIsOver.text(lang).to_string(),
         }
@@ -329,6 +335,22 @@ fn choose_cards_line(
         _ => foreign_library_line(lang, reason, min, max, library, statics)
             .unwrap_or_else(|| cards_line(lang, reason, min, max, statics, name)),
     }
+}
+
+/// A choice of one of two piles, said by what becomes of it.
+fn pile_line(lang: Lang, used: PileUse, statics: Option<&GameStatic>) -> String {
+    match used {
+        PileUse::Hand { of: Some(player) } => {
+            return Phrase::ChoosePileForHandOf.fill(lang, &[&seat_name(lang, statics, player)]);
+        }
+        PileUse::Hand { of: None } => Phrase::ChoosePileForHand,
+        PileUse::Destroyed => Phrase::ChoosePileDestroyed,
+        PileUse::Sacrificed => Phrase::ChoosePileSacrificed,
+        PileUse::Exiled => Phrase::ChoosePileExiled,
+        PileUse::Other => Phrase::ChooseOnePile,
+    }
+    .text(lang)
+    .to_string()
 }
 
 /// A choice of cards from or onto another player's library, said with whose
@@ -946,6 +968,7 @@ fn counters_named(
         CounterKind::Reach => say(Phrase::LogCountersReach, &[]),
         CounterKind::Trample => say(Phrase::LogCountersTrample, &[]),
         CounterKind::Vigilance => say(Phrase::LogCountersVigilance, &[]),
+        baylee_cards_dsl::counters::AGE => say(Phrase::LogCountersAge, &[]),
         CounterKind::Custom(id) => {
             let noun = say(Phrase::LogCountersOther, &[]);
             baylee_cards_dsl::counters::ASSIGNED

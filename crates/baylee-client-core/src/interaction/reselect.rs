@@ -9,7 +9,7 @@ use baylee_core::ids::ObjectId;
 use baylee_engine::choice::{ChoicePrompt, Pending};
 use baylee_view::PlayerView;
 
-use crate::choicewords::topmost_does;
+use crate::choicewords::topmost_instructions;
 
 /// What one of the two questions is about.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -25,10 +25,10 @@ pub enum Reselect {
 #[must_use]
 pub fn reselects(pending: &Pending, view: &PlayerView) -> Option<Reselect> {
     let options = one_or_none(pending)?;
-    topmost_does(view, |effect| {
-        matches!(effect, Effect::ReselectAttacked { .. })
-    })
-    .then(|| about(options, view))
+    topmost_instructions(view)
+        .iter()
+        .any(|effect| matches!(effect, Effect::ReselectAttacked { .. }))
+        .then(|| about(options, view))
 }
 
 /// The options of a choice of one or none that says nothing more.

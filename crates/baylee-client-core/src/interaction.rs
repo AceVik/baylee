@@ -54,6 +54,8 @@ mod opening_hand;
 mod reselect;
 pub use opening_hand::{luck_offer, luck_offer_card, luck_offer_labels, luck_offer_line};
 pub use reselect::{Reselect, reselects};
+mod two_piles;
+pub use two_piles::{PileUse, first_pile_lies_face_down, pile_use};
 mod ending;
 pub use ending::{
     Outcome, ending_reason, loss_lines, loss_phrases, outcome, table_losses, verdict,
@@ -360,6 +362,17 @@ pub enum Prompt {
     /// (CR 508.7). Only [`Interaction::prompt_in`] says so: the engine's
     /// question is a plain choice of one or none.
     Reselect(Reselect),
+    /// Which cards lie in the face-down one of two piles, the rest being the
+    /// face-up one (CR 700.3). Only [`Interaction::prompt_in`] says so.
+    FaceDownPile {
+        /// The fewest cards.
+        min: u8,
+        /// The most.
+        max: u8,
+    },
+    /// Which of two piles, said by what becomes of it. Only
+    /// [`Interaction::prompt_in`] says so, off what resolves.
+    TakePile(PileUse),
     /// A yes-or-no question.
     YesNo {
         /// What is being decided.
@@ -1014,9 +1027,9 @@ impl Interaction {
     #[must_use]
     pub fn prompt_in(&self, view: &PlayerView) -> Prompt {
         if self.is_mine()
-            && let Some(about) = reselects(&self.pending, view)
+            && let Some(told) = self.told_by_the_stack(view)
         {
-            return Prompt::Reselect(about);
+            return told;
         }
         let mut prompt = self.prompt();
         match &mut prompt {
@@ -1030,6 +1043,26 @@ impl Interaction {
             _ => {}
         }
         prompt
+    }
+
+    /// A question that the engine asks in a shape many effects share, said by
+    /// what is resolving.
+    fn told_by_the_stack(&self, view: &PlayerView) -> Option<Prompt> {
+        if let Pending::ChooseCards {
+            min,
+            max,
+            prompt: ChoicePrompt::FirstPile,
+            ..
+        } = &self.pending
+        {
+            return first_pile_lies_face_down(view).then_some(Prompt::FaceDownPile {
+                min: *min,
+                max: *max,
+            });
+        }
+        reselects(&self.pending, view)
+            .map(Prompt::Reselect)
+            .or_else(|| pile_use(&self.pending, view).map(Prompt::TakePile))
     }
 
     /// The one permanent this question is about, where it names one: the

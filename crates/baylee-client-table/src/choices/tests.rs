@@ -1068,6 +1068,7 @@ fn inspirit_s_two_modes_say_the_card_s_own_words() {
 fn every_mode_in_the_pool_is_a_row_in_the_card_s_words() {
     let mut modes_seen = 0usize;
     let mut declined = 0usize;
+    let mut unnamed = Vec::new();
     let mut faces_seen = 0usize;
     for def in baylee_cards::all() {
         let modes = baylee_cards::lines::face_modes(def.abilities_for_face(CAST_FACE));
@@ -1100,12 +1101,10 @@ fn every_mode_in_the_pool_is_a_row_in_the_card_s_words() {
                 continue;
             }
             modes_seen += 1;
-            assert!(
-                !row.label.is_empty() && row.label != number,
-                "{} mode {at} is drawn as {:?}, not in the card's words",
-                def.name(),
-                row.label
-            );
+            if row.label.is_empty() || row.label == number {
+                unnamed.push(format!("{} mode {at}: {:?}", def.name(), row.label));
+                continue;
+            }
             let oracle = baylee_cards::oracle::face(def.index, CAST_FACE)
                 .expect("a pool card has its Oracle text");
             let oracle_rules: String = oracle
@@ -1133,6 +1132,7 @@ fn every_mode_in_the_pool_is_a_row_in_the_card_s_words() {
             def.name()
         );
     }
+    assert!(unnamed.is_empty(), "not in the card's words: {unnamed:#?}");
     // The walk's own floor: a pool that lost its modal cards, or a
     // reading of modes that found none, would pass everything above.
     assert!(faces_seen >= 10, "only {faces_seen} modal faces walked");
@@ -1176,6 +1176,52 @@ fn no_question_of_the_pool_is_drawn_by_number() {
     }
     assert!(numbered.is_empty(), "{numbered:#?}");
     assert!(questions.len() > 60, "only {} questions", questions.len());
+}
+
+/// The pile that lies face down has nothing to name but how many cards are in
+/// it, none included; the one beside it is named as any pile is. Neither ever
+/// reads "?".
+#[test]
+fn a_face_down_pile_is_a_number_of_cards() {
+    let hidden: Vec<ObjectId> = (0..2).map(ObjectId::face_down_in_pile).collect();
+    let row = |pile: &[ObjectId], at, face_down| {
+        pile_row(Lang::En, FaceNames::default(), pile, at, false, face_down)
+    };
+    assert_eq!(row(&hidden, 0, true), "Face-down pile: 2 cards");
+    assert_eq!(row(&hidden[..1], 0, true), "Face-down pile: 1 card");
+    assert_eq!(row(&[], 0, true), "Face-down pile: 0 cards");
+    assert_eq!(row(&[], 1, true), "Face-up pile: no cards");
+    assert_eq!(row(&[], 0, false), "Pile 1: no cards");
+}
+
+/// The rows of every choice of two piles in the pool, as its card resolves.
+#[test]
+fn the_piles_of_the_pool_are_told_apart() {
+    for [_, chosen] in baylee_client_core::choicewords::pool::pile_questions() {
+        let baylee_engine::choice::Pending::ChoosePile { piles, .. } = &chosen.pending else {
+            unreachable!("the second question is which pile")
+        };
+        let names = FaceNames {
+            view: Some(&chosen.view),
+            texts: None,
+        };
+        let rows = pile_rows(Lang::En, names, piles, false);
+        let hidden = piles[0].iter().any(|id| id.is_face_down_in_pile());
+        let starts = if hidden {
+            ["Face-down pile: ", "Face-up pile: "]
+        } else {
+            ["Pile 1: ", "Pile 2: "]
+        };
+        for (row, start) in rows.iter().zip(starts) {
+            assert!(
+                row.label.starts_with(start),
+                "{}: {}",
+                chosen.name,
+                row.label
+            );
+            assert!(!row.label.contains('?'), "{}: {}", chosen.name, row.label);
+        }
+    }
 }
 
 /// Every paged chooser reads a page one way: an empty list is one empty

@@ -203,12 +203,11 @@ pub(super) fn as_it_resolves(ability: &'static AbilityDef) -> Vec<Options> {
     asked
 }
 
-/// Whether carrying `ability` out may be an instruction `is` knows, however
-/// deep in it.
-pub(super) fn does(ability: &'static AbilityDef, is: fn(&Effect) -> bool) -> bool {
-    let mut found = false;
+/// Every instruction that carrying `ability` out may be, however deep in it.
+pub(super) fn each_instruction(ability: &'static AbilityDef) -> Vec<&'static Effect> {
+    let mut found = Vec::new();
     for (effects, _) in instructions(ability) {
-        Effect::walk(effects, &mut 0, &mut |effect| found |= is(effect));
+        Effect::walk(effects, &mut 0, &mut |effect| found.push(effect));
     }
     found
 }

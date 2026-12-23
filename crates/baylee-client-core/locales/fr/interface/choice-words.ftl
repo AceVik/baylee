@@ -112,6 +112,7 @@ OptionControllerDraws =
     }
 OptionErupt = sacrifier : 1 blessure par { $counter } à chaque joueur et à chaque créature sans le vol
 OptionSacrificeSelf = sacrifier
+OptionPayUpkeep = payer l’entretien cumulatif
 OptionHandToTop =
     { $count ->
         [one] mettre une carte de votre main au-dessus de votre bibliothèque
@@ -154,3 +155,50 @@ SideBelieve = Croire
 SideDoubt = Douter
 SideNcr = RNC
 SideLegion = Légion
+OptionPayUpkeepEach = payer l’entretien cumulatif : { $price } par { $counter }
+OptionRemoveCountersTarget = retirer { $count } { $counter } de la cible
+OptionTurnFaceUp = la retourner face visible
+OptionPutCountersOnIt = mettre { $count } { $counter } sur elle
+SideColoredCreature = { $creature } ({ $color })
+OptionDestroyArtifacts = détruire tous les artefacts
+OptionSacrificeNontokenCreature = sacrifier une créature non-jeton
+FacedControllerDraws =
+    { $count ->
+        [one] son contrôleur pioche une carte
+       *[other] son contrôleur pioche { $count } cartes
+    }
+FacedMillDamage =
+    { $count ->
+        [one] son contrôleur meule une carte : blessures pour vous égales à sa valeur de mana
+       *[other] son contrôleur meule { $count } cartes : blessures pour vous égales à leur valeur de mana totale
+    }
+FacedMillLoseLife = son contrôleur meule une carte par { $counter } : perdre leur valeur de mana totale en points de vie
+FacedExileFreeCast = exiler des cartes de votre bibliothèque jusqu’à une non-terrain, que son contrôleur peut lancer sans payer
+FacedExileDamage =
+    { $count ->
+        [one] exiler la carte du dessus de votre bibliothèque : blessures pour vous égales à sa valeur de mana
+       *[other] exiler les { $count } cartes du dessus de votre bibliothèque : leur valeur de mana totale en blessures pour vous
+    }
+FacedControllerCastsFree = son contrôleur peut lancer un sort de sa main sans payer son coût de mana
+FacedControllerPutsFromHand = son contrôleur peut mettre une carte de sa main sur le champ de bataille ({ $kinds })
+FacedControllerToken = son contrôleur crée un jeton { $token }
+FacedControllerTokens = son contrôleur crée { $count } jetons { $token }
+SideBrotherhood = Confrérie
+SideEnclave = Enclave
+SideNonAuraEnchantment = Enchantement non-aura
+NounCardsForFaceDownPile =
+    { $count ->
+        [one] carte pour la pile face cachée (le reste forme la pile face visible)
+       *[other] cartes pour la pile face cachée (le reste forme la pile face visible)
+    }
+ChoosePileForHandOf = Choisissez une pile pour la main de { $player } ; l’autre va dans son cimetière
+FaceDownPileRow =
+    { $count ->
+        [one] Pile face cachée : { $count } carte
+       *[other] Pile face cachée : { $count } cartes
+    }
+FaceUpPileRow = Pile face visible : { $cards }
+ChoosePileDestroyed = Choisissez la pile qui sera détruite
+ChoosePileSacrificed = Choisissez la pile qui sera sacrifiée
+ChoosePileExiled = Choisissez la pile qui sera exilée ; l’autre va sur le champ de bataille
+ChooseOnePile = Choisissez une des deux piles

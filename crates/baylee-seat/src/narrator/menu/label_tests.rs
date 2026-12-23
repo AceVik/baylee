@@ -150,6 +150,6 @@ fn the_mode_that_chooses_nothing_says_so() {
             },
         )
     };
-    assert_eq!(label(2), "Do nothing");
+    assert_eq!(label(2), "Choose none of these modes: nothing happens");
     assert!(label(0).contains("Return target spell"), "{}", label(0));
 }
