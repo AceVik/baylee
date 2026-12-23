@@ -25,6 +25,38 @@ fn two_bears() -> (Plan, GamePreset) {
     ])
 }
 
+fn mixed_spells() -> (Plan, GamePreset) {
+    let (plan, mut preset) = opening_preset(&[
+        "24 Forest".into(),
+        "10 Grizzly Bears".into(),
+        "10 Runeclaw Bear".into(),
+        "16 Hill Giant".into(),
+    ]);
+    preset.seed = 41;
+    (plan, preset)
+}
+
+#[test]
+fn mixed_opening_exposes_distinct_mechanical_scores() -> Result<()> {
+    let (plan, preset) = mixed_spells();
+    let game = Session::new(&preset).context("mixed opening")?;
+    let (_, view) = [PlayerId::new(0), PlayerId::new(1)]
+        .into_iter()
+        .find_map(|s| game.view_for_with_announcement_context(s))
+        .context("opening question")?;
+    let scores = view
+        .hand
+        .iter()
+        .filter_map(|card| plan.features(card.card.index))
+        .map(|axes| axes[2].to_bits())
+        .collect::<std::collections::BTreeSet<_>>();
+    ensure!(
+        scores.len() >= 2,
+        "need two distinct visible synergy scores"
+    );
+    Ok(())
+}
+
 #[test]
 fn opening_spells_have_a_mechanical_link_only_with_a_distinct_partner() {
     use baylee_core::generated::index::{GRIZZLY_BEARS, RUNECLAW_BEAR};
@@ -126,7 +158,8 @@ fn comparison(root: &Path, digest: &str) -> Result<Value> {
     ensure!(identity.depth_graph_sha256.get(&2) == Some(&identity.onnx_sha256));
     let alone = fixture(&mut net, bear_preset())?;
     let paired = fixture(&mut net, two_bears())?;
-    Ok(json!({"schema": "deck_plan_frozen_v2", "alone": alone, "paired": paired}))
+    let mixed = fixture(&mut net, mixed_spells())?;
+    Ok(json!({"schema": "deck_plan_frozen_v3", "alone": alone, "paired": paired, "mixed": mixed}))
 }
 
 #[test]

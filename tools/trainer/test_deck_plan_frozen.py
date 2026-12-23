@@ -1,4 +1,4 @@
-"""Opt-in CPU test for two Rust-packed Encoder 11 decisions. No optimizer or labels."""
+"""Opt-in CPU test for Rust-packed Encoder 11 decisions. No optimizer or labels."""
 
 import json
 import os
@@ -85,17 +85,17 @@ class FrozenDeckPlanTests(unittest.TestCase):
         self.assertTrue(root.is_absolute())
         torch.set_num_threads(1)
         cases = json.load(sys.stdin)
-        self.assertEqual(cases["schema"], "deck_plan_frozen_v2")
+        self.assertEqual(cases["schema"], "deck_plan_frozen_v3")
         net = self._load_player(root)
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
         session = ort.InferenceSession(str(root / "graphs" / "model.k2.onnx"), options,
                                        providers=["CPUExecutionProvider"])
-        for key in ("alone", "paired"):
+        for key in ("alone", "paired", "mixed"):
             with self.subTest(case=key):
-                self._check_decision(net, session, cases[key], paired=key == "paired")
+                self._check_decision(net, session, cases[key], key)
 
-    def _check_decision(self, net, session, fixture, paired):
+    def _check_decision(self, net, session, fixture, case):
         inputs = self._inputs(fixture["tensors"])
         rows = fixture["frame"]["entities"]
         known = torch.tensor([[row is not None for row in rows]], dtype=torch.bool)
@@ -107,9 +107,9 @@ class FrozenDeckPlanTests(unittest.TestCase):
         self.assertTrue(torch.isfinite(features[known]).all().item())
         self.assertTrue((~known).any().item())
         mechanical = DeckPlanProjection.axes.index("mean_mechanical")
-        if paired:
+        if case == "paired":
             self.assertTrue((features[known][:, mechanical] > 0).all().item())
-        else:
+        elif case == "alone":
             self.assertEqual(features[known].count_nonzero().item(), 0)
         args = tuple(inputs[name] for name in M4.INPUT_NAMES)
         baseline = net(*args)
@@ -129,17 +129,44 @@ class FrozenDeckPlanTests(unittest.TestCase):
         # Probe the policy derivative, even for an all-zero spell vector.
         # The fifth column represents a known spell independently of its scores.
         logits = outputs[1]
-        active = logits[inputs["cand_mask"][:, :logits.size(1)]]
+        choices = inputs["cand_mask"][:, :logits.size(1)]
+        active = logits[choices]
         self.assertGreaterEqual(active.numel(), 2)
-        loss = F.cross_entropy(active[None], active.detach().argmin().view(1))
+        target = active.detach().argmin().view(1)
+        loss = F.cross_entropy(active[None], target)
         self.assertTrue(torch.isfinite(loss).item())
-        loss.backward()
-        self.assertTrue(torch.isfinite(layer.weight.grad).all().item())
-        self.assertGreater(layer.weight.grad[:, -1].abs().max().item(), 0)
-        if paired:
-            self.assertGreater(layer.weight.grad[:, mechanical].abs().max().item(), 0)
+        grad, signal = torch.autograd.grad(loss, (layer.weight, projected[0]))
+        self.assertTrue(torch.isfinite(grad).all().item())
+        self.assertGreater(grad[:, -1].abs().max().item(), 0)
+        if case != "alone":
+            self.assertGreater(grad[:, mechanical].abs().max().item(), 0)
         else:
-            self.assertEqual(layer.weight.grad[:, :-1].count_nonzero().item(), 0)
+            self.assertEqual(grad[:, :-1].count_nonzero().item(), 0)
+
+        if case == "mixed":
+            # Keep the board, spell mask, menu and target fixed. At zero
+            # weights only the derivative for the swapped column may move.
+            visible = known[0].nonzero().flatten()
+            scores = features[0, visible, mechanical]
+            i, j = visible[scores.argmin()], visible[scores.argmax()]
+            self.assertGreater(scores.max().item(), scores.min().item())
+            swapped = features.clone()
+            swapped[0, i, mechanical] = features[0, j, mechanical]
+            swapped[0, j, mechanical] = features[0, i, mechanical]
+            control = layer((board, pad), swapped, known)
+            other = net(*args, encoded_board=control)[1]
+            self.assertTrue(torch.equal(logits, other))
+            control_loss = F.cross_entropy(other[choices][None], target)
+            control_grad, = torch.autograd.grad(control_loss, layer.weight)
+            delta = grad - control_grad
+            elsewhere = torch.arange(delta.size(1)) != mechanical
+            self.assertEqual(delta[:, elsewhere].count_nonzero().item(), 0)
+            row_grad = signal[0, M4.RECURRENT_SLOTS:]
+            expected = (scores.max() - scores.min()) * (row_grad[j] - row_grad[i])
+            self.assertGreater(expected.norm().item(), 0)
+            self.assertGreater(delta[:, mechanical].norm().item(), 0)
+            torch.testing.assert_close(delta[:, mechanical], expected, atol=1e-10, rtol=1e-4)
+            print(f"swap_gradient_delta={delta[:, mechanical].norm().item():.8g}", flush=True)
         self.assertTrue(all(p.grad is None for p in net.parameters()))
 
         # A nonzero probe must change exactly the known entity positions.
@@ -150,6 +177,6 @@ class FrozenDeckPlanTests(unittest.TestCase):
             expected = board.clone()
             expected[:, M4.RECURRENT_SLOTS:] += known.unsqueeze(-1)
             self.assertTrue(torch.equal(changed, expected))
-        print(f"paired={paired} max_onnx_error={error:.8g} "
-              f"mechanical_grad_norm={layer.weight.grad[:, mechanical].norm().item():.8g} "
-              f"known_grad_norm={layer.weight.grad[:, -1].norm().item():.8g}", flush=True)
+        print(f"case={case} max_onnx_error={error:.8g} "
+              f"mechanical_grad_norm={grad[:, mechanical].norm().item():.8g} "
+              f"known_grad_norm={grad[:, -1].norm().item():.8g}", flush=True)
