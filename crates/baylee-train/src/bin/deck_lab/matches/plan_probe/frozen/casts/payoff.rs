@@ -1,5 +1,5 @@
 //! A rules outcome for the two legal actions, independent of policy scores.
-use super::{GamePreset, Plan, Session, locate, setup, tap_forests};
+use super::{Choice::BearElf, GamePreset, Plan, Session, setup};
 use crate::matches::plan_probe::alignment::relations;
 use crate::matches::plan_probe::{project, tests::opening_preset};
 use anyhow::{Context as _, Result, ensure};
@@ -10,7 +10,7 @@ use baylee_train::features4::EncodedCandidates4;
 use baylee_train::features11::{encode_candidates11, encode_state11};
 use baylee_view::{CounterKind, PlayerView, PublicObject};
 
-mod mana_value;
+pub(in crate::matches::plan_probe::frozen) mod mana_value;
 
 const PILOT: PlayerId = PlayerId::new(0);
 const PLUS_ONE: CounterKind = CounterKind::Plus {
@@ -49,7 +49,7 @@ fn resolve(game: &mut Session) -> Result<PlayerView> {
 fn play(plan: &Plan, preset: &GamePreset, partner: CardIndex, selected: usize) -> Result<()> {
     let mut game = Session::new(preset).context("payoff scenario")?;
     ensure!(game.take_over(PILOT) && game.take_over(PlayerId::new(1)));
-    tap_forests(&mut game, PILOT, |_| Ok(()))?;
+    BearElf.tap_forests(&mut game, PILOT, |_| Ok(()))?;
     let (pending, view) = game
         .view_for_with_announcement_context(PILOT)
         .context("spell choice")?;
@@ -59,7 +59,7 @@ fn play(plan: &Plan, preset: &GamePreset, partner: CardIndex, selected: usize) -
 
     let state = encode_state11(&view, Some(&pending), None, &[None, None]);
     let menu = encode_candidates11(&state, &view, &pending);
-    let casts = locate(&pending, &view, &state, &menu)?;
+    let casts = BearElf.locate(&pending, &view, &state, &menu)?;
     let frame = project(plan, &view, &state);
     let partner_row = state.find_entity(before.id).context("partner entity")?;
     let links = relations::links(&view, &pending, &state, &menu);
@@ -135,13 +135,13 @@ fn mask_unavailable_sources_and_misaligned_candidates() -> Result<()> {
     let (_, preset) = position(ELVISH_VANGUARD, false);
     let mut game = Session::new(&preset).context("link scenario")?;
     ensure!(game.take_over(PILOT));
-    tap_forests(&mut game, PILOT, |_| Ok(()))?;
+    BearElf.tap_forests(&mut game, PILOT, |_| Ok(()))?;
     let (pending, view) = game
         .view_for_with_announcement_context(PILOT)
         .context("spell choice")?;
     let state = encode_state11(&view, Some(&pending), None, &[None, None]);
     let menu = encode_candidates11(&state, &view, &pending);
-    let [bear, elf] = locate(&pending, &view, &state, &menu)?;
+    let [bear, elf] = BearElf.locate(&pending, &view, &state, &menu)?;
     let source = permanent(&view, ELVISH_VANGUARD)?.id;
     let mask = |change: fn(&mut PublicObject)| {
         let mut altered = view.clone();
@@ -193,13 +193,13 @@ fn grouped_vanguards_require_agreement_from_both_members() -> Result<()> {
     }
     let mut game = Session::new(&preset).context("grouped partners")?;
     ensure!(game.take_over(PILOT));
-    tap_forests(&mut game, PILOT, |_| Ok(()))?;
+    BearElf.tap_forests(&mut game, PILOT, |_| Ok(()))?;
     let (pending, mut view) = game
         .view_for_with_announcement_context(PILOT)
         .context("spell choice")?;
     let state = encode_state11(&view, Some(&pending), None, &[None, None]);
     let menu = encode_candidates11(&state, &view, &pending);
-    let casts = locate(&pending, &view, &state, &menu)?;
+    let casts = BearElf.locate(&pending, &view, &state, &menu)?;
     let ids: Vec<_> = view
         .battlefield
         .iter()

@@ -1,6 +1,8 @@
 //! Distinguish a trigger on casting from a trigger on entering the battlefield.
-use super::{PILOT, PLUS_ONE, opening_preset, permanent, resolve, tap_forests};
+use super::super::Choice::CourserSpider;
+use super::{GamePreset, PILOT, PLUS_ONE, Plan, opening_preset, permanent, resolve};
 use crate::matches::plan_probe::alignment::relations;
+use crate::matches::plan_probe::project;
 use anyhow::{Context as _, Result, ensure};
 use baylee_core::generated::index::{
     CENTAUR_COURSER, FOREST, GIANT_SPIDER, LURKING_LIZARDS, WILLOW_ELF,
@@ -11,8 +13,8 @@ use baylee_engine::choice::{Pending, PlayerAction};
 use baylee_gamehost::Session;
 use baylee_train::features11::{encode_candidates11, encode_state11};
 
-fn table(partner: CardIndex, reversed: bool) -> Result<Session> {
-    let (_, mut preset) = opening_preset(&[
+fn position(partner: CardIndex, reversed: bool) -> (Plan, GamePreset) {
+    let (plan, mut preset) = opening_preset(&[
         "24 Forest".into(),
         "17 Centaur Courser".into(),
         "17 Giant Spider".into(),
@@ -41,15 +43,25 @@ fn table(partner: CardIndex, reversed: bool) -> Result<Session> {
         take(FOREST),
         take(partner),
     ];
-    let mut game = Session::new(&preset).context("mana value scenario")?;
-    ensure!(game.take_over(PILOT) && game.take_over(PlayerId::new(1)));
-    tap_forests(&mut game, PILOT, |_| Ok(()))?;
-    tap_forests(&mut game, PILOT, |_| Ok(()))?;
-    Ok(game)
+    (plan, preset)
 }
 
-fn play(partner: CardIndex, reversed: bool, selected: CardIndex) -> Result<()> {
-    let mut game = table(partner, reversed)?;
+pub(in crate::matches::plan_probe::frozen) fn positions()
+-> impl Iterator<Item = (&'static str, CardIndex, (Plan, GamePreset))> {
+    [
+        ("lizards", LURKING_LIZARDS, false),
+        ("mana_willow", WILLOW_ELF, false),
+        ("lizards_reversed", LURKING_LIZARDS, true),
+        ("mana_willow_reversed", WILLOW_ELF, true),
+    ]
+    .into_iter()
+    .map(|(name, partner, reversed)| (name, partner, position(partner, reversed)))
+}
+
+fn play(plan: &Plan, preset: &GamePreset, partner: CardIndex, selected: CardIndex) -> Result<()> {
+    let mut game = Session::new(preset).context("mana value scenario")?;
+    ensure!(game.take_over(PILOT) && game.take_over(PlayerId::new(1)));
+    CourserSpider.tap_forests(&mut game, PILOT, |_| Ok(()))?;
     let (pending, view) = game
         .view_for_with_announcement_context(PILOT)
         .context("cast")?;
@@ -58,15 +70,20 @@ fn play(partner: CardIndex, reversed: bool, selected: CardIndex) -> Result<()> {
     };
     let state = encode_state11(&view, Some(&pending), None, &[None, None]);
     let menu = encode_candidates11(&state, &view, &pending);
+    let spells = CourserSpider.locate(&pending, &view, &state, &menu)?;
+    let frame = project(plan, &view, &state);
     assert_eq!(legal.castable.len(), 2);
     let before = permanent(&view, partner)?;
+    let partner_row = state.find_entity(before.id).context("partner entity")?;
+    let features = frame.entities[partner_row].context("missing partner features")?;
+    assert_eq!(Some(features), plan.features(partner));
     let links = relations::links(&view, &pending, &state, &menu);
     assert_eq!(links.len(), 2);
     let counts = relations::mana_cast_counts(&links, menu.candidates.len());
     assert_eq!(counts.iter().flatten().count(), 2);
     assert_eq!(before.counter_count(PLUS_ONE), 0);
     let mut choice = None;
-    for (incoming, value) in [(CENTAUR_COURSER, 3), (GIANT_SPIDER, 4)] {
+    for (spell, (incoming, value)) in spells.iter().zip([(CENTAUR_COURSER, 3), (GIANT_SPIDER, 4)]) {
         let held = view
             .hand
             .iter()
@@ -75,18 +92,16 @@ fn play(partner: CardIndex, reversed: bool, selected: CardIndex) -> Result<()> {
         assert_eq!(held.mana_value, value);
         assert!(legal.castable.contains(&held.id));
         let action = PlayerAction::CastSpell { card: held.id };
-        let (candidate, row) = menu
-            .candidates
-            .iter()
-            .enumerate()
-            .find(|(_, c)| c.action.as_ref() == Some(&action))
-            .context("candidate")?;
-        assert_eq!(row.card_id, incoming.get());
+        let candidate = spell.candidate;
+        assert_eq!(menu.candidates[candidate].action.as_ref(), Some(&action));
+        let row = frame.entities[spell.entity].context("missing hand features")?;
+        assert_eq!(Some(row), plan.features(incoming));
         let link = links
             .iter()
             .find(|l| l.candidate == candidate)
             .context("link")?;
-        assert_eq!(Some(link.partner), state.find_entity(before.id));
+        assert_eq!(link.partner, partner_row);
+        assert!(!link.shared_type);
         assert_eq!(link.entry_counter, (partner == WILLOW_ELF).then_some(false));
         let matches = partner == LURKING_LIZARDS && value == 4;
         assert_eq!(link.mana_cast_counter, Some(matches));
@@ -113,10 +128,7 @@ fn play(partner: CardIndex, reversed: bool, selected: CardIndex) -> Result<()> {
                 .mana_cast_counter,
             None
         );
-        assert_eq!(
-            state.find_entity(held.id),
-            Some(usize::try_from(row.entity_idx)?)
-        );
+        assert_eq!(state.find_entity(held.id), Some(spell.entity));
         if incoming == selected {
             choice = Some((held.id, action));
         }
@@ -138,11 +150,9 @@ fn play(partner: CardIndex, reversed: bool, selected: CardIndex) -> Result<()> {
 
 #[test]
 fn four_mana_triggers_on_cast_but_three_mana_does_not() -> Result<()> {
-    for partner in [LURKING_LIZARDS, WILLOW_ELF] {
-        for reversed in [false, true] {
-            for selected in [CENTAUR_COURSER, GIANT_SPIDER] {
-                play(partner, reversed, selected)?;
-            }
+    for (_, partner, (plan, preset)) in positions() {
+        for selected in [CENTAUR_COURSER, GIANT_SPIDER] {
+            play(&plan, &preset, partner, selected)?;
         }
     }
     Ok(())
