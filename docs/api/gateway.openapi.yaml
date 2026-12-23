@@ -509,13 +509,15 @@ paths:
           description: Central or host unavailable
   /auth/central/admin:
     post:
-      summary: Sign in to the admin console with Baylee Central
+      summary: Sign in as a gateway's administrator with Baylee Central
       description: |-
         Trades an `admin` gateway token from Baylee Central for a
-        bearer that works on the admin listener only. It lasts as long as the token
-        and is not renewed; Central revokes it when the account stops being an
-        admin here. Not on the migration gateway. A ban and `426` carry a refusal,
-        every other refusal is a bare status.
+        bearer for this gateway's administration: `/manage/…` here, and the admin
+        listener, which takes none on the official gateway. It plays no game and
+        opens no other route. It lasts as long as the token, and a later token of
+        the same session carries it on (`POST /auth/central/refresh`); Central
+        revokes it when the account stops being an administrator here. A ban and
+        `426` carry a refusal, every other refusal is a bare status.
       operationId: central_admin_login
       tags:
       - Central
@@ -538,7 +540,7 @@ paths:
         "401":
           description: The token is not good here, its session was revoked, or the account is a guest
         "403":
-          description: "The account is banned here: `banned`. Bare: this is the migration gateway, or the account must choose a new password first"
+          description: "The account is banned here: `banned`. Bare: the account must choose a new password first"
           content:
             application/json:
               schema:
@@ -1876,6 +1878,363 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
         "503":
           description: The account store is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  /manage/overview:
+    get:
+      summary: A gateway's counts, for its administrator
+      description: |-
+        What this gateway holds now and the days before, in counts:
+        `GET /admin/stats`, asked for from the game client. The bearer is an
+        `admin` session (`POST /auth/central/admin`) Central vouched for within 15
+        minutes. A read is not logged.
+      operationId: overview
+      tags:
+      - Administration
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManageOverview"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            Ten refused bearers from this address in five minutes, or 240 requests of this
+            session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+        "503":
+          description: The gateway's database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  /manage/live:
+    get:
+      summary: Who is here now, and at which table, for an administrator
+      description: |-
+        `GET /admin/live`, asked for from the game client: the
+        accounts here, since when and where, the tables with their chairs, and the
+        engine agents; and for each table what the caller may do at it. No address,
+        no hand and no chat. An administrator who follows a game unseen is in no
+        list here either. A read is not logged.
+      operationId: live
+      tags:
+      - Administration
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ManageLive"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            Ten refused bearers from this address in five minutes, or 240 requests of this
+            session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+        "503":
+          description: The gateway's database is unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  /manage/metrics:
+    get:
+      summary: A gateway's measurements, for its administrator
+      description: |-
+        `GET /admin/metrics`, asked for from the game client: what the
+        machine, the gateway, its database and its games use, sampled every 5
+        seconds into an hour of memory. `since` leaves out what the page has. The
+        columns of one game come with `game`, never those of all of them. A read is
+        not logged.
+      operationId: metrics
+      tags:
+      - Administration
+      parameters:
+      - name: since
+        in: query
+        required: false
+        description: "Only samples taken after this moment, in Unix seconds: what a page that is open does not have yet. All of them without it."
+        schema:
+          type: integer
+          format: int64
+          minimum: 0
+      - name: game
+        in: query
+        required: false
+        description: The one game whose columns come with the answer.
+        schema:
+          type: string
+      security:
+      - bearer: []
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MetricsSnapshot"
+        "400":
+          description: Not a moment, or a game's id over 64 characters
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is
+            read
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            Ten refused bearers from this address in five minutes, or 240 requests of this
+            session in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+                format: int64
+                minimum: 0
+              description: Seconds to wait
+  "/manage/games/{id}/close":
+    post:
+      summary: End a running game, as its gateway's administrator
+      description: |-
+        Ends a running game the way `POST /admin/games/{id}/close`
+        does: through its engine, every seat told why, nobody winning or losing. A
+        ranked match ended so has no result and moves no rating. Asked for with a
+        token Central signed at that moment, so an administrator whose account was
+        disabled or signed out everywhere cannot. Whoever sits at the table cannot
+        end it from here, nor can anybody a match two hosts run together. Logged
+        with the administrator's account at Central.
+      operationId: close
+      tags:
+      - Administration
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The game's id
+        schema:
+          type: string
+      security:
+      - bearer: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ManageClose"
+        required: true
+      responses:
+        "202":
+          description: The engine was told, or the game ended
+        "400":
+          description: >-
+            Not an order to close (an unknown field included), or no reason, one over 200
+            characters or of two lines
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request, or the token is not this session's, is older than 30
+            seconds, or was refused
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: No such table
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "409":
+          description: The table is not being played, the caller sits at it, or two hosts run it
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "413":
+          description: The body is over 4 KiB
+        "429":
+          description: As for a read, or more than ten games followed or ended in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: The gateway's database or Central's keys are unavailable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  "/manage/games/{id}/watch":
+    post:
+      summary: Follow a running game unseen, as its gateway's administrator
+      description: |-
+        A single-use ticket for `GET /games/{id}/watch`, whose socket
+        then carries the public table as a spectator sees it: no hand, no
+        face-down card, no chat. Nobody is told of it, the count of spectators
+        included, and a table closed to spectators can be followed too. Asked for
+        with a token Central signed at that moment. At most two games for an
+        administrator, two administrators for a game and eight sockets for a
+        gateway. The socket closes when the right ends: at once when Central
+        revokes the session, and 15 minutes after Central last vouched for it. Not
+        logged.
+      operationId: watch
+      tags:
+      - Administration
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The game's id
+        schema:
+          type: string
+      security:
+      - bearer: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WatchOrder"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WatchGrant"
+        "400":
+          description: Not `{"token"}`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "401":
+          description: >-
+            The bearer is no administrator's session, or Central's last word on it is older
+            than 15 minutes
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: >-
+            A browser's request, or the token is not this session's, is older than 30
+            seconds, or was refused
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: No such game
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "409":
+          description: >-
+            It is not being played or still starting, it started before the update that
+            allows this, the caller sits at it, two hosts run it, or it is an Adventure
+            encounter, a Tower run or a challenge
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "413":
+          description: The body is over 4 KiB
+        "429":
+          description: >-
+            As for a read, more than ten games followed or ended in a minute, or no place
+            left
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: The gateway's database or Central's keys are unavailable, or no ticket is left
           content:
             application/json:
               schema:
@@ -7761,6 +8120,16 @@ components:
       required:
       - lists
       description: "`GET /banlists`."
+    Barred:
+      type: string
+      enum:
+      - not_playing
+      - starting
+      - before_update
+      - seated
+      - two_hosts
+      - own_rules
+      description: Why an administrator may not follow a game, or not end it.
     Batch:
       type: object
       properties:
@@ -8434,6 +8803,371 @@ components:
       - G
       - C
       description: A colour of mana.
+    ConsoleAccountCounts:
+      type: object
+      properties:
+        registered:
+          type: integer
+          format: int64
+          description: Accounts that are not guests.
+        with_email:
+          type: integer
+          format: int64
+          description: Of those, the ones with an e-mail address.
+        confirmed_email:
+          type: integer
+          format: int64
+          description: Of those, the ones whose address was confirmed.
+        created:
+          $ref: "#/components/schemas/ConsoleSince"
+          description: Registered accounts made in each window that still exist.
+        decks:
+          type: integer
+          format: int64
+          description: Players' own decks.
+      required:
+      - registered
+      - with_email
+      - confirmed_email
+      - created
+      - decks
+      description: "`GET /admin/stats`'s registered accounts."
+    ConsoleAgentCounts:
+      type: object
+      properties:
+        connected:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Engine agents connected now.
+        local:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Of those, the ones on this machine's unix socket.
+        capacity:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          description: How many games they may run together; `null` when one of them has no bound.
+        games:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The games they were asked to run.
+      required:
+      - connected
+      - local
+      - capacity
+      - games
+      description: "`GET /admin/stats`'s engine agents."
+    ConsoleDay:
+      type: object
+      properties:
+        day:
+          type: string
+          description: The day, `YYYY-MM-DD` in UTC.
+          format: date
+        registered:
+          type: integer
+          format: int64
+          description: Registered accounts made that day that still exist.
+        guests:
+          type: integer
+          format: int64
+          description: Guests made that day that still exist.
+        started:
+          type: integer
+          format: int64
+          description: Recorded games started that day.
+        finished:
+          type: integer
+          format: int64
+          description: Recorded games finished that day.
+        players:
+          type: integer
+          format: int64
+          description: Accounts that sat in a game started that day.
+      required:
+      - day
+      - registered
+      - guests
+      - started
+      - finished
+      - players
+      description: One UTC day of the admin console's statistics.
+    ConsoleGameCounts:
+      type: object
+      properties:
+        running:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Games being played (as `/health` counts them).
+        local_running:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Of those, games whose engine runs on this machine.
+        waiting:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Rooms waiting for players.
+        seats_awaiting_engine:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Seats of running games whose engine has not dialled back yet.
+        recorded:
+          type: integer
+          format: int64
+          description: "Games with a record: every hosted game whose engine sent the first piece of it."
+        started:
+          $ref: "#/components/schemas/ConsoleSince"
+          description: Recorded games started in each window.
+        finished:
+          type: integer
+          format: int64
+          description: Recorded games whose record is complete.
+        finished_since:
+          $ref: "#/components/schemas/ConsoleSince"
+          description: Of those, the ones finished in each window.
+        record_bytes:
+          type: integer
+          format: int64
+          description: The bytes every record holds together.
+        avg_secs_30d:
+          type: integer
+          format: int64
+          description: >-
+            The mean length in seconds of the games finished in the last 30 days; `0` for
+            none.
+      required:
+      - running
+      - local_running
+      - waiting
+      - seats_awaiting_engine
+      - recorded
+      - started
+      - finished
+      - finished_since
+      - record_bytes
+      - avg_secs_30d
+      description: "`GET /admin/stats`'s games."
+    ConsoleGateway:
+      type: object
+      properties:
+        name:
+          type:
+          - string
+          - "null"
+          description: The name it shows (`BAYLEE_GATEWAY_NAME`), `null` for none.
+        registration:
+          $ref: "#/components/schemas/Registration"
+          description: Who may come in new (`BAYLEE_REGISTRATION`).
+        uptime_secs:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Seconds this process has served.
+        terms:
+          type: boolean
+          description: Whether it has terms of use.
+        central:
+          type: boolean
+          description: >-
+            Whether it is connected to Baylee Central (`BAYLEE_CENTRAL_CONFIG_FILE`), which
+            is how a Central sign-in reaches it.
+        auth_mode:
+          $ref: "#/components/schemas/AuthMode"
+          description: "Who comes in: guests, Baylee Central's accounts, or both (`GET /admin/auth-mode`)."
+        auth_mode_source:
+          type: string
+          description: "Where that comes from: the operator's `BAYLEE_AUTH_MODE`, an admin's choice, or the default."
+          enum:
+          - environment
+          - console
+          - default
+      required:
+      - name
+      - registration
+      - uptime_secs
+      - terms
+      - central
+      - auth_mode
+      - auth_mode_source
+      allOf:
+      - $ref: "#/components/schemas/Build"
+      description: "`GET /admin/stats`'s gateway."
+    ConsoleGuestCounts:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+          description: Whether guests are let in (the auth mode is `guests` or `mixed`).
+        live:
+          type: integer
+          format: int64
+          description: Guest accounts now, each one a live session leads to until the next sweep.
+        cap:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          description: How many guests may be live at once (`BAYLEE_GUEST_CAP`); `null` for no cap.
+        created:
+          $ref: "#/components/schemas/ConsoleSince"
+          description: Guests made in each window that still exist.
+      required:
+      - enabled
+      - live
+      - cap
+      - created
+      description: "`GET /admin/stats`'s guests."
+    ConsoleLive:
+      type: object
+      properties:
+        at:
+          type: string
+          description: When it was read, RFC 3339 in UTC.
+          format: date-time
+        players:
+          type: array
+          items:
+            $ref: "#/components/schemas/LivePlayer"
+          description: Every account with a lobby socket open or a chair at a waiting or running table.
+        tables:
+          type: array
+          items:
+            $ref: "#/components/schemas/LiveTable"
+          description: The waiting rooms first, then the running games, newest first.
+        agents:
+          type: array
+          items:
+            $ref: "#/components/schemas/LiveAgent"
+          description: The engine agents connected now, by id.
+      required:
+      - at
+      - players
+      - tables
+      - agents
+      description: "`GET /admin/live`."
+    ConsoleOnline:
+      type: object
+      properties:
+        players:
+          type: integer
+          format: int64
+          minimum: 0
+          description: >-
+            Accounts with a lobby socket open or a chair at a running game (`GET
+            /lobby/stats`'s `players_online`).
+        in_lobby:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Accounts with a lobby socket open.
+        seated:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Accounts in a chair of a running game.
+        sessions_live:
+          type: integer
+          format: int64
+          description: "Sessions that have not lapsed, which is not presence: a guest's lasts 30 days."
+        accounts_signed_in:
+          type: integer
+          format: int64
+          description: Accounts with at least one such session.
+      required:
+      - players
+      - in_lobby
+      - seated
+      - sessions_live
+      - accounts_signed_in
+      description: "`GET /admin/stats`'s presence."
+    ConsoleSince:
+      type: object
+      properties:
+        today_utc:
+          type: integer
+          format: int64
+          description: Since midnight UTC today.
+        last_7d:
+          type: integer
+          format: int64
+          description: In the last 7 × 24 hours.
+        last_30d:
+          type: integer
+          format: int64
+          description: In the last 30 × 24 hours.
+      required:
+      - today_utc
+      - last_7d
+      - last_30d
+      description: How many of something there were since three moments.
+    ConsoleStats:
+      type: object
+      properties:
+        at:
+          type: string
+          description: When the counts were taken, RFC 3339 in UTC.
+          format: date-time
+        gateway:
+          $ref: "#/components/schemas/ConsoleGateway"
+          description: This gateway and its build.
+        accounts:
+          $ref: "#/components/schemas/ConsoleAccountCounts"
+          description: Registered accounts.
+        guests:
+          $ref: "#/components/schemas/ConsoleGuestCounts"
+          description: Guest accounts.
+        online:
+          $ref: "#/components/schemas/ConsoleOnline"
+          description: Who is online now.
+        games:
+          $ref: "#/components/schemas/ConsoleGameCounts"
+          description: Games, in the lobby now and as recorded.
+        agents:
+          $ref: "#/components/schemas/ConsoleAgentCounts"
+          description: The engine agents connected now.
+        social:
+          description: "Friends and chat: `devices`, `friendships`, `groups`, `pending_slots` and `sockets`, all counts; `null` when the gateway has none or its counts could not be read."
+          type:
+          - object
+          - "null"
+          properties:
+            devices:
+              type: integer
+            friendships:
+              type: integer
+            groups:
+              type: integer
+            pending_slots:
+              type: integer
+            sockets:
+              type: integer
+        daily:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConsoleDay"
+          description: The last 30 UTC days, oldest first, today last.
+      required:
+      - at
+      - gateway
+      - accounts
+      - guests
+      - online
+      - games
+      - agents
+      - social
+      - daily
+      description: "`GET /admin/stats`."
     Converter:
       type: object
       properties:
@@ -10124,6 +10858,70 @@ components:
       required:
       - handle
       description: A friend request.
+    GameColumns:
+      type: object
+      properties:
+        game_id:
+          type: string
+          description: The game it runs.
+        pid:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: Its process id.
+        cpu:
+          type: array
+          items:
+            type:
+            - number
+            - "null"
+            format: double
+          description: Cores used, per sample; `null` where a sample did not have it.
+        rss:
+          type: array
+          items:
+            type:
+            - integer
+            - "null"
+            format: int64
+            minimum: 0
+          description: Resident memory in bytes, per sample; `null` where a sample did not have it.
+      required:
+      - game_id
+      - pid
+      - cpu
+      - rss
+      description: One engine process of the latest sample, over the whole ring.
+    GameShown:
+      type: object
+      properties:
+        game_id:
+          type: string
+          description: The game it runs.
+        pid:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: Its process id.
+        cpu:
+          type:
+          - number
+          - "null"
+          format: double
+          description: Cores used over the interval (0.5 is half a core); `null` on its first sample.
+        rss:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Resident memory, in bytes.
+      required:
+      - game_id
+      - pid
+      - cpu
+      - rss
+      description: One engine process in a sample.
     Games:
       type: object
       properties:
@@ -10604,6 +11402,58 @@ components:
       required:
       - seat
       description: The chair whose player becomes the room's host.
+    HostNow:
+      type: object
+      properties:
+        uptime_secs:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          description: Seconds since the host booted; `null` off Linux.
+        mem_total:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          description: The host's memory in bytes; `null` off Linux.
+        disk_total:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          description: The disk's size in bytes, as this process could fill it.
+        disk_path:
+          type: string
+          description: The filesystem whose space is reported (`/`).
+        db_size:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          description: The database's size in bytes; `null` until it was asked.
+        load:
+          type:
+          - array
+          - "null"
+          items:
+            type: number
+            format: double
+          minItems: 3
+          maxItems: 3
+          description: The 1-, 5- and 15-minute load averages; `null` off Linux.
+      required:
+      - uptime_secs
+      - mem_total
+      - disk_total
+      - disk_path
+      - db_size
+      - load
+      description: "`GET /admin/metrics`'s host."
     HostedOrdered:
       type: object
       properties:
@@ -11235,6 +12085,311 @@ components:
       - restricted
       - banned_as_commander
       description: "What a list says about a card: `banned` out of every deck, `restricted` one copy, `banned_as_commander` in the deck but not leading it."
+    LiveAgent:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The agent's id.
+        name:
+          type: string
+          description: Its name (`BAYLEE_AGENT_NAME`).
+        local:
+          type: boolean
+          description: Whether it came in on this machine's unix socket.
+        capacity:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: How many games it may run at once; `0` for no bound.
+        games:
+          type: integer
+          format: int64
+          minimum: 0
+          description: How many it runs.
+        cores:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: >-
+            Its machine's cores; `null` where the agent does not measure, as one on the
+            gateway's own Linux machine, which the gateway's own numbers describe.
+        cpu:
+          type:
+          - number
+          - "null"
+          format: double
+          description: The share of them that is busy, 0 to 1.
+        mem_total:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          description: Its machine's memory in bytes.
+        mem_used:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          description: Bytes of it in use.
+      required:
+      - id
+      - name
+      - local
+      - capacity
+      - games
+      - cores
+      - cpu
+      - mem_total
+      - mem_used
+      description: An engine agent in the live view.
+    LivePlayer:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The account's id.
+          format: uuid
+        handle:
+          type:
+          - string
+          - "null"
+          description: Its handle, `Name#tag`.
+        guest:
+          type:
+          - boolean
+          - "null"
+          description: Whether it is a guest.
+        in_lobby:
+          type: boolean
+          description: Whether a lobby socket of it is open.
+        playing:
+          type:
+          - string
+          - "null"
+          description: The id of the running game it sits in, or `null`.
+        waiting:
+          type:
+          - string
+          - "null"
+          description: The id of the waiting room it sits in, or `null`.
+        watching:
+          type: array
+          items:
+            type: string
+          description: The running games it follows as a spectator.
+        since:
+          type:
+          - string
+          - "null"
+          description: >-
+            Since when it has had a socket open here without a break, RFC 3339 in UTC;
+            `null` for one that is only seated.
+      required:
+      - id
+      - handle
+      - guest
+      - in_lobby
+      - playing
+      - waiting
+      - watching
+      - since
+      description: An account that is here now.
+    LiveSeat:
+      type: object
+      properties:
+        seat:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The chair's number.
+        kind:
+          $ref: "#/components/schemas/SeatKind"
+          description: Whether the chair is for a person or the house AI.
+        ai:
+          type:
+          - string
+          - "null"
+          description: The house AI's profile, `null` for a person's chair.
+        account_id:
+          type:
+          - string
+          - "null"
+          description: The account in it, or that handed it to a seat bridge; `null` for none.
+        player:
+          type:
+          - string
+          - "null"
+          description: The handle of the account in it, or `null`.
+        guest:
+          type:
+          - boolean
+          - "null"
+          description: Whether that account is a guest.
+        bridge:
+          type:
+          - string
+          - "null"
+          description: The name a seat bridge sits under (`LLM-…`), or `null`.
+        bridged_by:
+          type:
+          - string
+          - "null"
+          description: The handle of the account that handed the chair to the bridge, or `null`.
+        hosted:
+          description: The hosted model ordered for this chair, or `null`.
+          type:
+          - object
+          - "null"
+          properties:
+            profile:
+              type: string
+            label:
+              type: string
+            vendor:
+              type: string
+            model:
+              type: string
+            state:
+              type: string
+              enum:
+              - starting
+              - ready
+              - failed
+            note:
+              type:
+              - string
+              - "null"
+        deck:
+          type: string
+          description: The deck's name.
+        format:
+          type:
+          - string
+          - "null"
+          description: The deck's format, or `null`.
+        ready:
+          type: boolean
+          description: Whether the chair is ready.
+        team:
+          type:
+          - integer
+          - "null"
+          format: int32
+          minimum: 0
+          maximum: 255
+          description: The chair's team, `null` for none.
+      required:
+      - seat
+      - kind
+      - ai
+      - account_id
+      - player
+      - guest
+      - bridge
+      - bridged_by
+      - hosted
+      - deck
+      - format
+      - ready
+      - team
+      description: A chair of a table in the live view.
+    LiveTable:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The game's id.
+        name:
+          type: string
+          description: The room's name.
+        state:
+          type: string
+          description: Whether it is waiting for players or being played.
+          enum:
+          - waiting
+          - playing
+        host:
+          type:
+          - string
+          - "null"
+          description: The host's handle, or `null`.
+        host_id:
+          type:
+          - string
+          - "null"
+          description: The host's account id, or `null`.
+        created_at:
+          type: string
+          description: When the room was opened, RFC 3339 in UTC.
+          format: date-time
+        started_at:
+          type:
+          - string
+          - "null"
+          description: When play began, RFC 3339 in UTC; `null` while it waits.
+          format: date-time
+        kind:
+          $ref: "#/components/schemas/TableKind"
+          description: What kind of table it is.
+        spectators:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: How many spectators the players are told of.
+        locked:
+          type: boolean
+          description: Whether the room has a password (never what).
+        rematch:
+          type: boolean
+          description: Whether it is a rematch of an earlier game.
+        decide_secs:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: Seconds a player has for each decision.
+        engine:
+          type: boolean
+          description: Whether its engine is attached.
+        engine_local:
+          type: boolean
+          description: Whether its engine runs on this machine.
+        agent:
+          type:
+          - string
+          - "null"
+          description: The engine agent running it, by name (its id when the agent is gone), or `null`.
+        seats:
+          type: array
+          items:
+            $ref: "#/components/schemas/LiveSeat"
+          description: Its chairs.
+      required:
+      - id
+      - name
+      - state
+      - host
+      - host_id
+      - created_at
+      - started_at
+      - kind
+      - spectators
+      - locked
+      - rematch
+      - decide_secs
+      - engine
+      - engine_local
+      - agent
+      - seats
+      description: A table of the live view.
     LobbyChair:
       type: object
       properties:
@@ -11530,6 +12685,51 @@ components:
       - "Off"
       default: RunOnceThenBreak
       description: "Automatic repetition handling: `Off`, `RunOnceThenBreak`, or `CompRulesDraw`. New ordinary tables use `Off`."
+    ManageClose:
+      type: object
+      properties:
+        reason:
+          type: string
+          description: "Why, in the administrator's words, which the players are shown: 1 to 200 characters after trimming, one line."
+        token:
+          description: >-
+            An `admin` gateway token Baylee Central signed for this session within the last
+            30 seconds.
+          type: string
+      required:
+      - reason
+      - token
+      additionalProperties: false
+      description: What `POST /manage/games/{id}/close` takes.
+    ManageLive:
+      type: object
+      properties:
+        acts:
+          type: array
+          items:
+            $ref: "#/components/schemas/TableActs"
+          description: What the caller may do at each table, in the order of `tables`.
+      required:
+      - acts
+      allOf:
+      - $ref: "#/components/schemas/ConsoleLive"
+      description: "`GET /manage/live`."
+    ManageOverview:
+      type: object
+      properties:
+        role:
+          type: string
+          description: "As what the caller administers this gateway: `central` for Baylee Central's administrators on the official gateway, `gateway` for an account its owner appointed at Central."
+          enum:
+          - central
+          - gateway
+        stats:
+          $ref: "#/components/schemas/ConsoleStats"
+          description: The gateway's counts, as `GET /admin/stats` gives them.
+      required:
+      - role
+      - stats
+      description: "`GET /manage/overview`."
     MatComposition:
       type: object
       additionalProperties: false
@@ -11777,6 +12977,215 @@ components:
       - free_for_all
       - teams
       description: How the seats at a casual table play against each other.
+    MetricsHistory:
+      type: object
+      properties:
+        at:
+          type: array
+          items:
+            type: integer
+            format: int64
+            minimum: 0
+          description: When each was taken, in Unix seconds.
+        cpu:
+          type: array
+          items:
+            type:
+            - number
+            - "null"
+            format: double
+          description: The share of all cores busy, 0 to 1.
+        load1:
+          type: array
+          items:
+            type:
+            - number
+            - "null"
+            format: double
+          description: The 1-minute load average.
+        mem_used:
+          type: array
+          items:
+            type:
+            - integer
+            - "null"
+            format: int64
+            minimum: 0
+          description: Bytes of memory in use.
+        disk_used:
+          type: array
+          items:
+            type:
+            - integer
+            - "null"
+            format: int64
+            minimum: 0
+          description: Bytes in use on the disk.
+        net_in:
+          type: array
+          items:
+            type:
+            - number
+            - "null"
+            format: double
+          description: Bytes a second received.
+        net_out:
+          type: array
+          items:
+            type:
+            - number
+            - "null"
+            format: double
+          description: Bytes a second sent.
+        sockets:
+          type: array
+          items:
+            type:
+            - integer
+            - "null"
+            format: int64
+            minimum: 0
+            maximum: 4294967295
+          description: This process's open sockets.
+        requests:
+          type: array
+          items:
+            type: number
+            format: double
+          description: Requests a second on the public routes.
+        gateway_cpu:
+          type: array
+          items:
+            type:
+            - number
+            - "null"
+            format: double
+          description: Cores the gateway's own process used.
+        gateway_rss:
+          type: array
+          items:
+            type:
+            - integer
+            - "null"
+            format: int64
+            minimum: 0
+          description: Its resident memory in bytes.
+        db_ms:
+          type: array
+          items:
+            type:
+            - number
+            - "null"
+            format: double
+          description: The database's answer time in milliseconds.
+        db_busy:
+          type: array
+          items:
+            type:
+            - integer
+            - "null"
+            format: int64
+            minimum: 0
+            maximum: 4294967295
+          description: Database connections in use.
+        frames:
+          type: array
+          items:
+            type: number
+            format: double
+          description: Game frames passed on a second.
+        frame_bytes:
+          type: array
+          items:
+            type: number
+            format: double
+          description: Their bytes a second.
+        answer_ms:
+          type: array
+          items:
+            type:
+            - number
+            - "null"
+            format: double
+          description: The games' mean answer time in milliseconds.
+      required:
+      - at
+      - cpu
+      - load1
+      - mem_used
+      - disk_used
+      - net_in
+      - net_out
+      - sockets
+      - requests
+      - gateway_cpu
+      - gateway_rss
+      - db_ms
+      - db_busy
+      - frames
+      - frame_bytes
+      - answer_ms
+      description: "`GET /admin/metrics`'s columns: one value per sample, oldest first."
+    MetricsSnapshot:
+      type: object
+      properties:
+        at:
+          type: string
+          description: When it was read, RFC 3339 in UTC.
+          format: date-time
+        interval_secs:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Seconds between two samples (5).
+        keep:
+          type: integer
+          format: int64
+          minimum: 0
+          description: How many samples the ring keeps (720, an hour).
+        platform:
+          type: string
+          description: The operating system this gateway runs on (`linux`, `macos`, …).
+        cores:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The cores this process may use.
+        process_uptime_secs:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Seconds this process has served.
+        host:
+          $ref: "#/components/schemas/HostNow"
+          description: "The host now: what the ring does not keep."
+        now:
+          anyOf:
+          - $ref: "#/components/schemas/SampleShown"
+          - type: "null"
+          description: The latest sample, or `null` before the first.
+        history:
+          $ref: "#/components/schemas/MetricsHistory"
+          description: The ring's samples, oldest first, one column per field and one value per sample.
+        games:
+          type: array
+          items:
+            $ref: "#/components/schemas/GameColumns"
+          description: >-
+            The engine processes of the latest sample, each with its column over the whole
+            ring.
+      required:
+      - at
+      - interval_secs
+      - keep
+      - platform
+      - cores
+      - process_uptime_secs
+      - host
+      - now
+      - history
+      - games
+      description: "`GET /admin/metrics`."
     NewBanlist:
       type: object
       properties:
@@ -12897,6 +14306,34 @@ components:
       - open
       - "off"
       description: "Who may come in new: `open` (anybody) or `off` (nobody). A gateway from before the open beta may still say `invite`."
+    RelayShown:
+      type: object
+      properties:
+        game_id:
+          type: string
+          description: The game.
+        frames:
+          type: number
+          format: double
+          description: Frames passed on a second, in every direction.
+        bytes:
+          type: number
+          format: double
+          description: Their bytes a second.
+        answer_ms:
+          type:
+          - number
+          - "null"
+          format: double
+          description: >-
+            How long the engine took to answer a seat that acted, in milliseconds, the mean
+            over the interval; `null` when nobody acted.
+      required:
+      - game_id
+      - frames
+      - bytes
+      - answer_ms
+      description: What passed through one running game over the interval.
     ReplayArchived:
       type: object
       properties:
@@ -13322,6 +14759,145 @@ components:
       - cast_first
       - window
       description: How a payment went to the engine.
+    SampleShown:
+      type: object
+      properties:
+        at:
+          type: integer
+          format: int64
+          minimum: 0
+          description: When it was taken, in Unix seconds.
+        cpu:
+          type:
+          - number
+          - "null"
+          format: double
+          description: >-
+            The share of all cores busy over the interval, 0 to 1; `null` on the first
+            sample and off Linux.
+        load1:
+          type:
+          - number
+          - "null"
+          format: double
+          description: The 1-minute load average; `null` off Linux.
+        mem_used:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          description: Bytes of memory in use; `null` off Linux.
+        disk_used:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          description: Bytes in use on the disk.
+        net_in:
+          type:
+          - number
+          - "null"
+          format: double
+          description: >-
+            Bytes a second received over every interface but loopback; `null` on the first
+            sample and off Linux.
+        net_out:
+          type:
+          - number
+          - "null"
+          format: double
+          description: Bytes a second sent, likewise.
+        sockets:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: This process's open sockets; `null` off Linux.
+        requests:
+          type: number
+          format: double
+          description: Requests a second on the public routes (the console's own are not counted).
+        gateway_cpu:
+          type:
+          - number
+          - "null"
+          format: double
+          description: >-
+            Cores the gateway's own process used over the interval; `null` on the first
+            sample and off Linux.
+        gateway_rss:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          description: The gateway process's resident memory in bytes; `null` off Linux.
+        db_ms:
+          type:
+          - number
+          - "null"
+          format: double
+          description: >-
+            How long the database took to answer the shortest question, in milliseconds;
+            `null` while it does not answer.
+        db_busy:
+          type:
+          - integer
+          - "null"
+          format: int64
+          minimum: 0
+          maximum: 4294967295
+          description: Database connections in use.
+        frames:
+          type: number
+          format: double
+          description: Game frames passed on a second, in every direction.
+        frame_bytes:
+          type: number
+          format: double
+          description: Their bytes a second.
+        answer_ms:
+          type:
+          - number
+          - "null"
+          format: double
+          description: >-
+            How long a game took to answer a seat that acted, in milliseconds, the mean
+            over the interval and over every game; `null` when nobody acted.
+        games:
+          type: array
+          items:
+            $ref: "#/components/schemas/GameShown"
+          description: "The engine processes measured: those on this machine and those whose agent measures them."
+        relay:
+          type: array
+          items:
+            $ref: "#/components/schemas/RelayShown"
+          description: What passed through each running game.
+      required:
+      - at
+      - cpu
+      - load1
+      - mem_used
+      - disk_used
+      - net_in
+      - net_out
+      - sockets
+      - requests
+      - gateway_cpu
+      - gateway_rss
+      - db_ms
+      - db_busy
+      - frames
+      - frame_bytes
+      - answer_ms
+      - games
+      - relay
+      description: One sample, as `GET /admin/metrics` shows it.
     SearchHit:
       type: object
       properties:
@@ -13926,6 +15502,27 @@ components:
       - cards
       additionalProperties: false
       description: A deck supplied for this table in place of a gateway library reference.
+    TableActs:
+      type: object
+      properties:
+        id:
+          type: string
+          description: The game's id.
+        watch:
+          anyOf:
+          - $ref: "#/components/schemas/Barred"
+          - type: "null"
+          description: "Why the caller may not follow it unseen; `null` when they may. `before_update`: it started before the update that allows it."
+        close:
+          anyOf:
+          - $ref: "#/components/schemas/Barred"
+          - type: "null"
+          description: Why the caller may not end it; `null` when they may.
+      required:
+      - id
+      - watch
+      - close
+      description: What an administrator may do at one table.
     TableClock:
       type: object
       properties:
@@ -13952,6 +15549,16 @@ components:
       - host
       default: host
       description: "Which decks a room is for: `host` (the host's deck names the table's format, and a player whose deck is of another format is warned) or `mixed` (decks of every format side by side, nobody warned). It changes no rule. A word the gateway does not know reads as `host`."
+    TableKind:
+      type: string
+      enum:
+      - room
+      - ranked
+      - adventure
+      - challenge
+      - tower
+      - lab
+      description: What a table is, as an administrator tells them apart.
     TableList:
       type: object
       properties:
@@ -14309,6 +15916,33 @@ components:
       - standard-loops
       - tower
       description: A separately built engine artifact; never selected within the rules hot path.
+    WatchGrant:
+      type: object
+      properties:
+        ticket:
+          type: string
+          description: A single-use ticket for `/games/{id}/watch`.
+        expires_in:
+          type: integer
+          format: int64
+          minimum: 0
+          description: How many seconds it may wait to be used.
+      required:
+      - ticket
+      - expires_in
+      description: What `POST /manage/games/{id}/watch` answers.
+    WatchOrder:
+      type: object
+      properties:
+        token:
+          description: >-
+            An `admin` gateway token Baylee Central signed for this session within the last
+            30 seconds.
+          type: string
+      required:
+      - token
+      additionalProperties: false
+      description: What `POST /manage/games/{id}/watch` takes.
     WhispersFrom:
       type: string
       enum:
