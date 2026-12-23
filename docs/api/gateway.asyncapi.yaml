@@ -10038,7 +10038,8 @@ operations:
       64 KiB, a larger one ends the connection, and there is no rate bound. An
       address that is not this machine may hold 16 sockets here, on `/engine/ws`
       and on `/seathost/ws` that have said no hello yet; past that the upgrade
-      is refused with `429`.
+      is refused with `429`. Until its hello a socket is read at 64 KiB a second
+      at most, 64 KiB at once, and after it as it comes.
       An agent silent for 90 seconds loses this link. Disconnect closes only
       its assigned games and replay jobs; a new link cannot reclaim them.
       An ordered game engine must attach within 30 seconds. Exit before its
@@ -10073,7 +10074,8 @@ operations:
       64 KiB, a larger one ends the connection, and there is no rate bound. An
       address that is not this machine may hold 16 sockets here, on `/engine/ws`
       and on `/seathost/ws` that have said no hello yet; past that the upgrade
-      is refused with `429`.
+      is refused with `429`. Until its hello a socket is read at 64 KiB a second
+      at most, 64 KiB at once, and after it as it comes.
       An agent silent for 90 seconds loses this link. Disconnect closes only
       its assigned games and replay jobs; a new link cannot reclaim them.
       An ordered game engine must attach within 30 seconds. Exit before its
@@ -10207,9 +10209,10 @@ operations:
       An open lobby socket counts its account as online
       (`GET /lobby/stats`) and keeps its waiting-room chairs. A frame over 1 KiB
       ends the connection. More than 512 frames at once, or 240 a second after
-      that, close it with 1008 and `too many frames`, and its bytes are read as a
-      seat's are (`/games/{id}/ws`). An account holding 32 sockets (lobby, social and
-      spectator together) is refused `429` until one closes.
+      that, close it with 1008 and `too many frames`, and its bytes are read at
+      16 KiB a second at most, 256 KiB at once. An account holding 32 sockets
+      (lobby, social and spectator together), or an address holding 256 of
+      players', is refused `429` until one closes.
   game_ws_send:
     action: send
     channel:
@@ -10270,8 +10273,8 @@ operations:
       that, and past either it is closed with 1008 and `too many frames`. Its
       bytes are read at 512 KiB a second at most, 4 MiB at once, in whatever
       pieces a message comes: more has to wait and closes nothing. Text frames
-      are passed over. A seat token holding 32 sockets is refused `429` until
-      one closes. If a participating seat falls behind the engine,
+      are passed over. A seat token holding 32 sockets, or an address holding
+      256 of players', is refused `429` until one closes. If a participating seat falls behind the engine,
       the engine is asked to send it a fresh snapshot. A newer socket for the
       same chair replaces this one, which closes. The socket watches the session
       behind its chair, and each frame is checked against that in memory before it
@@ -10345,8 +10348,8 @@ operations:
       that, and past either it is closed with 1008 and `too many frames`. Its
       bytes are read at 512 KiB a second at most, 4 MiB at once, in whatever
       pieces a message comes: more has to wait and closes nothing. Text frames
-      are passed over. A seat token holding 32 sockets is refused `429` until
-      one closes. If a participating seat falls behind the engine,
+      are passed over. A seat token holding 32 sockets, or an address holding
+      256 of players', is refused `429` until one closes. If a participating seat falls behind the engine,
       the engine is asked to send it a fresh snapshot. A newer socket for the
       same chair replaces this one, which closes. The socket watches the session
       behind its chair, and each frame is checked against that in memory before it
@@ -10403,10 +10406,10 @@ operations:
       clock, and may leave at any time. A frame the spectator sends is dropped,
       and one over 64 KiB ends the connection. More than 512 frames at once, or
       240 a second after that, close the socket with 1008 and `too many frames`,
-      frames of every kind counted; its bytes are read as a seat's are
-      (`/games/{id}/ws`). An account
-      holding 32 sockets is refused `429` until one closes. The socket watches its
-      session: the moment it is signed out, revoked or banned, or it lapses, the
+      frames of every kind counted; its bytes are read at 16 KiB a second at
+      most, 256 KiB at once, for it has nothing to say. An account holding 32
+      sockets, or an address holding 256 of players', is refused `429` until one
+      closes. The socket watches its session: the moment it is signed out, revoked or banned, or it lapses, the
       socket closes with a refusal (close code 4000, `docs/protocol.md`
       §"Refusals"), and with a close frame without a code when the game ends.
       Baylee Central being away ends nothing.
@@ -10438,8 +10441,8 @@ operations:
       heartbeats (60 seconds) is dropped, and its profiles leave the offer
       with it. Frames are JSON text frames of at most 1 MiB, with no rate
       bound; a larger frame ends the connection, and one that does not read is
-      passed over. An address may hold 16 sockets that have said no hello yet
-      (`/agent/ws`). Several seat agents may be connected at once,
+      passed over. An address may hold 16 sockets that have said no hello yet,
+      and each is read slowly until then (`/agent/ws`). Several seat agents may be connected at once,
       each under its own name.
   socket_receive:
     action: receive
@@ -10469,8 +10472,8 @@ operations:
       heartbeats (60 seconds) is dropped, and its profiles leave the offer
       with it. Frames are JSON text frames of at most 1 MiB, with no rate
       bound; a larger frame ends the connection, and one that does not read is
-      passed over. An address may hold 16 sockets that have said no hello yet
-      (`/agent/ws`). Several seat agents may be connected at once,
+      passed over. An address may hold 16 sockets that have said no hello yet,
+      and each is read slowly until then (`/agent/ws`). Several seat agents may be connected at once,
       each under its own name.
   social_ws_send:
     action: send
@@ -10504,7 +10507,8 @@ operations:
       the socket with 1008 (over 64 KiB the transport drops the connection),
       and so do more than 40 frames at once or more than 10 a second after
       that, or, pings and pongs included, more than 512 at once or 240 a second;
-      its bytes are read as a seat's are (`/games/{id}/ws`); a binary frame closes it with 1003. It also closes with 1008 when
+      its bytes are read at 256 KiB a second at most, 2 MiB at once, and more has
+      to wait; a binary frame closes it with 1003. It also closes with 1008 when
       the first frame is not a `hello` and when a frame is not one of the client's
       frames; with a refusal (close code 4000, `docs/protocol.md` §"Refusals") the
       moment the session is signed out, revoked or banned, or it lapses, which
@@ -10515,8 +10519,8 @@ operations:
       with 1000 when the account is deleted. The gateway pings every 20
       seconds and drops a socket that has said nothing for 50. An open social
       socket counts its account as online and keeps its waiting-room chairs,
-      as a lobby socket does. An account holding 32 sockets is refused `429`
-      until one closes.
+      as a lobby socket does. An account holding 32 sockets, or an address
+      holding 256 of players', is refused `429` until one closes.
   social_ws_receive:
     action: receive
     channel:
@@ -10549,7 +10553,8 @@ operations:
       the socket with 1008 (over 64 KiB the transport drops the connection),
       and so do more than 40 frames at once or more than 10 a second after
       that, or, pings and pongs included, more than 512 at once or 240 a second;
-      its bytes are read as a seat's are (`/games/{id}/ws`); a binary frame closes it with 1003. It also closes with 1008 when
+      its bytes are read at 256 KiB a second at most, 2 MiB at once, and more has
+      to wait; a binary frame closes it with 1003. It also closes with 1008 when
       the first frame is not a `hello` and when a frame is not one of the client's
       frames; with a refusal (close code 4000, `docs/protocol.md` §"Refusals") the
       moment the session is signed out, revoked or banned, or it lapses, which
@@ -10560,8 +10565,8 @@ operations:
       with 1000 when the account is deleted. The gateway pings every 20
       seconds and drops a socket that has said nothing for 50. An open social
       socket counts its account as online and keeps its waiting-room chairs,
-      as a lobby socket does. An account holding 32 sockets is refused `429`
-      until one closes.
+      as a lobby socket does. An account holding 32 sockets, or an address
+      holding 256 of players', is refused `429` until one closes.
   world_realm_send:
     action: send
     channel:

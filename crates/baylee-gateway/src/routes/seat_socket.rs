@@ -57,8 +57,8 @@ use ownership::{Connection, Ownership};
 /// that, and past either it is closed with 1008 and `too many frames`. Its
 /// bytes are read at 512 KiB a second at most, 4 MiB at once, in whatever
 /// pieces a message comes: more has to wait and closes nothing. Text frames
-/// are passed over. A seat token holding 32 sockets is refused `429` until
-/// one closes. If a participating seat falls behind the engine,
+/// are passed over. A seat token holding 32 sockets, or an address holding
+/// 256 of players', is refused `429` until one closes. If a participating seat falls behind the engine,
 /// the engine is asked to send it a fresh snapshot. A newer socket for the
 /// same chair replaces this one, which closes. The socket watches the session
 /// behind its chair, and each frame is checked against that in memory before it
@@ -190,7 +190,7 @@ pub(crate) async fn game_ws(
     Ok(ws
         .max_message_size(MAX_SEAT_FRAME)
         .max_frame_size(MAX_SEAT_FRAME)
-        .read_buffer_size(SEAT_READ_BUFFER)
+        .read_buffer_size(PLAYER_READ_BUFFER)
         .on_upgrade(move |socket| async move {
             let _place = place;
             run_game_socket(state, id, seat, authorization, live, ownership, socket).await;
@@ -388,14 +388,14 @@ pub(crate) const ENGINE_WAIT_SECS: u64 = 30;
 /// the gateway's memory.
 pub(crate) const MAX_SEAT_FRAME: usize = 64 * 1024;
 
-/// How much a seat socket reads from the network at once.
+/// How much a player's socket reads from the network at once.
 ///
 /// tungstenite zeroes its whole read buffer before every read, 128 KiB by
-/// default, and a seat's frames are hundreds of bytes: profiling a gateway
+/// default, and a player's frames are hundreds of bytes: profiling a gateway
 /// forwarding seat frames found that memset beside `recvfrom` itself, and
 /// the buffer's pages resident for every socket. A frame bigger than this
 /// is read in several calls.
-pub(crate) const SEAT_READ_BUFFER: usize = 8 << 10;
+pub(crate) const PLAYER_READ_BUFFER: usize = 8 << 10;
 
 /// Waits until the game's engine is attached.
 pub(crate) async fn engine_ready(ready: &mut tokio::sync::watch::Receiver<bool>) -> bool {
@@ -429,38 +429,17 @@ pub(crate) fn holds_token(game: &lobby::LobbyGame, seat: usize) -> bool {
         .is_some_and(|chair| chair.seat_token_hash.is_some())
 }
 
-/// What a socket over its frame allowance is closed with.
-pub(super) fn too_many_frames() -> axum::extract::ws::CloseFrame {
-    axum::extract::ws::CloseFrame {
+/// Closes a socket over its frame allowance, with 1008 and the reason.
+///
+/// Finishes the closing handshake instead of resetting TCP with frames
+/// unread, which can lose the reason on its way. No drained message goes
+/// anywhere. Bounds time, work and bytes even for an uncooperative peer, and
+/// yields so that frames already here cannot starve the deadline.
+pub(crate) async fn close_over_count(socket: &mut WebSocket) {
+    let over = axum::extract::ws::CloseFrame {
         code: axum::extract::ws::close_code::POLICY,
         reason: "too many frames".into(),
-    }
-}
-
-/// Closes a seat socket that sent more than its allowance (#284), with 1008
-/// and a line in the log.
-///
-/// Closed rather than dropped: a client whose answer vanished would wait on
-/// a question it thinks it answered, and a closed one dials again on its own
-/// schedule.
-pub(crate) async fn close_over_allowance(
-    socket: &mut WebSocket,
-    game_id: &str,
-    seat: usize,
-    meter: &seatrate::Meter,
-) {
-    tracing::warn!(
-        game_id,
-        seat,
-        frames = meter.frames,
-        largest_burst = meter.largest_burst(),
-        "seat socket over its frame allowance; closing"
-    );
-    let over = too_many_frames();
-    // Finish the closing handshake instead of resetting TCP with unread flood
-    // data, which can erase the close reason on Windows. No drained message
-    // reaches the engine. Bound time, work and bytes even for an uncooperative
-    // peer, and yield so a buffered flood cannot starve the deadline.
+    };
     let _ = tokio::time::timeout(std::time::Duration::from_secs(1), async {
         if socket.send(Message::Close(Some(over))).await.is_err() {
             return;
@@ -482,6 +461,28 @@ pub(crate) async fn close_over_allowance(
         }
     })
     .await;
+}
+
+/// Closes a seat socket that sent more than its allowance (#284), with 1008
+/// and a line in the log.
+///
+/// Closed rather than dropped: a client whose answer vanished would wait on
+/// a question it thinks it answered, and a closed one dials again on its own
+/// schedule.
+pub(crate) async fn close_over_allowance(
+    socket: &mut WebSocket,
+    game_id: &str,
+    seat: usize,
+    meter: &seatrate::Meter,
+) {
+    tracing::warn!(
+        game_id,
+        seat,
+        frames = meter.frames,
+        largest_burst = meter.largest_burst(),
+        "seat socket over its frame allowance; closing"
+    );
+    close_over_count(socket).await;
 }
 
 /// What a seat socket holds for its life, taken once as it attaches.

@@ -26,6 +26,7 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 
 pub(crate) use routes::routes;
+pub(crate) use socket::{PLAYER_BURST, PLAYER_RATE};
 pub(crate) use watching::WatchPass;
 
 /// Counters only, with no identity, address, queue content or credential.

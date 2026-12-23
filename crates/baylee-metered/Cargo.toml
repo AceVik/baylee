@@ -8,8 +8,14 @@ description = "A connection that is read at a set pace, measured in bytes"
 [lints]
 workspace = true
 
+[features]
+# For an axum server: its listener, and the routes that open a socket.
+axum = ["dep:axum", "dep:tracing"]
+
 [dependencies]
+axum = { workspace = true, optional = true }
 tokio.workspace = true
+tracing = { workspace = true, optional = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }

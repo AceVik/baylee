@@ -13,6 +13,7 @@ use super::{
     terms, texts, tower, trusted_proxies, validate_the_dev_board, watch_ws, whole_body,
     write_port_file, ws_ticket, wsticket,
 };
+use crate::connection::{PLAYER_SOCKETS_PER_ADDRESS, Places};
 use tracing_subscriber::{
     Layer as _, filter::filter_fn, layer::SubscriberExt as _, util::SubscriberInitExt as _,
 };
@@ -210,6 +211,7 @@ pub(super) async fn run() {
     if agent_token.is_none() {
         tracing::warn!("BAYLEE_AGENT_TOKEN is not set: no agent can connect, so no game can start");
     }
+    let trusted = trusted_proxies(&std::env::var("BAYLEE_TRUSTED_PROXIES").unwrap_or_default());
     let (lobby_changed, _) = tokio::sync::broadcast::channel(16);
     let state = Arc::new(AppState {
         hosted_mcp,
@@ -222,6 +224,7 @@ pub(super) async fn run() {
         db,
         hellos: auth::Gauge::new(engine::HELLOS_PER_ADDRESS),
         sockets: auth::Gauge::new(presence::SOCKETS_PER_HOLDER),
+        player_sockets: Places::new(PLAYER_SOCKETS_PER_ADDRESS, &trusted),
         bodies: auth::Gauge::new(LARGE_BODIES_PER_ADDRESS),
         watch_tickets: auth::RateLimiter::new(std::time::Duration::from_mins(1), 30),
         deck_shelves: auth::Gauge::new(2),
@@ -263,9 +266,7 @@ pub(super) async fn run() {
         display_name,
         source_url,
         impressum_url,
-        trusted_proxies: trusted_proxies(
-            &std::env::var("BAYLEE_TRUSTED_PROXIES").unwrap_or_default(),
-        ),
+        trusted_proxies: trusted,
         catalog,
         texts: texts::TextCache::default(),
         pool_facts: poolfacts::PoolFactsCache::default(),

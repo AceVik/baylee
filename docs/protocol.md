@@ -2540,10 +2540,15 @@ A seat socket has a burst allowance of 512 frames and then 240 frames per
 second (#284), counted across game and transport frames. Exceeding the
 allowance closes the socket with code 1008. The lobby, spectator and chat
 sockets count their frames the same way. Beneath the frames, every socket a
-player opens is read at 512 KiB a second at most, after 4 MiB at once, in
-whatever pieces a message comes. That is above what any socket's own limits
-allow, so a client within them never waits, and one that sends more is read
-later and not closed. Changing a sharing setting still
+player opens is read at a pace, in whatever pieces a message comes: a seat's
+at 512 KiB a second at most, after 4 MiB at once; the chat's at 256 KiB, after
+2 MiB; the Adventure's at 128 KiB, after 256 KiB; the lobby's and a
+spectator's, which have nothing to say, at 16 KiB, after 256 KiB. What comes
+in one read counts for 256 bytes at least. A client
+that sends more is read later and not closed. A seat or an Adventure link
+within its own limits never waits, nor does a chat within what it may send at
+once. An address may hold 256 players' sockets, beside the 32 of an account
+or seat token; past that the upgrade is refused with 429. Changing a sharing setting still
 builds the teammate's views; only settings that change nothing are free.
 
 Tests: the hidden-information guarantees are in `crates/baylee-gamehost/src/view.rs`,
@@ -2923,7 +2928,7 @@ messages, invalid envelopes and excess input close the offending socket.
   token. A missing or wrong credential returns 401. A second coordinator gets
   409. A worker needs an attached coordinator, a player needs a ready realm
   (503 while unavailable). Player links count against the 32 sockets per
-  account (429). One relay admits up to 160 player and 16 worker links.
+  account and the 256 per address (429). One relay admits up to 160 player and 16 worker links.
 - A fresh UUIDv7 labels each connection. `Join` carries a gateway-derived
   pseudonym and public display name. The gateway attaches the source link
   to every player command and worker update. Neither peer can send an
@@ -7825,6 +7830,9 @@ bounded to 256 KiB independently of the 128-KiB mutable run state limit.
 The native client ignores stale run revisions and never treats a pushed snapshot
 as acknowledgment of an uncertain command.
 
+A socket is read at 16 KiB a second at most, after 272 KiB at once, in whatever
+pieces a message comes, and what comes in one read counts for 256 bytes at
+least; more is read later and closes nothing.
 There are at most 256 sockets and two per account; ordinary operation admission
 and account budgets still apply. Identity is rechecked on every request/push and
 every 15-second heartbeat. Unresponsive peers expire after 45 seconds; sends have

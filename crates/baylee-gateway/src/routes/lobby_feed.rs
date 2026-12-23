@@ -43,9 +43,10 @@ use tokio::time::{Instant, sleep_until, timeout_at};
 /// An open lobby socket counts its account as online
 /// (`GET /lobby/stats`) and keeps its waiting-room chairs. A frame over 1 KiB
 /// ends the connection. More than 512 frames at once, or 240 a second after
-/// that, close it with 1008 and `too many frames`, and its bytes are read as a
-/// seat's are (`/games/{id}/ws`). An account holding 32 sockets (lobby, social and
-/// spectator together) is refused `429` until one closes.
+/// that, close it with 1008 and `too many frames`, and its bytes are read at
+/// 16 KiB a second at most, 256 KiB at once. An account holding 32 sockets
+/// (lobby, social and spectator together), or an address holding 256 of
+/// players', is refused `429` until one closes.
 /// @ws-query ticket: String required "A single-use ticket bought for the lobby feed with `POST /ws-ticket`"
 /// @ws-query token: String deprecated "Instead of a ticket, the session token itself, as clients from before tickets send it; accepted until 2026-10-31 (UTC) and then refused with `401`. A ticket wins when both are sent."
 /// @ws-query q: String "Text to find, case-insensitively and anywhere, in a table's name or its host's display name; a table's exact id also matches. Blank matches every table."
@@ -103,6 +104,7 @@ pub(crate) async fn lobby_ws(
     Ok(ws
         .max_message_size(MAX_LOBBY_FRAME)
         .max_frame_size(MAX_LOBBY_FRAME)
+        .read_buffer_size(super::seat_socket::PLAYER_READ_BUFFER)
         .on_upgrade(move |socket| async move {
             let _place = place;
             run_lobby_socket(state, account_id, live, params.query, socket).await;
@@ -119,9 +121,6 @@ const PING_EVERY: std::time::Duration = std::time::Duration::from_secs(20);
 /// How long a lobby socket may go without a word (a pong counts) before it
 /// is taken for dead: two pings unanswered and some slack.
 const QUIET: std::time::Duration = std::time::Duration::from_secs(50);
-
-/// How long a socket over its allowance has to take the reason.
-const LAST_WORD: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// Pushes the listing to one reader until they go away.
 pub(crate) async fn run_lobby_socket(
@@ -244,8 +243,7 @@ async fn serve_listing(
                         deadline = Instant::now() + QUIET;
                     }
                     Some(Ok(_)) => {
-                        let over = Message::Close(Some(super::seat_socket::too_many_frames()));
-                        send_before(socket, over, deadline.min(Instant::now() + LAST_WORD)).await;
+                        super::seat_socket::close_over_count(socket).await;
                         return;
                     }
                 },

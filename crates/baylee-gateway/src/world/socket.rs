@@ -15,6 +15,10 @@ const WRITE_LIMIT: Duration = Duration::from_secs(5);
 
 /// Own the reservation from HTTP admission (including failed upgrades) to
 /// final socket teardown. Closing the upstream inbox wakes every bound peer.
+/// What a player's link may send: messages a second, and at once.
+pub(crate) const PLAYER_RATE: u32 = 30;
+pub(crate) const PLAYER_BURST: u32 = 60;
+
 pub(super) struct Realm {
     state: Shared,
     link: Arc<Relay>,
@@ -118,7 +122,7 @@ impl Endpoint<'_> {
     fn allowance(&self) -> (&'static str, Allowance) {
         let (role, rate, burst) = match self {
             Self::Realm(_) => ("realm", 4096, 8192),
-            Self::Peer(peer, _) if peer.live.is_some() => ("player", 30, 60),
+            Self::Peer(peer, _) if peer.live.is_some() => ("player", PLAYER_RATE, PLAYER_BURST),
             Self::Peer(..) => ("worker", 128, 256),
         };
         (role, Allowance::new(std::time::Instant::now(), rate, burst))
