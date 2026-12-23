@@ -172,10 +172,13 @@ fn comparison(root: &Path, digest: &str) -> Result<Value> {
     let alone = fixture(&mut net, bear_preset())?;
     let paired = fixture(&mut net, two_bears())?;
     let mixed = fixture(&mut net, mixed_spells())?;
-    let casts = fixture(&mut net, casts::preset())?;
-    Ok(
-        json!({"schema": "deck_plan_frozen_v4", "alone": alone, "paired": paired, "mixed": mixed, "casts": casts}),
-    )
+    let [bears, elves] = casts::paired_presets();
+    let casts = fixture(&mut net, bears)?;
+    let elf_casts = fixture(&mut net, elves)?;
+    Ok(json!({
+        "schema": "deck_plan_frozen_v5", "alone": alone, "paired": paired, "mixed": mixed,
+        "casts": casts, "elf_casts": elf_casts,
+    }))
 }
 
 #[test]

@@ -1,22 +1,18 @@
 //! A fixed legal choice between two equal-cost creatures, one with a
 //! same-type partner in the list. Neither card is duplicated in hand.
-use super::{GamePreset, Plan, Session, opening_preset};
+use super::super::tests::opening_plan;
+use super::{GamePreset, Plan, Session};
 use anyhow::{Context as _, Result, ensure};
+use baylee_cards::{decks::preset_for, ranked::registration};
 use baylee_core::generated::index::{CYLIAN_ELF, FOREST, GRIZZLY_BEARS};
 use baylee_core::ids::PlayerId;
-use baylee_core::preset::{ScenarioSetup, ScenarioStartStep};
+use baylee_core::preset::{AIProfile, ScenarioSetup, ScenarioStartStep, SeatController};
 use baylee_engine::choice::{Pending, PlayerAction};
 use baylee_train::features4::{EncodedCandidates4, EncodedState4};
 use baylee_view::PlayerView;
 use serde::Serialize;
 
-pub(super) fn preset() -> (Plan, GamePreset) {
-    let (plan, mut preset) = opening_preset(&[
-        "24 Forest".into(),
-        "12 Grizzly Bears".into(),
-        "12 Runeclaw Bear".into(),
-        "12 Cylian Elf".into(),
-    ]);
+fn setup(preset: &mut GamePreset) {
     preset.house_rules.starting_player = Some(0);
     preset.house_rules.scenario = Some(ScenarioSetup {
         start_step: Some(ScenarioStartStep::FirstMain),
@@ -30,7 +26,33 @@ pub(super) fn preset() -> (Plan, GamePreset) {
     };
     seat.starting_hand = Some(vec![take(CYLIAN_ELF), take(GRIZZLY_BEARS)]);
     seat.starting_battlefield = vec![take(FOREST), take(FOREST)];
-    (plan, preset)
+}
+
+pub(super) fn paired_presets() -> [(Plan, GamePreset); 2] {
+    let [bears, elves] = ["Runeclaw Bear", "Nomadic Elf"].map(|partner| {
+        let main = [
+            "24 Forest".into(),
+            "12 Grizzly Bears".into(),
+            format!("12 {partner}"),
+            "12 Cylian Elf".into(),
+        ];
+        registration("standard", &main, &[], &[]).unwrap().deck
+    });
+    // Both seats must refer to the same print table. Build it once for
+    // the union of the two decks, then fix the opponent to the bear list.
+    let mut elf_game = preset_for(17, &bears, &elves);
+    for seat in &mut elf_game.seats {
+        seat.controller = SeatController::Ai(AIProfile::EXPERT);
+    }
+    elf_game.seats.swap(0, 1);
+    let mut bear_game = elf_game.clone();
+    bear_game.seats[0] = bear_game.seats[1].clone();
+    setup(&mut bear_game);
+    setup(&mut elf_game);
+    [
+        (opening_plan(&bears), bear_game),
+        (opening_plan(&elves), elf_game),
+    ]
 }
 
 #[derive(Serialize)]
@@ -104,8 +126,17 @@ pub(super) fn locate(
 
 #[test]
 fn both_casts_are_accepted_from_the_same_position() -> Result<()> {
+    let [bears, elves] = paired_presets();
+    let mut check = elves.1.clone();
+    check.seats[0].deck.clone_from(&bears.1.seats[0].deck);
+    ensure!(check == bears.1, "only the pilot's library may differ");
+    ensure!(bears.1 != elves.1);
+    check_choices(bears, true)?;
+    check_choices(elves, false)
+}
+
+fn check_choices((plan, preset): (Plan, GamePreset), favor_bear: bool) -> Result<()> {
     use baylee_train::features11::{encode_candidates11, encode_state11};
-    let (plan, preset) = preset();
     let seat = PlayerId::new(0);
     for selected in 0..2 {
         let mut game = Session::new(&preset).context("two-spell scenario")?;
@@ -121,7 +152,7 @@ fn both_casts_are_accepted_from_the_same_position() -> Result<()> {
         let [bear, elf] = spells
             .each_ref()
             .map(|cast| frame.entities[cast.entity].unwrap()[2]);
-        ensure!(bear > elf);
+        ensure!(if favor_bear { bear > elf } else { elf > bear });
         let action = menu.candidates[spells[selected].candidate]
             .action
             .clone()

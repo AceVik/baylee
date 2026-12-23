@@ -197,6 +197,14 @@ mod tests {
 
     pub(super) fn opening_preset(main: &[String]) -> (Plan, baylee_core::preset::GamePreset) {
         let deck = registration("standard", main, &[], &[]).unwrap().deck;
+        let mut preset = preset_for(17, &deck, &deck);
+        for seat in &mut preset.seats {
+            seat.controller = SeatController::Ai(AIProfile::EXPERT);
+        }
+        (opening_plan(&deck), preset)
+    }
+
+    pub(super) fn opening_plan(deck: &baylee_cards::decks::LoadedDeck) -> Plan {
         let facts = test_facts();
         let ids = deck.main.iter().map(|c| c.index).collect::<BTreeSet<_>>();
         let pool = Pool::from_cards(ids, &BTreeSet::new());
@@ -208,19 +216,14 @@ mod tests {
             pool: &pool,
             cards: pool.entries.iter().map(|e| (e.card, &e.profile)).collect(),
         };
-        let plan = Plan::build(
+        Plan::build(
             &d,
             &List {
                 name: "Bears".into(),
                 main: deck.main.iter().map(|c| c.index).collect(),
                 leaders: vec![],
             },
-        );
-        let mut preset = preset_for(17, &deck, &deck);
-        for seat in &mut preset.seats {
-            seat.controller = SeatController::Ai(AIProfile::EXPERT);
-        }
-        (plan, preset)
+        )
     }
 
     fn bear_mirror() -> (Plan, Session) {
