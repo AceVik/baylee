@@ -221,13 +221,19 @@ mod tests;
 /// # Panics
 /// If formatting into an owned string unexpectedly fails.
 pub fn digest(forest: &Forest) -> anyhow::Result<String> {
+    Ok(digest_bytes(&serde_json::to_vec(&serde_json::to_value(
+        forest,
+    )?)?))
+}
+
+fn digest_bytes(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
     use std::fmt::Write as _;
-    let mut out = String::new();
-    for byte in Sha256::digest(serde_json::to_vec(&serde_json::to_value(forest)?)?) {
+    let mut out = String::with_capacity(64);
+    for byte in Sha256::digest(bytes) {
         write!(out, "{byte:02x}").expect("write to String");
     }
-    Ok(out)
+    out
 }
 
 impl<A: TreeEncode, B: TreeEncode> TreeEncode for (A, B) {
