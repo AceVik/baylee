@@ -78,10 +78,12 @@ impl Draft {
     /// # Errors
     /// Refuses unsupported seat counts, unavailable products and invalid cubes.
     pub fn new(source: &DraftSource, bots: Vec<bool>, seed: u64) -> Result<Self, String> {
-        Self::new_filtered(source, bots, seed, |_| true)
+        Self::new_filtered(source, bots, packs::seeds(seed), |_| true)
     }
 
-    /// Deal under a gateway's local card restrictions.
+    /// Deal under a gateway's local card restrictions. `seeds` is asked for
+    /// each round's own seed: give it the operating system's entropy where
+    /// players must not learn anything about packs still sealed.
     ///
     /// # Errors
     /// As for [`Self::new`], also refuses a blocked land station or a product
@@ -89,7 +91,7 @@ impl Draft {
     pub fn new_filtered(
         source: &DraftSource,
         bots: Vec<bool>,
-        seed: u64,
+        mut seeds: impl FnMut() -> u64,
         allowed: impl Fn(CardIndex) -> bool,
     ) -> Result<Self, String> {
         let seats = bots.len();
@@ -99,7 +101,7 @@ impl Draft {
         if !BASICS.into_iter().all(&allowed) {
             return Err("A basic land is blocked on this gateway.".into());
         }
-        let deal = packs::deal(source, seats, seed, allowed)?;
+        let deal = packs::deal(source, seats, &mut seeds, allowed)?;
         Self::open(bots, deal, rounds(source))
     }
 

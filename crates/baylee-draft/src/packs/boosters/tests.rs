@@ -1,8 +1,11 @@
 use super::*;
-use crate::packs::playable;
+use crate::packs::{playable, seeds};
 use crate::{draft_sets, rounds};
 use baylee_cards::draft::DraftSource;
-use baylee_core::generated::index::{DELIF_S_CONE, HIGH_TIDE, MAZE_OF_ITH, PLAINS};
+use baylee_core::generated::index::{
+    COUNTERSPELL, DARK_RITUAL, DELIF_S_CONE, GRIZZLY_BEARS, HIGH_TIDE, ISLAND, LIGHTNING_BOLT,
+    MAZE_OF_ITH, PLAINS, SERRA_ANGEL, SWAMP,
+};
 use std::collections::{BTreeMap, BTreeSet};
 
 fn complete_codes() -> Vec<String> {
@@ -61,7 +64,7 @@ fn historical_sheets_keep_multiplicities_and_one_off_commons() {
 
 #[test]
 fn chaos_deals_three_six_plus_two_packs_of_each_edition_to_each_seat() {
-    let packs = edition("CHAOS", 8, &playable, &mut Rng::new(0)).unwrap();
+    let packs = edition("CHAOS", 8, &playable, &mut seeds(0)).unwrap();
     let dark = sheets::product("DRK").unwrap().cards();
     for seat in 0..8 {
         let mine = packs.iter().skip(seat).step_by(8);
@@ -98,7 +101,7 @@ fn a_complete_set_deals_its_own_layouts_from_its_own_sheets() {
         let source = DraftSource::Booster { set: code.clone() };
         for seed in 0..20 {
             let seats = [2, 4, 6, 8][seed as usize % 4];
-            let packs = boosters(&code, seats, &playable, &mut Rng::new(seed)).unwrap();
+            let packs = boosters(&code, seats, &playable, &mut seeds(seed)).unwrap();
             assert_eq!(packs.len(), rounds(&source) * seats, "{code}");
             assert!(packs.iter().flatten().all(|&id| playable(id)), "{code}");
             assert_real(&code, &packs);
@@ -207,10 +210,129 @@ fn weights_decide_how_often_a_card_is_dealt() {
     }
 }
 
+fn sheet(groups: &[(u64, &[CardIndex])], balanced: bool) -> Sheet {
+    Sheet {
+        slot: 'c',
+        fixed: false,
+        balanced,
+        groups: groups
+            .iter()
+            .map(|&(weight, cards)| sheets::Group {
+                rarity: 'c',
+                weight,
+                cards: cards.to_vec(),
+            })
+            .collect(),
+    }
+}
+
+/// The weights are as large as those of a wildcard slot: cut to 32 bits each
+/// of them would be 0.
+#[test]
+fn layouts_and_cards_come_by_their_weight_however_large_it_is() {
+    const UNIT: u64 = 1 << 40;
+    let layout = |weight, sheet| sheets::Layout {
+        weight,
+        slots: vec![(sheet, 1)],
+    };
+    let product = Product {
+        sheets: vec![
+            sheet(&[(1, &[PLAINS])], false),
+            sheet(&[(UNIT, &[ISLAND]), (4 * UNIT, &[SWAMP])], false),
+        ],
+        layouts: vec![layout(3 * UNIT, 0), layout(UNIT, 1)],
+        ..Product::default()
+    };
+    let mut rng = Rng::new(3);
+    let mut seen: BTreeMap<CardIndex, u32> = BTreeMap::new();
+    for _ in 0..8_000 {
+        for id in pack(&product, &mut rng).unwrap() {
+            *seen.entry(id).or_default() += 1;
+        }
+    }
+    // Three of four packs, and of the rest a fifth and four fifths.
+    assert!((5_800..=6_200).contains(&seen[&PLAINS]), "{seen:?}");
+    assert!((300..=500).contains(&seen[&ISLAND]), "{seen:?}");
+    assert!((1_420..=1_780).contains(&seen[&SWAMP]), "{seen:?}");
+}
+
+/// Five of eight cards show all colours in one draw of fourteen.
+#[test]
+fn a_balanced_sheet_shows_every_color_and_the_same_one_without_the_mark_does_not() {
+    let green = ["Llanowar Elves", "Giant Growth", "Craw Wurm"]
+        .map(|name| baylee_cards::decks::by_name(name).unwrap());
+    let mut cards = vec![
+        SERRA_ANGEL,
+        COUNTERSPELL,
+        DARK_RITUAL,
+        LIGHTNING_BOLT,
+        GRIZZLY_BEARS,
+    ];
+    cards.extend(green);
+    let colorful = |balanced, cards_in_pack| {
+        let sheet = sheet(&[(1, &cards)], balanced);
+        let mut rng = Rng::new(8);
+        (0..300)
+            .filter(|_| shows_every_color(&slot(&sheet, cards_in_pack, &mut rng).unwrap()))
+            .count()
+    };
+    assert_eq!(colorful(true, 5), 300);
+    assert!(colorful(false, 5) < 60);
+    // Four cards cannot show five colours, and are dealt all the same.
+    assert_eq!(colorful(true, 4), 0);
+    let marked = |set: &str| {
+        let product = sheets::product(set).unwrap();
+        product.sheets.iter().any(|sheet| sheet.balanced)
+    };
+    assert!(marked("M10") && !marked("LEA"));
+}
+
+/// Counted in MTGJSON's own sheets, 20,000 packs of each set.
+#[test]
+fn two_pictures_of_a_card_meet_as_often_as_in_a_real_pack() {
+    for (code, percent) in [
+        ("FEM", 27.9),
+        ("ALL", 27.2),
+        ("HML", 19.4),
+        ("ARN", 12.0),
+        ("CHR", 9.0),
+        ("DRK", 0.0),
+    ] {
+        let product = sheets::product(code).unwrap();
+        let mut rng = Rng::new(2);
+        let twice = (0..4_000)
+            .filter(|_| {
+                let pack = pack(product, &mut rng).unwrap();
+                pack.iter().collect::<BTreeSet<_>>().len() < pack.len()
+            })
+            .count();
+        let share = twice as f64 / 40.;
+        assert!((share - percent).abs() < 3., "{code}: {share} %");
+    }
+}
+
+/// Commander and epilogue boosters are no draft product, complete or not.
+#[test]
+fn what_nobody_drafts_is_neither_offered_nor_dealt() {
+    let offered = draft_sets(|_| true).sets;
+    for code in [
+        "MAT", "ACR", "CLU", "CMR", "CLB", "CMM", "MBC", "SLZ", "SS1",
+    ] {
+        assert!(offered.iter().all(|set| set.code != code), "{code}");
+        assert!(
+            boosters(code, 2, &|_| true, &mut seeds(0)).is_err(),
+            "{code}"
+        );
+    }
+    for set in &offered {
+        assert!((8..=16).contains(&set.size), "{}: {}", set.code, set.size);
+    }
+}
+
 #[test]
 fn an_unfinished_or_blocked_set_is_refused_instead_of_dealt_short() {
-    assert!(boosters("???", 2, &playable, &mut Rng::new(0)).is_err());
-    assert!(boosters("DRK", 2, &|id| id != MAZE_OF_ITH, &mut Rng::new(0)).is_err());
+    assert!(boosters("???", 2, &playable, &mut seeds(0)).is_err());
+    assert!(boosters("DRK", 2, &|id| id != MAZE_OF_ITH, &mut seeds(0)).is_err());
     let sets = draft_sets(|id| id != MAZE_OF_ITH).sets;
     let dark = sets.iter().find(|set| set.code == "DRK").unwrap();
     assert_eq!(dark.missing_names, ["Maze of Ith"]);
@@ -220,7 +342,7 @@ fn an_unfinished_or_blocked_set_is_refused_instead_of_dealt_short() {
                 &set.code,
                 2,
                 &|id| playable(id) && id != MAZE_OF_ITH,
-                &mut Rng::new(0)
+                &mut seeds(0)
             )
             .is_err()
         );

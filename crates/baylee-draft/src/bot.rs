@@ -106,6 +106,8 @@ fn pays(lands: u8, symbol: ManaSymbol) -> bool {
         | ManaSymbol::Red
         | ManaSymbol::Green
         | ManaSymbol::Hybrid(_) => symbol.colors().bits() & lands != 0,
+        // No land of the station makes these.
+        ManaSymbol::Colorless | ManaSymbol::Snow => false,
         // Two generic mana or two life pay the others too.
         _ => true,
     }

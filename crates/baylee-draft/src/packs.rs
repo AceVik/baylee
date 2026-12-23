@@ -1,6 +1,7 @@
 //! Deal in round order, then seat order. Only the server (or local pod)
-//! has the seed. Real boosters and cubes are validated in full before any
-//! pack opens. Only Baylee packs may omit unavailable cards.
+//! has the seeds, one for each round, so that no pack says anything about
+//! the packs of a later round. Real boosters and cubes are validated in full
+//! before any pack opens. Only Baylee packs may omit unavailable cards.
 
 mod boosters;
 pub(super) mod sheets;
@@ -22,11 +23,10 @@ type Pack = Vec<CardIndex>;
 pub(super) fn deal(
     source: &DraftSource,
     seats: usize,
-    seed: u64,
+    seeds: &mut impl FnMut() -> u64,
     allowed: impl Fn(CardIndex) -> bool,
 ) -> Result<Vec<Pack>, String> {
-    let mut rng = Rng::new(seed);
-    let count = crate::rounds(source) * seats;
+    let rounds = crate::rounds(source);
     let eligible = |id| playable(id) && allowed(id);
     match source {
         DraftSource::Edition { set }
@@ -36,14 +36,45 @@ pub(super) fn deal(
         {
             Err("Invalid draft set code.".into())
         }
-        DraftSource::Edition { set } => boosters::edition(set, seats, &eligible, &mut rng),
-        DraftSource::Booster { set } => boosters::boosters(set, seats, &eligible, &mut rng),
-        DraftSource::Cube { cards } => cube(cards, count * SIZE, &eligible, &mut rng),
+        DraftSource::Edition { set } => boosters::edition(set, seats, &eligible, seeds),
+        DraftSource::Booster { set } => boosters::boosters(set, seats, &eligible, seeds),
+        DraftSource::Cube { cards } => {
+            let mut left = cube(cards, rounds * seats * SIZE, &eligible)?;
+            each_round(rounds, seats, seeds, |_, seat, rng| {
+                if seat == 0 {
+                    shuffle(&mut left, rng);
+                }
+                Ok(left.split_off(left.len() - SIZE))
+            })
+        }
         DraftSource::Baylee { set } => {
             let mut pool = sheets::pool(set.as_deref(), &eligible)?;
-            Ok((0..count).map(|_| pool.pack(&mut rng)).collect())
+            each_round(rounds, seats, seeds, |_, _, rng| Ok(pool.pack(rng)))
         }
     }
+}
+
+/// `pack` is asked for every chair's pack of a round, the first round first.
+fn each_round(
+    rounds: usize,
+    seats: usize,
+    seeds: &mut impl FnMut() -> u64,
+    mut pack: impl FnMut(usize, usize, &mut Rng) -> Result<Pack, String>,
+) -> Result<Vec<Pack>, String> {
+    let mut packs = Vec::with_capacity(rounds * seats);
+    for round in 0..rounds {
+        let mut rng = Rng::new(seeds());
+        for seat in 0..seats {
+            packs.push(pack(round, seat, &mut rng)?);
+        }
+    }
+    Ok(packs)
+}
+
+/// The seeds of every round from one, for a deal that can be repeated.
+pub(super) fn seeds(seed: u64) -> impl FnMut() -> u64 {
+    let mut rng = Rng::new(seed);
+    move || rng.next()
 }
 
 /// Sets whose every card the ledger knows, playable or not.
@@ -57,7 +88,7 @@ pub(super) fn known_codes() -> impl Iterator<Item = &'static str> {
 /// A set's real boosters, with the cards this build cannot play yet.
 #[cfg(test)]
 pub(super) fn rehearse(set: &str, seats: usize, seed: u64) -> Vec<Pack> {
-    boosters::boosters(set, seats, &|_| true, &mut Rng::new(seed)).expect(set)
+    boosters::boosters(set, seats, &|_| true, &mut seeds(seed)).expect(set)
 }
 
 pub(super) fn playable(id: CardIndex) -> bool {
@@ -143,8 +174,7 @@ fn cube(
     rows: &[String],
     needed: usize,
     eligible: &impl Fn(CardIndex) -> bool,
-    rng: &mut Rng,
-) -> Result<Vec<Pack>, String> {
+) -> Result<Pack, String> {
     if rows.len() > MAX_CUBE || rows.iter().map(String::len).sum::<usize>() > 256 * 1024 {
         return Err("Cube list too large.".into());
     }
@@ -175,11 +205,5 @@ fn cube(
     if copies.len() < needed {
         return Err(format!("This pod needs at least {needed} cube cards."));
     }
-    shuffle(&mut copies, rng);
-    Ok(copies[..needed]
-        .as_chunks::<SIZE>()
-        .0
-        .iter()
-        .map(|pack| pack.to_vec())
-        .collect())
+    Ok(copies)
 }
