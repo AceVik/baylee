@@ -883,12 +883,12 @@ fn the_stack_can_be_let_go_of_only_while_there_is_one() {
 
 #[test]
 fn resolving_mutate_and_dungeon_choices_stand_in_the_drawer_without_a_card_anchor() {
+    use baylee_core::dungeon::Dungeon;
+    use baylee_engine::choice::{CastModeDesc, CastModeKind};
     // A dungeon's rooms are answered on its map: each on the drawing and in
     // the words under it, and in no list of rows besides.
     let asked_rooms = vec![(0, false), (0, false), (1, false), (1, false)];
     let rows = vec![(0, false), (1, false)];
-    use baylee_core::dungeon::Dungeon;
-    use baylee_engine::choice::{CastModeDesc, CastModeKind};
     for kinds in [
         [
             CastModeKind::MutatePosition(true),

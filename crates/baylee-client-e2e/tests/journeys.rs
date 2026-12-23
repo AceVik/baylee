@@ -23,28 +23,44 @@ fn my_main_phase(s: &Screen) -> bool {
         && !s.at("/interaction/pending/Priority").is_null()
 }
 
+/// The client asks this seat something, and has read both the view and the
+/// question that came with it.
+fn asked(s: &Screen) -> bool {
+    s.at_rest()
+        && s.at("/view/awaiting") == s.at("/view/seat")
+        && !s.at("/interaction/pending").is_null()
+        && s.at("/outbox") == 0
+}
+
+/// Answers whatever stands between here and the player's own main phase with
+/// an empty stack: it passes, attacks with nobody and leaves a room's scry
+/// as it lies.
 fn to_my_main_phase(client: &Client) -> Result<Screen> {
-    for _ in 0..60 {
-        let screen =
-            client.wait_for("a question for the player", Duration::from_secs(90), |s| {
-                s.at_rest() && s.at("/view/awaiting") == s.at("/view/seat")
-            })?;
+    for _ in 0..80 {
+        client.wait_for("a question for the player", Duration::from_secs(90), asked)?;
+        // The view and its question are two messages: read them again once
+        // both have had time to arrive.
+        std::thread::sleep(Duration::from_millis(400));
+        let screen = client.screen()?;
+        if !asked(&screen) {
+            continue;
+        }
         if my_main_phase(&screen) {
             return Ok(screen);
         }
-        pass(client)?;
+        let seq = screen.at("/view/seq").as_u64();
+        if !screen.at("/interaction/pending/Priority").is_null() {
+            client.press("Space")?;
+        } else if screen.control("DeclareNothing").is_some() {
+            client.click(press("DeclareNothing"))?;
+        } else {
+            client.click(press("Confirm"))?;
+        }
+        client.wait_for("the game moving on", Duration::from_secs(60), |s| {
+            s.at("/view/seq").as_u64() != seq
+        })?;
     }
     bail!("the player's own main phase never came")
-}
-
-/// Presses Space once and waits for the game to have moved.
-fn pass(client: &Client) -> Result<()> {
-    let seq = client.screen()?.at("/view/seq").as_u64();
-    client.press("Space")?;
-    client.wait_for("the game moving on", Duration::from_secs(60), |s| {
-        s.at("/view/seq").as_u64() != seq
-    })?;
-    Ok(())
 }
 
 /// The middle of a box `/state` reports as `[x, y, w, h]`.
@@ -87,7 +103,7 @@ fn launch(board: &str, hand: &str) -> Launch {
 }
 
 #[test]
-#[ignore = "opens a client window: cargo dev e2e journeys"]
+#[ignore = "opens a client window: cargo dev e2e the_ring_tempts"]
 fn the_ring_tempts_four_times_and_the_table_says_so() {
     let hand = "Birthday Escape; Birthday Escape; Birthday Escape; Birthday Escape";
     let board = "Island; Island; Island; Island; Grizzly Bears; Hill Giant; 1:Plains";
@@ -180,8 +196,14 @@ fn venture(client: &Client) -> Result<Screen> {
     client.settled()
 }
 
-fn walk_the_lost_mine(launch: Launch) {
+fn walk_the_lost_mine(launch: Launch, finger: bool) {
     e2e::run_with(launch, |client| {
+        if finger {
+            client
+                .devctl()
+                .post("shell", &serde_json::json!({"input": "touch"}))?;
+            client.settled()?;
+        }
         client.play_the_house()?;
         client.press("K")?;
 
@@ -228,6 +250,13 @@ fn walk_the_lost_mine(launch: Launch) {
         // The second, with a finger: the first tap takes, the second enters.
         let screen = venture(client)?;
         ensure!(state_of(&screen, 1) == "Here" && state_of(&screen, 4) == "Offered");
+        if finger {
+            let tall = screen.at("/journeys/map/rooms/4/rect/3").as_f64();
+            ensure!(
+                tall.is_some_and(|tall| tall >= 44.0),
+                "a room is {tall:?} px tall"
+            );
+        }
         client.tap(room(&screen, 4)?)?;
         let taken =
             client.wait_until("the room under the finger", |s| state_of(s, 4) == "Chosen")?;
@@ -253,13 +282,22 @@ const MINE: &str = "Dungeon Map; Dungeon Map; Dungeon Map; Dungeon Map; Island; 
                     1:Plains";
 
 #[test]
-#[ignore = "opens a client window: cargo dev e2e journeys"]
+#[ignore = "opens a client window: cargo dev e2e a_dungeon_is_walked"]
 fn a_dungeon_is_walked_on_its_map() {
-    walk_the_lost_mine(launch(MINE, "Island").viewport(Viewport::DESKTOP_FLOOR));
+    walk_the_lost_mine(
+        launch(MINE, "Island").viewport(Viewport::DESKTOP_FLOOR),
+        false,
+    );
 }
 
 #[test]
-#[ignore = "opens a client window: cargo dev e2e journeys"]
+#[ignore = "opens a client window: cargo dev e2e a_dungeon_is_walked"]
 fn a_dungeon_is_walked_on_a_phones_map() {
-    walk_the_lost_mine(launch(MINE, "Island").viewport(Viewport::PHONE));
+    walk_the_lost_mine(launch(MINE, "Island").viewport(Viewport::PHONE), true);
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e a_dungeon_is_walked"]
+fn a_dungeon_is_walked_on_a_wide_map() {
+    walk_the_lost_mine(launch(MINE, "Island").viewport(Viewport::FULL_HD), false);
 }

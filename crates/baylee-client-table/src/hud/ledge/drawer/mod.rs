@@ -643,6 +643,9 @@ pub fn sync_drawer(
                     .and_modify(move |node| lip(node, lifted, false));
                 panel
             });
+            if revision.map.is_some() {
+                dungeon::back(&mut commands, panel);
+            }
             let body = cards::bounded_body(&mut commands, panel, &revision, reset_scroll);
             fill_panel(
                 &mut commands,

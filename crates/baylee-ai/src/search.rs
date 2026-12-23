@@ -118,27 +118,32 @@ fn lethal(damage: i32, touch: bool, f: Fighter) -> bool {
     !has(f, KeywordSet::INDESTRUCTIBLE) && damage > 0 && (touch || damage >= f.toughness)
 }
 
+/// What an attacker nobody blocks does.
+fn unblocked(a: Fighter) -> Result {
+    let damage = a.power.max(0)
+        * if has(a, KeywordSet::DOUBLE_STRIKE) {
+            2
+        } else {
+            1
+        };
+    Result {
+        damage,
+        first_damage: if first(a) { a.power.max(0) } else { 0 },
+        gain: if has(a, KeywordSet::LIFELINK) {
+            damage
+        } else {
+            0
+        },
+        ..Result::default()
+    }
+}
+
 /// Resolve the two damage steps with simultaneous damage within each step.
 /// Blocker order is stable, most valuable first. No heap allocation is made
 /// by an exchange, including a gang block.
 fn fight(a: Fighter, blockers: &[Fighter], mask: u32) -> Result {
     if mask == 0 {
-        let damage = a.power.max(0)
-            * if has(a, KeywordSet::DOUBLE_STRIKE) {
-                2
-            } else {
-                1
-            };
-        return Result {
-            damage,
-            first_damage: if first(a) { a.power.max(0) } else { 0 },
-            gain: if has(a, KeywordSet::LIFELINK) {
-                damage
-            } else {
-                0
-            },
-            ..Result::default()
-        };
+        return unblocked(a);
     }
     let mut result = Result::default();
     let mut marked = [0_i32; MAX];
@@ -215,6 +220,7 @@ fn fight(a: Fighter, blockers: &[Fighter], mask: u32) -> Result {
             result.first_enemy_gain = result.enemy_gain;
         }
     }
+    // A Ring-bearer's third ability: whoever blocked it is sacrificed.
     if a.eats_blockers {
         result.dead |= mask;
     }

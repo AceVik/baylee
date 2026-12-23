@@ -64,6 +64,18 @@ impl KeyClaims<'_, '_> {
     }
 }
 
+/// Whether one of the keys that press what the cursor is on went down.
+fn acts_on_a_card(fired: Fired) -> bool {
+    [
+        Action::Confirm,
+        Action::Primary,
+        Action::ActivateCard,
+        Action::ActivateGroup,
+    ]
+    .into_iter()
+    .any(|key| fired.has(key))
+}
+
 /// Keyboard handling: every key comes from the account's keymap.
 ///
 /// The handler asks *actions*, never keys. That is what makes rebinding work
@@ -175,12 +187,7 @@ pub fn keyboard(
     }
     // And the same for a table tearing (the owner's of 07.10.2026): the
     // keys that act on a card under the cursor wait until it has docked.
-    if (duel.tear.is_some() || duel.regroup.is_some())
-        && (fired.has(Action::Confirm)
-            || fired.has(Action::Primary)
-            || fired.has(Action::ActivateCard)
-            || fired.has(Action::ActivateGroup))
-    {
+    if (duel.tear.is_some() || duel.regroup.is_some()) && acts_on_a_card(fired) {
         return;
     }
     // The keyboard's half of the same rule as the pointer's: any bound key

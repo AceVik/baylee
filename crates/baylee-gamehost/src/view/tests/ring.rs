@@ -89,16 +89,11 @@ fn five_temptations_are_told_alike_to_every_seat_and_a_spectator() {
             assert_eq!(told(&engine).ring_bearer, None, "a bearer that left");
         }
         engine.refresh_offer();
-        let spell = *engine
-            .state()
-            .zones
-            .list(ZoneLocation::Hand(me))
+        let spell = seen_by(&engine, me)
+            .hand
             .iter()
-            .find(|id| {
-                engine.state().object(**id).is_some_and(|o| {
-                    engine.state().names.get(o.characteristics().name) == "Birthday Escape"
-                })
-            })
+            .find(|card| card.name == "Birthday Escape")
+            .map(|card| card.id)
             .expect("one is left");
         let from = log.len();
         engine

@@ -460,11 +460,7 @@ impl Page {
             .spawn((
                 Text::new(said),
                 face,
-                TextColor(if effect {
-                    palette::PARCHMENT_SOFT
-                } else {
-                    palette::PARCHMENT_INK
-                }),
+                TextColor(palette::PARCHMENT_INK),
                 Pickable::IGNORE,
                 ChildOf(parent),
             ))

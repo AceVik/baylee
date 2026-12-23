@@ -152,10 +152,7 @@ fn fire_foretell(
 pub fn activate_card(duel: &mut Duel, object: ObjectId) -> Answer {
     // A dungeon is no permanent and no question asks for one: a press on its
     // card is the map's and moves nothing in the game.
-    if super::dungeon::press_card(duel, object) {
-        return Answer::Took;
-    }
-    if select_stack_stop(duel, object) {
+    if super::dungeon::press_card(duel, object) || select_stack_stop(duel, object) {
         return Answer::Took;
     }
     // A second tap on the same card is the send. A tap on a different one is

@@ -235,6 +235,29 @@ fn label(
     ));
 }
 
+/// What the plate counts, two to a line. The Ring has a block of its own at
+/// the sheet's foot.
+fn counts(
+    commands: &mut Commands,
+    root: Entity,
+    fonts: &UiFonts,
+    plate: &SeatPlate,
+    lang: Lang,
+    scale: f32,
+) {
+    let counted: Vec<_> = plate
+        .details
+        .iter()
+        .filter(|detail| seatbar::attached::detail_glyph(**detail).is_some())
+        .collect();
+    for pair in counted.chunks(2) {
+        let line = row(commands, root);
+        for detail in pair {
+            detail_cell(commands, line, fonts, lang, **detail, scale);
+        }
+    }
+}
+
 fn build(
     commands: &mut Commands,
     fonts: &UiFonts,
@@ -319,18 +342,7 @@ fn build(
         ChildOf(root),
     ));
     statuses(commands, root, fonts, &panel);
-    // The Ring has a block of its own at the sheet's foot.
-    let counted: Vec<_> = plate
-        .details
-        .iter()
-        .filter(|detail| seatbar::attached::detail_glyph(**detail).is_some())
-        .collect();
-    for pair in counted.chunks(2) {
-        let line = row(commands, root);
-        for detail in pair {
-            detail_cell(commands, line, fonts, lang, **detail, scale);
-        }
-    }
+    counts(commands, root, fonts, plate, lang, scale);
     show_pool(commands, root, fonts, plate, lang, scale);
     profile(commands, root, fonts, duel, player, lang, scale);
     ring::show(commands, root, fonts, plate, bearer, lang, scale);

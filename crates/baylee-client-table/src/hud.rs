@@ -1532,6 +1532,12 @@ pub struct CardMotion<'w> {
     pub preview: Option<ResMut<'w, overlay::PreviewPop>>,
 }
 
+/// A sheet that only shows something and is drawn on a gate of its own.
+type SheetToRead = Or<(
+    With<revealed::RevealSheet>,
+    With<dungeonmap::sheet::DungeonSheet>,
+)>;
+
 /// The overlay's retained tree, as the two things a rebuild has to tell
 /// apart.
 ///
@@ -1635,15 +1641,7 @@ pub struct OverlayTree<'w, 's> {
     /// and the preview with it (owner, 12.10.2026).
     ///
     /// The map of a dungeon opened to look at stands on the same terms.
-    pub reveal: Query<
-        'w,
-        's,
-        Entity,
-        Or<(
-            With<revealed::RevealSheet>,
-            With<dungeonmap::sheet::DungeonSheet>,
-        )>,
-    >,
+    pub reveal: Query<'w, 's, Entity, SheetToRead>,
     /// The retained hand zone, rebuilt only when hand cards, playability,
     /// selection, grouping, width, or perspective actually change — never on
     /// pointer hover moves or unrelated phase ticks.

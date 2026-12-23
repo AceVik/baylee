@@ -79,8 +79,9 @@ pub fn columns(dungeon: Dungeon) -> Vec<Vec<Cell>> {
     }
     for room in rooms {
         for &next in dungeon.next(room) {
-            for passed in depth[usize::from(room)] + 1..depth[usize::from(next)] {
-                columns[passed].push(Cell::Way(room, next));
+            let (from, to) = (depth[usize::from(room)], depth[usize::from(next)]);
+            for passed in columns.iter_mut().take(to).skip(from + 1) {
+                passed.push(Cell::Way(room, next));
             }
         }
     }
@@ -163,12 +164,15 @@ impl Chart {
         for from in (0_u8..).take(rooms.len()) {
             for &to in dungeon.next(from) {
                 let (left, right) = (rooms[usize::from(from)], rooms[usize::from(to)]);
-                let mut points = vec![Vec2::new(left.max.x, (left.min.y + left.max.y) * 0.5)];
+                let mut points = vec![Vec2::new(left.max.x, f32::midpoint(left.min.y, left.max.y))];
                 for (_, middle) in slots.iter().filter(|(way, _)| *way == (from, to)) {
                     let half = Vec2::new(room.x * 0.5, 0.0);
                     points.extend([*middle - half, *middle + half]);
                 }
-                points.push(Vec2::new(right.min.x, (right.min.y + right.max.y) * 0.5));
+                points.push(Vec2::new(
+                    right.min.x,
+                    f32::midpoint(right.min.y, right.max.y),
+                ));
                 ways.push(Way { from, to, points });
             }
         }
