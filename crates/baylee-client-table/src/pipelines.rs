@@ -232,12 +232,12 @@ mod tests {
         main_world(&mut app, shelf.clone());
         let mut shaders = app.world_mut().resource_mut::<Assets<Shader>>();
         // Held on to: Bevy drops a shader nobody has a handle of.
-        let others: Vec<_> = (0..3)
-            .map(|n| {
-                let path = format!("embedded://baylee_client_table/shaders/{n}.wesl");
-                shaders.add(Shader::from_wesl("@fragment fn fragment() {}", path))
-            })
-            .collect();
+        let others = [
+            "embedded://baylee_client_table/shaders/felt.wesl",
+            "embedded://baylee_client_table/shaders/mat.wesl",
+            "embedded://baylee_client_table/shaders/sky.wesl",
+        ]
+        .map(|path| shaders.add(Shader::from_wesl("@fragment fn fragment() {}", path)));
         let finish = shaders.add(Shader::from_wesl(
             include_str!("../../../art/baylee/ranks/finish.wgsl"),
             "embedded://baylee_client_table/rank_art/finish.wesl",
