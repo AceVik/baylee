@@ -173,7 +173,7 @@ fn copied_god_returns_a_double_faced_card_but_not_an_ordinary_card() {
                 target,
                 mods: &[],
                 copy_index: 0,
-                until_eot: false,
+                lasts: baylee_engine::copiable_abilities::CopyLasts::Indefinitely,
                 resolving: None,
                 text: baylee_engine::text_changes::TextChangeMap::IDENTITY,
             }
