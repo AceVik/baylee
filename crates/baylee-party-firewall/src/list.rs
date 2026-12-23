@@ -14,12 +14,23 @@ pub(crate) fn name() -> String {
 /// What was found.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Found {
-    /// A rule with our name is there.
-    pub named: bool,
-    /// And it does what ours does: it was not switched off or changed.
-    pub right: bool,
-    /// Another rule keeps guests out. It wins over every permission.
+    pub ours: Ours,
+    /// A rule for the program itself keeps guests out. It wins over every
+    /// permission.
     pub blocked: bool,
+    /// So does one for the port, whatever the program. Nobody but a person makes
+    /// those.
+    pub barred: bool,
+}
+
+/// What became of the rule with our name.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Ours {
+    #[default]
+    Missing,
+    /// It was switched off, or does something else now.
+    Changed,
+    Right,
 }
 
 struct Line<'a>(Vec<(&'a str, &'a str)>);
@@ -60,17 +71,24 @@ impl<'a> Line<'a> {
             && self.all("App").next().is_none()
     }
 
-    fn blocks(&self, program: &str) -> bool {
-        let port = PORT.to_string();
-        let about_us = self.all("App").any(|app| app.eq_ignore_ascii_case(program));
-        let about_our_port = self.all("App").next().is_none() && self.is("LPort", &port);
+    /// Whether it keeps guests from us, if it is about us at all.
+    fn blocks(&self) -> bool {
         self.is("Action", "Block")
             && self.is("Active", "TRUE")
             && self.is("Dir", "In")
             && self.covers("Protocol", "6")
             && self.covers("Profile", "Private")
-            && self.covers("LPort", &port)
-            && (about_us || about_our_port)
+            && self.covers("LPort", &PORT.to_string())
+    }
+
+    /// Windows writes a path in small letters, whatever the folder is called.
+    fn names(&self, program: &str) -> bool {
+        let program = program.to_lowercase();
+        self.all("App").any(|app| app.to_lowercase() == program)
+    }
+
+    fn names_only_the_port(&self) -> bool {
+        self.all("App").next().is_none() && self.is("LPort", &PORT.to_string())
     }
 }
 
@@ -78,15 +96,16 @@ impl<'a> Line<'a> {
 pub(crate) fn read<'a>(lines: impl Iterator<Item = &'a str>, program: &str) -> Found {
     let name = name();
     let mut found = Found::default();
-    let mut wrong = false;
     for line in lines.map(Line::read) {
         if line.is("Name", &name) {
-            found.named = true;
-            wrong |= !line.ours();
+            let right = line.ours() && found.ours != Ours::Changed;
+            found.ours = if right { Ours::Right } else { Ours::Changed };
         }
-        found.blocked |= line.blocks(program);
+        if line.blocks() {
+            found.blocked |= line.names(program);
+            found.barred |= line.names_only_the_port();
+        }
     }
-    found.right = found.named && !wrong;
     found
 }
 
@@ -109,7 +128,7 @@ mod tests {
     fn our_rule_counts_only_as_it_was_made() {
         assert_eq!(found(&[]), Found::default());
         let good = found(&["v2.32|Action=Allow|Dir=In|Name=Another|", OURS]);
-        assert!(good.named && good.right && !good.blocked);
+        assert!(good.ours == Ours::Right && !good.blocked);
         for (from, to) in [
             ("Active=TRUE", "Active=FALSE"),
             ("Action=Allow", "Action=Block"),
@@ -126,18 +145,24 @@ mod tests {
             let changed = OURS.replace(from, to);
             assert_ne!(changed, OURS);
             let bad = found(&[&changed]);
-            assert!(bad.named && !bad.right, "{from} -> {to}");
+            assert_eq!(bad.ours, Ours::Changed, "{from} -> {to}");
             // Nor beside a good one: what the bad one allows, it allows.
-            assert!(!found(&[OURS, &changed]).right);
+            assert_eq!(found(&[OURS, &changed]).ours, Ours::Changed);
+            assert_eq!(found(&[&changed, OURS]).ours, Ours::Changed);
         }
     }
 
     #[test]
     fn a_rule_that_keeps_guests_out_is_seen_beside_ours() {
         let both = found(&[OURS, DECLINED]);
-        assert!(both.right && both.blocked);
+        assert!(both.ours == Ours::Right && both.blocked);
         let port = "v2.32|Action=Block|Active=TRUE|Dir=In|Protocol=6|LPort=28799|Name=Mine|";
-        assert!(found(&[port]).blocked);
+        let bar = found(&[OURS, port]);
+        assert!(bar.barred && !bar.blocked && bar.ours == Ours::Right);
+        // Somebody whose name has more than plain letters.
+        let declined = DECLINED.replace("mira", "zoë");
+        let hers = PROGRAM.replace("Mira", "ZOË");
+        assert!(read([declined.as_str()].into_iter(), &hers).blocked);
         for harmless in [
             DECLINED.replace("Active=TRUE", "Active=FALSE"),
             DECLINED.replace("Protocol=6", "Protocol=17"),
@@ -146,7 +171,8 @@ mod tests {
             port.replace("28799", "80"),
             "v2.32|Action=Block|Active=TRUE|Dir=In|Name=Everything|".to_owned(),
         ] {
-            assert!(!found(&[&harmless]).blocked, "{harmless}");
+            let found = found(&[&harmless]);
+            assert!(!found.blocked && !found.barred, "{harmless}");
         }
     }
 
@@ -160,7 +186,7 @@ mod tests {
             "Name",
             "v2.32|Name=Baylee LAN party (TCP 28799)",
         ] {
-            assert!(!found(&[line]).right && !found(&[line]).blocked);
+            assert!(found(&[line]).ours != Ours::Right && !found(&[line]).blocked);
         }
     }
 }

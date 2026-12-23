@@ -19,7 +19,11 @@
 #[cfg(any(windows, test))]
 mod list;
 #[cfg(windows)]
-mod windows;
+#[path = "windows.rs"]
+mod system;
+#[cfg(not(windows))]
+#[path = "elsewhere.rs"]
+mod system;
 
 use std::path::Path;
 
@@ -33,9 +37,12 @@ pub enum Rule {
     /// The player has to allow it first: there is no rule, or it was changed or
     /// switched off.
     Missing,
-    /// Another rule keeps guests out, whatever ours says. Mostly Windows made it
-    /// when somebody closed its question.
+    /// Another rule keeps guests from this program, whatever ours says. Mostly
+    /// Windows made it when somebody closed its question. [`allow`] takes it away.
     Blocked,
+    /// A rule keeps everybody from our port. A person made it on purpose, so it is
+    /// theirs to take away, and [`allow`] does nothing and asks nothing.
+    Barred,
 }
 
 /// Why nothing was changed.
@@ -53,30 +60,18 @@ pub enum Unchanged {
 /// lines: not every frame.
 #[must_use]
 pub fn rule(program: &Path) -> Rule {
-    #[cfg(windows)]
-    return windows::rule(program);
-    #[cfg(not(windows))]
-    {
-        let _ = program;
-        Rule::NotNeeded
-    }
+    system::rule(program)
 }
 
 /// Lets guests through. Windows asks the player for an administrator's yes, and
-/// this waits for it: not on the frame thread. A rule that keeps
-/// `program` from the network is taken away first, and Windows asks for that as
-/// well: twice in all, only when [`rule`] said [`Rule::Blocked`].
+/// this waits for it: not on the frame thread. Each change is one question: mostly one
+/// in all, one more when [`rule`] said [`Rule::Blocked`], and one more when our own
+/// rule is there and was changed by hand.
 ///
 /// # Errors
 /// [`Unchanged`].
 pub fn allow(program: &Path) -> Result<(), Unchanged> {
-    #[cfg(windows)]
-    return windows::allow(program);
-    #[cfg(not(windows))]
-    {
-        let _ = program;
-        Ok(())
-    }
+    system::allow(program)
 }
 
 /// Takes the rule away again, with the same question.
@@ -84,8 +79,12 @@ pub fn allow(program: &Path) -> Result<(), Unchanged> {
 /// # Errors
 /// [`Unchanged`].
 pub fn forget() -> Result<(), Unchanged> {
-    #[cfg(windows)]
-    return windows::forget();
-    #[cfg(not(windows))]
-    Ok(())
+    system::forget()
+}
+
+/// The firewall's own lines about our port and `program`, for somebody who looks
+/// for what is wrong. Empty everywhere but on Windows.
+#[must_use]
+pub fn lines(program: &Path) -> Vec<String> {
+    system::lines(program)
 }

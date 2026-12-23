@@ -202,7 +202,8 @@ eight a second from everybody. Sixteen may be waiting to prove something, four f
 one address. An address somebody at the party speaks from has twelve places of its
 own and comes faster, so strangers keep nobody out who is in. Whoever proves the
 code has thirty seconds to come into the room; until then nobody sees them, and
-afterwards their place is free.
+afterwards their place is free. One address has two such places, and a third takes
+the first one's.
 
 Whoever does not read is cut off: at most 8 MiB wait for one connection, and once it
 is over the rest has five seconds. A client that comes back too often is closed
@@ -229,11 +230,12 @@ closed unread. So a company's tunnel or a second network on the same computer do
 not reach the party.
 
 `reach::Choice` begins with the likely network, the one with the way out, and never
-with a tunnel by itself. It knows a tunnel by its missing card number or its name;
-one that looks like a card is only seen by the host, who reads name and address and
-can pick another. Then everybody who came over the old network is hung up on. A
-network that goes away is waited for: a party does not move because a cable was
-pulled. The screen says for a tunnel: "This looks like a connection to somewhere
+with a tunnel by itself. It knows a tunnel by its missing card number or its name, and
+takes a network wider than /16 for one too; a tunnel that looks like a card is only
+seen by the host, who reads name and address and can change it. What has no room
+for a neighbour is not in the list. When the host picks another, everybody who came
+over the old network is hung up on. A network that goes away is waited for: a party
+does not move because a cable was pulled. The screen says for a tunnel: "This looks like a connection to somewhere
 else, such as a company. People at its other end could reach your party."
 
 No network at all is never silent. `Failed(NoNetwork)`, or an empty `networks`
@@ -275,9 +277,14 @@ first (`baylee_party_firewall`, with the path of `baylee-party.exe`):
    program: each update is a new folder, and Windows would ask again every time.
    `Refused` or `Failed`: the party does not open to the network, and the text says
    that somebody else can host and this player can join them.
-3. `Blocked`: another rule keeps guests out, and it wins. Mostly Windows made it
-   when somebody closed its question. The screen says that, and that Windows asks
-   **twice** now: `allow(program)` takes that rule away and then adds ours.
+3. `Blocked`: another rule keeps guests from this program, and it wins. Mostly
+   Windows made it when somebody closed its question. The screen says that, and that
+   Windows asks **twice** now: `allow(program)` takes that rule away and then adds
+   ours. Each change is one question, so it is one more when our own rule is there
+   and was changed by hand.
+   `Barred`: a rule keeps everybody from our port, whatever the program. A person
+   made it, so nothing is asked and nothing changed: "A firewall rule on this
+   computer blocks port 28799. Whoever set it up can remove it."
 4. **Not now**: the text of 2, nothing changed.
 5. The settings have a switch "Let others on this network join my parties". Turning
    it off calls `forget()`, so that no rule outlives the wish for it. It is on
@@ -327,18 +334,25 @@ folder the player may write to, first as an administrator, then as a standard us
 2. `by_hand allow`, answer Windows with *No*: `Err(Refused)`, and `rule` still says
    `Missing`. Write down which program and publisher the question names.
 3. `by_hand allow`, answer *Yes* (the standard user: an administrator's password):
-   `Ok(())`, and `rule` says `Present`.
+   `Ok(())`, and `rule` says `Present`. `by_hand lines` prints the rule as Windows
+   keeps it: put it into the tests of `src/list.rs` as `OURS`, which was written
+   from memory. If `rule` says `Missing` here, that line says why.
 4. `by_hand listen`: Windows must ask nothing. From the second computer
    `Test-NetConnection <address> -Port 28799` succeeds. The window here says from
    where.
 5. Set the network to *public*: the same call fails. Back to private.
 6. `by_hand forget`, *Yes*: `Ok(())`, and `rule` says `Missing`.
 7. `by_hand listen` without our rule. Windows asks: close the question, then stop
-   the program. `by_hand rule` says `Blocked`. `by_hand allow`: Windows asks twice,
+   the program. `by_hand rule` says `Blocked`, and `by_hand lines` prints what becomes
+   `DECLINED` in the tests. `by_hand allow`: Windows asks twice,
    then `Ok(())` and `Present`, and step 4 works again. End with step 6.
 8. With the rule present, switch it off in "Windows Defender Firewall with Advanced
    Security" (`Baylee LAN party (TCP 28799)`): `rule` says `Missing`. `allow` puts it
    right, with two questions.
+
+9. `cargo test -p baylee-party what_this_computer_is_on -- --ignored --nocapture`
+   prints the networks a host would see: the right one first, with its address and
+   prefix, and a VPN, if there is one, as `tunnel`.
 
 What decides: step 4 without a question for both kinds of user, and that steps 7 and
 8 end in `Present`.

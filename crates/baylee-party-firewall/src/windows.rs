@@ -1,6 +1,6 @@
 //! Windows: the firewall's list to look at, and `netsh`, elevated, to change it.
 
-use crate::list::{self, Found};
+use crate::list::{self, Found, Ours};
 use crate::{Rule, Unchanged};
 use baylee_party_wire::limits::PORT;
 use std::ffi::OsString;
@@ -116,9 +116,11 @@ fn named(program: &Path) -> Option<&str> {
 
 pub(crate) fn rule(program: &Path) -> Rule {
     let found = look(named(program).unwrap_or_default());
-    if found.blocked {
+    if found.barred {
+        Rule::Barred
+    } else if found.blocked {
         Rule::Blocked
-    } else if found.right {
+    } else if found.ours == Ours::Right {
         Rule::Present
     } else {
         Rule::Missing
@@ -128,15 +130,18 @@ pub(crate) fn rule(program: &Path) -> Rule {
 pub(crate) fn allow(program: &Path) -> Result<(), Unchanged> {
     let program = named(program).ok_or(Unchanged::Failed)?;
     let found = look(program);
+    if found.barred {
+        return Err(Unchanged::Failed);
+    }
     if found.blocked {
         elevated(format!(
             "advfirewall firewall delete rule name=all dir=in program=\"{program}\""
         ))?;
     }
-    if found.named && !found.right {
+    if found.ours == Ours::Changed {
         forget()?;
     }
-    if !found.right {
+    if found.ours != Ours::Right {
         elevated(format!(
             "advfirewall firewall add rule name=\"{}\" dir=in action=allow protocol=TCP \
              localport={PORT} remoteip=localsubnet profile=private",
@@ -144,18 +149,30 @@ pub(crate) fn allow(program: &Path) -> Result<(), Unchanged> {
         ))?;
     }
     let found = look(program);
-    confirmed(found.right && !found.blocked)
+    confirmed(found.ours == Ours::Right && !found.blocked && !found.barred)
+}
+
+/// Every rule that names our port or this program, as Windows keeps it.
+pub(crate) fn lines(program: &Path) -> Vec<String> {
+    let program = program.to_string_lossy().to_lowercase();
+    let port = format!("={PORT}|");
+    let ours = |line: &String| line.contains(&port) || line.to_lowercase().contains(&program);
+    rules()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(ours)
+        .collect()
 }
 
 pub(crate) fn forget() -> Result<(), Unchanged> {
-    if !look("").named {
+    if look("").ours == Ours::Missing {
         return Ok(());
     }
     elevated(format!(
         "advfirewall firewall delete rule name=\"{}\"",
         list::name()
     ))?;
-    confirmed(!look("").named)
+    confirmed(look("").ours == Ours::Missing)
 }
 
 fn confirmed(done: bool) -> Result<(), Unchanged> {

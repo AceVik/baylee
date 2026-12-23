@@ -1,10 +1,10 @@
 //! The firewall step by hand, for `docs/lan-party.md` §"To try on Windows".
 //!
-//! `by_hand rule | allow | forget | listen`. The last one stands in for a party:
-//! it takes connections on its port from the network, says from where, and closes
-//! them unread.
+//! `by_hand rule | lines | allow | forget | listen`. `lines` prints what Windows keeps
+//! about our port and this program. `listen` stands in for a party: it takes
+//! connections on its port from the network, says from where, and closes them unread.
 
-use baylee_party_firewall::{allow, forget, rule};
+use baylee_party_firewall::{allow, forget, lines, rule};
 use baylee_party_wire::limits::PORT;
 use std::net::{Ipv4Addr, TcpListener};
 
@@ -15,8 +15,9 @@ fn main() {
         Some("rule") => println!("{:?}", rule(&program)),
         Some("allow") => println!("{:?}", allow(&program)),
         Some("forget") => println!("{:?}", forget()),
+        Some("lines") => lines(&program).iter().for_each(|line| println!("{line}")),
         Some("listen") => listen(),
-        _ => eprintln!("by_hand rule | allow | forget | listen"),
+        _ => eprintln!("by_hand rule | lines | allow | forget | listen"),
     }
 }
 
