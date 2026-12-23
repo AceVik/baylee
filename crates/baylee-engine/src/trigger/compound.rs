@@ -131,6 +131,12 @@ fn same_tapping(event: &GameEvent, cause: Cause) -> bool {
 /// Together are counters of one kind with nothing journalled in between; a
 /// permanent that gets that kind a second time gets it from the next
 /// instruction.
+///
+/// Known limit: two instructions of one ability that follow each other and put
+/// counters of the same kind on different permanents are two events (CR 608.2c)
+/// and are heard here as one. The journal does not say where an instruction
+/// ends, and the effects of the ability do not either: one printed instruction
+/// can be several of them.
 pub(super) fn counters_put_together(
     trigger: &Trigger,
     event: &GameEvent,

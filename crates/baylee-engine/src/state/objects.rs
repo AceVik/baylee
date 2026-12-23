@@ -219,6 +219,28 @@ impl GameState {
             self.effects.retimestamp_statics(source, timestamp);
         }
         self.invalidate_projections();
+        self.record_attachment(source);
+    }
+
+    /// Tells the journal that `id`, a permanent on the battlefield, has become
+    /// attached to another; nothing for one that is elsewhere or attached to
+    /// no permanent. Written only while a [`Trigger::BecomesAttached`] watches:
+    /// the entries after it keep the numbers they have in recorded games, and
+    /// some of those numbers are hashed.
+    ///
+    /// [`Trigger::BecomesAttached`]: baylee_cards_dsl::Trigger::BecomesAttached
+    pub(crate) fn record_attachment(&mut self, id: ObjectId) {
+        if let Some(host) = self
+            .object(id)
+            .filter(|o| o.zone == Zone::Battlefield)
+            .and_then(|o| o.attached_to)
+            && self.has_trigger_observer(|trigger| {
+                matches!(trigger, baylee_cards_dsl::Trigger::BecomesAttached { .. })
+            })
+        {
+            self.journal
+                .record(GameEvent::BecameAttached { object: id, host });
+        }
     }
 
     /// Attach an Aura to a player ("enchant player" / Curses, CR 303.4b). A new

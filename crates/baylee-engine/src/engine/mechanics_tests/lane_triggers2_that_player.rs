@@ -5,8 +5,8 @@ use super::lane_triggers2_events::finish;
 use super::*;
 use baylee_cards_dsl::{
     Amount, DefinedObjects, DelayedStep, DelayedTriggerWhen, Duration, EnterModifier, Filter,
-    PeekPickDest, PeekRestDest, PlayerRel, TargetSpec, TokenDef, Trigger, TriggerRemember,
-    triggered,
+    Modifier, PeekPickDest, PeekRestDest, PlayerRel, TargetSpec, TokenDef, Trigger,
+    TriggerRemember, static_ability, triggered,
 };
 use baylee_core::ids::Defender;
 
@@ -19,6 +19,8 @@ const WALKER: u32 = 99_765;
 const CHOOSY: u32 = 99_766;
 const RIFT: u32 = 99_767;
 const KNIGHT: u32 = 99_768;
+const SCALES: u32 = 99_769;
+const TWICE: u32 = 99_770;
 
 const fn third() -> PlayerId {
     PlayerId::new(2)
@@ -122,6 +124,23 @@ static KNIGHTS: &[AbilityDef] = &[triggered!(
     }]
 )];
 
+/// "If one or more counters would be put on a creature you control, that many
+/// plus one are": every creature's entry waits for what that does to it.
+static MORE_COUNTERS: &[AbilityDef] = &[static_ability!(
+    Filter::YOUR_CREATURE,
+    Modifier::AdditionalCounterPlacement { n: 1 }
+)];
+/// "… create a Recruit that's tapped and attacking that player. Create a
+/// Recruit that's tapped and attacking."
+static TWO_SENTENCES: &[AbilityDef] = &[triggered!(
+    Trigger::Attacks(&Filter::This),
+    &[
+        attacks(PlayerRel::DefendingPlayer, false),
+        A_RECRUIT,
+        A_RECRUIT
+    ]
+)];
+
 /// "Exile any number of target permanents. Return those cards to the
 /// battlefield under their owner's control at the beginning of the next end
 /// step. If a land enters this way, it enters tapped."
@@ -149,6 +168,12 @@ fn cards() -> Vec<&'static CardDef> {
         plain(SCOUT, small("Scout"), SCOUTS),
         plain(KNIGHT, small("Knight"), KNIGHTS),
         plain(BEAR, small("Bear"), &[]),
+        plain(
+            SCALES,
+            face("Scales", "{0}", TypeSet::ENCHANTMENT),
+            MORE_COUNTERS,
+        ),
+        plain(TWICE, small("Twice"), TWO_SENTENCES),
         plain(
             WALKER,
             FaceDef {
@@ -483,4 +508,71 @@ fn only_a_land_comes_back_tapped() {
             .is_some_and(|o| o.status.contains(crate::object::Status::TAPPED))
     };
     assert_eq!([BEAR, forest()].map(tapped), [false, true]);
+}
+
+/// While a permanent that adds counters is out, a creature's entry waits. "It"
+/// is the creature that enters all the same: it attacks, and what else the
+/// sentence says of it is done to it. Below rules revision 6 "it" was the card
+/// in the library, which was no more.
+#[test]
+fn a_creature_whose_entry_waits_still_joins_the_attack() {
+    let revision = baylee_core::preset::RULES_REVISION;
+    for (revision, source) in [(5, CUB), (revision, CUB), (revision, KNIGHT)] {
+        let mut engine = bench_at(
+            revision,
+            766,
+            cards(),
+            [
+                Seat::with(&[source, SCALES]).holding(&[BEAR]),
+                Seat::default(),
+            ],
+        );
+        to_main(&mut engine, me());
+        put_on_top(&mut engine, BEAR);
+        attack(&mut engine, source, Defender::Player(them()));
+        let Pending::ChooseCards { options, .. } = resolve(&mut engine) else {
+            panic!("no pick asked: {:?}", engine.pending());
+        };
+        engine
+            .apply(me(), PlayerAction::ChooseObjects { objects: options })
+            .expect("a pick");
+        assert!(matches!(resolve(&mut engine), Pending::Priority { .. }));
+        let expected = if revision < 6 {
+            vec![]
+        } else {
+            vec![Defender::Player(them())]
+        };
+        assert_eq!(joined(&engine, source), expected, "{source} {revision}");
+        let bear = the(&engine, ZoneLocation::Battlefield, BEAR);
+        let bear = engine.state().object(bear).expect("the bear");
+        assert_eq!(
+            bear.characteristics()
+                .keywords
+                .contains(KeywordSet::INDESTRUCTIBLE),
+            source == KNIGHT
+        );
+    }
+}
+
+/// "Attacking that player" is said of the first Recruit only: whom the second
+/// attacks is its controller's to choose (CR 508.4).
+#[test]
+fn the_next_sentence_does_not_inherit_whom_to_attack() {
+    let mut engine = board(
+        767,
+        [Seat::with(&[TWICE]), Seat::default(), Seat::default()],
+    );
+    attack(&mut engine, TWICE, Defender::Player(third()));
+    let Pending::ChoosePlayer { player, options } = resolve(&mut engine) else {
+        panic!("no player asked: {:?}", engine.pending());
+    };
+    assert_eq!((player, options), (me(), vec![them(), third()]));
+    engine
+        .apply(me(), PlayerAction::ChoosePlayer(them()))
+        .expect("a player");
+    assert!(matches!(resolve(&mut engine), Pending::Priority { .. }));
+    assert_eq!(
+        joined(&engine, TWICE),
+        [Defender::Player(third()), Defender::Player(them())]
+    );
 }

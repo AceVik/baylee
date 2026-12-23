@@ -9765,3 +9765,26 @@ their Oracle text, and what they needed from the engine.
 - **Test hidden information from the other seat.** Ask that seat's view and
   its log (`baylee-gamehost`, `view/tests/revealed.rs`) at the moment of the
   choice and afterwards, and once with nothing taken.
+
+## 2026-12-23 — The newest sets: piles, exact damage and cards written by hand
+
+- **Face down is an id, not a flag.** A pile the chooser may not see has to
+  reach them without a name, an order or an index that gives a card away. Ids
+  that name no object do this for the client, a seat and the house AI at once;
+  a flag beside the real ids would have to be honoured in three places.
+- **An AI that counts a hidden pile needs a price for a card it cannot see.**
+  With none it took every face-up card over three hidden ones. The price is a
+  constant of the unseen, not a look at the card.
+- **"Was dealt exactly 2 of that damage" counts events, not rows.** The journal
+  has a row for each recipient. One instruction may write several with counters,
+  life and speed between them, and a combat step is one event for all sources
+  together (CR 510.2).
+- **Damage is not "a spell or ability causes you to lose life".** CR 120.3a
+  makes the loss a result of the damage and CR 119.3 names spells and abilities
+  apart from it. Read both before a card with either sentence is written.
+- **The batch command admits only what the reader reads.** A card written by
+  hand is a file in its place and a name in `data/card-pool.txt`, then
+  `codegen --registry` and `codegen --tables`.
+- **A remembered player outlives the question.** "An opponent with the highest
+  number" is a choice among those the comparison recorded, and "that much
+  damage" is the number they share: added up over the tied players it doubles.

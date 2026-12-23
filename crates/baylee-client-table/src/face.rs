@@ -248,15 +248,20 @@ fn localized_emblem_name(english: &str, texts: &crate::cardtext::CardTexts) -> S
 }
 
 /// The cost of a token named after a card (CR 111.11), which is printed on
-/// that card; every other token has none.
+/// that card; every other token has none. `object.token` says what it was
+/// made as, so one that became a copy of something else, and has that name
+/// now, keeps nothing of it (CR 707.2).
 fn named_cost(object: &baylee_view::PublicObject) -> Option<&'static baylee_core::mana::ManaCost> {
     let token = object.token.and_then(baylee_cards::tokens::by_token_id)?;
-    cost_of_token(token)
+    cost_of_token(token, &object.name)
 }
 
-fn cost_of_token(token: &baylee_cards_dsl::TokenDef) -> Option<&baylee_core::mana::ManaCost> {
+fn cost_of_token<'a>(
+    token: &'a baylee_cards_dsl::TokenDef,
+    name: &str,
+) -> Option<&'a baylee_core::mana::ManaCost> {
     // "{0}" is a cost and is printed; no cost at all is not.
-    (!token.mana_cost.is_empty()).then_some(&token.mana_cost)
+    (token.name == name && !token.mana_cost.is_empty()).then_some(&token.mana_cost)
 }
 
 /// What a registry token's rules box says: its keywords as a printed token

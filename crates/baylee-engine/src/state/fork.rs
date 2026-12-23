@@ -156,6 +156,7 @@ impl GameState {
             effect_text_overrides: _,
             copy_snapshots: _,
             temporary_copy_origins: _,
+            pending_skips: _,
             lasting_copies: _,
             face_down_copied_bases: _,
             numeric_failure,

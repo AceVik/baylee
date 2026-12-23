@@ -4,7 +4,9 @@ use super::{amount_with_context, live_context, matches, matches_with_context, mo
 use crate::state::GameState;
 use crate::text_changes::RuleContext;
 use crate::zone::{Zone, ZoneLocation};
-use baylee_cards_dsl::{Condition, CounterKind, CounterPlacementSubject, Filter, LifeTotalOperand};
+use baylee_cards_dsl::{
+    Amount, Condition, CounterKind, CounterPlacementSubject, Filter, LifeTotalOperand,
+};
 use baylee_core::ids::{DamageSourceRef, ObjectId, PlayerId};
 
 fn counters_were_placed_this_turn(
@@ -1318,6 +1320,35 @@ pub(crate) fn condition_reads_event(condition: Condition) -> bool {
         }
         Condition::Not(condition) | Condition::TriggerOnly(condition) => {
             condition_reads_event(*condition)
+        }
+        _ => false,
+    }
+}
+
+/// Whether a clause asks how much the event was ("deals 5 or more damage").
+/// Like [`condition_reads_event`], it can only be asked of an event.
+pub(crate) fn condition_reads_event_amount(condition: Condition) -> bool {
+    fn reads(amount: &Amount) -> bool {
+        match amount {
+            Amount::EventAmount => true,
+            Amount::Plus { base, .. }
+            | Amount::SaturatingSub { base, .. }
+            | Amount::Times { base, .. }
+            | Amount::Half { base, .. } => reads(base),
+            Amount::Sum { left, right } | Amount::Difference { left, right } => {
+                reads(left) || reads(right)
+            }
+            _ => false,
+        }
+    }
+    match condition {
+        Condition::AmountAtLeast(amount, _) | Condition::AmountIsEven(amount) => reads(&amount),
+        Condition::AmountCompare { left, right, .. } => reads(left) || reads(right),
+        Condition::All(conditions) | Condition::Any(conditions) => {
+            conditions.iter().copied().any(condition_reads_event_amount)
+        }
+        Condition::Not(condition) | Condition::TriggerOnly(condition) => {
+            condition_reads_event_amount(*condition)
         }
         _ => false,
     }

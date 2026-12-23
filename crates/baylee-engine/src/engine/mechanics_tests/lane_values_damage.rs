@@ -57,6 +57,7 @@ const PRICK: u32 = 3;
 const LOYAL_BLOW: u32 = 4;
 const BITE_BACK: u32 = 5;
 const PRICK_WALKER: u32 = 6;
+const BLINK: u32 = 7;
 const ANY_PERMANENT: TargetSpec = TargetSpec::Object(&Filter::Any);
 /// "4 damage to target creature. Excess damage is dealt to that creature's
 /// controller instead."
@@ -125,6 +126,11 @@ static TOOL_KIT: &[AbilityDef] = &[
             target: A_PLANESWALKER,
         }],
         target = Some(A_PLANESWALKER)
+    ),
+    activated!(
+        Cost::FREE,
+        &[Effect::blink_to_owner(A_CREATURE)],
+        target = Some(A_CREATURE)
     ),
 ];
 static VENOMS: &[AbilityDef] = &[activated!(
@@ -424,6 +430,30 @@ fn the_attached_creature_fights() {
     assert!(gone(&engine, BEAR), "the last known bearer still fights");
     let engine = fight(Some(TUSKER));
     assert_eq!(damage(&engine, on_board(&engine, BEAR)), 0, "no fight");
+}
+
+/// The last bearer is that creature and not what its card is by then: blinked
+/// after the Equipment has gone, or before, it does not fight (CR 400.7).
+#[test]
+fn a_bearer_that_left_and_came_back_does_not_fight() {
+    for harness_first in [true, false] {
+        let mut engine = board(775, &[HARNESS, TUSKER, TOOLS], &[BEAR]);
+        let (harness, tusker) = (on_board(&engine, HARNESS), on_board(&engine, TUSKER));
+        let bear = on_board(&engine, BEAR);
+        engine.state.attach(harness, tusker);
+        use_on(&mut engine, HARNESS, 0, &[bear]);
+        if harness_first {
+            use_on(&mut engine, TOOLS, BLINK, &[tusker]);
+            use_on(&mut engine, TOOLS, DESTROY_ANY, &[harness]);
+        } else {
+            use_on(&mut engine, TOOLS, DESTROY_ANY, &[harness]);
+            use_on(&mut engine, TOOLS, BLINK, &[tusker]);
+        }
+        settle(&mut engine, me());
+        assert!(gone(&engine, HARNESS));
+        assert_eq!(damage(&engine, on_board(&engine, BEAR)), 0);
+        assert_eq!(damage(&engine, on_board(&engine, TUSKER)), 0);
+    }
 }
 
 /// "Whenever a creature you control enters, that creature fights …": the one

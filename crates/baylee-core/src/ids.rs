@@ -252,6 +252,30 @@ impl ObjectId {
         }
     }
 
+    /// A card in a pile that lies face down, at `place` in that pile, as a
+    /// question names it to a player who may not look at it (CR 700.3).
+    ///
+    /// A card keeps its handle across zones, so its own would tell a player
+    /// who has seen it before which card it is. This one names no object, as
+    /// [`Self::queued_trigger`] names none, and says only that a card is
+    /// there.
+    ///
+    /// # Panics
+    /// When `place` is past [`Self::MAX_SLOT`].
+    #[inline]
+    #[must_use]
+    pub const fn face_down_in_pile(place: u32) -> Self {
+        Self::new(Self::MAX_SLOT - 1 - place, u8::MAX - 1)
+    }
+
+    /// Whether [`Self::face_down_in_pile`] made this handle. The slots it
+    /// uses are at the far end, where the arena never comes.
+    #[inline]
+    #[must_use]
+    pub const fn is_face_down_in_pile(self) -> bool {
+        self.generation() == u8::MAX - 1 && self.slot() >= Self::MAX_SLOT / 2
+    }
+
     /// Packs a slot and a generation into one handle.
     ///
     /// # Panics

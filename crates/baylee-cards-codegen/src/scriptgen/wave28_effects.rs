@@ -133,7 +133,7 @@ impl Tx<'_> {
             })
     }
 
-    fn resolves_to_card_power(&self, raw: &str) -> bool {
+    pub(super) fn resolves_to_card_power(&self, raw: &str) -> bool {
         let trimmed = raw.trim();
         trimmed == "Count$CardPower"
             || self

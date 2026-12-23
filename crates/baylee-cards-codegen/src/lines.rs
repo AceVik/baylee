@@ -672,6 +672,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         | T::TargetedByOpponent { .. }
         | T::BecomesTargetEx { .. } => &["becomes the target", "become the target"],
         T::TurnedFaceUp | T::TurnedFaceUpMatching(_) => &["turned face up"],
+        T::BecomesAttached { .. } => &["becomes attached"],
         T::TransformsIntoThis => &["transforms into"],
         T::Mutates => &["mutates"],
         T::UnlockThisDoor(_) => &["unlock this door"],
@@ -700,6 +701,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         | T::DealsDamageToObject { .. }
         | T::DealsDamageToOpponent(_)
         | T::DealsDamage(_)
+        | T::DealsDamageOfExactly { .. }
         | T::DealtDamage(_)
         | T::DealtCombatDamage(_) => &["damage"],
         // Living Artifact and Lich, "Whenever you're dealt damage".
@@ -712,6 +714,8 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::AbilityActivated { .. } => &["activates"],
         // Badgermole Cub, "Whenever you tap a creature for mana".
         T::TappedForMana { .. } => &["for mana"],
+        // Forsaken Monument, "Whenever you tap a permanent for {C}".
+        T::TappedForManaOf { .. } => &["for mana", "for {c}"],
         T::CountersPlaced { .. } | T::CountersReach { .. } => &["counter"],
         T::ClassLevelGained(_) => &["this class becomes level"],
         // Divine Intervention, "When you remove the last intervention counter".
@@ -809,6 +813,17 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::CountersPutTogether { .. } => &["counters"],
         T::DamageAtOnce { .. } => &["deal", "damage"],
     }
+}
+
+/// Whether the lowercase sentence `line` is `trigger`'s: any one event of a
+/// trigger with several ("whenever you gain or lose life") says it.
+fn trigger_fits(trigger: &Trigger, line: &str) -> bool {
+    if let Trigger::AnyOf(alternatives) = trigger {
+        return alternatives.iter().any(|one| trigger_fits(one, line));
+    }
+    let words = trigger_words(trigger);
+    (words.is_empty() || words.iter().any(|w| line.contains(w)))
+        && whose_trigger_fits(trigger, line)
 }
 
 /// Does the *subject* of a trigger fit the sentence?
@@ -921,6 +936,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::AbilityActivated { filter, .. }
         | Trigger::BecomesTapped(filter)
         | Trigger::TappedForMana { filter, .. }
+        | Trigger::TappedForManaOf { filter, .. }
         | Trigger::ExiledFromBattlefield(filter)
         | Trigger::DiesOrExiled(filter)
         | Trigger::DealsCombatDamageToCreature(filter)
@@ -937,6 +953,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::DealsDamageToObject { source: filter, .. }
         | Trigger::DealsDamageToOpponent(filter)
         | Trigger::DealsDamage(filter)
+        | Trigger::DealsDamageOfExactly { source: filter, .. }
         | Trigger::DealtDamage(filter)
         | Trigger::DealtCombatDamage(filter)
         | Trigger::Performs { filter, .. }
@@ -1040,10 +1057,7 @@ pub fn content_fits(ability: &baylee_cards_dsl::AbilityDef, line: &str) -> bool 
                 == Some(*level)
         }
         A::Triggered { trigger, .. } => {
-            let lower = without_reminder(line).to_lowercase();
-            let words = trigger_words(trigger);
-            (words.is_empty() || words.iter().any(|w| lower.contains(w)))
-                && whose_trigger_fits(trigger, &lower)
+            trigger_fits(trigger, &without_reminder(line).to_lowercase())
         }
         // Echo prints as the keyword line `Echo {3}{W}{W}`, which is not a
         // sentence and is not shaped like one. Saying so is what stops it

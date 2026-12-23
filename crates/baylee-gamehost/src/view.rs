@@ -845,6 +845,7 @@ fn seat_views(state: &GameState, house_answered: &[Option<HouseAnswer>]) -> Vec<
             poison: p.poison,
             energy: p.energy,
             rad: p.rad,
+            experience: p.experience,
             speed: p.speed,
             hand_count: state.zones.list(ZoneLocation::Hand(p.id)).len() as u32,
             no_max_hand_size: state.no_max_hand_size(p.id),

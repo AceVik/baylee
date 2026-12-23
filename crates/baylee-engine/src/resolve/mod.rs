@@ -1640,6 +1640,17 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
             let seats = players_of(*caster, state, you, res);
             eval::spells_cast_matching_for_seats(state, you, res.rule_context(), filter, &seats)
         }
+        Amount::OtherSpellsCastThisTurn { filter, caster } => {
+            let seats = players_of(*caster, state, you, res);
+            eval::other_spells_cast_for_seats(
+                state,
+                you,
+                res.rule_context(),
+                source_version(state, res),
+                filter,
+                &seats,
+            )
+        }
         Amount::DistinctCardTypesCastThisTurn(who) => {
             let seats = players_of(*who, state, you, res);
             eval::distinct_card_types_cast_for_seats(state, &seats)
@@ -1929,6 +1940,17 @@ pub(super) fn amount_for_player(
         } => {
             eval::spells_cast_matching_for_seats(state, you, res.rule_context(), filter, &[player])
         }
+        Amount::OtherSpellsCastThisTurn {
+            filter,
+            caster: PlayerRel::Recipient,
+        } => eval::other_spells_cast_for_seats(
+            state,
+            you,
+            res.rule_context(),
+            source_version(state, res),
+            filter,
+            &[player],
+        ),
         Amount::DistinctCardTypesCastThisTurn(PlayerRel::Recipient) => {
             eval::distinct_card_types_cast_for_seats(state, &[player])
         }
@@ -2268,6 +2290,10 @@ fn amount_reads_resolution_player_at(amount: &baylee_cards_dsl::Amount, depth: u
             caster: who,
             filter,
         }
+        | A::OtherSpellsCastThisTurn {
+            caster: who,
+            filter,
+        }
         | A::CreaturesAttackedThisTurn {
             controller: who,
             filter,
@@ -2556,6 +2582,16 @@ pub(super) fn players_of(
             .or_else(|| {
                 res.event_object
                     .and_then(|id| state.object_or_departed(id))
+                    .map(|o| o.owner)
+            })
+            // A token that left is no more by now, and whose it was is known
+            // as it last was (CR 111.7, 608.2h).
+            // COMPAT(rules_revision 6): below it nobody was found.
+            .or_else(|| {
+                let (version, _) =
+                    event_object_identity(state, res).filter(|_| state.rules_revision >= 6)?;
+                state
+                    .damage_source(res.event_object?, Some(version))
                     .map(|o| o.owner)
             })
             .filter(|p| !state.has_left(*p))

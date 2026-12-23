@@ -68,14 +68,25 @@ pub(super) fn bind_remembered_object(state: &GameState, res: &mut Resolution, id
     res.event_object = Some(id);
     if let Some(obj) = state.object_or_departed(id) {
         let power = obj.characteristics().power.unwrap_or(0);
-        res.subject.set_event_identity(Some((
-            DamageSourceRef {
-                object: id,
-                version: obj.version,
-            },
-            power,
-        )));
+        let reference = still_entering(state, id).unwrap_or(DamageSourceRef {
+            object: id,
+            version: obj.version,
+        });
+        res.subject.set_event_identity(Some((reference, power)));
     }
+}
+
+/// The permanent a card becomes that this instruction puts onto the battlefield,
+/// while something about its entry (a counter doubler, a choice made as it
+/// enters) is still to be settled (CR 400.7).
+// lane triggers2
+pub(super) fn still_entering(state: &GameState, id: ObjectId) -> Option<DamageSourceRef> {
+    // COMPAT(rules_revision 6): below it "it" stayed the card it was before it
+    // entered, so the rest of the sentence missed the permanent.
+    if state.rules_revision < 6 {
+        return None;
+    }
+    crate::entry::battlefield_reference(state, id)
 }
 
 /// Grant protection from `res.source_chosen_color(state)` until end of turn to
@@ -396,17 +407,7 @@ pub(super) fn exec_for_each_player(
             saved_event_player: res.subject.event_player(),
         });
     }
-    // COMPAT(rules_revision 6): below it each player's damage was an event.
-    if state.rules_revision < 6 || !damage_together::only_damage(effects) {
-        return advance_repeat_frame(state, res, effects, op);
-    }
-    damage_together::collect(res);
-    let open = res.subject.repeat_frames.len();
-    let asked = advance_repeat_frame(state, res, effects, op);
-    if res.subject.repeat_frames.len() < open {
-        return damage_together::deal(state, res);
-    }
-    asked
+    damage_together::advance(state, res, effects, op)
 }
 
 /// Start executing ordered `(player, branch_index)` steps for [`Effect::PlayersChooseMode`].

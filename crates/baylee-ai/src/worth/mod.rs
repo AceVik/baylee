@@ -964,6 +964,9 @@ impl HeuristicAgent {
             Amount::CountersOnYou(CounterKind::Energy) => view.seat(view.seat).map_or(0, |s| {
                 i64::from(s.energy).saturating_add(energy_gained).max(0)
             }),
+            Amount::CountersOnYou(baylee_cards_dsl::counters::EXPERIENCE) => view
+                .seat(view.seat)
+                .map_or(0, |seat| i64::from(seat.experience)),
             Amount::LifeTotal(who) => self
                 .players(view, who, aim)?
                 .first()
@@ -2373,6 +2376,15 @@ impl HeuristicAgent {
                 .unwrap_or(0);
             return Some(chosen_val.saturating_add(unchosen_val / 2));
         }
+        if let Effect::SeparateFaceDownAndFaceUp { library, count, .. } = effect {
+            // About every second card, as [`Effect::PeekAndReveal`] counts
+            // one put into the hand.
+            let n = self.count(view, origin, *count, aim, x)?.max(0);
+            return Some(match library {
+                PlayerRel::You => n * 175,
+                _ => 0,
+            });
+        }
         if let Effect::PeekAndReveal {
             library,
             count,
@@ -2666,6 +2678,27 @@ impl HeuristicAgent {
             // cannot say: half a draw, the even odds.
             Effect::DrawRevealDiscardUnless { .. } => self.draw_worth(view, me, 1) / 2,
             Effect::PutFromHandOnTop { count } => -i64::from(*count) * 250,
+            // A step gone is a draw not made or a board that stays tapped.
+            Effect::SkipNext { player, part } => {
+                let tapped = |p: PlayerId| {
+                    view.battlefield
+                        .iter()
+                        .filter(|o| o.controller == p && o.status.contains(ObjectStatus::TAPPED))
+                        .count() as i64
+                };
+                -players_for(*player)?
+                    .into_iter()
+                    .map(|p| {
+                        let lost = match part {
+                            baylee_cards_dsl::SkippedPart::UntapStep => 60 + 40 * tapped(p),
+                            baylee_cards_dsl::SkippedPart::DrawStep => CARD,
+                            baylee_cards_dsl::SkippedPart::CombatPhasesOfNextTurn
+                            | baylee_cards_dsl::SkippedPart::CombatPhaseThisTurn => 100,
+                        };
+                        if self.hostile(p, me) { -lost } else { lost }
+                    })
+                    .sum::<i64>()
+            }
             Effect::TargetPlayersExchangeLifeTotals => {
                 let playing: Vec<_> = view
                     .seats
@@ -3396,7 +3429,10 @@ impl HeuristicAgent {
                     self.modifier_worth(view, origin, &objects, modifier, *duration)?
                 }
             }
-            Effect::PreventNextDamageWithThen { recipients, .. } => match recipients {
+            Effect::PreventNextDamageWithThen { recipients, .. }
+            | Effect::PreventNextAmountWithThen {
+                target: recipients, ..
+            } => match recipients {
                 TargetSpec::ThisObject => origin.object.map_or(0, |o| self.prevent(view, o, false)),
                 TargetSpec::Object(_) | TargetSpec::AnyTarget => {
                     subject.map_or(0, |o| self.prevent(view, o, false))
@@ -3542,12 +3578,27 @@ impl HeuristicAgent {
                         .map(|p| self.proliferate_player(view, p.player).max(0))
                         .sum::<i64>()
             }
+            Effect::AnotherCounterOfEachKind { .. } => match aim {
+                Aim::Player(player) => self.proliferate_player(view, player),
+                _ => subject.map_or(0, |o| self.proliferate_object(view, o)),
+            },
             Effect::IncreaseSpeed => {
                 if view.seat(me).is_some_and(|seat| seat.speed < 4) {
                     40
                 } else {
                     0
                 }
+            }
+            // Experience: what a card that hands it out scales with, for the
+            // rest of the game.
+            Effect::PlayerCounters { who, kind, amount }
+                if *kind == baylee_cards_dsl::counters::EXPERIENCE =>
+            {
+                let n = count(*amount)?;
+                self.players(view, *who, aim)?
+                    .into_iter()
+                    .map(|p| if self.hostile(p, me) { -60 * n } else { 60 * n })
+                    .sum()
             }
             Effect::Energy { who, amount } => {
                 let n = count(*amount)?;

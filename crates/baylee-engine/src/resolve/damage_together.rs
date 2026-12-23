@@ -296,6 +296,27 @@ pub(super) fn collect(res: &mut Resolution) {
     }
 }
 
+/// The next turn of a loop over players or objects. What its turns do is one
+/// event where they do nothing but deal damage.
+pub(super) fn advance(
+    state: &mut GameState,
+    res: &mut Resolution,
+    effects: &'static [Effect],
+    op: Effect,
+) -> Option<Pending> {
+    // COMPAT(rules_revision 6): below it the damage of each turn was an event.
+    if state.rules_revision < 6 || !only_damage(effects) {
+        return super::wave3_ops::advance_repeat_frame(state, res, effects, op);
+    }
+    collect(res);
+    let open = res.subject.repeat_frames.len();
+    let asked = super::wave3_ops::advance_repeat_frame(state, res, effects, op);
+    if res.subject.repeat_frames.len() < open {
+        return deal(state, res);
+    }
+    asked
+}
+
 /// Deals what an iteration collected.
 pub(super) fn deal(state: &mut GameState, res: &mut Resolution) -> Option<Pending> {
     let held = res.subject.held_damage.take()?;

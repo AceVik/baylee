@@ -595,6 +595,8 @@ pub mod forsaken_sanctuary;
 pub mod fortified_village;
 #[path = "kld/fortuitous_find.rs"]
 pub mod fortuitous_find;
+#[path = "emn/fortune_s_favor.rs"]
+pub mod fortune_s_favor;
 #[path = "soi/foul_orchard.rs"]
 pub mod foul_orchard;
 #[path = "kld/foundry_inspector.rs"]

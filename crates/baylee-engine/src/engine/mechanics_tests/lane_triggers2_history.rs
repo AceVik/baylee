@@ -19,6 +19,8 @@ const WALKER: u32 = 99_786;
 const HELLO: u32 = 99_787;
 const CHATTER: u32 = 99_788;
 const KEEN: u32 = 99_789;
+const RISER: u32 = 99_790;
+const MANY: u32 = 99_791;
 
 const fn times(who: PlayerRel, deeds: &'static [TurnDeed]) -> Amount {
     Amount::TimesDoneThisTurn(who, deeds)
@@ -99,6 +101,8 @@ static LEFTOVERS: &[AbilityDef] = &[
     ),
     free(&[Effect::gain_life(0)], None),
 ];
+static UNEARTHED: &[AbilityDef] = &[AbilityDef::Unearth { cost: Cost::FREE }];
+static ENCORED: &[AbilityDef] = &[AbilityDef::Encore { cost: Cost::FREE }];
 static SHARPENS: &[AbilityDef] = &[static_ability!(
     Filter::This,
     Modifier::AddKeyword(KeywordSet::DEATHTOUCH),
@@ -156,6 +160,8 @@ fn cards() -> Vec<&'static CardDef> {
         ),
         plain(CHATTER, instant("Chatter", "{0}"), NOTHING),
         plain(KEEN, creature_face("Keen", "{0}", 2, 3), SHARPENS),
+        plain(RISER, creature_face("Riser", "{9}", 1, 1), UNEARTHED),
+        plain(MANY, creature_face("Many", "{9}", 1, 1), ENCORED),
     ]
 }
 
@@ -347,6 +353,35 @@ fn deeds_in_a_graveyard_are_counted_by_where_they_began() {
         2,
         "its cost took it out of the graveyard, and it was activated there"
     );
+}
+
+/// Unearth and encore are activated in a graveyard (CR 702.84a, 702.141a).
+#[test]
+fn unearth_and_encore_are_activated_in_a_graveyard() {
+    let mut engine = board(784, [Seat::with(&[READER, RISER, MANY]), Seat::default()]);
+    for (done, card) in [RISER, MANY].into_iter().enumerate() {
+        let creature = the(&engine, ZoneLocation::Battlefield, card);
+        engine
+            .dev_state_mut(me())
+            .expect("dev commands")
+            .move_object(
+                creature,
+                ZoneLocation::Graveyard(me()),
+                crate::zone::ZonePosition::Top,
+                crate::event::Cause::Effect,
+            )
+            .expect("it dies");
+        // The board changed under the open priority: ask for it again.
+        assert_eq!(read(&mut engine, READ_GRAVES), i32::try_from(done).unwrap());
+        let creature = the(&engine, ZoneLocation::Graveyard(me()), card);
+        activate(&mut engine, me(), creature, 0);
+        finish(&mut engine);
+        assert_eq!(
+            read(&mut engine, READ_GRAVES),
+            i32::try_from(done + 1).unwrap(),
+            "{card}"
+        );
+    }
 }
 
 #[test]

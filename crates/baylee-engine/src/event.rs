@@ -818,6 +818,14 @@ pub enum GameEvent {
         /// The permanent that did it.
         object: Option<baylee_core::ids::DamageSourceRef>,
     },
+    /// An Aura, Equipment or Fortification on the battlefield became attached
+    /// to a permanent it was not attached to (CR 701.3), also by entering so.
+    BecameAttached {
+        /// What became attached.
+        object: ObjectId,
+        /// What it is attached to now.
+        host: ObjectId,
+    },
 }
 
 /// Where in a library a card was put.

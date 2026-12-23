@@ -126,6 +126,10 @@ fn reads_amount(value: Amount) -> bool {
             filter,
             caster: who,
         }
+        | Amount::OtherSpellsCastThisTurn {
+            filter,
+            caster: who,
+        }
         | Amount::CreaturesAttackedThisTurn {
             filter,
             controller: who,
@@ -244,7 +248,8 @@ fn reads_event(effect: &Effect) -> bool {
             reads_player(*chooser)
                 || match filter {
                     baylee_cards_dsl::PlayerFilter::Among(rel)
-                    | baylee_cards_dsl::PlayerFilter::NotYetRemembered(rel) => reads_player(*rel),
+                    | baylee_cards_dsl::PlayerFilter::NotYetRemembered(rel)
+                    | baylee_cards_dsl::PlayerFilter::Remembered(rel) => reads_player(*rel),
                     baylee_cards_dsl::PlayerFilter::OpponentControlsMoreThanYou(_)
                     | baylee_cards_dsl::PlayerFilter::OpponentWithGreatestLife
                     | baylee_cards_dsl::PlayerFilter::OpponentNotAttackedBySourceLastCombat => {
@@ -331,6 +336,7 @@ fn reads_event(effect: &Effect) -> bool {
                 || reads_player(*who)
         }
         Effect::Poison { amount, who }
+        | Effect::PlayerCounters { amount, who, .. }
         | Effect::DiscardAmountForPlayers { amount, who }
         | Effect::SacrificeAmountForPlayers { amount, who, .. }
         | Effect::GainLifeFor { amount, who, .. }
@@ -369,6 +375,9 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::BecomeCopyUntilYourNextTurn {
             original: target, ..
         }
+        | Effect::BecomeCopyWhile {
+            original: target, ..
+        }
         | Effect::ExileWithPermission { target, .. }
         | Effect::TurnFaceUp { target }
         | Effect::Plot { target }
@@ -379,6 +388,7 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::AddTempModifier { target, .. }
         | Effect::BecomeChosenBasicLandType { target, .. }
         | Effect::PutEachCounterKindFromSource { target }
+        | Effect::AnotherCounterOfEachKind { target }
         | Effect::BecomesBlocked(target)
         | Effect::SacrificeObject { target, .. }
         | Effect::Unattach { target } => reads_target(*target),
@@ -553,6 +563,18 @@ fn reads_event(effect: &Effect) -> bool {
                         if reads_player(*who)
                 )
         }
+        Effect::SeparateFaceDownAndFaceUp {
+            separator,
+            pile_chooser,
+            library,
+            count,
+            ..
+        } => {
+            [*separator, *pile_chooser, *library]
+                .into_iter()
+                .any(reads_player)
+                || reads_amount(*count)
+        }
         Effect::PeekAndReveal {
             library: player,
             count,
@@ -585,7 +607,8 @@ fn reads_event(effect: &Effect) -> bool {
             effect: baylee_cards_dsl::SpecialActionEffect::PreventNextDamage { target, amount },
             ..
         }
-        | Effect::PreventNextDamage { target, amount, .. } => {
+        | Effect::PreventNextDamage { target, amount, .. }
+        | Effect::PreventNextAmountWithThen { target, amount, .. } => {
             reads_target(*target) || reads_amount(*amount)
         }
         Effect::AtEndOfCombat { about, .. } | Effect::AtEndOfCombatThisTurn { about, .. } => {

@@ -956,6 +956,7 @@ fn arrive(state: &mut GameState, id: ObjectId) {
         cause: crate::event::Cause::Effect,
         place: None,
     });
+    state.record_attachment(id);
 }
 
 fn create_token_entering(

@@ -1143,8 +1143,18 @@ impl Tx<'_> {
             None | Some("True") => {}
             Some(other) => return self.deny(format!("`Static$ {other}`")),
         }
+        let mana = match p.take("Produced").as_deref() {
+            None => {
+                return Some(format!(
+                    "Trigger::TappedForMana {{ by: {by}, filter: {filter} }}"
+                ));
+            }
+            Some("C") => "TappedMana::Of(ManaColor::Colorless)",
+            Some("ChosenColor") => "TappedMana::Chosen",
+            Some(other) => return self.deny(format!("a permanent tapped for `{other}`")),
+        };
         Some(format!(
-            "Trigger::TappedForMana {{ by: {by}, filter: {filter} }}"
+            "Trigger::TappedForManaOf {{ by: {by}, filter: {filter}, mana: {mana} }}"
         ))
     }
 
@@ -1225,6 +1235,7 @@ impl Tx<'_> {
             "Drawn" => self.drawn_trigger(p, zoned),
             super::first_draw_reveal::REVEALED_MODE => self.draw_revealed_trigger(p),
             "TurnFaceUp" => self.turn_face_up_trigger(p, zoned),
+            "Attached" => self.values_attached_trigger(p, zoned),
             "Transformed" => self.transformed_trigger(p),
             "Cycled" => self.cycled_trigger(p, zoned),
             "Discarded" => self.discarded_trigger(p, zoned),
@@ -3108,6 +3119,12 @@ impl Tx<'_> {
                 p.take("FirstAttack");
                 always_trigger_only_clauses
                     .push("Condition::SourceAttackingForTheFirstTimeThisTurn".to_string());
+            }
+            // "Deals 5 or more damage": part of the event, like the above.
+            if mode == "DamageDone"
+                && let Some(clause) = Self::values_damage_amount_clause(&mut p)
+            {
+                always_trigger_only_clauses.push(clause);
             }
             // "If it's the first combat phase of the turn" (CR 603.4): an
             // intervening `if`, true again as it resolves in the same phase.

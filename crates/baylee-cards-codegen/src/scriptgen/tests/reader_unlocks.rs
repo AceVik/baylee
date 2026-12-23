@@ -5729,10 +5729,16 @@ fn wave17c_radiation_exchange_move_lose_skip_and_sweeps() {
         "{}",
         lose_skip.abilities[0]
     );
-    assert!(refused(
-        "Name:SkipUntapBad\nManaCost:2 U\nTypes:Sorcery\n\
-         A:SP$ SkipPhase | ValidTgts$ Opponent | Step$ Untap"
-    ));
+    let skip_untap = read(
+        "Name:SkipUntap\nManaCost:2 U\nTypes:Sorcery\n\
+         A:SP$ SkipPhase | ValidTgts$ Opponent | Step$ Untap",
+    );
+    assert!(
+        skip_untap.abilities[0].contains(
+            "Effect::SkipNext { player: PlayerRel::Chosen, part: SkippedPart::UntapStep }"
+        ),
+        "{skip_untap:?}"
+    );
     let dyn_scry = read(
         "Name:SnowScry\nManaCost:3 U U\nTypes:Instant\n\
          A:SP$ Scry | ScryNum$ X | SubAbility$ D\n\
@@ -6422,7 +6428,7 @@ fn wave18c_permanent_keywords_cipher_and_opening_hand() {
     );
     assert!(refused(
         "Name:BadFirebendExp\nManaCost:2 R\nTypes:Creature\nPT:2/2\nK:Firebending:X:prose\n\
-         SVar:X:Count$YourCountersExperience"
+         SVar:X:Count$YourCountersTICKET"
     ));
 
     // MayEffectFromOpeningHand: Leyline, Gemstone Caverns, Reveal at first upkeep + honest refusals.

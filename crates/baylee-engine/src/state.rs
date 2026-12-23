@@ -195,6 +195,8 @@ pub struct Player {
     pub speed: u8,
     /// Radiation counters (CR 729).
     pub rad: u16,
+    /// Experience counters.
+    pub experience: u16,
     /// Persistent designation earned through storied (CR 702.195).
     pub enduring_story: bool,
     /// The city's blessing, earned through ascend and kept for the rest of
@@ -1058,6 +1060,9 @@ pub struct GameState {
     pub copy_snapshots: Vec<(baylee_core::ids::EffectId, Arc<Characteristics>)>,
     /// Sparse original rules and casting decisions restored when temporary copies expire.
     pub(crate) temporary_copy_origins: Vec<(baylee_core::ids::DamageSourceRef, Box<GameObject>)>,
+    /// The parts of turns players have still to skip
+    /// (`baylee_cards_dsl::Effect::SkipNext`), one entry for each time.
+    pub(crate) pending_skips: Vec<(PlayerId, baylee_cards_dsl::SkippedPart)>,
     /// The permanents that are copies until some player's next turn.
     pub(crate) lasting_copies: Vec<crate::copiable_abilities::temporary::LastingCopies>,
     /// Copied base characteristics displaced while a permanent that was already
@@ -1254,6 +1259,7 @@ impl GameState {
             effect_text_overrides,
             copy_snapshots,
             temporary_copy_origins,
+            pending_skips,
             lasting_copies,
             face_down_copied_bases,
             numeric_failure,
@@ -1422,6 +1428,7 @@ impl GameState {
                 "state.temporary_copy_origins",
                 format!("{temporary_copy_origins:?}"),
             ),
+            ("state.pending_skips", format!("{pending_skips:?}")),
             ("state.lasting_copies", format!("{lasting_copies:?}")),
             (
                 "state.face_down_copied_bases",
@@ -1600,6 +1607,7 @@ impl GameState {
         for head in self.heads(player) {
             self.players[usize::from(head.get())].life = new;
         }
+        self.life_totals_changed();
         if new < old {
             self.per_turn.life_lost[seat] = true;
             let lost = u32::try_from(i64::from(old) - i64::from(new)).unwrap_or(u32::MAX);
@@ -1723,6 +1731,10 @@ impl GameState {
                         baylee_cards_dsl::Duration::WhileSourceTapped { .. }
                     )
             });
+        }
+        // Untapped and tapped again before the next pass is not "remains".
+        if !tapped && !self.lasting_copies.is_empty() {
+            crate::copiable_abilities::temporary::end_tied(self);
         }
         self.board_state_changed();
         true

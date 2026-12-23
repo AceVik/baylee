@@ -532,7 +532,7 @@ fn batch46_agatha_a_new_copy_acquisition_does_not_reuse_an_old_exile_link() {
                 target,
                 mods: &[],
                 copy_index: 0,
-                until_eot: true,
+                lasts: baylee_engine::copiable_abilities::CopyLasts::UntilEndOfTurn,
                 resolving: None,
                 text: baylee_engine::text_changes::TextChangeMap::IDENTITY,
             }

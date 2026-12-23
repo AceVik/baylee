@@ -123,6 +123,7 @@ impl GameState {
             effect_text_overrides,
             copy_snapshots,
             temporary_copy_origins,
+            pending_skips,
             lasting_copies,
             face_down_copied_bases,
             numeric_failure,
@@ -183,6 +184,11 @@ impl GameState {
             identity.hash(&mut h);
             hash_object(&mut h, object);
         }
+        if !pending_skips.is_empty() {
+            h.u8(255);
+            h.u16(942);
+            pending_skips.hash(&mut h);
+        }
         if !lasting_copies.is_empty() {
             h.u8(255);
             h.u16(940);
@@ -194,6 +200,19 @@ impl GameState {
                 for (effect, itself) in &lasting.copies {
                     effect.hash(&mut h);
                     hash_object(&mut h, itself);
+                }
+                if !lasting.ties.is_empty() {
+                    h.u16(946);
+                    h.usize(lasting.ties.len());
+                    for tied in &lasting.ties {
+                        tied.effect.hash(&mut h);
+                        tied.tie.kind.hash(&mut h);
+                        tied.tie.of.hash(&mut h);
+                        h.u8(u8::from(tied.over.is_some()));
+                        if let Some(over) = &tied.over {
+                            hash_object(&mut h, over);
+                        }
+                    }
                 }
             }
         }
@@ -596,6 +615,14 @@ impl GameState {
             for (_, itself) in &lasting.copies {
                 hash_object_situation(h, itself, self, position);
             }
+            for tied in &lasting.ties {
+                h.u16(947);
+                tied.tie.kind.hash(h);
+                h.u32(position(tied.tie.of.object));
+                if let Some(over) = &tied.over {
+                    hash_object_situation(h, over, self, position);
+                }
+            }
         }
         if !self.face_down_copied_bases.is_empty() {
             let mut live: Vec<_> = self
@@ -693,6 +720,11 @@ impl GameState {
     }
 
     fn hash_loop_players(&self, h: &mut Hasher, position: &impl Fn(ObjectId) -> u32) {
+        if !self.pending_skips.is_empty() {
+            h.u8(255);
+            h.u16(943);
+            self.pending_skips.hash(h);
+        }
         h.usize(self.players.len());
         for p in &self.players {
             h.u8(p.id.get());
@@ -703,6 +735,10 @@ impl GameState {
             h.u16(p.energy);
             h.u8(p.speed);
             h.u16(p.rad);
+            if p.experience != 0 {
+                h.u16(944);
+                h.u16(p.experience);
+            }
             h.boolean(p.enduring_story);
             h.boolean(p.citys_blessing);
             h.i8(p.hand_modifier);
@@ -1406,6 +1442,23 @@ fn hash_shield_kind(
             chosen_subtype.hash(h);
             text.hash(h);
             h.u32(position(this));
+        }
+        crate::prevention::ShieldKind::NextAmountWithThen {
+            remaining,
+            then,
+            origin_source,
+            origin_version,
+            text,
+        } => {
+            h.u8(255);
+            h.u16(945);
+            h.u32(remaining);
+            then.hash(h);
+            h.u32(position(origin_source));
+            h.u8(origin_version.map_or(3, |ver| {
+                moves_since(state.object_or_departed(origin_source), ver)
+            }));
+            text.hash(h);
         }
         crate::prevention::ShieldKind::NextWithThen {
             source,
@@ -2844,6 +2897,7 @@ fn hash_player(h: &mut Hasher, player: &Player) {
         energy,
         speed,
         rad,
+        experience,
         enduring_story,
         citys_blessing,
         mana_pool,
@@ -2882,6 +2936,10 @@ fn hash_player(h: &mut Hasher, player: &Player) {
     energy.hash(h);
     speed.hash(h);
     rad.hash(h);
+    if *experience != 0 {
+        h.u16(944);
+        experience.hash(h);
+    }
     enduring_story.hash(h);
     citys_blessing.hash(h);
     mana_pool.hash(h);
@@ -4457,6 +4515,7 @@ fn amount_filter_depth_exceeds(amt: &baylee_cards_dsl::Amount, depth: u8) -> boo
         | A::LeftZoneThisTurn { filter: f, .. }
         | A::PermanentsSacrificedThisTurn { filter: f, .. }
         | A::SpellsCastMatchingThisTurn { filter: f, .. }
+        | A::OtherSpellsCastThisTurn { filter: f, .. }
         | A::CreaturesAttackedThisTurn { filter: f, .. }
         | A::DistinctManaValuesInZone { filter: f, .. }
         | A::DistinctNames { filter: f, .. }

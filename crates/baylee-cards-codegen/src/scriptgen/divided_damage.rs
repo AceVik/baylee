@@ -180,7 +180,7 @@ impl Tx<'_> {
         let Some(code) = p.take("CounterType") else {
             return self.deny("`PutCounter` `DividedAsYouChoose$` without `CounterType$`".into());
         };
-        if matches!(code.as_str(), "ENERGY" | "POISON" | "RAD") {
+        if matches!(code.as_str(), "ENERGY" | "POISON" | "RAD" | "Experience") {
             return self.deny(format!("divided player counter `{code}`"));
         }
         let Some(kind) = counter_kind(&code) else {

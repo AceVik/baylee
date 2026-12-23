@@ -191,6 +191,9 @@ pub(super) fn exec_immediate(
             None
         }
         Effect::Proliferate => super::proliferate::start(state, res),
+        Effect::AnotherCounterOfEachKind { target } => {
+            super::proliferate::targets(state, res, target)
+        }
         Effect::Hideaway(count) => super::hidden_exile::hideaway(state, res, count),
         Effect::LookAtTopExileFaceDown { count, cast_types } => {
             super::hidden_exile::look_at_top(state, res, count, cast_types)
@@ -249,12 +252,14 @@ pub(super) fn exec_immediate(
         }
         Effect::Poison { who, amount }
         | Effect::Energy { who, amount }
-        | Effect::Rad { who, amount } => {
+        | Effect::Rad { who, amount }
+        | Effect::PlayerCounters { who, amount, .. } => {
             let amount = amount2(&amount, state, you, res);
             let kind = match op {
                 Effect::Poison { .. } => baylee_cards_dsl::CounterKind::Poison,
                 Effect::Energy { .. } => baylee_cards_dsl::CounterKind::Energy,
                 Effect::Rad { .. } => baylee_cards_dsl::CounterKind::Rad,
+                Effect::PlayerCounters { kind, .. } => kind,
                 _ => unreachable!("matched player counter effect"),
             };
             for player in players_of(who, state, you, res) {
@@ -367,6 +372,28 @@ pub(super) fn exec_immediate(
                     original,
                     original_is_second_target,
                     lasts: crate::copiable_abilities::CopyLasts::UntilNextTurnOf(res.controller),
+                    mods,
+                },
+            );
+            None
+        }
+        Effect::BecomeCopyWhile {
+            subject,
+            original,
+            original_is_second_target,
+            tie,
+            mods,
+        } => {
+            super::copying::become_copy_while(
+                state,
+                res,
+                tie,
+                super::copying::BecomeCopySpec {
+                    subject,
+                    subject_filter: None,
+                    original,
+                    original_is_second_target,
+                    lasts: crate::copiable_abilities::CopyLasts::Indefinitely,
                     mods,
                 },
             );
@@ -534,6 +561,7 @@ pub(super) fn exec_immediate(
         | Effect::RedirectNextDamage { .. }
         | Effect::LoseHalfLife { .. }
         | Effect::PreventNextDamage { .. }
+        | Effect::PreventNextAmountWithThen { .. }
         | Effect::PreventNextDamageFromTarget { .. }
         | Effect::PreventAllCombatDamageThisTurn
         | Effect::ChooseDamageSourcePreventAllThisTurn
@@ -2397,6 +2425,24 @@ pub(super) fn exec_immediate(
             unchosen_pile,
             op,
         ),
+        Effect::SeparateFaceDownAndFaceUp {
+            separator,
+            pile_chooser,
+            library,
+            count,
+            chosen_pile,
+            unchosen_pile,
+        } => super::wave13a::separate_face_down_and_face_up(
+            state,
+            res,
+            separator,
+            pile_chooser,
+            library,
+            count,
+            chosen_pile,
+            unchosen_pile,
+            op,
+        ),
         Effect::PeekAndReveal {
             library,
             count,
@@ -3506,6 +3552,20 @@ pub(super) fn exec_immediate(
                 } else {
                     state.numeric_failure = Some("combat skip obligations exceed u32");
                 }
+            }
+            None
+        }
+        Effect::SkipNext { player, part } => {
+            // As above: one instruction, one skip for a team.
+            let mut covered = baylee_core::ids::SeatSet::new();
+            for player in players_of(player, state, you, res) {
+                if covered.contains(player) {
+                    continue;
+                }
+                if let Some(partner) = state.other_head(player) {
+                    covered.insert(partner);
+                }
+                state.pending_skips.push((player, part));
             }
             None
         }
@@ -6039,9 +6099,20 @@ fn resolution_object_matches(
         return false;
     };
     let context = res.rule_context();
+    // A card that was chosen where it lay is asked about itself. The permanent
+    // it had been before is another object (CR 400.7).
+    // COMPAT(rules_revision 6): below it the permanent was asked.
+    let chosen_as_a_card = state.rules_revision >= 6
+        && !matches!(what, TargetSpec::ThisObject | TargetSpec::EventObject)
+        && res.target_lki.as_ref().is_some_and(|targets| {
+            targets
+                .iter()
+                .any(|target| target.id == r.object && target.version == r.version)
+        });
     if object.zone != crate::zone::Zone::Battlefield
         && let Some(&(_, ltb_ver)) = state.ltb_versions.iter().find(|&&(id, ver)| {
-            id == r.object && (ver == r.version || ver.wrapping_add(1) == r.version)
+            id == r.object
+                && (ver == r.version || !chosen_as_a_card && ver.wrapping_add(1) == r.version)
         })
     {
         // InZone reads the successor's location, while combat history is

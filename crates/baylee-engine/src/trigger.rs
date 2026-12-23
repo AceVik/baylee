@@ -207,20 +207,45 @@ fn ability_context(
     }
 }
 
+/// The event a trigger's condition is asked about.
+#[derive(Clone, Copy)]
+struct AskedOf<'a> {
+    trigger: &'a Trigger,
+    entry: &'a crate::event::JournalEntry,
+    /// Everything that happened with it: several sources may have dealt one
+    /// amount of damage.
+    batch: &'a [crate::event::JournalEntry],
+}
+
+/// Whether a condition can only be asked of an event.
+fn is_about_the_event(condition: Condition) -> bool {
+    eval::condition_reads_event(condition) || eval::condition_reads_event_amount(condition)
+}
+
 fn condition_matches(
     state: &GameState,
     condition: Option<Condition>,
     you: PlayerId,
     context: RuleContext,
     source_version: Option<u32>,
-    entry: Option<&crate::event::JournalEntry>,
+    asked: Option<AskedOf<'_>>,
 ) -> bool {
     let Some(condition) = condition else {
         return true;
     };
-    if !eval::condition_reads_event(condition) {
+    if !is_about_the_event(condition) {
         return eval::condition_holds_with_context(state, you, context, condition);
     }
+    let entry = asked.map(|asked| asked.entry);
+    let amount = asked
+        .filter(|_| eval::condition_reads_event_amount(condition))
+        .and_then(
+            |AskedOf {
+                 trigger,
+                 entry,
+                 batch,
+             }| { event_amount_for(trigger, &entry.event, batch, state, you, context) },
+        );
     // The event's object as the event saw it: the permanent that moved, or
     // the creature a blocker blocked (Wall of Caltrops' "that creature").
     let event = entry.and_then(|entry| {
@@ -246,7 +271,15 @@ fn condition_matches(
             .event_object_identity(object, entry.seq)
             .map(|(version, _)| baylee_core::ids::DamageSourceRef { object, version })
     });
-    eval::condition_with_event(state, you, context, condition, source_version, event)
+    eval::condition_with_event_amount(
+        state,
+        you,
+        context,
+        condition,
+        source_version,
+        event,
+        amount,
+    )
 }
 
 fn freeze_trigger(state: &GameState, trigger: &mut PendingTrigger) {
@@ -481,7 +514,7 @@ fn graveyard_triggers(
                 TriggerZone::Battlefield => continue,
             };
             let context = ability_context(state, object, &list, index);
-            let condition_reads_event = firing.condition.is_some_and(eval::condition_reads_event);
+            let condition_reads_event = firing.condition.is_some_and(is_about_the_event);
             if !condition_reads_event
                 && !condition_matches(state, firing.condition, owner, context, None, None)
             {
@@ -523,7 +556,11 @@ fn graveyard_triggers(
                             owner,
                             context,
                             Some(object.version),
-                            Some(entry),
+                            Some(AskedOf {
+                                trigger: firing.trigger,
+                                entry,
+                                batch: events,
+                            }),
                         ))
                 {
                     continue;
@@ -1478,7 +1515,11 @@ fn collect_for_objects(
                         controller,
                         context,
                         Some(source.version),
-                        Some(entry),
+                        Some(AskedOf {
+                            trigger,
+                            entry,
+                            batch: events,
+                        }),
                     )
                 {
                     continue;
@@ -1908,7 +1949,7 @@ fn collect_for_objects(
                 reference: None,
                 event_mana_value: None,
             };
-            let condition_reads_event = firing.condition.is_some_and(eval::condition_reads_event);
+            let condition_reads_event = firing.condition.is_some_and(is_about_the_event);
             let obj_condition_holds = !condition_reads_event
                 && condition_matches(
                     state,
@@ -1985,7 +2026,11 @@ fn collect_for_objects(
                             controller,
                             context,
                             Some(source.version),
-                            Some(entry),
+                            Some(AskedOf {
+                                trigger,
+                                entry,
+                                batch: events,
+                            }),
                         )
                     };
                 if !cond_ok {

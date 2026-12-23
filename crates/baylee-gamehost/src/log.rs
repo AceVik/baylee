@@ -728,6 +728,8 @@ impl GameLog {
             // The discard it paid is a line of its own, and the draw is the
             // ability's.
             | GameEvent::Cycled { .. }
+            // The board shows what an Aura or Equipment is on.
+            | GameEvent::BecameAttached { .. }
             // Madness's discard and hand-to-exile move already have their own
             // public lines; this internal marker only arms the exact trigger.
             | GameEvent::MadnessExiled { .. }

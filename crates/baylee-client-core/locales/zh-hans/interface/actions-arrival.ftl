@@ -57,6 +57,7 @@ PlateGraveyard = 坟墓场 { $count } 张
 PlateExile = 放逐区 { $count } 张
 PlatePoison = { $count } 个中毒指示物
 PlateRad = { $count } 个辐射指示物
+PlateExperience = { $count } 个经验指示物
 ProliferatePlayer = 给 { $player } 每种已有的指示物各增加一个？
 PlateSpeed = 速度 { $speed }/4
 PlateMaxSpeed = 最高速度（4/4）

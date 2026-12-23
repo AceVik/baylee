@@ -2117,7 +2117,9 @@ impl Tx<'_> {
         if let Some(spec) = self.any_target_with_object_exclusions(valid) {
             return Some(spec);
         }
-        if let Some(mixed) = self.mixed_player_object_target(valid, api) {
+        if matches!(api, "DealDamage" | "PreventDamage" | "Attach")
+            && let Some(mixed) = self.mixed_player_object_target(valid)
+        {
             return Some(mixed);
         }
         // A cast-time first target cannot refer to a resolution-only target, chooser, or reference.
@@ -2244,8 +2246,10 @@ impl Tx<'_> {
         Some(format!("TargetSpec::PlayerOrObject(&{name})"))
     }
 
-    fn mixed_player_object_target(&mut self, valid: &str, api: &str) -> Option<String> {
-        if !matches!(api, "DealDamage" | "PreventDamage" | "Attach") || !valid.contains(',') {
+    /// "Target creature or player": only for effects that mean something to
+    /// both, which the caller answers for.
+    pub(super) fn mixed_player_object_target(&mut self, valid: &str) -> Option<String> {
+        if !valid.contains(',') {
             return None;
         }
         let alts: Vec<&str> = valid

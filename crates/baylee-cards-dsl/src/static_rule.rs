@@ -342,6 +342,35 @@ pub fn cost_or_instead(
     Some((own.unwrap_or(&Cost::FREE), printed))
 }
 
+/// Whether a spell with these abilities can't be copied
+/// ([`StaticRule::CantBeCopied`]).
+#[must_use]
+pub fn cant_be_copied(abilities: &[crate::AbilityDef]) -> bool {
+    abilities.iter().any(|ability| {
+        matches!(ability, crate::AbilityDef::Static(s)
+            if matches!(s.modifier, crate::Modifier::Rule(StaticRule::CantBeCopied)))
+    })
+}
+
+/// Whether a card sacrifices what it becomes when it was cast while no sorcery
+/// could have been ([`StaticRule::SacrificedAfterFlash`]).
+#[must_use]
+pub fn sacrificed_after_flash(abilities: &[crate::AbilityDef]) -> bool {
+    abilities.iter().any(|ability| {
+        matches!(ability, crate::AbilityDef::Static(s)
+            if matches!(s.modifier, crate::Modifier::Rule(StaticRule::SacrificedAfterFlash)))
+    })
+}
+
+/// Whether a card is compleated ([`StaticRule::Compleated`]).
+#[must_use]
+pub fn is_compleated(abilities: &[crate::AbilityDef]) -> bool {
+    abilities.iter().any(|ability| {
+        matches!(ability, crate::AbilityDef::Static(s)
+            if matches!(s.modifier, crate::Modifier::Rule(StaticRule::Compleated)))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::{StaticRule, TapPower};
@@ -415,33 +444,4 @@ mod tests {
         assert_eq!((own, printed.parts), (&LIFE, &[CostPart::Crew(3)][..]));
         assert_eq!(cost_or_instead(HEART, &HEART[1]), None);
     }
-}
-
-/// Whether a spell with these abilities can't be copied
-/// ([`StaticRule::CantBeCopied`]).
-#[must_use]
-pub fn cant_be_copied(abilities: &[crate::AbilityDef]) -> bool {
-    abilities.iter().any(|ability| {
-        matches!(ability, crate::AbilityDef::Static(s)
-            if matches!(s.modifier, crate::Modifier::Rule(StaticRule::CantBeCopied)))
-    })
-}
-
-/// Whether a card sacrifices what it becomes when it was cast while no sorcery
-/// could have been ([`StaticRule::SacrificedAfterFlash`]).
-#[must_use]
-pub fn sacrificed_after_flash(abilities: &[crate::AbilityDef]) -> bool {
-    abilities.iter().any(|ability| {
-        matches!(ability, crate::AbilityDef::Static(s)
-            if matches!(s.modifier, crate::Modifier::Rule(StaticRule::SacrificedAfterFlash)))
-    })
-}
-
-/// Whether a card is compleated ([`StaticRule::Compleated`]).
-#[must_use]
-pub fn is_compleated(abilities: &[crate::AbilityDef]) -> bool {
-    abilities.iter().any(|ability| {
-        matches!(ability, crate::AbilityDef::Static(s)
-            if matches!(s.modifier, crate::Modifier::Rule(StaticRule::Compleated)))
-    })
 }
