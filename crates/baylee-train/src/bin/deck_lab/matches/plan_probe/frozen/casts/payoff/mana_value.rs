@@ -5,7 +5,8 @@ use crate::matches::plan_probe::alignment::relations;
 use crate::matches::plan_probe::project;
 use anyhow::{Context as _, Result, ensure};
 use baylee_core::generated::index::{
-    CENTAUR_COURSER, FOREST, GIANT_SPIDER, LURKING_LIZARDS, WILLOW_ELF,
+    CENTAUR_COURSER, DARKSTEEL_INGOT, FOREST, GIANT_SPIDER, JAYEMDAE_TOME, LURKING_LIZARDS,
+    WILLOW_ELF,
 };
 use baylee_core::ids::{CardIndex, PlayerId};
 use baylee_core::preset::{ScenarioSetup, ScenarioStartStep};
@@ -14,10 +15,25 @@ use baylee_gamehost::Session;
 use baylee_train::features11::{encode_candidates11, encode_state11};
 
 fn position(partner: CardIndex, reversed: bool) -> (Plan, GamePreset) {
+    pair_position(
+        partner,
+        reversed,
+        [
+            (CENTAUR_COURSER, "Centaur Courser"),
+            (GIANT_SPIDER, "Giant Spider"),
+        ],
+    )
+}
+
+fn pair_position(
+    partner: CardIndex,
+    reversed: bool,
+    [(low, low_name), (high, high_name)]: [(CardIndex, &str); 2],
+) -> (Plan, GamePreset) {
     let (plan, mut preset) = opening_preset(&[
         "24 Forest".into(),
-        "17 Centaur Courser".into(),
-        "17 Giant Spider".into(),
+        format!("17 {low_name}"),
+        format!("17 {high_name}"),
         "1 Lurking Lizards".into(),
         "1 Willow Elf".into(),
     ]);
@@ -31,7 +47,7 @@ fn position(partner: CardIndex, reversed: bool) -> (Plan, GamePreset) {
         let pos = chair.deck.iter().position(|c| c.card == index).unwrap();
         chair.deck.remove(pos)
     };
-    let mut hand = vec![take(CENTAUR_COURSER), take(GIANT_SPIDER)];
+    let mut hand = vec![take(low), take(high)];
     if reversed {
         hand.reverse();
     }
@@ -163,6 +179,67 @@ fn four_mana_triggers_on_cast_but_three_mana_does_not() -> Result<()> {
     for (_, partner, (plan, preset)) in positions() {
         for selected in [CENTAUR_COURSER, GIANT_SPIDER] {
             play(&plan, &preset, partner, selected)?;
+        }
+    }
+    Ok(())
+}
+
+// Keep the type-transfer control outside the creature examples used to
+// determine the projection direction. Both choices are noncreature spells.
+#[test]
+fn mana_value_trigger_transfers_to_artifacts_in_both_hand_orders() -> Result<()> {
+    let pair = [
+        (DARKSTEEL_INGOT, "Darksteel Ingot"),
+        (JAYEMDAE_TOME, "Jayemdae Tome"),
+    ];
+    for partner in [LURKING_LIZARDS, WILLOW_ELF] {
+        for reversed in [false, true] {
+            let (_, preset) = pair_position(partner, reversed, pair);
+            for (selected, _) in pair {
+                let mut game = Session::new(&preset).context("artifact cast")?;
+                ensure!(game.take_over(PILOT) && game.take_over(PlayerId::new(1)));
+                CourserSpider.tap_forests(&mut game, PILOT, |_| Ok(()))?;
+                let (pending, view) = game
+                    .view_for_with_announcement_context(PILOT)
+                    .context("artifact choice")?;
+                let state = encode_state11(&view, Some(&pending), None, &[None, None]);
+                let menu = encode_candidates11(&state, &view, &pending);
+                let before = permanent(&view, partner)?;
+                assert_eq!(before.counter_count(PLUS_ONE), 0);
+                let mut chosen = None;
+                for (id, value) in [(DARKSTEEL_INGOT, 3), (JAYEMDAE_TOME, 4)] {
+                    let spell = view
+                        .hand
+                        .iter()
+                        .find(|c| c.card.index == id)
+                        .context("artifact")?;
+                    let row = state.find_entity(spell.id).context("artifact row")?;
+                    assert_eq!(spell.mana_value, value);
+                    let action = PlayerAction::CastSpell { card: spell.id };
+                    let mut options = menu
+                        .candidates
+                        .iter()
+                        .filter(|v| v.action.as_ref() == Some(&action));
+                    let entry = options.next().context("missing legal artifact")?;
+                    assert!(options.next().is_none());
+                    assert_eq!(usize::try_from(entry.entity_idx)?, row);
+                    assert_eq!(entry.card_id, id.get());
+                    if id == selected {
+                        chosen = Some((spell.id, action));
+                    }
+                }
+                let (card, action) = chosen.context("chosen artifact")?;
+                game.act_slice(PILOT, action, 0)
+                    .map_err(anyhow::Error::msg)?;
+                let grows = partner == LURKING_LIZARDS && selected == JAYEMDAE_TOME;
+                let stack = game.observe_view_with_announcement_context(PILOT);
+                assert_eq!(stack.stack.len(), 1 + usize::from(grows));
+                let after = resolve(&mut game)?;
+                assert_eq!(permanent(&after, selected)?.id, card);
+                let source = permanent(&after, partner)?;
+                assert_eq!(source.id, before.id);
+                assert_eq!(source.counter_count(PLUS_ONE), u16::from(grows));
+            }
         }
     }
     Ok(())
