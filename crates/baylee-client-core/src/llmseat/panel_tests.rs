@@ -639,14 +639,17 @@ fn a_calls_limit_of_zero_is_refused_beside_its_box() {
 fn a_suggestion_puts_a_priced_model_in_the_box() {
     let mut panel = panel();
     let offered = panel.suggestions(1);
-    assert_eq!(offered.len(), 4, "{offered:?}");
+    assert_eq!(offered.len(), 6, "{offered:?}");
     // OpenAI's own GPT-6 models are priced for an OpenAI-compatible profile.
     let openai: Vec<&str> = panel.suggestions(2).iter().map(|(_, m, _)| *m).collect();
     assert!(
         openai.contains(&"gpt-6.2-astra") && openai.contains(&"gpt-6-luna"),
         "{openai:?}"
     );
-    let (index, model, price) = offered[2];
+    let (index, model, price) = *offered
+        .iter()
+        .find(|(_, model, _)| *model == "claude-opus-5-5")
+        .expect("Opus 5.5 is priced");
     panel.act(Act::Suggest(1, index));
     assert_eq!(panel.to_save().unwrap().profiles["b"].model, model);
     assert_eq!(panel.build_price(1), Some(price));

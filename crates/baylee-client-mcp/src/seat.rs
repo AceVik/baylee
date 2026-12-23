@@ -232,9 +232,9 @@ struct Report {
     /// The cards it is about, at most four, by their English names.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     cards: Vec<String>,
-    /// Where it showed: "rules" for a card or a rule that did something else,
-    /// "not_offered" for a missing choice, "wrongly_offered" for one the
-    /// rules forbid, "wording" for a wrong text, "other".
+    /// Where it showed: `rules` for a card or a rule that did something else,
+    /// `not_offered` for a missing choice, `wrongly_offered` for one the
+    /// rules forbid, `wording` for a wrong text, `other`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     kind: Option<String>,
 }

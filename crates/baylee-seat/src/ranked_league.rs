@@ -274,10 +274,9 @@ impl LeaguePilot {
     /// letters of its directory's name and nothing a person reads.
     fn who(&self) -> String {
         use sha2::{Digest as _, Sha256};
-        Sha256::digest(self.state.as_os_str().as_encoded_bytes())[..3]
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect()
+        let [a, b, c, ..]: [u8; 32] =
+            Sha256::digest(self.state.as_os_str().as_encoded_bytes()).into();
+        format!("{a:02x}{b:02x}{c:02x}")
     }
 
     /// Whether the key store has the provider's key.
@@ -673,22 +672,16 @@ impl LeaguePilot {
         }
     }
 
-    /// The match, or the rest of it, by the keys of `part`, one after the
-    /// other in one game of the bridge. `last` puts the house at the end;
-    /// else the seat is left when they are all gone.
-    async fn over_keys(
+    /// The first way of `rest` whose model can be asked, taken out of it, and
+    /// the model as it begins; else why none can.
+    fn opening<'w>(
         &self,
-        seat: &mut Seat<'_>,
-        part: &[Way],
-        last: bool,
+        seat: &Seat<'_>,
+        rest: &mut std::slice::Iter<'w, Way>,
         notes: &Notes,
-    ) -> anyhow::Result<Result<bridge::Played, String>> {
+    ) -> Result<(&'w Way, ByKey, Started), String> {
         let mut why = Vec::new();
-        let mut rest = part.iter();
-        let (first, path, started) = loop {
-            let Some(way) = rest.next() else {
-                return Ok(Err(why.join("; ")));
-            };
+        for way in rest.by_ref() {
             let started = self
                 .by_key(way)
                 .map_err(|e| format!("{e:#}"))
@@ -704,13 +697,65 @@ impl LeaguePilot {
                     .map(|started| (path, started))
                 });
             match started {
-                Ok((path, started)) => break (way, path, started),
+                Ok((path, started)) => return Ok((way, path, started)),
                 Err(e) => {
                     self.purse
                         .found(way.mind.provider, By::Key, refusal(&e), None, now());
                     why.push(format!("{}: {e}", way.label()));
                 }
             }
+        }
+        Err(why.join("; "))
+    }
+
+    /// The models of `rest` as they stand by, each with what Central hears
+    /// when it takes over. `hand` learns whose they are.
+    fn behind(
+        &self,
+        seat: &Seat<'_>,
+        rest: &[Way],
+        notes: &Notes,
+        fallen: &Fallen,
+        hand: &mut Hand,
+    ) -> Vec<(Standby, Option<First>)> {
+        let mut chain = Vec::new();
+        for way in rest {
+            let reached = self
+                .by_key(way)
+                .and_then(|path| Ok((reach(&path.join, None, &[], &env, &*self.keys)?, path)));
+            match reached {
+                Ok((Some(mut reached), path)) => {
+                    reached.plan.settings.guidance.clone_from(&seat.guidance);
+                    hand.providers.insert(path.label.clone(), path.provider);
+                    let before = notes.clone();
+                    chain.push((
+                        standing_by(&path.label, reached, fallen, path.unbudgeted, move || {
+                            before.told()
+                        }),
+                        substituted(seat.courier.as_ref(), way),
+                    ));
+                }
+                Ok((None, _)) => {}
+                Err(e) => say!("{} does not stand by: {e:#}", way.label()),
+            }
+        }
+        chain
+    }
+
+    /// The match, or the rest of it, by the keys of `part`, one after the
+    /// other in one game of the bridge. `last` puts the house at the end;
+    /// else the seat is left when they are all gone.
+    async fn over_keys(
+        &self,
+        seat: &mut Seat<'_>,
+        part: &[Way],
+        last: bool,
+        notes: &Notes,
+    ) -> anyhow::Result<Result<bridge::Played, String>> {
+        let mut rest = part.iter();
+        let (first, path, started) = match self.opening(seat, &mut rest, notes) {
+            Ok(opening) => opening,
+            Err(why) => return Ok(Err(why)),
         };
         let Started {
             mind,
@@ -728,27 +773,7 @@ impl LeaguePilot {
             first: path.label.clone(),
             providers: BTreeMap::from([(path.label.clone(), path.provider)]),
         };
-        let mut chain = Vec::new();
-        for way in rest {
-            let reached = self
-                .by_key(way)
-                .and_then(|path| Ok((reach(&path.join, None, &[], &env, &*self.keys)?, path)));
-            match reached {
-                Ok((Some(mut reached), path)) => {
-                    reached.plan.settings.guidance.clone_from(&seat.guidance);
-                    hand.providers.insert(path.label.clone(), path.provider);
-                    let before = notes.clone();
-                    chain.push((
-                        standing_by(&path.label, reached, &fallen, path.unbudgeted, move || {
-                            before.told()
-                        }),
-                        substituted(seat.courier.as_ref(), way),
-                    ));
-                }
-                Ok((None, _)) => {}
-                Err(e) => say!("{} does not stand by: {e:#}", way.label()),
-            }
-        }
+        let mut chain = self.behind(seat, rest.as_slice(), notes, &fallen, &mut hand);
         let left = Arc::new(tokio::sync::Notify::new());
         chain.push(if last {
             let level = self.house_level.clone();

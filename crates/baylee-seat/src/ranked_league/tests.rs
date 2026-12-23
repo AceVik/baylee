@@ -359,7 +359,7 @@ async fn a_standby_writes_down_how_the_way_before_it_stood() {
     let limit = |by: Option<&str>, failed| Limit {
         turn: 4,
         why: if failed { "401 unauthorized" } else { "429" }.into(),
-        lifts_in: (!failed).then_some(Duration::from_secs(900)),
+        lifts_in: (!failed).then_some(Duration::from_mins(15)),
         failed,
         by: by.map(str::to_owned),
     };
