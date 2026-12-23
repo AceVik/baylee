@@ -1377,7 +1377,7 @@ fn bearer_news_at_a_table(mut state: ResMut<LobbyState>, mailbox: Res<Mailbox>) 
             Reply::BearerLost => super::central::refresh_gateway(&state, &mailbox),
             #[cfg(target_arch = "wasm32")]
             Reply::BearerLost => {
-                super::websign::resume(&state, &mailbox, super::websign::Why::Lost)
+                super::websign::resume(&state, &mailbox, super::websign::Why::Lost);
             }
             _ => {}
         }

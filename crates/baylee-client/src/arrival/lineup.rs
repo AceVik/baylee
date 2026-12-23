@@ -819,6 +819,7 @@ impl Seat {
             .filter(|art| self.is_ranked || art.is_placed())
     }
 
+    #[allow(clippy::unused_self)] // a page asks nothing of it
     fn engraved(&self) -> bool {
         #[cfg(not(target_arch = "wasm32"))]
         {
