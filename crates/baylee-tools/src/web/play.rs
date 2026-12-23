@@ -82,17 +82,17 @@ const TO_THE_TABLE: [Step; 6] = [
     Step {
         what: "seat a first house player",
         orders: &["sleep 3", "click 995 383", "sleep 1", "click 840 533"],
-        asks: "POST /lobby/games/*/ai",
+        asks: "POST /lobby/games/*/seats/*",
     },
     Step {
         what: "seat a second",
         orders: &["sleep 2", "click 1316 383", "sleep 1", "click 1160 533"],
-        asks: "POST /lobby/games/*/ai",
+        asks: "POST /lobby/games/*/seats/*",
     },
     Step {
         what: "seat a third",
         orders: &["sleep 2", "click 1636 383", "sleep 1", "click 1480 533"],
-        asks: "POST /lobby/games/*/ai",
+        asks: "POST /lobby/games/*/seats/*",
     },
 ];
 
@@ -133,9 +133,16 @@ fn first_turns(drive: &mut Drive, began: Instant, limit: Duration) -> Result<()>
     until(drive, "sit down", |drive| {
         drive.server().table(|table| table.views > 0)
     })?;
-    // The table arrives beneath its cover; the hand is asked about then.
-    obey(drive, &["sleep 6", "key k"])?;
     println!("sat down ({:.0} s)", began.elapsed().as_secs_f64());
+    // The table arrives beneath its cover, and the hand is asked about when
+    // that is gone. Until then a key says nothing, so it is pressed again.
+    let views = drive.server().table(|table| table.views);
+    let asked = Instant::now();
+    while drive.server().table(|table| table.views) == views {
+        ensure!(asked.elapsed() < 2 * PATIENCE, "the hand cannot be kept");
+        obey(drive, &["sleep 2", "key k", "sleep 1"])?;
+    }
+    println!("kept the hand ({:.0} s)", began.elapsed().as_secs_f64());
 
     while drive.server().table(|table| table.turn) < LAST_TURN {
         ensure!(
