@@ -270,7 +270,7 @@ static SINGING: &[Effect] = &[Effect::RevealUntilThen {
             &Filter::Any,
             1,
             ChooseMove::Battlefield { tapped: false },
-            ChooseMove::None,
+            ChooseMove::Hand,
         ),
         found(
             &Filter::InZone(ZoneRef::Library),
@@ -610,10 +610,17 @@ fn the_creature_sacrificed_as_the_cost_returns_to_its_owner() {
         let mut e = bench_now(
             8644,
             cards(),
-            [Seat::with(&[GUARDIAN]), Seat::with(&[BEAST])],
+            [Seat::with(&[GUARDIAN, BEAST]), Seat::with(&[BEAST])],
         );
         to_main(&mut e, me());
-        let beast = the(&e, ZoneLocation::Battlefield, BEAST);
+        let beast = e
+            .state()
+            .zones
+            .list(ZoneLocation::Battlefield)
+            .iter()
+            .copied()
+            .find(|&id| e.state().object(id).unwrap().owner == them())
+            .unwrap();
         e.state.object_mut(beast).unwrap().set_controller(me());
         let gate = the(&e, ZoneLocation::Battlefield, GUARDIAN);
         activate(&mut e, me(), gate, 0);
@@ -760,6 +767,11 @@ fn an_aura_found_enters_attached_or_goes_to_the_hand() {
         let objects = if yes { vec![ribbon] } else { Vec::new() };
         e.apply(me(), PlayerAction::ChooseObjects { objects })
             .unwrap();
+        if let Pending::ChooseCards { options, .. } = e.pending() {
+            let objects = options.clone();
+            e.apply(me(), PlayerAction::ChooseObjects { objects })
+                .unwrap();
+        }
         settle(&mut e, me());
         let enters = creature && yes;
         let expected = if enters {

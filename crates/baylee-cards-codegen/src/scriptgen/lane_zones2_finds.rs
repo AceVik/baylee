@@ -297,7 +297,7 @@ impl Tx<'_> {
         Some(Some(
             "Effect::ChooseCardEx { chooser: PlayerRel::You, zone: ChooseZone::Found, filter: \
              &Filter::Any, min: 0, max: Amount::Fixed(1), reveal_chosen: false, movement: \
-             ChooseMove::Battlefield { tapped: false }, not_chosen_movement: ChooseMove::None, \
+             ChooseMove::Battlefield { tapped: false }, not_chosen_movement: ChooseMove::Hand, \
              then: &[], for_unchosen: &[] }, Effect::ChooseCardEx { chooser: PlayerRel::You, \
              zone: ChooseZone::Found, filter: &Filter::InZone(ZoneRef::Library), min: 0, max: \
              Amount::Fixed(0), reveal_chosen: false, movement: ChooseMove::None, \
