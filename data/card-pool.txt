@@ -12409,7 +12409,6 @@ One Dozen Eyes
 Override
 Pearl Shard
 Platinum Angel
-Blinding Angel
 Sunscour
 Serra Avenger
 Coalition Relic
