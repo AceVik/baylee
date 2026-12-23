@@ -737,6 +737,7 @@ pub(super) fn exec_choice(
             if raw == 0 {
                 return None;
             }
+            let raw = state.scries_instead(you, raw)?;
             let count = u8::try_from(raw).unwrap_or(u8::MAX);
             let n = raw as usize;
             let looked: Vec<ObjectId> = state

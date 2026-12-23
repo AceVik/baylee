@@ -1510,6 +1510,9 @@ fn apply(
         | Modifier::CantBeTurnedFaceUp
         | Modifier::CantAttackPlayer { .. }
         | Modifier::InsteadOfLosing(_)
+        | Modifier::DoesInstead(_)
+        | Modifier::SkipExtraTurns { .. }
+        | Modifier::SkipUpkeepStep { .. }
         | Modifier::CantBecomeUntapped
         | Modifier::InsteadOfDestruction(_)
         | Modifier::DrawBeforeConniving

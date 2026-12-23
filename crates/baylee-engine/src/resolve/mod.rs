@@ -65,6 +65,7 @@ mod counters;
 mod creature_type;
 #[cfg(test)]
 mod creature_type_tests;
+mod deeds_instead;
 mod delayed_general;
 mod delayed_returns;
 mod destruction_receipts;

@@ -169,10 +169,10 @@ pub use baylee_core::types::{SupertypeSet, TypeSet};
 pub use static_ability::{
     AbilityDonorZone, ActivatedAbilityKind, AltCastPrice, AltCastZones, AttackTaxTarget,
     CounterReplaceOp, DamageAmountReplacement, DamageRecipients, DamageRiderScope, DamagedByScope,
-    DestructionInstead, DrawInstead, Duration, EntryInsteadZone, EntryPredicate, EquipTargetMetric,
-    GraveyardAltKind, GraveyardExileRider, GraveyardRedirectDest, LAYERS, Layer, LifeGainOp,
-    LossInstead, MiracleGrant, Modifier, MultiDrawReplacementKind, NextDrawReplacement, PtCount,
-    ReplacementRule, SpellCastMetric, StaticAbility, TappedProduction, TargetCostCheck,
+    DeedInstead, DestructionInstead, DrawInstead, Duration, EntryInsteadZone, EntryPredicate,
+    EquipTargetMetric, GraveyardAltKind, GraveyardExileRider, GraveyardRedirectDest, LAYERS, Layer,
+    LifeGainOp, LossInstead, MiracleGrant, Modifier, MultiDrawReplacementKind, NextDrawReplacement,
+    PtCount, ReplacementRule, SpellCastMetric, StaticAbility, TappedProduction, TargetCostCheck,
     TriggerCause, ZonePlayCastRider, ZonePlayGrant, ZonePlayManaSpending,
 };
 

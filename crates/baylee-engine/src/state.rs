@@ -18,6 +18,7 @@ use baylee_core::mana::{ManaPool, ManaSymbol};
 use baylee_core::preset::{FormatId, GamePreset, PresetError};
 use rustc_hash::FxHashMap;
 
+mod deeds_instead;
 mod delayed;
 mod discard;
 mod draw_instead;
@@ -1535,6 +1536,16 @@ impl GameState {
     /// Applies a life change after any positive-gain replacement is settled.
     /// Also rechecks prohibitions when a queued gain reaches the front.
     pub(crate) fn change_life_now(&mut self, player: PlayerId, by: i32, cause: Cause) {
+        let by = if by < 0 {
+            -self.life_lost_instead(player, by.saturating_neg())
+        } else {
+            by
+        };
+        self.change_life_by_exactly(player, by, cause);
+    }
+
+    /// [`Self::change_life_now`] once nothing is to happen instead any more.
+    pub(crate) fn change_life_by_exactly(&mut self, player: PlayerId, by: i32, cause: Cause) {
         // A resolving instruction continues after its controller leaves
         // (CR 608.2m), but the departed seat's retained information must
         // remain what it was immediately before leaving (CR 800.4i).

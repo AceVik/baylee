@@ -4085,6 +4085,7 @@ pub(super) fn exec_immediate(
         }
         Effect::CopyTargetSpell { mods } => {
             let &original = res.targets.first()?;
+            super::deeds_instead::copies_again(state, res, you);
             let copy = copy_spell(state, state.source_identity(original)?, you, mods, res.text)?;
             retarget::start_copy(state, res, copy)
         }
@@ -4095,7 +4096,15 @@ pub(super) fn exec_immediate(
             None
         }
         Effect::CopyThisSpell { amount } => {
-            let count = amount2(&amount, state, you, res);
+            let mut count = amount2(&amount, state, you, res);
+            let settled = super::deeds_instead::settled(res);
+            if settled || count == 0 {
+                res.subject.settled_deeds = u32::from(count > 1);
+            } else {
+                let more = super::deeds_instead::more_copies(state, you);
+                count = count.saturating_add(more);
+                res.subject.settled_deeds = u32::from(more > 0);
+            }
             // Decrement before a target choice can suspend. The next program
             // advance repeats this slot only while copies remain.
             res.effects[res.pc] = Effect::CopyThisSpell {
@@ -4113,6 +4122,7 @@ pub(super) fn exec_immediate(
                 res.effects[res.pc] = Effect::CopyThisSpell {
                     amount: Amount::Fixed(0),
                 };
+                res.subject.settled_deeds = 0;
                 return None;
             };
             retarget::start_copy(state, res, copy)
@@ -5097,6 +5107,10 @@ pub(super) fn exec_immediate(
 fn demonstrate_start(state: &mut GameState, res: &mut Resolution) -> Option<Pending> {
     let you = res.controller;
     if let Some((original, opp)) = res.subject.demonstrate_opp.take() {
+        super::deeds_instead::copies_again(state, res, opp);
+        if res.subject.settled_deeds > 0 {
+            res.subject.demonstrate_opp = Some((original, opp));
+        }
         let copy = copy_spell(state, original, opp, &[], res.text)?;
         return retarget::start_copy(state, res, copy);
     }
@@ -5146,6 +5160,16 @@ fn demonstrate_begin_copies(
     if let Some(opp) = opp {
         res.subject.demonstrate_opp = Some((original, opp));
         res.effects.insert(res.pc + 1, Effect::Demonstrate);
+    }
+    let more = super::deeds_instead::more_copies(state, you);
+    if more > 0 {
+        res.effects.insert(
+            res.pc + 1,
+            Effect::CopyThisSpell {
+                amount: Amount::Fixed(more),
+            },
+        );
+        res.subject.settled_deeds = 1;
     }
     if let Some(pending) = retarget::start_copy(state, res, your_copy) {
         return Flow::Wait(pending);

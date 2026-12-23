@@ -69,6 +69,7 @@ mod keywords;
 mod kicker;
 mod lane_faults;
 mod lane_faults_damage;
+mod lane_faults_deeds;
 mod lane_faults_this_way;
 mod lane_filter;
 mod linked_steps;

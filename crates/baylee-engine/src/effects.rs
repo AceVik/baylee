@@ -298,6 +298,9 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::CantBeTurnedFaceUp
         | Modifier::CantAttackPlayer { .. }
         | Modifier::InsteadOfLosing(_)
+        | Modifier::DoesInstead(_)
+        | Modifier::SkipExtraTurns { .. }
+        | Modifier::SkipUpkeepStep { .. }
         | Modifier::CantBecomeUntapped
         | Modifier::InsteadOfDestruction(_)
         | Modifier::DrawBeforeConniving
@@ -1085,6 +1088,9 @@ impl EffectTable {
                     | Modifier::NamedPlayersCantLose(_)
                     | Modifier::ReplaceNextGameLoss { .. }
                     | Modifier::InsteadOfLosing(_)
+                    | Modifier::DoesInstead(_)
+                    | Modifier::SkipExtraTurns { .. }
+                    | Modifier::SkipUpkeepStep { .. }
                     | Modifier::PlayersCantWin(_)
                     | Modifier::DrawLimitPerTurn { .. }
                     | Modifier::SkipUntapStep { .. }
@@ -2256,6 +2262,13 @@ mod tests {
                 permanents: false,
             },
             Modifier::InsteadOfLosing(baylee_cards_dsl::LossInstead::ExileSource { life: None }),
+            Modifier::DoesInstead(baylee_cards_dsl::DeedInstead::ProliferateTwice),
+            Modifier::SkipExtraTurns {
+                who: PlayerRel::EachPlayer,
+            },
+            Modifier::SkipUpkeepStep {
+                who: PlayerRel::EachPlayer,
+            },
             Modifier::CantBecomeUntapped,
             Modifier::InsteadOfDestruction(
                 baylee_cards_dsl::DestructionInstead::SacrificeSourceForIndestructible,
@@ -3057,7 +3070,7 @@ mod tests {
         // OpponentsCantActivate restricts a player without changing the
         // source's characteristics or locking in a set of permanents.
         assert!(!locks_its_set(&Modifier::OpponentsCantActivate));
-        assert_eq!((locking, all.len() - locking), (94, 260));
+        assert_eq!((locking, all.len() - locking), (94, 263));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole

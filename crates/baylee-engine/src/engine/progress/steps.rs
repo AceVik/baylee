@@ -113,7 +113,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // CR 702.57b: a card revealed in hand to pay a forecast cost remains
         // revealed until it leaves the hand or until that step or phase ends.
         self.clear_opening_hand_reveals();
-        let (phase, step) = (self.state.turn.phase, self.state.turn.step);
+        let (phase, mut step) = (self.state.turn.phase, self.state.turn.step);
+        if step == Step::Untap
+            && self
+                .active_heads()
+                .any(|head| self.state.skips_upkeep_step(head))
+        {
+            // The turn goes on as after an upkeep that never began.
+            step = Step::Upkeep;
+        }
         let (next_phase, next_step) = match (phase, step) {
             (_, Step::Untap) => {
                 self.queue_upkeep_delayed();

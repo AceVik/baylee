@@ -46,6 +46,7 @@ mod cycling;
 mod damage_sentences;
 mod damage_to_players_and_toxic;
 mod damaged_object;
+mod deeds_instead;
 mod deeds_this_way;
 mod delayed_departure;
 mod delayed_target_controller;

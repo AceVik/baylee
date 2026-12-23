@@ -172,6 +172,9 @@ pub struct SubjectContext {
     pub(crate) counters_moved: u32,
     /// Stashed opponent copy target during `Effect::Demonstrate` (`CR 702.148a`).
     pub(crate) demonstrate_opp: Option<(DamageSourceRef, baylee_core::ids::PlayerId)>,
+    /// How many of the next instructions are what a replacement left of an
+    /// earlier one (`resolve::deeds_instead`).
+    pub(super) settled_deeds: u32,
     /// Running sum accumulated by `Effect::AccumulateChosenNumber` (Join forces).
     pub(super) accumulated_number: u32,
     /// Players remembered during this resolution (`ChoosePlayerEx`, `SecretChooseNumbers`).
@@ -379,6 +382,7 @@ impl SubjectContext {
             event_source_version: None,
             counters_moved: 0,
             demonstrate_opp: None,
+            settled_deeds: 0,
             accumulated_number: 0,
             remembered_players: smallvec::SmallVec::new(),
             queued_player_number_steps: std::collections::VecDeque::new(),
@@ -703,6 +707,14 @@ impl SubjectContext {
                 .wrapping_mul(31)
                 .wrapping_add(crate::state::structural_fingerprint(&(
                     500_u16, original, opponent,
+                )));
+        }
+        if self.settled_deeds > 0 {
+            h = h
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(&(
+                    751_u16,
+                    self.settled_deeds,
                 )));
         }
         if self.accumulated_number > 0 {

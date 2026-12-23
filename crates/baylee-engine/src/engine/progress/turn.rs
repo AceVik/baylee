@@ -46,6 +46,20 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
     }
 
+    /// The next extra turn that is not skipped. What was to happen in a
+    /// skipped one does not (CR 614.10a).
+    fn next_extra_turn(&mut self) -> Option<PlayerId> {
+        loop {
+            let player = self.state.extra_turns.pop_front()?;
+            let mut heads = self.state.heads(player);
+            if !heads.any(|head| self.state.skips_extra_turns(head)) {
+                return Some(player);
+            }
+            let skipped = crate::state::DelayedWhen::ExtraTurnPending(self.state.extra_turns.len());
+            self.state.delayed.retain(|trigger| trigger.when != skipped);
+        }
+    }
+
     fn select_turn(&mut self, first_turn: bool) {
         // CR 502.2 asks the *previous* turn how many spells its active
         // player cast, and this turn's untap step is the first place that
@@ -83,7 +97,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             // Extra turns (CR 500.7) come directly after the turn they were
             // added after, before the normal successor; that successor is
             // still the one `after`'s turn would have had.
-            let extra = self.state.extra_turns.pop_front();
+            let extra = self.next_extra_turn();
             self.state.resume_after = extra.map(|_| after);
             let next = extra.map_or_else(
                 || self.next_normal_turn(after),

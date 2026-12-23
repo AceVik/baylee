@@ -65,6 +65,8 @@ impl Tx<'_> {
             "Moved" => self.lane_faults_enters_attacking(p).map(Some),
             "Draw" => self.lane_faults_draw_instead(p).map(Some),
             "GameLoss" => self.lane_faults_instead_of_losing(p).map(Some),
+            "BeginTurn" | "BeginPhase" | "LifeReduced" | "Explore" | "Proliferate"
+            | "CopySpell" | "Scry" => self.lane_faults_does_instead(event, p).map(Some),
             _ => None,
         }
     }
@@ -154,7 +156,7 @@ impl Tx<'_> {
     }
 
     /// The line an SVar holds, without its prose.
-    fn lane_faults_step(&self, name: &str) -> Option<(String, Params)> {
+    pub(super) fn lane_faults_step(&self, name: &str) -> Option<(String, Params)> {
         let (api, mut body) = Params::parse(self.svars.get(name.trim())?)?;
         body.drop_prose();
         Some((api, body))

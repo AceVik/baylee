@@ -2581,6 +2581,54 @@ pub enum Modifier {
     /// (*Exquisite Archangel*, *Lich's Mirror*; CR 614.1a, 104.3). A
     /// concession is not replaced (CR 104.3a).
     InsteadOfLosing(LossInstead),
+    /// A deed that happens another way ([`DeedInstead`]; CR 614.1a).
+    DoesInstead(DeedInstead),
+    /// "If an opponent would begin an extra turn, that player skips that turn
+    /// instead" (*Stranglehold*; CR 500.7, 614.10).
+    SkipExtraTurns {
+        /// Whose, relative to the effect's controller.
+        who: crate::PlayerRel,
+    },
+    /// "Players skip their upkeep steps" (*Eon Hub*; CR 614.10): nothing
+    /// triggers at a step that does not begin, and what waits for a player's
+    /// next upkeep waits for one that is not skipped.
+    SkipUpkeepStep {
+        /// Whose, relative to the effect's controller.
+        who: crate::PlayerRel,
+    },
+}
+
+/// What is done another way ([`Modifier::DoesInstead`]).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum DeedInstead {
+    /// "If an opponent would lose life, they lose twice that much life
+    /// instead" (*Bloodletter of Aclazotz*): from damage, by paying it, or by
+    /// a new life total just as well.
+    LoseTwiceTheLife {
+        /// Who loses it.
+        who: crate::PlayerRel,
+    },
+    /// "Damage doesn't cause you to lose life" (*Archon of Coronation*). It
+    /// is dealt with everything else it does.
+    DamageCostsNoLife {
+        /// Who loses none.
+        who: crate::PlayerRel,
+    },
+    /// "If you would proliferate, proliferate twice instead" (*Tekuthal*).
+    ProliferateTwice,
+    /// "If you would scry a number of cards, draw that many cards instead"
+    /// (*Eligeth*).
+    DrawInsteadOfScry,
+    /// "If you would scry a number of cards, scry that many cards plus one
+    /// instead" (*Kenessos*).
+    ScryMore(u8),
+    /// "If a creature you control would explore, instead it explores, then it
+    /// explores again" (*Topography Tracker*).
+    ExploreTwice,
+    /// "If you would copy a spell one or more times, instead copy it that
+    /// many times plus an additional time. You may choose new targets for the
+    /// additional copy" (*Twinning Staff*).
+    CopySpellOnceMore,
 }
 
 /// What happens instead of losing the game ([`Modifier::InsteadOfLosing`]).
@@ -3208,6 +3256,9 @@ impl Modifier {
             | Self::CantBeTurnedFaceUp
             | Self::CantAttackPlayer { .. }
             | Self::InsteadOfLosing(_)
+            | Self::DoesInstead(_)
+            | Self::SkipExtraTurns { .. }
+            | Self::SkipUpkeepStep { .. }
             | Self::CantBecomeUntapped
             | Self::InsteadOfDestruction(_)
             | Self::DrawBeforeConniving
@@ -4600,6 +4651,13 @@ mod tests {
                 permanents: true,
             },
             Modifier::InsteadOfLosing(LossInstead::ExileSource { life: None }),
+            Modifier::DoesInstead(DeedInstead::ProliferateTwice),
+            Modifier::SkipExtraTurns {
+                who: crate::PlayerRel::EachPlayer,
+            },
+            Modifier::SkipUpkeepStep {
+                who: crate::PlayerRel::EachPlayer,
+            },
             Modifier::CantBecomeUntapped,
             Modifier::InsteadOfDestruction(DestructionInstead::SacrificeSourceForIndestructible),
             Modifier::DrawBeforeConniving,

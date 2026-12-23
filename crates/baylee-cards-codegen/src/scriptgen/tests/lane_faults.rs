@@ -866,3 +866,95 @@ fn a_search_for_each_player_who_lost_something() {
         "Land.Basic",
     ));
 }
+
+#[test]
+fn a_deed_is_done_another_way() {
+    let line = |event: &str, rest: &str, made: &str| {
+        body(&format!(
+            "R:Event$ {event} | ActiveZones$ Battlefield | {rest}\nSVar:Made:DB$ {made}\n\
+             SVar:X:ReplaceCount$Num/Plus.1\nSVar:N:ReplaceCount$Num\nSVar:M:ReplaceCount$Amount/Plus.1\n\
+             Oracle:You may choose new targets for the additional copy."
+        ))
+    };
+    let becomes =
+        |name: &str, value: &str| format!("ReplaceEffect | VarName$ {name} | VarValue$ {value}");
+    let with = "ReplaceWith$ Made";
+    for (event, rest, made, read) in [
+        (
+            "LifeReduced",
+            "ValidPlayer$ Opponent | PlayerTurn$ True | ReplaceWith$ Made".to_string(),
+            becomes("Amount", "ReplaceCount$Amount/Twice"),
+            "static_ability!(Filter::Any, Modifier::DoesInstead(DeedInstead::LoseTwiceTheLife { \
+             who: PlayerRel::EachOpponent }), condition = Some(Condition::YourTurn))",
+        ),
+        (
+            "LifeReduced",
+            "ValidPlayer$ You | IsDamage$ True | Monarch$ True | Layer$ CantHappen".to_string(),
+            "Draw".to_string(),
+            "Modifier::DoesInstead(DeedInstead::DamageCostsNoLife { who: PlayerRel::You }), \
+             condition = Some(Condition::IsMonarch(PlayerRel::You))",
+        ),
+        (
+            "Proliferate",
+            format!("ValidPlayer$ You | {with}"),
+            becomes("Num", "ReplaceCount$Num/Twice"),
+            "Modifier::DoesInstead(DeedInstead::ProliferateTwice)",
+        ),
+        (
+            "Scry",
+            format!("ValidPlayer$ You | {with}"),
+            becomes("Num", "X"),
+            "Modifier::DoesInstead(DeedInstead::ScryMore(1))",
+        ),
+        (
+            "Scry",
+            format!("ValidPlayer$ You | {with}"),
+            "Draw | Defined$ You | NumCards$ N".to_string(),
+            "Modifier::DoesInstead(DeedInstead::DrawInsteadOfScry)",
+        ),
+        (
+            "Explore",
+            format!("ValidExplorer$ Creature.YouCtrl | {with}"),
+            "Explore | Defined$ ReplacedCard | Num$ 2".to_string(),
+            "static_ability!(Filter::YOUR_CREATURE, Modifier::DoesInstead(DeedInstead::ExploreTwice))",
+        ),
+        (
+            "CopySpell",
+            format!("ValidPlayer$ You | ValidSpell$ Spell | {with}"),
+            becomes("Amount", "M"),
+            "Modifier::DoesInstead(DeedInstead::CopySpellOnceMore)",
+        ),
+        (
+            "BeginTurn",
+            "ValidPlayer$ Opponent | ExtraTurn$ True | Skip$ True".to_string(),
+            "Draw".to_string(),
+            "Modifier::SkipExtraTurns { who: PlayerRel::EachOpponent }",
+        ),
+        (
+            "BeginPhase",
+            "ValidPlayer$ You | Phase$ Upkeep | Skip$ True | Hellbent$ True".to_string(),
+            "Draw".to_string(),
+            "Modifier::SkipUpkeepStep { who: PlayerRel::You }, \
+             condition = Some(Condition::HandSizeAtMost(0))",
+        ),
+    ] {
+        says(&line(event, &rest, &made), &[read]);
+    }
+    // Other words of the same events.
+    refused(&line(
+        "Proliferate",
+        &format!("ValidPlayer$ Opponent | {with}"),
+        &becomes("Num", "ReplaceCount$Num/Twice"),
+    ));
+    refused(&line(
+        "LifeReduced",
+        &format!("ValidPlayer$ Opponent | {with}"),
+        &becomes("Amount", "ReplaceCount$Amount/Thrice"),
+    ));
+    refused(&line(
+        "BeginPhase",
+        "ValidPlayer$ You | Phase$ Main1 | Skip$ True",
+        "Draw",
+    ));
+    refused(&line("BeginTurn", "ValidPlayer$ You | Skip$ True", "Draw"));
+}

@@ -113,6 +113,7 @@ pub(super) fn copy_event(state: &mut GameState, res: &mut Resolution) -> Option<
     let copy = if state.source_object(original)?.kind == ObjectKind::AbilityOnStack {
         copy_ability(state, original, res.controller)?
     } else {
+        super::deeds_instead::copies_again(state, res, res.controller);
         copy_spell(state, original, res.controller, &[], res.text)?
     };
     retarget::start_copy(state, res, copy)
@@ -330,6 +331,7 @@ pub(super) fn copy_resolving(
     if state.source_object(original)?.kind != ObjectKind::Spell {
         return None;
     }
+    super::deeds_instead::copies_again(state, res, player);
     let copy = copy_spell(state, original, player, &[], res.text)?;
     retarget::start_copy(state, res, copy)
 }
@@ -476,7 +478,8 @@ pub(super) fn copy_spell_or_ability(
     may_choose_new_targets: bool,
 ) -> Option<Pending> {
     use baylee_cards_dsl::{Amount, Effect, TargetSpec};
-    let count = super::amount2(&amount, state, res.controller, res);
+    let settled = super::deeds_instead::settled(res);
+    let mut count = super::amount2(&amount, state, res.controller, res);
     if count == 0 {
         return None;
     }
@@ -500,6 +503,19 @@ pub(super) fn copy_spell_or_ability(
         }
     };
     let is_ability = state.source_object(original)?.kind == ObjectKind::AbilityOnStack;
+    let more = if settled || is_ability {
+        0
+    } else {
+        super::deeds_instead::more_copies(state, player)
+    };
+    // The same instruction for the copies still to come.
+    let later = |amount: u32| Effect::CopySpellOrAbility {
+        target,
+        controller,
+        amount: Amount::Fixed(amount),
+        mods,
+        may_choose_new_targets: true,
+    };
     if !may_choose_new_targets {
         for _ in 0..count {
             let copy = if is_ability {
@@ -509,24 +525,21 @@ pub(super) fn copy_spell_or_ability(
             };
             retarget::keep_copy_targets(state, copy);
         }
+        if more > 0 {
+            res.effects.insert(res.pc + 1, later(more));
+            res.subject.settled_deeds = 1;
+        }
         return None;
     }
+    count = count.saturating_add(more);
     let copy = if is_ability {
         copy_ability(state, original, player)?
     } else {
         copy_spell(state, original, player, mods, res.text)?
     };
     if count > 1 {
-        res.effects.insert(
-            res.pc + 1,
-            Effect::CopySpellOrAbility {
-                target,
-                controller,
-                amount: Amount::Fixed(count - 1),
-                mods,
-                may_choose_new_targets: true,
-            },
-        );
+        res.effects.insert(res.pc + 1, later(count - 1));
+        res.subject.settled_deeds = u32::from(settled || more > 0);
     }
     retarget::start_copy(state, res, copy)
 }
