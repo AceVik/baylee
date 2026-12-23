@@ -90,6 +90,7 @@ mod panacea;
 mod panharmonicon;
 mod paradise_plume;
 mod pentagram_of_the_ages;
+mod portcullis;
 mod power_armor;
 mod power_matrix;
 mod primal_amulet;

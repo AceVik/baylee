@@ -9,7 +9,7 @@ use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
 /// "{2} for each basic land type among lands you control": what the domain takes off both costs.
-static DOMAIN: Amount = Amount::Times {
+const DOMAIN: Amount = Amount::Times {
     base: &Amount::BasicLandTypesAmong(&Filter::YOUR_LAND),
     factor: 2,
 };

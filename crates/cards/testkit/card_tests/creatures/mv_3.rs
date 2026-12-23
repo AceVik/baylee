@@ -364,6 +364,7 @@ mod mournful_zombie;
 mod mudbutton_torchrunner;
 mod mundungu;
 mod murderous_rider;
+mod musician;
 mod mutated_cultist;
 mod mystic_crusader;
 mod naktamun_lorespinner;

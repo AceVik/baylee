@@ -1,41 +1,44 @@
-//! The supported creature body is played; unsupported abilities are omitted.
-#[allow(clippy::wildcard_imports)]
-use super::*;
-use baylee_card_testkit::card_tests::legends_kit as lk;
-use baylee_card_testkit::card_tests::partials_w1b_kit as kit;
+//! Crashing Boars: the defender picks who has to stand in the way.
 
-fn crashing_boars() -> CardIndex {
+use super::*;
+use baylee_card_testkit::card_tests::legends_kit as kit;
+use baylee_core::generated::index;
+use kit::{P0, P1};
+
+fn card() -> CardIndex {
     card_index("a4c59feb-e76a-4e08-b296-21c3e61cfc64")
 }
 
+/// "Whenever this creature attacks, defending player chooses an untapped creature they control. That
+/// creature blocks this creature this turn if able."
 #[test]
-fn crashing_boars_keeps_its_body_without_an_inaccurate_ability() {
-    let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
-    let mut engine = Duel::new(SEED, forest())
-        .battlefield(0, &[crashing_boars()])
-        .start();
-    keep_mulligans(&mut engine);
-    reach_main_phase(&mut engine, p0);
-    let body = on_battlefield(&engine, p0, crashing_boars()).unwrap();
-    lk::float(
-        &mut engine,
-        p0,
-        &[
-            (ManaColor::Black, 10),
-            (ManaColor::Blue, 10),
-            (ManaColor::Green, 10),
-            (ManaColor::White, 10),
-            (ManaColor::Red, 10),
-        ],
-    );
-    assert!(
-        kit::offered(&engine, body).is_empty(),
-        "unsupported activations are unavailable"
-    );
-    kit::declare_attack(&mut engine, &[body], p1);
-    pass_until(&mut engine, |e| {
-        e.state().turn.phase == Phase::SecondMain && stack_is_empty(e)
+fn the_chosen_creature_has_to_block_the_boars() {
+    let (bears, giant, ogre) = (index::GRIZZLY_BEARS, index::HILL_GIANT, gray_ogre());
+    let mut e = kit::game_now(SEED, &[card()], &[bears, giant, ogre], &[], &[]);
+    let boars = kit::obj(&e, P0, card());
+    let [bears, giant, ogre] = [bears, giant, ogre].map(|c| kit::obj(&e, P1, c));
+    e.dev_state_mut(P0).unwrap().set_tapped(ogre, true);
+
+    kit::attackers_offered(&mut e);
+    let attackers = vec![(boars, Defender::Player(P1))];
+    e.apply(P0, PlayerAction::DeclareAttackers { attackers })
+        .unwrap();
+    let (asked, mut options) = kit::card_choice(&mut e);
+    options.sort();
+    let mut untapped = vec![bears, giant];
+    untapped.sort();
+    assert_eq!((asked, options), (P1, untapped));
+    kit::choose(&mut e, &[bears]);
+
+    pass_until(&mut e, |e| {
+        matches!(e.pending(), Pending::ChooseBlockers { .. })
     });
-    assert_eq!(engine.state().players[1].life, 20 - 4);
-    assert!(on_battlefield(&engine, p0, crashing_boars()).is_some());
+    for refused in [vec![], vec![(giant, boars)]] {
+        let blockers = PlayerAction::DeclareBlockers { blockers: refused };
+        assert!(e.apply(P1, blockers).is_err(), "the bears must block");
+    }
+    kit::block(&mut e, &[(bears, boars)]);
+    kit::through_combat(&mut e);
+    assert_eq!(kit::zone_of(&e, bears), Zone::Graveyard);
+    assert_eq!(kit::life(&e, P1), 20);
 }

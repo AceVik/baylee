@@ -11,6 +11,7 @@ mod feroz_s_ban;
 mod galvanizing_sawship;
 mod gate_to_the_aether;
 mod hair_strung_koto;
+mod horn_of_plenty;
 mod jandor_s_ring;
 mod joven_s_tools;
 mod planar_portal;

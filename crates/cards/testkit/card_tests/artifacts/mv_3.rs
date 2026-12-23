@@ -57,6 +57,7 @@ mod granite_shard;
 mod heart_of_ramos;
 mod heartstone;
 mod heartwood_shard;
+mod helm_of_kaldra;
 mod honor_worn_shaku;
 mod horn_of_greed;
 mod horn_of_ramos;

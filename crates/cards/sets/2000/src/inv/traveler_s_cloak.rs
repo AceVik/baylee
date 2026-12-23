@@ -11,7 +11,7 @@ use baylee_core::generated::subtypes;
 use baylee_core::generated::subtypes::land;
 use baylee_core::ids::SubtypeId;
 
-static ALL_LAND_SUBTYPES: &[SubtypeId] = &[
+const ALL_LAND_SUBTYPES: &[SubtypeId] = &[
     land::CAVE,
     land::CLOUD,
     land::DESERT,

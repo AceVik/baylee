@@ -26,6 +26,7 @@ mod mind_whip;
 mod patriarch_s_desire;
 mod pattern_of_rebirth;
 mod serra_s_embrace;
+mod snowblind;
 mod steal_artifact;
 mod strength_of_unity;
 mod takklemaggot;

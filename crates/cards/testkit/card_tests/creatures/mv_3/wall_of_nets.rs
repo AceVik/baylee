@@ -1,33 +1,34 @@
-#[allow(clippy::wildcard_imports)]
+//! Wall of Nets: what it blocks hangs in the nets until the wall is gone.
+
 use super::*;
-use baylee_card_testkit::card_tests::legends_kit as lk;
-fn wall_of_nets() -> CardIndex {
+use baylee_card_testkit::card_tests::legends_kit as kit;
+use baylee_core::generated::index;
+use kit::{P0, P1};
+
+fn card() -> CardIndex {
     card_index("cd112962-b297-403c-bede-c8b587f379b3")
 }
+
+/// "At end of combat, exile all creatures blocked by this creature. When this creature leaves the
+/// battlefield, return all cards exiled with it to the battlefield under their owners' control."
 #[test]
-fn wall_of_nets_blocks_without_permanently_exiling_unlinked_cards() {
-    let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
-    let mut e = lk::game(SEED, &[wall_of_nets()], &[grizzly_bears()], &[], &[]);
-    let wall = lk::obj(&e, p0, wall_of_nets());
-    let bears = lk::obj(&e, p1, grizzly_bears());
-    assert!(!lk::attackers_offered(&mut e).contains(&wall));
-    pass_until(
-        &mut e,
-        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == p1),
+fn the_blocked_attacker_is_exiled_and_comes_back_with_the_walls_departure() {
+    let (bears, giant, unsummon) = (index::GRIZZLY_BEARS, index::HILL_GIANT, index::UNSUMMON);
+    let mut e = kit::game_now(SEED, &[bears, giant], &[card()], &[unsummon], &[]);
+    let [bear, giant] = [bears, giant].map(|c| kit::obj(&e, P0, c));
+    let wall = kit::obj(&e, P1, card());
+    kit::attack(&mut e, &[bear, giant]);
+    kit::block(&mut e, &[(wall, bear)]);
+    kit::through_combat(&mut e);
+    kit::settle(&mut e);
+    assert_eq!(kit::zone_of(&e, bear), Zone::Exile);
+    assert_eq!(kit::zone_of(&e, giant), Zone::Battlefield);
+
+    kit::float(&mut e, P0, &[(ManaColor::Blue, 1)]);
+    kit::cast_at(&mut e, P0, unsummon, &[wall], &[]);
+    assert_eq!(kit::zone_of(&e, wall), Zone::Hand);
+    assert!(
+        on_battlefield(&e, P0, bears).is_some(),
+        "under its owner's control"
     );
-    e.apply(
-        p1,
-        PlayerAction::DeclareAttackers {
-            attackers: vec![(bears, Defender::Player(p0))],
-        },
-    )
-    .unwrap();
-    pass_until(&mut e, |e| {
-        matches!(e.pending(), Pending::ChooseBlockers { .. })
-    });
-    lk::block(&mut e, &[(wall, bears)]);
-    lk::through_combat(&mut e);
-    assert_eq!(lk::life(&e, p0), 20);
-    assert!(on_battlefield(&e, p0, wall_of_nets()).is_some());
-    assert!(on_battlefield(&e, p1, grizzly_bears()).is_some());
 }

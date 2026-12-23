@@ -69,6 +69,7 @@ mod jovial_evil;
 mod king_harald_s_revenge;
 mod kodama_s_reach;
 mod last_caress;
+mod leeches;
 mod maelstrom_pulse;
 mod mind_ravel;
 mod misguided_rage;

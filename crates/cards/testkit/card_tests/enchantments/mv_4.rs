@@ -139,6 +139,7 @@ mod drought;
 mod dwarven_armory;
 mod efficient_construction;
 mod elderfang_venom;
+mod elkin_lair;
 mod embargo;
 mod emrakul_s_influence;
 mod enduring_renewal;
