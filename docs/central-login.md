@@ -147,9 +147,9 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-On 23.12.2026 Baylee pins Central `11f0b522bdca2c90e4415f06dc593286ec37b7b3`
-(Central #191, not merged yet: the merged commit replaces it) for the account
-page of the client: its picture, display name, sessions and public page. The
+On 23.12.2026 Baylee pins Central `cd0883b756fe8753f65322138fa7687fe3db6d1a`
+(Central #191) for the account page of the client: its picture, display name,
+sessions and public page. The
 central-crypto tree remains `09c4427e0baa415cb689a9e5da58f80222d23d7d`. The
 manifests of the crates Baylee builds are unchanged from the pin below, and so
 are the locked dependencies and the reviewed crypto consumers.
