@@ -1978,9 +1978,25 @@ profiles, resource limits, legal decks, round-robin schedule, excluded seeds
 and engine receipts. Freeze the sample size before play. Keep development
 games and earlier confirmation attempts out of the sample.
 
+With the `play` feature, `baylee_train::fair_duel::register` derives the
+private table plan in Standard, Highlander and Commander order. Pass
+an independently allocated public run number, the frozen protocol digest,
+three ordered pools with reserved shuffles and the complete exclusion set.
+Archive the registration digest separately before the first game. Rebuild
+the plan from the same inputs and match that digest before scoring.
+Registration alone cannot verify the protocol or actual games.
+
+Round-robin deck positions start over in each format. The public table
+index spans all three formats. Use `fair_duel::table_id` with that index
+for both assignments and both opponents. The host derives two policy
+seeds, one per physical seat. Never include a shuffle in the public ID.
+Ranked setup draws the starting seat from the game RNG. Leave the starting
+player unset and compare the resulting seat with the plan. Forcing even
+the expected seat would skip a draw and change the shuffle.
+
 Play both Sharp and Expert in each of Standard, Highlander and Commander
 under current ranked rules with fair scouting and foresight enabled. A
-table fixes the decks in seat order, shuffle, house seed and starting seat.
+table fixes the decks in seat order, shuffle, house seeds and starting seat.
 The network plays each seat once per opponent. Reject the entire comparison
 if any required game is missing, duplicated, capped, aborted or unclean.
 
