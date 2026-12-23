@@ -413,8 +413,9 @@ pub(super) fn poll(
                 Reply::ReplaysUnread { archived } => {
                     super::replays::unread(&mut state, archived);
                 }
-                Reply::ReplayRefused { why, consent } => {
-                    super::replays::refused(&mut state, why, consent);
+                Reply::ReplayRefused { why } => super::replays::refused(&mut state, why),
+                Reply::ReplayShare(answer) => {
+                    super::replays::share_answered(&mut state, &mailbox, answer);
                 }
                 Reply::AutoSaved { deck_id, archived } => {
                     super::decksave::save_landed(
@@ -1126,16 +1127,7 @@ fn take_the_way_out(
         Press::End(EndPress::Leave) => {}
         Press::End(EndPress::Share) => {
             if let Screen::Seated(handover) = state.lobby.screen().clone() {
-                let game = handover.game_id;
-                let shared = state
-                    .replays
-                    .end_share
-                    .as_ref()
-                    .filter(|(g, _)| *g == game)
-                    .is_none_or(|(_, shared)| *shared);
-                state.replays.end_share = Some((game.clone(), !shared));
-                state.replays.end_redraw = true;
-                super::replays::send_share(state, mailbox, &game, !shared);
+                super::replays::share_from_the_end(state, mailbox, handover.game_id);
             }
             return;
         }

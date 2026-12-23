@@ -600,12 +600,15 @@ fn playing_again_is_asked_for_from_the_button_over_a_finished_game() {
 #[derive(Default)]
 struct Fake {
     heard: std::sync::Mutex<Vec<(String, String)>>,
-    held: std::sync::Mutex<Vec<std::net::TcpStream>>,
+    held: std::sync::Mutex<Vec<(String, std::net::TcpStream)>>,
     /// Once set, everything is answered on arrival.
     open: std::sync::atomic::AtomicBool,
 }
 
 type Heard = std::sync::Arc<Fake>;
+
+/// The consent of hosted game `g1`.
+const SHARE: &str = "PUT /replays/g1/share";
 
 impl Fake {
     /// The requests heard so far.
@@ -618,17 +621,41 @@ impl Fake {
     /// client quit, and waits for the answer).
     fn let_go(&self) {
         self.open.store(true, std::sync::atomic::Ordering::SeqCst);
-        for stream in self.held.lock().expect("held").drain(..) {
+        for (_, stream) in self.held.lock().expect("held").drain(..) {
             Self::refuse(stream);
         }
     }
 
-    fn refuse(mut stream: std::net::TcpStream) {
+    fn refuse(stream: std::net::TcpStream) {
+        Self::say(stream, "404 X", r#"{"error":"not here"}"#);
+    }
+
+    /// How many consents were asked for.
+    fn asked(&self) -> usize {
+        self.lines()
+            .iter()
+            .filter(|(line, _)| line.starts_with(SHARE))
+            .count()
+    }
+
+    /// Answers the consent it holds, once it is here.
+    fn answer(&self, status: &str, body: &str) {
+        for _ in 0..500 {
+            let mut held = self.held.lock().expect("held");
+            if let Some(at) = held.iter().position(|(line, _)| line.starts_with(SHARE)) {
+                return Self::say(held.remove(at).1, status, body);
+            }
+            drop(held);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        panic!("nothing was asked for: {:?}", self.lines());
+    }
+
+    fn say(mut stream: std::net::TcpStream, status: &str, body: &str) {
         use std::io::Write as _;
-        let body = r#"{"error":"not here"}"#;
         let _ = stream.write_all(
             format!(
-                "HTTP/1.1 404 X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
                 body.len()
             )
             .as_bytes(),
@@ -652,7 +679,16 @@ fn listening_gateway() -> (String, Heard) {
             let mut buf = [0u8; 1024];
             while let Ok(n) = stream.read(&mut buf) {
                 raw.extend_from_slice(&buf[..n]);
-                if n == 0 || String::from_utf8_lossy(&raw).contains("\r\n\r\n") {
+                // With its body: closed over unread bytes, the connection is
+                // reset and the answer lost.
+                let text = String::from_utf8_lossy(&raw).to_ascii_lowercase();
+                let whole = text.split_once("\r\n\r\n").is_some_and(|(head, body)| {
+                    let length = head
+                        .lines()
+                        .find_map(|l| l.strip_prefix("content-length:")?.trim().parse().ok());
+                    body.len() >= length.unwrap_or(0)
+                });
+                if n == 0 || whole {
                     break;
                 }
             }
@@ -666,11 +702,15 @@ fn listening_gateway() -> (String, Heard) {
                         .then(|| value.trim().to_string())
                 })
                 .unwrap_or_default();
-            record.heard.lock().expect("heard").push((line, bearer));
+            record
+                .heard
+                .lock()
+                .expect("heard")
+                .push((line.clone(), bearer));
             if record.open.load(std::sync::atomic::Ordering::SeqCst) {
                 Fake::refuse(stream);
             } else {
-                record.held.lock().expect("held").push(stream);
+                record.held.lock().expect("held").push((line, stream));
             }
         }
     });
@@ -1031,8 +1071,8 @@ fn a_finished_hosted_game_shows_one_consent_ticked_before_the_ways() {
 /// redraws the box, and never leaves the table.
 #[test]
 fn pressing_the_consent_flips_it_and_redraws_without_closing_the_table() {
-    let mut app = headless();
-    seated_at(&mut app, hosted("g1"));
+    // Not answered yet: the gateway's word would move the box.
+    let (mut app, _gateway) = at_a_gateway("g1");
     let (sheet, row) = finished_sheet(&mut app);
     assert_eq!(app.world().resource::<LobbyState>().replays.end_share, None);
     drained_closes(&mut app);
@@ -1092,46 +1132,141 @@ fn pressing_the_consent_flips_it_and_redraws_without_closing_the_table() {
     );
 }
 
-/// The gateway did not take the choice (the line was down as the game ended):
-/// the box goes back to what still holds there. It stayed unticked before,
-/// over a hand the others could go on seeing.
+/// The gateway did not take the choice: the box goes back to what still
+/// holds there, on the sheet the player is looking at. It stayed unticked
+/// before, over a hand the others could go on seeing, until they had left.
 #[test]
 fn a_consent_the_gateway_refused_is_drawn_as_it_still_stands() {
-    let mut app = headless();
-    seated_at(&mut app, hosted("g1"));
-    let (_, _) = finished_sheet(&mut app);
-    press(&mut app, Press::End(EndPress::Share));
-    let refuse = |app: &mut App, game: &str| {
-        let epoch = app.world().resource::<LobbyState>().gateway_epoch;
-        let mailbox = app.world().resource::<Mailbox>().clone();
-        mailbox.0.lock().unwrap().push(Reply::Remote(
-            epoch,
-            Box::new(Reply::ReplayRefused {
-                why: "timed out".to_string(),
-                consent: Some((game.to_string(), false)),
-            }),
-        ));
-        for _ in 0..4 {
-            app.update();
-        }
-    };
-    // Another game's answer changes nothing here.
-    refuse(&mut app, "g0");
-    let found = consents(&mut app);
-    assert_eq!(box_of(&app, found[0]), UNTICKED);
+    let (mut app, gateway) = at_a_gateway("g1");
+    finished_sheet(&mut app);
+    flip(&mut app);
+    assert_eq!(consent_box(&mut app), UNTICKED, "as pressed, for now");
 
-    refuse(&mut app, "g1");
-    let found = consents(&mut app);
-    assert_eq!(found.len(), 1);
-    assert_eq!(box_of(&app, found[0]), TICKED, "still shared, and says so");
+    gateway.answer("404 X", r#"{"error":"not here"}"#);
+    let back = until(&mut app, |app| consent_box(app) == TICKED);
+    assert!(back, "still shared, and says so");
+    assert_eq!(
+        *app.world().resource::<State<DuelPhase>>().get(),
+        DuelPhase::Finished,
+        "heard on the sheet itself"
+    );
+}
+
+/// What the box goes back to is what the gateway holds, and not the opposite
+/// of the last press: after two presses, and after a change it did take.
+#[test]
+fn a_refused_consent_goes_back_to_what_the_gateway_holds() {
+    let (mut app, gateway) = at_a_gateway("g1");
+    finished_sheet(&mut app);
+    // Unticked, ticked and unticked again before the first answer is here:
+    // one change is under way at a time, and none of them was taken.
+    for _ in 0..3 {
+        flip(&mut app);
+    }
+    assert_eq!(consent_box(&mut app), UNTICKED);
+    gateway.answer("404 X", r#"{"error":"not here"}"#);
+    assert!(until(&mut app, |app| consent_box(app) == TICKED));
+    assert_eq!(gateway.asked(), 1, "nothing more to ask for");
+
+    // Taken, with another press behind it, which goes out next.
+    flip(&mut app);
+    flip(&mut app);
+    gateway.answer("200 OK", r#"{"seat":0,"shared":false}"#);
+    assert!(until(&mut app, |_| gateway.asked() == 3), "shared again");
+    // Refused: what the gateway took before is what holds.
+    gateway.answer("404 X", r#"{"error":"not here"}"#);
+    assert!(until(&mut app, |app| consent_box(app) == UNTICKED));
+
+    // Asked to share, and the line breaks: it may have been taken, so the
+    // sheet does not promise a hidden hand.
+    flip(&mut app);
+    gateway.answer("502 X", "");
+    let heard = until(&mut app, |app| {
+        let state = app.world().resource::<LobbyState>();
+        state.lobby.status().contains("502")
+    });
+    assert!(heard, "the lobby is told");
+    assert_eq!(consent_box(&mut app), TICKED, "may be shared, and says so");
+}
+
+/// Pressed again while the answer was out, and that answer never came: the
+/// last press is what goes out next, and not what the lost one leaves open.
+#[test]
+fn a_consent_pressed_again_is_sent_after_an_answer_that_was_lost() {
+    let (mut app, gateway) = at_a_gateway("g1");
+    finished_sheet(&mut app);
+    flip(&mut app);
+    gateway.answer("200 OK", r#"{"seat":0,"shared":false}"#);
+    flip(&mut app);
+    assert!(until(&mut app, |_| gateway.asked() == 2), "to share");
+    flip(&mut app);
+    gateway.answer("502 X", "");
+    assert!(until(&mut app, |_| gateway.asked() == 3), "and not to");
+    assert_eq!(consent_box(&mut app), UNTICKED, "as pressed");
+    gateway.answer("404 X", r#"{"error":"not here"}"#);
+    assert!(until(&mut app, |app| consent_box(app) == TICKED));
+}
+
+/// A player seated at hosted `game`, whose gateway holds every answer back
+/// until it is let go: at the latest when a test ends, failed or not, since
+/// the app's own end waits for one.
+fn at_a_gateway(game: &str) -> (App, Held) {
+    let (base, gateway) = listening_gateway();
+    let mut app = headless();
+    seated_at(&mut app, hosted(game));
+    app.world_mut().resource_mut::<LobbyState>().gateway = base;
+    (app, Held(gateway))
+}
+
+struct Held(Heard);
+
+impl std::ops::Deref for Held {
+    type Target = Fake;
+
+    fn deref(&self) -> &Fake {
+        &self.0
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        self.0.let_go();
+    }
+}
+
+/// Presses the consent, and draws it again for the next press.
+fn flip(app: &mut App) {
+    press(app, Press::End(EndPress::Share));
+    consent_box(app);
+}
+
+/// What the one consent on the sheet draws in its box, once it is redrawn.
+fn consent_box(app: &mut App) -> String {
+    for _ in 0..3 {
+        app.update();
+    }
+    let found = consents(app);
+    assert_eq!(found.len(), 1, "{found:?}");
+    box_of(app, found[0])
+}
+
+/// Runs frames, for at most ten seconds, until `holds`.
+fn until(app: &mut App, mut holds: impl FnMut(&mut App) -> bool) -> bool {
+    for _ in 0..500 {
+        app.update();
+        if holds(app) {
+            return true;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    false
 }
 
 /// A box left unticked on another game says nothing of this one: this
 /// game's reads ticked, and the first press unticks it and names this game.
 #[test]
 fn the_consent_is_per_game() {
-    let mut app = headless();
-    seated_at(&mut app, hosted("g2"));
+    let (mut app, _gateway) = at_a_gateway("g2");
     app.world_mut()
         .resource_mut::<LobbyState>()
         .replays

@@ -162,6 +162,11 @@ pub(crate) struct ReplaysUi {
     /// The consent the end sheet shows for the game just played (§18.2):
     /// the game's id and whether the player shares; ticked by default.
     pub(crate) end_share: Option<(String, bool)>,
+    /// What the gateway holds of that consent as far as it has said, with
+    /// the game's id; a game it said nothing of is shared, as it begins.
+    end_held: Option<(String, bool)>,
+    /// A change of it is under way, in this epoch of the gateway.
+    end_asking: Option<u64>,
     /// The end sheet's ways are drawn again (the consent was flipped).
     pub(crate) end_redraw: bool,
 }
@@ -172,6 +177,11 @@ impl ReplaysUi {
         self.local_read = false;
         self.online = Online::Unasked;
         self.archived = Online::Unasked;
+    }
+
+    /// Whether the end sheet of `game` shows it as shared.
+    pub(super) fn end_shares(&self, game: &str) -> bool {
+        shares(self.end_share.as_ref(), game)
     }
 }
 
@@ -260,7 +270,7 @@ impl ReplaysPress {
                         (entry.sharing, &entry.source)
                 {
                     state.replays.library.set_sharing(&entry.source, !shared);
-                    send_share(state, cx.mailbox, game, !shared);
+                    send_share(state, cx.mailbox, game, !shared, refusal);
                 }
             }
             Self::Older => {
@@ -365,36 +375,159 @@ fn send_archive(state: &LobbyState, mailbox: &Mailbox, game: &str, archived: boo
         ehttp::Method::PUT,
         &format!("/replays/{game}/archived"),
         &serde_json::json!({ "archived": archived }),
-        None,
+        refusal,
     );
 }
 
 /// The viewer's consent for a hosted game (§18.2): `PUT
-/// /replays/{game}/share {"shared": …}`.
-pub(super) fn send_share(state: &LobbyState, mailbox: &Mailbox, game: &str, shared: bool) {
+/// /replays/{game}/share {"shared": …}`. `false` when there is no session
+/// to send it with.
+fn send_share(
+    state: &LobbyState,
+    mailbox: &Mailbox,
+    game: &str,
+    shared: bool,
+    answer: impl 'static + Send + FnOnce(Taken) -> Option<Reply>,
+) -> bool {
     send(
         state,
         mailbox,
         ehttp::Method::PUT,
         &format!("/replays/{game}/share"),
         &serde_json::json!({ "shared": shared }),
-        Some((game.to_string(), shared)),
-    );
+        answer,
+    )
+}
+
+/// What came of a change: taken, or why not.
+type Taken = Result<(), NotTaken>;
+
+/// Why a change was not taken, in the gateway's words, and whether that is
+/// certain: a request nobody answered may have arrived all the same.
+pub(crate) struct NotTaken {
+    why: String,
+    certain: bool,
+}
+
+/// A refusal alone is worth a word.
+fn refusal(taken: Taken) -> Option<Reply> {
+    taken.err().map(|not| Reply::ReplayRefused { why: not.why })
+}
+
+/// What came of the end sheet's consent for `game`, asked to be `shared`.
+pub(crate) struct ShareAnswer {
+    game: String,
+    shared: bool,
+    taken: Taken,
+}
+
+/// Whether the end sheet shows `game` as shared, or the gateway holds it so.
+fn shares(said: Option<&(String, bool)>, game: &str) -> bool {
+    said.filter(|(of, _)| of == game)
+        .is_none_or(|(_, shared)| *shared)
+}
+
+/// The end sheet's consent was pressed. One change is under way at a time:
+/// two could arrive in either order, and the box would show the wrong one.
+/// What was pressed meanwhile goes out with the answer ([`share_answered`]).
+pub(super) fn share_from_the_end(state: &mut LobbyState, mailbox: &Mailbox, game: String) {
+    let shared = state.replays.end_shares(&game);
+    state.replays.end_share = Some((game, !shared));
+    state.replays.end_redraw = true;
+    if state.replays.end_asking != Some(state.gateway_epoch) {
+        ask_share(state, mailbox);
+    }
+}
+
+/// Asks the gateway for what the end sheet shows, where it holds another
+/// choice.
+fn ask_share(state: &mut LobbyState, mailbox: &Mailbox) {
+    let Some((game, shared)) = state.replays.end_share.clone() else {
+        return;
+    };
+    let held = shares(state.replays.end_held.as_ref(), &game);
+    if shared == held {
+        return;
+    }
+    let asked = game.clone();
+    if send_share(state, mailbox, &game, shared, move |taken| {
+        Some(Reply::ReplayShare(ShareAnswer {
+            game: asked,
+            shared,
+            taken,
+        }))
+    }) {
+        state.replays.end_asking = Some(state.gateway_epoch);
+    } else {
+        state.replays.end_share = Some((game, held));
+    }
+}
+
+/// The gateway answered the end sheet's consent, or nobody did. The box shows
+/// what the gateway holds: left as pressed, it said "not shared" over a hand
+/// the others could go on seeing. Where that is not known it says "shared",
+/// which another press can change.
+pub(super) fn share_answered(state: &mut LobbyState, mailbox: &Mailbox, answer: ShareAnswer) {
+    let ShareAnswer {
+        game,
+        shared,
+        taken,
+    } = answer;
+    state.replays.end_asking = None;
+    let held = match &taken {
+        Ok(()) => shared,
+        Err(not) => shares(state.replays.end_held.as_ref(), &game) || (shared && !not.certain),
+    };
+    state.replays.end_held = Some((game.clone(), held));
+    if let Err(not) = taken {
+        // Pressed again since: that choice still stands, and goes out below
+        // where the gateway holds another.
+        let asked = Some((game, shared));
+        if state.replays.end_share == asked {
+            state.replays.end_share = asked.map(|(game, _)| (game, held));
+            state.replays.end_redraw = true;
+        }
+        refused(state, not.why);
+    }
+    ask_share(state, mailbox);
+}
+
+/// Hears what came of the end sheet's consent while a table is open. Every
+/// other answer waits for the lobby (`systems::poll`).
+pub(super) fn hear_share(mut state: ResMut<LobbyState>, mailbox: Res<Mailbox>) {
+    let heard: Vec<Reply> = {
+        let Ok(mut box_) = mailbox.0.lock() else {
+            return;
+        };
+        box_.extract_if(
+            ..,
+            |reply| matches!(reply, Reply::Remote(_, of) if matches!(**of, Reply::ReplayShare(_))),
+        )
+        .collect()
+    };
+    for reply in heard {
+        if let Reply::Remote(epoch, of) = reply
+            && epoch == state.gateway_epoch
+            && let Reply::ReplayShare(answer) = *of
+        {
+            share_answered(&mut state, &mailbox, answer);
+        }
+    }
 }
 
 /// Sends a change to the gateway with the session, off the lobby's chain;
-/// a refusal is said on the status line in the gateway's words. `consent` is
-/// the game and the choice, where the change is one of sharing.
+/// `reply` says what the lobby is told of the answer. `false` when there is no
+/// session to send it with.
 fn send(
     state: &LobbyState,
     mailbox: &Mailbox,
     method: ehttp::Method,
     path: &str,
     body: &serde_json::Value,
-    consent: Option<(String, bool)>,
-) {
+    reply: impl 'static + Send + FnOnce(Taken) -> Option<Reply>,
+) -> bool {
     let Some(token) = state.lobby.token() else {
-        return;
+        return false;
     };
     let url = format!("{}{path}", state.gateway.trim_end_matches('/'));
     let mut request = ehttp::Request::post(url, serde_json::to_vec(body).unwrap_or_default());
@@ -409,44 +542,40 @@ fn send(
     let box_ = Arc::clone(&mailbox.0);
     let epoch = state.gateway_epoch;
     crate::transport::fetch(request, move |answer| {
-        let refused = match answer {
-            Ok(response) if response.ok => return,
+        let taken = match answer {
+            Ok(response) if response.ok => Ok(()),
             Ok(response) => {
                 #[derive(serde::Deserialize)]
                 struct Refused {
                     error: String,
                 }
-                serde_json::from_slice::<Refused>(&response.bytes).map_or_else(
-                    |_| format!("{} {}", response.status, response.status_text),
-                    |r| r.error,
-                )
+                Err(NotTaken {
+                    why: serde_json::from_slice::<Refused>(&response.bytes).map_or_else(
+                        |_| format!("{} {}", response.status, response.status_text),
+                        |r| r.error,
+                    ),
+                    // A 5xx may be a proxy's, for an answer it lost.
+                    certain: response.status < 500,
+                })
             }
-            Err(why) => why,
+            Err(why) => Err(NotTaken {
+                why,
+                certain: false,
+            }),
         };
-        if let Ok(mut box_) = box_.lock() {
-            box_.push(Reply::Remote(
-                epoch,
-                Box::new(Reply::ReplayRefused {
-                    why: refused,
-                    consent,
-                }),
-            ));
+        if let Some(reply) = reply(taken)
+            && let Ok(mut box_) = box_.lock()
+        {
+            box_.push(Reply::Remote(epoch, Box::new(reply)));
         }
     });
+    true
 }
 
 /// The gateway did not take a change: the list, which shows this client's own
-/// guess at the answer, is read again, and the end sheet's consent goes back
-/// to what the gateway still holds. Left as pressed, the box said "not
-/// shared" over a hand the others could go on seeing.
-pub(super) fn refused(state: &mut LobbyState, why: String, consent: Option<(String, bool)>) {
+/// guess at the answer, is read again.
+pub(super) fn refused(state: &mut LobbyState, why: String) {
     state.replays.forget_visit();
-    if let Some((game, asked)) = consent
-        && state.replays.end_share == Some((game.clone(), asked))
-    {
-        state.replays.end_share = Some((game, !asked));
-        state.replays.end_redraw = true;
-    }
     state.lobby.say(why);
 }
 

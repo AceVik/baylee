@@ -171,12 +171,7 @@ pub(super) fn spawn_leave_button(
         && !handover.watching()
         && let Ok(parent) = parents.get(holder).map(ChildOf::parent)
     {
-        let shared = state
-            .replays
-            .end_share
-            .as_ref()
-            .filter(|(game, _)| *game == handover.game_id)
-            .is_none_or(|(_, shared)| *shared);
+        let shared = state.replays.end_shares(&handover.game_id);
         let toggle = share_toggle(&mut commands, &fonts, lang, shared);
         commands
             .entity(toggle)
