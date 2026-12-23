@@ -121,6 +121,11 @@ impl Duel {
                 .text(lang)
                 .to_string();
         }
+        if let Some(line) = self.view.as_ref().and_then(|view| {
+            baylee_client_core::interaction::second_from_the_top_line(&prompt, view, lang)
+        }) {
+            headline = line;
+        }
         // A vote in progress tells every ballot cast so far, to the voter
         // and to every seat waiting on it alike (CR 608.2d, 701.38a); an
         // in-progress APNAP choice sequence tells earlier held choices the
@@ -177,7 +182,7 @@ impl Duel {
     /// one system boundary, which is what lets input handlers stay plain
     /// functions of the board model.
     pub fn submit(&mut self, action: PlayerAction) {
-        if self.link_note.is_some() {
+        if self.link_note.is_some() || self.refuses_unsettled(&action) {
             return;
         }
         if self.trigger_sheet.is_some()
@@ -359,6 +364,8 @@ impl Duel {
         self.strikes.extend(strikes);
         let changes = self.life_flash.read(&view.seats);
         self.cues.note_life(&changes, view.seat);
+        self.ring_signs.read(&view.seats);
+        self.dungeons.walks.read(&view);
         // The same edge, the second reading: a card that arrived in this hand
         // and a creature that grew exist only as the difference between this
         // view and the last, and a frame later the last one is gone. Unlike
@@ -414,6 +421,10 @@ impl Duel {
         if self.perspective.read(&view) {
             self.perspective_epoch = self.perspective_epoch.wrapping_add(1);
         }
+        let statics = self.statics.as_ref();
+        self.recall
+            .responses
+            .see(&view, |a, b| crate::hud::same_team(statics, a, b));
         self.view = Some(view);
         if self.ending().is_some() {
             self.hovered = None;
@@ -1586,6 +1597,9 @@ impl Duel {
         if !hand.is_empty() {
             asked.know_the_hand(hand.iter().map(|card| card.id));
         }
+        if let Some(view) = self.view.as_ref() {
+            asked.know_the_symbols(view);
+        }
         self.interaction = Some(asked);
         label_before
     }
@@ -1642,6 +1656,11 @@ impl Duel {
         self.target_page = 0;
         self.target_filter = None;
         let seat = self.seat().unwrap_or(PlayerId::new(0));
+        if matches!(&pending, Pending::Priority { player, .. } if *player == seat)
+            && self.view.as_ref().is_some_and(|view| view.stack.is_empty())
+        {
+            self.recall.responses.settle();
+        }
         if !matches!(
             pending,
             Pending::ChooseSubtype { .. } | Pending::ChooseCardName { .. }
@@ -1652,7 +1671,14 @@ impl Duel {
         }
         let combat_before = self.interaction.as_ref().is_some_and(my_combat_question);
         let asked_before = self.interaction.as_ref().map(Interaction::subject);
+        // An answer sent takes its question with it, so one that finds its
+        // own kind standing is that question sent again.
+        let again = self.interaction.as_ref().is_some_and(|before| {
+            before.is_mine()
+                && std::mem::discriminant(before.pending()) == std::mem::discriminant(&pending)
+        });
         let label_before = self.install_question(pending, note, seat);
+        self.dungeons.asked |= !again && self.is_my_turn_to_act();
         self.follow_the_decision(asked_before);
         self.cap_x();
         self.refresh_owed_plan();

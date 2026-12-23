@@ -148,6 +148,7 @@ fn push_entry_trigger(
 ) {
     for _ in 0..count {
         triggers.push(PendingTrigger {
+            event_counters: None,
             text: TextChangeMap::IDENTITY,
             source_version: Some(source.version),
             related_objects: None,
@@ -288,6 +289,7 @@ fn push_champion_etb(
 ) {
     for _ in 0..count {
         triggers.push(PendingTrigger {
+            event_counters: None,
             text: super::object_text(state, source),
             source_version: Some(source.version),
             related_objects: None,

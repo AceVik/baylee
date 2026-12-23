@@ -6,6 +6,7 @@ use crate::i18n::Lang;
 use crate::test_support::{ViewBuilder, printed};
 use baylee_cards_dsl::{AbilityDef, CardDef};
 use baylee_core::ids::{AbilityRef, CardIndex, ObjectId, PlayerId};
+use baylee_core::types::TypeSet;
 use baylee_engine::choice::Pending;
 use baylee_engine::engine::DecisionNote;
 use baylee_view::{PlayerView, PublicObject, RulesFace, StackItem};
@@ -194,9 +195,10 @@ fn every_question_of_the_pool_is_read_off_the_table() {
 
 /// What lets a question be read at all: one ability asks no two different
 /// choices of one size, and a face that prints modes asks no other choice by
-/// number. A card that breaks the first keeps its numbers in the chooser, and
-/// one that breaks the second is read only with the note of its question.
-/// This says so before a player finds out.
+/// number, but for what a permanent enters as: that is asked of the spell, and
+/// the modes of its abilities are not. A card that breaks the first keeps its
+/// numbers in the chooser, and one that breaks the second is read only with the
+/// note of its question. This says so before a player finds out.
 #[test]
 fn a_question_of_the_pool_has_one_reading() {
     let mut torn = Vec::new();
@@ -222,7 +224,9 @@ fn a_question_of_the_pool_has_one_reading() {
         }
         for (face, printed) in def.faces.iter().enumerate() {
             let abilities = def.abilities_for_face(face);
-            let any = !asked::as_it_enters(printed).is_empty()
+            let spell = printed.types.contains(TypeSet::INSTANT)
+                || printed.types.contains(TypeSet::SORCERY);
+            let any = spell && !asked::as_it_enters(printed).is_empty()
                 || abilities
                     .iter()
                     .any(|ability| !asked::as_it_resolves(ability).is_empty());
@@ -685,6 +689,30 @@ fn a_permanent_enters_in_words() {
         option_words(Lang::De, &view, id, &modes(0..2), None),
         Some(vec!["Jeskai".to_owned(), "Temur".to_owned()])
     );
+}
+
+/// Gollum prints modes and asks for odd or even as it enters. The spell's
+/// question is the second, the permanent's is the first.
+#[test]
+fn a_permanent_that_prints_modes_enters_in_words() {
+    let mut spell = permanent(1, "Gollum, Riddle Master");
+    spell.stack_item = Some(StackItem::Spell);
+    let id = spell.id;
+    let view = table(Vec::new(), vec![spell]);
+    assert_eq!(
+        option_words(Lang::De, &view, id, &modes(0..2), None),
+        Some(vec!["ungerade".to_owned(), "gerade".to_owned()])
+    );
+    let gollum = permanent(1, "Gollum, Riddle Master");
+    let id = gollum.id;
+    let view = table(vec![gollum], Vec::new());
+    for offered in [0..3, 0..2] {
+        assert_eq!(
+            option_words(Lang::En, &view, id, &modes(offered), None),
+            None,
+            "the modes are printed"
+        );
+    }
 }
 
 /// A modal spell's modes are sentences the card prints, and not this file's.

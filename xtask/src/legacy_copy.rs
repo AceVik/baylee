@@ -151,18 +151,25 @@ impl Copy {
     }
 }
 
-/// `text` in lines of at most `width` characters, broken between words.
+/// `text` in lines of at most `width` characters, broken between words. The
+/// marker `COMPAT(rules_revision N)` is one word: a search for it reads lines.
 fn wrap(text: &str, width: usize) -> Vec<String> {
     let mut lines = Vec::new();
     let mut line = String::new();
-    for word in text.split_whitespace() {
+    let mut words = text.split_whitespace();
+    while let Some(word) = words.next() {
+        let word = if word.ends_with("COMPAT(rules_revision") {
+            format!("{word} {}", words.next().unwrap_or_default())
+        } else {
+            word.to_string()
+        };
         if !line.is_empty() && line.chars().count() + 1 + word.chars().count() > width {
             lines.push(std::mem::take(&mut line));
         }
         if !line.is_empty() {
             line.push(' ');
         }
-        line.push_str(word);
+        line.push_str(&word);
     }
     if !line.is_empty() {
         lines.push(line);
@@ -333,5 +340,18 @@ mod tests {
             "\n\nuse baylee_cards_dsl::prelude::*;\n\ncard!(\n    index = index::LION_SASH,\n);\n"
         ));
         assert!(copy.source.lines().all(|l| l.chars().count() <= 80));
+    }
+
+    #[test]
+    fn the_marker_of_a_revision_stays_on_one_line() {
+        let text = "Fixed in revision 6 (`COMPAT(rules_revision 6)`). A copy.";
+        for width in 24..60 {
+            let lines = wrap(text, width);
+            assert_eq!(lines.join(" "), text);
+            assert!(
+                lines.iter().any(|l| l.contains("COMPAT(rules_revision 6)")),
+                "{lines:?}"
+            );
+        }
     }
 }

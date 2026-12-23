@@ -141,6 +141,9 @@ RecallSpent = An earlier trigger already destroys it.
 RecallOwnSide = This time the target is on your own side.
 
 # Why a remembered answer is not given
+RecallOtherController = Another player controls the target now.
+
+# Why a remembered answer is not given
 RecallKills = This time it is lethal.
 
 # Why a remembered answer is not given
@@ -149,11 +152,14 @@ RecallKillsNoMore = This time it is not lethal.
 # Why a remembered answer is not given
 RecallCostsYou = It would cost you the game.
 
-# Why a remembered answer is not given: it takes life, and the client cannot tell how much
-RecallUncounted = How much life it takes cannot be counted now.
+# Why a remembered answer is not given: the client cannot tell what the ability does, or how much life it takes
+RecallUncounted = The client cannot work out what it would do now.
 
 # Why a remembered answer is not given
 RecallResponse = An opponent has something on the stack.
+
+# Why a remembered answer is not given: the response is off the stack again
+RecallResponded = An opponent has responded.
 
 # Why a remembered answer is not given
 RecallOtherChooser = You are deciding for another player.

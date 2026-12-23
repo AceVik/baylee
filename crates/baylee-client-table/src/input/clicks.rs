@@ -87,6 +87,9 @@ pub fn menu_click(duel: &mut Duel, action: MenuAction, was_armed: bool) {
             let number = duel.reveals.current().map(|r| r.number);
             duel.reveal_fold.toggle(number);
         }
+        MenuAction::ShowDungeon(player) => super::dungeon::show(duel, Some(player)),
+        MenuAction::CloseDungeon => super::dungeon::show(duel, None),
+        MenuAction::ReadRoom(room) => duel.dungeons.read = Some(room),
         MenuAction::ToggleAiLog => duel.ai_log_open = !duel.ai_log_open,
         MenuAction::Remembered => {
             show_game_menu(duel, true, Some(crate::recall::ListAt::default()));

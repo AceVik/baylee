@@ -62,6 +62,7 @@ fn implemented_tribal_artifact_control_and_graveyard_lists_finish() {
     for (index, (name, list)) in FAMILIES.iter().enumerate() {
         for seed in [7, 41] {
             let mut preset = baylee_cards::decks::probe_preset(seed, forest).unwrap();
+            preset.house_rules.rules_revision = crate::test_revision::rules_revision();
             for (seat, names) in [*list, FAMILIES[(index + 1) % FAMILIES.len()].1]
                 .into_iter()
                 .enumerate()

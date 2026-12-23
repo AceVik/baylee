@@ -131,7 +131,7 @@ mod tests {
 
     #[test]
     fn short_rows_do_not_spend_the_room_of_an_empty_quad() {
-        let strip = cardrail::Strip::new(1, None, [None, None]);
+        let strip = cardrail::Strip::new(1, None, [None; 3]);
         let single = EdgeRail::new(strip, Handle::default(), false);
         let merged = EdgeRail::new(strip, Handle::default(), true);
         assert_eq!(single.size, merged.size);

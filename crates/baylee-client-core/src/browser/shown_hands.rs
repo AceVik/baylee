@@ -44,6 +44,7 @@ pub(super) fn rows(
             types: card.types,
             token: false,
             time: None,
+            symbols: None,
         });
     }
     out

@@ -72,8 +72,11 @@ pub(crate) fn live_allowance(
         return base;
     };
     match what {
-        SpendFor::Other | SpendFor::OtherFrom(_) | SpendFor::CumulativeUpkeep(_) => base,
-        SpendFor::Ability(source) => {
+        SpendFor::Other
+        | SpendFor::OtherFrom(_)
+        | SpendFor::CumulativeUpkeep(_)
+        | SpendFor::Special(..) => base,
+        SpendFor::Ability(source) | SpendFor::AbilityOf(source, _) => {
             let (eligible, ordinary) = activation_increases(state, source);
             base.adjusted(eligible, ordinary, 0)
         }

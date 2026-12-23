@@ -235,12 +235,16 @@ pub mod corpse_connoisseur;
 pub mod corrosive_mentor;
 #[path = "shm/counterbore.rs"]
 pub mod counterbore;
+#[path = "mor/countryside_crusher.rs"]
+pub mod countryside_crusher;
 #[path = "ala/courier_s_capsule.rs"]
 pub mod courier_s_capsule;
 #[path = "ala/court_archers.rs"]
 pub mod court_archers;
 #[path = "shm/crabapple_cohort.rs"]
 pub mod crabapple_cohort;
+#[path = "eve/crackleburr.rs"]
+pub mod crackleburr;
 #[path = "ala/cradle_of_vitality.rs"]
 pub mod cradle_of_vitality;
 #[path = "eve/crag_puca.rs"]
@@ -375,6 +379,8 @@ pub mod earwig_squad;
 pub mod edge_of_the_divinity;
 #[path = "shm/elemental_mastery.rs"]
 pub mod elemental_mastery;
+#[path = "shm/elsewhere_flask.rs"]
+pub mod elsewhere_flask;
 #[path = "ala/elspeth_knight_errant.rs"]
 pub mod elspeth_knight_errant;
 #[path = "shm/elvish_hexhunter.rs"]
@@ -725,6 +731,8 @@ pub mod leech_bonder;
 pub mod leechridden_swamp;
 #[path = "eve/leering_emblem.rs"]
 pub mod leering_emblem;
+#[path = "ala/lich_s_mirror.rs"]
+pub mod lich_s_mirror;
 #[path = "mor/lightning_crafter.rs"]
 pub mod lightning_crafter;
 #[path = "ala/lightning_talons.rs"]
@@ -753,6 +761,8 @@ pub mod lys_alana_bowmaster;
 pub mod madblind_mountain;
 #[path = "ala/magma_spray.rs"]
 pub mod magma_spray;
+#[path = "shm/mana_reflection.rs"]
+pub mod mana_reflection;
 #[path = "shm/manaforge_cinder.rs"]
 pub mod manaforge_cinder;
 #[path = "shm/manamorphose.rs"]

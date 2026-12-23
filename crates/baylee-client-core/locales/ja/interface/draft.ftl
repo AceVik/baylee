@@ -15,13 +15,28 @@ DraftCards = { $count }枚
 DraftPacksEach = 1人{ $count }パック
 DraftPacksOf = { $count }枚入り{ $packs }パック
 DraftHolds = { $size }枚入り：{ $parts }。
-DraftSlotCommon = コモン{ $range }枚
-DraftSlotUncommon = アンコモン{ $range }枚
-DraftSlotRare = レア{ $range }枚
-DraftSlotRareOrMythic = レアまたは神話レア{ $range }枚
+DraftSlotCommon =
+    { $count ->
+       *[other] コモン{ $range }枚
+    }
+DraftSlotUncommon =
+    { $count ->
+       *[other] アンコモン{ $range }枚
+    }
+DraftSlotRare =
+    { $count ->
+       *[other] レア{ $range }枚
+    }
+DraftSlotRareOrMythic =
+    { $count ->
+       *[other] レアまたは神話レア{ $range }枚
+    }
 DraftSlotAny = レアリティ不問{ $range }枚
 DraftSlotSpecial = 専用シートから{ $range }枚
-DraftSlotLand = 土地{ $range }枚
+DraftSlotLand =
+    { $count ->
+       *[other] 土地{ $range }枚
+    }
 DraftSlotOther = その他{ $range }枚
 DraftReplaced = 印刷どおりには遊べないため、同じシートの別のカードに置き換えます：{ $names }
 DraftNotBuilt = { $all }枚中{ $missing }枚は未実装のため出現しません。

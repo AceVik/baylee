@@ -94,7 +94,7 @@ pub(super) fn count(
             .unwrap_or(0);
     }
     let mut total: u32 = 0;
-    for entry in entries(state, res) {
+    for entry in entries(state, res).iter().filter(|entry| !entry.aside) {
         let n = match (&entry.event, what) {
             (
                 GameEvent::DamageDealt {

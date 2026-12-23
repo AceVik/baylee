@@ -23,6 +23,13 @@ RiotAskNamed = Disturbio ({ $permanent }): ¿entra con un contador +1/+1? (No le
 UnleashAsk = Desatar: ¿entra con un contador +1/+1? (No puede bloquear con un contador +1/+1)
 UnleashAskNamed = Desatar ({ $permanent }): ¿entra con un contador +1/+1? (No puede bloquear con un contador +1/+1)
 HudSuspected = Sospechoso
+HudMonstrous = Monstruosa
+HudRenowned = Renombrada
+HudSaddled = Ensillada
+HudSolved = Resuelto
+HudHarnessed = Dominado
+AlreadyMonstrous = Ya es monstruosa: esto no hace nada
+AlreadyHarnessed = Ya está dominado: esto no hace nada
 HudDoesNotUntap = No se endereza
 OpeningHandBattlefieldAsk = Mano inicial: ¿empezar la partida con esta carta en el campo de batalla?
 OpeningHandRevealAsk = Mano inicial: ¿mostrar esta carta de tu mano inicial?
@@ -60,6 +67,9 @@ CommanderInsteadOfLibrary = Tu comandante iría a tu biblioteca. ¿A la zona de 
 UseRegenerationShield = ¿Usar un escudo de regeneración? No usa la regeneración propia del permanente y conserva el escudo.
 UseShieldCounter = ¿Usar un contador de escudo en vez de regenerar?
 UseDamageClearingReplacement = ¿Reemplazar la destrucción quitando todo el daño marcado? No usa otro reemplazo aplicable.
+ReplaceDestructionBy = ¿Reemplazar la destrucción por lo que hace { $card }? No usa otro reemplazo aplicable.
+UnspentManaBy = ¿Cambiar el maná sin gastar como dice { $card } en vez de perderlo? No usa el otro efecto.
+AttackInstead = ¿Qué ataca? Elige uno de estos, o ninguno para atacar al jugador.
 ApplyAdditionalCountersNext =
     ¿Aplicar ahora { $count } { $count ->
         [one] contador adicional
@@ -73,6 +83,7 @@ ContinueRemovingCounters =
     }? No detiene la eliminación.
 UseTheOptionalAbility = Esta habilidad es opcional. ¿Usarla?
 TopOfLibraryOrBottom = Tu carta va a tu biblioteca. ¿Encima? (No la pone debajo).
+SecondFromTopOrBottom = Tu carta va a tu biblioteca. ¿En segundo lugar desde arriba? (No la pone debajo).
 ClashPutOnBottom = ¿Poner la carta mostrada debajo de tu biblioteca? (No la deja encima).
 TakeOneOfType = Pon hasta una carta de { $card_type } en tu mano
 SkipTurnToUntap = ¿Saltar este turno para enderezar este permanente?

@@ -437,6 +437,45 @@ impl GameState {
         })
     }
 
+    /// The most cards one instruction to draw `count` can have `player` draw
+    /// after everything they own has left the battlefield, taking its
+    /// replacements with it.
+    pub(crate) fn most_draws_once_theirs_is_gone(&self, player: PlayerId, count: usize) -> usize {
+        if count == 0 {
+            return 0;
+        }
+        let rules = || {
+            self.replacement_rules.iter().filter(|r| {
+                self.object(r.source).is_some_and(|o| {
+                    o.zone == Zone::Battlefield
+                        && !o.status.contains(Status::PHASED_OUT)
+                        && o.owner != player
+                })
+            })
+        };
+        let affects = |who, controller| {
+            crate::eval::players(who, self, controller).is_some_and(|ps| ps.contains(&player))
+        };
+        // What changes the instruction comes before what changes each draw.
+        let cards = rules().fold(count, |cards, r| match r.rule {
+            ReplacementRule::ReplaceMultiDraw {
+                who,
+                kind: baylee_cards_dsl::MultiDrawReplacementKind::AddCards(add),
+                ..
+            } if affects(who, r.controller) => cards.saturating_add(usize::from(add)),
+            _ => cards,
+        });
+        rules().fold(cards, |cards, r| match r.rule {
+            ReplacementRule::ReplaceDrawWithDraws { who, count, .. }
+            | ReplacementRule::ReplaceDrawWithDrawsThen { who, count, .. }
+                if affects(who, r.controller) =>
+            {
+                cards.saturating_mul(usize::from(count).max(1))
+            }
+            _ => cards,
+        })
+    }
+
     /// Whether some replacement could modify a draw `player` made now, so
     /// that the draw has to wait to be asked about.
     pub(crate) fn draw_may_be_replaced(&self, player: PlayerId) -> bool {
@@ -961,6 +1000,7 @@ impl GameState {
             cards: vec![card.object],
         });
         self.reflexive.push(crate::trigger::PendingTrigger {
+            event_counters: None,
             text: crate::text_changes::TextChangeMap::IDENTITY,
             source: card.object,
             source_version: Some(card.version),

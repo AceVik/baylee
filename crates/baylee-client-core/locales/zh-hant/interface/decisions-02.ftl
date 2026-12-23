@@ -2,6 +2,10 @@ NounCardsToHand =
     { $count ->
        *[other] 張置入你手上的牌
     }
+NounCardsToHandOf =
+    { $count ->
+       *[other] 張置入 { $player } 手上的牌
+    }
 NounCardsToBottom =
     { $count ->
        *[other] 張置於你牌庫底的牌

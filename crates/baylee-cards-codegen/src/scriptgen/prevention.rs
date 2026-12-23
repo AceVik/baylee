@@ -776,6 +776,12 @@ impl Tx<'_> {
             if has_you && has_you_perm {
                 return Some("DamageRecipients::PlayersOrTheirPermanents(PlayerRel::You)".into());
             }
+            if has_you && parts.contains(&"Creature.YouCtrl") {
+                return Some(
+                    "DamageRecipients::PlayersOrPermanents(PlayerRel::You, &Filter::YOUR_CREATURE)"
+                        .into(),
+                );
+            }
             if self.has_chosen_source_player() {
                 let has_chosen_player =
                     parts.contains(&"Player.Chosen") || parts.contains(&"ChosenPlayer");
@@ -3097,7 +3103,18 @@ impl Tx<'_> {
         &mut self,
         p: &mut Params,
     ) -> Option<String> {
-        if p.take("RememberObjects").as_deref() != Some("ChosenCard")
+        self.redirect_damage_onto(p, "ChosenCard", "TargetSpec::EventObject")
+    }
+
+    /// The same for the object the script remembers as `remembered`, which is
+    /// `onto` in this resolution.
+    pub(super) fn redirect_damage_onto(
+        &mut self,
+        p: &mut Params,
+        remembered: &str,
+        onto: &str,
+    ) -> Option<String> {
+        if p.take("RememberObjects").as_deref() != Some(remembered)
             || !matches!(
                 p.take("ExileOnMoved").as_deref(),
                 None | Some("Battlefield")
@@ -3169,7 +3186,7 @@ impl Tx<'_> {
             }
         };
         Some(format!(
-            "Effect::AddTempModifier {{ target: TargetSpec::EventObject, modifier: Modifier::RedirectDamageToAffected {{ sources: {source_ref}, recipients: {recipients}, combat: {combat} }}, duration: {duration} }}"
+            "Effect::AddTempModifier {{ target: {onto}, modifier: Modifier::RedirectDamageToAffected {{ sources: {source_ref}, recipients: {recipients}, combat: {combat} }}, duration: {duration} }}"
         ))
     }
 

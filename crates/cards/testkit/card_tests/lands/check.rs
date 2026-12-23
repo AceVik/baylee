@@ -31,4 +31,5 @@ mod shifting_woodland;
 mod spymaster_s_vault;
 mod sulfur_falls;
 mod sunpetal_grove;
+mod temple_of_khonshu;
 mod woodland_cemetery;

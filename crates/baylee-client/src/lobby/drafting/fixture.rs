@@ -114,8 +114,7 @@ impl Pod {
             let rows = inner
                 .table
                 .as_ref()
-                .map(|table| table.rows.clone())
-                .unwrap_or_default();
+                .map_or_default(|table| table.rows.clone());
             serde_json::to_vec(&DraftStandings { rows })
         } else {
             serde_json::to_vec(&draft_sets(|_| true))

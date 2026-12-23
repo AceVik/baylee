@@ -326,7 +326,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         {
             return false;
         }
-        let what = crate::casting::SpendFor::Ability(source);
+        let what = cost.spend(source);
         if !self.can_afford_parts(
             player,
             source,
@@ -559,7 +559,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if self.state.source_identity(payment.source.object) != Some(payment.source)
             || !self.can_pay_mana(
                 player,
-                crate::casting::SpendFor::Ability(payment.source.object),
+                payment.cost.spend(payment.source.object),
                 &payment.cost.mana,
             )
         {

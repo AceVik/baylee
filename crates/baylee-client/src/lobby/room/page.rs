@@ -5,6 +5,8 @@ use crate::hud::glyph;
 use crate::lobby::parts;
 
 mod overview;
+#[cfg(test)]
+mod tests;
 
 /// The gesture legend lives in the flexible title gap. It never consumes a
 /// third grid row when teams are created, renamed or removed.
@@ -39,6 +41,54 @@ fn touch_legend(commands: &mut Commands, parent: Entity, kit: Kit, game: &GameSu
             n.max_height = px_fixed(kit.m.hit);
             n.overflow = Overflow::clip();
         });
+}
+
+/// Makes `list` scroll, from where it was left.
+fn scrolls(commands: &mut Commands, entity: Entity, list: List, scroll: &Scrolled) {
+    commands
+        .entity(entity)
+        .insert((
+            Scrollable(list),
+            ScrollPosition(Vec2::new(0.0, scroll.get(list))),
+        ))
+        .entry::<Node>()
+        .and_modify(|mut n| n.overflow = Overflow::scroll_y());
+}
+
+/// A list of its own for one half of the page.
+fn scroller(commands: &mut Commands, list: List, scroll: &Scrolled) -> Entity {
+    let entity = commands
+        .spawn(Node {
+            align_items: AlignItems::Start,
+            ..default()
+        })
+        .id();
+    scrolls(commands, entity, list, scroll);
+    entity
+}
+
+/// A half of the page beside the other: `width` wide at most, or all that is
+/// left where it names none.
+fn half(commands: &mut Commands, columns: Entity, (width, most): (Val, Val)) -> Entity {
+    let rest = width == Val::Auto;
+    let half = commands
+        .spawn((
+            Node {
+                width,
+                max_width: most,
+                flex_grow: f32::from(rest),
+                flex_shrink: f32::from(rest),
+                flex_basis: if rest { px(0) } else { Val::Auto },
+                min_width: px(0),
+                min_height: px(0),
+                flex_direction: FlexDirection::Column,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(columns).add_child(half);
+    half
 }
 
 /// The room (the shell design, §5; WP2): the title row with Copy invite,
@@ -313,47 +363,68 @@ pub(in crate::lobby) fn draw(
     }
 
     // ---- the rail and the seats
+    // The table's chat stands under the seats (`social::window::RoomChat`).
+    // Beside the rail each half then scrolls by itself, so many seats and
+    // deck warnings push neither the chat nor the rules away.
+    let chat = state.room_chat.as_ref().filter(|chat| chat.game == game.id);
+    let halves = side && chat.is_some();
     let columns = commands
-        .spawn((
-            Node {
-                width: percent(100),
-                flex_grow: 1.0,
-                min_height: px(0),
-                flex_direction: if side {
-                    FlexDirection::Row
-                } else {
-                    FlexDirection::Column
-                },
-                column_gap: px_fixed(kit.m.body),
-                row_gap: px_fixed(kit.m.gap),
-                align_items: AlignItems::Start,
-                padding: UiRect::axes(if phone { px(4) } else { px_fixed(kit.m.body) }, px(0)),
-                overflow: Overflow::scroll_y(),
-                ..default()
+        .spawn((Node {
+            width: percent(100),
+            flex_grow: 1.0,
+            min_height: px(0),
+            flex_direction: if side {
+                FlexDirection::Row
+            } else {
+                FlexDirection::Column
             },
-            Scrollable(List::Table),
-            ScrollPosition(Vec2::new(0.0, scroll.get(List::Table))),
-        ))
+            column_gap: px_fixed(kit.m.body),
+            row_gap: px_fixed(kit.m.gap),
+            align_items: if halves {
+                AlignItems::Stretch
+            } else {
+                AlignItems::Start
+            },
+            padding: UiRect::axes(if phone { px(4) } else { px_fixed(kit.m.body) }, px(0)),
+            ..default()
+        },))
         .id();
-    // Keep the seat targets in place even during the first layout pass of
-    // a rebuild, before the scrollbar knows whether it needs to be drawn.
-    crate::lobby::scrollbars::attach_slim_stable(commands, body, columns, m);
+    let rail_width = if kit.m.frame == ShellFrame::Narrow {
+        kit.m.px(254.)
+    } else if side {
+        percent(26)
+    } else {
+        percent(100)
+    };
+    let rail_most = if side && !phone {
+        kit.m.px(380.0)
+    } else {
+        Val::Auto
+    };
+    let (rail_half, seat_half) = if halves {
+        commands
+            .entity(columns)
+            .entry::<Node>()
+            .and_modify(|mut n| n.flex_basis = px(0));
+        commands.entity(columns).insert(Pickable::IGNORE);
+        commands.entity(body).add_child(columns);
+        (
+            half(commands, columns, (rail_width, rail_most)),
+            half(commands, columns, (Val::Auto, Val::Auto)),
+        )
+    } else {
+        // Keep the seat targets in place even during the first layout pass of
+        // a rebuild, before the scrollbar knows whether it needs to be drawn.
+        scrolls(commands, columns, List::Table, scroll);
+        crate::lobby::scrollbars::attach_slim_stable(commands, body, columns, m);
+        (columns, columns)
+    };
     let rail = commands
         .spawn((
             Role::Panel,
             Node {
-                width: if kit.m.frame == ShellFrame::Narrow {
-                    kit.m.px(254.)
-                } else if side {
-                    percent(26)
-                } else {
-                    percent(100)
-                },
-                max_width: if side && !phone {
-                    kit.m.px(380.0)
-                } else {
-                    Val::Auto
-                },
+                width: if halves { percent(100) } else { rail_width },
+                max_width: if halves { Val::Auto } else { rail_most },
                 flex_shrink: 0.0,
                 flex_direction: FlexDirection::Column,
                 row_gap: kit.m.px(8.0),
@@ -371,7 +442,13 @@ pub(in crate::lobby) fn draw(
             .entry::<Node>()
             .and_modify(|mut n| n.display = Display::None);
     }
-    commands.entity(columns).add_child(rail);
+    if halves {
+        let list = scroller(commands, List::RoomRules, scroll);
+        commands.entity(list).add_child(rail);
+        crate::lobby::scrollbars::attach_slim_stable_fitting(commands, rail_half, list, m);
+    } else {
+        commands.entity(rail_half).add_child(rail);
+    }
     if state.can_play_online() && phone {
         let invite = controls::button_with_icon(
             commands,
@@ -567,7 +644,22 @@ pub(in crate::lobby) fn draw(
             Pickable::IGNORE,
         ))
         .id();
-    commands.entity(columns).add_child(seats);
+    if halves {
+        let list = scroller(commands, List::Table, scroll);
+        commands.entity(list).add_child(seats);
+        crate::lobby::scrollbars::attach_slim_stable_fitting(commands, seat_half, list, m);
+    } else {
+        commands.entity(seat_half).add_child(seats);
+    }
+    if let Some(chat) = chat {
+        let (parent, margin) = if halves {
+            (seat_half, UiRect::top(px_fixed(kit.m.gap)))
+        } else {
+            let edge = if phone { px(4) } else { px_fixed(kit.m.body) };
+            (body, UiRect::new(edge, edge, px_fixed(kit.m.gap), px(0)))
+        };
+        chat.keep_its_place(commands, parent, halves, margin);
+    }
     let details = panes::column(commands, kit);
     places::editor(
         commands,
@@ -587,7 +679,6 @@ pub(in crate::lobby) fn draw(
         presets::editor(commands, details, state, kit, m, game);
     }
     let anchors = seat::grid::draw(commands, seats, details, state, kit, m, index);
-    rules::warnings(commands, seats, state, kit, game);
     panes::draw(commands, root, details, state, kit, m, scroll, index);
     // The open seat menu, hung from its `⋯` or caret.
     for (seat, anchor, ai) in anchors {

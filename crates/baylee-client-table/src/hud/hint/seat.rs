@@ -5,7 +5,9 @@
 use super::*;
 use baylee_client_core::seatplate::SeatPlate;
 
+mod ring;
 mod touch;
+pub use ring::RingAbility;
 pub(crate) use touch::{TouchCard, TouchInput, release};
 
 /// The one seat under the pointer or keyboard focus, if any.
@@ -86,6 +88,7 @@ pub(crate) fn sync(
     wait: Option<Res<WaitPace>>,
     settings: Res<crate::settings::ClientSettings>,
     fonts: Res<UiFonts>,
+    texts: Option<Res<crate::cardtext::CardTexts>>,
     teams: Option<Res<TableTeams>>,
     hints: touch::Sources,
     mut clock: touch::TouchClock,
@@ -154,7 +157,28 @@ pub(crate) fn sync(
         progress,
         closing: None,
     };
-    build(&mut commands, &fonts, &duel, teams.as_deref(), panel);
+    let bearer = plate_bearer(&panel.plate, view, texts.as_deref());
+    build(
+        &mut commands,
+        &fonts,
+        &duel,
+        teams.as_deref(),
+        bearer,
+        panel,
+    );
+}
+
+/// What the creature that bears `plate`'s Ring is called.
+fn plate_bearer(
+    plate: &SeatPlate,
+    view: &baylee_view::PlayerView,
+    texts: Option<&crate::cardtext::CardTexts>,
+) -> Option<String> {
+    let creature = view.object(plate.ring?.bearer?)?;
+    Some(texts.map_or_else(
+        || creature.name.to_string(),
+        |texts| crate::face::name_of(creature, view, texts),
+    ))
 }
 
 fn row(commands: &mut Commands, parent: Entity) -> Entity {
@@ -211,11 +235,35 @@ fn label(
     ));
 }
 
+/// What the plate counts, two to a line. The Ring has a block of its own at
+/// the sheet's foot.
+fn counts(
+    commands: &mut Commands,
+    root: Entity,
+    fonts: &UiFonts,
+    plate: &SeatPlate,
+    lang: Lang,
+    scale: f32,
+) {
+    let counted: Vec<_> = plate
+        .details
+        .iter()
+        .filter(|detail| seatbar::attached::detail_glyph(**detail).is_some())
+        .collect();
+    for pair in counted.chunks(2) {
+        let line = row(commands, root);
+        for detail in pair {
+            detail_cell(commands, line, fonts, lang, **detail, scale);
+        }
+    }
+}
+
 fn build(
     commands: &mut Commands,
     fonts: &UiFonts,
     duel: &Duel,
     teams: Option<&TableTeams>,
+    bearer: Option<String>,
     panel: Panel,
 ) {
     let plate = &panel.plate;
@@ -294,14 +342,10 @@ fn build(
         ChildOf(root),
     ));
     statuses(commands, root, fonts, &panel);
-    for pair in plate.details.chunks(2) {
-        let line = row(commands, root);
-        for detail in pair {
-            detail_cell(commands, line, fonts, lang, *detail, scale);
-        }
-    }
+    counts(commands, root, fonts, plate, lang, scale);
     show_pool(commands, root, fonts, plate, lang, scale);
     profile(commands, root, fonts, duel, player, lang, scale);
+    ring::show(commands, root, fonts, plate, bearer, lang, scale);
     commands
         .entity(root)
         .insert_recursive::<Children>(Pickable::IGNORE);
@@ -381,11 +425,14 @@ fn detail_cell(
             ChildOf(line),
         ))
         .id();
+    let Some(mark) = seatbar::attached::detail_glyph(detail) else {
+        return;
+    };
     label(
         commands,
         cell,
         fonts,
-        seatbar::attached::detail_glyph(detail),
+        mark,
         detail.words(lang),
         if detail.dangerous() {
             palette::DANGER

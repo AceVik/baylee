@@ -296,7 +296,7 @@ impl Tx<'_> {
             || !self.has_single_kicker
             || self.body.kicked_targets.is_some()
             || p.has("DividedAsYouChoose")
-            || p.has("SubAbility")
+            || (p.has("SubAbility") && !self.lane_carried_count_follows(p))
         {
             return Some(false);
         }

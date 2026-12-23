@@ -534,6 +534,16 @@ impl ManaCost {
             .flat_map(|(symbol, n)| core::iter::repeat_n(symbol, usize::from(n)))
     }
 
+    /// How many of the symbols are of any of `colors` (CR 107.4), each once: a
+    /// hybrid symbol of two of them is one symbol.
+    #[must_use]
+    pub fn symbols_of(&self, colors: ColorSet) -> u32 {
+        let of_them = self
+            .symbols()
+            .filter(|symbol| symbol.colors().intersects(colors));
+        u32::try_from(of_them.count()).unwrap_or(u32::MAX)
+    }
+
     /// The cost with `{X}`/`{Y}`/`{Z}` replaced by `Generic(x)` (CR 601.2b),
     /// each of them: `{X}{X}{B}` for 2 is `{4}{B}`.
     #[must_use]

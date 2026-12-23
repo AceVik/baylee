@@ -120,7 +120,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
 /// Produce ordinary mana whose lifetime extends through this combat.
 pub(super) fn add_combat_mana(
     state: &mut GameState,
-    res: &Resolution,
+    res: &mut Resolution,
     color: ManaColor,
     amount: u16,
 ) {
@@ -331,7 +331,12 @@ fn add_mana_for_recipient(
     if n == 0 {
         return None;
     }
-    let options = resolving_colors(state, res, source);
+    let mut options = resolving_colors(state, res, source);
+    if distribution != ManaDistribution::DifferentColors
+        && super::tapped_mana::all_make_the_same(state, res, &options, n)
+    {
+        options.truncate(1);
+    }
     match options[..] {
         [] => return None,
         [only] => {
@@ -469,7 +474,7 @@ fn add_like_event(state: &mut GameState, res: &mut Resolution, amount: u16) -> O
 /// Adds mana of one settled color, restricted or not, and journals it.
 pub(super) fn add(
     state: &mut GameState,
-    res: &Resolution,
+    res: &mut Resolution,
     color: ManaColor,
     amount: u16,
     restriction: Option<ManaRestriction>,
@@ -482,7 +487,7 @@ pub(super) fn add(
 /// Might).
 pub(super) fn add_to(
     state: &mut GameState,
-    res: &Resolution,
+    res: &mut Resolution,
     you: PlayerId,
     color: ManaColor,
     amount: u16,
@@ -491,6 +496,21 @@ pub(super) fn add_to(
     if amount == 0 {
         return;
     }
+    if state.rules_revision >= 6 {
+        if super::tapped_mana::something_instead(state, res) {
+            res.subject.hold_mana(super::tapped_mana::HeldMana {
+                player: you,
+                color,
+                amount,
+                restriction,
+            });
+        } else {
+            deposit(state, res, you, color, amount, restriction);
+        }
+        return;
+    }
+    // COMPAT(rules_revision 6): below it each type was replaced as it came,
+    // by every effect in the order the effects began.
     let color = res
         .subject
         .mana_tap_source()
@@ -498,6 +518,18 @@ pub(super) fn add_to(
         .map_or(color, |object| {
             crate::mana_rules::replace(state, object, color)
         });
+    deposit(state, res, you, color, amount, restriction);
+}
+
+/// Mana that is produced as it stands here, and its record.
+pub(super) fn deposit(
+    state: &mut GameState,
+    res: &Resolution,
+    you: PlayerId,
+    color: ManaColor,
+    amount: u16,
+    restriction: Option<ManaRestriction>,
+) {
     let obligation_before =
         (res.mana_ability && res.event_mana.is_none() && state.constrained_payment(you).is_some())
             .then(|| state.players[usize::from(you.get())].mana_pool.clone());

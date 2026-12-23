@@ -47,7 +47,6 @@ fn source_moved_before(parts: &[CostPart], idx: usize) -> bool {
             CostPart::SacrificeSelf
                 | CostPart::ExileSelf
                 | CostPart::PutSelfOnLibraryBottom
-                | CostPart::Do(_)
                 | CostPart::ReturnSelfToHand
                 | CostPart::DiscardSelf
         )

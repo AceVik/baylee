@@ -22,6 +22,8 @@ pub(crate) enum BuildPress {
     TransferNothing,
     /// Read the clipboard into the import box.
     ImportPaste,
+    /// Import: let the player choose a deck file.
+    ImportChoose,
     /// Read a review row or a search hit without taking it.
     ImportRead(usize, Option<usize>),
     /// Show the opposite face of a two-sided import preview.
@@ -366,6 +368,9 @@ impl BuildPress {
             BuildPress::ImportPaste => state
                 .transfer_asks
                 .push(crate::buildui::transfer::Ask::Paste),
+            BuildPress::ImportChoose => state
+                .transfer_asks
+                .push(crate::buildui::transfer::Ask::Choose),
             BuildPress::ImportClear | BuildPress::ImportAnother => {
                 scrolled.set(List::Transfer, 0.0);
                 scrolled.set(List::ImportRows, 0.0);

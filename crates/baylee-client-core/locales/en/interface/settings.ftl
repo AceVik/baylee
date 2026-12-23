@@ -106,14 +106,14 @@ SettingsResetSectionConfirm = Reset
 # An account row before sign-in.
 SettingsSignInToChange = Sign in to change
 
-# The rule over Graphics' account rows.
-SettingsAccountRule = Your account's rows hold on every device; a device row never raises them
+# The heading over the account's rows on a page of this device.
+SettingsAccountRule = Saved with your account
 
 # The save line under a section.
-SettingsSaveLine = Saved at once · tagged rows go with your account
+SettingsSaveLine = Saved at once · marked settings go with your account
 
 # The save line before sign-in.
-SettingsSaveLineOffline = Saved on this device · sign in and the tagged rows follow your account
+SettingsSaveLineOffline = Saved on this device · sign in and the marked settings follow your account
 
 # A display mode.
 DisplayWindowed = Windowed

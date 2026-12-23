@@ -113,6 +113,43 @@ fn one_click_only_chooses_and_escape_takes_it_back() {
     assert_eq!(acts(&pod).len(), 1);
 }
 
+/// The time for a pick ran out while the player sat at a table. Back on the
+/// page the pack they had looked at stands there until the next reading, and
+/// a press on it took the card at that place of the pack that came after.
+#[test]
+fn a_pick_goes_out_for_the_pack_that_is_shown() {
+    let (mut app, pod) = picking();
+    press(&mut app, Press::Draft(Action::Choose(slot(1, 1, 3))));
+    phase(&mut app, DuelPhase::Playing);
+    pod.time_out();
+    answer(&mut app, What::Read, pod.answer(None));
+    // The next reading is on its way when the player is back.
+    lobby_mut(&mut app).draft.request = Some(InFlight {
+        reply: Reply::default(),
+        what: What::Read,
+        age: 0.,
+    });
+    phase(&mut app, DuelPhase::Closed);
+    app.update();
+    let shown = lobby(&app).draft.picking().unwrap();
+    assert_eq!((shown.round, shown.pick), (1, 1), "still the old pack");
+    press(&mut app, Press::Draft(Action::Confirm));
+    let sent = acts(&pod);
+    assert!(
+        matches!(
+            sent[..],
+            [DraftAction::Pick {
+                round: 1,
+                pick: 1,
+                index: 3
+            }]
+        ),
+        "{sent:?}"
+    );
+    app.update();
+    assert!(lobby(&app).draft.moved, "and the page says it was too late");
+}
+
 /// The packs go to the left, and back to the right with the second one.
 #[test]
 fn the_page_says_which_way_the_packs_go() {

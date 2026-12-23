@@ -34,6 +34,9 @@ pub(super) fn finish(state: &mut GameState, entry: Attempt) {
         return;
     }
     let owner = object.owner;
+    if entry.is_cancelled() {
+        forget_what_it_was_to_have(state, &entry);
+    }
     if let Some(dest) = entry.instead_destination {
         state.restore_tapped(entry.object, false);
         state
@@ -210,6 +213,21 @@ pub(super) fn finish(state: &mut GameState, entry: Attempt) {
             crate::resolve::finish_sneak_enter_attacking(state, object_id);
         }
         super::attacking::join(state, object_id, attacking);
+    }
+}
+
+/// What a return says of the permanent ("It gains flying") is registered
+/// before the card moves (CR 611.2e), for the permanent it would become. A card
+/// that doesn't enter becomes none, and a later return of it is another one.
+fn forget_what_it_was_to_have(state: &mut GameState, entry: &Attempt) {
+    // COMPAT(rules_revision 6): below it these effects waited for whatever the
+    // card became next.
+    if state.rules_revision >= 6 {
+        let permanent = entry.version.wrapping_add(1);
+        state.effects.remove_where(|effect| {
+            matches!(effect.filter, crate::effects::EffectFilter::ObjectIs(id, version)
+                if id == entry.object && version == permanent)
+        });
     }
 }
 

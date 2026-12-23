@@ -54,16 +54,16 @@ baylee-client-mcp = { path = "crates/baylee-client-mcp" }
 baylee-mcp = { path = "crates/baylee-mcp" }
 rmcp = { version = "=3.16.0", default-features = false }
 schemars = "1"
-central-api = { git = "https://github.com/AceVik/baylee-central.git", rev = "2a5c64f248a6ab9f669fe0a1625aba8ceff647fb" }
-central-client = { git = "https://github.com/AceVik/baylee-central.git", rev = "2a5c64f248a6ab9f669fe0a1625aba8ceff647fb" }
-central-crypto = { git = "https://github.com/AceVik/baylee-central.git", rev = "2a5c64f248a6ab9f669fe0a1625aba8ceff647fb" }
+central-api = { git = "https://github.com/AceVik/baylee-central.git", rev = "1b0d09b7aa4140cd026ec76d83fe956b215c546b" }
+central-client = { git = "https://github.com/AceVik/baylee-central.git", rev = "1b0d09b7aa4140cd026ec76d83fe956b215c546b" }
+central-crypto = { git = "https://github.com/AceVik/baylee-central.git", rev = "1b0d09b7aa4140cd026ec76d83fe956b215c546b" }
 # Central's server side, for the gateway's integration tests and the local
 # stack's provisioning helper only: no shipped binary links these.
-central-http = { git = "https://github.com/AceVik/baylee-central.git", rev = "2a5c64f248a6ab9f669fe0a1625aba8ceff647fb" }
-central-identity = { git = "https://github.com/AceVik/baylee-central.git", rev = "2a5c64f248a6ab9f669fe0a1625aba8ceff647fb" }
-central-migration = { git = "https://github.com/AceVik/baylee-central.git", rev = "2a5c64f248a6ab9f669fe0a1625aba8ceff647fb" }
-central-policy = { git = "https://github.com/AceVik/baylee-central.git", rev = "2a5c64f248a6ab9f669fe0a1625aba8ceff647fb" }
-central-postgres = { git = "https://github.com/AceVik/baylee-central.git", rev = "2a5c64f248a6ab9f669fe0a1625aba8ceff647fb" }
+central-http = { git = "https://github.com/AceVik/baylee-central.git", rev = "1b0d09b7aa4140cd026ec76d83fe956b215c546b" }
+central-identity = { git = "https://github.com/AceVik/baylee-central.git", rev = "1b0d09b7aa4140cd026ec76d83fe956b215c546b" }
+central-migration = { git = "https://github.com/AceVik/baylee-central.git", rev = "1b0d09b7aa4140cd026ec76d83fe956b215c546b" }
+central-policy = { git = "https://github.com/AceVik/baylee-central.git", rev = "1b0d09b7aa4140cd026ec76d83fe956b215c546b" }
+central-postgres = { git = "https://github.com/AceVik/baylee-central.git", rev = "1b0d09b7aa4140cd026ec76d83fe956b215c546b" }
 baylee-core = { path = "crates/baylee-core" }
 baylee-cardtext = { path = "crates/baylee-cardtext" }
 baylee-deckio = { path = "crates/baylee-deckio" }
@@ -248,6 +248,10 @@ httpdate = "1"
 # RFC 8251 conformant, no FFI and no unsafe (MIT OR Apache-2.0). The Ogg pages
 # around it are read by our own bounded reader; nothing else decodes audio.
 opus-decoder = "=0.1.1"
+# The system's "choose a file" dialog (`baylee-client`'s `filepick`; PM,
+# 22.12.2026), MIT. On Linux through the desktop portal: libdbus is opened at
+# run time and GTK is never linked.
+rfd = { version = "0.18", default-features = false, features = ["file-handle-inner", "xdg-portal"] }
 # ONNX Runtime for the trained AI's own player (`baylee-train`, feature
 # `onnx`, trainer-only). Pinned exactly: 2.0 is still a release candidate.
 # Nothing builds it by default, so CI never downloads the runtime.
@@ -632,6 +636,40 @@ opt-level = 1
 opt-level = 1
 
 [profile.gate.package.baylee-train]
+opt-level = 1
+
+# The crates beside them that a slow test lives in (23.12.2026): the tower's
+# catalog and ladder, the views and frames a record is written and compared
+# with, the card lookup and the Mana-AI's net. The tower's ladder test went from
+# 338 to 49 CPU seconds on the MacBook, the net's two fuzz tests from 104 to 11.
+# Debug assertions and overflow checks stay on.
+[profile.gate.package.baylee-tower]
+opt-level = 1
+
+[profile.gate.package.baylee-tower-content]
+opt-level = 1
+
+[profile.gate.package.baylee-view]
+opt-level = 1
+
+[profile.gate.package.baylee-protocol]
+opt-level = 1
+
+[profile.gate.package.baylee-record]
+opt-level = 1
+
+[profile.gate.package.baylee-mana-net]
+opt-level = 1
+
+[profile.gate.package.baylee-cards]
+opt-level = 1
+
+[profile.gate.package.baylee-engine-server]
+opt-level = 1
+
+# Every third-party crate: serialising, hashing and password derivation run
+# in them unoptimised otherwise. They are compiled once per lock file.
+[profile.gate.package."*"]
 opt-level = 1
 
 # The engine hashes its state on every step, and unoptimised xxh3 was the top

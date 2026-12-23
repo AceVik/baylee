@@ -15,13 +15,28 @@ DraftCards = 카드 { $count }장
 DraftPacksEach = 1인당 { $count }팩
 DraftPacksOf = { $count }장짜리 { $packs }팩
 DraftHolds = 카드 { $size }장: { $parts }.
-DraftSlotCommon = 커먼 { $range }장
-DraftSlotUncommon = 언커먼 { $range }장
-DraftSlotRare = 레어 { $range }장
-DraftSlotRareOrMythic = 레어 또는 미식레어 { $range }장
+DraftSlotCommon =
+    { $count ->
+       *[other] 커먼 { $range }장
+    }
+DraftSlotUncommon =
+    { $count ->
+       *[other] 언커먼 { $range }장
+    }
+DraftSlotRare =
+    { $count ->
+       *[other] 레어 { $range }장
+    }
+DraftSlotRareOrMythic =
+    { $count ->
+       *[other] 레어 또는 미식레어 { $range }장
+    }
 DraftSlotAny = 희귀도 무관 { $range }장
 DraftSlotSpecial = 별도 시트에서 { $range }장
-DraftSlotLand = 대지 { $range }장
+DraftSlotLand =
+    { $count ->
+       *[other] 대지 { $range }장
+    }
 DraftSlotOther = 기타 { $range }장
 DraftReplaced = 인쇄된 그대로는 플레이할 수 없어 같은 시트의 다른 카드로 대체됩니다: { $names }
 DraftNotBuilt = { $all }장 중 { $missing }장은 아직 구현되지 않아 나오지 않습니다.
