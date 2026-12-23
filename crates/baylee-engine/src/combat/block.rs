@@ -16,8 +16,9 @@ fn ready_to_block(state: &GameState, b: &GameObject, defending: PlayerId) -> boo
         && state.turn_member(b.controller, defending)
         && b.characteristics().types.contains(TypeSet::CREATURE)
         && !b.characteristics().types.contains(TypeSet::BATTLE)
-        && !b.status.contains(Status::TAPPED)
         && !b.status.contains(Status::PHASED_OUT)
+        && (!b.status.contains(Status::TAPPED)
+            || crate::static_rules::blocks_while_tapped(state, b))
 }
 
 /// The permanents `defending` could declare as blockers at all, in
@@ -260,7 +261,14 @@ pub fn can_block(
             return false;
         }
     }
-    if landwalk_prevents_blocking(state, a, attacked) {
+    if landwalk_prevents_blocking(state, a, attacked)
+        && !crate::static_rules::blocks_despite_landwalk(state, b)
+    {
+        return false;
+    }
+    // "Can't block creatures with power equal to or greater than the enchanted
+    // creature's toughness" (CR 509.1b).
+    if crate::static_rules::too_strong_to_block(state, b, a) {
         return false;
     }
     // Menace is deliberately *not* asked here. CR 702.111b restricts the
@@ -416,6 +424,9 @@ pub fn block_bound(state: &GameState, attacker: ObjectId) -> Option<crate::choic
             _ => {}
         }
     }
+    if let Some(all) = crate::static_rules::blocked_by_all_or_none(state, a) {
+        minimum = minimum.max(all);
+    }
     (minimum > 1 || maximum < u32::MAX).then_some(crate::choice::AttackerBound {
         attacker,
         min_blockers: minimum,
@@ -557,6 +568,11 @@ pub struct BlockRules<'a> {
     each: Vec<&'a crate::effects::ContinuousEffect>,
     must_block: Vec<&'a crate::effects::ContinuousEffect>,
     must_be_blocked_at_least: Vec<&'a crate::effects::ContinuousEffect>,
+    /// "Must be blocked by a [creature of a kind] if able", with the kind.
+    must_be_blocked_by: Vec<(
+        &'a crate::effects::ContinuousEffect,
+        &'static baylee_cards_dsl::Filter,
+    )>,
     co_blockers: Vec<&'a crate::effects::ContinuousEffect>,
     greater_power_blockers: Vec<&'a crate::effects::ContinuousEffect>,
     pairs: Vec<crate::state::MustBlockRequirement>,
@@ -582,6 +598,7 @@ impl<'a> BlockRules<'a> {
             each: Vec::new(),
             must_block: Vec::new(),
             must_be_blocked_at_least: Vec::new(),
+            must_be_blocked_by: crate::static_rules::blocked_by_a_kind(state),
             co_blockers: Vec::new(),
             greater_power_blockers: Vec::new(),
             pairs: state
@@ -934,7 +951,38 @@ impl<'a> BlockRules<'a> {
             || !self.each.is_empty()
             || !self.must_block.is_empty()
             || !self.must_be_blocked_at_least.is_empty()
+            || !self.must_be_blocked_by.is_empty()
             || !self.pairs.is_empty()
+    }
+
+    /// How many of the requirements "must be blocked by a [kind]" on `attacker`
+    /// a block by `blocker` obeys that none of `declared` obeys yet. Each is one
+    /// requirement, whoever and however many obey it (CR 509.1c).
+    fn wanted_kinds(
+        &self,
+        blocker: ObjectId,
+        attacker: ObjectId,
+        declared: &[(ObjectId, ObjectId)],
+    ) -> usize {
+        self.must_be_blocked_by
+            .iter()
+            .filter(|&&wanted| {
+                crate::static_rules::is_the_wanted_blocker(self.state, wanted, blocker, attacker)
+                    && !declared.iter().any(|&(other, blocked)| {
+                        blocked == attacker
+                            && self.blocks_for_free(other, blocked)
+                            && crate::static_rules::is_the_wanted_blocker(
+                                self.state, wanted, other, attacker,
+                            )
+                    })
+            })
+            .count()
+    }
+
+    /// Whether declaring this block costs nothing, which is what a requirement
+    /// may ask for (CR 509.1c).
+    fn blocks_for_free(&self, blocker: ObjectId, attacker: ObjectId) -> bool {
+        self.mana_tax(blocker, attacker) == 0 && !self.has_tap_tax(blocker)
     }
 
     fn attacker_at_least_thresholds(&self, attacker: ObjectId) -> Vec<usize> {
@@ -1151,6 +1199,7 @@ impl<'a> BlockRules<'a> {
         self.pair_demands(blocker, attacker)
             + self.must_block_count(blocker)
             + self.satisfiable_at_least_count(blocker, attacker)
+            + self.wanted_kinds(blocker, attacker, &[])
     }
 
     /// How many requirements `declared` obeys. Each pair counts once, so a
@@ -1192,7 +1241,15 @@ impl<'a> BlockRules<'a> {
                     .count();
             }
         }
-        pair_total + blocker_total + at_least_total
+        let mut kinds_total = 0_usize;
+        if !self.must_be_blocked_by.is_empty() {
+            for (index, &(blocker, attacker)) in declared.iter().enumerate() {
+                if self.blocks_for_free(blocker, attacker) {
+                    kinds_total += self.wanted_kinds(blocker, attacker, &declared[..index]);
+                }
+            }
+        }
+        pair_total + blocker_total + at_least_total + kinds_total
     }
 
     /// One legal declaration out of `options` that obeys as many
@@ -1263,9 +1320,17 @@ impl<'a> BlockRules<'a> {
                     } else {
                         0
                     };
+                    let unmet_kinds = if self.must_be_blocked_by.is_empty()
+                        || !self.blocks_for_free(option.blocker, *attacker)
+                    {
+                        0
+                    } else {
+                        self.wanted_kinds(option.blocker, *attacker, &chosen)
+                    };
                     let demands = self.pair_demands(option.blocker, *attacker)
                         + self.must_block_count(option.blocker)
-                        + unsatisfied_at_least;
+                        + unsatisfied_at_least
+                        + unmet_kinds;
                     (demands > 0 && min <= max && current < max).then_some((
                         min.max(max_at_least) > 1,
                         std::cmp::Reverse(demands),
@@ -1287,7 +1352,12 @@ impl<'a> BlockRules<'a> {
                     .into_iter()
                     .filter(|&need| current < need)
                     .count();
-                if taken > 0 && self.pair_demands(option.blocker, attacker) + at_least_gain == 0 {
+                if taken > 0
+                    && self.pair_demands(option.blocker, attacker)
+                        + at_least_gain
+                        + self.wanted_kinds(option.blocker, attacker, &chosen)
+                        == 0
+                {
                     continue;
                 }
                 chosen.push((option.blocker, attacker));
@@ -1502,7 +1572,9 @@ fn obey_dfs(
                 return;
             }
         }
-        let final_score = if ctx.rules.must_be_blocked_at_least.is_empty() {
+        let final_score = if ctx.rules.must_be_blocked_at_least.is_empty()
+            && ctx.rules.must_be_blocked_by.is_empty()
+        {
             score
         } else {
             ctx.rules.obeyed(current)
@@ -1538,7 +1610,8 @@ fn obey_dfs(
         } else {
             0
         };
-        let at_least_upper = ctx.rules.satisfiable_at_least_count(blocker, attacker);
+        let at_least_upper = ctx.rules.satisfiable_at_least_count(blocker, attacker)
+            + ctx.rules.wanted_kinds(blocker, attacker, &[]);
         current.push((blocker, attacker));
         obey_dfs(
             idx + 1,

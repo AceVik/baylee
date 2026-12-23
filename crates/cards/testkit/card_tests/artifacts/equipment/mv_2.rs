@@ -3,6 +3,7 @@
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 
+mod ace_s_baseball_bat;
 mod aeronaut_s_wings;
 mod banshee_s_blade;
 mod bladed_pinions;

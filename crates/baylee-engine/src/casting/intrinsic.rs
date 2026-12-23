@@ -124,7 +124,7 @@ pub(crate) fn pay_intrinsic_mana_price(
     let Ok(life) = i32::try_from(crate::mana_rules::life_price(state, source)) else {
         return false;
     };
-    if !state.can_pay_life(player, life)
+    if !crate::static_rules::life_pays_for_mana(state, player, life)
         || pay_mana_for(state, player, SpendFor::Ability(source), &cost).is_none()
     {
         return false;
@@ -152,7 +152,7 @@ pub fn can_activate_mana(state: &GameState, player: PlayerId, source: ObjectId) 
         && !crate::static_rules::too_new_to_tap(state, obj)
         && !crate::static_rules::cant_activate(state, player, obj, None, true)
         && !intrinsic_mana_colors(state, source).is_empty()
-        && i32::try_from(crate::mana_rules::life_price(state, source)).is_ok_and(|life| state.can_pay_life(player, life))
+        && i32::try_from(crate::mana_rules::life_price(state, source)).is_ok_and(|life| crate::static_rules::life_pays_for_mana(state, player, life))
         && {
             let what = SpendFor::Ability(source);
             let merged = spendable_pool(state, player, what);

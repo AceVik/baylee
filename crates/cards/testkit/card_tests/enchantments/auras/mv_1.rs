@@ -73,6 +73,7 @@ mod sisay_s_ingenuity;
 mod spider_climb;
 mod spirit_link;
 mod spreading_algae;
+mod street_savvy;
 mod swift_reconfiguration;
 mod tahngarth_s_rage;
 mod tangle_kelp;

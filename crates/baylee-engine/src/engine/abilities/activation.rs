@@ -1289,7 +1289,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             cost.clone()
         };
         if !self.can_plan_activation(player, source, &planned, activation_life)
-            || !self.state.can_pay_life(player, activation_life)
+            || !self.state.can_pay_life_to_act(player, activation_life)
         {
             self.activation_cost_choices.clear();
             self.activation_counter_removals.clear();

@@ -152,7 +152,25 @@ pub(crate) fn options(
     source: ObjectId,
     part: &CostPart,
 ) -> Vec<ObjectId> {
-    options_with_context(state, player, eval::live_context(state, source), part)
+    let mut listed = options_with_context(state, player, eval::live_context(state, source), part);
+    if crate::static_rules::may_ban_costs(state)
+        && matches!(
+            part,
+            CostPart::Sacrifice(_)
+                | CostPart::SacrificeX(_)
+                | CostPart::SacrificeAll(_)
+                | CostPart::Forage
+        )
+    {
+        // Food for a forage is sacrificed; the cards of the graveyard aren't.
+        listed.retain(|&id| {
+            !state
+                .object(id)
+                .is_some_and(|object| object.zone == crate::zone::Zone::Battlefield)
+                || !crate::static_rules::no_sacrifice_to_pay(state, id)
+        });
+    }
+    listed
 }
 
 /// Unblocked attacking creatures controlled by `player` in combat after blockers

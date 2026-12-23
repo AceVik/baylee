@@ -127,7 +127,7 @@ fn phyrexian_payable(
     (0..(1u32 << (symbols - fixed))).any(|rest| {
         let mask = base | (rest << fixed);
         let life = 2 * i32::try_from(mask.count_ones()).unwrap_or(i32::MAX);
-        state.can_pay_life(player, life) && pays(&cost.with_phyrexian_settled(mask))
+        state.can_pay_life_to_act(player, life) && pays(&cost.with_phyrexian_settled(mask))
     })
 }
 

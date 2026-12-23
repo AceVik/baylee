@@ -1922,7 +1922,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             let life = unsettled.reserved_life(face).saturating_add(
                 2 * i32::try_from(settled.iter().filter(|l| **l).count()).unwrap_or(i32::MAX),
             );
-            self.state.can_pay_life(wizard.player, life)
+            self.state.can_pay_life_to_act(wizard.player, life)
                 && (deferred
                     || if wizard.by_effect == Some(EffectCast::AnyMana) {
                         casting::component_affordable(
@@ -2643,7 +2643,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         probe.either_decided = idx.saturating_add(1);
         if !self
             .state
-            .can_pay_life(probe.player, probe.total_life_cost(face))
+            .can_pay_life_to_act(probe.player, probe.total_life_cost(face))
         {
             return false;
         }

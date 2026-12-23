@@ -51,7 +51,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 || life != casting::library_top_life_value(def, route_face)
                 || (!casting::library_top_life_open(&self.state, player, wizard.card)
                     && !open_by_grant)
-                || !self.state.can_pay_life(player, total_life)
+                || !self.state.can_pay_life_to_act(player, total_life)
             {
                 return Err(EngineError::IllegalAction(
                     "the library top life cost is no longer payable",
@@ -150,7 +150,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if target_life > 0
             && !self
                 .state
-                .can_pay_life(player, wizard.total_life_cost(face))
+                .can_pay_life_to_act(player, wizard.total_life_cost(face))
         {
             self.cast_wizard = None;
             return Err(EngineError::IllegalAction("cannot pay life cost"));

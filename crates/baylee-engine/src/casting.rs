@@ -2155,7 +2155,7 @@ pub(crate) fn can_cast_form_paying(
     };
     let adjustment = raw_adjustment.for_preview(preview_delta);
     if adjustment.life_increase > 0
-        && !state.can_pay_life(
+        && !state.can_pay_life_to_act(
             player,
             i32::try_from(adjustment.life_increase).unwrap_or(i32::MAX),
         )
@@ -3605,7 +3605,7 @@ fn alternative_parts_payable(
                     .filter(|part| matches!(part, CostPart::DiscardRandom))
                     .count()
         }
-        CostPart::PayLife(n) => state.can_pay_life(player, i32::from(*n)),
+        CostPart::PayLife(n) => state.can_pay_life_to_act(player, i32::from(*n)),
         CostPart::DiscardLastDrawnThisTurn => state.last_drawn_in_hand(player).is_some(),
         // The same question `can_afford` asks of an activation, asked of the
         // card about to be cast. It answers `false` for every card in hand,

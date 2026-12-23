@@ -1434,7 +1434,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 return false;
             };
             let settled_cost = cost.with_mana(cost.mana.with_phyrexian_settled(mask));
-            self.state.can_pay_life(player, life)
+            self.state.can_pay_life_to_act(player, life)
                 && self.can_plan_activation(player, source, &settled_cost, life)
         })
     }
@@ -1496,7 +1496,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         !self.state.commanders[usize::from(player.get())].is_empty()
             && self
                 .state
-                .can_pay_life(player, i32::from(self.state.commander_colors(player).len()))
+                .can_pay_life_to_act(player, i32::from(self.state.commander_colors(player).len()))
     }
 
     /// Source actions have separate requirements: exert only needs a
@@ -1524,7 +1524,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             | CostPart::UntapSelf
             | CostPart::ExertSelf
             | CostPart::RevealChosenPlayer => self.can_pay_source_action(source, part),
-            CostPart::SacrificeSelf => self.state.can_be_sacrificed(source, None),
+            CostPart::SacrificeSelf => {
+                self.state.can_be_sacrificed(source, None)
+                    && !crate::static_rules::no_sacrifice_to_pay(&self.state, source)
+            }
             CostPart::RemoveCounterSelf { kind, n } => self
                 .state
                 .object(source)

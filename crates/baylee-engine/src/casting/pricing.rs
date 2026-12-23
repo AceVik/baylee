@@ -2322,7 +2322,7 @@ pub(crate) fn preview_max_mandatory_x(
         .count();
     if life_x_count > 0 {
         let fixed_life = crate::engine::cast_wizard::fixed_life_cost(face, choice);
-        let life = state.life_payable(player).saturating_sub(fixed_life);
+        let life = state.life_to_act(player).saturating_sub(fixed_life);
         let avail = u32::try_from(life).unwrap_or(0) / u32::try_from(life_x_count).unwrap_or(1);
         max = max.min(avail);
     }
@@ -3045,6 +3045,7 @@ pub(crate) fn preview_cast_metric_bounds_for(
                 && state.object(id).is_some_and(|o| {
                     o.controller == player
                         && state.can_be_sacrificed(id, None)
+                        && !crate::static_rules::no_sacrifice_to_pay(state, id)
                         && (!o.is_card()
                             || o.characteristics().types.intersects(
                                 baylee_core::types::TypeSet::ARTIFACT
@@ -3683,7 +3684,7 @@ pub fn component_affordable(
         let payment = cost
             .with_phyrexian_settled(life)
             .with_any_type_component(&cost.component_after_phyrexian(component, life));
-        state.can_pay_life(
+        state.can_pay_life_to_act(
             player,
             2 * i32::try_from(life.count_ones()).unwrap_or(i32::MAX),
         ) && source_plan(

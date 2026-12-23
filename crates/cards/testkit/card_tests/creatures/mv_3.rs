@@ -310,6 +310,7 @@ mod manic_vandal;
 mod mari_the_killing_quill;
 mod marker_beetles;
 mod martha_jones;
+mod masako_the_humorless;
 mod master_of_arms;
 mod megatherium;
 mod mercenary_informer;

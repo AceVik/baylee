@@ -386,7 +386,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         if life_x_count > 0 {
                             let life = self
                                 .state
-                                .life_payable(wizard.player)
+                                .life_to_act(wizard.player)
                                 .saturating_sub(wizard.reserved_life(face));
                             let avail = u32::try_from(life).unwrap_or(0)
                                 / u32::try_from(life_x_count).unwrap_or(1);
@@ -1016,7 +1016,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             &self.state,
                             wizard.player,
                         );
-                    let life_cap = u32::try_from(self.state.life_payable(wizard.player))
+                    let life_cap = u32::try_from(self.state.life_to_act(wizard.player))
                         .unwrap_or(0)
                         .max(u32::from(
                             self.state.players[usize::from(wizard.player.get())].energy,

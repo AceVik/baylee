@@ -1270,7 +1270,9 @@ pub mod prelude {
         StaticAbility, TargetCostCheck, TriggerCause, ZonePlayCastRider, ZonePlayGrant,
         ZonePlayManaSpending,
     };
-    pub use crate::static_rule::{Activations, StaticRule, TapPower, TapUse};
+    pub use crate::static_rule::{
+        Activations, CombatRule, CostBan, DamageRule, StaticRule, TapPower, TapUse,
+    };
     pub use crate::{
         ALL_MANA_COLORS, ANY_COLOR_MANA, BeholdOrPay, CardDef, CardPhrase, CommanderRule,
         CopyLimit, Coverage, DeckRule, EMBALM_MODS, ETERNALIZE_MODS, Emerge, EnterModifier, Escape,

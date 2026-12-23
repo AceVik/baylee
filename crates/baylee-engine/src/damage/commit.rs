@@ -22,10 +22,8 @@ pub(crate) fn initial_excess_threshold(
     let mut consider = |v: u32| {
         best = Some(best.map_or(v, |prev| prev.min(v)));
     };
-    if chars.types.contains(TypeSet::CREATURE)
-        && let Some(raw_toughness) = chars.toughness
-    {
-        let toughness = i32::from(raw_toughness);
+    if chars.types.contains(TypeSet::CREATURE) && chars.toughness.is_some() {
+        let toughness = i32::from(crate::static_rules::lethal_measure(state, obj));
         let marked = i32::from(obj.damage);
         let lethal = if obj.deathtouched || toughness <= 0 || marked >= toughness {
             0
@@ -360,7 +358,10 @@ impl Part {
             crate::replacement::remove_counters(state, target, CounterKind::Defense, counters);
         }
         if types.contains(TypeSet::PLANESWALKER) {
-            crate::replacement::remove_counters(state, target, CounterKind::Loyalty, counters);
+            // "Instead all but one of those counters are removed" replaces this
+            // result of the damage, not the damage (CR 120.4c).
+            let lost = crate::static_rules::loyalty_lost(state, target, counters);
+            crate::replacement::remove_counters(state, target, CounterKind::Loyalty, lost);
         }
         if types.contains(TypeSet::CREATURE) {
             if let Some(obj) = state.object_mut(target) {

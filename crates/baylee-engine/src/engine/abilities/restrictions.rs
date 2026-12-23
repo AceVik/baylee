@@ -59,7 +59,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// The same for `StaticRule::CantActivate`, which reads each ability and
     /// not its source alone.
     fn narrow_under_forbidden_activations(&self, player: PlayerId, legal: &mut LegalActions) {
-        if !crate::static_rules::may_forbid_activations(&self.state) {
+        if !crate::static_rules::may_forbid_activations(&self.state)
+            && !crate::static_rules::may_ban_costs(&self.state)
+        {
             return;
         }
         legal.abilities.retain(|&(source, index)| {
@@ -79,13 +81,17 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             return false;
         };
         let ability = self.activation_definition(source, index);
-        crate::static_rules::cant_activate(
-            &self.state,
-            player,
-            object,
-            ability.as_ref(),
-            self.is_mana_offer(source, index),
-        )
+        let mana = self.is_mana_offer(source, index);
+        crate::static_rules::cant_activate(&self.state, player, object, ability.as_ref(), mana)
+            || ability.is_some_and(|ability| {
+                crate::static_rules::printed_cost_is_banned(
+                    &self.state,
+                    player,
+                    source,
+                    &ability,
+                    mana,
+                )
+            })
     }
 
     pub(crate) fn player_non_mana_activations_locked(&self, player: PlayerId) -> bool {

@@ -322,7 +322,8 @@ pub(crate) fn run_with_context(
         }
         // CR 704.5g lethal damage, CR 704.5h deathtouch — one point from a
         // deathtouch source is lethal however big the creature is.
-        if obj.damage >= toughness as u16 || obj.deathtouched {
+        let lethal = crate::static_rules::lethal_measure(state, obj);
+        if obj.damage >= lethal as u16 || obj.deathtouched {
             dying.push((id, true));
         }
     }

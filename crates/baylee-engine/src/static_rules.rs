@@ -18,6 +18,14 @@ use baylee_cards_dsl::{
 };
 use baylee_core::ids::{Defender, PlayerId};
 
+mod lane_d2_6;
+pub(crate) use lane_d2_6::{
+    assigns_as_though_unblocked, attack_pair_allowed, attacks_some_as_though_haste,
+    attacks_some_despite_defender, blocked_by_a_kind, blocked_by_all_or_none,
+    blocks_despite_landwalk, blocks_while_tapped, damage_keywords, is_the_wanted_blocker,
+    lethal_measure, life_pays_for_mana, loyalty_lost, may_ban_costs, may_bind_attack_pairs,
+    no_sacrifice_to_pay, printed_cost_is_banned, too_strong_to_block, tramples_over_planeswalkers,
+};
 mod lane_mixed2;
 pub(crate) use lane_mixed2::{
     damage_of_power, station_power, stays_without_loyalty, tapped_worth, triggers_again,

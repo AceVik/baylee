@@ -30,6 +30,7 @@ mod nemesis_mask;
 mod nettlecyst;
 mod quietus_spike;
 mod ronin_warclub;
+mod slayer_s_cleaver;
 mod slayer_s_plate;
 mod strider_harness;
 mod sword_of_fire_and_ice;

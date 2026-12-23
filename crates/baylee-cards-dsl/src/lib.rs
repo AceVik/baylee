@@ -189,8 +189,8 @@ pub use static_ability::{
     ZonePlayCastRider, ZonePlayGrant, ZonePlayManaSpending,
 };
 pub use static_rule::{
-    Activations, StaticRule, TapPower, TapUse, cant_be_copied, cost_or_instead, harmonize_cost,
-    is_compleated, sacrificed_after_flash,
+    Activations, CombatRule, CostBan, DamageRule, StaticRule, TapPower, TapUse, cant_be_copied,
+    cost_or_instead, harmonize_cost, is_compleated, sacrificed_after_flash,
 };
 
 /// A compiled card definition: zero-cost, `'static`, registry-resident.

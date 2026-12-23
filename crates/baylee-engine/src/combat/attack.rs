@@ -29,7 +29,8 @@ pub fn can_attack(state: &GameState, player: PlayerId, creature: ObjectId) -> bo
         // Defender (CR 702.3b): can't attack, however untapped it is —
         // unless it can attack as though it didn't have defender.
         && (!obj.characteristics().keywords.contains(K::DEFENDER)
-            || as_though(baylee_cards_dsl::Modifier::AttacksDespiteDefender))
+            || as_though(baylee_cards_dsl::Modifier::AttacksDespiteDefender)
+            || crate::static_rules::attacks_some_despite_defender(state, obj))
         // "Can't attack" (Wayward Swordtooth, while it lacks the city's
         // blessing): the same rule as defender, from a static.
         && !obj.characteristics().keywords.contains(K::CANT_ATTACK)
@@ -39,7 +40,8 @@ pub fn can_attack(state: &GameState, player: PlayerId, creature: ObjectId) -> bo
         // Summoning sickness (CR 302.6), unless it can attack as though it
         // had haste (CR 702.10b).
         && (!summoning_sick(state, obj)
-            || as_though(baylee_cards_dsl::Modifier::AttacksAsThoughHaste))
+            || as_though(baylee_cards_dsl::Modifier::AttacksAsThoughHaste)
+            || crate::static_rules::attacks_some_as_though_haste(state, obj))
 }
 
 /// Everything `player` may declare an attack against right now: each
@@ -147,6 +149,9 @@ pub struct AttackRules<'a> {
     cant_attack_you: Vec<&'a crate::effects::ContinuousEffect>,
     cant_attack_you_or_pws: Vec<&'a crate::effects::ContinuousEffect>,
     cant_be_attacked_by: Vec<&'a crate::effects::ContinuousEffect>,
+    /// Whether a rule binds a creature and one defender
+    /// (`static_rules::attack_pair_allowed`).
+    pair_rules: bool,
     attack_tax_life: Vec<&'a crate::effects::ContinuousEffect>,
     attack_tax_mana: Vec<&'a crate::effects::ContinuousEffect>,
     attack_phyrexian_tax: Vec<&'a crate::effects::ContinuousEffect>,
@@ -246,6 +251,7 @@ impl<'a> AttackRules<'a> {
             cant_attack_you,
             cant_attack_you_or_pws,
             cant_be_attacked_by,
+            pair_rules: crate::static_rules::may_bind_attack_pairs(state),
             attack_tax_life,
             attack_tax_mana,
             attack_phyrexian_tax,
@@ -985,6 +991,7 @@ impl<'a> AttackRules<'a> {
             && self.cant_attack_you.is_empty()
             && self.cant_attack_you_or_pws.is_empty()
             && self.cant_be_attacked_by.is_empty()
+            && !self.pair_rules
             && self.attack_tax_life.is_empty()
             && self.attack_tax_mana.is_empty()
             && self.attack_phyrexian_tax.is_empty()
@@ -999,6 +1006,9 @@ impl<'a> AttackRules<'a> {
         let Some(obj) = state.object(creature) else {
             return false;
         };
+        if self.pair_rules && !crate::static_rules::attack_pair_allowed(state, obj, defender) {
+            return false;
+        }
         let mana_tax = self.mana_tax_for(creature, defender);
         let life_tax = self.life_tax(creature, defender);
         let phyrexian: Vec<baylee_core::mana::ManaColor> = self

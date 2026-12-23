@@ -6,7 +6,7 @@ use super::{
 };
 use crate::prevention::{ShieldKind, ShieldOrigin, damageable_recipient};
 use crate::zone::Zone;
-use baylee_cards_dsl::Modifier;
+use baylee_cards_dsl::{Modifier, StaticRule};
 
 impl DamageWork {
     #[allow(clippy::too_many_lines)]
@@ -420,6 +420,40 @@ impl DamageWork {
                     Kind::Protection
                 }
 
+                Modifier::Rule(StaticRule::PreventDamageAsSeenByIt(filter)) => {
+                    let DamageTarget::Object(target) = part.view.recipient else {
+                        continue;
+                    };
+                    let Some(object) = state
+                        .object(target)
+                        .filter(|o| crate::effects::applies_to(state, fx, o))
+                    else {
+                        continue;
+                    };
+                    let Some(source) = state.damage_source(part.view.source, part.source_version)
+                    else {
+                        continue;
+                    };
+                    // The filter compares the damage's source with the permanent
+                    // it is dealt to, so that permanent is its source.
+                    if !crate::eval::matches_damage_source_with_context(
+                        filter,
+                        state,
+                        source,
+                        fx.controller,
+                        crate::text_changes::RuleContext {
+                            source: object.id,
+                            text: state.effect_text(fx),
+                            resolved_name: None,
+                            resolved_subtype: None,
+                            reference: None,
+                            event_mana_value: None,
+                        },
+                    ) {
+                        continue;
+                    }
+                    Kind::PreventAll
+                }
                 Modifier::PreventDamageFrom(filter)
                 | Modifier::PreventCombatDamageFrom(filter)
                 | Modifier::PreventNoncombatDamageFrom(filter) => {

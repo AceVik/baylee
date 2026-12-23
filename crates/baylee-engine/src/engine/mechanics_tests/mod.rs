@@ -578,6 +578,7 @@ pub(super) fn float_all(engine: &mut Bench, seat: PlayerId) {
 mod goal_mem_slice_a;
 mod granted_emerge;
 mod has_dealt_damage;
+mod lane_d2_6;
 mod lane_filters;
 mod lane_filters_combat;
 mod lane_filters_counts;

@@ -187,7 +187,7 @@ fn fixed_spell_resources_payable(
     chosen: &[ObjectId],
 ) -> bool {
     let life = crate::engine::cast_wizard::fixed_life_cost(face, choice);
-    if !state.can_pay_life(player, life) {
+    if !state.can_pay_life_to_act(player, life) {
         return false;
     }
     let energy = crate::engine::cast_wizard::fixed_energy_cost(face, choice);

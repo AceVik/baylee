@@ -114,7 +114,7 @@ fn lethal_damage(state: &GameState, source: ObjectId, target: ObjectId) -> i16 {
     let Some(obj) = state.object(target) else {
         return 1;
     };
-    let toughness = obj.characteristics().toughness.unwrap_or(0).max(0);
+    let toughness = crate::static_rules::lethal_measure(state, obj).max(0);
     (toughness - obj.damage as i16).max(1)
 }
 
@@ -189,6 +189,7 @@ pub(crate) fn unblocked_damage_owed(
                 .is_some()
             || combat_damage_amount(state, info.creature) <= 0
             || !may_assign_as_though_unblocked(state, info.creature)
+            || crate::static_rules::assigns_as_though_unblocked(state, info.creature)
         {
             continue;
         }
@@ -297,6 +298,7 @@ pub fn divisions_owed(
         if !info.blocked
             || !assigns_damage_now(state, info.creature, first_strike_step)
             || state.combat.unblocked_damage_choice(info.creature) == Some(true)
+            || crate::static_rules::assigns_as_though_unblocked(state, info.creature)
         {
             continue;
         }
@@ -312,7 +314,7 @@ pub fn divisions_owed(
             .find(|b| has_banding_in_group(state, **b, &blockers))
             .and_then(|b| state.object(*b))
             .map(|o| o.controller);
-        let trample = banding.is_none() && has_keyword(state, info.creature, K::TRAMPLE);
+        let trample = banding.is_none() && tramples(state, info.creature);
         let chooser = match banding {
             Some(defending) if state.two_headed_giant() => {
                 super::historical_defending_player(state, info.creature).or(Some(defending))
@@ -322,7 +324,7 @@ pub fn divisions_owed(
             None => state.object(info.creature).map(|o| o.controller),
         };
         if let Some(chooser) = chooser {
-            let lethal = if trample && active_damage_recipient(state, info.creature).is_some() {
+            let lethal = if trample && past_the_blockers(state, info.creature) {
                 blockers
                     .iter()
                     .map(|blocker| lethal_damage(state, info.creature, *blocker))
@@ -469,11 +471,14 @@ fn assign_attacker_damage(
     if power <= 0 {
         return;
     }
-    if blocked && state.combat.unblocked_damage_choice(attacker) == Some(true) {
+    if blocked
+        && (state.combat.unblocked_damage_choice(attacker) == Some(true)
+            || crate::static_rules::assigns_as_though_unblocked(state, attacker))
+    {
         assign_defender(state, out, attacker, power);
         return;
     }
-    let trample = has_keyword(state, attacker, K::TRAMPLE);
+    let trample = tramples(state, attacker);
     let live = live_blockers(state, attacker);
     if blocked && (!trample || live.iter().any(|b| has_banding_in_group(state, *b, &live))) {
         for (blocker, amount) in shares(state, attacker, &live, power) {
@@ -510,10 +515,63 @@ fn assign_defender(
     source: ObjectId,
     amount: i16,
 ) {
+    let beyond = player_beyond_the_walker(state, source);
     let Some(to) = active_damage_recipient(state, source) else {
+        // CR 702.19e: the walker is gone, and the damage may go on to the
+        // defending player.
+        if let Some(player) = beyond {
+            assign(out, source, DamageTarget::Player(player), amount);
+        }
         return;
     };
-    assign(out, source, to, amount);
+    let (DamageTarget::Object(walker), Some(player)) = (to, beyond) else {
+        assign(out, source, to, amount);
+        return;
+    };
+    // CR 702.19c: what the walker's loyalty needs first, counting what other
+    // creatures already assign it in this step, and the rest to its controller.
+    let loyalty = state.object(walker).map_or(0, |object| {
+        i32::from(object.counters.get(baylee_cards_dsl::CounterKind::Loyalty))
+    });
+    let assigned: i32 = out
+        .iter()
+        .filter(|other| other.recipient == to)
+        .map(|other| i32::try_from(other.amount).unwrap_or(i32::MAX))
+        .fold(0, i32::saturating_add);
+    let needed = i16::try_from(loyalty.saturating_sub(assigned).max(0)).unwrap_or(i16::MAX);
+    let first = amount.min(needed);
+    assign(out, source, to, first);
+    assign(out, source, DamageTarget::Player(player), amount - first);
+}
+
+/// Whether an attacker has trample, or its variant over planeswalkers
+/// (CR 702.19a, 702.19c).
+fn tramples(state: &GameState, attacker: ObjectId) -> bool {
+    has_keyword(state, attacker, K::TRAMPLE)
+        || crate::static_rules::tramples_over_planeswalkers(state, attacker)
+}
+
+/// The player whom an attacker with trample over planeswalkers reaches past the
+/// planeswalker it attacks, even one that has left combat (CR 702.19c,
+/// 702.19e).
+fn player_beyond_the_walker(
+    state: &GameState,
+    attacker: ObjectId,
+) -> Option<baylee_core::ids::PlayerId> {
+    let baylee_core::ids::Defender::Planeswalker(_) = state.combat.defender_of(attacker)? else {
+        return None;
+    };
+    if !crate::static_rules::tramples_over_planeswalkers(state, attacker) {
+        return None;
+    }
+    super::historical_defending_player(state, attacker).filter(|player| !state.has_left(*player))
+}
+
+/// Whether there is anything for the damage of a trampling attacker to go to
+/// once its blockers have lethal (CR 702.19b, 702.19f).
+fn past_the_blockers(state: &GameState, attacker: ObjectId) -> bool {
+    active_damage_recipient(state, attacker).is_some()
+        || player_beyond_the_walker(state, attacker).is_some()
 }
 
 fn assign(

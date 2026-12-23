@@ -296,6 +296,7 @@ mod woodripper;
 mod yuan_shao_the_indecisive;
 mod zhang_he_wei_general;
 mod zhao_zilong_tiger_general;
+mod zilortha_strength_incarnate;
 mod zirilan_of_the_claw;
 mod zombie_assassin;
 mod zuberi_golden_feather;

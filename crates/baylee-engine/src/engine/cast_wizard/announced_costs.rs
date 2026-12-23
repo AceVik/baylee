@@ -77,7 +77,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     pub(super) fn announced_cost_payable(&self, paying: &CastWizard) -> bool {
         let face = self.wizard_face(paying);
         self.state
-            .can_pay_life(paying.player, paying.total_life_cost(face))
+            .can_pay_life_to_act(paying.player, paying.total_life_cost(face))
             && casting::additional_payment_capacity_for(
                 &self.state,
                 paying.player,
@@ -333,7 +333,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             casting::greatest_affordable(REPLICATE_CEILING, |n| {
                 probe.squad = u8::try_from(n).unwrap_or(u8::MAX);
                 self.state
-                    .can_pay_life(probe.player, probe.total_life_cost(face))
+                    .can_pay_life_to_act(probe.player, probe.total_life_cost(face))
                     && casting::additional_payment_capacity_for(
                         &self.state,
                         probe.player,

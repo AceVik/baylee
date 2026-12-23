@@ -133,6 +133,7 @@ mod off_balance;
 mod opt;
 mod orim_s_chant;
 mod orim_s_touch;
+mod outmaneuver;
 mod overload;
 mod oxidize;
 mod panic;

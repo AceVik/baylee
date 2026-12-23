@@ -17,6 +17,8 @@ impl DamageWork {
                 part.keywords = source.characteristics().keywords;
                 part.controller = source.controller;
             }
+            part.keywords =
+                crate::static_rules::damage_keywords(state, part.keywords, part.view.recipient);
             if !part.recipient_exists(state) {
                 part.view.amount = 0;
             }

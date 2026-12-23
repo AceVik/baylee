@@ -113,7 +113,7 @@ pub(crate) fn library_top_life_options(
         let total_life = i32::try_from(life)
             .unwrap_or(i32::MAX)
             .saturating_add(fixed);
-        if !state.can_pay_life(player, total_life) {
+        if !state.can_pay_life_to_act(player, total_life) {
             life_short = true;
             continue;
         }

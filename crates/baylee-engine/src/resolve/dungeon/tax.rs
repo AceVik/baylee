@@ -110,7 +110,12 @@ fn advance(state: &mut GameState, res: &mut Resolution, mut tax: Box<Tax>) -> Op
                 Filter::LAND,
             ]))
         };
-        let mut options = crate::engine::cost_wizard::options(state, player, res.source, cost);
+        let mut options = crate::engine::cost_wizard::options_with_context(
+            state,
+            player,
+            crate::eval::live_context(state, res.source),
+            cost,
+        );
         options.retain(|id| {
             !tax.chosen.contains(&Some(*id))
                 && (tax.discard || state.can_be_sacrificed(*id, Some(res.controller)))

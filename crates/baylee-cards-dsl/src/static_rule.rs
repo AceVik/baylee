@@ -15,6 +15,9 @@
 //! `static_rules`, and the sentence in the card reader. The tables over
 //! [`crate::Modifier`] stay as they are.
 
+mod groups;
+pub use groups::{CombatRule, CostBan, DamageRule};
+
 /// One rule of the game that a static ability changes.
 ///
 /// Appended only: a definition hash and a recorded game hold the position.
@@ -140,6 +143,32 @@ pub enum StaticRule {
     /// an additional time" (CR 603.2d).
     TriggersAgain,
     // --- end of lane "mixed2" ---
+    // --- build package d2-6 ---
+    /// "Can't attack [these players or planeswalkers]" (CR 508.1c), asked of
+    /// each defender as attackers are declared.
+    CantAttackDefender(crate::DefenderIs),
+    /// "Can attack [these players] as though it didn't have defender"
+    /// (CR 702.3b, 609.4).
+    AttacksDespiteDefenderAgainst(crate::DefenderIs),
+    /// "Can attack [these players] as though it had haste" (CR 702.10b,
+    /// 609.4).
+    AttacksAsThoughHasteAgainst(crate::DefenderIs),
+    /// "Prevent all damage that would be dealt to [the affected permanent] by
+    /// [these sources]" (CR 615.1a), the filter read with that permanent as the
+    /// source: "if they share a color" compares the two.
+    PreventDamageAsSeenByIt(&'static crate::Filter),
+    /// "If damage dealt to [this planeswalker] would result in all loyalty
+    /// counters on it being removed, instead all but one of those counters are
+    /// removed" (CR 120.3c, 120.4c).
+    DamageLeavesOneLoyalty,
+    /// What combat does otherwise with the affected creatures.
+    InCombat(CombatRule),
+    /// What damage does otherwise.
+    Damage(DamageRule),
+    /// "Players can't pay life or sacrifice [these] to cast spells or activate
+    /// abilities." Every player is meant.
+    CantPayWith(CostBan),
+    // --- end of build package d2-6 ---
 }
 
 /// A cost or an ability a creature is tapped for its power by.
@@ -199,6 +228,15 @@ impl StaticRule {
             Self::NegativePowerDealsDamage => 33,
             Self::TapsWithPower { .. } => 34,
             Self::TriggersAgain => 35,
+            // The build package d2-6 starts at 48.
+            Self::CantAttackDefender(_) => 48,
+            Self::AttacksDespiteDefenderAgainst(_) => 49,
+            Self::AttacksAsThoughHasteAgainst(_) => 50,
+            Self::PreventDamageAsSeenByIt(_) => 51,
+            Self::DamageLeavesOneLoyalty => 52,
+            Self::InCombat(_) => 53,
+            Self::Damage(_) => 54,
+            Self::CantPayWith(_) => 55,
         }
     }
 
@@ -212,7 +250,10 @@ impl StaticRule {
             | Self::CantPlayLands { cards: filter, .. }
             | Self::CantActivate {
                 sources: filter, ..
-            } => Some(filter),
+            }
+            | Self::PreventDamageAsSeenByIt(filter)
+            | Self::InCombat(CombatRule::BlockedByOneOf(filter)) => Some(filter),
+            Self::CantPayWith(ban) => ban.sacrifice,
             Self::NoLegendRule
             | Self::BlocksDespiteShadow
             | Self::ExtraLandPlays { .. }
@@ -232,7 +273,13 @@ impl StaticRule {
             | Self::CantBeCopied
             | Self::EquipsAsAnInstant
             | Self::CantCrew
-            | Self::Compleated => None,
+            | Self::Compleated
+            | Self::CantAttackDefender(_)
+            | Self::AttacksDespiteDefenderAgainst(_)
+            | Self::AttacksAsThoughHasteAgainst(_)
+            | Self::DamageLeavesOneLoyalty
+            | Self::InCombat(_)
+            | Self::Damage(_) => None,
         }
     }
 }
@@ -344,7 +391,7 @@ pub fn cost_or_instead(
 
 #[cfg(test)]
 mod tests {
-    use super::{StaticRule, TapPower};
+    use super::{CombatRule, CostBan, DamageRule, StaticRule, TapPower};
     use crate::{ActivatedAbilityKind, Cost, Filter, PlayerRel};
 
     /// Two rules on one bit would let one card's ability turn on the search
@@ -377,6 +424,18 @@ mod tests {
                 value: TapPower::Toughness,
             },
             StaticRule::TriggersAgain,
+            StaticRule::CantAttackDefender(crate::DefenderIs::Monarch),
+            StaticRule::AttacksDespiteDefenderAgainst(crate::DefenderIs::Monarch),
+            StaticRule::AttacksAsThoughHasteAgainst(crate::DefenderIs::Monarch),
+            StaticRule::PreventDamageAsSeenByIt(&Filter::Any),
+            StaticRule::DamageLeavesOneLoyalty,
+            StaticRule::InCombat(CombatRule::BlocksWhileTapped),
+            StaticRule::Damage(DamageRule::LethalByPower),
+            StaticRule::CantPayWith(CostBan {
+                life: true,
+                life_for_mana: true,
+                sacrifice: None,
+            }),
         ];
         let all = rules.iter().fold(0u64, |seen, rule| {
             assert_eq!(seen & rule.bit(), 0, "{rule:?} shares its bit");

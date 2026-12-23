@@ -295,6 +295,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         && object.zone == crate::zone::Zone::Battlefield
                         && object.controller == player
                         && self.state.can_be_sacrificed(grantor.object, None)
+                        && !crate::static_rules::no_sacrifice_to_pay(&self.state, grantor.object)
                 })
             })
         {
@@ -303,6 +304,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if super::cost_deeds::spends_the_grantor(&cost.parts)
             && !super::cost_deeds::grantor_is_worn(&self.state, source, cost.grantor)
         {
+            return false;
+        }
+        if !self.state.can_pay_life_to_act(player, phyrexian_life) {
             return false;
         }
         let reserved =

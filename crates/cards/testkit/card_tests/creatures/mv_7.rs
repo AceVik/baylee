@@ -506,6 +506,7 @@ mod thundering_spineback;
 mod tolarian_serpent;
 mod trained_orgg;
 mod trolls_of_tel_jilad;
+mod tromokratis;
 mod trostani_s_summoner;
 mod tsabo_tavoc;
 mod tyrranax_rex;

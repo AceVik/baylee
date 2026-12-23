@@ -887,7 +887,7 @@ fn collect_effect_grant_options(
         let total_life = mv_life
             .map_or(0_i32, |life| i32::try_from(life).unwrap_or(i32::MAX))
             .saturating_add(fixed);
-        if total_life > 0 && !state.can_pay_life(player, total_life) {
+        if total_life > 0 && !state.can_pay_life_to_act(player, total_life) {
             *life_short = true;
             continue;
         }
