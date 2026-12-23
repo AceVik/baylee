@@ -119,6 +119,7 @@ pub mod modesheet;
 pub mod net;
 pub mod outside;
 pub mod participant_names;
+pub mod pipelines;
 pub mod pixels;
 pub mod platemat;
 pub mod prefs;
