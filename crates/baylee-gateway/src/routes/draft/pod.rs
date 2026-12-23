@@ -20,6 +20,8 @@ pub(super) struct Pod {
     name: String,
     /// See [`crate::door`].
     pub lock: Option<String>,
+    /// Whether a guest opened it.
+    pub guest: bool,
     product: DraftProduct,
     seats: usize,
     created: u64,
@@ -44,6 +46,7 @@ impl Pod {
             id: auth::new_id(),
             name,
             lock: None,
+            guest: false,
             product,
             seats,
             created: now,

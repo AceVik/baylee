@@ -48185,7 +48185,8 @@ components:
       - expires_in
       description: >-
         An invite to a draft that still waits for players. It lives ten minutes, and
-        ends with the draft's start.
+        ends sooner with the draft's start or end, when its inviter leaves the draft, and
+        with the friendship.
     Fallbacks:
       anyOf:
       - type: string

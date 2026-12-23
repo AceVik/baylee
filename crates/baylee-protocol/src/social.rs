@@ -1068,7 +1068,8 @@ pub struct TableInvite {
 /// An invite to a draft that still waits for players.
 ///
 /// @description An invite to a draft that still waits for players. It lives
-/// ten minutes, and ends with the draft's start.
+/// ten minutes, and ends sooner with the draft's start or end, when its
+/// inviter leaves the draft, and with the friendship.
 /// @openapi
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DraftInvite {

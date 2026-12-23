@@ -154,6 +154,7 @@ impl Pod {
                 }
                 table
             }),
+            doors: true,
         })
     }
 }

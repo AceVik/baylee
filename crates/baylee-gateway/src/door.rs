@@ -3,6 +3,7 @@
 //! stands in for the password.
 
 use crate::{ErrorBody, Json, StatusCode, auth, err};
+use std::time::Duration;
 
 /// What is kept of a password its host chose; `None` leaves the table open.
 /// Only the hash: people use a password more than once.
@@ -10,13 +11,40 @@ pub(crate) fn lock(password: &str) -> Option<String> {
     (!password.is_empty()).then(|| auth::token_hash(password))
 }
 
-/// Whether `account` may sit down at `table`. A wrong and a missing password
-/// are answered alike. Tries are counted per account and table, and asked for
-/// before the password is: spent is spent, or guessing would go on and only
-/// the answer change.
+/// Wrong passwords of the last five minutes. An account may try a table eight
+/// times. Seven friends behind one connection who each mistype four times stay
+/// within what an address has at all tables together, and three such houses
+/// within what a table takes from everybody. A table past that still opens to
+/// an invite.
+pub(crate) struct Tries {
+    account: auth::RateLimiter,
+    address: auth::RateLimiter,
+    table: auth::RateLimiter,
+}
+
+const PER_ACCOUNT: usize = 8;
+const PER_ADDRESS: usize = 32;
+const PER_TABLE: usize = 96;
+
+impl Default for Tries {
+    fn default() -> Self {
+        let within = |tries| auth::RateLimiter::new(Duration::from_mins(5), tries);
+        Self {
+            account: within(PER_ACCOUNT),
+            address: within(PER_ADDRESS),
+            table: within(PER_TABLE),
+        }
+    }
+}
+
+/// Whether this account may sit down at `table`, from its address, which is
+/// `None` on this machine. A wrong and a missing password are answered alike.
+/// The tries are asked for before the password is: spent is spent, or guessing
+/// would go on and only the answer change.
 pub(crate) fn pass(
-    tries: &auth::RateLimiter,
-    (account, table): (&str, &str),
+    tries: &Tries,
+    table: &str,
+    (account, address): (&str, Option<&str>),
     lock: Option<&str>,
     given: Option<&str>,
     invited: bool,
@@ -24,12 +52,20 @@ pub(crate) fn pass(
     let Some(want) = lock.filter(|_| !invited) else {
         return Ok(());
     };
-    let key = format!("room:{account}:{table}");
-    if tries.spent(&key) {
+    let account = format!("{account}:{table}");
+    let counts = [
+        Some((&tries.account, &*account)),
+        address.map(|address| (&tries.address, address)),
+        Some((&tries.table, table)),
+    ];
+    let counts = counts.into_iter().flatten();
+    if counts.clone().any(|(count, key)| count.spent(key)) {
         return Err(err(StatusCode::TOO_MANY_REQUESTS, "too many attempts"));
     }
     if !auth::ct_eq(&auth::token_hash(given.unwrap_or_default()), want) {
-        tries.allow(&key);
+        for (count, key) in counts {
+            count.allow(key);
+        }
         return Err(err(StatusCode::FORBIDDEN, "wrong password"));
     }
     Ok(())
@@ -39,26 +75,83 @@ pub(crate) fn pass(
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_locked_table_opens_to_its_password_or_an_invite_and_stops_a_guesser() {
-        let tries = auth::RateLimiter::new(std::time::Duration::from_secs(300), 8);
+    const WRONG: Result<(), StatusCode> = Err(StatusCode::FORBIDDEN);
+    const LATE: Result<(), StatusCode> = Err(StatusCode::TOO_MANY_REQUESTS);
+
+    fn knock(
+        tries: &Tries,
+        table: &str,
+        who: (&str, Option<&str>),
+        given: Option<&str>,
+        invited: bool,
+    ) -> Result<(), StatusCode> {
         let lock = lock("swordfish");
-        let knock = |who: &str, table: &str, given, invited| {
-            pass(&tries, (who, table), lock.as_deref(), given, invited)
-                .map_err(|(status, _)| status)
-        };
-        assert_eq!(super::lock(""), None);
-        assert!(pass(&tries, ("eve", "open"), None, None, false).is_ok());
-        assert_eq!(knock("ada", "a", Some("swordfish"), false), Ok(()));
-        assert_eq!(knock("bo", "a", None, true), Ok(()));
-        for at in 0..8 {
-            let given = [None, Some(""), Some("Swordfish"), lock.as_deref()][at % 4];
-            assert_eq!(knock("eve", "a", given, false), Err(StatusCode::FORBIDDEN));
+        pass(tries, table, who, lock.as_deref(), given, invited).map_err(|(status, _)| status)
+    }
+
+    #[test]
+    fn a_locked_table_opens_to_its_password_or_an_invite_and_an_account_has_eight_tries() {
+        let tries = Tries::default();
+        let word = Some("swordfish");
+        assert_eq!(lock(""), None);
+        assert!(pass(&tries, "open", ("eve", None), None, None, false).is_ok());
+        assert_eq!(knock(&tries, "a", ("ada", None), word, false), Ok(()));
+        assert_eq!(knock(&tries, "a", ("bo", None), None, true), Ok(()));
+        let hash = lock("swordfish");
+        for at in 0..PER_ACCOUNT {
+            let given = [None, Some(""), Some("Swordfish"), hash.as_deref()][at % 4];
+            assert_eq!(knock(&tries, "a", ("eve", None), given, false), WRONG);
         }
         // The right one comes too late, here and for nobody else.
-        let late = knock("eve", "a", Some("swordfish"), false);
-        assert_eq!(late, Err(StatusCode::TOO_MANY_REQUESTS));
-        assert_eq!(knock("eve", "b", Some("swordfish"), false), Ok(()));
-        assert_eq!(knock("ada", "a", Some("swordfish"), false), Ok(()));
+        assert_eq!(knock(&tries, "a", ("eve", None), word, false), LATE);
+        assert_eq!(knock(&tries, "a", ("eve", None), None, true), Ok(()));
+        assert_eq!(knock(&tries, "b", ("eve", None), word, false), Ok(()));
+        assert_eq!(knock(&tries, "a", ("ada", None), word, false), Ok(()));
+    }
+
+    #[test]
+    fn an_address_and_a_table_have_their_own_count_that_friends_who_mistype_stay_within() {
+        let tries = Tries::default();
+        let word = Some("swordfish");
+        let wrong = |table: &str, home: &str, each: usize, friends: std::ops::Range<usize>| {
+            for friend in friends {
+                let who = format!("{home}-{friend}");
+                for _ in 0..each {
+                    assert_eq!(knock(&tries, table, (&who, Some(home)), None, false), WRONG);
+                }
+            }
+        };
+        // Seven friends in one house, four slips each, and all get in.
+        wrong("party", "house", 4, 0..7);
+        for friend in 0..7 {
+            let who = format!("house-{friend}");
+            assert_eq!(
+                knock(&tries, "party", (&who, Some("house")), word, false),
+                Ok(())
+            );
+        }
+        // The address counts over all tables, whoever asks.
+        wrong("other", "house", 4, 7..8);
+        assert_eq!(
+            knock(&tries, "third", ("new", Some("house")), word, false),
+            LATE
+        );
+        assert_eq!(
+            knock(&tries, "third", ("new", Some("street")), word, false),
+            Ok(())
+        );
+        // The table counts over all addresses, and still opens to an invite.
+        for home in 0..3 {
+            let home = format!("home-{home}");
+            wrong("busy", &home, 8, 0..4);
+        }
+        assert_eq!(
+            knock(&tries, "busy", ("far", Some("away")), word, false),
+            LATE
+        );
+        assert_eq!(
+            knock(&tries, "busy", ("far", Some("away")), None, true),
+            Ok(())
+        );
     }
 }

@@ -1,5 +1,7 @@
 use super::*;
-use baylee_cards::draft::{DraftRequest, DraftRoom, DraftSet, MatchResult, PackKind, SlotKind};
+use baylee_cards::draft::{
+    DraftLobby, DraftRequest, DraftRoom, DraftSet, MatchResult, PackKind, SlotKind,
+};
 use baylee_core::generated::index::{
     COUNTERSPELL, DARK_RITUAL, GRIZZLY_BEARS, LIGHTNING_BOLT, SERRA_ANGEL, SNOW_COVERED_FOREST,
     WASTES,
@@ -435,6 +437,12 @@ fn records_of_an_older_build_and_of_this_one_read_each_other() {
         seats: usize,
         players: Vec<String>,
     }
+    #[derive(serde::Deserialize)]
+    #[allow(dead_code)]
+    struct OldLobby {
+        rooms: Vec<OldRoom>,
+        current: Option<()>,
+    }
     let room = DraftRoom {
         id: "a".into(),
         name: "Friday".into(),
@@ -448,6 +456,18 @@ fn records_of_an_older_build_and_of_this_one_read_each_other() {
         serde_json::from_str::<OldRoom>(&json).unwrap().name,
         "Friday"
     );
+    // The list says that doors are taken, or, from before them, nothing.
+    let lobby = DraftLobby {
+        rooms: vec![room.clone()],
+        doors: true,
+        ..DraftLobby::default()
+    };
+    let json = serde_json::to_string(&lobby).unwrap();
+    assert!(json.contains(r#""doors":true"#), "{json}");
+    let old = serde_json::from_str::<OldLobby>(&json).unwrap();
+    assert_eq!(old.rooms.len(), 1);
+    let before = r#"{"rooms":[],"current":null}"#;
+    assert!(!serde_json::from_str::<DraftLobby>(before).unwrap().doors);
     let old = r#"{"id":"a","name":"Friday","seats":2,"players":["Ada"]}"#;
     assert_eq!(
         serde_json::from_str::<DraftRoom>(old).unwrap().product,

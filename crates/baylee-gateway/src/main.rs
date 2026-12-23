@@ -308,7 +308,7 @@ fn spawn_cleanup(state: Shared) {
         loop {
             interval.tick().await;
             let now = auth::now_secs();
-            state.drafts.expire(now);
+            state.drafts.expire(&state.social, now);
             {
                 let mut lobby = state.lobby.lock();
                 // A finished game whose rematch room is still waiting has to
@@ -326,15 +326,19 @@ fn spawn_cleanup(state: Shared) {
                 // A game reaching its end is no longer something to discover
                 // here: the engine says so on its own link, and losing that
                 // link closes the game too. All that is left is reclaiming.
-                lobby.games.retain(|_, g| match g.state {
-                    LobbyState::Waiting => now.saturating_sub(g.created_at) < WAITING_TIMEOUT_SECS,
+                let over = lobby.games.extract_if(|_, g| match g.state {
+                    LobbyState::Waiting => now.saturating_sub(g.created_at) >= WAITING_TIMEOUT_SECS,
                     LobbyState::Over => {
-                        awaited.contains(&g.id)
-                            || g.finished_at
-                                .is_none_or(|t| now.saturating_sub(t) < OVER_GRACE_SECS)
+                        !awaited.contains(&g.id)
+                            && g.finished_at
+                                .is_some_and(|t| now.saturating_sub(t) >= OVER_GRACE_SECS)
                     }
-                    LobbyState::Playing => true,
+                    LobbyState::Playing => false,
                 });
+                for (id, _) in over {
+                    let tell = state.social.invites.lock().close_started(&id);
+                    state.social.tell(tell);
+                }
             }
             // One `DELETE ... WHERE expires_at <= $1` on the index the
             // migration made for it, where this used to walk every session
@@ -589,12 +593,26 @@ fn client_address(trusted: &[IpAddr], peer: IpAddr, headers: &HeaderMap) -> IpAd
     peer
 }
 
-/// A place of `gauge` for the address behind `peer`, or `Err` while that
-/// address holds all of its own.
+/// What the address behind `peer` is counted under ([`rate_limit_ip`]).
 ///
 /// `None` for this machine, on the unix socket or on loopback: with no
 /// trusted proxy naming anyone behind it that is every peer, and one budget
 /// for them all would let a stranger spend the local engines'.
+fn address_key(
+    trusted: &[IpAddr],
+    peer: SocketAddr,
+    headers: &HeaderMap,
+    local: bool,
+) -> Option<String> {
+    let here = local
+        || client_address(trusted, peer.ip(), headers)
+            .to_canonical()
+            .is_loopback();
+    (!here).then(|| rate_limit_ip(trusted, peer.ip(), headers))
+}
+
+/// A place of `gauge` for the address behind `peer`, or `Err` while that
+/// address holds all of its own. This machine needs none.
 fn address_place(
     gauge: &auth::Gauge,
     trusted: &[IpAddr],
@@ -602,17 +620,10 @@ fn address_place(
     headers: &HeaderMap,
     local: bool,
 ) -> Result<Option<auth::Held>, ()> {
-    if local
-        || client_address(trusted, peer.ip(), headers)
-            .to_canonical()
-            .is_loopback()
-    {
-        return Ok(None);
+    match address_key(trusted, peer, headers, local) {
+        None => Ok(None),
+        Some(key) => gauge.take(&key).map(Some).ok_or(()),
     }
-    gauge
-        .take(&rate_limit_ip(trusted, peer.ip(), headers))
-        .map(Some)
-        .ok_or(())
 }
 
 /// What [`client_address`] is counted under: an IPv6 address by its /64,

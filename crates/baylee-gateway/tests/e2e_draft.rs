@@ -9,6 +9,14 @@ use serde_json::{Value, json};
 
 const PATH: &str = "/lobby/draft";
 
+/// What a gateway answers while nobody drafts.
+fn no_draft() -> DraftLobby {
+    DraftLobby {
+        doors: true,
+        ..DraftLobby::default()
+    }
+}
+
 fn request(port: u16, token: &str, body: &Value) -> DraftLobby {
     let (status, response) = if body.is_null() {
         http(port, "GET", PATH, Some(token), "")
@@ -33,10 +41,7 @@ async fn a_private_draft_launches_the_registered_decks_for_the_two_confirmed_pla
     assert_eq!(request(port, &bo, &Value::Null).rooms[0].id, id);
     request(port, &bo, &json!({"Join":{"id":id}}));
     request(port, &ada, &json!({"Start":{"id":id}}));
-    assert_eq!(
-        request(port, &stranger, &Value::Null),
-        DraftLobby::default()
-    );
+    assert_eq!(request(port, &stranger, &Value::Null), no_draft());
     for round in 1..=3 {
         for pick in 1..=15 {
             let action =
@@ -273,13 +278,13 @@ async fn a_hostile_or_impossible_source_is_refused_and_leaves_no_table() {
         assert_eq!(status, 400, "{source}: {body}");
         assert!(body.len() < 400, "{body}");
         let lobby = request(port, &eve, &Value::Null);
-        assert_eq!(lobby, DraftLobby::default(), "{source}");
+        assert_eq!(lobby, no_draft(), "{source}");
     }
     let long = create(json!({"Booster":{"set":"D".repeat(70_000)}}));
     assert_eq!(http(port, "POST", PATH, Some(&eve), &long).0, 413);
     let sets = format!("{PATH}/none/standings");
     assert_eq!(http(port, "GET", &sets, Some(&eve), "").0, 404);
-    assert_eq!(request(port, &eve, &Value::Null), DraftLobby::default());
+    assert_eq!(request(port, &eve, &Value::Null), no_draft());
     // What a client from before the list of sets sends still opens a table.
     for source in [
         json!({"Edition":{"set":"FEM"}}),

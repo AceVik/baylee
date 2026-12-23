@@ -82,6 +82,7 @@ fn table(draft: &Draft) -> DraftLobby {
             waiting: false,
             done: false,
         }),
+        doors: true,
     }
 }
 

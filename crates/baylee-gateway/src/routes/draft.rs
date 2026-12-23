@@ -14,7 +14,8 @@ use baylee_protocol::social::TableBrief;
 use parking_lot::Mutex;
 
 use crate::{
-    ErrorBody, HeaderMap, Json, Shared, State, StatusCode, auth, authed, door, err, err_saying,
+    ErrorBody, HeaderMap, Json, Shared, State, StatusCode, auth, authed, authed_session,
+    connection::Address, door, err, err_saying, social::Social,
 };
 use pod::{Player, Pod};
 
@@ -50,10 +51,12 @@ impl Default for Host {
 }
 
 impl Host {
-    pub(crate) fn expire(&self, now: u64) {
-        self.pods.lock().retain(|pod| !pod.expired(now));
+    /// Ends the drafts that lasted too long, and the invites to them.
+    pub(crate) fn expire(&self, social: &Social, now: u64) {
+        expire(&mut self.pods.lock(), social, now);
     }
 
+    /// Their invites go with the accounts (`Social::forget`).
     pub(crate) fn forget(&self, accounts: &[String], now: u64) {
         self.pods.lock().retain_mut(|pod| {
             for id in accounts {
@@ -104,8 +107,11 @@ impl Host {
     fn snapshot(&self, state: &Shared, account: &str) -> DraftLobby {
         let now = auth::now_secs();
         let mut pods = self.pods.lock();
-        pods.retain(|pod| !pod.expired(now));
-        let mut result = DraftLobby::default();
+        expire(&mut pods, &state.social, now);
+        let mut result = DraftLobby {
+            doors: true,
+            ..DraftLobby::default()
+        };
         for pod in pods.iter_mut() {
             if let Some(seat) = pod.seat(account) {
                 pod.tick(now);
@@ -117,6 +123,13 @@ impl Host {
             }
         }
         result
+    }
+}
+
+fn expire(pods: &mut Vec<Pod>, social: &Social, now: u64) {
+    for over in pods.extract_if(.., |pod| pod.expired(now)) {
+        let tell = social.invites.lock().close_started(&over.id);
+        social.tell(tell);
     }
 }
 
@@ -225,16 +238,18 @@ pub(crate) async fn standings(
 /// @return 403: `$ErrorBody` "The draft is locked and the password wrong or missing (`wrong password`)"
 /// @return 404: `$ErrorBody` "Draft unavailable to this player"
 /// @return 409: `$ErrorBody` "Stale action or unavailable seat"
-/// @return 429: `$ErrorBody` "Draft or game limit reached, or eight wrong passwords for this draft by this account in five minutes"
+/// @return 429: `$ErrorBody` "Draft or game limit reached, or too many wrong passwords in five minutes: eight for this draft by this account, 32 from this address, or 96 for this draft"
 /// @return 503: `$ErrorBody` "No engine or account store available"
 pub(crate) async fn change_draft(
     State(state): State<Shared>,
+    Address(address): Address,
     headers: HeaderMap,
     bytes: Bytes,
 ) -> Result<impl IntoResponse, Failure> {
-    let account = authed(&state, &headers).await?;
+    let session = authed_session(&state, &headers).await?;
+    let (account, guest) = (session.account_id, session.guest);
     state.drafts.admit(&account)?;
-    state.drafts.expire(auth::now_secs());
+    state.drafts.expire(&state.social, auth::now_secs());
     let request = serde_json::from_slice(&bytes)
         .map_err(|_| err(StatusCode::BAD_REQUEST, "invalid draft request"))?;
     match request {
@@ -245,12 +260,12 @@ pub(crate) async fn change_draft(
             password,
         } => {
             super::rooms::may_make_a_game(&state, &account)?;
-            check_space(&state.drafts.pods.lock(), &account)?;
+            check_space(&state.drafts.pods.lock(), &account, guest)?;
             let product = baylee_draft::product(&source);
             let draft = deal(&state, source, seats).await?;
             let host = player(&state, &account).await?;
             let mut pods = state.drafts.pods.lock();
-            check_space(&pods, &account)?;
+            check_space(&pods, &account, guest)?;
             super::participation::account(&state.lobby.lock(), &account, None)?;
             let mut pod = Pod::new(
                 host,
@@ -261,6 +276,7 @@ pub(crate) async fn change_draft(
                 auth::now_secs(),
             );
             pod.lock = door::lock(&password);
+            pod.guest = guest;
             pods.push(pod);
         }
         DraftRequest::Join {
@@ -281,8 +297,9 @@ pub(crate) async fn change_draft(
             let invites = &state.social.invites;
             let invite = invite.filter(|invite| invites.lock().fits(invite, &account, &id, asked));
             door::pass(
-                &state.sign_in_limiter,
-                (&account, &id),
+                &state.door,
+                &id,
+                (&account, address.as_deref()),
                 pod.lock.as_deref(),
                 password.as_deref(),
                 invite.is_some(),
@@ -292,17 +309,11 @@ pub(crate) async fn change_draft(
             let tell = invites
                 .lock()
                 .spend_joined(invite.as_deref(), &account, &id, asked);
-            tell_all(&state, tell);
+            state.social.tell(tell);
         }
         request => apply(&state, &account, request)?,
     }
     Ok((PRIVATE, Json(state.drafts.snapshot(&state, &account))))
-}
-
-fn tell_all(state: &Shared, tell: crate::social::invites::Tell) {
-    for (account, frame) in tell {
-        state.social.push(&account, &frame);
-    }
 }
 
 /// Cards this gateway keeps out of play now.
@@ -326,9 +337,12 @@ fn check_free(pods: &[Pod], account: &str) -> Result<(), Failure> {
     Ok(())
 }
 
-fn check_space(pods: &[Pod], account: &str) -> Result<(), Failure> {
+/// Room for one more table of `account`'s. Guests' tables take up half of it
+/// at most.
+fn check_space(pods: &[Pod], account: &str, guest: bool) -> Result<(), Failure> {
     check_free(pods, account)?;
-    if pods.len() >= MAX_PODS {
+    let guests = || pods.iter().filter(|pod| pod.guest).count();
+    if pods.len() >= MAX_PODS || (guest && guests() >= MAX_PODS / 2) {
         return Err(err(
             StatusCode::TOO_MANY_REQUESTS,
             "all draft tables are occupied",
@@ -393,15 +407,14 @@ fn apply(state: &Shared, account: &str, request: DraftRequest) -> Result<(), Fai
         DraftRequest::Start { .. } => {
             pod.start(seat, now)?;
             let tell = state.social.invites.lock().close_started(&pod.id);
-            tell_all(state, tell);
+            state.social.tell(tell);
         }
         DraftRequest::Leave { id } => {
             pod.leave(seat, now);
-            if pod.empty() {
-                pods.retain(|pod| !pod.empty());
-                let tell = state.social.invites.lock().close_started(&id);
-                tell_all(state, tell);
-            }
+            pods.retain(|pod| !pod.empty());
+            // An empty one has no others: whoever left before took theirs.
+            let tell = state.social.invites.lock().close_left(&id, account);
+            state.social.tell(tell);
         }
         DraftRequest::Act { action, .. } => pod.act(seat, action, now)?,
         DraftRequest::Play { round, .. } => {

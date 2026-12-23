@@ -19,7 +19,7 @@ use std::sync::Arc;
 
 use crate::engine::ViaUnix;
 use crate::world::{PLAYER_BURST, PLAYER_RATE};
-use crate::{Shared, address_place, auth, err, seatrate};
+use crate::{Shared, address_key, address_place, auth, err, seatrate};
 
 /// A seat's: twice what it may send in kibibytes. That limit counts only the
 /// whole kibibytes of each message: with those it does not count, a seat
@@ -162,6 +162,27 @@ async fn count(
     answer
 }
 
+/// What the address of a request is counted under; `None` for this machine.
+pub(crate) struct Address(pub(crate) Option<String>);
+
+impl FromRequestParts<Shared> for Address {
+    type Rejection = StatusCode;
+
+    async fn from_request_parts(parts: &mut Parts, state: &Shared) -> Result<Self, StatusCode> {
+        let peer = peer_of(parts, state).await?;
+        let local = parts.extensions.get::<ViaUnix>().is_some();
+        let trusted = &state.trusted_proxies;
+        Ok(Self(address_key(trusted, peer, &parts.headers, local)))
+    }
+}
+
+async fn peer_of(parts: &mut Parts, state: &Shared) -> Result<SocketAddr, StatusCode> {
+    match ConnectInfo::from_request_parts(parts, state).await {
+        Ok(ConnectInfo(peer)) => Ok(peer),
+        Err(_) => Err(StatusCode::INTERNAL_SERVER_ERROR),
+    }
+}
+
 fn switch_of(known: &Extensions) -> Option<Switch> {
     let ConnectInfo(switch) = known.get::<ConnectInfo<Switch>>()?;
     Some(switch.clone())
@@ -184,9 +205,7 @@ impl FromRequestParts<Shared> for Stranger {
     type Rejection = StatusCode;
 
     async fn from_request_parts(parts: &mut Parts, state: &Shared) -> Result<Self, StatusCode> {
-        let ConnectInfo(peer) = ConnectInfo::<SocketAddr>::from_request_parts(parts, state)
-            .await
-            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
+        let peer = peer_of(parts, state).await?;
         let local = parts.extensions.get::<ViaUnix>().is_some();
         let trusted = &state.trusted_proxies;
         let place = address_place(&state.hellos, trusted, peer, &parts.headers, local)

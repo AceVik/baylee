@@ -50,9 +50,8 @@ pub(super) struct AppState {
     /// rate no address reaches [`DEFAULT_GUEST_CAP`] before its first guests
     /// lapse, so none can shut the guest door by itself.
     pub(super) guest_limiter: auth::RateLimiter,
-    /// Tries of a locked room's password, per account and room: eight in
-    /// five minutes, on a budget of their own beside [`Self::limiter`].
-    pub(super) sign_in_limiter: auth::RateLimiter,
+    /// Wrong passwords at the doors of rooms and drafts.
+    pub(super) door: crate::door::Tries,
     pub(super) lobby: Mutex<Lobby>,
     pub(super) drafts: routes::draft::Host,
     pub(super) ranked: crate::ranked::Host,

@@ -240,7 +240,7 @@ pub(super) async fn run() {
             std::time::Duration::from_hours(24),
             GUESTS_A_DAY_PER_ADDRESS,
         ),
-        sign_in_limiter: auth::RateLimiter::new(std::time::Duration::from_secs(300), 8),
+        door: crate::door::Tries::default(),
         lobby: Mutex::new(Lobby::default()),
         ranked: crate::ranked::Host::default(),
         challenge_starts: tokio::sync::Mutex::new(()),

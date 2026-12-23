@@ -5393,7 +5393,7 @@ its one device, fetch keys, block, set its settings and report.
 | `POST /social/groups/{id}/owner` | `{tag}` | `204` | `403`, `404` |
 | `DELETE /social/groups/{id}` | — | `204` | `403` anyone but the owner |
 | `POST /social/invites` | `{tag, game}` | `201 {id}` | `403` unless friends and the caller sits in `game`: a waiting room with an open person's chair (`join`) or a running table that allows spectators (`watch`); `429` past 30 an hour |
-| `POST /social/invites/draft` | `{tag, draft}` | `201 {id}` | `403` unless friends and the caller sits in `draft`, a waiting one with a free seat; `429` past the same 30 an hour |
+| `POST /social/invites/draft` | `{tag, draft}` | `201 {id}` | `403` unless friends and the caller sits in `draft`, a waiting one with a free seat; `429` past the same 30 an hour; `405` from a gateway without invites to drafts (`doors` of `GET /lobby/draft` says so before) |
 | `DELETE /social/invites/{id}` | `{"answer":"declined"}` or nothing | `204` | `404` |
 | `POST /social/reports` | `{conv, sealed, mk, body, note}` | `201 {report_id}` | `400`; `429` past 10 an hour; `503` without reports configured |
 
@@ -5411,10 +5411,12 @@ joined first; a group nobody is left in is deleted.
 `join` invite for the caller and this room stands in for the room's password
 and is spent by the join (`invite_gone {answer:"accepted"}` to both). Any
 join, with or without one named, also spends every other live `join` invite
-the caller holds to that room, each answered the same way. Once the room
-starts, its remaining `join` invites are closed: `invite_gone {answer:null}`
-to both ends. `watch` invites and invites to other rooms are left as they
-are. A
+the caller holds to that room, each answered the same way. `watch` invites
+and invites to other rooms are left as they are. An invite also ends with
+what it stands on, as `invite_gone {answer:null}` to both ends: a room's
+`join` invites once it starts or is given up, those of a player who leaves
+their chair in it, and every invite between two players, both ways, when
+their friendship ends or one blocks the other. A
 `watch` invite is only a pointer: watching uses the spectator door as
 always.
 
@@ -6439,7 +6441,8 @@ and deals the boosters that set was sold in: three per seat, or six where a
 booster holds fewer than twelve cards. The gateway refuses it with 400 unless every card
 those boosters can hold is playable in its build and not blocked. A gateway
 from before the list of sets below refuses `Booster` as an invalid request. The request limit is
-64 KiB. Up to 128 pods can be held concurrently. Each account can make 60
+64 KiB. Up to 128 pods can be held concurrently, up to 64
+of them opened by guests. Each account can make 60
 requests in ten seconds. Creating a draft and launching a game each use the
 normal game allowance.
 
@@ -6457,10 +6460,10 @@ these two routes is a build from before them: a client then offers Baylee packs
 of every card, the two editions and cubes, and shows no standings.
 
 A draft has a room's door (§"Rooms"): open, or locked with a `password`, which
-is kept and checked the same way, stops an account after eight wrong ones in
-five minutes, and gives way to an invite of the caller to this draft. A
-gateway of 0.5.0 knows neither field and refuses a command that has one with
-400, so it never opens a table its host wanted locked.
+is kept, checked and counted the same way and gives way to an invite of the
+caller to this draft. `DraftLobby.doors` is `true` where a draft takes both. A
+gateway of 0.5.0 does not send it; it knows neither field and refuses a command
+that has one with 400, so it never opens a table its host wanted locked.
 
 `DraftLobby.rooms` gives the identifier, name, size and handles in seating
 order, in `locked` whether joining needs a password, and in `product` what the
@@ -6520,6 +6523,13 @@ else about the room, so a stranger with the wrong password cannot learn how
 full it is. Argon2 guards an account; this guards a table for an evening and
 is checked on every join, which is a different trade. The listing says only
 `"locked": true`.
+
+Wrong passwords are counted over five minutes, for rooms and drafts together:
+eight by one account at one table, 32 from one address at all tables (this
+machine has no such count), 96 at one table from everybody. Past any of them
+the answer is `429` `too many attempts`, to the right password as well, until
+the oldest are five minutes old. An invite opens the table all the same. Seven
+friends behind one connection may each mistype four times.
 
 `GET /lobby/games` describes a room completely, because deciding whether to sit
 down means seeing what is already at the table. It answers **one page**:

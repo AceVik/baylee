@@ -11,6 +11,10 @@ pub struct DraftLobby {
     pub rooms: Vec<DraftRoom>,
     /// Present only for a seated player.
     pub current: Option<DraftTable>,
+    /// Whether this host takes the password of a [`DraftRequest`] and invites
+    /// to drafts. A host from before it does not say.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub doors: bool,
 }
 
 /// Public room listing, without a deal seed or the host's cube rows.

@@ -141,6 +141,7 @@ components:
           oneOf:
             - { $ref: '#/components/schemas/DraftTable' }
             - { type: 'null' }
+        doors: { type: boolean, description: 'Whether `Create` and `Join` take a password and `POST /social/invites/draft` invites here: true, and absent from a gateway before that.' }
     DraftRoom:
       type: object
       required: [id, name, seats, players]

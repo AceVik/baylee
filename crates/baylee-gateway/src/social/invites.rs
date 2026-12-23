@@ -202,23 +202,37 @@ impl Invites {
         tell
     }
 
+    /// Drops every invite `over` picks. Both sides of each are told.
+    fn end(&mut self, over: impl Fn(&Invite) -> bool) -> Tell {
+        let ended = self.live.extract_if(|_, invite| over(invite));
+        ended
+            .flat_map(|(_, invite)| {
+                let gone = invite.gone(None);
+                [(invite.from, gone.clone()), (invite.to, gone)]
+            })
+            .collect()
+    }
+
     /// Drops every `join` invite to `game` once the room or draft has started
     /// or is gone.
     pub(crate) fn close_started(&mut self, game: &str) -> Tell {
-        let started: Vec<String> = self
-            .live
-            .values()
-            .filter(|i| i.game == game && i.kind == InviteKind::Join)
-            .map(|i| i.id.clone())
-            .collect();
-        let mut tell = Tell::new();
-        for id in started {
-            if let Some(invite) = self.live.remove(&id) {
-                tell.push((invite.from.clone(), invite.gone(None)));
-                tell.push((invite.to.clone(), invite.gone(None)));
-            }
-        }
-        tell
+        self.end(|i| i.game == game && i.kind == InviteKind::Join)
+    }
+
+    /// Drops the `join` invites to `game` of `from`, who left it.
+    pub(crate) fn close_left(&mut self, game: &str, from: &str) -> Tell {
+        self.end(|i| i.game == game && i.from == from && i.kind == InviteKind::Join)
+    }
+
+    /// Drops every invite between two accounts that are friends no more.
+    pub(crate) fn close_between(&mut self, one: &str, other: &str) -> Tell {
+        self.end(|i| [(one, other), (other, one)].contains(&(&*i.from, &*i.to)))
+    }
+
+    /// Who is told of invite `id`, and what, while it is open.
+    pub(crate) fn news(&self, id: &str, now: Instant) -> Option<(&str, Down)> {
+        let invite = self.live.get(id).filter(|i| i.live(now))?;
+        Some((&invite.to, invite.frame(now)))
     }
 
     /// `caller` closes invite `id`: its invitee declines (`declined`) or
@@ -239,20 +253,7 @@ impl Invites {
 
     /// Drops the invites that lapsed by `now`.
     pub(crate) fn sweep(&mut self, now: Instant) -> Tell {
-        let lapsed: Vec<String> = self
-            .live
-            .values()
-            .filter(|i| !i.live(now))
-            .map(|i| i.id.clone())
-            .collect();
-        let mut tell = Tell::new();
-        for id in lapsed {
-            if let Some(invite) = self.live.remove(&id) {
-                tell.push((invite.from.clone(), invite.gone(None)));
-                tell.push((invite.to.clone(), invite.gone(None)));
-            }
-        }
-        tell
+        self.end(|i| !i.live(now))
     }
 
     /// Drops every invite from or to `accounts` (deleted).
@@ -480,5 +481,37 @@ mod tests {
         assert_eq!(drafts, [frame]);
         assert_eq!(invites.open_for("other", now).1, []);
         assert_eq!(invites.open_for("me", now + LIFETIME), (vec![], vec![]));
+    }
+    #[test]
+    fn invites_end_with_the_inviters_place_and_with_the_friendship() {
+        let now = Instant::now();
+        let ids = |invites: &Invites| {
+            let mut ids: Vec<String> = invites.live.keys().cloned().collect();
+            ids.sort_unstable();
+            ids
+        };
+        let told = |tell: Tell| {
+            let mut who: Vec<String> = tell.into_iter().map(|(who, _)| who).collect();
+            who.sort_unstable();
+            who
+        };
+        let mut invites = Invites::default();
+        for (id, sides, game, kind) in [
+            ("a", ("ann", "bob"), "one", InviteKind::Join),
+            ("b", ("cat", "bob"), "one", InviteKind::Join),
+            ("c", ("ann", "bob"), "two", InviteKind::Join),
+            ("d", ("bob", "ann"), "three", InviteKind::Watch),
+            ("e", ("ann", "cat"), "two", InviteKind::Join),
+        ] {
+            invites.add(invite(id, sides, game, kind, now));
+        }
+        assert_eq!(told(invites.close_left("one", "ann")), ["ann", "bob"]);
+        assert_eq!(ids(&invites), ["b", "c", "d", "e"], "cat still sits there");
+        assert!(invites.news("a", now).is_none());
+        assert_eq!(invites.news("b", now).unwrap().0, "bob");
+        assert!(invites.news("b", now + LIFETIME).is_none());
+        let both = ["ann", "ann", "bob", "bob"];
+        assert_eq!(told(invites.close_between("bob", "ann")), both);
+        assert_eq!(ids(&invites), ["b", "e"], "each has other friends");
     }
 }

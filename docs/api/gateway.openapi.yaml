@@ -3658,9 +3658,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "429":
-          description: >-
-            Draft or game limit reached, or eight wrong passwords for this draft by this
-            account in five minutes
+          description: "Draft or game limit reached, or too many wrong passwords in five minutes: eight for this draft by this account, 32 from this address, or 96 for this draft"
           content:
             application/json:
               schema:
@@ -4882,7 +4880,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "429":
-          description: Eight wrong passwords for this room by this account in five minutes
+          description: "Too many wrong passwords in five minutes: eight for this room by this account, 32 from this address, or 96 for this room"
           content:
             application/json:
               schema:
@@ -6814,7 +6812,9 @@ paths:
   "/social/friends/{tag}":
     delete:
       summary: End a friendship
-      description: Ends the friendship with this player; both are told.
+      description: |-
+        Ends the friendship with this player, and the open invites
+        between the two; both are told.
       operationId: social_unfriend
       tags:
       - Social
@@ -6861,7 +6861,7 @@ paths:
       summary: Block a player
       description: |-
         Blocks a player, by tag, which also ends a friendship and
-        the requests both ways. Their messages are no longer delivered to the
+        the requests and open invites both ways. Their messages are no longer delivered to the
         caller; they are told that a friendship or request ended, never of the
         block.
       operationId: social_block
@@ -7506,8 +7506,10 @@ paths:
         Invites a friend to the draft the caller sits in, while it
         waits for players and has a free seat. It stands ten minutes, ends with
         the draft's start and replaces an earlier invite of that friend to that
-        draft. It stands in for the draft's password as `invite` of `Join` at
-        `POST /lobby/draft`. Older gateways have no such route.
+        draft. It also ends when the caller leaves the draft and with the
+        friendship. It stands in for the draft's password as `invite` of `Join`
+        at `POST /lobby/draft`. A gateway from before it answers `405`: `doors` of
+        `GET /lobby/draft` says beforehand whether there is one.
       operationId: social_invite_to_draft
       tags:
       - Social
@@ -9990,6 +9992,9 @@ components:
           oneOf:
           - $ref: "#/components/schemas/DraftTable"
           - type: "null"
+        doors:
+          type: boolean
+          description: "Whether `Create` and `Join` take a password and `POST /social/invites/draft` invites here: true, and absent from a gateway before that."
     DraftMatch:
       type: object
       required:

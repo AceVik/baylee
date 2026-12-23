@@ -15,6 +15,7 @@ use baylee_protocol::social::{
 };
 use common::{
     Socket, WAIT_BUDGET, ask_ticket, attach_agent, dial, http, json_field, login, spawn_gateway,
+    spawn_gateway_with,
 };
 use futures_util::{SinkExt, StreamExt};
 use tokio_tungstenite::tungstenite::Message;
@@ -336,6 +337,7 @@ fn pod(port: u16, host: &Account, password: &str) -> String {
         }}),
     );
     assert_eq!(status, 200, "a waiting draft: {answer}");
+    assert_eq!(json(&answer)["doors"], true);
     let room = &json(&answer)["current"]["room"];
     assert_eq!(room["locked"], !password.is_empty());
     room["id"].as_str().expect("an id").to_owned()
@@ -469,6 +471,192 @@ async fn an_invite_to_a_draft_opens_its_locked_door_once_and_to_nobody_else() {
     assert_eq!(invite_gone(&mut bob_ws, &late).await, None);
     assert_eq!(join(&bob, serde_json::json!({ "invite": late })).0, 404);
     assert_eq!(invite_to_draft(port, &ann, &bob, &pod).0, 403);
+}
+
+/// Sits down at the draft `pod` with `invite`.
+fn join_draft(port: u16, pod: &str, who: &Account, invite: &str) -> u16 {
+    let body = serde_json::json!({ "Join": { "id": pod, "invite": invite } });
+    draft(port, who, &body).0
+}
+
+fn created((status, body): (u16, String)) -> String {
+    assert_eq!(status, 201, "{body}");
+    json_field(&body, "id").to_owned()
+}
+
+#[tokio::test]
+async fn an_invite_ends_with_the_friendship_both_ways() {
+    let gw = spawn_gateway("social_invites_friendship");
+    let port = gw.port;
+    let ann = account(port, "ann");
+    let bob = account(port, "bob");
+    let cat = account(port, "cat");
+    befriend(port, &ann, &bob);
+    befriend(port, &ann, &cat);
+    let devices = [device(port, &ann, 1), device(port, &bob, 2)];
+    let (mut ann_ws, _) = open(port, &ann, &devices[0]).await;
+    let (mut bob_ws, _) = open(port, &bob, &devices[1]).await;
+
+    let pod = pod(port, &ann, "kitchen-only");
+    let kitchen = room(port, &bob, 2, "other");
+    let to_bob = created(invite_to_draft(port, &ann, &bob, &pod));
+    let to_cat = created(invite_to_draft(port, &ann, &cat, &pod));
+    let to_ann = created(invite(port, &bob, &ann, &kitchen));
+    let path = format!("/social/friends/{}", ann.tag);
+    let (status, body) = http(port, "DELETE", &path, Some(&bob.session), "");
+    assert_eq!(status, 204, "{body}");
+    for ws in [&mut ann_ws, &mut bob_ws] {
+        // In whatever order, and not the one to cat.
+        let mut gone = Vec::new();
+        while gone.len() < 2 {
+            let end = wait_for(ws, "an end", |d| matches!(d, Down::InviteGone { .. })).await;
+            let Down::InviteGone { id, answer: None } = end else {
+                panic!("nobody answered: {end:?}");
+            };
+            gone.push(id);
+        }
+        assert!(gone.contains(&to_bob) && gone.contains(&to_ann), "{gone:?}");
+    }
+    assert_eq!(join_draft(port, &pod, &bob, &to_bob), 403);
+    let (status, _) = join(
+        port,
+        &kitchen,
+        &ann,
+        &serde_json::json!({ "invite": to_ann }),
+    );
+    assert_eq!(status, 403);
+
+    // Another friend's stands, until that friend is blocked.
+    let body = serde_json::json!({ "tag": cat.tag }).to_string();
+    let (status, body) = http(port, "POST", "/social/blocks", Some(&ann.session), &body);
+    assert_eq!(status, 204, "{body}");
+    assert_eq!(invite_gone(&mut ann_ws, &to_cat).await, None);
+    assert_eq!(join_draft(port, &pod, &cat, &to_cat), 403);
+}
+
+#[tokio::test]
+async fn an_invite_ends_when_its_inviter_leaves_and_another_players_stands() {
+    let gw = spawn_gateway("social_invites_left");
+    let port = gw.port;
+    let ann = account(port, "ann");
+    let bob = account(port, "bob");
+    let cat = account(port, "cat");
+    befriend(port, &ann, &cat);
+    befriend(port, &bob, &cat);
+    let cat_device = device(port, &cat, 3);
+    let (mut cat_ws, _) = open(port, &cat, &cat_device).await;
+
+    let pod = pod(port, &ann, "kitchen-only");
+    let word = serde_json::json!({ "id": pod, "password": "kitchen-only" });
+    let seated = draft(port, &bob, &serde_json::json!({ "Join": word }));
+    assert_eq!(seated.0, 200, "{}", seated.1);
+    let by_ann = created(invite_to_draft(port, &ann, &cat, &pod));
+    let by_bob = created(invite_to_draft(port, &bob, &cat, &pod));
+    let away = serde_json::json!({ "Leave": { "id": pod } });
+    assert_eq!(draft(port, &ann, &away).0, 200);
+    assert_eq!(invite_gone(&mut cat_ws, &by_ann).await, None);
+    assert_eq!(join_draft(port, &pod, &cat, &by_ann), 403);
+    assert_eq!(join_draft(port, &pod, &cat, &by_bob), 200);
+    for who in [&cat, &bob] {
+        assert_eq!(draft(port, who, &away).0, 200);
+    }
+
+    let kitchen = room(port, &ann, 4, "other");
+    let word = serde_json::json!({ "password": "other" });
+    assert_eq!(join(port, &kitchen, &bob, &word).0, 200);
+    let by_ann = created(invite(port, &ann, &cat, &kitchen));
+    let by_bob = created(invite(port, &bob, &cat, &kitchen));
+    leave(port, &kitchen, &ann);
+    assert_eq!(invite_gone(&mut cat_ws, &by_ann).await, None);
+    let with = |id: &str| join(port, &kitchen, &cat, &serde_json::json!({ "invite": id })).0;
+    assert_eq!(with(&by_ann), 403);
+    assert_eq!(with(&by_bob), 200);
+}
+
+/// Whichever comes first, no invite is left to a draft its inviter is not in.
+#[tokio::test]
+async fn an_invite_sent_while_its_inviter_leaves_does_not_stay() {
+    let gw = spawn_gateway("social_invites_race");
+    let port = gw.port;
+    let ann = account(port, "ann");
+    let bob = account(port, "bob");
+    befriend(port, &ann, &bob);
+    let bob_device = device(port, &bob, 2);
+    for round in 0..24_u32 {
+        let pod = pod(port, &ann, "");
+        std::thread::scope(|both| {
+            both.spawn(|| invite_to_draft(port, &ann, &bob, &pod));
+            // From the start of the one to its end, a step further each time.
+            std::thread::sleep(std::time::Duration::from_micros(250) * round);
+            let away = serde_json::json!({ "Leave": { "id": pod } });
+            assert_eq!(draft(port, &ann, &away).0, 200);
+        });
+    }
+    let (_, snapshot) = open(port, &bob, &bob_device).await;
+    assert!(snapshot.draft_invites.is_empty(), "{snapshot:?}");
+}
+
+/// `POST path` by `who` as the address `from`, behind a proxy the gateway
+/// trusts: its status.
+fn post_from(port: u16, from: &str, who: &Account, path: &str, body: &serde_json::Value) -> u16 {
+    use std::io::{Read, Write};
+    let body = body.to_string();
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connected");
+    write!(
+        stream,
+        "POST {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nX-Forwarded-For: {from}\r\n\
+         Authorization: Bearer {}\r\nContent-Type: application/json\r\n\
+         Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        who.session,
+        body.len()
+    )
+    .expect("written");
+    let mut raw = String::new();
+    stream.read_to_string(&mut raw).expect("read");
+    let status = raw.split_whitespace().nth(1);
+    status.and_then(|s| s.parse().ok()).expect("a status")
+}
+
+#[tokio::test]
+async fn wrong_passwords_are_counted_per_address_over_rooms_and_drafts() {
+    let trusted = [("BAYLEE_TRUSTED_PROXIES", "127.0.0.1".to_owned())];
+    let gw = spawn_gateway_with("social_doors_address", &trusted);
+    let port = gw.port;
+    let ann = account(port, "ann");
+    let bob = account(port, "bob");
+    let pod = pod(port, &ann, "kitchen-only");
+    let kitchen = room(port, &bob, 2, "other");
+    let guests: Vec<Account> = (0..3)
+        .map(|_| {
+            let (status, body) = http(port, "POST", "/auth/guest", None, "{}");
+            assert_eq!(status, 200, "{body}");
+            Account {
+                session: json_field(&body, "token").to_owned(),
+                tag: String::new(),
+                handle: String::new(),
+            }
+        })
+        .collect();
+    let (here, elsewhere) = ("203.0.113.9", "198.51.100.7");
+    let to_room = format!("/lobby/games/{kitchen}/join");
+    let at_room = |from: &str, who: &Account, word: &str| {
+        let body = serde_json::json!({ "password": word });
+        post_from(port, from, who, &to_room, &body)
+    };
+    let at_draft = |from: &str, who: &Account, word: &str| {
+        let body = serde_json::json!({ "Join": { "id": pod, "password": word } });
+        post_from(port, from, who, "/lobby/draft", &body)
+    };
+    for guest in &guests[..2] {
+        for _ in 0..8 {
+            assert_eq!(at_room(here, guest, "wrong"), 403);
+            assert_eq!(at_draft(here, guest, "wrong"), 403);
+        }
+    }
+    let late = &guests[2];
+    assert_eq!(at_room(here, late, "other"), 429);
+    assert_eq!(at_draft(here, late, "kitchen-only"), 429);
+    assert_eq!(at_draft(elsewhere, late, "kitchen-only"), 200);
 }
 
 #[tokio::test]

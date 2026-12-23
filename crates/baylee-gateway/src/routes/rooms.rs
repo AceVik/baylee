@@ -4,7 +4,9 @@
 use super::submitted_deck::SubmittedDeck;
 use crate::{
     Deserialize, ErrorBody, HeaderMap, Json, LobbyGame, LobbyState, MAX_SEATS, Path, Shared, State,
-    StatusCode, ai_preset, auth, authed, chair, clock, engine, err, err_saying, listing, lobby,
+    StatusCode, ai_preset, auth, authed, chair, clock,
+    connection::Address,
+    engine, err, err_saying, listing, lobby,
     routes::{LobbyListing, SeatGrant},
     table_prints, try_start,
 };
@@ -308,10 +310,11 @@ pub(crate) struct JoinGameBody {
 /// @return 403: `$ErrorBody` "The account is banned (`ban`) or must accept the terms first (`terms_required`), the password is wrong or missing (`wrong password`), or the deck is someone else's (`not your deck`)"
 /// @return 404: `$ErrorBody` "No such room (`no such game`) or deck (`no such deck`)"
 /// @return 409: `$ErrorBody` "The game has started, the caller already sits there, the chair is taken, the table is full, the deck holds a card blocked here, or the caller is still playing a running game"
-/// @return 429: `$ErrorBody` "Eight wrong passwords for this room by this account in five minutes"
+/// @return 429: `$ErrorBody` "Too many wrong passwords in five minutes: eight for this room by this account, 32 from this address, or 96 for this room"
 /// @return 503: `$ErrorBody` "The account store is unavailable, or the gateway's database is"
 pub(crate) async fn join_game(
     State(state): State<Shared>,
+    Address(address): Address,
     headers: HeaderMap,
     Path(id): Path<String>,
     Json(body): Json<JoinGameBody>,
@@ -348,8 +351,9 @@ pub(crate) async fn join_game(
                 .fits(invite, &account_id, &id, std::time::Instant::now())
         });
         crate::door::pass(
-            &state.sign_in_limiter,
-            (&account_id, &id),
+            &state.door,
+            &id,
+            (&account_id, address.as_deref()),
             game.password_hash.as_deref(),
             body.password.as_deref(),
             invited,
@@ -400,9 +404,7 @@ pub(crate) async fn join_game(
             &id,
             std::time::Instant::now(),
         );
-        for (to, frame) in tell {
-            state.social.push(&to, &frame);
-        }
+        state.social.tell(tell);
         game.review_decks(facts.as_ref(), Some(seat));
         seat
     };
@@ -1040,6 +1042,8 @@ pub(crate) async fn leave_game(
         return Err(err(StatusCode::NOT_FOUND, "you are not at this table"));
     }
     drop(lobby);
+    let tell = state.social.invites.lock().close_left(&id, &account_id);
+    state.social.tell(tell);
     chair::revoke(&state, &id, &account_id);
     crate::seathost::stop_unseated(&state);
     state.lobby_moved();
