@@ -11355,6 +11355,7 @@ impl Tx<'_> {
                             | "BecomeMonstrous"
                             | "BecomesMonstrous"
                             | "Scry"
+                            | "CounterAddedAll"
                     )
                 ) =>
             {

@@ -4698,6 +4698,16 @@ Filters:
   without dying". It looks back (CR 603.10a) and triggers for each permanent.
 - `Trigger::OneOrMoreBecomeTapped(filter)` — once for permanents tapped at one
   time (CR 603.2c); entering tapped is not becoming tapped (CR 603.2e).
+- `Trigger::CountersPutTogether { kind, by, filter }` — "whenever you put one or
+  more +1/+1 counters on one or more other Heroes you control": once for all the
+  counters of the kind that one instruction puts on such permanents, and
+  `Amount::EventAmount` is how many they are together. `Trigger::CountersPut`
+  and `Trigger::CountersPlaced` trigger for each permanent. A permanent that
+  enters with counters is a time of its own.
+- `Trigger::Performs` with `KeywordAction::LeaveToChance` — "whenever you discard
+  one or more cards at random, select targets or choose modes at random, flip one
+  or more coins, or roll one or more dice": once for each time. Whatever makes a
+  player select at random calls `GameState::note_chance`.
 - `Trigger::AnyOf(&[…])` — one ability with several trigger events, "whenever you
   scry or surveil", so that "only once each turn" counts them together.
 - `Trigger::OnlyOnce(&…)` — "this ability triggers only once", marked on the

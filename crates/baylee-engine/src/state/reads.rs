@@ -2251,6 +2251,7 @@ fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
         | Trigger::ChangesZoneAll { filter: f, .. }
         | Trigger::Performs { filter: f, .. }
         | Trigger::CountersPut { filter: f, .. }
+        | Trigger::CountersPutTogether { filter: f, .. }
         | Trigger::DamageAtOnce {
             source: f,
             to: DealtTo::Anything | DealtTo::Player(_),
@@ -2763,6 +2764,7 @@ fn trigger_reads_fm(
         | Trigger::ChangesZoneAll { filter: f, .. }
         | Trigger::Performs { filter: f, .. }
         | Trigger::CountersPut { filter: f, .. }
+        | Trigger::CountersPutTogether { filter: f, .. }
         | Trigger::DamageAtOnce {
             source: f,
             to: DealtTo::Anything | DealtTo::Player(_),

@@ -956,6 +956,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // CR 601.2h: costs with a random element are paid after the others,
         // out of the hand the others left. The card being cast is on the
         // stack by now in all but this object's bookkeeping (CR 601.2a).
+        let mut random_discard = false;
         for _ in super::wizard_cost_parts(face, wizard.cost_choice())
             .filter(|part| matches!(part, CostPart::DiscardRandom))
         {
@@ -972,6 +973,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
             let at = self.state.rng.below(hand.len() as u64) as usize;
             self.state.discard_card(hand[at], player, Cause::Cost, None);
+            random_discard = true;
+        }
+        if random_discard {
+            self.state.note_chance(player);
         }
 
         // Move the card to the stack as a spell. The targeting requirement

@@ -488,3 +488,64 @@ fn exiled_lands_come_back_tapped() {
     );
     refused(&surfer("Creature"));
 }
+
+/// Five lines of the script are one ability, and none of them is read when the
+/// card does not say all five.
+#[test]
+fn what_is_left_to_chance_is_one_ability() {
+    let line = |event: &str, rest: &str| {
+        format!("T:Mode$ {event} | TriggerZones$ Battlefield | {rest} | Execute$ Gain\n")
+    };
+    let all = [
+        line("DiscardedAll", "ValidPlayer$ You | Random$ True"),
+        line(
+            "BecomesTargetOnce",
+            "ValidCause$ Card.YouCtrl | Random$ True | Secondary$ True",
+        ),
+        line(
+            "FacesDilemma",
+            "ValidPlayer$ You | Random$ True | Secondary$ True",
+        ),
+        line("FlippedCoinOnce", "ValidPlayer$ You | Secondary$ True"),
+        line("RolledDieOnce", "ValidPlayer$ You | Secondary$ True"),
+    ]
+    .concat();
+    let says_all = "Oracle:Whenever you discard one or more cards at random, select one or more targets at random, choose one or more modes at random, flip one or more coins, or roll one or more dice, you gain 5 life.";
+    let text = said(&creature(&format!("{all}{GAIN}\n{says_all}")));
+    let trigger = "triggered!(Trigger::Performs { action: KeywordAction::LeaveToChance, who: PlayerRel::You, filter: &Filter::Any }";
+    assert_eq!(text.matches("triggered!(").count(), 1, "{text}");
+    assert!(text.contains(trigger), "{text}");
+    let first = line("DiscardedAll", "ValidPlayer$ You | Random$ True");
+    refused(&creature(&format!(
+        "{first}{GAIN}\nOracle:Whenever you discard one or more cards at random, you gain 5 life."
+    )));
+    refused(&creature(&format!(
+        "{}{GAIN}\n{says_all}",
+        line("DiscardedAll", "ValidPlayer$ Opponent | Random$ True")
+    )));
+}
+
+/// Once for all of them: the kind, who puts them and what gets them.
+#[test]
+fn counters_put_on_several_permanents_are_one_event() {
+    let line = |rest: &str| {
+        creature(&format!(
+            "T:Mode$ CounterAddedAll | Valid$ Goblin.Other+YouCtrl | TriggerZones$ Battlefield | {rest}Execute$ Gain\n{GAIN}"
+        ))
+    };
+    for (rest, trigger) in [
+        (
+            "CounterType$ P1P1 | ValidSource$ You | ",
+            "Trigger::CountersPutTogether { kind: CounterKind::P1P1, by: PlayerRel::You, filter: &TRIGGER1 }",
+        ),
+        (
+            "CounterType$ LOYALTY | ",
+            "Trigger::CountersPutTogether { kind: CounterKind::Loyalty, by: PlayerRel::EachPlayer, filter: &TRIGGER1 }",
+        ),
+    ] {
+        let text = said(&line(rest));
+        assert!(text.contains(trigger), "{text}");
+    }
+    refused(&line(""));
+    refused(&line("CounterType$ P1P1 | ValidSource$ Opponent | "));
+}

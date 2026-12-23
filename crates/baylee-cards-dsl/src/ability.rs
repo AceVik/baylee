@@ -1858,6 +1858,18 @@ pub enum Trigger {
     /// instruction taps them (CR 603.2c, 603.2e). A permanent that enters
     /// tapped does not become tapped.
     OneOrMoreBecomeTapped(&'static Filter),
+    /// "Whenever you put one or more +1/+1 counters on one or more other
+    /// Heroes you control": once for all the counters of the kind that one
+    /// instruction puts on such permanents, those they enter with included
+    /// (CR 122.6). `EventAmount` is how many they are together.
+    CountersPutTogether {
+        /// Which counters.
+        kind: crate::CounterKind,
+        /// Who puts them.
+        by: crate::PlayerRel,
+        /// What receives them.
+        filter: &'static Filter,
+    },
 }
 
 /// Who or what is dealt the damage of [`Trigger::DamageAtOnce`].
@@ -1894,6 +1906,13 @@ pub enum KeywordAction {
     /// its counters, and also when it has left the battlefield in the
     /// meantime, as it was last there (CR 701.50c).
     Connive,
+    // Lane "triggers2", appended to preserve replay identities.
+    /// A player leaves something to chance: discards one or more cards at
+    /// random, selects one or more targets or modes at random, flips one or
+    /// more coins or rolls one or more dice, once for each time and however
+    /// many they are. No keyword action of the rules, only what one sentence
+    /// lists.
+    LeaveToChance,
 }
 
 /// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].

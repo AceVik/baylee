@@ -1,9 +1,10 @@
 //! Trigger conditions made of others: one ability for two events
 //! ([`Trigger::AnyOf`]), one that triggers only once
 //! ([`Trigger::OnlyOnce`]), and one trigger for permanents that become tapped
-//! together ([`Trigger::OneOrMoreBecomeTapped`]).
+//! together ([`Trigger::OneOrMoreBecomeTapped`]) or get counters together
+//! ([`Trigger::CountersPutTogether`]).
 use baylee_cards_dsl::{Filter, Trigger};
-use baylee_core::ids::PlayerId;
+use baylee_core::ids::{DamageSourceRef, PlayerId};
 
 use super::matching;
 use crate::event::{Cause, GameEvent, JournalEntry};
@@ -121,4 +122,71 @@ fn same_tapping(event: &GameEvent, cause: Cause) -> bool {
         GameEvent::BecameAttacker { .. } | GameEvent::PermanentExerted { .. } => true,
         _ => false,
     }
+}
+
+/// How many counters [`Trigger::CountersPutTogether`] hears where `event` is
+/// the first of them, and nothing for the others put at the same time or for
+/// any other trigger.
+///
+/// Together are counters of one kind with nothing journalled in between; a
+/// permanent that gets that kind a second time gets it from the next
+/// instruction.
+pub(super) fn counters_put_together(
+    trigger: &Trigger,
+    event: &GameEvent,
+    batch: &[JournalEntry],
+    state: &GameState,
+    context: RuleContext,
+    you: PlayerId,
+) -> Option<u32> {
+    let Trigger::CountersPutTogether { kind, by, filter } = trigger else {
+        return None;
+    };
+    let is_counter = |event: &GameEvent| matches!(event, GameEvent::CounterChanged { .. });
+    if !is_counter(event) {
+        return None;
+    }
+    let at = super::event_groups::index_of_event(event, batch)?;
+    let start = batch[..at]
+        .iter()
+        .rposition(|entry| !is_counter(&entry.event))
+        .map_or(0, |before| before + 1);
+    let mut reached: smallvec::SmallVec<[DamageSourceRef; 8]> = smallvec::SmallVec::new();
+    let (mut first, mut sum) = (None, 0_u32);
+    for (index, entry) in batch.iter().enumerate().skip(start) {
+        let GameEvent::CounterChanged {
+            object,
+            version,
+            by: placer,
+            kind: what,
+            old,
+            new,
+            ..
+        } = entry.event
+        else {
+            break;
+        };
+        let Some(placer) = placer.filter(|_| what == *kind && new > old) else {
+            continue;
+        };
+        let receiver = DamageSourceRef { object, version };
+        if reached.contains(&receiver) {
+            if index > at {
+                break;
+            }
+            reached.clear();
+            (first, sum) = (None, 0);
+        }
+        reached.push(receiver);
+        let heard = crate::eval::players_for_source(*by, state, you, Some(context.source))
+            .is_some_and(|seats| seats.contains(&placer))
+            && state.source_object(receiver).is_some_and(|object| {
+                crate::eval::matches_with_context(filter, state, object, you, context)
+            });
+        if heard {
+            first = first.or(Some(index));
+            sum = sum.saturating_add(u32::from(new - old));
+        }
+    }
+    (first == Some(at)).then_some(sum)
 }

@@ -1261,6 +1261,16 @@ impl Tx<'_> {
                 self.lane_triggers_event(mode, p)
             }
             "TapAll" => self.lane_triggers2_tap_all_trigger(p),
+            "CounterAddedAll" => self.lane_triggers2_counters_together(p),
+            // Written by [`Self::lane_triggers2_triggered`] itself.
+            "LeavesToChance" => {
+                p.take("ValidPlayer");
+                Some(
+                    "Trigger::Performs { action: KeywordAction::LeaveToChance, \
+                     who: PlayerRel::You, filter: &Filter::Any }"
+                        .to_string(),
+                )
+            }
             other => self.deny(format!("trigger mode `{other}`")),
         }
     }
@@ -5511,6 +5521,7 @@ impl Tx<'_> {
             | "FacesDilemma"
             | "Connives"
             | "CounterPlayerAddedAll"
+            | "CounterAddedAll"
             | "DamageAll" => true,
             "AbilityCast" => !p
                 .peek("ValidCard")
@@ -7251,6 +7262,7 @@ impl Tx<'_> {
                     | "FacesDilemma"
                     | "Connives"
                     | "CounterPlayerAddedAll"
+                    | "CounterAddedAll"
             ) {
                 return None;
             }

@@ -792,8 +792,10 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::Performs { action, .. } => match action {
             baylee_cards_dsl::KeywordAction::FaceDilemma => &["a dilemma"],
             baylee_cards_dsl::KeywordAction::Connive => &["connives"],
+            baylee_cards_dsl::KeywordAction::LeaveToChance => &["at random"],
         },
         T::CountersPut { .. } => &["put one or more counters", "puts one or more counters"],
+        T::CountersPutTogether { .. } => &["counters"],
         T::DamageAtOnce { .. } => &["deal", "damage"],
     }
 }
@@ -925,6 +927,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::DealtCombatDamage(filter)
         | Trigger::Performs { filter, .. }
         | Trigger::CountersPut { filter, .. }
+        | Trigger::CountersPutTogether { filter, .. }
         | Trigger::SpellCast(filter)
         | Trigger::SpellCastUsingSourceMana(filter)
         | Trigger::SpellCastOrCopied(filter)

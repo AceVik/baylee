@@ -2627,6 +2627,7 @@ mod announcement_context;
 mod buyback_tests;
 mod cancel_cast;
 pub(crate) mod cast_wizard;
+mod chance;
 #[cfg(feature = "test-support")]
 pub mod checkpoint;
 #[cfg(not(feature = "test-support"))]

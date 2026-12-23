@@ -2177,6 +2177,10 @@ fn matches(
         (Trigger::DayNightChanges, GameEvent::DayNightChanged { previous, .. }) => {
             previous.is_some()
         }
+        (Trigger::CountersPutTogether { .. }, GameEvent::CounterChanged { .. }) => {
+            super::compound::counters_put_together(trigger, event, batch, state, context, you)
+                .is_some()
+        }
         (
             Trigger::Performs { .. } | Trigger::CountersPut { .. } | Trigger::DamageAtOnce { .. },
             _,

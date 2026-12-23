@@ -68,6 +68,8 @@ mod greatest_toughness;
 mod land_transformations;
 mod lane_triggers;
 mod lane_triggers2_attacks;
+mod lane_triggers2_chance;
+mod lane_triggers2_counters;
 mod lane_triggers2_events;
 mod lane_triggers2_history;
 mod lane_triggers2_that_player;

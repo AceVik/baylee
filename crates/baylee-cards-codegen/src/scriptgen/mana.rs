@@ -2197,7 +2197,8 @@ impl Tx<'_> {
                         "ChangesZoneAll"
                             | "DiscardedAll"
                             | "AttackersDeclared"
-                            | "AttackersDeclaredOneTarget",
+                            | "AttackersDeclaredOneTarget"
+                            | "CounterAddedAll",
                     )
                 ))
         {

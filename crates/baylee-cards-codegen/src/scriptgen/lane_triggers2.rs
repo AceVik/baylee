@@ -2,7 +2,7 @@
 //! or battle the sentence describes, a permanent that leaves for somewhere
 //! else than the graveyard, permanents that become tapped together, one
 //! ability printed for two events, and "this ability triggers only once".
-use super::{Chain, Params, Tx};
+use super::{Chain, Params, Tx, counter_kind};
 
 /// What a script asks again of the attacked player as the effect happens.
 const STILL_THE_MONARCH: [&str; 2] = [
@@ -45,12 +45,75 @@ fn split_trigger(ability: &str) -> Option<(&str, &str)> {
     None
 }
 
+/// What a player leaves to chance, as the script asks for it and as the card
+/// says it.
+const CHANCES: [(&str, &str); 5] = [
+    ("DiscardedAll", "discard one or more cards at random"),
+    ("BecomesTargetOnce", "select one or more targets at random"),
+    ("FacesDilemma", "choose one or more modes at random"),
+    ("FlippedCoinOnce", "flip one or more coins"),
+    ("RolledDieOnce", "roll one or more dice"),
+];
+
 impl Tx<'_> {
+    /// "Whenever you discard one or more cards at random, select one or more
+    /// targets at random, …, or roll one or more dice": one ability, which the
+    /// script writes once for each of the five.
+    #[allow(clippy::option_option)]
+    fn lane_triggers2_chance(&mut self, mode: &str, spec: &str) -> Option<Option<()>> {
+        if !CHANCES.iter().any(|(event, _)| *event == mode) {
+            return None;
+        }
+        let said = self.oracle.to_ascii_lowercase();
+        if !CHANCES.iter().all(|(_, sentence)| said.contains(sentence)) {
+            return None;
+        }
+        let whose = if mode == "BecomesTargetOnce" {
+            "ValidCause$ Card.YouCtrl"
+        } else {
+            "ValidPlayer$ You"
+        };
+        let kept: Vec<&str> = spec
+            .split('|')
+            .map(str::trim)
+            .filter(|part| !part.starts_with("Mode$") && *part != "Random$ True")
+            .collect();
+        if !kept.contains(&whose) {
+            return Some(self.deny(format!("a `{mode}` trigger at random")));
+        }
+        let again = kept.contains(&"Secondary$ True");
+        let kept: Vec<&str> = kept
+            .into_iter()
+            .filter(|part| *part != whose && *part != "Secondary$ True")
+            .collect();
+        let from = self.body.abilities.len();
+        let line = format!(
+            "Mode$ LeavesToChance | ValidPlayer$ You | {}",
+            kept.join(" | ")
+        );
+        if self.triggered(&line).is_none() {
+            return Some(None);
+        }
+        if again {
+            // The same ability for the next of the five.
+            match &self.body.abilities[..] {
+                [.., first, second] if self.body.abilities.len() == from + 1 && first == second => {
+                    self.body.abilities.pop();
+                }
+                _ => return Some(self.deny(format!("a `{mode}` trigger of its own"))),
+            }
+        }
+        Some(Some(()))
+    }
+
     /// A trigger line whose limit counts for more than one line, or for the
     /// whole game. The outer `None` leaves the line to the older readers.
     #[allow(clippy::option_option)]
     pub(super) fn lane_triggers2_triggered(&mut self, spec: &str) -> Option<Option<()>> {
         let (mode, p) = Params::parse(spec)?;
+        if let Some(read) = self.lane_triggers2_chance(&mode, spec) {
+            return Some(read);
+        }
         if let Some(limit) = p.peek("GameActivationLimit") {
             if limit != "1" || p.has("ActivationLimit") {
                 return Some(self.deny(format!("`GameActivationLimit$ {limit}`")));
@@ -575,6 +638,28 @@ impl Tx<'_> {
         }
         p.take("CheckDefinedPlayer");
         Some("Condition::PlayerIs(PlayerRel::You, DefenderIs::Player(PlayerRel::MostLifeOrTied))")
+    }
+
+    /// `T:Mode$ CounterAddedAll`: "one or more +1/+1 counters are put on one
+    /// or more Humans you control".
+    pub(super) fn lane_triggers2_counters_together(&mut self, p: &mut Params) -> Option<String> {
+        let Some(valid) = p.take("Valid") else {
+            return self.deny("a `CounterAddedAll` trigger with no `Valid$`".to_string());
+        };
+        let code = p.take("CounterType").unwrap_or_default();
+        let Some(kind) = counter_kind(&code) else {
+            return self.deny(format!("a `CounterAddedAll` trigger for `{code}`"));
+        };
+        let by = match p.take("ValidSource").as_deref() {
+            None => "PlayerRel::EachPlayer",
+            Some("You") => "PlayerRel::You",
+            Some(other) => return self.deny(format!("`CounterAddedAll` by `{other}`")),
+        };
+        let expr = self.filter_expr(&valid)?;
+        let filter = self.body.filter_static("TRIGGER", &expr);
+        Some(format!(
+            "Trigger::CountersPutTogether {{ kind: {kind}, by: {by}, filter: &{filter} }}"
+        ))
     }
 
     /// `T:Mode$ TapAll`: one or more permanents become tapped together.
