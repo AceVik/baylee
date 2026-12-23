@@ -142,6 +142,9 @@ fn the_frozen_113_layout_has_no_untap_hold_on_its_objects() {
     assert!(!reader.is_waiting());
 }
 
+/// What the build before the marks made of `obj(7, 1)` on the frozen layout.
+const OBJECT_113: u64 = 0x77c7_50c4_99cc_abf3;
+
 /// View 118's `PublicObject::marks` is one number on the current layout, and
 /// the frozen version-113 layout has none: a permanent that carries some is
 /// written there like one without, reads back as such, and its digest never
@@ -180,6 +183,8 @@ fn the_frozen_113_layout_has_no_marks_on_its_objects() {
         with_legacy_mana(|| fingerprint(&marked)),
         with_legacy_mana(|| fingerprint(&plain))
     );
+    // The two could agree and both be wrong: the digest counts a field left out.
+    assert_eq!(with_legacy_mana(|| fingerprint(&plain)), OBJECT_113);
     assert_ne!(fingerprint(&marked), fingerprint(&plain));
 
     // They come and go in a patch.
