@@ -969,7 +969,7 @@ fn letters_on_the_nav_jump_to_the_section_they_begin() {
     let state = app.world().resource::<LobbyState>();
     assert_eq!(state.settings_section(), Section::Controls);
     let at = focused(&app).expect("focus");
-    assert_eq!((at.id, at.item), ("nav", 3), "focus on Controls");
+    assert_eq!((at.id, at.item), ("nav", 4), "focus on Controls");
 }
 
 /// The arrangement row says which arrangement is the default: its button
@@ -1067,6 +1067,44 @@ fn the_stop_chips_wrap_between_phases() {
             .map_or(0, |c| c.iter().count());
         assert_eq!(held, phase.rows().len(), "{phase:?}'s group holds others");
     }
+}
+
+/// One row per kind of notice, in one place: a press sets how loud it is,
+/// for the account, and the section's reset takes all of it back.
+#[test]
+fn a_kind_of_notice_is_set_in_its_row() {
+    use baylee_client_core::notices::{Kind, Level, Levels};
+    use baylee_client_core::settings_map::Section;
+    let mut app = settings_at(Section::Notifications);
+    let level = |app: &App| {
+        app.world()
+            .resource::<crate::prefs::Prefs>()
+            .all()
+            .chat
+            .notices
+            .of(Kind::Personal)
+    };
+    assert_eq!(level(&app), Level::Sound);
+    for wanted in [Level::Off, Level::Silent, Level::Sound, Level::Off] {
+        press(
+            &mut app,
+            Press::Settings(SettingsPress::Notice(Kind::Personal, wanted)),
+        );
+        assert_eq!(level(&app), wanted);
+    }
+    let drawn = presses(&mut app);
+    for kind in Kind::ALL {
+        for level in [Level::Off, Level::Silent, Level::Sound] {
+            assert_eq!(
+                drawn.contains(&Press::Settings(SettingsPress::Notice(kind, level))),
+                kind.levels().contains(&level),
+                "{kind:?} {level:?}"
+            );
+        }
+    }
+    let mut prefs = app.world_mut().resource_mut::<crate::prefs::Prefs>();
+    crate::settingsui::reset_section(Section::Notifications, &mut prefs, None);
+    assert_eq!(prefs.all().chat.notices, Levels::default());
 }
 
 /// Updates draws each of its switches once. Its first row was a settings

@@ -255,11 +255,29 @@ pub(crate) struct LaneBase {
     pub(crate) bottom: Val,
 }
 
-/// Keeps the shell's notices ("Bob sat down at your table") in the content
-/// area: left of the friends list and above the chat's pill or window
-/// (RC: they were clipped by the list). A phone's lane hangs from the top
-/// and is left alone; without a session, or at a table, it stands where the
-/// shell put it.
+/// How tall the lane may grow: three cards.
+const LANE_H: f32 = 260.0;
+/// Between it and the chat's window.
+const LANE_GAP: f32 = 16.0;
+
+/// How high the lane has to stand to be clear of the chat's `window`, where
+/// the two would meet: the player puts that window anywhere, and at its own
+/// place, bottom left, it is nowhere near. `lane` is the lane's left and
+/// right edge and its foot.
+fn clear_of(window: &Node, lane: (f32, f32, f32), zoom: f32) -> Option<f32> {
+    let px = |v: Val| if let Val::Px(v) = v { Some(v) } else { None };
+    let (left, width, bottom) = (px(window.left)?, px(window.width)?, px(window.bottom)?);
+    // Folded to its head it is as tall as that.
+    let top = bottom + px(window.height).unwrap_or(48.0 * zoom);
+    let (from, to, foot) = lane;
+    let meets = left < to && left + width > from && bottom < foot + LANE_H && top + LANE_GAP > foot;
+    meets.then_some(top + LANE_GAP)
+}
+
+/// Keeps the lane of notices in the content area: left of the friends list
+/// (RC: it was clipped by it) and clear of the chat's window. A phone's lane
+/// hangs from the top and is left alone; without a session, or at a table,
+/// it stands where it was put.
 #[allow(clippy::too_many_arguments, clippy::type_complexity)] // a Bevy system: the lane, its node and where it stood
 fn clear_the_lane(
     mut commands: Commands,
@@ -269,11 +287,21 @@ fn clear_the_lane(
     zoom: Res<super::zoom::Zoom>,
     (windows, scale): (Query<&Window>, Option<Res<UiScale>>),
     phase: Option<Res<State<crate::DuelPhase>>>,
-    mut lanes: Query<(Entity, &mut Node, Option<&LaneBase>), With<crate::lobby::ToastLane>>,
+    mut lanes: Query<
+        (Entity, &mut Node, Option<&LaneBase>),
+        With<crate::notices::place::ToastLane>,
+    >,
+    chats: Query<
+        &Node,
+        (
+            With<super::window::LobbyChat>,
+            Without<crate::notices::place::ToastLane>,
+        ),
+    >,
 ) {
     let at_table = phase.is_some_and(|p| *p.get() != crate::DuelPhase::Closed);
-    let window_h = windows.iter().next().map_or(720.0, |w| {
-        crate::hud::scale::desktop_space(w, scale.as_deref()).y
+    let window_w = windows.iter().next().map_or(1280.0, |w| {
+        crate::hud::scale::desktop_space(w, scale.as_deref()).x
     });
     for (lane, mut node, base) in &mut lanes {
         let base = base.copied().unwrap_or_else(|| {
@@ -288,12 +316,19 @@ fn clear_the_lane(
             continue;
         };
         let (right, bottom) = if host.active() && !at_table {
-            let chat = if ui.open && !ui.minimised {
-                super::window::lobby_panel_height(window_h) + 16.0
+            let right = right + slide.room(zoom.0);
+            let to = window_w - right;
+            let width = if let Val::Px(w) = node.width {
+                w
             } else {
-                64.0 * zoom.0
+                290.0
             };
-            (right + slide.room(zoom.0), bottom.max(chat))
+            let clear = chats
+                .iter()
+                .next()
+                .filter(|_| ui.open)
+                .and_then(|chat| clear_of(chat, (to - width, to, bottom), zoom.0));
+            (right, clear.unwrap_or(bottom))
         } else {
             (right, bottom)
         };

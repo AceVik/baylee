@@ -571,7 +571,16 @@ and a Central without a Tower answers `Unavailable` (owner, 27.11.2026: Tower
 Echoes is not live for the open beta; a tile that opened onto an error must not
 stand). Until it is known there is no tile, no Tower collection in the account
 menu and Ranked takes its row alone; a yes keeps its connection for the first
-visit. the Daily and
+visit. The lane reads the same for a guest and an account, who only has more in
+it: finding or opening a table first, then a season's plaque, Ranked (beside it
+the Tower), the Daily and the Weekly, the Adventure, and last Booster draft and
+the Planechase practice as two small entries of equal width, side by side where
+the words fit, else one under the other (`play/activities/tests.rs`). In a
+window too narrow for the tables beside the lane they stand over it, and the
+row that finds and opens a table is the head of their list. Tab walks the page
+as it is read in either case (`orders::PLAY`, `orders::PLAY_TABLES_FIRST`,
+`lobby/tests/play_lane.rs`). Offline the start of a game takes the first
+place. The Daily and
 the Weekly counting down what is left of their task under its name. There is no
 Tasks navigation tab. Each new Echoes run chooses one of five 39+1 Commander
 starters and enters its own shop. The current shop displays six equipment

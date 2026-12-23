@@ -357,6 +357,7 @@ fn machine(guest: bool) -> Social {
         me_seat: Some(0),
         my_team: Some(1),
         watching: false,
+        format: None,
     }));
     social
 }
@@ -453,7 +454,7 @@ fn only_my_visible_messages_show_a_send_status_and_the_clipboard_omits_it() {
             &message,
             &rows::LOBBY_INKS,
             rows::RowStyle {
-                compact: false,
+                room: rows::Room::Full,
                 prefix: false,
                 timestamps: false,
             },
@@ -534,17 +535,6 @@ fn a_notice_is_the_time_and_its_sentence() {
     assert_eq!(
         rows::plain_text(&social, &conv, &l),
         format!("{} {}", rows::clock(AT), ChatPhrase::NoTable.text(Lang::En))
-    );
-}
-
-#[test]
-fn a_divider_is_only_its_words() {
-    let social = machine(false);
-    let conv = table_conv();
-    let l = line(&conv, "divider", 0, LineKind::Divider);
-    assert_eq!(
-        rows::plain_text(&social, &conv, &l),
-        ChatPhrase::NewTable.text(Lang::En)
     );
 }
 
@@ -636,6 +626,7 @@ fn a_table_without_teams_draws_no_team_tab() {
         me_seat: Some(0),
         my_team: None,
         watching: false,
+        format: None,
     }));
     let tabs = window::drawn_tabs(&social, false);
     assert!(tabs.contains(&ChatTab::Table));
@@ -652,6 +643,7 @@ fn a_watcher_has_no_table_or_team_tab() {
         me_seat: None,
         my_team: Some(1),
         watching: true,
+        format: None,
     }));
     let tabs = window::drawn_tabs(&social, true);
     assert!(!tabs.contains(&ChatTab::Table));
@@ -1351,7 +1343,7 @@ mod pane {
 
     use baylee_client_core::bugreport::refs::{CardRef, RefPrint};
     use baylee_client_core::lobby::LobbyEvent;
-    use baylee_client_core::social::{ComposerKey, Effect, Method, SocialLink};
+    use baylee_client_core::social::{ChatToast, ComposerKey, Effect, Method, SocialLink};
     use baylee_core::ids::CardIndex;
     use baylee_protocol::social::{
         AccountKeys, Delivered, DeviceKey, DeviceList, DeviceRow, Down, Friend, Header, KeysAnswer,
@@ -1409,6 +1401,8 @@ mod pane {
         keys: Vec<(String, DeviceKey)>,
         slots: Vec<(String, Down)>,
         seq: u64,
+        /// What came up by itself since it was last looked at.
+        toasts: Vec<ChatToast>,
     }
 
     impl Gateway {
@@ -1576,6 +1570,7 @@ mod pane {
                             queue.extend(social.on_frame(down, NOW, &mut OsEntropy));
                         }
                     }
+                    Effect::Toast(toast) => self.toasts.push(toast),
                     _ => {}
                 }
             }
@@ -1725,9 +1720,11 @@ mod pane {
             self.bob.composer_mut().typed(&format!("/w Alice {text}"));
             let (_, effects) = self.bob.key(ComposerKey::Enter, NOW, &mut OsEntropy);
             self.gateway.run(&mut self.bob, BOB, effects);
+            self.gateway.toasts.clear();
             let mut host = self.app.world_mut().resource_mut::<SocialHost>();
             let alice = host.machine.as_mut().expect("Alice's machine");
             self.gateway.deliver(alice, ALICE);
+            host.toasts.extend(self.gateway.toasts.drain(..));
         }
 
         pub(super) fn machine(&self) -> &Social {
@@ -2630,7 +2627,6 @@ mod stacking {
             ("drawer", include_str!("drawer.rs")),
             ("menu", include_str!("menu.rs")),
             ("sheet", include_str!("sheet.rs")),
-            ("toasts", include_str!("toasts.rs")),
             (
                 "window",
                 concat!(
@@ -2640,7 +2636,6 @@ mod stacking {
                     include_str!("window/composer.rs"),
                     include_str!("window/composer/draft.rs"),
                     include_str!("window/paint.rs"),
-                    include_str!("window/peek.rs"),
                     include_str!("window/filter.rs"),
                 ),
             ),
@@ -2695,18 +2690,15 @@ mod stacking {
 
 // ── the shell's notice lane clears the chat ─────────────────────────────
 
-/// The shell's notices ("Bob sat down at your table") were clipped by the
-/// friends list and hidden behind the chat's pill (RC): `clear_the_lane`
-/// keeps the lane left of the drawer and above the pill or window while a
-/// session stands in the lobby, and leaves it where the shell put it
-/// otherwise.
+/// The notices ("Bob sat down at your table") were clipped by the friends
+/// list (RC): `clear_the_lane` keeps the lane left of the drawer, and over
+/// the chat's window where the player put it into the lane's corner.
 mod lane {
     use super::pane::Rig;
     use super::*;
     use crate::DuelPhase;
-    use crate::lobby::ToastLane;
+    use crate::notices::place::ToastLane;
     use crate::social::drawer::DrawerSlide;
-    use crate::social::zoom::Zoom;
     use crate::social::{SocialHost, drawer};
     use bevy::state::state::NextState;
 
@@ -2744,73 +2736,49 @@ mod lane {
         (node.right, node.bottom)
     }
 
-    fn window_height(rig: &mut Rig) -> f32 {
-        rig.app
-            .world_mut()
-            .query::<&Window>()
-            .iter(rig.app.world())
-            .next()
-            .expect("a window")
-            .height()
-    }
-
-    fn pill(zoom: f32) -> f32 {
-        64.0 * zoom
-    }
-
-    /// With a session and the chat shut to its pill, the lane keeps its
-    /// right edge (the drawer is shut) and rises above the pill.
+    /// Bottom left, where the chat stands by itself, it is nowhere near the
+    /// lane, which stays in its corner.
     #[test]
-    fn with_a_session_the_lane_rises_above_the_pill() {
-        let (rig, lane) = rig();
-        assert_eq!(
-            where_is(&rig, lane),
-            (Val::Px(RIGHT), Val::Px(pill(1.0))),
-            "above the pill, the right edge unchanged"
-        );
-    }
-
-    /// A lane already higher than the chat needs is left there: the lane
-    /// rises to the chat, never down to it.
-    #[test]
-    fn a_lane_already_above_the_pill_is_not_lowered() {
-        let (mut rig, _) = rig();
-        let high = lane_at(&mut rig, RIGHT, 500.0);
-        rig.frames(3);
-        assert_eq!(where_is(&rig, high).1, Val::Px(500.0));
-    }
-
-    /// The pill's clearance follows the chat's zoom.
-    #[test]
-    fn the_pill_clearance_follows_the_zoom() {
+    fn a_chat_beside_the_lane_leaves_it_where_it_is() {
         let (mut rig, lane) = rig();
-        rig.app.world_mut().insert_resource(Zoom(1.5));
-        rig.frames(3);
-        assert_eq!(where_is(&rig, lane).1, Val::Px(pill(1.5)));
-    }
-
-    /// An open window stands higher than the pill: the lane clears it by
-    /// the lobby panel's height and a gap of sixteen. Shut to the pill
-    /// again (minimised) it is the pill's clearance.
-    #[test]
-    fn with_the_window_open_the_lane_clears_the_window() {
-        let (mut rig, lane) = rig();
+        assert_eq!(where_is(&rig, lane), (Val::Px(RIGHT), Val::Px(BOTTOM)));
         rig.open(ChatTab::Private);
         rig.frames(3);
-        let panel = window::lobby_panel_height(window_height(&mut rig)) + 16.0;
-        assert!(
-            panel > pill(1.0),
-            "the window must be the taller of the two"
-        );
-        assert_eq!(where_is(&rig, lane).1, Val::Px(panel));
+        assert_eq!(where_is(&rig, lane), (Val::Px(RIGHT), Val::Px(BOTTOM)));
+    }
+
+    /// Put into the lane's corner it is stood on, folded to its head as
+    /// well, and shut it gives the corner back.
+    #[test]
+    fn a_chat_in_the_lanes_corner_is_stood_on() {
+        let (mut rig, lane) = rig();
+        rig.app
+            .world_mut()
+            .insert_resource(crate::settings::ClientSettings {
+                chat_window_at: Some(crate::settings::ChatWindowPlace {
+                    left: 5000.0,
+                    bottom: 0.0,
+                }),
+                ..Default::default()
+            });
+        rig.open(ChatTab::Private);
+        rig.frames(3);
+        let root = rig.root();
+        let Val::Px(tall) = rig.app.world().get::<Node>(root).unwrap().height else {
+            panic!("an open window has a height");
+        };
+        assert_eq!(where_is(&rig, lane).1, Val::Px(tall + 16.0));
 
         rig.ui().minimised = true;
         rig.frames(3);
-        assert_eq!(
-            where_is(&rig, lane).1,
-            Val::Px(pill(1.0)),
-            "a minimised window is the pill"
-        );
+        let Val::Px(folded) = where_is(&rig, lane).1 else {
+            panic!("the lane stands on the foot");
+        };
+        assert!(folded > BOTTOM && folded < tall, "{folded}");
+
+        rig.ui().open = false;
+        rig.frames(3);
+        assert_eq!(where_is(&rig, lane).1, Val::Px(BOTTOM));
     }
 
     /// The open drawer takes its room from the right edge: the lane moves
@@ -2893,7 +2861,7 @@ mod lane {
         let room = rig.app.world().resource::<DrawerSlide>().room(1.0);
         assert_eq!(
             where_is(&rig, fresh),
-            (Val::Px(RIGHT + room), Val::Px(pill(1.0)))
+            (Val::Px(RIGHT + room), Val::Px(BOTTOM))
         );
     }
 
@@ -3054,3 +3022,8 @@ mod badge {
         assert!(peak > 1.2 && peak < 1.5, "{peak}");
     }
 }
+
+mod dock;
+mod notices;
+mod older;
+mod stops;

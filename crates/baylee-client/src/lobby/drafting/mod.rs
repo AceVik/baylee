@@ -13,7 +13,7 @@ mod draw;
 mod http;
 #[cfg(test)]
 mod tests;
-pub(super) use draw::{draw, entry};
+pub(super) use draw::draw;
 
 #[derive(Component)]
 pub(super) struct DraftClock;

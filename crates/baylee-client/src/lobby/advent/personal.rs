@@ -12,7 +12,7 @@
 //! viewer; a new media catalog and the next sign-in try again.
 use super::{Book, Id, Screen, api::collection::Source};
 use crate::{
-    lobby::header::ModalProbe,
+    notices::place::ModalProbe,
     shellkit::{KitHolds, keys::ShellStack},
 };
 use baylee_client_core::shellkeys::Context;

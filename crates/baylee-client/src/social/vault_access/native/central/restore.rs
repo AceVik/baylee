@@ -86,13 +86,13 @@ pub(super) fn start(
     validate_size(&disk)?;
     ensure_running(cancelled)?;
     let target = folder(&context, &device);
-    repairs.publish(&target, disk, |snapshot| {
+    repairs.publish(&target, &device, disk, |files| {
         handle
             .remember_chat_installation(device.clone(), installation)
             .map_err(account_err)?;
         ensure_running(cancelled)?;
         handle
-            .upload_chat_history(device.clone(), snapshot.files)
+            .upload_chat_history(device.clone(), files)
             .map_err(account_err)?;
         ensure_running(cancelled)
     })?;
@@ -218,8 +218,10 @@ fn merge(
     Ok(())
 }
 
+/// The bounds of a whole chat folder on this device. What of it the account
+/// takes is chosen when it goes up ([`sync::account_part`]).
 fn validate_size(disk: &MemoryDisk) -> Result<(), Error> {
-    if disk.files.len() > 1025
+    if disk.files.len() > social::MAX_CONVERSATIONS + 1
         || disk
             .files
             .values()

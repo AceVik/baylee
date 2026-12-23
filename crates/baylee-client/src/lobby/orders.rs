@@ -8,17 +8,12 @@
 use crate::shellkit::focus::{Stop, TabOrder};
 use bevy::prelude::*;
 
-/// Play (§1.3 "Play"; first run adds the mini-tiles).
+/// Play (§1.3 "Play"), in the order its lane and its tables are read: what
+/// the lane is there for first (the offline start, or finding and opening a
+/// table), then the other ways to play, then the tables beside or under it.
 pub(crate) const PLAY: TabOrder = TabOrder {
     name: "play",
     stops: &[
-        "advent",
-        "ranked",
-        "ranked-board",
-        "tower",
-        "daily",
-        "weekly",
-        "adventure",
         "minis",
         "return",
         "change-deck",
@@ -28,13 +23,58 @@ pub(crate) const PLAY: TabOrder = TabOrder {
         "difficulty",
         "create",
         "refresh",
-        "gateway-details",
+        "ranked-board",
+        "advent",
+        "ranked",
+        "tower",
+        "daily",
+        "weekly",
+        "adventure",
+        "draft",
+        "planes",
         "recent",
         "search",
         "chips",
         "sort",
         "tables",
         "pager",
+        "baylee",
+        "donate",
+        "quit",
+    ],
+    modal: false,
+};
+
+/// Play where the tables stand over the lane: the row that finds and opens
+/// one is the head of their list, and the list follows it. `play::home` says
+/// which of the two is walked (`TabTables::walk`).
+pub(crate) const PLAY_TABLES_FIRST: TabOrder = TabOrder {
+    name: PLAY.name,
+    stops: &[
+        "search",
+        "refresh",
+        "create",
+        "chips",
+        "sort",
+        "tables",
+        "pager",
+        "minis",
+        "return",
+        "change-deck",
+        "edit",
+        "more",
+        "play-house",
+        "difficulty",
+        "ranked-board",
+        "advent",
+        "ranked",
+        "tower",
+        "daily",
+        "weekly",
+        "adventure",
+        "draft",
+        "planes",
+        "recent",
         "baylee",
         "donate",
         "quit",

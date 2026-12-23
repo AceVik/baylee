@@ -34,7 +34,7 @@ type ChatControl = (
     Option<&'static crate::social::window::ChatPress>,
     Option<&'static crate::social::drawer::DrawerPress>,
     Option<&'static crate::social::sheet::SheetPress>,
-    Option<&'static crate::social::toasts::ToastPress>,
+    Option<&'static crate::notices::NoticePress>,
     Option<&'static crate::social::menu::RowPress>,
     Option<&'static crate::social::vault_ui::Press>,
     &'static ComputedNode,
@@ -91,7 +91,7 @@ type ChatControlFilter = Or<(
     With<crate::social::window::ChatPress>,
     With<crate::social::drawer::DrawerPress>,
     With<crate::social::sheet::SheetPress>,
-    With<crate::social::toasts::ToastPress>,
+    With<crate::notices::NoticePress>,
     With<crate::social::menu::RowPress>,
     With<crate::social::vault_ui::Press>,
 )>;
