@@ -2008,6 +2008,13 @@ pub enum Trigger {
     /// controlled by the player who lost it, who is also `EventPlayer`, and
     /// `EventObject` is the permanent.
     YouLoseControlOfThis,
+    /// "When the creature put onto the battlefield with this enchantment
+    /// dies" (*Diabolic Servitude*): [`Self::LinkedCreatureLeaves`] for a
+    /// creature that is put into a graveyard. `EventObject` is that card.
+    LinkedCreatureDies,
+    /// "Whenever you pay life" (*Font of Agonies*): life lost as a cost, or
+    /// as a payment an effect asked for (CR 119.4). `EventAmount` is how much.
+    PaysLife(crate::PlayerRel),
     // End of package d2-1.
 }
 
@@ -2054,6 +2061,10 @@ pub enum DealtTo {
     /// planeswalker you control". `EventPlayer` is then the player, or who
     /// controls the permanent. Appended to preserve replay identities.
     PlayerOrPermanent(crate::PlayerRel, &'static Filter),
+    /// The player the creature that deals the damage is attacking, or who
+    /// controls the planeswalker it attacks (CR 508.5): "whenever this
+    /// creature deals combat damage to defending player" (*Electryte*).
+    DefendingPlayer,
 }
 
 /// How often [`Trigger::DamageAtOnce`] triggers for damage dealt at one time.

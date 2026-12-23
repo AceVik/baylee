@@ -70,6 +70,9 @@ pub(super) fn matches(
                 ..
             },
         ) => *object == context.source,
+        (Trigger::PaysLife(who), GameEvent::LifeChanged { player, .. }) => {
+            life_paid(event).is_some() && names(*who, *player, state, you, context)
+        }
         (
             Trigger::ManaAbilityResolves(filter),
             GameEvent::ManaProduced {
@@ -109,12 +112,26 @@ pub(super) fn amount(
         }
         Trigger::FirstCountersPut(_) => first_counters(trigger, event, batch, state, you, context),
         Trigger::ManaAbilityResolves(_) => mana_of_ability(event, batch, state),
+        Trigger::PaysLife(_) => life_paid(event),
         // "If you won": one for a clash won, none for a lost one.
         // COMPAT(rules_revision 6): below it a clash had no number.
         Trigger::Clashed { .. } if state.rules_revision >= 6 => match event {
             GameEvent::Clashed { won, .. } => Some(u32::from(*won)),
             _ => None,
         },
+        _ => None,
+    }
+}
+
+/// The life `event` paid, as a cost or at an effect's request (CR 119.4).
+fn life_paid(event: &GameEvent) -> Option<u32> {
+    match *event {
+        GameEvent::LifeChanged {
+            old,
+            new,
+            cause: Cause::Cost,
+            ..
+        } if new < old => Some(old.abs_diff(new)),
         _ => None,
     }
 }

@@ -835,6 +835,8 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::ManaAbilityResolves(_) => &["mana ability"],
         T::ExiledToCraft(_) => &["craft ability"],
         T::YouLoseControlOfThis => &["lose control"],
+        T::LinkedCreatureDies => &["dies"],
+        T::PaysLife(_) => &["pay life", "pays life"],
         T::CountersPut { .. } => &["put one or more counters", "puts one or more counters"],
         T::CountersPutTogether { .. } => &["counters"],
         T::DamageAtOnce { .. } => &["deal", "damage"],
@@ -900,6 +902,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::SearchesOwnLibrary(rel)
         | Trigger::GainsLife(rel)
         | Trigger::LosesLife(rel)
+        | Trigger::PaysLife(rel)
         | Trigger::LifeFirstTimeEachTurn { who: rel, .. }
         | Trigger::PlaysLand(rel)
         | Trigger::PlaysMatchingLand { who: rel, .. }

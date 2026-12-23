@@ -2060,8 +2060,27 @@ fn collect_for_objects(
                 ) else {
                     continue;
                 };
-                let linked_hit = (*trigger == Trigger::LinkedCreatureLeaves).then(|| {
-                    crate::resolve::linked_reanimation::departure(source, list.acquisition, entry)
+                let linked_hit = match trigger {
+                    Trigger::LinkedCreatureLeaves => Some(true),
+                    Trigger::LinkedCreatureDies => Some(matches!(
+                        entry.event,
+                        GameEvent::ZoneChanged {
+                            to: Zone::Graveyard,
+                            ..
+                        }
+                    )),
+                    _ => None,
+                }
+                .map(|heard| {
+                    if heard {
+                        crate::resolve::linked_reanimation::departure(
+                            source,
+                            list.acquisition,
+                            entry,
+                        )
+                    } else {
+                        0
+                    }
                 });
                 let hit = linked_hit
                     .or_else(|| departure_hit(trigger, entry, permanent))

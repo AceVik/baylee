@@ -23,7 +23,7 @@
 
 use baylee_cards_dsl::{
     AbilityDef, Amount, CounterKind, Duration, Effect, Filter, KeywordSet, Modifier, PlayerRel,
-    PtCount, TargetReq, TargetSpec, TokenDef, Trigger, activated, cost, mana_ability,
+    PtCount, TargetReq, TargetSpec, TokenDef, Trigger, activated, cost, equip, mana_ability,
     static_ability, triggered,
 };
 pub use baylee_cards_dsl::{INCUBATOR_TOKEN, PHYREXIAN_TOKEN, SPIRIT_X_X_WHITE};
@@ -711,6 +711,20 @@ static SENTENCES: &[(&TokenDef, &[&str])] = &[
             "This token can't block or be blocked by non-Spirit creatures.",
         ],
     ),
+    (
+        &BEAST_4_4_WHITE_LONELY,
+        &[
+            "This token can't attack or block alone.",
+            "This token can't attack or block alone.",
+        ],
+    ),
+    (
+        &WASTELAND_SURVIVAL_GUIDE,
+        &[
+            "Equipped creature gets +1/+1 for each quest counter among permanents you control",
+            "Equip {1}",
+        ],
+    ),
     // Fable of the Mirror-Breaker, chapter I.
     (
         &GOBLIN_SHAMAN_2_2_RED,
@@ -1142,5 +1156,195 @@ pub static RAGNAROK_DIVINE_DELIVERANCE: TokenDef = TokenDef {
         .union(KeywordSet::HASTE),
     abilities: RAGNAROK_DIVINE_DELIVERANCE_ABILITIES,
     scryfall_id: "01c5bafe-c995-4cef-90fb-7ccb95858511",
+    ..TokenDef::DEFAULT
+};
+// Package d2-1 (23.12.2026): tokens no reader has written out yet.
+
+/// 4/4 white Beast with "This token can't attack or block alone." (Toby,
+/// Beastie Befriender).
+pub static BEAST_4_4_WHITE_LONELY: TokenDef = TokenDef {
+    name: "Beast",
+    colors: ColorSet::from_slice(&[Color::White]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::BEAST],
+    power: Some(4),
+    toughness: Some(4),
+    abilities: &[
+        static_ability!(
+            Filter::This,
+            Modifier::CantAttackUnlessCoAttackers {
+                min_others: 1,
+                filter: &Filter::Any,
+            }
+        ),
+        static_ability!(
+            Filter::This,
+            Modifier::CantBlockUnlessCoBlockers {
+                min_others: 1,
+                filter: &Filter::Any,
+            }
+        ),
+    ],
+    scryfall_id: "f43e18d8-529d-4d63-b627-b9d9fa4f3f38", // TDSK 3
+    ..TokenDef::DEFAULT
+};
+
+/// 3/3 blue Shark (Fisher's Talent).
+pub static SHARK_3_3_BLUE: TokenDef = TokenDef {
+    name: "Shark",
+    colors: ColorSet::from_slice(&[Color::Blue]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::SHARK],
+    power: Some(3),
+    toughness: Some(3),
+    scryfall_id: "f9424ef2-d271-4929-83e0-12775420bac3", // TBLC 16
+    ..TokenDef::DEFAULT
+};
+
+/// Wasteland Survival Guide, a colorless Book Equipment (Moira Brown, Guide
+/// Author).
+pub static WASTELAND_SURVIVAL_GUIDE: TokenDef = TokenDef {
+    name: "Wasteland Survival Guide",
+    types: TypeSet::ARTIFACT,
+    subtypes: &[artifact::BOOK, artifact::EQUIPMENT],
+    abilities: &[
+        static_ability!(
+            Filter::And(&[Filter::CREATURE, Filter::AttachedToBySource]),
+            Modifier::ModifyPTByCount(PtCount::TotalCountersAmong {
+                filter: &Filter::ControlledByYou,
+                kind: Some(baylee_cards_dsl::counters::QUEST),
+            })
+        ),
+        equip!(cost!("{1}")),
+    ],
+    scryfall_id: "ad073c87-42f2-45f0-9613-2cdbd0abf719", // TPIP 20
+    ..TokenDef::DEFAULT
+};
+
+/// Voja Fenstalker, a legendary 5/5 green and white Wolf with trample
+/// (Tolsimir, Midnight's Light).
+pub static VOJA_FENSTALKER: TokenDef = TokenDef {
+    name: "Voja Fenstalker",
+    colors: ColorSet::from_slice(&[Color::Green, Color::White]),
+    types: TypeSet::CREATURE,
+    supertypes: baylee_core::types::SupertypeSet::LEGENDARY,
+    subtypes: &[creature::WOLF],
+    power: Some(5),
+    toughness: Some(5),
+    keywords: KeywordSet::TRAMPLE,
+    scryfall_id: "2175200f-3ed4-4b39-ac76-a7d25967aa8a", // TMKM 13
+    ..TokenDef::DEFAULT
+};
+
+/// 4/4 white and blue Golem artifact creature (Master's Guide-Mural).
+pub static GOLEM_ARTIFACT_4_4_WHITE_BLUE: TokenDef = TokenDef {
+    name: "Golem",
+    colors: ColorSet::from_slice(&[Color::White, Color::Blue]),
+    types: TypeSet::ARTIFACT.union(TypeSet::CREATURE),
+    subtypes: &[creature::GOLEM],
+    power: Some(4),
+    toughness: Some(4),
+    scryfall_id: "33a88096-dcfd-4acb-a092-b51507edd13e", // TLCI 13
+    ..TokenDef::DEFAULT
+};
+
+/// 2/2 white Alien (Adipose Offspring).
+pub static ALIEN_2_2_WHITE: TokenDef = TokenDef {
+    name: "Alien",
+    colors: ColorSet::from_slice(&[Color::White]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::ALIEN],
+    power: Some(2),
+    toughness: Some(2),
+    scryfall_id: "92520769-1e59-45d0-bfe9-cbaf80a4591e", // TWHO 2
+    ..TokenDef::DEFAULT
+};
+
+/// 1/1 green and white Alien Insect with flying (Vrestin, Menoptra Leader).
+pub static ALIEN_INSECT_1_1_GREEN_WHITE_FLYING: TokenDef = TokenDef {
+    name: "Alien Insect",
+    colors: ColorSet::from_slice(&[Color::Green, Color::White]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::ALIEN, creature::INSECT],
+    power: Some(1),
+    toughness: Some(1),
+    keywords: KeywordSet::FLYING,
+    scryfall_id: "609bcaff-c903-40ce-9b3e-bb7b07bb9125", // TWHO 19
+    ..TokenDef::DEFAULT
+};
+
+/// 0/0 colorless Thopter artifact creature with flying (Intrude on the Mind).
+pub static THOPTER_ARTIFACT_0_0_FLYING: TokenDef = TokenDef {
+    name: "Thopter",
+    types: TypeSet::ARTIFACT.union(TypeSet::CREATURE),
+    subtypes: &[creature::THOPTER],
+    power: Some(0),
+    toughness: Some(0),
+    keywords: KeywordSet::FLYING,
+    scryfall_id: "22ad97f4-cc41-493c-9848-c06f3cf778c7", // TMKM 19
+    ..TokenDef::DEFAULT
+};
+
+/// 4/4 green Wurm (Baru, Wurmspeaker).
+pub static WURM_4_4_GREEN: TokenDef = TokenDef {
+    name: "Wurm",
+    colors: ColorSet::from_slice(&[Color::Green]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::WURM],
+    power: Some(4),
+    toughness: Some(4),
+    scryfall_id: "edcfb468-6389-4e72-80af-d0d4442e6988", // TDMU 19
+    ..TokenDef::DEFAULT
+};
+
+/// 5/5 blue Dragon Spirit with flying (Tatsumasa, the Dragon's Fang). It was
+/// never printed as a token card.
+pub static DRAGON_SPIRIT_5_5_BLUE_FLYING: TokenDef = TokenDef {
+    name: "Dragon Spirit",
+    colors: ColorSet::from_slice(&[Color::Blue]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::DRAGON, creature::SPIRIT],
+    power: Some(5),
+    toughness: Some(5),
+    keywords: KeywordSet::FLYING,
+    ..TokenDef::DEFAULT
+};
+
+/// X/X blue and black Zombie with menace; its size is set as it is created
+/// (Corpse Cobble).
+pub static ZOMBIE_X_X_BLUE_BLACK_MENACE: TokenDef = TokenDef {
+    name: "Zombie",
+    colors: ColorSet::from_slice(&[Color::Blue, Color::Black]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::ZOMBIE],
+    power: Some(0),
+    toughness: Some(0),
+    keywords: KeywordSet::MENACE,
+    scryfall_id: "eb5fb489-6e46-4359-9c3c-ef1702526e5a", // TMID 15
+    ..TokenDef::DEFAULT
+};
+
+/// */* black Zombie Horror; its size is set as it is created (Corpseweft).
+pub static ZOMBIE_HORROR_X_X_BLACK: TokenDef = TokenDef {
+    name: "Zombie Horror",
+    colors: ColorSet::from_slice(&[Color::Black]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::ZOMBIE, creature::HORROR],
+    power: Some(0),
+    toughness: Some(0),
+    scryfall_id: "533c41ab-d9ee-4817-a982-41d4da6fa9ad", // TDTK 4
+    ..TokenDef::DEFAULT
+};
+
+/// 2/3 black Vampire with flying and lifelink (Sorin the Mirthless).
+pub static VAMPIRE_2_3_BLACK_FLYING_LIFELINK: TokenDef = TokenDef {
+    name: "Vampire",
+    colors: ColorSet::from_slice(&[Color::Black]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::VAMPIRE],
+    power: Some(2),
+    toughness: Some(3),
+    keywords: KeywordSet::FLYING.union(KeywordSet::LIFELINK),
+    scryfall_id: "ebd12ac1-d1b2-4e22-9a17-8f3964294e35", // TVOW 7
     ..TokenDef::DEFAULT
 };

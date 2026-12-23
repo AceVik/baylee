@@ -28,6 +28,7 @@ mod forethought_amulet;
 mod gauntlets_of_chaos;
 mod gilded_lotus;
 mod lifeline;
+mod master_s_guide_mural;
 mod mercadian_atlas;
 mod meteorite;
 mod mind_s_eye;

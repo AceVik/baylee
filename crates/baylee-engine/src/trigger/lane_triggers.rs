@@ -236,13 +236,20 @@ fn damage_at_once(
             crate::eval::players_for_source(*who, state, you, Some(context.source))
                 .unwrap_or_default()
         }
+        // The damage was dealt a moment ago: the attacker's combat is still
+        // on record, also when it has died of the same damage (CR 508.5).
+        DealtTo::DefendingPlayer => here_source
+            .and_then(|attacker| crate::combat::historical_defending_player(state, attacker))
+            .into_iter()
+            .collect(),
         DealtTo::Anything | DealtTo::Permanent(_) => Vec::new(),
     };
     let counts = |target: DamageTarget| match (to, target) {
         (DealtTo::Anything, _) => true,
-        (DealtTo::Player(_) | DealtTo::PlayerOrPermanent(..), DamageTarget::Player(player)) => {
-            seats.contains(&player)
-        }
+        (
+            DealtTo::Player(_) | DealtTo::PlayerOrPermanent(..) | DealtTo::DefendingPlayer,
+            DamageTarget::Player(player),
+        ) => seats.contains(&player),
         (
             DealtTo::Permanent(filter) | DealtTo::PlayerOrPermanent(_, filter),
             DamageTarget::Object(object),

@@ -63,6 +63,7 @@ mod invisibility;
 mod kamahl_s_desire;
 mod kjeldoran_pride;
 mod lashknife;
+mod latulla_s_orders;
 mod launch;
 mod lavamancer_s_skill;
 mod lightning_reflexes;

@@ -415,7 +415,8 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::ExiledFromBattlefield(_)
         | Trigger::DiesOrExiled(_)
         | Trigger::LeavesBattlefieldTo { .. }
-        | Trigger::LinkedCreatureLeaves => dst[2] = 1.0,
+        | Trigger::LinkedCreatureLeaves
+        | Trigger::LinkedCreatureDies => dst[2] = 1.0,
         Trigger::Attacks(_)
         | Trigger::OneOrMoreAttack(_)
         | Trigger::AttackersDeclaredAtTarget { .. }

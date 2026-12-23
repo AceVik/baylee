@@ -183,6 +183,7 @@ pub(super) const fn trigger_looks_back(trigger: &Trigger) -> bool {
         | Trigger::LeavesBattlefield(_)
         | Trigger::LeavesBattlefieldTo { .. }
         | Trigger::LinkedCreatureLeaves
+        | Trigger::LinkedCreatureDies
         | Trigger::Sacrificed { .. }
         | Trigger::Exploited { .. }
         | Trigger::AtOnce {

@@ -33,6 +33,7 @@ mod celestial_sword;
 mod mindslaver;
 mod myr_incubator;
 mod obelisk_of_alara;
+mod tatsumasa_the_dragon_s_fang;
 mod urza_s_armor;
 mod urza_s_blueprints;
 mod well_of_discovery;

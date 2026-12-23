@@ -27,6 +27,7 @@ mod cold_snap;
 mod construct_a_cosmic_cube;
 mod contemplation;
 mod convalescent_care;
+mod cycle_of_life;
 mod dark_prophecy;
 mod deadapult;
 mod dense_foliage;

@@ -89,6 +89,30 @@ pub(crate) fn treasure_mana_spent_on(
     obj.treasure_mana_spent_count()
 }
 
+/// What the spell that became `source` sacrificed to be cast, as long as the
+/// permanent is what that spell became (CR 400.7d): "if this creature's emerge
+/// cost was paid, … the sacrificed creature's toughness" (*Adipose Offspring*).
+pub(crate) fn sacrificed_to_cast(
+    state: &GameState,
+    source: ObjectId,
+    source_version: Option<u32>,
+) -> Option<crate::object::SacrificedLki> {
+    let version = source_version?;
+    state
+        .damage_source(source, Some(version))?
+        .cast_history
+        .caster()?;
+    state
+        .source_object(baylee_core::ids::DamageSourceRef {
+            object: source,
+            version: version.checked_sub(1)?,
+        })
+        .filter(|spell| spell.zone == crate::zone::Zone::Stack)?
+        .paid
+        .as_ref()?
+        .sacrificed_lki
+}
+
 /// Total mana spent to cast `source` (`CR 601.2h`, `CR 400.7`, `CR 608.2h`),
 /// reading either `source`'s live `PaidRecord` on the stack or, for a permanent
 /// that entered from a cast spell, the stack incarnation immediately preceding

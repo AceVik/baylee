@@ -180,17 +180,20 @@ mod r5_coral_fighters;
 mod r5_corpse_harvester;
 mod r5_corrupting_licid;
 mod r5_courier_of_comestibles;
+mod r5_cycle_of_life;
 mod r5_dark_supplicant;
 mod r5_deathknell_kami;
 mod r5_demolition_field;
 mod r5_depthshaker_titan;
 mod r5_determined_iteration;
+mod r5_diabolic_servitude;
 mod r5_discordant_dirge;
 mod r5_dominion_infiltration;
 mod r5_dream_cache;
 mod r5_dusk_legion_sergeant;
 mod r5_earth_king_s_lieutenant;
 mod r5_electroduplicate;
+mod r5_electryte;
 mod r5_emperor_of_bones;
 mod r5_enduring_sliver;
 mod r5_energy_field;
@@ -256,6 +259,7 @@ mod r5_kindred_charge;
 mod r5_krovikan_elementalist;
 mod r5_krovikan_vampire;
 mod r5_laquatus_s_champion;
+mod r5_latulla_s_orders;
 mod r5_leeching_licid;
 mod r5_lowland_oaf;
 mod r5_martha_jones;
@@ -536,6 +540,11 @@ static ROWS: &[Row] = &[
         old: &r5_coffin_queen::CARD,
     },
     Row {
+        card: baylee_core::generated::index::CYCLE_OF_LIFE,
+        fixed_in: 6,
+        old: &r5_cycle_of_life::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::C_70_000_LIGHT_YEARS_FROM_HOME,
         fixed_in: 6,
         old: &r5_c_70_000_light_years_from_home::CARD,
@@ -726,6 +735,11 @@ static ROWS: &[Row] = &[
         old: &r2_devour_intellect::CARD,
     },
     Row {
+        card: baylee_core::generated::index::DIABOLIC_SERVITUDE,
+        fixed_in: 6,
+        old: &r5_diabolic_servitude::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::DISCORDANT_DIRGE,
         fixed_in: 6,
         old: &r5_discordant_dirge::CARD,
@@ -769,6 +783,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::ELEPHANT_GRASS,
         fixed_in: 1,
         old: &r0_elephant_grass::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::ELECTRYTE,
+        fixed_in: 6,
+        old: &r5_electryte::CARD,
     },
     Row {
         card: baylee_core::generated::index::EMPEROR_OF_BONES,
@@ -1219,6 +1238,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::LAQUATUS_S_CHAMPION,
         fixed_in: 6,
         old: &r5_laquatus_s_champion::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::LATULLA_S_ORDERS,
+        fixed_in: 6,
+        old: &r5_latulla_s_orders::CARD,
     },
     Row {
         card: baylee_core::generated::index::LEECHING_LICID,

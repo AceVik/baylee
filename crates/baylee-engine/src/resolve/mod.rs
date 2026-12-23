@@ -1073,7 +1073,21 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
         // Off the stack object, which is where the payment wrote it — a
         // spell's own, or the ability's rather than its permanent's.
         Amount::SacrificedManaValue | Amount::SacrificedPower | Amount::SacrificedToughness => {
-            res.subject.sacrificed.map_or_else(
+            // An ability of a permanent that sacrificed nothing itself asks
+            // what the spell sacrificed that became the permanent.
+            // COMPAT(rules_revision 6): below it that read as nothing.
+            let paid_itself = state
+                .object(res.on_stack)
+                .and_then(|o| o.paid.as_ref())
+                .is_some_and(|paid| paid.sacrificed_lki.is_some());
+            let cast_with = || {
+                (state.rules_revision >= 6 && !paid_itself && res.on_stack != res.source)
+                    .then(|| {
+                        eval::sacrificed_to_cast(state, res.source, source_version(state, res))
+                    })
+                    .flatten()
+            };
+            res.subject.sacrificed.or_else(cast_with).map_or_else(
                 || sacrificed_amount(state.object(res.on_stack), amount),
                 |lki| sacrificed_value(lki, amount),
             )

@@ -3,5 +3,6 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
+mod kaya_ghost_assassin;
 mod serra_the_benevolent;
 mod zariel_archduke_of_avernus;
