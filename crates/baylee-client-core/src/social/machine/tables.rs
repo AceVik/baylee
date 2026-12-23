@@ -13,7 +13,7 @@ use baylee_seal::{Entropy, RestKind, at_rest_open, at_rest_seal};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
-use super::super::convs::{ChatLine, ConvId, LineKind};
+use super::super::convs::{ChatLine, ConvId, Conversation, LineKind};
 use super::super::disk::{ChatDisk, TABLES_FILE};
 use super::super::{Effect, history, sealing};
 use super::{Social, StoredState};
@@ -235,7 +235,8 @@ impl Social {
         }
         if *note != next {
             *note = next;
-            self.notes.dirty = true;
+            // Before anything is said there it is not in the file.
+            self.notes.dirty |= has_something_said(&self.convs, &table.game);
         }
     }
 
@@ -256,11 +257,7 @@ impl Social {
             .by_game
             .iter()
             .filter(|_| self.prefs.history_days > 0)
-            .filter(|(game, _)| {
-                self.convs
-                    .iter()
-                    .any(|c| game_of(&c.id) == Some(game) && c.lines.iter().any(says_something))
-            })
+            .filter(|(game, _)| has_something_said(&self.convs, game))
             .collect();
         if kept.is_empty() && self.notes.written.is_empty() {
             return;
@@ -359,6 +356,13 @@ pub(super) fn unlist(state: &mut StoredState, id: &ConvId) {
     let text = id.to_string();
     state.convs.retain(|c| c.id != text);
     state.muted.remove(&text);
+}
+
+/// Whether there is something to read of `game`.
+fn has_something_said(convs: &[Conversation], game: &str) -> bool {
+    convs
+        .iter()
+        .any(|c| game_of(&c.id) == Some(game) && c.lines.iter().any(says_something))
 }
 
 /// A message, not a notice or a line of the gateway's.

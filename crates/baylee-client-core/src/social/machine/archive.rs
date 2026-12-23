@@ -162,12 +162,7 @@ impl Social {
         let mut forgotten = self.state.forgotten.clone();
         forgotten.learn(&state.forgotten, now_ms);
         let learned = |id: &Conv| forgotten.until(id) != self.state.forgotten.until(id);
-        // Deleted elsewhere, and only here is there still a log of it.
-        let ours = self.state.convs.iter().filter(|ours| {
-            ours.id.parse().is_ok_and(|id| learned(&id))
-                && !state.convs.iter().any(|theirs| theirs.id == ours.id)
-        });
-        let ours: Vec<StoredConv> = ours.cloned().collect();
+        let ours = self.only_here(&state.convs, learned);
         let mut deleted = Vec::new();
         let mut remaining = MAX_ARCHIVE_BYTES - state_bytes;
         let mut output_remaining = MAX_ARCHIVE_BYTES;
@@ -257,6 +252,15 @@ impl Social {
         self.dirty = false;
         self.bump();
         Ok(effects)
+    }
+
+    /// The chats deleted elsewhere of which only this device still has a log.
+    fn only_here(&self, theirs: &[StoredConv], learned: impl Fn(&Conv) -> bool) -> Vec<StoredConv> {
+        let ours = self.state.convs.iter().filter(|ours| {
+            ours.id.parse().is_ok_and(|id| learned(&id))
+                && !theirs.iter().any(|theirs| theirs.id == ours.id)
+        });
+        ours.cloned().collect()
     }
 
     fn merge_archive_records(

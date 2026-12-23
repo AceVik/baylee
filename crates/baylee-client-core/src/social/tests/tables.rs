@@ -197,7 +197,8 @@ fn tables_past_the_history_length_leave_the_list_and_the_index() {
     let id = Conv::Table { game: game(1) };
     assert!(alice.social.conversation(&id).is_none());
     assert!(alice.disk.list(HISTORY_DIR).is_empty());
-    // And not found again by the start after.
+    // And not found again by the start after, the game long over.
+    gw.tables.clear();
     alice.restart(&mut gw);
     assert!(alice.social.conversation(&id).is_none());
 }
