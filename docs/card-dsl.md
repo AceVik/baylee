@@ -5240,6 +5240,12 @@ Effects:
 - `Filter::HasCumulativeUpkeep` — matches a permanent with at least one active
   printed or Layer 6 granted cumulative upkeep triggered ability (CR 702.24a;
   Balduvian Shaman's "that doesn't have cumulative upkeep").
+- A cumulative upkeep whose price is neither mana nor life ("sacrifice a
+  creature", "an opponent gains 1 life") is the age counter and then
+  `Effect::ChooseOne` of the whole price and `Effect::SacrificeSelf`; where the
+  price may not be payable, an `Effect::IfCondition` around it sacrifices
+  otherwise (*Phyrexian Soulgorger*, *Wall of Shards*).
+  `Effect::is_cumulative_upkeep` knows these shapes and no other.
 
 ### Dynamic conditions and exact-object instructions
 

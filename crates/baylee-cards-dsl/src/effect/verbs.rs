@@ -1759,6 +1759,16 @@ impl Effect {
     #[must_use]
     pub fn is_cumulative_upkeep(effects: &[Effect]) -> bool {
         let sacrifice = |effects: &[Effect]| matches!(effects, [Effect::SacrificeSelf]);
+        // A price that is no mana and no life is one of two things to do, and is
+        // only offered where it can be paid in full (CR 118.3).
+        let choice = |effect: &Effect| {
+            matches!(
+                effect,
+                Effect::ChooseOne {
+                    choices: [_, Effect::SacrificeSelf]
+                }
+            )
+        };
         matches!(
             effects,
             [
@@ -1776,6 +1786,12 @@ impl Effect {
                 | Effect::PlayerMayPayManaEachThenElse { paid, unpaid, .. } => {
                     paid.is_empty() && sacrifice(unpaid)
                 }
+                Effect::IfCondition {
+                    then: [price],
+                    otherwise,
+                    ..
+                } => choice(price) && sacrifice(otherwise),
+                price if choice(price) => true,
                 _ => false,
             }
         )
