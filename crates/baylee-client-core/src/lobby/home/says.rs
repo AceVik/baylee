@@ -122,7 +122,7 @@ pub enum News {
     SignIn,
     /// They play without a connection.
     Connect,
-    /// This version has something to read about.
+    /// There is news of this version: it can be had, or was just installed.
     Version(String),
     /// The deck of the next game.
     Deck(String),
@@ -244,6 +244,12 @@ impl Says {
             (_, Stand::Barred(Why::NoHost)) => Some(Phrase::PlayNoHost.text(lang).into()),
             (Place::Adventure, Stand::Closed) => Some(Phrase::ShellSwitchGateway.text(lang).into()),
             (_, Stand::Closed) => Some(Phrase::HomeClosed.text(lang).into()),
+            // Nobody knows who waits, and the house plays without a server.
+            (Place::Play, Stand::Open)
+                if self.kinds[Kind::Table as usize] == Stand::Barred(Why::Unreachable) =>
+            {
+                None
+            }
             (Place::Play, Stand::Open) => Some(if self.tables == 0 {
                 Phrase::ShellNoOneWaiting.text(lang).into()
             } else {

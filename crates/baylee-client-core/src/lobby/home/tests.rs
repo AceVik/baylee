@@ -444,6 +444,19 @@ fn the_marks_stand_at_the_outer_corners() {
     );
 }
 
+/// Without a server nobody can be said to wait or not to wait.
+#[test]
+fn play_counts_nobody_without_a_server() {
+    let mut says = Says {
+        stands: [Stand::Open; 6],
+        kinds: [Stand::Open; 3],
+        ..Says::default()
+    };
+    assert!(says.slip(Place::Play, Lang::En).is_some());
+    says.kinds[step::Kind::Table as usize] = Stand::Barred(Why::Unreachable);
+    assert_eq!(says.slip(Place::Play, Lang::En), None);
+}
+
 #[test]
 fn a_place_says_why_it_cannot_be_entered() {
     let mut says = Says {

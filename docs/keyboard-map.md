@@ -35,9 +35,9 @@ entered now keeps its stop, so that its reason can be read; one that is not
 offered has none.
 
 On Play's step the focus starts on the deck box. `Tab` walks deck box, packs,
-bell, the open tables from top to bottom, "All tables" and then the beam. `←`
-`→` go between the three things, `↓` into the list and along it, `↑` back and
-up onto the beam. `Enter` or `Space` opens a thing or sits down at a table, `/`
+bell, the list of open tables, "All tables" and then the beam. `←` `→` go
+between the three things, `↓` into the list and along it, `↑` back and up onto
+the beam, and `Home` `End` to the ends of the list. `Enter` or `Space` opens a thing or sits down at a table, `/`
 goes to the search on the page of all tables, and `Esc` steps back to the home.
 
 | Action | Default | Status |

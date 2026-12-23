@@ -268,6 +268,7 @@ pub(super) fn arrows(
     (home, state, said): (Res<Home>, Res<LobbyState>, Res<Said>),
     stops: Query<(Entity, &Stop, &On)>,
     others: Query<(Entity, &Stop), Without<On>>,
+    seen: Query<&InheritedVisibility>,
     mut focus: ResMut<InputFocus>,
     mut visible: ResMut<InputFocusVisible>,
 ) {
@@ -285,6 +286,8 @@ pub(super) fn arrows(
             KeyCode::SuperRight,
         ])
     });
+    // What hangs there out of its season is no way to go.
+    let shown = |entity: Entity| seen.get(entity).map_or(true, |seen| seen.get());
     for key in keys.read() {
         if key.state != ButtonState::Pressed || command {
             continue;
@@ -302,7 +305,7 @@ pub(super) fn arrows(
                     .iter()
                     .map(|(entity, stop, _)| (entity, *stop))
                     .chain(others.iter().map(|(entity, stop)| (entity, *stop)))
-                    .filter(|(_, stop)| stop.table == orders::STEP.name)
+                    .filter(|(at, stop)| stop.table == orders::STEP.name && shown(*at))
             };
             let Some((_, here)) = all().find(|(entity, _)| focus.get() == Some(*entity)) else {
                 continue;
@@ -322,7 +325,9 @@ pub(super) fn arrows(
         let offered = |place: Place| said.0.stand(place).offered();
         let beam = || {
             let home = crate::lobby::orders::HOME.name;
-            others.iter().filter(move |(_, stop)| stop.table == home)
+            others
+                .iter()
+                .filter(move |(at, stop)| stop.table == home && shown(*at))
         };
         let hangs = |id: &str| beam().any(|(_, stop)| stop.id == id);
         let next = if let Some((_, Thing::Place(here))) = focused(Some(&focus), &stops) {

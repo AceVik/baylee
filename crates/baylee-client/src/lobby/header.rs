@@ -1504,23 +1504,29 @@ pub(super) fn renew_when_a_seat_is_refused(
     *seen = refused;
 }
 
-/// The bell's line about a newer version: ready, waiting to be fetched by
-/// hand, or failed. A download under way is no news.
-fn tell_the_update(state: &mut ResMut<LobbyState>, update: Option<&crate::update::UpdateNotice>) {
+/// What there is to say about another version: ready, waiting to be fetched
+/// by hand, failed, or just installed. A download under way is no news.
+pub(super) fn version_news(
+    update: Option<&crate::update::UpdateNotice>,
+) -> Option<&crate::update::Shown> {
     use crate::update::Shown;
     use client_core::settings_map::Section;
-    let lang = state.lobby.lang();
-    let line = update
+    update
         .and_then(|notice| notice.shown.as_ref())
         .filter(|shown| !matches!(shown, Shown::Fetching { .. }))
         // On a phone the lobby's card is the one place for it.
         .filter(|_| Section::Updates.offered(crate::settingsui::builds()))
-        .map(|shown| Notice {
-            glyph: crate::hud::glyph::DOWNLOAD,
-            text: shown.headline(lang),
-            detail: None,
-            about: client_core::notices::About::Update,
-        });
+}
+
+/// The bell's line about it.
+fn tell_the_update(state: &mut ResMut<LobbyState>, update: Option<&crate::update::UpdateNotice>) {
+    let lang = state.lobby.lang();
+    let line = version_news(update).map(|shown| Notice {
+        glyph: crate::hud::glyph::DOWNLOAD,
+        text: shown.headline(lang),
+        detail: None,
+        about: client_core::notices::About::Update,
+    });
     if state.update_notice != line {
         state.update_notice = line;
     }

@@ -360,3 +360,41 @@ fn the_pages_behind_the_step_lead_back_to_it() {
         assert!(in_front(&app), "{page:?}");
     }
 }
+
+/// A newer version stands in the book as soon as the client knows of it, and
+/// not while it is still being fetched.
+#[test]
+fn the_book_tells_of_a_newer_version() {
+    use crate::update::{Shown, UpdateNotice, Why};
+    use baylee_client_core::lobby::home::News;
+    let mut app = lobby((1280.0, 720.0), everything());
+    app.world_mut().remove_resource::<home::Staged>();
+    let mut news = |shown: Option<Shown>| {
+        app.world_mut().insert_resource(UpdateNotice {
+            shown,
+            ..UpdateNotice::default()
+        });
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.lobby.apply(LobbyEvent::LoggedIn {
+            token: "tok".to_owned(),
+            username: Some("Wanderer".to_owned()),
+        });
+        app.update();
+        let said = app.world().resource::<home::Said>();
+        said.0.page.clone().expect("the player's page").news
+    };
+    let newer = News::Version("9.9.9".to_owned());
+    assert_ne!(news(None), Some(newer.clone()));
+    let available = Shown::Available {
+        version: "9.9.9".to_owned(),
+        page: String::new(),
+        why: Why::Off,
+    };
+    assert_eq!(news(Some(available)), Some(newer.clone()));
+    let fetching = Shown::Fetching {
+        version: "9.9.9".to_owned(),
+        page: String::new(),
+        stage: crate::update::Fetch::Downloading,
+    };
+    assert_ne!(news(Some(fetching)), Some(newer));
+}

@@ -5,6 +5,7 @@ use super::{Home, Said};
 use crate::lobby::header::{self, activity};
 use crate::lobby::{LobbyState, Screen, parts};
 use crate::shellkit::header::Reach;
+use crate::update::{Shown, UpdateNotice};
 use baylee_client_core::challenges::api;
 use baylee_client_core::i18n::Phrase;
 use baylee_client_core::lobby::home::step::{self, Waiting};
@@ -27,27 +28,35 @@ pub(super) fn read(
     state: Res<LobbyState>,
     ways: Res<Ways>,
     rank: Res<Rank>,
-    staged: Option<Res<Staged>>,
+    (staged, update): (Option<Res<Staged>>, Option<Res<UpdateNotice>>),
     mut said: ResMut<Said>,
     mut waited: Local<Duration>,
+    mut told: Local<Option<String>>,
 ) {
     if home.fit.is_none() {
         return;
     }
     *waited += time.delta();
     let due = *waited >= Duration::from_secs(20);
+    // A download writes its progress there every frame; only the version counts.
+    let version = header::version_news(update.as_deref()).map(Shown::version);
+    let news = version != told.as_deref();
     if !(due
         || home.is_changed()
         || state.is_changed()
         || rank.is_changed()
+        || news
         || staged.as_ref().is_some_and(Res::is_changed))
     {
         return;
     }
     *waited = Duration::ZERO;
+    if news {
+        *told = version.map(str::to_owned);
+    }
     let next = match staged {
         Some(staged) => staged.says.clone(),
-        None => says(&state, &ways, rank.0.clone(), now()),
+        None => says(&state, &ways, (rank.0.clone(), told.clone()), now()),
     };
     said.set_if_neq(Said(next));
 }
@@ -77,8 +86,14 @@ fn wants_an_account(state: &LobbyState) -> Option<Stand> {
     }
 }
 
-/// Everything the table says about this lobby.
-pub(super) fn says(state: &LobbyState, ways: &Ways, rank: Option<String>, now: i64) -> Says {
+/// Everything the table says about this lobby, with the player's rank and the
+/// version there is news of.
+pub(super) fn says(
+    state: &LobbyState,
+    ways: &Ways,
+    (rank, version): (Option<String>, Option<String>),
+    now: i64,
+) -> Says {
     let barred = wants_an_account(state);
     let mut says = Says::default();
     for place in Place::ALL {
@@ -110,7 +125,7 @@ pub(super) fn says(state: &LobbyState, ways: &Ways, rank: Option<String>, now: i
     if says.stand(Place::Tasks) == Stand::Open {
         says.tasks = tasks(state, now);
     }
-    says.page = page(state, rank);
+    says.page = page(state, rank, version);
     says
 }
 
@@ -167,7 +182,7 @@ fn tasks(state: &LobbyState, now: i64) -> Option<Tasks> {
 }
 
 /// The guest book's page.
-fn page(state: &LobbyState, rank: Option<String>) -> Option<Page> {
+fn page(state: &LobbyState, rank: Option<String>, version: Option<String>) -> Option<Page> {
     let lang = state.lobby.lang();
     let news = match strips::strip(&state.lobby) {
         Some(Strip::Playing { .. }) => Some(News::Game),
@@ -200,7 +215,7 @@ fn page(state: &LobbyState, rank: Option<String>) -> Option<Page> {
     Some(Page {
         name: name.into(),
         rank,
-        news: news.or_else(|| {
+        news: news.or(version.map(News::Version)).or_else(|| {
             state
                 .lobby
                 .next_deck()

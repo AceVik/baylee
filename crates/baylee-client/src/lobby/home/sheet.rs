@@ -10,7 +10,7 @@ use crate::ambience::Feel;
 use crate::hud::{UiFonts, glyph};
 use crate::lobby::play::PlayPress;
 use crate::lobby::{LobbyScreen, LobbyState, Press, orders};
-use crate::shellkit::focus::Stop;
+use crate::shellkit::focus::{OwnArrows, Stop};
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::lobby::home::step::{self, Leads, SHEET, SHEET_LOW, Waiting};
 use baylee_client_core::lobby::home::{Area, Fit};
@@ -427,6 +427,7 @@ fn row(
                 "open",
                 u8::try_from(at).unwrap_or(u8::MAX),
             ),
+            OwnArrows,
             Node {
                 height: px(m.pitch),
                 flex_shrink: 0.0,
