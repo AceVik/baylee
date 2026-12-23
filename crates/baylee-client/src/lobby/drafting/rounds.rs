@@ -34,6 +34,7 @@ pub(super) fn building(
         );
     });
     notices(c, panel, page);
+    super::page::away(c, panel, page);
     ran_out(c, panel, page);
     if desk.edit.editable() {
         button(
@@ -141,6 +142,9 @@ pub(super) fn draw(
 fn next(c: &mut Commands, panel: Entity, page: Page, table: &DraftTable) {
     let desk = &page.state.draft;
     let line = row(c, panel, page, true);
+    c.entity(line)
+        .entry::<Node>()
+        .and_modify(|mut n| n.justify_content = JustifyContent::Center);
     if table.done {
         let saved = desk.saved;
         button(
@@ -216,7 +220,8 @@ fn running(page: Page, table: &DraftTable) -> usize {
     (open / 2).max(1)
 }
 
-const RANK: f32 = 44.;
+const RANK: f32 = 64.;
+const NAME: f32 = 220.;
 const RECORD: f32 = 84.;
 const ROUND: f32 = 132.;
 
@@ -230,7 +235,7 @@ fn standings(
 ) {
     let rounds = table.rounds;
     #[allow(clippy::cast_precision_loss)] // seven rounds at most
-    let least = RANK + RECORD + 180. + ROUND * rounds as f32;
+    let wide = RANK + NAME + RECORD + ROUND * rounds as f32 + 24.;
     let frame = c
         .spawn((
             Role::Scroll,
@@ -253,9 +258,12 @@ fn standings(
     c.entity(panel).add_child(frame);
     let grid = column(c, frame, 2.);
     c.entity(grid).entry::<Node>().and_modify(move |mut n| {
-        n.min_width = px_fixed(least);
-        n.flex_grow = 1.;
+        // As wide as its columns and no wider, in the middle: short names
+        // stand near what they won.
+        n.width = px_fixed(wide);
+        n.min_width = px_fixed(wide);
         n.flex_shrink = 0.;
+        n.margin = UiRect::horizontal(auto());
     });
     let heads: Vec<String> = (1..=rounds)
         .map(|round| Phrase::DraftRoundShort.fill(page.lang(), &[&round.to_string()]))

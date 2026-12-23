@@ -234,14 +234,13 @@ pub(crate) fn clock(c: &mut Commands, state: &LobbyState, kit: Kit) -> Vec<Entit
     vec![text, track]
 }
 
-/// What went wrong and what happened unseen, under the head.
+/// What went wrong, under the head.
 pub(super) fn notices(c: &mut Commands, panel: Entity, page: Page) {
     let desk = &page.state.draft;
     if desk.line_down() || desk.moved || !desk.error.is_empty() {
         let line = row(c, panel, page, true);
         trouble(c, line, page);
     }
-    away(c, panel, page);
 }
 
 /// What went wrong, on `line`. The page of a pack has it in its foot: a
@@ -292,16 +291,25 @@ pub(super) fn trouble(c: &mut Commands, line: Entity, page: Page) {
     }
 }
 
+/// Cards the notice about the house's picks names.
+const NAMED: usize = 5;
+
 /// What the house picked while nobody looked, until it was read.
 pub(super) fn away(c: &mut Commands, panel: Entity, page: Page) {
     let desk = &page.state.draft;
     let lang = page.lang();
     let away = desk.journey.away();
     if !away.is_empty() {
-        let names: Vec<String> = away
+        // A whole pack was missed at the most before anyone looks again; more
+        // than a few names would push the cards off the page.
+        let mut names: Vec<String> = away
             .iter()
+            .take(NAMED)
             .map(|card| pack::title(page.state, *card))
             .collect();
+        if away.len() > NAMED {
+            names.push(format!("+{}", away.len() - NAMED));
+        }
         let line = row(c, panel, page, false);
         let said = column(c, line, 0.);
         c.entity(said)

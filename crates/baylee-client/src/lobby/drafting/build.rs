@@ -33,7 +33,7 @@ pub(super) fn open(state: &mut LobbyState) {
     };
     let lang = state.lobby.lang();
     let Some(mut editor) = DeckBuilder::for_draft(
-        Phrase::DraftTitle.text(lang),
+        Phrase::DraftBuildTitle.text(lang),
         &view.pool,
         view.basics,
         state.draft.edit.main(),

@@ -23,6 +23,8 @@ struct Bench {
     state: LobbyState,
     window: Vec2,
     root: Option<Entity>,
+    /// How much smaller than its canvas the page is drawn.
+    ui: f32,
 }
 
 impl Bench {
@@ -50,6 +52,7 @@ impl Bench {
             state,
             window: Vec2::new(width, height),
             root: None,
+            ui: 1.,
         }
     }
 
@@ -105,8 +108,14 @@ impl Bench {
         self.draw();
         let mut areas = self.app.world_mut().query_filtered::<Entity, With<Area>>();
         let area = areas.single(self.app.world()).expect("the pack's room");
-        self.state.draft.area = Some(bounds(self.app.world(), area).size());
+        self.state.draft.area = Some(self.rect(area).size());
         self.draw();
+    }
+
+    /// Where `entity` is drawn, in the canvas.
+    fn rect(&self, entity: Entity) -> Rect {
+        let drawn = bounds(self.app.world(), entity);
+        Rect::from_corners(drawn.min / self.ui, drawn.max / self.ui)
     }
 
     fn at(&mut self, id: &str) -> Vec<Rect> {
@@ -119,7 +128,7 @@ impl Bench {
         found.sort_unstable_by_key(|(item, _)| *item);
         found
             .into_iter()
-            .map(|(_, entity)| bounds(self.app.world(), entity))
+            .map(|(_, entity)| self.rect(entity))
             .collect()
     }
 
@@ -132,7 +141,7 @@ impl Bench {
         found.sort_unstable_by_key(|(index, _)| *index);
         found
             .into_iter()
-            .map(|(_, entity)| bounds(self.app.world(), entity))
+            .map(|(_, entity)| self.rect(entity))
             .collect()
     }
 
@@ -300,6 +309,33 @@ fn the_sets_stand_in_even_tiles() {
             assert_eq!(create.len(), 1);
             assert!(create[0].min.x >= first.max.x);
             assert!(create[0].max.y <= window.1 + 1.);
+        }
+    }
+}
+
+/// A native client draws a window of 844 x 390 as a canvas 720 high, only
+/// smaller, and every width is rounded to a pixel there. The rows of the
+/// pack broke one card early, and three rows ran over the page's head.
+#[test]
+fn a_canvas_drawn_smaller_keeps_the_rows_of_the_pack() {
+    let ui = 390. / 720.;
+    for size in 5..=15 {
+        let mut bench = Bench::new((844. / ui, 720.), Lang::De);
+        bench.ui = ui;
+        bench.app.world_mut().resource_mut::<UiScale>().0 = ui;
+        let mut data = pack(&DraftSource::Baylee { set: None });
+        let view = data.current.as_mut().unwrap().view.as_mut().unwrap();
+        view.pack.truncate(size);
+        bench.state.draft.apply(data, None);
+        bench.state.draft.clock = Some(42.);
+        bench.settle();
+        let cards = bench.cards();
+        assert_eq!(cards.len(), size);
+        assert!(apart(&cards));
+        let (head, foot) = (bench.at("leave")[0], bench.at("pick")[0]);
+        for card in &cards {
+            assert!(card.min.y >= head.max.y - 1., "{size}: over the head");
+            assert!(card.max.y <= foot.min.y + 1., "{size}: over the foot");
         }
     }
 }

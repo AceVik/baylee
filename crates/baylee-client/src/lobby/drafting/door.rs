@@ -430,9 +430,18 @@ fn tile(c: &mut Commands, parent: Entity, page: Page, at: usize, set: Option<&Dr
         || page.say(Phrase::DraftAllSets).to_owned(),
         |set| set.name.clone(),
     );
-    label(c, first, page, &name, kit.m.text, palette::INK);
+    // A long name gives way, the year never does.
+    let name = label(c, first, page, &name, kit.m.text, palette::INK);
+    c.entity(name).entry::<Node>().and_modify(|mut n| {
+        n.flex_shrink = 1.;
+        n.min_width = px_fixed(0.);
+        n.overflow = Overflow::clip();
+    });
     if let Some(set) = set {
-        label(c, first, page, set.year(), kit.m.small, palette::MUTED);
+        let year = label(c, first, page, set.year(), kit.m.small, palette::MUTED);
+        c.entity(year)
+            .entry::<Node>()
+            .and_modify(|mut n| n.flex_shrink = 0.);
     }
     label(
         c,
@@ -619,6 +628,10 @@ fn create(c: &mut Commands, parent: Entity, page: Page) {
     let chairs = controls::segmented(c, kit, &["2", "4", "6", "8"], at, |i| {
         (Press::Draft(Action::Seats(counts[i])), Current(i == at))
     });
+    // Four numbers stand beside each other or not at all.
+    c.entity(chairs)
+        .entry::<Node>()
+        .and_modify(|mut n| n.flex_shrink = 0.);
     orders::items_of(c, chairs, table(page), "seats");
     c.entity(line).add_child(chairs);
     let short;

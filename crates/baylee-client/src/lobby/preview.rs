@@ -124,7 +124,14 @@ pub(super) fn hovers(
     chat_pin: Option<Res<crate::social::window::preview::Pinned>>,
     chat_links: Query<(), With<crate::social::rows::ChatCardLink>>,
     draft_pin: Option<Res<super::drafting::Pinned>>,
-    beside: Query<(&ComputedNode, &UiGlobalTransform), With<super::drafting::Beside>>,
+    beside: Query<
+        (
+            &ComputedNode,
+            &UiGlobalTransform,
+            Has<super::drafting::Area>,
+        ),
+        Or<(With<super::drafting::Beside>, With<super::drafting::Area>)>,
+    >,
 ) {
     let house_tab_without_preview = !matches!(state.lobby.screen(), Screen::Build)
         && state.hub == Hub::Decks
@@ -198,7 +205,9 @@ pub(super) fn hovers(
         .map(|p| {
             let scale = ui.as_deref().map_or(1.0, |ui| ui.0);
             Rect::from_corners(p.rect.min * scale, p.rect.max * scale)
-        });
+        })
+        // On the way to it lie the other cards of a pack, each worth a look.
+        .filter(|_| hovered.source.is_none_or(|row| !beside.contains(row)));
     let (mut next, mut source, mut at) = (hovered.card.clone(), hovered.source, hovered.at);
     if source.is_some_and(|entity| cards.get(entity).is_err()) {
         next = None;
@@ -232,8 +241,15 @@ pub(super) fn hovers(
     }
     hovered.under = under;
     let moved = source != hovered.source;
-    if let Some((node, place)) = source.and_then(|row| beside.get(row).ok()) {
-        at = beside_at(node, place, windows.iter().next().map(Window::size));
+    if let Some((node, place, _)) = source.and_then(|row| beside.get(row).ok())
+        && let Some(window) = windows.iter().next()
+    {
+        let pack = beside
+            .iter()
+            .find(|(.., area)| *area)
+            .map(|(node, place, _)| drawn(node, place));
+        let canvas = crate::hud::scale::space(window, ui.as_deref());
+        at = beside_at(drawn(node, place), pack, canvas) * ui.as_deref().map_or(1.0, |ui| ui.0);
     }
     hovered.source = source;
     if next != hovered.card || moved {
@@ -243,26 +259,41 @@ pub(super) fn hovers(
     }
 }
 
-/// The point a preview is placed from so that it stands beside `node` and over
-/// none of the page's foot, where the draft's button is.
-fn beside_at(node: &ComputedNode, place: &UiGlobalTransform, window: Option<Vec2>) -> Vec2 {
+/// Where a node is drawn, in the interface's own pixels.
+fn drawn(node: &ComputedNode, place: &UiGlobalTransform) -> Rect {
+    let scale = node.inverse_scale_factor();
+    Rect::from_center_size(place.translation * scale, node.size() * scale)
+}
+
+/// The point a preview is placed from so that it leaves free what the player
+/// compares: a card of the `pack` is shown over the column beside the pack, where
+/// there is one, and never over the page's head or its foot with the button.
+fn beside_at(rect: Rect, pack: Option<Rect>, canvas: Vec2) -> Vec2 {
     /// The foot of a page: its row of buttons and the air round it.
     const FOOT: f32 = 64.0;
     /// What `place` keeps between the point and the card, less the gap
     /// that is wanted beside a row.
     const REACH: f32 = 12.0;
-    let scale = node.inverse_scale_factor();
-    let rect = Rect::from_center_size(place.translation * scale, node.size() * scale);
-    let canvas = window.unwrap_or(rect.max);
-    let shown = self::place(rect.center(), canvas);
+    /// What `place` wants free at the right of a preview, and a pixel.
+    const EDGE: f32 = 33.0;
+    /// How far a preview may reach over the pack's own margin.
+    const LAP: f32 = 24.0;
+    let shown = self::place(rect.center(), canvas).size();
+    let highest = pack.map_or(0.0, |pack| pack.min.y) + shown.y / 2.0;
+    if let Some(pack) = pack
+        && pack.contains(rect.center())
+        && canvas.x - pack.max.x + LAP >= shown.x
+    {
+        return Vec2::new(canvas.x - shown.x - EDGE, highest);
+    }
     let right = rect.max.x - REACH;
-    let x = if right + shown.width() + 32.0 < canvas.x {
+    let x = if right + shown.x + 32.0 < canvas.x {
         right
     } else {
         rect.min.x + REACH
     };
-    let lowest = (canvas.y - FOOT - shown.height() / 2.0).max(shown.height() / 2.0);
-    Vec2::new(x, rect.center().y.min(lowest))
+    let lowest = (canvas.y - FOOT - shown.y / 2.0).max(shown.y / 2.0);
+    Vec2::new(x, rect.center().y.max(highest).min(lowest))
 }
 
 /// Whether a pointer at `cursor` is on its way from `apex` to the preview

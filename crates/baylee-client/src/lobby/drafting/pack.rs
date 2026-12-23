@@ -259,13 +259,16 @@ fn cards(c: &mut Commands, area: Entity, page: Page, view: &DraftView) {
         row_gap: px_fixed(gap),
         ..default()
     };
-    let grid = if let PackLayout::Grid { columns, .. } = layout {
-        #[allow(clippy::cast_precision_loss)] // eight at most
-        let columns = columns as f32;
-        holder.width = px_fixed(columns * width + (columns - 1.) * gap);
-        holder.flex_wrap = FlexWrap::Wrap;
-        holder.justify_content = JustifyContent::Center;
-        holder.align_content = AlignContent::Center;
+    // Cards of one row. Each row is a node of its own: a holder exactly as wide
+    // as its row broke it one card early wherever the canvas is drawn smaller,
+    // since every width is rounded to whole pixels.
+    let abreast = match layout {
+        PackLayout::Grid { columns, .. } => columns,
+        PackLayout::Row { .. } => view.pack.len().max(1),
+    };
+    let grid = if let PackLayout::Grid { .. } = layout {
+        holder.flex_direction = FlexDirection::Column;
+        holder.align_items = AlignItems::Center;
         c.spawn((holder, Pickable::IGNORE)).id()
     } else {
         holder.width = percent(100);
@@ -286,14 +289,28 @@ fn cards(c: &mut Commands, area: Entity, page: Page, view: &DraftView) {
     };
     c.entity(grid).insert(super::keys::Shape(layout));
     c.entity(area).add_child(grid);
+    let mut line = grid;
     for (index, &card) in view.pack.iter().enumerate() {
+        if !layout.sideways() && index % abreast == 0 {
+            line = c
+                .spawn((
+                    Node {
+                        flex_shrink: 0.,
+                        column_gap: px_fixed(gap),
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ))
+                .id();
+            c.entity(grid).add_child(line);
+        }
         let slot = Slot {
             round: view.round,
             pick: view.pick,
             index,
         };
         let face = offer(c, page, slot, card, Vec2::new(width, layout.height()));
-        c.entity(grid).add_child(face);
+        c.entity(line).add_child(face);
     }
 }
 

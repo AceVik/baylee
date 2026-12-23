@@ -32,7 +32,7 @@ pub(super) use desk::Desk;
 pub(super) use live::update;
 pub(crate) use page::clock;
 pub(super) use page::{draw, entry, strip};
-pub(crate) use prints::{Beside, Pinned};
+pub(crate) use prints::{Area, Beside, Pinned};
 
 use bevy::prelude::*;
 

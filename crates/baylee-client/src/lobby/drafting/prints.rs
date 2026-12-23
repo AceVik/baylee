@@ -25,7 +25,7 @@ pub(crate) struct Beside;
 
 /// The room the pack stands in.
 #[derive(Component)]
-pub(super) struct Area;
+pub(crate) struct Area;
 
 /// Where the card that was taken goes.
 #[derive(Component)]
