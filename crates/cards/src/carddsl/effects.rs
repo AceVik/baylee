@@ -141,6 +141,8 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::ExileAttackingForThenMaySearchBasicLands { .. }
         | Effect::Recruit { .. }
         | Effect::WishToHand { .. }
+        | Effect::WishFromOutside { .. }
+        | Effect::RevealTwoFromOutside { .. }
         | Effect::Learn => {
             ch.tutor_search += 1.0;
         }
@@ -243,6 +245,7 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         }
         Effect::ExileAll { .. }
         | Effect::ExileGraveyard { .. }
+        | Effect::ExileNamed { .. }
         | Effect::ExileEventCardFromGraveyard
         | Effect::ExileLibraryAndShuffleHand { .. } => {
             ch.exile_all_or_gy += 1.0;
@@ -373,6 +376,7 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::CreateTokenCopyOfSource { .. }
         | Effect::CreateTokenCopyOfFirstToken
         | Effect::CreateTokenCopy { .. }
+        | Effect::CreateTokenCopyOfDeparted { .. }
         | Effect::ChooseAndCreateTokenCopy { .. }
         | Effect::Myriad
         | Effect::ManifestTop { .. }

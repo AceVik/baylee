@@ -8,6 +8,7 @@ pub(super) fn needs_entry(state: &GameState, id: ObjectId) -> bool {
     // move open whenever replacement ordering could need a decision. Intrinsic
     // counters alone keep their synchronous path when arithmetic is unambiguous.
     super::has_pre_counter_choice(super::modifiers(state, id))
+        || super::scoped::any(state)
         || super::modifiers(state, id).iter().any(|m| {
             matches!(
                 m,
@@ -210,6 +211,9 @@ fn collect_granted_entry_counters(
             }
             _ => {}
         }
+    }
+    for (kind, count) in super::scoped::counters_for(state, prospective) {
+        entry.counters.push((None, kind, count));
     }
 }
 

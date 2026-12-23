@@ -928,7 +928,6 @@ fn effects_read_mana_spent(effects: &'static [Effect]) -> bool {
             | Effect::AddCounterSource { amount, .. }
             | Effect::PutCountersDivided { amount, .. }
             | Effect::PutCounterChoice { amount, .. }
-            | Effect::AddCountersTo { amount, .. }
             | Effect::CreateTokenN { amount, .. }
             | Effect::CreateTokensFor { amount, .. }
             | Effect::CreateTokenAttached { amount, .. }

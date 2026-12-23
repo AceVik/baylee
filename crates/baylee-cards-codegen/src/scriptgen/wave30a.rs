@@ -441,26 +441,14 @@ impl Tx<'_> {
             return None;
         }
         let count_raw = sp.take("Amount")?;
-        let count: Option<u32> = self
-            .plain_num(&count_raw)
-            .and_then(|n| n.try_into().ok())
-            .filter(|&n| (2..=16).contains(&n));
-        let copies = match count {
-            Some(count) => format!(
-                "Effect::ForEachRemembered {{ \
-                 filter: &Filter::Any, \
-                 effects: &[Effect::RepeatEach {{ \
-                 domain: RepeatDomain::Times(Amount::Fixed({count})), \
-                 effects: &[Effect::Play {{ \
-                 source: PlaySource::Subject(TargetSpec::EventObject), \
-                 filter: &Filter::Any, controller: PlayerRel::You, count: PlayCount::One, \
-                 cost: PlayCostMode::WithoutPayingManaCost, cast_only: true, copy: true, \
-                 exile_instead_of_graveyard: false, optional: true }}] \
-                 }}] \
-                 }}"
+        let count = match self.plain_num(&count_raw) {
+            Some(n) => format!(
+                "Amount::Fixed({})",
+                Some(n).filter(|n| (2..=16).contains(n))?
             ),
-            None if self.svars.contains_key(count_raw.trim()) => {
-                self.lane_mixed2_counted_copies(&count_raw)?
+            // "Copy that card X times, where X is …"
+            None if self.zones_prints(&["copy that card x times"]) => {
+                self.amount_or_count_ext(&count_raw)?
             }
             None => return None,
         };
@@ -490,7 +478,18 @@ impl Tx<'_> {
         Some(vec![format!(
             "Effect::CaptureAffected {{ \
              first: &[Effect::exile({tgt})], \
-             then: &[{copies}] }}"
+             then: &[Effect::ForEachRemembered {{ \
+             filter: &Filter::Any, \
+             effects: &[Effect::RepeatEach {{ \
+             domain: RepeatDomain::Times({count}), \
+             effects: &[Effect::Play {{ \
+             source: PlaySource::Subject(TargetSpec::EventObject), \
+             filter: &Filter::Any, controller: PlayerRel::You, count: PlayCount::One, \
+             cost: PlayCostMode::WithoutPayingManaCost, cast_only: true, copy: true, \
+             exile_instead_of_graveyard: false, optional: true }}] \
+             }}] \
+             }}] \
+             }}"
         )])
     }
 

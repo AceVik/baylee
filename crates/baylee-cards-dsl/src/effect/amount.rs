@@ -963,11 +963,6 @@ pub enum ThisWay {
     /// Total counters actually removed by counter-removal effects earlier in
     /// this resolution. Appended to preserve replay identities.
     CountersRemovedAny,
-    // Lane mixed2 (appended to preserve replay identities).
-    /// Cards moved from a hand to exile that match the filter in exile ("draws a
-    /// card for each card exiled from their hand this way").
-    ExiledFromHand(&'static Filter),
-    // End of lane mixed2.
 }
 
 impl Amount {

@@ -308,7 +308,7 @@ pub fn of_ability(ability: &AbilityDef, reading: &Reading<'_>) -> Facts {
 fn read_list(effects: &[Effect], certain: bool, reading: &Reading<'_>, facts: &mut Facts) {
     for effect in effects {
         read_one(effect, certain, reading, facts);
-        let certain = certain && matches!(effect, Effect::Sequence(_));
+        let certain = certain && matches!(effect, Effect::Sequence(_) | Effect::EntersWith { .. });
         let (then, otherwise) = effect.branches();
         read_list(then, certain, reading, facts);
         read_list(otherwise, certain, reading, facts);
@@ -534,6 +534,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::ExileTopToPlay { .. }
         | Effect::ExileTopMayCast { .. }
         | Effect::ExileTopWithPermission { .. }
+        | Effect::ExileTopFaceDown { .. }
         | Effect::PlotTop { .. }
         | Effect::RevealTop { .. }
         | Effect::NextDrawLooksAtTop { .. } => facts.deeds.add(Deeds::LOOKS),
@@ -546,6 +547,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::SearchLibraryOf { .. }
         | Effect::SearchLibraryUpTo { .. }
         | Effect::PlayersSearch { .. }
+        | Effect::ExileNamed { .. }
         | Effect::SearchLibraryDistinctNames { .. }
         | Effect::SearchLibraryOrGraveyard { .. }
         | Effect::SearchLibraryAndGraveyard { .. }
@@ -553,7 +555,6 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::SearchWithManaDifference { .. }
         | Effect::RevealLibrarySearch { .. }
         | Effect::SearchAndReveal { .. }
-        | Effect::SearchAllZonesAndExile { .. }
         | Effect::OptionalBasicLandSearchFor { .. }
         | Effect::SearchLibraryEach { .. } => {
             facts.deeds.add(Deeds::SEARCHES);
@@ -709,8 +710,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
             facts.makes.add(Stuff::POWER);
         }
         Effect::AddCounter { amount, .. }
-        | Effect::PutCountersDivided { amount, .. }
-        | Effect::AddCountersTo { amount, .. } => {
+        | Effect::PutCountersDivided { amount, .. } => {
             facts.reads.add(counted(amount));
             facts.deeds.add(Deeds::PUMPS);
             facts.makes.add(Stuff::COUNTERS);
@@ -856,6 +856,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::CreateTokenCopyOfSource { .. }
         | Effect::CreateTokenCopyOfTarget { .. }
         | Effect::CreateTokenCopy { .. }
+        | Effect::CreateTokenCopyOfDeparted { .. }
         | Effect::ChooseAndCreateTokenCopy { .. }
         | Effect::CreateTokenThenCounters { .. }
         | Effect::Populate

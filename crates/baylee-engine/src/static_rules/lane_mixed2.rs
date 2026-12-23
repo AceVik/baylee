@@ -35,18 +35,17 @@ pub(crate) fn damage_of_power(state: &GameState, object: &GameObject, power: i16
 /// How many more times than once a triggered ability of `source` triggers
 /// (CR 603.2d).
 ///
-/// An ability that triggers as its permanent leaves looks back (CR 603.10a):
-/// `entry` knows which incarnation left, and the state keeps the effects that
-/// ended because their own source left in the same event.
+/// `again` are the effects that say so under which the event is asked about, or
+/// those of the state for an ability that is not found by a journal entry. An
+/// ability that triggers as its permanent leaves looks back (CR 603.10a), and
+/// `entry` knows which incarnation left.
 pub(crate) fn triggers_again(
     state: &GameState,
     source: &GameObject,
     entry: Option<&JournalEntry>,
+    again: Option<&[ContinuousEffect]>,
 ) -> u32 {
     const RULE: StaticRule = StaticRule::TriggersAgain;
-    if !state.effects.may_have_rules(RULE.bit()) {
-        return 0;
-    }
     let left = entry
         .filter(|e| {
             matches!(e.event, crate::event::GameEvent::ZoneChanged { object, .. }
@@ -54,25 +53,24 @@ pub(crate) fn triggers_again(
         })
         .and_then(|e| e.departure.as_ref())
         .map(|departure| departure.version);
-    let says = |fx: &ContinuousEffect| match fx.filter {
-        EffectFilter::ObjectIs(id, version) if id == source.id && left == Some(version) => true,
-        _ => applies_to(state, fx, source),
-    };
-    let now = state
-        .effects
-        .iter()
-        .filter(|fx| fx.modifier == Modifier::Rule(RULE));
-    let then = state
-        .ltb_trigger_grants
-        .iter()
-        .filter(|fx| fx.modifier == Modifier::Rule(RULE));
-    let ended = |fx: &ContinuousEffect| match fx.filter {
+    let says = |fx: &&ContinuousEffect| match fx.filter {
         EffectFilter::ObjectIs(id, version) => {
             id == source.id && (version == source.version || left == Some(version))
         }
-        _ => false,
+        _ => applies_to_snapshot(state, fx, source),
     };
-    let count = now.filter(|fx| says(fx)).count() + then.filter(|fx| ended(fx)).count();
+    let count = match again {
+        Some(again) => again.iter().filter(says).count(),
+        None if !state.effects.may_have_rules(RULE.bit()) => 0,
+        None => state
+            .effects
+            .iter()
+            .filter(|fx| {
+                fx.modifier == Modifier::Rule(RULE) && crate::effects::source_is_present(state, fx)
+            })
+            .filter(says)
+            .count(),
+    };
     u32::try_from(count).unwrap_or(u32::MAX)
 }
 

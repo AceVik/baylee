@@ -9,6 +9,8 @@ use baylee_cards_dsl::{ActivationLimit, ActivationZone};
 
 mod activation;
 pub(super) mod costs;
+mod exile_costs;
+mod from_exile;
 mod grants;
 mod limits;
 mod loyalty;
@@ -181,6 +183,7 @@ pub(crate) const fn paid_by_the_casting_wizard(part: &CostPart) -> bool {
         | CostPart::PutCounterOnOther { .. }
         | CostPart::ExileFromSingleGraveyard { .. }
         | CostPart::ExileTopOfLibrary(_)
+        | CostPart::Mill(_)
         | CostPart::PayAttachedManaCost
         | CostPart::ReturnUnblockedAttacker
         | CostPart::DealDamageToYou(_)
@@ -246,6 +249,7 @@ const fn can_refuse_part_way(part: &CostPart) -> bool {
         | CostPart::ExileFromGraveyardX(_)
         | CostPart::ExileFromSingleGraveyard { .. }
         | CostPart::ExileTopOfLibrary(_)
+        | CostPart::Mill(_)
         | CostPart::PutCounterOnOther { .. }
         | CostPart::Forage
         | CostPart::Either(_, _)

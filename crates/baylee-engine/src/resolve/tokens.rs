@@ -368,6 +368,9 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             remember_created_tokens(state, res, &all_made);
             None
         }
+        Effect::CreateTokenCopyOfDeparted { amount, mods } => {
+            copy_tokens::create_of_departed(state, res, amount, mods)
+        }
         Effect::CreateTokenCopy {
             target,
             controller,

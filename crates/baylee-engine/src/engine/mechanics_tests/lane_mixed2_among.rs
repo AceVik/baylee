@@ -577,8 +577,8 @@ fn every_exiled_card_is_marked_and_some_of_them_count() {
             then: &[
                 Effect::ForEachRemembered {
                     filter: &Filter::Any,
-                    effects: &[Effect::AddCountersTo {
-                        target: TargetSpec::EventObject,
+                    effects: &[Effect::CountersInExile {
+                        card: TargetSpec::EventObject,
                         kind: CounterKind::Charge,
                         amount: Amount::Fixed(1),
                     }],
@@ -879,73 +879,78 @@ fn mana_symbols_give_sizes() {
 
 // ------------------------------------------- one search through all zones
 
-/// "Search target opponent's graveyard, hand, and library for up to four cards
-/// with that name and exile them. That player shuffles, then draws a card for
-/// each card exiled from their hand this way."
+/// "Exile a card from an opponent's graveyard. Then search its owner's
+/// graveyard, hand, and library for any number of cards with that name and
+/// exile them. That player shuffles, then draws a card for each card exiled
+/// from their hand this way."
 #[test]
-fn one_search_goes_through_graveyard_hand_and_library() {
-    static EGO: &[AbilityDef] = &[spell!(
-        &[
-            Effect::LookAtHandOf {
-                who: PlayerRel::Chosen,
-            },
-            Effect::SearchAllZonesAndExile {
-                whose: PlayerRel::Chosen,
-                filter: &Filter::CREATURE,
-                up_to: Some(4),
-            },
-            Effect::DrawCardsFor {
-                amount: Amount::ThisWay(ThisWay::ExiledFromHand(&Filter::Any)),
-                who: PlayerRel::Chosen,
-            },
-        ],
-        targets = Some(TargetReq::one(TargetSpec::AnyOpponent))
-    )];
+fn what_shares_a_name_with_the_exiled_card_is_searched_for_and_drawn_for() {
+    static COVERS: &[AbilityDef] = &[spell!(&[Effect::CaptureAffected {
+        first: &[Effect::ChooseCardEx {
+            chooser: PlayerRel::You,
+            zone: ChooseZone::Graveyard(PlayerRel::EachOpponent),
+            filter: &Filter::Any,
+            min: 1,
+            max: Amount::Fixed(1),
+            reveal_chosen: false,
+            movement: ChooseMove::Exile,
+            not_chosen_movement: ChooseMove::None,
+            then: &[],
+            for_unchosen: &[],
+        }],
+        then: &[Effect::ForEachRemembered {
+            filter: &Filter::Any,
+            effects: &[
+                Effect::NameOf {
+                    card: TargetSpec::EventObject,
+                },
+                Effect::CaptureAffected {
+                    first: &[Effect::ExileNamed {
+                        whose: PlayerRel::OwnerOfEvent,
+                        most: None,
+                        all: false,
+                        from_hand: true,
+                    }],
+                    then: &[Effect::DrawCardsFor {
+                        who: PlayerRel::OwnerOfEvent,
+                        amount: Amount::RememberedCount,
+                    }],
+                },
+            ],
+        }],
+    }])];
     let mut engine = begin(
         9989,
-        sorcery(EGO),
+        sorcery(COVERS),
         Seat::default().holding(&[CARD, BEAR]),
-        Seat::with(&[BEAR]).holding(&[BEAR, BEAR, BEAR, BEAR, BEAR, BEAR, IDOL]),
+        Seat::with(&[BEAR]).holding(&[BEAR, BEAR, BEAR, BEAR, BEAR, IDOL]),
     );
     let theirs = objects(&engine, ZoneLocation::Hand(them()), BEAR);
     put(&mut engine, theirs[0], ZoneLocation::Graveyard(them()));
-    put(&mut engine, theirs[1], ZoneLocation::Library(them()));
+    put(&mut engine, theirs[1], ZoneLocation::Graveyard(them()));
     put(&mut engine, theirs[2], ZoneLocation::Library(them()));
     cast(&mut engine);
-    if matches!(engine.pending(), Pending::ChoosePlayer { .. }) {
-        engine
-            .apply(me(), PlayerAction::ChoosePlayer(them()))
-            .expect("a legal target");
-    }
-    // First their whole hand, to look at.
-    assert_eq!(offered(&mut engine).len(), 4);
-    choose(&mut engine, &[]);
+    let mut buried = offered(&mut engine);
+    buried.sort_unstable();
+    let mut both = vec![theirs[0], theirs[1]];
+    both.sort_unstable();
+    assert_eq!(buried, both, "any card of their graveyard, and none of mine");
+    choose(&mut engine, &[theirs[0]]);
     let mut options = offered(&mut engine);
     options.sort_unstable();
-    let mut all = theirs.clone();
-    all.sort_unstable();
-    assert_eq!(options, all, "every Bear of theirs but the one in play");
-    let Pending::ChooseCards { min, max, .. } = engine.pending() else {
-        unreachable!("a choice of cards");
-    };
-    assert_eq!((*min, *max), (0, 4));
-    let before = engine
-        .state()
-        .zones
-        .list(ZoneLocation::Library(them()))
-        .len();
-    choose(&mut engine, &[theirs[0], theirs[1], theirs[3], theirs[4]]);
+    let mut named = theirs[1..].to_vec();
+    named.sort_unstable();
+    assert_eq!(options, named, "every other Bear of theirs but the one in play");
+    let count = |engine: &Bench, zone| engine.state().zones.list(zone).len();
+    let library = count(&engine, ZoneLocation::Library(them()));
+    choose(&mut engine, &[theirs[1], theirs[2], theirs[3]]);
     settle(&mut engine, me());
     let zones: Vec<Zone> = theirs.iter().map(|&id| zone_of(&engine, id)).collect();
-    for at in [0, 1, 3, 4] {
-        assert_eq!(zones[at], Zone::Exile);
-    }
-    assert_eq!(zones[5], Zone::Hand);
-    let state = engine.state();
-    let hand = state.zones.list(ZoneLocation::Hand(them())).len();
-    assert_eq!(hand, 4, "two left and two drawn");
-    let library = state.zones.list(ZoneLocation::Library(them())).len();
-    assert_eq!(library, before - 3, "one found and two drawn");
+    assert_eq!(zones[..4], [Zone::Exile; 4]);
+    assert_eq!(zones[4], Zone::Hand, "nobody has to find it");
+    let hand = count(&engine, ZoneLocation::Hand(them()));
+    assert_eq!(hand, 3, "a Bear, the Idol and one card for the Bear exiled from it");
+    assert_eq!(count(&engine, ZoneLocation::Library(them())), library - 2);
 }
 
 // ----------------------------------------------------------------- primes

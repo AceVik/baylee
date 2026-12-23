@@ -1492,6 +1492,24 @@ pub(super) fn resume_inner(
                 );
             }
         }
+        AwaitingOp::OutsideTheGame { reveal } => {
+            outside::answered(state, res, chosen.first().copied(), reveal);
+        }
+        AwaitingOp::ExileNamed {
+            player,
+            mut buried,
+            from_hand,
+        } => {
+            buried.extend(chosen);
+            by_name::finish(state, res, player, buried, from_hand);
+        }
+        AwaitingOp::TwoFromOutside { filter, first } => {
+            if let Some(&card) = chosen.first()
+                && let Some(question) = outside::one_of_two(state, res, filter, first, card)
+            {
+                return next_choice(state, res, since, question);
+            }
+        }
         AwaitingOp::LearnWish => {
             if let Some(&card) = chosen.first() {
                 if state

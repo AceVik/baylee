@@ -27,7 +27,12 @@ mod battle_defeat;
 mod behold;
 mod bird_entry;
 pub(crate) mod lane_mixed2;
+mod by_name;
+mod exiled_with;
+mod library_place;
 mod names;
+mod outside;
+mod spell_detour;
 pub(crate) mod wave4_combat;
 pub use names::resume_name;
 pub(crate) use wave4_combat::finish_sneak_enter_attacking;
@@ -99,6 +104,7 @@ pub(crate) use remembered::{
     remembered_opponents, remembered_owners, remembered_players_live, unremembered_players,
 };
 mod pick_each;
+mod play_remembered;
 mod regeneration;
 mod retarget;
 mod reveal_put;
@@ -776,7 +782,10 @@ impl Resolution {
         crate::text_changes::RuleContext {
             source: self.source,
             text: self.text,
-            resolved_name: self.subject.named.map(|(_, name)| name),
+            resolved_name: self
+                .subject
+                .called
+                .or_else(|| self.subject.named.map(|(_, name)| name)),
             resolved_subtype: self.subject.chosen_subtype,
             // A relational filter's object: the first target, else the
             // triggering event's object (Glyph of Doom's delayed trigger
@@ -3153,8 +3162,6 @@ fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pendi
         | Effect::SearchAndReveal { .. }
         | Effect::SearchLibraryEach { .. }
         | Effect::SearchSharedLandType
-        | Effect::SearchAllZonesAndExile { .. }
-        | Effect::LookAtHandOf { .. }
         | Effect::SearchWithManaDifference { .. }
         | Effect::TargetedGraveyardToTop
         | Effect::EachPlayerSearchBeforeShuffle { .. }
@@ -3203,7 +3210,6 @@ fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pendi
         | Effect::ChooseCardName { .. }
         | Effect::ChooseCreatureType { .. }
         | Effect::PutCounterChoice { .. }
-        | Effect::AddCountersTo { .. }
         | Effect::GuessChosenNameInHand { .. }
         | Effect::RevealHandForGuess
         | Effect::DrawIfGuessWrong
@@ -3322,6 +3328,13 @@ pub fn resolving_ability(
 /// turn's one go. Only these two bodies are read, each with the predicate
 /// its own effect checks, and any other "may" is asked as before.
 fn may_clause_possible(state: &GameState, res: &Resolution, effects: &[Effect]) -> bool {
+    // COMPAT(rules_revision 6): below it a player who can't search was asked
+    // all the same, and a yes shuffled the library.
+    if state.rules_revision >= 6
+        && let Some(possible) = search::offer_possible(state, res, effects)
+    {
+        return possible;
+    }
     match effects {
         // The head of the list, not the whole of it: "you may sacrifice
         // this. If you do, …" is the cost and then what it buys (CR 118.12),

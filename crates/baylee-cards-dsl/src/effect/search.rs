@@ -466,3 +466,26 @@ pub enum SearchDistinct {
     /// "With different powers".
     Powers,
 }
+
+/// What it takes to say yes to [`super::Effect::AskPlayers`]. Nobody can
+/// choose what is impossible (CR 608.2d): a player who lacks it is not asked
+/// and counts as one who said no.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum AskNeeds {
+    /// Everybody can.
+    Nothing,
+    /// That many cards in hand.
+    CardsInHand(u8),
+    /// "May search their library": being able to search it.
+    Search,
+}
+
+/// Who shuffles after [`super::Effect::PlayersSearch`].
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum SearchShuffle {
+    /// "Each player searches ..., then shuffles": every player named, also
+    /// one who can't search (CR 101.3).
+    Named,
+    /// "Then each player who searched their library this way shuffles."
+    Searched,
+}

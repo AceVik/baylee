@@ -390,6 +390,10 @@ pub enum CostPart {
     /// came under your control this turn may pay (CR 302.6). Appended to
     /// preserve replay identities.
     Teamwork(u8),
+    // Lane "zones", 23.12.2026.
+    /// Mill N cards (Millikin). A library with fewer cannot pay it (CR
+    /// 701.17b).
+    Mill(u8),
 }
 
 /// A cost reduction printed on a card (Surgical Metamorph) or on one of its

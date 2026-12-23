@@ -342,6 +342,7 @@ fn encode_cost_into(cost: &Cost, dst: &mut [f32]) {
             | CostPart::ExileFromSingleGraveyard { .. }
             | CostPart::CraftMaterials { .. }
             | CostPart::ExileTopOfLibrary(_)
+            | CostPart::Mill(_)
             | CostPart::CollectEvidence(_)
             | CostPart::BeholdAndExile(_) => dst[6] = 1.0,
             CostPart::Behold(_)
@@ -587,6 +588,7 @@ fn encode_static_into(sa: &StaticAbility, ch: &mut EffectChannels) {
         }
         Modifier::Goaded
         | Modifier::MustAttackPlayer(_)
+        | Modifier::MustAttackSeats(_)
         | Modifier::AssignCombatDamageUsingToughness
         | Modifier::AssignCombatDamageUsingToughnessIfToughnessGreater
         | Modifier::MayAssignCombatDamageAsThoughUnblocked

@@ -612,7 +612,7 @@ fn every_player_asked_is_remembered() {
 fn an_answer_nobody_keeps_is_reported() {
     const ASK: Effect = Effect::AskPlayers {
         players: crate::dsl::effect::PlayerRel::EachPlayer,
-        hand: 0,
+        needs: crate::dsl::effect::AskNeeds::Nothing,
     };
     const DRAWS: &[Effect] = &[Effect::draw(1)];
     const KEPT: &[Effect] = &[Effect::CaptureAffected {

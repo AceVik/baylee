@@ -174,14 +174,13 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::IfEventPowerAtLeast { .. }
         | Effect::MoveCounterToEvent { .. }
         | Effect::ExileEventFromGraveyardWithCounters { .. }
-        | Effect::ExileEventCardFromGraveyard => true,
+        | Effect::ExileEventCardFromGraveyard
+        | Effect::CreateTokenCopyOfDeparted { .. } => true,
         Effect::RedirectTargetSourceDamageThisTurn { source, to, .. } => {
             reads_target(*source)
                 || matches!(to, baylee_cards_dsl::DamageRedirectTo::Target(target) if reads_target(*target))
         }
-        Effect::PutOnBottomOfLibrary { target } | Effect::GrantAboutRemembered { target, .. } => {
-            reads_target(*target)
-        }
+        Effect::GrantAboutRemembered { target, .. } => reads_target(*target),
         Effect::DealtInstead(what) => {
             matches!(
                 what.from,
@@ -203,8 +202,7 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::DealDamage { amount, target, .. }
         | Effect::DealDamageWithoutPreventionOrRedirection { amount, target, .. }
         | Effect::DealDamageWithoutPrevention { amount, target, .. }
-        | Effect::PutCounterChoice { amount, target, .. }
-        | Effect::AddCountersTo { amount, target, .. } => {
+        | Effect::PutCounterChoice { amount, target, .. } => {
             reads_amount(*amount) || reads_target(*target)
         }
         Effect::DamagePermanentAndController {
@@ -292,11 +290,10 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::SearchAndReveal {
             library: player, ..
         }
-        | Effect::SearchAllZonesAndExile { whose: player, .. }
-        | Effect::LookAtHandOf { who: player }
         | Effect::ExileUntilManaValue {
             library: player, ..
         }
+        | Effect::ExileNamed { whose: player, .. }
         | Effect::LookHandDiscard { player, .. } => reads_player(*player),
         Effect::PreventNextDamageToAttached { amount }
         | Effect::DealDamageToBothTargetInstances { amount }
@@ -362,6 +359,9 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::GraveyardToBattlefieldModified { target, .. }
         | Effect::Assimilate { target }
         | Effect::SuspendCard { target, .. }
+        | Effect::GainSuspend { card: target }
+        | Effect::InsteadOfGraveyard { spell: target, .. }
+        | Effect::PutInLibrary { card: target, .. }
         | Effect::AttachSelf { target, .. }
         | Effect::ExileLinked { target, .. }
         | Effect::BecomeCopy {
@@ -408,7 +408,9 @@ fn reads_event(effect: &Effect) -> bool {
             max,
             ..
         } => reads_player(*chooser) || reads_filter(filter) || reads_amount(*max),
-        Effect::AddGlobalTempModifier { filter, .. } | Effect::PutAllInLibrary { filter, .. } => {
+        Effect::AddGlobalTempModifier { filter, .. }
+        | Effect::PutAllInLibrary { filter, .. }
+        | Effect::PlayRemembered { filter, .. } => {
             reads_filter(filter)
         }
         Effect::PreventNextDamageWithThen {
@@ -416,9 +418,13 @@ fn reads_event(effect: &Effect) -> bool {
             recipients,
             ..
         } => reads_target(*sources) || reads_target(*recipients),
+        Effect::CountersInExile { card, amount, .. } => {
+            reads_target(*card) || reads_amount(*amount)
+        }
         Effect::GainControlEx { target, to, .. } => reads_target(*target) || reads_player(*to),
         Effect::GainControlAllEx { filter, to, .. } => reads_filter(filter) || reads_player(*to),
         Effect::LookAtTopPick { count, .. }
+        | Effect::EntersWith { amount: count, .. }
         | Effect::SearchLibraryUpTo { count, .. }
         | Effect::FlipCoins { count, .. }
         | Effect::RollDice { count, .. }
@@ -608,6 +614,7 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::DontUntapNextUntap { who, .. }
         | Effect::ExileTopMayCast { who, .. } => reads_player(*who),
         Effect::ExileTopWithPermission { who, count, .. }
+        | Effect::ExileTopFaceDown { who, count, .. }
         | Effect::ManifestTop { who, count }
         | Effect::PlotTop { who, count }
         | Effect::DiscardRandom { who, count, .. } => reads_player(*who) || reads_amount(*count),
@@ -733,11 +740,9 @@ fn reads_event(effect: &Effect) -> bool {
         Effect::Play {
             source,
             controller,
-            count,
             ..
         } => {
             reads_player(*controller)
-                || matches!(count, baylee_cards_dsl::PlayCount::Repeated(n) if reads_amount(**n))
                 || match source {
                     baylee_cards_dsl::PlaySource::Subject(spec) => reads_target(*spec),
                     baylee_cards_dsl::PlaySource::Zone { owner, .. } => reads_player(*owner),

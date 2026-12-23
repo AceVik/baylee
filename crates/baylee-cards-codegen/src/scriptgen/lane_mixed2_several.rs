@@ -82,7 +82,7 @@ impl Tx<'_> {
             .get(number.trim())?
             .strip_prefix("TargetedPlayer$Amount/Minus.Remembered$Valid ")?
             .to_string();
-        let discarded = self.filter(spec.trim())?;
+        let discarded = self.filter_expr_in_zone(spec.trim(), true)?;
         let discarded = self.body.filter_static("DISCARDED", &discarded);
         Some(vec![format!("{THE_OTHERS}&{discarded})) }} }}")])
     }

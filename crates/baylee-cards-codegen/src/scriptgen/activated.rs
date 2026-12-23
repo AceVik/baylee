@@ -797,7 +797,7 @@ impl Tx<'_> {
         let (mut limit, mut limit_keys) = self.take_activation_limit(&mut probe, is_activated)?;
         let x_min_param = self.take_x_min_param(&mut probe, is_activated, is_planeswalker)?;
         let activator = self.parse_activator(probe.take("Activator").as_deref(), is_activated)?;
-        let mut activation_zone = probe.take("ActivationZone");
+        let mut activation_zone = Self::zones_activation_zone(&mut probe);
         if !is_activated && let Some(zone) = activation_zone.as_deref() {
             return self.deny(format!("a spell in `ActivationZone$ {zone}`"));
         }
@@ -905,6 +905,10 @@ impl Tx<'_> {
             ),
             (activator != ActivatorRestriction::Default, "Activator$"),
             (zone_handled, "ActivationZone$"),
+            (
+                activation_zone.as_deref() == Some("Graveyard,Exile"),
+                "AdditionalActivationZone$",
+            ),
             (sorcery_speed, "SorcerySpeed$"),
             (instant_speed, "InstantSpeed$"),
             (life_total_read, "LifeTotal$"),
@@ -1110,6 +1114,12 @@ impl Tx<'_> {
             }
             (Some("Hand"), ActivatorRestriction::Default) => {
                 Some((true, ", zone = ActivationZone::Hand"))
+            }
+            (Some("Exile"), ActivatorRestriction::Default) => {
+                Some((true, ", zone = ActivationZone::Exile"))
+            }
+            (Some("Graveyard,Exile"), ActivatorRestriction::Default) => {
+                Some((true, ", zone = ActivationZone::GraveyardOrExile"))
             }
             (Some("Command"), ActivatorRestriction::Default) => {
                 Some((true, ", zone = ActivationZone::Command"))
@@ -1601,6 +1611,7 @@ impl Tx<'_> {
                 || part.starts_with("ExileFromGraveyard(")
                 || part.starts_with("ExileFromGraveyardX(")
                 || part.starts_with("ExileTopOfLibrary(")
+                || part.starts_with("Mill(")
                 || part.starts_with("Discard(")
                 || part.starts_with("DiscardX(")
                 || part.starts_with("TapOther(")
@@ -1657,6 +1668,7 @@ impl Tx<'_> {
             constraint if let Some(counted) = super::target_count::counted_req(t, constraint) => {
                 counted
             }
+            Some(super::lane_zones::AT_RANDOM) => format!("{base}.chosen_at_random()"),
             Some(constraint) => format!("{base}.with_constraint({constraint})"),
             None => base,
         };
@@ -2129,7 +2141,7 @@ impl Tx<'_> {
         let (limit, _) = self.take_activation_limit(&mut p, true)?;
         let x_min_param = self.take_x_min_param(&mut p, true, false)?;
         let activator = self.parse_activator(p.take("Activator").as_deref(), true)?;
-        let activation_zone = p.take("ActivationZone");
+        let activation_zone = Self::zones_activation_zone(&mut p);
         let cost_reduction = self.take_reduce_cost(
             &mut p,
             true,

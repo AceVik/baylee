@@ -16,9 +16,8 @@ impl Tx<'_> {
             return self.effect_emblem_for(p, chain);
         }
         let before = p.clone();
-        let readers: [fn(&mut Self, &mut Params, &Chain) -> Option<Vec<String>>; 4] = [
+        let readers: [fn(&mut Self, &mut Params, &Chain) -> Option<Vec<String>>; 3] = [
             Self::effect_damage_elsewhere,
-            Self::effect_lends_until_cast,
             Self::effect_no_next_untap,
             Self::effect_stays_tapped,
         ];
@@ -36,59 +35,6 @@ impl Tx<'_> {
         let (mode, mut line) = Params::parse(self.svars.get(p.take(key)?.trim())?)?;
         line.drop_prose();
         Some((mode, line))
-    }
-
-    /// "Target land gains '{T}: Add {C}{C}' until this card is cast from exile.
-    /// You may cast this card for as long as it remains exiled."
-    fn effect_lends_until_cast(&mut self, p: &mut Params, chain: &Chain) -> Option<Vec<String>> {
-        if chain.target.is_none()
-            || !Self::zones_aims_at_one(chain)
-            || p.take("RememberObjects").as_deref() != Some("Targeted & Self")
-            || p.take("ImprintCards").as_deref() != Some("Self")
-            || p.take("Duration").as_deref() != Some("Permanent")
-            || p.take("ForgetOnMoved").as_deref() != Some("Exile")
-        {
-            return None;
-        }
-        let statics = p.take("StaticAbilities")?;
-        let (land, may) = statics.split_once(',')?;
-        let mut both = Params::default();
-        both.entries.push(("Land".to_string(), land.to_string()));
-        both.entries.push(("May".to_string(), may.to_string()));
-        let (_, mut land) = self.effect_line(&mut both, "Land")?;
-        let (_, mut may) = self.effect_line(&mut both, "May")?;
-        let (cast, mut end) = self.effect_line(p, "Triggers")?;
-        let itself = |line: &mut Params| {
-            line.take("Affected").as_deref() == Some("Card.IsImprinted+IsRemembered")
-        };
-        if !p.exhausted()
-            || may.take("MayPlay").as_deref() != Some("True")
-            || !itself(&mut may)
-            || may.take("AffectedZone").as_deref() != Some("Exile")
-            || !may.exhausted()
-            || cast != "SpellCast"
-            || end.take("ValidCard").as_deref()
-                != Some("Card.IsImprinted+IsRemembered+wasCastFromExile")
-            || end.take("Static").as_deref() != Some("True")
-            || !self.exiles_itself(end.take("Execute")?.trim())
-            || !end.exhausted()
-            || land.take("AffectedZone").as_deref() != Some("Battlefield")
-            || land.take("Affected").as_deref() != Some("Card.IsRemembered+!IsImprinted")
-        {
-            return None;
-        }
-        let ability = land.take("AddAbility")?;
-        if !land.exhausted() {
-            return None;
-        }
-        let super::statics::GrantedActivated::Modifier(modifier) =
-            self.build_grant_activated_modifier(ability.trim(), "AddAbility$", false)?
-        else {
-            return None;
-        };
-        Some(vec![format!(
-            "Effect::LendUntilCast {{ modifier: {modifier} }}"
-        )])
     }
 
     /// "Creatures and lands target opponent controls don't untap during their

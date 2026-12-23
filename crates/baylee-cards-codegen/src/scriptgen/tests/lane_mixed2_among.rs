@@ -90,36 +90,48 @@ fn every_exiled_card_gets_a_counter() {
         &marks("IsRemembered+nonCreature"),
         &[
             "Effect::ExileTop { who: PlayerRel::EachPlayer, count: Amount::Fixed(1) }",
-            "Effect::AddCountersTo { target: TargetSpec::EventObject, kind: counters::FETCH, amount: Amount::Fixed(1) }",
+            "Effect::CountersInExile { card: TargetSpec::EventObject, kind: counters::FETCH, amount: Amount::Fixed(1) }",
             "Effect::AddCounterSource { kind: CounterKind::P1P1, amount: Amount::ThisWay(ThisWay::Exiled(",
         ],
     );
     refused(&marks("nonCreature"));
 }
 
+/// One search through three zones, which the script takes one after another.
 #[test]
-fn one_search_reads_as_one() {
-    let search = |later: &str| {
-        sorcery(&format!(
-            "A:SP$ NameCard | Defined$ You | SubAbility$ Yard\n\
-             SVar:Yard:DB$ ChangeZone | Origin$ Graveyard | Destination$ Exile | ValidTgts$ Player.Opponent | ChangeType$ Card.NamedCard | Chooser$ You | ChangeNum$ 3 | Hidden$ True | RememberChanged$ True | SubAbility$ Hand\n\
-             SVar:Hand:DB$ ChangeZone | Origin$ Hand | Destination$ Exile | DefinedPlayer$ Targeted | ChangeType$ Card.NamedCard | ChangeNum$ Left | Chooser$ You | RememberChanged$ True | Imprint$ True | SubAbility$ Library\n\
-             SVar:Library:DB$ ChangeZone | Origin$ Library | Destination$ Exile | DefinedPlayer$ Targeted | ChangeType$ Card.NamedCard | ChangeNum$ Left | Chooser$ You | RememberChanged$ True | Shuffle$ True | SubAbility$ Draw\n\
-             SVar:Draw:DB$ Draw | Defined$ Targeted | NumCards$ Hands | SubAbility$ Forget\n\
-             SVar:Found:Remembered$Amount\n\
-             SVar:Left:SVar$Found/NMinus.{later}\n\
-             SVar:Hands:Imprinted$Amount\n{FORGETS}"
-        ))
+fn what_is_named_like_an_exiled_card_is_searched_for() {
+    let cover = |named: &str| {
+        let evidence = "ConditionDefined$ Collected | ConditionPresent$ Card";
+        let zone = |name: &str, more: &str, next: &str| {
+            format!(
+                "SVar:In{name}:DB$ ChangeZone | ChangeType$ {named} | Origin$ {name} | DefinedPlayer$ RememberedController | Chooser$ You | {evidence} | Destination$ Exile | ChangeNum$ All{name} | Hidden$ True{more} | SubAbility$ {next}\n\
+                 SVar:All{name}:PlayerCountDefinedRememberedOwner$CardsIn{name}\n"
+            )
+        };
+        format!(
+            "{}\nOracle:As an additional cost to cast this spell, you may collect evidence 4. Tap all creatures. If evidence was collected, more happens.",
+            sorcery(&format!(
+                "S:Mode$ OptionalCost | EffectZone$ All | ValidCard$ Card.Self | ValidSA$ Spell | Cost$ CollectEvidence<4>\n\
+                 A:SP$ DestroyAll | ValidCards$ Creature | SubAbility$ First\n\
+                 SVar:First:DB$ ChangeZone | Mandatory$ True | ChangeType$ Card.OppCtrl | Hidden$ True | Origin$ Graveyard | Destination$ Exile | RememberChanged$ True | {evidence} | SubAbility$ InGraveyard\n\
+                 {}{}{}\
+                 SVar:Draws:DB$ Draw | Defined$ RememberedController | NumCards$ Hands | {evidence} | SubAbility$ Forget\n\
+                 SVar:Hands:Imprinted$Amount\n{FORGETS}",
+                zone("Graveyard", "", "InHand"),
+                zone("Hand", " | Imprint$ True", "InLibrary"),
+                zone("Library", " | Shuffle$ True", "Draws"),
+            ))
+        )
     };
     says(
-        &search("3"),
+        &cover("Remembered.sameName"),
         &[
-            "Effect::LookAtChosenHand, Effect::SearchAllZonesAndExile { whose: PlayerRel::Chosen, filter: &Filter::NamedBySource, up_to: Some(3) }",
-            "Effect::DrawCardsFor { amount: Amount::ThisWay(ThisWay::ExiledFromHand(&Filter::Any)), who: PlayerRel::Chosen }",
-            "TargetSpec::AnyOpponent",
+            "zone: ChooseZone::Graveyard(PlayerRel::EachOpponent), filter: &Filter::Any, min: 1, max: Amount::Fixed(1)",
+            "Effect::NameOf { card: TargetSpec::EventObject }, Effect::CaptureAffected { first: &[Effect::ExileNamed { whose: PlayerRel::OwnerOfEvent, most: None, all: false, from_hand: true }]",
+            "Effect::DrawCardsFor { who: PlayerRel::OwnerOfEvent, amount: Amount::RememberedCount }",
         ],
     );
-    refused(&search("5"));
+    refused(&cover("Remembered.sameManaCost"));
 }
 
 #[test]

@@ -935,10 +935,17 @@ battlefield, and *Torpor Orb* after it: the creature's ability had triggered
 about triggering (`ReplacementRule::EntryTriggerSuppress`, `TriggerSuppress`,
 `TriggerMultiplier`, `TriggerMultiplierMatching`) as they stand between two
 instructions, before the state-based actions included, and an event is asked
-under the ones noted next after it (`trigger/rules_then.rs`). What arrived or
-left in the same instruction counts as it is right after the event. The notes
-are forgotten with the scan. Rules revision 6; below it the rules that stand at
-the scan decide.
+under the ones noted next after it (`trigger/rules_then.rs`). What arrived in the
+same instruction counts as it is right after the event. An ability that triggers
+as something leaves the battlefield or a graveyard, or is put into a hand or a
+library where everybody sees it, looks back (CR 603.10a), and so do the rules
+about it: the ones noted last before the event count. *Teysa Karlov*, destroyed
+together with other creatures, doubles what each of the deaths triggers, her own
+included, and not the deaths of a later instruction. An action a player takes
+notes the rules first, because what it pays with leaves before anything
+resolves. `StaticRule::TriggersAgain` is noted beside the rules and read the same
+way. The notes are forgotten with the scan. Rules revision 6; below it the rules
+that stand at the scan decide.
 
 ### Records kept only for a card that reads them
 

@@ -928,12 +928,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             (ZoneLocation::Command(player), ActivationZone::Command),
             (ZoneLocation::Hand(player), ActivationZone::Hand),
             (ZoneLocation::Graveyard(player), ActivationZone::Graveyard),
+            (ZoneLocation::Exile(player), ActivationZone::Exile),
         ] {
             for &card in self.state.zones.list(from_zone) {
                 let Some(obj) = self.state.object(card) else {
                     continue;
                 };
-                if obj.is_merged_component() {
+                if obj.is_merged_component()
+                    || (from == ActivationZone::Exile && !self.works_from_exile(player, card))
+                {
                     continue;
                 }
                 // Command-zone emblems may carry their own abilities without
@@ -987,6 +990,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                                     ))
                                 && !(from == ActivationZone::Hand
                                     && *zone == ActivationZone::HandOrCommand)
+                                && !(matches!(
+                                    from,
+                                    ActivationZone::Graveyard | ActivationZone::Exile
+                                ) && *zone == ActivationZone::GraveyardOrExile)
                             {
                                 continue;
                             }
@@ -1055,6 +1062,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                                     ))
                                 && !(from == ActivationZone::Hand
                                     && *zone == ActivationZone::HandOrCommand)
+                                && !(matches!(
+                                    from,
+                                    ActivationZone::Graveyard | ActivationZone::Exile
+                                ) && *zone == ActivationZone::GraveyardOrExile)
                             {
                                 continue;
                             }

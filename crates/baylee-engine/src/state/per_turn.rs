@@ -823,6 +823,10 @@ pub enum PlayLifetime {
     AnyColorWhileExiled,
     /// Battlefield-source permission that also grants `ManaSpending::ANY_COLOR` (CR 609.4b).
     AnyColorSourceOnBattlefield(baylee_core::ids::DamageSourceRef),
+    /// Active only while its player controls the exact source permanent.
+    ControlledSource(baylee_core::ids::DamageSourceRef),
+    /// The same, and mana may be spent as though it were of any color.
+    AnyColorControlledSource(baylee_core::ids::DamageSourceRef),
 }
 
 impl PlayLifetime {
@@ -840,6 +844,8 @@ impl PlayLifetime {
             (W::WhileExiled, true) => Self::AnyColorWhileExiled,
             (W::WhileSourceOnBattlefield, false) => Self::SourceOnBattlefield(source?),
             (W::WhileSourceOnBattlefield, true) => Self::AnyColorSourceOnBattlefield(source?),
+            (W::WhileYouControlSource, false) => Self::ControlledSource(source?),
+            (W::WhileYouControlSource, true) => Self::AnyColorControlledSource(source?),
             (w, false) => Self::Turns(w),
             (w, true) => Self::AnyColorTurns(w),
         })
@@ -853,6 +859,7 @@ impl PlayLifetime {
             Self::AnyColorTurns(_)
                 | Self::AnyColorWhileExiled
                 | Self::AnyColorSourceOnBattlefield(_)
+                | Self::AnyColorControlledSource(_)
         )
     }
 
@@ -864,6 +871,25 @@ impl PlayLifetime {
             Self::Turns(baylee_cards_dsl::PlayWindow::UntilYourNextUpkeep)
                 | Self::AnyColorTurns(baylee_cards_dsl::PlayWindow::UntilYourNextUpkeep)
         )
+    }
+
+    /// Whether this lifetime expires when the benefiting player's end step begins.
+    #[must_use]
+    pub const fn expires_at_end_step(self) -> bool {
+        matches!(
+            self,
+            Self::Turns(baylee_cards_dsl::PlayWindow::UntilYourNextEndStep)
+                | Self::AnyColorTurns(baylee_cards_dsl::PlayWindow::UntilYourNextEndStep)
+        )
+    }
+
+    /// The permanent its player must control, if it names one.
+    #[must_use]
+    pub const fn controlled_source(self) -> Option<baylee_core::ids::DamageSourceRef> {
+        match self {
+            Self::ControlledSource(source) | Self::AnyColorControlledSource(source) => Some(source),
+            _ => None,
+        }
     }
 
     /// Whether this lifetime expires in the cleanup step.
@@ -881,7 +907,10 @@ impl PlayLifetime {
     pub fn depends_on_departed_source(self, source_id: ObjectId) -> bool {
         matches!(
             self,
-            Self::SourceOnBattlefield(src) | Self::AnyColorSourceOnBattlefield(src)
+            Self::SourceOnBattlefield(src)
+            | Self::AnyColorSourceOnBattlefield(src)
+            | Self::ControlledSource(src)
+            | Self::AnyColorControlledSource(src)
                 if src.object == source_id
         )
     }
@@ -963,6 +992,10 @@ impl PlayPermission {
                             && o.version == source.version
                             && !o.status.contains(crate::object::Status::PHASED_OUT)
                     })
+            }
+            PlayLifetime::ControlledSource(source)
+            | PlayLifetime::AnyColorControlledSource(source) => {
+                self.player == player && state.controls_exactly(player, source)
             }
             PlayLifetime::Turns(_)
             | PlayLifetime::AnyColorTurns(_)

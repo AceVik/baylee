@@ -231,7 +231,7 @@ impl Tx<'_> {
         Some(vec![
             format!(
                 "Effect::ForEachRemembered {{ filter: &Filter::Any, \
-                 effects: &[Effect::AddCountersTo {{ target: TargetSpec::EventObject, \
+                 effects: &[Effect::CountersInExile {{ card: TargetSpec::EventObject, \
                  kind: {mark}, amount: Amount::Fixed(1) }}] }}"
             ),
             format!(
@@ -614,118 +614,36 @@ impl Tx<'_> {
     }
 
     /// A step of a search through one zone after another, which the text calls
-    /// one search: "search their graveyard, hand, and library for … and exile
-    /// them". Gives back the number of cards the step may find.
-    fn among_zone_searched(
-        &self,
-        sub: &mut Option<String>,
-        origin: &str,
-        named: &str,
-        collected: bool,
-    ) -> Option<(Params, String)> {
+    /// one search: "search its owner's graveyard, hand, and library for any
+    /// number of cards with that name and exile them".
+    fn among_zone_searched(&self, sub: &mut Option<String>, origin: &str) -> Option<()> {
         let (api, mut step) = self.moved_next(sub)?;
         step.drop_prose();
-        if api != "ChangeZone"
-            || step.take("Origin").as_deref() != Some(origin)
-            || step.take("Destination").as_deref() != Some("Exile")
-            || step.take("ChangeType").as_deref() != Some(named)
-            || step.take("Chooser").as_deref() != Some("You")
-            || !matches!(step.take("Hidden").as_deref(), None | Some("True"))
-            || (origin == "Library") != (step.take("Shuffle").as_deref() == Some("True"))
-            || (origin == "Hand") != (step.take("Imprint").as_deref() == Some("True"))
-            || (collected && !collected_too(&mut step))
-        {
-            return None;
-        }
-        let number = step.take("ChangeNum")?;
-        Some((step, number))
+        let all = format!("PlayerCountDefinedRememberedOwner$CardsIn{origin}");
+        (api == "ChangeZone"
+            && step.take("Origin").as_deref() == Some(origin)
+            && step.take("Destination").as_deref() == Some("Exile")
+            && step.take("ChangeType").as_deref() == Some("Remembered.sameName")
+            && step.take("DefinedPlayer").as_deref() == Some("RememberedController")
+            && step.take("Chooser").as_deref() == Some("You")
+            && matches!(step.take("Hidden").as_deref(), None | Some("True"))
+            && (origin == "Library") == (step.take("Shuffle").as_deref() == Some("True"))
+            && (origin == "Hand") == (step.take("Imprint").as_deref() == Some("True"))
+            && self.svars.get(step.take("ChangeNum")?.trim()) == Some(&all)
+            && collected_too(&mut step)
+            && step.exhausted())
+        .then_some(())
     }
 
     /// "… then draws a card for each card exiled from their hand this way."
-    fn among_draws_for_the_hand(
-        &self,
-        sub: &mut Option<String>,
-        who: &str,
-        collected: bool,
-    ) -> Option<()> {
+    fn among_draws_for_the_hand(&self, sub: &mut Option<String>) -> Option<()> {
         let (api, mut draw) = self.moved_next(sub)?;
-        if api != "Draw"
-            || draw.take("Defined").as_deref() != Some(who)
-            || self.among_number(&mut draw, "NumCards").as_deref() != Some("Imprinted$Amount")
-            || (collected && !collected_too(&mut draw))
-        {
-            return None;
-        }
-        draw.exhausted().then_some(())
-    }
-
-    /// "Choose a card name. Search target opponent's graveyard, hand, and
-    /// library for up to four cards with that name and exile them. That player
-    /// shuffles, then draws a card for each card exiled from their hand this
-    /// way": the steps after the name, as the target and the most cards found.
-    pub(super) fn lane_mixed2_named_search(
-        &self,
-        first: &str,
-        chain: &Chain,
-    ) -> Option<(String, u8)> {
-        let mut sub = Some(first.to_string());
-        let mut most = None;
-        let mut target = None;
-        for origin in ["Graveyard", "Hand", "Library"] {
-            let (mut step, number) =
-                self.among_zone_searched(&mut sub, origin, "Card.NamedCard", false)?;
-            if origin == "Graveyard" {
-                target = Some(Self::parse_name_card_target_player(&mut step, chain)?);
-            }
-            if step.take("RememberChanged").as_deref() != Some("True")
-                || !matches!(
-                    (step.take("DefinedPlayer").as_deref(), origin),
-                    (Some("Targeted"), _) | (None, "Graveyard")
-                )
-                || !step.exhausted()
-            {
-                return None;
-            }
-            // Four, and four less what has been found already.
-            let number = if let Ok(number) = number.parse::<u8>() {
-                (origin == "Graveyard").then_some(number)?
-            } else {
-                let left = self.svars.get(number.trim())?;
-                let (found, most) = left.strip_prefix("SVar$")?.split_once("/NMinus.")?;
-                if self.svars.get(found).map(String::as_str) != Some("Remembered$Amount") {
-                    return None;
-                }
-                most.parse().ok()?
-            };
-            if most.is_some_and(|most| most != number) {
-                return None;
-            }
-            most = Some(number);
-        }
-        self.among_draws_for_the_hand(&mut sub, "Targeted", false)?;
-        let (api, mut last) = self.moved_next(&mut sub)?;
-        if api != "Cleanup" || last.take("ClearRemembered").as_deref() != Some("True") {
-            return None;
-        }
-        last.take("ClearImprinted");
-        last.take("ClearNamedCard");
-        let target = target.filter(|target| self.lobotomy_target_matches_oracle(target))?;
-        (last.exhausted() && sub.is_none()).then_some((target, most?))
-    }
-
-    /// What follows [`Self::lane_mixed2_named_search`] on the chosen name.
-    pub(super) fn lane_mixed2_search_for_the_name(&mut self, most: u8) -> [String; 3] {
-        let named = self.body.filter_static("NAMED", "Filter::NamedBySource");
-        [
-            "Effect::LookAtChosenHand".to_string(),
-            format!(
-                "Effect::SearchAllZonesAndExile {{ whose: PlayerRel::Chosen, \
-                 filter: &{named}, up_to: Some({most}) }}"
-            ),
-            "Effect::DrawCardsFor { amount: Amount::ThisWay(ThisWay::ExiledFromHand(\
-             &Filter::Any)), who: PlayerRel::Chosen }"
-                .to_string(),
-        ]
+        (api == "Draw"
+            && draw.take("Defined").as_deref() == Some("RememberedController")
+            && self.among_number(&mut draw, "NumCards").as_deref() == Some("Imprinted$Amount")
+            && collected_too(&mut draw)
+            && draw.exhausted())
+        .then_some(())
     }
 
     /// "If evidence was collected, exile a card from an opponent's graveyard.
@@ -746,19 +664,9 @@ impl Tx<'_> {
             return None;
         }
         for origin in ["Graveyard", "Hand", "Library"] {
-            let (mut step, number) =
-                self.among_zone_searched(sub, origin, "Remembered.sameName", true)?;
-            if step.take("DefinedPlayer").as_deref() != Some("RememberedController")
-                || !step.exhausted()
-                || self.svars.get(number.trim()).map(String::as_str)
-                    != Some(&format!(
-                        "PlayerCountDefinedRememberedOwner$CardsIn{origin}"
-                    ))
-            {
-                return None;
-            }
+            self.among_zone_searched(sub, origin)?;
         }
-        self.among_draws_for_the_hand(sub, "RememberedController", true)?;
+        self.among_draws_for_the_hand(sub)?;
         self.moved_forgets(sub)?;
         let effects = capture(
             "Effect::ChooseCardEx { chooser: PlayerRel::You, \
@@ -766,12 +674,12 @@ impl Tx<'_> {
              max: Amount::Fixed(1), reveal_chosen: false, movement: ChooseMove::Exile, \
              not_chosen_movement: ChooseMove::None, then: &[], for_unchosen: &[] }",
             &[
-                "Effect::LookAtHandOf { who: PlayerRel::RememberedOwner }".to_string(),
-                "Effect::SearchAllZonesAndExile { whose: PlayerRel::RememberedOwner, \
-                 filter: &Filter::SharesNameWithRemembered, up_to: None }"
-                    .to_string(),
-                "Effect::DrawCardsFor { amount: Amount::ThisWay(ThisWay::ExiledFromHand(\
-                 &Filter::Any)), who: PlayerRel::RememberedOwner }"
+                "Effect::ForEachRemembered { filter: &Filter::Any, effects: &[\
+                 Effect::NameOf { card: TargetSpec::EventObject }, \
+                 Effect::CaptureAffected { first: &[Effect::ExileNamed { \
+                 whose: PlayerRel::OwnerOfEvent, most: None, all: false, from_hand: true }], \
+                 then: &[Effect::DrawCardsFor { who: PlayerRel::OwnerOfEvent, \
+                 amount: Amount::RememberedCount }] }] }"
                     .to_string(),
             ],
         );

@@ -152,7 +152,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             return false;
         }
         let lib_exile: usize = parts.iter().fold(0_usize, |acc, part| match part {
-            CostPart::ExileTopOfLibrary(n) => acc.saturating_add(usize::from(*n)),
+            CostPart::ExileTopOfLibrary(n) | CostPart::Mill(n) => {
+                acc.saturating_add(usize::from(*n))
+            }
             _ => acc,
         });
         if lib_exile > 0 && self.state.zones.list(ZoneLocation::Library(player)).len() < lib_exile {
@@ -162,6 +164,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             CostPart::PayLife(_)
             | CostPart::PayEnergy(_)
             | CostPart::ExileTopOfLibrary(_)
+            | CostPart::Mill(_)
             | CostPart::DiscardHand
             | CostPart::SacrificeAll(_)
             | CostPart::DealDamageToYou(_)

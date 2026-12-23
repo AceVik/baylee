@@ -494,18 +494,6 @@ impl Tx<'_> {
             return Some(());
         }
 
-        if let Some((tgt, most)) = self.lane_mixed2_named_search(sub_name, chain) {
-            chain.target = Some(tgt);
-            chain.effects.push(Self::choose_card_name_expr(
-                "PlayerRel::You",
-                types,
-                excluded_types,
-                excluded_supertypes,
-            ));
-            chain.effects.extend(self.lane_mixed2_search_for_the_name(most));
-            return Some(());
-        }
-
         let (tgt, draw_for_exiled_hand) = self.try_lobotomy_three_step(sub_name, chain)?;
         let any_number = self.oracle.to_ascii_lowercase().contains("any number");
         self.emit_lobotomy(

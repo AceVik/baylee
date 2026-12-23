@@ -113,6 +113,7 @@ impl GameState {
             resolution_remembered: _,
             resolution_remembered_players: _,
             active_exiler: _,
+            linked_returns: _,
             discovered,
             divided: _,
             synthetic_copies: _,

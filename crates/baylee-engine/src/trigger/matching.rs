@@ -617,7 +617,7 @@ pub(crate) fn times_triggered_for_dying_victim(
             _ => {}
         }
     }
-    count + crate::static_rules::triggers_again(state, source_obj, None)
+    count + crate::static_rules::triggers_again(state, source_obj, None, None)
 }
 
 pub(super) fn times_triggered_for_entry(
@@ -632,7 +632,8 @@ pub(super) fn times_triggered_for_entry(
     {
         return 0;
     }
-    for entry in state.trigger_rules_at(journal_entry.map(|entry| entry.seq)) {
+    let then = state.trigger_rules_for(journal_entry, event_kind);
+    for entry in then.map_or(&state.replacement_rules[..], |then| &then.rules) {
         match entry.rule {
             baylee_cards_dsl::ReplacementRule::TriggerMultiplier {
                 source_filter,
@@ -693,7 +694,8 @@ pub(super) fn times_triggered_for_entry(
             _ => {}
         }
     }
-    count + crate::static_rules::triggers_again(state, source_obj, journal_entry)
+    let again = then.map(|then| &then.again[..]);
+    count + crate::static_rules::triggers_again(state, source_obj, journal_entry, again)
 }
 
 fn departed_cause_matches(

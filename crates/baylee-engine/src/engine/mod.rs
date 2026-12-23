@@ -2338,7 +2338,11 @@ impl<L: CardLookup, D: LoopDetection> Engine<L, D> {
     /// [`EngineError`] on mismatched/illegal actions.
     pub fn apply(&mut self, player: PlayerId, action: PlayerAction) -> Result<(), EngineError> {
         let checkpoint = checkpoint::Checkpoint::capture(self);
-        let result = self.take_answer(player, action);
+        // What the action pays with leaves under the rules that stand now.
+        self.state.note_trigger_rules();
+        let result = self
+            .take_answer(player, action)
+            .and_then(|()| self.draw_random_targets());
         let result = self
             .state
             .numeric_failure
@@ -2664,6 +2668,7 @@ mod plot;
 pub mod progress;
 #[cfg(not(feature = "test-support"))]
 mod progress;
+mod random_targets;
 // Lookahead in copies of the game (`Engine::fork_for`); feature `fork`: the
 // house's bounded search at a host, and training and evaluation.
 #[cfg(any(test, feature = "fork"))]

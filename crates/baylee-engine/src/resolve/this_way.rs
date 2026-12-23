@@ -227,15 +227,6 @@ fn count_in(
             | (
                 GameEvent::ZoneChanged {
                     object,
-                    from: Zone::Hand,
-                    to: Zone::Exile,
-                    ..
-                },
-                ThisWay::ExiledFromHand(filter),
-            )
-            | (
-                GameEvent::ZoneChanged {
-                    object,
                     from:
                         Zone::Library
                         | Zone::Graveyard

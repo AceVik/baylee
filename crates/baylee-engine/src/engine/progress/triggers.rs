@@ -1520,6 +1520,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         })
                         .expect("event-player target chooser requires a captured event player"),
                     baylee_cards_dsl::TargetChooser::Controller
+                    | baylee_cards_dsl::TargetChooser::AtRandom
                     | baylee_cards_dsl::TargetChooser::ConstrainedController(_) => t.controller,
                     baylee_cards_dsl::TargetChooser::Opponent => {
                         panic!("opponent chooser requires an activation announcement")

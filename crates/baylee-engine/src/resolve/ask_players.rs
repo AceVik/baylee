@@ -5,10 +5,12 @@
 //!
 //! [`Effect::AskPlayers`]: baylee_cards_dsl::Effect::AskPlayers
 
-use baylee_cards_dsl::PlayerRel;
+use baylee_cards_dsl::{AskNeeds, PlayerRel};
 use baylee_core::ids::{ObjectId, PlayerId};
 
-use super::{AwaitingOp, Flow, Resolution, look_question, players_of, resolving_ability, run};
+use super::{
+    AwaitingOp, Flow, Resolution, look_question, players_of, resolving_ability, run, search,
+};
 use crate::choice::{ArrangePlace, Pending, YesNoPrompt};
 use crate::state::GameState;
 use crate::zone::ZoneLocation;
@@ -18,10 +20,14 @@ pub(super) fn start(
     state: &GameState,
     res: &mut Resolution,
     players: PlayerRel,
-    hand: u8,
+    needs: AskNeeds,
 ) -> Option<Pending> {
     let mut left = players_of(players, state, res.controller, res);
-    left.retain(|&p| state.zones.list(ZoneLocation::Hand(p)).len() >= usize::from(hand));
+    left.retain(|&p| match needs {
+        AskNeeds::Nothing => true,
+        AskNeeds::CardsInHand(n) => state.zones.list(ZoneLocation::Hand(p)).len() >= usize::from(n),
+        AskNeeds::Search => search::allowed(state, res, p, p),
+    });
     left.sort_by_key(|&p| crate::battle::sba::apnap_distance(state, p));
     left.reverse();
     next(state, res, left)

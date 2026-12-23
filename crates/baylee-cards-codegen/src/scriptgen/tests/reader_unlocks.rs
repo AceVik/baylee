@@ -2871,10 +2871,18 @@ fn wave8b_change_zone_and_phase_check_svar_sweeps() {
         phase_svar.abilities[0]
     );
 
-    assert!(refused(
+    // An Aura that pays for the ability still names the creature it was on.
+    let paid = read(
         "Name:SacAuraExile\nManaCost:1 W\nTypes:Enchantment Aura\nK:Enchant:Creature\n\
-         A:AB$ ChangeZone | Cost$ 2 W Sac<1/CARDNAME> | Defined$ Enchanted | Origin$ Battlefield | Destination$ Exile"
-    ));
+         A:AB$ ChangeZone | Cost$ 2 W Sac<1/CARDNAME> | Defined$ Enchanted | Origin$ Battlefield | Destination$ Exile",
+    );
+    assert!(
+        paid.abilities
+            .iter()
+            .any(|a| a.contains("Effect::ExileAll { filter: &Filter::AttachedToBySource")),
+        "{:?}",
+        paid.abilities
+    );
     assert!(refused(
         "Name:BotTutor\nManaCost:G\nTypes:Instant\n\
          A:SP$ ChangeZone | Origin$ Library | Destination$ Library | LibraryPosition$ -1 | ChangeType$ Creature"
@@ -2938,12 +2946,17 @@ fn wave9b_exile_top_with_permission_windows_mana_and_variable_count() {
          SVar:Eff:DB$ Effect | RememberObjects$ Remembered | StaticAbilities$ ST | Duration$ Permanent\n\
          SVar:ST:Mode$ Continuous | MayPlay$ True | Affected$ Card.IsRemembered | AffectedZone$ Exile | Description$ You may play that card for as long as you control CARDNAME."
     ));
-    assert!(refused(
+    let end_step = read(
         "Name:NextEndStep\nManaCost:1 R\nTypes:Sorcery\n\
          A:SP$ Dig | Defined$ You | DigNum$ 1 | ChangeNum$ All | DestinationZone$ Exile | RememberChanged$ True | SubAbility$ Eff\n\
          SVar:Eff:DB$ Effect | RememberObjects$ Remembered | StaticAbilities$ ST | Duration$ UntilYourNextEndStep\n\
-         SVar:ST:Mode$ Continuous | MayPlay$ True | Affected$ Card.IsRemembered | AffectedZone$ Exile"
-    ));
+         SVar:ST:Mode$ Continuous | MayPlay$ True | Affected$ Card.IsRemembered | AffectedZone$ Exile",
+    );
+    assert!(
+        end_step.abilities[0].contains("PlayWindow::UntilYourNextEndStep"),
+        "{}",
+        end_step.abilities[0]
+    );
     assert!(refused(
         "Name:FaceDownExile\nManaCost:1 R\nTypes:Sorcery\n\
          A:SP$ Dig | Defined$ You | DigNum$ 1 | ChangeNum$ All | DestinationZone$ Exile | ExileFaceDown$ True | RememberChanged$ True | SubAbility$ Eff\n\

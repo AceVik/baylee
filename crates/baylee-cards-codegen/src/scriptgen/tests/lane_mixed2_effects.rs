@@ -88,33 +88,6 @@ fn damage_is_dealt_to_another() {
 }
 
 #[test]
-fn a_land_is_lent_an_ability_until_the_card_is_cast() {
-    let lend = |end: &str, may: &str| {
-        creature(&format!(
-            "A:AB$ Effect | Cost$ 2 ExileFromHand<1/CARDNAME> | ActivationZone$ Hand | ValidTgts$ Land | RememberObjects$ Targeted & Self | StaticAbilities$ Lent,May | Triggers$ Over | ImprintCards$ Self | Duration$ Permanent | ForgetOnMoved$ Exile\n\
-             SVar:Lent:Mode$ Continuous | AffectedZone$ Battlefield | Affected$ Card.IsRemembered+!IsImprinted | AddAbility$ Mana\n\
-             SVar:Mana:AB$ Mana | Cost$ T | Produced$ C | Amount$ 2\n\
-             SVar:May:Mode$ Continuous | {may} | Affected$ Card.IsImprinted+IsRemembered | AffectedZone$ Exile\n\
-             SVar:Over:Mode$ SpellCast | ValidCard$ {end} | Execute$ Gone | Static$ True\n\
-             SVar:Gone:DB$ ChangeZone | Origin$ Command | Destination$ Exile | Defined$ Self"
-        ))
-    };
-    let itself = "Card.IsImprinted+IsRemembered+wasCastFromExile";
-    says(
-        &lend(itself, "MayPlay$ True"),
-        &[
-            "Effect::LendUntilCast { modifier: Modifier::GrantActivated {",
-            "target = Some(TargetSpec::Object(&Filter::LAND))",
-        ],
-    );
-    refused(&lend("Card.IsRemembered", "MayPlay$ True"));
-    refused(&lend(
-        itself,
-        "MayPlay$ True | MayPlayWithoutManaCost$ True",
-    ));
-}
-
-#[test]
 fn a_player_does_not_untap_next_time() {
     let hold = |affected: &str, whose: &str| {
         sorcery(&format!(

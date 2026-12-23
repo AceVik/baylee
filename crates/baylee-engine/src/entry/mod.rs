@@ -9,6 +9,7 @@ mod departure;
 mod equilibrium;
 mod forms;
 mod sagas;
+pub(crate) mod scoped;
 mod tapping;
 #[cfg(feature = "test-support")]
 pub use choices::{advance, answer, next_question};
@@ -62,6 +63,8 @@ pub struct Entries {
     putter: Option<PlayerId>,
     after: VecDeque<AfterEntry>,
     chosen_entry: Option<ObjectId>,
+    /// The instructions being carried out that give what enters counters.
+    scoped_counters: Vec<scoped::EntersWith>,
 }
 
 #[derive(Clone, Debug, Hash)]
@@ -474,6 +477,9 @@ impl Hash for Entries {
         if !self.simultaneous_members.is_empty() {
             self.simultaneous_members.hash(h);
             self.aura_host_index.hash(h);
+        }
+        if !self.scoped_counters.is_empty() {
+            (863_u16, &self.scoped_counters).hash(h);
         }
         // Event participants affect replacement choices only while an arrival is pending.
         if !self.pending.is_empty() {
@@ -903,7 +909,8 @@ pub(super) fn attach_zone_play_rider(
     match rider {
         baylee_cards_dsl::ZonePlayCastRider::None
         | baylee_cards_dsl::ZonePlayCastRider::ExileInsteadOfGraveyard
-        | baylee_cards_dsl::ZonePlayCastRider::EntryFinality => {}
+        | baylee_cards_dsl::ZonePlayCastRider::EntryFinality
+        | baylee_cards_dsl::ZonePlayCastRider::LandsEnterTapped => {}
         baylee_cards_dsl::ZonePlayCastRider::GrantDeathExileAndGainLife(life) => {
             object
                 .riders
@@ -930,6 +937,18 @@ pub(crate) fn set_entry_zone_play_rider(
         | baylee_cards_dsl::ZonePlayCastRider::ExileInsteadOfGraveyard => {}
         baylee_cards_dsl::ZonePlayCastRider::EntryFinality => {
             put_entry_counters(state, id, CounterKind::Finality, 1);
+        }
+        baylee_cards_dsl::ZonePlayCastRider::LandsEnterTapped => {
+            if let Some(entry) = state
+                .entries
+                .pending
+                .iter_mut()
+                .find(|entry| entry.object == id)
+            {
+                entry.tapped = true;
+            } else {
+                state.restore_tapped(id, true);
+            }
         }
         baylee_cards_dsl::ZonePlayCastRider::GrantDeathExileAndGainLife(_)
         | baylee_cards_dsl::ZonePlayCastRider::GrantLeaveExileReplacement => {

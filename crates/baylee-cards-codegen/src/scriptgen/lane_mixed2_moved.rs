@@ -32,9 +32,6 @@ impl Tx<'_> {
         let mut step = p.clone();
         step.take("IsCurse");
         let read = match (api, p.peek("Origin"), p.peek("Destination")) {
-            ("ChangeZone", Some("Hand"), Some("Battlefield")) => {
-                self.moved_from_hand(&mut step, sub)
-            }
             ("ChangeZone", Some("Graveyard"), Some("Exile")) => {
                 self.moved_to_be_copied(&mut step, sub, chain)
             }
@@ -87,149 +84,11 @@ impl Tx<'_> {
         last.exhausted().then_some(())
     }
 
-    /// "You may put a creature card from your hand onto the battlefield. That
-    /// creature gains haste. At the beginning of the next end step, …"
-    fn moved_from_hand(&mut self, p: &mut Params, sub: &mut Option<String>) -> Option<Vec<String>> {
-        p.take("Origin");
-        p.take("Destination");
-        p.take("Hidden");
-        if p.take("RememberChanged").as_deref() != Some("True")
-            || !matches!(p.take("ChangeNum").as_deref(), None | Some("1"))
-            || !self
-                .oracle
-                .to_ascii_lowercase()
-                .contains(" card from your hand onto the battlefield.")
-            || !self.oracle.to_ascii_lowercase().contains("you may put a")
-        {
-            return None;
-        }
-        let valid = p.take("ChangeType")?;
-        let valid = Self::strip_filter_attr(&valid, "YouOwn").unwrap_or(valid);
-        let expr = self.filter_expr_in_zone(&valid, true)?;
-        let filter = self.body.filter_static("FROM_HAND", &expr);
-        let mut then = Vec::new();
-        loop {
-            if self
-                .named_step(sub.as_deref())
-                .is_some_and(|(api, _)| api == "Cleanup")
-            {
-                self.moved_forgets(sub)?;
-                break;
-            }
-            let (api, mut step) = self.moved_next(sub)?;
-            match api.as_str() {
-                "Pump" => {
-                    if step.take("Defined").as_deref() != Some("Remembered")
-                        || step.take("KW").as_deref() != Some("Haste")
-                    {
-                        return None;
-                    }
-                    let duration = match step.take("Duration").as_deref() {
-                        None => "UntilEndOfTurn",
-                        Some("Permanent") => "Indefinitely",
-                        Some(_) => return None,
-                    };
-                    then.push(format!(
-                        "Effect::ModifyEvent {{ modifier: \
-                         Modifier::AddKeyword(KeywordSet::HASTE), duration: Duration::{duration} }}"
-                    ));
-                }
-                "DelayedTrigger" => then.push(self.moved_later(&mut step)?),
-                _ => return None,
-            }
-            if !step.exhausted() {
-                return None;
-            }
-        }
-        Some(vec![format!(
-            "Effect::ChooseCardEx {{ chooser: PlayerRel::You, \
-             zone: ChooseZone::Hand(PlayerRel::You), filter: &{filter}, min: 0, \
-             max: Amount::Fixed(1), reveal_chosen: false, \
-             movement: ChooseMove::Battlefield {{ tapped: false }}, \
-             not_chosen_movement: ChooseMove::None, then: &[{}], for_unchosen: &[] }}",
-            then.join(", ")
-        )])
-    }
-
-    /// "At the beginning of the next end step, …", about the card that was put
-    /// onto the battlefield or about something else.
-    fn moved_later(&mut self, step: &mut Params) -> Option<String> {
-        if step.take("Mode").as_deref() != Some("Phase")
-            || step.take("Phase").as_deref() != Some("End of Turn")
-            || !only_if_moved(step)
-        {
-            return None;
-        }
-        let about_it = match step.take("RememberObjects").as_deref() {
-            None => false,
-            Some("Remembered" | "RememberedLKI") => true,
-            Some(_) => return None,
-        };
-        let name = step.take("Execute")?;
-        let effects = if about_it {
-            self.moved_put_under(&name)?
-        } else {
-            let body = self.svars.get(name.trim())?.clone();
-            if body.contains("Remembered") {
-                return None;
-            }
-            self.moved_apart(&body)?
-        };
-        let remember = if about_it { "EventObject" } else { "None" };
-        Some(format!(
-            "Effect::RegisterDelayedTrigger {{ when: DelayedTriggerWhen::AtStep {{ \
-             step: DelayedStep::EndStep, whose: None, this_turn_only: false, recurring: false }}, \
-             condition: None, targets: None, remember: TriggerRemember::{remember}, \
-             effects: &[{}] }}",
-            effects.join(", ")
-        ))
-    }
-
     /// A line that stands for itself and targets nothing.
     pub(super) fn moved_apart(&mut self, spec: &str) -> Option<Vec<String>> {
         let mut apart = Chain::default();
         self.chain(spec, &mut apart)?;
         (apart.target.is_none() && !apart.effects.is_empty()).then_some(apart.effects)
-    }
-
-    /// "Put it on the bottom of your library. When you do, …"
-    fn moved_put_under(&mut self, name: &str) -> Option<Vec<String>> {
-        let mut sub = Some(name.to_string());
-        let (api, mut put) = self.moved_next(&mut sub)?;
-        if api != "ChangeZone"
-            || !matches!(
-                put.take("Defined").as_deref(),
-                Some("DelayTriggerRemembered" | "DelayTriggerRememberedLKI")
-            )
-            || put.take("Origin").as_deref() != Some("Battlefield")
-            || put.take("Destination").as_deref() != Some("Library")
-            || put.take("LibraryPosition").as_deref() != Some("-1")
-        {
-            return None;
-        }
-        let under = "Effect::PutOnBottomOfLibrary { target: TargetSpec::EventObject }";
-        if sub.is_none() {
-            return put.exhausted().then(|| vec![under.to_string()]);
-        }
-        if put.take("RememberChanged").as_deref() != Some("True") || !put.exhausted() {
-            return None;
-        }
-        let (api, mut when) = self.moved_next(&mut sub)?;
-        if api != "ImmediateTrigger" || !only_if_moved(&mut when) {
-            return None;
-        }
-        let body = when.take("Execute")?;
-        self.moved_forgets(&mut sub)?;
-        if !when.exhausted() || sub.is_some() {
-            return None;
-        }
-        let when = self.moved_apart(&format!("DB$ ImmediateTrigger | Execute$ {body}"))?;
-        Some(vec![format!(
-            "Effect::CaptureAffected {{ first: &[{under}], then: &[Effect::IfCondition {{ \
-             condition: Condition::AmountAtLeast(Amount::RememberedCount, 1), \
-             then: &[{}], otherwise: &[] }}] }}",
-            when.join(", ")
-        )])
     }
 
     /// "Exile up to one target instant or sorcery card from your graveyard. If a
@@ -368,18 +227,5 @@ impl Tx<'_> {
              cost: PlayCostMode::WithoutPayingManaCost, cast_only: true, copy: false, \
              exile_instead_of_graveyard: false, optional: true }}] }}] }}"
         )])
-    }
-
-    /// "Copy that card X times. You may cast the copies without paying their
-    /// mana costs": what is done with the exiled card, for a number that is
-    /// counted.
-    pub(super) fn lane_mixed2_counted_copies(&mut self, count: &str) -> Option<String> {
-        let count = self.amount_or_count_ext(count)?;
-        Some(format!(
-            "Effect::Play {{ source: PlaySource::Remembered, filter: &Filter::Any, \
-             controller: PlayerRel::You, count: PlayCount::Repeated(&{count}), \
-             cost: PlayCostMode::WithoutPayingManaCost, cast_only: true, copy: true, \
-             exile_instead_of_graveyard: false, optional: true }}"
-        ))
     }
 }

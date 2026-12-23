@@ -2561,6 +2561,11 @@ pub enum Modifier {
         /// What it does to their maximum.
         change: HandSizeChange,
     },
+    // Lane "zones", 22.12.2026.
+    /// [`Self::MustAttackPlayer`] for a player only the resolution knew ("…
+    /// until the end of your next turn, target creature attacks that player
+    /// each combat if able"). The engine writes it; no card prints it.
+    MustAttackSeats(baylee_core::ids::SeatSet),
 }
 
 /// Which defenders an attack-tax static ability protects (`CR 508.1h`).
@@ -2676,6 +2681,9 @@ pub enum ZonePlayCastRider {
     /// battlefield, exile it instead of putting it anywhere else." (*The Eighth
     /// Doctor*). Applies to both cast permanent spells and played lands.
     GrantLeaveExileReplacement,
+    // Lane "zones", 22.12.2026.
+    /// "Each land played this way enters tapped." A spell is not touched.
+    LandsEnterTapped,
 }
 
 /// Extended zone-scoped cast/play permission (`CR 118.9`, `CR 601.3e`).
@@ -2708,6 +2716,79 @@ pub struct ZonePlayGrant {
     pub as_sorcery_only: bool,
     /// Optional set of mana colors that must all appear in the prospective face's mana cost.
     pub mana_cost_must_contain: Option<baylee_core::color::ColorSet>,
+}
+
+impl ZonePlayGrant {
+    /// "You may cast that card": you, from exile, at its normal cost and the
+    /// normal times. The grant of [`crate::Effect::PlayRemembered`].
+    #[must_use]
+    pub const fn exiled() -> Self {
+        Self {
+            who: crate::effect::PlayerRel::You,
+            zones: AltCastZones::Zones(&[crate::ZoneRef::Exile]),
+            grant_zone_permission: true,
+            allow_lands: false,
+            with_flash: false,
+            max_mana_value: None,
+            once_per_turn: false,
+            price: AltCastPrice::Normal,
+            mana_spending: ZonePlayManaSpending::Exact,
+            rider: ZonePlayCastRider::None,
+            your_turn_only: false,
+            as_sorcery_only: false,
+            mana_cost_must_contain: None,
+        }
+    }
+
+    /// "Play" and not only "cast": a land may be played too (CR 601.1a).
+    #[must_use]
+    pub const fn with_lands(mut self) -> Self {
+        self.allow_lands = true;
+        self
+    }
+
+    /// Given to every player `who` names, each for the cards they own.
+    #[must_use]
+    pub const fn to_owners(mut self, who: crate::effect::PlayerRel) -> Self {
+        self.who = who;
+        self.zones = AltCastZones::OwnExile;
+        self
+    }
+
+    /// From the zones named instead of exile.
+    #[must_use]
+    pub const fn from_zones(mut self, zones: AltCastZones) -> Self {
+        self.zones = zones;
+        self
+    }
+
+    /// What a spell cast this way costs.
+    #[must_use]
+    pub const fn priced(mut self, price: AltCastPrice) -> Self {
+        self.price = price;
+        self
+    }
+
+    /// How mana may be spent on a spell cast this way.
+    #[must_use]
+    pub const fn spending(mut self, mana: ZonePlayManaSpending) -> Self {
+        self.mana_spending = mana;
+        self
+    }
+
+    /// What happens to what is played this way.
+    #[must_use]
+    pub const fn riding(mut self, rider: ZonePlayCastRider) -> Self {
+        self.rider = rider;
+        self
+    }
+
+    /// Usable once each turn.
+    #[must_use]
+    pub const fn once_each_turn(mut self) -> Self {
+        self.once_per_turn = true;
+        self
+    }
 }
 
 /// Quantity evaluated during CR 601.2f spell cost determination by
@@ -2786,6 +2867,9 @@ pub enum AltCastZones {
     /// Cards in exile exiled by the casting player (`Rider::ExiledBy(player)`;
     /// *Haldan, Avid Arcanist*). Appended to preserve replay identities.
     ExiledByYou,
+    // Lane "zones", 22.12.2026.
+    /// Cards in exile the casting player owns ("its owner may play it").
+    OwnExile,
 }
 
 /// Alternative price paid rather than a spell's mana cost under
@@ -3310,6 +3394,7 @@ impl Modifier {
             | Self::ActivatedAbilitiesCostLess { .. }
             | Self::FirstSpellEachTurnCostAdjust { .. }
             | Self::MustAttackPlayer(_)
+            | Self::MustAttackSeats(_)
             | Self::ModifyLifeGain { .. }
             | Self::PreventDamageRemovingCounters { .. }
             | Self::PreventDamageToAffectedIfAtMost(_)
@@ -3501,15 +3586,11 @@ pub enum Duration {
     },
     /// Lasts until the cleanup step of the effect controller's next turn.
     UntilEndOfYourNextTurn,
-    // Lane mixed2 (appended to preserve replay identities).
-    /// "Until this card is cast from exile" (*Glamorous Outlaw*). A card that
-    /// leaves exile in any other way is never cast from there, so the effect
-    /// then has no end.
-    UntilSourceIsCastFromExile {
-        /// The card's incarnation in exile, written by the engine as the
-        /// effect begins; 0 in a definition.
-        version: u32,
-    },
+    // Lane "zones", 23.12.2026.
+    /// "Until this card is cast from exile", from an ability that exiled its
+    /// own card. A source that leaves exile another way is no longer that
+    /// card (CR 400.7), and the effect then never ends.
+    UntilCastFromExile,
 }
 
 impl Duration {

@@ -776,7 +776,8 @@ impl Effect {
                 effects,
                 ..
             }
-            | Effect::ForEachPlayer { players: _, effects } => (effects, NONE),
+            | Effect::ForEachPlayer { players: _, effects }
+            | Effect::EntersWith { filter: _, kind: _, amount: _, effects } => (effects, NONE),
             Effect::RevealTopByNameThen { otherwise_effects: then, .. }
             | Effect::IfCreaturesDiedAtLeast { n: _, then }
             | Effect::MayExileFromYourGraveyardThen {
@@ -1242,6 +1243,7 @@ impl Effect {
             | Effect::ExileTopMayCast { .. }
             | Effect::ExileTopToPlay { .. }
             | Effect::ExileTopWithPermission { .. }
+            | Effect::ExileTopFaceDown { .. }
             | Effect::ExileWithPermission { .. }
             | Effect::GrantLinkedExilePermission { .. }
             | Effect::ExileAndCastCopies { .. }
@@ -1336,7 +1338,6 @@ impl Effect {
             | Effect::LookAtTopOf { .. }
             | Effect::RevealTopIf { .. }
             | Effect::LookAtChosenHand
-            | Effect::LookAtHandOf { .. }
             | Effect::LookAtRandomFromHand { .. }
             | Effect::LookHandDiscard { .. }
             | Effect::AllGraveyardCreaturesToBattlefield
@@ -1426,7 +1427,6 @@ impl Effect {
             | Effect::SuspendCard { .. }
             | Effect::ExileUntilManaValue { .. }
             | Effect::SearchAndReveal { .. }
-            | Effect::SearchAllZonesAndExile { .. }
             | Effect::CreateTokenThenCounters { .. }
             | Effect::Fabricate { .. }
             | Effect::CreateTokenThenAttachSelf { .. }
@@ -1503,6 +1503,17 @@ impl Effect {
             | Effect::ExileAllButBottom { .. }
             | Effect::ActivateOnlyIf { .. }
             | Effect::ExileTargetsWithCounters { .. }
+            | Effect::CountersInExile { .. }
+            | Effect::GainSuspend { .. }
+            | Effect::PlayRemembered { .. }
+            | Effect::InsteadOfGraveyard { .. }
+            | Effect::PutInLibrary { .. }
+            | Effect::WishFromOutside { .. }
+            | Effect::LinkRemembered
+            | Effect::HoldRemembered(_)
+            | Effect::RevealTwoFromOutside { .. }
+            | Effect::NameOf { .. }
+            | Effect::ExileNamed { .. }
             | Effect::RemoveCountersFromChosenExile { .. }
             | Effect::MoveSourceToOwnerGraveyard
             | Effect::EachPlayerGraveyardToBattlefield { .. }
@@ -1561,10 +1572,8 @@ impl Effect {
             | Effect::PayManaOrLose { .. }
             | Effect::CreateEmblem { .. }
             | Effect::CreateEmblemFor { .. }
-            | Effect::PutOnBottomOfLibrary { .. }
             | Effect::DontUntapNextUntap { .. }
             | Effect::GrantAboutRemembered { .. }
-            | Effect::LendUntilCast { .. }
             | Effect::BecomeMonarch(_)
             | Effect::TakeInitiative(_)
             | Effect::IncreaseSpeed
@@ -1589,6 +1598,7 @@ impl Effect {
             | Effect::TapTargetSlot(_)
             | Effect::UntapTargetSlot(_)
             | Effect::CreateTokenCopy { .. }
+            | Effect::CreateTokenCopyOfDeparted { .. }
             | Effect::ChooseAndCreateTokenCopy { .. }
             | Effect::BecomeCopy { .. }
             | Effect::CopySpellOrAbility { .. }
@@ -1635,7 +1645,6 @@ impl Effect {
             | Effect::PutCountersDivided { .. }
             | Effect::MoveAndModify { .. }
             | Effect::PutCounterChoice { .. }
-            | Effect::AddCountersTo { .. }
             | Effect::PutEachCounterKindFromSource { .. }
             | Effect::AttachSlot { .. }
             | Effect::SacrificeAnyNumber { .. }

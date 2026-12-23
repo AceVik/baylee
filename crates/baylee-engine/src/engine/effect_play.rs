@@ -592,12 +592,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .state
                 .object(attempt.target.object)
                 .is_none_or(|o| o.version != attempt.target.version);
-            // Of a card that is copied several times, one copy is done with.
-            if let Some(at) = offer.cards.iter().position(|r| *r == attempt.original) {
-                offer.cards.remove(at);
-            }
-            if played && let Some(rem) = offer.remaining_plays.as_mut() {
-                *rem = rem.saturating_sub(1);
+            offer.cards.retain(|r| *r != attempt.original);
+            if played {
+                crate::resolve::play_cards::played(&mut parent.resolution, attempt.target.object);
+                if let Some(rem) = offer.remaining_plays.as_mut() {
+                    *rem = rem.saturating_sub(1);
+                }
             }
         }
         if let Some(question) =

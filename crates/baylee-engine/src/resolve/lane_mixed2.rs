@@ -108,28 +108,6 @@ pub(super) fn grant_about_remembered(
     }
 }
 
-/// "You may cast this card for as long as it remains exiled."
-pub(super) fn may_cast_while_exiled(
-    state: &mut GameState,
-    res: &Resolution,
-    card: Option<baylee_core::ids::DamageSourceRef>,
-) {
-    let Some(card) = card.filter(|card| {
-        super::subjects::is_current(state, *card)
-            && state
-                .object(card.object)
-                .is_some_and(|o| o.zone == crate::zone::Zone::Exile)
-    }) else {
-        return;
-    };
-    super::permissions::grant_exile_permission(
-        state,
-        res,
-        card.object,
-        baylee_cards_dsl::ExilePermission::cast(baylee_cards_dsl::PlayWindow::WhileExiled),
-    );
-}
-
 /// The exiled card the resolving ability was granted about.
 pub(super) fn card_of_grant(
     state: &GameState,

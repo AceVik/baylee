@@ -976,7 +976,7 @@ fn effect_reads_expend_amount(effect: &baylee_cards_dsl::Effect) -> bool {
         | Effect::AddCounter { amount, .. }
         | Effect::PutCountersDivided { amount, .. }
         | Effect::PutCounterChoice { amount, .. }
-        | Effect::AddCountersTo { amount, .. }
+        | Effect::CountersInExile { amount, .. }
         | Effect::AddCounterSource { amount, .. }
         | Effect::CreateTokenN { amount, .. }
         | Effect::NextSpellThisTurnCostsLess(amount)
@@ -1881,7 +1881,7 @@ fn effects_match(
             | Effect::AddCounterSource { amount, .. }
             | Effect::PutCountersDivided { amount, .. }
             | Effect::PutCounterChoice { amount, .. }
-            | Effect::AddCountersTo { amount, .. }
+            | Effect::CountersInExile { amount, .. }
             | Effect::CreateTokenN { amount, .. }
             | Effect::CreateTokensFor { amount, .. }
             | Effect::Mill { amount, .. }
@@ -1943,6 +1943,11 @@ fn effects_match(
             | Effect::AddGlobalTempModifier { modifier, .. } => {
                 modifier_matches(modifier, cond_pred, amt_pred)
             }
+            Effect::PlayRemembered { grant, .. } => modifier_matches(
+                &baylee_cards_dsl::Modifier::ZonePlayGrant(*grant),
+                cond_pred,
+                amt_pred,
+            ),
             Effect::CreateEmblem { abilities } | Effect::CreateEmblemFor { abilities, .. } => {
                 abilities
                     .iter()
@@ -2022,7 +2027,13 @@ fn effects_match(
                 recipient_filter: filter,
                 ..
             } => filter_matches(filter, cond_pred, amt_pred, 0),
-            Effect::SearchLibraryDistinctNames { filter, count, .. } => {
+            Effect::SearchLibraryDistinctNames { filter, count, .. }
+            | Effect::PlayersSearch { filter, count, .. }
+            | Effect::EntersWith {
+                filter,
+                amount: count,
+                ..
+            } => {
                 filter_matches(filter, cond_pred, amt_pred, 0)
                     || amt_matches(count, cond_pred, amt_pred, 0)
             }
@@ -2633,7 +2644,7 @@ fn effects_read_cast_origin_zone(effects: &'static [baylee_cards_dsl::Effect]) -
             | Effect::AddGlobalTempModifier { modifier, .. } => {
                 modifier_reads_cast_origin_zone(modifier)
             }
-            Effect::ModifyTargets { modifier, .. } | Effect::LendUntilCast { modifier } => {
+            Effect::ModifyTargets { modifier, .. } => {
                 modifier_reads_cast_origin_zone(modifier)
             }
             Effect::CreateEmblem { abilities } | Effect::CreateEmblemFor { abilities, .. } => {

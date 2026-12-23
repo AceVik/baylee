@@ -369,7 +369,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                             && owners
                                 .as_ref()
                                 .is_none_or(|owners| owners.contains(&o.owner))
-                            && eval::matches_with_context(filter, state, o, you, res.rule_context())
+                            && super::library_place::swept(state, res, filter, o)
                     })
                 })
                 .collect();
@@ -445,9 +445,9 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             let all: Vec<ObjectId> = state
                 .battlefield_seen()
                 .filter(|id| {
-                    state.object(*id).is_some_and(|o| {
-                        eval::matches_with_context(filter, state, o, you, res.rule_context())
-                    })
+                    state
+                        .object(*id)
+                        .is_some_and(|o| super::library_place::swept(state, res, filter, o))
                 })
                 .collect();
             for id in all {
@@ -1088,23 +1088,6 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
         }
         // The last answer about a commander re-enters here, so nothing may
         // move above it.
-        Effect::PutOnBottomOfLibrary { target } => {
-            if matches!(target, TargetSpec::EventObject)
-                && super::subjects::event(state, res)
-                    .is_none_or(|event| !super::subjects::is_current(state, event))
-            {
-                return None;
-            }
-            let moves: Vec<(ObjectId, ZoneLocation)> = moving_objects(state, res, target)
-                .into_iter()
-                .filter_map(|id| Some((id, ZoneLocation::Library(state.object(id)?.owner))))
-                .collect();
-            if let Some(pending) = ask_commander_replace(state, res, &moves) {
-                return Some(pending);
-            }
-            begin_put_targets_in_library(state, res, false, &moves)
-        }
-        // As above.
         Effect::PutAllInLibrary { filter, top } => {
             let moves: Vec<(ObjectId, ZoneLocation)> = state
                 .battlefield_seen()
@@ -2379,7 +2362,7 @@ fn shuffle_targets_into_libraries(
 ///
 /// Only the deciding seat receives the cards through `looking_at`. A public
 /// Revealed journal event would leak the whole hand.
-pub(super) fn look_at_hand(
+fn look_at_hand(
     state: &GameState,
     res: &mut Resolution,
     owner: PlayerId,

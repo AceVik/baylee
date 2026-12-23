@@ -1245,7 +1245,9 @@ pub mod prelude {
         VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
     };
     // Lane "zones", 22.12.2026.
-    pub use crate::effect::{CardPick, PickFrom};
+    pub use crate::effect::{
+        AskNeeds, CardPick, LibraryPlace, PickFrom, SearchShuffle, SpellDetour,
+    };
     // Lane "mixed2".
     pub use crate::effect::CardNumber;
     pub use crate::filter::{

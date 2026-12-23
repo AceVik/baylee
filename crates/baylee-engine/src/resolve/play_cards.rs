@@ -9,9 +9,6 @@ use crate::zone::Zone;
 use baylee_cards_dsl::{Filter, PlayCostMode, PlayCount, PlaySource, TargetSpec, ZoneRef};
 use baylee_core::ids::{DamageSourceRef, PlayerId};
 
-/// More copies than there are creature types to count (CR 205.3m).
-const REPEATED_CAP: u32 = 1_000;
-
 /// Per-play mode flags carried by [`PlayOffer`].
 #[derive(Clone, Copy, Debug, Hash)]
 pub struct PlayFlags {
@@ -55,12 +52,12 @@ pub(super) fn start(state: &GameState, res: &mut Resolution, op: &Effect) -> Opt
     else {
         unreachable!("Effect::Play expected");
     };
+    super::remembered::open_play_receipt(res);
     let remaining_plays = match count {
         PlayCount::One => Some(1),
         PlayCount::UpTo(0) => return None,
         PlayCount::UpTo(n) => Some(n),
-        // How often stands in the list of candidates.
-        PlayCount::All | PlayCount::Repeated(_) => None,
+        PlayCount::All => None,
     };
     let player = *players_of(controller, state, res.controller, res).first()?;
     if state.has_left(player) {
@@ -104,10 +101,6 @@ pub(super) fn start(state: &GameState, res: &mut Resolution, op: &Effect) -> Opt
             cards.push(candidate);
         }
     }
-    if let PlayCount::Repeated(times) = count {
-        let times = super::amount2(times, state, res.controller, res).min(REPEATED_CAP);
-        cards = cards.repeat(times as usize);
-    }
     continue_play(
         state,
         res,
@@ -126,6 +119,12 @@ pub(super) fn start(state: &GameState, res: &mut Resolution, op: &Effect) -> Opt
     )
 }
 
+/// The offer `res` made was taken up with `card`: "if you cast a spell this
+/// way" is about this one.
+pub(crate) fn played(res: &mut Resolution, card: ObjectId) {
+    super::remembered::note_played(res, card);
+}
+
 pub(crate) fn continue_play(
     state: &GameState,
     res: &mut Resolution,
@@ -142,9 +141,7 @@ pub(crate) fn continue_play(
     if offer.cards.is_empty() {
         return None;
     }
-    let mut options: Vec<ObjectId> = offer.cards.iter().map(|r| r.object).collect();
-    let mut seen = std::collections::BTreeSet::new();
-    options.retain(|&card| seen.insert(card));
+    let options: Vec<ObjectId> = offer.cards.iter().map(|r| r.object).collect();
     let player = offer.player;
     let min = u8::from(!offer.optional);
     res.awaiting = Some(AwaitingOp::PlayCards(Box::new(offer)));

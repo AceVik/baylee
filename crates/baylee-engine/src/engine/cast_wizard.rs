@@ -926,6 +926,7 @@ pub(crate) fn paid_as_a_mandatory_additional_cost(part: &CostPart) -> bool {
         | CostPart::ExileFromGraveyard(_)
         | CostPart::ExileFromGraveyardX(_)
         | CostPart::ExileTopOfLibrary(_)
+        | CostPart::Mill(_)
         | CostPart::Discard(_)
         | CostPart::DiscardX(_)
         | CostPart::DiscardRandom

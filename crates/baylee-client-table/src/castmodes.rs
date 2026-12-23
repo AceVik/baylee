@@ -832,6 +832,7 @@ fn parts_payable(view: &PlayerView, card: ObjectId, parts: &[CostPart]) -> bool 
         | CostPart::SacrificeAll(_)
         | CostPart::ExileFromSingleGraveyard { .. }
         | CostPart::ExileTopOfLibrary(_)
+        | CostPart::Mill(_)
         | CostPart::PayAttachedManaCost
         | CostPart::ReturnUnblockedAttacker
         | CostPart::SacrificeGrantor

@@ -5,76 +5,6 @@ use super::lane_mixed2::{creature, refused, says, sorcery};
 
 const FORGETS: &str = "SVar:Forget:DB$ Cleanup | ClearRemembered$ True";
 
-/// Puts a creature card from the hand onto the battlefield, with `then` as the
-/// steps behind it.
-fn from_hand(first: &str, then: &str) -> String {
-    format!(
-        "{}\nOracle:You may put a creature card from your hand onto the battlefield. More is said of it.",
-        sorcery(&format!(
-            "A:SP$ ChangeZone | Hidden$ True | Origin$ Hand | Destination$ Battlefield | ChangeType$ Creature | {first} | SubAbility$ Quick\n\
-             {then}\n{FORGETS}"
-        ))
-    )
-}
-
-const QUICK: &str = "SVar:Quick:DB$ Pump | Defined$ Remembered | KW$ Haste | Duration$ Permanent | SubAbility$ Later\n\
-    SVar:Later:DB$ DelayedTrigger | Mode$ Phase | Phase$ End of Turn | RememberObjects$ Remembered | Execute$ Under | ConditionDefined$ Remembered | ConditionPresent$ Card | SubAbility$ Forget";
-const UNDER: &str = "SVar:Under:DB$ ChangeZone | Defined$ DelayTriggerRememberedLKI | Origin$ Battlefield | Destination$ Library | LibraryPosition$ -1";
-
-#[test]
-fn a_creature_from_the_hand_is_hasty_and_goes_under_the_library() {
-    says(
-        &from_hand(
-            "ChangeNum$ 1 | RememberChanged$ True",
-            &format!("{QUICK}\n{UNDER}"),
-        ),
-        &[
-            "Effect::ChooseCardEx { chooser: PlayerRel::You, zone: ChooseZone::Hand(PlayerRel::You)",
-            "min: 0, max: Amount::Fixed(1)",
-            "Effect::ModifyEvent { modifier: Modifier::AddKeyword(KeywordSet::HASTE), duration: Duration::Indefinitely }",
-            "step: DelayedStep::EndStep, whose: None",
-            "remember: TriggerRemember::EventObject, effects: &[Effect::PutOnBottomOfLibrary { target: TargetSpec::EventObject }]",
-        ],
-    );
-    // What nobody remembers cannot be spoken of.
-    refused(&from_hand("ChangeNum$ 1", &format!("{QUICK}\n{UNDER}")));
-    // Two cards are not "that creature".
-    refused(&from_hand(
-        "ChangeNum$ 2 | RememberChanged$ True",
-        &format!("{QUICK}\n{UNDER}"),
-    ));
-    // Nothing may be left over that was not read.
-    refused(&from_hand(
-        "ChangeNum$ 1 | RememberChanged$ True",
-        &format!("{QUICK}\n{UNDER} | SomethingElse$ True"),
-    ));
-}
-
-/// "When you do": only once the card has gone there.
-#[test]
-fn when_you_do_asks_whether_it_was_done() {
-    let when = |step: &str| {
-        from_hand(
-            "ChangeNum$ 1 | RememberChanged$ True",
-            &format!(
-                "{QUICK}\n{UNDER} | RememberChanged$ True | SubAbility$ When\n\
-                 SVar:When:DB$ ImmediateTrigger | Execute$ Learn | {step} | SubAbility$ Forget\n\
-                 SVar:Learn:DB$ Draw | Defined$ You | NumCards$ 1"
-            ),
-        )
-    };
-    says(
-        &when("ConditionDefined$ Remembered | ConditionPresent$ Card"),
-        &[
-            "Effect::CaptureAffected { first: &[Effect::PutOnBottomOfLibrary { target: TargetSpec::EventObject }], then: &[Effect::IfCondition { condition: Condition::AmountAtLeast(Amount::RememberedCount, 1), then: &[Effect::ReflexiveTrigger",
-            "Effect::draw(1)",
-        ],
-    );
-    refused(&when(
-        "ConditionDefined$ Remembered | ConditionPresent$ Creature",
-    ));
-}
-
 #[test]
 fn a_card_each_player_milled_may_be_cast() {
     let mill = |choices: &str| {
@@ -120,20 +50,4 @@ fn a_creature_gains_an_ability_about_the_card_that_was_exiled() {
         ],
     );
     refused(&teach("", "CombatDamage$ True"));
-}
-
-/// "Copy it X times": a counted number of copies of the one card.
-#[test]
-fn copies_are_counted() {
-    says(
-        &sorcery(&format!(
-            "A:SP$ ChangeZone | Origin$ Graveyard | Destination$ Exile | ValidTgts$ Instant.YouOwn | RememberChanged$ True | SubAbility$ Again\n\
-             SVar:Again:DB$ Play | Valid$ Card.IsRemembered | ValidSA$ Spell | ValidZone$ Exile | Amount$ X | AllowRepeats$ True | WithoutManaCost$ True | Optional$ True | CopyCard$ True | SubAbility$ Forget\n\
-             SVar:X:Count$Valid Creature.YouCtrl\n\
-             {FORGETS}"
-        )),
-        &[
-            "source: PlaySource::Remembered, filter: &Filter::Any, controller: PlayerRel::You, count: PlayCount::Repeated(&",
-        ],
-    );
 }
