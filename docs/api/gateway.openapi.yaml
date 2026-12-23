@@ -4108,9 +4108,9 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
         "409":
           description: >-
-            The game is not over yet, the rematch has already started, the caller is still
-            playing another running game, or (the room starting) every chair is on one team
-            or a deck holds a card blocked here
+            The game is not over yet, it was a draft match, the rematch has already
+            started, the caller is still playing another running game, or (the room starting) every
+            chair is on one team or a deck holds a card blocked here
           content:
             application/json:
               schema:

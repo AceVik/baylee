@@ -216,6 +216,7 @@ pub(super) fn update(
     });
     let lang = settings.map_or(Lang::En, |s| Lang::of(&s.lang));
     let failed = journey.error.is_some();
+    // PLATFORM(mobile): the tip names keys, and a phone has none.
     let tip = !cfg!(any(target_os = "android", target_os = "ios"))
         && canvas.x >= 410.0
         && canvas.y >= 410.0

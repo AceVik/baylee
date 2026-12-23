@@ -582,6 +582,9 @@ pub struct Interaction {
     mode: Mode,
     /// The answer being built, in the order it was made.
     picks: Vec<Pick>,
+    /// The seat's own hand, where the question is about it
+    /// ([`Self::know_the_hand`]).
+    hand: Option<Vec<ObjectId>>,
     number: u32,
     choice_index: Option<usize>,
     /// Local detail view of this question. Never part of an answer.
@@ -617,6 +620,7 @@ impl Interaction {
             note: None,
             mode,
             picks: Vec::new(),
+            hand: None,
             number,
         }
     }
@@ -1135,9 +1139,9 @@ impl Interaction {
 
     /// Objects the player may touch for this choice.
     ///
-    /// An empty list with a non-idle mode means "any card in the relevant
-    /// zone": mulligan bottoming and discarding operate on the seat's own hand,
-    /// which the engine does not enumerate because it is already private.
+    /// Mulligan bottoming and discarding name none: they are about the seat's
+    /// own hand, which the engine does not enumerate because it is already
+    /// private. Any other empty list means what it says ("target player").
     #[must_use]
     pub fn selectable(&self) -> &[ObjectId] {
         match &self.mode {
@@ -1185,13 +1189,14 @@ impl Interaction {
 
     /// Whether an object may be selected.
     ///
-    /// Choices whose options the engine leaves implicit (the seat's own hand)
-    /// accept anything; every enumerated choice accepts only what was offered.
+    /// Choices whose options the engine leaves implicit accept a card of the
+    /// seat's own hand ([`Self::know_the_hand`]); every enumerated choice
+    /// accepts only what was offered.
     #[must_use]
     pub fn is_selectable(&self, id: ObjectId) -> bool {
         match &self.mode {
             Mode::Objects { options, max, .. } => {
-                *max > 0 && (options.is_empty() || options.contains(&id))
+                *max > 0 && (options.contains(&id) || self.is_in_the_hand(id))
             }
             Mode::Arrange(arrangement) => arrangement.dealt().contains(&id),
             // Combat accepts both halves of a pair: the creature being
@@ -1231,6 +1236,27 @@ impl Interaction {
             }
             _ => false,
         }
+    }
+
+    /// Tells a question about the seat's own hand which cards that is: the
+    /// engine names none. Unsaid, any card is taken for one of them, and the
+    /// answer with a permanent in it comes back as illegal.
+    pub fn know_the_hand(&mut self, hand: impl IntoIterator<Item = ObjectId>) {
+        self.hand = Some(hand.into_iter().collect());
+    }
+
+    /// Whether the engine leaves the options implicit and `id` is one.
+    fn is_in_the_hand(&self, id: ObjectId) -> bool {
+        matches!(
+            self.pending,
+            Pending::MulliganBottom { .. } | Pending::DiscardChoice { .. }
+        ) && self.hand.as_ref().is_none_or(|hand| hand.contains(&id))
+    }
+
+    /// Whether the question offers a seat as an answer ("target player").
+    #[must_use]
+    pub fn offers_seats(&self) -> bool {
+        matches!(&self.mode, Mode::Objects { player_options, .. } if !player_options.is_empty())
     }
 
     /// Whether the question this seat is answering picks among objects and

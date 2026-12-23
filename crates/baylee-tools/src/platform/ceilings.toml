@@ -1,0 +1,56 @@
+# How many places of its own each client crate may have where the desktop, the
+# browser and a phone get different code, and how many of them may stand
+# without a PLATFORM marker (docs/client.md, "One client on every platform").
+# These numbers only sink: `cargo tools platform lower` writes them.
+
+[baylee-avif]
+places = 21
+unmarked = 21
+
+[baylee-client]
+places = 795
+unmarked = 773
+
+[baylee-client-core]
+places = 27
+unmarked = 25
+
+[baylee-client-kit]
+places = 3
+unmarked = 0
+
+[baylee-client-mcp]
+places = 0
+unmarked = 0
+
+[baylee-client-table]
+places = 146
+unmarked = 117
+
+[baylee-client-world]
+places = 0
+unmarked = 0
+
+[baylee-core]
+places = 10
+unmarked = 10
+
+[baylee-engine-local]
+places = 1
+unmarked = 0
+
+[baylee-keyring]
+places = 1
+unmarked = 0
+
+[baylee-mana-net]
+places = 5
+unmarked = 0
+
+[baylee-seat]
+places = 0
+unmarked = 0
+
+[baylee-update]
+places = 0
+unmarked = 0

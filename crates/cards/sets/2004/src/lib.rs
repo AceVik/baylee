@@ -251,6 +251,8 @@ pub mod devouring_greed;
 pub mod devouring_rage;
 #[path = "chk/distress.rs"]
 pub mod distress;
+#[path = "chk/dosan_the_falling_leaf.rs"]
+pub mod dosan_the_falling_leaf;
 #[path = "dst/dragon_s_claw.rs"]
 pub mod dragon_s_claw;
 #[path = "dst/drill_skimmer.rs"]
@@ -325,6 +327,8 @@ pub mod field_of_reality;
 pub mod fill_with_fright;
 #[path = "5dn/fist_of_suns.rs"]
 pub mod fist_of_suns;
+#[path = "dst/flamebreak.rs"]
+pub mod flamebreak;
 #[path = "5dn/fleshgrafter.rs"]
 pub mod fleshgrafter;
 #[path = "chk/floating_dream_zubera.rs"]
@@ -401,6 +405,8 @@ pub mod healer_s_headdress;
 pub mod heartbeat_of_spring;
 #[path = "chk/hearth_kami.rs"]
 pub mod hearth_kami;
+#[path = "dst/heartseeker.rs"]
+pub mod heartseeker;
 #[path = "5dn/heliophial.rs"]
 pub mod heliophial;
 #[path = "chk/hideous_laughter.rs"]
@@ -563,6 +569,10 @@ pub mod last_word;
 pub mod lava_spike;
 #[path = "dst/leonin_battlemage.rs"]
 pub mod leonin_battlemage;
+#[path = "dst/leonin_bola.rs"]
+pub mod leonin_bola;
+#[path = "dst/leonin_shikari.rs"]
+pub mod leonin_shikari;
 #[path = "5dn/leonin_squire.rs"]
 pub mod leonin_squire;
 #[path = "dst/lich_s_tomb.rs"]
@@ -867,6 +877,8 @@ pub mod shield_of_kaldra;
 pub mod shimatsu_the_bloodcloaked;
 #[path = "chk/shinka_the_bloodsoaked_keep.rs"]
 pub mod shinka_the_bloodsoaked_keep;
+#[path = "chk/shisato_whispering_hunter.rs"]
+pub mod shisato_whispering_hunter;
 #[path = "chk/shizo_death_s_storehouse.rs"]
 pub mod shizo_death_s_storehouse;
 #[path = "dst/shriveling_rot.rs"]
@@ -969,6 +981,8 @@ pub mod summoning_station;
 pub mod suncrusher;
 #[path = "5dn/suntouched_myr.rs"]
 pub mod suntouched_myr;
+#[path = "dst/surestrike_trident.rs"]
+pub mod surestrike_trident;
 #[path = "chk/swallowing_plague.rs"]
 pub mod swallowing_plague;
 #[path = "dst/sword_of_fire_and_ice.rs"]
@@ -1027,6 +1041,8 @@ pub mod through_the_breach;
 pub mod thunderstaff;
 #[path = "chk/time_of_need.rs"]
 pub mod time_of_need;
+#[path = "chk/time_stop.rs"]
+pub mod time_stop;
 #[path = "5dn/tornado_elemental.rs"]
 pub mod tornado_elemental;
 #[path = "chk/tranquil_garden.rs"]

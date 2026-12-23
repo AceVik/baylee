@@ -24,6 +24,7 @@ use baylee_gamehost::{RegistryLookup, SeatContext, owed_payment, player_view};
 use baylee_view::PlayerView;
 
 mod cavern;
+mod grants;
 mod netpay;
 
 const ME: PlayerId = PlayerId::new(0);

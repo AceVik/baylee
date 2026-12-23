@@ -157,6 +157,13 @@ pub(super) fn answer_the_question(fired: Fired, duel: &mut Duel, prefs: &mut cra
             return;
         }
     }
+    // "No" to a cost that is owed: the pay row's "Don't pay", which had no
+    // key at all, so an echo or a tax out of reach held a keyboard for good.
+    // A cast's window is left alone: its way out takes the cast back (`Esc`).
+    if fired.has(Action::AnswerNo) && duel.paying() && duel.cancellable_cast().is_none() {
+        crate::input::clicks::decline_payment(duel);
+        return;
+    }
     for (action, answer) in [(Action::AnswerYes, true), (Action::AnswerNo, false)] {
         if fired.has(action)
             && let Some(sent) = duel

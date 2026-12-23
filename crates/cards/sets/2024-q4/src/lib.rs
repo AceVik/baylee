@@ -63,6 +63,8 @@ pub mod brigone_soldier_of_meletis;
 pub mod bulk_up;
 #[path = "fdn/cackling_prowler.rs"]
 pub mod cackling_prowler;
+#[path = "fdn/cat_collector.rs"]
+pub mod cat_collector;
 #[path = "fdn/celestial_armor.rs"]
 pub mod celestial_armor;
 #[path = "fdn/cephalid_inkmage.rs"]
@@ -263,6 +265,8 @@ pub mod ravenous_amulet;
 pub mod razorgrass_invoker;
 #[path = "fdn/refute.rs"]
 pub mod refute;
+#[path = "j25/rev_tithe_extractor.rs"]
+pub mod rev_tithe_extractor;
 #[path = "fdn/revenge_of_the_rats.rs"]
 pub mod revenge_of_the_rats;
 #[path = "j25/revoke_demise.rs"]
@@ -333,6 +337,8 @@ pub mod sun_blessed_healer;
 pub mod sutina_speaker_of_the_tajuru;
 #[path = "fdn/sylvan_scavenging.rs"]
 pub mod sylvan_scavenging;
+#[path = "j25/taeko_the_patient_avalanche.rs"]
+pub mod taeko_the_patient_avalanche;
 #[path = "j25/thurid_mare_of_destiny.rs"]
 pub mod thurid_mare_of_destiny;
 #[path = "fdn/tragic_banshee.rs"]
@@ -353,6 +359,8 @@ pub mod valkyrie_s_call;
 pub mod vampire_gourmand;
 #[path = "fdn/vampire_soulcaller.rs"]
 pub mod vampire_soulcaller;
+#[path = "fdn/vanguard_seraph.rs"]
+pub mod vanguard_seraph;
 #[path = "fdn/vengeful_bloodwitch.rs"]
 pub mod vengeful_bloodwitch;
 #[path = "fdn/wardens_of_the_cycle.rs"]
