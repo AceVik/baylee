@@ -779,3 +779,120 @@ fn the_reads_say_since_when_and_only_what_is_new() {
     let overview = house.read(&admin, "/manage/overview");
     assert!(overview["stats"]["games"].is_object(), "{overview}");
 }
+
+/// A ranked match that is ended has no result: Central hears that it is void,
+/// and moves nobody's rating.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_ranked_match_that_is_ended_is_void() {
+    let house = House::new("manage_ranked");
+    let port = house.port();
+    let home = [PLAYER, SPECTATOR].map(|key| linked(&house.gw, &house.stub, key));
+    let _agent = common::ranked::provision(&house.gw).await;
+    tokio::time::timeout(Duration::from_secs(40), async {
+        while house.stub.ranked_capacity() == 0 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .expect("room for a match");
+    let cards = ["60 Forest".to_owned()];
+    let deck = baylee_cards::ranked::registration("standard", &cards, &[], &[]).unwrap();
+    let id = house
+        .stub
+        .reserve_ranked([PLAYER, SPECTATOR], [deck.digest; 2]);
+    let bearers = [PLAYER, SPECTATOR].map(|key| house.stub.game_bearer(port, key, id));
+    let body = serde_json::json!({
+        "format": "standard", "cards": cards, "sideboard": [], "commanders": []
+    })
+    .to_string();
+    let path = format!("/ranked/{id}/play");
+    let claim = |seat: usize| http(port, "POST", &path, Some(&bearers[seat]), &body);
+    assert_eq!(claim(0).0, 202);
+    let (status, second) = claim(1);
+    assert_eq!(status, 200, "{second}");
+    let (status, first) = claim(0);
+    assert_eq!(status, 200, "{first}");
+    let game = json_field(&first, "game_id").to_owned();
+    let mut seats = Vec::new();
+    for answer in [&first, &second] {
+        let mut seat = common::dial_seat(port, &game, json_field(answer, "seat_token")).await;
+        assert!(
+            common::next_msg(&mut seat).await.is_some(),
+            "the seat is there"
+        );
+        seats.push(seat);
+    }
+
+    let admin = house.admin();
+    let live = house.read(&admin, "/manage/live");
+    assert_eq!(live["tables"][0]["kind"], "ranked", "{live}");
+    assert_eq!(live["acts"][0]["close"], Value::Null, "{live}");
+    assert_eq!(house.end(&admin, &game, ADMIN, "a fault").0, 202);
+    let told = tokio::time::timeout(Duration::from_secs(40), async {
+        loop {
+            // A match is given back a minute and a half after its game was last
+            // seen running, which a test need not wait for.
+            house
+                .gw
+                .sql("UPDATE ranked_run SET seen_at = clock_timestamp() - interval '91 seconds'");
+            if let Some(results) = house.stub.ranked_voided() {
+                return results;
+            }
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
+    })
+    .await;
+    assert_eq!(told, Ok(0), "given back, and no result was reported");
+    for player in &home {
+        assert_eq!(house.get(Some(player), "/me").0, 200, "and both go on");
+    }
+}
+
+/// A gateway's own ban ends the administration there, whatever Central says.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_administrator_banned_here_administers_nothing_more() {
+    let port_file = std::env::temp_dir().join(format!("baylee-manage-{}.port", std::process::id()));
+    let house = House::with(
+        "manage_banned",
+        &[
+            ("BAYLEE_ADMIN_TOKEN", CONSOLE_TOKEN.to_owned()),
+            ("BAYLEE_ADMIN_BIND", "127.0.0.1:0".to_owned()),
+            ("BAYLEE_ADMIN_PORT_FILE", port_file.display().to_string()),
+        ],
+    );
+    let console = std::fs::read_to_string(&port_file).expect("the console's port");
+    let _ = std::fs::remove_file(&port_file);
+    let console: u16 = console.trim().parse().expect("a port");
+    let port = house.port();
+    let _agent = common::attach_agent(&house.gw).await;
+    let player = linked(&house.gw, &house.stub, PLAYER);
+    let (game, seat) = house.game(&player, "");
+    let _seat = common::dial_seat(port, &game, &seat).await;
+    let playing = linked(&house.gw, &house.stub, ADMIN);
+    let (_, me) = house.get(Some(&playing), "/me");
+    let account = json_field(&me, "id").to_owned();
+    let admin = house.admin();
+    let mut unseen = house.unseen(&admin, ADMIN, &game).await;
+    public_table(&mut unseen).await;
+
+    let body = r#"{"reason":"a test"}"#;
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", console)).expect("connected");
+    write!(
+        stream,
+        "PUT /admin/accounts/{account}/ban HTTP/1.1\r\nHost: 127.0.0.1:{console}\r\nAuthorization: Bearer {CONSOLE_TOKEN}\r\nX-Baylee-Admin: tester\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    )
+    .expect("written");
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).expect("read");
+    assert_eq!(status_of(&answer) / 100, 2, "{answer}");
+    for path in READS {
+        assert_eq!(house.get(Some(&admin), path).0, 401, "{path}");
+    }
+    assert_eq!(house.end(&admin, &game, ADMIN, "x").0, 401);
+    closed(&mut unseen).await;
+    let token = house.stub.admin_token(port, ADMIN, 0);
+    let body = serde_json::json!({ "token": token.as_str() }).to_string();
+    let (status, _) = http(port, "POST", "/auth/central/admin", None, &body);
+    assert_ne!(status, 200, "nor does a new sign-in");
+}

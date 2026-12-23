@@ -39,6 +39,7 @@
 //! one is, with the administrator's account at Central.
 
 use std::net::SocketAddr;
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
@@ -52,8 +53,9 @@ use central_crypto::jwt::{GatewayClaims, ReplayCache};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
-use crate::admin::{ConsoleLive, ConsoleStats, MetricsAsked, Refusal};
+use crate::admin::{ConsoleLive, ConsoleStats, MetricsAsked, Most, Refusal, TableKind, Unlisted};
 use crate::central::Administrator;
+use crate::metrics::MetricsSnapshot;
 use crate::routes::watch::unseen::{self, Barred, barred};
 use crate::{Shared, auth, err, wsticket};
 
@@ -68,6 +70,14 @@ const MAX_ACTS: usize = 10;
 /// `admin` tokens remembered as used. Central gives one session about seven an
 /// hour and one more for each act.
 const MAX_SPENT: usize = 4096;
+/// How long one reading of the lobby or of the measurements serves every
+/// administrator who asks.
+const SHARED_FOR: Duration = Duration::from_secs(1);
+/// The most an answer lists; the rest is counted (`Unlisted`).
+const MOST: Most = Most {
+    players: 1000,
+    tables: 500,
+};
 /// The largest body: a reason and a token.
 const MAX_BODY_BYTES: usize = 4 * 1024;
 
@@ -88,6 +98,51 @@ pub(crate) struct Limits {
     /// Central's `admin` tokens that were shown here, each held until it could
     /// no longer verify.
     spent: parking_lot::Mutex<ReplayCache>,
+    live: Held<(), (Arc<ConsoleLive>, Unlisted)>,
+    metrics: Held<Since, (Arc<MetricsSnapshot>, usize)>,
+}
+
+/// Which measurements were asked for: since when, and the game named.
+type Since = (Option<u64>, Option<String>);
+
+/// An answer that was just made, for whoever asks the same within
+/// [`SHARED_FOR`]: many open pages cost what one does. Those who ask while it
+/// is being made wait for it. It is forgotten then, asked for again or not.
+struct Held<K, T>(Arc<tokio::sync::Mutex<Option<(tokio::time::Instant, K, T)>>>);
+
+impl<K: PartialEq + Send + 'static, T: Clone + Send + 'static> Held<K, T> {
+    fn new() -> Self {
+        Self(Arc::default())
+    }
+
+    /// The answer to `asked`, from `make` where none is held.
+    async fn or<E>(&self, asked: K, make: impl Future<Output = Result<T, E>>) -> Result<T, E> {
+        let mut held = self.0.lock().await;
+        if let Some((at, of, answer)) = held.as_ref()
+            && *of == asked
+            && at.elapsed() < SHARED_FOR
+        {
+            return Ok(answer.clone());
+        }
+        let answer = make.await?;
+        *held = Some((tokio::time::Instant::now(), asked, answer.clone()));
+        let holder = Arc::downgrade(&self.0);
+        tokio::spawn(async move {
+            tokio::time::sleep(SHARED_FOR).await;
+            if let Some(holder) = holder.upgrade() {
+                holder
+                    .lock()
+                    .await
+                    .take_if(|(at, ..)| at.elapsed() >= SHARED_FOR);
+            }
+        });
+        Ok(answer)
+    }
+}
+
+/// Writes what several readers hold.
+fn shared<T: Serialize, S: serde::Serializer>(held: &Arc<T>, to: S) -> Result<S::Ok, S::Error> {
+    T::serialize(held, to)
 }
 
 impl Limits {
@@ -114,6 +169,8 @@ impl Limits {
             requests: auth::RateLimiter::new(minute, MAX_REQUESTS),
             acts: auth::RateLimiter::new(minute, MAX_ACTS),
             spent: parking_lot::Mutex::new(ReplayCache::new(MAX_SPENT)),
+            live: Held::new(),
+            metrics: Held::new(),
         })
     }
 
@@ -285,8 +342,10 @@ async fn overview(State(state): State<Shared>) -> Result<Json<ManageOverview>, R
 /// @openapi
 #[derive(Serialize)]
 pub(crate) struct ManageLive {
+    #[serde(flatten, serialize_with = "shared")]
+    live: Arc<ConsoleLive>,
     #[serde(flatten)]
-    live: ConsoleLive,
+    more: Unlisted,
     /// @description What the caller may do at each table, in the order of
     /// `tables`.
     acts: Vec<TableActs>,
@@ -307,6 +366,14 @@ pub(crate) struct TableActs {
 }
 
 /// Why the administrator `account` may not end `game`; `None` when they may.
+///
+/// What ending one does to its players, by its kind:
+/// - a room of the lobby or a table of the lab: nobody wins or loses;
+/// - a ranked match: Central voids it, and nobody's rating moves;
+/// - a challenge: its engine reports it void, and Central takes a void attempt
+///   for none;
+/// - an Adventure encounter and a Tower run: the player would lose what they
+///   carry through it, so neither is ended from here.
 fn close_barred(game: &crate::lobby::LobbyGame, account: &str) -> Option<Barred> {
     if game.state != crate::lobby::LobbyState::Playing {
         Some(Barred::NotPlaying)
@@ -314,6 +381,8 @@ fn close_barred(game: &crate::lobby::LobbyGame, account: &str) -> Option<Barred>
         Some(Barred::Seated)
     } else if crate::moderation::two_hosts(game) {
         Some(Barred::TwoHosts)
+    } else if matches!(TableKind::of(game), TableKind::Adventure | TableKind::Tower) {
+        Some(Barred::OwnRules)
     } else {
         None
     }
@@ -328,7 +397,9 @@ fn close_barred(game: &crate::lobby::LobbyGame, account: &str) -> Option<Barred>
 /// accounts here, since when and where, the tables with their chairs, and the
 /// engine agents; and for each table what the caller may do at it. No address,
 /// no hand and no chat. An administrator who follows a game unseen is in no
-/// list here either. A read is not logged.
+/// list here either. At most 1000 people and 500 tables, the waiting rooms and
+/// the newest games first; `more_players` and `more_tables` count the rest. What
+/// is read serves every reader for a second. A read is not logged.
 /// @tag Administration
 /// @security bearer
 /// @return 401: `$ErrorBody` "The bearer is no administrator's session, or Central's last word on it is older than 15 minutes"
@@ -340,7 +411,11 @@ async fn live(
     State(state): State<Shared>,
     axum::Extension(admin): axum::Extension<Administrator>,
 ) -> Result<Json<ManageLive>, Refusal> {
-    let live = crate::admin::live_now(&state).await?;
+    let read = async {
+        let (live, more) = crate::admin::live_now(&state, MOST).await?;
+        Ok::<_, Refusal>((Arc::new(live), more))
+    };
+    let (live, more) = state.manage.live.or((), read).await?;
     let account = admin.live.account();
     let watching = state.manage.watching;
     let acts = {
@@ -362,7 +437,27 @@ async fn live(
             })
             .collect()
     };
-    Ok(Json(ManageLive { live, acts }))
+    Ok(Json(ManageLive { live, more, acts }))
+}
+
+/// `GET /manage/metrics`.
+/// @openapi
+#[derive(Serialize)]
+pub(crate) struct ManageMetrics {
+    #[serde(flatten, serialize_with = "shared")]
+    snapshot: Arc<MetricsSnapshot>,
+    /// @description How many running games were measured beside those `now`
+    /// lists.
+    more_games: usize,
+}
+
+/// Leaves what is about the newest `most` games and counts the rest. An `id`
+/// says when it was made.
+fn newest<T>(list: &mut Vec<T>, most: usize, id: impl Fn(&T) -> &str) -> usize {
+    let more = list.len().saturating_sub(most);
+    list.sort_by(|a, b| id(b).cmp(id(a)));
+    list.truncate(most);
+    more
 }
 
 /// `GET /manage/metrics`: the last hour of measurements, or what is new of it.
@@ -373,8 +468,9 @@ async fn live(
 /// @description `GET /admin/metrics`, asked for from the game client: what the
 /// machine, the gateway, its database and its games use, sampled every 5
 /// seconds into an hour of memory. `since` leaves out what the page has. The
-/// columns of one game come with `game`, never those of all of them. A read is
-/// not logged.
+/// columns of one game come with `game`, never those of all of them. `now` lists
+/// the newest 500 games and `more_games` counts the rest. What is read serves
+/// every reader who asks the same for a second. A read is not logged.
 /// @tag Administration
 /// @security bearer
 /// @query-params `$MetricsAsked`
@@ -386,13 +482,26 @@ async fn live(
 async fn metrics(
     State(state): State<Shared>,
     Query(asked): Query<MetricsAsked>,
-) -> Result<Json<crate::metrics::MetricsSnapshot>, Refusal> {
+) -> Result<Json<ManageMetrics>, Refusal> {
     use crate::metrics::Columns;
     if asked.game.as_ref().is_some_and(|id| id.len() > 64) {
         return Err(err(StatusCode::BAD_REQUEST, "not a game's id"));
     }
-    let games = asked.game.map_or(Columns::None, Columns::One);
-    Ok(Json(crate::admin::metrics_now(&state, asked.since, games)))
+    let MetricsAsked { since, game } = asked;
+    let games = game.clone().map_or(Columns::None, Columns::One);
+    let read = async {
+        let mut snapshot = crate::admin::metrics_now(&state, since, games);
+        let more = snapshot.now.as_mut().map_or(0, |now| {
+            let games = newest(&mut now.games, MOST.tables, |game| &game.game_id);
+            games.max(newest(&mut now.relay, MOST.tables, |game| &game.game_id))
+        });
+        Ok::<_, Refusal>((Arc::new(snapshot), more))
+    };
+    let (snapshot, more_games) = state.manage.metrics.or((since, game), read).await?;
+    Ok(Json(ManageMetrics {
+        snapshot,
+        more_games,
+    }))
 }
 
 /// Reads a token into memory that is wiped when it is dropped.
@@ -422,7 +531,9 @@ struct ManageClose {
 /// @summary End a running game, as its gateway's administrator
 /// @description Ends a running game the way `POST /admin/games/{id}/close`
 /// does: through its engine, every seat told why, nobody winning or losing. A
-/// ranked match ended so has no result and moves no rating. Asked for with a
+/// ranked match ended so has no result and moves no rating, and the attempt at
+/// a challenge becomes void and counts for nothing. An Adventure encounter and a
+/// Tower run are not ended from here: the player would lose by it. Asked for with a
 /// token Central signed at that moment, so an administrator whose account was
 /// disabled or signed out everywhere cannot. Whoever sits at the table cannot
 /// end it from here, nor can anybody a match two hosts run together. Logged
@@ -436,7 +547,7 @@ struct ManageClose {
 /// @return 401: `$ErrorBody` "The bearer is no administrator's session, or Central's last word on it is older than 15 minutes"
 /// @return 403: `$ErrorBody` "A browser's request, or the token is not this session's, is older than 30 seconds, was used before, or was refused"
 /// @return 404: `$ErrorBody` "No such table"
-/// @return 409: `$ErrorBody` "The table is not being played, the caller sits at it, or two hosts run it"
+/// @return 409: `$ErrorBody` "The table is not being played, the caller sits at it, two hosts run it, or it is an Adventure encounter or a Tower run"
 /// @return 413: "The body is over 4 KiB"
 /// @return 429: `$ErrorBody` "As for a read, or more than ten games followed or ended in a minute"
 /// @return 503: `$ErrorBody` "The gateway's database or Central's keys are unavailable"
@@ -556,6 +667,7 @@ async fn watch(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lobby::{LobbyGame, LobbyState};
 
     #[test]
     fn a_game_is_followed_unseen_unless_the_operator_says_no() {
@@ -567,5 +679,64 @@ mod tests {
         for typo in ["no", "0", "false", "Off"] {
             assert!(watching(Some(typo)).is_err(), "{typo}");
         }
+    }
+
+    /// A Tower run and an Adventure encounter would cost their player what they
+    /// carry; every other kind ends without a loser.
+    #[test]
+    fn a_game_is_ended_only_where_nobody_loses_by_it() {
+        use baylee_protocol::execution::{Identity, Variant};
+        type Change = fn(&mut LobbyGame);
+        let close = |change: Change| {
+            let mut game = LobbyGame::blank("ending".into(), 0);
+            game.state = LobbyState::Playing;
+            change(&mut game);
+            (TableKind::of(&game), close_barred(&game, "admin"))
+        };
+        let tower: Change = |game| {
+            game.execution = Some(Identity::native(Variant::Tower, "build", "revision", 1));
+        };
+        let adventure: Change = |game| {
+            let party = crate::world::duel::Binding::new(uuid::Uuid::now_v7(), 1, Vec::new());
+            game.world = Some(party.0);
+        };
+        assert_eq!(close(|_| ()), (TableKind::Room, None));
+        assert_eq!(
+            close(|game| game.challenge = Some([1; 16])),
+            (TableKind::Challenge, None)
+        );
+        let kept = Some(Barred::OwnRules);
+        assert_eq!(close(tower), (TableKind::Tower, kept));
+        assert_eq!(close(adventure), (TableKind::Adventure, kept));
+    }
+
+    /// However many pages are open, one reading a second answers them; then it
+    /// is forgotten.
+    #[tokio::test(start_paused = true)]
+    async fn one_reading_serves_everybody_who_asks_within_the_second() {
+        let held = Held::<u8, u32>::new();
+        let made = std::cell::Cell::new(0);
+        let ask = |of| {
+            held.or(of, async {
+                made.set(made.get() + 1);
+                Ok::<_, ()>(made.get())
+            })
+        };
+        assert_eq!((ask(1).await, ask(1).await), (Ok(1), Ok(1)));
+        assert_eq!(ask(2).await, Ok(2), "another question");
+        tokio::time::sleep(SHARED_FOR * 2).await;
+        assert!(held.0.lock().await.is_none(), "nothing is kept");
+        assert_eq!(ask(2).await, Ok(3));
+    }
+
+    #[test]
+    fn the_newest_games_are_measured_and_the_others_counted() {
+        let mut games: Vec<String> = [2, 4, 1, 3]
+            .map(|n| format!("019f0000-0000-7000-8000-{n:012}"))
+            .into();
+        assert_eq!(newest(&mut games, 3, String::as_str), 1);
+        let left: Vec<_> = games.iter().map(|id| &id[id.len() - 1..]).collect();
+        assert_eq!(left, ["4", "3", "2"]);
+        assert_eq!(newest(&mut games, 3, String::as_str), 0);
     }
 }

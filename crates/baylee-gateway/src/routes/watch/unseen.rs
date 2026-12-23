@@ -74,7 +74,7 @@ impl Barred {
             Self::BeforeUpdate => "that game started before the update and cannot be followed",
             Self::Seated => "you sit at that table",
             Self::TwoHosts => "that match runs on two hosts",
-            Self::OwnRules => "a game of that kind is not followed from here",
+            Self::OwnRules => "that is not done from here at a game of that kind",
         }
     }
 }

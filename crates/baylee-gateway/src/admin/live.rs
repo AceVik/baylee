@@ -9,6 +9,32 @@ use time::OffsetDateTime;
 use super::{Admin, Refusal, db_failed, iso, iso_secs};
 use crate::lobby::LobbyGame;
 
+/// How many people and tables an answer lists at most.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Most {
+    pub(crate) players: usize,
+    pub(crate) tables: usize,
+}
+
+impl Most {
+    /// The console's answer, which its own machine alone asks for.
+    const ALL: Self = Self {
+        players: usize::MAX,
+        tables: usize::MAX,
+    };
+}
+
+/// What an answer does not list, counted.
+/// @openapi
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub(crate) struct Unlisted {
+    /// @description How many people are here beside `players`.
+    pub(crate) more_players: usize,
+    /// @description How many tables there are beside `tables`: the running
+    /// games that began first.
+    pub(crate) more_tables: usize,
+}
+
 /// Where an account is, as far as this gateway's memory says.
 #[derive(Default)]
 struct Whereabouts {
@@ -99,8 +125,17 @@ struct TableNow {
     chairs: Vec<ChairNow>,
 }
 
-/// What the lobby holds now, copied out under its lock.
-fn tables_now(app: &crate::AppState) -> Vec<TableNow> {
+/// Somebody in a chair: whose account, at which table, and whether it is being
+/// played.
+struct Sitter {
+    account: String,
+    game: String,
+    playing: bool,
+}
+
+/// What the lobby holds now, copied out under its lock: the first `most`
+/// tables, how many more there are, and who sits at any of them.
+fn tables_now(app: &crate::AppState, most: usize) -> (Vec<TableNow>, usize, Vec<Sitter>) {
     let agent_names: std::collections::HashMap<String, String> = app
         .agents
         .lock()
@@ -108,14 +143,47 @@ fn tables_now(app: &crate::AppState) -> Vec<TableNow> {
         .iter()
         .map(|(id, agent)| (id.clone(), agent.name.clone()))
         .collect();
-    let lobby = app.lobby.lock();
-    let mut tables: Vec<TableNow> = lobby
-        .waiting()
-        .chain(lobby.running())
+    first(&app.lobby.lock(), &agent_names, most)
+}
+
+/// [`tables_now`] of `lobby`, naming its agents by `agent_names`.
+fn first(
+    lobby: &crate::lobby::Lobby,
+    agent_names: &std::collections::HashMap<String, String>,
+    most: usize,
+) -> (Vec<TableNow>, usize, Vec<Sitter>) {
+    let mut games: Vec<&LobbyGame> = lobby.waiting().chain(lobby.running()).collect();
+    let playing = |game: &LobbyGame| game.state == crate::lobby::LobbyState::Playing;
+    // Waiting rooms first, then the newest; the id breaks a tie.
+    games.sort_by(|a, b| {
+        playing(a)
+            .cmp(&playing(b))
+            .then(b.created_at.cmp(&a.created_at))
+            .then(a.id.cmp(&b.id))
+    });
+    let sitters = games
+        .iter()
+        .flat_map(|game| game.seats.iter().map(move |seat| (game, seat)))
+        .filter_map(|(game, seat)| {
+            let account = seat
+                .account_id
+                .as_ref()
+                .or_else(|| seat.delegate.as_ref().map(|d| &d.by))?;
+            Some(Sitter {
+                account: account.clone(),
+                game: game.id.clone(),
+                playing: playing(game),
+            })
+        })
+        .collect();
+    let more = games.len().saturating_sub(most);
+    games.truncate(most);
+    let tables = games
+        .into_iter()
         .map(|game| TableNow {
             id: game.id.clone(),
             name: game.name.clone(),
-            playing: game.state == crate::lobby::LobbyState::Playing,
+            playing: playing(game),
             host: game.host.clone(),
             created_at: game.created_at,
             started_at: game.started_at,
@@ -151,14 +219,7 @@ fn tables_now(app: &crate::AppState) -> Vec<TableNow> {
                 .collect(),
         })
         .collect();
-    // Waiting rooms first, then the newest; the id breaks a tie.
-    tables.sort_by(|a, b| {
-        a.playing
-            .cmp(&b.playing)
-            .then(b.created_at.cmp(&a.created_at))
-            .then(a.id.cmp(&b.id))
-    });
-    tables
+    (tables, more, sitters)
 }
 
 /// `GET /admin/live`: who is here now and at which table, by handle.
@@ -178,14 +239,18 @@ fn tables_now(app: &crate::AppState) -> Vec<TableNow> {
 /// @return-header 429 Retry-After: u64 "Seconds to wait: 300"
 /// @return 503: `$ErrorBody` "The gateway's database is unavailable"
 pub(crate) async fn live(State(console): State<Admin>) -> Result<Json<ConsoleLive>, Refusal> {
-    live_now(&console.app).await.map(Json)
+    let (live, _) = live_now(&console.app, Most::ALL).await?;
+    Ok(Json(live))
 }
 
-/// Who is here now and at which table.
+/// Who is here now and at which table, up to `most`, and how many more.
 ///
 /// An administrator who follows a game unseen is in none of it.
-pub(crate) async fn live_now(app: &crate::AppState) -> Result<ConsoleLive, Refusal> {
-    let tables = tables_now(app);
+pub(crate) async fn live_now(
+    app: &crate::AppState,
+    most: Most,
+) -> Result<(ConsoleLive, Unlisted), Refusal> {
+    let (tables, more_tables, sitters) = tables_now(app, most.tables);
     let mut whereabouts: std::collections::BTreeMap<String, Whereabouts> = app
         .presence
         .since()
@@ -205,26 +270,22 @@ pub(crate) async fn live_now(app: &crate::AppState) -> Result<ConsoleLive, Refus
         let at = whereabouts.entry(id.clone()).or_default();
         at.watching = games.keys().cloned().collect();
     }
-    for table in &tables {
-        for chair in &table.chairs {
-            let sitter = chair
-                .account
-                .clone()
-                .or_else(|| chair.delegate.as_ref().map(|(_, by)| by.clone()));
-            if let Some(id) = sitter {
-                let at = whereabouts.entry(id).or_default();
-                if table.playing {
-                    at.playing = Some(table.id.clone());
-                } else {
-                    at.waiting = Some(table.id.clone());
-                }
-            }
+    for sitter in sitters {
+        let at = whereabouts.entry(sitter.account).or_default();
+        if sitter.playing {
+            at.playing = Some(sitter.game);
+        } else {
+            at.waiting = Some(sitter.game);
         }
     }
-    let mut wanted: Vec<uuid::Uuid> = whereabouts
-        .keys()
-        .filter_map(|id| uuid::Uuid::parse_str(id).ok())
+    // Whom a ranked match names for itself alone is nobody's account here.
+    let accounts: Vec<(uuid::Uuid, &String, &Whereabouts)> = whereabouts
+        .iter()
+        .filter_map(|(id, at)| Some((uuid::Uuid::parse_str(id).ok()?, id, at)))
         .collect();
+    let more_players = accounts.len().saturating_sub(most.players);
+    let listed = &accounts[..accounts.len() - more_players];
+    let mut wanted: Vec<uuid::Uuid> = listed.iter().map(|(account, ..)| *account).collect();
     wanted.extend(
         tables
             .iter()
@@ -247,11 +308,11 @@ pub(crate) async fn live_now(app: &crate::AppState) -> Result<ConsoleLive, Refus
     };
     let guest = |id: &str| names.get(id).map(|n| n.guest);
 
-    let players: Vec<LivePlayer> = whereabouts
+    let players: Vec<LivePlayer> = listed
         .iter()
-        .filter(|(id, _)| names.contains_key(*id))
-        .map(|(id, at)| LivePlayer {
-            id: id.clone(),
+        .filter(|(_, id, _)| names.contains_key(*id))
+        .map(|(_, id, at)| LivePlayer {
+            id: (*id).clone(),
             handle: handle(id),
             guest: guest(id),
             in_lobby: at.lobby,
@@ -265,12 +326,17 @@ pub(crate) async fn live_now(app: &crate::AppState) -> Result<ConsoleLive, Refus
         .iter()
         .map(|t| table_json(t, &handle, &guest))
         .collect();
-    Ok(ConsoleLive {
+    let live = ConsoleLive {
         at: iso(OffsetDateTime::now_utc()),
         players,
         tables,
         agents: agent_list(app),
-    })
+    };
+    let more = Unlisted {
+        more_players,
+        more_tables,
+    };
+    Ok((live, more))
 }
 
 /// `GET /admin/live`.
@@ -504,4 +570,45 @@ fn agent_list(app: &crate::AppState) -> Vec<LiveAgent> {
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::lobby::{LobbySeat, LobbyState};
+
+    /// Past the bound a table is counted and not copied, and whoever sits there
+    /// is here all the same.
+    #[test]
+    fn the_newest_tables_are_listed_and_the_others_counted() {
+        let mut lobby = crate::lobby::Lobby::default();
+        for (id, created_at, playing) in [
+            ("old", 1, true),
+            ("new", 3, true),
+            ("room", 2, false),
+            ("newer", 4, true),
+        ] {
+            let mut game = LobbyGame::blank(id.into(), created_at);
+            if playing {
+                game.state = LobbyState::Playing;
+            }
+            let mut seat = LobbySeat::open(0);
+            seat.account_id = Some(format!("{id}-player"));
+            game.seats = vec![seat];
+            lobby.games.insert(id.into(), game);
+        }
+        let listed = |most| {
+            let (tables, more, sitters) = first(&lobby, &std::collections::HashMap::new(), most);
+            let ids: Vec<_> = tables.into_iter().map(|table| table.id).collect();
+            let mut here: Vec<_> = sitters.into_iter().map(|sitter| sitter.game).collect();
+            here.sort_unstable();
+            assert_eq!(here, ["new", "newer", "old", "room"]);
+            (ids.join(" "), more)
+        };
+        assert_eq!(listed(3), ("room newer new".to_owned(), 1));
+        assert_eq!(
+            listed(Most::ALL.tables),
+            ("room newer new old".to_owned(), 0)
+        );
+    }
 }

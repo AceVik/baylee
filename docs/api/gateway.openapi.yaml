@@ -1947,7 +1947,9 @@ paths:
         accounts here, since when and where, the tables with their chairs, and the
         engine agents; and for each table what the caller may do at it. No address,
         no hand and no chat. An administrator who follows a game unseen is in no
-        list here either. A read is not logged.
+        list here either. At most 1000 people and 500 tables, the waiting rooms and
+        the newest games first; `more_players` and `more_tables` count the rest. What
+        is read serves every reader for a second. A read is not logged.
       operationId: live
       tags:
       - Administration
@@ -2004,8 +2006,9 @@ paths:
         `GET /admin/metrics`, asked for from the game client: what the
         machine, the gateway, its database and its games use, sampled every 5
         seconds into an hour of memory. `since` leaves out what the page has. The
-        columns of one game come with `game`, never those of all of them. A read is
-        not logged.
+        columns of one game come with `game`, never those of all of them. `now` lists
+        the newest 500 games and `more_games` counts the rest. What is read serves
+        every reader who asks the same for a second. A read is not logged.
       operationId: metrics
       tags:
       - Administration
@@ -2032,7 +2035,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/MetricsSnapshot"
+                $ref: "#/components/schemas/ManageMetrics"
         "400":
           description: Not a moment, or a game's id over 64 characters
         "401":
@@ -2072,7 +2075,9 @@ paths:
       description: |-
         Ends a running game the way `POST /admin/games/{id}/close`
         does: through its engine, every seat told why, nobody winning or losing. A
-        ranked match ended so has no result and moves no rating. Asked for with a
+        ranked match ended so has no result and moves no rating, and the attempt at
+        a challenge becomes void and counts for nothing. An Adventure encounter and a
+        Tower run are not ended from here: the player would lose by it. Asked for with a
         token Central signed at that moment, so an administrator whose account was
         disabled or signed out everywhere cannot. Whoever sits at the table cannot
         end it from here, nor can anybody a match two hosts run together. Logged
@@ -2129,7 +2134,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "409":
-          description: The table is not being played, the caller sits at it, or two hosts run it
+          description: >-
+            The table is not being played, the caller sits at it, two hosts run it, or it
+            is an Adventure encounter or a Tower run
           content:
             application/json:
               schema:
@@ -12715,7 +12722,21 @@ components:
       - acts
       allOf:
       - $ref: "#/components/schemas/ConsoleLive"
+      - $ref: "#/components/schemas/Unlisted"
       description: "`GET /manage/live`."
+    ManageMetrics:
+      type: object
+      properties:
+        more_games:
+          type: integer
+          format: int64
+          minimum: 0
+          description: How many running games were measured beside those `now` lists.
+      required:
+      - more_games
+      allOf:
+      - $ref: "#/components/schemas/MetricsSnapshot"
+      description: "`GET /manage/metrics`."
     ManageOverview:
       type: object
       properties:
@@ -15911,6 +15932,23 @@ components:
           description: The action that ended the payment sent.
       additionalProperties: false
       description: How long a payment took, in milliseconds after its `t` (N3).
+    Unlisted:
+      type: object
+      properties:
+        more_players:
+          type: integer
+          format: int64
+          minimum: 0
+          description: How many people are here beside `players`.
+        more_tables:
+          type: integer
+          format: int64
+          minimum: 0
+          description: "How many tables there are beside `tables`: the running games that began first."
+      required:
+      - more_players
+      - more_tables
+      description: What an answer does not list, counted.
     Variant:
       type: string
       enum:

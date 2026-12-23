@@ -4691,15 +4691,14 @@ engine (`EngineRunner::close`) sends every attached seat and the
 spectators `GameClosed { reason }` (field 39), the rest of the record as
 its last piece, and `GameEnded` with no winners and the reason `closed by
 an admin`; the gateway then ends the game and stops the engine as for any
-other endA ranked match two hosts run together
-is `409`: one of them cannot end it for both. An administrator's client asks
-for the same through `POST /manage/games/{id}/close` (§"Administration from
-the client").
-. The rules are not asked: nobody won or lost, nothing is
+other end. The rules are not asked: nobody won or lost, nothing is
 journaled, and the record ends where the game was closed. An engine that
 has not ended the game after 10 seconds (one from before `CloseGame`
 passes over it), or a game with no engine attached, is ended by the
-gateway itself, as a lost engine's is.
+gateway itself, as a lost engine's is. A ranked match two hosts run together
+is `409`: one of them cannot end it for both. An administrator's client asks
+for the same, for fewer kinds of game, through `POST /manage/games/{id}/close`
+(§"Administration from the client").
 
 The client shows `GameClosed` on the end screen: "The game was ended",
 and under it "An admin ended it: <reason>" (`HostMessage::Closed`), with
@@ -4757,10 +4756,27 @@ this gateway. Ten such acts a minute (`429`). Bodies are at most
 | route | answer |
 | --- | --- |
 | `GET /manage/overview` | `{"role", "stats"}`: as what the caller looks (`central` or `gateway`) and the numbers of `GET /admin/stats` |
-| `GET /manage/live` | `GET /admin/live`, and `acts`: `[{"id", "watch", "close"}]`, for each table why the caller may not follow or end it, `null` where they may: `switched_off`, `not_playing`, `starting`, `before_update`, `seated`, `two_hosts`, `own_rules` |
-| `GET /manage/metrics?since=&game=` | `GET /admin/metrics`, without the games' columns unless one is named |
-| `POST /manage/games/{id}/close` | `{"reason", "token"}`: ends it as §"Acting on a game" says; `202`; `404`, `409` as there, and `409` for a game the caller has a chair in |
+| `GET /manage/live` | `GET /admin/live` for at most 1000 people and 500 tables (waiting rooms and the newest games first), `more_players` and `more_tables` with how many it leaves out, and `acts`: `[{"id", "watch", "close"}]`, for each table why the caller may not follow or end it, `null` where they may: `switched_off`, `not_playing`, `starting`, `before_update`, `seated`, `two_hosts`, `own_rules` |
+| `GET /manage/metrics?since=&game=` | `GET /admin/metrics`, without the games' columns unless one is named; `now` lists the newest 500 games and `more_games` counts the others |
+| `POST /manage/games/{id}/close` | `{"reason", "token"}`: ends it as §"Acting on a game" says; `202`; `404`, `409` as there, and `409` for a game the caller has a chair in, an Adventure encounter and a Tower run |
 | `POST /manage/games/{id}/watch` | `{"token"}`: `{"ticket", "expires_in"}` for §"Watching as an administrator" |
+
+One reading of the lobby or of the measurements answers everybody who asks
+within the next second; what the caller may do at a table (`acts`) is looked up
+for each answer. So however many pages are open, the lobby's lock is taken for a
+list once a second.
+
+**What may be ended**, by what it does to the players:
+
+| kind | from the client | what becomes of it |
+| --- | --- | --- |
+| a room, a table of the lab | yes | nobody wins or loses |
+| a ranked match | yes, where one host runs it | it has no result, and Central voids it within two minutes; nobody's rating moves |
+| a Daily or Weekly challenge | yes | the engine reports it `VOID`, not `ABANDONED`, and Central counts a void attempt as none |
+| an Adventure encounter, a Tower run | no (`own_rules`) | the player would lose what they carry through it |
+
+The console may end those two as well: it is the operator's means for a game that
+hangs.
 
 The token names the session and not the act, because Central is not told which
 one it is for. So the gateway holds it to the first it is shown with.

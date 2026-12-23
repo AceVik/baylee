@@ -135,3 +135,17 @@ fn a_seat_that_has_left_is_not_told_and_a_spectator_is() {
         "{watched:?}"
     );
 }
+
+/// The attempt at a challenge is not used up by it: void, not abandoned.
+#[test]
+fn closing_a_challenge_leaves_its_attempt_void() {
+    let mut runner = EngineRunner::new();
+    setup(&mut runner, &super::challenge::frozen());
+    sit(&mut runner, 0);
+    let out = close(&mut runner, "a fault of ours");
+    let ended = ended_with(&out);
+    assert_eq!(ended.len(), 1);
+    assert!(ended[0].winners.is_empty());
+    let evidence = ended[0].challenge.as_ref().expect("the attempt's evidence");
+    assert_eq!(evidence.outcome, v1::challenge_result::Outcome::Void as i32);
+}
