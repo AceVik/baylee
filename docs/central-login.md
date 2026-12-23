@@ -147,7 +147,16 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-On 23.12.2026 Baylee pins Central `1b0d09b7aa4140cd026ec76d83fe956b215c546b`
+On 23.12.2026 Baylee pins Central `c69deb6593bd709f9daf3f8d5fc738fbd8d93aae`
+(Central #194, #195 and #196) for the room's assistant and the administrator's
+acts at a gateway. The central-crypto tree is now
+`58e1a6378dc0e5bc015882e9bf3111a671b2a1d6`: what changed in it is the claims of a
+gateway token, which name one act on one game and last 60 seconds then, and
+their tests. The password exchange and everything that reaches the bigint
+crates is as reviewed. The manifests, the locked dependencies, the migrations
+and the database grants are unchanged from the pin below.
+
+Earlier on 23.12.2026 Baylee pinned Central `1b0d09b7aa4140cd026ec76d83fe956b215c546b`
 (Central #191, #193 and #192). The client's account page needs #191: its
 picture, display name, sessions and public page. The others change Central's
 own ranked rules and its administration; on the wire they add four optional
