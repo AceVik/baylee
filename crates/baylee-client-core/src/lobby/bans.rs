@@ -9,7 +9,7 @@ use baylee_cardtext::BansBody;
 use std::sync::Arc;
 
 /// The page and what it reads.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(super) struct Bans {
     body: Option<Arc<BansBody>>,
     /// The last question went unanswered, or no answer could be read.
