@@ -136,6 +136,10 @@ impl Table {
         self.duel.view.as_ref().expect("synced")
     }
 
+    fn life(&self) -> i32 {
+        self.view().seat(ME).expect("seat 0").life
+    }
+
     fn apply(&mut self, action: PlayerAction) {
         let player = self.engine.pending().asked().expect("somebody is asked");
         let shown = format!("{action:?}");
