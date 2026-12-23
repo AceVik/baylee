@@ -51,7 +51,7 @@ fn open_table_started_by(seats: usize, seed: u64, starting: u8) -> Engine<Regist
         seed,
         house_rules: HouseRules {
             starting_player: Some(starting),
-            ..HouseRules::default()
+            ..crate::engine::testkit::house_rules()
         },
         modifiers: vec![],
         prints: vec![PrintInfo {

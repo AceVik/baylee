@@ -146,8 +146,8 @@ fn me() -> PlayerId {
 
 fn fresh() -> GameState {
     use baylee_core::preset::{
-        AIProfile, DeckEntry, FormatId, GamePreset, HouseRules, PrintInfo, SeatCapabilities,
-        SeatController, SeatSpec,
+        AIProfile, DeckEntry, FormatId, GamePreset, PrintInfo, SeatCapabilities, SeatController,
+        SeatSpec,
     };
     let forest = baylee_cards::by_oracle_id("b34bb2dc-c1af-4d77-b0b3-a0fb342a5fc6")
         .expect("registry contains Forest")
@@ -174,7 +174,7 @@ fn fresh() -> GameState {
         rules: baylee_core::card_metadata::RulesMetadata::default(),
         format: FormatId::Freeform,
         seed: 4,
-        house_rules: HouseRules::default(),
+        house_rules: crate::engine::testkit::house_rules(),
         modifiers: vec![],
         prints: vec![PrintInfo {
             scryfall_id: uuid::Uuid::nil(),

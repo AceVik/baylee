@@ -11,6 +11,7 @@ use baylee_cards_dsl::{Duration, Filter, Layer, Modifier};
 use baylee_core::ids::{EffectId, ObjectId, PlayerId, SeatSet};
 
 mod grants;
+mod shared_uses;
 pub use grants::{GrantedAbility, granted_definition, sync_granted_activated};
 
 /// Which objects a continuous effect applies to.
@@ -474,6 +475,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::ActivatedAbilitiesCostLess { .. }
         | Modifier::FirstSpellEachTurnCostAdjust { .. }
         | Modifier::MustAttackPlayer(_)
+        | Modifier::MustAttackSeats(_)
         | Modifier::ModifyLifeGain { .. }
         | Modifier::PreventDamageRemovingCounters { .. }
         | Modifier::PreventDamageToAffectedIfAtMost(_)
@@ -604,6 +606,8 @@ pub struct EffectTable {
     counter_limit_kinds: Vec<baylee_cards_dsl::CounterKind>,
     /// Bumped on every add/remove — the projection cache key.
     pub generation: u64,
+    /// The grants that share their uses.
+    shared: Vec<shared_uses::SharedUses>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -1203,6 +1207,25 @@ impl EffectTable {
         self.parked.retain(|fx| !pred(fx));
         if self.effects.len() + self.parked.len() != before {
             self.generation += 1;
+            self.drop_ended_shares();
+        }
+    }
+
+    /// Ends what lasts "until this card is cast from exile".
+    pub(crate) fn end_with_cast_from_exile(&mut self, card: ObjectId) {
+        self.remove_where(|fx| {
+            fx.duration == Duration::UntilCastFromExile && fx.source == Some(card)
+        });
+    }
+
+    /// The card left exile without being cast, and what was to last until its
+    /// cast from there lasts for good.
+    pub(crate) fn outlive_exile(&mut self, card: ObjectId) {
+        for fx in self.effects.iter_mut().chain(&mut self.parked) {
+            if fx.duration == Duration::UntilCastFromExile && fx.source == Some(card) {
+                fx.duration = Duration::Indefinitely;
+                self.generation += 1;
+            }
         }
     }
 
@@ -1367,6 +1390,8 @@ impl EffectTable {
             generation,
             grants: _,
             rules: _,
+            // Hashed through `shared_uses`, while there is any.
+            shared: _,
         } = self;
         (effects, parked, *next_id, *generation)
     }
@@ -1654,7 +1679,7 @@ pub(crate) fn applies_to_snapshot(
                 Modifier::GrantActivatedDefinition(baylee_cards_dsl::AbilityDef::Activated {
                     zone: baylee_cards_dsl::ActivationZone::Graveyard,
                     ..
-                }),
+                }) | Modifier::Harmonize(_),
                 crate::zone::Zone::Graveyard
             )
         )
@@ -1840,8 +1865,8 @@ mod tests {
     use baylee_cards_dsl::{Duration, Filter, Layer};
     use baylee_core::ids::CardIndex;
     use baylee_core::preset::{
-        AIProfile, DeckEntry, FormatId, GamePreset, HouseRules, PrintInfo, SeatCapabilities,
-        SeatController, SeatSpec,
+        AIProfile, DeckEntry, FormatId, GamePreset, PrintInfo, SeatCapabilities, SeatController,
+        SeatSpec,
     };
     use std::collections::BTreeSet;
 
@@ -1882,7 +1907,7 @@ mod tests {
             rules: baylee_core::card_metadata::RulesMetadata::default(),
             format: FormatId::Freeform,
             seed: 8,
-            house_rules: HouseRules::default(),
+            house_rules: crate::engine::testkit::house_rules(),
             modifiers: vec![],
             prints: vec![PrintInfo {
                 scryfall_id: uuid::Uuid::nil(),
@@ -2919,6 +2944,7 @@ mod tests {
             Modifier::CantAttackUnlessGreaterPowerAttacks,
             Modifier::CantBlockUnlessGreaterPowerBlocks,
             Modifier::Rule(baylee_cards_dsl::StaticRule::NoLegendRule),
+            Modifier::MustAttackSeats(baylee_core::ids::SeatSet::new()),
         ]
     }
 
@@ -3106,7 +3132,8 @@ mod tests {
         // SetColorToChosen, LoseAllOtherAbilities, GrantReplicate and Harmonize
         // change types, colours and abilities (+6 locking).
         // CantBeBlockedByGreaterPower restricts a declaration (+1).
-        assert_eq!((locking, all.len() - locking), (101, 262));
+        // MustAttackSeats is a rule about attacking (+1 -> 263).
+        assert_eq!((locking, all.len() - locking), (101, 263));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole

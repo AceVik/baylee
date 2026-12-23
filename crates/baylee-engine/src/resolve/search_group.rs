@@ -12,9 +12,9 @@ pub struct Selection {
     filter: &'static baylee_cards_dsl::Filter,
     find: &'static baylee_cards_dsl::Find,
     found: Vec<(PlayerId, ObjectId, Option<PlayerId>, baylee_cards_dsl::Find)>,
-    /// `Effect::PlayersSearch`: up to that many cards each, and each player
-    /// who searched shuffles in the end. `None` for the search of one card
-    /// whose shuffle stands after another instruction.
+    /// `Effect::PlayersSearch`: up to that many cards each, and who shuffles
+    /// in the end. `None` for the search of one card whose shuffle stands
+    /// after another instruction.
     several: Option<Several>,
 }
 
@@ -22,7 +22,7 @@ pub struct Selection {
 #[derive(Clone, Debug, Hash)]
 struct Several {
     count: u8,
-    searched: Vec<PlayerId>,
+    shuffle: Vec<PlayerId>,
 }
 
 impl Selection {
@@ -76,9 +76,15 @@ pub(super) fn begin_for(
     filter: &'static baylee_cards_dsl::Filter,
     count: u8,
     find: &'static baylee_cards_dsl::Find,
+    shuffle: baylee_cards_dsl::SearchShuffle,
 ) -> Option<Pending> {
-    players.retain(|&player| search::allowed(state, res, player, player));
     players.sort_by_key(|&player| crate::battle::sba::apnap_distance(state, player));
+    let named = players.clone();
+    players.retain(|&player| search::allowed(state, res, player, player));
+    let shuffle = match shuffle {
+        baylee_cards_dsl::SearchShuffle::Named => named,
+        baylee_cards_dsl::SearchShuffle::Searched => players.clone(),
+    };
     next(
         state,
         res,
@@ -90,10 +96,7 @@ pub(super) fn begin_for(
             filter,
             find,
             found: Vec::new(),
-            several: Some(Several {
-                count,
-                searched: Vec::new(),
-            }),
+            several: Some(Several { count, shuffle }),
         },
     )
 }
@@ -120,9 +123,6 @@ pub(super) fn resume(
 fn next(state: &mut GameState, res: &mut Resolution, mut selection: Selection) -> Option<Pending> {
     while let Some(&player) = selection.players.get(selection.next) {
         selection.next += 1;
-        if let Some(several) = &mut selection.several {
-            several.searched.push(player);
-        }
         let pending = search::begin_search(
             state,
             res,
@@ -135,7 +135,7 @@ fn next(state: &mut GameState, res: &mut Resolution, mut selection: Selection) -
                 count: selection.several.as_ref().map(|s| s.count),
                 distinct_names: false,
                 split: None,
-                optional: selection.several.is_some(),
+                optional: false,
             },
         );
         if let Some(pending) = pending {
@@ -186,7 +186,7 @@ fn next(state: &mut GameState, res: &mut Resolution, mut selection: Selection) -
             }
         }
     }
-    for player in selection.several.into_iter().flat_map(|s| s.searched) {
+    for player in selection.several.into_iter().flat_map(|s| s.shuffle) {
         if !state.has_left(player) {
             state.shuffle_library(player);
         }

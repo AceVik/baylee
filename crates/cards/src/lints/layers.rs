@@ -303,6 +303,7 @@ pub(super) fn copiable_grants(ability: &AbilityDef) -> Vec<&'static AbilityDef> 
             | Effect::CreateTokenCopyOfSource { mods }
             | Effect::CreateTokenCopyOfEquipped { mods, .. }
             | Effect::CreateTokenCopy { mods, .. }
+            | Effect::CreateTokenCopyOfDeparted { mods, .. }
             | Effect::ChooseAndCreateTokenCopy { mods, .. }
             | Effect::CopyTargetSpell { mods }
             | Effect::CopySpellOrAbility { mods, .. }

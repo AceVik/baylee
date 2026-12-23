@@ -38,7 +38,7 @@ pub use targets::*;
 /// immediate effects without suspending (CR 615.5). Choices introduced by
 /// other replacement effects belong to the game's ordinary counter, life,
 /// draw, entry or graveyard-order queues.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, crate::Parts)]
 pub struct DamageRider(&'static [Effect]);
 
 impl DamageRider {
@@ -104,7 +104,7 @@ impl DamageRider {
 }
 
 /// Where a damage-redirection instruction sends damage.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum DamageRedirectTo {
     /// The exact source permanent of the resolving ability.
     ThisObject,
@@ -116,7 +116,7 @@ pub enum DamageRedirectTo {
 
 /// UI / rules prompt classification for [`Effect::ChooseNumberEx`], mapped onto
 /// existing `Pending::ChooseNumber` `NumberPrompt` variants with zero wire changes.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum NumberChoiceKind {
     /// Plain bounded or unbounded numeric choice (`NumberPrompt::Choice`).
     Choice,
@@ -127,7 +127,7 @@ pub enum NumberChoiceKind {
 }
 
 /// Variable resource paid equal to the chosen number in [`Effect::ChooseNumberEx`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum VariablePayKind {
     /// Pay `N` energy counters (`{E}`, `CR 107.14`).
     Energy,
@@ -138,7 +138,7 @@ pub enum VariablePayKind {
 }
 
 /// Which object(s) [`Effect::MoveAndModify`] moves onto the battlefield.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum MoveSubject {
     /// Resolve `TargetSpec` (`ThisObject`, `EventObject`, `Object(...)`,
     /// `CardInGraveyard(...)`, etc.) from the current resolution.
@@ -160,7 +160,7 @@ pub enum MoveSubject {
 /// Action taken on the moved permanent if the source permanent of
 /// [`Effect::MoveAndModify`] later leaves the battlefield (*Animate Dead*,
 /// *Dance of the Dead*, *Necromancy*).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum SourceLeaveAction {
     /// The permanent's controller sacrifices it.
     Sacrifice,
@@ -169,7 +169,7 @@ pub enum SourceLeaveAction {
 }
 
 /// The future event observed by an independent one-shot delayed ability.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum DelayedObservation {
     /// The watched permanent leaves the battlefield or becomes untapped.
     LeavesBattlefieldOrUntaps,
@@ -179,7 +179,7 @@ pub enum DelayedObservation {
 }
 
 /// Combat events supported by recurring, resolution-created observers.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum CombatWatchEvent {
     /// A creature becomes a blocker, once per declaration rather than per pair.
     Blocks,
@@ -190,7 +190,7 @@ pub enum CombatWatchEvent {
 /// Which object(s) from the current resolution a reflexive or delayed trigger
 /// captures as its event binding (`TargetSpec::EventObject`, LKI power/toughness,
 /// mana value, controller) when created (CR 603.7c, CR 603.12).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum TriggerRemember {
     /// No remembered object from the creating resolution (an event-based delayed
     /// trigger may still bind the future event's own object when it fires).
@@ -231,7 +231,7 @@ pub enum TriggerRemember {
 }
 
 /// What gates an on-resolution reflexive stack trigger (CR 603.12).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ReflexiveWhen {
     /// Fires unconditionally as this instruction resolves ("When …" / immediate
     /// reflexive trigger inside a resolved branch, CR 603.12).
@@ -249,7 +249,7 @@ pub enum ReflexiveWhen {
 
 /// Which step of a turn a delayed triggered ability (`Effect::RegisterDelayedTrigger`)
 /// waits for (CR 603.7).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum DelayedStep {
     /// Beginning of the upkeep step (CR 503.1).
     Upkeep,
@@ -269,7 +269,7 @@ pub enum DelayedStep {
 
 /// Lifetime and firing multiplicity of an event-driven delayed triggered ability
 /// (CR 603.7b–c).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum DelayedDuration {
     /// Fires at most once, whenever the event next occurs (no turn limit, CR 603.7b).
     OneShot,
@@ -288,7 +288,7 @@ pub enum DelayedDuration {
 
 /// When a delayed triggered ability registered by [`Effect::RegisterDelayedTrigger`]
 /// triggers (CR 603.7).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum DelayedTriggerWhen {
     /// At the beginning of a named step (CR 603.7a).
     AtStep {
@@ -332,7 +332,7 @@ pub enum DelayedTriggerWhen {
 
 /// Delayed cleanup scheduled for tokens created by [`Effect::CreateTokenCopy`]
 /// or [`Effect::ChooseAndCreateTokenCopy`] (CR 603.7).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum CopyCleanup {
     /// No delayed cleanup; the token remains on the battlefield indefinitely.
     None,
@@ -351,7 +351,7 @@ pub enum CopyCleanup {
 
 /// Repeat-selection restriction on [`Effect::ChooseOneRestricted`]
 /// (`CR 700.2i`, `CR 400.7`; *Demonic Pact*, *Henrika Domnathi*).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ModalRestriction {
     /// No repeat restriction — any mode may be chosen each time.
     None,
@@ -365,7 +365,8 @@ pub enum ModalRestriction {
 }
 
 /// A single effect operation.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+#[part(Effect)]
 pub enum Effect {
     /// Execute instructions for each exact graveyard card left by a creature
     /// this source damaged that died this turn, naming it as `EventObject`.
@@ -6909,9 +6910,8 @@ pub enum Effect {
     AskPlayers {
         /// Who is asked.
         players: PlayerRel,
-        /// The cards in hand it takes to say yes: a player with fewer is
-        /// not asked and counts as one who did not.
-        hand: u8,
+        /// What it takes to say yes.
+        needs: AskNeeds,
     },
     /// The first player named scries, looking at their own library and
     /// ordering it (CR 701.22a). [`Self::Scry`] is the controller's.
@@ -6926,9 +6926,10 @@ pub enum Effect {
     /// source among the cards, all of them moved as one event.
     ShuffleSourceAndTargetsIntoOwnersLibraries,
     /// Each player named searches their own library for up to `count` cards,
-    /// in turn order; then every card found moves as one event, and each
-    /// player who searched shuffles (CR 101.4). "May search" asks first,
-    /// with [`Self::AskPlayers`].
+    /// in turn order; then every card found moves as one event, and then they
+    /// shuffle (CR 101.4). Without a stated quality it is that many cards and
+    /// not fewer (CR 701.23d). "May search" asks first, with
+    /// [`Self::AskPlayers`].
     PlayersSearch {
         /// Who searches.
         players: PlayerRel,
@@ -6938,6 +6939,161 @@ pub enum Effect {
         count: Amount,
         /// Where the cards go.
         find: &'static Find,
+        /// Who shuffles in the end.
+        shuffle: SearchShuffle,
+    },
+    /// "It enters with two additional +1/+1 counters on it", "return it to
+    /// the battlefield attacking with a finality counter on it": carries
+    /// `effects` out, and every permanent they put onto the battlefield that
+    /// matches `filter` enters with these counters. The filter reads the
+    /// permanent as it would be on the battlefield (CR 614.12). The amount is
+    /// read once, before the first of them.
+    EntersWith {
+        /// What gets the counters.
+        filter: &'static Filter,
+        /// Their kind.
+        kind: CounterKind,
+        /// How many on each.
+        amount: Amount,
+        /// What puts the permanents onto the battlefield.
+        effects: &'static [Effect],
+    },
+    /// "Put three time counters on that card": counters on the cards `card`
+    /// names that are in exile. A card anywhere else gets none.
+    CountersInExile {
+        /// Which cards.
+        card: TargetSpec,
+        /// The kind of counter.
+        kind: CounterKind,
+        /// How many on each.
+        amount: Amount,
+    },
+    /// "If it doesn't have suspend, it gains suspend": the cards `card` names
+    /// that are in exile (CR 702.62). They lose it as they leave exile.
+    GainSuspend {
+        /// Which cards.
+        card: TargetSpec,
+    },
+    /// A permission to play the cards an [`Self::CaptureAffected`] around it
+    /// remembered: "you may play one of those cards", "its owner may play it.
+    /// A spell cast this way costs {2} more". [`Self::ExileWithPermission`]
+    /// is the plain one.
+    PlayRemembered {
+        /// Which spells and lands among them. Anything but [`Filter::Any`]
+        /// must hold [`Filter::Reference`], which is the card.
+        filter: &'static Filter,
+        /// Who may play them, and on what terms.
+        grant: crate::ZonePlayGrant,
+        /// For how long.
+        duration: crate::Duration,
+        /// How many may be played in all; `None` for each of them.
+        limit: Option<u8>,
+    },
+    /// "If that spell would be put into a graveyard, exile it instead", said
+    /// of a spell on the stack that an offer to play brought there (the
+    /// `then` of a [`Self::CaptureAffected`] around [`Self::Play`]), where
+    /// only some of the spells are meant or the card goes elsewhere.
+    InsteadOfGraveyard {
+        /// Which spells.
+        spell: TargetSpec,
+        /// Where they go.
+        to: SpellDetour,
+    },
+    /// "Put it into its owner's library third from the top", "put it on the
+    /// bottom of your library": one card, or a permanent, into its owner's
+    /// library at a place of its own.
+    PutInLibrary {
+        /// What is put there. An object that is not what it was any more
+        /// stays where it is (CR 400.7).
+        card: TargetSpec,
+        /// Whether the event's permanent has left the battlefield and the
+        /// card it became in a graveyard or in exile is meant ("when this
+        /// creature dies or is put into exile from the battlefield, put it
+        /// into its owner's library …").
+        departed: bool,
+        /// Where in the library.
+        place: LibraryPlace,
+    },
+    /// "You may reveal a sorcery card you own from outside the game and put
+    /// it into your hand". Unlike [`Self::WishToHand`] this never offers a
+    /// card in exile, which is in the game.
+    WishFromOutside {
+        /// Which cards qualify.
+        filter: &'static Filter,
+        /// Whether the player may take none although there is one.
+        may: bool,
+        /// Whether every player sees the card.
+        reveal: bool,
+    },
+    /// The cards the enclosing [`Self::CaptureAffected`] saw go to exile are
+    /// "exiled with" the source from now on (CR 406.6, 607.2a), as after
+    /// [`Self::ExileTargetsWithSource`]: "exile target opponent's graveyard"
+    /// on a permanent that speaks of the cards exiled with it.
+    LinkRemembered,
+    /// As [`Self::LinkRemembered`], and the cards go back to the zone they
+    /// were exiled from as the source leaves the battlefield (CR 610.3):
+    /// "exile that card until this creature leaves the battlefield", of a
+    /// card in a hand or a graveyard. The exile itself belongs under
+    /// [`Condition::SourceInZone`], since a source that is already gone
+    /// exiles nothing (CR 610.3b).
+    HoldRemembered(crate::ZoneRef),
+    /// [`Self::ExileTopWithPermission`] with the cards exiled face down (CR
+    /// 406.3): "look at the top card of that player's library, then exile it
+    /// face down. You may play that card for as long as it remains exiled."
+    /// The resolving controller may look at the cards while they are there,
+    /// and nobody else learns them until one is played.
+    ExileTopFaceDown {
+        /// Whose library top is exiled.
+        who: PlayerRel,
+        /// How many cards of each.
+        count: Amount,
+        /// What the resolving controller may do with them.
+        permission: ExilePermission,
+    },
+    /// "You may reveal exactly two cards you own with different names from
+    /// outside the game": both or none. The cards stay where they are, and
+    /// the enclosing [`Self::CaptureAffected`] remembers them for the choice
+    /// that follows.
+    RevealTwoFromOutside {
+        /// Which cards qualify.
+        filter: &'static Filter,
+    },
+    /// "… with the same name as that creature": the name the card or
+    /// permanent has as this happens, for the steps behind it and for
+    /// [`Filter::NamedBySource`]. It stands before the step that moves the
+    /// object, since a permanent may have another name than its card.
+    NameOf {
+        /// Whose name.
+        card: TargetSpec,
+    },
+    /// "Search that player's graveyard, hand, and library for any number of
+    /// cards with that name and exile them. Then that player shuffles.": one
+    /// question about all three zones. The name is the one chosen by
+    /// [`Self::ChooseCardName`] or read by [`Self::NameOf`].
+    ExileNamed {
+        /// Whose zones are searched.
+        whose: PlayerRel,
+        /// "Up to four".
+        most: Option<u8>,
+        /// "All cards": those in the graveyard are exiled without a choice.
+        /// A card in a hidden zone may stay unfound all the same (CR
+        /// 701.23b).
+        all: bool,
+        /// Whether the enclosing [`Self::CaptureAffected`] remembers only
+        /// what left the hand ("draws a card for each card exiled from their
+        /// hand this way"), and not every card.
+        from_hand: bool,
+    },
+    /// "Exile it. If you do, create a token that's a copy of that creature":
+    /// a copy of the event's object as it left the battlefield, whatever has
+    /// become of its card since (CR 608.2h). [`Self::CreateTokenCopy`] of
+    /// [`TargetSpec::EventObject`] copies the card where this resolution put
+    /// it, which is another thing for what was itself a copy.
+    CreateTokenCopyOfDeparted {
+        /// How many tokens.
+        amount: Amount,
+        /// Characteristic exceptions applied in Layer 1 (CR 707.9b).
+        mods: &'static [crate::ability::CopyMod],
     },
     // Lane values, appended to preserve replay identities.
     /// "Deals N damage to the player or planeswalker it's attacking"
@@ -7165,7 +7321,7 @@ pub enum Effect {
 }
 
 /// The creatures of an [`Effect::ReselectAttacked`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ReselectedAttackers {
     /// The targets, as many as were chosen.
     Targets,
@@ -7176,7 +7332,7 @@ pub enum ReselectedAttackers {
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum DiceRollMode {
     /// Sum all kept die results (*Clown Car*, *Pair o' Dice Lost*, single-die rolls).
     Sum,
@@ -7187,7 +7343,7 @@ pub enum DiceRollMode {
 }
 
 /// Candidate player filter evaluated at resolution by [`Effect::ChoosePlayerEx`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum PlayerFilter {
     /// Any living player matching `PlayerRel`.
     Among(PlayerRel),
@@ -7206,7 +7362,7 @@ pub enum PlayerFilter {
 }
 
 /// Simultaneous secret numeric choice specification for [`Effect::SecretChooseNumbers`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub struct SecretNumberChoice {
     /// Players who secretly choose a number (collected in APNAP order).
     pub players: PlayerRel,
@@ -7243,7 +7399,7 @@ pub struct SecretNumberChoice {
 }
 
 /// Non-mana unless-cost offered to any player in APNAP order by [`Effect::AnyPlayerMayPayCost`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, crate::Parts)]
 pub enum AnyPlayerCost {
     /// Have the resolving source deal `N` damage to the paying player.
     DamageToYou(u16),
@@ -7264,7 +7420,7 @@ pub enum AnyPlayerCost {
 }
 
 /// Which kinds of stack objects [`Effect::CounterAll`] can counter.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, crate::Parts)]
 pub enum CounterScope {
     /// Only spells (`ObjectKind::Spell`).
     Spells,
@@ -7275,7 +7431,7 @@ pub enum CounterScope {
 }
 
 /// Destination zone when countering a spell to somewhere other than its owner's graveyard.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, crate::Parts)]
 pub enum CounterDestination {
     /// Return to its owner's hand.
     Hand,
@@ -7286,7 +7442,7 @@ pub enum CounterDestination {
 }
 
 /// Multi-player modal choice specification for [`Effect::PlayersChooseMode`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub struct MultiPlayerChoice {
     /// Players asked in APNAP order.
     pub players: PlayerRel,
@@ -7301,7 +7457,7 @@ pub struct MultiPlayerChoice {
 }
 
 /// Outcome rule after every player answers [`Effect::PlayersChooseMode`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum MultiPlayerChoiceAggregate {
     /// Run `branches[mode]` for each player who chose `mode`, ordered by mode index then APNAP.
     PerModeChooser,
@@ -7313,7 +7469,7 @@ pub enum MultiPlayerChoiceAggregate {
 /// Which object's counters (or last-known battlefield counters, `CR 122.8`) are
 /// copied by [`Effect::PutAllCountersFrom`] and
 /// [`Effect::PutAllCountersFromIntoFound`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum CounterDonor {
     /// The ability's own source (or its LKI if sacrificed/departed).
     Source,
@@ -7322,7 +7478,7 @@ pub enum CounterDonor {
 }
 
 /// Subject whose counters are multiplied by [`Effect::MultiplyCounters`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum CounterSubject {
     /// Every legal permanent target in the resolving target list.
     Targets,
@@ -7337,7 +7493,7 @@ pub enum CounterSubject {
 }
 
 /// Source permanent(s) losing counters in [`Effect::MoveCounters`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum MoveCounterSource {
     /// Explicit target slot (`TargetSlot::First`, etc.).
     Slot(TargetSlot),
@@ -7351,7 +7507,7 @@ pub enum MoveCounterSource {
 }
 
 /// Destination permanent(s) receiving counters in [`Effect::MoveCounters`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum MoveCounterDest {
     /// Explicit target slot (`TargetSlot::Second`, etc.).
     Slot(TargetSlot),
@@ -7371,7 +7527,7 @@ pub enum MoveCounterDest {
 }
 
 /// Quantity rule for [`Effect::MoveCounters`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum MoveCounterCount {
     /// Move exactly `u16` counters (or choose one kind when `kind` is `None`).
     Exact(u16),
@@ -7390,7 +7546,7 @@ pub enum MoveCounterCount {
 
 /// The price of [`Effect::PlayerMayPayTogether`]: all of it is paid at once or
 /// nothing of it.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub struct PriceTogether {
     /// Who decides and pays.
     pub player: PlayerRel,
@@ -7408,7 +7564,7 @@ pub struct PriceTogether {
 }
 
 /// Subject losing counters in [`Effect::RemoveCounters`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum RemoveCounterSubject {
     /// Legal target permanents (or players when `Player` targets exist).
     Targets,
@@ -7426,7 +7582,7 @@ pub enum RemoveCounterSubject {
 }
 
 /// Quantity rule for [`Effect::RemoveCounters`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum RemoveCounterCount {
     /// Remove exactly `Amount` counters (clamped to available counters, CR 609.3).
     Exact(Amount),

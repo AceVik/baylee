@@ -62,7 +62,7 @@ fn preset_with_hand(seed: u64, hand0: Vec<CardIndex>, bf0: Vec<CardIndex>) -> Ga
         seed,
         house_rules: HouseRules {
             starting_player: Some(0),
-            ..Default::default()
+            ..crate::engine::testkit::house_rules()
         },
         modifiers: vec![],
         prints: vec![PrintInfo {

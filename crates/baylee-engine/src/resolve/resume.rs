@@ -10,6 +10,7 @@ use super::*;
 #[must_use]
 #[allow(clippy::too_many_lines)]
 pub fn resume(state: &mut GameState, res: &mut Resolution, chosen: &[ObjectId]) -> Flow {
+    state.note_trigger_rules();
     state
         .entries
         .begin_event(state.journal.last_seq(), Some(res.controller));
@@ -1486,6 +1487,24 @@ pub(super) fn resume_inner(
                     ZonePosition::Top,
                     Cause::Effect,
                 );
+            }
+        }
+        AwaitingOp::OutsideTheGame { reveal } => {
+            outside::answered(state, res, chosen.first().copied(), reveal);
+        }
+        AwaitingOp::ExileNamed {
+            player,
+            mut buried,
+            from_hand,
+        } => {
+            buried.extend(chosen);
+            by_name::finish(state, res, player, buried, from_hand);
+        }
+        AwaitingOp::TwoFromOutside { filter, first } => {
+            if let Some(&card) = chosen.first()
+                && let Some(question) = outside::one_of_two(state, res, filter, first, card)
+            {
+                return next_choice(state, res, since, question);
             }
         }
         AwaitingOp::LearnWish => {

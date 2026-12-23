@@ -391,7 +391,7 @@ fn commander_ninjutsu_bench(seed: u64) -> Bench {
         seed,
         house_rules: HouseRules {
             starting_player: Some(0),
-            ..HouseRules::default()
+            ..crate::engine::testkit::house_rules()
         },
         modifiers: vec![],
         prints: vec![PrintInfo {

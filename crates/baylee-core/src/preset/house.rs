@@ -265,8 +265,10 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   controls the ability, and only while they control the permanent (CR
 ///   701.21a); before, whoever controlled it by then sacrificed it. The
 ///   tokens of four cards end themselves by an ability of their own. Six
-///   cards got back a word their script leaves out (`docs/protocol.md`
-///   §"Rules revision"). Each keeps its old definition.
+///   cards got back a word their script leaves out, 24 ask their "you may"
+///   once instead of twice, Redcap Melee counts a token as a permanent, and
+///   Timeless Witness is complete (`docs/protocol.md` §"Rules revision").
+///   Each keeps its old definition.
 ///   The cards that one instruction moves, all of a zone (Synod Sanctum) or
 ///   several targets (Ever After, Return to the Ranks, Brought Back), enter
 ///   together, so an Aura among them can't enchant another (CR 303.4f), and
@@ -308,7 +310,9 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   out what they say on more cards, a haste or an animation with no
 ///   printed end outlasts the turn (CR 611.2a), and "sacrifice it" is said to
 ///   the ability's controller, who can sacrifice only what they control
-///   (CR 701.21a). Earlier games keep the old definitions of all of them.
+///   (CR 701.21a). "Tap any number of untapped creatures you control" taps
+///   every one chosen; before, all of them counted and only the first was
+///   tapped. Earlier games keep the old definitions of all of them.
 ///   A spell or an activated ability with "for each opponent, up to one
 ///   target … that player controls" asks opponent by opponent (CR 601.2c).
 ///   Before, one question took several of one opponent's. A trigger with
@@ -324,6 +328,19 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   another one keeps its own place, so Last Light of Durin's Day searches
 ///   for its Dragon once it is sacrificed. Before, the inner one ended the
 ///   outer one and did nothing.
+///   What enters is asked about under the rules on triggering that stand right
+///   after it entered (CR 603.2, 603.6a). Before, the rules that stood as the
+///   triggers were collected decided, also those that came later.
+///   In a game with a card that moves "all cards that were put there this
+///   turn" (Thrilling Encore, Myojin of Grim Betrayal, Supper for Spiders) the
+///   moves of the turn are part of the state's hash. Before, they were read
+///   and not hashed.
+///   A card in a graveyard that waits for a creature to die (Nether Traitor,
+///   Bridge from Below) has to have been there right before (CR 603.10a).
+///   Before, a card that died together with the creature, and ahead of it,
+///   triggered too.
+///   A card that was given cycling is cycled like one that has it printed: "when
+///   you cycle" triggers for it (CR 702.29c). Before, it did not.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

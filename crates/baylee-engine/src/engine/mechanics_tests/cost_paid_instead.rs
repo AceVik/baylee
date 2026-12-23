@@ -4,6 +4,8 @@
 //! what is offered is offered for the other cost.
 
 use super::*;
+use crate::choice::YesNoPrompt;
+use crate::object::CounterKind;
 use baylee_cards_dsl::prelude::{activated, cost, crew, equip, static_ability};
 use baylee_cards_dsl::{
     ActivatedAbilityKind, CostPart, CostReduction, Filter, Modifier, StaticRule, TargetReq,
@@ -225,6 +227,61 @@ fn nothing_is_written_down_where_nobody_asks() {
     }
 }
 
+/// "You may": a cost of another kind than mana can be worth paying, so both are
+/// put to the player (CR 118.9).
+#[test]
+fn a_sacrifice_is_still_there_to_be_chosen() {
+    for free in [true, false] {
+        let mut engine = bench(
+            3,
+            cards(),
+            [Seat::with(&[FORGE, HOOK, BEAR, HERO]), Seat::default()],
+        );
+        to_main(&mut engine, me());
+        let (bear, hero) = (mine(&engine, BEAR), mine(&engine, HERO));
+        let hook = mine(&engine, HOOK);
+        activate(&mut engine, me(), hook, 0);
+        assert!(
+            matches!(
+                engine.pending(),
+                Pending::YesNo {
+                    prompt: YesNoPrompt::ChooseFirstCostBranch { index: 0 },
+                    ..
+                }
+            ),
+            "{:?}",
+            engine.pending()
+        );
+        engine
+            .apply(me(), PlayerAction::YesNo(free))
+            .expect("either is payable");
+        let mut paid_with = Vec::new();
+        for _ in 0..2 {
+            let answer = match engine.pending() {
+                Pending::ChooseTargets { .. } => PlayerAction::ChooseTargets {
+                    objects: vec![hero],
+                    players: vec![],
+                },
+                Pending::ChooseCards { options, .. } => {
+                    paid_with.clone_from(options);
+                    PlayerAction::ChooseObjects {
+                        objects: vec![bear],
+                    }
+                }
+                _ => break,
+            };
+            engine.apply(me(), answer).expect("a legal answer");
+        }
+        assert_eq!(paid_with.contains(&bear), !free);
+        settle(&mut engine, me());
+        assert_eq!(attached(&engine, HOOK), Some(hero));
+        assert_eq!(
+            objects(&engine, ZoneLocation::Battlefield, BEAR).len(),
+            usize::from(free)
+        );
+    }
+}
+
 /// The other cost has no X in it, so nobody is asked for one (CR 107.3b).
 #[test]
 fn a_power_up_paid_with_nothing_asks_for_no_x() {
@@ -261,4 +318,43 @@ fn a_card_cycled_for_nothing_is_discarded_all_the_same() {
     settle(&mut engine, me());
     the(&engine, ZoneLocation::Graveyard(me()), CYCLER);
     assert_eq!(hand(&engine), before, "one discarded, one drawn");
+}
+
+/// A rule about one permanent's own cost: a loyalty counter crews it where no
+/// creature can.
+#[test]
+fn a_loyalty_counter_crews_the_vehicle_that_says_so() {
+    let mut engine = bench(
+        6,
+        cards(),
+        [Seat::with(&[HEART, WALKER]), Seat::with(&[WALKER])],
+    );
+    to_main(&mut engine, me());
+    let (heart, walker) = (mine(&engine, HEART), mine(&engine, WALKER));
+    let loyalty = |engine: &Bench| {
+        engine
+            .state()
+            .object(walker)
+            .unwrap()
+            .counters
+            .get(CounterKind::Loyalty)
+    };
+    let before = loyalty(&engine);
+    activate(&mut engine, me(), heart, 0);
+    let Pending::ChooseCards { options, .. } = engine.pending().clone() else {
+        panic!("which one gives the counter: {:?}", engine.pending());
+    };
+    assert_eq!(options, [walker], "only a planeswalker I control");
+    engine
+        .apply(me(), PlayerAction::ChooseObjects { objects: options })
+        .expect("it has a counter");
+    settle(&mut engine, me());
+    assert_eq!(loyalty(&engine), before - 1);
+    let types = engine
+        .state()
+        .object(heart)
+        .unwrap()
+        .characteristics()
+        .types;
+    assert!(types.contains(TypeSet::CREATURE));
 }

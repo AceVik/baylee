@@ -29,6 +29,8 @@ pub mod acolyte_of_aclazotz;
 pub mod acrobatic_leap;
 #[path = "lci/adaptive_gemguard.rs"]
 pub mod adaptive_gemguard;
+#[path = "lcc/admiral_brass_unsinkable.rs"]
+pub mod admiral_brass_unsinkable;
 #[path = "who/adric_mathematical_genius.rs"]
 pub mod adric_mathematical_genius;
 #[path = "lci/akal_pakal_first_among_equals.rs"]

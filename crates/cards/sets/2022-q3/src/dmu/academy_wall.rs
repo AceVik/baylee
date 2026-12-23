@@ -18,7 +18,7 @@ card!(
     scryfall_id = "d2028115-f0de-4e8b-99bc-7369352e1e07",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
     keywords = KeywordSet::DEFENDER,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Academy Wall",
         mana_cost = mana!("{2}{U}"),
@@ -30,15 +30,13 @@ card!(
     abilities = &[triggered!(
         Trigger::SpellCast(&TRIGGER1),
         &[Effect::MayDo {
-            effects: &[Effect::MayDo {
-                effects: &[
-                    Effect::draw(1),
-                    Effect::DiscardForPlayers {
-                        who: PlayerRel::You,
-                        count: 1
-                    }
-                ]
-            }]
+            effects: &[
+                Effect::draw(1),
+                Effect::DiscardForPlayers {
+                    who: PlayerRel::You,
+                    count: 1
+                }
+            ]
         }],
         once_per_turn = true
     ),],

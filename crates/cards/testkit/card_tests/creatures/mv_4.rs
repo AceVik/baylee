@@ -212,6 +212,7 @@ mod herald_of_serra;
 mod herd_gnarr;
 mod highway_robber;
 mod hill_giant;
+mod hired_giant;
 mod hiveheart_shaman;
 mod hoar_shade;
 mod hokori_dust_drinker;
