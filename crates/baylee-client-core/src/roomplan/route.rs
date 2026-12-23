@@ -17,8 +17,6 @@ pub struct Goal {
     pub models: Vec<(u8, String)>,
     /// The ban list by id and name, where it is to change.
     pub list: Option<Option<(String, String)>>,
-    /// The host's own readiness, where it is to change.
-    pub ready: Option<bool>,
     /// Copy the invitation.
     pub invite: bool,
     /// Give the room to whoever this is.
@@ -35,7 +33,6 @@ impl Goal {
             table,
             models: Vec::new(),
             list: None,
-            ready: None,
             invite: false,
             host: None,
             begin: false,
@@ -244,11 +241,6 @@ pub fn route(now: &Table, goal: &Goal) -> Option<Vec<(Press, Table)>> {
     way.decks(goal)?;
     // A fixed seat is let go when its chair changes hands, so this is last.
     way.fix(to)?;
-    if let Some(ready) = goal.ready
-        && way.table.chairs.iter().find(|chair| chair.you)?.ready != ready
-    {
-        way.press(Press::Ready(ready))?;
-    }
     if goal.invite {
         way.press(Press::Invite)?;
     }

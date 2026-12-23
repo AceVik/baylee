@@ -6,9 +6,11 @@
 //! piece of the sentence that matched, never the name it matched: a player
 //! who calls themselves an order stays in this client.
 
-use super::lines::{Facts, game_of};
+use super::lines::Facts;
+use super::proposal::{Proposal, game_of};
 use super::table::{Kind, LEVEL, Table};
-use crate::assistant::steps::{Chair, MAX_NAMED, Picture, Who};
+use crate::assistant::Ask;
+use crate::assistant::steps::{Chair, Earlier, MAX_NAMED, Picture, Step, StepsAsk, Who};
 use crate::assistant::{MAX_NAME_CHARS, TableLoops};
 use baylee_core::preset::{AIProfile, LoopPolicy};
 use std::ops::Range;
@@ -398,4 +400,68 @@ pub fn picture(table: &Table, facts: &Facts, prompts: &[String]) -> (Picture, Na
             models: model_ids,
         },
     )
+}
+
+/// The ask for `words` about this room, and what the lists of its picture
+/// stand for. The proposal the words follow goes along with what became of
+/// it, as long as its numbers still mean the same.
+#[must_use]
+pub fn ask(
+    words: &str,
+    table: &Table,
+    facts: &Facts,
+    after: Option<(&Proposal, bool)>,
+) -> (StepsAsk, Names) {
+    if let Some((before, refused)) = after
+        && let Some(earlier) = before.earlier(refused)
+    {
+        let mut prompts = earlier.prompts.clone();
+        prompts.push(words.to_owned());
+        let (room, names) = picture(table, facts, &prompts);
+        let steps = earlier
+            .steps
+            .into_iter()
+            .filter_map(|mut past| {
+                past.step = renumber(past.step, before.names(), &names)?;
+                Some(past)
+            })
+            .collect();
+        let ask = StepsAsk {
+            prompt: words.to_owned(),
+            room,
+            earlier: Some(Earlier { steps, ..earlier }),
+        };
+        if Ask::RoomSteps(ask.clone()).check().is_ok() {
+            return (ask, names);
+        }
+    }
+    let (room, names) = picture(table, facts, &[words.to_owned()]);
+    let ask = StepsAsk {
+        prompt: words.to_owned(),
+        room,
+        earlier: None,
+    };
+    (ask, names)
+}
+
+/// A step of the last answer with its places in the lists of the next ask.
+fn renumber(mut step: Step, before: &Names, now: &Names) -> Option<Step> {
+    let place = |at: u8, from: &[String], to: &[String]| {
+        let id = from.get(usize::from(at).checked_sub(1)?)?;
+        u8::try_from(to.iter().position(|new| new == id)? + 1).ok()
+    };
+    match &mut step {
+        Step::Decks { named, .. } => {
+            *named = named
+                .iter()
+                .map(|at| place(*at, &before.decks, &now.decks))
+                .collect::<Option<_>>()?;
+        }
+        Step::BanList { list: Some(at) } => *at = place(*at, &before.lists, &now.lists)?,
+        Step::Model {
+            model: Some(at), ..
+        } => *at = place(*at, &before.models, &now.models)?,
+        _ => {}
+    }
+    Some(step)
 }

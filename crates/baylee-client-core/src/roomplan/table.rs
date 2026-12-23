@@ -159,8 +159,6 @@ pub enum Press {
         /// It.
         name: String,
     },
-    /// The host's own readiness.
-    Ready(bool),
     /// Copy the invitation.
     Invite,
     /// Give the room away.
@@ -182,6 +180,7 @@ impl Table {
             .resize_with(game.seats.len(), RoomSeatSetup::default);
         let chairs = game.seats.iter().enumerate().map(|(at, seat)| {
             let model = seat.delegated_by.is_some()
+                || seat.mcp_offer.is_some_and(|offer| offer.approved)
                 || seat
                     .hosted
                     .as_ref()
@@ -226,6 +225,31 @@ impl Table {
             places: game.places.clone(),
             local,
         }
+    }
+
+    /// `now` with everybody named as here, so that a step still means who it
+    /// meant: people by who they are wherever they sit, an AI or an empty
+    /// chair by its seat. Whoever is new gets a name no step has.
+    #[must_use]
+    pub fn follow(&self, mut now: Self) -> Self {
+        let mut added = self.next_who();
+        let mut taken = Vec::new();
+        for (at, chair) in now.chairs.iter_mut().enumerate() {
+            let same = self.chairs.iter().enumerate().find(|(seat, before)| {
+                !taken.contains(&before.who)
+                    && (before.kind, before.you) == (chair.kind, chair.you)
+                    && before.name == chair.name
+                    && (chair.kind == Kind::Person || *seat == at)
+            });
+            chair.who = if let Some((_, before)) = same {
+                before.who
+            } else {
+                added += 1;
+                added - 1
+            };
+            taken.push(chair.who);
+        }
+        now
     }
 
     /// Whether `seen` is this room: the same people, AIs, teams, fixed seats,
@@ -441,13 +465,6 @@ impl Table {
                 };
                 let teams: Vec<u8> = self.chairs.iter().map(|chair| chair.team).collect();
                 self.labels.rename(&command, teams.into_iter()).ok()?;
-            }
-            Press::Ready(ready) => {
-                let chair = self.chairs.iter_mut().find(|chair| chair.you)?;
-                if *ready && !chair.deck {
-                    return None;
-                }
-                chair.ready = *ready;
             }
             Press::Host { seat } => {
                 let next = self.chairs.get(usize::from(*seat))?;

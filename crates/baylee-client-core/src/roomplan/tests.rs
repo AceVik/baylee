@@ -533,10 +533,7 @@ fn a_start_waits_for_people_and_not_for_the_house() {
     alone.seats.push(free(1));
     let it = proposal(&alone, "Fill up and start", start());
     let presses: Vec<&Press> = it.presses().iter().map(|(press, _)| press).collect();
-    assert!(matches!(
-        presses[..],
-        [Press::House { .. }, Press::Ready(true), Press::Begin]
-    ));
+    assert!(matches!(presses[..], [Press::House { .. }, Press::Begin]));
     // with another person at the table a change takes back their word
     let mut two = people(&[0, 0]);
     two.seats.push(free(2));
@@ -628,10 +625,10 @@ fn a_room_that_changed_is_looked_at_again() {
         ],
     );
     let mut now = room.clone();
-    assert_eq!(it.look_again(Table::of(&now, false), facts()), Some(false));
+    assert!(!it.look_again(Table::of(&now, false), facts()));
     // the host set the life by hand meanwhile
     now.setup.starting_life = 30;
-    assert_eq!(it.look_again(Table::of(&now, false), facts()), Some(true));
+    assert!(it.look_again(Table::of(&now, false), facts()));
     let life = it
         .lines
         .iter()
@@ -639,9 +636,17 @@ fn a_room_that_changed_is_looked_at_again() {
     assert_eq!(life.unwrap().state, State::Already);
     assert!(it.ready());
     walked(&it);
-    // somebody left: the numbers mean nobody any more
+    assert!(
+        it.lines
+            .iter()
+            .all(|line| line.news == (line.state == State::Already))
+    );
+    // somebody left: the teams are spread among those who are there, and
+    // what was said about the one who left is said to be gone
     now.seats[2] = free(2);
-    assert_eq!(it.look_again(Table::of(&now, false), facts()), None);
+    assert!(it.look_again(Table::of(&now, false), facts()));
+    walked(&it);
+    assert!(it.earlier(false).is_none());
 }
 
 #[test]
@@ -754,4 +759,75 @@ fn a_local_table_does_what_it_can() {
     let local = State::No(Reason::Local);
     assert_eq!(states, [&State::Can, &local, &State::Can, &local]);
     assert_eq!(walked(&it).chairs[3].level.as_deref(), Some("novice"));
+}
+
+#[test]
+fn a_line_about_somebody_who_left_says_so() {
+    let room = people(&[1, 1, 2, 2]);
+    let mut it = proposal(
+        &room,
+        "Everybody but me on team 2, and swap the last two",
+        vec![
+            Step::Teams {
+                teams: vec![1, 2, 2, 2],
+            },
+            Step::Seating {
+                order: vec![1, 2, 4, 3],
+            },
+            Step::Fix {
+                seats: vec![2],
+                fixed: true,
+            },
+        ],
+    );
+    assert!(it.lines.iter().all(Line::counts));
+    // Bruno left, and somebody else took the seat
+    let mut now = room.clone();
+    now.seats[1].player = Some("Ines".into());
+    assert!(it.look_again(Table::of(&now, false), facts()));
+    assert!(
+        it.lines
+            .iter()
+            .all(|line| line.news && line.state == State::No(Reason::Gone))
+    );
+    assert!(!it.ready());
+    // Clio and Dario changed seats by hand: a step follows them
+    let mut it = proposal(
+        &room,
+        "Fix Clio",
+        vec![Step::Fix {
+            seats: vec![3],
+            fixed: true,
+        }],
+    );
+    let mut now = room;
+    now.seats.swap(2, 3);
+    assert!(it.look_again(Table::of(&now, false), facts()));
+    assert!(walked(&it).pinned(3));
+}
+
+#[test]
+fn the_next_words_go_with_what_became_of_the_last() {
+    let room = people(&[1, 1, 2, 2]);
+    let table = Table::of(&room, false);
+    let mut it = proposal(
+        &room,
+        "Hausbann, and spread the teams",
+        vec![Step::SpreadTeams {}, Step::BanList { list: Some(1) }],
+    );
+    it.toggle(1);
+    let words = "Use the commander list instead";
+    let (ask, names) = super::ask(words, &table, &facts(), Some((&it, false)));
+    let earlier = ask.earlier.clone().unwrap();
+    assert_eq!(earlier.prompts, ["Hausbann, and spread the teams"]);
+    let fates: Vec<Fate> = earlier.steps.iter().map(|past| past.fate).collect();
+    assert_eq!(fates, [Fate::Open, Fate::Refused]);
+    // the lists hold the old name first, so the old step still means it
+    assert_eq!(names.lists, ["l2", "l1"]);
+    assert_eq!(ask.room.ban_lists, ["Hausbann", "commander"]);
+    assert!(Ask::RoomSteps(ask).check().is_ok());
+    // all of it refused
+    let (ask, _) = super::ask("No, by strength", &table, &facts(), Some((&it, true)));
+    let earlier = ask.earlier.unwrap();
+    assert!(earlier.steps.iter().all(|past| past.fate == Fate::Refused));
 }

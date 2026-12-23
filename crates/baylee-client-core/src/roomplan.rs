@@ -12,15 +12,19 @@
 //! Nothing here sends anything. The room's page makes the presses one by one
 //! and looks after each whether the room is what the copy said.
 
+mod judge;
 mod lines;
+mod proposal;
 mod route;
+mod seats;
 mod table;
 mod words;
 
-pub use lines::{Facts, Group, Line, Offered, Proposal, Reason, State, What};
+pub use lines::{Facts, Group, Line, Offered, Reason, State, What};
+pub use proposal::{Proposal, game_of};
 pub use route::{Goal, Stay, route, undo};
 pub use table::{Chair, Kind, Press, Table};
-pub use words::{Names, picture, speaks_of_a_password};
+pub use words::{Names, ask, picture, speaks_of_a_password};
 
 #[cfg(test)]
 mod tests;
