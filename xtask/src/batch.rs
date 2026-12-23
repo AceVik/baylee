@@ -976,8 +976,8 @@ Fake By Name\tfixture-gap
                 "Sarkhan's Dragonfire",
             ),
             ("905889fb-a123-4f7a-afc6-b4c6ccac9105", "Feast of Worms"),
-            ("6fa90258-3c9f-4723-880f-31871c0772e0", "Disembowel"),
-            ("86b98c3e-f568-4bfc-977f-d1be270936e5", "Molder"),
+            ("3a58d68c-7683-4543-a929-8ef12641a564", "Decaying Soil"),
+            ("ebdd29c0-2c33-4410-a05c-80ced58c7b81", "Reciprocate"),
             ("5f5d6f2d-2793-4355-b3f6-6eba42603756", "A-The One Ring"),
         ] {
             assert!(
