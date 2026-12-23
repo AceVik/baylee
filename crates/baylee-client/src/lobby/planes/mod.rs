@@ -5,7 +5,7 @@ use baylee_cards::planechase::{Action, Table};
 mod draw;
 #[cfg(test)]
 mod tests;
-pub(super) use draw::{draw, entry};
+pub(super) use draw::draw;
 
 pub(super) struct Practice {
     epoch: u64,

@@ -312,6 +312,11 @@ pub const UNDO: char = '\u{f2ea}';
 /// layer (CR 613.1d) laid over all of them at once.
 pub const LAYERS: char = '\u{f5fd}';
 
+/// `f0ac` — fa-globe (Font Awesome 6 Free, solid; checked in
+/// `fa-solid-900.ttf` cmap): the planes, on the way to the Planechase
+/// practice.
+pub const GLOBE: char = '\u{f0ac}';
+
 #[cfg(test)]
 mod tests {
     use super::*;
