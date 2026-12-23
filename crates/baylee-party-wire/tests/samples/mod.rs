@@ -109,6 +109,7 @@ pub fn party() -> PartyView {
         sitter,
         deck,
         team,
+        stand_in: false,
     };
     PartyView {
         party: id(1),

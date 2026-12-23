@@ -4,7 +4,7 @@
 //!
 //! The client starts the program with no argument that says anything, writes
 //! one [`Begin`], and reads one [`News::Begun`] or [`News::Failed`]. After that
-//! it sends [`Order`]s with numbers and reads [`News`]. When the pipe closes,
+//! it sends [`Order`]s with numbers and reads [`FromParty`]. When the pipe closes,
 //! the party ends: the program never outlives its client.
 //!
 //! The host plays like everybody else: their client connects to its own party
@@ -20,8 +20,8 @@ use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
 use uuid::Uuid;
 
-/// The longest message in either direction: the pipe is private, so this only
-/// stops a broken program.
+/// The longest message in either direction, with its kind: the pipe is private,
+/// so this only stops a broken program.
 pub const MESSAGE_BYTES: usize = 8 * 1024 * 1024;
 
 /// How far the party is heard.
@@ -75,6 +75,15 @@ pub enum Order {
     Remove {
         /// Who, by their number.
         person: u32,
+    },
+    /// Say that a newcomer is somebody who was here before and lost their pass:
+    /// a client that was started again. They get that person's name and chairs.
+    /// Only the host can know this, so nobody can claim it for themselves.
+    Same {
+        /// The newcomer, who sits nowhere yet.
+        person: u32,
+        /// Who they were. Not connected; their old pass is void from now on.
+        was: u32,
     },
     /// End the party for everybody.
     End,
@@ -235,7 +244,66 @@ pub enum Failure {
     Internal,
 }
 
-/// Reads one JSON message of the pipe.
+/// One message from the program to its client, taken apart: a byte of kind, then
+/// JSON (1), or a table's id and bytes (3).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FromParty {
+    /// Something to know.
+    News(News),
+    /// The next piece of a game's record, as the engine made it. The client
+    /// writes it down: the program touches no disk.
+    Record {
+        /// Which table's.
+        table: Uuid,
+        /// The piece.
+        piece: Vec<u8>,
+    },
+}
+
+impl FromParty {
+    /// The bytes for the pipe, without the length in front.
+    ///
+    /// # Errors
+    /// [`Broken`] for one past [`MESSAGE_BYTES`].
+    pub fn write(&self) -> Result<Vec<u8>, Broken> {
+        let mut out = Vec::new();
+        match self {
+            Self::News(news) => {
+                out.push(1);
+                serde_json::to_writer(&mut out, news).map_err(|_| Broken)?;
+            }
+            Self::Record { table, piece } => {
+                out.push(3);
+                out.extend_from_slice(table.as_bytes());
+                out.extend_from_slice(piece);
+            }
+        }
+        if out.len() > MESSAGE_BYTES {
+            return Err(Broken);
+        }
+        Ok(out)
+    }
+
+    /// Reads one.
+    ///
+    /// # Errors
+    /// [`Broken`] for anything else.
+    pub fn read(message: &[u8]) -> Result<Self, Broken> {
+        match message.split_first() {
+            Some((1, news)) => read(news).map(Self::News),
+            Some((3, rest)) => {
+                let (table, piece) = rest.split_first_chunk::<16>().ok_or(Broken)?;
+                Ok(Self::Record {
+                    table: Uuid::from_bytes(*table),
+                    piece: piece.to_vec(),
+                })
+            }
+            _ => Err(Broken),
+        }
+    }
+}
+
+/// Reads one JSON message to the program: [`Begin`], then [`Ordered`].
 ///
 /// # Errors
 /// [`Broken`] for anything else than one whole message.
@@ -246,7 +314,7 @@ pub fn read<T: serde::de::DeserializeOwned>(message: &[u8]) -> Result<T, Broken>
     serde_json::from_slice(message).map_err(|_| Broken)
 }
 
-/// One JSON message for the pipe.
+/// One JSON message to the program.
 ///
 /// # Errors
 /// [`Broken`] for one past [`MESSAGE_BYTES`].

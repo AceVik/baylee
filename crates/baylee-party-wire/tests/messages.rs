@@ -6,6 +6,7 @@ mod samples;
 use baylee_party_wire::Broken;
 use baylee_party_wire::door::{self, FromGuest, FromHost, Hello, Standing};
 use baylee_party_wire::find::{Answer, PACKET, Question};
+use baylee_party_wire::host::FromParty;
 use baylee_party_wire::limits::{ASK_BYTES, CHAIRS, DOOR_BYTES, PEOPLE, TELL_BYTES};
 use baylee_party_wire::opening::{Opening, Reply};
 use baylee_party_wire::room::{Ask, DeckState, Request, SentDeck, Sitter, Tell};
@@ -222,6 +223,12 @@ fn a_frame_passes_the_engines_pipe_unopened() {
     let bytes = frame.write().unwrap();
     assert_eq!(bytes, [2, 3, 1, 2, 3]);
     assert_eq!(Message::read(bytes), Ok(frame));
+    let piece = FromParty::Record {
+        table: id(2),
+        piece: vec![8; 9],
+    };
+    assert_eq!(FromParty::read(&piece.write().unwrap()), Ok(piece));
+    assert_eq!(FromParty::read(&[3, 1, 2]), Err(Broken));
     let record = Message::<FromTable>::Record(vec![8; 9]);
     assert_eq!(Message::read(record.write().unwrap()), Ok(record));
     let work = Message::<FromTable>::Work(1);

@@ -47,7 +47,7 @@ pub enum Ask {
         /// The chair, from zero.
         chair: u8,
     },
-    /// Leave one's chair before the game begins.
+    /// Leave one's chair. In a running game that is for good: the house plays on.
     Stand {
         /// The table.
         table: Uuid,
@@ -172,10 +172,8 @@ pub enum Refusal {
     /// The deck cannot be played as it is: a printing or a commander that
     /// does not fit.
     DeckShape,
-    /// Another deck came for the same chair before this one was read.
-    Replaced,
-    /// Too many requests; wait a moment.
-    TooFast,
+    /// The deck before this one is still being read: one at a time.
+    Checking,
     /// Somebody is not ready, or a chair is empty or has no deck.
     NotReady,
     /// The table's settings do not go together.
@@ -270,6 +268,10 @@ pub struct ChairView {
     pub ready: bool,
     /// The team, from one; `None` for a chair on its own.
     pub team: Option<u8>,
+    /// Whether the house plays this chair to the end of a running game for
+    /// somebody who left it, was removed, or was given up on. Nobody connects
+    /// to it any more.
+    pub stand_in: bool,
 }
 
 /// Who sits in a chair.

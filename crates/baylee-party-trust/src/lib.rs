@@ -30,6 +30,8 @@ mod code;
 #[cfg(feature = "host")]
 pub mod host;
 pub mod knock;
+#[cfg(feature = "host")]
+pub mod pass;
 pub mod tls;
 
 pub use code::JoinCode;
@@ -87,7 +89,14 @@ impl HostId {
         Ok(Self(digest.finalize().into()))
     }
 
-    /// The digest itself.
+    /// The identity somebody trusted has already worked out: the host's own
+    /// program, to its client.
+    #[must_use]
+    pub const fn from_bytes(digest: [u8; 32]) -> Self {
+        Self(digest)
+    }
+
+    /// Its bytes.
     #[must_use]
     pub const fn as_bytes(&self) -> &[u8; 32] {
         &self.0

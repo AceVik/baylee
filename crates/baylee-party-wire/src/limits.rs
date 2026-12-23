@@ -2,6 +2,10 @@
 
 use std::time::Duration;
 
+/// Where a party listens. Always the same, so that a firewall rule and an address
+/// somebody typed stay right; nobody else is known to use it.
+pub const PORT: u16 = 28799;
+
 /// The most people at a party, the host included.
 pub const PEOPLE: usize = 16;
 
@@ -22,9 +26,6 @@ pub const STRANGER_TIME: Duration = Duration::from_secs(10);
 
 /// The longest message of the code exchange.
 pub const DOOR_BYTES: usize = 512;
-
-/// The most one side sends in the whole code exchange, heads included.
-pub const DOOR_TOTAL_BYTES: usize = 4096;
 
 /// Wrong codes from one address before it has to wait.
 pub const WRONG_PER_ADDRESS: u32 = 5;
@@ -58,3 +59,13 @@ pub const SEAT_FRAME_BYTES: usize = 64 * 1024;
 
 /// The longest frame a table sends a player, as a client reads from a gateway.
 pub const TABLE_FRAME_BYTES: usize = 4 * 1024 * 1024;
+
+/// What may wait to be sent to one connection. A guest too slow to take it is
+/// hung up on, comes back, and gets the table as it is by then.
+pub const WAITING_BYTES: usize = 2 * TABLE_FRAME_BYTES;
+
+/// How often a connection is asked whether somebody is still there.
+pub const ASK_ALIVE: Duration = Duration::from_secs(10);
+
+/// How long it may say nothing at all before it counts as lost.
+pub const SILENCE: Duration = Duration::from_secs(30);
