@@ -72,6 +72,9 @@ fluent-syntax.workspace = true
 [dev-dependencies]
 # Its tests look cards up, so they hold the pool (`baylee-cards-pool`).
 baylee-cards-pool.workspace = true
+# A draft's host, for tests of its records. The client itself never links
+# the print sheets.
+baylee-draft.workspace = true
 fluent-syntax.workspace = true
 criterion.workspace = true
 
@@ -84,7 +87,7 @@ required-features = ["test-support"]
 
 # The recorded soundtrack's decoder (`music::recorded`). The Opus files
 # are embedded and decoded packet by packet on a worker thread. Native only:
-# the browser build has no thread for it and plays the synthesised score.
+# the browser decodes the same files itself.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 opus-decoder.workspace = true
 

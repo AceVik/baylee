@@ -7,7 +7,8 @@
 //! 1. the name and the life, and a crown on the monarch (CR 726);
 //! 2. the details: hand (and ∞ where no maximum hand size applies), library,
 //!    graveyard and exile, then poison, energy and the worst single
-//!    commander's damage when they are not zero;
+//!    commander's damage when they are not zero, and the Ring last, once it
+//!    has tempted the player (CR 701.54);
 //! 3. on the plate only, the mana floating in the seat's pool, when there is
 //!    any (and, on the seat's own plate in a payment window, what is still
 //!    owed).
@@ -17,7 +18,7 @@
 //! the view, no more, which is what lets both surfaces share it and a test
 //! hold it without a renderer.
 
-use baylee_core::ids::PlayerId;
+use baylee_core::ids::{ObjectId, PlayerId};
 use baylee_view::PlayerView;
 
 use crate::i18n::{Lang, Phrase};
@@ -48,11 +49,17 @@ pub enum Detail {
     Rad(u16),
     /// Experience counters (only when nonzero).
     Experience(u16),
+    /// Counters of a kind some card named, contract counters say.
+    Named(baylee_view::CounterEntry),
     /// Speed after starting engines; four is max speed.
     Speed(u8),
     /// The most combat damage one commander has dealt the seat (only when
     /// not zero): the number CR 903.10a's twenty-one is counted against.
     Commander(u16),
+    /// How many of the Ring's abilities are in force, one to four (only once
+    /// the Ring has tempted the player). Always the last item: it comes in
+    /// play, and what stood before it stays where it was.
+    Ring(u8),
 }
 
 impl Detail {
@@ -80,12 +87,13 @@ impl Detail {
             | Self::Library(count)
             | Self::Graveyard(count)
             | Self::Exile(count) => count.to_string(),
-            Self::Speed(n) => n.to_string(),
+            Self::Speed(n) | Self::Ring(n) => n.to_string(),
             Self::Poison(n)
             | Self::Energy(n)
             | Self::Rad(n)
             | Self::Experience(n)
             | Self::Commander(n) => n.to_string(),
+            Self::Named(held) => held.count.to_string(),
         }
     }
 
@@ -109,10 +117,33 @@ impl Detail {
             Self::Rad(_) => Phrase::PlateRad.fill(lang, &[&n]),
             Self::Energy(_) => Phrase::PlateEnergy.fill(lang, &[&n]),
             Self::Experience(_) => Phrase::PlateExperience.fill(lang, &[&n]),
+            Self::Named(held) => {
+                let n = usize::from(held.count);
+                let name = crate::interaction::view_counter_label_counted(held.kind, lang, n);
+                format!("{n} {name}")
+            }
             Self::Speed(4) => Phrase::PlateMaxSpeed.text(lang).to_string(),
             Self::Speed(_) => Phrase::PlateSpeed.fill(lang, &[&n]),
             Self::Commander(_) => Phrase::PlateCommander.fill(lang, &[&n]),
+            Self::Ring(_) => Phrase::RingPlate.fill(lang, &[&n]),
         }
+    }
+}
+
+/// A player's Ring (CR 701.54), as the sheet behind the plate says it whole.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Ring {
+    /// How often it tempted the player, past the fourth ability too.
+    pub temptations: u8,
+    /// The creature that bears it, if one does.
+    pub bearer: Option<ObjectId>,
+}
+
+impl Ring {
+    /// How many of the four abilities are in force.
+    #[must_use]
+    pub const fn level(self) -> u8 {
+        baylee_core::ring::level(self.temptations)
     }
 }
 
@@ -131,6 +162,11 @@ pub struct SeatPlate {
     pub lost: bool,
     /// The second line, in drawing order.
     pub details: Vec<Detail>,
+    /// The player's Ring, once it has tempted them. The second line says its
+    /// level; the sheet behind the plate says the rest.
+    pub ring: Option<Ring>,
+    /// Dungeons completed this game (CR 309.7), said on that sheet alone.
+    pub dungeons_completed: u8,
     /// The third line: what floats in the seat's pool, in WUBRG+C order and
     /// then the restricted mana. Empty when nothing floats.
     pub pool: Vec<Floating>,
@@ -172,8 +208,16 @@ impl SeatPlate {
                 details.push(detail);
             }
         }
+        details.extend(seat.named_counters.iter().copied().map(Detail::Named));
         if seat.speed > 0 {
             details.push(Detail::Speed(seat.speed));
+        }
+        let ring = (seat.ring_temptations > 0).then_some(Ring {
+            temptations: seat.ring_temptations,
+            bearer: seat.ring_bearer,
+        });
+        if let Some(ring) = ring {
+            details.push(Detail::Ring(ring.level()));
         }
         Some(Self {
             player,
@@ -182,6 +226,8 @@ impl SeatPlate {
             initiative: view.initiative == Some(player),
             lost: seat.has_lost(),
             details,
+            ring,
+            dungeons_completed: seat.dungeons_completed,
             pool: crate::manapool::row(&seat.mana_pool),
         })
     }
@@ -275,6 +321,25 @@ mod tests {
     }
 
     #[test]
+    fn a_counter_some_card_named_is_said_by_its_name() {
+        let mut view = ViewBuilder::new(2).build();
+        let player = PlayerId::new(1);
+        let baylee_cards_dsl::CounterKind::Custom(contract) = baylee_cards_dsl::counters::CONTRACT
+        else {
+            unreachable!("a kind of its own");
+        };
+        let held = baylee_view::CounterEntry {
+            kind: baylee_view::CounterKind::Custom(u32::from(contract)),
+            count: 1,
+        };
+        view.seats[1].named_counters = vec![held];
+        let plate = SeatPlate::of(&view, player).expect("seat 1");
+        assert!(plate.details.contains(&Detail::Named(held)));
+        let said = plate.describe(Lang::En, "Anna");
+        assert!(said.contains("1 contract counter"), "{said}");
+    }
+
+    #[test]
     fn experience_is_said_once_a_player_has_some() {
         let mut view = ViewBuilder::new(2).build();
         let player = PlayerId::new(1);
@@ -289,6 +354,48 @@ mod tests {
         assert_eq!(held(&view), (false, false));
         view.seats[1].experience = 3;
         assert_eq!(held(&view), (true, true));
+    }
+
+    /// The Ring comes last and only once it tempted the player, for every
+    /// seat of a full table; past the fourth ability the line stays, and what
+    /// is behind it still changes.
+    #[test]
+    fn the_ring_is_the_last_item_from_the_first_temptation() {
+        let mut view = ViewBuilder::new(8).build();
+        let ringless = |view: &PlayerView| {
+            view.seats.iter().all(|seat| {
+                let plate = SeatPlate::of(view, seat.player).expect("a seat");
+                plate.ring.is_none() && !plate.details.iter().any(|d| matches!(d, Detail::Ring(_)))
+            })
+        };
+        assert!(ringless(&view));
+        let bearer = ObjectId::new(9, 0);
+        for seat in &mut view.seats {
+            seat.poison = 1;
+            seat.speed = 4;
+            seat.ring_temptations = 4;
+            seat.ring_bearer = Some(bearer);
+        }
+        for seat in 0..8 {
+            let plate = SeatPlate::of(&view, PlayerId::new(seat)).expect("a seat");
+            assert_eq!(plate.details.last(), Some(&Detail::Ring(4)));
+            assert!(
+                plate
+                    .describe(Lang::En, "Anna")
+                    .ends_with("the Ring, level 4")
+            );
+            assert!(
+                plate
+                    .describe(Lang::De, "Anna")
+                    .ends_with("der Ring, Stufe 4")
+            );
+        }
+        let before = SeatPlate::of(&view, PlayerId::new(3)).unwrap();
+        view.seats[3].ring_temptations = 5;
+        view.seats[3].ring_bearer = None;
+        let after = SeatPlate::of(&view, PlayerId::new(3)).unwrap();
+        assert_eq!(before.details, after.details);
+        assert_ne!(before, after, "a sheet standing open is told");
     }
 
     #[test]

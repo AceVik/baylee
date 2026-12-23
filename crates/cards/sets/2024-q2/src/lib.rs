@@ -279,6 +279,8 @@ pub mod electrozoa;
 pub mod elemental_eruption;
 #[path = "otc/embrace_the_unknown.rs"]
 pub mod embrace_the_unknown;
+#[path = "yotj/emerald_collector.rs"]
+pub mod emerald_collector;
 #[path = "otj/emergent_haunting.rs"]
 pub mod emergent_haunting;
 #[path = "mh3/emperor_of_bones.rs"]
@@ -369,6 +371,8 @@ pub mod full_steam_ahead;
 pub mod furnace_hellkite;
 #[path = "mh3/galvanic_discharge.rs"]
 pub mod galvanic_discharge;
+#[path = "big/generous_plunderer.rs"]
+pub mod generous_plunderer;
 #[path = "mh3/genku_future_shaper.rs"]
 pub mod genku_future_shaper;
 #[path = "otj/getaway_glamer.rs"]
@@ -495,6 +499,8 @@ pub mod jagged_barrens;
 pub mod jailbreak_scheme;
 #[path = "otj/jem_lightfoote_sky_explorer.rs"]
 pub mod jem_lightfoote_sky_explorer;
+#[path = "yotj/jet_collector.rs"]
+pub mod jet_collector;
 #[path = "otj/jolene_plundering_pugilist.rs"]
 pub mod jolene_plundering_pugilist;
 #[path = "mh3/jolted_awake.rs"]
@@ -663,6 +669,8 @@ pub mod party_thrasher;
 pub mod path_of_annihilation;
 #[path = "otj/patient_naturalist.rs"]
 pub mod patient_naturalist;
+#[path = "yotj/pearl_collector.rs"]
+pub mod pearl_collector;
 #[path = "mh3/pearl_ear_imperial_advisor.rs"]
 pub mod pearl_ear_imperial_advisor;
 #[path = "otj/peerless_ropemaster.rs"]
@@ -771,6 +779,8 @@ pub mod rooftop_assassin;
 pub mod rosecot_knight;
 #[path = "otj/roxanne_starfall_savant.rs"]
 pub mod roxanne_starfall_savant;
+#[path = "yotj/ruby_collector.rs"]
+pub mod ruby_collector;
 #[path = "otc/rumbleweed.rs"]
 pub mod rumbleweed;
 #[path = "otj/rush_of_dread.rs"]
@@ -791,6 +801,8 @@ pub mod sand_scout;
 pub mod sandstorm_salvager;
 #[path = "otj/sandstorm_verge.rs"]
 pub mod sandstorm_verge;
+#[path = "yotj/sapphire_collector.rs"]
+pub mod sapphire_collector;
 #[path = "mh3/sarpadian_simulacrum.rs"]
 pub mod sarpadian_simulacrum;
 #[path = "otc/savvy_trader.rs"]

@@ -1,0 +1,193 @@
+//! Every frame of a player's socket counts, whatever it is a piece of
+//! (`docs/protocol.md` §"A teammate's hand"): its bytes are read at a pace, and
+//! too many frames close it. The seat's own frame count is `e2e_seat_rate`.
+
+#![allow(clippy::missing_docs_in_private_items)]
+
+use crate::common::{self, Socket, http, json_field, login, spawn_gateway};
+use futures_util::{SinkExt as _, StreamExt as _};
+use std::time::{Duration, Instant};
+use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt as _};
+use tokio_tungstenite::{WebSocketStream, tungstenite::Message};
+
+/// Kibibytes a player's socket is read at once, and a second after that.
+const KIB_BURST: usize = 4096;
+const KIB_RATE: usize = 512;
+
+/// A game against the house: its id and the player's seat token.
+fn game(port: u16, player: &str) -> (String, String) {
+    let deck = r#"{"name":"d","cards":["40 Forest","20 Swamp"]}"#;
+    let (status, body) = http(port, "POST", "/decks", Some(player), deck);
+    assert_eq!(status, 200, "a deck: {body}");
+    let create = serde_json::json!({ "deck_id": json_field(&body, "deck_id"), "mode": "ai" });
+    let (status, body) = http(
+        port,
+        "POST",
+        "/lobby/games",
+        Some(player),
+        &create.to_string(),
+    );
+    assert_eq!(status, 200, "a game: {body}");
+    (
+        json_field(&body, "game_id").to_owned(),
+        json_field(&body, "seat_token").to_owned(),
+    )
+}
+
+fn ticket(port: u16, session: &str, wanted: &serde_json::Value) -> String {
+    let (status, body) = common::ask_ticket(port, session, &wanted.to_string());
+    assert_eq!(status, 200, "a ticket: {body}");
+    json_field(&body, "ticket").to_owned()
+}
+
+async fn watch(port: u16, session: &str, game: &str) -> Socket {
+    let ticket = ticket(
+        port,
+        session,
+        &serde_json::json!({ "socket": "watch", "game": game }),
+    );
+    let path = baylee_protocol::watch_socket_path(game, &ticket);
+    dial(&format!("ws://127.0.0.1:{port}{path}")).await
+}
+
+async fn dial(url: &str) -> Socket {
+    common::dial(url).await.expect("the socket opens")
+}
+
+/// Sends one message in pieces without content, `kib` of them and no end, and
+/// returns once the gateway has read them all: it answers the ping after them.
+async fn in_pieces<S: AsyncRead + AsyncWrite + Unpin>(mut socket: WebSocketStream<S>, kib: usize) {
+    const FIRST: [u8; 6] = [0x02, 0x80, 0, 0, 0, 0];
+    const NEXT: [u8; 6] = [0x00, 0x80, 0, 0, 0, 0];
+    let mut pieces = FIRST.to_vec();
+    pieces.extend(NEXT.repeat(kib * 1024 / NEXT.len()));
+    socket
+        .get_mut()
+        .write_all(&pieces)
+        .await
+        .expect("a socket is not closed over its pieces");
+    let last = Message::Ping(b"last"[..].into());
+    socket.send(last).await.expect("a ping");
+    loop {
+        match socket.next().await {
+            Some(Ok(Message::Pong(data))) if &data[..] == b"last" => return,
+            Some(Ok(Message::Close(why))) => panic!("closed: {why:?}"),
+            Some(Ok(_)) => {}
+            gone => panic!("the socket went: {gone:?}"),
+        }
+    }
+}
+
+/// What is sent past the burst takes its time. The Adventure's socket is asked
+/// in `e2e_world`.
+pub(crate) async fn keeps_the_pace<S>(name: &str, socket: WebSocketStream<S>)
+where
+    S: AsyncRead + AsyncWrite + Unpin,
+{
+    let began = Instant::now();
+    let read = in_pieces(socket, KIB_BURST + 4 * KIB_RATE);
+    let read = tokio::time::timeout(common::WAIT_BUDGET, read).await;
+    assert!(read.is_ok(), "the {name} socket stopped being read");
+    // Four seconds, less what the last read may be ahead.
+    let took = began.elapsed();
+    assert!(took >= Duration::from_millis(3_600), "{name}: {took:?}");
+}
+
+#[tokio::test]
+async fn every_player_socket_is_read_at_the_pace_in_whatever_pieces_a_message_comes() {
+    let gateway = spawn_gateway("frames-pace");
+    let port = gateway.port;
+    let _agent = common::attach_agent(&gateway).await;
+    let ada = login(port, "ada", "ada");
+    let (game, seat_token) = game(port, &ada);
+    let seat = common::dial_seat(port, &game, &seat_token).await;
+    let watcher = watch(port, &ada, &game).await;
+    let lobby = dial(&common::lobby_url(port, &ada, "")).await;
+    let social = ticket(port, &ada, &serde_json::json!({ "socket": "social" }));
+    let path = baylee_protocol::social::social_socket_path(&social);
+    let social = dial(&format!("ws://127.0.0.1:{port}{path}")).await;
+
+    tokio::join!(
+        keeps_the_pace("seat", seat),
+        keeps_the_pace("watcher", watcher),
+        keeps_the_pace("lobby", lobby),
+        keeps_the_pace("social", social),
+    );
+}
+
+/// A proxy on this machine may come in here.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_player_who_comes_over_the_unix_socket_is_read_at_the_same_pace() {
+    let path = std::env::temp_dir().join(format!("baylee-frames-{}.sock", std::process::id()));
+    let gateway = common::spawn_gateway_with(
+        "frames-unix",
+        &[("BAYLEE_UNIX_SOCKET", path.display().to_string())],
+    );
+    let ada = login(gateway.port, "ada", "ada");
+    let url = common::lobby_url(gateway.port, &ada, "");
+    let stream = tokio::net::UnixStream::connect(&path)
+        .await
+        .expect("the unix socket is there");
+    let (lobby, _) = tokio_tungstenite::client_async(url, stream)
+        .await
+        .expect("the lobby over it");
+    keeps_the_pace("unix", lobby).await;
+    let _ = std::fs::remove_file(&path);
+}
+
+/// What a socket is closed with, or that its connection went.
+async fn closed(socket: &mut Socket) -> Option<u16> {
+    let end = async {
+        loop {
+            match socket.next().await {
+                Some(Ok(Message::Close(why))) => return why.map(|why| why.code.into()),
+                Some(Ok(_)) => {}
+                Some(Err(_)) | None => return None,
+            }
+        }
+    };
+    tokio::time::timeout(common::WAIT_BUDGET, end)
+        .await
+        .expect("a socket over its frame allowance stayed open")
+}
+
+#[tokio::test]
+async fn frames_nobody_answers_count_for_a_watcher_and_in_the_lobby() {
+    let gateway = spawn_gateway("frames-count");
+    let port = gateway.port;
+    let _agent = common::attach_agent(&gateway).await;
+    let ada = login(port, "ada", "ada");
+    let (game, seat_token) = game(port, &ada);
+    let _seat = common::dial_seat(port, &game, &seat_token).await;
+    for name in ["watcher", "lobby"] {
+        let mut socket = match name {
+            "watcher" => watch(port, &ada, &game).await,
+            _ => dial(&common::lobby_url(port, &ada, "")).await,
+        };
+        // A burst passes.
+        for _ in 0..400 {
+            let pong = Message::Pong(Vec::new().into());
+            socket.feed(pong).await.expect("within the allowance");
+        }
+        let still = Message::Ping(b"here"[..].into());
+        socket.send(still).await.expect("within the allowance");
+        loop {
+            match socket.next().await {
+                Some(Ok(Message::Pong(_))) => break,
+                Some(Ok(Message::Close(why))) => panic!("{name}: {why:?}"),
+                Some(Ok(_)) => {}
+                gone => panic!("{name}: {gone:?}"),
+            }
+        }
+        for _ in 0..10_000 {
+            if socket.feed(Message::Pong(Vec::new().into())).await.is_err() {
+                break;
+            }
+        }
+        let _ = socket.flush().await;
+        // The reason can be lost with a connection that still had more to say.
+        let code = closed(&mut socket).await;
+        assert!(matches!(code, None | Some(1008)), "{name}: {code:?}");
+    }
+}

@@ -1,4 +1,4 @@
-//! The settings screen (`DESIGN-v5` §12, WP5): ten sections in a sidebar
+//! The settings screen (`DESIGN-v5` §12, WP5): its sections in a sidebar
 //! with a search field at its top, one section's rows at a time in a panel
 //! with its title, scope badge and *Reset this section*, and a save line.
 //!
@@ -13,9 +13,12 @@
 //! Narrow and Compact put the search and a chip row of sections over it; a
 //! phone keeps the section list, 180 wide, at the left.
 
+pub(crate) mod account;
 pub(crate) mod bindings;
 pub(crate) mod gameplay;
 pub(crate) mod keys;
+pub(crate) mod notices;
+mod remembered;
 pub(crate) mod rows;
 pub(crate) mod sections;
 
@@ -58,6 +61,8 @@ pub(crate) struct View<'a> {
     pub(crate) graphics: Graphics,
     /// The display mode's trial: seconds left.
     pub(crate) trial: Option<u32>,
+    /// Why the scenes' films do not play, when nobody chose so here.
+    pub(crate) stands_still: Option<crate::vista::Still>,
     /// What this build has.
     pub(crate) builds: Builds,
     /// The lobby's metrics, for the panels this screen hosts as they are
@@ -416,6 +421,7 @@ const fn section_glyph(section: Section) -> char {
     match section {
         Section::Graphics => '\u{f108}',
         Section::Audio => '\u{f028}',
+        Section::Notifications => '\u{f0f3}',
         Section::Display => '\u{f031}',
         Section::Controls => '\u{f11c}',
         Section::Gameplay => '\u{f11b}',
@@ -450,6 +456,7 @@ const fn resettable(section: Section) -> bool {
         section,
         Section::Graphics
             | Section::Audio
+            | Section::Notifications
             | Section::Display
             | Section::Controls
             | Section::Gameplay
@@ -514,6 +521,7 @@ fn section_panel(
         commands,
         kit,
         lang,
+        said: section.scope(),
         signed_in,
         column: rows,
     };
@@ -526,30 +534,34 @@ fn section_panel(
     } else {
         results(&mut out, view, query);
     }
-    let save = commands
-        .spawn((
-            Text::new(if signed_in {
-                Phrase::SettingsSaveLine.text(lang)
-            } else {
-                Phrase::SettingsSaveLineOffline.text(lang)
-            }),
-            crate::hud::tf(kit.fonts, kit.m.small),
-            TextColor(tokens::MUTED),
-            Node {
-                flex_shrink: 0.0,
-                padding: UiRect::top(kit.m.px(8.0)),
-                border: UiRect::top(px_fixed(1.0)),
-                ..default()
-            },
-            BorderColor::all(tokens::BORDER),
-            Pickable::IGNORE,
-        ))
-        .id();
+    // The account page changes nothing before a button says so.
+    let saves = section != Section::Account || !query.is_empty();
+    let save = saves.then(|| {
+        commands
+            .spawn((
+                Text::new(if signed_in {
+                    Phrase::SettingsSaveLine.text(lang)
+                } else {
+                    Phrase::SettingsSaveLineOffline.text(lang)
+                }),
+                crate::hud::tf(kit.fonts, kit.m.small),
+                TextColor(tokens::MUTED),
+                Node {
+                    flex_shrink: 0.0,
+                    padding: UiRect::top(kit.m.px(8.0)),
+                    border: UiRect::top(px_fixed(1.0)),
+                    ..default()
+                },
+                BorderColor::all(tokens::BORDER),
+                Pickable::IGNORE,
+            ))
+            .id()
+    });
     // Stacked navigation also spends vertical space: at XL with the
     // friends drawer open the wrapped save line must scroll with the rows,
     // rather than squeeze them out and overflow the panel's bottom.
     if kit.m.frame == Frame::Phone || !sidebar(kit.m.frame) {
-        commands.entity(rows).add_child(save);
+        commands.entity(rows).add_children(save.as_slice());
         commands.entity(panel).add_child(head);
         crate::lobby::scrollbars::attach_when_needed(
             commands,
@@ -560,7 +572,7 @@ fn section_panel(
     } else {
         commands.entity(panel).add_child(head);
         crate::lobby::scrollbars::attach_when_needed(commands, panel, rows, false);
-        commands.entity(panel).add_child(save);
+        commands.entity(panel).add_children(save.as_slice());
     }
     panel
 }
@@ -683,7 +695,10 @@ fn results(out: &mut Out, view: &View, query: &str) {
     let lang = out.lang;
     let mut found = settings_map::search(query, lang, view.builds);
     // A row in a section not offered here (over a table) is not found.
-    found.retain(|row| view.state.settings_offered(settings_map::of(*row).section));
+    found.retain(|row| {
+        view.state.settings_offered(settings_map::of(*row).section)
+            && crate::account::drawn(*row, view.state)
+    });
     if found.is_empty() {
         let none = out.words(Phrase::SettingsNoMatch.text(lang), true);
         out.commands.entity(out.column).add_child(none);
@@ -753,6 +768,11 @@ pub(crate) fn reset_section(
             }
             prefs.edit().sound = defaults.sound;
         }
+        Section::Notifications => {
+            let mut edit = prefs.edit();
+            edit.chat.notices = defaults.chat.notices;
+            edit.chat.toast_text = defaults.chat.toast_text;
+        }
         Section::Display => {
             if let Some(settings) = settings {
                 settings.text_size = crate::shellkit::TextSize::default();
@@ -774,7 +794,7 @@ pub(crate) fn reset_section(
             let mut edit = prefs.edit();
             edit.auto = defaults.auto;
             edit.orders = defaults.orders;
-            edit.ability_orders.clear();
+            edit.recall.clear();
             edit.trigger_order = defaults.trigger_order;
         }
         Section::Account
@@ -807,7 +827,8 @@ mod tests {
     /// the `ALL` constants: an action missing there is one nobody can bind.
     #[test]
     fn every_action_and_every_rule_has_a_row() {
-        assert_eq!(Action::ALL.len(), 54);
+        assert_eq!(Action::ALL.len(), 56);
+        assert!(Action::ALL.contains(&Action::Remember));
         assert!(Action::ALL.contains(&Action::UndoDraft));
         assert!(Action::ALL.contains(&Action::ToggleTowerItems));
         assert!(Action::ALL.contains(&Action::ArrangeBoards));

@@ -215,6 +215,9 @@ pub struct BrowseRow {
     /// ([`crate::suspended::time_of`]): the row's badge says them in place of
     /// the zone, since the dialog is where every waiting card is listed.
     pub time: Option<u16>,
+    /// The mana symbols it brings to a price counted in them, while one is
+    /// being paid ([`Interaction::symbols_of`]); the badge says them too.
+    pub symbols: Option<(Color, u32)>,
 }
 
 /// How the pending question stands towards one row.
@@ -1657,6 +1660,7 @@ impl Browser {
                 types: baylee_core::types::TypeSet::EMPTY,
                 token: false,
                 time: None,
+                symbols: None,
             })
             .collect()
     }
@@ -1837,6 +1841,7 @@ impl Browser {
                     types: object.types,
                     token: object.token.is_some(),
                     time: crate::suspended::time_of(object),
+                    symbols: mine.and_then(|it| it.symbols_of(object.id)),
                 });
             }
         }
@@ -1871,6 +1876,7 @@ impl Browser {
                     types: card.types,
                     token: false,
                     time: None,
+                    symbols: None,
                 });
             }
             out.extend(Self::trigger_rows(view, it));

@@ -150,7 +150,9 @@ fn fire_foretell(
 /// reading of these branches, kept in step with them by hand. See
 /// [`baylee_client_core::touch`].
 pub fn activate_card(duel: &mut Duel, object: ObjectId) -> Answer {
-    if select_stack_stop(duel, object) {
+    // A dungeon is no permanent and no question asks for one: a press on its
+    // card is the map's and moves nothing in the game.
+    if super::dungeon::press_card(duel, object) || select_stack_stop(duel, object) {
         return Answer::Took;
     }
     // A second tap on the same card is the send. A tap on a different one is
@@ -224,13 +226,7 @@ pub fn activate_card(duel: &mut Duel, object: ObjectId) -> Answer {
         );
         return Answer::Took;
     }
-    // Reachable before castable: a card is both only when the engine offers
-    // it for Phyrexian life alone and lands could pay the mana instead
-    // (`reachable` in lib.rs), and then the lands are tapped first so the
-    // engine asks how to pay rather than taking the life.
-    if duel.reachable.contains(&object)
-        && let Some(plan) = crate::mana_ai::to_play(duel, object)
-    {
+    if let Some(plan) = draft_to_cast(duel, object) {
         duel.last_error = None;
         arm(
             duel,
@@ -302,6 +298,21 @@ pub fn activate_card(duel: &mut Duel, object: ObjectId) -> Answer {
         }
         Answer::Refused
     }
+}
+
+/// The payment a click on `object` drafts: the taps that reach it, or, for a
+/// card castable as it stands whose price has Phyrexian symbols, the draft
+/// whose pay row asks how each is paid ([`crate::phyrexian`]).
+///
+/// Reachable before castable: a card is both only when the engine offers it
+/// for Phyrexian life alone and lands could pay the mana instead (`reachable`
+/// in lib.rs), and then those lands are the suggestion.
+fn draft_to_cast(duel: &Duel, object: ObjectId) -> Option<baylee_client_core::manaplan::Plan> {
+    duel.reachable
+        .contains(&object)
+        .then(|| crate::mana_ai::to_play(duel, object))
+        .flatten()
+        .or_else(|| crate::phyrexian::draft_for_spell(duel, object))
 }
 
 /// Puts a card into the answer being built, or takes it out.
@@ -447,8 +458,8 @@ pub(crate) fn hand_refusal(duel: &Duel, object: ObjectId) -> Option<Phrase> {
     )
 }
 
-/// A tap that meant nothing else, on a card lying on top of a pile, opens
-/// that pile.
+/// A tap that meant nothing else, on a card lying on top of a pile or on the
+/// one a hover leaves there, opens that pile ([`opens_its_pile`]).
 ///
 /// Last of all the branches above, and that ordering is the rule rather than
 /// an accident: while the engine is asking a player to choose a card out of
@@ -465,7 +476,7 @@ fn open_pile(duel: &mut Duel, object: ObjectId) -> bool {
     let opening = board.pods.iter().find_map(|pod| {
         pod.piles
             .iter()
-            .find(|pile| pile.top == Some(object) && pile.is_browsable())
+            .find(|pile| pile.is_browsable() && opens_its_pile(pile).any(|card| card == object))
             .and_then(|pile| baylee_client_core::BrowseZone::of_pile(pile.kind, pod.player))
     });
     let opening = opening.or_else(|| {
@@ -610,8 +621,11 @@ fn named_before_the_taps(
 ///
 /// A deed that taps for its mana opens a payment's draft at once: its plan
 /// is the suggestion, lit on the table, and the player corrects it before
-/// saying Pay.
+/// saying Pay. Every arming starts a draft of its own, also of the deed
+/// that was put down a moment ago: life is never still switched on from the
+/// last time.
 pub(super) fn arm(duel: &mut Duel, object: ObjectId, deed: Deed) {
+    duel.forget_draft();
     duel.armed = Some(crate::Armed { object, deed });
     duel.refresh_owed_plan();
 }
@@ -753,6 +767,7 @@ pub(super) fn arm_ability(
                 .and_then(Interaction::legal_actions),
         )
         && let Some(plan) = crate::abilities::mana_for(view, legal, object, ability_index)
+            .or_else(|| crate::phyrexian::draft_for_ability(duel, object, ability_index))
     {
         arm(
             duel,
@@ -1098,6 +1113,7 @@ fn fire_cast_payment(
     object: ObjectId,
     plan: baylee_client_core::manaplan::Plan,
     confirmed: Option<crate::Confirmed>,
+    settled: Option<crate::phyrexian::Settled>,
 ) {
     // The short-circuit below is for the *manual* land tap that may
     // have happened between the two clicks, and it must not fire when
@@ -1126,7 +1142,18 @@ fn fire_cast_payment(
         .as_ref()
         .filter(|c| c.edited)
         .map(crate::Confirmed::plan);
-    if chosen {
+    if let Some(settled) = settled {
+        duel.last_error = None;
+        let taps = edited
+            .unwrap_or_else(|| duel.taps_for(object, crate::RunEnd::Cast, settled, plan.clone()));
+        let asks = crate::manasources::plan_asks(duel.view.as_ref(), &taps);
+        let run = if payable && !asks {
+            crate::ManaRun::cast_first(object, confirmed).carrying(plan)
+        } else {
+            crate::ManaRun::new(taps, object, crate::RunEnd::Cast)
+        };
+        duel.mana_run = Some(run.settling(settled));
+    } else if chosen {
         let Some(plan) = chosen_cast_plan(duel, object) else {
             duel.cast_answer = None;
             duel.last_error = Some(Refusal::Said(Phrase::DeedWithdrawn));
@@ -1171,6 +1198,15 @@ fn fire_cast_payment(
 /// [`crate::ManaRun`] both already follow. A deed that has gone stale leaves
 /// nothing on the wire and says why.
 pub fn fire_armed(duel: &mut Duel) {
+    // A Phyrexian symbol neither its mana nor chosen life pays: the draft
+    // stays as it is, and says so.
+    let settled = match duel.settled() {
+        Ok(settled) => settled,
+        Err(short) => {
+            duel.last_error = Some(Refusal::Said(short));
+            return;
+        }
+    };
     // The draft the player said Pay to, read before its deed is taken: the
     // taps it makes and the sources it struck.
     let confirmed = duel.confirmed_draft();
@@ -1212,13 +1248,23 @@ pub fn fire_armed(duel: &mut Duel) {
             }
         }
         Deed::Run {
-            then: crate::RunEnd::Ability(index),
-            ..
-        } => fire_ability_payment(duel, armed.object, index, edited),
+            plan,
+            then: then @ crate::RunEnd::Ability(index),
+        } => {
+            if let Some(settled) = settled {
+                duel.last_error = None;
+                let taps =
+                    edited.unwrap_or_else(|| duel.taps_for(armed.object, then, settled, plan));
+                duel.mana_run =
+                    Some(crate::ManaRun::new(taps, armed.object, then).settling(settled));
+            } else {
+                fire_ability_payment(duel, armed.object, index, edited);
+            }
+        }
         Deed::Run {
             plan,
             then: crate::RunEnd::Cast,
-        } => fire_cast_payment(duel, armed.object, plan, confirmed),
+        } => fire_cast_payment(duel, armed.object, plan, confirmed, settled),
         // Manual taps between choosing and confirming can fund all or part
         // of the suspend. Pay only what remains.
         Deed::Suspend

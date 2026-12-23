@@ -609,16 +609,6 @@ fn a_may_on_a_trigger_wraps_the_whole_clause() {
             "a `may` decided by `TriggeredCardController`",
         ),
         (
-            // Mixed mana + sacrifice on a trigger-executed `AB$` cannot be
-            // carried by a single `PlayerMayPay*Then` effect and stays refused.
-            "T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield \
-             | ValidCard$ Card.Self | OptionalDecider$ You | Execute$ TrigGain \
-             | TriggerDescription$ x.\n\
-             SVar:TrigGain:AB$ GainLife | Cost$ 1 Sac<1/Creature.YouCtrl/a creature> \
-             | LifeAmount$ 5",
-            "unclaimed parameter `GainLife.Cost`",
-        ),
-        (
             "T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield \
              | ValidCard$ Card.Self | Execute$ TrigGain | TriggerDescription$ x.\n\
              SVar:TrigGain:DB$ GainLife | LifeAmount$ 2 | OptionalDecider$ You",
@@ -708,15 +698,21 @@ fn a_may_with_a_generic_price_is_a_payment_that_buys_the_clause() {
         "{mana_and_life_text}"
     );
 
-    let script = parse(
+    let three_parts = read(
         "Name:X\nManaCost:1\nTypes:Artifact\n\
          T:Mode$ SpellCast | ValidCard$ Card.Blue | TriggerZones$ Battlefield \
          | OptionalDecider$ You | Execute$ TrigGainLife | TriggerDescription$ x.\n\
          SVar:TrigGainLife:AB$ GainLife | Cost$ 1 PayLife<1> Discard<1/Card> | Defined$ You | LifeAmount$ 1",
-    );
-    assert_eq!(
-        refusal_reason(&script, &cats(), None).as_deref(),
-        Some("unclaimed parameter `GainLife.Cost`")
+    )
+    .abilities
+    .join("\n");
+    assert!(
+        three_parts.contains(
+            "Effect::PlayerMayPayTogether(&PriceTogether { player: PlayerRel::You, \
+             cost: cost!(\"{1}\", PayLife(1), Discard(&Filter::Any)), \
+             paid: &[Effect::gain_life(1)]"
+        ),
+        "{three_parts}"
     );
 }
 

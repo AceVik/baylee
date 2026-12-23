@@ -109,7 +109,7 @@ and cloud haze; it is a layered image with shader effects, not a 3D city.
 the motion/still pixel comparison, audio measurements and automated checks.
 
 The [previous sanctuary sources](sanctuary.md) remain as historical authoring
-material. Current musical provenance is in [the memorial score](../music/memorial/README.md).
+material. The memorial's own piano performance left the client on 22.12.2026.
 
 ## The recorded soundtrack (18.11.2026)
 
@@ -118,7 +118,7 @@ own paid account on Artlist's AI toolkit (the model shown there as "Lyria 3
 Pro") from text prompts written for this project; not Artlist catalog music.
 Provenance and terms: `docs/legal.md` §5 ("The recorded soundtrack"). The
 client embeds the nine `.opus` files (`client-core::music::recorded`) and plays
-them as the default music theme.
+them; nothing else is played.
 
 | File | Master / preparation |
 | --- | --- |

@@ -373,6 +373,8 @@ pub mod fear_of_failed_tests;
 pub mod fear_of_falling;
 #[path = "dsk/fear_of_immobility.rs"]
 pub mod fear_of_immobility;
+#[path = "dsk/fear_of_impostors.rs"]
+pub mod fear_of_impostors;
 #[path = "dsk/fear_of_infinity.rs"]
 pub mod fear_of_infinity;
 #[path = "dsk/fear_of_isolation.rs"]
@@ -809,6 +811,8 @@ pub mod phenomenon_investigators;
 pub mod piggy_bank;
 #[path = "blb/pileated_provisioner.rs"]
 pub mod pileated_provisioner;
+#[path = "mb2/pinchy_mc_stingbutt.rs"]
+pub mod pinchy_mc_stingbutt;
 #[path = "dsk/piranha_fly.rs"]
 pub mod piranha_fly;
 #[path = "blb/playful_shove.rs"]
@@ -1149,6 +1153,8 @@ pub mod twist_reality;
 pub mod twitching_doll;
 #[path = "dsk/tyvar_the_pummeler.rs"]
 pub mod tyvar_the_pummeler;
+#[path = "dsk/unable_to_scream.rs"]
+pub mod unable_to_scream;
 #[path = "mb2/under_construction_skyscraper.rs"]
 pub mod under_construction_skyscraper;
 #[path = "dsk/under_the_skin.rs"]
@@ -1165,6 +1171,8 @@ pub mod unsettling_twins;
 pub mod unstoppable_slasher;
 #[path = "dsk/untimely_malfunction.rs"]
 pub mod untimely_malfunction;
+#[path = "dsk/unwanted_remake.rs"]
+pub mod unwanted_remake;
 #[path = "dsk/unwilling_vessel.rs"]
 pub mod unwilling_vessel;
 #[path = "dsc/ursine_monstrosity.rs"]

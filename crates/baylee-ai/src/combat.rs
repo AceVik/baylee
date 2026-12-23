@@ -34,6 +34,10 @@ pub(crate) struct Fighter {
     /// trade is judged by it, and it is a poor judge that is nonetheless
     /// the same one for both sides.
     pub worth: u32,
+    /// Whether a creature that blocks it is sacrificed at the end of combat,
+    /// as the Ring-bearer's blockers are from the third time the Ring tempts
+    /// its controller (CR 701.54c): lost whatever the damage does.
+    pub eats_blockers: bool,
 }
 
 impl Fighter {
@@ -47,7 +51,24 @@ impl Fighter {
             toughness: i32::from(o.toughness?) - i32::from(o.damage),
             keywords: o.keywords,
             worth: o.mana_value,
+            eats_blockers: false,
         })
+    }
+
+    /// [`Self::from_object`] with what the Ring gives its bearer in combat
+    /// (CR 701.54c), which stands on the controller's seat and not on the
+    /// creature: a creature with greater power can't block it, which is
+    /// skulk, and from the third ability on its blockers are lost.
+    ///
+    /// `ring` says whether the profile reads it at all
+    /// ([`AIProfile::RING_BEARER`](crate::AIProfile::RING_BEARER)).
+    pub(crate) fn in_view(view: &PlayerView, ring: bool, o: &PublicObject) -> Option<Self> {
+        let mut fighter = Self::from_object(o)?;
+        if ring && let Some(seat) = view.seat_of_ring_bearer(o.id) {
+            fighter.keywords |= KeywordSet::SKULK.bits();
+            fighter.eats_blockers = seat.ring_level() >= 3;
+        }
+        Some(fighter)
     }
 
     pub(crate) fn has(self, k: KeywordSet) -> bool {
@@ -90,7 +111,7 @@ pub(crate) fn exchange(attacker: Fighter, blocker: Fighter) -> Exchange {
     let a_kills = attacker.kills(blocker);
     let b_kills = blocker.kills(attacker);
     let shrinks = KeywordSet::WITHER.union(KeywordSet::INFECT);
-    match (attacker.strikes_first(), blocker.strikes_first()) {
+    let fought = match (attacker.strikes_first(), blocker.strikes_first()) {
         // Same step: both connect, whatever happens to either.
         (true, true) | (false, false) => Exchange {
             attacker_dies: b_kills,
@@ -126,6 +147,10 @@ pub(crate) fn exchange(attacker: Fighter, blocker: Fighter) -> Exchange {
                 blocker_dies: !b_kills && a_after.kills(blocker),
             }
         }
+    };
+    Exchange {
+        blocker_dies: fought.blocker_dies || attacker.eats_blockers,
+        ..fought
     }
 }
 
@@ -1112,7 +1137,7 @@ pub(crate) fn hold_back_for_the_crack_back(
         .filter(|s| !view.two_headed_giant() || s.player == victim)
         .filter(|s| !(attack_is_lethal && s.player == victim))
         .map(|s| {
-            creatures(view, s.player, |_| true)
+            creatures(board, s.player, |_| true)
                 .into_iter()
                 .filter(|f| {
                     !f.has(KeywordSet::DEFENDER) && !f.has(KeywordSet::CANT_ATTACK) && f.power > 0
@@ -1123,7 +1148,7 @@ pub(crate) fn hold_back_for_the_crack_back(
     let dies = |going: &[ObjectId]| -> i32 {
         let mut sorted = going.to_vec();
         sorted.sort_unstable();
-        let home = creatures(view, view.seat, |o| {
+        let home = creatures(board, view.seat, |o| {
             ready(o)
                 && (sorted.binary_search(&o.id).is_err()
                     || o.keywords & KeywordSet::VIGILANCE.bits() != 0)
@@ -1182,13 +1207,15 @@ pub(crate) fn breaks_through(board: &Board, going: &[ObjectId], victim: PlayerId
     board
         .view
         .seat(victim)
-        .is_some_and(|s| through(&attackers, &creatures(board.view, victim, ready)) >= s.life)
+        .is_some_and(|s| through(&attackers, &creatures(board, victim, ready)) >= s.life)
 }
 
 /// How much of `attackers` reaches `victim` past the creatures `victim` has
 /// ready to block, measured as [`breaks_through`] measures it.
 pub(crate) fn through_to(view: &PlayerView, attackers: &[Fighter], victim: PlayerId) -> i32 {
-    through(attackers, &creatures(view, victim, ready))
+    // What the Ring gives is its bearer's as an attacker, so the blockers
+    // are read without it.
+    through(attackers, &standing(view, false, victim, ready))
 }
 
 /// What each creature in `going` attacks when the attack does not win: the
@@ -1248,7 +1275,7 @@ pub(crate) fn aim(
         .collect();
     squad.sort_by_key(|(id, f)| (f.power, f.worth, id.slot()));
     let fighters: Vec<Fighter> = squad.iter().map(|(_, f)| *f).collect();
-    let blockers = creatures(board.view, victim, ready);
+    let blockers = creatures(board, victim, ready);
     let kills = |n: usize| through(&fighters[..n], &blockers) >= loyalty;
     // The fewest that kill it, by bisection: `through` is a greedy block and
     // not promised monotone in the attackers, so `hi` is only ever a count
@@ -1285,14 +1312,24 @@ pub(crate) fn aim(
 /// not, as they will be at the next combat: damage marked now is gone by
 /// then (CR 514.2).
 pub(crate) fn creatures(
+    board: &Board,
+    seat: PlayerId,
+    keep: impl Fn(&PublicObject) -> bool,
+) -> Vec<Fighter> {
+    standing(board.view, board.reads_ring(), seat, keep)
+}
+
+/// [`creatures`] without a board, `ring` as [`Fighter::in_view`] takes it.
+fn standing(
     view: &PlayerView,
+    ring: bool,
     seat: PlayerId,
     keep: impl Fn(&PublicObject) -> bool,
 ) -> Vec<Fighter> {
     view.combat_permanents(seat)
         .filter(|o| o.types.contains(TypeSet::CREATURE) && keep(o))
         .filter_map(|o| {
-            Fighter::from_object(o).map(|mut f| {
+            Fighter::in_view(view, ring, o).map(|mut f| {
                 f.toughness += i32::from(o.damage);
                 f
             })
@@ -1514,6 +1551,7 @@ mod tests {
             toughness,
             keywords: keywords.bits(),
             worth: 2,
+            eats_blockers: false,
         }
     }
 

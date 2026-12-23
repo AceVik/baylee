@@ -57,6 +57,7 @@ impl Lobby {
             self.health.unreachable = false;
             self.note(Phrase::GatewayBack);
         }
+        let event = self.choice_answered(event)?;
         match event {
             LobbyEvent::GatewayLost => {
                 self.invalidate_stats();
@@ -83,6 +84,7 @@ impl Lobby {
                 self.central_bound = false;
                 self.session_serial += 1;
                 self.invalidate_stats();
+                self.forget_chair_decks();
                 self.observations.clear();
                 self.renew_in = None;
                 self.performer = Performer::Gateway(token);
@@ -206,6 +208,10 @@ impl Lobby {
             }
             LobbyEvent::RoomList(body) => {
                 self.room_list = body;
+                None
+            }
+            LobbyEvent::ChairDecks(reading) => {
+                self.chair_decks_read(reading);
                 None
             }
             LobbyEvent::DeckRefused(refusal) => {

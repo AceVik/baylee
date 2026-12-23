@@ -207,6 +207,13 @@ FacedControllerDraws =
         [one] its controller draws a card
        *[other] its controller draws { $count } cards
     }
+# Surveil (CR 701.25), told without the keyword.
+# Arguments: count
+FacedControllerSurveils =
+    { $count ->
+        [one] its controller looks at the top card of their library and may put it into their graveyard
+       *[other] its controller looks at the top { $count } cards of their library and may put any of them into their graveyard
+    }
 # Arguments: count
 FacedMillDamage =
     { $count ->

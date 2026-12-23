@@ -193,6 +193,8 @@ pub mod frost_augur;
 pub mod frost_bite;
 #[path = "khm/frostpeak_yeti.rs"]
 pub mod frostpeak_yeti;
+#[path = "khm/frostpyre_arcanist.rs"]
+pub mod frostpyre_arcanist;
 #[path = "khm/funeral_longboat.rs"]
 pub mod funeral_longboat;
 #[path = "khm/fynn_the_fangbearer.rs"]
@@ -333,6 +335,8 @@ pub mod pact_of_the_serpent;
 pub mod path_to_the_world_tree;
 #[path = "khm/pilfering_hawk.rs"]
 pub mod pilfering_hawk;
+#[path = "khm/poison_the_cup.rs"]
+pub mod poison_the_cup;
 #[path = "khm/port_of_karfell.rs"]
 pub mod port_of_karfell;
 #[path = "khm/priest_of_the_haunted_edge.rs"]
@@ -461,6 +465,8 @@ pub mod surtland_flinger;
 pub mod surtland_frostpyre;
 #[path = "khm/tergrid_s_shadow.rs"]
 pub mod tergrid_s_shadow;
+#[path = "khm/the_bears_of_littjara.rs"]
+pub mod the_bears_of_littjara;
 #[path = "khm/the_bloodsky_massacre.rs"]
 pub mod the_bloodsky_massacre;
 #[path = "khm/the_three_seasons.rs"]

@@ -140,6 +140,7 @@ pub(crate) fn intersects(a: &[u64; 16], b: &[u64; 16]) -> bool {
         }
     }
     #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+    #[allow(clippy::cast_ptr_alignment)] // A v128 load or store takes any address.
     {
         use core::arch::wasm32::{v128, v128_and, v128_any_true, v128_load, v128_or};
         // SAFETY: `a` and `b` are valid 128-byte `[u64; 16]` arrays.
@@ -248,6 +249,7 @@ pub(crate) fn is_empty(a: &[u64; 16]) -> bool {
         }
     }
     #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+    #[allow(clippy::cast_ptr_alignment)] // A v128 load or store takes any address.
     {
         use core::arch::wasm32::{v128, v128_any_true, v128_load, v128_or};
         // SAFETY: `a` is a valid 128-byte `[u64; 16]` array; 16-byte loads are in bounds.
@@ -364,6 +366,7 @@ pub(crate) fn contains_all(a: &[u64; 16], b: &[u64; 16]) -> bool {
         }
     }
     #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+    #[allow(clippy::cast_ptr_alignment)] // A v128 load or store takes any address.
     {
         use core::arch::wasm32::{v128, v128_andnot, v128_any_true, v128_load, v128_or};
         // SAFETY: `a` and `b` are valid 128-byte `[u64; 16]` arrays; 16-byte loads are in bounds.
@@ -451,6 +454,7 @@ pub(crate) fn union_with(dst: &mut [u64; 16], src: &[u64; 16]) {
         }
     }
     #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
+    #[allow(clippy::cast_ptr_alignment)] // A v128 load or store takes any address.
     {
         use core::arch::wasm32::{v128, v128_load, v128_or, v128_store};
         // SAFETY: `dst` and `src` are disjoint valid 128-byte `[u64; 16]` arrays.

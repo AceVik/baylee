@@ -596,8 +596,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if self.state.effects.may_grant_graveyard_or_top_play() {
             for seat in 0..self.state.players.len() {
                 let seat = PlayerId::new(seat as u8);
-                // Whoever decides for this player neither sees those cards nor
-                // may choose one (CR 724.4).
+                // Whoever decides for this player (CR 724.5) does not see their
+                // cards outside the game (CR 724.4). The rules say no more:
+                // that they therefore cannot choose one of them is our
+                // conclusion, here as for a wish.
                 if seat == player && self.controlled_actor(player) != player {
                     continue;
                 }
@@ -682,10 +684,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             {
                 if self.can_pay_mana(
                     player,
-                    casting::SpendFor::OtherFrom(baylee_core::ids::DamageSourceRef {
-                        object: id,
-                        version: obj.version,
-                    }),
+                    casting::SpendFor::Special(
+                        baylee_core::ids::DamageSourceRef {
+                            object: id,
+                            version: obj.version,
+                        },
+                        casting::PaidAction::TurnFaceUp,
+                    ),
                     &cost.with_x(0),
                 ) {
                     legal.abilities.push((id, crate::choice::TURN_FACE_UP));
@@ -704,10 +709,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     };
                     if self.can_pay_mana(
                         player,
-                        casting::SpendFor::OtherFrom(baylee_core::ids::DamageSourceRef {
-                            object: id,
-                            version: obj.version,
-                        }),
+                        casting::SpendFor::Special(
+                            baylee_core::ids::DamageSourceRef {
+                                object: id,
+                                version: obj.version,
+                            },
+                            casting::PaidAction::UnlockDoor,
+                        ),
                         &cost,
                     ) {
                         legal.abilities.push((id, crate::choice::unlock_door(half)));
@@ -906,6 +914,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         if adj_cost < 0 && loyalty < (-i16::from(adj_cost)) as u16 {
                             continue;
                         }
+                        if adj_cost > 0 && !self.takes_loyalty(player, id) {
+                            continue;
+                        }
                         let price = self.activation_price(player, id, i, &Cost::FREE, None);
                         let payable = self.activation_affordable(player, id, &price, &[], 0);
                         self.offer_activation_payment(
@@ -956,7 +967,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 }
                 // Command-zone emblems may carry their own abilities without
                 // a printed card. The activation path reads this same list.
-                let granted = if matches!(from, ActivationZone::Hand | ActivationZone::Graveyard) {
+                let granted = if matches!(
+                    from,
+                    ActivationZone::Hand | ActivationZone::Graveyard | ActivationZone::Exile
+                ) {
                     Some(
                         crate::effects::granted_activated_among(
                             &self.state,

@@ -114,7 +114,7 @@ fn ivory_gargoyle_comes_back_for_a_draw_step() {
     lk::next_main(&mut e, P0);
     assert_eq!(lk::cards_in_hand(&e, P0), held, "the draw step is skipped");
     lk::float(&mut e, P0, &[(ManaColor::White, 5)]);
-    lk::use_ability(&mut e, P0, gargoyle, 0, &[], &[]);
+    lk::use_ability(&mut e, P0, gargoyle, 1, &[], &[]);
     assert_eq!(lk::zone_of(&e, back), Zone::Exile);
     lk::next_main(&mut e, P0);
     assert_eq!(lk::cards_in_hand(&e, P0), held + 1, "and only that one");

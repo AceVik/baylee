@@ -589,3 +589,15 @@ fn a_limited_sentence_with_two_events_is_one_ability() {
         "ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Creature.YouCtrl",
     ));
 }
+
+#[test]
+fn permanents_that_cant_phase_in() {
+    says(
+        &creature("S:Mode$ CantPhaseIn | ValidCard$ Card.phasedOutPermanent"),
+        &["static_ability!(Filter::Any, Modifier::CantPhaseIn)"],
+    );
+    // Whom else it might mean is not said here.
+    refused(&creature(
+        "S:Mode$ CantPhaseIn | ValidCard$ Creature.YouCtrl",
+    ));
+}

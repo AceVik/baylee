@@ -180,6 +180,10 @@ impl Tx<'_> {
             if self.zones_line(spec, chain).is_some() {
                 return Some(());
             }
+            self.put_back(&before, chain);
+            if self.zones2_line(spec, chain).is_some() {
+                return Some(());
+            }
             self.put_back(&refused, chain);
             None
         })
@@ -2531,9 +2535,9 @@ impl Tx<'_> {
             ));
         }
         self.zones_ends(sub);
-        // Nobody chooses to draw who may not (CR 121.3).
+        // Nobody chooses to draw what they may not (CR 121.2b, 121.3).
         Some(vec![captured(
-            &asks("EachPlayer", "Draw"),
+            &asks("EachPlayer", &format!("Draw({count})")),
             &then.join(", "),
         )])
     }

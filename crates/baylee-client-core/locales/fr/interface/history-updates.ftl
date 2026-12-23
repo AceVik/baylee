@@ -20,7 +20,6 @@ BackgroundFrames = En arrière-plan
 RowRestLimit = Fréquence d’images au repos
 AmbientEffects = Effets ambiants
 MasterVolume = Général
-EffectsVolume = Sons du jeu
 MuteInBackground = Silence en arrière-plan
 MuteAllAudio = Couper tout le son
 HelpMuteAllAudio = Coupe la musique et les effets sonores tout en conservant leurs niveaux

@@ -3,7 +3,7 @@
 use super::{damage_this_turn, live_context, matches_with_context};
 use crate::state::GameState;
 use crate::text_changes::RuleContext;
-use crate::zone::ZoneLocation;
+use crate::zone::{Zone, ZoneLocation};
 use baylee_cards_dsl::{Amount, CounterKind, Filter, ZoneSel};
 use baylee_core::ids::{ObjectId, PlayerId};
 
@@ -646,9 +646,11 @@ pub(crate) fn amount_with_event_amount(
         // wrong number. No card does (Kraven's Last Hunt and The Last Ronin
         // name their `when`'s own count, 28.11.2026); one that does needs the
         // resolution's journal kept for its condition instead.
-        Amount::EventAmount | Amount::ThisWay(_) | Amount::ThisWayBy { .. } => {
-            event_amount.unwrap_or(0)
-        }
+        Amount::EventAmount
+        | Amount::ThisWay(_)
+        | Amount::ThisWayBy { .. }
+        | Amount::PlayersThisWay(_)
+        | Amount::HighestThisWay(_) => event_amount.unwrap_or(0),
         Amount::EventManaValue => context.event_mana_value.unwrap_or(0),
         // Resolved in resolve.rs, which has the stack object these read.
         Amount::DevotionToManaColor
@@ -1140,7 +1142,8 @@ pub(crate) fn devotion_for_players(
 /// The mana symbols of any of `colors` in an object's mana cost (CR 107.4),
 /// each once, a hybrid symbol of two of them too. A face that only borrows its
 /// mana value from the front has no mana cost (CR 202.3b).
-pub(crate) fn mana_symbols_of(
+#[must_use]
+pub fn mana_symbols_of(
     object: &crate::object::GameObject,
     colors: baylee_core::color::ColorSet,
 ) -> u32 {
@@ -1148,11 +1151,7 @@ pub(crate) fn mana_symbols_of(
     if chars.front_mana_value.is_some() {
         return 0;
     }
-    let of_them = chars
-        .mana_cost
-        .symbols()
-        .filter(|symbol| symbol.colors().intersects(colors));
-    u32::try_from(of_them.count()).unwrap_or(u32::MAX)
+    chars.mana_cost.symbols_of(colors)
 }
 
 fn total_power_among(
@@ -1344,6 +1343,25 @@ pub(crate) fn subtypes_of_kind<'a>(
     u32::try_from(of_kind.iter().filter(|t| seen.contains(*t)).count()).unwrap_or(u32::MAX)
 }
 
+/// The version of `source` an ability means that is on the stack after its
+/// source has left: what that one exiled (CR 113.7a, 608.2h). `None` while the
+/// source is where it was.
+pub(crate) fn exiling_version(state: &GameState, source: ObjectId) -> Option<u32> {
+    // COMPAT(rules_revision 6): below it the cards were no longer found.
+    if state.rules_revision < 6 {
+        return None;
+    }
+    let object = state.object(source)?;
+    if matches!(object.zone, Zone::Battlefield | Zone::Stack) {
+        return None;
+    }
+    let version = object.version.checked_sub(1)?;
+    state
+        .damage_source(source, Some(version))
+        .is_some_and(|before| before.zone == Zone::Battlefield)
+        .then_some(version)
+}
+
 /// Cards in exile linked to `context.source` (at `source_version` if given,
 /// or its current version otherwise) that match `filter`.
 pub(crate) fn linked_exile_cards(
@@ -1516,6 +1534,18 @@ fn visit_zone(
         ZoneSel::LinkedExile => {
             for id in linked_exile_cards(state, you, context, None, &Filter::Any) {
                 visit(id);
+            }
+            return;
+        }
+        ZoneSel::LinkedPermanents => {
+            let source = state.source_identity(context.source);
+            for id in state.battlefield_seen() {
+                let link = source.map(crate::object::Rider::LinkedPermanent);
+                if link
+                    .is_some_and(|link| state.object(id).is_some_and(|o| o.riders.contains(&link)))
+                {
+                    visit(id);
+                }
             }
             return;
         }
@@ -1698,16 +1728,10 @@ pub(crate) fn player_counter_count(
     seat: PlayerId,
     kind: baylee_cards_dsl::CounterKind,
 ) -> u32 {
-    let Some(p) = state.players.get(usize::from(seat.get())) else {
-        return 0;
-    };
-    match kind {
-        baylee_cards_dsl::CounterKind::Poison => u32::from(p.poison),
-        baylee_cards_dsl::CounterKind::Energy => u32::from(p.energy),
-        baylee_cards_dsl::CounterKind::Rad => u32::from(p.rad),
-        baylee_cards_dsl::counters::EXPERIENCE => u32::from(p.experience),
-        _ => 0,
-    }
+    state
+        .players
+        .get(usize::from(seat.get()))
+        .map_or(0, |player| u32::from(player.counters_of(kind)))
 }
 
 /// Greatest number of cards in hand among active opponents of `you` (`0` if none).

@@ -47,7 +47,12 @@ pub(super) fn tables(
                 },
                 max_width: if wide { kit.m.px(910.0) } else { Val::Auto },
                 max_height: percent(100),
-                min_height: px(0),
+                // Over the lane it keeps room for its head and two rows.
+                min_height: if wide || phone {
+                    px(0)
+                } else {
+                    kit.m.px(300.0)
+                },
                 flex_direction: FlexDirection::Column,
                 padding: UiRect::all(px_fixed(kit.m.pad * 0.8)),
                 row_gap: px_fixed(kit.m.gap),
@@ -126,28 +131,12 @@ pub(super) fn tables(
             orders::field(commands, field, &orders::PLAY, "search");
             commands.entity(hunt).add_child(field);
             commands.entity(head).add_child(hunt);
-            // Beside the modes' tiles; without them the lane holds it.
-            if state.draws_activities() {
-                let off = starts_off(state, lang);
-                let create = controls::button_with_icon(
-                    commands,
-                    kit,
-                    crate::hud::glyph::PLUS,
-                    Phrase::CreateTableShort.text(lang),
-                    Weight::Primary,
-                    off.as_deref().map_or(Live::Yes, Live::No),
-                    None,
-                    Press::Play(PlayPress::CreateTable),
-                );
-                if off.is_none() {
-                    commands
-                        .entity(create)
-                        .insert(super::super::hint::HoverHint(
-                            Phrase::CreateTable.text(lang).to_string(),
-                        ));
-                }
-                orders::stop(commands, create, &orders::PLAY, "create");
-                commands.entity(head).add_child(create);
+            // Over the lane the head is the row that finds and opens a
+            // table; beside it that row opens the lane.
+            if tables_first(state, kit) {
+                let refresh = discovery::refresh_button(commands, state, kit);
+                let create = discovery::create_button(commands, state, kit);
+                commands.entity(head).add_children(&[refresh, create]);
             }
         }
         commands.entity(panel).add_child(head);
@@ -368,14 +357,10 @@ fn finish_tables(
             (Phrase::PageBack.text(lang), false, lobby.offset() > 0),
             (Phrase::PageMore.text(lang), true, lobby.more()),
         ] {
-            let b = controls::button_with_icon(
+            // The word carries its own arrow, on the side it points to.
+            let b = controls::button(
                 commands,
                 kit,
-                if forwards {
-                    crate::hud::glyph::ARROW_RIGHT
-                } else {
-                    crate::hud::glyph::ARROW_LEFT
-                },
                 label,
                 Weight::Ghost,
                 if lobby.busy() {

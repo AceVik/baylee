@@ -27,9 +27,7 @@ pub(super) fn start(
         AskNeeds::Nothing => true,
         AskNeeds::CardsInHand(n) => state.zones.list(ZoneLocation::Hand(p)).len() >= usize::from(n),
         AskNeeds::Search => search::allowed(state, res, p, p),
-        AskNeeds::Draw => state
-            .draw_limit(p)
-            .is_none_or(|limit| state.per_turn.draws[usize::from(p.get())] < limit),
+        AskNeeds::Draw(n) => super::lane_effects2::may_choose_to_draw(state, p, u32::from(n)),
     });
     left.sort_by_key(|&p| crate::battle::sba::apnap_distance(state, p));
     left.reverse();
@@ -82,6 +80,7 @@ pub(super) fn scry(
     if raw == 0 {
         return None;
     }
+    let raw = state.scries_instead(player, raw)?;
     let count = u8::try_from(raw).unwrap_or(u8::MAX);
     let looked: Vec<ObjectId> = state
         .zones

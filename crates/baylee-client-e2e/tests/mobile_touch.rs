@@ -188,9 +188,11 @@ fn team_gestures(view: Viewport, footer_top: f32) {
         let (x, y) = deck.centre();
         client.tap(at(x, y))?;
         client.wait_until("deck options for seat eight", |s| {
-            s.controls()
-                .iter()
-                .any(|c| c.press.starts_with("Room(RoomDeck(0, 7,"))
+            // The built-in decks stand on the shelf every AI may play from.
+            s.controls().iter().any(|c| {
+                c.press.starts_with("Room(RoomDeck(0, 7,")
+                    || c.press.starts_with("Room(AiDecks(Pick(")
+            })
         })?;
         client.screenshot("seat-eight-deck")?;
         Ok(())

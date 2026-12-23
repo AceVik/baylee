@@ -39,4 +39,15 @@ fn a_price_in_symbols_says_how_many_each_card_brings() {
     ] {
         assert!(text.contains(said), "{said} is missing in:\n{text}");
     }
+    assert!(!text.contains("you chose for it before"), "{text}");
+
+    // A short answer was given already: its card is not offered again.
+    let mut given = card(302, "Griselbrand");
+    given.colors = baylee_core::color::ColorSet::from_slice(&[baylee_core::color::Color::Black]);
+    asked.view.graveyards[0].push(given);
+    let text = told(&asked);
+    assert!(
+        text.contains("The cards you chose for it before have 4 of them"),
+        "{text}"
+    );
 }

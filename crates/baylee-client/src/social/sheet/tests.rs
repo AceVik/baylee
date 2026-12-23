@@ -207,8 +207,21 @@ fn friends_drawer_alone_never_blocks_behind_encryption_sheet_and_close_dismisses
         "opening Friends List alone must not cover it with the encryption modal"
     );
 
+    // In the waiting room the chat stands without anybody asking for it: the
+    // seats stay in sight until the player goes into its field.
+    let mut ui = app.world_mut().resource_mut::<ChatUi>();
+    ui.open = true;
+    ui.room = Some(Rect::new(0.0, 0.0, 800.0, 240.0));
+    app.update();
+    assert_eq!(app.world().resource::<ChatUi>().sheet, None);
+    app.world_mut().resource_mut::<ChatUi>().typing = true;
+    app.update();
+    let mut ui = app.world_mut().resource_mut::<ChatUi>();
+    assert_eq!(ui.sheet.take(), Some(Sheet::Encryption(None)));
+    ui.typing = false;
+    ui.room = None;
+
     // Opening Chat triggers the first-run encryption notice once.
-    app.world_mut().resource_mut::<ChatUi>().open = true;
     app.update();
     assert_eq!(
         app.world().resource::<ChatUi>().sheet,

@@ -3,14 +3,15 @@
 use super::*;
 use crate::zone::{Zone, ZonePosition};
 use baylee_cards_dsl::{
-    Amount, ChooseMove, ChooseZone, Filter, Modifier, PlayerFilter, PlayerRel, SearchCount,
-    SearchDistinct, TargetSpec, ZoneRef, static_ability,
+    Amount, ChooseMove, ChooseZone, Filter, Modifier, PlayCostMode, PlayCount, PlaySource,
+    PlayerFilter, PlayerRel, SearchCount, SearchDistinct, TargetSpec, ZoneRef, static_ability,
 };
 
 const BARGAIN: u32 = 8660;
 const NAMES: u32 = 8661;
 const PAIR: u32 = 8662;
 const POWERS: u32 = 8663;
+const RAID: u32 = 8664;
 const WARDEN: u32 = 8665;
 const RELIC: u32 = 8666;
 const IMP: u32 = 8667;
@@ -19,6 +20,8 @@ const GIANT: u32 = 8669;
 
 static THERE: Filter = Filter::InZone(ZoneRef::Library);
 static NONLAND: Filter = Filter::Not(&Filter::LAND);
+static NONLAND_THERE: Filter =
+    Filter::And(&[Filter::Not(&Filter::LAND), Filter::InZone(ZoneRef::Library)]);
 
 const fn search(filter: &'static Filter, count: SearchCount, distinct: SearchDistinct) -> Effect {
     Effect::SearchAndReveal {
@@ -124,11 +127,41 @@ static BY_POWER: &[Effect] = &[Effect::CaptureAffected {
     ],
 }];
 
+/// "Search target opponent's library for an artifact card. You may cast that
+/// card without paying its mana cost. Then that player shuffles."
+static RAIDING: &[Effect] = &[Effect::CaptureAffected {
+    first: &[Effect::SearchAndReveal {
+        library: PlayerRel::Chosen,
+        graveyard: false,
+        filter: &Filter::ARTIFACT,
+        count: SearchCount::Of(1),
+        distinct: SearchDistinct::Nothing,
+        reveal: true,
+    }],
+    then: &[
+        Effect::Play {
+            source: PlaySource::Remembered,
+            filter: &NONLAND_THERE,
+            controller: PlayerRel::You,
+            count: PlayCount::One,
+            cost: PlayCostMode::WithoutPayingManaCost,
+            cast_only: true,
+            copy: false,
+            exile_instead_of_graveyard: false,
+            optional: true,
+        },
+        Effect::ShuffleLibrary {
+            who: PlayerRel::Chosen,
+        },
+    ],
+}];
+
 const OPPONENT: Option<TargetReq> = Some(TargetReq::one(TargetSpec::AnyOpponent));
 static BARGAIN_ABILITIES: &[AbilityDef] = &[free(THREE, OPPONENT)];
 static NAMES_ABILITIES: &[AbilityDef] = &[free(DIFFERENT, None)];
 static PAIR_ABILITIES: &[AbilityDef] = &[free(EXACTLY, OPPONENT)];
 static POWERS_ABILITIES: &[AbilityDef] = &[free(BY_POWER, None)];
+static RAID_ABILITIES: &[AbilityDef] = &[free(RAIDING, OPPONENT)];
 /// "While an opponent is searching their library, they exile each card they
 /// find. You control them while they search."
 static WARDEN_ABILITIES: &[AbilityDef] = &[static_ability!(Filter::Any, Modifier::SearchTakeover)];
@@ -156,6 +189,7 @@ fn cards() -> Vec<&'static CardDef> {
         make(NAMES, "Names", "{0}", TypeSet::ARTIFACT, NAMES_ABILITIES),
         make(PAIR, "Pair", "{0}", TypeSet::ARTIFACT, PAIR_ABILITIES),
         make(POWERS, "Powers", "{0}", TypeSet::ARTIFACT, POWERS_ABILITIES),
+        make(RAID, "Raid", "{0}", TypeSet::ARTIFACT, RAID_ABILITIES),
         make(
             WARDEN,
             "Warden",
@@ -384,6 +418,33 @@ fn creatures_with_different_powers() {
     answer(&mut e, me(), &[imp]);
     settle(&mut e, me());
     assert_eq!((zone(&e, ogre), zone(&e, imp)), (Zone::Hand, Zone::Hand));
+}
+
+/// The card found is cast from where it is, before its owner shuffles.
+#[test]
+fn a_card_found_in_an_opponents_library_is_cast() {
+    for casts in [true, false] {
+        let (mut e, source) = table(RAID, them(), &[RELIC], &[]);
+        let before = shuffles(&e, them());
+        let relic = there(&e, them(), RELIC)[0];
+        begin(&mut e, source);
+        let (player, options, min, _) = asked(&mut e);
+        assert_eq!((player, options, min), (me(), vec![relic], 0));
+        answer(&mut e, me(), &[relic]);
+        let (player, options, ..) = asked(&mut e);
+        assert_eq!((player, options), (me(), vec![relic]));
+        assert_eq!(shuffles(&e, them()), before);
+        let cast = if casts { vec![relic] } else { Vec::new() };
+        answer(&mut e, me(), &cast);
+        settle(&mut e, me());
+        let played = e.state().object(relic).unwrap();
+        if casts {
+            assert_eq!((played.zone, played.controller), (Zone::Battlefield, me()));
+        } else {
+            assert_eq!(played.zone, Zone::Library);
+        }
+        assert_eq!(shuffles(&e, them()), before + 1);
+    }
 }
 
 /// Whoever controls the search exiles what is found, so the opponent has

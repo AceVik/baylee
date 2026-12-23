@@ -246,6 +246,19 @@ impl VirtualLog {
         self.fresh.clear();
     }
 
+    /// [`Self::replace`] for the same book in other words, read at `scroll`:
+    /// a card's text or a player's name arrived. The row being read stays in
+    /// its place, and every row keeps its height until it is measured again.
+    pub fn reword(&mut self, entries: Vec<Entry>, scroll: f32) {
+        self.book.clone_from(&entries);
+        if self.folding.is_some() {
+            // What the folds show of it, the next `fold_with` lays out.
+            self.refold = true;
+        } else {
+            self.show(entries, scroll);
+        }
+    }
+
     /// Adds display entries without rewriting any row already mounted.
     pub fn append(&mut self, entries: Vec<Entry>) {
         if entries.is_empty() {
@@ -295,6 +308,12 @@ impl VirtualLog {
         }
         self.folding = Some(generation);
         self.refold = false;
+        self.show(fold(&self.book, folds), scroll);
+    }
+
+    /// Lays out `shown` in place of what stood there, the row read at
+    /// `scroll` and the known heights kept.
+    fn show(&mut self, shown: Vec<Entry>, scroll: f32) {
         let mut known = BTreeMap::new();
         for index in 0..self.entries.len() {
             known.insert(row_key(&self.entries, index), self.heights[index]);
@@ -305,7 +324,6 @@ impl VirtualLog {
                 .saturating_sub(1);
             (row_key(&self.entries, index), scroll - self.offset(index))
         });
-        let shown = fold(&self.book, folds);
         self.heights = (0..shown.len())
             .map(|index| {
                 known

@@ -1,0 +1,3 @@
+ReturnToTheDraft = 次のラウンドはドラフトに戻って続けてください
+JoinTheRankedQueueToPlayAgain = もう一度ランク戦をするには、対戦相手を探し直してください
+ReturnToAdventureToPlayAgain = もう一度遊ぶには冒険の世界に戻ってください

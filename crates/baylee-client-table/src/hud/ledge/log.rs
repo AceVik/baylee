@@ -255,14 +255,19 @@ pub struct LogRevision {
 }
 
 impl LogRevision {
-    /// Whether what is drawn can be kept and only added to.
-    fn extends(&self, next: &Self, len: usize) -> bool {
+    /// Whether the lines are still written in the same words, so what is
+    /// drawn can be kept and only added to.
+    fn same_words(&self, next: &Self) -> bool {
+        self.roster == next.roster && self.texts == next.texts
+    }
+
+    /// Whether the list still shows the same lines, whoever reads them stays
+    /// where they are.
+    fn same_book(&self, next: &Self, len: usize) -> bool {
         self.panel == next.panel
-            && self.roster == next.roster
             && self.open
             && next.open
             && self.lang == next.lang
-            && self.texts == next.texts
             && self.seat == next.seat
             && self.rewrites == next.rewrites
             && self.search == next.search
@@ -528,15 +533,47 @@ pub fn sync_log(
     }
     let len = duel.log.len();
     let drawn = standing.is_some_and(|kids| !kids.is_empty());
-    if revision.extends(&next, len) && drawn {
+    let lookup = LogTexts(texts.as_deref());
+    let wording = wording(&duel, lang, &lookup);
+    let same_book = drawn && revision.same_book(&next, len);
+    let written = (!same_book || !revision.same_words(&next)).then(|| {
+        if search.active() {
+            (
+                search.results(
+                    &duel,
+                    duel.log.lines_whole(&wording),
+                    texts.as_deref(),
+                    &settings,
+                ),
+                PhaseRun::default(),
+            )
+        } else {
+            virtual_list::entries(&duel.log.lines(&wording))
+        }
+    });
+    // A card's text arrives with every new card, so a list that was drawn
+    // anew for it threw whoever read further up to its end. Only the note of
+    // an empty list, coming or going, is still drawn that way.
+    let stays = same_book
+        && written
+            .as_ref()
+            .is_none_or(|(entries, _)| !entries.is_empty() && revision.empty_note.is_none());
+    if stays {
         let Some((list, mut follow, mut scroll)) = lists.iter_mut().next() else {
             return;
         };
-        let lookup = LogTexts(texts.as_deref());
-        let wording = wording(&duel, lang, &lookup);
         let mut next_follow = *follow;
         let mut next_scroll = scroll.clone();
-        if len > revision.drawn {
+        if let Some((entries, run)) = written {
+            if len > revision.drawn && !next_follow.stuck {
+                next_follow.unseen = true;
+            }
+            revision.rows.reword(entries, next_scroll.y);
+            revision.drawn = len;
+            revision.run = run;
+            revision.texts = next.texts;
+            revision.roster = next.roster;
+        } else if len > revision.drawn {
             let from = revision.drawn;
             let mut run = revision.run;
             let entries = if search.active() {
@@ -594,21 +631,7 @@ pub fn sync_log(
     // Keep the frame, buttons and editor attached during a search. Full
     // redraws here used to drop pointer captures and reset caret scrolling.
     revision.rows.reset();
-    let lookup = LogTexts(texts.as_deref());
-    let wording = wording(&duel, lang, &lookup);
-    let (entries, run) = if search.active() {
-        (
-            search.results(
-                &duel,
-                duel.log.lines_whole(&wording),
-                texts.as_deref(),
-                &settings,
-            ),
-            PhaseRun::default(),
-        )
-    } else {
-        virtual_list::entries(&duel.log.lines(&wording))
-    };
+    let (entries, run) = written.unwrap_or_default();
     let list = if revision.panel == Some(panel)
         && revision.open
         && revision.lang == next.lang

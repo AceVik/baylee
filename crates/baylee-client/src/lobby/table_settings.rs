@@ -23,6 +23,7 @@
 use super::scrolling::{List, Scrolled};
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
+use crate::vista::Loops;
 use baylee_client_core::settings_map::Section;
 use bevy::ui::FocusPolicy;
 
@@ -72,6 +73,12 @@ pub(crate) fn open_asked(duel: Option<ResMut<crate::Duel>>, mut state: ResMut<Lo
     duel.settings_asked = false;
     duel.game_menu = false;
     stand_over_table(&mut state);
+}
+
+/// Opens the settings on one section, from a control elsewhere.
+pub(crate) fn open_at(state: &mut LobbyState, section: Section) {
+    state.settings = SettingsPane::Open;
+    crate::settingsui::show(state, section);
 }
 
 /// Opens the settings over a table, on a section offered there: the one
@@ -268,7 +275,7 @@ pub(crate) fn draw(
             GlobalZIndex(ROOT_Z),
         ))
         .id();
-    let (_, _, in_use, trial, _) = &kit_inputs;
+    let (_, _, in_use, trial, _, scenes) = &kit_inputs;
     let view = crate::settingsui::View {
         state: &state,
         prefs: prefs.all(),
@@ -277,6 +284,7 @@ pub(crate) fn draw(
         trial: trial
             .as_deref()
             .and_then(|t| t.previous.map(|_| t.seconds())),
+        stands_still: scenes.as_deref().and_then(Loops::stands_still),
         builds: crate::settingsui::builds(),
         metrics,
         scroll: scrolled.get(List::Settings),

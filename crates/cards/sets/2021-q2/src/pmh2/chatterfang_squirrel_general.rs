@@ -21,7 +21,7 @@ card!(
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green]),
     commander = CommanderRule::Legendary,
     keywords = KeywordSet::FORESTWALK,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Chatterfang, Squirrel General",
         mana_cost = mana!("{2}{G}"),
@@ -36,7 +36,7 @@ card!(
             controller_filter: &Filter::ControlledByYou,
             token_filter: &Filter::Any,
             bonus_token: &generated_tokens::SQUIRREL_1_1_GREEN,
-            match_count: false,
+            match_count: true,
             condition: None
         }),
         activated!(

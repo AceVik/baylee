@@ -111,10 +111,12 @@ fn programs(def: &'static CardDef) -> impl Iterator<Item = &'static [Effect]> {
 /// Another card of the shape is a name here and a game below, not a number.
 #[test]
 fn every_card_that_nests_frames_in_a_branch_is_played() {
-    // Aether Rift's two repetitions are played in its own file.
+    // Aether Rift's two repetitions are played in its own file, as is Kindred
+    // Charge's haste for each token of each creature.
     const PLAYED: &[&str] = &[
         "Aether Rift",
         "Covetous Urge",
+        "Kindred Charge",
         "Last Light of Durin's Day",
         "Psychic Intrusion",
         "Swift Warkite",
@@ -362,7 +364,7 @@ fn take(
     }
     lk::float(&mut e, P0, &ManaColor::ALL.map(|color| (color, 5)));
     cast_with_floating(&mut e, P0, taker);
-    lk::aim(&mut e, &[], &[lk::P1]);
+    lk::aim_player(&mut e, lk::P1);
     e
 }
 

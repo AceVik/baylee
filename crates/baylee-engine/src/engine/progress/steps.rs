@@ -63,6 +63,29 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// to pay for.
     #[allow(clippy::too_many_lines)]
     pub(crate) fn advance_step(&mut self) {
+        self.end_step(crate::state::ManaTurns::default());
+    }
+
+    /// Whether the step has not ended yet because of that question.
+    pub(crate) fn asks_what_mana_becomes(&self) -> bool {
+        matches!(self.pending_plan, Some(PlanKind::UnspentMana { .. }))
+    }
+
+    /// [`Self::advance_step`], once players have `said` what their unspent
+    /// mana becomes instead of being lost (CR 616.1). Asks the next one who
+    /// has a choice, and ends the step when nobody has.
+    #[allow(clippy::too_many_lines)] // the turn-based actions of each step, in the order of the turn
+    pub(crate) fn end_step(&mut self, said: crate::state::ManaTurns) {
+        if let Some((player, color)) = self.state.step_end_mana_choice(&said) {
+            self.pending = self.state.mana_turn_question(player, color);
+            self.pending_plan = Some(PlanKind::UnspentMana {
+                player,
+                color,
+                said,
+            });
+            self.awaiting_answer = true;
+            return;
+        }
         // The step that is ending, ends: every player's mana pool empties
         // (CR 500.5, and CR 106.4 from the other side). This is the only
         // place a step or phase ever changes, and it is *before* the match
@@ -90,12 +113,20 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
         }
         if special {
-            self.state.lose_unspent_mana_at_step_end();
+            self.state.lose_unspent_mana_at_step_end(&said);
         }
         // CR 702.57b: a card revealed in hand to pay a forecast cost remains
         // revealed until it leaves the hand or until that step or phase ends.
         self.clear_opening_hand_reveals();
-        let (phase, step) = (self.state.turn.phase, self.state.turn.step);
+        let (phase, mut step) = (self.state.turn.phase, self.state.turn.step);
+        if step == Step::Untap
+            && self
+                .active_heads()
+                .any(|head| self.state.skips_upkeep_step(head))
+        {
+            // The turn goes on as after an upkeep that never began.
+            step = Step::Upkeep;
+        }
         let (next_phase, next_step) = match (phase, step) {
             _ if self.state.ending.is_some() => self.step_after_ending(),
             (_, Step::Untap) => {

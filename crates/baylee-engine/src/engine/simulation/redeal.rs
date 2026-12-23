@@ -612,6 +612,7 @@ const fn rider_object(rider: &Rider) -> Option<ObjectId> {
         | Rider::EventSubject(source)
         | Rider::EventAbility(source)
         | Rider::CreatedBy(source)
+        | Rider::LinkedPermanent(source)
         | Rider::ReanimatedCreature {
             creature: source, ..
         }
@@ -666,6 +667,7 @@ const fn rider_object(rider: &Rider) -> Option<ObjectId> {
         | Rider::ClassLevel(_)
         | Rider::Suspected
         | Rider::Solved
+        | Rider::Harnessed
         | Rider::RiotHaste
         | Rider::RevealedFromOpeningHand
         | Rider::Suspend
@@ -758,6 +760,7 @@ const fn rider_object(rider: &Rider) -> Option<ObjectId> {
         | Rider::SecondChosenPlayer(_)
         | Rider::SecretChosenPlayer { .. }
         | Rider::SecretChosenNumber { .. }
-        | Rider::UsedChosenNumbers(_) => None,
+        | Rider::UsedChosenNumbers(_)
+        | Rider::CounterJustPut(..) => None,
     }
 }

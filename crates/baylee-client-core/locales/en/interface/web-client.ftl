@@ -42,3 +42,9 @@ WebReload = Baylee was updated. Reload this page to get the new version.
 
 # What a test version is, for a browser on a phone or a tablet, whichever it is.
 WebTestVersion = This is a test version for phones and tablets. It isn't as far along as the desktop version, touch controls above all. Some things that work on the desktop may not work properly here yet. For the full experience, use Baylee on Windows, Linux or Mac.
+
+# Why a deck was not saved, after `SeatNotSaved`: the browser's storage is off.
+StoreShut = this browser lets the page save nothing
+
+# Why a deck was not saved, after `SeatNotSaved`: the browser's storage is full.
+StoreFull = this browser's storage for the page is full

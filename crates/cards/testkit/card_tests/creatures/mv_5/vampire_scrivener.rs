@@ -50,11 +50,14 @@ fn two_attackers_take_life_once() {
 }
 
 /// Two creatures with lifelink are two gains of life (CR 702.15e), before the
-/// revision and after it.
+/// revision and after it. Beside them Exquisite Blood sees one loss of all the
+/// damage: a third gain, where it was a third and a fourth.
 #[test]
 fn two_with_lifelink_give_life_twice() {
-    for revision in [5, 6] {
-        let counters = after_two_attack(revision, index::VAMPIRE_NIGHTHAWK, &[]);
-        assert_eq!(counters, (2, 1), "revision {revision}");
+    for (revision, watched) in [(5, 4), (6, 3)] {
+        for (board, gains) in [(&[][..], 2), (&[index::EXQUISITE_BLOOD], watched)] {
+            let counters = after_two_attack(revision, index::VAMPIRE_NIGHTHAWK, board);
+            assert_eq!(counters, (gains, 1), "revision {revision}");
+        }
     }
 }

@@ -282,8 +282,7 @@ impl TabFilter {
 
     /// Whether `line` of `conv` shows. A message or a line this client wrote
     /// (a command's answer, a refusal) shows where its conversation does;
-    /// a server notice and the "New table" divider need
-    /// [`Self::notices`] too.
+    /// a server notice needs [`Self::notices`] too.
     #[must_use]
     pub fn admits(&self, conv: &ConvId, line: &ChatLine) -> bool {
         if !self.admits_conv(conv) {
@@ -291,7 +290,7 @@ impl TabFilter {
         }
         match line.kind {
             LineKind::Message { .. } | LineKind::Notice { .. } => true,
-            LineKind::Server { .. } | LineKind::Divider => self.notices,
+            LineKind::Server { .. } => self.notices,
         }
     }
 

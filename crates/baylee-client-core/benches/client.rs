@@ -1,5 +1,5 @@
 //! What the client spends outside the renderer, per call: one second of the
-//! score, a busy table's view decoded from the wire, a felt's vein table, a
+//! soundtrack, a busy table's view decoded from the wire, a felt's vein table, a
 //! table laid out for an arrangement (what every rebuild of the board pays).
 //! `docs/perf-client.md` has the numbers.
 //!
@@ -19,53 +19,15 @@ use std::{hint::black_box, sync::Arc};
 #[path = "client/storm.rs"]
 mod storm;
 
+/// One second of a bed as the soundtrack's worker mixes it, settled first.
 fn music(c: &mut Criterion) {
-    // Each tune is settled into the score first: the opening seconds play
-    // fewer voices.
-    c.bench_function("music/one_second/frame_by_frame", |b| {
-        let mut tune = Tune::new();
-        for _ in 0..RATE * 4 {
-            tune.frame();
-        }
-        b.iter(|| {
-            for _ in 0..RATE {
-                black_box(tune.frame());
-            }
-        });
-    });
-    c.bench_function("music/one_second/stream", |b| {
-        let mut tune = Tune::new();
-        for _ in 0..RATE * 4 {
-            tune.frame();
-        }
-        b.iter(|| {
-            for _ in 0..RATE * 2 {
-                black_box(tune.next());
-            }
-        });
-    });
-    // One second of each scene as the audio thread pulls it, settled first.
-    let table = |tension: f32| ScoreRequest {
-        scene: Scene::Table,
-        tension,
-        own_turn: true,
-        ..ScoreRequest::default()
-    };
-    for (name, request) in [
-        (
-            "lobby",
-            ScoreRequest {
-                scene: Scene::Lobby,
-                ..ScoreRequest::default()
-            },
-        ),
-        ("calm", table(0.05)),
-        ("tension", table(0.6)),
-        ("climax", table(0.95)),
-    ] {
+    for (name, scene) in [("lobby", Scene::Lobby), ("table", Scene::Table)] {
         c.bench_function(&format!("music/one_second/{name}"), |b| {
             let control = Arc::new(ScoreControl::default());
-            control.set(request);
+            control.set(ScoreRequest {
+                scene,
+                ..ScoreRequest::default()
+            });
             let mut tune = Tune::with_control(control);
             for _ in 0..RATE * 12 {
                 tune.next();

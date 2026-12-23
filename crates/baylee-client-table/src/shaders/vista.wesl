@@ -1,7 +1,7 @@
 // Baylee's World (front door) & an enchanted tavern (lobby interior).
 // Each scene is a 16:9 still (`sanctuary`, 3840 × 2160) with a moving picture
 // of our own over it: an AVIF loop at 3840 × 2160, handed in as its three
-// 8-bit planes (`vista::loops`).
+// 8-bit planes (`vista::loops`), or in a browser as the RGB picture it made of them.
 // All textures are original; live effects never sample card art.
 import bevy_ui_render::ui_vertex_output::UiVertexOutput;
 
@@ -27,7 +27,7 @@ const MOVE_FROM: f32 = 0.010;
 const MOVE_TO: f32 = 0.055;
 
 // 8-bit limited-range BT.709 Y′CbCr (what the shipped loops hold, and what
-// `loops::work` refuses anything else for) to linear light.
+// `loops::reel` refuses anything else for) to linear light.
 fn linear_of(y: f32, u: f32, v: f32) -> vec3<f32> {
     let luma = (y - 16.0 / 255.0) * (255.0 / 219.0);
     let cb = (u - 128.0 / 255.0) * (255.0 / 224.0);
@@ -43,6 +43,15 @@ fn linear_of(y: f32, u: f32, v: f32) -> vec3<f32> {
     return select(high, low, encoded <= vec3<f32>(0.04045));
 }
 
+// One pixel of a frame, whichever way it came: an RGB picture is an sRGB
+// texture, which the sampler has made linear already.
+fn frame_of(y: vec4<f32>, u: f32, v: f32) -> vec3<f32> {
+    if params.moving.z > 0.5 {
+        return y.rgb;
+    }
+    return linear_of(y.r, u, v);
+}
+
 // The moving picture over its still. Where the running frame agrees with the
 // loop's first frame nothing is moving, and the still's own detail (the still
 // less that first frame, which is the still at the loop's size) is drawn over
@@ -52,8 +61,8 @@ fn moving(still: vec3<f32>, uv: vec2<f32>) -> vec3<f32> {
     if params.moving.x <= 0.0 {
         return still;
     }
-    let now = linear_of(
-        textureSample(loop_y, sanctuary_sampler, uv).r,
+    let now = frame_of(
+        textureSample(loop_y, sanctuary_sampler, uv),
         textureSample(loop_u, sanctuary_sampler, uv).r,
         textureSample(loop_v, sanctuary_sampler, uv).r,
     );
@@ -61,8 +70,8 @@ fn moving(still: vec3<f32>, uv: vec2<f32>) -> vec3<f32> {
     if params.moving.y >= 1.0 {
         return mix(still, now, clamp(params.moving.x, 0.0, 1.0));
     }
-    let first = linear_of(
-        textureSample(first_y, sanctuary_sampler, uv).r,
+    let first = frame_of(
+        textureSample(first_y, sanctuary_sampler, uv),
         textureSample(first_u, sanctuary_sampler, uv).r,
         textureSample(first_v, sanctuary_sampler, uv).r,
     );

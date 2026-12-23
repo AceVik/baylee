@@ -119,6 +119,40 @@ fn the_crown_is_on_the_monarchs_plate() {
     assert_eq!(crowns(&view), [PlayerId::new(2)]);
 }
 
+/// The Ring's circle and its level stand on the plate of every player it
+/// tempted and on no other, at any count of seats.
+#[test]
+fn the_ring_is_on_the_plate_of_whom_it_tempted() {
+    use crate::hud::ringmark::{RingItem, RingMark};
+    for seats in 1..=8_u8 {
+        let mut view = baylee_client_core::test_support::ViewBuilder::new(seats).build();
+        let rings = |view: &PlayerView| -> Vec<PlayerId> {
+            let mut app = plates_over(view);
+            let mut marks: Vec<_> = app
+                .world_mut()
+                .query::<&RingMark>()
+                .iter(app.world())
+                .map(|mark| mark.player)
+                .collect();
+            let items = app
+                .world_mut()
+                .query::<&RingItem>()
+                .iter(app.world())
+                .count();
+            assert_eq!(items, marks.len(), "a circle, a number");
+            marks.sort_unstable();
+            marks
+        };
+        assert!(rings(&view).is_empty());
+        view.seats[usize::from(seats - 1)].ring_temptations = 2;
+        assert_eq!(rings(&view), [PlayerId::new(seats - 1)]);
+        for seat in &mut view.seats {
+            seat.ring_temptations = 4;
+        }
+        assert_eq!(rings(&view).len(), usize::from(seats));
+    }
+}
+
 /// The owner's rule for the plate: everything written on it lets the
 /// pointer through, so the plate itself takes the hover and the press.
 /// Red if any label, icon or line under a plate is pickable — which is
@@ -722,6 +756,7 @@ fn the_plate_holds_its_widest_lines() {
     seat.graveyard_count = 88;
     seat.poison = 9;
     seat.energy = 99;
+    seat.ring_temptations = 4;
     seat.commander_damage.push(baylee_view::CommanderDamage {
         source: ObjectId::new(9, 0),
         amount: 20,

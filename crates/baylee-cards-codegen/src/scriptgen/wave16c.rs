@@ -868,6 +868,7 @@ impl Tx<'_> {
                 "TargetSpec::AnyPlayer"
                     | "TargetSpec::AnyOpponent"
                     | "TargetSpec::PlayerWhoAttackedThisTurn"
+                    | "TargetSpec::ActiveOpponent"
                     | "TargetSpec::Player(PlayerRel::Chosen)"
             )
         });

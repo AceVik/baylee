@@ -309,7 +309,7 @@ impl Part {
                 } else {
                     let loss = life_loss.loss(state, player, self.view.amount);
                     if loss > 0 {
-                        state.change_life(player, -loss, Cause::Effect);
+                        state.change_life_by_exactly(player, -loss, Cause::Effect);
                     }
                 }
                 state.record_player_damage_result(

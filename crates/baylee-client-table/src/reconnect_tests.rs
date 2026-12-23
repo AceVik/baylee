@@ -667,3 +667,106 @@ fn a_spectator_is_told_only_that_the_connection_is_lost() {
         );
     }
 }
+
+/// A duel asked "pay 2 life?" about the ability it just activated, whose two
+/// symbols the player settled as mana and then life.
+fn asked_about_two_symbols(duel: &mut Duel) {
+    let me = PlayerId::new(0);
+    duel.curtain_up = true;
+    duel.life_answers = Some(phyrexian::LifeAnswers::of_an_ability(&[false, true]));
+    duel.interaction = Some(Interaction::new(
+        Pending::YesNo {
+            player: me,
+            prompt: baylee_engine::choice::YesNoPrompt::PayLife {
+                amount: 2,
+                permanent: None,
+            },
+            source: Some(baylee_core::ids::AbilityRef::new(
+                baylee_core::ids::CardIndex::new(1),
+                0,
+            )),
+        },
+        me,
+    ));
+}
+
+/// A ranked hold drops what was on its way out. The answer dropped with it is
+/// still the one the standing question gets: before, the next symbol's went
+/// out in its place and 2 life were paid for the wrong one.
+#[test]
+fn an_answer_about_life_lost_with_the_link_is_given_again() {
+    let (mut app, link, _dials) = app_with(LinkState::Up, ORDINARY);
+    app.add_message::<Sent>()
+        .add_systems(PostUpdate, super::flush_outbox);
+    let no = [PlayerAction::YesNo(false)];
+    {
+        let mut duel = app.world_mut().resource_mut::<Duel>();
+        asked_about_two_symbols(&mut duel);
+        take_the_chosen_life(&mut duel);
+        assert_eq!(duel.outbox, no);
+    }
+    *link.lock().unwrap() = LinkState::RankedHold(Phrase::RankedHostHold);
+    app.update();
+    {
+        let mut duel = app.world_mut().resource_mut::<Duel>();
+        assert!(duel.outbox.is_empty() && duel.link_note.is_some());
+        take_the_chosen_life(&mut duel);
+        assert!(duel.outbox.is_empty(), "nothing leaves while it is held");
+    }
+    *link.lock().unwrap() = LinkState::Up;
+    app.update();
+    let mut duel = app.world_mut().resource_mut::<Duel>();
+    take_the_chosen_life(&mut duel);
+    assert_eq!(duel.outbox, no, "the first symbol's answer, again");
+    // Sent this time, and the second symbol's question gets its own.
+    duel.take_outbox();
+    take_the_chosen_life(&mut duel);
+    assert_eq!(duel.outbox, [PlayerAction::YesNo(true)]);
+}
+
+/// An answer that had left when the hold came may have arrived or not. The
+/// question standing after it is then the player's: the next symbol's answer
+/// could be 2 life for the one before.
+#[test]
+fn an_answer_about_life_that_may_be_lost_leaves_the_rest_to_the_player() {
+    let (mut app, link, _dials) = app_with(LinkState::Up, ORDINARY);
+    app.add_message::<Sent>()
+        .add_systems(PostUpdate, super::flush_outbox);
+    {
+        let mut duel = app.world_mut().resource_mut::<Duel>();
+        asked_about_two_symbols(&mut duel);
+        take_the_chosen_life(&mut duel);
+        assert_eq!(duel.take_outbox(), [PlayerAction::YesNo(false)]);
+        // Something else waits to go when the hold comes.
+        duel.outbox.push(PlayerAction::SetPriorityHold(
+            baylee_engine::choice::PriorityHold::Always,
+        ));
+    }
+    *link.lock().unwrap() = LinkState::RankedHold(Phrase::RankedHostHold);
+    app.update();
+    *link.lock().unwrap() = LinkState::Up;
+    app.update();
+    let mut duel = app.world_mut().resource_mut::<Duel>();
+    assert!(duel.interaction.is_some());
+    take_the_chosen_life(&mut duel);
+    assert!(duel.outbox.is_empty() && duel.life_answers.is_none());
+}
+
+/// A lost connection puts the armed deed down, and the life chosen for it
+/// with it.
+#[test]
+fn a_reconnect_forgets_the_life_that_was_chosen() {
+    let (mut app, link, _dials) = app_with(LinkState::Up, ORDINARY);
+    app.update();
+    {
+        let mut duel = app.world_mut().resource_mut::<Duel>();
+        asked_about_two_symbols(&mut duel);
+        duel.pay_staged.pay_by_life(0b1);
+        duel.pay_for = Some(PayFor::Armed(ObjectId::new(7, 0), RunEnd::Cast));
+    }
+    *link.lock().unwrap() = LinkState::Down;
+    app.update();
+    let duel = app.world().resource::<Duel>();
+    assert_eq!((duel.pay_staged.by_life(), duel.pay_for), (0, None));
+    assert!(duel.life_answers.is_none() && duel.settled_deed.is_none());
+}

@@ -7,5 +7,6 @@ mod blessed_wind;
 mod crush_of_wurms;
 mod denying_wind;
 mod dragonstorm;
+mod infinite_diversity;
 mod plague_wind;
 mod volley_of_boulders;

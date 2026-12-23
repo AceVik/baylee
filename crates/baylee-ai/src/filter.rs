@@ -96,7 +96,7 @@ use baylee_cards_dsl::{AbilityDef, Effect, Filter, PlayerRel, SpellMode, ZoneRef
 use baylee_core::ids::{ObjectId, PlayerId};
 use baylee_core::mana::ManaCost;
 use baylee_engine::choice::{CastModeDesc, CastModeKind};
-use baylee_view::{ObjectStatus, PlayerView, PublicObject, RulesFace, Step};
+use baylee_view::{ObjectStatus, PermanentMark, PlayerView, PublicObject, RulesFace, Step};
 
 use crate::HeuristicAgent;
 
@@ -297,6 +297,16 @@ impl HeuristicAgent {
             Filter::Monocolored => Some(object.colors.len() == 1),
             Filter::FaceDown => Some(object.status.contains(baylee_view::ObjectStatus::FACE_DOWN)),
             Filter::Suspected => Some(object.suspected),
+            Filter::Monstrous => self.mark(object, PermanentMark::Monstrous),
+            Filter::Renowned => self.mark(object, PermanentMark::Renowned),
+            Filter::Saddled => self.mark(object, PermanentMark::Saddled),
+            Filter::Solved => self.mark(object, PermanentMark::Solved),
+            // A designation of the battlefield; a card that left it was the
+            // bearer in the engine's journal, which a view does not carry.
+            Filter::RingBearer if !self.profile.plays(crate::AIProfile::RING_BEARER) => None,
+            Filter::RingBearer => {
+                (zone == ZoneRef::Battlefield).then(|| view.seat_of_ring_bearer(object.id).is_some())
+            }
             Filter::Modified => {
                 use baylee_core::generated::subtypes::{artifact::EQUIPMENT, enchantment::AURA};
                 if zone != ZoneRef::Battlefield
@@ -395,6 +405,19 @@ impl HeuristicAgent {
                     !other.status.is_face_down() && other.name == object.name
                 }) {
                     match self.filter_matches(inner, view, other, ZoneRef::Battlefield, this) {
+                        Some(true) => return Some(true),
+                        Some(false) => {}
+                        None => unknown = true,
+                    }
+                }
+                (!unknown).then_some(false)
+            }
+            Filter::SharesNameWithCardInGraveyard(inner) => {
+                let mut unknown = false;
+                for other in view.graveyards.iter().flatten().filter(|other| {
+                    !object.name.is_empty() && other.name == object.name
+                }) {
+                    match self.filter_matches(inner, view, other, ZoneRef::Graveyard, this) {
                         Some(true) => return Some(true),
                         Some(false) => {}
                         None => unknown = true,
@@ -508,6 +531,10 @@ impl HeuristicAgent {
             }
             Filter::ControlledBy(rel) => player_rel_for_seat(self, view, object.controller, *rel, this),
             Filter::OwnedBy(rel) => player_rel_for_seat(self, view, object.owner, *rel, this),
+            Filter::AttachedToPlayer(rel) => match object.attached_player() {
+                Some(host) => player_rel_for_seat(self, view, host, *rel, this),
+                None => Some(false),
+            },
             Filter::AttackingYouOrYourPlaneswalker => {
                 attacking_you_or_planeswalker(view, object.id, you, false)
             }
@@ -598,13 +625,12 @@ impl HeuristicAgent {
             // documentation with the reason each one is a refusal and not an
             // omission; a caller gets `None` and falls back.
             // Ability removal and granted mana abilities require engine evaluation.
-            Filter::Saddled
-            | Filter::Monstrous
-            | Filter::OwnedBySourceOwner
+            Filter::OwnedBySourceOwner
             | Filter::HasWatermark
             | Filter::SharesWatermarkWithSource
             | Filter::UnCard
             | Filter::Kicked
+            | Filter::PreparedSpell
             | Filter::CastUsingTeamwork
             | Filter::CastFromHand
             | Filter::WasCast
@@ -631,7 +657,6 @@ impl HeuristicAgent {
             | Filter::PowerLessThanSourcePower
             | Filter::ToughnessLessThanSourcePower
             | Filter::EnteredThisTurn
-            | Filter::Solved
             | Filter::PutIntoGraveyardThisTurn
             | Filter::SurveilledByYouThisTurn
             | Filter::YouPutCounterOnThisTurn(_)
@@ -689,7 +714,6 @@ impl HeuristicAgent {
         | Filter::HasDealtCombatDamage
         | Filter::DealtDamageToPlayerThisTurn(_)
         | Filter::Goaded
-        | Filter::Renowned
         | Filter::Transformed
         | Filter::BlockedThisTurn
         | Filter::AttackedDuringControllersLastTurn
@@ -705,7 +729,6 @@ impl HeuristicAgent {
         | Filter::NotControlledByReferenceController
         | Filter::LowestManaValueOnBattlefield(_)
         | Filter::GreatestPowerOfItsController(_)
-        | Filter::RingBearer
         | Filter::CmcEqualsYourUnspentMana
         | Filter::ControlledByChooser
         | Filter::CmcAtMostAmount(_)
@@ -724,6 +747,8 @@ impl HeuristicAgent {
         | Filter::SharesCardTypeWithRemembered
         | Filter::SharesNameWithRemembered
         | Filter::SharesCardTypeWithReference
+        | Filter::SharesNameWithReference
+        | Filter::PowerAtMostReference
         | Filter::CastForBlitz
         | Filter::FirstMatchingSpellThisTurn(_)
         | Filter::NthMatchingSpellThisTurn(..)
@@ -1705,6 +1730,7 @@ impl HeuristicAgent {
             }
             Effect::DestroyAll { filter, .. }
             | Effect::ExileAll { filter, .. }
+            | Effect::PutAllInLibrary { filter, .. }
             | Effect::TapAll { filter }
             | Effect::ToggleTapAll { filter }
             | Effect::DealDamageEach { filter, .. } => {

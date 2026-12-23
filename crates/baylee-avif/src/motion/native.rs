@@ -97,33 +97,3 @@ impl Decoder {
         }
     }
 }
-
-#[cfg(not(any(
-    target_os = "windows",
-    target_os = "linux",
-    target_os = "android",
-    target_os = "macos",
-    target_os = "ios"
-)))]
-pub(super) enum Decoder {}
-
-#[cfg(not(any(
-    target_os = "windows",
-    target_os = "linux",
-    target_os = "android",
-    target_os = "macos",
-    target_os = "ios"
-)))]
-impl Decoder {
-    pub(super) fn av1(_: &[u8], _: &Track, _: &[u8]) -> Result<Self, Error> {
-        Err(Error::Unsupported("no hardware decoder"))
-    }
-
-    pub(super) fn hevc(_: &[u8], _: &Hevc) -> Result<Self, Error> {
-        Err(Error::Unsupported("no hardware decoder"))
-    }
-
-    pub(super) fn render(&mut self, _: &[u8], _: &mut Output<'_>) -> Result<(), Error> {
-        match *self {}
-    }
-}

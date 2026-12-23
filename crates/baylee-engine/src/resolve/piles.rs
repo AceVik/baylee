@@ -88,7 +88,9 @@ pub(super) fn ask_separator(
 #[must_use]
 pub fn resume_pile(state: &mut GameState, res: &mut Resolution, index: usize) -> Flow {
     subjects::begin_resume(state, res);
-    let flow = resume_pile_inner(state, res, index);
+    let flow = super::lane_effects2::answered(state, res, |state, res| {
+        resume_pile_inner(state, res, index)
+    });
     subjects::flush(state, res);
     flow
 }
@@ -194,8 +196,19 @@ pub(super) fn finish_split(
 ///
 /// # Panics
 /// If no such choice is suspended.
-#[allow(clippy::too_many_lines)]
 pub fn resume_chosen_player(state: &mut GameState, res: &mut Resolution, chosen: PlayerId) -> Flow {
+    let given = || super::token_offer::Given::Player(chosen);
+    super::token_offer::after_answer(state, res, given, |state, res| {
+        resume_chosen_player_inner(state, res, chosen)
+    })
+}
+
+#[allow(clippy::too_many_lines)] // one arm for each question
+fn resume_chosen_player_inner(
+    state: &mut GameState,
+    res: &mut Resolution,
+    chosen: PlayerId,
+) -> Flow {
     match res.awaiting.take() {
         Some(AwaitingOp::ProliferatePoison(selection, mut skip)) => {
             let since = state.journal.last_seq();
@@ -223,6 +236,9 @@ pub fn resume_chosen_player(state: &mut GameState, res: &mut Resolution, chosen:
             };
             super::subjects::flush(state, res);
             flow
+        }
+        Some(AwaitingOp::StandIn(waiting)) => {
+            super::departed::stood_in(state, res, *waiting, chosen)
         }
         Some(AwaitingOp::ChoosePlayerFrom) => {
             super::subjects::begin_resume(state, res);

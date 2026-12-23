@@ -212,7 +212,6 @@ WorldGlow = Halo lumineux
 WorldVignette = Vignettage
 WorldShadows = Ombres dynamiques
 WorldAmbience = Ambiance
-WorldEffects = Effets sonores
 
 LookSidePart = Raie de côté
 LookPageboy = Coupe au bol

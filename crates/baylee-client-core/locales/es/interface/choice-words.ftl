@@ -155,6 +155,11 @@ FacedControllerDraws =
         [one] su controlador roba una carta
        *[other] su controlador roba { $count } cartas
     }
+FacedControllerSurveils =
+    { $count ->
+        [one] su controlador mira la primera carta de su biblioteca y puede ponerla en su cementerio
+       *[other] su controlador mira las primeras { $count } cartas de su biblioteca y puede poner cualquier cantidad de ellas en su cementerio
+    }
 FacedMillDamage =
     { $count ->
         [one] su controlador muele una carta: recibes daño igual a su valor de maná

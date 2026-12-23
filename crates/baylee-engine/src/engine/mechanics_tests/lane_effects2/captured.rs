@@ -242,7 +242,8 @@ fn only_what_was_not_attached_there_becomes_attached() {
     }
 }
 
-/// Every player named gets the tokens, and they are tapped.
+/// Every player named gets the tokens, and they are tapped; a land among
+/// them stays without power and toughness (CR 208.1).
 #[test]
 fn tokens_for_several_players_enter_tapped() {
     static PLOTS: &[Effect] = &[Effect::CreateTokenSized {
@@ -261,16 +262,23 @@ fn tokens_for_several_players_enter_tapped() {
     run_driver(&mut engine);
     settle(&mut engine, me());
     for seat in [me(), them()] {
-        let made: Vec<bool> = engine
+        let made: Vec<_> = engine
             .state()
             .zones
             .list(ZoneLocation::Battlefield)
             .iter()
             .filter_map(|id| engine.state().object(*id))
             .filter(|o| o.controller == seat && o.card.is_none())
-            .map(|o| o.status.contains(Status::TAPPED))
+            .map(|o| {
+                let seen = o.characteristics();
+                (
+                    o.status.contains(Status::TAPPED),
+                    seen.power,
+                    seen.toughness,
+                )
+            })
             .collect();
-        assert_eq!(made, [true, true], "{seat:?}");
+        assert_eq!(made, [(true, None, None); 2], "{seat:?}");
     }
 }
 

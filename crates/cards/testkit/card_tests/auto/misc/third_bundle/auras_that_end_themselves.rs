@@ -20,9 +20,9 @@ fn phantom_wings_carries_its_creature_home() {
         lk::cast_at(&mut e, P0, wings, &[ogre], &[]);
         let aura = lk::obj(&e, P0, wings);
         assert!(keywords(&e, ogre).contains(KeywordSet::FLYING));
-        assert_eq!(lk::offered(&e, wings, P0, 0), revision > 5);
+        assert_eq!(lk::offered(&e, wings, P0, 2), revision > 5);
         if revision > 5 {
-            lk::use_ability(&mut e, P0, wings, 0, &[], &[]);
+            lk::use_ability(&mut e, P0, wings, 2, &[], &[]);
             assert_eq!(lk::zone_of(&e, aura), Zone::Graveyard);
             assert_eq!(lk::zone_of(&e, ogre), Zone::Hand);
             assert!(in_hand(&e, P1, gray_ogre()).is_some());
@@ -44,10 +44,10 @@ fn path_to_redemption_trades_its_creature_for_an_ally() {
     pass_until(&mut e, |e| lk::in_own_main(e, P1));
     lk::pass_once(&mut e);
     lk::float(&mut e, P0, &[(ManaColor::White, 5)]);
-    assert!(!lk::offered(&e, path, P0, 0), "not in their turn");
+    assert!(!lk::offered(&e, path, P0, 2), "not in their turn");
     lk::next_main(&mut e, P0);
     lk::float(&mut e, P0, &[(ManaColor::White, 5)]);
-    lk::use_ability(&mut e, P0, path, 0, &[], &[]);
+    lk::use_ability(&mut e, P0, path, 2, &[], &[]);
     assert_eq!(lk::zone_of(&e, ogre), Zone::Exile);
     let battlefield = e.state().zones.list(ZoneLocation::Battlefield).clone();
     let [ally] = battlefield[..] else {

@@ -689,6 +689,8 @@ pub mod loathsome_catoblepas;
 pub mod lord_of_the_void;
 #[path = "ths/lost_in_a_labyrinth.rs"]
 pub mod lost_in_a_labyrinth;
+#[path = "gtc/luminate_primordial.rs"]
+pub mod luminate_primordial;
 #[path = "dgm/lyev_decree.rs"]
 pub mod lyev_decree;
 #[path = "gtc/madcap_skills.rs"]

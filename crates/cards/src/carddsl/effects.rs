@@ -259,6 +259,7 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         }
         Effect::ReturnToHand { .. }
         | Effect::ReturnAllToHand { .. }
+        | Effect::PutAllInLibrary { .. }
         | Effect::ReturnAllOwnedToHand { .. }
         | Effect::ReturnChosenToHand { .. }
         | Effect::PutTargetOnBottomOfLibrary => {
@@ -430,6 +431,7 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::SacrificeAll { .. }
         | Effect::SacrificeChosenByOpponent { .. }
         | Effect::SacrificeObject { .. }
+        | Effect::SacrificeDelayedObjects
         | Effect::SacrificeEvent
         | Effect::DungeonSacrificeThree
         | Effect::Exploit => {
@@ -462,7 +464,10 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
             ch.counters_add += f32::from(*count);
             ch.tokens_create += 1.0;
         }
-        Effect::TakeExtraTurn | Effect::ExtraTurnWithEndStep { .. } | Effect::WinGame => {
+        Effect::TakeExtraTurn
+        | Effect::ExtraTurnWithEndStep { .. }
+        | Effect::ExtraTurnWith { .. }
+        | Effect::WinGame => {
             ch.extra_turn_or_win += 1.0;
         }
         Effect::DeliverGift(kind) => match kind {

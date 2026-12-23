@@ -203,6 +203,9 @@ fn long_names_never_run_over_the_mana_the_tick_or_the_league_in_the_picker() {
                 kit,
                 &Scrolled::default(),
                 dialog::Dialog {
+                    title: "P1",
+                    lead: &[],
+                    filter: None,
                     format: None,
                     close: Press::Shared(SharedPress::PickerNothing),
                     tiles: &tiles,

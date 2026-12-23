@@ -55,7 +55,7 @@ fn flame_of_anor_does_two_things_beside_a_wizard() {
     assert_eq!(sorted, every, "one or two");
     let both = offered.iter().position(|modes| *modes == 0b101).unwrap();
     e.apply(P0, PlayerAction::ChooseMode(both)).unwrap();
-    lk::aim(&mut e, &[], &[P0]);
+    lk::aim_player(&mut e, P0);
     lk::aim(&mut e, &[giant], &[]);
     lk::settle(&mut e);
     assert_eq!(lk::cards_in_hand(&e, P0), 2);
@@ -100,9 +100,7 @@ fn jeska_s_will_does_both_beside_a_commander() {
         let both = both.expect("both may be chosen");
         let top = lk::top_of(&e, P0, 3);
         e.apply(P0, PlayerAction::ChooseMode(both)).unwrap();
-        if matches!(e.pending(), Pending::ChooseTargets { .. }) {
-            lk::aim(&mut e, &[], &[P1]);
-        }
+        lk::aim_player(&mut e, P1);
         lk::settle(&mut e);
         assert_eq!(lk::pool_of(&e, P0, ManaColor::Red), 4);
         let Pending::Priority { legal, .. } = e.pending() else {
