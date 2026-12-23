@@ -138,6 +138,7 @@ mod r4_primitive_etchings;
 mod r4_replenish;
 mod r4_rowen;
 mod r5_abeyance;
+mod r5_aboroth;
 mod r5_academy_researchers;
 mod r5_agonizing_memories;
 mod r5_angrath_the_flame_chained;
@@ -415,6 +416,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::ABEYANCE,
         fixed_in: 6,
         old: &r5_abeyance::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::ABOROTH,
+        fixed_in: 6,
+        old: &r5_aboroth::CARD,
     },
     Row {
         card: baylee_core::generated::index::ACADEMY_RESEARCHERS,

@@ -1,76 +1,64 @@
-//! `cards/creatures/mv_6/aboroth.rs`, played.
+//! Aboroth: it shrinks by the price of its upkeep, or it is given up.
 
-#[allow(clippy::wildcard_imports)]
 use super::*;
+use baylee_card_testkit::card_tests::legends_kit as kit;
+use kit::{P0, P1};
 
-fn aboroth() -> CardIndex {
+fn card() -> CardIndex {
     card_index("28f70f86-19a9-4811-bc10-423a05842d39")
 }
 
-/// `Aboroth` ({4}{G}{G}, 9/9 Creature — Elemental, `Coverage::Partial`) puts an
-/// age counter on itself at the beginning of your upkeep and puts a -1/-1
-/// counter on itself for each age counter.
-#[test]
-fn aboroth_upkeep_adds_age_and_minus_one_minus_one_counters() {
-    let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
-    let mut engine = Duel::new(SEED, forest())
-        .battlefield(
-            0,
-            &[forest(), forest(), forest(), forest(), forest(), forest()],
-        )
-        .hand(0, &[aboroth()])
-        .start();
-    keep_mulligans(&mut engine);
-    reach_main_phase(&mut engine, p0);
-
-    cast_from_hand(&mut engine, p0, aboroth());
-    pass_until(&mut engine, stack_is_empty);
-    let id = on_battlefield(&engine, p0, aboroth()).unwrap();
-    assert_eq!(pt(&engine, id), (9, 9));
-
-    reach_their_main_phase(&mut engine, p1);
-    reach_their_main_phase(&mut engine, p0);
-
-    assert_eq!(pt(&engine, id), (8, 8));
+/// On to the first main phase of its next turn; `pays` answers the upkeep, and
+/// `None` expects no question.
+#[track_caller]
+fn upkeep(e: &mut Engine<RegistryLookup>, pays: Option<bool>) {
+    kit::next_main(e, P1);
+    let main = |e: &Engine<RegistryLookup>| {
+        e.state().turn.active == P0 && e.state().turn.phase == Phase::FirstMain
+    };
+    pass_until(e, |e| {
+        main(e) || matches!(e.pending(), Pending::ChooseCastMode { .. })
+    });
+    let asked = matches!(e.pending(), Pending::ChooseCastMode { .. });
+    assert_eq!(asked, pays.is_some());
+    if let Some(pays) = pays {
+        e.apply(P0, PlayerAction::ChooseMode(usize::from(!pays)))
+            .unwrap();
+        pass_until(e, main);
+    }
 }
 
-/// The cost grows with the age counters (CR 702.24a): upkeep 1 puts one -1/-1
-/// counter on (8/8), upkeep 2 two more (6/6), upkeep 3 three more (3/3), and
-/// at upkeep 4 four more are too many (toughness -1), so it dies. Nothing
-/// happens on the opponent's upkeeps.
+/// "Cumulative upkeep—Put a -1/-1 counter on this creature": one, then two
+/// more, then three more, and the fourth price is more than it can bear
+/// (CR 702.24a).
 #[test]
-fn aboroth_shrinks_faster_each_upkeep_and_dies_at_the_fourth() {
-    let (p0, p1) = (PlayerId::new(0), PlayerId::new(1));
-    let mut engine = Duel::new(SEED, forest())
-        .battlefield(
-            0,
-            &[forest(), forest(), forest(), forest(), forest(), forest()],
-        )
-        .hand(0, &[aboroth()])
-        .start();
-    keep_mulligans(&mut engine);
-    reach_main_phase(&mut engine, p0);
-
-    cast_from_hand(&mut engine, p0, aboroth());
-    pass_until(&mut engine, stack_is_empty);
-    let id = on_battlefield(&engine, p0, aboroth()).unwrap();
-
-    for (before, after) in [((9, 9), (8, 8)), ((8, 8), (6, 6)), ((6, 6), (3, 3))] {
-        reach_their_main_phase(&mut engine, p1);
-        assert_eq!(
-            pt(&engine, id),
-            before,
-            "the opponent's upkeep changed nothing"
-        );
-        reach_their_main_phase(&mut engine, p0);
-        assert_eq!(pt(&engine, id), after);
+fn each_upkeep_costs_one_counter_more() {
+    let mut e = kit::game_now(SEED, &[card()], &[], &[], &[]);
+    let aboroth = kit::obj(&e, P0, card());
+    for left in [8, 6, 3] {
+        upkeep(&mut e, Some(true));
+        assert_eq!(pt(&e, aboroth), (left, left));
     }
+    upkeep(&mut e, Some(true));
+    assert_eq!(kit::zone_of(&e, aboroth), Zone::Graveyard);
+}
 
-    reach_their_main_phase(&mut engine, p1);
-    assert_eq!(pt(&engine, id), (3, 3));
-    reach_their_main_phase(&mut engine, p0);
-    assert!(
-        in_graveyard(&engine, p0, aboroth()).is_some(),
-        "four more -1/-1 counters on a 3/3 is the end of it"
-    );
+/// "Sacrifice it unless you pay": the counter need not be put.
+#[test]
+fn it_may_be_given_up_instead() {
+    let mut e = kit::game_now(SEED, &[card()], &[], &[], &[]);
+    let aboroth = kit::obj(&e, P0, card());
+    upkeep(&mut e, Some(false));
+    assert_eq!(kit::zone_of(&e, aboroth), Zone::Graveyard);
+}
+
+/// Until rules revision 5 the counters came unasked (`COMPAT(rules_revision 6)`).
+#[test]
+fn a_game_at_revision_five_does_not_ask() {
+    let mut e = kit::game_at(5, SEED, &[card()], &[], &[], &[]);
+    let aboroth = kit::obj(&e, P0, card());
+    for left in [8, 6, 3] {
+        upkeep(&mut e, None);
+        assert_eq!(pt(&e, aboroth), (left, left));
+    }
 }
