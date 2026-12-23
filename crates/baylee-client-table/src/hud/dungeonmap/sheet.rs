@@ -7,7 +7,7 @@
 //! it standing (`OverlayTree`).
 
 use super::super::ledge::drawer::{self, place};
-use super::super::ledge::{Controls, HeldInput};
+use super::super::ledge::{Controls, HeldInput, InputNow};
 use super::super::{EDGE, HudRoot, MenuAction, MenuButton, UiFonts, UiSheets, Z_LOG, palette};
 use super::{Page, SHEET_W, chip, chips};
 use crate::Duel;
@@ -129,7 +129,7 @@ pub fn sync(
     standing: Query<Entity, With<DungeonSheet>>,
     windows: Query<&Window>,
     ui: Option<Res<UiScale>>,
-    (input, fingers): (Option<Res<InputClass>>, Option<Res<Touches>>),
+    input: InputNow,
     strips: crate::hud::stack::StripQuery,
     fonts: Res<UiFonts>,
     sheets: Option<Res<UiSheets>>,
@@ -148,7 +148,7 @@ pub fn sync(
         duel.dungeons.read = None;
     }
     let (last, held, held_input) = &mut *drawn;
-    let input = held_input.of(input.as_deref(), fingers.as_deref());
+    let input = held_input.of(&input);
     let next = if duel.dungeons.open.is_some() {
         let window =
             scale::window_space(&windows, ui.as_deref()).unwrap_or(Vec2::new(1280.0, 720.0));

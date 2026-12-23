@@ -424,11 +424,7 @@ pub fn sync_drawer(
         Option<Res<UiScale>>,
         Option<Res<crate::hud::scale::SafeEdges>>,
     ),
-    (syntax, input, fingers): (
-        Option<Res<DrawerSyntax>>,
-        Option<Res<crate::shellkit::InputClass>>,
-        Option<Res<Touches>>,
-    ),
+    (syntax, input): (Option<Res<DrawerSyntax>>, crate::hud::ledge::InputNow),
     (layout, beside): (
         Option<Res<LedgeLayout>>,
         Option<ResMut<crate::hud::lostbanner::DrawerBeside>>,
@@ -452,7 +448,7 @@ pub fn sync_drawer(
     }
     let lang = Lang::of(&settings.lang);
     let (last_art, cache, held, held_input) = &mut *retained;
-    let input = held_input.of(input.as_deref(), fingers.as_deref());
+    let input = held_input.of(&input);
     let mut next = reading(&duel, lang, &texts, cache);
     let raw_syntax = syntax.is_some_and(|s| s.open);
     if let Some(naming) = next.naming.as_mut() {

@@ -17,12 +17,15 @@ pub(in crate::hud) struct Controls {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct HeldInput(InputClass);
 
+/// What [`HeldInput::of`] reads: the last kind of input, and the fingers down.
+pub type InputNow<'w> = (Option<Res<'w, InputClass>>, Option<Res<'w, Touches>>);
+
 impl HeldInput {
-    pub(in crate::hud) fn of(
-        &mut self,
-        input: Option<&InputClass>,
-        fingers: Option<&Touches>,
-    ) -> InputClass {
+    pub(in crate::hud) fn of(&mut self, (input, fingers): &InputNow) -> InputClass {
+        self.under(input.as_deref(), fingers.as_deref())
+    }
+
+    fn under(&mut self, input: Option<&InputClass>, fingers: Option<&Touches>) -> InputClass {
         // The frame of the lift still belongs to the tap it ends.
         let pressing = fingers
             .is_some_and(|fingers| fingers.iter().next().is_some() || fingers.any_just_released());
@@ -183,7 +186,7 @@ fn a_sheet_is_not_redrawn_under_a_finger() {
             });
         }
         app.update();
-        held.of(Some(&input), Some(app.world().resource::<Touches>()))
+        held.under(Some(&input), Some(app.world().resource::<Touches>()))
     };
     let (mouse, finger) = (InputClass::Pointer, InputClass::Touch);
     assert_eq!(frame(None, mouse), mouse);
