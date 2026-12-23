@@ -25,6 +25,8 @@ use baylee_view::PlayerView;
 use baylee_cards_dsl::{AbilityDef, Cost, CostPart};
 use baylee_core::mana::ManaCost;
 
+pub mod grants;
+
 /// One thing a permanent is offering to do.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct AbilityOption {
@@ -480,6 +482,7 @@ pub fn options_for(
             pour: None,
         });
     }
+    grants::drop_repeats(view, object, &mut out);
     pour_out(view, legal, object, &mut out);
     out
 }
@@ -544,27 +547,25 @@ pub fn mana_for(
 /// hat"*. [`Split`] is what the rest of the sheet reads that as.
 ///
 /// **A tap the header does not stand for keeps its sentence.** That is the
-/// whole of the partition, and it replaces the all-or-nothing bar this used to
-/// open with. A mana row is folded into the pips only where one of them is
-/// *that* tap; everything else stays written, and the digits count it.
+/// whole of the partition. A mana row goes where the pips say everything it
+/// does ([`baylee_client_core::manaplan::stands_for`]): each colour, in the
+/// same amount, for the same tap and nothing else. A second Great Divide
+/// Guide's grant is that, and so is a Forest's own `{G}` under one; before,
+/// a tap that merely won no colour stayed written, and a land under two
+/// Guides asked in words for what its pips already offered.
 ///
-/// Two ways a mana row can fail to be under a pip, and both are cards in the
-/// owner's deck:
+/// What stays written is a real difference:
 ///
 /// - **It is no offer at all.** Jasmine Dragon Tea Shop's any-colour tap is
 ///   restricted to Allies, and a pip can say "white" but not "white, and only
-///   on Ally spells". Its `{T}: Add {C}` becomes the header and the restricted
-///   tap keeps the words that are the reason the land is in the deck. This
-///   used to leave the whole list alone, out of a worry — a colour in the
-///   header with no row to reach it by — that the partition answers directly:
-///   the row is right there.
-/// - **It lost every colour to another tap.** Harabaz Druid under a Great
-///   Divide Guide offers all five colours twice, and one pip per colour is all
-///   there is; [`baylee_client_core::manaplan::pours`] gives them to the grant,
-///   because a pip claims one mana of the colour pressed and the Druid's own
-///   ability makes a number nobody here can count. Folding the loser away is
+///   on Ally spells"; a painland's coloured tap deals damage. Their `{T}: Add
+///   {C}` becomes the header and they keep their words.
+/// - **It makes another amount.** Harabaz Druid under a Great Divide Guide
+///   offers all five colours twice; [`baylee_client_core::manaplan::pours`]
+///   gives the pips to the grant, because a pip claims one mana of the colour
+///   pressed and the Druid's own ability makes X. Folding the loser away is
 ///   what the owner reported as its own mana ability having "verloren
-///   gegangen"; it is a written row now, saying what it makes.
+///   gegangen"; it is a written row, saying what it makes.
 ///
 /// The other bar is unchanged: **a colour to pour**. One is enough *beside*
 /// other rows, because there the pip is a symbol standing where a sentence
@@ -586,18 +587,17 @@ fn pour_out(
         .into_iter()
         .filter_map(|pour| pip_row(view, legal, object, pour))
         .collect();
-    // Which taps the header ended up standing for. Read off the pips rather
-    // than off `offers`, because an offer that won no colour is not one of
-    // them: it is a second way to tap the same permanent, and the row that
-    // names it is the only thing left that can.
-    let stood: Vec<Tap> = pips
-        .iter()
-        .filter_map(|pip| pip.pour.as_ref().map(|pour| pour.step.tap))
-        .collect();
+    // Read off the pips that made it rather than off `pours`: a tap whose
+    // pip has no action stands for nothing.
+    let poured: Vec<baylee_client_core::manaplan::Pour> =
+        pips.iter().filter_map(|pip| pip.pour).collect();
     let mut rows: Vec<AbilityOption> = out
         .iter()
         .filter(|option| {
-            !option.mana || !tap_of(object, &option.action).is_some_and(|tap| stood.contains(&tap))
+            !option.mana
+                || !tap_of(object, &option.action)
+                    .and_then(|tap| offers.iter().find(|offer| offer.tap == tap))
+                    .is_some_and(|offer| baylee_client_core::manaplan::stands_for(&poured, offer))
         })
         .cloned()
         .collect();
@@ -1339,7 +1339,9 @@ fn mana_pip_options(
                 .map(|colors| baylee_client_core::manaplan::Offer {
                     tap,
                     colors,
-                    fixed: true,
+                    // A rider's amount is the row's to say; the pips of its
+                    // own bubble only ask the colour.
+                    amount: Some(1),
                 }),
         );
     }

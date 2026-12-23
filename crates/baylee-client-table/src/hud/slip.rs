@@ -287,9 +287,13 @@ pub(super) fn says(
 /// [`baylee_view::PublicObject::grants`], which the host fills from the
 /// effect table; nothing here works out what a card grants.
 ///
-/// A grantor this seat may not see is "Granted ability" and nothing more,
-/// and two grants by one sentence (a grantor's ability granting two) are one
-/// paragraph. `None` for a permanent granted nothing: its picture says it all.
+/// Each ability once, however many permanents grant it
+/// ([`crate::abilities::grants::grouped`]), and before it the names of all
+/// that do: `Great Divide Guide ×2, Chromatic Lantern: …`, because the
+/// ability stays until the last of them goes. A grantor this seat may not
+/// see is never named or counted; an ability only such a one grants is
+/// "Granted ability" and nothing more. `None` for a permanent granted
+/// nothing: its picture says it all.
 fn granted(
     view: &PlayerView,
     statics: &GameStatic,
@@ -299,8 +303,10 @@ fn granted(
 ) -> Option<Slip> {
     let object = view.object(id)?;
     let mut blocks: Vec<Vec<TextBlock>> = Vec::new();
-    for grant in &object.grants {
-        let para = grant_paragraph(grant, texts, lang);
+    for group in crate::abilities::grants::grouped(&object.grants) {
+        let para = grant_paragraph(&group, texts, lang);
+        // Two abilities granted by one sentence are two groups and read
+        // alike: the sentence once.
         if !blocks.contains(&para) {
             blocks.push(para);
         }
@@ -316,35 +322,49 @@ fn granted(
     })
 }
 
-/// One grant's paragraph: `Grantor: the sentence`, the grantor alone where
-/// its card wrote this grant in no sentence the client can name, and the
-/// bare "Granted ability" where the grantor is hidden from this seat.
+/// One granted ability's paragraph: `Grantors: the sentence`, the grantors
+/// alone where no card of theirs wrote this grant in a sentence the client
+/// can name, and the bare "Granted ability" where all of them are hidden
+/// from this seat. The sentence is the first grantor's; the others grant an
+/// equal ability.
 fn grant_paragraph(
-    grant: &baylee_view::GrantSource,
+    group: &[&baylee_view::GrantSource],
     texts: &crate::cardtext::CardTexts,
     lang: Lang,
 ) -> Vec<TextBlock> {
-    let bare = || {
-        vec![TextBlock::Rules(
+    let mut names: Vec<(String, usize)> = Vec::new();
+    for rules in group.iter().filter_map(|grant| grant.rules) {
+        let Some(text) = texts.face(rules.card, rules.face) else {
+            continue;
+        };
+        match names.iter_mut().find(|(name, _)| *name == text.name) {
+            Some((_, count)) => *count += 1,
+            None => names.push((text.name, 1)),
+        }
+    }
+    if names.is_empty() {
+        return vec![TextBlock::Rules(
             Phrase::GrantedAbility.text(lang).to_string(),
-        )]
-    };
-    let Some(rules) = grant.rules else {
-        return bare();
-    };
-    let Some(name) = texts.face(rules.card, rules.face).map(|text| text.name) else {
-        return bare();
-    };
-    match grant
-        .text
-        .and_then(|at| crate::cardtext::said(Some(texts), rules.card, at))
-    {
+        )];
+    }
+    let names = names
+        .into_iter()
+        .map(|(name, count)| match count {
+            1 => name,
+            _ => format!("{name} \u{d7}{count}"),
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    let sentence = group
+        .iter()
+        .find_map(|grant| crate::cardtext::said(Some(texts), grant.rules?.card, grant.text?));
+    match sentence {
         Some((sentence, _)) => {
-            let mut para = vec![TextBlock::Rules(format!("{name}: "))];
+            let mut para = vec![TextBlock::Rules(format!("{names}: "))];
             para.extend(sentence);
             para
         }
-        None => vec![TextBlock::Rules(name)],
+        None => vec![TextBlock::Rules(names)],
     }
 }
 
@@ -1215,6 +1235,48 @@ mod tests {
             slip.blocks,
             vec![vec![TextBlock::Rules("Great Divide Guide".to_string())]]
         );
+    }
+
+    /// Two Guides and a Lantern grant one ability: it is said once, and who
+    /// grants it before it. A third Guide this seat may not see is neither
+    /// named nor counted.
+    #[test]
+    fn one_ability_from_several_permanents_is_said_once_and_names_them() {
+        let any = |slot, card: Option<&str>| baylee_view::GrantSource {
+            slot,
+            mana_ability: true,
+            taps: true,
+            mana: Some(baylee_view::GrantedMana {
+                slot,
+                colors: baylee_core::mana::ManaColor::ALL[..5].to_vec(),
+                amount: 1,
+            }),
+            rules: card.map(|card| baylee_view::RulesFace {
+                card: crate::cardtext::fixture::card(card),
+                face: 0,
+            }),
+            text: card.and(guide_grant().text),
+            ..Default::default()
+        };
+        let slip = grant_slip(
+            vec![
+                any(0, Some("Great Divide Guide")),
+                any(1, Some("Chromatic Lantern")),
+                any(2, None),
+                any(3, Some("Great Divide Guide")),
+            ],
+            &crate::cardtext::CardTexts::default(),
+            &crate::settings::ClientSettings::default(),
+            Lang::En,
+        )
+        .expect("a permanent with grants gets a slip");
+        let said = paragraphs(&slip);
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(
+            said[0].starts_with("Great Divide Guide \u{d7}2, Chromatic Lantern: "),
+            "{said:?}"
+        );
+        assert_eq!(said[0].matches("Add one mana").count(), 1, "{said:?}");
     }
 
     /// One effect that grants twice (a land and an Ally both the grantor's

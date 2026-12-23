@@ -1,0 +1,56 @@
+//! The same ability granted by several permanents, as the engine offers it:
+//! one tap to the player, whatever number of copies grant it.
+
+use super::*;
+use baylee_client::abilities::{AbilityOption, options_for};
+use baylee_client::keys::Fired;
+use baylee_client_core::Lang;
+use baylee_client_core::prefs::Action;
+
+impl Table {
+    fn options(&self, object: ObjectId) -> Vec<AbilityOption> {
+        let interaction = self.duel.interaction.as_ref().expect("synced");
+        options_for(Lang::En, self.view(), interaction, object, None)
+    }
+}
+
+/// Two Great Divide Guides give every land and Ally the same tap twice. A
+/// Forest and a Guide each ask for a colour and nothing else, and the blue
+/// that is picked is the blue that floats.
+#[test]
+fn two_guides_leave_one_question() {
+    let mut table = Table::open(
+        "Forest",
+        &[],
+        &["Great Divide Guide", "Great Divide Guide", "Forest"],
+        &[],
+    );
+    let forest = table.mine("Forest")[0];
+    let guide = table.mine("Great Divide Guide")[0];
+    for object in [forest, guide] {
+        let options = table.options(object);
+        assert_eq!(options.len(), 5, "five colours: {options:?}");
+        assert!(options.iter().all(|option| option.pour.is_some()));
+    }
+
+    baylee_client::input::activate_card(&mut table.duel, forest);
+    assert_eq!(table.duel.ability_menu, Some(forest));
+    let blue = table
+        .options(forest)
+        .iter()
+        .position(|o| o.pour.is_some_and(|p| p.color == ManaColor::Blue))
+        .expect("a blue pip");
+    table.duel.ability_pick = blue;
+    assert!(baylee_client::input::ability_menu_keys(
+        Fired::of_actions(&[Action::Primary]),
+        &mut table.duel
+    ));
+    for _ in 0..4 {
+        baylee_client::advance_mana_run(&mut table.duel);
+        for action in table.duel.take_outbox() {
+            table.apply(action);
+        }
+    }
+    let pool = table.view().seat(ME).expect("seat 0").mana_pool;
+    assert_eq!((pool.blue, pool.green), (1, 0));
+}
