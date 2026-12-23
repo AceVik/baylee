@@ -8,7 +8,7 @@
 //! 1. The host makes a fresh Ed25519 key for the party ([`host::HostKey`]) and
 //!    serves TLS 1.3 with the bare public key (RFC 7250), no certificate.
 //! 2. A guest connects without knowing the key yet
-//!    ([`tls::client_config`] with [`tls::Expect::AnyHost`]). The connection
+//!    ([`tls::to_the_door`]). The connection
 //!    is encrypted to *somebody*. Nothing but the code exchange may cross it.
 //! 3. Both run OPAQUE over the code ([`knock::Knock`], [`host::CodeLock`]),
 //!    with the digest of the host's public key ([`HostId`]) as the server's
@@ -16,7 +16,7 @@
 //!    its own. A machine in the middle presents another key, so the two
 //!    identities differ and the exchange fails on the guest's side before the
 //!    guest has proven anything.
-//! 4. From then on the guest accepts that key only ([`tls::Expect::Only`]).
+//! 4. From then on the guest accepts that key only ([`tls::to_the_party`]).
 //!
 //! OPAQUE tells a wrong host nothing it could try codes against at home: each
 //! guess costs one live attempt, which the party program counts and stops

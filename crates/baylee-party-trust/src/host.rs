@@ -2,7 +2,7 @@
 //! opens. All of it lives in memory for one party and is never written down.
 
 use crate::knock::{Door, context};
-use crate::tls::{PROTOCOL, provider};
+use crate::tls::{Line, provider};
 use crate::{HostId, JoinCode, TrustError};
 use central_crypto::Context;
 use central_crypto::opaque::Enrollment;
@@ -48,7 +48,7 @@ impl HostKey {
         self.id
     }
 
-    /// The host's TLS settings: this key, TLS 1.3, our protocol, no resuming.
+    /// The host's TLS settings: this key, TLS 1.3, our two lines, no resuming.
     ///
     /// # Panics
     /// Never: the provider supports TLS 1.3, which a test holds.
@@ -60,7 +60,9 @@ impl HostKey {
             .expect("ring supports TLS 1.3")
             .with_no_client_auth()
             .with_cert_resolver(Arc::new(resolver));
-        config.alpn_protocols = vec![PROTOCOL.to_vec()];
+        config.alpn_protocols = [Line::Door, Line::Party]
+            .map(|line| line.name().to_vec())
+            .to_vec();
         config.session_storage = Arc::new(NoServerSessionStorage {});
         config.send_tls13_tickets = 0;
         config.max_early_data_size = 0;

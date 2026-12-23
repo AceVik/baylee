@@ -9,7 +9,7 @@
 
 use baylee_party_trust::host::{CodeLock, HostKey};
 use baylee_party_trust::knock::{Door, Knock, MAX_MESSAGE};
-use baylee_party_trust::tls::{self, Expect};
+use baylee_party_trust::tls::{self, Line};
 use baylee_party_trust::{HostId, JoinCode, TrustError};
 use rustls::{ClientConnection, Connection, ServerConnection};
 use std::io::{Read, Write};
@@ -35,8 +35,8 @@ struct Session {
 }
 
 impl Session {
-    fn open(key: &HostKey, expect: Expect) -> Result<Self, rustls::Error> {
-        let guest = ClientConnection::new(tls::client_config(expect), tls::server_name())?;
+    fn open(key: &HostKey, config: Arc<rustls::ClientConfig>) -> Result<Self, rustls::Error> {
+        let guest = ClientConnection::new(config, tls::server_name())?;
         Self::join(guest, ServerConnection::new(key.server_config())?)
     }
 
@@ -114,7 +114,8 @@ fn join(
 fn the_right_code_opens_the_right_host() {
     let (key, door) = (HostKey::generate().unwrap(), door());
     let lock = CodeLock::new(&code("482913"), &key, door).unwrap();
-    let mut session = Session::open(&key, Expect::AnyHost).unwrap();
+    let mut session = Session::open(&key, tls::to_the_door()).unwrap();
+    assert_eq!(Line::agreed(session.host.alpn_protocol()), Some(Line::Door));
     let presented = session.presented();
     assert_eq!(presented, key.id());
     assert_eq!(
@@ -123,17 +124,18 @@ fn the_right_code_opens_the_right_host() {
     );
 
     // Every later connection demands this key.
-    let again = Session::open(&key, Expect::Only(presented)).unwrap();
+    let again = Session::open(&key, tls::to_the_party(presented)).unwrap();
+    assert_eq!(Line::agreed(again.host.alpn_protocol()), Some(Line::Party));
     assert_eq!(again.presented(), presented);
     let impostor = HostKey::generate().unwrap();
-    assert!(Session::open(&impostor, Expect::Only(presented)).is_err());
+    assert!(Session::open(&impostor, tls::to_the_party(presented)).is_err());
 }
 
 #[test]
 fn a_wrong_code_another_round_and_another_party_stay_outside() {
     let (key, door) = (HostKey::generate().unwrap(), door());
     let lock = CodeLock::new(&code("482913"), &key, door).unwrap();
-    let mut session = Session::open(&key, Expect::AnyHost).unwrap();
+    let mut session = Session::open(&key, tls::to_the_door()).unwrap();
     let host = session.presented();
     let refused = Err(TrustError::Refused);
     assert_eq!(join(&mut session, &lock, "482914", host, door), refused);
@@ -157,8 +159,8 @@ impl Relay {
     fn between(key: &HostKey) -> Self {
         let own = HostKey::generate().unwrap();
         Self {
-            near: Session::open(&own, Expect::AnyHost).unwrap(),
-            far: Session::open(key, Expect::AnyHost).unwrap(),
+            near: Session::open(&own, tls::to_the_door()).unwrap(),
+            far: Session::open(key, tls::to_the_door()).unwrap(),
         }
     }
 
@@ -209,7 +211,7 @@ fn a_relay_between_two_keys_fails_even_with_the_right_code() {
 fn a_fake_host_gets_one_guess_and_no_proof() {
     let (fake, door) = (HostKey::generate().unwrap(), door());
     let guess = CodeLock::new(&code("111111"), &fake, door).unwrap();
-    let mut session = Session::open(&fake, Expect::AnyHost).unwrap();
+    let mut session = Session::open(&fake, tls::to_the_door()).unwrap();
     let (knock, first) = Knock::start(&code("482913"), session.presented(), door).unwrap();
     let (_pending, answer) = guess.answer(&session.carry_to_host(&first)).unwrap();
     assert_eq!(knock.finish(&answer), Err(TrustError::Refused));
@@ -247,11 +249,19 @@ fn a_message_of_another_length_or_shape_is_not_part_of_the_exchange() {
 #[test]
 fn only_our_protocol_with_a_bare_key_gets_a_connection() {
     let key = HostKey::generate().unwrap();
-    let mut config = (*tls::client_config(Expect::AnyHost)).clone();
+    let mut config = (*tls::to_the_door()).clone();
     config.alpn_protocols = vec![b"http/1.1".to_vec()];
     let stranger = ClientConnection::new(Arc::new(config), tls::server_name()).unwrap();
     let host = ServerConnection::new(key.server_config()).unwrap();
     assert!(Session::join(stranger, host).is_err());
+
+    // A peer that names no line connects, and the host hangs up on it.
+    let mut config = (*tls::to_the_door()).clone();
+    config.alpn_protocols.clear();
+    let silent = ClientConnection::new(Arc::new(config), tls::server_name()).unwrap();
+    let host = ServerConnection::new(key.server_config()).unwrap();
+    let session = Session::join(silent, host).unwrap();
+    assert_eq!(Line::agreed(session.host.alpn_protocol()), None);
 
     // A browser or a tool that expects a certificate.
     #[expect(deprecated, reason = "the provider the project runs on")]
@@ -291,11 +301,7 @@ fn a_websocket_with_a_bearer_header_runs_inside() {
         bearer.unwrap().to_str().unwrap().to_owned()
     });
 
-    let guest = ClientConnection::new(
-        tls::client_config(Expect::Only(key.id())),
-        tls::server_name(),
-    )
-    .unwrap();
+    let guest = ClientConnection::new(tls::to_the_party(key.id()), tls::server_name()).unwrap();
     let tls = rustls::StreamOwned::new(guest, TcpStream::connect(address).unwrap());
     let mut request = "wss://party.invalid/party".into_client_request().unwrap();
     request

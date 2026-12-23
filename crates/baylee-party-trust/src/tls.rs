@@ -17,9 +17,35 @@ use rustls::{
 use std::sync::Arc;
 use subtle::ConstantTimeEq;
 
-/// What both ends speak inside the session. A peer that speaks something else
-/// is turned away by the handshake.
-pub const PROTOCOL: &[u8] = b"baylee-party/1";
+/// What a connection is for. The handshake settles it, so the host knows before
+/// it reads a single byte of the session which of its two readers it needs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Line {
+    /// The code exchange, with a host that is not proven yet: a few messages of
+    /// fixed length and nothing else.
+    Door,
+    /// The party and its tables, for people the host has let in.
+    Party,
+}
+
+impl Line {
+    /// Its name in the handshake (ALPN).
+    pub(crate) const fn name(self) -> &'static [u8] {
+        match self {
+            Self::Door => b"baylee-door/1",
+            Self::Party => b"baylee-party/1",
+        }
+    }
+
+    /// The line a finished handshake agreed on; `None` for a peer that named
+    /// none, which is no guest of ours.
+    #[must_use]
+    pub fn agreed(name: Option<&[u8]>) -> Option<Self> {
+        [Self::Door, Self::Party]
+            .into_iter()
+            .find(|line| name == Some(line.name()))
+    }
+}
 
 /// The cryptography both ends run on.
 pub(crate) fn provider() -> Arc<CryptoProvider> {
@@ -32,10 +58,8 @@ pub(crate) fn provider() -> Arc<CryptoProvider> {
 
 /// Which host a connection may end at.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Expect {
-    /// Whoever answers. The connection proves only that the other side holds
-    /// the key it presents, so nothing but the code exchange may cross it
-    /// until that has succeeded.
+enum Expect {
+    /// Whoever answers.
     AnyHost,
     /// The host the code was proven to, and no other.
     Only(HostId),
@@ -51,12 +75,21 @@ pub fn server_name() -> ServerName<'static> {
     ServerName::try_from("party.invalid").expect("a fixed valid name")
 }
 
-/// The guest's TLS settings.
-///
-/// # Panics
-/// Never: the provider supports TLS 1.3, which a test holds.
+/// The guest's settings for the code exchange. Whoever answers may answer: the
+/// connection proves only that the other side holds the key it presents, and
+/// all that can be spoken on it is the exchange.
 #[must_use]
-pub fn client_config(expect: Expect) -> Arc<ClientConfig> {
+pub fn to_the_door() -> Arc<ClientConfig> {
+    client_config(Expect::AnyHost, Line::Door)
+}
+
+/// The guest's settings for the party itself: this host, or no connection.
+#[must_use]
+pub fn to_the_party(host: HostId) -> Arc<ClientConfig> {
+    client_config(Expect::Only(host), Line::Party)
+}
+
+fn client_config(expect: Expect, line: Line) -> Arc<ClientConfig> {
     let provider = provider();
     let verifier = RawKey {
         expect,
@@ -68,7 +101,7 @@ pub fn client_config(expect: Expect) -> Arc<ClientConfig> {
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(verifier))
         .with_no_client_auth();
-    config.alpn_protocols = vec![PROTOCOL.to_vec()];
+    config.alpn_protocols = vec![line.name().to_vec()];
     config.resumption = Resumption::disabled();
     config.enable_sni = false;
     config.enable_early_data = false;
