@@ -261,9 +261,10 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   36 cards played in part and Pack Hunt take the reader's full version
 ///   (`docs/set-progress.md`, 22.12.2026); earlier games keep their old
 ///   definitions.
-///   A delayed "sacrifice it" on fourteen cards is done only by the player
-///   who controls the ability, and only while they control the permanent (CR
-///   701.21a); before, whoever controlled it by then sacrificed it. Six
+///   A delayed "sacrifice it" on 27 cards is done only by the player who
+///   controls the ability, and only while they control the permanent (CR
+///   701.21a); before, whoever controlled it by then sacrificed it. The
+///   tokens of four cards end themselves by an ability of their own. Six
 ///   cards got back a word their script leaves out (`docs/protocol.md`
 ///   §"Rules revision"). Each keeps its old definition.
 ///   The cards that one instruction moves, all of a zone (Synod Sanctum) or

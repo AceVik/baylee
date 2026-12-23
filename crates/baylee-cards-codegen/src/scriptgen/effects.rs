@@ -11835,7 +11835,7 @@ impl Tx<'_> {
         // ability of whoever made the token.
         let own_ending = match (p.peek("AtEOT"), p.peek("AtEOTTrig")) {
             (None, Some("Sacrifice")) => Some("Effect::SacrificeSelf"),
-            (None, Some("Exile")) => Some("Effect::ExileSelf"),
+            (None, Some("Exile")) => Some("Effect::exile(TargetSpec::ThisObject)"),
             _ => None,
         };
         if own_ending.is_some() {

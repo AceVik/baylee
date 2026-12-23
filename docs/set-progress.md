@@ -14,16 +14,21 @@ remaining" claim was incorrect. This complete inventory supersedes those counts.
 
 ## Finished cards that played wrong — 2026-12-22
 
-- **20 cards play as printed from rules revision 6** and keep their old
-  definition below it (`docs/protocol.md` §"Rules revision"): fourteen had an
-  opponent sacrifice a permanent that opponent had taken, six had lost a
-  printed word. Each is played at both revisions.
+- **37 cards play as printed from rules revision 6** and keep their old
+  definition below it (`docs/protocol.md` §"Rules revision"): 27 had an
+  opponent sacrifice a permanent that opponent had taken, the tokens of four
+  lacked the ability to end themselves, six had lost a printed word. Each is
+  played at both revisions.
+- **Nine cards name one target for each opponent** from rules revision 6. The
+  engine asks differently and their definitions are the same; each is played
+  at both revisions.
 - *Sigarda, Champion of Light*, *Carrion Cruiser*, *Totentanz, Swarm Piper* and
   *Supernatural Rescue* are hand-owned now, because their scripts leave the
   word out.
 - *Sarkhan's Dragonfire* joins the pool, hand-owned for the same reason.
-- `xtask validate`: 27,925 of 28,366 cards finished, 2,766 of them hand-owned
-  and 25,159 machine-owned; 441 stubs.
+- `xtask validate`, with the 277 cards the reader lanes added on the same day:
+  28,229 of 28,643 cards finished, 2,756 of them hand-owned and 25,473
+  machine-owned; 414 stubs.
 
 ## Held-back cards and three reader lanes — 2026-12-22
 

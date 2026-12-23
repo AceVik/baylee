@@ -178,7 +178,7 @@ fn a_copy_that_says_to_end_itself_has_that_ability() {
         ),
         (
             "Exile",
-            "&[Effect::ExileSelf]",
+            "&[Effect::exile(TargetSpec::ThisObject)]",
             "CopyCleanup::ExileAtNextEndStep",
         ),
     ] {

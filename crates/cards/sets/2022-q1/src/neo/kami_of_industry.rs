@@ -13,7 +13,7 @@ card!(
     oracle_id = "b308fa9a-3f69-4e59-9d4b-8007d9a2b1f1",
     scryfall_id = "d3d00e61-3007-43da-960b-823e9ead2acf",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Kami of Industry",
         mana_cost = mana!("{4}{R}"),
@@ -36,7 +36,9 @@ card!(
                 Duration::Indefinitely
             ),
             Effect::AtNextEndStep {
-                effects: &[Effect::SacrificeEvent]
+                effects: &[Effect::SacrificeObject {
+                    target: TargetSpec::EventObject
+                }]
             }
         ],
         targets = Some(TargetReq::one(TargetSpec::CardInGraveyard(
