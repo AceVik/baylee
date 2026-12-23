@@ -32,10 +32,10 @@ pub(super) fn source_matches(
     }
 }
 
-/// How many loyalty counters the activation `event` cost (CR 606.4). Paying is
-/// the last thing before the ability is on the stack (CR 601.2h), so what was
-/// taken off its source stands right before the event.
-pub(super) fn loyalty_removed(event: &GameEvent, entries: &[JournalEntry]) -> u16 {
+/// How many loyalty counters the activation `event` cost (CR 606.4). The cost
+/// is paid in the batch the ability is put on the stack in, so what its
+/// activator last took off the source there is the payment.
+pub(super) fn loyalty_removed(event: &GameEvent, batch: &[JournalEntry]) -> u16 {
     let GameEvent::AbilityActivated {
         source,
         player,
@@ -45,21 +45,24 @@ pub(super) fn loyalty_removed(event: &GameEvent, entries: &[JournalEntry]) -> u1
     else {
         return 0;
     };
-    let paid = super::event_groups::index_of_event(event, entries)
-        .and_then(|at| at.checked_sub(1))
-        .map(|before| &entries[before].event);
-    match paid {
-        Some(&GameEvent::CounterChanged {
-            object,
-            version,
-            by: Some(by),
-            kind: baylee_cards_dsl::CounterKind::Loyalty,
-            old,
-            new,
-            ..
-        }) if object == source.object && version == source.version && by == *player => {
-            old.saturating_sub(new)
-        }
-        _ => 0,
-    }
+    let before = super::event_groups::index_of_event(event, batch).unwrap_or(0);
+    batch[..before]
+        .iter()
+        .rev()
+        .find_map(|entry| match entry.event {
+            GameEvent::CounterChanged {
+                object,
+                version,
+                by: Some(by),
+                kind: baylee_cards_dsl::CounterKind::Loyalty,
+                old,
+                new,
+                ..
+            } if object == source.object && version == source.version && by == *player => {
+                Some(old.saturating_sub(new))
+            }
+            GameEvent::AbilityActivated { .. } => Some(0),
+            _ => None,
+        })
+        .unwrap_or(0)
 }

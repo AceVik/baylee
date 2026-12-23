@@ -257,7 +257,8 @@ fn an_ability_costs_x_life() {
 }
 
 /// Half of 7, rounded up, is read as the ability is activated; 3 for each
-/// counter is nothing without one, and more than there is can't be paid.
+/// counter is nothing without one, and more than there is can't be paid
+/// (CR 119.4).
 #[test]
 fn a_life_cost_follows_the_board() {
     let mut engine = board(&[TOOL], &[]);
@@ -270,6 +271,7 @@ fn a_life_cost_follows_the_board() {
     settle(&mut engine, me());
     assert_eq!(life(&engine, me()), 3);
     for (counters, payable) in [(1, true), (1, false)] {
+        engine.state.players[0].life = 5;
         let object = engine.state.object_mut(tool).unwrap();
         object.counters.add(CounterKind::Charge, counters);
         engine.refresh_offer();
@@ -283,8 +285,7 @@ fn a_life_cost_follows_the_board() {
         if payable {
             activate(&mut engine, me(), tool, PAY_PER_COUNTER);
             settle(&mut engine, me());
-            assert_eq!(life(&engine, me()), 0);
-            engine.state.players[0].life = 5;
+            assert_eq!(life(&engine, me()), 2);
         }
     }
 }

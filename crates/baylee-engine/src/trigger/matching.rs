@@ -1352,7 +1352,7 @@ fn matches(
                 ..
             },
         ) => {
-            activations::loyalty_removed(event, state.journal.entries()) >= *removed
+            activations::loyalty_removed(event, batch) >= *removed
                 && eval::players_for_source(*who, state, you, Some(source))
                     .is_some_and(|players| players.contains(player))
                 && state.source_object(*activated).is_some_and(|object| {
