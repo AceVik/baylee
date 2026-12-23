@@ -1543,6 +1543,7 @@ fn the_footer_names_the_key_that_ticks_and_the_key_that_sends() {
 /// characters at every width a sheet can have, and the type line stays on the
 /// row, beside the name or under it.
 #[test]
+#[allow(clippy::too_many_lines)]
 fn a_row_keeps_its_name_at_every_width() {
     use baylee_core::ids::ObjectId;
     const NAME: &str = "Sea Gate Loremaster";
@@ -1657,8 +1658,7 @@ fn a_row_keeps_its_name_at_every_width() {
         let name = seen
             .iter()
             .find(|(text, _)| text == NAME)
-            .map(|(_, r)| *r)
-            .unwrap_or_else(|| panic!("{width}: no name in {seen:?}"));
+            .map_or_else(|| panic!("{width}: no name in {seen:?}"), |(_, r)| *r);
         assert!(
             name.width() >= 10.0 * TRAY_CH * TRAY_NAME_SIZE,
             "{width}: {} px of name",
@@ -1667,8 +1667,7 @@ fn a_row_keeps_its_name_at_every_width() {
         let kind = seen
             .iter()
             .find(|(text, _)| text.contains("Creature") || text.contains("Kreatur"))
-            .map(|(_, r)| *r)
-            .unwrap_or_else(|| panic!("{width}: no type line in {seen:?}"));
+            .map_or_else(|| panic!("{width}: no type line in {seen:?}"), |(_, r)| *r);
         assert_eq!(kind.min.x > name.max.x, beside, "{width}: {seen:?}");
         assert_eq!(kind.min.y >= name.max.y, !beside, "{width}: {seen:?}");
         let row = app.world().get::<Children>(list).unwrap()[0];
