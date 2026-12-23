@@ -335,6 +335,28 @@ fn the_sets_stand_in_even_tiles() {
     }
 }
 
+/// The chosen card said so by an outline, which every stop's keyboard ring
+/// took the place of: the card only stood six pixels higher.
+#[test]
+fn the_chosen_card_has_a_ring_round_it() {
+    use super::super::pack::Ring;
+    let mut bench = Bench::new(WINDOWS[1], Lang::En);
+    let data = pack(&DraftSource::Baylee { set: None });
+    bench.state.draft.apply(data, None);
+    bench.state.draft.card = Some(3);
+    bench.settle();
+    let card = bench.cards()[3];
+    let mut rings = bench
+        .app
+        .world_mut()
+        .query_filtered::<(Entity, &BorderColor), With<Ring>>();
+    let (ring, color) = rings.single(bench.app.world()).expect("one ring");
+    assert_eq!(*color, BorderColor::all(crate::hud::palette::ACCENT));
+    let drawn = bench.rect(ring);
+    assert!((drawn.min - (card.min - 3.)).abs().max_element() <= 1.);
+    assert!((drawn.max - (card.max + 3.)).abs().max_element() <= 1.);
+}
+
 /// A native client draws a window of 844 x 390 as a canvas 720 high, only
 /// smaller, and every width is rounded to a pixel there. The rows of the
 /// pack broke one card early, and three rows ran over the page's head.

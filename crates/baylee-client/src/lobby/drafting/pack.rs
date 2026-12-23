@@ -338,11 +338,7 @@ fn offer(c: &mut Commands, page: Page, slot: Slot, card: CardIndex, size: Vec2) 
         ))
         .id();
     if chosen {
-        c.entity(held).insert(Outline {
-            width: px_fixed(RING),
-            offset: px_fixed(0.),
-            color: palette::ACCENT,
-        });
+        ring(c, held, size);
     }
     orders::item(c, held, &orders::DRAFT, "pack", slot.index);
     let Some(data) = data(page.state, card) else {
@@ -372,6 +368,34 @@ fn offer(c: &mut Commands, page: Page, slot: Slot, card: CardIndex, size: Vec2) 
     }
     c.entity(held).insert(hover);
     held
+}
+
+/// Stands round the chosen card. A node of its own: a stop's outline belongs
+/// to the keyboard (`focus::give_a_ring`).
+#[derive(Component)]
+pub(super) struct Ring;
+
+fn ring(c: &mut Commands, held: Entity, size: Vec2) {
+    let ring = c
+        .spawn((
+            Ring,
+            Node {
+                position_type: PositionType::Absolute,
+                left: px_fixed(-RING),
+                top: px_fixed(-RING),
+                width: px_fixed(size.x + 2. * RING),
+                height: px_fixed(size.y + 2. * RING),
+                border: UiRect::all(px_fixed(RING)),
+                border_radius: BorderRadius::all(px_fixed(size.x * CORNER + RING)),
+                ..default()
+            },
+            BorderColor::all(palette::ACCENT),
+            // Over the text and the print, which come after it.
+            ZIndex(1),
+            Pickable::IGNORE,
+        ))
+        .id();
+    c.entity(held).add_child(ring);
 }
 
 /// A card as text, the size of its print: what is read until the print is
