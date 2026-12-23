@@ -72,6 +72,7 @@ impl fmt::Debug for LobbyRequest {
             Self::TakeSeat { .. } => "TakeSeat",
             Self::SetSeat { .. } => "SetSeat",
             Self::Seating { .. } => "Seating",
+            Self::RemovePlayer { .. } => "RemovePlayer",
             Self::McpOffer { .. } => "McpOffer",
             Self::RenameTeam { .. } => "RenameTeam",
             Self::ConfigureRoom { .. } => "ConfigureRoom",
