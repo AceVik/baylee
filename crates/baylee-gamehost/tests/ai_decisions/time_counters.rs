@@ -1267,11 +1267,16 @@ fn suspended_cards_that_count_on_themselves_ask_a_player_and_no_target() {
                 .unwrap();
         }
         for _ in 0..60 {
-            if matches!(engine.pending(), Pending::YesNo { .. }) {
-                break;
-            }
-            let seat = pending_player(engine.pending()).unwrap();
-            engine.apply(seat, PlayerAction::PassPriority).unwrap();
+            let pending = engine.pending().clone();
+            let action = match pending {
+                Pending::YesNo { .. } => break,
+                Pending::ChooseAttackers { .. } => {
+                    PlayerAction::DeclareAttackers { attackers: vec![] }
+                }
+                _ => PlayerAction::PassPriority,
+            };
+            let seat = pending_player(&pending).unwrap();
+            assert!(engine.apply(seat, action).is_ok(), "{name}: {pending:?}");
         }
         assert_eq!(pending_player(engine.pending()), Some(them), "{name}");
         let view = asked_view(engine.state(), them, 0, engine.pending());
