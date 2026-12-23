@@ -13,6 +13,7 @@
 //! Narrow and Compact put the search and a chip row of sections over it; a
 //! phone keeps the section list, 180 wide, at the left.
 
+pub(crate) mod account;
 pub(crate) mod bindings;
 pub(crate) mod gameplay;
 pub(crate) mod keys;
@@ -527,30 +528,34 @@ fn section_panel(
     } else {
         results(&mut out, view, query);
     }
-    let save = commands
-        .spawn((
-            Text::new(if signed_in {
-                Phrase::SettingsSaveLine.text(lang)
-            } else {
-                Phrase::SettingsSaveLineOffline.text(lang)
-            }),
-            crate::hud::tf(kit.fonts, kit.m.small),
-            TextColor(tokens::MUTED),
-            Node {
-                flex_shrink: 0.0,
-                padding: UiRect::top(kit.m.px(8.0)),
-                border: UiRect::top(px_fixed(1.0)),
-                ..default()
-            },
-            BorderColor::all(tokens::BORDER),
-            Pickable::IGNORE,
-        ))
-        .id();
+    // The account page changes nothing before a button says so.
+    let saves = section != Section::Account || !query.is_empty();
+    let save = saves.then(|| {
+        commands
+            .spawn((
+                Text::new(if signed_in {
+                    Phrase::SettingsSaveLine.text(lang)
+                } else {
+                    Phrase::SettingsSaveLineOffline.text(lang)
+                }),
+                crate::hud::tf(kit.fonts, kit.m.small),
+                TextColor(tokens::MUTED),
+                Node {
+                    flex_shrink: 0.0,
+                    padding: UiRect::top(kit.m.px(8.0)),
+                    border: UiRect::top(px_fixed(1.0)),
+                    ..default()
+                },
+                BorderColor::all(tokens::BORDER),
+                Pickable::IGNORE,
+            ))
+            .id()
+    });
     // Stacked navigation also spends vertical space: at XL with the
     // friends drawer open the wrapped save line must scroll with the rows,
     // rather than squeeze them out and overflow the panel's bottom.
     if kit.m.frame == Frame::Phone || !sidebar(kit.m.frame) {
-        commands.entity(rows).add_child(save);
+        commands.entity(rows).add_children(save.as_slice());
         commands.entity(panel).add_child(head);
         crate::lobby::scrollbars::attach_when_needed(
             commands,
@@ -561,7 +566,7 @@ fn section_panel(
     } else {
         commands.entity(panel).add_child(head);
         crate::lobby::scrollbars::attach_when_needed(commands, panel, rows, false);
-        commands.entity(panel).add_child(save);
+        commands.entity(panel).add_children(save.as_slice());
     }
     panel
 }
@@ -684,7 +689,10 @@ fn results(out: &mut Out, view: &View, query: &str) {
     let lang = out.lang;
     let mut found = settings_map::search(query, lang, view.builds);
     // A row in a section not offered here (over a table) is not found.
-    found.retain(|row| view.state.settings_offered(settings_map::of(*row).section));
+    found.retain(|row| {
+        view.state.settings_offered(settings_map::of(*row).section)
+            && crate::account::drawn(*row, view.state)
+    });
     if found.is_empty() {
         let none = out.words(Phrase::SettingsNoMatch.text(lang), true);
         out.commands.entity(out.column).add_child(none);

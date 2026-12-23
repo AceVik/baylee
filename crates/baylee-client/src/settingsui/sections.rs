@@ -1,7 +1,7 @@
 //! The settings sections that are rows of controls (`DESIGN-v5` §12):
-//! Graphics, Audio, Display & Interface, Account, Network & Gateway,
+//! Graphics, Audio, Display & Interface, Network & Gateway,
 //! Language models, Updates, Privacy & Data. Controls and Gameplay, whose
-//! rows are lists, are `bindings` and `gameplay`.
+//! rows are lists, are `bindings` and `gameplay`; the account page is `account`.
 //!
 //! A row is drawn only where its mechanism exists (principle 5); the map
 //! (`baylee_client_core::settings_map`) says which, and in what order.
@@ -497,32 +497,6 @@ pub(crate) fn display(out: &mut Out, view: &View) {
     out.row(Row::TextFace, control);
 }
 
-/// Account: the handle, signing out, deleting the account.
-pub(crate) fn account(out: &mut Out, view: &View) {
-    let lang = out.lang;
-    let handle = view.state.lobby.me().map_or_default(|me| me.handle.clone());
-    let copy = out.button(
-        "copy-handle",
-        Phrase::CopyHandle.text(lang),
-        Weight::Secondary,
-        Press::Settings(SettingsPress::CopyHandle),
-    );
-    let shown = out.words(&handle, false);
-    let both = out.wrap(&[shown, copy]);
-    out.row(Row::Handle, both);
-    // An account of Central's ends on baylee.app, and no page can ask for it.
-    if cfg!(target_arch = "wasm32") && view.state.lobby.central_bound() {
-        return;
-    }
-    let delete = out.button(
-        "delete-account",
-        Phrase::DeleteAccount.text(lang),
-        Weight::Danger,
-        Press::Settings(SettingsPress::AskToDeleteAccount),
-    );
-    out.row(Row::DeleteAccount, delete);
-}
-
 /// Network & Gateway: where, which version, the way back, diagnostics.
 pub(crate) fn network(out: &mut Out, view: &View) {
     let lang = out.lang;
@@ -683,7 +657,7 @@ pub(crate) fn draw(section: Section, out: &mut Out, view: &View) {
         Section::Display => display(out, view),
         Section::Controls => super::bindings::controls(out, view),
         Section::Gameplay => super::gameplay::gameplay(out, view),
-        Section::Account => account(out, view),
+        Section::Account => super::account::account(out, view),
         Section::Network => network(out, view),
         Section::LanguageModels => models(out, view),
         Section::Updates => updates(out, view),

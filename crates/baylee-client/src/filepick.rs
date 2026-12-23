@@ -35,10 +35,6 @@ const NOBODY: f64 = 0.4;
 #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
 pub(crate) enum Kind {
     /// The player's profile picture.
-    #[cfg_attr(
-        not(any(test, target_arch = "wasm32")),
-        expect(dead_code, reason = "the account page asks for it")
-    )]
     Picture,
     /// A deck list to import.
     Deck,

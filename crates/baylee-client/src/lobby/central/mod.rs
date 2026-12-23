@@ -1486,7 +1486,7 @@ pub(crate) fn demo_central_lobby(state: &mut LobbyState) {
         gateways: urls,
         preferences: Preferences::default(),
         terms_pending: false,
-        profile_handle: Some("AceVik#0007".to_string()),
+        profile_handle: Some("Robin#0007".to_string()),
     };
     receive(
         state,

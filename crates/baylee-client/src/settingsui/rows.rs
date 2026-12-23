@@ -83,11 +83,12 @@ impl Out<'_, '_, '_> {
                 tokens::MUTED,
             )
         };
-        // The browser fetches each recording when it is first needed.
-        let help = if row == Row::Music && crate::music::loading() {
-            Phrase::MusicLoading
-        } else {
-            def.help
+        let help = match row {
+            // The browser fetches each recording when it is first needed.
+            Row::Music if crate::music::loading() => Phrase::MusicLoading,
+            // There it is the only row for all of the account.
+            Row::OnWebsite if cfg!(target_arch = "wasm32") => Phrase::HelpOnWebsiteBrowser,
+            _ => def.help,
         };
         // Accessibility remains adjustable before admission to a gateway.
         // Until then preferences are kept by the existing local prefs store.
