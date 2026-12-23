@@ -111,6 +111,7 @@ ArmedPlay = Diese Karte spielen
 ArmedActivate = Fähigkeit aktivieren
 ArmedSuspend = { $cost } zahlen und aussetzen
 TraySuspended = Ausgesetzt { $count }
+TraySymbols = Symbole: { $count }
 ArmedSuspendNow = Diese Karte aussetzen
 ArmedForetell = { $cost } zahlen und Vorhersage nutzen
 ArmedForetellNow = Vorhersage für diese Karte nutzen

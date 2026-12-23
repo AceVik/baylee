@@ -105,6 +105,7 @@ ArmedPlay = 使用此牌
 ArmedActivate = 起动异能
 ArmedSuspend = 支付 { $cost } 并延缓
 TraySuspended = 延缓 { $count }
+TraySymbols = 符号 { $count }
 ArmedSuspendNow = 延缓此牌
 ArmedForetell = 支付 { $cost } 并预示
 ArmedForetellNow = 预示此牌

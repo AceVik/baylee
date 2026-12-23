@@ -110,6 +110,7 @@ ArmedPlay = Gioca questa carta
 ArmedActivate = Attiva abilità
 ArmedSuspend = Paga { $cost } e sospendi
 TraySuspended = Sospesa { $count }
+TraySymbols = Simboli: { $count }
 ArmedSuspendNow = Sospendi questa carta
 ArmedForetell = Paga { $cost } e predici
 ArmedForetellNow = Predici questa carta

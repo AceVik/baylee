@@ -105,6 +105,7 @@ ArmedPlay = 이 카드 플레이
 ArmedActivate = 능력 활성화
 ArmedSuspend = { $cost } 지불 후 유예
 TraySuspended = 유예 { $count }
+TraySymbols = 기호 { $count }
 ArmedSuspendNow = 이 카드 유예
 ArmedForetell = { $cost } 지불 후 예고
 ArmedForetellNow = 이 카드 예고

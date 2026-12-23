@@ -92,6 +92,7 @@ SaddleWithPower = Ensillar { $power }: gira cualquier cantidad de tus otras cria
 TapWithPower = Gira cualquier cantidad de tus criaturas enderezadas con fuerza total de { $power } o más
 PowerTally = Fuerza total elegida: { $have } de { $need }
 CollectEvidenceWithManaValue = Recopilar pruebas { $mv }: exilia cualquier cantidad de cartas de tu cementerio con valor de maná total de { $mv } o más
+ExileForSymbols = Exilia cartas de tu cementerio que sumen { $need } o más símbolos de maná { $color } (elegidos: { $have } de { $need })
 RetargetContext = Objetivo { $position } de { $total }: { $target }. { $question }
 TargetForPlayer = { $question } (solo de { $player })
 RetargetOriginal = Objetivo anterior { $position } de { $total }: { $target }

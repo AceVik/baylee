@@ -87,6 +87,7 @@ SaddleWithPower = 鞍乘 { $power }：橫置任意數量你操控的其他未橫
 TapWithPower = 橫置任意數量你操控的未橫置生物，其總力量須為 { $power } 或更大
 PowerTally = 已選總力量：{ $have } / { $need }
 CollectEvidenceWithManaValue = 收集證據 { $mv }：從你的墳墓場放逐任意數量的牌，其總魔法力值須為 { $mv } 或更大
+ExileForSymbols = 從你的墳墓場放逐總共至少有 { $need } 個{ $color }魔法力符號的牌（已選：{ $have } / { $need }）
 RetargetContext = 目標 { $position } / { $total }：{ $target }。{ $question }
 TargetForPlayer = { $question }（僅限{ $player }的）
 RetargetOriginal = 上一個目標 { $position } / { $total }：{ $target }

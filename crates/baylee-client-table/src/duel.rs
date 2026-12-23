@@ -1552,6 +1552,9 @@ impl Duel {
         if !hand.is_empty() {
             asked.know_the_hand(hand.iter().map(|card| card.id));
         }
+        if let Some(view) = self.view.as_ref() {
+            asked.know_the_symbols(view);
+        }
         self.interaction = Some(asked);
         label_before
     }
