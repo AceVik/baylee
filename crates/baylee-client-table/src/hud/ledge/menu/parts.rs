@@ -59,9 +59,12 @@ pub(super) fn chip(
                     Pickable::IGNORE,
                 ));
             }
+            // One line: a label left to wrap is broken at its longest word in
+            // the row's min-content pass.
             parts.spawn((
                 Text::new(label),
                 tf(fonts, 11.5),
+                TextLayout::no_wrap(),
                 TextColor(palette::DIALOG_INK),
                 Node {
                     min_width: px(0),

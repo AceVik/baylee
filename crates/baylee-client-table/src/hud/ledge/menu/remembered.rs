@@ -14,7 +14,7 @@ use crate::choices::Page as Cut;
 use crate::hud::Hint;
 use crate::recall::{ListAt, TableNames};
 use baylee_client_core::recall::{self, Answer, Entry, Kept, Seen, Session, Span, words};
-use baylee_client_core::triggerorder::TriggerKey;
+use baylee_client_core::triggerorder::{TriggerKey, memory::TriggerMemory};
 use bevy::prelude::*;
 
 /// Lines on one page.
@@ -73,7 +73,7 @@ impl Page {
         let session = &duel.recall.session;
         let answers = session.listed(kept, turn);
         let pairs = prefs.map(|p| &p.all().trigger_order);
-        let total = answers.len() + pairs.map_or(0, |pairs| pairs.len());
+        let total = answers.len() + pairs.map_or(0, TriggerMemory::len);
         let cut = Cut::of(total, at.page, PER_PAGE);
         let names = TableNames { duel, lang, texts };
         let lines = answers
@@ -86,7 +86,7 @@ impl Page {
             .chain(
                 pairs
                     .into_iter()
-                    .flat_map(|pairs| pairs.pairs_newest_first())
+                    .flat_map(TriggerMemory::pairs_newest_first)
                     .map(|(first, then)| Line::Pair(first, then)),
             )
             .skip(cut.start)
@@ -96,7 +96,9 @@ impl Page {
             lines,
             cut,
             stopped: duel.remembered_is_stopped(),
-            accept: pairs.map(|pairs| pairs.accept_known),
+            accept: pairs
+                .filter(|pairs| !pairs.is_empty())
+                .map(|pairs| pairs.accept_known),
             sure: at.sure,
             catalog: texts.map_or(0, CardTexts::generation),
         }
@@ -212,7 +214,7 @@ pub(super) fn show(
                 answer_line(commands, body, fonts, lang, (entry, says, spans), texts);
             }
             Line::Pair(first, then) => {
-                pair_line(commands, body, fonts, lang, (*first, *then), texts)
+                pair_line(commands, body, fonts, lang, (*first, *then), texts);
             }
         }
     }

@@ -45,6 +45,15 @@ const TOO_SOON: f32 = 0.35;
 /// How long the note about it stands.
 const NOTE_SECS: f32 = 4.0;
 
+/// The "remember" switch at one question.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Chip {
+    /// The player has left it as it stood.
+    Untouched,
+    /// They set it to this long, or to not at all.
+    Set(Option<Span>),
+}
+
 /// The question that stands, as the memory reads it.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Asked {
@@ -52,9 +61,8 @@ pub struct Asked {
     pub question: Question,
     /// What the memory says to it.
     pub verdict: Verdict,
-    /// What the player set "remember" to at this question; the outer `None`
-    /// while they have not touched it.
-    chip: Option<Option<Span>>,
+    /// What the player set "remember" to at this question.
+    chip: Chip,
     /// How long until a remembered answer goes out.
     due: Option<f32>,
     /// How long it has stood.
@@ -207,6 +215,58 @@ pub fn sum(duel: &Duel, picks: &[Pick]) -> Vec<Hit> {
         .with(view, i, picks, &count)
         .hits()
         .to_vec()
+}
+
+/// What the player loses whom this target costs life, with everything aimed
+/// so far and this player's triggers on the stack: in a run beside the other
+/// targets, for a single trigger instead of the one picked.
+#[must_use]
+pub fn total(duel: &Duel, target: Target) -> Option<Hit> {
+    let i = duel.interaction.as_ref()?;
+    let who = match (target, impact(duel, target)?) {
+        (Target::Player(player), _) => player,
+        (_, Impact::DestroyAndHit(hit)) => hit.who,
+        _ => return None,
+    };
+    let pick = Pick::from(target);
+    let picked = i.times_picked(pick) > 0;
+    let mut all = if picked || i.series().is_some() {
+        i.picks().to_vec()
+    } else {
+        Vec::new()
+    };
+    if !picked {
+        all.push(pick);
+    }
+    sum(duel, &all).into_iter().find(|hit| hit.who == who)
+}
+
+/// How many triggers the confirm sends at the one player aimed at so far,
+/// and what they leave of them.
+#[must_use]
+pub fn filled(duel: &Duel) -> Option<(usize, Hit)> {
+    let i = duel.interaction.as_ref().filter(|_| duel.fills_the_run())?;
+    let waiting = i.series()?.waiting;
+    let pick = i.only_pick()?;
+    let hits = sum(duel, &vec![pick; waiting]);
+    let hit = hits.into_iter().find(|hit| Pick::Seat(hit.who) == pick)?;
+    Some((waiting, hit))
+}
+
+/// What the preview says of a target: its effect, with the life the whole
+/// answer leaves, so it and the target's tile name one number.
+#[must_use]
+pub fn foretold(duel: &Duel, target: Target) -> Option<Impact> {
+    let impact = impact(duel, target)?;
+    Some(match (impact, total(duel, target)) {
+        (Impact::DestroyAndHit(_), Some(all)) => Impact::DestroyAndHit(all),
+        (Impact::LifeLoss { amount, .. }, Some(all)) => Impact::LifeLoss {
+            amount,
+            before: all.before,
+            after: all.after(),
+        },
+        (impact, _) => impact,
+    })
 }
 
 /// Whether `pick` is one the click alone does not send, and why.
@@ -449,7 +509,7 @@ impl Duel {
         self.recall.asked = Some(Asked {
             question,
             verdict: says,
-            chip: None,
+            chip: Chip::Untouched,
             due,
             age: 0.0,
             hasty: false,
@@ -534,21 +594,22 @@ impl Duel {
     #[must_use]
     pub fn remembering(&self, kept: &Kept) -> Option<Span> {
         let asked = self.recall.asked?;
-        asked.chip.unwrap_or_else(|| {
-            let turn = self.view.as_ref()?.turn;
-            self.recall
-                .session
-                .current(kept, turn, asked.question.subject)
-                .filter(|entry| entry.answer.is_some())
-                .map(|entry| entry.span)
-        })
+        if let Chip::Set(span) = asked.chip {
+            return span;
+        }
+        let turn = self.view.as_ref()?.turn;
+        self.recall
+            .session
+            .current(kept, turn, asked.question.subject)
+            .filter(|entry| entry.answer.is_some())
+            .map(|entry| entry.span)
     }
 
     /// A press on the switch: the next span, and off after the last.
     pub fn press_remember(&mut self, kept: &Kept) {
         let next = Span::after(self.remembering(kept), &self.spans_offered());
         if let Some(asked) = self.recall.asked.as_mut() {
-            asked.chip = Some(next);
+            asked.chip = Chip::Set(next);
             asked.due = None;
         }
     }
@@ -603,7 +664,7 @@ impl Duel {
         let now = Situation::new(view, self.statics.as_ref(), &count);
         let seen = now.seen(i, asked.question, given);
         self.recall.lesson = match (asked.chip, asked.verdict) {
-            (Some(Some(span)), _) => {
+            (Chip::Set(Some(span)), _) => {
                 // A seat means nothing in another game: kept for this one.
                 let span = if now.keep(given, span).is_some() {
                     span
@@ -622,8 +683,10 @@ impl Duel {
                     )
                 })
             }
-            (Some(None), _) => Some(Lesson::Forget(asked.question.subject)),
-            (None, Verdict::Suggest { given: was, why }) if was == Some(given) && why.teaches() => {
+            (Chip::Set(None), _) => Some(Lesson::Forget(asked.question.subject)),
+            (Chip::Untouched, Verdict::Suggest { given: was, why })
+                if was == Some(given) && why.teaches() =>
+            {
                 Some(Lesson::Widen(asked.question.subject, seen))
             }
             // Another answer than the remembered one is an exception.

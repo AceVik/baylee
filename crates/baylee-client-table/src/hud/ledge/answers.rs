@@ -387,8 +387,13 @@ pub(super) fn shelf_headline(
             lang,
             texts: Some(texts),
         };
-        let answer = baylee_client_core::recall::words::given(answer, true, lang, &names);
-        return Some(Phrase::RecallAnswering.fill(lang, &[&answer]));
+        let mut said = baylee_client_core::recall::words::given(answer, true, lang, &names);
+        if let baylee_client_core::recall::verdict::Given::Target(pick) = answer
+            && let Some(hit) = crate::recall::total(duel, pick.into())
+        {
+            said = format!("{said} · {} → {}", hit.before, hit.after());
+        }
+        return Some(Phrase::RecallAnswering.fill(lang, &[&said]));
     }
     let headline = base_shelf_headline(duel, lang, texts)?;
     if let Some(player) = duel.deciding_for() {

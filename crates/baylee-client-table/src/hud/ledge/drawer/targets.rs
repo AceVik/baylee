@@ -170,7 +170,18 @@ fn run_lines(
         .and_then(|pick| crate::recall::second_thought(duel, pick));
     let state = match i.series().map(|series| series.waiting.to_string()) {
         Some(waiting) if picked == 0 => Some(Phrase::RunHint.fill(lang, &[&waiting])),
-        Some(waiting) => Some(Phrase::RunCounter.fill(lang, &[&picked.to_string(), &waiting])),
+        Some(waiting) => {
+            let counter = Phrase::RunCounter.fill(lang, &[&picked.to_string(), &waiting]);
+            // What the confirm does where it fills the run: more than is aimed.
+            Some(match crate::recall::filled(duel) {
+                Some((all, hit)) => {
+                    let who = target_seat_name(duel, lang, hit.who);
+                    let all = Phrase::RunAllAt.fill(lang, &[&all.to_string(), &who]);
+                    format!("{counter}  ·  {all}: {} → {}", hit.before, hit.after())
+                }
+                None => counter,
+            })
+        }
         None => {
             (picked == 0 && !i.is_suggested()).then(|| Phrase::RunClickSends.text(lang).to_owned())
         }
@@ -195,37 +206,12 @@ fn outcome(
     i: &baylee_client_core::Interaction,
     target: baylee_client_core::targeting::Target,
 ) -> Option<(String, bool)> {
-    use baylee_client_core::interaction::Pick;
-    use baylee_client_core::targeting::{Target, preview::Impact};
-    let pick = match target {
-        Target::Player(player) => Pick::Seat(player),
-        Target::Object(id) => Pick::Object(id),
-    };
-    let times = i.times_picked(pick);
-    // Everything aimed counts, and this target with it: in a run beside the
-    // others, for a single trigger instead of the one picked.
-    let mut all = if times > 0 || i.series().is_some() {
-        i.picks().to_vec()
-    } else {
-        Vec::new()
-    };
-    if times == 0 {
-        all.push(pick);
-    }
-    let who = match (target, crate::recall::impact(duel, target)) {
-        (Target::Player(player), _) => Some(player),
-        (_, Some(Impact::DestroyAndHit(hit))) => Some(hit.who),
-        _ => None,
-    };
+    let times = i.times_picked(target.into());
     let (mut said, mut kills) = (Vec::new(), false);
     if times > 1 {
         said.push(format!("×{times}"));
     }
-    if let Some(who) = who
-        && let Some(hit) = crate::recall::sum(duel, &all)
-            .into_iter()
-            .find(|hit| hit.who == who)
-    {
+    if let Some(hit) = crate::recall::total(duel, target) {
         let open = if times > 0 { "" } else { "?" };
         said.push(format!("{} → {}{open}", hit.before, hit.after()));
         kills = hit.kills();
@@ -297,20 +283,16 @@ pub(super) fn target_reading(
         Phrase::TargetingChoices
     };
     if run {
-        lines.extend(
-            run_lines(duel, i, lang)
-                .into_iter()
-                .map(|(text, alarming)| {
-                    line(
-                        text,
-                        if alarming {
-                            palette::CANDLE
-                        } else {
-                            palette::DOCK_INK
-                        },
-                    )
-                }),
-        );
+        lines.extend(run_lines(duel, i, lang).map(|(text, alarming)| {
+            line(
+                text,
+                if alarming {
+                    palette::CANDLE
+                } else {
+                    palette::DOCK_INK
+                },
+            )
+        }));
     } else if !matches!(
         i.pending(),
         Pending::ChooseTargets {

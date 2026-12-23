@@ -303,7 +303,7 @@ pub fn pointer(
                     duel.confirm_payment();
                     None
                 }
-                PromptAction::Confirm if duel.send_all_at_one() => None,
+                PromptAction::Confirm | PromptAction::TargetBatch if duel.send_all_at_one() => None,
                 PromptAction::Confirm => {
                     let answer = committed_answer(&duel);
                     if answer.is_none() {
@@ -311,7 +311,6 @@ pub fn pointer(
                     }
                     answer
                 }
-                PromptAction::TargetBatch if duel.send_all_at_one() => None,
                 PromptAction::TargetBatch => duel
                     .interaction
                     .as_ref()

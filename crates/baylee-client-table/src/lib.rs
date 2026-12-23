@@ -1575,7 +1575,7 @@ fn run_autopilot(mut duel: ResMut<Duel>, prefs: Res<prefs::Prefs>) {
     // `&mut duel` through the `ResMut` marks the whole duel changed.
     if duel.stack_stop_requested || duel.at_marked_stack_top() {
         if !duel.recall.mays.is_idle() {
-            duel.recall.mays = Default::default();
+            duel.recall.mays = baylee_client_core::recall::mays::MayRun::default();
         }
         return;
     }

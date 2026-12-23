@@ -67,16 +67,32 @@ fn life(s: &Screen, seat: usize) -> i64 {
         .unwrap_or(0)
 }
 
-/// The middle of a seat's plate.
-fn plate(s: &Screen, seat: u64) -> Result<Target> {
-    let rect = s
-        .at("/plates")
+/// The sheet's row for a target, counted from nought.
+fn row(s: &Screen, index: usize) -> Result<Target> {
+    let wanted = index.to_string();
+    let button = s
+        .at("/buttons")
         .as_array()
-        .and_then(|plates| plates.iter().find(|p| p["seat"] == seat))
-        .map(|p| p["rect"].clone())
-        .context("the seat's plate")?;
-    let side = |k: &str| rect[k].as_f64().unwrap_or(0.0) as f32;
-    Ok(at(side("x") + side("w") / 2.0, side("y") + side("h") / 2.0))
+        .and_then(|all| {
+            all.iter()
+                .find(|b| b["kind"] == "choice" && b["label"] == wanted.as_str())
+        })
+        .context("the target's row")?;
+    let side = |k: &str| button[k].as_f64().unwrap_or(0.0) as f32;
+    Ok(at(side("at_x"), side("at_y")))
+}
+
+/// The topmost button that answers to `label`: the note's, over the stack's.
+fn first(s: &Screen, label: &str) -> Result<Target> {
+    let number = |b: &serde_json::Value, k: &str| b[k].as_f64().unwrap_or(0.0) as f32;
+    s.at("/buttons")
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|b| b["label"] == label)
+        .min_by(|a, b| number(a, "at_y").total_cmp(&number(b, "at_y")))
+        .map(|b| at(number(b, "at_x"), number(b, "at_y")))
+        .with_context(|| format!("a button {label}"))
 }
 
 /// The middle of a permanent.
@@ -185,7 +201,7 @@ fn trigger_run_is_aimed_together_and_remembered() {
         client.press(Key::named("R").shift())?;
         client.press(Key::named("R").shift())?;
         let s = client.settled()?;
-        client.click(plate(&s, 1)?)?;
+        client.click(row(&s, 1)?)?;
         client.wait_until("one aimed", |s| run(s) == (2, 1))?;
         photograph(client, "diabolist-all-at-one")?;
         client.press("Space")?;
@@ -237,13 +253,12 @@ fn trigger_run_is_aimed_together_and_remembered() {
         client.keep("answered", &s);
         client.screenshot("answered")?;
         // The note is the way to everything that is remembered.
-        client.click(text("Remembered answers"))?;
+        client.click(first(&client.settled()?, "Remembered")?)?;
         photograph(client, "list")?;
         client.click(text("Back"))?;
         client.screenshot("menu")?;
         client.click(text("Settings"))?;
         client.click(press("Settings(Section(Gameplay))"))?;
-        client.scroll(text("Remembered answers"), 6.0)?;
         client.screenshot("settings")?;
         Ok(())
     });

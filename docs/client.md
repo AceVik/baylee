@@ -2679,8 +2679,9 @@ gesture (`recall.rs`, `client-core::interaction::series`):
   declines the others.
 - **The preview says what the run comes to** (`targeting::preview`): the amount as
   the table counts it now, together with this player's own triggers already on the
-  stack, and the life before and after. Every tile on the sheet carries it. An
-  amount nobody can count says so.
+  stack, and the life before and after. Every tile on the sheet carries it, the
+  card's preview names the same number, and where the confirm fills the run the
+  counter says what that leaves. An amount nobody can count says so.
 
 The rest of a run is a `recall::run::Plan`: ordinary answers, each checked again
 when its question comes. A target that is gone, a refusal, or another question
@@ -2710,7 +2711,8 @@ for somebody else. Giving the old answer there teaches that it holds in that
 situation too. Giving another is an exception and changes nothing.
 
 **Every answer it gives is seen, and can be taken over.** The question opens with
-the answer picked and the shelf naming it, and it goes out after a beat (`BEAT`;
+the answer picked on the table and the shelf naming it with the life it leaves (no
+sheet: it would come up only to go again), and it goes out after a beat (`BEAT`;
 `BEAT_IN_A_ROW` for the same again). Anything held down, a key, a button or a
 finger, stops the clock; another target takes the answer over; `Esc` or *Stop*
 silences the memory until the turn ends. A note over the table then says what was

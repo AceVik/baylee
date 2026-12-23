@@ -621,7 +621,10 @@ pub fn sync_overlay(
             let impact = hovered
                 .filter(|_| !over && duel.hovered_log.is_none() && duel.is_my_turn_to_act())
                 .and_then(|id| {
-                    crate::recall::impact(&duel, baylee_client_core::targeting::Target::Object(id))
+                    crate::recall::foretold(
+                        &duel,
+                        baylee_client_core::targeting::Target::Object(id),
+                    )
                 });
             let impact_h = impact.map_or(0.0, |_| super::preview::impact::HEIGHT);
             let slip = super::slip::says(board, view, statics, lang, &faces, hovered);

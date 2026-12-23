@@ -99,14 +99,38 @@ fn segment(commands: &mut Commands, parent: Entity) -> Entity {
     row
 }
 
-/// A set of choices for one answer: side by side where they fit
-/// ([`in_a_row`]), else one under another, every one across the panel.
+/// How many of the choices stand beside each other: all of them where they
+/// fit ([`in_a_row`]), two and two where an even number of them fits so, or
+/// one under another.
+pub(super) fn columns(labels: &[&str]) -> usize {
+    let widest = labels
+        .iter()
+        .map(|label| button_width(label, true))
+        .fold(0.0, f32::max);
+    if in_a_row(labels) {
+        labels.len()
+    } else if labels.len().is_multiple_of(2) && 2.0 * widest + GAP <= INSIDE {
+        2
+    } else {
+        1
+    }
+}
+
+/// A set of choices for one answer, in its [`columns`].
 fn choices(commands: &mut Commands, parent: Entity, labels: &[&str]) -> Entity {
-    let column = !in_a_row(labels);
+    let columns = columns(labels);
     let row = commands
         .spawn((
             Node {
-                flex_direction: if column {
+                // Two and two are equally wide; a single row gives each
+                // choice what its words need.
+                display: if columns == 2 && labels.len() > 2 {
+                    Display::Grid
+                } else {
+                    Display::Flex
+                },
+                grid_template_columns: RepeatedGridTrack::flex(2, 1.0),
+                flex_direction: if columns == 1 {
                     FlexDirection::Column
                 } else {
                     FlexDirection::Row
@@ -561,9 +585,9 @@ mod tests {
     /// words broke over two lines. In every language the client speaks, a
     /// button's words stand on one line inside the panel with its mark
     /// beside them: a button alone across the panel fits it; a row of
-    /// choices stands side by side only where all of them fit, and else one
-    /// under another, each fitting; and "Stop before" cuts the longest
-    /// name in the pool to what fits.
+    /// choices stands side by side only where all of them fit, else two and
+    /// two or one under another, each fitting; and "Stop before" cuts the
+    /// longest name in the pool to what fits.
     #[test]
     fn every_label_stands_on_one_line_in_every_language() {
         let fits = |lang: Lang, label: &str| {
@@ -573,7 +597,7 @@ mod tests {
                 "{lang:?} {label:?} sets {width:.1} and the panel holds {INSIDE:.1}"
             );
         };
-        let mut columns = 0;
+        let mut stacked = 0;
         for lang in Lang::ALL {
             for alone in [
                 Phrase::StackRun,
@@ -587,8 +611,8 @@ mod tests {
             let answers = ANSWERS.map(|(_, label, _)| label.text(lang));
             let spans = SPANS.map(|(_, span)| recall::words::span(span).text(lang));
             for row in [&answers[..], &spans[..]] {
-                if !in_a_row(row) {
-                    columns += 1;
+                if columns(row) == 1 {
+                    stacked += 1;
                     for label in row {
                         fits(lang, label);
                     }
@@ -612,11 +636,16 @@ mod tests {
             Phrase::StackStopAt.fill(Lang::De, &["Elfischer Visionär"])
         );
         assert!(
-            columns > 0,
+            stacked > 0,
             "no language stood a row of choices in a column: the fallback is untested"
         );
         assert!(in_a_row(&ANSWERS.map(|(_, label, _)| label.text(Lang::De))));
         assert!(in_a_row(&ANSWERS.map(|(_, label, _)| label.text(Lang::En))));
+        // Four durations stand two and two, not as four bars.
+        for lang in [Lang::De, Lang::En] {
+            let spans = SPANS.map(|(_, span)| recall::words::span(span).text(lang));
+            assert_eq!(columns(&spans), 2, "{lang:?}");
+        }
     }
 
     #[test]

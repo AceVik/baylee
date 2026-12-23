@@ -24,6 +24,15 @@ impl From<crate::interaction::Pick> for Target {
     }
 }
 
+impl From<Target> for crate::interaction::Pick {
+    fn from(target: Target) -> Self {
+        match target {
+            Target::Object(id) => Self::Object(id),
+            Target::Player(player) => Self::Seat(player),
+        }
+    }
+}
+
 /// All legal options, without a client-side opponent filter.
 #[must_use]
 pub fn options(pending: &Pending) -> Vec<Target> {

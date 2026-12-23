@@ -1054,9 +1054,10 @@ fn reading(
     cache: &mut ForecastCache,
 ) -> DrawerRevision {
     let over = duel.ending().is_some();
-    if over {
+    if over || duel.recall.is_answering() {
         // A finished game asks nothing, and the panel that was open when the
         // last spell resolved must not be left standing over the end screen.
+        // An answer the memory gives is said on the shelf, with its stop.
         return DrawerRevision::default();
     }
     let waiting = !duel.is_my_turn_to_act();

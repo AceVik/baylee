@@ -141,23 +141,20 @@ pub(super) fn say_why_held_back(duel: &mut Duel) {
     }
 }
 
-/// Every straight answer to a pending choice.
-///
-/// Each goes through the interaction, which refuses it unless the engine
-/// actually asked — so a key bound to "yes" does nothing at all during
-/// combat, without this function knowing what combat is.
-pub(super) fn answer_the_question(fired: Fired, duel: &mut Duel, prefs: &mut crate::prefs::Prefs) {
+/// The keys of a run of equal triggers and of what is remembered of them.
+/// Returns whether one of them took the frame.
+fn answer_the_run(fired: Fired, duel: &mut Duel, prefs: &crate::prefs::Prefs) -> bool {
     if fired.has(Action::Remember) && duel.recall.asked.is_some() {
         duel.press_remember(&prefs.all().recall);
-        return;
+        return true;
     }
     if fired.has(Action::AnswerNo) && duel.decline_target() {
-        return;
+        return true;
     }
     if fired.has(Action::ConfirmTargetBatch)
         && (duel.send_all_at_one() || duel.answer_all_mays(true))
     {
-        return;
+        return true;
     }
     if fired.has(Action::ConfirmTargetBatch)
         && let Some(answer) = duel
@@ -167,6 +164,18 @@ pub(super) fn answer_the_question(fired: Fired, duel: &mut Duel, prefs: &mut cra
             .and_then(|(i, v)| baylee_client_core::targeting::batch_answer(i, v))
     {
         duel.submit(answer);
+        return true;
+    }
+    false
+}
+
+/// Every straight answer to a pending choice.
+///
+/// Each goes through the interaction, which refuses it unless the engine
+/// actually asked — so a key bound to "yes" does nothing at all during
+/// combat, without this function knowing what combat is.
+pub(super) fn answer_the_question(fired: Fired, duel: &mut Duel, prefs: &mut crate::prefs::Prefs) {
+    if answer_the_run(fired, duel, prefs) {
         return;
     }
 

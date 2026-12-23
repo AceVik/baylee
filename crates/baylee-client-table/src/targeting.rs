@@ -479,7 +479,7 @@ pub fn count_now(view: &PlayerView, amount: &baylee_cards_dsl::Amount) -> Option
 }
 
 fn eval_amount_at(view: &PlayerView, amt: &baylee_cards_dsl::Amount, walk: Walk) -> Option<i32> {
-    use baylee_cards_dsl::{Amount as A, ZoneSel};
+    use baylee_cards_dsl::Amount as A;
     if walk.depth >= MAX_FILTER_DEPTH {
         return None;
     }
@@ -499,51 +499,7 @@ fn eval_amount_at(view: &PlayerView, amt: &baylee_cards_dsl::Amount, walk: Walk)
             };
             Some(view.seat(player)?.life.max(0))
         }
-        A::CountOf { filter, zone } => {
-            let n = match zone {
-                // What is phased out is treated as though it did not exist
-                // (CR 702.26b).
-                ZoneSel::Battlefield => {
-                    let there = view
-                        .battlefield
-                        .iter()
-                        .filter(|o| !o.status.contains(baylee_view::ObjectStatus::PHASED_OUT));
-                    count_at(view, there, filter, None, walk.deeper())?
-                }
-                ZoneSel::GraveyardYou | ZoneSel::GraveyardOf(PlayerRel::You) => {
-                    let mine = usize::from(you(view).get());
-                    count_at(
-                        view,
-                        view.graveyards.get(mine)?.iter(),
-                        filter,
-                        None,
-                        walk.deeper(),
-                    )?
-                }
-                ZoneSel::GraveyardOpponents
-                | ZoneSel::GraveyardOf(PlayerRel::Opponent | PlayerRel::EachOpponent)
-                    if view.seats.len() == 2 =>
-                {
-                    let mine = usize::from(you(view).get());
-                    let piles = view
-                        .graveyards
-                        .iter()
-                        .enumerate()
-                        .filter(|(seat, _)| *seat != mine)
-                        .flat_map(|(_, pile)| pile);
-                    count_at(view, piles, filter, None, walk.deeper())?
-                }
-                ZoneSel::GraveyardAll | ZoneSel::GraveyardOf(PlayerRel::EachPlayer) => count_at(
-                    view,
-                    view.graveyards.iter().flatten(),
-                    filter,
-                    None,
-                    walk.deeper(),
-                )?,
-                _ => return None,
-            };
-            i32::try_from(n).ok()
-        }
+        A::CountOf { filter, zone } => i32::try_from(count_of(view, filter, *zone, walk)?).ok(),
         A::Sum { left, right } => eval_amount_at(view, left, walk.deeper())?
             .checked_add(eval_amount_at(view, right, walk.deeper())?),
         A::Difference { left, right } => Some(
@@ -581,6 +537,58 @@ fn eval_amount_at(view: &PlayerView, amt: &baylee_cards_dsl::Amount, walk: Walk)
             }
             Some(greatest.unwrap_or(0))
         }
+        _ => None,
+    }
+}
+
+/// How many objects of a zone match, where the zone is in the view.
+fn count_of(
+    view: &PlayerView,
+    filter: &Filter,
+    zone: baylee_cards_dsl::ZoneSel,
+    walk: Walk,
+) -> Option<usize> {
+    use baylee_cards_dsl::ZoneSel;
+    match zone {
+        // What is phased out is treated as though it did not exist
+        // (CR 702.26b).
+        ZoneSel::Battlefield => {
+            let there = view
+                .battlefield
+                .iter()
+                .filter(|o| !o.status.contains(baylee_view::ObjectStatus::PHASED_OUT));
+            count_at(view, there, filter, None, walk.deeper())
+        }
+        ZoneSel::GraveyardYou | ZoneSel::GraveyardOf(PlayerRel::You) => {
+            let mine = usize::from(you(view).get());
+            count_at(
+                view,
+                view.graveyards.get(mine)?.iter(),
+                filter,
+                None,
+                walk.deeper(),
+            )
+        }
+        ZoneSel::GraveyardOpponents
+        | ZoneSel::GraveyardOf(PlayerRel::Opponent | PlayerRel::EachOpponent)
+            if view.seats.len() == 2 =>
+        {
+            let mine = usize::from(you(view).get());
+            let piles = view
+                .graveyards
+                .iter()
+                .enumerate()
+                .filter(|(seat, _)| *seat != mine)
+                .flat_map(|(_, pile)| pile);
+            count_at(view, piles, filter, None, walk.deeper())
+        }
+        ZoneSel::GraveyardAll | ZoneSel::GraveyardOf(PlayerRel::EachPlayer) => count_at(
+            view,
+            view.graveyards.iter().flatten(),
+            filter,
+            None,
+            walk.deeper(),
+        ),
         _ => None,
     }
 }
@@ -674,10 +682,8 @@ fn matches_at(
     // `None`, because the proof being built is a negative and the safe
     // direction of a refusal here is to offer the spell. Its controller is
     // public either way.
-    if object.card.is_none()
-        && object.token.is_none()
-        && !(walk.counts && !object.status.is_face_down())
-    {
+    let seen = walk.counts && !object.status.is_face_down();
+    if object.card.is_none() && object.token.is_none() && !seen {
         return refused_by_controller(view, object, filter).then_some(false);
     }
     Some(match filter {
