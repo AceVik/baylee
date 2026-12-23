@@ -78,8 +78,8 @@ pub(crate) const SETTINGS: TabOrder = TabOrder {
         "ability-reset-all",
         "ability",
         // Account
-        "copy-handle",
         "picture",
+        "copy-handle",
         "picture-crop",
         "picture-zoom",
         "picture-go",

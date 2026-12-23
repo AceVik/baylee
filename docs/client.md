@@ -11564,12 +11564,15 @@ signed in at the gateway or at Baylee Central (`LobbyState::settings_offered`).
   first. An account without a display name has a box for one. Central takes a
   name once and knows no renaming, so the client asks before it sends it, and
   says under a chosen name that it stays.
-- **What Central keeps**: the public page's switch, the e-mail address, where
-  the account is signed in, and the download of what is stored (a file in the
-  player's downloads that only the player can open; Central asks for a password
-  sign-in of the last 30 minutes). Only the session that asked is *This
-  device*; the website, each browser at a gateway, and all of them together
-  are signed out here.
+- **What Central keeps**: the public page's switch, the e-mail address (with
+  one that waits for its code, and until when), where the account is signed
+  in, and a download: what Central keeps for the account and its address, as a
+  file only the player can open. Central asks for a password sign-in of the
+  last 30 minutes. The private details and the reports of pictures are in the
+  website's file alone, and a button beside it leads there. Only the session
+  that asked is *This device*; the website, each browser at a gateway, and,
+  after a question that says how many, all of them together are signed out
+  here.
 - **On the website**: the password, the recovery key, personal details and
   gateways. A client's session must not do these, so a button opens the page.
 
@@ -11592,6 +11595,10 @@ which of the two it is.
 What was read before is drawn while the page is read again, and never after
 that failed. A change that Central confirmed is drawn at once; one that got no
 answer makes its row *unanswered*, because nobody knows whether it was done.
+What Central decided is said here in full: why a picture was not taken, why an
+administrator removed one, and until when none is taken. A search in the
+settings lies over the page and does not leave it.
+
 Every question gets a reply (`account::desk::Owed`), also when a decoder
 panicked or the worker is gone, and a reply for an earlier visit of the page
 changes what is known and nothing on the page. Names and addresses from

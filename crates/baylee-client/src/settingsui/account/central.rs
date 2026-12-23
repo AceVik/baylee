@@ -6,8 +6,8 @@
 //! button that opens the website, or that there was no answer, with *Retry*.
 
 use baylee_account::owner::SessionKind;
-use baylee_account::{Error, Own, Part, SignedIn};
-use baylee_client_core::i18n::Phrase;
+use baylee_account::{Error, Own, OwnPicture, Part, PictureReason, SignedIn, UploadBlock};
+use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::lobby::Field;
 use baylee_client_core::settings_map::Row;
 use bevy::prelude::*;
@@ -127,28 +127,67 @@ pub(super) fn picture(out: &mut Out, view: &View) {
     };
     let mine = desk.own.as_ref().map(|own| &own.picture);
     let own = mine.and_then(Part::told);
-    let (line, ink) = if let Some(phrase) = under_way {
-        (phrase.text(lang).to_owned(), tokens::MUTED)
+    if let Some(phrase) = under_way {
+        sentence(out, phrase.text(lang), tokens::MUTED);
     } else if let Some((said, wrong)) = &desk.said
         && desk.about == Row::Picture
     {
         let ink = if *wrong { tokens::DANGER } else { tokens::INK };
-        (said.clone(), ink)
+        sentence(out, said, ink);
     } else if let Some(Part::Failed(error)) = mine {
-        (words(*error).text(lang).to_owned(), tokens::MUTED)
-    } else if own.is_some_and(|own| own.block.is_some()) {
-        (Phrase::PictureBlocked.text(lang).to_owned(), tokens::DANGER)
-    } else if own.is_some_and(|own| own.picture.is_none() && own.notice.is_some()) {
-        (
-            Phrase::PictureTakenDown.text(lang).to_owned(),
-            tokens::DANGER,
-        )
+        sentence(out, words(*error).text(lang), tokens::MUTED);
     } else if desk.photo.is_none() && desk.takes_pictures() {
-        (Phrase::PictureDropHint.text(lang).to_owned(), tokens::MUTED)
-    } else {
-        return;
-    };
-    sentence(out, &line, ink);
+        sentence(out, Phrase::PictureDropHint.text(lang), tokens::MUTED);
+    }
+    if let Some(own) = own {
+        taken_down(out, own);
+    }
+}
+
+/// What an administrator decided about the account's picture: the removal,
+/// as long as no other picture took its place, its reason and the
+/// administrator's own sentence, and until when no picture is taken.
+fn taken_down(out: &mut Out, own: &OwnPicture) {
+    let lang = out.lang;
+    if let Some(notice) = &own.notice
+        && (own.picture.is_none() || own.block.is_some())
+    {
+        let why = reason(notice.reason).text(lang);
+        let gone = Phrase::PictureTakenDown.fill(lang, &[&moment(notice.at, lang), why]);
+        sentence(out, &gone, tokens::DANGER);
+        if let Some(note) = &notice.note {
+            sentence(out, note, tokens::INK);
+        }
+    }
+    match own.block {
+        Some(UploadBlock::Until { until }) => {
+            let until = Phrase::PictureBlockedUntil.fill(lang, &[&moment(until, lang)]);
+            sentence(out, &until, tokens::DANGER);
+        }
+        Some(UploadBlock::UntilLifted) => {
+            let lifted = Phrase::PictureBlockedLifted.text(lang);
+            sentence(out, lifted, tokens::DANGER);
+        }
+        None => {}
+    }
+}
+
+const fn reason(why: PictureReason) -> Phrase {
+    match why {
+        PictureReason::Sexual => Phrase::PictureSexual,
+        PictureReason::Violence => Phrase::PictureViolence,
+        PictureReason::Hate => Phrase::PictureHate,
+        PictureReason::Harassment => Phrase::PictureHarassment,
+        PictureReason::Impersonation => Phrase::PictureImpersonation,
+        PictureReason::Private => Phrase::PicturePrivate,
+        PictureReason::Other => Phrase::PictureOther,
+    }
+}
+
+/// A moment in the player's own time.
+fn moment(at: i64, lang: Lang) -> String {
+    let offset = crate::lobby::invites::link::local_offset();
+    baylee_client_core::social::invites::when(at, offset, lang)
 }
 
 /// How the last thing about `row` went, under it. A row that got no answer
@@ -292,16 +331,25 @@ pub(super) fn rows(out: &mut Out, view: &View) {
 
     match &own.email {
         Part::Told(email) => {
-            let now = match (&email.address, &email.pending) {
-                (_, Some(waiting)) => Phrase::EmailWaiting.fill(out.lang, &[waiting]),
-                (Some(address), None) => address.clone(),
-                (None, None) => Phrase::EmailNone.text(out.lang).to_owned(),
-            };
             let change = on_website(out, "email", Site::Profile);
             out.row(Row::AccountEmail, change);
-            // All of the width for the address, which may be a long one.
-            let line = out.line(&now, None, &[]);
-            let list = beneath(out, &[line]);
+            // All of the width for an address, which may be a long one. The
+            // confirmed one stays in use until the other is confirmed.
+            let mut lines = Vec::new();
+            if let Some(address) = &email.address {
+                lines.push(out.line(address, None, &[]));
+            }
+            if let Some(waiting) = &email.pending {
+                let ends = email.pending_until;
+                let ends =
+                    ends.map(|at| Phrase::EmailCode.fill(out.lang, &[&moment(at, out.lang)]));
+                let waiting = Phrase::EmailWaiting.fill(out.lang, &[waiting]);
+                lines.push(out.line(&waiting, ends.as_deref(), &[]));
+            }
+            if lines.is_empty() {
+                lines.push(out.line(Phrase::EmailNone.text(out.lang), None, &[]));
+            }
+            let list = beneath(out, &lines);
             out.commands.entity(out.column).add_child(list);
         }
         Part::Website => {
@@ -339,7 +387,16 @@ pub(super) fn rows(out: &mut Out, view: &View) {
         Weight::Secondary,
         AccountPress::Export,
     );
-    out.row(Row::DataExport, save);
+    // The website's file holds the private details and the reports as well.
+    let there = out.button_item(
+        "export",
+        1,
+        Phrase::OpenOnWebsite.text(out.lang),
+        Weight::Secondary,
+        act(AccountPress::Open(Site::Security)),
+    );
+    let both = pair(out, &[save, there]);
+    out.row(Row::DataExport, both);
     said(out, view, Row::DataExport, &Part::Told(()));
 }
 
@@ -454,11 +511,7 @@ fn beneath(out: &mut Out, lines: &[Entity]) -> Entity {
 /// button is an item of its own, in the order drawn.
 fn devices(out: &mut Out, view: &View, signed_in: &SignedIn) -> Vec<Entity> {
     let lang = out.lang;
-    let offset = crate::lobby::invites::link::local_offset();
-    let since = |at: i64| {
-        let when = baylee_client_core::social::invites::when(at, offset, lang);
-        Phrase::SignedInSince.fill(lang, &[&when])
-    };
+    let since = |at: i64| Phrase::SignedInSince.fill(lang, &[&moment(at, lang)]);
     let mut lines = Vec::new();
     let mut others = 0;
     for session in &signed_in.sessions {

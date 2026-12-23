@@ -174,7 +174,7 @@ mod tests {
     use crate::shellkit::focus::Stop;
     use crate::shellkit::header::testing::{bounds, layout_app};
     use crate::shellkit::{ShellMetrics, TextSize, Viewport};
-    use baylee_account::{Error, Own, Part};
+    use baylee_account::{Error, Own, Part, PictureNotice, PictureReason, UploadBlock};
     use baylee_client_core::i18n::Lang;
 
     /// In a small window and on a phone every control and every sentence of
@@ -189,12 +189,23 @@ mod tests {
             public_page: Part::Failed(Error::Unavailable),
             signed_in: Part::Failed(Error::Unavailable),
         };
+        let mut blocked = crate::account::sample();
+        let picture = blocked.picture.told_mut().expect("told");
+        picture.picture = None;
+        picture.block = Some(UploadBlock::UntilLifted);
+        picture.notice = Some(PictureNotice {
+            at: 1_798_000_000,
+            reason: PictureReason::Private,
+            note: Some("a-word-without-an-end".repeat(12)),
+        });
         let mut long = crate::account::sample();
         long.signed_in.told_mut().expect("told").plays[0].name = "Gateway".repeat(11);
         long.email.told_mut().expect("told").pending =
             Some(format!("{}@example.org", "robin".repeat(12)));
         for (what, own) in [
             ("usual", crate::account::sample()),
+            ("cutting", crate::account::sample()),
+            ("blocked", blocked),
             ("long", long),
             ("failed", failed),
             ("website", Own::default()),
@@ -205,9 +216,16 @@ mod tests {
                 Some("Sixteen-Letters1#7fffffff".to_owned());
             state.account.own = Some(own);
             state.account.page = crate::account::Page::Read;
+            if what == "cutting" {
+                crate::account::cut_a_sample(&mut state);
+            }
             for lang in [Lang::En, Lang::De, Lang::Ru] {
                 state.lobby.set_lang(lang);
-                for (width, height, room) in [(390.0, 844.0, 340.0), (1024.0, 640.0, 640.0)] {
+                for (width, height, room) in [
+                    (390.0, 844.0, 340.0),
+                    (844.0, 390.0, 590.0),
+                    (1024.0, 640.0, 640.0),
+                ] {
                     let kit = controls::Kit {
                         fonts: &fonts,
                         m: ShellMetrics::of(Viewport::desktop(width, height), TextSize::M),
@@ -265,6 +283,7 @@ mod tests {
             trial: None,
             builds: super::super::builds(),
             metrics: crate::lobby::front::faces::field_metrics(kit),
+            stands_still: None,
             scroll: 0.0,
             sheet_scroll: 0.0,
             nav_scroll: 0.0,

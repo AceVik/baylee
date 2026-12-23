@@ -25,8 +25,9 @@ PictureRemoved = Your picture is removed.
 PictureNoPicture = Baylee can't read this file. Use a PNG, JPEG or WebP picture.
 PictureSides = This picture is too small or too large. Each side may have 16 to 16,384 pixels.
 PictureTooLarge = This file is larger than 25 MB.
-PictureBlocked = You can't set a picture at the moment. The website tells you why.
-PictureTakenDown = An administrator removed your last picture. The website tells you why.
+PictureBlocked = You can't set a picture at the moment.
+# Arguments: when, reason
+PictureTakenDown = An administrator removed your profile picture on { $when }. Reason: { $reason }.
 AccountTooOften = Too many requests in a short time. Try again later.
 # No file window opened (Linux without a desktop portal): dropping still works.
 PictureNoDialog = No file window opened. Drop the picture onto this window instead.
@@ -49,7 +50,7 @@ SignedInBrowser = Browser, at { $gateway }
 # Arguments: when
 SignedInSince = Since { $when }
 RowDataExport = Your data
-HelpDataExport = What Baylee Central stores about your account, as one file.
+HelpDataExport = What Baylee Central keeps for your account and its e-mail address, as one file. Personal details and picture reports are in the download on the website.
 ExportSave = Save file
 # Arguments: path
 ExportSaved = Saved as { $path }
@@ -76,3 +77,28 @@ AccountRefused = Baylee Central doesn't allow this here. Open the website to do 
 # A line of the signed-in devices: Baylee's client elsewhere.
 SignedInClient = Game on another device
 SignOutOthers = Sign out everywhere else
+# Central looked at the picture that was sent and could not read it.
+PictureUnread = Baylee Central can't read this picture. Choose another one.
+PictureHeavy = This picture is too large for Baylee Central. Choose another one.
+PictureSmall = This part of the picture is too small. Zoom out or choose another one.
+# Something went wrong at Central; the picture is all right.
+PictureNotStored = Baylee Central couldn't save the picture. Try again later.
+PictureTooOften = You saved too many pictures in the last hour or day. Try again later.
+# Arguments: when
+PictureBlockedUntil = You can choose a new picture from { $when }.
+PictureBlockedLifted = You can choose a new picture once an administrator lifts the block.
+# The reasons for a removal, inside `PictureTakenDown`.
+PictureSexual = Sexual content
+PictureViolence = Violence
+PictureHate = Hate or extremism
+PictureHarassment = Harassment
+PictureImpersonation = Pretends to be someone else
+PicturePrivate = Private information, or a person shown without consent
+PictureOther = Something else
+# Under an address that is not confirmed yet.
+# Arguments: when
+EmailCode = The code in the e-mail works until { $when }.
+# Arguments: count
+SignOutOthersQuestion = Sign out on { $count } other devices?
+SignOutOthersHint = The website and every browser you play in are signed out. You stay signed in here.
+NameChosen = Your account already has a display name.

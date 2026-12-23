@@ -14,7 +14,7 @@ use super::{AccountPress, Site};
 use crate::filepick::{self, Answer, Kind};
 use crate::lobby::LobbyState;
 use baylee_account::owner::SessionKind;
-use baylee_account::{Account, Error, Own, Part, Sent};
+use baylee_account::{Account, Error, Own, Part, PictureRefusal, Sent};
 use baylee_client_core::i18n::Phrase;
 use baylee_client_core::lobby::Field;
 use baylee_client_core::picture::{Crop, MAX_ZOOM};
@@ -114,6 +114,18 @@ pub(crate) const fn words(error: Error) -> Phrase {
         Error::TermsRequired => Phrase::AccountTerms,
         Error::UpdateRequired => Phrase::RefusalUpdateRequired,
         Error::Rejected | Error::Conflict => Phrase::AccountRefused,
+    }
+}
+
+/// The sentence for a picture that Central looked at and did not take.
+const fn refused(why: PictureRefusal) -> Phrase {
+    match why {
+        PictureRefusal::Unsupported | PictureRefusal::WrongType | PictureRefusal::Malformed => {
+            Phrase::PictureUnread
+        }
+        PictureRefusal::TooLarge | PictureRefusal::TooManyPixels => Phrase::PictureHeavy,
+        PictureRefusal::TooSmall => Phrase::PictureSmall,
+        PictureRefusal::Failed => Phrase::PictureNotStored,
     }
 }
 
@@ -306,6 +318,18 @@ impl Desk {
             .is_some_and(|summary| summary.display_name.is_none() && summary.tag.is_some())
     }
 
+    /// How many sign-ins *Sign out everywhere else* ends: the website's and
+    /// every browser's. Another client's is the website's to end.
+    pub(crate) fn others(&self) -> usize {
+        let signed_in = self.own.as_ref().and_then(|own| own.signed_in.told());
+        signed_in.map_or(0, |signed_in| {
+            let website = |session: &&baylee_account::owner::SessionInfo| {
+                !session.current && session.kind == SessionKind::Browser
+            };
+            signed_in.sessions.iter().filter(website).count() + signed_in.plays.len()
+        })
+    }
+
     /// Forgets everything of the account that was signed in.
     fn forget(&mut self) {
         *self = Self {
@@ -447,8 +471,9 @@ pub(super) fn press(press: AccountPress, state: &mut LobbyState) {
                 let (pixels, crop) = (Arc::clone(&photo.pixels), photo.crop);
                 let lost = Reply::Sent(Err(LOST), None);
                 ask(state, (Work::Sending, Row::Picture), lost, move |account| {
-                    let Ok(png) = photo::cut(&pixels, &crop) else {
-                        return Reply::Sent(Ok(Sent::Refused), None);
+                    let png = match photo::cut(&pixels, &crop) {
+                        Ok(png) => png,
+                        Err(why) => return Reply::Picture(Err(why)),
                     };
                     let sent = account
                         .send_picture(&png)
@@ -478,7 +503,10 @@ pub(super) fn press(press: AccountPress, state: &mut LobbyState) {
         AccountPress::PublicPage(shown) => change(state, Change::PublicPage(shown)),
         AccountPress::EndWebsite => change(state, Change::Website),
         AccountPress::EndBrowser(id) => change(state, Change::Browser(id)),
-        AccountPress::EndOthers => change(state, Change::Others),
+        AccountPress::EndOthers => {
+            let many = state.account.others();
+            state.confirmation = Some(crate::lobby::confirm::Destructive::SignOutOthers(many));
+        }
         AccountPress::Export => {
             let lost = Reply::Exported(Err(LOST));
             ask(state, (Work::Asking, Row::DataExport), lost, |account| {
@@ -493,12 +521,24 @@ pub(super) fn press(press: AccountPress, state: &mut LobbyState) {
 
 /// Removes the picture, once the player said yes.
 pub(crate) fn remove_picture(state: &mut LobbyState) {
-    change(state, Change::NoPicture);
+    confirmed(state, Change::NoPicture);
+}
+
+/// Signs out everywhere but here, once the player said yes.
+pub(crate) fn sign_out_others(state: &mut LobbyState) {
+    confirmed(state, Change::Others);
 }
 
 /// Takes the display name, once the player said yes.
 pub(crate) fn take_name(state: &mut LobbyState, name: String) {
-    change(state, Change::Name(name));
+    confirmed(state, Change::Name(name));
+}
+
+/// What the player said yes to, unless something else is under way by now.
+fn confirmed(state: &mut LobbyState, what: Change) {
+    if state.account.work.is_none() {
+        change(state, what);
+    }
 }
 
 /// Where this system keeps downloads.
@@ -514,12 +554,24 @@ fn keep(dir: &std::path::Path, text: &str) -> Result<String, String> {
         .map_err(|error| error.to_string())
 }
 
+/// Whether the page is open. A search in the settings lies over it for a
+/// while and does not leave it.
+fn open(state: &LobbyState) -> bool {
+    state.central_ready() && state.settings_open() && state.settings_section() == Section::Account
+}
+
 /// Whether the page is on the screen.
 fn seen(state: &LobbyState) -> bool {
-    state.central_ready()
-        && state.settings_open()
-        && state.settings_section() == Section::Account
-        && state.settings_query().is_empty()
+    open(state) && state.settings_query().is_empty()
+}
+
+/// Whether a picture may be taken up now: nothing is under way, no question
+/// is open, and Central takes one.
+fn free(state: &LobbyState) -> bool {
+    seen(state)
+        && state.account.work.is_none()
+        && state.confirmation.is_none()
+        && state.account.takes_pictures()
 }
 
 /// Reads the page when it is opened, takes the files and the answers.
@@ -554,15 +606,12 @@ fn tend(
         state.account.page = Page::Asked;
         let lost = Reply::Page(Box::new(Err(Error::Unavailable)));
         submit(&state, lost, |account| Reply::Page(Box::new(account.own())));
-    } else if !here && state.account.shows() {
+    } else if !open(&state) && state.account.shows() {
         state.account.leave();
     }
     for drop in drops.read() {
         if let bevy::window::FileDragAndDrop::DroppedFile { path_buf, .. } = drop
-            && here
-            && state.account.work.is_none()
-            && state.confirmation.is_none()
-            && state.account.takes_pictures()
+            && free(&state)
         {
             // Opening and reading it is off the main thread as well.
             let path = path_buf.clone();
@@ -577,7 +626,7 @@ fn tend(
     }
     if state.files.answered(Kind::Picture)
         && let Some(answer) = state.files.take(Kind::Picture)
-        && here
+        && free(&state)
     {
         match answer {
             Answer::Chosen(bytes) => state.account.read_file(bytes),
@@ -623,11 +672,7 @@ fn tend(
 /// ended has no page any more. A square that was sent is put away.
 fn on_the_page(state: &mut LobbyState, reply: &Reply) -> Option<(Phrase, bool)> {
     let said = match reply {
-        // A name that somebody chose meanwhile is in the next read.
-        Reply::Page(_)
-        | Reply::Picture(Ok(_))
-        | Reply::Turned(_)
-        | Reply::Changed(Change::Name(_), Err(Refusal::By(Error::Conflict))) => return None,
+        Reply::Page(_) | Reply::Picture(Ok(_)) | Reply::Turned(_) => return None,
         Reply::Picture(Err(why)) => match why {
             Trouble::NoPicture => Phrase::PictureNoPicture,
             Trouble::Sides => Phrase::PictureSides,
@@ -641,11 +686,14 @@ fn on_the_page(state: &mut LobbyState, reply: &Reply) -> Option<(Phrase, bool)> 
             state.account.photo = None;
             Phrase::PictureBlocked
         }
-        Reply::Sent(Ok(Sent::Refused), _) => Phrase::PictureNoPicture,
+        Reply::Sent(Ok(Sent::Refused(why)), _) => refused(*why),
+        Reply::Sent(Err(Refusal::By(Error::Busy)), _) => Phrase::PictureTooOften,
         Reply::Changed(change, Ok(())) => {
             return (*change == Change::NoPicture).then_some((Phrase::PictureRemoved, false));
         }
         Reply::Changed(Change::Name(_), Err(Refusal::By(Error::Rejected))) => Phrase::NameRefused,
+        // Chosen meanwhile, on the website; the next read shows it.
+        Reply::Changed(Change::Name(_), Err(Refusal::By(Error::Conflict))) => Phrase::NameChosen,
         Reply::Exported(Ok(Ok(path))) => {
             let said = Phrase::ExportSaved.fill(state.lobby.lang(), &[path]);
             state.account.said = Some((said, false));
@@ -702,7 +750,7 @@ fn answer(
                         Change::NoPicture.unknown(own);
                     }
                 }
-                Ok(Sent::Blocked | Sent::Refused) | Err(_) => {}
+                Ok(Sent::Blocked | Sent::Refused(_)) | Err(_) => {}
             }
         }
         Reply::Changed(change, done) => {
@@ -751,6 +799,8 @@ const PLAYS: usize = 100;
 fn tidy(own: &mut Own) {
     use baylee_client_core::social::doing::plain;
     const NAME: usize = 80;
+    // The longest an administrator writes.
+    const NOTE: usize = 500;
     if let Some(summary) = own.summary.told_mut() {
         summary.username = plain(&summary.username, NAME);
         summary.display_name = summary
@@ -758,6 +808,10 @@ fn tidy(own: &mut Own) {
             .take()
             .map(|name| plain(&name, NAME))
             .filter(|name| !name.is_empty());
+    }
+    if let Some(notice) = own.picture.told_mut().and_then(|own| own.notice.as_mut()) {
+        let note = notice.note.take().map(|note| plain(&note, NOTE));
+        notice.note = note.filter(|note| !note.is_empty());
     }
     if let Some(email) = own.email.told_mut() {
         for address in [&mut email.address, &mut email.pending] {

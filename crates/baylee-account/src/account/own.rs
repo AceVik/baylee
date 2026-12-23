@@ -9,9 +9,12 @@
 use super::Account;
 use crate::Error;
 use central_api::email::{EmailRequest, EmailState};
+use central_api::export::AccountExport;
 use central_api::owner::{PlaySession, SessionInfo, SessionKind};
 use central_api::picture::PictureUpload;
+pub use central_api::picture::{PictureNotice, PictureReason, PictureRefusal, UploadBlock};
 pub use central_client::{AccountSummary, OwnPicture};
+use serde::Serialize;
 
 /// Where the account is signed in.
 #[derive(Debug)]
@@ -29,8 +32,8 @@ pub enum Sent {
     Stored,
     /// No picture is taken from this account for now.
     Blocked,
-    /// Central could not use the file.
-    Refused,
+    /// Central did not take the picture, and why.
+    Refused(PictureRefusal),
 }
 
 /// What Central said of one part of the page.
@@ -136,6 +139,41 @@ fn part<T>(silent: &mut bool, ask: impl FnOnce() -> Result<T, Error>) -> Part<T>
     }
 }
 
+/// The download: Central's export as it is and, beside it, what Central
+/// holds of the e-mail address; the form of the website's file. The private
+/// details and the reports of pictures are in that one alone.
+#[derive(Serialize)]
+struct ExportFile<'a> {
+    #[serde(flatten)]
+    account: &'a AccountExport,
+    email: ExportedEmail<'a>,
+}
+
+#[derive(Serialize)]
+struct ExportedEmail<'a> {
+    address: Option<&'a str>,
+    confirmed_at: Option<i64>,
+    pending: Option<&'a str>,
+    pending_until: Option<i64>,
+}
+
+fn export_text(
+    account: &AccountExport,
+    email: &EmailState,
+) -> Result<zeroize::Zeroizing<String>, Error> {
+    serde_json::to_string_pretty(&ExportFile {
+        account,
+        email: ExportedEmail {
+            address: email.address.as_deref(),
+            confirmed_at: email.confirmed_at,
+            pending: email.pending.as_deref(),
+            pending_until: email.pending_until,
+        },
+    })
+    .map(zeroize::Zeroizing::new)
+    .map_err(|_| Error::Unavailable)
+}
+
 impl Account {
     /// Reads the page.
     ///
@@ -165,17 +203,17 @@ impl Account {
         Ok(own)
     }
 
-    /// What Central stores about the account, as a file for the player: the
-    /// same document the website saves. Needs a password sign-in less than 30
-    /// minutes old.
+    /// What Central keeps for the account and its e-mail address, as a file for
+    /// the player. Needs a password sign-in less than 30 minutes old. The
+    /// website's file holds more: the private details, and the reports of
+    /// pictures.
     ///
     /// # Errors
     /// `Rejected` for an older sign-in.
     pub fn export_file(&self) -> Result<zeroize::Zeroizing<String>, Error> {
         let export = self.session.export(&self.http)?;
-        serde_json::to_string_pretty(&export)
-            .map(zeroize::Zeroizing::new)
-            .map_err(|_| Error::Unavailable)
+        let email = self.session.email(&self.http, EmailRequest::Status)?;
+        export_text(&export, &email)
     }
 
     /// Chooses the display name of an account that has none; it is not
@@ -197,7 +235,7 @@ impl Account {
         Ok(match self.session.upload_picture(&self.http, png)? {
             PictureUpload::Stored { .. } => Sent::Stored,
             PictureUpload::Blocked => Sent::Blocked,
-            PictureUpload::Refused { .. } => Sent::Refused,
+            PictureUpload::Refused { reason } => Sent::Refused(reason),
         })
     }
 
@@ -337,5 +375,33 @@ mod tests {
             Err(Error::Unavailable)
         });
         assert_eq!((ended, tried), (Err(Error::Unavailable), vec![1]));
+    }
+
+    /// The file holds the address as well, and nothing about this Central.
+    #[test]
+    fn the_download_holds_the_account_and_its_address() {
+        let id = [1_u8; 16];
+        let account: AccountExport = serde_json::from_value(serde_json::json!({
+            "account": id, "username": "robin", "display_name": null,
+            "display_name_at": null, "tag": null, "source": "registered", "legacy_id": null,
+            "created_at": 1, "last_sign_in_at": null, "vault_epoch": 1,
+            "document_revision": 1, "state": "enrolled", "admin": false,
+            "recovery": true, "reset_until": null, "objects": 0, "object_bytes": 0,
+            "archives": 0, "sessions": [], "terms": [], "gateways": [],
+            "administers": [], "audit": [], "complete": true
+        }))
+        .expect("Central's export");
+        let email = EmailState {
+            mail: true,
+            address: Some("robin@example.org".to_owned()),
+            confirmed_at: Some(2),
+            pending: None,
+            pending_until: None,
+        };
+        let text = export_text(&account, &email).expect("written");
+        let file: serde_json::Value = serde_json::from_str(&text).expect("JSON");
+        assert_eq!(file["username"], "robin");
+        assert_eq!(file["email"]["address"], "robin@example.org");
+        assert!(file["email"].get("mail").is_none() && file.get("mail").is_none());
     }
 }

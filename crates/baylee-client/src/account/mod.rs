@@ -32,6 +32,7 @@ mod desk {
         let Desk {} = state.account;
     }
     pub(crate) fn remove_picture(_: &mut LobbyState) {}
+    pub(crate) fn sign_out_others(_: &mut LobbyState) {}
     pub(crate) fn take_name(_: &mut LobbyState, _: String) {}
     pub(super) fn install(_: &mut bevy::prelude::App) {}
 }
@@ -39,10 +40,10 @@ mod desk {
 #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
 pub(crate) use desk::show_sample;
 #[cfg(all(test, not(target_arch = "wasm32")))]
-pub(crate) use desk::tests::all as sample;
+pub(crate) use desk::tests::{all as sample, cut_a_sample};
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use desk::{CropView, Page, Photo, Work, ZoomSlider, cut_out, start_dragging, words};
-pub(crate) use desk::{Desk, SESSIONS, remove_picture, take_name};
+pub(crate) use desk::{Desk, SESSIONS, remove_picture, sign_out_others, take_name};
 
 use crate::lobby::LobbyState;
 use baylee_client_core::i18n::Lang;

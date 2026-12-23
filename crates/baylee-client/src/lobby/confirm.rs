@@ -49,6 +49,11 @@ pub(crate) enum Destructive {
     // PLATFORM(browser): asked by the account page of a Central session.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     TakeName(String),
+    /// Every sign-in of the account but this one, and how many there are
+    /// (`account`).
+    // PLATFORM(browser): asked by the account page of a Central session.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    SignOutOthers(usize),
 }
 
 impl Destructive {
@@ -67,6 +72,7 @@ impl Destructive {
             Destructive::ResetSettingsSection(_) => "reset-settings-section",
             Destructive::RemovePicture => "remove-picture",
             Destructive::TakeName(_) => "take-name",
+            Destructive::SignOutOthers(_) => "sign-out-others",
         }
     }
 }
@@ -123,6 +129,10 @@ pub(super) fn accept(state: &mut LobbyState) -> Option<LobbyRequest> {
             crate::account::take_name(state, name);
             None
         }
+        Destructive::SignOutOthers(_) => {
+            crate::account::sign_out_others(state);
+            None
+        }
     }
 }
 
@@ -163,6 +173,10 @@ pub(super) fn draw(
         } else {
             trimmed
         }
+    };
+    let many = match action {
+        Destructive::SignOutOthers(many) => many.to_string(),
+        _ => String::new(),
     };
     let (phrase, name, said) = match action {
         Destructive::Clear(_) => (
@@ -212,13 +226,20 @@ pub(super) fn draw(
             (Phrase::PictureRemoveQuestion, "", Phrase::PictureRemoveHint)
         }
         Destructive::TakeName(name) => (Phrase::NameQuestion, name.as_str(), Phrase::NameHint),
+        Destructive::SignOutOthers(_) => (
+            Phrase::SignOutOthersQuestion,
+            many.as_str(),
+            Phrase::SignOutOthersHint,
+        ),
         Destructive::AddGateway(_) => unreachable!("drawn by `draw_proposal`"),
         #[cfg(not(target_arch = "wasm32"))]
         Destructive::FriendInvite(_) => unreachable!("drawn by `draw_invite`"),
     };
-    // A name is taken for good, but nothing is deleted.
+    // Neither deletes anything, though a name is taken for good.
     let (kind, tone) = match action {
-        Destructive::TakeName(_) => (DialogKind::Warning, SplitTone::Accent),
+        Destructive::TakeName(_) | Destructive::SignOutOthers(_) => {
+            (DialogKind::Warning, SplitTone::Accent)
+        }
         _ => (DialogKind::Destructive, SplitTone::Danger),
     };
     let panel = modal(
@@ -257,6 +278,7 @@ pub(super) fn draw(
         Destructive::SignOutGuest { to_gateways: true } => Phrase::ShellSwitchGateway,
         Destructive::RemovePicture => Phrase::PictureRemove,
         Destructive::TakeName(_) => Phrase::NameTake,
+        Destructive::SignOutOthers(_) => Phrase::ShellSignOut,
         Destructive::ResetSettingsSection(_) => Phrase::SettingsResetSectionConfirm,
         _ => Phrase::ConfirmOk,
     };

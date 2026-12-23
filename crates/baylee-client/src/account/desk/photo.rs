@@ -46,7 +46,9 @@ pub(crate) fn read(bytes: &[u8]) -> Result<RgbaImage, Trouble> {
         _ => Trouble::NoPicture,
     })?;
     let (width, height) = decoder.dimensions();
-    if !sides_ok(width, height) {
+    // Pixels of two bytes a channel take twice the memory: such a picture may
+    // have half as many.
+    if !sides_ok(width, height) || decoder.total_bytes() > MAX_PIXELS * 4 {
         return Err(Trouble::Sides);
     }
     let upright = decoder
@@ -183,10 +185,11 @@ mod tests {
     }
 
     /// A PNG's header, sealed with its own checksum, over no pixels.
-    fn claims(width: u32, height: u32) -> Vec<u8> {
+    fn claims(width: u32, height: u32, bits: u8) -> Vec<u8> {
         let mut png = encoded(&halves(16, 16), ImageFormat::Png);
         png[16..20].copy_from_slice(&width.to_be_bytes());
         png[20..24].copy_from_slice(&height.to_be_bytes());
+        png[24] = bits;
         let sum = png[12..29].iter().fold(u32::MAX, |sum, byte| {
             (0..8).fold(sum ^ u32::from(*byte), |sum, _| {
                 (sum >> 1) ^ (0xedb8_8320 & (sum & 1).wrapping_neg())
@@ -203,10 +206,15 @@ mod tests {
         // Too long a side, and sides that are fine alone and together 256
         // megapixels. The checksum is right, so it is the size that refuses.
         for (width, height) in [(60_000, 60_000), (16_385, 16), (16_000, 16_000)] {
-            let bomb = claims(width, height);
+            let bomb = claims(width, height, 8);
             assert_eq!(read(&bomb), Err(Trouble::Sides), "{width} × {height}");
         }
-        assert!(read(&claims(16, 16)).is_ok(), "the checksum is a right one");
+        assert!(
+            read(&claims(16, 16, 8)).is_ok(),
+            "the checksum is a right one"
+        );
+        // As many pixels as may be, and twice the bytes.
+        assert_eq!(read(&claims(8_000, 8_000, 16)), Err(Trouble::Sides));
         let small = encoded(&halves(8, 200), ImageFormat::Png);
         assert_eq!(read(&small), Err(Trouble::Sides));
         let good = encoded(&halves(64, 64), ImageFormat::Jpeg);

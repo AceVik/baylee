@@ -1313,6 +1313,7 @@ fn the_sound_page_fits_a_full_hd_window() {
             trial: None,
             builds: Builds::DESKTOP,
             metrics: Metrics::of(1920.0),
+            stands_still: None,
             scroll: 0.0,
             sheet_scroll: 0.0,
             nav_scroll: 0.0,

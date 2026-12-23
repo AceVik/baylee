@@ -5,7 +5,7 @@ use super::*;
 use crate::shellkit::avatar::Portraits;
 use baylee_account::email::EmailState;
 use baylee_account::owner::{PlaySession, SessionInfo};
-use baylee_account::{AccountSummary, OwnPicture, SignedIn};
+use baylee_account::{AccountSummary, OwnPicture, PictureRefusal, SignedIn};
 use baylee_client_core::i18n::Lang;
 use bevy::ecs::system::RunSystemOnce as _;
 
@@ -279,8 +279,28 @@ fn each_refusal_has_its_own_sentence() {
             Phrase::PictureBlocked,
         ),
         (
-            Reply::Sent(Ok(Sent::Refused), None),
-            Phrase::PictureNoPicture,
+            Reply::Sent(Ok(Sent::Refused(PictureRefusal::Malformed)), None),
+            Phrase::PictureUnread,
+        ),
+        (
+            Reply::Sent(Ok(Sent::Refused(PictureRefusal::TooManyPixels)), None),
+            Phrase::PictureHeavy,
+        ),
+        (
+            Reply::Sent(Ok(Sent::Refused(PictureRefusal::TooSmall)), None),
+            Phrase::PictureSmall,
+        ),
+        (
+            Reply::Sent(Ok(Sent::Refused(PictureRefusal::Failed)), None),
+            Phrase::PictureNotStored,
+        ),
+        (
+            Reply::Sent(Err(Refusal::By(Error::Busy)), None),
+            Phrase::PictureTooOften,
+        ),
+        (
+            Reply::Changed(name(), Err(Refusal::By(Error::Conflict))),
+            Phrase::NameChosen,
         ),
         (
             Reply::Exported(Err(Refusal::By(Error::Rejected))),
@@ -399,11 +419,9 @@ fn the_arrows_move_the_focused_square() {
     world.init_resource::<Messages<KeyboardInput>>();
     world.init_resource::<ButtonInput<KeyCode>>();
     let pixels = RgbaImage::new(400, 100);
-    let mut crop = Crop::new(400, 100);
-    crop.drag(-10.0, 0.0);
-    let photo = world
-        .resource_scope(|_, mut images: Mut<Assets<Image>>| Photo::new(pixels, crop, &mut images));
-    world.resource_mut::<LobbyState>().account.photo = Some(photo);
+    // In the middle, with room on both sides.
+    let crop = Crop::new(400, 100);
+    cutting(&mut world, pixels, crop);
     let window = world.spawn_empty().id();
     let square = world
         .spawn((
@@ -411,8 +429,13 @@ fn the_arrows_move_the_focused_square() {
             crate::shellkit::focus::Stop::new("settings", "picture-crop"),
         ))
         .id();
-    let mut after = |focus: Entity, key: Key| {
+    let mut after = |focus: Entity, key: Key, shift: bool| {
         world.insert_resource(InputFocus::from_entity(focus));
+        let mut codes = ButtonInput::<KeyCode>::default();
+        if shift {
+            codes.press(KeyCode::ShiftLeft);
+        }
+        world.insert_resource(codes);
         world.write_message(KeyboardInput {
             key_code: KeyCode::ArrowRight,
             logical_key: key,
@@ -425,10 +448,99 @@ fn the_arrows_move_the_focused_square() {
         world.resource_mut::<Messages<KeyboardInput>>().clear();
         desk(&world).photo.as_ref().expect("being cut").crop
     };
-    let first = after(window, Key::ArrowRight);
-    assert_eq!(first, crop, "the focus is elsewhere");
-    let moved = after(square, Key::ArrowRight);
-    assert_ne!(moved, first);
-    assert_eq!(after(square, Key::ArrowLeft), first, "and back");
-    assert_eq!(after(square, Key::Enter), first, "no arrow");
+    let middle = |crop: Crop| crop.corner().0;
+    assert_eq!(
+        after(window, Key::ArrowRight, false),
+        crop,
+        "focus elsewhere"
+    );
+    let one = middle(crop) - middle(after(square, Key::ArrowRight, false));
+    assert!((one - 2.0).abs() < 0.01, "a fiftieth of the square: {one}");
+    let back = middle(after(square, Key::ArrowLeft, false));
+    assert!((back - middle(crop)).abs() < 0.01, "and back: {back}");
+    let ten = back - middle(after(square, Key::ArrowRight, true));
+    assert!((ten - 20.0).abs() < 0.01, "ten times as far: {ten}");
+    let there = after(square, Key::ArrowLeft, true);
+    assert_eq!(after(square, Key::Enter, false), there, "no arrow");
+}
+
+/// Puts a picture on the page to be cut.
+fn cutting(world: &mut World, pixels: RgbaImage, crop: Crop) {
+    let photo = world
+        .resource_scope(|_, mut images: Mut<Assets<Image>>| Photo::new(pixels, crop, &mut images));
+    world.resource_mut::<LobbyState>().account.photo = Some(photo);
+}
+
+/// A search in the settings lies over the page and does not leave it: the
+/// picture being cut stays, and so does what becomes of a *Save*.
+#[test]
+fn a_search_does_not_leave_the_page() {
+    let mut world = read();
+    cutting(&mut world, RgbaImage::new(64, 64), Crop::new(64, 64));
+    let by = desk(&world).asker;
+    world.resource_mut::<LobbyState>().account.work = Some(Work::Sending);
+    let search = |world: &mut World, text: &str| {
+        let mut state = world.resource_mut::<LobbyState>();
+        state.lobby.set_field(Field::SettingsSearch, text);
+        tended(world);
+    };
+    search(&mut world, "vol");
+    assert!(desk(&world).photo.is_some());
+    assert_eq!(desk(&world).work, Some(Work::Sending));
+    let busy = Reply::Sent(Err(Refusal::By(Error::Busy)), None);
+    told(&mut world, by, busy);
+    search(&mut world, "");
+    assert!(desk(&world).photo.is_some(), "to be tried again later");
+    assert_eq!(said(&world), Some(english(Phrase::PictureTooOften)));
+    // Another section does leave it.
+    go(&mut world, Section::Audio);
+    assert!(desk(&world).photo.is_none() && said(&world).is_none());
+}
+
+/// While one thing is under way no other is asked for: not by a second
+/// press, not by a question answered late, and not by a file.
+#[test]
+fn one_thing_at_a_time() {
+    let mut world = read();
+    let asked = |world: &mut World, act: &dyn Fn(&mut LobbyState)| {
+        act(&mut world.resource_mut::<LobbyState>());
+        let jobs = world.resource::<Asked>().0.lock().expect("one thread");
+        let jobs: Vec<_> = jobs.try_iter().collect();
+        let many = jobs.len();
+        jobs.into_iter().for_each(std::mem::forget);
+        many
+    };
+    let hide = |state: &mut LobbyState| press(AccountPress::PublicPage(false), state);
+    assert_eq!(asked(&mut world, &hide), 1);
+    assert_eq!(asked(&mut world, &hide), 0, "a double press");
+    assert_eq!(asked(&mut world, &remove_picture), 0);
+    assert_eq!(asked(&mut world, &|s| take_name(s, "Rob".into())), 0);
+    assert_eq!(asked(&mut world, &sign_out_others), 0);
+
+    // Signing out everywhere else is asked about first, with how many.
+    let mut state = world.resource_mut::<LobbyState>();
+    state.account.work = None;
+    let many = state.account.others();
+    assert!(many > 1);
+    let press_it = |state: &mut LobbyState| press(AccountPress::EndOthers, state);
+    assert_eq!(asked(&mut world, &press_it), 0);
+    let state = world.resource::<LobbyState>();
+    assert!(matches!(
+        state.confirmation,
+        Some(crate::lobby::confirm::Destructive::SignOutOthers(of)) if of == many
+    ));
+
+    // A file that was chosen meanwhile is not read under an open question.
+    let mut state = world.resource_mut::<LobbyState>();
+    let file = Answer::Chosen(vec![0; 8]);
+    state.files.answer_for_test(Kind::Picture, file);
+    tended(&mut world);
+    assert_eq!(desk(&world).work, None);
+}
+
+/// A picture to be cut on a page that is only laid out.
+pub(crate) fn cut_a_sample(state: &mut LobbyState) {
+    let mut images = Assets::<Image>::default();
+    let photo = Photo::new(RgbaImage::new(400, 300), Crop::new(400, 300), &mut images);
+    state.account.photo = Some(photo);
 }

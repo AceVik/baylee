@@ -380,3 +380,44 @@ fn a_display_name_is_chosen_once() {
     let stands = Phrase::NameStands.text(Lang::En);
     assert!(said.iter().any(|s| s == stands), "{said:?}");
 }
+
+/// What an administrator decided is said here, with the reason and until
+/// when; so are both addresses while one waits.
+#[test]
+fn what_central_decided_is_said_with_its_reason() {
+    use baylee_account::{PictureNotice, PictureReason, UploadBlock};
+    let (mut app, _jobs) = page();
+    let mut own = all();
+    let email = own.email.told_mut().expect("told");
+    email.address = Some("old@example.org".to_owned());
+    email.pending = Some("new@example.org".to_owned());
+    email.pending_until = Some(1_798_000_000);
+    let picture = own.picture.told_mut().expect("told");
+    picture.picture = None;
+    picture.block = Some(UploadBlock::Until {
+        until: 1_798_600_000,
+    });
+    picture.notice = Some(PictureNotice {
+        at: 1_798_000_000,
+        reason: PictureReason::Impersonation,
+        note: Some("Please use one of your own.".to_owned()),
+    });
+    answered(&mut app, own);
+    let said = labels(&mut app).join("\n");
+    let when = |at| {
+        let offset = crate::lobby::invites::link::local_offset();
+        baylee_client_core::social::invites::when(at, offset, Lang::En)
+    };
+    let (began, ends) = (when(1_798_000_000), when(1_798_600_000));
+    let why = Phrase::PictureImpersonation.text(Lang::En);
+    for sentence in [
+        "old@example.org".to_owned(),
+        Phrase::EmailWaiting.fill(Lang::En, &["new@example.org"]),
+        Phrase::EmailCode.fill(Lang::En, &[&began]),
+        Phrase::PictureTakenDown.fill(Lang::En, &[&began, why]),
+        "Please use one of your own.".to_owned(),
+        Phrase::PictureBlockedUntil.fill(Lang::En, &[&ends]),
+    ] {
+        assert!(said.contains(&sentence), "{sentence:?} is missing:\n{said}");
+    }
+}
