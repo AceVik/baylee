@@ -3222,9 +3222,6 @@ impl Tx<'_> {
             Some(other) => return self.deny(format!("trigger `Optional$ {other}`")),
         };
         let decider = p.take("OptionalDecider");
-        // Only a "may" read from the description alone (or `Optional$ Yes`)
-        // can meet an executed line that asks by itself; an `OptionalDecider$`
-        // keeps its old wrap.
         let may_from_prose = decider.is_none() && optional_flag.is_none() && prose_may;
         let (mut may, may_decider): (bool, Option<&'static str>) =
             match (decider.as_deref(), optional_flag) {
@@ -3749,15 +3746,21 @@ impl Tx<'_> {
         // and an optional inner effect are one decision: a chain that already
         // asks (`Effect::MayDo` / `PlayerMayPay*`) is not asked twice. Likewise
         // a bare `TapOrUntap` already wraps its toggle in `MayDo`.
-        // An `OptionalDecider$` beside a line that asks by itself is one
-        // decision as well, and is read so where no card was read before it;
-        // everywhere else those cards keep the second question they have.
+        // An `OptionalDecider$ You` beside a line that asks you by itself is
+        // that one decision as well (Isochron Scepter's imprint).
         let asks_already = ((may_from_prose
             || optional_flag == Some(true)
             || trigger.starts_with("Trigger::PutIntoGraveyard "))
             && chain.effects.iter().all(|e| {
                 e.starts_with("Effect::MayDo {") || e.starts_with("Effect::PlayerMayPay")
             }))
+            || (may
+                && may_decider.is_none()
+                && chain.effects.iter().all(|e| {
+                    e.starts_with("Effect::MayDo {")
+                        || (e.starts_with("Effect::PlayerMayPay")
+                            && e.contains("player: PlayerRel::You,"))
+                }))
             || (chain.effects.len() == 1
                 && chain.effects[0] == "Effect::MayDo { effects: &[Effect::ToggleTapTarget] }");
         if let Some(decider_rel) = may_decider {

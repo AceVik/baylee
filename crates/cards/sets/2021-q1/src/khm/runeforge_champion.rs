@@ -14,7 +14,7 @@ card!(
     oracle_id = "2705a288-3b9d-4452-a320-28b86331aa09",
     scryfall_id = "4368b087-05a0-4a88-ab43-0cd16446239b",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Runeforge Champion",
         mana_cost = mana!("{2}{W}"),
@@ -27,11 +27,9 @@ card!(
         triggered!(
             Trigger::ETB,
             &[Effect::MayDo {
-                effects: &[Effect::MayDo {
-                    effects: &[Effect::SearchLibraryOrGraveyard {
-                        filter: &SEARCH1,
-                        find: &Find::HAND
-                    }]
+                effects: &[Effect::SearchLibraryOrGraveyard {
+                    filter: &SEARCH1,
+                    find: &Find::HAND
                 }]
             }]
         ),

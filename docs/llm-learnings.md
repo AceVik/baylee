@@ -9430,8 +9430,8 @@ main of 09.12.2026:
   The nontoken reading comes from the reader's assumption that `Card.<type>` on
   the battlefield excludes tokens. That holds for "a creature card is put into
   a graveyard this way" and not for "if you do" or "a Goblin is sacrificed
-  this way". These three keep their files; the reader rule is open
-  (`docs/generated-held-back.md`). Four imprint cards (Isochron Scepter,
+  this way". These three keep their files; the reader reads them right since
+  23.12.2026 (`docs/generated-held-back.md`). Four imprint cards (Isochron Scepter,
   Soul Foundry, Spellbinder, Prototype Portal) would nest one `MayDo` in
   another and ask "may" twice; they keep their files too.
 - **A card test at the default house rules plays revision 0.** Every
@@ -9570,7 +9570,19 @@ refused at, and completed Replenish (rules revision 5).
 - **Quotation marks change whose ability it is.** "It has 'At the beginning of
   the end step, sacrifice this token'" is the token's: whoever controls it
   sacrifices it, and a copy of the token has it (CR 707.9a). The script says
-  `AtEOTTrig$` for it and `AtEOT$` for the delayed one.
+  `AtEOTTrig$` for it, but one card has the same parameter for a delayed
+  "sacrifice it at the beginning of your next end step". Read the quotation
+  marks, and refuse the parameter without them.
+- **One printed "you may" is one question.** The script can say it twice, as
+  `OptionalDecider$` on the trigger and as `Optional$` on its line. 24 finished
+  cards asked twice, and no test noticed, because saying yes to everything
+  works. Count the questions in the test.
+- **"Card" in a condition leaves tokens out, no other word does.** "If a
+  creature card is put into a graveyard this way" and "if a Goblin is
+  sacrificed this way" are the same `Card.<type>` in the script (CR 111.6).
+- **Read the sentence without its reminder text.** "(… cards in their
+  graveyards is a crime.)" made every player exile a card for *Lazav, Familiar
+  Stranger*.
 - **Take the permanent away in the test.** Every one of the first fourteen had
   a green test, because the ability's controller still had the permanent. The
   shared shape (`card_tests/auto/misc/delayed_sacrifice.rs`) lets an opponent

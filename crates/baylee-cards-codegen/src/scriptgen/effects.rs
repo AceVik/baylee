@@ -9181,7 +9181,9 @@ impl Tx<'_> {
         };
         if !explicit_chooser
             && owner_rel == "PlayerRel::EachPlayer"
-            && self.oracle.to_ascii_lowercase().contains("their graveyard")
+            && crate::lines::without_reminder(self.oracle)
+                .to_ascii_lowercase()
+                .contains("their graveyard")
         {
             return Some(vec![format!(
                 "Effect::RepeatEach {{ domain: RepeatDomain::EachPlayer, effects: &[\
@@ -11629,6 +11631,7 @@ impl Tx<'_> {
         self.wave28_copy_mods_pre(p, &mut mods)?;
         Self::copy_mods_extra(p, allow_keep_self_name, &mut mods)?;
         self.wave28_copy_mods_post(p, allow_keep_self_name, &mut mods)?;
+        self.copy_ending(p, &mut mods)?;
         Some(mods)
     }
 
@@ -11775,7 +11778,7 @@ impl Tx<'_> {
             (Some("Haste"), None | Some("EOT" | "UntilEndOfTurn")) => true,
             _ => return None,
         };
-        let cleanup = match p.take("AtEOT").or_else(|| p.take("AtEOTTrig")).as_deref() {
+        let cleanup = match p.take("AtEOT").as_deref() {
             None => "CopyCleanup::None",
             Some("Sacrifice") => "CopyCleanup::SacrificeAtNextEndStep",
             Some("Exile") => "CopyCleanup::ExileAtNextEndStep",
@@ -11828,32 +11831,13 @@ impl Tx<'_> {
                 Some(raw) => self.amount_or_count_ext(&raw)?,
             }
         };
-        // `AtEOTTrig$` is an ability of the copy itself ("except it has […]
-        // \"At the beginning of the end step, sacrifice this token\""):
-        // whoever controls the token by then has the trigger, and a copy of the
-        // token has the ability too (CR 707.9a). `AtEOT$` is the delayed
-        // ability of whoever made the token.
-        let own_ending = match (p.peek("AtEOT"), p.peek("AtEOTTrig")) {
-            (None, Some("Sacrifice")) => Some("Effect::SacrificeSelf"),
-            (None, Some("Exile")) => Some("Effect::exile(TargetSpec::ThisObject)"),
-            _ => None,
-        };
-        if own_ending.is_some() {
-            p.take("AtEOTTrig");
-        }
         let (tapped, attacking, haste_until_eot, cleanup) = Self::take_copy_permanent_riders(p)?;
         let optional = match p.take("Optional").as_deref() {
             None | Some("False") => false,
             Some("True") => true,
             Some(_) => return None,
         };
-        let mut mods = self.copy_mods(p, false)?;
-        if let Some(ending) = own_ending {
-            mods.push(format!(
-                "CopyMod::GrantAbility(&triggered!(Trigger::StepBegin {{ step: StepKind::End, \
-                 whose: PlayerRel::EachPlayer }}, &[{ending}]))"
-            ));
-        }
+        let mods = self.copy_mods(p, false)?;
         let mods_list = mods.join(", ");
         let populate = match p.take("Populate").as_deref() {
             None | Some("False") => false,

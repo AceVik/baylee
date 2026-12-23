@@ -21,7 +21,7 @@ card!(
     oracle_id = "852621bf-9ab7-4027-89fb-b438e4080684",
     scryfall_id = "274e3aa4-4b46-4daa-a7a8-400a20c59435",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Sage of the Falls",
         mana_cost = mana!("{4}{U}"),
@@ -33,15 +33,13 @@ card!(
     abilities = &[triggered!(
         Trigger::EntersBattlefield(&TRIGGER1),
         &[Effect::MayDo {
-            effects: &[Effect::MayDo {
-                effects: &[
-                    Effect::draw(1),
-                    Effect::DiscardForPlayers {
-                        who: PlayerRel::You,
-                        count: 1
-                    }
-                ]
-            }]
+            effects: &[
+                Effect::draw(1),
+                Effect::DiscardForPlayers {
+                    who: PlayerRel::You,
+                    count: 1
+                }
+            ]
         }]
     ),],
 );

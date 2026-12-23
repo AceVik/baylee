@@ -14,11 +14,18 @@ remaining" claim was incorrect. This complete inventory supersedes those counts.
 
 ## Finished cards that played wrong — 2026-12-22
 
-- **37 cards play as printed from rules revision 6** and keep their old
+- **63 cards play as printed from rules revision 6** and keep their old
   definition below it (`docs/protocol.md` §"Rules revision"): 27 had an
   opponent sacrifice a permanent that opponent had taken, the tokens of four
-  lacked the ability to end themselves, six had lost a printed word. Each is
-  played at both revisions.
+  lacked the ability to end themselves, six had lost a printed word, 24 asked
+  their "you may" twice, *Redcap Melee* did not count a token, and *Timeless
+  Witness* was a stub. Each is played at both revisions.
+- **The reader writes seven more files as the pool has them.** *Isochron
+  Scepter*, *Soul Foundry*, *Spellbinder* and *Prototype Portal* are asked
+  once, a sacrificed token counts for *Warren Weirding* and *Yuna's Decision*,
+  and *Lazav, Familiar Stranger* exiles one card from one graveyard. A full
+  codegen run no longer has to restore them. *Decaying Soil* stays a stub and
+  says why (`engine-gap`).
 - **Nine cards name one target for each opponent** from rules revision 6. The
   engine asks differently and their definitions are the same; each is played
   at both revisions.
@@ -27,8 +34,8 @@ remaining" claim was incorrect. This complete inventory supersedes those counts.
   word out.
 - *Sarkhan's Dragonfire* joins the pool, hand-owned for the same reason.
 - `xtask validate`, with the 277 cards the reader lanes added on the same day:
-  28,229 of 28,643 cards finished, 2,756 of them hand-owned and 25,473
-  machine-owned; 414 stubs.
+  28,230 of 28,643 cards finished, 2,756 of them hand-owned and 25,474
+  machine-owned; 413 stubs.
 
 ## Held-back cards and three reader lanes — 2026-12-22
 
@@ -129,7 +136,7 @@ at their old reading), the ability-line table and the script index:
   reason it is held back for.
 - **Kept or held back:** Dodecapod stays a held stub. Seven cards keep
   their older reading, because the review found the current reader
-  worse (`docs/generated-held-back.md`): Lazav, Familiar Stranger,
+  worse, which it no longer is (above, 22.12.2026): Lazav, Familiar Stranger,
   Yuna's Decision and Warren Weirding, and four imprint cards that would
   ask "may" twice (Isochron Scepter, Soul Foundry, Spellbinder, Prototype
   Portal).
