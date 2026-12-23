@@ -280,6 +280,16 @@ impl Tx<'_> {
                 "Amount::LifeLostThisTurn(PlayerRel::You)"
             }
             "Count$YouFaceDilemmaThisTurn" => "Amount::DilemmasFacedThisTurn(PlayerRel::You)",
+            "Count$RegeneratedThisTurn" => "Amount::TurnDeeds(TurnDeed::ItRegenerated)",
+            "Count$LastTurnEntered_Battlefield_Creature.YouCtrl+Other" => {
+                "Amount::TurnDeeds(TurnDeed::OtherCreatureEnteredLastTurn)"
+            }
+            "Count$LifeYourTeamGainedThisTurn" => "Amount::TeamLifeGainedThisTurn",
+            "Count$NumDamageThisTurn Card \
+             Creature.OppCtrl+wasDealtExcessDamageThisTurn,\
+             Planeswalker.OppCtrl+wasDealtExcessDamageThisTurn" => {
+                "Amount::TurnDeeds(TurnDeed::OpponentsPermanentDealtExcess)"
+            }
             "PlayerCountRegisteredOpponents$HighestLifeLostThisTurn"
             | "PlayerCountOpponents$HighestLifeLostThisTurn" => {
                 "Amount::HighestLifeLostThisTurn(PlayerRel::EachOpponent)"

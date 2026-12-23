@@ -1126,6 +1126,21 @@ impl GameState {
                 h.boolean(*own);
             }
         }
+        let deeds = &self.per_turn.turn_deeds.0;
+        if deeds.tracked && !deeds.items.is_empty() {
+            h.u16(1026);
+            h.usize(deeds.items.len());
+            for record in &deeds.items {
+                h.u8(record.deed as u8);
+                h.u32(position(record.object.object));
+                h.u8(moves_since(
+                    self.object_or_departed(record.object.object),
+                    record.object.version,
+                ));
+                h.u8(record.controller.get());
+                h.boolean(record.last_turn);
+            }
+        }
     }
 
     /// Whom the last turn's noncombat damage was dealt to, and this turn's,

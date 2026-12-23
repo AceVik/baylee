@@ -148,7 +148,7 @@ pub use effect::{
     ReflexiveWhen, RemoveCounterCount, RemoveCounterSubject, RepeatDomain, RevealUntilFound,
     RevealUntilRest, SearchDest, SecretNumberChoice, SourceLeaveAction, SpendRider, StateSubject,
     StateTransition, TargetChooser, TargetConstraint, TargetReq, TargetSlot, TargetSpec, ThisWay,
-    TokenDef, TriggerRemember, VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
+    TokenDef, TriggerRemember, TurnDeed, VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
 };
 pub use filter::{Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind};
 pub use manaread::{

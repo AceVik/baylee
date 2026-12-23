@@ -517,6 +517,22 @@ pub struct PerTurn {
     /// The lands played and spells cast this turn: by whom, from which zone,
     /// and whether it was their own (`Condition::PlayedThisTurnFrom`).
     pub cards_played: PerTurnTagged<(PlayerId, crate::zone::Zone, bool), 1022>,
+    /// What `Amount::TurnDeeds` counts: this turn's, and what was a deed of
+    /// the turn before this one.
+    pub turn_deeds: PerTurnTagged<TurnDeedRecord, 1026>,
+}
+
+/// One deed of [`PerTurn::turn_deeds`].
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct TurnDeedRecord {
+    /// What happened.
+    pub deed: baylee_cards_dsl::TurnDeed,
+    /// To which permanent.
+    pub object: baylee_core::ids::DamageSourceRef,
+    /// Who controlled it then.
+    pub controller: PlayerId,
+    /// It happened on the turn before this one.
+    pub last_turn: bool,
 }
 
 /// One discarded card recorded this turn ([`PerTurn::discard_history`]).
@@ -1084,6 +1100,7 @@ impl PerTurn {
             dilemmas_faced: PerTurnTagged::default(),
             noncombat_damage_last_turn: PerTurnTagged::default(),
             cards_played: PerTurnTagged::default(),
+            turn_deeds: PerTurnTagged::default(),
         }
     }
 
@@ -1268,6 +1285,12 @@ impl PerTurn {
         self.combat_phases.begun = 0;
         self.dilemmas_faced.0.items.clear();
         self.cards_played.0.items.clear();
+        self.turn_deeds.0.items.retain_mut(|record| {
+            use baylee_cards_dsl::TurnDeed;
+            let kept = record.deed == TurnDeed::OtherCreatureEnteredLastTurn && !record.last_turn;
+            record.last_turn = true;
+            kept
+        });
     }
 
     /// How often `seats` have faced a dilemma this turn.
@@ -1386,6 +1409,7 @@ impl PerTurn {
             dilemmas_faced: _,
             noncombat_damage_last_turn: _,
             cards_played: _,
+            turn_deeds: _,
         } = self;
         *untapped_lands_at_start = 0;
         *hand_size_at_start = 0;

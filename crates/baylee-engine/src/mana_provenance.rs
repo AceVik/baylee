@@ -200,12 +200,21 @@ pub(crate) fn paid_mana_from_count(
 ) -> u32 {
     let from = |prov: &ManaProvenance| match kind {
         // Most mana leaves no provenance behind; the total is written down.
-        baylee_cards_dsl::SpentManaSource::Any => false,
+        baylee_cards_dsl::SpentManaSource::Any | baylee_cards_dsl::SpentManaSource::Colored => {
+            false
+        }
         baylee_cards_dsl::SpentManaSource::Creature => prov.from_creature,
         baylee_cards_dsl::SpentManaSource::Treasure => prov.from_treasure,
     };
     if kind == baylee_cards_dsl::SpentManaSource::Any {
         return paid.mana_spent;
+    }
+    if kind == baylee_cards_dsl::SpentManaSource::Colored {
+        return baylee_core::mana::ManaColor::ALL
+            .iter()
+            .zip(paid.mana_types_spent)
+            .filter(|(color, _)| **color != baylee_core::mana::ManaColor::Colorless)
+            .fold(0_u32, |sum, (_, n)| sum.saturating_add(n));
     }
     paid.mana_paid
         .ridden()

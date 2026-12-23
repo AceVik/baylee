@@ -9,6 +9,28 @@ use baylee_core::types::TypeSet;
 use rustc_hash::FxHashMap;
 use smallvec::SmallVec;
 
+/// "If a creature or planeswalker an opponent controlled was dealt excess
+/// damage this turn".
+fn note_excess(state: &mut GameState, id: baylee_core::ids::ObjectId, excess: u32) {
+    use baylee_core::types::TypeSet;
+    if excess == 0 {
+        return;
+    }
+    let Some(object) = state.object(id).filter(|o| {
+        let types = o.characteristics().types;
+        types.contains(TypeSet::CREATURE) || types.contains(TypeSet::PLANESWALKER)
+    }) else {
+        return;
+    };
+    let reference = baylee_core::ids::DamageSourceRef {
+        object: id,
+        version: object.version,
+    };
+    let controller = object.controller;
+    let deed = baylee_cards_dsl::TurnDeed::OpponentsPermanentDealtExcess;
+    state.note_turn_deed(deed, reference, controller);
+}
+
 /// Initial lethal/loyalty/defense threshold before this damage batch commits (`CR 120.10`).
 /// A hybrid uses the lowest of its applicable thresholds, giving the greatest excess.
 fn initial_excess_threshold(
@@ -344,6 +366,7 @@ impl Part {
             DamageTarget::Object(id) => {
                 self.commit_object(state, id);
                 state.journal.set_last_excess_damage(id, excess);
+                note_excess(state, id, excess);
             }
         }
     }

@@ -152,6 +152,11 @@ impl GameState {
             if creature {
                 let count = &mut self.per_turn.creatures_entered[usize::from(controller.get())];
                 *count = count.saturating_add(1);
+                self.note_turn_deed(
+                    baylee_cards_dsl::TurnDeed::OtherCreatureEnteredLastTurn,
+                    reference,
+                    controller,
+                );
             }
             self.per_turn.entered_subtypes[usize::from(controller.get())].union_with(subtypes);
             if let Some(record) = self

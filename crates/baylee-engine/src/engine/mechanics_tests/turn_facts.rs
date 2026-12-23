@@ -5,7 +5,7 @@
 use super::*;
 use baylee_cards_dsl::{
     Amount, Condition, DealtTo, Filter, ModeCount, Modifier, PlayedFrom, PlayerRel, SpellMode,
-    StepKind, TargetSpec, Trigger, spell, static_ability, triggered,
+    StepKind, TargetSpec, Trigger, TurnDeed, activated, spell, static_ability, triggered,
 };
 
 const WATCH: u32 = 99_780;
@@ -441,4 +441,159 @@ fn cast_choice(engine: &mut Bench, seat: PlayerId) {
         .apply(seat, PlayerAction::ChooseMode(0))
         .unwrap_or_else(|error| panic!("{error:?} for {:?}", engine.pending()));
     settle(engine, seat);
+}
+
+// ---------------------------------------------------------- turn deeds
+
+const HARDY: u32 = 99_787;
+
+static DEEDS: &[AbilityDef] = &[
+    triggered!(
+        Trigger::StepBegin {
+            step: StepKind::End,
+            whose: PlayerRel::EachPlayer,
+        },
+        &[Effect::gain_life(1)],
+        condition = Some(Condition::AmountAtLeast(
+            Amount::TurnDeeds(TurnDeed::OpponentsPermanentDealtExcess),
+            1
+        ))
+    ),
+    triggered!(
+        Trigger::StepBegin {
+            step: StepKind::Upkeep,
+            whose: PlayerRel::EachPlayer,
+        },
+        &[Effect::gain_life(10)],
+        condition = Some(Condition::AmountAtLeast(
+            Amount::TurnDeeds(TurnDeed::OtherCreatureEnteredLastTurn),
+            1
+        ))
+    ),
+];
+
+#[test]
+fn excess_damage_is_a_deed_of_the_turn_and_only_an_opponents_creature_counts() {
+    let mut engine = bench_now(
+        99_787,
+        vec![enchantment(DEEDS), device(), bear()],
+        [
+            Seat::with(&[WATCH, DEVICE, BEAR]),
+            Seat::with(&[BEAR, BEAR]),
+        ],
+    );
+    to_main(&mut engine, me());
+    let device = the(&engine, ZoneLocation::Battlefield, DEVICE);
+    let of = |engine: &Bench, seat: PlayerId| {
+        objects(engine, ZoneLocation::Battlefield, BEAR)
+            .into_iter()
+            .find(|id| engine.state().object(*id).unwrap().controller == seat)
+            .expect("a bear of theirs")
+    };
+    let mine = of(&engine, me());
+    sting(&mut engine, device, &[mine], &[]);
+    to_main(&mut engine, them());
+    assert_eq!(life(&engine, me()), 20, "three to my own bear");
+    let theirs = of(&engine, them());
+    sting(&mut engine, device, &[theirs], &[]);
+    to_main(&mut engine, me());
+    assert_eq!(life(&engine, me()), 21);
+    to_main(&mut engine, them());
+    assert_eq!(life(&engine, me()), 21, "that was last turn");
+}
+
+#[test]
+fn a_creature_that_entered_last_turn_is_asked_about_on_the_next_one_only() {
+    let mut engine = bench_now(
+        99_788,
+        vec![enchantment(DEEDS), bear()],
+        [
+            Seat::with(&[WATCH]).holding(&[BEAR]),
+            Seat::default().holding(&[BEAR]),
+        ],
+    );
+    to_main(&mut engine, me());
+    cast(&mut engine, ZoneLocation::Hand(me()), BEAR);
+    assert_eq!(life(&engine, me()), 20);
+    to_main(&mut engine, them());
+    assert_eq!(life(&engine, me()), 30);
+    let spell = the(&engine, ZoneLocation::Hand(them()), BEAR);
+    engine
+        .apply(them(), PlayerAction::CastSpell { card: spell })
+        .expect("the spell can be cast");
+    settle(&mut engine, them());
+    to_main(&mut engine, me());
+    assert_eq!(life(&engine, me()), 30, "theirs, and mine is a turn older");
+}
+
+static HARDY_ABILITIES: &[AbilityDef] = &[triggered!(
+    Trigger::StepBegin {
+        step: StepKind::End,
+        whose: PlayerRel::EachPlayer,
+    },
+    &[Effect::GainLife {
+        amount: Amount::TurnDeeds(TurnDeed::ItRegenerated),
+    }],
+)];
+
+#[test]
+fn a_creature_counts_how_often_it_regenerated() {
+    let mut engine = bench_now(
+        99_789,
+        vec![
+            card(
+                HARDY,
+                creature_face("Hardy test", "{0}", 2, 2),
+                KeywordSet::EMPTY,
+                HARDY_ABILITIES,
+            ),
+            device(),
+        ],
+        [Seat::with(&[HARDY, DEVICE]), Seat::default()],
+    );
+    to_main(&mut engine, me());
+    let hardy = the(&engine, ZoneLocation::Battlefield, HARDY);
+    let device = the(&engine, ZoneLocation::Battlefield, DEVICE);
+    engine
+        .state
+        .object_mut(hardy)
+        .expect("it is there")
+        .regeneration_shields = 3;
+    sting(&mut engine, device, &[hardy], &[]);
+    sting(&mut engine, device, &[hardy], &[]);
+    to_main(&mut engine, them());
+    assert_eq!(life(&engine, me()), 22);
+    to_main(&mut engine, me());
+    assert_eq!(life(&engine, me()), 22, "not on the turn after");
+}
+
+static THANKS: &[AbilityDef] = &[
+    triggered!(
+        Trigger::StepBegin {
+            step: StepKind::End,
+            whose: PlayerRel::EachPlayer,
+        },
+        &[Effect::gain_life(100)],
+        condition = Some(Condition::AmountAtLeast(Amount::TeamLifeGainedThisTurn, 1))
+    ),
+    activated!(Cost::FREE, &[Effect::gain_life(1)]),
+];
+
+#[test]
+fn life_the_team_gained_is_not_an_opponents() {
+    let mut engine = bench_now(
+        99_790,
+        vec![enchantment(THANKS)],
+        [Seat::with(&[WATCH]), Seat::with(&[WATCH])],
+    );
+    to_main(&mut engine, me());
+    let watch = objects(&engine, ZoneLocation::Battlefield, WATCH)
+        .into_iter()
+        .find(|id| engine.state().object(*id).unwrap().controller == me())
+        .expect("mine");
+    activate(&mut engine, me(), watch, 1);
+    settle(&mut engine, me());
+    to_main(&mut engine, them());
+    assert_eq!(life(&engine, me()), 121);
+    assert_eq!(life(&engine, them()), 20);
 }

@@ -4,7 +4,7 @@
 use crate::state::GameState;
 use crate::text_changes::RuleContext;
 use crate::zone::Zone;
-use baylee_cards_dsl::{DealtTo, Filter, PlayedFrom, PlayerRel};
+use baylee_cards_dsl::{DealtTo, Filter, PlayedFrom, PlayerRel, TurnDeed};
 use baylee_core::ids::{DamageSourceRef, PlayerId};
 
 /// `Condition::DamageDealtThisTurn`.
@@ -146,4 +146,57 @@ impl GameState {
             played.items.push((player, zone, owner == Some(player)));
         }
     }
+
+    /// Notes what happened to a permanent where a card asks (`Amount::TurnDeeds`).
+    pub(crate) fn note_turn_deed(
+        &mut self,
+        deed: TurnDeed,
+        object: DamageSourceRef,
+        controller: PlayerId,
+    ) {
+        let deeds = &mut self.per_turn.turn_deeds.0;
+        if deeds.tracked {
+            deeds.items.push(crate::state::TurnDeedRecord {
+                deed,
+                object,
+                controller,
+                last_turn: false,
+            });
+        }
+    }
+}
+
+/// `Amount::TurnDeeds`.
+pub(super) fn deeds(state: &GameState, you: PlayerId, context: RuleContext, deed: TurnDeed) -> u32 {
+    let this = state.source_identity(context.source);
+    let last_turn = deed == TurnDeed::OtherCreatureEnteredLastTurn;
+    let records = state.per_turn.turn_deeds.0.items.iter();
+    let count = records.filter(|record| {
+        record.deed == deed
+            && record.last_turn == last_turn
+            && match deed {
+                TurnDeed::ItRegenerated => Some(record.object) == this,
+                TurnDeed::OtherCreatureEnteredLastTurn => {
+                    record.controller == you && Some(record.object) != this
+                }
+                TurnDeed::OpponentsPermanentDealtExcess => {
+                    record.controller != you
+                        && state.side_of(record.controller) != state.side_of(you)
+                }
+            }
+    });
+    u32::try_from(count.count()).unwrap_or(u32::MAX)
+}
+
+/// `Amount::TeamLifeGainedThisTurn`.
+pub(super) fn team_life_gained(state: &GameState, you: PlayerId) -> u32 {
+    state
+        .players
+        .iter()
+        .filter(|player| player.id == you || state.side_of(player.id) == state.side_of(you))
+        .filter_map(|player| {
+            let gained = &state.per_turn.life_gained_amount;
+            gained.get(usize::from(player.id.get())).copied()
+        })
+        .fold(0_u32, u32::saturating_add)
 }

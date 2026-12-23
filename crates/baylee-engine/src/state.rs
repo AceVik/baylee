@@ -63,7 +63,7 @@ pub(crate) use entry_history::freeze_object;
 pub use per_turn::{
     AbilityResolved, BlockRecord, CastSpellRecord, CounterPlacerRecord, DamageLogEntry,
     GraveyardPlay, MustBlockRequirement, PerTurn, PlayLifetime, PlayPermission, PreviousTurn,
-    SacrificedPermanentRecord, SpellCastRecord, ZoneChangeRecord,
+    SacrificedPermanentRecord, SpellCastRecord, TurnDeedRecord, ZoneChangeRecord,
 };
 use reads::printed_pt_cda;
 pub(crate) use reads::{

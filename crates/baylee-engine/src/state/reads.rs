@@ -1036,6 +1036,12 @@ pub(crate) fn card_reads_cards_played(def: &CardDef) -> bool {
     )
 }
 
+pub(crate) fn card_reads_turn_deeds(def: &CardDef) -> bool {
+    card_reads_pred(def, &|_| false, &|amount| {
+        matches!(amount, baylee_cards_dsl::Amount::TurnDeeds(_))
+    })
+}
+
 pub(crate) fn card_reads_last_turn_attacked(def: &CardDef) -> bool {
     card_reads_pred(
         def,

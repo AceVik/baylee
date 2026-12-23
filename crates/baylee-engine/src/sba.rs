@@ -1076,6 +1076,10 @@ fn apply_regeneration_shield(
     if was_attacking_or_blocking {
         state.combat.remove_defender_from_combat(reference);
     }
+    if let Some(controller) = state.object(id).map(|o| o.controller) {
+        let regenerated = baylee_cards_dsl::TurnDeed::ItRegenerated;
+        state.note_turn_deed(regenerated, reference, controller);
+    }
     true
 }
 

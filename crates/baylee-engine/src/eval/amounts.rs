@@ -718,6 +718,8 @@ pub(crate) fn amount_with_event_amount(
             turn_history_seats(*who, state, you, Some(context.source))
                 .map_or(0, |seats| life_lost_for_seats(state, &seats))
         }
+        Amount::TurnDeeds(deed) => super::turn_facts::deeds(state, you, context, *deed),
+        Amount::TeamLifeGainedThisTurn => super::turn_facts::team_life_gained(state, you),
         Amount::DilemmasFacedThisTurn(who) => {
             turn_history_seats(*who, state, you, Some(context.source))
                 .map_or(0, |seats| state.per_turn.dilemmas_faced_by(&seats))

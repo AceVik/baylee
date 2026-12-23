@@ -776,6 +776,25 @@ pub enum Amount {
     /// How often the players of `who` have faced a dilemma this turn
     /// (CR 700.17): "for each dilemma you've faced this turn".
     DilemmasFacedThisTurn(super::PlayerRel),
+    /// How often this happened, on the turn it is asked of.
+    TurnDeeds(TurnDeed),
+    /// How much life the ability's controller and their teammates gained this
+    /// turn together (CR 810.9a: one head gains it for the team).
+    TeamLifeGainedThisTurn,
+}
+
+/// What [`Amount::TurnDeeds`] counts.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum TurnDeed {
+    /// "For each time it regenerated this turn": this permanent, as the
+    /// object it is or was (CR 400.7).
+    ItRegenerated,
+    /// A creature or planeswalker an opponent controlled then was dealt
+    /// excess damage this turn (CR 120.10).
+    OpponentsPermanentDealtExcess,
+    /// Another creature entered under the ability's controller's control on
+    /// the turn before this one.
+    OtherCreatureEnteredLastTurn,
 }
 
 /// The recipient [`Amount::DamageThisTurn`] counts.

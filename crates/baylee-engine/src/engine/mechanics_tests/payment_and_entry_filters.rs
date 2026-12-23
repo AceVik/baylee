@@ -310,3 +310,35 @@ fn greater_power_or_greater_toughness_than_this_creature() {
         assert_eq!(life(&engine, me()), 20 + i32::from(grows), "card {index}");
     }
 }
+
+static UNCOLORED: Filter = Filter::Not(&Filter::ManaFromSpentAtLeast(SpentManaSource::Colored, 1));
+static DULL: &[AbilityDef] = &[triggered!(
+    Trigger::SpellCast(&UNCOLORED),
+    &[Effect::gain_life(1)]
+)];
+
+#[test]
+fn colorless_mana_is_not_colored() {
+    use baylee_core::mana::ManaColor;
+    let mut engine = bench_now(
+        99_809,
+        vec![watcher(DULL), rite(THREE, "{3}", None)],
+        [
+            Seat::with(&[WATCH]).holding(&[THREE, THREE, THREE]),
+            Seat::default(),
+        ],
+    );
+    to_main(&mut engine, me());
+    for (green, colorless, gained) in [(0, 3, 1), (1, 2, 0), (3, 0, 0)] {
+        let before = life(&engine, me());
+        let pool = &mut engine.state.players[usize::from(me().get())].mana_pool;
+        pool.add(ManaColor::Green, green);
+        pool.add(ManaColor::Colorless, colorless);
+        let spell = objects(&engine, ZoneLocation::Hand(me()), THREE)[0];
+        engine
+            .apply(me(), PlayerAction::CastSpell { card: spell })
+            .unwrap_or_else(|error| panic!("{error:?}"));
+        settle(&mut engine, me());
+        assert_eq!(life(&engine, me()) - before, gained, "{green} green");
+    }
+}

@@ -735,6 +735,10 @@ pub enum SpentManaSource {
     /// (*Sahagin*), and in the negative "if no mana was spent to cast it"
     /// (*Vexing Bauble*).
     Any,
+    /// Mana of a color, whatever made it: in the negative "if no colored
+    /// mana was spent to cast it" (*Void Mirror*). Colorless is no color
+    /// (CR 106.1b).
+    Colored,
 }
 
 /// Zone references for filters (engine zones, DSL view).

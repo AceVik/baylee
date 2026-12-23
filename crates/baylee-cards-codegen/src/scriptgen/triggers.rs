@@ -290,6 +290,12 @@ impl Tx<'_> {
     /// counts for the spell, so its `Count$CardManaCost` is the spell's mana
     /// value; under `ValidSA$` it would be this card's.
     fn mana_spent_on_it(&self, p: &mut Params) -> Option<String> {
+        if p.peek("NoColoredMana") == Some("True") {
+            p.take("NoColoredMana");
+            return Some(
+                "Filter::Not(&Filter::ManaFromSpentAtLeast(SpentManaSource::Colored, 1))".into(),
+            );
+        }
         let key = ["ValidSA", "ValidSAonCard"]
             .into_iter()
             .find(|key| p.has(key))?;

@@ -261,3 +261,53 @@ fn entering_with_greater_stats_or_for_three_mana_of_a_color() {
         "ValidCard$ Creature.YouCtrl+Other | Adamant$ Any | TriggerZones$ Battlefield",
     ));
 }
+
+#[test]
+fn deeds_of_the_turn_are_counted() {
+    for (count, amount) in [
+        (
+            "Count$LastTurnEntered_Battlefield_Creature.YouCtrl+Other",
+            "Amount::TurnDeeds(TurnDeed::OtherCreatureEnteredLastTurn)",
+        ),
+        (
+            "Count$LifeYourTeamGainedThisTurn",
+            "Amount::TeamLifeGainedThisTurn",
+        ),
+        (
+            "Count$NumDamageThisTurn Card Creature.OppCtrl+wasDealtExcessDamageThisTurn,\
+             Planeswalker.OppCtrl+wasDealtExcessDamageThisTurn",
+            "Amount::TurnDeeds(TurnDeed::OpponentsPermanentDealtExcess)",
+        ),
+        (
+            "Count$RegeneratedThisTurn",
+            "Amount::TurnDeeds(TurnDeed::ItRegenerated)",
+        ),
+    ] {
+        says(
+            &asks("Player", "", &[&format!("N:{count}")]),
+            &[&format!("Condition::AmountAtLeast({amount}, 1)")],
+        );
+    }
+    refused(&asks(
+        "Player",
+        "",
+        &["N:Count$LastTurnEntered_Battlefield_Creature.OppCtrl"],
+    ));
+}
+
+#[test]
+fn a_spell_may_have_been_cast_without_colored_mana() {
+    let hears = |extra: &str| {
+        format!(
+            "Name:Dull Glass\nManaCost:2\nTypes:Artifact\n\
+             T:Mode$ SpellCast | ValidCard$ Card | ValidActivatingPlayer$ Player | {extra} | \
+             TriggerZones$ Battlefield | Execute$ Do\n\
+             SVar:Do:DB$ GainLife | Defined$ You | LifeAmount$ 5"
+        )
+    };
+    says(
+        &hears("NoColoredMana$ True"),
+        &["Filter::Not(&Filter::ManaFromSpentAtLeast(SpentManaSource::Colored, 1))"],
+    );
+    refused(&hears("NoColoredMana$ False"));
+}
