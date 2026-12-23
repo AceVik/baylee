@@ -10,6 +10,7 @@ use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
+mod by_table;
 mod casts;
 mod catalog;
 mod frames;
@@ -50,9 +51,15 @@ struct CastRequirements {
     /// Require counts for mana-value matches and known alternatives in the same menu.
     #[arg(long)]
     require_mana_menus: bool,
-    /// Require subtype bonus menu counts alongside mana-value menu counts in every game.
-    #[arg(long)]
-    require_subtype_menus: bool,
+    /// Require subtype and mana-value menu counts. Optionally report each list and table.
+    #[arg(long="require-subtype-menus", value_enum, num_args=0..=1, require_equals=true, default_missing_value="summary")]
+    subtype_report: Option<SubtypeReport>,
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum SubtypeReport {
+    Summary,
+    ByTable,
 }
 
 impl Args {
@@ -60,7 +67,7 @@ impl Args {
         self.require_casts
             || self.casts.require_mana_casts
             || self.casts.require_mana_menus
-            || self.casts.require_subtype_menus
+            || self.casts.subtype_report.is_some()
     }
 }
 
@@ -205,6 +212,7 @@ struct Evidence {
     casts: Option<casts::Totals>,
     spread: casts::Spread,
     subtype_spread: casts::Spread,
+    pairs: Vec<Value>,
 }
 
 impl Evidence {
@@ -222,12 +230,12 @@ impl Evidence {
             "missing E11 mana-cast coverage"
         );
         ensure!(
-            !(args.casts.require_mana_menus || args.casts.require_subtype_menus)
+            !(args.casts.require_mana_menus || args.casts.subtype_report.is_some())
                 || self.casts.as_ref().is_some_and(casts::Totals::has_menus),
             "missing E11 mana-cast menu coverage"
         );
         ensure!(
-            !args.casts.require_subtype_menus
+            args.casts.subtype_report.is_none()
                 || self
                     .casts
                     .as_ref()
@@ -425,7 +433,7 @@ fn verify(args: &Args) -> Result<(usize, u64, Evidence)> {
         || args.require_frames
         || args.requires_casts()
         || args.frozen_root.is_some();
-    let (games, decisions, evidence) = verify_rows(&args.trial, &trial, require)?;
+    let (games, decisions, mut evidence) = verify_rows(&args.trial, &trial, require)?;
     evidence.check_casts(args)?;
     if args.require_frames || args.frozen_root.is_some() {
         ensure!(
@@ -435,6 +443,11 @@ fn verify(args: &Args) -> Result<(usize, u64, Evidence)> {
     }
     if let (Some(root), Some(current)) = (&args.frozen_root, &args.current_catalog) {
         catalog::check_files(&trial["comparison"]["model"], root, current)?;
+    }
+    // Baseline normalization removes traces. Hold the summaries back until
+    // the whole comparison, including the optional baseline, has passed.
+    if matches!(args.casts.subtype_report, Some(SubtypeReport::ByTable)) {
+        evidence.pairs = by_table::summarize(&trial, games)?;
     }
     if let Some(path) = &args.baseline {
         check_baseline(&mut trial, path)?;
@@ -508,6 +521,9 @@ fn main() -> Result<()> {
         }
         if casts.has_subtype_menus() {
             evidence.subtype_spread.report_subtype();
+            for pair in evidence.pairs {
+                println!("Subtype pair {pair}");
+            }
         }
     }
     if args.frozen_root.is_some() {

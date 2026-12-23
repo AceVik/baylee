@@ -1639,6 +1639,14 @@ the producer can check the identity of the common source in replay.
 Older trials remain readable with their original flags. Mixing receipt
 versions in a trial is an error.
 
+Use `--require-subtype-menus=by-table` to print the same checks with one
+additional row per table and list. Each row keeps the two seats in order,
+including zero counts, and reports their combined denominators. The reader
+checks the consecutive seeds and opponent rotation against the reported
+schedule. Compare the starting seed, format, lists and opponent files to
+the preregistration separately. With `--baseline`, the summary comparison
+must pass before any rows are printed. Count a table once across lists.
+
 For a diagnostic sample, run the opt-in screen with a fresh gateway
 catalog and an unused output path. It checks family separation before
 opening only `train_active` lists. It reserves a copy of the source and
