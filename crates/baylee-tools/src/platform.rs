@@ -19,6 +19,7 @@ use std::{
     fmt::Write as _,
     fs,
     path::{Path, PathBuf},
+    process::Command,
 };
 
 /// The crates the client is made of that know a browser or a phone, and what
@@ -51,14 +52,33 @@ enum Task {
     Lower,
 }
 
-/// What one crate has, or may have.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+/// What one crate has.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Tally {
     /// Places that stand for themselves, marked or not.
     places: usize,
     /// Those of them without a marker.
     unmarked: usize,
+}
+
+/// What one crate may have.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Ceiling {
+    places: usize,
+    unmarked: usize,
+    /// Why it is higher than on `main`. Only a raise needs it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    raised: Option<String>,
+}
+
+impl Ceiling {
+    fn tally(&self) -> Tally {
+        Tally {
+            places: self.places,
+            unmarked: self.unmarked,
+        }
+    }
 }
 
 /// One crate, read.
@@ -85,7 +105,7 @@ pub(super) fn run(root: &Path, args: &Args) -> Result<()> {
     match args.task.as_ref().unwrap_or(&Task::Check) {
         Task::Check => {
             let wrong = check(root, &ceilings, |name, have, all| {
-                let may = ceilings.get(name).copied().unwrap_or_default();
+                let may = ceilings.get(name).map_or_default(Ceiling::tally);
                 println!(
                     "{name}: {} places (may have {}), {} without a marker ({}), {all} conditions in all",
                     have.places, may.places, have.unmarked, may.unmarked
@@ -106,10 +126,17 @@ pub(super) fn run(root: &Path, args: &Args) -> Result<()> {
             }
         }
         Task::Lower => {
+            let old = on_main(root);
             for (name, ceiling) in &mut ceilings {
                 let have = scan_crate(root, name)?.tally();
                 ceiling.places = ceiling.places.min(have.places);
                 ceiling.unmarked = ceiling.unmarked.min(have.unmarked);
+                if old
+                    .as_ref()
+                    .is_some_and(|old| !above(old.get(name), ceiling))
+                {
+                    ceiling.raised = None;
+                }
             }
             write_ceilings(root, &ceilings)?;
         }
@@ -127,10 +154,10 @@ fn check(
 ) -> Result<String> {
     let mut names: BTreeSet<_> = ceilings.keys().cloned().collect();
     names.extend(shipped_client(root)?);
-    let mut wrong = String::new();
+    let mut wrong = raises(ceilings, on_main(root).as_ref());
     for name in names {
         let read = scan_crate(root, &name)?;
-        let may = ceilings.get(&name).copied();
+        let may = ceilings.get(&name).map(Ceiling::tally);
         if may.is_some() || !read.places.is_empty() {
             each(&name, read.tally(), read.places.len());
         }
@@ -228,7 +255,53 @@ fn line(file: &Path, place: &Place) -> String {
     )
 }
 
-type Ceilings = BTreeMap<String, Tally>;
+/// The ceilings where this branch left `main`; `None` without a `main` to ask
+/// (a source archive) or before the file existed there.
+fn on_main(root: &Path) -> Option<Ceilings> {
+    let git = |args: &[&str]| {
+        let out = Command::new("git")
+            .arg("-C")
+            .arg(root)
+            .args(args)
+            .output()
+            .ok()?;
+        out.status
+            .success()
+            .then(|| String::from_utf8(out.stdout).ok())
+            .flatten()
+    };
+    let base = git(&["merge-base", "HEAD", "origin/main"])?;
+    toml::from_str(&git(&["show", &format!("{}:{CEILINGS}", base.trim())])?).ok()
+}
+
+/// Whether a ceiling stands above the one `main` has for the same crate.
+fn above(old: Option<&Ceiling>, new: &Ceiling) -> bool {
+    old.is_some_and(|old| new.places > old.places || new.unmarked > old.unmarked)
+}
+
+/// The ceilings that rose without saying why: the number that should stop a
+/// change can be lifted by the same change, and a reader has to see it.
+fn raises(ceilings: &Ceilings, old: Option<&Ceilings>) -> String {
+    let mut says = String::new();
+    for (name, new) in ceilings {
+        let old = old.and_then(|old| old.get(name));
+        let Some(old) = old.filter(|old| above(Some(old), new)) else {
+            continue;
+        };
+        if new.raised.as_ref().is_none_or(|why| why.trim().is_empty()) {
+            let _ = writeln!(
+                says,
+                "{name}: its ceiling rose from {} places and {} without a marker on main to {} \
+                 and {}. These numbers only sink. If it has to be, {CEILINGS} says why: \
+                 `raised = \"<reason>\"` under [{name}].",
+                old.places, old.unmarked, new.places, new.unmarked
+            );
+        }
+    }
+    says
+}
+
+type Ceilings = BTreeMap<String, Ceiling>;
 
 fn read_ceilings(root: &Path) -> Result<Ceilings> {
     let path = root.join(CEILINGS);
@@ -278,6 +351,15 @@ fn scan_crate(root: &Path, name: &str) -> Result<Crate> {
             (shown.clone(), place)
         }));
     }
+    let manifest = base.join("Cargo.toml");
+    let shown = manifest.strip_prefix(root).unwrap_or(&manifest).to_owned();
+    let text =
+        fs::read_to_string(&manifest).with_context(|| format!("read {}", manifest.display()))?;
+    read.places.extend(
+        scan::target_tables(&text)
+            .into_iter()
+            .map(|place| (shown.clone(), place)),
+    );
     Ok(read)
 }
 

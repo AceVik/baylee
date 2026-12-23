@@ -13632,14 +13632,17 @@ without the other. So:
   same condition.
 
 `cargo tools platform` counts the places per crate and `cargo tools platform
-list` shows each with where it stands. An import, a silenced lint, the second
-half of a pair and a test follow another place and are not counted.
+list` shows each with where it stands. An import, a manifest's target table, a
+silenced lint, the second half of a pair and a test follow another place and are
+not counted.
 `baylee-tools`' test `the_platforms_only_grow_together` holds
 `platform/ceilings.toml` against the count from both sides: more places, or more
 without a marker, are refused, and fewer have to be written down with
 `cargo tools platform lower`. A place that swaps an old unmarked one for a new
-unmarked one passes; a review has to see that. After a merge of two branches
-that both lowered a number, take either side and run `lower`.
+unmarked one passes; a review has to see that. A ceiling that has to rise above
+`main`'s says why in its own entry (`raised = "<reason>"`), and the test names the
+old number until it does. After a merge of two branches that both lowered a
+number, take either side and run `lower`.
 
 What the browser still leaves out is in §"In the browser".
 
