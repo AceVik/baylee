@@ -12,7 +12,7 @@ fn lightning_serpent() -> CardIndex {
 /// itself at the beginning of the end step.
 #[test]
 fn lightning_serpent_enters_with_x_power_counters_attacks_and_sacrifices_at_end_step() {
-    let mut e = lk::game(SEED, &[], &[], &[lightning_serpent()], &[]);
+    let mut e = lk::game_now(SEED, &[], &[], &[lightning_serpent()], &[]);
     lk::float(
         &mut e,
         lk::P0,
