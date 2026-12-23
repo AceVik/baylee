@@ -90,6 +90,14 @@ impl Way {
     /// AIs come and go before anybody moves: a model cannot be moved, and a
     /// chair it leaves can be taken.
     fn staff(&mut self, goal: &Goal) -> Option<()> {
+        // A chair that goes with a room that shrinks is swapped for one that
+        // stays, and a model on it lets nobody sit there.
+        for seat in 0..u8::try_from(goal.table.chairs.len()).ok()? {
+            let chair = self.table.chair(seat)?;
+            if chair.kind == Kind::Model && goal.table.seat_of(chair.who).is_none() {
+                self.press(Press::Open { seat })?;
+            }
+        }
         for next in &goal.table.chairs {
             let Some(seat) = self.table.seat_of(next.who) else {
                 continue;

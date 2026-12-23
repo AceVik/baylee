@@ -1245,6 +1245,26 @@ fn it_does_not_matter_which_empty_chair_goes_with_a_room_that_shrinks() {
     assert_eq!(who(&after)[..2], ["Bruno", "Ava"]);
 }
 
+#[test]
+fn a_chair_taken_from_a_model_seats_somebody_of_a_room_that_shrinks() {
+    let mut room = people(&[1, 1, 2, 2]);
+    let last = room.seats.pop().unwrap();
+    room.seats.push(GameSeat {
+        delegated_by: Some("Ava".into()),
+        taken: true,
+        ..free(3)
+    });
+    room.seats.push(GameSeat { seat: 4, ..last });
+    let it = proposal(
+        &room,
+        "Take the model off seat 4 and leave four seats",
+        vec![Step::Open { seats: vec![4] }, Step::Chairs { count: 4 }],
+    );
+    assert!(it.lines.iter().all(Line::counts), "{:?}", it.lines);
+    let after = walked(&it);
+    assert_eq!(who(&after), ["Ava", "Bruno", "Clio", "Dario"]);
+}
+
 /// Small numbers from a seed, the same in every run.
 struct Numbers(u64);
 
@@ -1369,12 +1389,59 @@ impl Numbers {
     }
 }
 
+/// What does not hold of a proposal, if anything.
+fn broken(it: &Proposal) -> Result<(), String> {
+    if let Some(line) = it
+        .lines
+        .iter()
+        .find(|line| line.state == State::No(Reason::NoWay))
+    {
+        return Err(format!("no way to {:?}", line.what));
+    }
+    let counts = it.lines.iter().any(Line::counts);
+    if it.ready() && !counts {
+        return Err("presses without a line".into());
+    }
+    // Lines without a press take each other back.
+    if counts && !it.ready() && !it.base().agrees(it.after()) {
+        return Err("a change without a press".into());
+    }
+    if it.presses().len() > 60 {
+        return Err(format!("{} presses", it.presses().len()));
+    }
+    let mut table = it.base().clone();
+    let mut given = Vec::new();
+    for (press, after) in it.presses() {
+        if table.press(press).is_none() || !table.agrees(after) {
+            return Err(format!("refused {press:?}"));
+        }
+        if let Press::Decks { seat, .. } = press {
+            if given.contains(seat) {
+                return Err(format!("decks twice for {seat}"));
+            }
+            given.push(*seat);
+        }
+    }
+    if !table.agrees(it.after()) {
+        return Err("another room than was shown".into());
+    }
+    if let Some((back, _)) = undo(&table, it.base(), |_| None) {
+        for (press, after) in &back {
+            if table.press(press).is_none() || !table.agrees(after) {
+                return Err(format!("refused on the way back: {press:?}"));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Whatever is asked of whatever room: what a line says can be done, the
 /// presses do, they never go round in circles, and an AI's decks go in one
 /// message.
 #[test]
 fn what_a_line_promises_the_presses_keep_in_any_room() {
     let mut numbers = Numbers(23_12);
+    let mut faults = Vec::new();
     for round in 0..3_000 {
         let room = numbers.room();
         let chairs = u8::try_from(room.seats.len()).unwrap();
@@ -1386,46 +1453,27 @@ fn what_a_line_promises_the_presses_keep_in_any_room() {
         let (_, names) = picture(&table, &facts(), &prompts);
         let mut it = Proposal::new(table, facts(), names, prompts, &Steps { steps });
         for turn in 0..3 {
-            for line in &it.lines {
-                assert_ne!(
-                    line.state,
-                    State::No(Reason::NoWay),
-                    "{round}/{turn}: {:?} of {:#?} in {:?}",
-                    line.what,
-                    it.lines,
-                    it.base()
-                );
-            }
-            let counts = it.lines.iter().any(Line::counts);
-            assert!(counts || !it.ready(), "{round}/{turn}");
-            // Lines without a press take each other back.
-            assert!(
-                !counts || it.ready() || it.base().agrees(it.after()),
-                "{round}/{turn}: {:#?} in {:?}",
-                it.lines,
-                it.base()
-            );
-            assert!(it.presses().len() <= 60, "{round}: {}", it.presses().len());
-            let after = walked(&it);
-            let mut given: Vec<u8> = it
-                .presses()
-                .iter()
-                .filter_map(|(press, _)| match press {
-                    Press::Decks { seat, .. } => Some(*seat),
-                    _ => None,
-                })
-                .collect();
-            given.sort_unstable();
-            assert!(given.windows(2).all(|two| two[0] != two[1]), "{round}");
-            if let Some((back, _)) = undo(&after, it.base(), |_| None) {
-                let mut table = after;
-                for (press, next) in &back {
-                    assert!(table.press(press).is_some(), "{round}: {press:?}");
-                    assert!(table.agrees(next), "{round}: {press:?}");
-                }
+            if let Err(fault) = broken(&it) {
+                let lines: Vec<_> = it
+                    .lines
+                    .iter()
+                    .map(|line| (&line.what, &line.state, line.on))
+                    .collect();
+                let chairs: Vec<_> = it
+                    .base()
+                    .chairs
+                    .iter()
+                    .map(|chair| (chair.who, chair.kind, chair.team))
+                    .collect();
+                faults.push(format!(
+                    "{round}/{turn}: {fault}\n  {lines:?}\n  {chairs:?}"
+                ));
+                break;
             }
             let at = usize::from(numbers.below(8)) % it.lines.len().max(1);
             it.toggle(at);
         }
     }
+    let some = faults[..faults.len().min(8)].join("\n");
+    assert!(faults.is_empty(), "{} rooms:\n{some}", faults.len());
 }

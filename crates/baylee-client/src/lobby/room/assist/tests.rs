@@ -5,13 +5,13 @@
 use super::super::super::tests::{headless, pool_cards, stocked};
 #[allow(clippy::wildcard_imports)]
 use super::*;
-use baylee_client_core::assistant::steps::{Cannot, GameKind};
+use baylee_client_core::assistant::steps::{Cannot, Fate, GameKind};
 use baylee_client_core::assistant::{Answer, Offer, Tier, TierOffer};
 use baylee_client_core::lobby::{
     ChairDecks, GameListing, GameSeat, ListedDeck, LobbyEvent, Reading, SeatHandover, TableDecks,
 };
 use baylee_client_core::roomplan::{BanList, Group, Line, Listed, State as Standing, What};
-use baylee_core::preset::RoomSetup;
+use baylee_core::preset::{RoomSeatSetup, RoomSetup};
 use baylee_protocol::seating::{Occupant, Outcome, SeatLayout, Seating, TeamNames};
 use std::sync::{Arc, Mutex};
 
@@ -25,10 +25,12 @@ struct Server {
     /// Changes it takes before it refuses one.
     patience: usize,
     /// What somebody else does to the room after so many changes.
-    meddler: Option<(usize, fn(&mut GameSummary))>,
+    meddler: Option<(usize, Meddle)>,
     /// What goes wrong on the way back, once.
     odd: Option<Odd>,
 }
+
+type Meddle = fn(&mut GameSummary);
 
 /// What a line between the two can do to the first change.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -71,7 +73,7 @@ impl Server {
                 places: Some(SeatLayout::default()),
                 team_names: Some(TeamNames::default()),
                 setup: RoomSetup {
-                    seats: vec![Default::default(); seats.len()],
+                    seats: vec![RoomSeatSetup::default(); seats.len()],
                     ..Default::default()
                 },
                 seats,
@@ -281,18 +283,26 @@ fn at_the_table(server: Server, steps: bool) -> (App, Arc<Mutex<Server>>) {
     (app, server)
 }
 
-/// Lets the presses under way come to their end, a second a frame.
+/// Lets the presses under way come to their end. A frame counts as a quarter
+/// of a second at most, however long it is.
 fn wait_long(app: &mut App) {
     app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
         std::time::Duration::from_secs(1),
     ));
-    for _ in 0..60 {
+    for _ in 0..400 {
         app.update();
+        if !state(app).room_steps.running() {
+            wait(app);
+            return;
+        }
     }
-    assert!(
-        !state(app).room_steps.running(),
-        "the presses have not ended"
-    );
+    panic!("the presses do not end");
+}
+
+/// Presses a control that sets presses going, and lets them all end.
+fn press_through(app: &mut App, what: Press) {
+    press(app, RoomPress::Assist(what));
+    wait_long(app);
 }
 
 /// The room as somebody else left it, read again.
@@ -395,7 +405,7 @@ fn the_teams_sit_by_turns_after_one_accept_and_as_before_after_one_undo() {
         say(&mut app, OWNER, vec![Step::SpreadTeams {}]);
         assert_eq!(asked(&server), 0, "a proposal changes nothing");
         assert!(lines(&app).iter().any(Line::counts));
-        press(&mut app, RoomPress::Assist(Press::Accept));
+        press_through(&mut app, Press::Accept);
         let after = seated(&server);
         let teams: Vec<u8> = after.iter().map(|(_, team)| *team).collect();
         let turns: Vec<u8> = (0..people.len())
@@ -409,7 +419,7 @@ fn the_teams_sit_by_turns_after_one_accept_and_as_before_after_one_undo() {
             );
         }
         assert!(done(&app).stopped.is_none());
-        press(&mut app, RoomPress::Assist(Press::Undo));
+        press_through(&mut app, Press::Undo);
         assert_eq!(seated(&server), before);
         assert_eq!(done(&app).undone.as_deref(), Some(&[][..]));
         assert!(!on_screen(&mut app, RoomPress::Assist(Press::Undo)));
@@ -426,7 +436,7 @@ fn a_refused_change_in_the_middle_stops_the_rest_and_the_first_can_be_undone() {
         teams: vec![3, 4, 3, 4],
     };
     say(&mut app, "teams 3 and 4 by turns", vec![teams]);
-    press(&mut app, RoomPress::Assist(Press::Accept));
+    press_through(&mut app, Press::Accept);
     assert_eq!(asked(&server), 3, "no press after the refused one");
     let ended = done(&app);
     assert_eq!((ended.made, ended.of), (2, 4));
@@ -436,7 +446,7 @@ fn a_refused_change_in_the_middle_stops_the_rest_and_the_first_can_be_undone() {
     assert!(matches!(step, roomplan::Press::Team { .. }));
     assert!(!said.is_empty(), "the server's own words");
     server.lock().unwrap().patience = usize::MAX;
-    press(&mut app, RoomPress::Assist(Press::Undo));
+    press_through(&mut app, Press::Undo);
     assert_eq!(server.lock().unwrap().game.seats, before.seats);
 }
 
@@ -449,9 +459,7 @@ fn somebody_else_s_change_in_the_middle_stops_the_rest() {
         teams: vec![3, 4, 3, 4],
     };
     say(&mut app, "teams 3 and 4 by turns", vec![teams]);
-    press(&mut app, RoomPress::Assist(Press::Accept));
-    // The room is given a moment to show what was pressed.
-    wait_long(&mut app);
+    press_through(&mut app, Press::Accept);
     assert_eq!(asked(&server), 1);
     let ended = done(&app);
     assert!(matches!(ended.stopped, Some((_, run::Why::Changed))));
@@ -489,8 +497,7 @@ fn a_change_nobody_answered_is_not_said_to_be_undone_or_made() {
         let (mut app, server) = at_the_table(server, true);
         let before = server.lock().unwrap().game.clone();
         say(&mut app, "teams 3 and 4 by turns", turns());
-        press(&mut app, RoomPress::Assist(Press::Accept));
-        wait_long(&mut app);
+        press_through(&mut app, Press::Accept);
         assert_eq!(asked(&server), 1, "nothing is pressed after it");
         let ended = done(&app);
         assert_eq!(ended.made, 0);
@@ -502,7 +509,7 @@ fn a_change_nobody_answered_is_not_said_to_be_undone_or_made() {
         server.lock().unwrap().odd = None;
         read_again(&mut app, &server);
         wait(&mut app);
-        press(&mut app, RoomPress::Assist(Press::Undo));
+        press_through(&mut app, Press::Undo);
         assert_eq!(server.lock().unwrap().game.seats, before.seats);
     }
 }
@@ -613,6 +620,7 @@ fn a_room_that_changed_is_checked_again_before_anything_is_pressed() {
 #[test]
 fn a_line_left_out_is_not_done() {
     let (mut app, server) = at_the_table(Server::new(&FOUR, 0), true);
+    let before = server.lock().unwrap().game.setup.free_mulligans;
     let rules = Step::Rules {
         game: None,
         life: Some(30),
@@ -626,10 +634,10 @@ fn a_line_left_out_is_not_done() {
         .unwrap();
     let at = u8::try_from(at).unwrap();
     press(&mut app, RoomPress::Assist(Press::Line(at)));
-    press(&mut app, RoomPress::Assist(Press::Accept));
+    press_through(&mut app, Press::Accept);
     let server = server.lock().unwrap();
     assert_eq!(server.game.setup.starting_life, 30);
-    assert_eq!(server.game.setup.free_mulligans, 0);
+    assert_eq!(server.game.setup.free_mulligans, before);
     assert_eq!(server.asked.len(), 1, "one form for all rules");
 }
 
@@ -652,7 +660,7 @@ fn an_ai_is_given_its_decks_in_one_message() {
     let steps = vec![
         Step::House {
             seats: vec![3, 4],
-            level: Some(0),
+            level: Some(1),
         },
         Step::Decks {
             seats: vec![3, 4],
@@ -661,7 +669,7 @@ fn an_ai_is_given_its_decks_in_one_message() {
         },
     ];
     say(&mut app, "AIs on the free seats, three decks each", steps);
-    press(&mut app, RoomPress::Assist(Press::Accept));
+    press_through(&mut app, Press::Accept);
     assert!(done(&app).stopped.is_none());
     let server = server.lock().unwrap();
     let given: Vec<usize> = server
@@ -804,7 +812,6 @@ fn what_was_refused_is_told_with_the_next_words() {
     };
     let earlier = ask.earlier.as_ref().expect("what was refused");
     assert_eq!(earlier.prompts, [OWNER]);
-    use baylee_client_core::assistant::steps::Fate;
     assert!(earlier.steps.iter().all(|past| past.fate == Fate::Refused));
 }
 
@@ -846,14 +853,9 @@ fn a_sheet_at_rest_draws_nothing_again() {
     assert_eq!(changed(&app), before);
 }
 
-/// Every line and every reason in every language says something and leaves
-/// no gap where a name or a number belongs.
-#[test]
-fn every_line_reads_in_every_language() {
-    use baylee_client_core::roomplan::{Reason, Stay};
-    let mut game = Server::new(&FOUR[..3], 2).game;
-    game.seats[3].kind = SeatKind::Ai;
-    let table = Table::of(&game, false);
+/// One of each change there is a line for, at a table of three people, an AI
+/// and a free chair.
+fn every_change() -> Vec<What> {
     let deck = |n: usize| {
         (0..n)
             .map(|i| (i.to_string(), format!("Deck {i}")))
@@ -956,6 +958,18 @@ fn every_line_reads_in_every_language() {
         ]
         .map(What::Cannot),
     );
+    all
+}
+
+/// Every line and every reason in every language says something and leaves
+/// no gap where a name or a number belongs.
+#[test]
+fn every_line_reads_in_every_language() {
+    use baylee_client_core::roomplan::{Reason, Stay};
+    let mut game = Server::new(&FOUR[..3], 2).game;
+    game.seats[3].kind = SeatKind::Ai;
+    let table = Table::of(&game, false);
+    let all = every_change();
     let whole = |lang: Lang, words: &str| {
         assert!(!words.trim().is_empty(), "{lang:?}");
         assert!(!words.contains(['{', '}']), "{lang:?}: {words}");
