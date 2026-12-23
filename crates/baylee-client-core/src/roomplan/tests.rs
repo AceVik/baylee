@@ -85,7 +85,7 @@ fn facts() -> Facts {
         ],
         models: vec![("m1".into(), "Kappa Flash".into())],
         cards: [("Sol Ring".to_owned(), "Sol Ring".to_owned())].into(),
-        several: true,
+        most: 12,
         seed: 7,
     }
 }
@@ -830,4 +830,184 @@ fn the_next_words_go_with_what_became_of_the_last() {
     let (ask, _) = super::ask("No, by strength", &table, &facts(), Some((&it, true)));
     let earlier = ask.earlier.unwrap();
     assert!(earlier.steps.iter().all(|past| past.fate == Fate::Refused));
+}
+
+/// Small numbers from a seed, the same in every run.
+struct Numbers(u64);
+
+impl Numbers {
+    fn below(&mut self, n: u8) -> u8 {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        u8::try_from((self.0 >> 33) % u64::from(n)).unwrap()
+    }
+
+    fn room(&mut self) -> GameSummary {
+        let mut room = people(&[0]);
+        let names = ["Bruno", "Clio", "Dario", "Elin", "Farid", "Gesa", "Hugo"];
+        for (at, name) in (1..=1 + self.below(7)).zip(names) {
+            let seat = u32::from(at);
+            room.seats.push(match self.below(5) {
+                0 | 1 => person(seat, name, 0),
+                2 => house(
+                    seat,
+                    ["rookie", "steady", "sharp"][usize::from(self.below(3))],
+                ),
+                3 => free(seat),
+                _ => GameSeat {
+                    delegated_by: Some("Ava".into()),
+                    taken: true,
+                    ..free(seat)
+                },
+            });
+        }
+        let chairs = u8::try_from(room.seats.len()).unwrap();
+        for seat in &mut room.seats {
+            seat.team = Some(self.below(4)).filter(|team| *team > 0);
+        }
+        room.setup
+            .seats
+            .resize_with(usize::from(chairs), RoomSeatSetup::default);
+        for seat in 0..chairs {
+            if self.below(4) == 0 {
+                room.setup.seats[usize::from(seat)].life = Some(50);
+            }
+            let sits = room.seats[usize::from(seat)].taken
+                && room.seats[usize::from(seat)].delegated_by.is_none();
+            if sits && self.below(4) == 0 {
+                room.places.as_mut().unwrap().locked |= 1 << seat;
+            }
+        }
+        room
+    }
+
+    fn some(&mut self, chairs: u8) -> Vec<u8> {
+        let mut seats: Vec<u8> = (1..=chairs).filter(|_| self.below(3) == 0).collect();
+        if seats.is_empty() {
+            seats.push(1 + self.below(chairs));
+        }
+        seats
+    }
+
+    fn step(&mut self, chairs: u8) -> Step {
+        match self.below(13) {
+            0 => {
+                let mut order: Vec<u8> = (1..=chairs).collect();
+                for at in (1..chairs).rev() {
+                    order.swap(usize::from(at), usize::from(self.below(at + 1)));
+                }
+                Step::Seating { order }
+            }
+            1 => Step::SpreadTeams {},
+            2 => Step::Teams {
+                teams: (0..chairs).map(|_| self.below(4)).collect(),
+            },
+            3 => Step::Fix {
+                seats: self.some(chairs),
+                fixed: self.below(2) == 0,
+            },
+            4 => Step::Chairs {
+                count: 2 + self.below(7),
+            },
+            5 => Step::Rules {
+                game: Some(
+                    [
+                        GameKind::Commander,
+                        GameKind::Duel,
+                        GameKind::Mixed,
+                        GameKind::TwoHeadedGiant,
+                    ][usize::from(self.below(4))],
+                ),
+                life: None,
+                mulligans: None,
+                loops: None,
+            },
+            6 => Step::Rules {
+                game: None,
+                life: Some(20 + u16::from(self.below(30))),
+                mulligans: Some(self.below(3)),
+                loops: Some(TableLoops::Draw),
+            },
+            7 => Step::Start {
+                seats: self.some(chairs),
+                life: Some(33),
+                lands: true,
+                cards: Vec::new(),
+            },
+            8 => Step::ClearStart {
+                seats: self.some(chairs),
+            },
+            9 => Step::House {
+                seats: self.some(chairs),
+                level: None,
+            },
+            10 => Step::Open {
+                seats: self.some(chairs),
+            },
+            11 => Step::Decks {
+                seats: self.some(chairs),
+                named: Vec::new(),
+                fitting: 1 + self.below(3),
+            },
+            _ => Step::BanList { list: None },
+        }
+    }
+}
+
+/// Whatever is asked of whatever room: what a line says can be done, the
+/// presses do, they never go round in circles, and an AI's decks go in one
+/// message.
+#[test]
+fn what_a_line_promises_the_presses_keep_in_any_room() {
+    let mut numbers = Numbers(23_12);
+    for round in 0..3_000 {
+        let room = numbers.room();
+        let chairs = u8::try_from(room.seats.len()).unwrap();
+        let steps: Vec<Step> = (0..=numbers.below(4))
+            .map(|_| numbers.step(chairs))
+            .collect();
+        let table = Table::of(&room, false);
+        let prompts = vec!["Do it".to_owned()];
+        let (_, names) = picture(&table, &facts(), &prompts);
+        let mut it = Proposal::new(table, facts(), names, prompts, &Steps { steps });
+        for turn in 0..3 {
+            for line in &it.lines {
+                assert_ne!(
+                    line.state,
+                    State::No(Reason::NoWay),
+                    "{round}/{turn}: {:?} in {:?}",
+                    line.what,
+                    it.base()
+                );
+            }
+            assert_eq!(
+                it.lines.iter().any(Line::counts),
+                it.ready(),
+                "{round}/{turn}"
+            );
+            assert!(it.presses().len() <= 60, "{round}: {}", it.presses().len());
+            let after = walked(&it);
+            let mut given: Vec<u8> = it
+                .presses()
+                .iter()
+                .filter_map(|(press, _)| match press {
+                    Press::Decks { seat, .. } => Some(*seat),
+                    _ => None,
+                })
+                .collect();
+            given.sort_unstable();
+            assert!(given.windows(2).all(|two| two[0] != two[1]), "{round}");
+            if let Some((back, _)) = undo(&after, it.base(), |_| None) {
+                let mut table = after;
+                for (press, next) in &back {
+                    assert!(table.press(press).is_some(), "{round}: {press:?}");
+                    assert!(table.agrees(next), "{round}: {press:?}");
+                }
+            }
+            let at = usize::from(numbers.below(8)) % it.lines.len().max(1);
+            it.toggle(at);
+        }
+    }
 }

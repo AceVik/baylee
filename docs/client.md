@@ -15052,17 +15052,55 @@ the starting cards stayed in place. Readiness alone keeps the preview.
 Undo restores the previous draft and Save sends the room update.
 
 The table assistant belongs to the current host. Guests have no entry,
-keyboard target or editor. Handing over the table clears the request,
-prompt and preview. Its examples populate an editable field and preview
-the corresponding change locally, including team membership. Ask AI
-sends just that field and the number of seats to Central's optional
-`room` task. No roster, deck catalogue, credential or pairing token is
-attached. The answer can suggest one existing control or draft change.
-Seat numbers start at one. An untargeted starting position covers everyone.
-Deck, list and profile names must have a unique local match. Protected
-credentials stay in their ordinary forms. Before confirmation the client
-resolves the target again, including the table, draft, pending pairing and
-selection identity. Ordinary consent and host decisions still apply.
+keyboard target or editor. What it does with the host's words is written
+under "The assistant at the table" below. A Central that offers only the
+older `room` task is asked that one: it gets the words and the number of
+seats and may suggest one existing control or draft change, which the
+client resolves again before the host confirms it. Its examples fill the
+field and preview the change here.
+
+**The assistant at the table (owner, 23.12.2026).** The host says what the
+room should be, and the assistant answers with a proposal for all of it.
+Nothing in the room moves before the host accepts.
+
+- **The question.** Central's `room_steps` task gets the words and the room
+  in numbers: who has each chair (host, person, house AI, model, nobody),
+  team, fixed seat, readiness, whether a deck is chosen, what the chair
+  starts with, and the rules. A name goes along only where the host's own
+  words have it, as it is written there. The room's name, the ban list's and
+  every deck the words do not name stay here. Words that speak of a password
+  are not sent at all: the card says where the host sets it.
+- **The answer** is a list of steps of a closed set (`central-api`'s
+  `assistant::steps`), never text that is carried out. Central checks it
+  against the question, the SDK checks it again, and
+  `client-core::roomplan` holds every step to the room as it is and turns it
+  into lines: one change each, whether it can be done, is so already, or
+  cannot be done and why. Each press a line needs is tried on a copy of the
+  room first, with the seating rules the server itself uses (`Table::press`).
+- **The card** groups the lines (seats and teams, AIs and decks, rules and
+  start, room), shows the seats now and after in the teams' colours, and has
+  a switch for each line. Accept says how many changes it makes; Refuse puts
+  the lines away; the field under them takes the next words, which go out
+  with what was proposed, left out and refused. The chips above the field
+  need no model and no account.
+- **A room that changed** meanwhile is met line by line: a step still means
+  the person it meant, wherever they sit now, and a line that stands
+  otherwise than before is marked as checked again.
+- **The presses** (`lobby::room::assist::run`) go one after the other through
+  the handler of the host's own press (`RoomPress::act`). After each the
+  listing has to show what the plan said. A refusal, a change by somebody
+  else or Stop ends them there, with a sentence and the server's own words.
+  An AI's decks go in one message a chair, and name, chairs, rules and
+  starting positions in one form. Undo goes back from the room as it is then
+  and says what it cannot bring back. Closing the sheet or `Esc` stops the
+  presses; what was done and its Undo are there when it is opened again.
+- **What stays by hand:** the password, sending a seated person away, a
+  person's deck, name and readiness, clock and spectators of an open room,
+  counters and artwork of starting cards, pairing an own program, leaving.
+  The assistant says so instead of trying.
+
+`Enter` in this field asks, and the line above it says what is sent. In the
+other fields of the room `Enter` stays local and only Ask AI shares text.
 
 Pairing opens a per-chair MCP setup sheet with registration commands,
 JSON, a game prompt and the current approval request. The public address

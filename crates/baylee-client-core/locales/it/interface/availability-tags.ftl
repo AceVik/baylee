@@ -1,4 +1,4 @@
-PlaceAvailable = Apri
+PlaceAvailable = Libero
 ChairAbout = Scegli con calma: nulla inizia finché non premi Prendi posto.
 ChairAboutSeated = Le modifiche hanno effetto quando premi Applica.
 ChairEmpty = Nessun modello linguistico è ancora configurato su questo computer. Aggiungi qui un adattatore API oppure associa un agente tramite MCP.

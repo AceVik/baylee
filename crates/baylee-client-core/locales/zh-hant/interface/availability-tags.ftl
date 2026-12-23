@@ -1,4 +1,4 @@
-PlaceAvailable = 開啟
+PlaceAvailable = 空位
 ChairAbout = 安心選擇：按下入座前不會開始。
 ChairAboutSeated = 按下套用後變更才會生效。
 ChairEmpty = 此電腦尚未設定語言模型。請在此新增 API 介接器，或透過 MCP 配對代理程式（配對 MCP 代理程式）。

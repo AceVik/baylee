@@ -206,7 +206,7 @@ struct Seen {
     #[cfg(not(target_arch = "wasm32"))]
     file: public_file::Status,
     job: Option<(Task, bool)>,
-    progress: [Option<(u16, u16)>; 4],
+    progress: [Option<(u16, u16)>; 5],
     said: Option<(Task, Phrase)>,
     search: (bool, Option<f64>),
     table: (baylee_client_core::assistant::FilledSet, Option<f64>),
@@ -229,6 +229,7 @@ impl Seen {
                 assist.progress(Task::Table),
                 assist.progress(Task::Deck),
                 assist.progress(Task::Room),
+                assist.progress(Task::RoomSteps),
             ],
             said: assist.core.said,
             search: (
@@ -323,6 +324,8 @@ pub(super) fn escape(state: &mut LobbyState) -> bool {
     if super::room::presets::here(state) && state.chair_sheet.is_none() && !state.lists_sheet {
         if super::room::presets::pending(state) {
             super::room::presets::interrupt(state);
+        } else if state.room_steps.running() {
+            super::room::assist::stop(state);
         } else {
             super::room::presets::close(state);
         }

@@ -141,6 +141,23 @@ impl State {
         (self.room == game).then(|| self.chairs.get(&seat))?
     }
 
+    /// Whether decks are on their way to a chair, or refused and still to be
+    /// answered for.
+    pub(super) fn sending(&self) -> bool {
+        self.sending.is_some()
+    }
+
+    /// Whether what is on its way was nobody's press.
+    pub(super) fn quiet(&self) -> bool {
+        self.sending.as_ref().is_some_and(|sent| sent.quiet)
+    }
+
+    /// Whether the table took these decks for a chair.
+    pub(super) fn took(&self, game: &str, seat: u32, decks: &[String]) -> bool {
+        self.chair(game, seat)
+            .is_some_and(|chair| chair.sent == decks)
+    }
+
     /// The chair's decks are the ones its AI had last time.
     pub(super) fn remembered(&self, game: &str, seat: u32) -> bool {
         self.chair(game, seat).is_some_and(|chair| chair.remembered)
@@ -350,7 +367,7 @@ pub(super) fn known(
 }
 
 /// The ids of the decks the host gave a chair.
-fn given(state: &LobbyState, game: &GameSummary, seat: u32) -> Vec<String> {
+pub(super) fn given(state: &LobbyState, game: &GameSummary, seat: u32) -> Vec<String> {
     let listed = state.lobby.chair_decks(&game.id, seat);
     if let Some(sent) = state
         .ai_decks

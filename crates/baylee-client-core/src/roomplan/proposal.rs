@@ -12,7 +12,7 @@ use baylee_core::preset::{AIProfile, TableFormat};
 const LANDS: [&str; 5] = ["Forest", "Island", "Mountain", "Plains", "Swamp"];
 
 /// What the assistant proposes, held to the room.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Proposal {
     pub(super) base: Table,
     pub(super) facts: Facts,
@@ -224,7 +224,7 @@ impl Proposal {
 
     /// Whether the room's rules change in a way that takes everybody off
     /// their team, so that a team is news even to those who have it.
-    fn resets_teams(&self) -> bool {
+    pub(super) fn resets_teams(&self) -> bool {
         self.steps.iter().any(|step| {
             matches!(step, Step::Rules { game: Some(game), .. }
                 if (*game == GameKind::TwoHeadedGiant) != self.base.setup.two_headed_giant)
@@ -232,7 +232,7 @@ impl Proposal {
     }
 
     /// Which of [`Offered::fits`] holds once the steps are done.
-    fn takes(&self) -> usize {
+    pub(super) fn takes(&self) -> usize {
         let game = self.steps.iter().find_map(|step| match step {
             Step::Rules { game, .. } => *game,
             _ => None,
@@ -256,6 +256,7 @@ impl Proposal {
             .get(usize::from(who))
             .is_some_and(|c| c.you);
         let takes = self.takes();
+        let old = self.facts.most <= 1;
         let mut decks: Vec<(String, String)> = named
             .iter()
             .filter_map(|at| {
@@ -264,12 +265,13 @@ impl Proposal {
                 Some((deck.id.clone(), deck.name.clone()))
             })
             .collect();
+        let fitting = usize::from(fitting).min(self.facts.most.saturating_sub(decks.len()));
         for _ in 0..fitting {
             let free: Vec<&Offered> = self
                 .facts
                 .decks
                 .iter()
-                .filter(|deck| deck.fits[takes] && (deck.own || !own))
+                .filter(|deck| deck.fits[takes] && (deck.own || !own && !old))
                 .filter(|deck| !decks.iter().any(|(id, _)| *id == deck.id))
                 .collect();
             let fresh: Vec<&&Offered> = free
@@ -285,7 +287,7 @@ impl Proposal {
             dealt.push(pick.id.clone());
             decks.push((pick.id.clone(), pick.name.clone()));
         }
-        if !self.facts.several && decks.len() > 1 && !own {
+        if old && decks.len() > 1 && !own {
             // An older server gives a chair one deck: one of these is drawn
             // now, and the line says which.
             let at = dice.below(decks.len());

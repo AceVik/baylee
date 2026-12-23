@@ -1,4 +1,4 @@
-PlaceAvailable = 開く
+PlaceAvailable = 空席
 ChairAbout = ゆっくり選んでください。「着席」を押すまで始まりません。
 ChairAboutSeated = 「適用」を押すと変更が反映されます。
 ChairEmpty = このコンピューターにはまだ言語モデルが設定されていません。ここでAPIアダプターを追加するか、MCP経由でエージェントをペアリングしてください。

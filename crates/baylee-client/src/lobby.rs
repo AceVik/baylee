@@ -91,6 +91,9 @@ pub(crate) enum LeftCentral {
     Door,
 }
 
+#[cfg(test)]
+type TestServer = Box<dyn FnMut(LobbyRequest) -> LobbyEvent + Send + Sync>;
+
 /// The lobby's state, plus the gateway it is talking to.
 #[derive(Resource)]
 #[allow(clippy::struct_excessive_bools)] // independent UI toggles and transport/selection state
@@ -222,6 +225,11 @@ pub struct LobbyState {
     /// The seat whose optional starting-position editor is expanded.
     pub(crate) room_setup_seat: Option<u8>,
     starts: room::presets::State,
+    /// What the assistant proposes for the room, and what came of it.
+    room_steps: room::assist::State,
+    /// A test's own server, asked in place of a gateway.
+    #[cfg(test)]
+    server: Option<TestServer>,
     team_batch: Option<room::teams::Batch>,
     ai_decks: room::aidecks::State,
     place_picker: Option<room::places::Picker>,
@@ -718,6 +726,9 @@ impl LobbyState {
             room_deck_seat: None,
             room_setup_seat: None,
             starts: room::presets::State::default(),
+            room_steps: room::assist::State::default(),
+            #[cfg(test)]
+            server: None,
             team_batch: None,
             ai_decks: room::aidecks::State::default(),
             place_picker: None,

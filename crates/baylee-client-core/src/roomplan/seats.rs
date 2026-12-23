@@ -2,7 +2,6 @@
 
 use super::lines::Reason;
 use super::table::{Kind, Table};
-use baylee_core::preset::RoomSeatSetup;
 
 /// Seats everybody as `order` says by who they are; they take their team,
 /// what they start with and their fixed seat along.

@@ -1,6 +1,6 @@
 //! Every line tried on a copy of the room, in the order the room takes them.
 
-use super::lines::{Line, Reason, State, What};
+use super::lines::{Reason, State, What};
 use super::proposal::{Proposal, game_of};
 use super::route::{Goal, route};
 use super::seats::{reseat, seats, spread};
@@ -177,7 +177,9 @@ impl Proposal {
             }
             What::Open { who } => {
                 let seat = seat_of(table, *who)?;
-                match table.chairs[usize::from(seat)].kind {
+                let chair = &table.chairs[usize::from(seat)];
+                match chair.kind {
+                    _ if chair.paired => Err(Reason::Asked(Cannot::OwnModel)),
                     Kind::Person => Err(Reason::Asked(Cannot::RemovePlayer)),
                     Kind::Nobody => Ok(false),
                     Kind::House | Kind::Model => table
@@ -190,6 +192,7 @@ impl Proposal {
                 let seat = seat_of(table, *who)?;
                 let chair = &table.chairs[usize::from(seat)];
                 let level = match (chair.kind, level) {
+                    _ if chair.paired => return Err(Reason::Asked(Cannot::OwnModel)),
                     (Kind::Person, _) => return Err(Reason::Taken),
                     (Kind::House, None) => return Ok(false),
                     (Kind::House, Some(level)) if chair.level.as_deref() == Some(*level) => {
@@ -207,8 +210,10 @@ impl Proposal {
                 if table.local {
                     return Err(Reason::Local);
                 }
-                if table.chairs[usize::from(seat)].kind == Kind::Person {
-                    return Err(Reason::Taken);
+                match &table.chairs[usize::from(seat)] {
+                    chair if chair.paired => return Err(Reason::Asked(Cannot::OwnModel)),
+                    chair if chair.kind == Kind::Person => return Err(Reason::Taken),
+                    _ => {}
                 }
                 let Some((id, _)) = model else {
                     return Err(if self.facts.models.is_empty() {
@@ -288,6 +293,12 @@ impl Proposal {
             if chair.you && !deck.own || !deck.fits[takes] {
                 return Err(Reason::DeckRefused(name.clone()));
             }
+            if self.facts.most <= 1 && !deck.own {
+                return Err(Reason::OldServer);
+            }
+        }
+        if decks.len() > self.facts.most.max(1) && !chair.you {
+            return Err(Reason::TooManyDecks);
         }
         if chair.you && decks.len() != 1 {
             return Err(if decks.is_empty() {
@@ -304,7 +315,7 @@ impl Proposal {
             if asked {
                 return Err(Reason::NoDeck);
             }
-            if !self.facts.several {
+            if self.facts.most <= 1 {
                 return Err(Reason::OldServer);
             }
         }
@@ -399,11 +410,13 @@ fn chairs(table: &mut Table, count: u8) -> Result<bool, Reason> {
     if table.setup.two_headed_giant && count != 4 {
         return Err(Reason::GiantSeats);
     }
-    // Whoever sits on a chair that goes takes a free one that stays.
-    for at in count..table.chairs.len() {
-        if table.chairs[at].kind == Kind::Nobody {
-            continue;
-        }
+    // Whoever sits on a chair that goes takes a free one that stays, people
+    // before AIs.
+    let mut going: Vec<usize> = (count..table.chairs.len())
+        .filter(|&at| table.chairs[at].kind != Kind::Nobody)
+        .collect();
+    going.sort_by_key(|&at| table.chairs[at].kind != Kind::Person);
+    for at in going {
         let free = (0..count).find(|&to| table.chairs[to].kind == Kind::Nobody);
         match free {
             Some(to) if table.places.is_some() && table.movable(&table.chairs[at]) => {
@@ -412,6 +425,7 @@ fn chairs(table: &mut Table, count: u8) -> Result<bool, Reason> {
                 reseat(table, &order).ok_or(Reason::NoWay)?;
             }
             _ if table.chairs[at].kind == Kind::Person => return Err(Reason::PersonStays),
+            _ if table.chairs[at].kind == Kind::Model => return Err(Reason::ModelStays),
             _ => {}
         }
     }

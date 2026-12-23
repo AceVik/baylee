@@ -1,4 +1,4 @@
-PlaceAvailable = 열기
+PlaceAvailable = 비어 있음
 ChairAbout = 편하게 선택하세요. 자리에 앉기를 누르기 전에는 아무것도 시작되지 않습니다.
 ChairAboutSeated = 적용을 누르면 변경 사항이 적용됩니다.
 ChairEmpty = 이 컴퓨터에 설정된 언어 모델이 없습니다. 여기에서 API 어댑터를 추가하거나 MCP로 에이전트를 연결하세요 (MCP 에이전트 연결).

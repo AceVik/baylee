@@ -30,8 +30,9 @@ pub struct Facts {
     pub models: Vec<(String, String)>,
     /// Card names of an answer as this client's cards spell them.
     pub cards: BTreeMap<String, String>,
-    /// Whether the server draws an AI's deck from several.
-    pub several: bool,
+    /// How many decks an AI's chair may be given, one of them drawn at the
+    /// start. An older server takes one, and only one of the host's own.
+    pub most: usize,
     /// What the client's own choice among decks starts from.
     pub seed: u64,
 }
@@ -190,6 +191,8 @@ pub enum Reason {
     DeckRefused(String),
     /// The host's own chair takes one deck.
     OneDeck,
+    /// More decks than an AI's chair takes here.
+    TooManyDecks,
     /// The server is older than this question.
     OldServer,
     /// Several models are offered and none was named.

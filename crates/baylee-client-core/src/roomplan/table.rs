@@ -47,6 +47,9 @@ pub struct Chair {
     pub deck: bool,
     /// The decks the host gave them, where this client knows which.
     pub decks: Option<Vec<String>>,
+    /// Whether a program this client connected itself plays here: it is let
+    /// go where it was connected.
+    pub paired: bool,
 }
 
 /// The room.
@@ -209,6 +212,7 @@ impl Table {
                 ready: seat.ready,
                 deck: !seat.deck.is_empty(),
                 decks: None,
+                paired: false,
             }
         });
         Self {
@@ -543,6 +547,7 @@ impl Table {
                 ready: self.local,
                 deck: self.local,
                 decks: None,
+                paired: false,
             });
         }
         let mut teams: Vec<Option<u8>> = self

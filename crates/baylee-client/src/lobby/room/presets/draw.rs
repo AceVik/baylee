@@ -30,6 +30,10 @@ pub(in crate::lobby::room) fn editor(
     let ui = &state.starts;
     let lang = kit.lang();
     let panel = super::super::panel(commands, parent, kit, tokens::GOLD);
+    if super::stepped(state) {
+        assist::panel(commands, panel, state, kit, m);
+        return;
+    }
     if ui.host_mode() {
         host_panel(commands, panel, state, kit, m, game);
         return;
@@ -165,12 +169,20 @@ pub(in crate::lobby::room) fn editor(
     review(commands, panel, state, kit);
 }
 
-fn prompt(commands: &mut Commands, panel: Entity, state: &LobbyState, kit: Kit, m: Metrics) {
+pub(in crate::lobby::room) fn prompt(
+    commands: &mut Commands,
+    panel: Entity,
+    state: &LobbyState,
+    kit: Kit,
+    m: Metrics,
+) {
     let lang = kit.lang();
     let mode = state.starts.mode;
     let assist = &state.assist;
     let running = pending(state);
+    let task = super::task(state);
     let hint = match mode {
+        Mode::Host if task == Task::RoomSteps => assist::hint(state),
         Mode::Host => Phrase::HostPrompt,
         Mode::Rules => Phrase::StartExample,
         Mode::Cards => Phrase::StartCardsExample,
@@ -199,7 +211,7 @@ fn prompt(commands: &mut Commands, panel: Entity, state: &LobbyState, kit: Kit, 
         n.min_width = px(160);
     });
     orders::field(commands, edit, &orders::ROOM, "start-prompt");
-    let off = assist.off(mode.task());
+    let off = assist.off(task);
     let (word, action, live) = if running {
         (Phrase::AssistCancel, Action::Cancel, Live::Yes)
     } else {
@@ -254,7 +266,7 @@ fn prompt(commands: &mut Commands, panel: Entity, state: &LobbyState, kit: Kit, 
             kit,
             assist,
             lang,
-            mode.task(),
+            task,
             Some((orders::ROOM.name, "start-tiers")),
         );
         commands.entity(panel).add_child(meta);
