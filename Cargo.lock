@@ -1900,6 +1900,7 @@ dependencies = [
  "baylee-local-host",
  "baylee-local-link",
  "baylee-media",
+ "baylee-party-client",
  "baylee-protocol",
  "baylee-record",
  "baylee-seal",
@@ -2708,6 +2709,17 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tokio-tungstenite 0.30.0",
+ "uuid",
+]
+
+[[package]]
+name = "baylee-party-client"
+version = "0.4.4-beta.o1"
+dependencies = [
+ "baylee-core",
+ "baylee-party-client",
+ "baylee-party-wire",
+ "baylee-protocol",
  "uuid",
 ]
 

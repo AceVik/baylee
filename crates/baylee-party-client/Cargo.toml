@@ -1,0 +1,22 @@
+[package]
+name = "baylee-party-client"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "A LAN party as the client has it: one page to draw, one call for every button"
+
+[lints]
+workspace = true
+
+[features]
+# Ready-made pages of every state, for whoever draws them. Never in a build that ships.
+test-support = []
+
+[dependencies]
+baylee-core.workspace = true
+baylee-party-wire.workspace = true
+baylee-protocol.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+baylee-party-client = { path = ".", features = ["test-support"] }

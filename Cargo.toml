@@ -112,6 +112,7 @@ baylee-seat = { path = "crates/baylee-seat" }
 baylee-seathost = { path = "crates/baylee-seathost" }
 baylee-seal = { path = "crates/baylee-seal" }
 baylee-metered = { path = "crates/baylee-metered" }
+baylee-party-client = { path = "crates/baylee-party-client" }
 baylee-party-guest = { path = "crates/baylee-party-guest" }
 baylee-party-trust = { path = "crates/baylee-party-trust" }
 baylee-party-wire = { path = "crates/baylee-party-wire" }

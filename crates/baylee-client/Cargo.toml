@@ -46,6 +46,7 @@ baylee-engine.workspace = true
 # Reads list metadata without hosting or reconstructing the game.
 baylee-record.workspace = true
 baylee-local-link.workspace = true
+baylee-party-client.workspace = true
 baylee-protocol.workspace = true
 baylee-view.workspace = true
 # The header logo's accessible name (`shellkit::header::brand_mark`); bevy_a11y
@@ -97,6 +98,8 @@ central-crypto.workspace = true
 # The same crate as above, with its view builders switched on. A test target
 # only; `cargo build` of the client never sees the feature.
 baylee-client-core = { workspace = true, features = ["test-support"] }
+# Ready-made pages of a LAN party in every state, for the lobby's sheets.
+baylee-party-client = { workspace = true, features = ["test-support"] }
 naga.workspace = true
 # The networked host is tested against a real websocket server built from a
 # real `Session` — the transport is the part that cannot be unit-tested.

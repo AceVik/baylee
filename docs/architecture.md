@@ -76,13 +76,14 @@ information is unrepresentable in a view, and the gateway runs no rules.
 - `baylee-party` (party-trust, party-wire → the host's client starts it): the LAN party's program, the only part of one that listens: who is in, who sits where, and one engine process a table ([lan-party.md](lan-party.md)).
 - `baylee-metered` (→ party program): a stream read at a set pace in bytes, beneath whatever reads frames out of it. Links nothing of ours.
 - `baylee-party-firewall` (→ client): asks Windows once to let guests through to a LAN party, and takes that back; elsewhere there is nothing to ask. Its `unsafe` is the call that shows Windows' own question; every word it hands over is fixed here.
-- `baylee-party-guest` (party-trust, party-wire → client): a guest's connections to a LAN party: look, prove the code, come in.
+- `baylee-party-client` (party-wire → client): a LAN party as the client has it: one page to draw, one call for every button, no words and no waiting. What a phone and a page in a browser cannot do it says at run time (`Lan::hosting`, `Lan::joining`).
+- `baylee-party-guest` (party-trust, party-wire → party-client): a guest's connections to a LAN party: look, prove the code, come in.
 - `baylee-party-wire` (core, protocol → client, party program, engine-table): every message of a LAN party with its limits, and its hostile-input tests; no I/O (`docs/lan-party.md`).
 - `baylee-party-trust` (central-crypto, rustls → client, party program): how a LAN party's guest and host come to trust each other without an account. A fresh Ed25519 host key as a bare public key under TLS 1.3, and OPAQUE over the six digits on the host's screen with that key's digest as the server's identity, so a machine in the middle fails even when the guest types the right code. No I/O; the host's half is the feature `host`.
 - `baylee-avif` (→ client): reads AVIF pictures and image sequences. The container reader is safe Rust with strict bounds (`Bounds`: bytes, dimensions, frames, duration) and is fuzzed; the AV1 frames are decoded by `rav1d` 1.1.0 behind one small `unsafe` wrapper (`dav1d.rs`). `Player` is opened only on files the client ships: rav1d aborts the process on some damaged streams, so no file from outside reaches it until that is decided (`docs/legal.md` §"The vista loops as AVIF, and their decoder").
 - `baylee-deckio` (core → deckio → client-core): deck documents in four formats (Baylee text, JSON, YAML, Moxfield text), auto-detect, and a registry of deck-link sources that answer an instruction or a fetch plan; pure, never fetches (Moxfield is its text export only). `docs/deck-format.md`.
 - `baylee-cardtext` sits under core, links only serde: `/catalog/text` wire shape and sentence pairing (`pick`, `align`, `verify`, `split_cost`) for catalog and client.
-- Must build for `wasm32-unknown-unknown`: `baylee-cardtext`, `-core`, `-deckio`, `-party-wire`, `-protocol`, `-seal`, `-view`, `-client-core`, `-client-kit`, `-client-table`, `-client`.
+- Must build for `wasm32-unknown-unknown`: `baylee-cardtext`, `-core`, `-deckio`, `-party-client`, `-party-wire`, `-protocol`, `-seal`, `-view`, `-client-core`, `-client-kit`, `-client-table`, `-client`.
 
 ## Engine
 
