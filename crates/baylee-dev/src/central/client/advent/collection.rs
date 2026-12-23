@@ -85,6 +85,24 @@ impl Visit<'_> {
         super::super::click(self.dev, press)
     }
 
+    /// From the lobby to its tables: a window that shows the painted home goes
+    /// through its Play.
+    fn tables(&mut self) -> Result<()> {
+        const HOME_PLAY: &str = "Hub(Tab(Tables))";
+        let has = |view: &serde_json::Value, press: &str| {
+            view["lobby_controls"]
+                .as_array()
+                .is_some_and(|rows| rows.iter().any(|row| row["press"] == press))
+        };
+        let view = self.wait("the lobby", |v| {
+            has(v, "Play(CreateTable)") || has(v, HOME_PLAY)
+        })?;
+        if has(&view, HOME_PLAY) {
+            super::super::click(self.dev, HOME_PLAY)?;
+        }
+        Ok(())
+    }
+
     fn game_button(&mut self, label: &str) -> Result<()> {
         let view = self.wait(label, |v| {
             v["buttons"].as_array().is_some_and(|rows| {
@@ -112,6 +130,7 @@ impl Visit<'_> {
         } else {
             self.press("ranked", "back", 0)?;
         }
+        self.tables()?;
         self.press("play", "create", 0)?;
         self.lobby_press("Play(Players(2))")?;
         self.press("create-table", "open", 0)?;

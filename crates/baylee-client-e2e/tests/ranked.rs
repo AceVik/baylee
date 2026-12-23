@@ -630,23 +630,16 @@ fn ranked_page_searches_and_cancels_beside_the_public_ladder() {
         anyhow::ensure!(seeded["ranked_lobby"] == true, "fixture scene was refused");
         // No Tower tile: it stands only where Central delegates a Tower (owner,
         // 27.11.2026), and the fixture's Central delegates none.
-        let lobby = client.wait_until("the game modes and the gateway's tables", |s| {
-            [
-                "Ranglistenspiel",
-                "Tagesaufgabe",
-                "Wochenaufgabe",
-                "Abendrunde",
-            ]
-            .iter()
-            .all(|name| s.shows(name))
+        let lobby = client.wait_until("the home and its Ranked place", |s| {
+            s.control("Ranked(Open)").is_some()
                 && s.at_rest()
                 && !s.flag("/account/entrance_active")
                 && !s.flag("/account/journey_active")
         })?;
         let opener = "Ranked(Open)";
-        let card = lobby.locate(&press(opener))?;
-        let tables = lobby.locate(&press("Play(CreateTable)"))?;
-        anyhow::ensure!(lobby.window().contains(&card, 1.0) && card.right() < tables.x);
+        let tracks = lobby.locate(&press(opener))?;
+        let play = lobby.locate(&press("Hub(Tab(Tables))"))?;
+        anyhow::ensure!(lobby.window().contains(&tracks, 1.0) && tracks.right() <= play.right());
         anyhow::ensure!(
             lobby.control("Ranked(Join)").is_none(),
             "the queue stands on the Ranked page, not in the lobby"

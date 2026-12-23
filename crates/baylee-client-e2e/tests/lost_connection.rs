@@ -71,8 +71,8 @@ fn sit_down_as_a_guest(client: &mut Client) -> Result<()> {
         s.flag("/account/gateway_authenticated")
             && !s.flag("/account/entrance_active")
             && !s.flag("/account/journey_active")
-            && s.control("Play(PlayHouse)").is_some()
     })?;
+    client.open_the_tables()?;
     client.screenshot("lobby")?;
     client.sit_down_with_the_house()?;
     Ok(())

@@ -9,13 +9,29 @@ use crate::{
 use anyhow::Result;
 use std::time::Duration;
 
+/// What only the tables' page has, with or without a connection.
+const TABLES: &str = "Play(CreateTable)";
+/// The way there from the home, in the windows that show one.
+const HOME_PLAY: &str = "Hub(Tab(Tables))";
+
 impl Client {
-    /// From the front door to the offline lobby: no account, no gateway.
+    /// From the front door to the offline tables: no account, no gateway.
     pub fn play_offline(&self) -> Result<Screen> {
         self.click(press("Front(PlayOffline)"))?;
-        self.wait_until("the offline lobby", |s| {
-            s.flag("/account/offline") && s.control("Play(PlayHouse)").is_some()
+        self.wait_until("the offline lobby", |s| s.flag("/account/offline"))?;
+        self.open_the_tables()
+    }
+
+    /// From the lobby to its tables. A window that shows the painted home
+    /// goes through its Play; a smaller one has the tables from the start.
+    pub fn open_the_tables(&self) -> Result<Screen> {
+        let lobby = self.wait_until("the lobby", |s| {
+            s.at_rest() && (s.control(TABLES).is_some() || s.control(HOME_PLAY).is_some())
         })?;
+        if lobby.control(TABLES).is_none() {
+            self.click(press(HOME_PLAY))?;
+            self.wait_until("the tables", |s| s.control(TABLES).is_some())?;
+        }
         self.settled()
     }
 
@@ -26,7 +42,7 @@ impl Client {
         self.sit_down_with_the_house()
     }
 
-    /// From the offline lobby to the same place.
+    /// From the offline tables to the same place.
     pub fn sit_down_with_the_house(&self) -> Result<Screen> {
         self.click(press("Play(PlayHouse)"))?;
         self.wait_for(

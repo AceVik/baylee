@@ -105,7 +105,13 @@ fn sign_in(client: &Client, username: &str, password: &str) -> Result<()> {
         s.state()["account"]["gateway_authenticated"] == true
     })?;
     client.wait_until("the online lobby or an existing waiting room", |s| {
-        s.control("Play(CreateTable)").is_some() || s.control("Room(RoomDeckPicker(2))").is_some()
+        [
+            "Play(CreateTable)",
+            "Hub(Tab(Tables))",
+            "Room(RoomDeckPicker(2))",
+        ]
+        .iter()
+        .any(|way| s.control(way).is_some())
     })?;
     Ok(())
 }
@@ -350,6 +356,7 @@ fn online_room_pairs_two_agents_and_applies_real_gateway_answers() {
                 .control("Room(RoomDeckPicker(2))")
                 .is_none()
             {
+                client.open_the_tables()?;
                 client.click(press("Play(CreateTable)"))?;
                 client.wait_until("the table configuration", |s| {
                     s.control("Play(Open)").is_some()
