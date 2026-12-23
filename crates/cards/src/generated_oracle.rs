@@ -87996,7 +87996,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[],
     &[],
     &[],
-    &[],
+    // Pearl Collector
+    &[
+        "Deathtouch, Lifelink\nAt the beginning of your second main phase, if you gained 4 or more life this turn, conjure a card named Mox Pearl into your hand. This ability triggers only once.\n{2}{W}: Another target creature perpetually gains lifelink.",
+    ],
     &[],
     &[],
     &[],
@@ -105989,7 +105992,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "+2: Create two 1/1 blue Bird creature tokens with flying.\n0: Draw a card. You may put a permanent card with mana value 4 or less from your hand onto the battlefield.\n−7: Create a Feroz's Ban token. (It's a {6} artifact with \"Creature spells cost {2} more to cast.\")\nFeroz, Ulgrotha's Warden can be your commander.",
     ],
-    &[],
+    // Flitwing, Lyev Detective
+    &[
+        "Flying\nIf you would create one or more tokens, you may create that many Clue tokens instead. (They're artifacts with \"{2}, Sacrifice this token: Draw a card.\")",
+    ],
     &[],
     // Grakk the Pacifist
     &[
@@ -106079,7 +106085,10 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Whenever a face-down creature attacks one of your opponents, it can't be blocked this combat.\n{3}: Manifest the top card of your library. Any player may activate this ability but only as a sorcery. (To manifest a card, put it onto the battlefield face down as a 2/2 creature. Turn it face up any time for its mana cost if it's a creature card.)",
     ],
-    &[],
+    // Selenia, the Cursed Heart
+    &[
+        "Flying, lifelink\nIf you would gain life, you gain twice that much life instead.\nWhen Selenia dies, create a legendary black Aura Curse enchantment token named Selenia's Curse attached to target opponent. The token has enchant player and \"If enchanted player would lose life, they lose twice that much life instead.\"",
+    ],
     // Seluma, Light of Aysen
     &[
         "Rulebreaker — A deck with this commander can have Angel cards of any color identity and any basic land cards.\nFlying\nWhenever Seluma deals combat damage to a player, return target Angel creature card from your graveyard to the battlefield.",

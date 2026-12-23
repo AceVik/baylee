@@ -447,6 +447,8 @@ pub mod first_contact;
 pub mod fleet_captain_christopher_pike;
 #[path = "fra/flickering_hound.rs"]
 pub mod flickering_hound;
+#[path = "mbc/flitwing_lyev_detective.rs"]
+pub mod flitwing_lyev_detective;
 #[path = "fra/flourishing_grapple.rs"]
 pub mod flourishing_grapple;
 #[path = "fra/formidable_commons.rs"]
@@ -1081,6 +1083,8 @@ pub mod screeching_soulbreaker;
 pub mod seasoned_cryomancer;
 #[path = "trk/sela_tal_shiar_paradox.rs"]
 pub mod sela_tal_shiar_paradox;
+#[path = "mbc/selenia_the_cursed_heart.rs"]
+pub mod selenia_the_cursed_heart;
 #[path = "mbc/seluma_light_of_aysen.rs"]
 pub mod seluma_light_of_aysen;
 #[path = "fra/semester_foreseer.rs"]

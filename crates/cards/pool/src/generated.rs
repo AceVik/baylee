@@ -51920,6 +51920,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2020::rumbling_sentry::CARD,
     ),
     (
+        "7126be80-cebc-4868-b39d-8b215410f575",
+        &baylee_cards_2026_q4::selenia_the_cursed_heart::CARD,
+    ),
+    (
         "7127fc35-600c-4397-8c01-5327d3c4944b",
         &baylee_cards_1997::dingus_staff::CARD,
     ),
@@ -76098,6 +76102,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "a5ce8125-da02-48b0-83cd-871c934352b0",
         &baylee_cards_2010::terra_eternal::CARD,
+    ),
+    (
+        "a5ce937f-425f-4c24-a9d3-1bf8a244632b",
+        &baylee_cards_2024_q2::pearl_collector::CARD,
     ),
     (
         "a5cfd1e4-cd14-454a-9734-b5f6952d6a50",
@@ -107098,6 +107106,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "e8a9350a-07c1-47ed-8c4f-88e4b3b17545",
         &baylee_cards_2024_q3::hop_to_it::CARD,
+    ),
+    (
+        "e8a9dddd-4527-46cd-8b7e-4f83c5b51e48",
+        &baylee_cards_2026_q4::flitwing_lyev_detective::CARD,
     ),
     (
         "e8aa12f8-8922-41ed-8cdb-219c9e4b9e36",
@@ -146299,7 +146311,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     None,
     None,
     None,
-    None,
+    Some(&baylee_cards_2024_q2::pearl_collector::CARD),
     None,
     None,
     None,
@@ -151733,7 +151745,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2026_q4::ekthi_contaminator_priest::CARD),
     Some(&baylee_cards_2026_q4::elda_conjurer_of_spectacle::CARD),
     Some(&baylee_cards_2026_q4::feroz_ulgrotha_s_warden::CARD),
-    None,
+    Some(&baylee_cards_2026_q4::flitwing_lyev_detective::CARD),
     None,
     Some(&baylee_cards_2026_q4::grakk_the_pacifist::CARD),
     Some(&baylee_cards_2026_q4::grandmother_goby::CARD),
@@ -151760,7 +151772,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2026_q4::rikala_homarid_king::CARD),
     None,
     Some(&baylee_cards_2026_q4::sash_and_waistcoat_unmen::CARD),
-    None,
+    Some(&baylee_cards_2026_q4::selenia_the_cursed_heart::CARD),
     Some(&baylee_cards_2026_q4::seluma_light_of_aysen::CARD),
     Some(&baylee_cards_2026_q4::sifa_grent::CARD),
     Some(&baylee_cards_2026_q4::the_everforger::CARD),
@@ -152435,7 +152447,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
 ];
 
 /// FNV-1a hash over the registry content.
-pub const POOL_HASH: u64 = 0x9838e368a72180fd;
+pub const POOL_HASH: u64 = 0x531f5fba123540ff;
 
 pub fn by_oracle_id(oracle_id: &str) -> Option<&'static CardDef> {
     ALL.binary_search_by(|(id, _)| (*id).cmp(oracle_id))

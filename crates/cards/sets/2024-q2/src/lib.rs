@@ -663,6 +663,8 @@ pub mod party_thrasher;
 pub mod path_of_annihilation;
 #[path = "otj/patient_naturalist.rs"]
 pub mod patient_naturalist;
+#[path = "yotj/pearl_collector.rs"]
+pub mod pearl_collector;
 #[path = "mh3/pearl_ear_imperial_advisor.rs"]
 pub mod pearl_ear_imperial_advisor;
 #[path = "otj/peerless_ropemaster.rs"]

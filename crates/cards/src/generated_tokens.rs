@@ -9106,6 +9106,31 @@ pub static CAT_1_1_WHITE_A767DE235: TokenDef = TokenDef {
     ..TokenDef::DEFAULT
 };
 
+/// black legendary enchantment Selenia's Curse with enchant player.
+pub static SELENIA_S_CURSE_LEGENDARY_ENCHANTMENT_BLACK_ENCHANT_PLAYER_AB698B339: TokenDef =
+    TokenDef {
+        name: "Selenia's Curse",
+        colors: ColorSet::from_slice(&[Color::Black]),
+        types: TypeSet::ENCHANTMENT,
+        supertypes: SupertypeSet::LEGENDARY,
+        subtypes: &[enchantment::AURA, enchantment::CURSE],
+        abilities: &[
+            spell!(
+                &[Effect::AttachSelf {
+                    target: TargetSpec::AnyPlayer
+                }],
+                targets = Some(TargetReq::one(TargetSpec::AnyPlayer))
+            ),
+            static_ability!(
+                Filter::Any,
+                Modifier::DoesInstead(DeedInstead::LoseTwiceTheLife {
+                    who: PlayerRel::EnchantedPlayer
+                })
+            ),
+        ],
+        ..TokenDef::DEFAULT
+    };
+
 /// Every token there is, in the order ids were assigned.
 pub static ALL: &[&TokenDef] = &[
     &tokens::ALLY_1_1_WHITE,
@@ -10584,6 +10609,7 @@ pub static ALL: &[&TokenDef] = &[
     &HUMAN_WARRIOR_3_1_WHITE_RED_HASTE_TRAMPLE,
     &LEVIATHAN_8_8_BLUE_HEXPROOF,
     &CAT_1_1_WHITE_A767DE235,
+    &SELENIA_S_CURSE_LEGENDARY_ENCHANTMENT_BLACK_ENCHANT_PLAYER_AB698B339,
 ];
 
 /// The entries a reader wrote, as a subset of [`ALL`] — never a second
@@ -11270,6 +11296,7 @@ pub static GENERATED: &[&TokenDef] = &[
     &HUMAN_WARRIOR_3_1_WHITE_RED_HASTE_TRAMPLE,
     &LEVIATHAN_8_8_BLUE_HEXPROOF,
     &CAT_1_1_WHITE_A767DE235,
+    &SELENIA_S_CURSE_LEGENDARY_ENCHANTMENT_BLACK_ENCHANT_PLAYER_AB698B339,
 ];
 
 /// Legacy duplicate ids and the canonical ids they now resolve to.
