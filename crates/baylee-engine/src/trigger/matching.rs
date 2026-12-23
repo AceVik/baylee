@@ -2148,7 +2148,6 @@ fn matches(
             | Trigger::CountersPut { .. }
             | Trigger::DamageAtOnce { .. }
             | Trigger::AttackersNumber { .. }
-            | Trigger::LoyaltyCountersPaid { .. }
             | Trigger::SpellCastAt { .. }
             | Trigger::SpellOrAbility { .. },
             _,

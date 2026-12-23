@@ -6894,7 +6894,7 @@ pub enum Effect {
         /// Who may lose.
         who: PlayerRel,
         /// What must be true of a player who does.
-        provided: Option<&'static Condition>,
+        provided: Option<&'static crate::Condition>,
     },
     // --- end of lane "triggers" ---
 }

@@ -73,32 +73,6 @@ fn a_number_of_attackers_names_whose_they_are_and_whom_they_attack() {
 }
 
 #[test]
-fn a_loyalty_ability_is_heard_by_whose_it_is_and_by_what_was_paid() {
-    says(
-        &does(
-            "AbilityCast | ValidSA$ Activated.Loyalty+OppCtrl",
-            "DB$ DealDamage | Defined$ TriggeredActivator | NumDmg$ 1",
-        ),
-        &[
-            "Trigger::LoyaltyAbilityActivated { filter: &Filter::Any, who: PlayerRel::EachOpponent }",
-            "PlayerRel::EventPlayer",
-        ],
-    );
-    says(
-        &when(
-            "AbilityCast | ValidActivatingPlayer$ You | \
-             ValidSA$ Activated.Loyalty+CountersRemovedToPayGE2",
-        ),
-        &[
-            "Trigger::LoyaltyCountersPaid { who: PlayerRel::You, filter: &Filter::Any, at_least: 2 }",
-        ],
-    );
-    refused(&when(
-        "AbilityCast | ValidActivatingPlayer$ You | ValidSA$ Activated.Loyalty+Ultimate",
-    ));
-}
-
-#[test]
 fn a_spell_cast_at_an_opponent_or_their_creature_names_both() {
     says(
         &when("SpellCast | ValidActivatingPlayer$ You | TargetsValid$ Opponent,Creature.OppCtrl"),

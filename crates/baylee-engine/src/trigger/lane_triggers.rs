@@ -72,23 +72,6 @@ pub(super) fn matches(
         ) => attackers_number(attackers, event, batch, state, you, context)
             .is_some_and(|n| n >= u32::from(*min) && max.is_none_or(|max| n <= u32::from(max))),
         (
-            Trigger::LoyaltyCountersPaid {
-                who,
-                filter,
-                at_least,
-            },
-            GameEvent::AbilityActivated {
-                source,
-                player,
-                loyalty: true,
-                ..
-            },
-        ) => {
-            names(*who, *player, state, you, context)
-                && loyalty_counters_paid(event, *source, batch) >= u32::from(*at_least)
-                && activated_of(filter, *source, state, you, context)
-        }
-        (
             Trigger::SpellCastAt {
                 who,
                 spell,
@@ -208,8 +191,7 @@ pub(super) fn amount(
         Trigger::AttackersNumber { attackers, .. } => {
             attackers_number(attackers, event, batch, state, you, context)
         }
-        Trigger::CardsMilled { .. }
-        | Trigger::PlayerGetsCounters { .. } => {
+        Trigger::CardsMilled { .. } | Trigger::PlayerGetsCounters { .. } => {
             super::lane_events::amount(trigger, event, batch, state, you, context)
         }
         _ => None,
@@ -272,8 +254,7 @@ fn counters_put(event: &GameEvent, batch: &[JournalEntry]) -> Option<u32> {
         .iter()
         .position(|entry| is_counters(entry) && !entry.same_damage)
         .map_or(batch.len(), |next| at + 1 + next);
-    let mut kinds: smallvec::SmallVec<[baylee_cards_dsl::CounterKind; 4]> =
-        smallvec::SmallVec::new();
+    let mut kinds: smallvec::SmallVec<[CounterKind; 4]> = smallvec::SmallVec::new();
     let mut first = start;
     let mut sum = 0_u32;
     for (index, entry) in batch.iter().enumerate().take(end).skip(start) {
@@ -472,35 +453,6 @@ fn attackers_number(
             .unwrap_or(u32::MAX)
             .saturating_add(1)
     })
-}
-
-/// How many loyalty counters were removed from `source` to activate the
-/// ability `event` is about (CR 606.4). The payment comes before it, and the
-/// batch begins with the activation.
-fn loyalty_counters_paid(
-    event: &GameEvent,
-    source: DamageSourceRef,
-    batch: &[JournalEntry],
-) -> u32 {
-    let Some(at) = super::event_groups::index_of_event(event, batch) else {
-        return 0;
-    };
-    batch[..at]
-        .iter()
-        .map(|entry| match entry.event {
-            GameEvent::CounterChanged {
-                object,
-                version,
-                kind: CounterKind::Loyalty,
-                old,
-                new,
-                ..
-            } if (object, version) == (source.object, source.version) => {
-                u32::from(old.saturating_sub(new))
-            }
-            _ => 0,
-        })
-        .sum()
 }
 
 /// Whether the activated ability is one of a source matching `filter`, as it

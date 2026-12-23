@@ -2282,7 +2282,6 @@ fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
         | Trigger::Crews { crew: f, .. }
         | Trigger::EntersFrom { filter: f, .. }
         | Trigger::AttackersNumber { attackers: f, .. }
-        | Trigger::LoyaltyCountersPaid { filter: f, .. }
         | Trigger::DamageAtOnce {
             source: f,
             to: DealtTo::Anything | DealtTo::Player(_),
@@ -2819,7 +2818,6 @@ fn trigger_reads_fm(
         | Trigger::Crews { crew: f, .. }
         | Trigger::EntersFrom { filter: f, .. }
         | Trigger::AttackersNumber { attackers: f, .. }
-        | Trigger::LoyaltyCountersPaid { filter: f, .. }
         | Trigger::DamageAtOnce {
             source: f,
             to: DealtTo::Anything | DealtTo::Player(_),

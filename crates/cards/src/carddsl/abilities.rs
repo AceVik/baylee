@@ -494,7 +494,6 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::CardsMilled { .. }
         | Trigger::AttachmentChanges { .. }
         | Trigger::Crews { .. }
-        | Trigger::LoyaltyCountersPaid { .. }
         | Trigger::WhenYouDo
         | Trigger::PlayerGetsCounters { .. }
         | Trigger::BlockedByAtLeast { .. }

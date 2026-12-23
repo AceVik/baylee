@@ -702,8 +702,7 @@ impl Tx<'_> {
         if p.peek("ValidSA") == Some("Activated.Exhaust") {
             return self.exhaust_activated_trigger(who, p);
         }
-        let mut valid_sa = p.take("ValidSA");
-        let (who, counters_paid) = Self::lane_triggers_loyalty(who, &mut valid_sa);
+        let valid_sa = p.take("ValidSA");
         let is_loyalty = valid_sa.as_deref() == Some("Activated.Loyalty");
         let (tap_cost, mana_ability) = match valid_sa.as_deref() {
             None | Some("SpellAbility" | "Activated" | "Activated.Loyalty") => ("None", "None"),
@@ -737,12 +736,7 @@ impl Tx<'_> {
                 format!("&{}", self.body.filter_static("TRIGGER", &expr))
             }
         };
-        if let Some(at_least) = counters_paid {
-            Some(format!(
-                "Trigger::LoyaltyCountersPaid {{ who: {who}, filter: {filter}, \
-                 at_least: {at_least} }}"
-            ))
-        } else if is_loyalty {
+        if is_loyalty {
             Some(format!(
                 "Trigger::LoyaltyAbilityActivated {{ filter: {filter}, who: {who} }}"
             ))
@@ -3536,8 +3530,7 @@ impl Tx<'_> {
         self.in_resolution_chosen_x =
             matches!(price, Some(OptionalTriggerPrice::ChooseNumberPay { .. }));
         let is_attackers_at_target = trigger.starts_with("Trigger::AttackersDeclaredAtTarget");
-        let is_loyalty_activated = trigger.starts_with("Trigger::LoyaltyAbilityActivated")
-            || trigger.starts_with("Trigger::LoyaltyCountersPaid");
+        let is_loyalty_activated = trigger.starts_with("Trigger::LoyaltyAbilityActivated");
         let saved_trigger_mode = if is_attackers_at_target {
             self.trigger_mode
                 .replace("AttackersDeclaredAtTarget".to_string())

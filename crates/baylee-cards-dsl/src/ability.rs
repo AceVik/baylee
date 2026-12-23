@@ -1866,17 +1866,6 @@ pub enum Trigger {
         /// The most that trigger it, if there is a limit.
         max: Option<u8>,
     },
-    /// A player activates a loyalty ability and removes at least `at_least`
-    /// loyalty counters to do so (CR 606.4). `EventObject` and `EventPlayer`
-    /// are those of [`Self::LoyaltyAbilityActivated`].
-    LoyaltyCountersPaid {
-        /// Who activates it.
-        who: crate::PlayerRel,
-        /// The permanent the ability is of.
-        filter: &'static Filter,
-        /// How many counters at least.
-        at_least: u8,
-    },
     /// A player casts a spell with at least one target the clause names, a
     /// player or a permanent: "whenever you cast a spell that targets an
     /// opponent or a creature an opponent controls". Triggers once for the

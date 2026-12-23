@@ -781,9 +781,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::Clashed { .. } => &["clash"],
         T::DrawRevealed(_) => &["reveal"],
         T::DayNightChanges => &["day", "night"],
-        T::LoyaltyAbilityActivated { .. } | T::LoyaltyCountersPaid { .. } => {
-            &["activate", "loyalty ability"]
-        }
+        T::LoyaltyAbilityActivated { .. } => &["activate", "loyalty ability"],
         T::Performs { action, .. } => match action {
             baylee_cards_dsl::KeywordAction::FaceDilemma => &["a dilemma"],
             baylee_cards_dsl::KeywordAction::Connive => &["connives"],
@@ -888,7 +886,6 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::OneOrMoreCardsDiscarded { who: rel, .. }
         | Trigger::SpellCastTargeting { who: rel, .. }
         | Trigger::SpellOrAbility { who: rel, .. }
-        | Trigger::LoyaltyCountersPaid { who: rel, .. }
         | Trigger::Plotted { who: rel, .. }
         | Trigger::GaveGift(rel)
         | Trigger::SpellWarped { who: rel, .. }

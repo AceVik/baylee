@@ -1,12 +1,11 @@
-//! Triggers about a number of attackers, a loyalty ability paid with a number
-//! of counters, a spell cast at somebody or something, and a spell or an
-//! ability alike; what is done to what set one of them off; and "was dealt
-//! noncombat damage last turn".
+//! Triggers about a number of attackers, a spell cast at somebody or
+//! something, and a spell or an ability alike; what is done to what set one of
+//! them off; and "was dealt noncombat damage last turn".
 
 use super::*;
 use baylee_cards_dsl::{
-    ActivatedUse, Amount, Condition, CounterKind, Duration, Filter, PlayerRel, StepKind,
-    TargetSpec, Trigger, ZoneSel, spell, triggered,
+    ActivatedUse, Amount, Condition, Duration, Filter, PlayerRel, StepKind, TargetSpec, Trigger,
+    ZoneSel, spell, triggered,
 };
 use baylee_core::ids::Defender;
 
@@ -138,74 +137,6 @@ fn a_number_of_attackers_triggers_once_for_the_declaration() {
         to_main(&mut engine, me());
         assert_eq!(heard(&engine), 1, "{attackers} attackers");
         assert_eq!((life(&engine, me()), life(&engine, them())), (mine, theirs));
-    }
-}
-
-// --------------------------------------------------------------- loyalty
-
-static PAID_TWO: &[AbilityDef] = &[triggered!(
-    Trigger::LoyaltyCountersPaid {
-        who: PlayerRel::You,
-        filter: &Filter::Any,
-        at_least: 2,
-    },
-    &[Effect::gain_life(100)],
-)];
-
-const ONE_LIFE: &[Effect] = &[Effect::gain_life(1)];
-
-const fn loyalty(cost: i8) -> AbilityDef {
-    AbilityDef::Loyalty {
-        cost,
-        effects: ONE_LIFE,
-        targets: None,
-        second_targets: None,
-        third_targets: None,
-    }
-}
-static LOYAL: &[AbilityDef] = &[loyalty(2), loyalty(-1), loyalty(-2), loyalty(-3)];
-
-#[test]
-fn only_removed_loyalty_counters_count_and_only_from_two() {
-    for (ability, paid) in [(0, false), (1, false), (2, true), (3, true)] {
-        let walker = card(
-            WALKER,
-            FaceDef {
-                loyalty: Some(4),
-                ..face("Test walker", "{0}", TypeSet::PLANESWALKER)
-            },
-            KeywordSet::EMPTY,
-            LOYAL,
-        );
-        let mut engine = bench_now(
-            99_741,
-            vec![enchantment(PAID_TWO), walker],
-            [Seat::with(&[WATCH, WALKER]), Seat::with(&[WALKER])],
-        );
-        for turn in [me(), them()] {
-            to_main(&mut engine, turn);
-            let walker = *objects(&engine, ZoneLocation::Battlefield, WALKER)
-                .iter()
-                .find(|id| engine.state().object(**id).unwrap().controller == turn)
-                .unwrap();
-            engine
-                .state
-                .object_mut(walker)
-                .unwrap()
-                .counters
-                .set(CounterKind::Loyalty, 4);
-            engine
-                .apply(
-                    turn,
-                    PlayerAction::ActivateAbility {
-                        source: walker,
-                        ability_index: ability,
-                    },
-                )
-                .unwrap();
-            settle(&mut engine, turn);
-            assert_eq!(heard(&engine), usize::from(paid), "ability {ability}");
-        }
     }
 }
 

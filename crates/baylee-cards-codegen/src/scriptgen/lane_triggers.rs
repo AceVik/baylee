@@ -383,34 +383,6 @@ impl Tx<'_> {
         ))
     }
 
-    /// Whose loyalty ability it is, where only `ValidSA$` says so, and how
-    /// many counters had to be removed to activate it. What is left of
-    /// `valid_sa` is the ability's kind.
-    pub(super) fn lane_triggers_loyalty(
-        who: &'static str,
-        valid_sa: &mut Option<String>,
-    ) -> (&'static str, Option<u8>) {
-        let Some(rest) = valid_sa
-            .as_deref()
-            .and_then(|valid| valid.strip_prefix("Activated.Loyalty+"))
-        else {
-            return (who, None);
-        };
-        let answer = match rest {
-            "OppCtrl" if who == "PlayerRel::EachPlayer" => ("PlayerRel::EachOpponent", None),
-            "YouCtrl" if who == "PlayerRel::EachPlayer" => ("PlayerRel::You", None),
-            _ => match rest
-                .strip_prefix("CountersRemovedToPayGE")
-                .and_then(|n| n.parse().ok())
-            {
-                Some(n) if n > 0 => (who, Some(n)),
-                _ => return (who, None),
-            },
-        };
-        *valid_sa = Some("Activated.Loyalty".to_string());
-        answer
-    }
-
     /// "Whenever you cast a spell that targets an opponent or a creature an
     /// opponent controls", and any spell cast at permanents that something
     /// is then done to. Nothing where the older trigger says it all.
