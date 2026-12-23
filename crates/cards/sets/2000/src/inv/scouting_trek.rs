@@ -12,7 +12,7 @@ card!(
     oracle_id = "929c231a-12d9-4f1a-9849-64a8b5a65f20",
     scryfall_id = "1b882e68-5c03-4ec6-9982-8c3b09847969",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Scouting Trek",
         mana_cost = mana!("{1}{G}"),

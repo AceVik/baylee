@@ -11,7 +11,7 @@ card!(
     oracle_id = "f7920a2c-d14a-4ed6-8341-96751322f4e7",
     scryfall_id = "dffca723-360d-48de-a0a8-32288627f3df",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Enslaved Horror",
         mana_cost = mana!("{3}{B}"),

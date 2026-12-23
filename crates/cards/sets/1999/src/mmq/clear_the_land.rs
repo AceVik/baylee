@@ -10,7 +10,7 @@ card!(
     oracle_id = "4604c729-8d2d-4b2b-a95c-5245563637e6",
     scryfall_id = "b87f3579-f314-4207-a02c-14e9cb269b47",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Clear the Land",
         mana_cost = mana!("{2}{G}"),

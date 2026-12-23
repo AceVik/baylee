@@ -11,7 +11,7 @@ card!(
     oracle_id = "517b702a-2c5c-40d7-825e-6c674019b298",
     scryfall_id = "def384ff-1b6f-4c4f-8151-3c72c29b63ce",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Soothsaying",
         mana_cost = mana!("{U}"),

@@ -11,7 +11,7 @@ card!(
     oracle_id = "698c9882-4117-4919-8a19-b1cbffc16692",
     scryfall_id = "2bf7258f-83c0-4cb0-8b1c-1f0c131abcd3",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hunted Wumpus",
         mana_cost = mana!("{3}{G}"),

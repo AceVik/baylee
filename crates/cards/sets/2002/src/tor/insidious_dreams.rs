@@ -11,7 +11,7 @@ card!(
     oracle_id = "4badd4e0-e5d7-4516-b220-cea2b02c79aa",
     scryfall_id = "e8a29622-23a6-42c7-8e56-690613572c94",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Insidious Dreams",
         mana_cost = mana!("{3}{B}"),
