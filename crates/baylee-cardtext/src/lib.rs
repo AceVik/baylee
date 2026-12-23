@@ -56,6 +56,7 @@
 //! client without a translated gateway builds it from Scryfall's answer.
 
 mod align;
+mod bans;
 mod cost;
 mod deckcheck;
 mod entry;
@@ -66,6 +67,7 @@ mod verify;
 mod wire;
 
 pub use align::{Aligned, Stage, align, untranslated};
+pub use bans::{BanChange, BanEntry, BanSource, BansBody, DeckSize, FormatBans, MAX_CHANGES};
 pub use cost::{Split, licensed, split_cost};
 pub use deckcheck::{
     DeckRefusal, DeckWarning, HiddenViolation, ListBody, ListEntry, ListRow, ListRules, ListStatus,

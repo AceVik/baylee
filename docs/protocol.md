@@ -6359,8 +6359,8 @@ this build does not know). A deck of `freeform` has nothing to keep to.
 What each paper format takes, bans, restricts or has on trial today, and what
 changed since this gateway began to watch. It is for the client's "Ban lists"
 page, for the website and for the runner that asks before each game whether a
-language model's deck still stands. It needs **no session**, writes nothing and holds nothing about a
-person. New with 0.5.0; a gateway before it answers `404`.
+language model's deck still stands. It needs **no session**, writes nothing and
+holds nothing about a person. New with 0.5.0; a gateway before it answers `404`.
 
 ```
 GET /bans                        everything, about 60 kB
@@ -6406,12 +6406,13 @@ date is a UTC day, `YYYY-MM-DD`.
 | `changed` | the day of the newest change of this format in `changes`: its `since`, else its `seen`; left out while there is none |
 | `source` | who the list was read from, by name and address, to be shown with it. `official`, of the same shape, is the format's own page where that is another one. |
 | `read` | the day the source was last read and said this; left out until it was read once |
-| `history_from` | the first day a change of this format could be seen. **What came before is not known here and is not in `changes`:** a card without `since` or `seen` was on the list on that day already. |
+| `history_from` | the first day a change of this format could be seen. **What came before is not known here and is not in `changes`:** a card without `since` or `seen` was on the list on that day already. Left out by a gateway whose catalog was last filled before 0.5.0. |
 | `banned`, `restricted`, `trial` | the cards, by English name. `restricted` is one copy a deck. `trial` is legal for now and says until when. |
+| `banned_as_commander` | cards a deck may hold and not be led by; left out where there are none. Only `duel` has them. The card feed calls them "restricted" there; it is not one copy a deck. |
 | `index` | the registry index `GET /pool` numbers the card by, where this gateway plays it |
 | `group` | why the list bans a card where it says so: `dexterity`, `policy` (cards taken out of every format for what they depict) or `category` (ante, Conspiracy, stickers and Attractions). Only `highlander` has them. |
 | `changes` | the newest first, at most 200, over all formats |
-| `was`, `now` | `legal`, `banned`, `restricted` or `trial` |
+| `was`, `now` | `legal`, `banned`, `restricted`, `banned_as_commander` or `trial` |
 | `since`, `until` | a day **the source itself names**. Neither the card feed nor the council gives one for an ordinary ban, so most changes have none. |
 | `seen` | the day this gateway first read the change. Say "seen on", and not "banned since", where `since` is missing. |
 | `read_by` | `assistant` where Central's assistant read the page because the gateway's own reader could not. The answer passed the same checks. Left out otherwise. |
