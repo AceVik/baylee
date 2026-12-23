@@ -90,10 +90,9 @@ fn play(plan: &Plan, preset: &GamePreset, partner: CardIndex, selected: usize) -
     Ok(())
 }
 
-#[test]
-fn only_the_elf_cast_grows_vanguard_and_neither_cast_grows_willow() -> Result<()> {
-    // Same registered cards and plan in all four sessions. The second
-    // partner stays in the library. Neither action draws or searches.
+// Same registered cards and plan in every session. The second
+// partner stays in the library. Neither action draws or searches.
+fn position(partner: CardIndex, reversed: bool) -> (Plan, GamePreset) {
     let (plan, mut preset) = opening_preset(&[
         "24 Forest".into(),
         "17 Grizzly Bears".into(),
@@ -102,13 +101,32 @@ fn only_the_elf_cast_grows_vanguard_and_neither_cast_grows_willow() -> Result<()
         "1 Willow Elf".into(),
     ]);
     setup(&mut preset);
-    for partner in [ELVISH_VANGUARD, WILLOW_ELF] {
-        let mut position = preset.clone();
-        let seat = &mut position.seats[0];
-        let index = seat.deck.iter().position(|c| c.card == partner).unwrap();
-        seat.starting_battlefield.push(seat.deck.remove(index));
-        play(&plan, &position, partner, 0)?;
-        play(&plan, &position, partner, 1)?;
+    let seat = &mut preset.seats[0];
+    let index = seat.deck.iter().position(|c| c.card == partner).unwrap();
+    seat.starting_battlefield.push(seat.deck.remove(index));
+    if reversed {
+        seat.starting_hand.as_mut().unwrap().reverse();
+    }
+    (plan, preset)
+}
+
+pub(in crate::matches::plan_probe::frozen) fn positions()
+-> impl Iterator<Item = (&'static str, CardIndex, (Plan, GamePreset))> {
+    [
+        ("vanguard", ELVISH_VANGUARD, false),
+        ("willow", WILLOW_ELF, false),
+        ("vanguard_reversed", ELVISH_VANGUARD, true),
+        ("willow_reversed", WILLOW_ELF, true),
+    ]
+    .into_iter()
+    .map(|(name, partner, reversed)| (name, partner, position(partner, reversed)))
+}
+
+#[test]
+fn only_the_elf_cast_grows_vanguard_and_neither_cast_grows_willow() -> Result<()> {
+    for (_, partner, (plan, preset)) in positions() {
+        play(&plan, &preset, partner, 0)?;
+        play(&plan, &preset, partner, 1)?;
     }
     Ok(())
 }

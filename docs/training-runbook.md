@@ -1591,7 +1591,7 @@ layout and unchanged board tokens with zero weights. This cannot certify
 stronger play. A policy trial still needs independent alignment with the
 training rows, a matching catalog, export parity and a fresh comparison.
 
-For five accepted decisions, the opt-in test below sends the Rust
+For nine accepted decisions, the opt-in test below sends the Rust
 player's packed K2 tensors and aligned deck features to a local PyTorch
 test through a pipe. The test compares the frozen player's outputs with its
 FP32 ONNX graph and checks zero-initialized projection parity, masking and
@@ -1631,9 +1631,13 @@ pass priority until the spell and any trigger have resolved. Only Cylian
 Elf entering alongside Vanguard yields an extra +1/+1 counter. The test
 checks the E11 entity mapping and the public result of all four branches.
 The hand's deck features are fixed across positions. This test provides
-no policy target or estimate of win probability.
+no policy target or estimate of win probability. Repeat both starts with
+the initial hand reversed. The four additional frozen decisions report
+the Cylian Elf logit minus the Grizzly Bears logit, and subtract the
+Willow margin from the Vanguard margin for each hand order. No sign is
+required. The board and recurrent state may differ across starts.
 
-The PyTorch test also batches its five frozen decisions. The training reader
+The PyTorch test also batches its first five decisions. The training reader
 pads candidate references with zero and Rust inference pads them with −1.
 Check both conventions with the same candidate masks and compare all
 active outputs against single decisions. Padded entities receive NaN deck

@@ -86,7 +86,7 @@ class FrozenDeckPlanTests(unittest.TestCase):
         self.assertTrue(root.is_absolute())
         torch.set_num_threads(1)
         cases = json.load(sys.stdin)
-        self.assertEqual(cases["schema"], "deck_plan_frozen_v5")
+        self.assertEqual(cases["schema"], "deck_plan_frozen_v6")
         net = self._load_player(root)
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
@@ -101,10 +101,47 @@ class FrozenDeckPlanTests(unittest.TestCase):
             with self.subTest(case="cast_margin"):
                 self._check_cast_margin(net, cases, samples["casts"], samples["elf_casts"])
             self._check_batch(net, session, list(samples.values()))
+        self._check_payoff(net, session, cases)
+
+    def _cast_indices(self, casts, inputs, known):
+        # Rust supplies the legal CastSpell rows in Bear, Elf order.
+        a, b = [cast["candidate"] for cast in casts]
+        i, j = [cast["entity"] for cast in casts]
+        self.assertNotEqual(a, b)
+        self.assertNotEqual(i, j)
+        self.assertGreaterEqual(min(a, b, i, j), 0)
+        self.assertTrue(inputs["cand_mask"][0, [a, b]].all().item())
+        self.assertEqual(inputs["cand_entity_idx"][0, [a, b]].tolist(), [i, j])
+        self.assertTrue(known[0, [i, j]].all().item())
+        return a, b, i, j
+
+    def _check_payoff(self, net, session, cases):
+        hand = None
+        for suffix in ("", "_reversed"):
+            margins = {}
+            for board in ("vanguard", "willow"):
+                key = board + suffix
+                with self.subTest(case=key):
+                    inputs, features, known, baseline, _, _ = self._check_decision(
+                        net, session, cases[key], key)
+                    a, b, i, j = self._cast_indices(cases[key]["casts"], inputs, known)
+                    rows = features[0, [i, j]]
+                    if hand is None:
+                        hand = rows
+                    self.assertTrue(torch.equal(rows, hand))
+                    bear, elf = baseline[1][0, [a, b]].tolist()
+                    margins[board] = elf - bear
+                    print(f"case={key} entities={i},{j} candidates={a},{b} "
+                          f"bear={bear:.8g} elf={elf:.8g} "
+                          f"elf_minus_bear={margins[board]:.8g}", flush=True)
+            if len(margins) == 2:
+                delta = margins["vanguard"] - margins["willow"]
+                print(f"order={suffix[1:] or 'original'} vanguard_minus_willow={delta:.8g}",
+                      flush=True)
 
     def _check_decision(self, net, session, fixture, case):
         inputs = self._inputs(fixture["tensors"])
-        self.assertEqual(fixture["casts"] is not None, case in ("casts", "elf_casts"))
+        self.assertEqual(fixture["casts"] is not None, case not in ("alone", "paired", "mixed"))
         rows = fixture["frame"]["entities"]
         known = torch.tensor([[row is not None for row in rows]], dtype=torch.bool)
         self.assertEqual(known.shape, inputs["entity_mask"].shape)
@@ -276,16 +313,7 @@ class FrozenDeckPlanTests(unittest.TestCase):
         args = tuple(inputs[name] for name in M4.INPUT_NAMES)
         encoded = net.encode_board(*args[:8], inputs["entity_rules"])
         axis = DeckPlanProjection.axes.index("mean_mechanical")
-        # Rust supplies the locations of the legal CastSpell actions by object
-        # identity. Cross-check them against the tensors actually sent to K2.
-        a, b = [cast["candidate"] for cast in casts]
-        i, j = [cast["entity"] for cast in casts]
-        self.assertNotEqual(a, b)
-        self.assertNotEqual(i, j)
-        self.assertGreaterEqual(min(a, b, i, j), 0)
-        self.assertTrue(inputs["cand_mask"][0, [a, b]].all().item())
-        self.assertEqual(inputs["cand_entity_idx"][0, [a, b]].tolist(), [i, j])
-        self.assertTrue(known[0, [i, j]].all().item())
+        a, b, i, j = self._cast_indices(casts, inputs, known)
         self.assertGreater(features[0, i, axis].item(), features[0, j, axis].item())
         self.assertLess(elf_features[0, i, axis].item(), elf_features[0, j, axis].item())
         swapped = features.clone()
