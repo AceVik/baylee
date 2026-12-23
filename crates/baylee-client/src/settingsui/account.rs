@@ -194,6 +194,7 @@ mod tests {
         long.email.told_mut().expect("told").pending =
             Some(format!("{}@example.org", "robin".repeat(12)));
         for (what, own) in [
+            ("usual", crate::account::sample()),
             ("long", long),
             ("failed", failed),
             ("website", Own::default()),
@@ -227,6 +228,11 @@ mod tests {
                             app.world().get::<Stop>(entity),
                             app.world().get::<Text>(entity),
                         );
+                        let text = app.world().get::<Text>(entity);
+                        if what == "usual" && text.is_some_and(|text| text.contains('@')) {
+                            let high = at.height();
+                            assert!(high < 40.0, "an address in {high} px of lines");
+                        }
                         // The glyphs too, not only their box.
                         if let (Some(node), Some(glyphs)) = (
                             app.world().get::<ComputedNode>(entity),

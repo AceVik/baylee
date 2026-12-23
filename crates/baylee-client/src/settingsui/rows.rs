@@ -273,19 +273,8 @@ impl Out<'_, '_, '_> {
     }
 
     /// A line of words, muted or not.
-    ///
-    /// A word longer than its line (an address, a folder) is broken where the
-    /// line ends, and the words give way to what stands beside them.
     pub(crate) fn words(&mut self, text: &str, muted: bool) -> Entity {
-        let words = surfaces::prose(self.commands, self.kit, text, muted);
-        self.commands.entity(words).insert((
-            TextLayout::linebreak(bevy::text::LineBreak::WordOrCharacter),
-            Node {
-                min_width: px_fixed(0.0),
-                ..default()
-            },
-        ));
-        words
+        surfaces::prose(self.commands, self.kit, text, muted)
     }
 
     /// A rule across the panel with a caption on it (Graphics' account
@@ -393,11 +382,19 @@ impl Out<'_, '_, '_> {
                 Pickable::IGNORE,
             ))
             .id();
-        let name = self.words(words, false);
-        self.commands.entity(column).add_child(name);
-        if let Some(help) = help {
-            let help = self.words(help, true);
-            self.commands.entity(column).add_child(help);
+        for (words, muted) in [(Some(words), false), (help, true)] {
+            let Some(words) = words else { continue };
+            let words = self.words(words, muted);
+            // As wide as the column, and a word longer than that (an address)
+            // is broken where the line ends.
+            self.commands.entity(words).insert((
+                TextLayout::linebreak(bevy::text::LineBreak::WordOrCharacter),
+                Node {
+                    width: Val::Percent(100.0),
+                    ..default()
+                },
+            ));
+            self.commands.entity(column).add_child(words);
         }
         self.commands.entity(line).add_child(column);
         self.commands.entity(line).add_children(controls);

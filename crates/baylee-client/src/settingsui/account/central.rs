@@ -290,21 +290,29 @@ pub(super) fn rows(out: &mut Out, view: &View) {
     out.row(Row::PublicProfile, public);
     said(out, view, Row::PublicProfile, &own.public_page);
 
-    let email = match &own.email {
+    match &own.email {
         Part::Told(email) => {
             let now = match (&email.address, &email.pending) {
                 (_, Some(waiting)) => Phrase::EmailWaiting.fill(out.lang, &[waiting]),
                 (Some(address), None) => address.clone(),
                 (None, None) => Phrase::EmailNone.text(out.lang).to_owned(),
             };
-            let now = out.words(&now, email.address.is_none());
             let change = on_website(out, "email", Site::Profile);
-            pair(out, &[now, change])
+            out.row(Row::AccountEmail, change);
+            // All of the width for the address, which may be a long one.
+            let line = out.line(&now, None, &[]);
+            let list = beneath(out, &[line]);
+            out.commands.entity(out.column).add_child(list);
         }
-        Part::Website => on_website(out, "email", Site::Profile),
-        Part::Failed(error) => unanswered(out, view, "email", words(*error)),
-    };
-    out.row(Row::AccountEmail, email);
+        Part::Website => {
+            let there = on_website(out, "email", Site::Profile);
+            out.row(Row::AccountEmail, there);
+        }
+        Part::Failed(error) => {
+            let line = unanswered(out, view, "email", words(*error));
+            out.row(Row::AccountEmail, line);
+        }
+    }
 
     match &own.signed_in {
         Part::Told(signed_in) => {
@@ -417,10 +425,7 @@ fn pair(out: &mut Out, both: &[Entity]) -> Entity {
     out.commands
         .entity(both)
         .entry::<Node>()
-        .and_modify(|mut node| {
-            node.width = Val::Auto;
-            node.max_width = Val::Percent(100.0);
-        });
+        .and_modify(|mut node| node.width = Val::Auto);
     both
 }
 
