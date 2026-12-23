@@ -266,7 +266,8 @@ People at its other end could reach your party."
 
 `Failed(System)` comes from one constant, `HEARD_ON_NETWORKS` in `reach.rs`: Windows
 is refused until the steps under "To try on Windows" have been done once. A party for
-this computer only (`Reach::Computer`) opens there as everywhere.
+this computer only (`Reach::Computer`) opens there as everywhere, and so does
+joining somebody else's.
 
 ## How the program holds together
 
@@ -346,84 +347,107 @@ the port: TCP 28799.
 
 ### To try on Windows
 
-No automated test can answer Windows' own questions, so somebody does this once, and
-until then no party is opened to a network on Windows.
+No automated test can answer Windows' own questions, so this is done once, and until
+then no party is opened to a network on Windows. Joining one works there already: a
+guest only connects outwards, which Windows asks nothing about, and nothing on that
+way looks at `HEARD_ON_NETWORKS`.
 
-**What it needs.** A Windows PC, used at its screen: the questions appear only there,
-and an administrator's SSH session is asked nothing. A second computer on the same
-network. A standard account beside the administrator's; if there is none, in a window
-opened with "Run as administrator" (it asks for a password):
-
-```powershell
-net user baylee-try * /add
-```
-
-**Prepare**, signed in as the administrator, in a normal PowerShell window (not "Run
-as administrator") in a checkout of this repository:
+**Part A** needs nobody at the screen. In PowerShell over SSH as an administrator, in
+a checkout of this repository. Such a session has an administrator's rights already,
+so Windows asks nothing here. The network must be `Private`:
 
 ```powershell
-cargo test -p baylee-party -p baylee-party-firewall
-cargo build --release -p baylee-party-firewall --example by_hand
-mkdir C:\Users\Public\baylee-try
-copy target\release\examples\by_hand.exe C:\Users\Public\baylee-try\
 Get-NetConnectionProfile
 ipconfig
-```
-
-Every test passes. `NetworkCategory` must be `Private`; if it is `Public`, change it
-in Settings, Network & internet, the network's properties. Note the IPv4 address:
-it is `<address>` below.
-
-**Do the table twice**: as the administrator in a normal window, then signed in as the
-standard user. Each time begin with `cd C:\Users\Public\baylee-try`. Stop `listen`
-with Ctrl+C.
-
-| | Type | Must happen |
-| --- | --- | --- |
-| 1 | `.\by_hand.exe rule` | `Missing`. If `Blocked` or `Present`, an earlier try is left: `.\by_hand.exe allow`, *Yes* each time, then `.\by_hand.exe forget`, *Yes*, and again |
-| 2 | `.\by_hand.exe allow`, answer *No* | `Err(Refused)`. Write down the program and publisher the question names |
-| 3 | `.\by_hand.exe rule` | `Missing` |
-| 4 | `.\by_hand.exe allow`, answer *Yes*; the standard user types an administrator's password | one question, then `Ok(())` |
-| 5 | `.\by_hand.exe rule` | `Present` |
-| 6 | `.\by_hand.exe lines` | one line. **Keep it.** If step 5 said `Missing`, it shows why |
-| 7 | `.\by_hand.exe listen` | `listening on port 28799`, and Windows asks **nothing** |
-| 8 | on the second computer, while 7 runs: `Test-NetConnection <address> -Port 28799` (macOS, Linux: `nc -vz <address> 28799`) | it succeeds, and the first computer prints `reached from` with the second one's address |
-| 9 | only as the administrator: set the network to *Public*, repeat 8, set it back to *Private* | it fails, and nothing is printed |
-| 10 | stop `listen`; `.\by_hand.exe forget`, *Yes*; `.\by_hand.exe rule` | `Ok(())`, then `Missing` |
-| 11 | `.\by_hand.exe listen`; Windows asks: close its window with the X; stop `listen` | the question comes |
-| 12 | `.\by_hand.exe rule`, `.\by_hand.exe lines` | `Blocked`, and one or two lines. **Keep them** |
-| 13 | `.\by_hand.exe allow`, *Yes* both times; `.\by_hand.exe rule` | two questions, `Ok(())`, then `Present` |
-| 14 | 7 and 8 again | as before |
-| 15 | in "Windows Defender Firewall with Advanced Security", Inbound Rules, disable `Baylee LAN party (TCP 28799)`; `.\by_hand.exe rule` | `Missing` |
-| 16 | `.\by_hand.exe allow`, *Yes* both times; `.\by_hand.exe rule` | two questions, `Ok(())`, then `Present` |
-| 17 | `.\by_hand.exe forget`, *Yes*; `.\by_hand.exe rule` | `Ok(())`, then `Missing` |
-
-In step 15 the standard user opens that program with an administrator's password.
-
-**The networks**, once, in the checkout, with a VPN connected if there is one:
-
-```powershell
+cargo test -p baylee-party -p baylee-party-guest -p baylee-party-firewall
 cargo test -p baylee-party what_this_computer_is_on -- --ignored --nocapture
+cargo build --release -p baylee-party -p baylee-party-firewall --bins --examples
+$t = "$PWD\target\release\examples\by_hand.exe"
+$p = "$PWD\target\release\examples\party_by_hand.exe"
 ```
 
-The network of the room is in the list with `<address>`, its prefix and `Ordinary`.
-A VPN is `Tunnel` or `Doubtful`. If it is `Ordinary` too, the host is asked, so that
-is no failure: write down its name and `getmac /v`.
+Every test passes. Two of them are about Windows: `a_child_holds_no_connection_open`
+(it must fail once `set_no_inherit(true)` in `reach.rs` is `false`, so try that too)
+and `windows_joins_a_party_but_does_not_host_one_yet`. The list of networks has the
+room's with the address `ipconfig` shows and `Ordinary`; a VPN is `Tunnel` or
+`Doubtful`. If it is `Ordinary`, the host is asked: no failure, but note its name and
+`getmac /v`.
 
-**Clean up**, in a window opened with "Run as administrator":
+The rule:
+
+| | Type | Must say |
+| --- | --- | --- |
+| 1 | `& $t rule` | `Missing` |
+| 2 | `& $t allow; & $t rule` | `Ok(())`, `Present` |
+| 3 | `& $t lines` | one line with `Profile=Private` and `LocalSubnet`. **Keep it.** If 2 said `Missing`, it shows why |
+| 4 | `netsh advfirewall firewall set rule name="Baylee LAN party (TCP 28799)" new enable=no; & $t rule` | `Missing` |
+| 5 | `& $t allow; & $t rule` | `Ok(())`, `Present` |
+| 6 | `netsh advfirewall firewall add rule name="try" dir=in action=block program="$t"; & $t rule` | `Blocked` |
+| 7 | `& $t allow; & $t rule` | `Ok(())`, `Present` |
+| 8 | `netsh advfirewall firewall add rule name="try" dir=in action=block protocol=TCP localport=28799; & $t rule; & $t allow` | `Barred`, `Err(Failed)` |
+| 9 | `netsh advfirewall firewall delete rule name="try"; & $t rule` | `Present` |
+
+A guest from another computer, with that rule. `party_by_hand` starts the real
+`baylee-party.exe`, so the constant is opened for this build only:
 
 ```powershell
-Remove-Item -Recurse C:\Users\Public\baylee-try
-net user baylee-try /delete
+(Get-Content crates\baylee-party\src\reach.rs) -replace '= !cfg!\(windows\);', '= true;' | Set-Content crates\baylee-party\src\reach.rs
+cargo build --release -p baylee-party --bins --examples
+& $p host
 ```
 
-**Passed** when 7 asked nothing and 8 succeeded for both users, 9 failed, and 13 and
-16 ended in `Present`. Then, in one commit: `HEARD_ON_NETWORKS` in
-`crates/baylee-party/src/reach.rs` becomes `true`, the test `windows_waits_for_its_trial`
-goes, and the lines of steps 6 and 12 replace `OURS` and `DECLINED` in the tests of
-`crates/baylee-party-firewall/src/list.rs`, which were written from memory. If
-anything else happened, the constant stays and the notes go to whoever works on
-`baylee-party-firewall`.
+It says `heard: Network` with the address and a code. If it says `heard: Choose`, stop
+it and start `& $p host <address>`. On the other computer, in a checkout of the same
+commit:
+
+```text
+cargo run -p baylee-party --example party_by_hand -- join <address>
+```
+
+It asks for the code and says `in: 2 people are here`; the Windows side says
+`somebody came from` with the guest's address. Then stop it with Ctrl+C, and:
+
+| | Type | Must say |
+| --- | --- | --- |
+| 10 | `& $t forget; & $t rule` | `Ok(())`, `Missing` |
+| 11 | `& $p host`, and `join` again on the other computer | `nobody answers at this address`: without the rule nobody comes in |
+| 12 | stop it; `git checkout crates/baylee-party/src/reach.rs`; `cargo build --release -p baylee-party --bins --examples`; `& $p host` | `no party: System` |
+
+A guest on Windows, while hosting is refused: `party_by_hand host` on a macOS or Linux
+computer, then `& $p join <address>` here says `in: 2 people are here`.
+
+At the end the program for part B goes to the desktop:
+
+```powershell
+& $t lines
+copy target\release\examples\windows_trial.exe "C:\Users\Public\Desktop\Baylee LAN-Test.exe"
+```
+
+`lines` may show rules that Windows made for `baylee-party.exe` in step 11; remove
+them with `netsh advfirewall firewall delete rule name=all dir=in program="<path>"`.
+
+**Part B** needs a person at the screen, signed in as usual, for a few minutes: start
+`Baylee LAN-Test` on the desktop and do what it says. It asks in German for one X, one
+No and three times Yes, and shows what only a desktop can: that Windows' own question
+closed with X ends in `Blocked`, that a No is a `Refused`, that two Yes repair it, and
+that a party with our rule is asked nothing. It removes its rule at the end. Over SSH
+afterwards:
+
+```powershell
+type C:\Users\Public\Documents\baylee-lan-test.txt
+del C:\Users\Public\Documents\baylee-lan-test.txt, "C:\Users\Public\Desktop\Baylee LAN-Test.exe"
+```
+
+A standard user's own account is not tried before 0.5.0. For them the same question
+wants an administrator's password, and without one it is the No of part B.
+
+**Passed** when part A says what it must and every line in the file begins with `gut`.
+Then, in one commit: `HEARD_ON_NETWORKS` in `crates/baylee-party/src/reach.rs` becomes
+`true`, the first half of `windows_joins_a_party_but_does_not_host_one_yet` goes, and
+the line of step 3 and the one with `Action=Block` in the file replace `OURS` and
+`DECLINED` in the tests of `crates/baylee-party-firewall/src/list.rs`, which were
+written from memory. Otherwise the constant stays, and the file goes to whoever works
+on `baylee-party-firewall`.
 
 ## What the tests reach
 

@@ -291,10 +291,11 @@ async fn a_table_whose_engine_stops_is_broken_and_the_party_goes_on() {
     .await;
 }
 
-/// Until somebody has done what `docs/lan-party.md` §"To try on Windows" says.
+/// Until somebody has done what `docs/lan-party.md` §"To try on Windows" says, a player
+/// on Windows opens no party to the network and joins one all the same.
 #[cfg(windows)]
 #[tokio::test(flavor = "multi_thread")]
-async fn windows_waits_for_its_trial() {
+async fn windows_joins_a_party_but_does_not_host_one_yet() {
     let begin = baylee_party_wire::host::Begin {
         reach: baylee_party_wire::host::Reach::Network,
         ..begin()
@@ -304,4 +305,7 @@ async fn windows_waits_for_its_trial() {
         next_news(&mut news).await,
         Some(FromParty::News(News::Failed(Failure::System)))
     );
+    let host = Host::new().await;
+    let mira = host.guest("Mira").await;
+    assert_ne!(mira.inside.person, host.inside.person);
 }

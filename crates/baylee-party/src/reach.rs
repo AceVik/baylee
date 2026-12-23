@@ -613,6 +613,38 @@ mod tests {
         }
     }
 
+    /// Windows gives a child what it inherits, an accepted connection too. Then the
+    /// guest would wait for as long as the child lives.
+    #[tokio::test]
+    async fn a_child_holds_no_connection_open() {
+        let door = Door::of_this_computer(0).unwrap();
+        let there = (Ipv4Addr::LOCALHOST, door.port().unwrap());
+        let (guest, accepted) = tokio::join!(TcpStream::connect(there), door.accept());
+        let (mut guest, (accepted, _)) = (guest.unwrap(), accepted.unwrap().unwrap());
+        let (program, words) = if cfg!(windows) {
+            ("ping", &["-n", "60", "127.0.0.1"][..])
+        } else {
+            ("sleep", &["60"][..])
+        };
+        let mut child = std::process::Command::new(program)
+            .args(words)
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        drop((accepted, door));
+        let mut rest = Vec::new();
+        let end = tokio::io::AsyncReadExt::read_to_end(&mut guest, &mut rest);
+        let end = tokio::time::timeout(std::time::Duration::from_secs(10), end).await;
+        let refused = TcpStream::connect(there).await.is_err();
+        let alive = child.try_wait().unwrap().is_none();
+        child.kill().unwrap();
+        child.wait().unwrap();
+        assert!(alive, "the child was there all along");
+        assert!(end.is_ok(), "the connection stayed open");
+        assert!(refused, "the port stayed open");
+    }
+
     #[test]
     fn a_system_that_was_not_tried_keeps_the_party_to_its_computer() {
         assert_eq!(allowed_where(false, Reach::Network), Err(Failure::System));
