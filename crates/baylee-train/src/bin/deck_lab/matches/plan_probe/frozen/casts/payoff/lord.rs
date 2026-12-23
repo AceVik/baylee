@@ -9,6 +9,8 @@ use baylee_core::generated::index::{ELVISH_ARCHDRUID, ELVISH_WARRIOR, SEAL_OF_RE
 use baylee_core::ids::ObjectId;
 use baylee_engine::choice::Pending;
 
+mod sequence;
+
 fn position(partner: CardIndex, reversed: bool) -> (Plan, GamePreset) {
     let (plan, mut preset) = opening_preset(&[
         "23 Forest".into(),
