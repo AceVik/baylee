@@ -51,9 +51,11 @@ pub(super) fn start(
         return None;
     }
     if !search::allowed(state, res, player, player) {
-        // Accepting the separate search instruction is not possible, but a
-        // prohibition on searching does not prohibit the following shuffle.
-        search::finish_shuffle(state, res, player);
+        // COMPAT(rules_revision 6): below it "may search ..., then shuffle"
+        // shuffled the library of a player who can't search.
+        if state.rules_revision < 6 {
+            search::finish_shuffle(state, res, player);
+        }
         return None;
     }
     res.awaiting = Some(AwaitingOp::MaySearchBasicLand { player, count });

@@ -44,7 +44,7 @@ fn preset_2p(seed: u64, deck: &[CardIndex]) -> GamePreset {
         seed,
         house_rules: HouseRules {
             starting_player: Some(0),
-            ..HouseRules::default()
+            ..crate::engine::testkit::house_rules()
         },
         modifiers: vec![],
         prints: vec![PrintInfo {

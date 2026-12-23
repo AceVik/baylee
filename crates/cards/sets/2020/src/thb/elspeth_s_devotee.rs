@@ -13,7 +13,7 @@ card!(
     oracle_id = "cacbdbcf-b5d2-40b3-bd8a-93636a248d3c",
     scryfall_id = "0f82064c-b335-454c-9be6-9fbcb21aa8e5",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Elspeth's Devotee",
         mana_cost = mana!("{2}{W}{W}"),
@@ -25,11 +25,9 @@ card!(
     abilities = &[triggered!(
         Trigger::ETB,
         &[Effect::MayDo {
-            effects: &[Effect::MayDo {
-                effects: &[Effect::SearchLibraryOrGraveyard {
-                    filter: &SEARCH1,
-                    find: &Find::HAND
-                }]
+            effects: &[Effect::SearchLibraryOrGraveyard {
+                filter: &SEARCH1,
+                find: &Find::HAND
             }]
         }]
     ),],

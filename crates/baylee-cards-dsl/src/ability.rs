@@ -86,6 +86,12 @@ pub enum ActivationZone {
     /// From your hand or from your command zone (commander ninjutsu, CR 702.49d).
     /// Appended to preserve replay identities.
     HandOrCommand,
+    // ----- lane zones -----
+    /// From exile: the card lies face up in its owner's exile and the owner
+    /// activates it (Torrent Elemental).
+    Exile,
+    /// From your graveyard or from exile (Mister Immortal).
+    GraveyardOrExile,
 }
 
 /// Where a printed triggered ability functions (CR 113.6).

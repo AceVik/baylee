@@ -261,7 +261,7 @@ pub fn preset_both(seed: u64, battlefield: &[u32], theirs: &[u32]) -> GamePreset
         seed,
         house_rules: HouseRules {
             starting_player: Some(0),
-            ..HouseRules::default()
+            ..super::testkit::house_rules()
         },
         modifiers: vec![],
         prints: vec![PrintInfo {

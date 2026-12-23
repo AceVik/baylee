@@ -166,13 +166,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             let life = i32::try_from(life).unwrap_or(i32::MAX);
             self.state.change_life(player, -life, Cause::Cost);
         }
-        if let Some(route) = wizard.selected_alt_grant()
-            && route.once_per_turn
-        {
-            self.state
-                .per_turn
-                .graveyard_allowances_used
-                .push((player, route.effect_id));
+        if let Some(route) = wizard.selected_alt_grant() {
+            if route.once_per_turn {
+                self.state
+                    .per_turn
+                    .graveyard_allowances_used
+                    .push((player, route.effect_id));
+            }
+            self.state.effects.spend_shared_use(route.effect_id);
         }
         let mut delved: SmallVec<[ObjectId; 8]> = SmallVec::new();
         for &card in &wizard.delve_exiles {
@@ -1180,8 +1181,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
             // Every cast decides afresh: the same card cast later from a
             // hand, front face up, is not exiled for what it once was.
-            obj.riders
-                .retain(|r| *r != crate::object::Rider::ExileInsteadOfGraveyard);
+            obj.riders.retain(|r| {
+                !matches!(
+                    r,
+                    crate::object::Rider::ExileInsteadOfGraveyard
+                        | crate::object::Rider::BottomInsteadOfGraveyard
+                )
+            });
             // Dash (CR 702.109a): the spell was cast for its dash cost, and
             // the permanent it becomes has haste and goes back at the next
             // end step (`Engine::finalize_spell` writes that trigger).
@@ -1496,6 +1502,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         {
             obj.riders
                 .push(crate::object::Rider::CastOriginZone(origin));
+        }
+        if cast_origin_zone == Some(crate::zone::Zone::Exile) {
+            self.state.effects.end_with_cast_from_exile(card);
         }
         // What was paid, written after the move for the reason the move
         // gives it up: the spell on the stack is the object that reads it.

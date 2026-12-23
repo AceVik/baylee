@@ -4,7 +4,7 @@ use crate::effects::EffectFilter;
 use crate::object::Status;
 use crate::zone::Zone;
 use baylee_cards_dsl::Duration;
-use baylee_core::ids::{ObjectId, PlayerId};
+use baylee_core::ids::{DamageSourceRef, ObjectId, PlayerId};
 
 impl GameState {
     /// CR 611.2b: a duration that cannot start creates no continuous effect.
@@ -48,9 +48,36 @@ impl GameState {
         })
     }
 
+    /// Whether `player` controls this very incarnation of a permanent.
+    pub(crate) fn controls_exactly(&self, player: PlayerId, source: DamageSourceRef) -> bool {
+        self.object(source.object).is_some_and(|object| {
+            object.version == source.version
+                && object.zone == Zone::Battlefield
+                && object.controller == player
+                && !object.status.contains(Status::PHASED_OUT)
+        })
+    }
+
+    /// Ends the permissions to play a card "for as long as you control" a
+    /// permanent. They stay ended when it comes back (CR 611.2b).
+    fn expire_controlled_permissions(&mut self) {
+        let ended = |state: &Self, permission: &super::PlayPermission| {
+            permission
+                .window
+                .controlled_source()
+                .is_some_and(|source| !state.controls_exactly(permission.player, source))
+        };
+        if self.play_permissions.iter().any(|p| ended(self, p)) {
+            let mut kept = std::mem::take(&mut self.play_permissions);
+            kept.retain(|permission| !ended(self, permission));
+            self.play_permissions = kept;
+        }
+    }
+
     /// Every pass removes at least one effect. The caller reprojects until
     /// no duration expires; expired effects are never reinstated.
     pub(crate) fn expire_source_durations(&mut self) -> bool {
+        self.expire_controlled_permissions();
         if !self.effects.may_have_source_duration() {
             return false;
         }

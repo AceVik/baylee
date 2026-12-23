@@ -57,6 +57,7 @@ fn fields_code(fields: &Fields, label: &str, target: &str, is_enum: bool) -> (St
                 "mayhem",
                 "optional_cost",
                 "meld_partner",
+                "modes_instead",
             ]
             .contains(&field.as_str())
         {
@@ -116,6 +117,16 @@ fn fields_code(fields: &Fields, label: &str, target: &str, is_enum: bool) -> (St
         // Every `TargetReq` field added from now on belongs here;
         // `a_plain_target_requirement_keeps_its_6_children` fails until it is.
         if label == "TargetReq" && ["count_is_times_kicked"].contains(&field.as_str()) {
+            writeln!(
+                present_only,
+                "if self.{field} {{ children.push(b.field(\"{label}.{field}\", {access})); }}"
+            )
+            .unwrap();
+            continue;
+        }
+        // And for the mode of a spell: `escalate`, written always, would move
+        // every modal card for the few that ask for more with each mode.
+        if label == "SpellMode" && field == "escalate" {
             writeln!(
                 present_only,
                 "if self.{field} {{ children.push(b.field(\"{label}.{field}\", {access})); }}"

@@ -22,6 +22,8 @@ mod animate_and_attach;
 mod ascend_on_a_spell;
 mod ask_players;
 mod assignment_restrictions;
+mod attached_host;
+mod attack_that_player;
 mod attacking_tokens;
 mod aura_graveyard_cohort;
 mod aura_library_search;
@@ -30,6 +32,7 @@ mod battle_sba;
 mod blocked_defender;
 mod blocks;
 mod branches;
+mod by_name;
 mod caps_and_limits;
 mod choices_players_untap_tax;
 mod chosen_count_entry;
@@ -62,19 +65,25 @@ mod divided_triggers;
 mod draw_instead;
 mod draw_memory;
 mod draw_replacements;
+mod each_graveyard;
 mod effects;
 mod ending_turns;
 mod enters_attacking;
+mod enters_with;
 mod escalate;
+mod exile_activation;
 mod exile_counters;
 mod exile_event_card;
 mod exile_trig_and_dig_hand;
+mod exiled_with;
 mod first_attack_and_combat;
 mod first_draw_and_found_face_down;
 mod first_matching_spell;
 mod flanking;
 mod flash_then_sacrifice;
 mod flip_omen_set_state_meld;
+mod fought;
+mod gains_suspend;
 mod granted_abilities_and_phasing;
 mod granted_cycling;
 mod granted_replicate;
@@ -83,8 +92,10 @@ mod graveyard_and_facedown_casting;
 mod greatest_power;
 mod greatest_toughness;
 mod hand_to_library;
+mod harmonize;
 mod haunt;
 mod instead_of;
+mod increment_and_recover;
 mod land_transformations;
 mod lane_effects;
 mod lane_mixed2;
@@ -104,6 +115,7 @@ mod lane_triggers2_history;
 mod lane_triggers2_that_player;
 mod last_known;
 mod library_costs;
+mod library_place;
 mod library_top;
 mod life_gain;
 mod looks_and_prompts;
@@ -111,6 +123,7 @@ mod loses_all_other;
 mod mana;
 mod mana_from_creatures;
 mod mana_on_named_spells;
+mod mill_cost;
 mod modal_activated;
 mod modes_instead;
 mod more_static_rules;
@@ -120,9 +133,12 @@ mod names;
 mod noncombat_damage;
 mod once_each_turn_choice;
 mod once_each_turn_copy;
+mod outside;
 mod own_alternative_cost;
 mod paradigm;
 mod pick_each;
+mod play_receipts;
+mod play_remembered;
 mod powerstone;
 mod preparation;
 mod prevention_shields;
@@ -130,6 +146,7 @@ mod price_together;
 mod promo_w3w4_defects;
 mod provoke;
 mod put_into_graveyard;
+mod random_targets;
 mod regeneration_prohibitions;
 mod replacements_and_prevention;
 mod reselect_attacked;
@@ -142,9 +159,11 @@ mod stated_restrictions;
 mod static_rules;
 mod storm;
 mod tokens;
+mod top_face_down;
 mod transforms;
 mod triggers;
 pub(super) mod untap_scope;
+mod until_cast;
 mod wave10a_freerunning_sneak_sunburst_ravenous_graft_endure;
 mod wave10b_splice_awaken_conspire_cipher_champion_tribute;
 mod wave11a_fixes_and_replacements;
@@ -362,7 +381,8 @@ fn entry(card: u32) -> DeckEntry {
 
 /// [`bench`] at the current rules revision
 /// ([`baylee_core::preset::RULES_REVISION`]), as a new table plays it;
-/// [`bench`] plays revision 0, as training and every older record do.
+/// [`bench`] plays revision 0, as training and every older record do, unless
+/// the run says another (`testkit::rules_revision`).
 pub(super) fn bench_now<const N: usize>(
     seed: u64,
     cards: Vec<&'static CardDef>,
@@ -379,7 +399,7 @@ pub(super) fn bench<const N: usize>(
     cards: Vec<&'static CardDef>,
     seats: [Seat; N],
 ) -> Bench {
-    bench_at(0, seed, cards, seats)
+    bench_at(crate::engine::testkit::rules_revision(), seed, cards, seats)
 }
 
 /// [`bench`] at rules revision `revision`.

@@ -7,7 +7,7 @@ use crate::zone::ZoneLocation;
 use baylee_cards_dsl::KeywordSet;
 use baylee_cards_dsl::{Amount, Condition, PlayerRel, ZoneSel};
 use baylee_core::ids::{CardIndex, SubtypeId};
-use baylee_core::preset::{FormatId, GamePreset, HouseRules, SeatController, SeatSpec};
+use baylee_core::preset::{FormatId, GamePreset, SeatController, SeatSpec};
 use baylee_core::types::{SubtypeSet, TypeSet};
 
 /// No cards: these tests are about keywords, not about whichever
@@ -42,7 +42,7 @@ fn empty_state() -> GameState {
             rules: baylee_core::card_metadata::RulesMetadata::default(),
             format: FormatId::Freeform,
             seed: 1,
-            house_rules: HouseRules::default(),
+            house_rules: crate::engine::testkit::house_rules(),
             modifiers: vec![],
             prints: vec![],
             seats: vec![seat(), seat()],

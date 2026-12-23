@@ -5348,6 +5348,7 @@ impl Tx<'_> {
                     | "PlayWindow::UntilYourNextTurn"
                     | "PlayWindow::UntilYourNextUpkeep"
                     | "PlayWindow::ThroughYourNextTurn"
+                    | "PlayWindow::UntilYourNextEndStep"
             )
             && spec.mana != "ExileMana::AnyColor"
         {
@@ -6287,6 +6288,7 @@ impl Tx<'_> {
             ));
         }
         let next_sub = ep.take("SubAbility");
+        Self::zones_drop_repeated_affected(&mut ep);
         if let Some(key) = ep.first_key() {
             return self.deny(format!("unclaimed parameter `Effect.{key}`"));
         }
@@ -6423,6 +6425,8 @@ impl Tx<'_> {
             Some("AsLongAsInPlay" | "UntilHostLeavesPlay") if !self.on_a_spell => {
                 "PlayWindow::WhileSourceOnBattlefield"
             }
+            Some("AsLongAsControl") if !self.on_a_spell => "PlayWindow::WhileYouControlSource",
+            Some("UntilYourNextEndStep") => "PlayWindow::UntilYourNextEndStep",
             Some("Permanent") => {
                 if desc_lower.contains("you control") {
                     return self
@@ -6462,6 +6466,7 @@ impl Tx<'_> {
         {
             cast_only = true;
         }
+        cast_only |= spell_types.is_none() && self.zones_only_casts();
         let free = match sp.take("MayPlayWithoutManaCost").as_deref() {
             None | Some("False") => false,
             Some("True") => true,
@@ -7228,7 +7233,6 @@ impl Tx<'_> {
             }
             Some("Enchanted" | "Equipped")
                 if !self.on_a_spell
-                    && !self.cost_sacrifices_self
                     && target == "TargetSpec::AnyPlayer"
                     && origin == "Battlefield" =>
             {
@@ -7241,6 +7245,7 @@ impl Tx<'_> {
                         "Effect::ReturnAllToHand { filter: &Filter::AttachedToBySource, opponents_only: false }"
                             .to_string(),
                     ]),
+                    "Library" => self.zones_host_into_library(p),
                     _ => self.deny(format!("`ChangeZone` of `Defined$ Enchanted` to `{destination}`")),
                 };
             }
@@ -8643,12 +8648,14 @@ impl Tx<'_> {
                 || body.contains("ExileFromGraveyard")
                 || body.contains("ExileFromHand")
                 || body.contains("ExilePermanent")
-                || body.contains("Effect::ExileGraveyard")
+                || (body.contains("Effect::ExileGraveyard")
+                    && !body.contains("Effect::LinkRemembered"))
                 || body.contains("Effect::exile(")
                 || (body.contains("Effect::ExileAll {") && body.contains("linked: false"))
                 || (body.contains("ChangeZoneAll")
                     && body.contains("Origin$ Graveyard")
-                    && body.contains("Destination$ Exile"))
+                    && body.contains("Destination$ Exile")
+                    && !self.zones_is_exile_with_source(body))
         };
         self.body.abilities.iter().any(|b| check_cost_line(b))
             || self.svars.values().any(|b| check_cost_line(b))
@@ -9272,7 +9279,9 @@ impl Tx<'_> {
         };
         if !explicit_chooser
             && owner_rel == "PlayerRel::EachPlayer"
-            && self.oracle.to_ascii_lowercase().contains("their graveyard")
+            && crate::lines::without_reminder(self.oracle)
+                .to_ascii_lowercase()
+                .contains("their graveyard")
         {
             return Some(vec![format!(
                 "Effect::RepeatEach {{ domain: RepeatDomain::EachPlayer, effects: &[\
@@ -11742,6 +11751,7 @@ impl Tx<'_> {
         self.wave28_copy_mods_pre(p, &mut mods)?;
         Self::copy_mods_extra(p, allow_keep_self_name, &mut mods)?;
         self.wave28_copy_mods_post(p, allow_keep_self_name, &mut mods)?;
+        self.copy_ending(p, &mut mods)?;
         Some(mods)
     }
 
@@ -11881,7 +11891,7 @@ impl Tx<'_> {
             Some(_) => return None,
         };
         let haste_until_eot = CopyHaste::take(p)?;
-        let cleanup = match p.take("AtEOT").or_else(|| p.take("AtEOTTrig")).as_deref() {
+        let cleanup = match p.take("AtEOT").as_deref() {
             None => "CopyCleanup::None",
             Some("Sacrifice") => "CopyCleanup::SacrificeAtNextEndStep",
             Some("Exile") => "CopyCleanup::ExileAtNextEndStep",
@@ -11934,32 +11944,13 @@ impl Tx<'_> {
                 Some(raw) => self.amount_or_count_ext(&raw)?,
             }
         };
-        // `AtEOTTrig$` is an ability of the copy itself ("except it has […]
-        // \"At the beginning of the end step, sacrifice this token\""):
-        // whoever controls the token by then has the trigger, and a copy of the
-        // token has the ability too (CR 707.9a). `AtEOT$` is the delayed
-        // ability of whoever made the token.
-        let own_ending = match (p.peek("AtEOT"), p.peek("AtEOTTrig")) {
-            (None, Some("Sacrifice")) => Some("Effect::SacrificeSelf"),
-            (None, Some("Exile")) => Some("Effect::exile(TargetSpec::ThisObject)"),
-            _ => None,
-        };
-        if own_ending.is_some() {
-            p.take("AtEOTTrig");
-        }
         let (tapped, attacking, haste_until_eot, cleanup) = Self::take_copy_permanent_riders(p)?;
         let optional = match p.take("Optional").as_deref() {
             None | Some("False") => false,
             Some("True") => true,
             Some(_) => return None,
         };
-        let mut mods = self.copy_mods(p, false)?;
-        if let Some(ending) = own_ending {
-            mods.push(format!(
-                "CopyMod::GrantAbility(&triggered!(Trigger::StepBegin {{ step: StepKind::End, \
-                 whose: PlayerRel::EachPlayer }}, &[{ending}]))"
-            ));
-        }
+        let mods = self.copy_mods(p, false)?;
         let mods_list = mods.join(", ");
         let populate = match p.take("Populate").as_deref() {
             None | Some("False") => false,
@@ -12076,6 +12067,19 @@ impl Tx<'_> {
             Some(def)
                 if self.exiled_the_event_card.is_some() && self.is_event_object_defined(def) =>
             {
+                let plain = !tapped && !attacking && haste_until_eot == CopyHaste::None;
+                if plain
+                    && cleanup == "CopyCleanup::None"
+                    && controller == "PlayerRel::You"
+                    && self.zones_copies_what_died()
+                {
+                    return Some(wrap(&|amt| {
+                        format!(
+                            "Effect::CreateTokenCopyOfDeparted {{ amount: {amt}, \
+                             mods: &[{mods_list}] }}"
+                        )
+                    }));
+                }
                 return self.deny("a copy of what died after its card was exiled".to_string());
             }
             Some(def)

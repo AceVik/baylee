@@ -18,7 +18,7 @@ fn table(order_triggers: bool) -> Duel {
         .house_rules(HouseRules {
             two_headed_giant: true,
             order_triggers,
-            ..HouseRules::default()
+            ..crate::engine::testkit::house_rules()
         })
 }
 

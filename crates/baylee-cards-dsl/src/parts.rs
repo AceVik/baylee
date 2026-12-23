@@ -150,6 +150,7 @@ macro_rules! nothing_inside {
 }
 
 nothing_inside!(
+    baylee_core::ids::SeatSet,
     bool,
     i8,
     i16,

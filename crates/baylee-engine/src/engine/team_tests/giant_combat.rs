@@ -33,7 +33,7 @@ fn game_with_defender(creature: CardIndex, defending: &[CardIndex]) -> Game {
         .battlefield(3, &[GRIZZLY_BEARS, SWAMP])
         .house_rules(HouseRules {
             two_headed_giant: true,
-            ..HouseRules::default()
+            ..crate::engine::testkit::house_rules()
         })
         .start();
     keep_mulligans(&mut engine);

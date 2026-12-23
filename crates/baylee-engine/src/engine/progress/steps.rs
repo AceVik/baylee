@@ -419,6 +419,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 });
             }
         }
+        // "Until your next end step" ends as that end step begins.
+        if next_step == Step::End {
+            for active in self.active_heads() {
+                self.state.play_permissions.retain(|permission| {
+                    permission.player != active || !permission.window.expires_at_end_step()
+                });
+            }
+        }
         if next_step == Step::CombatBegin {
             // A combat phase begins with its beginning of combat step
             // (CR 506.1); a skipped one never reaches it.

@@ -261,7 +261,8 @@ fn choose_card_delayed_target_and_psychic_purge_unlocks_and_refusals() {
          SVar:DBChoose:DB$ NameCard | ValidCards$ Creature | SubAbility$ DBGoad\n\
          SVar:DBGoad:DB$ Goad | Defined$ Valid Creature.NamedCard"
     ));
-    assert!(refused(
+    // The card says whose library it is, where its script allows any player.
+    let searched = read(
         "Name:Dispossess\nManaCost:2 B\nTypes:Sorcery\n\
          A:SP$ NameCard | Defined$ You | ValidCards$ Card.Artifact | SubAbility$ ExileYard\n\
          SVar:ExileYard:DB$ ChangeZone | Origin$ Graveyard | Destination$ Exile | ValidTgts$ Player | ChangeType$ Card.NamedCard | Chooser$ You | ChangeNum$ NumInYard | Hidden$ True | SubAbility$ ExileHand\n\
@@ -270,8 +271,16 @@ fn choose_card_delayed_target_and_psychic_purge_unlocks_and_refusals() {
          SVar:NumInLib:TargetedPlayer$CardsInLibrary\n\
          SVar:NumInHand:TargetedPlayer$CardsInHand\n\
          SVar:NumInYard:TargetedPlayer$CardsInGraveyard\n\
-         Oracle:Choose an artifact card name. Search target opponent's graveyard, hand, and library for any number of cards with the chosen name and exile them. Then that player shuffles."
-    ));
+         Oracle:Choose an artifact card name. Search target opponent's graveyard, hand, and library for any number of cards with the chosen name and exile them. Then that player shuffles.",
+    );
+    assert!(
+        searched.abilities[0].contains("targets = Some(TargetReq::one(TargetSpec::AnyOpponent))")
+            && searched.abilities[0].contains(
+                "Effect::ExileNamed { whose: PlayerRel::Chosen, most: None, all: false, from_hand: false }"
+            ),
+        "{}",
+        searched.abilities[0]
+    );
     assert!(refused(
         "Name:Conundrum Sphinx\nManaCost:2 U U\nTypes:Creature Sphinx\nPT:4/4\n\
          T:Mode$ Attacks | ValidCard$ Card.Self | Execute$ EachName\n\

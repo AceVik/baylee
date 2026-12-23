@@ -2419,7 +2419,8 @@ impl Tx<'_> {
             Some("UntilTheEndOfYourNextTurn") => "PlayWindow::ThroughYourNextTurn",
             Some("UntilYourNextTurn") => "PlayWindow::UntilYourNextTurn",
             Some("UntilYourNextUpkeep") => "PlayWindow::UntilYourNextUpkeep",
-            Some("AsLongAsControl") => "PlayWindow::WhileSourceOnBattlefield",
+            Some("AsLongAsControl") => "PlayWindow::WhileYouControlSource",
+            Some("UntilYourNextEndStep") => "PlayWindow::UntilYourNextEndStep",
             _ => return None,
         };
         let gift_cond = if ep.peek("ConditionPresent") == Some("Card.Self+PromisedGift") {
@@ -2450,7 +2451,7 @@ impl Tx<'_> {
             return None;
         }
         let cast_only = match stp.take("Affected").as_deref() {
-            Some("Card.IsRemembered") => false,
+            Some("Card.IsRemembered") => self.zones_only_casts(),
             Some("Card.IsRemembered+nonLand" | "Card.nonLand+IsRemembered") => true,
             _ => return None,
         };

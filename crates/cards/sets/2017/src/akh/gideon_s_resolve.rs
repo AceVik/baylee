@@ -13,7 +13,7 @@ card!(
     oracle_id = "71c5718f-580d-4993-8492-81b7a557d10c",
     scryfall_id = "a30b8c40-39ac-423f-b7da-845a16cd1b63",
     color_identity = ColorSet::from_slice(&[Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Gideon's Resolve",
         mana_cost = mana!("{4}{W}"),
@@ -23,11 +23,9 @@ card!(
         triggered!(
             Trigger::ETB,
             &[Effect::MayDo {
-                effects: &[Effect::MayDo {
-                    effects: &[Effect::SearchLibraryOrGraveyard {
-                        filter: &SEARCH1,
-                        find: &Find::HAND
-                    }]
+                effects: &[Effect::SearchLibraryOrGraveyard {
+                    filter: &SEARCH1,
+                    find: &Find::HAND
                 }]
             }]
         ),

@@ -259,6 +259,12 @@ fn condition_matches(
             {
                 object
             }
+            // The spell whose payment increment asks about (CR 702.191a).
+            GameEvent::SpellCast { object, .. }
+                if matches!(condition, Condition::EventManaSpentAboveStats) =>
+            {
+                object
+            }
             _ => return None,
         };
         state
@@ -523,9 +529,18 @@ fn graveyard_triggers(
                 }
                 // The cards put into graveyards by one instruction are one
                 // event, and what exists right after it is asked (CR 603.10):
-                // a card milled first sees the one milled with it.
+                // a card milled first sees the one milled with it. A death is
+                // looked at from right before it (CR 603.10a): a creature that
+                // dies with another was not in the graveyard yet.
                 let asked_at = if matches!(firing.trigger, Trigger::PutIntoGraveyard { .. }) {
                     event_groups::last_seq_of_move(events, at)
+                } else if expected_zone == Zone::Graveyard
+                    && trigger_looks_back(firing.trigger)
+                    // COMPAT(rules_revision 6): below it such a card saw what
+                    // died with it when its own row came first.
+                    && state.rules_revision >= 6
+                {
+                    event_groups::first_seq_of_move(events, at).saturating_sub(1)
                 } else {
                     entry.seq
                 };

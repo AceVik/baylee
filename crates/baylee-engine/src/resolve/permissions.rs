@@ -123,10 +123,14 @@ pub(super) fn grant_exile_permission(
     let source_ref = super::source_version(state, res)
         .or_else(|| state.object(res.source).map(|o| o.version))
         .filter(|&ver| {
-            permission.window != baylee_cards_dsl::PlayWindow::WhileSourceOnBattlefield
+            let controlled =
+                permission.window == baylee_cards_dsl::PlayWindow::WhileYouControlSource;
+            (!controlled
+                && permission.window != baylee_cards_dsl::PlayWindow::WhileSourceOnBattlefield)
                 || (state.object(res.source).is_some_and(|o| {
                     o.zone == crate::zone::Zone::Battlefield
                         && o.version == ver
+                        && (!controlled || o.controller == res.controller)
                         && !o.status.contains(crate::object::Status::PHASED_OUT)
                 }) && state
                     .object(res.on_stack)
@@ -188,6 +192,7 @@ pub(super) fn exile_top_with_permission(
     who: PlayerRel,
     count: &baylee_cards_dsl::Amount,
     permission: baylee_cards_dsl::ExilePermission,
+    face_down: bool,
 ) -> Option<Pending> {
     let n =
         crate::eval::amount_with_context(count, state, res.controller, res.rule_context(), res.x)
@@ -206,6 +211,9 @@ pub(super) fn exile_top_with_permission(
                 )
                 .is_ok()
             {
+                if face_down {
+                    super::hidden_exile::turn_down_for(state, res, card, res.controller);
+                }
                 grant_exile_permission(state, res, card, permission);
             }
         }

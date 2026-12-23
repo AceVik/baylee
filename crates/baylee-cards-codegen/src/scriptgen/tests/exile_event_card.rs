@@ -101,11 +101,13 @@ fn remembering_without_a_may_is_refused() {
     )));
 }
 
-/// "A copy of that creature" is the creature as it died. The event's object is
-/// the card in exile by then, which is not the same when the creature was a
-/// copy of another or had its back face up.
+/// "A copy of that creature" is the creature as it died, and the event's
+/// object is the card in exile by then, which is not the same when the
+/// creature was a copy of another or had its back face up. Only the printed
+/// sentence says that the dead creature is meant, and these scripts print
+/// none (`lane_zones_b.rs` has the one that does).
 #[test]
-fn a_copy_of_what_died_is_refused_after_the_exile() {
+fn a_copy_of_what_died_is_refused_without_the_sentence() {
     for remember in ["", " | RememberChanged$ True"] {
         assert!(refuses(&script(
             "Origin$ Battlefield | ValidCard$ Creature.!token+YouCtrl | OptionalDecider$ You",

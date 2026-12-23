@@ -37,8 +37,8 @@ card!(
     abilities = &[spell!(&[Effect::PeekAndReveal {
         library: PlayerRel::You,
         count: Amount::X,
-        reveal_all: true,
-        reveal_chosen: false,
+        reveal_all: false,
+        reveal_chosen: true,
         filter: &DIG1,
         min_pick: 0,
         max_pick: u8::MAX,

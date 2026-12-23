@@ -66,7 +66,7 @@ mod tests {
                     },
                 ],
                 free_mulligans: Some(0),
-                ..HouseRules::default()
+                ..crate::engine::testkit::house_rules()
             })
             .start()
     }

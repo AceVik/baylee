@@ -82,7 +82,11 @@ impl AttackRules<'_> {
     ) -> bool {
         let mut full = Vec::new();
         for &d in legal {
-            if !self.untaxed_allows(creature, d) || self.requirement_score(creature, d) < score {
+            // One that is asked to move over does not sit down again where it was.
+            if tried.contains(&d)
+                || !self.untaxed_allows(creature, d)
+                || self.requirement_score(creature, d) < score
+            {
                 continue;
             }
             match self.cap_of(d) {

@@ -13,7 +13,7 @@ card!(
     oracle_id = "b3779fbe-7701-433b-afad-bebd6096a3c8",
     scryfall_id = "7026c374-0776-403b-86fd-5092677fd5c9",
     color_identity = ColorSet::from_slice(&[Color::Green, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ajani's Aid",
         mana_cost = mana!("{2}{G}{W}"),
@@ -23,11 +23,9 @@ card!(
         triggered!(
             Trigger::ETB,
             &[Effect::MayDo {
-                effects: &[Effect::MayDo {
-                    effects: &[Effect::SearchLibraryOrGraveyard {
-                        filter: &SEARCH1,
-                        find: &Find::HAND
-                    }]
+                effects: &[Effect::SearchLibraryOrGraveyard {
+                    filter: &SEARCH1,
+                    find: &Find::HAND
                 }]
             }]
         ),

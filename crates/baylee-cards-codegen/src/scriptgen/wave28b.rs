@@ -1410,9 +1410,11 @@ impl Tx<'_> {
         }
         if api == "PutCounter"
             && matches!(p.peek("RememberCards"), None | Some("True"))
-            && single_target
             && !targets_a_player
-            && target.is_some_and(|t| t.starts_with("TargetSpec::Object("))
+            && target.is_some_and(|t| {
+                (single_target && t.starts_with("TargetSpec::Object("))
+                    || (targets_here && t.starts_with("TargetSpec::ObjectOfEachOpponent("))
+            })
             && sub.is_some()
             && let Some(fx) = self.wave28b_put_counter_while_counter_remains(p, sub)
         {

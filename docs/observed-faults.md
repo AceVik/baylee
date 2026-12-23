@@ -4328,6 +4328,48 @@ reader refuses both for it. The fix keeps the copiable values and the ability
 list with the departed incarnation and gives the DSL a way to name it after a
 move; it changes how existing cards play, so it belongs to a rules revision.
 
+## Found while repairing the haste of token copies, 2026-12-23
+
+### 92. The sacrifice of a copy at the next end step does not use the stack — KNOWN
+
+"Create a token that's a copy of … Sacrifice it at the beginning of the next
+end step" is a delayed triggered ability (CR 603.7) and goes on the stack like
+any other (CR 603.3), where players can respond to it and Stifle can counter
+it. `CopyCleanup::SacrificeAtNextEndStep` and `SacrificeAtEndOfCombat` register
+`DelayedAction::Sacrifice` instead (`resolve/tokens/copy_tokens.rs`,
+`schedule_cleanup`), which `engine/progress/delayed.rs` carries out on the
+spot, before anybody has priority. Measured: with Stifle ready in the end step,
+the stack is empty and the token is gone. The exile form is right: it registers
+`DelayedAction::TriggerAbout`, which is the shape to follow.
+
+The same action is registered in three more places: twice in
+`resolve/tokens.rs`, for `sacrifice_at_next_end_step: true`, and once in
+`engine/disguise.rs`, for encore (`create_encore_token`, CR 702.141a).
+
+- The copy form: Blastoneuron; Cabaretti Confluence; Calamity, Galloping
+  Inferno; Chrome Dome; Determined Iteration; Devastating Onslaught; Feldon of
+  the Third Path; Gray and Adira, Forever Joined; Jaxis, the Troublemaker;
+  Loki, the Deceiver; Mishra, Eminent One; Molten Duplication; Orthion, Hero
+  of Lavabrink; Redoubled Stormsinger; Saheeli, Radiant Creator; Saheeli, the
+  Sun's Brilliance; Sandstorm Crasher; Sun-Blessed Guardian; Tasha Yar, Out of
+  Time; Tempestra, Dame of Games; The Fire Crystal; The Jolly Balloon Man;
+  Venser, Fervent Forger.
+- The copy form only below rules revision 6, in their old definitions:
+  Chandra, Flameshaper; Electroduplicate; Minion Reflector. They print the
+  sacrifice as an ability of the token, and from revision 6 the token has it.
+- `sacrifice_at_next_end_step: true`: Dalkovan Encampment; Fable of the Mirror
+  Breaker; Fire Navy Trebuchet; Kiki-Jiki, Mirror Breaker; War Effort.
+- At the end of combat: Phantom Steed.
+- Encore: Amphin Mutineer; Angel of Indemnity; Belonging; Briarblade Adept;
+  Broodmate Tyrant; Coastline Marauders; Elvish Dreadlord; Exquisite
+  Huntmaster; Fin-Clade Fugitives; Impulsive Pilferer; Impulsivity;
+  Jubilation; Kangee's Lieutenant; Kinsbaile Courier; Lamentation; Mist
+  Dancer; Phyrexian Triniform; Rakshasa Debaser; Soul of Eternity;
+  Spellbinding Soprano; Subterfuge; Trove Tracker; and every card Wire
+  Surgeons gives encore.
+
+The repair changes how recorded games play, so it belongs to a rules revision.
+
 ## Found while reviewing the third bundle's cards, 2026-12-23
 
 ### 93. A team's two heads halve its life one after the other — KNOWN

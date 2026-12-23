@@ -15,7 +15,7 @@ card!(
     oracle_id = "d306de95-a80e-4e85-b7d2-36c6ea769b15",
     scryfall_id = "01de51d1-bbea-407c-b19e-dfef7fce1510",
     color_identity = ColorSet::from_slice(&[Color::Red, Color::White]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Raven Clan War-Axe",
         mana_cost = mana!("{1}{R}{W}"),
@@ -27,11 +27,9 @@ card!(
         triggered!(
             Trigger::ETB,
             &[Effect::MayDo {
-                effects: &[Effect::MayDo {
-                    effects: &[Effect::SearchLibraryOrGraveyard {
-                        filter: &SEARCH1,
-                        find: &Find::HAND
-                    }]
+                effects: &[Effect::SearchLibraryOrGraveyard {
+                    filter: &SEARCH1,
+                    find: &Find::HAND
                 }]
             }]
         ),
