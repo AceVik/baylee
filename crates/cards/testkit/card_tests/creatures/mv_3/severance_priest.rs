@@ -40,5 +40,9 @@ fn the_owner_of_the_exiled_card_gets_the_spirit() {
     let made = tokens_of(&e, P1);
     assert_eq!(made.len(), 1);
     assert_eq!(pt(&e, made[0]), (5, 5));
-    assert_eq!(kit::zone_of(&e, theirs), Zone::Exile, "the card stays there");
+    assert_eq!(
+        kit::zone_of(&e, theirs),
+        Zone::Exile,
+        "the card stays there"
+    );
 }
