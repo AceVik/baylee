@@ -568,6 +568,7 @@ fn a_card_nobody_knows_is_not_repeated() {
     let start = Step::Start {
         seats: vec![1],
         life: None,
+        lands: false,
         cards: vec![made_up.into()],
     };
     say(&mut app, "I start with a card of mine", vec![start]);

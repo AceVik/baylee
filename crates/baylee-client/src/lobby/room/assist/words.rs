@@ -257,69 +257,12 @@ pub(super) fn line(lang: Lang, table: &Table, what: &What) -> String {
             Phrase::RoomStepsUnfix
         }
         .fill(lang, &[&who(*player)]),
-        What::Chairs(n) => number(
-            Phrase::RoomPlayers,
-            table.chairs.len().to_string(),
-            n.to_string(),
-        ),
-        What::Game(kind) => number(
-            Phrase::CheckFormat,
-            game(lang, game_of(table)),
-            game(lang, *kind),
-        ),
-        What::Life(n) => number(
-            Phrase::CreateLife,
-            setup.starting_life.to_string(),
-            n.to_string(),
-        ),
-        What::Mulligans(n) => number(
-            Phrase::CreateMulligans,
-            setup.free_mulligans.to_string(),
-            n.to_string(),
-        ),
-        What::Loops(rule) => {
-            let to = match rule {
-                TableLoops::Off => Phrase::TableLoopsOff,
-                TableLoops::Break => Phrase::TableLoopsBreak,
-                TableLoops::Draw => Phrase::TableLoopsDraw,
-            };
-            number(
-                Phrase::CreateLoops,
-                setup
-                    .loop_policy
-                    .map(|policy| loops(policy).text(lang).to_owned())
-                    .unwrap_or_default(),
-                to.text(lang).to_owned(),
-            )
-        }
-        What::Start {
-            who: player,
-            life,
-            cards: names,
-            unknown,
-        } => {
-            let mut parts: Vec<String> = life
-                .iter()
-                .map(|n| Phrase::RoomSeatLife.fill(lang, &[&n.to_string()]))
-                .collect();
-            parts.extend(cards(names));
-            parts.extend(unknown.clone());
-            Phrase::RoomStepsStart.fill(lang, &[&who(*player), &parts.join(", ")])
-        }
-        What::ClearStart { who: player } => {
-            Phrase::RoomStepsStartPlain.fill(lang, &[&who(*player)])
-        }
-        What::CopyStart { who: player, from } => {
-            Phrase::RoomStepsStartLike.fill(lang, &[&who(*player), &who(*from)])
-        }
-        What::Name(name) => number(Phrase::RoomName, table.name.clone(), name.clone()),
         What::TeamName { team: at, name } => change(
             lang,
             &numbered(lang, *at),
             &team(lang, table, *at),
             name.as_deref().unwrap_or(&numbered(lang, *at)),
         ),
-        What::BanList(list) => ban_list(lang, table, list.as_ref().map(|(_, name)| name.as_str())),
         What::House { who, level: key } => on_seat(*who, &level(lang, *key)),
         What::Model { who, model } => on_seat(
             *who,

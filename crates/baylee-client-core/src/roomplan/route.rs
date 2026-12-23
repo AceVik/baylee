@@ -203,10 +203,13 @@ impl Way {
         // The host's first: the table is held to its format.
         for own in [true, false] {
             for next in goal.table.chairs.iter().filter(|next| next.you == own) {
+                // One empty chair stands for another here: which of them went
+                // with a room that shrank is not looked for.
+                let Some(decks) = &next.decks else {
+                    continue;
+                };
                 let seat = self.table.seat_of(next.who)?;
-                if let Some(decks) = &next.decks
-                    && self.table.chair(seat)?.decks.as_ref() != Some(decks)
-                {
+                if self.table.chair(seat)?.decks.as_ref() != Some(decks) {
                     self.press(Press::Decks {
                         seat,
                         decks: decks.clone(),

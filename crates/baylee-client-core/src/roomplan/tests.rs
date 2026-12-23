@@ -1226,6 +1226,25 @@ fn a_room_that_shrinks_may_be_told_as_it_is_then() {
     assert_eq!(sides(&after), [7, 1, 2]);
 }
 
+#[test]
+fn it_does_not_matter_which_empty_chair_goes_with_a_room_that_shrinks() {
+    let mut room = people(&[1, 2]);
+    room.seats.extend([free(2), free(3)]);
+    let it = proposal(
+        &room,
+        "Swap the two free seats and leave three",
+        vec![
+            Step::Seating {
+                order: vec![2, 1, 4, 3],
+            },
+            Step::Chairs { count: 3 },
+        ],
+    );
+    let after = walked(&it);
+    assert_eq!(after.chairs.len(), 3);
+    assert_eq!(who(&after)[..2], ["Bruno", "Ava"]);
+}
+
 /// Small numbers from a seed, the same in every run.
 struct Numbers(u64);
 

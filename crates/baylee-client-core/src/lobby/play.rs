@@ -387,7 +387,7 @@ pub(crate) fn format_of<'a>(
 }
 
 /// The format every deck of a table is held to; `None` where it takes any.
-pub fn held<'a>(format: Option<&'a str>) -> Option<&'a str> {
+pub fn held(format: Option<&str>) -> Option<&str> {
     format.filter(|&format| format != DUEL && format != MIXED && format != "freeform")
 }
 

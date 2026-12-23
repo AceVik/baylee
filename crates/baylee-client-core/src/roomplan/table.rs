@@ -244,8 +244,7 @@ impl Table {
                 .seats
                 .iter()
                 .find(|seat| seat.host)
-                .map(|seat| seat.format.clone())
-                .unwrap_or_default(),
+                .map_or_default(|seat| seat.format.clone()),
             labels: game.team_name_book().cloned().unwrap_or_default(),
             places: game.places.clone(),
             local,
