@@ -1876,6 +1876,32 @@ Do not turn evaluation fixtures, branch counterfactuals or held-out diagnostics
 into training labels. Compare current source and candidate with the same
 validator/runtime before attributing a metric difference to learning.
 
+### Absolute duel target against the fair house
+
+The separate Rust check in `baylee_train_ops::evaluation::fair_duel` currently
+uses synthetic receipts. It cannot certify a model on its own. Before using
+real games, independently verify the plan digest, model and runtime, house
+profiles, resource limits, legal decks, round-robin schedule, excluded seeds
+and engine receipts. Freeze the sample size before play. Keep development
+games and earlier confirmation attempts out of the sample.
+
+Play both Sharp and Expert in each of Standard, Highlander and Commander
+under current ranked rules with fair scouting and foresight enabled. A
+table fixes the decks in seat order, shuffle, house seed and starting seat.
+The network plays each seat once per opponent. Reject the entire comparison
+if any required game is missing, duplicated, capped, aborted or unclean.
+
+Average the two game scores per table, awarding half a point for a draw.
+The provisional target is 60% of available points in every comparison.
+For independent shuffles on this fixed schedule, subtract
+`sqrt(ln(6 / 0.05) / (2 * tables))` from each mean, flooring at zero.
+This gives simultaneous one-sided 95% lower bounds using Hoeffding's
+inequality and a Bonferroni correction. Require all six bounds to reach
+the target. This statement concerns the registered deck schedule only.
+Do not extend the run based on intermediate scores.
+
+### Keeping deck pairings separate from shuffles
+
 A fresh seed set is fresh shuffles, not fresh pairings. `eval4` seats deck
 `(table · seats + seat) mod n` whatever `--first-seed` is, so the test and the
 fresh runs of one protocol meet the same pairs of decks: at two seats and an
