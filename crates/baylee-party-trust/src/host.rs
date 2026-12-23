@@ -7,14 +7,21 @@ use crate::{HostId, JoinCode, TrustError};
 use central_crypto::Context;
 use central_crypto::opaque::Enrollment;
 use central_crypto::opaque::server::{Attempt, Record, ServerKeys};
-use ring::rand::SystemRandom;
-use ring::signature::Ed25519KeyPair;
 use rustls::ServerConfig;
 use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer};
 use rustls::server::{AlwaysResolvesServerRawPublicKeys, NoServerSessionStorage};
 use rustls::sign::CertifiedKey;
 use std::fmt;
 use std::sync::Arc;
+use zeroize::Zeroizing;
+
+/// What stands before the 32 random bytes of an Ed25519 key in PKCS#8 (RFC 8410
+/// section 7). Written here, because nobody else's way to make one wipes it.
+const PKCS8: [u8; 16] = [
+    0x30, 0x2e, 2, 1, 0, 0x30, 5, 6, 3, 0x2b, 0x65, 0x70, 4, 0x22, 4, 0x20,
+];
+
+const SEED: usize = 32;
 
 /// The key of one party, made when it opens and gone when it ends.
 pub struct HostKey {
@@ -28,9 +35,11 @@ impl HostKey {
     /// # Errors
     /// [`TrustError::NoKey`] when the operating system gives no randomness.
     pub fn generate() -> Result<Self, TrustError> {
-        let document =
-            Ed25519KeyPair::generate_pkcs8(&SystemRandom::new()).map_err(|_| TrustError::NoKey)?;
-        let private = PrivatePkcs8KeyDer::from(document.as_ref());
+        let mut document = Zeroizing::new([0; PKCS8.len() + SEED]);
+        let (head, seed) = document.split_at_mut(PKCS8.len());
+        head.copy_from_slice(&PKCS8);
+        getrandom::fill(seed).map_err(|_| TrustError::NoKey)?;
+        let private = PrivatePkcs8KeyDer::from(&document[..]);
         let signing =
             rustls::crypto::ring::sign::any_eddsa_type(&private).map_err(|_| TrustError::NoKey)?;
         let public = signing.public_key().ok_or(TrustError::NoKey)?;

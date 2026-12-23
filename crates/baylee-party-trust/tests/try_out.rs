@@ -11,6 +11,9 @@ use baylee_party_trust::host::{CodeLock, HostKey};
 use baylee_party_trust::knock::{Door, Knock, MAX_MESSAGE};
 use baylee_party_trust::tls::{self, Line};
 use baylee_party_trust::{HostId, JoinCode, TrustError};
+use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer};
+use rustls::server::AlwaysResolvesServerRawPublicKeys;
+use rustls::sign::CertifiedKey;
 use rustls::{ClientConnection, Connection, ServerConnection};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
@@ -313,4 +316,34 @@ fn a_websocket_with_a_bearer_header_runs_inside() {
     socket.send(frame.clone()).unwrap();
     assert_eq!(socket.read().unwrap(), frame);
     assert_eq!(host.join().unwrap(), "Bearer ticket");
+}
+
+/// Whoever connected once has the host's public key and can show it. What they
+/// cannot do is sign with it.
+#[test]
+fn a_host_that_shows_a_key_it_does_not_have_gets_no_connection() {
+    // An Ed25519 key in PKCS#8, up to its 32 bytes.
+    const PKCS8: [u8; 16] = [
+        0x30, 0x2e, 2, 1, 0, 0x30, 5, 6, 3, 0x2b, 0x65, 0x70, 4, 0x22, 4, 0x20,
+    ];
+    let signing = |seed: u8| {
+        let document = [PKCS8.to_vec(), vec![seed; 32]].concat();
+        let key = PrivatePkcs8KeyDer::from(document);
+        rustls::crypto::ring::sign::any_eddsa_type(&key).unwrap()
+    };
+    let key = signing(1);
+    let shown = key.public_key().unwrap();
+    let host = HostId::of_key(&shown).unwrap();
+    for (seed, honest) in [(1, true), (2, false)] {
+        let shown = CertificateDer::from(shown.as_ref().to_vec());
+        let certified = Arc::new(CertifiedKey::new(vec![shown], signing(seed)));
+        let mut config = (*HostKey::generate().unwrap().server_config()).clone();
+        config.cert_resolver = Arc::new(AlwaysResolvesServerRawPublicKeys::new(certified));
+        let config = Arc::new(config);
+        for guest in [tls::to_the_door(), tls::to_the_party(host)] {
+            let guest = ClientConnection::new(guest, tls::server_name()).unwrap();
+            let host = ServerConnection::new(config.clone()).unwrap();
+            assert_eq!(Session::join(guest, host).is_ok(), honest);
+        }
+    }
 }

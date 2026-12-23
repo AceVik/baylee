@@ -2739,7 +2739,6 @@ dependencies = [
  "baylee-party-trust",
  "central-crypto",
  "getrandom 0.4.4",
- "ring",
  "rustls",
  "sha2 0.11.3",
  "subtle",
@@ -2762,6 +2761,7 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "uuid",
+ "zeroize",
 ]
 
 [[package]]
