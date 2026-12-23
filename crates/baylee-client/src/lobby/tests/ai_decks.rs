@@ -321,9 +321,10 @@ fn the_ais_own_deck_is_only_offered_where_the_server_can_give_it_back() {
         (Reading::Unsupported, false),
     ] {
         let mut app = headless();
+        sized(&mut app, 1400.0);
         hosted(&mut app, reading);
-        press(&mut app, ai(Pick::Open(1, true)));
-        app.update();
+        settled(&mut app);
+        tap_ai(&mut app, Pick::Open(1, true));
         let found = presses(&mut app);
         assert!(found.contains(&ai(Pick::Several(false))), "{found:?}");
         assert_eq!(found.contains(&ai(Pick::Own)), offered);
