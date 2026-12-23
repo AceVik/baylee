@@ -155,6 +155,8 @@ pub mod garna_bloodfist_of_keld;
 pub mod general_marhault_elsdragon;
 #[path = "dmu/geothermal_bog.rs"]
 pub mod geothermal_bog;
+#[path = "dmc/gerrard_s_hourglass_pendant.rs"]
+pub mod gerrard_s_hourglass_pendant;
 #[path = "dmu/ghitu_amplifier.rs"]
 pub mod ghitu_amplifier;
 #[path = "dmu/gibbering_barricade.rs"]
@@ -477,6 +479,8 @@ pub mod twinferno;
 pub mod two_headed_hellkite;
 #[path = "dmc/unite_the_coalition.rs"]
 pub mod unite_the_coalition;
+#[path = "dmu/urborg_repossession.rs"]
+pub mod urborg_repossession;
 #[path = "p30a/urza_prince_of_kroog.rs"]
 pub mod urza_prince_of_kroog;
 #[path = "dmu/uurg_spawn_of_turg.rs"]

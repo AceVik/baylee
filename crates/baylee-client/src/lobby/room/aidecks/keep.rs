@@ -106,24 +106,29 @@ impl Memory {
     }
 }
 
-/// Whose memory this is: the server, whose decks the ids are of, and the
-/// account signed in to it.
-pub(super) fn scope(state: &LobbyState) -> String {
+/// Whose memory this is: the account signed in, and the server, whose decks
+/// the ids are of. `None` until the server has said who is signed in:
+/// nothing is remembered for nobody in particular, or every account of one
+/// device would find what the others chose.
+pub(super) fn scope(state: &LobbyState) -> Option<String> {
     if state.offline.is_some() {
-        return "offline".into();
+        return Some("offline".into());
     }
-    // PLATFORM-TODO(browser): the signed-in account's id; without it the
-    // accounts of one browser share this memory, and each finds its own decks.
+    // PLATFORM(browser): the account code is not in the page, which knows the
+    // account by the name the server gives it.
     #[cfg(not(target_arch = "wasm32"))]
     let account = state
         .central_handle()
         .and_then(|handle| handle.public_id)
         .map(|id| uuid::Uuid::from_bytes(id).to_string());
-    // PLATFORM-TODO(browser): as above.
+    // PLATFORM(browser): as above.
     #[cfg(target_arch = "wasm32")]
     let account: Option<String> = None;
-    let account = account.unwrap_or_else(|| "_".to_owned());
-    format!("{account}@{}", state.gateway.trim_end_matches('/'))
+    let account = account.or_else(|| {
+        let me = state.lobby.me()?;
+        (!me.handle.is_empty()).then(|| me.handle.clone())
+    })?;
+    Some(format!("{account}@{}", state.gateway.trim_end_matches('/')))
 }
 
 #[cfg(test)]

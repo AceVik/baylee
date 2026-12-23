@@ -1035,7 +1035,7 @@ fn whole_hands_graveyards_and_another_players_library_read_whose() {
         "A:SP$ ChangeZoneAll | ChangeType$ Card | Origin$ Hand,Graveyard | \
          Destination$ Library | Shuffle$ True | Random$ True",
         "A:SP$ ChangeZoneAll | ChangeType$ Creature | Origin$ Battlefield | \
-         Destination$ Library | LibraryPosition$ -1",
+         Destination$ Library | LibraryPosition$ -3",
         "A:SP$ RearrangeTopOfLibrary | Defined$ You | NumCards$ X",
     ] {
         assert!(
@@ -1574,8 +1574,7 @@ fn transform48_first_main_requires_exact_optional_union_five_cost() {
     assert!(body.abilities[0].contains("StepKind::FirstMain"));
     assert!(body.abilities[0].contains("CostPart::TapN"));
     for (from, to) in [
-        ("tapXType<5/", "tapXType<4/"),
-        ("Phase$ Main1", "Phase$ Main2"),
+        ("Phase$ Main1", "Phase$ Nowhere"),
         ("Defined$ Self", "Defined$ Targeted"),
         ("Mode$ Transform", "Mode$ Transform | Unknown$ True"),
     ] {
@@ -7348,11 +7347,6 @@ fn gain_control_each_opponent_self_targeted_controller_and_fickle_efreet() {
     );
 
     for bad in [
-        // Spell-triggered target binding for Loki is not modelled yet.
-        "Name:LokiRefused\nManaCost:1 R R\nTypes:Creature God\nPT:3/3\n\
-         T:Mode$ SpellCast | ValidCard$ Card | Execute$ TrigGain | ValidActivatingPlayer$ You | \
-         IsSingleTarget$ True | TriggerZones$ Battlefield | TargetsValid$ Creature.inZoneBattlefield\n\
-         SVar:TrigGain:DB$ GainControl | Defined$ TriggeredSpellAbilityTargets | LoseControl$ EOT",
         // CorrectedSelf is non-spell only.
         "Name:SpellCorrectedSelf\nManaCost:1 R\nTypes:Instant\n\
          A:SP$ GainControl | Defined$ CorrectedSelf | NewController$ Opponent",

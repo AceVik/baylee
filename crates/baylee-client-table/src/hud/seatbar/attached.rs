@@ -1467,10 +1467,11 @@ fn plate_icon(
 }
 
 /// The glyph a detail is drawn with: the audited zone set for the four
-/// zones (`client_core::tableicons`), and the counters' own.
-pub const fn detail_glyph(detail: Detail) -> char {
+/// zones (`client_core::tableicons`), and the counters' own. `None` for the
+/// Ring, whose mark is a circle of ours ([`ringmark`](crate::hud::ringmark)).
+pub const fn detail_glyph(detail: Detail) -> Option<char> {
     use baylee_client_core::tableicons::{ENERGY, POISON, ZONES};
-    match detail {
+    Some(match detail {
         Detail::Hand { .. } => ZONES[0],
         Detail::Library(_) => ZONES[1],
         Detail::Graveyard(_) => ZONES[2],
@@ -1479,9 +1480,11 @@ pub const fn detail_glyph(detail: Detail) -> char {
         Detail::Energy(_) => ENERGY,
         Detail::Rad(_) => 'R',
         Detail::Experience(_) => 'X',
+        Detail::Named(_) => 'C',
         Detail::Speed(_) => 'S',
         Detail::Commander(_) => glyph::COMMANDER_DAMAGE,
-    }
+        Detail::Ring(_) => return None,
+    })
 }
 
 /// The plate's second line: an icon and a number per detail.
@@ -1500,7 +1503,11 @@ fn plate_details(
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::SpaceEvenly,
-                column_gap: px(if plate.details.len() > 5 { 2 } else { 6 }),
+                column_gap: px(match plate.details.len() {
+                    0..=5 => 6,
+                    6 | 7 => 2,
+                    _ => 1,
+                }),
                 overflow: Overflow::clip_x(),
                 ..default()
             },
@@ -1525,15 +1532,16 @@ fn plate_details(
                 Pickable::IGNORE,
             ))
             .id();
-        let mark = detail_glyph(*detail);
-        let icon = plate_icon(
-            commands,
-            fonts,
-            mark,
-            if plate.details.len() > 5 { 8.0 } else { 10.0 },
-            if detail.dangerous() { loud } else { soft },
-            (),
-        );
+        let size = if plate.details.len() > 5 { 8.0 } else { 10.0 };
+        let icon = if let Some(mark) = detail_glyph(*detail) {
+            let ink = if detail.dangerous() { loud } else { soft };
+            plate_icon(commands, fonts, mark, size, ink, ())
+        } else {
+            commands
+                .entity(group)
+                .insert(crate::hud::ringmark::item(plate.player));
+            crate::hud::ringmark::outline(commands, plate.player, size * 1.2, 0.0)
+        };
         let number = commands
             .spawn((
                 Text::new(detail.number()),

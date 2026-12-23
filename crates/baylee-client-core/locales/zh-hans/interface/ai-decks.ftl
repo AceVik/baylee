@@ -27,6 +27,7 @@ AiDecksAgain =
 AiDecksRemember = 为此 AI 记住
 AiDecksRemembered = 与上次相同的 Deck
 AiDecksOneHere = 此服务器每个 AI 只接受一个 Deck。如果选择多个，会立即随机选出一个。
+AiDecksOnlyYours = 此服务器的 Deck 不能给 AI 使用。请从你自己的 Deck 中选择。
 # Arguments: deck
 AiDecksDrawnNow = 刚刚随机选中：{ $deck }。此服务器每个 AI 只接受一个 Deck。
 AiDecksLoading = 正在加载其他 Deck…

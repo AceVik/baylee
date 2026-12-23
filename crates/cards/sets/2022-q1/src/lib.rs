@@ -343,6 +343,8 @@ pub mod nezumi_prowler;
 pub mod ninja_s_kunai;
 #[path = "neo/norika_yamazaki_the_poet.rs"]
 pub mod norika_yamazaki_the_poet;
+#[path = "neo/ogre_head_helm.rs"]
+pub mod ogre_head_helm;
 #[path = "neo/okiba_reckoner_raid.rs"]
 pub mod okiba_reckoner_raid;
 #[path = "neo/okiba_salvage.rs"]
@@ -449,6 +451,8 @@ pub mod skyswimmer_koi;
 pub mod smoke_spirits_aid;
 #[path = "neo/sokenzan_crucible_of_defiance.rs"]
 pub mod sokenzan_crucible_of_defiance;
+#[path = "neo/sokenzan_smelter.rs"]
+pub mod sokenzan_smelter;
 #[path = "neo/soul_transfer.rs"]
 pub mod soul_transfer;
 #[path = "neo/spinning_wheel_kick.rs"]

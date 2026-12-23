@@ -143,6 +143,8 @@ pub mod chaos_terminator_lord;
 pub mod chronomancer;
 #[path = "bro/citanul_stalwart.rs"]
 pub mod citanul_stalwart;
+#[path = "bro/cityscape_leveler.rs"]
+pub mod cityscape_leveler;
 #[path = "40k/clamavus.rs"]
 pub mod clamavus;
 #[path = "bro/clay_champion.rs"]
@@ -523,6 +525,8 @@ pub mod phyrexian_fleshgorger;
 pub mod pink_horror;
 #[path = "j22/pirated_copy.rs"]
 pub mod pirated_copy;
+#[path = "40k/plague_drone.rs"]
+pub mod plague_drone;
 #[path = "j22/planar_atlas.rs"]
 pub mod planar_atlas;
 #[path = "40k/plasmancer.rs"]
@@ -611,6 +615,8 @@ pub mod sautekh_immortal;
 pub mod scatter_ray;
 #[path = "brc/scavenged_brawler.rs"]
 pub mod scavenged_brawler;
+#[path = "40k/sceptre_of_eternal_glory.rs"]
+pub mod sceptre_of_eternal_glory;
 #[path = "bro/scrapwork_cohort.rs"]
 pub mod scrapwork_cohort;
 #[path = "bro/scrapwork_mutt.rs"]
@@ -727,6 +733,8 @@ pub mod the_big_top;
 pub mod the_first_tyrannic_war;
 #[path = "40k/the_flesh_is_weak.rs"]
 pub mod the_flesh_is_weak;
+#[path = "40k/the_golden_throne.rs"]
+pub mod the_golden_throne;
 #[path = "bro/the_mightstone_and_weakstone.rs"]
 pub mod the_mightstone_and_weakstone;
 #[path = "40k/the_red_terror.rs"]
@@ -735,6 +743,8 @@ pub mod the_red_terror;
 pub mod the_stasis_coffin;
 #[path = "40k/the_swarmlord.rs"]
 pub mod the_swarmlord;
+#[path = "40k/the_war_in_heaven.rs"]
+pub mod the_war_in_heaven;
 #[path = "40k/their_name_is_death.rs"]
 pub mod their_name_is_death;
 #[path = "40k/their_number_is_legion.rs"]

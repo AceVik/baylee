@@ -549,10 +549,6 @@ fn wave28b_honest_refusal_boundaries() {
         "Name:BadNonCombatDamageSource\nManaCost:2 W\nTypes:Enchantment\n\
          T:Mode$ DamageDealtOnce | ValidSource$ Creature.OppCtrl | TriggerZones$ Battlefield | Execute$ TrigPut\n\
          SVar:TrigPut:DB$ PutCounter | Defined$ TriggeredSourceLKICopy | CounterType$ P1P1 | CounterNum$ 1",
-        // RemoveAnyCounter with kind: None on trigger (PlayerMayPayCostThen does not disambiguate counter kind).
-        "Name:BadSanctuaryWarden\nManaCost:4 W W\nTypes:Creature\nPT:5/5\n\
-         T:Mode$ Attacks | ValidCard$ Card.Self | TriggerZones$ Battlefield | Execute$ TrigDraw\n\
-         SVar:TrigDraw:AB$ Draw | Cost$ RemoveAnyCounter<1/Any/Creature.YouCtrl>",
         // ChooseNumberEx X payment into ImmediateTrigger (ReflexiveTrigger does not propagate chosen_number).
         "Name:BadReflexiveChosenX\nManaCost:1 G\nTypes:Creature\nPT:2/2\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Creature.Other+YouCtrl | TriggerZones$ Battlefield | Execute$ TrigImmediateTrig\n\

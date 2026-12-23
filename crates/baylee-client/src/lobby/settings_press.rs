@@ -125,6 +125,8 @@ pub(crate) enum SettingsPress {
     TextFace,
     /// Account: the handle onto the clipboard.
     CopyHandle,
+    /// A control of the account page.
+    Account(crate::account::AccountPress),
     /// Network: back to the gateway list.
     SwitchGateway,
     /// Network: the diagnostics onto the clipboard.
@@ -361,10 +363,11 @@ impl SettingsPress {
                 state.settings_view.profile_advanced = !state.settings_view.profile_advanced;
             }
             SettingsPress::CopyHandle => {
-                if let Some(me) = state.lobby.me() {
-                    state.settings_view.copy = Some(me.handle.clone());
+                if let Some(handle) = super::header::own_handle(state) {
+                    state.settings_view.copy = Some(handle.to_owned());
                 }
             }
+            SettingsPress::Account(press) => press.handle(state),
             SettingsPress::CopyDiagnostics => {
                 state.settings_view.copy = Some(state.diagnostics());
             }
@@ -524,6 +527,7 @@ impl SettingsPress {
             | SettingsPress::CloseProfile
             | SettingsPress::ProfileAdvanced
             | SettingsPress::CopyHandle
+            | SettingsPress::Account(_)
             | SettingsPress::CopyDiagnostics
             | SettingsPress::OpenImpressum
             | SettingsPress::Fill(_)

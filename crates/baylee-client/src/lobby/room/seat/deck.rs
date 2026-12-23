@@ -129,6 +129,12 @@ fn gap(chair: Chair) -> f32 {
     if chair.compact { 5. } else { 10. }
 }
 
+/// How tall the deck field stands.
+fn field_height(chair: Chair) -> f32 {
+    let tall = if chair.compact { 58. } else { 68. };
+    chair.kit.m.hit.max(chair.kit.m.scaled(tall))
+}
+
 fn deck_face(commands: &mut Commands, chair: Chair, mine: bool) -> Entity {
     let kit = chair.kit;
     let ground = if mine {
@@ -142,11 +148,7 @@ fn deck_face(commands: &mut Commands, chair: Chair, mine: bool) -> Entity {
             Node {
                 width: percent(100),
                 min_width: px_fixed(0.),
-                height: px_fixed(kit.m.hit.max(kit.m.scaled(if chair.compact {
-                    58.
-                } else {
-                    68.
-                }))),
+                height: px_fixed(field_height(chair)),
                 align_items: AlignItems::Center,
                 padding: UiRect::horizontal(kit.m.px(if chair.compact { 6. } else { 9. })),
                 column_gap: kit.m.px(gap(chair)),
@@ -355,6 +357,13 @@ fn second_line(
 ) -> Option<Entity> {
     let kit = chair.kit;
     if let Some(reason) = warning {
+        // Four seats across leave the row little: one short word there, and
+        // the tab beside it says the rest.
+        let reason = if chair.compact {
+            Phrase::RoomDeckWarned.text(kit.lang())
+        } else {
+            reason
+        };
         return Some(label(
             commands,
             words,
@@ -535,6 +544,9 @@ pub(super) fn summary(
     });
     let warning = warning(chair, format);
     let face = deck_face(commands, chair, mine);
+    if warning.is_some() {
+        super::reasons::make_room(commands, face, kit);
+    }
     preview(commands, face, chair, mine, name, warning.as_deref(), set);
     #[cfg(not(target_arch = "wasm32"))]
     if !seat.deck.is_empty() {
@@ -553,7 +565,7 @@ pub(super) fn summary(
         format.is_some(),
     );
     // One under the other where the words need the room beside a picture.
-    let marks = if (chair.compact || several) && (mine || format.is_some() || warning.is_some()) {
+    let marks = if (chair.compact || several) && (mine || format.is_some()) {
         mark_column(commands, face, kit)
     } else {
         face
@@ -561,9 +573,7 @@ pub(super) fn summary(
     if remembered {
         mark(commands, marks, kit, KEPT, tokens::ACCENT);
     }
-    if warning.is_some() {
-        mark(commands, marks, kit, parts::WARNING, tokens::GOLD);
-    } else if format.is_some() {
+    if warning.is_none() && format.is_some() {
         mark(
             commands,
             marks,
@@ -583,6 +593,11 @@ pub(super) fn summary(
         face
     };
     commands.entity(line).add_child(deck_line);
+    if let Some(label) = &warning {
+        let height = field_height(chair);
+        let tab = super::reasons::tab(commands, line, chair, label, height);
+        walk(commands, tab);
+    }
     if mine && (several || aidecks::has_ai(state, seat)) {
         // The row gives the button its place and keeps the rest.
         commands

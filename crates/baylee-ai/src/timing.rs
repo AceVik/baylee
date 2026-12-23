@@ -68,7 +68,7 @@ impl Boon {
             power: f.power + self.power,
             toughness: f.toughness + self.toughness,
             keywords: f.keywords | self.keywords,
-            worth: f.worth,
+            ..f
         }
     }
 }

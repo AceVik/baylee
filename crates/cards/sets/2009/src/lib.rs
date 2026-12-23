@@ -1169,6 +1169,8 @@ pub mod windrider_eel;
 pub mod windstorm;
 #[path = "arb/winged_coatl.rs"]
 pub mod winged_coatl;
+#[path = "zen/world_queller.rs"]
+pub mod world_queller;
 #[path = "m10/yawning_fissure.rs"]
 pub mod yawning_fissure;
 #[path = "con_/yoke_of_the_damned.rs"]

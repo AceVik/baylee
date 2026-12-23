@@ -7,10 +7,7 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static COST1: Filter = Filter::And(&[
-    Filter::CREATURE,
-    Filter::HasSubtype(subtypes::creature::DINOSAUR),
-]);
+static COST1: Filter = Filter::HasSubtype(subtypes::creature::DINOSAUR);
 
 static SEARCH2: Filter = Filter::HasSubtype(subtypes::creature::DINOSAUR);
 

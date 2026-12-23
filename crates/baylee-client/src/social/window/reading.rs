@@ -61,19 +61,24 @@ pub(super) fn covered(machine: &Social, ui: &ChatUi) -> bool {
 
 /// Whether another surface stands over the chat: the report form over any of
 /// its windows, the settings and an account's pages over the one at the foot
-/// of the table, which lies under everything.
-fn stood_over(ui: &ChatUi, outer: OuterKeys) -> bool {
-    outer.report || ui.docked && (outer.settings_over_table || outer.profile || outer.account)
+/// of the table, which lies under everything, and any of the lobby's sheets
+/// (`modal`: a deck's picker, a chair's) over the one in the waiting room.
+fn stood_over(ui: &ChatUi, outer: OuterKeys, modal: bool) -> bool {
+    outer.report
+        || ui.docked && (outer.settings_over_table || outer.profile || outer.account)
+        || ui.room.is_some() && (modal || outer.profile || outer.account)
 }
 
 /// Reading marks read (§3.3): while the panel shows a tab, the
 /// conversations its filter admits have nothing unread.
+#[allow(clippy::too_many_arguments)] // a Bevy system: the window, and what may stand over it
 pub(super) fn mark_read(
     mut host: ResMut<SocialHost>,
     mut ui: ResMut<ChatUi>,
     windows: Query<&Window>,
     lists: Query<&LogFollow, With<Part>>,
     outer: Option<Res<OuterKeys>>,
+    sheets: Option<Res<crate::shellkit::keys::ShellStack>>,
     mut previous: Local<Option<u64>>,
 ) {
     let visible = ui.shown() && ui.tab != ChatTab::Log;
@@ -108,8 +113,11 @@ pub(super) fn mark_read(
     }
     let focused = window_focused(&windows);
     let shown = if covered(machine, &ui)
-        || stood_over(&ui, outer.as_deref().copied().unwrap_or_default())
-    {
+        || stood_over(
+            &ui,
+            outer.as_deref().copied().unwrap_or_default(),
+            sheets.is_some_and(|s| s.live && s.stack.modal),
+        ) {
         InView::Covered
     } else if !focused || !ui.follow && lists.iter().any(|f| !f.stuck) {
         // It is there to see, and nobody has: scrolled back, or Baylee is

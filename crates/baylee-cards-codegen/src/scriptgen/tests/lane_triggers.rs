@@ -29,6 +29,118 @@ fn when(event: &str) -> String {
     )
 }
 
+/// A creature that offers whom it damages `cards` new cards, for as long as
+/// the watch named `ends` says.
+fn signs(cards: &str, ends: &str, copied: &str) -> String {
+    format!(
+        "Name:Ledger Keeper\nManaCost:2 B\nTypes:Creature Goblin\nPT:4/2\n\
+         T:Mode$ DamageDone | ValidSource$ Card.Self | ValidTarget$ Player.counters_EQ0_Contract \
+         | CombatDamage$ True | Execute$ Offer\n\
+         SVar:Offer:DB$ Draw | Defined$ TriggeredTarget | NumCards$ {cards} \
+         | UnlessCost$ Discard<1/Hand> | UnlessPayer$ TriggeredTarget | UnlessSwitched$ True \
+         | UnlessResolveSubs$ WhenPaid | SubAbility$ Sign\n\
+         SVar:Sign:DB$ PutCounter | Defined$ TriggeredTarget | CounterType$ Contract \
+         | CounterNum$ 1 | SubAbility$ Watch\n\
+         SVar:Watch:DB$ Effect | RememberObjects$ TriggeredTarget | Triggers$ Lost,Over \
+         | Duration$ Permanent\n\
+         SVar:Lost:Mode$ LosesGame | ValidPlayer$ Player.IsRemembered | Execute$ Heirs\n\
+         SVar:Heirs:DB$ CopyPermanent | Defined$ TriggeredLastStateBattlefieldLKICopy.{copied}\n\
+         SVar:Over:Mode$ Always | TriggerZones$ Battlefield \
+         | CheckDefinedPlayer$ Player.IsRemembered+counters_EQ0_{ends} | Execute$ Gone \
+         | Static$ True\n\
+         SVar:Gone:DB$ ChangeZone | Origin$ Command | Destination$ Exile | Defined$ Self"
+    )
+}
+
+#[test]
+fn what_a_player_signs_lasts_as_long_as_the_counter() {
+    let theirs = "Creature+ControlledBy TriggeredPlayer,Artifact+ControlledBy TriggeredPlayer";
+    says(
+        &signs("7", "Contract", theirs),
+        &[
+            "Trigger::DealsCombatDamageToPlayerWithout { source: &Filter::This, \
+             counter: counters::CONTRACT }",
+            "Effect::AsPlayer { who: PlayerRel::EventPlayer, effects: &[Effect::MayDo { effects: &[\
+             Effect::DiscardHand { who: PlayerRel::You }, \
+             Effect::DrawCards { amount: Amount::Fixed(7) }, \
+             Effect::PlayerCounters { who: PlayerRel::You, kind: counters::CONTRACT, \
+             amount: Amount::Fixed(1) }] }] }",
+            "Effect::WhenPlayerLoses { who: PlayerRel::EventPlayer, \
+             while_counter: Some(counters::CONTRACT), remember: &",
+            "effects: &[Effect::CreateCopyOfEachRemembered] }",
+        ],
+    );
+    // Another counter than the one they got, or not all of it theirs.
+    refused(&signs("7", "Poison", theirs));
+    refused(&signs(
+        "7",
+        "Contract",
+        "Creature,Artifact+ControlledBy TriggeredPlayer",
+    ));
+    refused(&signs("X", "Contract", theirs));
+}
+
+/// A creature whose power-up ability gives another turn, in which `rule` holds.
+fn another_turn(rule: &str) -> String {
+    format!(
+        "Name:Ledger Keeper\nManaCost:2 U\nTypes:Creature Goblin\nPT:2/2\n\
+         A:AB$ AddTurn | Cost$ 5 U | NumTurns$ 1 | PowerUp$ True | \
+         ExtraTurnDelayedTrigger$ Begins | ExtraTurnDelayedTriggerExecute$ Rules\n\
+         SVar:Begins:ThisTurn$ True | Static$ True | Mode$ Phase | Phase$ Upkeep\n\
+         SVar:Rules:DB$ Effect | Defined$ You | StaticAbilities$ Held\nSVar:Held:{rule}"
+    )
+}
+
+#[test]
+fn an_extra_turn_can_have_a_rule_of_its_own() {
+    says(
+        &another_turn("Mode$ CantBeActivated | ValidCard$ Card | ValidSA$ Activated.PowerUp"),
+        &[
+            "Effect::ExtraTurnWith { during: &[Modifier::Rule(StaticRule::CantActivate { \
+             who: PlayerRel::EachPlayer, sources: &Filter::Any, \
+             which: Activations::Of(ActivatedAbilityKind::PowerUp) })], end_step: &[] }",
+        ],
+    );
+    refused(&another_turn(
+        "Mode$ CantBeActivated | ValidCard$ Card.YouCtrl | ValidSA$ Activated.PowerUp",
+    ));
+    refused(&another_turn(
+        "Mode$ CantBeCast | ValidCard$ Card | Caster$ You",
+    ));
+}
+
+#[test]
+fn a_power_up_ability_and_a_spell_with_x_are_heard() {
+    says(
+        &when("AbilityCast | ValidSA$ Activated.PowerUp | ValidActivatingPlayer$ You"),
+        &[
+            "Trigger::SpellOrAbility",
+            "kind: Some(ActivatedAbilityKind::PowerUp)",
+        ],
+    );
+    let x = "SpellAbilityCast | ValidSA$ Spell.Permanent,Activated.!ManaAbility \
+             | ValidActivatingPlayer$ You \
+             | HasXManaCost$ True";
+    says(&when(x), &["Trigger::SpellOrAbility", "with_x: true"]);
+}
+
+#[test]
+fn x_can_become_another_number_for_the_spell_that_was_cast() {
+    let script = |step: &str| {
+        format!(
+            "Name:Ledger Keeper\nManaCost:2 G\nTypes:Creature Goblin\nPT:2/2\n\
+             T:Mode$ SpellAbilityCast | ValidSA$ Spell.Permanent | ValidActivatingPlayer$ You \
+             | HasXManaCost$ True | TriggerZones$ Battlefield | OptionalDecider$ You \
+             | Execute$ Five\nSVar:Five:DB$ ChangeX | {step}"
+        )
+    };
+    says(
+        &script("Defined$ TriggeredSpellAbility | Value$ 5"),
+        &["Effect::EventXBecomes { value: Amount::Fixed(5) }"],
+    );
+    refused(&script("Defined$ Targeted | Value$ 5"));
+}
+
 #[test]
 fn a_dilemma_faced_names_the_player_who_faces_it() {
     says(
@@ -62,10 +174,13 @@ fn a_dilemma_can_be_heard_in_the_graveyard_and_asked_about_at_the_end_step() {
         ),
         &["condition = Some(Condition::FacedDilemmaThisTurn(PlayerRel::You))"],
     );
-    refused(&format!(
-        "{}\nSVar:Faced:Count$YouFaceDilemmaThisTurn",
-        when("Phase | Phase$ End of Turn | CheckSVar$ Faced | SVarCompare$ GE2")
-    ));
+    says(
+        &format!(
+            "{}\nSVar:Faced:Count$YouFaceDilemmaThisTurn",
+            when("Phase | Phase$ End of Turn | CheckSVar$ Faced | SVarCompare$ GE2")
+        ),
+        &["&[TurnDeed::FaceDilemma]), op: AmountCmp::AtLeast, right: &Amount::Fixed(2)"],
+    );
 }
 
 #[test]
@@ -93,6 +208,44 @@ fn counters_put_on_a_permanent_say_who_puts_them() {
     refused(&when(
         "CounterPlayerAddedAll | ValidSource$ You | ValidObject$ Player.Opponent",
     ));
+}
+
+#[test]
+fn the_counters_just_put_are_put_again() {
+    let on = |source: &str, valid: &str, rest: &str| {
+        format!(
+            "Name:Test Echo\nManaCost:2 W\nTypes:Creature Human\nPT:2/2\n\
+             T:Mode$ CounterPlayerAddedAll | ValidSource$ {source} | ValidObject$ {valid} | \
+             TriggerZones$ Battlefield | Execute$ Again | TriggerDescription$ Test.\n\
+             SVar:Again:DB$ PutCounter | Placer$ TriggeredSource | TriggeredCounterMap$ True | \
+             {rest}\nSVar:X:TriggeredObject$Valid Goblin\nOracle:Test."
+        )
+    };
+    let other = "Creature.inRealZoneBattlefield+Other+nonGoblin";
+    says(
+        &on(
+            "You",
+            other,
+            "Defined$ Self | Optional$ True | ConditionCheckSVar$ X | ConditionSVarCompare$ EQ0",
+        ),
+        &[
+            "Trigger::CountersPut { by: PlayerRel::You,",
+            "condition: Condition::Not(&Condition::ObjectMatches { what: &TargetSpec::EventObject, filter: &",
+            "then: &[Effect::MayDo { effects: &[Effect::PutAllCountersFrom { donor: CounterDonor::JustPut { one_of_each: false }, target: TargetSpec::ThisObject }] }], otherwise: &[]",
+        ],
+    );
+    says(
+        &on(
+            "You",
+            "Card.Self+inRealZoneBattlefield",
+            "CounterMapValues$ 1 | TargetMin$ 0 | TargetMax$ 1 | ValidTgts$ Creature.Other",
+        ),
+        &[
+            "Effect::PutAllCountersFrom { donor: CounterDonor::JustPut { one_of_each: true }, target: TargetSpec::Object(",
+        ],
+    );
+    // The opponent who put them would put these as well.
+    refused(&on("Opponent", other, "Defined$ Self"));
 }
 
 #[test]

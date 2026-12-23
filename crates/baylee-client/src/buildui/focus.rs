@@ -81,7 +81,7 @@ pub(crate) fn follow(
         state.build.confirm_sell = None;
         return;
     }
-    let find = |id: &str, table: &str, item: Option<u8>| {
+    let find = |id: &str, table: &str, item: Option<u16>| {
         stops
             .iter()
             .filter(|(_, s)| s.table == table && s.id == id && item.is_none_or(|i| s.item == i))

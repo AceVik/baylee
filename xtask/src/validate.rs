@@ -187,6 +187,10 @@ pub(crate) fn validate(root: &Path) -> anyhow::Result<()> {
     let pool_text = fs::read_to_string(root.join("data/card-pool.txt")).unwrap_or_default();
     let names = acceptance::all_names(&rows, &pool_text);
     let mut problems = 0usize;
+    for name in named_twice(&pool_text) {
+        println!("data/card-pool.txt names {name} twice");
+        problems += 1;
+    }
     let mut stubs = 0usize;
     let mut tally = PrintingTally::default();
     // Cards whose header type segment was held against the code's. It is not
@@ -656,5 +660,26 @@ pub(crate) fn deck_check(root: &Path, file: &Path, verbose: bool) -> anyhow::Res
         Ok(())
     } else {
         anyhow::bail!("{} row(s) do not round-trip", bad_round_trip.len())
+    }
+}
+
+/// The cards a pool list names more than once. The registry takes such a card
+/// once, so nothing else would say so.
+fn named_twice(pool_text: &str) -> Vec<&str> {
+    let mut seen = std::collections::BTreeSet::new();
+    pool_text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .filter(|name| !seen.insert(*name))
+        .collect()
+}
+
+#[cfg(test)]
+mod pool_list_tests {
+    #[test]
+    fn a_name_standing_twice_in_the_pool_list_is_found() {
+        let pool = "# Island\nIsland\nForest\n\n  Island\n# Forest\n";
+        assert_eq!(super::named_twice(pool), ["Island"]);
     }
 }

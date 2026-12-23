@@ -1,5 +1,5 @@
 //! Measured rich details stay within the viewport, including near its lower edge.
-use super::controls::{Disabled, FloatingTooltip, FocusTooltip, Tooltip};
+use super::controls::{Disabled, FloatingTooltip, FocusTooltip, Tooltip, TooltipHold};
 use super::px_fixed;
 use bevy::picking::hover::PickingInteraction;
 use bevy::prelude::*;
@@ -49,7 +49,7 @@ pub fn place_detail_tooltips(
             Entity,
             &Tooltip,
             Option<&PickingInteraction>,
-            Has<Disabled>,
+            (Has<Disabled>, Option<&TooltipHold>),
             &ComputedNode,
             &UiGlobalTransform,
         ),
@@ -73,7 +73,7 @@ pub fn place_detail_tooltips(
     let canvas = windows.single().map_or(Vec2::new(1280.0, 800.0), |w| {
         crate::scale::space(w, ui.as_deref())
     });
-    for (owner, tip, interaction, is_disabled, owner_c, owner_t) in &owners {
+    for (owner, tip, interaction, (is_disabled, hold), owner_c, owner_t) in &owners {
         let Ok((mut shown, mut node, tip_c)) = tips.get_mut(tip.0) else {
             continue;
         };
@@ -85,7 +85,10 @@ pub fn place_detail_tooltips(
             !by_pick && super::controls::hovered_has_ancestor(owner, hovers.as_deref(), &parents);
         let keyboard_tip = focus_visible.as_ref().is_none_or(|visible| visible.0);
         let by_focus = (is_disabled || keyboard_tip) && focused == Some(owner);
-        if !(by_pick || by_hover || by_focus)
+        let asked = hold.map_or(by_pick || by_hover || by_focus, |hold| {
+            *hold == TooltipHold::Open
+        });
+        if !asked
             || !super::controls::tooltip_owner_visible(owner, &parents, &owner_vis, &owner_nodes)
         {
             continue;

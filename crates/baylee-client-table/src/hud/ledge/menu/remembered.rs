@@ -6,7 +6,7 @@
 //!
 //! It opens from the game menu, from the note that says the memory has just
 //! answered (`hud::recallnote`) and from the stack panel. A page is short:
-//! the account may hold 128 answers and 128 pairs.
+//! the account may hold 64 answers and 128 pairs.
 use super::parts::{Pressed, caption, chip, row, scroll};
 use super::{Duel, Lang, Phrase, UiFonts, palette, tf};
 use crate::cardtext::{self, CardTexts};
@@ -293,10 +293,7 @@ fn answer_line(
             let next = Entry {
                 answer: Some(answer),
                 // Said without a question, so it knows no situation.
-                seen: Seen {
-                    opposed: true,
-                    ..Seen::default()
-                },
+                seen: Seen::default(),
                 ..entry.clone()
             };
             chip(commands, marks, fonts, label.text(lang), now, move |on| {

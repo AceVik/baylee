@@ -30,8 +30,12 @@ card!(
             Trigger::ETB,
             &[Effect::PlayerMayPayTogether(&PriceTogether {
                 player: PlayerRel::You,
-                objects: Some((&CostPart::Sacrifice(&Filter::YOUR_CREATURE), 3)),
-                life: 3,
+                cost: cost!(
+                    Sacrifice(&Filter::YOUR_CREATURE),
+                    Sacrifice(&Filter::YOUR_CREATURE),
+                    Sacrifice(&Filter::YOUR_CREATURE),
+                    PayLife(3)
+                ),
                 paid: &[Effect::DrawCardsFor {
                     amount: Amount::Fixed(3),
                     who: PlayerRel::Chosen

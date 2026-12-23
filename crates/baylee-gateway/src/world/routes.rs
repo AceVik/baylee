@@ -20,7 +20,10 @@ pub(crate) fn routes() -> Router<Shared> {
         .route("/world/status", get(world_status))
         .route("/world/realm", get(world_realm))
         .route("/world/worker", get(world_worker))
-        .route("/world/ws", get(world_player))
+        .route(
+            "/world/ws",
+            get(world_player).layer(axum::middleware::from_fn(crate::connection::keep_pace)),
+        )
 }
 
 #[derive(Deserialize)]

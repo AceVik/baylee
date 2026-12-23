@@ -9,6 +9,8 @@
 
 use std::io;
 use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::task::{Context, Poll, ready};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
@@ -42,11 +44,24 @@ impl Pace {
     }
 }
 
+/// Starts the measuring of a connection that began without it, for whoever
+/// learns only later what is spoken on it.
+#[derive(Clone, Debug)]
+pub struct Switch(Arc<AtomicBool>);
+
+impl Switch {
+    /// Measures from the next read on, for as long as the connection lasts.
+    pub fn on(&self) {
+        self.0.store(true, Ordering::Release);
+    }
+}
+
 /// A stream that is written as it is and read at a [`Pace`].
 #[derive(Debug)]
 pub struct Metered<S> {
     stream: S,
     pace: Pace,
+    switch: Switch,
     /// When everything read so far would have been sent at that pace.
     paid: Instant,
     /// Nothing is read before this.
@@ -56,13 +71,28 @@ pub struct Metered<S> {
 impl<S> Metered<S> {
     /// Measures from now on. Needs a runtime with a clock.
     pub fn new(stream: S, pace: Pace) -> Self {
+        let metered = Self::later(stream, pace);
+        metered.switch.on();
+        metered
+    }
+
+    /// Read as it comes until its [`Switch`] is on. Needs a runtime with a
+    /// clock.
+    pub fn later(stream: S, pace: Pace) -> Self {
         let now = Instant::now();
         Self {
             stream,
             pace,
+            switch: Switch(Arc::default()),
             paid: now,
             pause: Box::pin(sleep_until(now)),
         }
+    }
+
+    /// What starts the measuring.
+    #[must_use]
+    pub fn switch(&self) -> Switch {
+        self.switch.clone()
     }
 }
 
@@ -73,6 +103,9 @@ impl<S: AsyncRead + Unpin> AsyncRead for Metered<S> {
         into: &mut ReadBuf<'_>,
     ) -> Poll<io::Result<()>> {
         let this = &mut *self;
+        if !this.switch.0.load(Ordering::Acquire) {
+            return Pin::new(&mut this.stream).poll_read(context, into);
+        }
         ready!(this.pause.as_mut().poll(context));
         let before = into.filled().len();
         ready!(Pin::new(&mut this.stream).poll_read(context, into))?;
@@ -138,6 +171,23 @@ mod tests {
             let took = started.elapsed().as_secs_f64();
             assert!((9.5..10.5).contains(&took), "{took}");
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn nothing_is_measured_before_the_switch_is_on() {
+        let (mut sender, stream) = duplex(64 * 1024);
+        tokio::spawn(async move { while sender.write_all(&[0; 4096]).await.is_ok() {} });
+        let mut stream = Metered::later(stream, Pace::new(256, 2048));
+        let mut started = Instant::now();
+        let mut before = vec![0; 40 * 256 * 1024];
+        stream.read_exact(&mut before).await.unwrap();
+        assert!(started.elapsed() < Duration::from_millis(100));
+        stream.switch().on();
+        started = Instant::now();
+        let mut after = vec![0; (2048 + 4 * 256) * 1024];
+        stream.read_exact(&mut after).await.unwrap();
+        let took = started.elapsed().as_secs_f64();
+        assert!((3.5..4.5).contains(&took), "{took}");
     }
 
     #[tokio::test]

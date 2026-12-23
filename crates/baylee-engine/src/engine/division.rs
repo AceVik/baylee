@@ -4,13 +4,16 @@ use super::{CardLookup, Engine, ObjectId, Pending, PlanKind, PlayerId, SmallVec}
 use crate::choice::{NumberPrompt, TargetRef};
 use crate::state::GameState;
 use crate::text_changes::RuleContext;
-use baylee_cards_dsl::{Amount, CounterKind, DivisionAmount, Effect};
+use baylee_cards_dsl::{AbilityDef, Amount, CounterKind, DivisionAmount, Effect};
 
 /// What an announced CR 601.2d distribution is dividing across targets.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub(crate) enum DividedKind {
     Damage,
     Counters(CounterKind),
+    /// Damage that is prevented. The wire has one question for a share of
+    /// damage; what asks it says which of the two it is.
+    Prevention,
 }
 
 impl DividedKind {
@@ -24,7 +27,7 @@ impl DividedKind {
         let index = u8::try_from(index).unwrap_or(u8::MAX);
         let of = u8::try_from(of).unwrap_or(u8::MAX);
         match self {
-            Self::Damage => NumberPrompt::DivideDamage {
+            Self::Damage | Self::Prevention => NumberPrompt::DivideDamage {
                 target,
                 index,
                 of,
@@ -78,7 +81,8 @@ pub(crate) fn eval_division_amount(
     }
 }
 
-/// Inspects top-level `effects` for a CR 601.2d divided damage or counter instruction.
+/// The CR 601.2d division `effects` announce, their own or one that stands
+/// behind a kicker or a price ([`Effect::announces`]), and its total.
 pub(crate) fn effects_divided_spec(
     effects: &[Effect],
     state: &GameState,
@@ -87,22 +91,41 @@ pub(crate) fn effects_divided_spec(
     source_version: Option<u32>,
     x: u32,
 ) -> Option<(DividedKind, u32)> {
-    effects.iter().find_map(|effect| match effect {
-        Effect::DealDamageDivided { amount } => Some((
-            DividedKind::Damage,
-            match amount {
-                DivisionAmount::Counted(amount) => {
-                    eval_division_amount(amount, state, you, context, source_version, x)
-                }
-                announced => announced.total(x)?,
-            },
+    let kicked = is_kicked(state, context.source);
+    divided_spec_as(effects, kicked, state, you, context, source_version, x)
+}
+
+/// [`effects_divided_spec`] of a spell whose kicker is announced and not yet
+/// written on the object.
+pub(crate) fn divided_spec_as(
+    effects: &[Effect],
+    kicked: bool,
+    state: &GameState,
+    you: PlayerId,
+    context: RuleContext,
+    source_version: Option<u32>,
+    x: u32,
+) -> Option<(DividedKind, u32)> {
+    let total = |amount: DivisionAmount| match amount {
+        DivisionAmount::Counted(amount) => Some(eval_division_amount(
+            amount,
+            state,
+            you,
+            context,
+            source_version,
+            x,
         )),
+        announced => announced.total(x),
+    };
+    match Effect::announced_division(effects, kicked)? {
+        Effect::DealDamageDivided { amount } => Some((DividedKind::Damage, total(*amount)?)),
+        Effect::PreventDamageDivided { amount } => Some((DividedKind::Prevention, total(*amount)?)),
         Effect::PutCountersDivided { kind, amount } => Some((
             DividedKind::Counters(*kind),
             eval_division_amount(amount, state, you, context, source_version, x),
         )),
         _ => None,
-    })
+    }
 }
 
 /// What a triggered ability on the stack divides, and among which targets.
@@ -126,21 +149,71 @@ impl StackDivision {
         source_version: Option<u32>,
         x: u32,
     ) -> Option<Self> {
-        let spec =
-            |list: &[Effect]| effects_divided_spec(list, state, you, context, source_version, x);
-        let own = spec(effects).map(|found| (found, false));
-        own.or_else(|| {
-            effects.iter().find_map(|effect| match effect {
-                Effect::WithSecondTarget(inner) => spec(inner).map(|found| (found, true)),
-                _ => None,
-            })
-        })
-        .map(|((kind, total), second)| Self {
+        let kicked = is_kicked(state, context.source);
+        let second = second_division(effects, kicked);
+        divided_spec_as(
+            second.unwrap_or(effects),
+            kicked,
+            state,
+            you,
+            context,
+            source_version,
+            x,
+        )
+        .map(|(kind, total)| Self {
             kind,
             total,
-            second,
+            second: second.is_some(),
         })
     }
+}
+
+/// The instructions about the second targets, where those share a division and
+/// the first ones do not.
+fn second_division(effects: &[Effect], kicked: bool) -> Option<&'static [Effect]> {
+    if Effect::announced_division(effects, kicked).is_some() {
+        return None;
+    }
+    effects.iter().find_map(|effect| match effect {
+        Effect::WithSecondTarget(inner) => {
+            Effect::announced_division(inner, kicked).map(|_| *inner)
+        }
+        _ => None,
+    })
+}
+
+/// Whether the shares of the division `on_stack` announced are its second
+/// targets' ([`StackDivision::second`]). Only a printed trigger has them: a
+/// reflexive or delayed one has one requirement, and a spell or an activation
+/// divides among its first targets.
+pub(crate) fn second_targets_share(state: &GameState, on_stack: ObjectId) -> bool {
+    let Some(object) = state.object(on_stack) else {
+        return false;
+    };
+    let Some(loc) = object.ability else {
+        return false;
+    };
+    let abilities = object.own_abilities.as_ref().map_or_else(
+        || {
+            state
+                .object(loc.source)
+                .map_or(crate::copiable_abilities::AbilityDefs::EMPTY, |source| {
+                    source.printed_abilities(state.bases.as_ref())
+                })
+        },
+        crate::copiable_abilities::AbilityDefs::from,
+    );
+    matches!(
+        abilities.get(loc.index as usize),
+        Some(AbilityDef::Triggered { effects, .. })
+            if second_division(effects, is_kicked(state, loc.source)).is_some()
+    )
+}
+
+fn is_kicked(state: &GameState, source: ObjectId) -> bool {
+    state
+        .object(source)
+        .is_some_and(crate::object::GameObject::kicked)
 }
 
 impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {

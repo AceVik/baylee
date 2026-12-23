@@ -98,6 +98,8 @@ pub const GROUPS: [(&str, &[&str]); 5] = [
         "servers",
         &[
             "baylee-gateway",
+            // The host of a draft; only the gateway links it.
+            "baylee-draft",
             // Its `http` transport, and the tests of it, are the gateway's
             // feature.
             "baylee-mcp",

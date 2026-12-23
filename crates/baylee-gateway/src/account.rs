@@ -207,5 +207,6 @@ pub fn forget_accounts(state: &Shared, accounts: &[String]) {
     if sat {
         crate::seathost::stop_unseated(state);
         state.lobby_moved();
+        tokio::spawn(crate::lobby::warnings::catch_up(state.clone()));
     }
 }

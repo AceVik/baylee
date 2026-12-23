@@ -206,14 +206,22 @@ fn the_hit_that_kills_is_asked_and_so_is_the_one_that_no_longer_does() {
 }
 
 #[test]
-fn saying_it_again_covers_both_situations() {
-    let seen = Seen::default();
+fn saying_it_again_covers_both_situations_in_this_game_and_teaches_nothing_for_good() {
+    let taught = |span| Entry {
+        answer: Some(Answer::Yes),
+        ..Entry::empty(hagra(), span)
+    };
     let lethal = Seen {
         kills: Kills::Yes,
         ..Seen::default()
     };
-    let both = seen.widened(lethal);
-    assert!(both.kills.covers(true) && both.kills.covers(false));
+    for span in [Span::Turn, Span::Game] {
+        let both = taught(span).confirmed(lethal).expect("for this game");
+        assert!(both.seen.kills.covers(true) && both.seen.kills.covers(false));
+    }
+    for span in [Span::Deck, Span::Always] {
+        assert_eq!(taught(span).confirmed(lethal), None, "it was said for once");
+    }
     assert!(Why::Kills.teaches() && !Why::Paused.teaches() && !Why::CostsYou.teaches());
 }
 
@@ -374,8 +382,22 @@ fn a_teammate_counts_as_the_players_own_side() {
     let team = Situation::new(&view, Some(&table), &count);
     assert!(team.is_own(Pick::Seat(THEM)));
     assert!(team.is_own(Pick::Object(ObjectId::new(11, 0))));
-    let asked = question_of(&team, &i);
-    assert!(team.seen(&i, asked, Given::Target(Pick::Seat(THEM))).own);
+    // An opponent's when it was taught, and the partner's now.
+    let entry = Entry {
+        answer: Some(Answer::Aim(Aim::Object(ObjectId::new(11, 0)))),
+        seen: Seen {
+            of: Some(PlayerId::new(2)),
+            ..Seen::default()
+        },
+        ..Entry::empty(tuktuk(), Span::Game)
+    };
+    assert_eq!(
+        verdict(&team, &i, question_of(&team, &i), Some(&entry), false),
+        Verdict::Suggest {
+            given: Some(Given::Target(Pick::Object(ObjectId::new(11, 0)))),
+            why: Why::OwnSide
+        }
+    );
 }
 
 #[test]
@@ -515,7 +537,7 @@ fn a_kept_line_survives_being_written_and_a_strange_one_costs_only_itself() {
             seen: Seen {
                 kills: [Kills::No, Kills::Yes, Kills::Either][n % 3],
                 opposed: n == 0,
-                own: n == 2,
+                of: None,
             },
             ..Entry::empty(
                 Subject::Card(AbilityRef::new(index::HAGRA_DIABOLIST, n as u32)),
@@ -533,13 +555,7 @@ fn a_kept_line_survives_being_written_and_a_strange_one_costs_only_itself() {
 fn the_kept_part_is_bounded_and_the_newest_stays() {
     let mut kept = Kept::default();
     for n in 0..MAX_KEPT + 5 {
-        kept.push(Entry {
-            pass: true,
-            ..Entry::empty(
-                Subject::Card(AbilityRef::new(index::SOL_RING, n as u32)),
-                Span::Always,
-            )
-        });
+        kept.push(line(n));
     }
     assert_eq!(kept.len(), MAX_KEPT);
     let last = kept.entries().next_back().expect("full");
@@ -563,7 +579,10 @@ fn an_older_clients_standing_answers_move_in_and_keep_their_meaning() {
     let session = Session::default();
     let entry = session.current(&kept, 1, hagra()).expect("moved in");
     assert_eq!(entry.answer, Some(Answer::Yes));
-    assert!(entry.pass && entry.seen.opposed);
+    assert!(
+        entry.pass && !entry.seen.opposed,
+        "a response is asked about"
+    );
     assert_eq!(session.passes(&kept, 1), [ability]);
 }
 
@@ -623,7 +642,9 @@ fn a_may_is_measured_by_what_its_yes_does() {
                     .changes
                     .iter()
                     .any(|c| c.who == ME && c.what == crate::triggerorder::facts::Total::Draws(1))
-                    .then(|| (card.index, u32::try_from(n).unwrap()))
+                    .then_some(())
+                    .filter(|()| !crate::triggerorder::facts::yes_is_uncounted(ability, &reading))
+                    .map(|()| (card.index, u32::try_from(n).unwrap()))
             })
         })
         .expect("the pool has optional draws");
@@ -710,22 +731,22 @@ fn a_run_is_given_one_by_one_and_ends_where_it_no_longer_fits() {
         i.toggle(ObjectId::new(slot, 0));
     }
     let rest = i.rest_of_series().iter().map(|p| Given::Target(*p));
-    let mut plan = Plan::new(tuktuk(), rest.chain([Given::No])).expect("two more");
+    let mut plan = Plan::new(tuktuk(), 3, rest.chain([Given::No])).expect("two more");
     let (other, unrelated) = ask(index::HAGRA_DIABOLIST, 2, vec![]);
     assert_eq!(
-        plan.give(question(&other, &unrelated), &unrelated),
+        plan.give(question(&other, &unrelated), &unrelated, 3),
         None,
         "another card's trigger between them is the player's"
     );
     let stone = Given::Target(Pick::Object(ObjectId::new(12, 0)));
-    assert_eq!(plan.give(asked, &i), Some(stone));
+    assert_eq!(plan.give(asked, &i, 3), Some(stone));
     assert!(!plan.is_over());
-    assert_eq!(plan.give(asked, &i), Some(Given::No));
+    assert_eq!(plan.give(asked, &i, 3), Some(Given::No));
     assert!(plan.is_over());
 
     let gone = Pick::Object(ObjectId::new(99, 0));
-    let mut stale = Plan::new(tuktuk(), [Given::Target(gone), stone]).unwrap();
-    assert_eq!(stale.give(asked, &i), None);
+    let mut stale = Plan::new(tuktuk(), 3, [Given::Target(gone), stone]).unwrap();
+    assert_eq!(stale.give(asked, &i, 3), None);
     assert!(stale.is_over(), "the player takes over from there");
 
     let priority = Interaction::new(
@@ -735,9 +756,13 @@ fn a_run_is_given_one_by_one_and_ends_where_it_no_longer_fits() {
         },
         ME,
     );
-    let mut plan = Plan::new(tuktuk(), [stone]).unwrap();
-    assert_eq!(plan.give(None, &priority), None);
+    let mut plan = Plan::new(tuktuk(), 3, [stone]).unwrap();
+    assert_eq!(plan.give(None, &priority, 3), None);
     assert!(plan.is_over(), "every trigger is on the stack");
+
+    let mut plan = Plan::new(tuktuk(), 3, [stone]).unwrap();
+    assert_eq!(plan.give(asked, &i, 4), None);
+    assert!(plan.is_over(), "it was about the last turn");
 }
 
 /// What the player put last goes on the stack first, and the other card's
@@ -770,10 +795,207 @@ fn the_answered_order_says_how_many_of_a_kind_still_wait() {
         row(5, index::ONDU_CLERIC, false),
     ];
     let top_first: Vec<ObjectId> = [1, 3, 2, 5, 4].map(|n| ObjectId::new(n, 0)).into();
-    let mut order = Order::answered(&rows, &top_first);
-    assert_eq!(order.arrive(hagra()), 3);
-    assert_eq!(order.arrive(hagra()), 2);
-    assert_eq!(order.arrive(tuktuk()), 1);
-    assert_eq!(order.arrive(hagra()), 1);
-    assert_eq!(order.arrive(hagra()), 1, "one nobody ordered is one");
+    let mut order = Order::answered(&rows, &top_first, 3);
+    let mut late = order.clone();
+    assert_eq!(order.arrive(hagra(), 3), 3);
+    assert_eq!(order.arrive(hagra(), 3), 2);
+    assert_eq!(order.arrive(tuktuk(), 3), 1);
+    assert_eq!(order.arrive(hagra(), 3), 1);
+    assert_eq!(order.arrive(hagra(), 3), 1, "one nobody ordered is one");
+    assert_eq!(late.arrive(hagra(), 4), 1, "the order was the last turn's");
+}
+
+fn line(n: usize) -> Entry {
+    Entry {
+        pass: true,
+        ..Entry::empty(
+            Subject::Card(AbilityRef::new(index::SOL_RING, n as u32)),
+            Span::Always,
+        )
+    }
+}
+
+/// Full, the memory gives up what has gone longest without a use, and all of
+/// it leaves the other preferences more than half of what a gateway takes.
+#[test]
+fn a_full_memory_gives_up_the_line_longest_unused() {
+    let mut kept = Kept::default();
+    for n in 0..MAX_KEPT {
+        kept.push(line(n));
+    }
+    assert!(kept.used(&line(0)));
+    assert!(
+        !kept.used(&line(0)),
+        "it is among the newest: no second save"
+    );
+    assert!(!kept.used(&line(MAX_KEPT + 1)), "it is not there");
+    kept.push(line(MAX_KEPT));
+    let has = |n| kept.entries().any(|e| e.subject == line(n).subject);
+    assert_eq!(kept.len(), MAX_KEPT);
+    assert!(has(0) && !has(1) && has(2) && has(MAX_KEPT));
+
+    let mut long = Kept::default();
+    for n in 0..MAX_KEPT {
+        long.push(Entry {
+            answer: Some(Answer::Aim(Aim::Card {
+                card: CardIndex::new(65_535),
+                mine: false,
+            })),
+            deck: Some("01234567-89ab-7def-8123-456789abcdef".into()),
+            seen: Seen {
+                kills: Kills::Yes,
+                opposed: true,
+                of: None,
+            },
+            span: Span::Deck,
+            ..line(n)
+        });
+    }
+    let bytes = serde_json::to_string(&long).unwrap().len();
+    assert!(bytes <= 8 * 1024, "{bytes} bytes");
+}
+
+/// An artifact that went from one opponent to another is another target, and
+/// so is one of the player's own that somebody took.
+#[test]
+fn a_target_with_another_controller_is_asked_about_whoever_it_is() {
+    let (mut view, i) = ask(
+        index::TUKTUK_SCRAPPER,
+        3,
+        vec![permanent(11, 1, index::SOL_RING)],
+    );
+    let count = allies(2);
+    let it = Given::Target(Pick::Object(ObjectId::new(11, 0)));
+    for (was, is) in [(THEM, PlayerId::new(2)), (ME, THEM)] {
+        view.battlefield[0].controller = was;
+        let mut memory = Default::default();
+        teach(
+            &mut memory,
+            &Situation::new(&view, None, &count),
+            &i,
+            it,
+            Span::Game,
+        );
+        assert_eq!(
+            says(&memory, &Situation::new(&view, None, &count), &i),
+            Verdict::Give(it)
+        );
+        view.battlefield[0].controller = is;
+        assert_eq!(
+            says(&memory, &Situation::new(&view, None, &count), &i),
+            Verdict::Suggest {
+                given: Some(it),
+                why: Why::OtherController
+            }
+        );
+    }
+    assert!(Why::OtherController.teaches());
+}
+
+/// A response counts after it has resolved as well, for an answer said in
+/// the stack panel like for every other.
+#[test]
+fn a_response_that_has_resolved_still_stops_it() {
+    let (view, i) = ask(index::HAGRA_DIABOLIST, 2, vec![]);
+    let count = allies(1);
+    let mut taught = Default::default();
+    let them = Given::Target(Pick::Seat(THEM));
+    teach(
+        &mut taught,
+        &Situation::new(&view, None, &count),
+        &i,
+        them,
+        Span::Game,
+    );
+    let mut said: (Session, Kept) = Default::default();
+    said.0
+        .edit(&mut said.1, 3, hagra(), Edit::Answer(Some(Answer::No)));
+    for (memory, given) in [(taught, them), (said, Given::No)] {
+        let now = Situation::new(&view, None, &count);
+        assert_eq!(says(&memory, &now, &i), Verdict::Give(given));
+        assert_eq!(
+            says(&memory, &now.answered(true), &i),
+            Verdict::Suggest {
+                given: Some(given),
+                why: Why::Responded
+            }
+        );
+    }
+}
+
+#[test]
+fn an_answer_is_what_an_opponent_puts_on_top_of_the_players_own() {
+    let mut view = crate::test_support::ViewBuilder::new(2).build();
+    let alone = |a, b| a == b;
+    let mut heard = responses::Responses::default();
+    // Their own spell, and the player's trigger on top of it.
+    view.stack.push(token(50, 1, "their spell", 0, 0));
+    view.stack.push(token(51, 0, "my trigger", 0, 0));
+    heard.see(&view, alone);
+    assert!(!heard.heard());
+    view.stack.push(token(52, 1, "their response", 0, 0));
+    heard.see(&view, alone);
+    view.stack.clear();
+    heard.see(&view, alone);
+    assert!(heard.heard(), "it has resolved, and it was there");
+    heard.settle();
+    assert!(!heard.heard());
+
+    view.stack = vec![token(53, 0, "mine", 0, 0), token(54, 1, "theirs", 0, 0)];
+    heard.see(&view, alone);
+    assert!(heard.heard());
+    view.stack.clear();
+    view.turn += 1;
+    heard.see(&view, alone);
+    assert!(!heard.heard(), "another turn");
+}
+
+/// What the client cannot read it cannot weigh: a yes and a no to it are the
+/// player's.
+#[test]
+fn a_may_nobody_can_read_is_asked() {
+    let (mut view, _) = ask(index::HAGRA_DIABOLIST, 2, vec![]);
+    view.targeting = None;
+    let i = Interaction::new(
+        Pending::YesNo {
+            player: ME,
+            prompt: YesNoPrompt::MayDo,
+            source: Some(AbilityRef::new(index::ELVISH_VISIONARY, 0)),
+        },
+        ME,
+    );
+    let count = allies(1);
+    let now = Situation::new(&view, None, &count);
+    for given in [Given::Yes, Given::No] {
+        let mut memory = Default::default();
+        teach(&mut memory, &now, &i, given, Span::Always);
+        assert_eq!(
+            says(&memory, &now, &i),
+            Verdict::Suggest {
+                given: Some(given),
+                why: Why::Uncounted
+            }
+        );
+    }
+}
+
+/// Most of the pool's "you may" can be read, or the memory would answer
+/// next to none of them.
+#[test]
+fn most_mays_of_the_pool_can_be_weighed() {
+    use crate::triggerorder::facts::{Deeds, Reading, of_ability, yes_is_uncounted};
+    let reading = Reading {
+        me: ME,
+        opponents: &[THEM],
+        event_player: None,
+        event_amount: None,
+    };
+    let (mut asks, mut read) = (0_u32, 0_u32);
+    for ability in baylee_cards::all().flat_map(|card| card.abilities) {
+        if of_ability(ability, &reading).deeds.has(Deeds::MAY) {
+            asks += 1;
+            read += u32::from(!yes_is_uncounted(ability, &reading));
+        }
+    }
+    assert!(read * 4 > asks * 3, "{read} of {asks}");
 }

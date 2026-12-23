@@ -130,13 +130,27 @@ fn a_set_just_sent_is_read_again_though_its_line_reads_the_same() {
 }
 
 #[test]
-fn a_gateway_that_does_not_know_the_question_is_asked_once() {
+fn a_gateway_that_does_not_know_the_question_is_asked_again_with_the_next_change() {
     let mut lobby = room();
     assert!(asks(&mut lobby));
     lobby.apply(LobbyEvent::ChairDecks(Reading::Unsupported));
     assert_eq!(lobby.several_decks(), Support::No);
+    assert!(!asks(&mut lobby), "no loop of questions");
+    // The empty 404 was a proxy's: the gateway behind it knows sets.
     lobby.apply(listing("Elves"));
+    assert!(asks(&mut lobby));
+    lobby.apply(table(&["Elves"]));
+    assert_eq!(lobby.several_decks(), Support::Yes);
+    // Decks it answers with one are not read again before the room changes.
+    assert!(lobby.set_chair_decks("g1", 1, Vec::new()).is_some());
+    lobby.apply(LobbyEvent::ChairDecks(Reading::Unsupported));
+    assert_eq!(lobby.several_decks(), Support::No);
     assert!(!asks(&mut lobby));
+    // The next room starts without that.
+    lobby.leave_chair_decks();
+    assert_eq!(lobby.several_decks(), Support::Unknown);
+    assert!(asks(&mut lobby));
+    lobby.apply(LobbyEvent::ChairDecks(Reading::Unsupported));
     // Another gateway may know it.
     lobby.sign_out();
     assert_eq!(lobby.several_decks(), Support::Unknown);

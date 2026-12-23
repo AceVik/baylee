@@ -30,9 +30,14 @@ pub(super) fn rig() -> Rig {
 }
 
 pub(super) fn sit(rig: &mut Rig, game: Option<&str>) {
+    take_a_seat(rig, game, true);
+}
+
+/// At `game`, which is being played or still waits in its room.
+pub(super) fn take_a_seat(rig: &mut Rig, game: Option<&str>, playing: bool) {
     let table = game.map(|game| TableContext {
         game: game.into(),
-        playing: true,
+        playing,
         roster: vec![
             RosterSeat {
                 seat: 0,

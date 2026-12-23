@@ -8,18 +8,72 @@
 //! `Playing` ([`LobbyGame::deal`]); the set stays beside it for the rematch,
 //! which draws again.
 
-use super::{LobbyGame, LobbySeat, SeatKind, warnings::Review};
+use super::warnings::{Review, Terms};
+use super::{LobbyGame, LobbySeat, SeatKind};
 use crate::store::Deck;
 use baylee_cards::decks::LoadedDeck;
-use baylee_cards::formats::FREEFORM;
+use baylee_cards::formats::{FREEFORM, PoolFacts};
 use baylee_protocol::decksets;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::sync::Arc;
+
+/// The most deck text the chairs of one room may hold together, in bytes.
+/// They are kept in memory while the room stands and in its row while the
+/// game runs. A Commander deck with a printing on every row is about 10 KB.
+pub(crate) const MAX_ROOM_TEXT: usize = 2 * 1024 * 1024;
+
+/// One deck of a set, as the chair and the kept row of its game share it. It
+/// is replaced and never changed, so its digest is made once: a running
+/// game's row is asked every few seconds whether it is still what was written
+/// (`keep/mod.rs`), and a set may be a megabyte of text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SetDeck {
+    deck: Arc<Deck>,
+    digest: u64,
+}
+
+impl SetDeck {
+    /// A digest of everything the deck says.
+    pub(crate) const fn digest(&self) -> u64 {
+        self.digest
+    }
+}
+
+impl From<Deck> for SetDeck {
+    fn from(deck: Deck) -> Self {
+        let text = serde_json::to_string(&deck).unwrap_or_default();
+        Self {
+            digest: crate::keep::digest(&text),
+            deck: Arc::new(deck),
+        }
+    }
+}
+
+impl std::ops::Deref for SetDeck {
+    type Target = Deck;
+
+    fn deref(&self) -> &Deck {
+        &self.deck
+    }
+}
+
+impl Serialize for SetDeck {
+    fn serialize<S: Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+        self.deck.serialize(to)
+    }
+}
+
+impl<'de> Deserialize<'de> for SetDeck {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        Deck::deserialize(from).map(Self::from)
+    }
+}
 
 /// One deck of a chair's set.
 #[derive(Clone, Debug)]
 pub(crate) struct Pooled {
     /// The deck, as it is read when the host names it.
-    pub(crate) deck: Deck,
+    pub(crate) deck: SetDeck,
     /// Ephemeral check of this deck, as [`LobbySeat::review`] is of a single one.
     pub(super) review: Option<Box<Review>>,
 }
@@ -29,8 +83,16 @@ impl Pooled {
     /// before it takes the lobby's lock, so that nothing does under it.
     pub(crate) fn read(deck: Deck, cards: LoadedDeck) -> Self {
         Self {
-            deck,
+            deck: deck.into(),
             review: Some(Review::of(Arc::new(cards))),
+        }
+    }
+
+    /// Works out what a table with these terms has against the deck, before
+    /// it is given to a chair there ([`super::warnings::Ahead`]).
+    pub(crate) fn judge(&self, terms: &Terms, facts: Option<&Arc<PoolFacts>>) {
+        if let Some(review) = &self.review {
+            review.judge(terms, &self.deck.format, facts);
         }
     }
 
@@ -42,6 +104,12 @@ impl Pooled {
 
 impl From<Deck> for Pooled {
     fn from(deck: Deck) -> Self {
+        SetDeck::from(deck).into()
+    }
+}
+
+impl From<SetDeck> for Pooled {
+    fn from(deck: SetDeck) -> Self {
         Self { deck, review: None }
     }
 }
@@ -60,24 +128,13 @@ impl LobbySeat {
         self.deck.is_some() || !self.pool.is_empty()
     }
 
-    /// Every deck the chair may play as things stand: the one it has, else
-    /// all of its set.
-    pub(crate) fn possible_decks(&self) -> impl Iterator<Item = &Deck> {
-        let set = if self.deck.is_none() {
-            &self.pool[..]
-        } else {
-            &[]
-        };
-        self.deck.iter().chain(set.iter().map(|one| &one.deck))
-    }
-
     /// The format of the chair's deck. A set has the one all its decks
     /// share, else `freeform`, also once one of it is drawn: the listing
     /// tells the set.
     pub(crate) fn deck_format(&self) -> Option<&str> {
         let one = self.deck.iter().filter(|_| self.pool.is_empty());
         let mut formats = one
-            .chain(self.pool.iter().map(|one| &one.deck))
+            .chain(self.pool.iter().map(|one| &*one.deck))
             .map(|deck| deck.format.as_str());
         let first = formats.next()?;
         Some(if formats.all(|format| format == first) {
@@ -108,7 +165,7 @@ impl LobbySeat {
             0 => self.deck_name.clear(),
             1 => {
                 let Pooled { deck, review } = decks.remove(0).into();
-                self.give_deck(deck.name.clone(), deck);
+                self.give_deck(deck.name.clone(), Deck::clone(&deck));
                 self.review = review;
             }
             _ => {
@@ -143,18 +200,27 @@ impl LobbySeat {
         self.name_the_set();
     }
 
-    /// The bytes the chair's decks come to as text.
+    /// The bytes all decks the chair holds come to as text: what it plays,
+    /// its set, and what its bridge brought.
     pub(crate) fn deck_text(&self) -> usize {
-        self.possible_decks().map(text_of).sum()
+        let set = self.pool.iter().map(|one| &*one.deck);
+        self.deck
+            .iter()
+            .chain(set)
+            .chain(self.brought.as_deref())
+            .map(text_of)
+            .sum()
     }
 }
 
-/// The bytes one deck's rows come to.
+/// The bytes one deck's text comes to.
 pub(crate) fn text_of(deck: &Deck) -> usize {
     deck.cards
         .iter()
         .chain(&deck.sideboard)
         .chain(&deck.commanders)
+        .chain(&deck.description)
+        .chain([&deck.name, &deck.format])
         .map(String::len)
         .sum()
 }
@@ -189,7 +255,7 @@ impl LobbyGame {
                 .pool
                 .iter()
                 .find(|one| Some(&one.deck.id) == dealt.as_ref())
-                .map(|one| one.deck.clone());
+                .map(|one| Deck::clone(&one.deck));
         }
     }
 
@@ -211,19 +277,27 @@ impl LobbyGame {
     }
 
     /// Every chair's decks as `known` has them now, each kept as it was
-    /// where the store no longer does. A deck lent for one table has no row
-    /// and stays what it was.
+    /// where the store no longer does, and where it grew beyond what a room
+    /// may hold ([`MAX_ROOM_TEXT`]). A deck lent for one table has no row and
+    /// stays what it was.
     pub(crate) fn refresh_decks(&mut self, known: &std::collections::HashMap<String, Pooled>) {
-        let now = |deck: &Deck| {
-            known
+        let mut held: usize = self.seats.iter().map(LobbySeat::deck_text).sum();
+        let mut now = |deck: &Deck| {
+            let now = known
                 .get(&deck.id)
-                .filter(|_| deck.kind != crate::routes::SUBMITTED)
-                .cloned()
+                .filter(|_| deck.kind != crate::routes::SUBMITTED)?;
+            let (was, is) = (text_of(deck), text_of(&now.deck));
+            let then = held - was + is;
+            if is > was && then > MAX_ROOM_TEXT {
+                return None;
+            }
+            held = then;
+            Some(now.clone())
         };
         for seat in &mut self.seats {
-            if let Some(Pooled { deck, review }) = seat.deck.as_ref().and_then(now) {
+            if let Some(Pooled { deck, review }) = seat.deck.as_ref().and_then(&mut now) {
                 seat.deck_name.clone_from(&deck.name);
-                seat.deck = Some(deck);
+                seat.deck = Some(Deck::clone(&deck));
                 seat.review = review;
             }
             for one in &mut seat.pool {

@@ -787,6 +787,8 @@ pub mod the_eternity_elevator;
 pub mod the_mary_janes;
 #[path = "eoe/the_seriema.rs"]
 pub mod the_seriema;
+#[path = "om1/the_soul_stone.rs"]
+pub mod the_soul_stone;
 #[path = "om1/the_spot_living_portal.rs"]
 pub mod the_spot_living_portal;
 #[path = "om1/the_spot_s_portal.rs"]

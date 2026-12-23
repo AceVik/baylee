@@ -10,6 +10,9 @@
 //! parent's private items through `use super::*` and a **sibling** reaches
 //! nothing at all.
 
+// PLATFORM(browser): a page has no session at Central.
+#[cfg(not(target_arch = "wasm32"))]
+mod account;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 mod adventure;
 mod ai_decks;
@@ -27,7 +30,7 @@ mod end_screen;
 mod entrance;
 mod feed;
 mod frame;
-mod front_keys;
+pub(in crate::lobby) mod front_keys;
 mod front_terms;
 mod gateway;
 mod guests;
@@ -414,7 +417,7 @@ fn press_target(app: &mut App, wanted: Press) -> Entity {
     let found = query.iter(app.world()).find(|(_, press)| **press == wanted);
     match found {
         Some((entity, _)) => entity,
-        None => panic!("{wanted:?} is on screen"),
+        None => panic!("{wanted:?} is not on screen: {:?}", presses(app)),
     }
 }
 

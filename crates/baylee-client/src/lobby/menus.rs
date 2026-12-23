@@ -51,6 +51,8 @@ pub(crate) enum ShellMenu {
         expect(dead_code)
     )]
     ChairDeck,
+    /// The years the draft's sets are cut to.
+    DraftYear,
 }
 
 impl ShellMenu {

@@ -38,7 +38,7 @@ RowMusic = 음악
 HelpMusic = 타이틀 화면, Lobby 및 게임 전체에 음악 재생
 HelpMuteUnfocused = 다른 창에 포커스가 있으면 무음
 RowTableSounds = 테이블 소리
-HelpTableSounds = 모든 기기에서 끄기, 절반 또는 전체. 끄기는 모든 슬라이더보다 우선합니다
+HelpTableSounds = 모든 기기에 적용됩니다. 끄기는 여기의 모든 슬라이더보다 우선합니다
 HelpLanguage = 인터페이스 언어 및 Gateway가 제공하는 경우 카드 텍스트 언어
 RowTextSize = 글자 크기
 HelpTextSize = 테이블 밖 모든 화면에 적용되는 다섯 단계 · Ctrl/Cmd + = − 0

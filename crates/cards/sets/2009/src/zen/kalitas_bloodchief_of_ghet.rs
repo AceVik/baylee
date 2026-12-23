@@ -29,7 +29,7 @@ card!(
             first: &[Effect::destroy(TargetSpec::Object(&Filter::CREATURE))],
             then: &[Effect::IfCondition {
                 condition: Condition::AmountCompare {
-                    left: &Amount::RememberedCount,
+                    left: &Amount::ThisWay(ThisWay::Died(&Filter::CREATURE)),
                     op: AmountCmp::AtLeast,
                     right: &Amount::Fixed(1)
                 },

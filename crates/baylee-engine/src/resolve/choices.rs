@@ -64,6 +64,7 @@ pub(super) fn counter_choice_recipients(
         TargetSpec::AnyPlayer
         | TargetSpec::AnyOpponent
         | TargetSpec::PlayerWhoAttackedThisTurn
+        | TargetSpec::ActiveOpponent
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
         | TargetSpec::OpponentWithMoreThanPlayer(..) => {
             (Vec::new(), live_players(res.target_players))
@@ -622,6 +623,16 @@ pub(super) fn exec_choice(
             find,
             optional,
         } => each_search::begin(state, res, filters, find, optional),
+        Effect::SearchAndReveal {
+            library,
+            graveyard,
+            filter,
+            count,
+            distinct,
+            reveal,
+        } => search_revealed::begin(
+            state, res, library, graveyard, filter, count, distinct, reveal,
+        ),
         Effect::SearchLibrary {
             filter,
             finds,
@@ -1088,6 +1099,9 @@ pub(super) fn exec_choice(
                 source: resolving_ability(state, res),
             })
         }
+        Effect::PayAnyNumberOfTimes { cost, most, then } => {
+            super::repeated_payment::offer(state, res, cost, 0, most, then)
+        }
         Effect::MayPayEnergyOr { amount, effect } => {
             if state.players[usize::from(you.get())].energy < amount {
                 return run_nested(state, res, std::slice::from_ref(effect));
@@ -1437,7 +1451,9 @@ pub(super) fn exec_choice(
                 }
                 _ => you,
             };
-            if !may_clause_possible(state, res, effects) {
+            if !may_clause_possible(state, res, effects)
+                || !lane_effects2::draw_can_be_offered(state, res, player, effects)
+            {
                 return None;
             }
             res.awaiting = Some(AwaitingOp::MayDo {
@@ -1461,7 +1477,25 @@ pub(super) fn exec_choice(
                 source: resolving_ability(state, res),
             })
         }
-        Effect::OwnerPutsOnTopOrBottom { target } => {
+        Effect::MayDoElse { then, otherwise } => {
+            let gone = matches!(then, [Effect::AddCounterSource { .. }, ..])
+                && !subjects::source(state, res)
+                    .is_some_and(|source| subjects::on_battlefield(state, source));
+            if gone || !may_clause_possible(state, res, then) {
+                return run_nested(state, res, otherwise);
+            }
+            res.awaiting = Some(AwaitingOp::MayDo {
+                effects: then,
+                once_each_turn: None,
+            });
+            Some(Pending::YesNo {
+                player: you,
+                prompt: YesNoPrompt::MayDo,
+                source: resolving_ability(state, res),
+            })
+        }
+        Effect::OwnerPutsOnTopOrBottom { target }
+        | Effect::OwnerPutsSecondFromTopOrBottom { target } => {
             // The chosen target (or event object inside ForEachRemembered);
             // CR 608.2b has already dropped the ability if a target is gone.
             let card = match target {
@@ -1539,6 +1573,7 @@ pub(super) fn exec_choice(
                 });
             if key.is_some_and(|key| state.once_each_turn_taken(key, you))
                 || !may_clause_possible(state, res, effects)
+                || !lane_effects2::draw_can_be_offered(state, res, you, effects)
             {
                 return None;
             }
@@ -1967,6 +2002,7 @@ pub(super) fn cost_part_names_this(part: &baylee_cards_dsl::CostPart) -> bool {
         | CostPart::ReturnToHand(f)
         | CostPart::ExileFromGraveyard(f)
         | CostPart::MoveCard(baylee_cards_dsl::MoveCost { filter: f, .. })
+        | CostPart::UntapOther(f)
         | CostPart::ExileFromGraveyardX(f)
         | CostPart::ExileFromSingleGraveyard { filter: f, .. } => filter_names_this(f),
         _ => false,

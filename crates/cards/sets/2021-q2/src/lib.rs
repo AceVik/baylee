@@ -263,6 +263,8 @@ pub mod disciple_of_the_sun;
 pub mod double_major;
 #[path = "pstx/draconic_intervention.rs"]
 pub mod draconic_intervention;
+#[path = "stx/dragon_s_approach.rs"]
+pub mod dragon_s_approach;
 #[path = "mh2/dragon_s_rage_channeler.rs"]
 pub mod dragon_s_rage_channeler;
 #[path = "pstx/dragonsguard_elite.rs"]
@@ -1021,6 +1023,8 @@ pub mod vedalken_infiltrator;
 pub mod veinwitch_coven;
 #[path = "pstx/venerable_warsinger.rs"]
 pub mod venerable_warsinger;
+#[path = "pmh2/verdant_command.rs"]
+pub mod verdant_command;
 #[path = "mh2/vermin_gorger.rs"]
 pub mod vermin_gorger;
 #[path = "c21/veyran_voice_of_duality.rs"]

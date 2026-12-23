@@ -36,6 +36,30 @@ fn stack_line(object: PublicObject) -> String {
         .to_string()
 }
 
+/// "The same number and kind of counters": which they are, on the ability's
+/// row and in the question it asks.
+#[test]
+fn an_ability_about_counters_names_them() {
+    let mut object = ability(137, 23, "Young Wolf", 0, 23);
+    object.counters = vec![baylee_view::CounterEntry {
+        kind: baylee_view::CounterKind::MINUS_ONE,
+        count: 3,
+    }];
+    let line = stack_line(object.clone());
+    assert!(line.contains(" · about 3 -1/-1 counters"), "{line}");
+    let (mut view, log) = board();
+    view.stack.push(object);
+    let pending = Pending::YesNo {
+        player: ME,
+        prompt: baylee_engine::choice::YesNoPrompt::MayDo,
+        source: None,
+    };
+    let request = request(view, pending, log);
+    let wake = Narrator::new(&request.context).wake(&request, &[], None);
+    let words = "Do what the ability says you may do (3 -1/-1 counters)?";
+    assert!(wake.text.contains(words), "{}", wake.text);
+}
+
 #[test]
 fn a_granted_miracle_trigger_names_what_it_allows() {
     let mut object = token(135, 0, "Stifle", 0, 0);

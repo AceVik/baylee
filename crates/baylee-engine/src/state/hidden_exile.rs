@@ -53,6 +53,21 @@ impl GameState {
         object.status.insert(Status::FACE_DOWN);
     }
 
+    /// Turns an exiled card face down that no permanent keeps a link to, with
+    /// `seen` as the only players who know it (CR 406.3).
+    pub(crate) fn hide_unlinked_exiled_card(&mut self, card: ObjectId, seen: SeatSet) {
+        self.conceal_exiled_card(card);
+        if let Some(object) = self
+            .object_mut(card)
+            .filter(|o| o.zone == Zone::Exile && o.status.contains(Status::FACE_DOWN))
+        {
+            object.riders.push(Rider::ExileVisibility {
+                seen,
+                follow_source: false,
+            });
+        }
+    }
+
     /// Reveal immediately before announcing a cast or land play (CR 406.3a).
     pub(crate) fn reveal_exiled_card(&mut self, card: ObjectId) -> bool {
         let Some(object) = self.object_mut(card).filter(|o| o.zone == Zone::Exile) else {

@@ -115,6 +115,7 @@ SideColoredCreature = { $creature }（{ $color }）
 OptionDestroyArtifacts = 消滅所有神器
 OptionSacrificeNontokenCreature = 犧牲一個非衍生物的生物
 FacedControllerDraws = 其操控者抽{ $count }張牌
+FacedControllerSurveils = 其操控者檢視其牌庫頂{ $count }張牌，並可將其中任意張置入墳墓場
 FacedMillDamage = 其操控者磨{ $count }張牌：你受到等同於其總魔法力值的傷害
 FacedMillLoseLife = 每有一個{ $counter }，其操控者便磨一張牌：你失去等同於其總魔法力值的生命
 FacedExileFreeCast = 放逐你牌庫的牌，直到放逐一張非地牌；其操控者可以免費施放該牌

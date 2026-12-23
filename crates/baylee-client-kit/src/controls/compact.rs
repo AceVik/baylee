@@ -334,6 +334,12 @@ pub fn tooltip(commands: &mut Commands, kit: Kit, text: &str) -> Entity {
             Pickable::IGNORE,
         ))
         .id();
+    tooltip_sheet(commands, kit, 300.0, &[words])
+}
+
+/// The tooltip box with more than one line in it: `parts` under each other,
+/// at most `width` wide.
+pub fn tooltip_sheet(commands: &mut Commands, kit: Kit, width: f32, parts: &[Entity]) -> Entity {
     let tip = commands
         .spawn((
             super::FloatingTooltip,
@@ -343,7 +349,9 @@ pub fn tooltip(commands: &mut Commands, kit: Kit, text: &str) -> Entity {
                 position_type: PositionType::Absolute,
                 top: px_fixed(8.0),
                 left: px_fixed(8.0),
-                max_width: kit.m.px(300.0),
+                max_width: kit.m.px(width),
+                flex_direction: FlexDirection::Column,
+                row_gap: kit.m.px(4.0),
                 padding: UiRect::axes(kit.m.px(10.0), kit.m.px(6.0)),
                 border: UiRect::all(px_fixed(1.0)),
                 border_radius: BorderRadius::all(px_fixed(RADIUS_CONTROL)),
@@ -357,7 +365,7 @@ pub fn tooltip(commands: &mut Commands, kit: Kit, text: &str) -> Entity {
             Pickable::IGNORE,
         ))
         .id();
-    commands.entity(tip).add_child(words);
+    commands.entity(tip).add_children(parts);
     tip
 }
 

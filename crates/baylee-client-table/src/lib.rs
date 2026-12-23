@@ -916,6 +916,12 @@ pub struct Duel {
     /// The price that way was picked at, for a spell with two ways of one
     /// kind ([`castmodes::way_at_price`]). Read only beside `cast_answer`.
     pub cast_price: Option<baylee_core::mana::ManaCost>,
+    /// The answers the player gave on the pay row to the "pay 2 life?"
+    /// questions of the deed just sent ([`phyrexian::take_the_chosen_life`]).
+    pub life_answers: Option<phyrexian::LifeAnswers>,
+    /// The deed whose Phyrexian symbols were settled just before it is sent
+    /// ([`phyrexian::settle`]); any other with such symbols is not sent.
+    pub settled_deed: Option<(ObjectId, RunEnd)>,
     /// Which entry of that menu the keyboard is on.
     ///
     /// A menu the pointer can answer and the keyboard cannot is not a menu,
@@ -963,6 +969,11 @@ pub struct Duel {
     /// live somewhere that outlives the seat bar, which is rebuilt by the
     /// very change it is animating — see [`crate::lifeflash`].
     pub life_flash: baylee_client_core::lifeflash::Ledger,
+    /// How often the Ring had tempted every seat last time a view arrived,
+    /// and the signs of the times since, for the same reason beside the view.
+    pub ring_signs: baylee_client_core::ringsign::Ledger,
+    /// The map of a dungeon opened to look at, and the markers moving on it.
+    pub dungeons: crate::hud::dungeonmap::Dungeons,
     /// What this seat's hand and the table's counters were last time a view
     /// arrived — the ear's half of the same idea.
     ///
@@ -1709,12 +1720,15 @@ fn requested_batch_answer(duel: &mut Duel) -> Option<PlayerAction> {
 }
 
 pub mod mana_run;
+pub mod phyrexian;
 pub mod triggersheet;
 pub use mana_run::{
     Confirmed, ManaRun, advance_mana_run, foretell_mana_for, mana_for, suspend_mana_for,
     take_the_chosen_cast_mode,
 };
 use mana_run::{answer_the_chosen_cast_mode, run_mana_plan, spell_cost};
+use phyrexian::answer_the_chosen_life;
+pub use phyrexian::take_the_chosen_life;
 
 /// Whether there is a game on screen that a lost socket would interrupt.
 ///
@@ -1890,8 +1904,22 @@ fn flush_outbox(
     };
     if !matches!(host.0.link(), LinkState::Up | LinkState::Local) {
         if !duel.outbox.is_empty() || !duel.seat_settings_outbox.is_empty() {
+            let answer = |action: &PlayerAction| matches!(action, PlayerAction::YesNo(_));
+            let dropped = duel.outbox.iter().any(answer);
             duel.outbox.clear();
             duel.seat_settings_outbox.clear();
+            if dropped && let Some(answers) = duel.life_answers.as_mut() {
+                answers.not_sent();
+            }
+        }
+        // One that had left before may have arrived or not, so which symbol
+        // is asked about next is not known: the rest is the player's.
+        if duel
+            .life_answers
+            .as_ref()
+            .is_some_and(phyrexian::LifeAnswers::is_out)
+        {
+            duel.life_answers = None;
         }
         return;
     }
