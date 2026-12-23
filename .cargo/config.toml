@@ -34,13 +34,13 @@ test-rules = "nextest run --workspace --lib --bins --tests --examples --exclude 
 # The servers and tools run on Linux x86_64; the gateway, the agent and the
 # engine server are also linked on Linux arm64 (`build-servers`), nowhere else.
 build-servers = "build --locked --workspace --bin baylee-gateway --bin baylee-agent --bin baylee-engine-server"
-# `build-client` is the four programs a package ships: the renderer, its
-# launcher, the local game engine and the seat bridge. `--workspace` stays as the *selection*, so
+# `build-client` is the five programs a package ships: the renderer, its
+# launcher, the local game engine, the LAN party and the seat bridge. `--workspace` stays as the *selection*, so
 # features unify as in a workspace build: `-p baylee-client -p baylee-update`
 # would resolve 18–20 of the client's dependencies with fewer features
 # (`subtle`, `rand`, `tracing/log`, ...) and change the shipped binary.
-build-client = "build --locked --workspace --bin baylee-client --bin baylee-launch --bin baylee-seat --bin baylee-engine-local"
-build-client-front = "build --locked --workspace --bin baylee-client --bin baylee-launch --bin baylee-seat"
+build-client = "build --locked --workspace --bin baylee-client --bin baylee-launch --bin baylee-party --bin baylee-seat --bin baylee-engine-local"
+build-client-front = "build --locked --workspace --bin baylee-client --bin baylee-launch --bin baylee-party --bin baylee-seat"
 # The other half of `build-client`, which a package row builds in a job of
 # its own beside `build-client-front` (`client-packages.yml`). With `dist`'s
 # thin LTO the two halves share no build even in one target (a release row
@@ -51,7 +51,7 @@ build-engine = "build --locked --workspace --bin baylee-engine-local"
 # platform `cfg`; their other dependencies are platform-neutral and checked as
 # libraries. `client_check_covers_every_platform_cfg` in baylee-tools keeps
 # this list complete.
-check-client = "check --locked --all-targets -p baylee-client -p baylee-client-table -p baylee-client-world -p baylee-client-kit -p baylee-client-core -p baylee-client-mcp -p baylee-client-e2e -p baylee-update -p baylee-seat -p baylee-engine-local -p baylee-local-host -p baylee-keyring -p baylee-avif -p baylee-media -p baylee-mana-net -p baylee-core -p baylee-engine"
+check-client = "check --locked --all-targets -p baylee-client -p baylee-client-table -p baylee-client-world -p baylee-client-kit -p baylee-client-core -p baylee-client-mcp -p baylee-client-e2e -p baylee-update -p baylee-seat -p baylee-engine-local -p baylee-local-host -p baylee-party -p baylee-party-firewall -p baylee-keyring -p baylee-avif -p baylee-media -p baylee-mana-net -p baylee-core -p baylee-engine"
 
 # macOS keeps debug info in each codegen unit's `.o` (`split-debuginfo =
 # unpacked`, the default there) and leaves those files in `target/debug/deps`.
