@@ -78,6 +78,7 @@ impl fmt::Debug for LobbyRequest {
             Self::SetReady { .. } => "SetReady",
             Self::StartGame { .. } => "StartGame",
             Self::HandOver { .. } => "HandOver",
+            Self::RemovePlayer { .. } => "RemovePlayer",
             Self::LeaveGame { .. } => "LeaveGame",
             Self::Rematch { .. } => "Rematch",
             Self::HostedProfiles => "HostedProfiles",
