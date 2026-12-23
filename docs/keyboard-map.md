@@ -34,7 +34,7 @@ the form and its draft alone. Reduced motion skips the fade.
 | Cancel: a corrected payment draft back to its suggestion (nothing was sent), then the armed deed, then preview, then cards another seat revealed (one reveal a press), then the game menu, then the game log, then the zone browser *if the player may put it away*, then phase selection, then a corrected draft in this seat's payment window back to its suggestion (all at once; nothing was sent), then half-built answer, then a visit (home), then — only while the view names a cast (`PlayerView::casting`: its own questions and its payment window) — the cast itself (CR 734; the shelf's last answer "Abbrechen" / "Cancel cast" is the same door) | `Esc` | implemented |
 | Put away cards another seat revealed (the sheet at the top; it also goes by itself after 7 s, longer for more cards) | `Esc`, or a press on the sheet | implemented |
 | Send what is armed (a second tap on the card does the same) | `Enter` / `Space` / `E` | implemented |
-| Move the card cursor (hand → own board → opponents) | `W A S D` | implemented |
+| Move the card cursor (hand → own board → what a press does something with in own graveyard, exile, command zone or library top → opponents) | `W A S D` | implemented |
 | Activate the card under the cursor (play / select); on a merged card, one more of it — or one fewer, on a card of ones already chosen | `E` | implemented |
 | The whole merged card at once: declare, block or pick every permanent it stands for, as far as the choice takes (the pointer's `⇧`-click) | `⇧E` | implemented |
 | Visit the next seat in ring order — the camera stands behind a teammate's seat and across from an opponent's (`VisitCamera::Auto`), no card moves (past the last: home) | `F` | implemented |

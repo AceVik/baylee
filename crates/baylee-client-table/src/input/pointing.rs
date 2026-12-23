@@ -616,10 +616,13 @@ pub fn pointer_hover(
             // it would drop the player's cursor and send the next arrow key
             // back to the first card in hand.
             // `move_cursor` heals a stale one on its own, so only a card that
-            // has left both places is cleared.
+            // has left both places is cleared. A card under the top of a pile
+            // is drawn only once the hover opens the pile's fan, so the grid
+            // is asked last.
             HoverSource::Elsewhere => {
                 hand_cards.iter().any(|(h, _)| h.object == object)
                     || cards.iter().any(|v| v.object == object)
+                    || cursor_grid(&duel).iter().flatten().any(|id| *id == object)
             }
         };
         if !alive {
