@@ -421,7 +421,8 @@ pub fn ask(
             .filter_map(|mut past| {
                 past.step = renumber(past.step, before.names(), &names)?;
                 // Whose chair it is may have changed since.
-                past.step.misplaced(&room).next().is_none().then_some(past)
+                let stands = past.step.misplaced(&room).next().is_none();
+                stands.then_some(past)
             })
             .collect();
         let mut ask = StepsAsk {
