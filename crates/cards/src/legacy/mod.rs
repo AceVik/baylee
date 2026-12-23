@@ -196,6 +196,7 @@ mod r5_haunting_misery;
 mod r5_helm_of_the_host;
 mod r5_henry_wu_in_gen_geneticist;
 mod r5_highland_berserker;
+mod r5_hired_giant;
 mod r5_hunter_sliver;
 mod r5_immovable_rod;
 mod r5_inalla_archmage_ritualist;
@@ -806,6 +807,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::HIGHWAY_ROBBERY,
         fixed_in: 3,
         old: &r2_highway_robbery::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::HIRED_GIANT,
+        fixed_in: 6,
+        old: &r5_hired_giant::CARD,
     },
     Row {
         card: baylee_core::generated::index::HUNGRY_FOR_MORE,
