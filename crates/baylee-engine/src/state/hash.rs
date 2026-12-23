@@ -78,6 +78,7 @@ impl GameState {
             ltb_combat,
             // Empty again before any question is out; the field says why.
             ceased: _,
+            trigger_rules,
             // Empty whenever a question is out, by a rule the build
             // enforces; the field says which.
             reflexive: _,
@@ -87,6 +88,7 @@ impl GameState {
             resolution_remembered,
             resolution_remembered_players: _,
             active_exiler: _,
+            linked_returns,
             discovered,
             ending,
             divided,
@@ -321,6 +323,11 @@ impl GameState {
         // this hash is taken at.
         commander_redirect.hash(&mut h);
         pending_copied_faces.hash(&mut h);
+        // Lane "zones": empty but for a resolution that waits.
+        if !linked_returns.is_empty() {
+            h.u16(870);
+            linked_returns.hash(&mut h);
+        }
         // A discovered card waiting for the resolution that found it to end.
         discovered.hash(&mut h);
         // Lane "effects": only while the turn or the combat phase is ended.
@@ -342,6 +349,9 @@ impl GameState {
         ltb_attachments.hash(&mut h);
         ltb_counters.hash(&mut h);
         ltb_mana_values.hash(&mut h);
+        if let Some(then) = trigger_rules.hashed(replacement_rules) {
+            (691_u16, then).hash(&mut h);
+        }
         if !ltb_trigger_grants.is_empty() {
             h.usize(ltb_trigger_grants.len());
             for fx in ltb_trigger_grants {
@@ -2629,12 +2639,6 @@ fn hash_cast_keyword_rider(h: &mut Hasher, rider: &crate::object::Rider) {
             h.u8(255);
             h.u16(1103);
         }
-        crate::object::Rider::MustAttackPlayerThroughNextTurnOf { attacked, whose } => {
-            h.u8(255);
-            h.u16(1108);
-            attacked.hash(h);
-            whose.hash(h);
-        }
         crate::object::Rider::UnearthAbility => {
             h.u8(255);
             h.u16(490);
@@ -2785,6 +2789,11 @@ fn hash_effects(h: &mut Hasher, table: &crate::effects::EffectTable) {
         for fx in parked {
             hash_effect(h, fx);
         }
+    }
+    // Written only while grants share their uses.
+    if !table.shared_uses().is_empty() {
+        h.u16(864);
+        table.shared_uses().hash(h);
     }
 }
 
@@ -3233,6 +3242,8 @@ fn hash_object(h: &mut Hasher, obj: &GameObject) {
                 match until {
                     None => h.u8(0),
                     Some(crate::object::LinkUntil::HostLeaves) => h.u8(1),
+                    Some(crate::object::LinkUntil::HostLeavesToHand) => h.u8(3),
+                    Some(crate::object::LinkUntil::HostLeavesToGraveyard) => h.u8(4),
                     Some(crate::object::LinkUntil::OpponentBecomesMonarch { of }) => {
                         h.u8(2);
                         h.u8(of.get());
@@ -3397,6 +3408,10 @@ fn hash_object(h: &mut Hasher, obj: &GameObject) {
                 h.u16(606);
             }
             Rider::ExileInsteadOfGraveyard => h.u8(12),
+            Rider::BottomInsteadOfGraveyard => {
+                h.u8(255);
+                h.u16(865);
+            }
             Rider::Buyback => h.u8(92),
             Rider::GrantedSource(reference) => {
                 h.u8(94);
@@ -3712,12 +3727,6 @@ fn hash_object(h: &mut Hasher, obj: &GameObject) {
             Rider::HasDealtDamage => {
                 h.u8(255);
                 h.u16(1103);
-            }
-            Rider::MustAttackPlayerThroughNextTurnOf { attacked, whose } => {
-                h.u8(255);
-                h.u16(1108);
-                h.u8(attacked.get());
-                h.u8(whose.get());
             }
             Rider::UnearthAbility => {
                 h.u8(255);

@@ -379,6 +379,29 @@ pub(super) fn last_seq_of_move(batch: &[JournalEntry], at: usize) -> u64 {
         .map_or(batch[at].seq, |entry| entry.seq)
 }
 
+/// Sequence number of the first card that moved in one go with the one at `at`,
+/// the other end of [`last_seq_of_move`] with the same limit: a death that one
+/// check of state-based actions causes right after another reads as one with it.
+pub(super) fn first_seq_of_move(batch: &[JournalEntry], at: usize) -> u64 {
+    let GameEvent::ZoneChanged { from, cause, .. } = batch[at].event else {
+        return batch[at].seq;
+    };
+    batch[..=at]
+        .iter()
+        .rev()
+        .take_while(|entry| match entry.event {
+            GameEvent::ZoneChanged {
+                from: other,
+                cause: why,
+                ..
+            } => other == from && why == cause,
+            ref event => !breaks_zone_run(event),
+        })
+        .filter(|entry| matches!(entry.event, GameEvent::ZoneChanged { .. }))
+        .last()
+        .map_or(batch[at].seq, |entry| entry.seq)
+}
+
 /// Count matching zone changes in the contiguous action run containing `event`
 /// (`CR 603.2c`, `CR 603.10a`), returning that batch count only on the first
 /// matching `ZoneChanged` entry of the run (and `0` on subsequent entries).
@@ -461,7 +484,7 @@ pub(super) fn zone_batch_count(
         crate::eval::matches_with_context(filter, state, snapshot, you, context)
             // "One or more creatures enter" is caused by those that may.
             && !(destination == Some(baylee_cards_dsl::ZoneRef::Battlefield)
-                && super::matching::entry_is_silent(state, &entry.event))
+                && super::matching::entry_is_silent(state, &entry.event, Some(entry.seq)))
     };
 
     let mut first_idx = None;

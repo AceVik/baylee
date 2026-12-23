@@ -86,7 +86,7 @@ fn the_first_mode_is_free_and_each_further_one_costs() {
             let CastModeKind::Modes(set) = kind else {
                 return false;
             };
-            cost == if set.count_ones() == 1 {
+            cost == if set.is_power_of_two() {
                 "{W}"
             } else {
                 "{2}{W}"

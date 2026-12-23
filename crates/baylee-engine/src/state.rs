@@ -880,6 +880,9 @@ pub struct GameState {
     /// never survives a priority grant, so hashing it would make a game state
     /// depend on when it was asked.
     pub ceased: Vec<GameObject>,
+    /// The rules about triggering as they stood after each instruction since
+    /// the last scan for triggers.
+    pub(crate) trigger_rules: crate::trigger::rules_then::TriggerRules,
     /// Reflexive triggered abilities (CR 603.12) created by the resolution
     /// in progress, waiting for the next time a player would receive
     /// priority (CR 603.3).
@@ -925,6 +928,11 @@ pub struct GameState {
     /// Transient player currently exiling cards during a resolution, cost payment,
     /// or special action (`Filter::ExiledByYou`); always `None` at rest.
     pub(crate) active_exiler: Option<PlayerId>,
+    /// Journal entries of cards that came back during this resolution because
+    /// what had exiled them left the battlefield. Another effect moved them
+    /// (CR 610.3), so they are not among the cards moved "this way". Written
+    /// from rules revision 6 on, and empty once the resolution ends.
+    pub(crate) linked_returns: Vec<u64>,
     /// Cards a resolving discover (CR 701.57a) exiled and stopped at:
     /// `(the discovering player, the card, its version in exile)`.
     ///
@@ -1212,12 +1220,14 @@ impl GameState {
             ltb_characteristics,
             ltb_combat,
             ceased,
+            trigger_rules,
             reflexive,
             resolution_chosen_color: _,
             resolution_chosen_number: _,
             resolution_remembered: _,
             resolution_remembered_players: _,
             active_exiler: _,
+            linked_returns,
             discovered,
             ending,
             divided,
@@ -1366,7 +1376,9 @@ impl GameState {
             ),
             ("state.ltb_combat", format!("{ltb_combat:?}")),
             ("state.ceased", format!("{ceased:?}")),
+            ("state.trigger_rules", format!("{trigger_rules:?}")),
             ("state.reflexive", format!("{reflexive:?}")),
+            ("state.linked_returns", format!("{linked_returns:?}")),
             ("state.discovered", format!("{discovered:?}")),
             ("state.ending", format!("{ending:?}")),
             ("state.divided", format!("{divided:?}")),

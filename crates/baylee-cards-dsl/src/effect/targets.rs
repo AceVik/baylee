@@ -4,7 +4,7 @@
 use super::Filter;
 
 /// What may happen to the single inspected card if it is not taken.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum LookRest {
     /// Leave it on top, without moving it.
     Keep,
@@ -15,7 +15,7 @@ pub enum LookRest {
 }
 
 /// Zone selectors for amounts/searches.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ZoneSel {
     /// The battlefield.
     Battlefield,
@@ -50,7 +50,7 @@ pub enum ZoneSel {
 }
 
 /// Relative player references.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum PlayerRel {
     /// You (the controller).
     You,
@@ -247,7 +247,7 @@ impl PlayerRel {
 }
 
 /// Target specifications (chosen at cast/activation, CR 601.2c).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum TargetSpec {
     /// An object matching the filter (battlefield, or stack for spells).
     Object(&'static Filter),
@@ -352,7 +352,7 @@ pub enum TargetSpec {
 }
 
 /// The permanent whose colors an instruction changes.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ColorSubject {
     /// The exact source of this spell or ability, independent of its targets.
     Source,
@@ -364,7 +364,7 @@ pub enum ColorSubject {
 
 /// Relational constraint across multiple objects chosen within a single
 /// [`TargetReq`] (`TargetsWithSameController$ True`, `TargetsForEachPlayer$ True`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum TargetConstraint {
     /// Every chosen object must share the same controller on the
     /// battlefield/stack or reside in the same player's non-battlefield zone
@@ -403,7 +403,7 @@ pub enum TargetConstraint {
 }
 
 /// Who chooses targets without changing the spell or ability's controller.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum TargetChooser {
     /// The spell or ability's controller chooses.
     Controller,
@@ -414,10 +414,15 @@ pub enum TargetChooser {
     /// The spell or ability's controller chooses, constrained across the group.
     /// Appended to preserve replay identities and `TargetReq` struct literals.
     ConstrainedController(TargetConstraint),
+    // ----- lane zones -----
+    /// Nobody chooses: "target creature chosen at random" (Scab-Clan Giant).
+    /// What may be targeted is what the ability's controller could have
+    /// chosen among.
+    AtRandom,
 }
 
 /// How many targets an ability/spell requires.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub struct TargetReq {
     /// What may be targeted.
     pub spec: TargetSpec,
@@ -480,6 +485,13 @@ impl TargetReq {
         self
     }
 
+    /// Have chance choose these targets among the legal ones.
+    #[must_use]
+    pub const fn chosen_at_random(mut self) -> Self {
+        self.chooser = TargetChooser::AtRandom;
+        self
+    }
+
     /// Require all chosen target objects in this instance to satisfy `constraint`.
     #[must_use]
     pub const fn with_constraint(mut self, constraint: TargetConstraint) -> Self {
@@ -496,11 +508,12 @@ impl TargetReq {
         match self.chooser {
             TargetChooser::ConstrainedController(
                 TargetConstraint::CountBetween { .. } | TargetConstraint::CountSettled { .. },
-            ) => None,
+            )
+            | TargetChooser::Controller
+            | TargetChooser::Opponent
+            | TargetChooser::EventPlayer
+            | TargetChooser::AtRandom => None,
             TargetChooser::ConstrainedController(constraint) => Some(constraint),
-            TargetChooser::Controller | TargetChooser::Opponent | TargetChooser::EventPlayer => {
-                None
-            }
         }
     }
 
@@ -684,7 +697,7 @@ impl TargetReq {
 /// [`TargetSlot::This`] is the third participant a fight can have — "this
 /// creature fights target creature" (CR 701.14a's first half) — and is what
 /// lets that shape be written with **one** requirement.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum TargetSlot {
     /// The source of the spell or ability.
     This,
@@ -706,7 +719,7 @@ pub enum TargetSlot {
 }
 
 /// Which battlefield attachment [`crate::Effect::RelocateAttachment`] moves.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum AttachmentSource {
     /// Attachment resolved through a [`TargetSpec`] (`ThisObject`, `EventObject`,
     /// targeted permanent, etc.).
@@ -717,7 +730,7 @@ pub enum AttachmentSource {
 }
 
 /// Which permanent(s) [`crate::Effect::DoublePT`] doubles (`CR 701.10b–c`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum DoublePtSubject {
     /// The resolving ability's source permanent (`Defined$ Self` or omitted `Defined$`).
     Source,

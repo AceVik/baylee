@@ -2207,11 +2207,22 @@ own effect, on the `EventObject`; no card writes it), `ExileGraveyard`, `Blink`
 (through its two verbs), `ExileLinked` (through its two verbs),
 `ExileTargetsWithSource` (every target, each exiled with the
 source for good, CR 406.6: Unlicensed Hearse; `Rider::ExiledWith`, never
-`Linked`, which "until" exiles and the monarchy release),
+`Linked`, which "until" exiles and the monarchy release), `LinkRemembered`
+(the same bond for whatever a `CaptureAffected` saw go to exile: a whole
+graveyard),
 `ReturnLinkedToBattlefield`, `PutFromHandOnTop`,
 `PutSourceOnTopOfLibrary`, `ExileAndReturnAtEndStep` (Venser +2, Eerie
 Interlude), `BottomCardFromHand`, `WishToHand` (Karn's −2: a card you own
-from outside the game or face-up in your exile).
+from outside the game or face-up in your exile), `WishFromOutside { filter,
+may, reveal }` (the Wishes: only from outside the game, so nothing in
+Commander, CR 903.11; the text says whether taking none is allowed and
+whether the others see the card), `RevealTwoFromOutside { filter }` (two
+cards with different names or none; they stay outside, remembered for the
+choice of another player), `NameOf { card }` and `ExileNamed { whose, most,
+all, from_hand }` ("search its controller's graveyard, hand, and library for
+any number of cards with the same name as that creature and exile them": the
+name is read before the creature moves, and one question covers the three
+zones).
 Playing from elsewhere: "you may play that card this turn" is a permission
 for one object (`PlayPermission` in the engine's `PerTurn`, keyed on the
 object's version, so it ends with the turn or as the card moves): a land is
@@ -2925,6 +2936,11 @@ hashes, layers and does nothing. This paragraph said THREE until
   graveyard (eternalize, embalm). The offer walks the graveyard beside the
   hand, with the same arms, and `ExileSelf` pays "exile this card from your
   graveyard".
+- **`ActivationZone::Exile`** and **`ActivationZone::GraveyardOrExile`** are
+  abilities a card's owner activates while it is face up in exile ("put this
+  card from exile onto the battlefield", "return this card from your graveyard
+  or from exile"). The effect moves the card with `MoveSubject::Target` of
+  `TargetSpec::ThisObject` and does nothing once the card has left.
 - **`Effect::CreateTokenCopyOfSource { mods }`** is "create a token that's a
   copy of it, except …" where "it" is the source card, wherever the cost put
   it (CR 707.2). The new `CopyMod`s are `SetPT(p, t)`, `SetColor(colors)`
@@ -4818,19 +4834,49 @@ The verbs that go with it:
   onto the battlefield", `rest: ChooseMove::None`). A card is taken for one
   pick only, and everything moves as one event: never write two choices one
   after another for a sentence that names both cards.
-- `Effect::AskPlayers { players, hand }` — "each player may …": the players
+- `Effect::AskPlayers { players, needs }` — "each player may …": the players
   are asked one after another in turn order, and only then does anything
   happen (CR 101.4). It stands as the `first` of a `CaptureAffected`; what
   follows acts on `PlayerRel::RememberedPlayer` (who said yes),
   `RememberedOpponent` (those of them who are your opponents) or
   `UnrememberedPlayer` (everybody else, also those who were not asked). A
-  player with fewer than `hand` cards in hand cannot do it and is not asked.
+  player who cannot do it is not asked: `AskNeeds::CardsInHand(1)` for "may
+  discard a card", `AskNeeds::Search` for "may search their library".
 - `Effect::PlayerScries { player, amount }` — each player named scries in
   their own library.
-- `Effect::PlayersSearch { players, filter, count, find }` — each player named
-  searches their own library for up to `count` cards; everything found moves
-  as one event, then each of them shuffles. "May search" is an `AskPlayers`
-  in front of it.
+- `Effect::PlayersSearch { players, filter, count, find, shuffle }` — each
+  player named searches their own library for up to `count` cards (for exactly
+  that many with `Filter::Any`); everything found moves as one event, then
+  they shuffle. `SearchShuffle::Named` is "each player searches …, then
+  shuffles" and shuffles also the library of a player who can't search;
+  `SearchShuffle::Searched` is "each player who searched this way shuffles".
+  "May search" is an `AskPlayers` in front of it.
+- "May search …, then shuffle" for one player is a `MayDo` (`MayDoFor`) around
+  the search. A player who can't search is not asked, and nobody shuffles;
+  "search …, then shuffle" shuffles all the same (rulings on *Leonin Arbiter*).
+- `Effect::EntersWith { filter, kind, amount, effects }` — carries `effects`
+  out, and every permanent they put onto the battlefield that matches `filter`
+  enters with that many more counters: "return it … with a finality counter on
+  it", "if a creature enters this way, it enters with two additional +1/+1
+  counters on it". The filter reads the permanent as it would be on the
+  battlefield (CR 614.12); replacement effects that change counters apply.
+- `Effect::CountersInExile { card, kind, amount }` and
+  `Effect::GainSuspend { card }` — "put three time counters on that card. If it
+  doesn't have suspend, it gains suspend": cards in exile, usually the ones a
+  `CaptureAffected` remembers, named one by one through `ForEachRemembered` and
+  `TargetSpec::EventObject`. The owner counts down and may cast the card
+  (CR 702.62); it loses suspend as it leaves exile.
+- `Effect::PlayRemembered { filter, grant, duration, limit }` — a permission
+  over the cards a `CaptureAffected` around it remembered, for everything
+  `ExileWithPermission` cannot say: a number of uses ("you may play one of
+  those cards": `limit: Some(1)`), a price, or terms for lands. The grant is
+  built from `ZonePlayGrant::exiled()`: `.with_lands()` for "play",
+  `.to_owners(who)` for "its owner may play it",
+  `.priced(AltCastPrice::NormalPlus(cost))` for "costs {2} more",
+  `.priced(AltCastPrice::PayLifeEqualToManaValue)`, `.spending(mana)`,
+  `.riding(ZonePlayCastRider::LandsEnterTapped)`. "For as long as it remains
+  exiled" is `Duration::Indefinitely`. A `filter` other than `Filter::Any`
+  holds `Filter::Reference`, which is the card.
 - `MoveSubject::SourceAndTargets(targets)` and
   `Effect::ShuffleSourceAndTargetsIntoOwnersLibraries` — "this card and target
   card": both move in one event, and the one that is still there moves alone
@@ -5411,6 +5457,53 @@ actual upkeep begins, before upkeep triggers. A skipped upkeep does not
 expire it. `PlayWindow::WhileExiled` lasts as long as that card incarnation
 remains in exile, and `PlayWindow::WhileSourceOnBattlefield` lasts only while
 the resolving source permanent's incarnation remains on the battlefield.
+- `Effect::InsteadOfGraveyard { spell, to }` — "if that spell would be put into
+  a graveyard, put it on the bottom of its owner's library instead"
+  (`SpellDetour::LibraryBottom`; `SpellDetour::Exile`), for a spell already on
+  the stack. Where every spell of an offer is exiled,
+  `Effect::Play { exile_instead_of_graveyard: true, .. }` says it alone.
+- `Effect::PutInLibrary { card, departed, place }` — one card or permanent into
+  its owner's library: `LibraryPlace::Beneath(2)` is "third from the top" (the
+  bottom of a smaller library), `LibraryPlace::Bottom` the bottom and
+  `LibraryPlace::Shuffled` anywhere: the owner shuffles after it. `departed` is
+  for "when this creature dies or is put into exile from the battlefield, put it
+  into …": the card the permanent became, unless it has moved on (CR 400.7).
+- `CaptureAffected { first: &[Effect::Play { .. }], then }` — "if you cast a
+  spell this way": with a lone `Play` in `first`, only the cards played count,
+  not what was paid for them; `Amount::RememberedCount` is zero when nothing
+  was played.
+- `Effect::HoldRemembered(from)` — `LinkRemembered` whose cards go back to the
+  hand or graveyard they came from as the source leaves the battlefield (CR
+  610.3): "you may exile a nonland card from it until this creature leaves the
+  battlefield". The exile goes into the `first` of a `CaptureAffected` under
+  `Condition::SourceInZone(ZoneRef::Battlefield)`, because a source that is
+  gone exiles nothing. For permanents use `ExileUntil`.
+- `Filter::AttachedToBySource` in `ExileAll`, `ReturnAllToHand`,
+  `ReturnAllOwnedToHand` and `PutInLibrary` — "exile enchanted creature", said by
+  an ability whose cost sacrifices the Aura: the permanent the source is attached
+  to, or was attached to as it left (CR 608.2h).
+- `Effect::ExileTopFaceDown { who, count, permission }` — "look at the top card
+  of that player's library, then exile it face down. You may play that card for
+  as long as it remains exiled" (CR 406.3). The controller of the effect may look
+  at the cards; nobody else learns them before one is played.
+- `Effect::CreateTokenCopyOfDeparted { amount, mods }` — "whenever another
+  creature you control dies, you may exile it. If you do, create a token that's
+  a copy of that creature": the creature as it was when it died, wherever its
+  card is by now. `CreateTokenCopy` of the event's object copies the card.
+- `Modifier::MustAttackSeats(seats)` is the engine's own form of
+  `MustAttackPlayer(who)` once a resolution has named the player and the
+  duration outlasts the turn; cards write `MustAttackPlayer`.
+- `Duration::UntilCastFromExile` — "until this card is cast from exile", of an
+  ability that exiled its own card as a cost. A card that leaves exile
+  another way ends nothing (CR 400.7), and the effect then stays.
+- `TargetReq::chosen_at_random()` — "target creature an opponent controls
+  chosen at random": the engine draws the target with the game's seed and
+  nobody is asked; an ability without a legal target is removed as usual.
+
+`PlayWindow::WhileYouControlSource` is "for as long as you control" that
+permanent and does not begin again once it has ended (CR 611.2b).
+`PlayWindow::UntilYourNextEndStep` expires as the benefiting player's next end
+step begins; one granted during an end step lasts until the following one.
 `ExilePermission` (`ExilePermission::play(window)` for lands + spells or
 `ExilePermission::cast(window)` for spells only, plus `.with_spell_types(...)`,
 `.without_paying_mana_cost()`, `.spend_mana_as_any_color()` via
@@ -6744,7 +6837,7 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
 - `Filter::YouPutCounterOnThisTurn(kind)` is "that you've put a counter on this
   turn": who put it counts, counters it entered with count, and the counter
   need not be there any more.
-- `Modifier::EntryTriggerSuppress(&entering)` is "[these] entering don't cause
+- `ReplacementRule::EntryTriggerSuppress(&entering)` is "[these] entering don't cause
   abilities to trigger" (*Torpor Orb*): what entered decides, not whose
   ability it is. A "one or more" trigger leaves those members out. Dying is not
   covered (*Hushbringer* needs the look back of CR 603.10a).

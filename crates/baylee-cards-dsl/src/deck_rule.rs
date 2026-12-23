@@ -10,7 +10,7 @@ use baylee_core::ids::SubtypeId;
 use baylee_core::types::{SupertypeSet, TypeSet};
 
 /// One thing a deck with this commander can do.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum DeckRule {
     /// "A deck with this commander can have [these] cards of any color
     /// identity": each of them is outside the rule of CR 903.5c.
@@ -26,7 +26,7 @@ pub enum DeckRule {
 
 /// Cards as such a sentence names them, read as a card is outside a game: its
 /// front face, or both halves of a split card together (CR 709.4, 712.8a).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum CardPhrase {
     /// Cards with every one of these types: "artifact creature cards".
     Types(TypeSet),

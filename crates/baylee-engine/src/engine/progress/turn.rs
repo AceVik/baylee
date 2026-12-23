@@ -205,7 +205,6 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // "Until the end of your next turn" transitions to "until end of turn"
         // when the controller's next turn starts, expiring in its cleanup step.
         self.state.effects.begin_turn(new_active);
-        self.begin_last_turn_of_attack_requirements(new_active);
         // "Until your next turn" effects end as their controller's turn
         // begins (Elspeth's flying, Teferi's sorcery-flash).
         self.state.effects.remove_where(|fx| {

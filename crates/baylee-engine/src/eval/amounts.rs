@@ -1364,7 +1364,6 @@ pub(crate) fn linked_exile_cards(
                                     .is_none_or(|&linked| linked == s)
                             })
                     }
-                    crate::object::Rider::Haunting(creature) => source_ref == Some(creature),
                     crate::object::Rider::ExiledWith { host, version } => {
                         host == source
                             && source_ref.is_none_or(|s| {
@@ -1432,6 +1431,7 @@ pub fn public_linked_exile_cards(state: &GameState, source: ObjectId) -> Vec<Obj
                                 })
                                 .is_none_or(|&linked| linked == source_ref)
                     }
+                    crate::object::Rider::Haunting(creature) => creature == source_ref,
                     crate::object::Rider::ExiledWith { host, version } => {
                         host == source
                             && version == u16::try_from(source_ref.version).unwrap_or(u16::MAX)

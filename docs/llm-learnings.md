@@ -9459,8 +9459,8 @@ main of 09.12.2026:
   The nontoken reading comes from the reader's assumption that `Card.<type>` on
   the battlefield excludes tokens. That holds for "a creature card is put into
   a graveyard this way" and not for "if you do" or "a Goblin is sacrificed
-  this way". These three keep their files; the reader rule is open
-  (`docs/generated-held-back.md`). Four imprint cards (Isochron Scepter,
+  this way". These three keep their files; the reader reads them right since
+  23.12.2026 (`docs/generated-held-back.md`). Four imprint cards (Isochron Scepter,
   Soul Foundry, Spellbinder, Prototype Portal) would nest one `MayDo` in
   another and ask "may" twice; they keep their files too.
 - **A card test at the default house rules plays revision 0.** Every
@@ -9599,7 +9599,19 @@ refused at, and completed Replenish (rules revision 5).
 - **Quotation marks change whose ability it is.** "It has 'At the beginning of
   the end step, sacrifice this token'" is the token's: whoever controls it
   sacrifices it, and a copy of the token has it (CR 707.9a). The script says
-  `AtEOTTrig$` for it and `AtEOT$` for the delayed one.
+  `AtEOTTrig$` for it, but one card has the same parameter for a delayed
+  "sacrifice it at the beginning of your next end step". Read the quotation
+  marks, and refuse the parameter without them.
+- **One printed "you may" is one question.** The script can say it twice, as
+  `OptionalDecider$` on the trigger and as `Optional$` on its line. 24 finished
+  cards asked twice, and no test noticed, because saying yes to everything
+  works. Count the questions in the test.
+- **"Card" in a condition leaves tokens out, no other word does.** "If a
+  creature card is put into a graveyard this way" and "if a Goblin is
+  sacrificed this way" are the same `Card.<type>` in the script (CR 111.6).
+- **Read the sentence without its reminder text.** "(… cards in their
+  graveyards is a crime.)" made every player exile a card for *Lazav, Familiar
+  Stranger*.
 - **Take the permanent away in the test.** Every one of the first fourteen had
   a green test, because the ability's controller still had the permanent. The
   shared shape (`card_tests/auto/misc/delayed_sacrifice.rs`) lets an opponent
@@ -9772,3 +9784,34 @@ Greymond, Tadeas, Jurin, Maarika, Arvinox, Immard and Malik.
   who said so.** `CantBeBlockedBy` with a power filter reads the source of the
   effect. For a keyword-like restriction handed to another creature the pair
   itself has to be compared.
+
+## 2026-12-23 — Three hundred older cards nobody had read since
+
+- **"Not read" is not "cannot be written".** The blocker beside an open card says
+  where the reader stopped, not what the card needs. Of the cards looked at,
+  three hundred needed a file and a test and no new piece at all.
+- **Many writers, one compiler.** Six agents wrote cards and tests without
+  building; one merged and built them. A check of every constructor, field and
+  constant against the source of the DSL, without a compiler, left 12 files of
+  612 with an error, and one of those repeated in half of them: a slice of a
+  local in an `if`, handed on as an argument, is dropped at the end of its
+  branch. `std::slice::from_ref` is not.
+- **"The color of your choice" has to be kept as the effect begins.** A
+  continuous effect that asks its source for the chosen color finds nothing when
+  the source is a spell that has gone. `answers::with_chosen_color` writes the
+  color into the effect.
+- **A shape that two readers know is part of the rule.** Mana for cumulative
+  upkeep and "doesn't have cumulative upkeep" both recognise the ability by its
+  effects. A price that is no mana needed another shape, and the shape had to be
+  taught before the cards were right.
+
+## 2026-12-23 — "Look at" and "reveal" are different promises
+
+- **`Reveal$ True` does not always mean "reveal the top cards".** On Astor,
+  Bearer of Blades, Forging the Anchor and Kamahl's Druidic Vow the script says
+  it of a look; the card shows only what is picked. Read as written it gave
+  hidden cards away to the whole table, and the card test passed, because it
+  asked where the cards went and not who saw them. The Oracle text decides.
+- **Test hidden information from the other seat.** Ask that seat's view and
+  its log (`baylee-gamehost`, `view/tests/revealed.rs`) at the moment of the
+  choice and afterwards, and once with nothing taken.

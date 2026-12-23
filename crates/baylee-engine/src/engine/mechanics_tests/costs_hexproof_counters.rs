@@ -2084,7 +2084,7 @@ fn cemetery_prowler_first_spell_and_commander_tax_replaced_with_life() {
         seed: 96_143,
         house_rules: HouseRules {
             starting_player: Some(0),
-            ..HouseRules::default()
+            ..crate::engine::testkit::house_rules()
         },
         modifiers: vec![],
         prints: vec![PrintInfo {

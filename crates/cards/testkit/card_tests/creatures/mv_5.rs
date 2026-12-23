@@ -6,6 +6,7 @@ use super::*;
 mod aang_at_the_crossroads;
 mod acidic_slime;
 mod aclazotz_deepest_betrayal;
+mod admiral_brass_unsinkable;
 mod aerathi_berserker;
 mod airdrop_condor;
 mod aku_djinn;

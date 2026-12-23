@@ -1506,15 +1506,9 @@ pub enum Rider {
     /// ([`baylee_cards_dsl::Filter::HasDealtDamage`]). Written only while
     /// `PerTurn::track_has_dealt_damage` says a card in the game asks.
     HasDealtDamage,
-    /// "Until the end of [whose] next turn, attacks [this player] each combat if
-    /// able" (CR 508.1d; *Silver Surfer, Galactus's Herald*). As that turn
-    /// begins it becomes [`Self::MustAttackPlayerThisTurn`].
-    MustAttackPlayerThroughNextTurnOf {
-        /// The player it has to attack.
-        attacked: PlayerId,
-        /// The player whose next turn it lasts through.
-        whose: PlayerId,
-    },
+    /// [`Self::ExileInsteadOfGraveyard`] with the bottom of its owner's
+    /// library (Kylox's Voltstrider).
+    BottomInsteadOfGraveyard,
 }
 
 /// What ends an "exile … until …" (CR 610.3), as [`Rider::Linked`] carries
@@ -1528,6 +1522,10 @@ pub enum Rider {
 pub enum LinkUntil {
     /// "until this creature leaves the battlefield": the host.
     HostLeaves,
+    /// The same event, for a card exiled from a hand: it goes back there.
+    HostLeavesToHand,
+    /// The same event, for a card exiled from a graveyard.
+    HostLeavesToGraveyard,
     /// "until an opponent becomes the monarch": an opponent of `of`, the
     /// player who controlled the exiling ability.
     OpponentBecomesMonarch {
@@ -1621,6 +1619,7 @@ impl Rider {
             | Self::PlayerChosenMode(_, _)
             | Self::Flashback
             | Self::ExileInsteadOfGraveyard
+            | Self::BottomInsteadOfGraveyard
             | Self::Buyback
             | Self::Uncounterable
             | Self::Saddled
@@ -1700,7 +1699,6 @@ impl Rider {
             | Self::MayhemPaid
             | Self::Emerged
             | Self::HasDealtDamage
-            | Self::MustAttackPlayerThroughNextTurnOf { .. }
             | Self::UnearthAbility
             | Self::EvokedGrant
             | Self::GrantDeathExileAndGainLife(_)

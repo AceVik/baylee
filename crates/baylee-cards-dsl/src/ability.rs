@@ -5,7 +5,7 @@ use crate::effect::{Effect, TargetSpec};
 use crate::filter::Filter;
 
 /// When an activated ability may be played.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ActivationTiming {
     /// Any time you have priority.
     InstantSpeed,
@@ -16,7 +16,7 @@ pub enum ActivationTiming {
 }
 
 /// A printed constraint on an activated ability's X (CR 107.3a).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ActivationX {
     /// The controller may announce any nonnegative payable value.
     Any,
@@ -39,7 +39,7 @@ pub enum ActivationX {
 /// whenever its controller has priority, so a Wall of Roots used on its
 /// own turn is available again on the opponent's.
 ///
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ActivationLimit {
     /// No printed limit — as often as its cost can be paid (CR 602.2).
     Unlimited,
@@ -60,7 +60,7 @@ pub enum ActivationLimit {
 }
 
 /// Where an activated ability may be activated from.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ActivationZone {
     /// On the battlefield (default).
     Battlefield,
@@ -86,10 +86,16 @@ pub enum ActivationZone {
     /// From your hand or from your command zone (commander ninjutsu, CR 702.49d).
     /// Appended to preserve replay identities.
     HandOrCommand,
+    // ----- lane zones -----
+    /// From exile: the card lies face up in its owner's exile and the owner
+    /// activates it (Torrent Elemental).
+    Exile,
+    /// From your graveyard or from exile (Mister Immortal).
+    GraveyardOrExile,
 }
 
 /// Where a printed triggered ability functions (CR 113.6).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum TriggerZone {
     /// The normal zone; leaves-the-battlefield triggers also look back here.
     Battlefield,
@@ -122,7 +128,7 @@ impl TriggerZone {
 ///
 /// Listed in turn order, which is the order [`Condition::BeforeStep`]
 /// compares in.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum StepKind {
     /// Upkeep step.
     Upkeep,
@@ -155,7 +161,7 @@ pub enum StepKind {
 
 /// Which kind of attacked defender [`Trigger::AttackersDeclaredAtTarget`] listens
 /// for (`CR 508.3`, `AttackersDeclaredOneTarget`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum AttackedTargetKind {
     /// Any attacked player, planeswalker, or battle.
     Any,
@@ -178,7 +184,7 @@ pub enum AttackedTargetKind {
 }
 
 /// Relational comparison operator between two [`crate::Amount`] expressions.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum AmountCmp {
     /// `left >= right`.
     AtLeast,
@@ -224,7 +230,7 @@ impl AmountCmp {
 }
 
 /// A signed life total read when a condition is checked (CR 107.1b).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum LifeTotalOperand {
     /// The ability or spell controller's life total.
     You,
@@ -236,7 +242,7 @@ pub enum LifeTotalOperand {
 }
 
 /// A recipient of a historical counter placement (CR 122.6).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum CounterPlacementSubject {
     /// The exact incarnation of the ability's source.
     Source,
@@ -263,7 +269,8 @@ pub enum CounterPlacementSubject {
 /// ability that's prohibited from being activated"), and an intervening
 /// `if` is checked twice — once when the ability would trigger and again
 /// as it resolves.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+#[part(Condition)]
 pub enum Condition {
     /// This source incarnation was cast by the ability controller.
     SourceWasCastByYou,
@@ -982,7 +989,8 @@ pub enum Condition {
 }
 
 /// Trigger conditions for triggered abilities.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+#[part(Trigger)]
 pub enum Trigger {
     /// A player discards a matching card with defined characteristics.
     Discarded {
@@ -1955,7 +1963,7 @@ pub enum Trigger {
 }
 
 /// Who or what is dealt the damage of [`Trigger::DamageAtOnce`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, crate::Parts)]
 pub enum DealtTo {
     /// Any player or permanent.
     Anything,
@@ -1966,7 +1974,7 @@ pub enum DealtTo {
 }
 
 /// How often [`Trigger::DamageAtOnce`] triggers for damage dealt at one time.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, crate::Parts)]
 pub enum OncePer {
     /// Once, however many sources and recipients there are.
     Time,
@@ -1977,7 +1985,9 @@ pub enum OncePer {
 }
 
 /// What a player or permanent does to set off [`Trigger::Performs`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, crate::Parts,
+)]
 pub enum KeywordAction {
     /// A player faces a dilemma (CR 700.17): chooses one or more modes for a
     /// spell as they cast it, for an activated ability as they activate it,
@@ -1998,7 +2008,7 @@ pub enum KeywordAction {
 }
 
 /// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, crate::Parts)]
 pub enum TargetSourceKind {
     /// Any spell or ability on the stack.
     SpellOrAbility,
@@ -2081,7 +2091,8 @@ impl Trigger {
 }
 
 /// An ability definition on a [`crate::CardDef`].
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, crate::Parts)]
+#[part(Ability)]
 pub enum AbilityDef {
     /// Placeholder for unimplemented stubs.
     Unimplemented,
@@ -3058,7 +3069,7 @@ impl AbilityDef {
 }
 
 /// A modification applied after a clone copies its target.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum CopyMod {
     /// Adds types ("except it's an artifact").
     AddType(baylee_core::types::TypeSet),
@@ -3212,7 +3223,7 @@ pub enum CopyMod {
 /// A choice of more than one is announced as one set (CR 700.2a), no mode
 /// twice (CR 700.2d), and the chosen modes are carried out in the order
 /// they are printed, whatever order they were picked in (CR 608.2c).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub struct ModeCount {
     /// The fewest modes that may be chosen.
     pub min: u8,
@@ -3249,7 +3260,7 @@ impl ModeCount {
 /// "Choose one. If [condition] as you cast this spell, you may choose both
 /// instead" (*Akroma's Will*), "choose one or more instead" (*Wail of the
 /// Forgotten*). Lane "effects".
-#[derive(Clone, Copy, PartialEq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug, crate::Parts)]
 pub struct ModesInstead {
     /// What has to be true as the modes are chosen (CR 601.2b).
     pub condition: Condition,
@@ -3262,7 +3273,7 @@ pub struct ModesInstead {
 /// chooses as the ability is put on the stack (CR 603.3c, 700.2b). The same
 /// mode is never chosen twice (CR 700.2d), and an ability no mode is chosen
 /// for is removed from the stack.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub struct TriggerModes {
     /// The fewest modes that may be chosen: 0 for "choose up to", `None`
     /// where exactly `max` are.
@@ -3317,7 +3328,7 @@ impl TriggerModes {
 }
 
 /// One mode of a [`crate::AbilityDef::ModalSpell`].
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, crate::Parts)]
 pub struct SpellMode {
     /// Effect operations of this mode.
     pub effects: &'static [crate::effect::Effect],
@@ -3364,7 +3375,7 @@ impl core::hash::Hash for SpellMode {
 }
 
 /// Which event a trigger-modifying rule cares about.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum TriggerEventKind {
     /// A permanent entering the battlefield.
     EntersBattlefield,

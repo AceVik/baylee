@@ -1968,6 +1968,28 @@ pub enum AwaitingOp {
         /// Who is asked after them, in reverse turn order.
         left: Vec<PlayerId>,
     },
+    /// After `Effect::WishFromOutside`: the chosen card, if any, goes to its
+    /// owner's hand.
+    OutsideTheGame {
+        /// Whether every player sees it.
+        reveal: bool,
+    },
+    /// One of the two cards of `Effect::RevealTwoFromOutside`.
+    TwoFromOutside {
+        /// Which cards qualify.
+        filter: &'static baylee_cards_dsl::Filter,
+        /// The one chosen already.
+        first: Option<ObjectId>,
+    },
+    /// After `Effect::ExileNamed`: the cards chosen are exiled.
+    ExileNamed {
+        /// Whose zones were searched.
+        player: PlayerId,
+        /// The cards exiled without a choice.
+        buried: Vec<ObjectId>,
+        /// Whether only what leaves the hand is remembered.
+        from_hand: bool,
+    },
 
     // --- lane hand (22.12.2026) ---
     /// A round of secret choices of what a player sacrifices
@@ -2844,6 +2866,20 @@ impl AwaitingOp {
             }
             Self::SecretSacrifice(round) => {
                 crate::state::structural_fingerprint(&(255_u8, 1107_u16, round)).max(1)
+            }
+            Self::OutsideTheGame { reveal } => {
+                crate::state::structural_fingerprint(&(255_u8, 866_u16, reveal)).max(1)
+            }
+            Self::TwoFromOutside { filter, first } => {
+                crate::state::structural_fingerprint(&(255_u8, 867_u16, filter, first)).max(1)
+            }
+            Self::ExileNamed {
+                player,
+                buried,
+                from_hand,
+            } => {
+                crate::state::structural_fingerprint(&(255_u8, 868_u16, player, buried, from_hand))
+                    .max(1)
             }
             _ => 0,
         }

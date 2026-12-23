@@ -56,6 +56,7 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
             | Effect::RedirectNextFromChosenSource { target, .. }
             | Effect::Destroy { target, .. }
             | Effect::PutOnBottomOfLibraryFromGraveyard { target, .. }
+            | Effect::PutInLibrary { card: target, .. }
             | Effect::OwnerPutsOnTopOrBottom { target, .. }
             | Effect::ExileIfDiesThisTurn { target, .. }
             | Effect::CantBeRegeneratedThisTurn { target, .. }
@@ -170,6 +171,7 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
             }
             Effect::CreateContinuousEffect { filter, .. }
             | Effect::AddGlobalTempModifier { filter, .. }
+            | Effect::PlayRemembered { filter, .. }
             | Effect::GainControlAllEx { filter, .. }
             | Effect::BecomeChosenCreatureType { filter, .. }
             | Effect::GrantProtectionFromChosenColorUntilEot { filter }
@@ -398,6 +400,10 @@ pub(super) fn moves_subject(effects: &'static [Effect]) -> bool {
                 }
                 | Effect::PutOnBottomOfLibraryFromGraveyard {
                     target: TargetSpec::ThisObject
+                }
+                | Effect::PutInLibrary {
+                    card: TargetSpec::ThisObject,
+                    ..
                 }
                 | Effect::MoveAndModify {
                     subject: baylee_cards_dsl::MoveSubject::Target(TargetSpec::ThisObject),

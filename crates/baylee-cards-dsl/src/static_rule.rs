@@ -18,7 +18,7 @@
 /// One rule of the game that a static ability changes.
 ///
 /// Appended only: a definition hash and a recorded game hold the position.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum StaticRule {
     // --- lane "statics" ---
     /// "The legend rule doesn't apply to [these permanents]" (CR 704.5j).
@@ -149,7 +149,7 @@ pub enum StaticRule {
 }
 
 /// A cost or an ability a creature is tapped for its power by.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum TapUse {
     /// Crewing a Vehicle (CR 702.122a).
     CrewVehicle,
@@ -162,7 +162,7 @@ pub enum TapUse {
 }
 
 /// What a tapped creature counts for in place of its power.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum TapPower {
     /// Its toughness, whatever was said about its power.
     Toughness,
@@ -262,7 +262,7 @@ impl StaticRule {
 }
 
 /// Which activated abilities [`StaticRule::CantActivate`] is said of.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, crate::Parts)]
 pub enum Activations {
     /// Every one, a mana ability too (CR 605.1a).
     Every,

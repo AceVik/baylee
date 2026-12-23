@@ -213,6 +213,7 @@ const fn always_moves_library(effect: &Effect) -> bool {
             | Effect::ExileTopToPlay { .. }
             | Effect::ExileTopWithPermission { .. }
             | Effect::ExileBottomFaceDown { .. }
+            | Effect::ExileTopFaceDown { .. }
             | Effect::ExileWithPermission { .. }
             | Effect::GrantLinkedExilePermission { .. }
             | Effect::GrantRememberedExilePermission { .. }

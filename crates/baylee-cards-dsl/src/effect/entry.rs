@@ -10,7 +10,7 @@ use super::{Filter, PlayerRel, TargetSpec, ZoneSel};
 /// already chose (or the source, or the event object), [`Self::Found`] the
 /// cards an earlier instruction of the same resolution searched for, chose
 /// or created, and [`Self::AllInZone`] every matching object in a zone.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum DefinedObjects {
     /// Every object `TargetSpec` names: all chosen targets of the active
     /// target group, `ThisObject` (the source, or its public-zone successor
@@ -41,7 +41,7 @@ pub enum DefinedObjects {
 /// is not created). Equipment and Fortifications enter and are then attached
 /// to a legal permanent (CR 301.5c, CR 301.6); with none, they stay
 /// unattached on the battlefield.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum AttachHost {
     /// The object or player `TargetSpec` names: `ThisObject` ("attached to
     /// this creature"), `EventObject` ("attached to it"), a chosen object

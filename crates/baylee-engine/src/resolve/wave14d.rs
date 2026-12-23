@@ -22,7 +22,7 @@ use crate::zone::Zone;
 
 /// Check CR 611.2b source-tied duration preconditions before registering any
 /// temporary continuous effect.
-fn temp_duration_ready(
+pub(super) fn temp_duration_ready(
     state: &GameState,
     res: &Resolution,
     duration: Duration,
@@ -162,12 +162,31 @@ pub(super) fn exec_add_temp_modifier(
     if apply_must_attack_player_rider(state, res, you, modifier, duration, &filters) {
         return None;
     }
+    let modifier = must_attack_seats(state, res, you, modifier);
 
     register_temp_effects(state, res, you, modifier, duration, &filters);
     None
 }
 
-/// Records a per-turn, per-combat or next-turn `MustAttackPlayer` rider when `who` is
+/// A requirement to attack a player only this resolution knows names the
+/// player's seat from here on.
+fn must_attack_seats(
+    state: &GameState,
+    res: &Resolution,
+    you: PlayerId,
+    modifier: Modifier,
+) -> Modifier {
+    match modifier {
+        Modifier::MustAttackPlayer(who)
+            if crate::eval::players_for_source(who, state, you, Some(res.source)).is_none() =>
+        {
+            Modifier::MustAttackSeats(players_of(who, state, you, res).into_iter().collect())
+        }
+        _ => modifier,
+    }
+}
+
+/// Records a per-turn or per-combat `MustAttackPlayer` rider when `who` is
 /// resolution-bound (`Chosen`, `EventPlayer`, etc.) and cannot be recovered
 /// later through `eval::players_for_source`.
 fn apply_must_attack_player_rider(
@@ -183,7 +202,7 @@ fn apply_must_attack_player_rider(
     };
     if !matches!(
         duration,
-        Duration::UntilEndOfTurn | Duration::UntilEndOfCombat | Duration::UntilEndOfYourNextTurn
+        Duration::UntilEndOfTurn | Duration::UntilEndOfCombat
     ) || crate::eval::players_for_source(who, state, you, Some(res.source)).is_some()
     {
         return false;
@@ -198,17 +217,10 @@ fn apply_must_attack_player_rider(
             && obj.version == version
         {
             for &attacked in &attacked_players {
-                let rider = match duration {
-                    Duration::UntilEndOfCombat => {
-                        crate::object::Rider::MustAttackPlayerThisCombat(attacked)
-                    }
-                    Duration::UntilEndOfYourNextTurn => {
-                        crate::object::Rider::MustAttackPlayerThroughNextTurnOf {
-                            attacked,
-                            whose: you,
-                        }
-                    }
-                    _ => crate::object::Rider::MustAttackPlayerThisTurn(attacked),
+                let rider = if duration == Duration::UntilEndOfCombat {
+                    crate::object::Rider::MustAttackPlayerThisCombat(attacked)
+                } else {
+                    crate::object::Rider::MustAttackPlayerThisTurn(attacked)
                 };
                 obj.riders.push(rider);
             }

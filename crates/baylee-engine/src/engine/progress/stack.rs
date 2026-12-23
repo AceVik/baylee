@@ -1762,6 +1762,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if self.state.rules_revision >= 1 && !res.mana_ability {
             self.state.commander_redirect.clear();
         }
+        if !res.mana_ability {
+            self.state.linked_returns.clear();
+        }
         #[cfg(any(test, feature = "test-support"))]
         if res.mana_ability {
             crate::ability_log::mana_finished(&self.lookup, res.source);

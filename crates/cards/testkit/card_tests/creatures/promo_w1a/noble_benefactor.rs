@@ -14,7 +14,7 @@ fn noble_benefactor() -> CardIndex {
 /// library this way shuffles."
 #[test]
 fn noble_benefactor_lets_each_player_search_for_a_card_or_decline_on_death() {
-    let mut e = lk::game(SEED, &[noble_benefactor()], &[], &[lightning_bolt()], &[]);
+    let mut e = lk::game_now(SEED, &[noble_benefactor()], &[], &[lightning_bolt()], &[]);
     let cleric = lk::obj(&e, lk::P0, noble_benefactor());
     let p0_lib_before = library_size(&e, lk::P0);
     let p1_lib_before = library_size(&e, lk::P1);
@@ -75,4 +75,28 @@ fn noble_benefactor_lets_each_player_search_for_a_card_or_decline_on_death() {
         p1_order
     );
     assert_eq!(hand_size(&e, lk::P1), 0);
+}
+
+/// Below rules revision 6 neither player was asked: both libraries were
+/// searched and shuffled.
+#[test]
+fn noble_benefactor_searched_both_libraries_unasked_before() {
+    let board = [noble_benefactor()];
+    let mut e = lk::game_at(5, SEED, &board, &[], &[lightning_bolt()], &[]);
+    let cleric = lk::obj(&e, lk::P0, noble_benefactor());
+    lk::float(&mut e, lk::P0, &[(ManaColor::Red, 1)]);
+    cast_with_floating(&mut e, lk::P0, lightning_bolt());
+    lk::aim(&mut e, &[cleric], &[]);
+    for seat in [lk::P0, lk::P1] {
+        let order = e.state().zones.list(ZoneLocation::Library(seat)).clone();
+        pass_until(&mut e, |e| !matches!(e.pending(), Pending::Priority { .. }));
+        let Pending::ChooseCards { player, min, .. } = *e.pending() else {
+            panic!("the search itself was expected, got {:?}", e.pending());
+        };
+        assert_eq!((player, min), (seat, 0));
+        let objects = vec![];
+        e.apply(seat, PlayerAction::ChooseObjects { objects })
+            .unwrap();
+        assert_ne!(*e.state().zones.list(ZoneLocation::Library(seat)), order);
+    }
 }

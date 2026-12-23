@@ -400,6 +400,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 });
             }
         }
+        // "Until your next end step" ends as that end step begins.
+        if next_step == Step::End {
+            for active in self.active_heads() {
+                self.state.play_permissions.retain(|permission| {
+                    permission.player != active || !permission.window.expires_at_end_step()
+                });
+            }
+        }
         if next_step == Step::CombatBegin {
             // A combat phase begins with its beginning of combat step
             // (CR 506.1); a skipped one never reaches it.
@@ -501,25 +509,6 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         crate::graveyard_order::capture(&mut self.state, since);
         self.cleanup_ends_the_turns_effects();
-    }
-
-    /// "Until the end of your next turn, [it] attacks that player each combat if
-    /// able": the turn it lasts through has begun, and it ends with it.
-    pub(crate) fn begin_last_turn_of_attack_requirements(&mut self, active: PlayerId) {
-        use crate::object::Rider;
-        let ends = |rider: &Rider| matches!(rider, Rider::MustAttackPlayerThroughNextTurnOf { whose, .. } if *whose == active);
-        self.state.arena.update_where(
-            |obj| obj.riders.iter().any(ends),
-            |obj| {
-                for rider in &mut obj.riders {
-                    if let Rider::MustAttackPlayerThroughNextTurnOf { attacked, whose } = *rider
-                        && whose == active
-                    {
-                        *rider = Rider::MustAttackPlayerThisTurn(attacked);
-                    }
-                }
-            },
-        );
     }
 
     /// CR 514.2: all damage is removed and every "until end of turn" and

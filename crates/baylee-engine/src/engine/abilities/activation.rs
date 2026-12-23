@@ -359,11 +359,19 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
 
         // Read before the cost moves the card (CR 702.29c needs to know,
         // after the discard, that it paid a cycling ability's cost).
-        let cycling = self.state.object(source).is_some_and(|o| {
-            o.abilities(&self.lookup)
-                .get(ability_index as usize)
-                .is_some_and(AbilityDef::is_cycling)
-        });
+        // COMPAT(rules_revision 6): below it only a cycling ability the card
+        // itself has was one, and "whenever you cycle a card" missed a card
+        // that was given cycling.
+        let cycling = if self.state.rules_revision >= 6 {
+            self.activation_definition(source, ability_index)
+                .is_some_and(|ability| ability.is_cycling())
+        } else {
+            self.state.object(source).is_some_and(|o| {
+                o.abilities(&self.lookup)
+                    .get(ability_index as usize)
+                    .is_some_and(AbilityDef::is_cycling)
+            })
+        };
         // Read before any cost is paid, because a cost may move the source
         // and a moved copy is no longer one — see `Engine::activating_abilities`.
         self.activating_abilities = self.state.object(source).map(|o| {
@@ -420,6 +428,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .state
                 .object(source)
                 .is_some_and(|o| o.zone == Zone::Graveyard && o.zone_owner == Some(player)),
+            ActivationZone::Exile => self.works_from_exile(player, source),
+            ActivationZone::GraveyardOrExile => {
+                self.works_from_exile(player, source)
+                    || self
+                        .state
+                        .object(source)
+                        .is_some_and(|o| o.zone == Zone::Graveyard && o.zone_owner == Some(player))
+            }
         };
         if !in_right_zone {
             return Err(EngineError::IllegalAction(
