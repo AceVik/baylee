@@ -839,12 +839,18 @@ fn replay_feature_frames_with<D: baylee_engine::engine::LoopDetection>(
                 {
                     coverage.record(p_kind, SourceKind4::Forced);
                 } else {
-                    eprintln!(
-                        "[convert4] UNENCODED game_id={game_id} kind={p_kind:?} head={:?} cands={} pairs={} action={action:?} pending={pending:?}",
-                        cands.head,
-                        cands.candidates.len(),
-                        cands.pairs.len(),
-                    );
+                    if asks.probe.is_some() {
+                        eprintln!(
+                            "[convert4] UNENCODED game_id={game_id} input={input_n} kind={p_kind:?}"
+                        );
+                    } else {
+                        eprintln!(
+                            "[convert4] UNENCODED game_id={game_id} kind={p_kind:?} head={:?} cands={} pairs={} action={action:?} pending={pending:?}",
+                            cands.head,
+                            cands.candidates.len(),
+                            cands.pairs.len(),
+                        );
+                    }
                     unencoded_decisions += 1;
                     coverage.record(p_kind, SourceKind4::House);
                 }

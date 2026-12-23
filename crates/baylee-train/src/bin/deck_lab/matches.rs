@@ -241,9 +241,9 @@ impl Pilot {
         #[cfg(feature = "onnx")]
         if let Some(writer) = observations.trace {
             outcome.check_trace()?;
-            let (_, coverage) = observations.probe.as_mut().context("missing plan")?;
+            let (plan, coverage) = observations.probe.as_mut().context("missing plan")?;
             coverage.trace =
-                Some(writer.finish(coverage.neural_decisions, &session.take_record())?);
+                Some(writer.finish(coverage.neural_decisions, &session.take_record(), plan)?);
         }
         Ok(Game {
             outcome,
@@ -352,7 +352,7 @@ struct Pairing<'a> {
     seed: u64,
     format: Format,
     #[cfg(feature = "onnx")]
-    export: Option<(&'a Path, &'a str)>,
+    export: Option<&'a TraceExport<'a>>,
 }
 
 impl Pairing<'_> {
@@ -367,26 +367,25 @@ impl Pairing<'_> {
         let mut play = |seat| {
             let observations = Observations::new(names, plan.map(|p| p.0));
             #[cfg(feature = "onnx")]
-            let observations =
-                if let (Some((dir, model)), Some((p, arm, digest))) = (self.export, plan) {
-                    use plan_probe::trace::{Header, Writer, fingerprint};
-                    let header = Header {
-                        arm,
-                        table: self.table,
-                        seat,
-                        format: self.format.as_str(),
-                        rules_revision: HouseRules::ranked().rules_revision,
-                        deck_digest: digest,
-                        export_sha256: model,
-                        plan_sha256: fingerprint(&p.report())?,
-                    };
-                    Observations {
-                        trace: Some(Writer::open(dir, &header)?),
-                        ..observations
-                    }
-                } else {
-                    observations
+            let observations = if let (Some(export), Some((p, arm, digest))) = (self.export, plan) {
+                use plan_probe::trace::{Header, Writer, fingerprint};
+                let header = Header {
+                    arm,
+                    table: self.table,
+                    seat,
+                    format: self.format.as_str(),
+                    rules_revision: HouseRules::ranked().rules_revision,
+                    deck_digest: digest,
+                    export_sha256: &export.model,
+                    plan_sha256: fingerprint(&p.report())?,
                 };
+                Observations {
+                    trace: Some(Writer::open(export.dir, &header, export.replay)?),
+                    ..observations
+                }
+            } else {
+                observations
+            };
             self.pilot
                 .game(arms, seat, self.format, self.seed, self.table, observations)
         };
@@ -397,17 +396,32 @@ impl Pairing<'_> {
 }
 
 #[cfg(feature = "onnx")]
-fn trace_export<'a>(pilot: &Pilot, plans: Option<&'a Plans>) -> Result<Option<(&'a Path, String)>> {
-    match (pilot, plans.and_then(|p| p.trace_dir.as_deref())) {
-        (Pilot::Net(net), Some(dir)) => Ok(Some((
-            dir,
-            // Match the report's JSON representation, including map order.
-            plan_probe::trace::fingerprint(&serde_json::json!([
-                NEURAL,
-                net.model_identity(),
-                net.catalog_binding()
-            ]))?,
-        ))),
+struct TraceExport<'a> {
+    dir: &'a Path,
+    model: String,
+    replay: bool,
+}
+
+#[cfg(feature = "onnx")]
+fn trace_export<'a>(pilot: &Pilot, plans: Option<&'a Plans>) -> Result<Option<TraceExport<'a>>> {
+    match (pilot, plans.and_then(|p| p.trace.as_ref())) {
+        (Pilot::Net(net), Some((dir, mode))) => {
+            let replay = *mode == crate::ProbeMode::Replay;
+            ensure!(
+                !replay || net.model_identity().encoder_version == 11,
+                "replay requires Encoder 11"
+            );
+            Ok(Some(TraceExport {
+                dir,
+                replay,
+                // Match the report's JSON representation, including map order.
+                model: plan_probe::trace::fingerprint(&serde_json::json!([
+                    NEURAL,
+                    net.model_identity(),
+                    net.catalog_binding()
+                ]))?,
+            }))
+        }
         (_, Some(_)) => anyhow::bail!("tracing requires a neural pilot"),
         (_, None) => Ok(None),
     }
@@ -473,7 +487,7 @@ pub(super) fn evaluate(
             format,
             seed,
             #[cfg(feature = "onnx")]
-            export: export.as_ref().map(|(dir, model)| (*dir, model.as_str())),
+            export: export.as_ref(),
         };
         let (base_by_seat, before) = pairing.both(
             &base.loaded,
