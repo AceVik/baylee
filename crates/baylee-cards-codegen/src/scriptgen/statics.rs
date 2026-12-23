@@ -296,6 +296,7 @@ impl Tx<'_> {
         // `EffectZone$ Battlefield` is the default written out; any other
         // zone means the source works from somewhere else, which is a
         // different rule than the one below.
+        self.lane_mixed2_on_the_battlefield(&mut p);
         if let LaneRead::Mine(read) = self.lane_continuous(&p) {
             return read;
         }
@@ -1996,6 +1997,7 @@ impl Tx<'_> {
         self.pt_count_base(trimmed)
     }
 
+    #[allow(clippy::too_many_lines)] // One question per form of a count.
     fn pt_count_base(&mut self, count: &str) -> Option<String> {
         if let Some(counter) = count.strip_prefix("Count$CardCounters.") {
             let Some(kind) = super::counter_kind(counter) else {

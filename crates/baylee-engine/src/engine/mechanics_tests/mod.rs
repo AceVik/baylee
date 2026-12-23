@@ -89,6 +89,8 @@ mod instead_of;
 mod land_transformations;
 mod lane_effects;
 mod lane_mixed2;
+mod lane_mixed2_base;
+mod lane_mixed2_entry_rules;
 mod lane_mixed2_help;
 mod lane_mixed2_paid;
 mod lane_mixed2_rules;

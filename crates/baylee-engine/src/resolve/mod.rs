@@ -2957,6 +2957,7 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
         // earlier one applies none of its rules to this one (#291). Not
         // after `exec`, which may have suspended in the middle of one.
         crate::replacement::expire_departed_rules(state);
+        state.note_trigger_rules();
         let since = state.journal.last_seq();
         state.entries.begin_event(since, Some(res.controller));
         let pending = exec(state, res, op);

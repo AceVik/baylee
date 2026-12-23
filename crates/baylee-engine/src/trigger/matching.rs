@@ -113,7 +113,7 @@ pub(super) fn hits_with_context(
             let fires = matches(trigger, event, batch, state, context, you)
                 && (trigger_event_kind(trigger)
                     != baylee_cards_dsl::TriggerEventKind::EntersBattlefield
-                    || !entry_is_silent(state, event));
+                    || !entry_is_silent(state, event, seq_in(event, batch)));
             u32::from(fires) * repeats(event)
         }
     }
@@ -481,10 +481,16 @@ const fn trigger_event_kind(trigger: &Trigger) -> baylee_cards_dsl::TriggerEvent
     }
 }
 
+/// Where `event`, an event of `batch`, stands in the journal.
+fn seq_in(event: &GameEvent, batch: &[crate::event::JournalEntry]) -> Option<u64> {
+    super::event_groups::index_of_event(event, batch).map(|at| batch[at].seq)
+}
+
 /// Whether a rule keeps the entry `event` records from causing any ability to
-/// trigger (`ReplacementRule::EntryTriggerSuppress`). The permanent is asked as
-/// it is on the battlefield, every continuous effect applied.
-pub(super) fn entry_is_silent(state: &GameState, event: &GameEvent) -> bool {
+/// trigger (`ReplacementRule::EntryTriggerSuppress`). Both are asked as they
+/// were right after the event numbered `seq`: the rules that stood then, and the
+/// permanent as it was on the battlefield, every continuous effect applied.
+pub(super) fn entry_is_silent(state: &GameState, event: &GameEvent, seq: Option<u64>) -> bool {
     let GameEvent::ZoneChanged {
         object,
         to: Zone::Battlefield,
@@ -493,11 +499,11 @@ pub(super) fn entry_is_silent(state: &GameState, event: &GameEvent) -> bool {
     else {
         return false;
     };
-    state.replacement_rules.iter().any(|rule| {
+    state.trigger_rules_at(seq).iter().any(|rule| {
         let baylee_cards_dsl::ReplacementRule::EntryTriggerSuppress(entering) = rule.rule else {
             return false;
         };
-        let silent = state.object_or_departed(*object).is_some_and(|entered| {
+        let silent = entered_then(state, *object, seq).is_some_and(|entered| {
             eval::matches(entering, state, entered, rule.controller, rule.source)
         });
         #[cfg(any(test, feature = "test-support"))]
@@ -506,6 +512,26 @@ pub(super) fn entry_is_silent(state: &GameState, event: &GameEvent) -> bool {
         }
         silent
     })
+}
+
+/// The permanent `object` became in the entry numbered `seq`, its later moves
+/// taken back.
+fn entered_then(
+    state: &GameState,
+    object: ObjectId,
+    seq: Option<u64>,
+) -> Option<&crate::object::GameObject> {
+    let now = state.object_or_departed(object)?;
+    let later = seq.and_then(|seq| state.journal.entries().get(usize::try_from(seq).ok()?..));
+    let moves = later.unwrap_or_default().iter().filter(
+        |entry| matches!(entry.event, GameEvent::ZoneChanged { object: id, .. } if id == object),
+    );
+    let version = now
+        .version
+        .wrapping_sub(u32::try_from(moves.count()).expect("zone changes fit version"));
+    state
+        .source_object(baylee_core::ids::DamageSourceRef { object, version })
+        .or(Some(now))
 }
 
 pub(super) fn tap_trigger_count(
@@ -640,11 +666,11 @@ pub(super) fn times_triggered_for_entry(
 ) -> u32 {
     let mut count = 1u32;
     if event_kind == baylee_cards_dsl::TriggerEventKind::EntersBattlefield
-        && journal_entry.is_some_and(|entry| entry_is_silent(state, &entry.event))
+        && journal_entry.is_some_and(|entry| entry_is_silent(state, &entry.event, Some(entry.seq)))
     {
         return 0;
     }
-    for entry in &state.replacement_rules {
+    for entry in state.trigger_rules_at(journal_entry.map(|entry| entry.seq)) {
         match entry.rule {
             baylee_cards_dsl::ReplacementRule::TriggerMultiplier {
                 source_filter,

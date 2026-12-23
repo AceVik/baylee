@@ -5,7 +5,7 @@ use baylee_core::ids::SubtypeId;
 use baylee_core::types::TypeSet;
 
 /// Which object(s) [`crate::Effect::SetState`] acts on.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, crate::Parts)]
 pub enum StateSubject {
     /// The resolving ability's source permanent (`Defined$ Self`).
     Source,
@@ -26,7 +26,7 @@ pub enum StateSubject {
 }
 
 /// Characteristics of a permanent turned face down by an effect (CR 708.2).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, crate::Parts)]
 pub struct FaceDownSpec {
     /// Card types of the face-down permanent (default: `TypeSet::CREATURE`).
     pub types: TypeSet,
@@ -55,7 +55,7 @@ impl Default for FaceDownSpec {
 }
 
 /// Orientation / face transition performed by [`crate::Effect::SetState`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, crate::Parts)]
 pub enum StateTransition {
     /// Flip an unflipped Kamigawa flip permanent (CR 710.3).
     Flip,
