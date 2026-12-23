@@ -29,5 +29,5 @@ fn fought(mine: CardIndex) -> (bool, u16) {
 #[test]
 fn with_power_four_only_their_creatures_deal_none() {
     assert_eq!(fought(index::HILL_GIANT), (true, 0), "nobody is hurt");
-    assert_eq!(fought(index::AIR_ELEMENTAL), (false, 0), "ferocious");
+    assert_eq!(fought(index::CRAW_WURM), (false, 0), "ferocious");
 }

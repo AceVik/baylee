@@ -8,16 +8,17 @@ use kit::{P0, P1};
 fn card() -> CardIndex {
     card_index("834554f6-3b65-44fd-b1d1-8495b740dbfc")
 }
-use baylee_card_testkit::card_tests::partials_w1b_kit as wk;
 
 /// The library is Forest, Hill Giant (four), Shock (one) and more Forests; the
 /// scry puts the top `down` of three on the bottom. The cards then drawn, by
-/// their places in the library before.
+/// their places in the library before (its top ten).
 fn drawn(down: usize) -> Vec<usize> {
-    let mut e = kit::game_now(SEED, &[], &[], &[card()], &[]);
-    let top = [forest(), index::HILL_GIANT, index::SHOCK];
-    let cards = [&top[..], &[forest(); 7]].concat();
-    let library = wk::replace_library(&mut e, P0, &cards);
+    let hand = [card(), index::SHOCK, index::HILL_GIANT, forest()];
+    let mut e = kit::game_now(SEED, &[], &[], &hand, &[]);
+    for c in &hand[1..] {
+        kit::put_on_top(&mut e, P0, *c);
+    }
+    let library = kit::top_of(&e, P0, 10);
     kit::float(&mut e, P0, &[(ManaColor::Blue, 6)]);
     cast_with_floating(&mut e, P0, card());
     pass_until(&mut e, |e| matches!(e.pending(), Pending::Arrange { .. }));

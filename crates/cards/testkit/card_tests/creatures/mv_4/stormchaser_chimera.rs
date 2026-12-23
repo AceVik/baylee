@@ -12,9 +12,9 @@ use baylee_card_testkit::card_tests::partials_w1b_kit as wk;
 
 #[test]
 fn the_revealed_card_lends_it_power_and_stays() {
-    let mut e = kit::game_now(SEED, &[card()], &[], &[], &[]);
-    let chimera = kit::obj(&e, P0, card());
     let cards = [index::HILL_GIANT, index::GRIZZLY_BEARS, forest()];
+    let mut e = kit::game_now(SEED, &[card()], &[], &cards, &[]);
+    let chimera = kit::obj(&e, P0, card());
     let library = wk::replace_library(&mut e, P0, &cards);
     // The Giant stays on top, then goes to the bottom: four, then two more.
     for (goes, size) in [(false, (6, 3)), (true, (8, 3))] {

@@ -25,11 +25,21 @@ card!(
     abilities = &[triggered!(
         Trigger::BecomesUntapped(&Filter::This),
         &[Effect::CaptureAffected {
-            first: &[Effect::PlayerMayPayCostThen {
-                player: PlayerRel::You,
-                cost: &CostPart::Discard(&Filter::NONLAND),
-                // The search waits until the card discarded is known.
-                effect: &Effect::Sequence(&[])
+            // Chosen first and discarded by the ability: a card discarded as a
+            // price would not be remembered.
+            first: &[Effect::ChooseCardEx {
+                chooser: PlayerRel::You,
+                zone: ChooseZone::Hand(PlayerRel::You),
+                filter: &Filter::NONLAND,
+                min: 0,
+                max: Amount::Fixed(1),
+                reveal_chosen: false,
+                movement: ChooseMove::None,
+                not_chosen_movement: ChooseMove::None,
+                then: &[Effect::DiscardDefined {
+                    cards: DefinedObjects::Found
+                }],
+                for_unchosen: &[]
             }],
             then: &[Effect::ForEachRemembered {
                 filter: &Filter::Any,

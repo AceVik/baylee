@@ -15,10 +15,11 @@ use baylee_card_testkit::card_tests::{aura_kit as ak, partials_w1b_kit as wk};
 /// among them; those chosen come under your control, before the Sower does.
 #[test]
 fn every_land_they_own_in_exile_is_on_offer() {
-    let mut e = kit::game_now(SEED, &[], &[], &[card()], &[island()]);
-    let old = hand_to(&mut e, P1, island(), ZoneLocation::Exile(P1));
     let (bears, giant) = (index::GRIZZLY_BEARS, index::HILL_GIANT);
     let top = [mountain(), bears, forest(), giant, plains()];
+    let theirs = [&[island()], &top[..]].concat();
+    let mut e = kit::game_now(SEED, &[], &[], &[card()], &theirs);
+    let old = hand_to(&mut e, P1, island(), ZoneLocation::Exile(P1));
     let library = wk::replace_library(&mut e, P1, &top);
     kit::float(&mut e, P0, &[(ManaColor::Colorless, 6)]);
     cast_with_floating(&mut e, P0, card());
