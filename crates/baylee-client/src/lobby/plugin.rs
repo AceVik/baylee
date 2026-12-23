@@ -80,6 +80,9 @@ impl Plugin for LobbyPlugin {
         ranked_profile::install(app);
         #[cfg(not(target_arch = "wasm32"))]
         invites::install(app);
+        // PLATFORM-TODO(browser): the page is not there yet (`lobby.rs`).
+        #[cfg(not(target_arch = "wasm32"))]
+        manage::install(app);
         #[cfg(not(target_arch = "wasm32"))]
         deck_appearance::install(app);
         challenges::install(app);

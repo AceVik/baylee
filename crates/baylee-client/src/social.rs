@@ -973,6 +973,17 @@ fn context_of(
 ) -> Option<TableContext> {
     use baylee_client_core::lobby::{Screen, SeatHandover};
     let (game_id, watching) = match lobby.lobby.screen() {
+        // Whoever follows a game unseen is at no table: they join no chat and
+        // Central tells their contacts of none.
+        Screen::Seated(handover)
+            if handover.watching()
+                && lobby
+                    .unseen
+                    .as_ref()
+                    .is_some_and(|followed| followed.game == handover.game_id) =>
+        {
+            return None;
+        }
         Screen::Seated(handover) if !handover.local => (
             handover.game_id.clone(),
             handover.seat == SeatHandover::WATCH,

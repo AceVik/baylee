@@ -70,6 +70,20 @@ pub(crate) const DECKS: TabOrder = TabOrder {
     modal: false,
 };
 
+/// A gateway administrator's page (`manage`).
+pub(crate) const MANAGE: TabOrder = TabOrder {
+    name: "manage",
+    stops: &["close", "tabs", "find", "sort", "follow", "end", "switch"],
+    modal: true,
+};
+
+/// Its question before a game is ended.
+pub(crate) const MANAGE_END: TabOrder = TabOrder {
+    name: "manage-end",
+    stops: &["reason", "cancel", "end"],
+    modal: true,
+};
+
 /// Global tasks: the task and ranking rows are arrow-walked composites.
 pub(crate) const CHALLENGES: TabOrder = TabOrder {
     name: "challenges",
@@ -264,6 +278,8 @@ pub(crate) fn register(app: &mut App) {
             &super::invites::ORDER,
             #[cfg(not(target_arch = "wasm32"))]
             &super::invites::CONFIRM,
+            &MANAGE,
+            &MANAGE_END,
             &super::front::keys::GATEWAY,
             &super::front::keys::SIGN_IN,
             &super::front::keys::CREATE,

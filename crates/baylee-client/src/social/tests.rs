@@ -3054,3 +3054,32 @@ mod badge {
         assert!(peak > 1.2 && peak < 1.5, "{peak}");
     }
 }
+
+// ── The table one is at ─────────────────────────────────────────────────
+
+/// A game followed unseen is no table for the chat and for Central: nobody
+/// hears that somebody is there.
+#[test]
+fn whoever_follows_a_game_unseen_is_at_no_table() {
+    use baylee_client_core::lobby::{GameMode, LobbyEvent, SeatHandover};
+    let mut lobby =
+        crate::lobby::LobbyState::from_settings(crate::settings::ClientSettings::default());
+    lobby.lobby.apply(LobbyEvent::LoggedIn {
+        token: "tok".into(),
+        username: None,
+    });
+    lobby.lobby.host(GameMode::Ai);
+    lobby.lobby.apply(LobbyEvent::Seated(SeatHandover {
+        game_id: "g1".into(),
+        seat: SeatHandover::WATCH,
+        seat_token: "tok".into(),
+        local: false,
+    }));
+    let at = super::context_of(&lobby, None, true).expect("a spectator's table");
+    assert!(at.watching && at.game == "g1");
+    lobby.unseen = Some(crate::net::Unseen {
+        game: "g1".into(),
+        tickets: std::sync::Arc::new(|| crate::net::PendingTicket::promised().0),
+    });
+    assert!(super::context_of(&lobby, None, true).is_none());
+}

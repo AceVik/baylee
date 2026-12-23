@@ -649,7 +649,17 @@ pub(super) fn poll(
     let event_seat = (state.challenges.playing.is_none() && state.echoes.playing.is_none())
         .then(|| super::advent_table::HomeSeat::from_ticket(&ticket, state.gateway_epoch))
         .flatten();
-    match NetworkHost::connect(ticket) {
+    // A game an administrator follows unseen buys its own tickets.
+    let followed = state
+        .unseen
+        .as_ref()
+        .filter(|followed| watch && followed.game == ticket.game_id)
+        .map(|followed| followed.tickets.clone());
+    let host = match followed {
+        Some(tickets) => Ok(NetworkHost::followed(ticket, tickets)),
+        None => NetworkHost::connect(ticket),
+    };
+    match host {
         Ok(host) => {
             #[cfg(not(target_arch = "wasm32"))]
             if let Some(seat) = event_seat {

@@ -6,6 +6,14 @@ impl HeaderPress {
     /// What a press on the header or a strip does.
     pub(in crate::lobby) fn handle(self, cx: Cx<'_, '_, '_, '_, '_>) {
         match self {
+            // An administrator's page says all the popover does and more; a
+            // gateway that does not answer has only the popover's Retry.
+            HeaderPress::Gateway
+                if cx.state.administers && super::activity::reach(cx.state) == Reach::Up =>
+            {
+                cx.state.header_menu = None;
+                cx.state.administration = true;
+            }
             HeaderPress::Gateway => toggle(cx.state, HeaderMenu::Gateway),
             HeaderPress::Language => toggle(cx.state, HeaderMenu::Language),
             HeaderPress::Account => toggle(cx.state, HeaderMenu::Account),

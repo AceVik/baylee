@@ -15,6 +15,7 @@ pub(crate) struct AccountPages<'w> {
     appearance: Option<Res<'w, super::deck_appearance::Page>>,
     advent: Option<Res<'w, super::advent::Book>>,
     invites: Option<Res<'w, super::invites::Invites>>,
+    manage: Option<Res<'w, super::manage::Page>>,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -37,6 +38,10 @@ impl AccountPages<'_> {
                 .invites
                 .as_deref()
                 .is_some_and(super::invites::Invites::holds_keys)
+            || self
+                .manage
+                .as_deref()
+                .is_some_and(super::manage::Page::holds_keys)
     }
 }
 

@@ -509,6 +509,8 @@ fn seed_the_scenario(
     mut pictures: Option<ResMut<seed::Pictures>>,
     mut theme: Option<ResMut<crate::feltmat::ActiveTableTheme>>,
     mut journey: Option<ResMut<crate::arrival::Journey>>,
+    // PLATFORM-TODO(browser): the page is not there yet (`lobby.rs`).
+    #[cfg(not(target_arch = "wasm32"))] mut manage: Option<ResMut<crate::lobby::manage::Page>>,
     #[cfg(not(target_arch = "wasm32"))] mut dev_preview: Option<ResMut<crate::arrival::DevPreview>>,
 ) {
     if control.seed_jobs.is_empty() {
@@ -536,6 +538,9 @@ fn seed_the_scenario(
                 #[cfg(not(target_arch = "wasm32"))]
                 dev_preview.as_deref_mut(),
             );
+            // PLATFORM-TODO(browser): the page is not there yet (`lobby.rs`).
+            #[cfg(not(target_arch = "wasm32"))]
+            crate::lobby::manage::seed::administer(&job.body, manage.as_deref_mut());
             seed::answer(
                 &job.body,
                 host.as_deref_mut(),
