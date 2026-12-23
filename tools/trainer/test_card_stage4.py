@@ -5,12 +5,13 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import torch
 
 from card_stage4 import anchored_roots, run
 from export_onnx4 import load_export_checkpoint
-from model4.structure import structure_digest
+from model4.structure import RuleEncoder, structure_digest
 from refresh_structure4 import refresh_checkpoint
 import test_refresh_structure4 as refresh_tests
 
@@ -66,7 +67,7 @@ class CardStage(unittest.TestCase):
     def args(self, root, labels, train, out, **extra):
         values = dict(model=root / "refreshed", reference=root / "reference", labels=labels, out=root / out,
                       train=train, steps=20, probe_steps=20, lr=1e-2, anchor_weight=100.0, holdout_every=10,
-                      measure_every=10, seed=3, device="cpu")
+                      measure_every=10, seed=3, device="cpu", face_batch_size=0)
         values.update(extra)
         return argparse.Namespace(**values)
 
@@ -91,6 +92,45 @@ class CardStage(unittest.TestCase):
                     torch.testing.assert_close(saved, tensor, rtol=0, atol=0)
             self.assertNotIn("probes", torch.load(root / "stage/net.pt", weights_only=False))
             self.assertTrue((root / "stage/probes.pt").exists())
+
+    def test_face_batches_match_one_full_joint_step(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            labels = self.prepare(root)
+            active = RuleEncoder.encode_active
+            batches = []
+
+            def observe(encoder, refs):
+                batches.append([node for ref in refs for node in ref[..., 0].flatten().tolist()])
+                return active(encoder, refs)
+
+            with patch.object(RuleEncoder, "encode_active", observe):
+                for out, size in (("full", 0), ("batched", 3)):
+                    result = run(self.args(root, labels, "new-tags", out, steps=1, probe_steps=2,
+                                           lr=1e-3, face_batch_size=size))
+                    self.assertEqual(result["roots_moved"], 1)
+                    if size:
+                        self.assertEqual(result["face_batch_size"], size)
+                    else:
+                        self.assertNotIn("face_batch_size", result)
+                    self.assertIn("mana_value_accuracy", result["metrics_after"]["validation"])
+            # Card 10 is held out. The only new operator belongs to card 21 in the tail.
+            roots = json.loads((root / "catalog.json").read_text())["roots"]
+            self.assertEqual(batches, [[roots[f"c/{card}/0"] for card in (1, 2, 11)], [roots["c/21/0"]]])
+            for file, key in (("net.pt", "state_dict"), ("probes.pt", "probes")):
+                full = torch.load(root / "full" / file, weights_only=False)[key]
+                batched = torch.load(root / "batched" / file, weights_only=False)[key]
+                torch.testing.assert_close(batched, full, rtol=2e-5, atol=1e-6)
+
+    def test_invalid_face_batches_leave_no_output(self):
+        with tempfile.TemporaryDirectory() as root:
+            root = Path(root)
+            labels = self.prepare(root)
+            for mode, size in (("encoder", 2), ("new-tags", -1)):
+                args = self.args(root, labels, mode, "refused", face_batch_size=size)
+                with self.assertRaises(ValueError):
+                    run(args)
+                self.assertFalse(args.out.exists())
 
     def test_the_anchor_holds_unchanged_roots_and_labels_must_match_the_catalog(self):
         with tempfile.TemporaryDirectory() as root:
