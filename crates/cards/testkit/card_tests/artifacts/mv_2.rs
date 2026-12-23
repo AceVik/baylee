@@ -22,6 +22,7 @@ mod conch_horn;
 mod copper_tablet;
 mod crown_of_the_ages;
 mod cursed_totem;
+mod darksteel_garrison;
 mod darksteel_pendant;
 mod defense_grid;
 mod demon_s_horn;

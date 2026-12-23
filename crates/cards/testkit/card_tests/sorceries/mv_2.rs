@@ -78,6 +78,7 @@ mod recoup;
 mod regrowth;
 mod reshape;
 mod return_triumphant;
+mod rise;
 mod rise_and_shine;
 mod rolling_thunder;
 mod sacred_nectar;

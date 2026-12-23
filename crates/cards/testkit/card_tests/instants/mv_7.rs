@@ -6,4 +6,5 @@ use super::*;
 mod assert_authority;
 mod ember_shot;
 mod hunting_pack;
+mod needlebite_trap;
 mod soul_spike;

@@ -70,6 +70,7 @@ mod last_caress;
 mod maelstrom_pulse;
 mod mind_ravel;
 mod misguided_rage;
+mod mitotic_manipulation;
 mod mnemonic_betrayal;
 mod mogg_alarm;
 mod molten_rain;

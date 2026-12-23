@@ -117,6 +117,7 @@ mod living_hive;
 mod maelstrom_djinn;
 mod maelstrom_wanderer;
 mod magmatic_force;
+mod mindleech_mass;
 mod pestilence_demon;
 mod piru_the_volatile;
 mod razaketh_the_foulblooded;

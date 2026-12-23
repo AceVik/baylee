@@ -6,6 +6,7 @@ use super::*;
 mod ajani_steadfast;
 mod arlinn_the_pack_s_hope;
 mod grand_master_of_flowers;
+mod jace_architect_of_thought;
 mod karn_scion_of_urza;
 mod liliana_waker_of_the_dead;
 mod narset_transcendent;

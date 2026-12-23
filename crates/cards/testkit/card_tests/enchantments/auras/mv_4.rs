@@ -11,6 +11,7 @@ mod chamber_of_manipulation;
 mod control_magic;
 mod curse_artifact;
 mod cursed_land;
+mod dawn_s_reflection;
 mod dehydration;
 mod disappear;
 mod divine_transformation;

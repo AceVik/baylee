@@ -26,6 +26,7 @@ mod exotic_disease;
 mod extinction;
 mod extortion;
 mod fearsome_awakening;
+mod feast_of_worms;
 mod frenzied_tilling;
 mod from_the_catacombs;
 mod fumarole;

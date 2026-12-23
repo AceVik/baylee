@@ -4,8 +4,11 @@
 use super::*;
 
 mod aether_gust;
+mod bathe_in_light;
 mod chain_of_plasma;
+mod chemister_s_trick;
 mod corpse_cobble;
+mod crush_underfoot;
 mod disturbed_slumber;
 mod elemental_uprising;
 mod final_fortune;
@@ -13,9 +16,11 @@ mod fumble;
 mod glorious_gale;
 mod jace_s_defeat;
 mod jaded_response;
+mod might_of_the_nephilim;
 mod reroute;
 mod rushed_rebirth;
 mod silumgar_s_scorn;
+mod trial;
 mod unexpectedly_absent;
 
 mod abeyance;

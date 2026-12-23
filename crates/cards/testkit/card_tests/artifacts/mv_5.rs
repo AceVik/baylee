@@ -31,6 +31,7 @@ mod lifeline;
 mod mercadian_atlas;
 mod meteorite;
 mod mind_s_eye;
+mod mirror_of_fate;
 mod mishra_s_helix;
 mod myr_matrix;
 mod ornate_kanzashi;
