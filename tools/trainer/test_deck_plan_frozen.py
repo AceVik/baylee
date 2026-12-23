@@ -11,6 +11,7 @@ import torch
 from torch.nn import functional as F
 
 import model4 as M4
+from dataset4 import padded_stack
 from deck_plan4 import DeckPlanProjection
 from export_onnx4 import export_critic_semantics, load_export_checkpoint
 from torch_io4 import file_digest
@@ -91,9 +92,12 @@ class FrozenDeckPlanTests(unittest.TestCase):
         options.intra_op_num_threads = 1
         session = ort.InferenceSession(str(root / "graphs" / "model.k2.onnx"), options,
                                        providers=["CPUExecutionProvider"])
+        samples = []
         for key in ("alone", "paired", "mixed", "casts"):
             with self.subTest(case=key):
-                self._check_decision(net, session, cases[key], key)
+                samples.append(self._check_decision(net, session, cases[key], key))
+        if len(samples) == 4:
+            self._check_batch(net, session, samples)
 
     def _check_decision(self, net, session, fixture, case):
         inputs = self._inputs(fixture["tensors"])
@@ -184,6 +188,71 @@ class FrozenDeckPlanTests(unittest.TestCase):
         if case == "casts":
             self._check_cast_margin(net, args, inputs, fixture["casts"], (board, pad),
                                     features, known, mechanical)
+        return inputs, features, known, baseline, target, grad
+
+    def _check_batch(self, net, session, samples):
+        # Training pads indices with zero. The Rust player uses -1 for a
+        # missing reference. Both must give the same visible policy.
+        rows, features, known, singles, targets, grads = zip(*samples, strict=True)
+        inputs = {name: torch.from_numpy(padded_stack([row[name][0].numpy() for row in rows]))
+                  for name in M4.INPUT_NAMES}
+        padding = ~inputs["entity_mask"]
+        missing = ~inputs["cand_mask"]
+        self.assertTrue(padding.any().item() and missing.any().item())
+        # Challenge the board mask with known=True and NaNs outside the board.
+        x = torch.nn.utils.rnn.pad_sequence([f[0] for f in features], batch_first=True,
+                                            padding_value=float("nan"))
+        mask = torch.nn.utils.rnn.pad_sequence([m[0] for m in known], batch_first=True,
+                                               padding_value=True)
+        self.assertEqual(x.shape[:2], padding.shape)
+        self.assertTrue(torch.isnan(x[padding]).all().item())
+        self.assertTrue(mask[padding].all().item())
+        layer = DeckPlanProjection(net.cfg.d_model)
+        expected = torch.stack(grads).sum(0)
+        self.assertGreater(expected.norm().item(), 0)
+        for sentinel in (0, -1):
+            for name in ("cand_entity_idx", "cand_seat_idx"):
+                inputs[name][missing] = sentinel
+            args = tuple(inputs[name] for name in M4.INPUT_NAMES)
+            baseline = net(*args)
+            onnx_error = self._check_export(session, inputs, baseline)
+            board, pad = net.encode_board(*args[:8], inputs["entity_rules"])
+            self.assertTrue(torch.equal(pad[:, M4.RECURRENT_SLOTS:], padding))
+            projected = layer((board, pad), x, mask)
+            self.assertTrue(torch.equal(projected[0], board))
+            outputs = net(*args, encoded_board=projected)
+            self.assertTrue(torch.equal(outputs[0], inputs["h_in"]))
+            worst = 0.
+            for name, base, out, refs in zip(M4.OUTPUT_NAMES, baseline, outputs,
+                                              zip(*singles, strict=True), strict=True):
+                self.assertTrue(torch.equal(out.view(torch.int32), base.view(torch.int32)), name)
+                self.assertTrue(torch.isfinite(out).all().item(), name)
+                if name in ("cand_logits", "pair_logits"):
+                    field = "cand_mask" if name == "cand_logits" else "pair_mask"
+                    active = inputs[field][:, :out.size(1)]
+                    self.assertTrue((out[~active] < -1e8).all().item(), name)
+                    out = out[active]
+                    ref = torch.cat([v[r[field][:, :v.size(1)]]
+                                     for r, v in zip(rows, refs, strict=True)])
+                else:
+                    ref = torch.cat(refs)
+                torch.testing.assert_close(out, ref, rtol=1e-5, atol=2e-5)
+                if ref.numel():
+                    worst = max(worst, (out - ref).abs().max().item())
+            # Use the same fixed per-example targets, without averaging.
+            logits = outputs[1]
+            losses = [F.cross_entropy(v[m[:v.numel()]][None], target)
+                      for v, m, target in zip(logits, inputs["cand_mask"], targets, strict=True)]
+            actual, = torch.autograd.grad(torch.stack(losses).sum(), layer.weight)
+            self.assertTrue(torch.isfinite(actual).all().item())
+            torch.testing.assert_close(actual, expected, rtol=1e-4, atol=1e-7)
+            rel = (actual - expected).norm() / expected.norm()
+            self.assertLess(rel.item(), 1e-4)
+            print(f"batch={len(rows)} sentinel={sentinel} padded_entities={padding.sum().item()} "
+                  f"padded_candidates={missing.sum().item()} max_output_error={worst:.8g} "
+                  f"max_onnx_error={onnx_error:.8g} relative_gradient_error={rel.item():.8g}",
+                  flush=True)
+        self.assertTrue(all(p.grad is None for p in net.parameters()))
 
     @torch.no_grad()
     def _check_cast_margin(self, net, args, inputs, casts, encoded, features, known, axis):

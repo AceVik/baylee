@@ -1574,6 +1574,15 @@ noise. The sign of this change has no training or gameplay interpretation.
 All four fixtures use synthetic lists. No optimizer runs or game records
 are saved.
 
+The test also runs these four decisions as one batch. The training reader
+pads candidate references with zero and Rust inference pads them with −1.
+Check both conventions with the same candidate masks and compare all
+active outputs against single decisions. Padded entities receive NaN deck
+features and a deliberately true known-spell mask so the board mask has
+to exclude them. The zero projection must reproduce the batch bit for bit
+and its weight gradient for the summed loss must match the sum of the
+four single gradients within FP32 tolerance.
+
 Use an independently trusted V5/E11 checkpoint at `ROOT/net.pt`, its full
 SHA-256 from the original training receipt and a matching export under
 `ROOT/graphs`. The test uses the local `tools/trainer/.venv`. For an older
