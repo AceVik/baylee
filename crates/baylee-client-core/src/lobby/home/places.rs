@@ -101,7 +101,7 @@ pub const CARDS_BREATH: Ellipse = Ellipse::of(52.3, 76.5, 11.0, 13.5);
 /// The tower's own light while it is open.
 pub const TOWER_LIGHT: Ellipse = Ellipse::of(68.8, 80.5, 5.2, 15.0);
 /// The oval drawn on the guest book's left page.
-pub const PORTRAIT: Ellipse = Ellipse::of(45.7, 95.2, 2.25, 3.7);
+pub const PORTRAIT: Ellipse = Ellipse::of(44.55, 93.05, 2.25, 3.7);
 
 /// An arrow key.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -248,11 +248,11 @@ impl Place {
     pub const fn slip(self) -> Option<(f32, f32)> {
         match self {
             Self::Play => Some((61.0, 88.6)),
-            Self::Ranked => Some((35.4, 92.4)),
+            Self::Ranked => Some((35.9, 88.2)),
             Self::Adventure => Some((30.0, 98.0)),
             Self::Profile => None,
             Self::Tower => Some((68.5, 95.4)),
-            Self::Tasks => Some((80.0, 98.0)),
+            Self::Tasks => Some((83.0, 98.2)),
         }
     }
 
@@ -312,7 +312,7 @@ impl Place {
                     &[
                         carrier(
                             What::Portrait,
-                            Area::of(44.9, 93.95, 46.5, 96.45),
+                            Area::of(43.75, 91.8, 45.35, 94.3),
                             tilt(-4.0, 0.0, 0.0),
                             Ink,
                             24.0,
