@@ -272,8 +272,11 @@ pub enum TableState {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TableView {
-    /// Its id; the game's too.
+    /// Its id, and its game's: another one for each game.
     pub id: Uuid,
+    /// What people call it: the lowest free number from one when it was opened, and
+    /// the same until it is closed.
+    pub number: u8,
     /// How far it is.
     pub state: TableState,
     /// The chairs in seat order.

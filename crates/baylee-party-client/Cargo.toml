@@ -20,3 +20,16 @@ uuid.workspace = true
 
 [dev-dependencies]
 baylee-party-client = { path = ".", features = ["test-support"] }
+baylee-party.workspace = true
+futures-util.workspace = true
+tokio.workspace = true
+
+[target.'cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))'.dependencies]
+baylee-build.workspace = true
+baylee-party-firewall.workspace = true
+baylee-party-guest.workspace = true
+baylee-party-trust.workspace = true
+baylee-view.workspace = true
+futures-util.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true

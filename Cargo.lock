@@ -2716,10 +2716,19 @@ dependencies = [
 name = "baylee-party-client"
 version = "0.4.4-beta.o1"
 dependencies = [
+ "baylee-build",
  "baylee-core",
+ "baylee-party",
  "baylee-party-client",
+ "baylee-party-firewall",
+ "baylee-party-guest",
+ "baylee-party-trust",
  "baylee-party-wire",
  "baylee-protocol",
+ "baylee-view",
+ "futures-util",
+ "tokio",
+ "tokio-tungstenite 0.30.0",
  "uuid",
 ]
 

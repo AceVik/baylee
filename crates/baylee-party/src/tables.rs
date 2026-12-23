@@ -61,6 +61,7 @@ enum Judging {
 
 pub(crate) struct Table {
     id: Uuid,
+    number: u8,
     state: TableState,
     chairs: Vec<Chair>,
     setup: RoomSetup,
@@ -449,6 +450,7 @@ impl Table {
     fn view(&self, person: u32, host: u32) -> TableView {
         TableView {
             id: self.id,
+            number: self.number,
             state: self.state,
             chairs: self.chairs.iter().map(Chair::view).collect(),
             setup: self.setup.clone(),

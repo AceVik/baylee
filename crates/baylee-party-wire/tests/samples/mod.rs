@@ -131,6 +131,7 @@ pub fn party() -> PartyView {
         ],
         tables: vec![TableView {
             id: id(2),
+            number: 1,
             state: TableState::Gathering,
             chairs: vec![
                 chair(Sitter::Person(1), DeckState::Checking, Some(1)),

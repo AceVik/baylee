@@ -114,6 +114,7 @@ fn chosen(name: &str) -> DeckState {
 fn table(number: u8, state: TableState, chairs: Vec<ChairView>) -> TableView {
     TableView {
         id: id(0x100 + u128::from(number)),
+        number,
         state,
         chairs,
         setup: baylee_core::preset::RoomSetup::default(),
@@ -152,6 +153,15 @@ pub fn small(you: u32) -> PartyView {
         people: people(3),
         tables: vec![table(1, TableState::Gathering, chairs)],
     }
+}
+
+/// The small party after its second table was closed: numbers one and three.
+#[must_use]
+pub fn with_a_gap(you: u32) -> PartyView {
+    let mut party = small(you);
+    let chairs = vec![chair(Sitter::Nobody, DeckState::None, false); 4];
+    party.tables.push(table(3, TableState::Gathering, chairs));
+    party
 }
 
 /// Sixteen people at eight tables: as full as a party gets, with a table in every
@@ -319,6 +329,8 @@ fn hosts() -> Vec<(&'static str, Page)> {
     };
     let same = Inside {
         same: Some(Same {
+            person: 3,
+            was: 2,
             name: "Jonas".into(),
             address: Ipv4Addr::new(192, 168, 0, 31).into(),
         }),
@@ -354,6 +366,10 @@ fn guests() -> Vec<(&'static str, Page)> {
         (
             "guest, refused",
             with(|inside| inside.refused = Some(Refusal::DeckCard(1))),
+        ),
+        (
+            "guest, a table closed",
+            Page::Inside(Box::new(guest(with_a_gap(2)))),
         ),
         ("guest, full", Page::Inside(Box::new(guest(full(9))))),
         ("guest, playing", Page::Inside(Box::new(playing))),

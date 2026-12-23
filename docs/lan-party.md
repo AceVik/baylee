@@ -148,6 +148,13 @@ Searching ─▶ Listed ─▶ AskCode ─▶ Proving ─▶ Inside ─▶ Seate
 | Seated, Playing | the table | as online |
 | Lost | "Waiting for *host*"; tries again after 1, 2, 4, then every 5 seconds, first at the same address, then by looking for the party's id | `Come`, `Unknown`, or the player gives up |
 
+The client has all of this from `baylee-party-client`: `Lan::page` is the state above and the
+host's below as one value to draw, `Lan::press` takes every button, and a thread of its
+own does the waiting. Its rules beside those here: the page says that the party's network
+is gone only after two seconds without one, so a move does not flicker; an unreachable
+host is called for two minutes; and the answer to "Is this Mira?" names both people, so
+that it cannot meet the next question.
+
 ## What the host's client does
 
 It starts the program, writes `host::Begin`, and reads `News::Begun` with the
@@ -257,7 +264,7 @@ The page always says where the party stands, `Door::heard`:
 | `Network` | the name and address of the one that is `open` |
 | `Choose`, one of them is no `tunnel` | "This computer is on several networks. Choose the one your guests are on." |
 | `Choose`, each is a `tunnel` | "This computer is only on networks that look like a VPN. Choose one only if your guests are on it." |
-| `Waiting` for more than two seconds | "The party's network is gone. Choose another, or wait until it is back." |
+| `Waiting` | "The party's network is gone. Choose another, or wait until it is back." |
 | `Nowhere`, or `Failed(NoNetwork)` | "This computer is on no network with an IPv4 address, so nobody else can join." |
 | `Failed(System)` | "On Windows, Baylee cannot open a party to your network yet. You can join one that somebody else hosts." |
 

@@ -16,7 +16,8 @@ pub enum Page {
     Knocking,
     /// Guest: nobody to come in to. [`Press::Again`](crate::Press::Again) asks again.
     NoAnswer(NoAnswer),
-    /// Guest: somebody answered, and the code decides.
+    /// Guest: somebody answered, and the code decides. [`Press::Again`](crate::Press::Again)
+    /// asks the same address once more.
     Answered(Answered),
     /// Host on Windows: guests need a firewall rule first.
     Firewall(Firewall),
@@ -171,8 +172,9 @@ pub struct Door {
     pub way: Way,
     /// Whether more people knock than it opens for.
     pub crowded: bool,
-    /// Where the party is heard. [`Heard::Choose`]: nobody can come yet, and the host
-    /// picks one of `networks` with
+    /// Where the party is heard. [`Heard::Waiting`]: its network is gone; while it only
+    /// moves, the page stays as it was. [`Heard::Choose`]: nobody can come yet, and the
+    /// host picks one of `networks` with
     /// [`Order::Network`](baylee_party_wire::host::Order::Network).
     pub heard: Heard,
     /// The networks this computer is on: name, address, whether it looks like a VPN
@@ -193,10 +195,15 @@ pub enum Way {
     Guessed,
 }
 
-/// The question whether two are one.
+/// The question whether two are one. The answer names both, so that it cannot be taken
+/// for the next question.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Same {
-    /// The name both have typed.
+    /// The newcomer.
+    pub person: u32,
+    /// Who they may be.
+    pub was: u32,
+    /// What that one is called.
     pub name: String,
     /// Where the new one comes from.
     pub address: IpAddr,

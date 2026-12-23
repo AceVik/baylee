@@ -10,6 +10,12 @@
 mod page;
 #[cfg(any(test, feature = "test-support"))]
 pub mod samples;
+// PLATFORM-TODO(browser, mobile): a page has no sockets of its own; a phone could join.
+#[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows"))]
+mod worker;
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+#[path = "away.rs"]
+mod worker;
 
 pub use baylee_party_wire::{host, room};
 pub use page::{
@@ -19,6 +25,8 @@ pub use page::{
 
 use baylee_party_wire::host::Order;
 use baylee_party_wire::room::Ask;
+use std::ops::ControlFlow;
+use std::sync::Arc;
 use uuid::Uuid;
 
 /// Whether this build opens a party for others.
@@ -35,7 +43,8 @@ pub enum Hosting {
 /// Something the player presses.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Press {
-    /// At [`Page::NoAnswer`] and [`Page::NotOpen`]: once more.
+    /// At [`Page::NoAnswer`], [`Page::Answered`] and [`Page::NotOpen`]: once more. At
+    /// [`Page::Firewall`] with [`InTheWay::Barred`]: look whether the rule is gone.
     Again,
     /// At [`Page::Answered`]: come in.
     ComeIn {
@@ -50,8 +59,15 @@ pub enum Press {
     Ask(Ask),
     /// Inside: what only the host may do.
     Order(Order),
-    /// Inside, host: the answer to [`Inside::same`].
-    Same(bool),
+    /// Inside, host: the answer to [`Inside::same`], with its two people.
+    Same {
+        /// [`Same::person`].
+        person: u32,
+        /// [`Same::was`].
+        was: u32,
+        /// Whether they are one.
+        yes: bool,
+    },
 }
 
 /// A code somebody types. Its `Debug` hides it.
@@ -64,13 +80,71 @@ impl std::fmt::Debug for Code {
     }
 }
 
-/// This player's seat in a game at the party.
+/// This player's seat in a game at the party. Dropping it leaves the chair as it is.
 #[derive(Debug)]
 pub struct LanTable {
     /// The table; the game's id too.
     pub table: Uuid,
     /// The seat, from zero.
     pub seat: u8,
+    call: worker::SeatCall,
+}
+
+/// What a seat's connection brings.
+#[derive(Debug)]
+pub enum SeatEvent {
+    /// It is there: say who answers, then ready.
+    Opened,
+    /// One binary frame of the game protocol.
+    Frame(Vec<u8>),
+    /// It is gone, or never came. Connecting again is right.
+    Closed,
+    /// There is no such seat any more, for good.
+    Gone,
+}
+
+/// Takes a seat's events, on the worker's thread: it must not wait. `Break` hangs up.
+pub type SeatHeard = Arc<dyn Fn(SeatEvent) -> ControlFlow<()> + Send + Sync>;
+
+/// Where a seat's frames go. Dropping it hangs up.
+#[derive(Debug)]
+pub struct SeatLine(worker::SeatLine);
+
+impl LanTable {
+    /// Connects to the game, now or again. Returns at once; what comes of it arrives
+    /// at `heard`.
+    #[must_use]
+    pub fn connect(&self, heard: SeatHeard) -> SeatLine {
+        SeatLine(self.call.connect(heard))
+    }
+}
+
+impl SeatLine {
+    /// Sends one frame without waiting. `false`: the connection is gone, or the host
+    /// takes nothing more.
+    pub fn send(&self, frame: Vec<u8>) -> bool {
+        self.0.send(frame)
+    }
+}
+
+/// Takes the pieces of a game's record as they are made, on the worker's thread.
+pub type Records = Box<dyn FnMut(Uuid, &[u8]) + Send>;
+
+/// A party to open.
+pub struct Hosted {
+    /// What it is called.
+    pub party: String,
+    /// What its host is called.
+    pub host: String,
+    /// Where the records of its games go, by table.
+    pub records: Records,
+}
+
+/// What the worker has for the page.
+#[derive(Debug, Default)]
+struct Screen {
+    page: Option<Page>,
+    table: Option<LanTable>,
 }
 
 /// One LAN party, hosted or joined.
@@ -78,6 +152,8 @@ pub struct LanTable {
 pub struct Lan {
     page: Page,
     table: Option<LanTable>,
+    /// `None` for a page nobody works for.
+    line: Option<worker::Line>,
     /// What was pressed on a ready-made page.
     #[cfg(any(test, feature = "test-support"))]
     pressed: Vec<Press>,
@@ -99,12 +175,55 @@ impl Lan {
     /// Whether this build joins one.
     #[must_use]
     pub const fn joining() -> bool {
-        // PLATFORM-TODO(browser, mobile): a page has no sockets of its own; a phone could join.
-        cfg!(any(
-            target_os = "macos",
-            target_os = "linux",
-            target_os = "windows"
-        ))
+        worker::HERE
+    }
+
+    /// Opens a party for others.
+    #[must_use]
+    pub fn host(party: Hosted) -> Self {
+        Self::new(worker::host(party))
+    }
+
+    /// Asks who is at an address, as typed off the host's screen.
+    #[must_use]
+    pub fn knock(address: String) -> Self {
+        Self::new(worker::knock(address))
+    }
+
+    fn new((page, line): (Page, Option<worker::Line>)) -> Self {
+        Self {
+            page,
+            table: None,
+            line,
+            #[cfg(any(test, feature = "test-support"))]
+            pressed: Vec::new(),
+        }
+    }
+
+    /// Takes what is new, without waiting. Whether the page changed.
+    pub fn poll(&mut self) -> bool {
+        let Some(news) = self.line.as_mut().and_then(worker::Line::news) else {
+            return false;
+        };
+        self.table = news.table.or(self.table.take());
+        match news.page {
+            Some(page) if page != self.page => {
+                self.page = page;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// What the player pressed. What came of it is in the page.
+    pub fn press(&mut self, press: Press) {
+        match &self.line {
+            Some(line) => line.press(press),
+            #[cfg(any(test, feature = "test-support"))]
+            None => self.pressed.push(press),
+            #[cfg(not(any(test, feature = "test-support")))]
+            None => {}
+        }
     }
 
     /// The state to draw.
@@ -122,12 +241,8 @@ impl Lan {
     /// A ready-made page. Presses are kept and change nothing.
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
-    pub const fn shown(page: Page) -> Self {
-        Self {
-            page,
-            table: None,
-            pressed: Vec::new(),
-        }
+    pub fn shown(page: Page) -> Self {
+        Self::new((page, None))
     }
 
     /// What was pressed on a ready-made page since the last call.

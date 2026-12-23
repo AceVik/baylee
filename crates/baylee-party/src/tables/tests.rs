@@ -498,3 +498,26 @@ fn a_running_table_is_not_closed_and_a_full_party_opens_none() {
     }
     assert_eq!(room.tables.open(2, &mut room.wanted), Err(Refusal::Full));
 }
+
+#[test]
+fn a_table_keeps_its_number_and_a_new_one_takes_the_lowest_free() {
+    let mut room = Room::playing();
+    for _ in 0..2 {
+        room.tables.open(2, &mut room.wanted).unwrap();
+    }
+    let numbers = |room: &Room| -> Vec<_> {
+        let tables = room.tables.view(HOST, HOST);
+        tables.iter().map(|table| table.number).collect()
+    };
+    assert_eq!(numbers(&room), [1, 2, 3]);
+    let second = room.tables.view(HOST, HOST)[1].id;
+    room.tables.close(second, &mut room.wanted).unwrap();
+    assert_eq!(numbers(&room), [1, 3]);
+    // The next game at a table is the same table, with another id.
+    room.hear(FromTable::Over);
+    room.tables.again(room.table, &mut room.wanted).unwrap();
+    assert_ne!(room.view().id, room.table);
+    assert_eq!(numbers(&room), [1, 3]);
+    room.tables.open(2, &mut room.wanted).unwrap();
+    assert_eq!(numbers(&room), [1, 3, 2]);
+}

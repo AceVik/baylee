@@ -18,9 +18,14 @@ impl Tables {
         if !(2..=CHAIRS).contains(&usize::from(chairs)) {
             return Err(Refusal::NoChair);
         }
+        let taken = |number: &u8| self.0.iter().any(|table| table.number == *number);
+        let number = (1..=u8::MAX)
+            .find(|number| !taken(number))
+            .ok_or(Refusal::Full)?;
         let id = Uuid::now_v7();
         self.0.push(Table {
             id,
+            number,
             state: TableState::Gathering,
             chairs: vec![Chair::default(); usize::from(chairs)],
             setup: RoomSetup::default(),
