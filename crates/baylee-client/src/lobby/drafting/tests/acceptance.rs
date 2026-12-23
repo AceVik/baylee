@@ -239,7 +239,7 @@ fn a_guest_joins_an_open_pod_and_waits() {
     assert!(said(&mut app).contains("Dominaria"));
     let join = actions(&mut app)
         .into_iter()
-        .find(|action| matches!(action, Action::Join(_)))
+        .find(|action| matches!(action, Action::Join(..)))
         .expect("the pod can be joined");
     press(&mut app, Press::Draft(join));
     app.update();
