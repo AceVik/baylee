@@ -28,6 +28,10 @@ OlderTableMessages =
 # An older table of which nobody's name is known.
 TableWithNobody = Table
 
+# Joins the names of the people at a table, one after the other.
+# Arguments: names, next
+AndTheNext = { $names }, { $next }
+
 # Deletes one older table's chat (a tooltip).
 DeleteTableChat = Delete this chat
 

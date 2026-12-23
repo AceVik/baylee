@@ -9,6 +9,7 @@ OlderTableMessages =
        *[other] 메시지 { $count }개
     }
 TableWithNobody = 테이블
+AndTheNext = { $names }, { $next }
 DeleteTableChat = 이 채팅 삭제
 DeleteTableChats = 모두 삭제
 DeleteForGood = 완전히 삭제할까요?

@@ -12,6 +12,7 @@ OlderTableMessages =
        *[other] { $count } сообщения
     }
 TableWithNobody = Стол
+AndTheNext = { $names }, { $next }
 DeleteTableChat = Удалить этот чат
 DeleteTableChats = Удалить все
 DeleteForGood = Удалить навсегда?

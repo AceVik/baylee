@@ -251,7 +251,8 @@ fn reading_the_conversation_with_the_focus_does_nothing() {
         let n = line(
             kind,
             NotifyContext {
-                reading: true,
+                open: true,
+                read: true,
                 focused: true,
                 mention: true,
                 ..ctx()
@@ -266,7 +267,7 @@ fn an_open_chat_without_the_focus_counts_and_sounds_but_raises_no_card() {
     let n = line(
         ConvKind::Whisper,
         NotifyContext {
-            reading: true,
+            open: true,
             focused: false,
             ..ctx()
         },
@@ -315,11 +316,13 @@ fn a_question_up_does_not_touch_the_toast_or_the_badge_of_a_whisper() {
 #[test]
 fn the_matrix_obeys_the_rules_of_every_combination() {
     for kind in KINDS {
-        for bits in 0_u16..128 {
+        for bits in 0_u16..256 {
             let bit = |i: u16| bits & (1 << i) != 0;
             let (muted, ignored) = (bit(0), bit(1));
             let c = NotifyContext {
-                reading: bit(2),
+                open: bit(2),
+                // Read is open, with the focus, and at the end of it.
+                read: bit(2) && bit(4) && bit(7),
                 dnd: bit(3),
                 focused: bit(4),
                 question_up: bit(5),
@@ -333,7 +336,7 @@ fn the_matrix_obeys_the_rules_of_every_combination() {
 }
 
 fn check(kind: ConvKind, muted: bool, ignored: bool, c: NotifyContext, n: Notify, what: &str) {
-    if ignored || muted || (c.reading && c.focused) {
+    if ignored || muted || c.read {
         assert_eq!(n, NOTHING, "{what}");
         return;
     }
@@ -351,7 +354,7 @@ fn check(kind: ConvKind, muted: bool, ignored: bool, c: NotifyContext, n: Notify
         return;
     }
     assert_eq!(
-        n.toast, !c.reading,
+        n.toast, !c.open,
         "{what}: and goes into the lane, unless it is open in front"
     );
     let urgent = c.mention || kind == ConvKind::Whisper;

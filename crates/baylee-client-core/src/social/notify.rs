@@ -25,8 +25,10 @@ pub enum ChatCue {
 #[allow(clippy::struct_excessive_bools)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct NotifyContext {
-    /// The chat panel is open on this line's conversation.
-    pub reading: bool,
+    /// The chat stands open on this line's conversation, with nothing over it.
+    pub open: bool,
+    /// The player reads it there: at its end, with the window in front.
+    pub read: bool,
     /// The player's status is do not disturb.
     pub dnd: bool,
     /// The window has the focus.
@@ -76,7 +78,7 @@ pub fn on_line(
     levels: &Levels,
     ctx: NotifyContext,
 ) -> Notify {
-    if ignored || muted || (ctx.reading && ctx.focused) {
+    if ignored || muted || ctx.read {
         return Notify::default();
     }
     if ctx.dnd || (kind == ConvKind::Global && !ctx.mention) {
@@ -98,9 +100,9 @@ pub fn on_line(
     };
     Notify {
         badge: true,
-        // Open in front of the player it says itself; without the focus they
-        // may look elsewhere, so it counts and sounds all the same.
-        toast: level.shows() && !ctx.reading,
+        // Open in front of the player it says itself; without the focus, or
+        // scrolled back, they may look elsewhere, so it counts and sounds.
+        toast: level.shows() && !ctx.open,
         sound: (level.sounds() && !quiet).then_some(cue),
     }
 }

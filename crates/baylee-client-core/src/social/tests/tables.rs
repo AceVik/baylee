@@ -75,6 +75,9 @@ pub(super) fn sit_and_say(gw: &mut Gateway, alice: &mut Client, game: &str, text
     sit(gw, alice, game);
     gw.clock = gw.clock.max(alice.now);
     alice.say(gw, &format!("/t {text}"));
+    // Her own copy arrives as well, and a start does not get it again.
+    let own = alice.social.device_id().to_string();
+    gw.slots.remove(&own);
     let conv = Conv::Table { game: game.into() };
     let lines = &alice.social.conversation(&conv).expect("a chat").lines;
     let sent: Vec<_> = lines
@@ -197,6 +200,24 @@ fn tables_past_the_history_length_leave_the_list_and_the_index() {
     // And not found again by the start after.
     alice.restart(&mut gw);
     assert!(alice.social.conversation(&id).is_none());
+}
+
+/// The file says who sat there, not what was said: a second line at the same
+/// table has nothing to write.
+#[test]
+fn a_tables_note_is_written_once_and_not_with_every_line() {
+    let (mut gw, mut alice) = alice(30);
+    let notes = |alice: &Client| {
+        let written = |e: &&Effect| matches!(e, Effect::SaveTables(_));
+        alice.log.iter().filter(written).count()
+    };
+    sit_and_say(&mut gw, &mut alice, &game(1), "one");
+    assert_eq!(notes(&alice), 1);
+    alice.say(&mut gw, "/t two");
+    alice.say(&mut gw, "/t three");
+    assert_eq!(notes(&alice), 1);
+    sit_and_say(&mut gw, &mut alice, &game(2), "next");
+    assert_eq!(notes(&alice), 2);
 }
 
 #[test]

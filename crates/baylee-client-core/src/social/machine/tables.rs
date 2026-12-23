@@ -6,7 +6,7 @@
 //! ([`TABLES_FILE`]). It stays on this device: the account's archive takes
 //! the state file and the history logs, and nothing else.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use baylee_protocol::social::Conv;
 use baylee_seal::{Entropy, RestKind, at_rest_open, at_rest_seal};
@@ -38,8 +38,8 @@ pub(super) struct TableNotes {
     /// copy an archive is built from never holds one.
     ready: bool,
     dirty: bool,
-    /// How many tables the file names.
-    written: usize,
+    /// The tables the file names.
+    written: BTreeSet<String>,
 }
 
 /// How long a deletion is remembered: past the longest history there is
@@ -201,9 +201,9 @@ impl Social {
             })
             .and_then(|plain| serde_json::from_slice::<BTreeMap<String, TableNote>>(&plain).ok())
             .unwrap_or_default();
-        self.notes.written = stored.len();
+        self.notes.written = stored.keys().cloned().collect();
         stored.retain(|game, _| self.convs.iter().any(|c| game_of(&c.id) == Some(game)));
-        self.notes.dirty |= stored.len() != self.notes.written;
+        self.notes.dirty |= stored.len() != self.notes.written.len();
         // What this run learned already is newer than the file.
         for (game, note) in stored {
             self.notes.by_game.entry(game).or_insert(note);
@@ -231,7 +231,7 @@ impl Social {
             next.people = people;
         }
         if table.format.is_some() {
-            next.format.clone_from(&table.format);
+            next.format = table.format.as_deref().map(super::super::text::clean_name);
         }
         if *note != next {
             *note = next;
@@ -239,9 +239,10 @@ impl Social {
         }
     }
 
-    /// A line arrived at a table: from now on its note is worth keeping.
+    /// A line arrived at a table: from now on its note is worth keeping. The
+    /// lines after it change nothing in the file.
     pub(super) fn a_table_spoke(&mut self, conv: &ConvId) {
-        self.notes.dirty |= game_of(conv).is_some();
+        self.notes.dirty |= game_of(conv).is_some_and(|game| !self.notes.written.contains(game));
     }
 
     /// Writes the notes of the tables that have something to read.
@@ -261,10 +262,10 @@ impl Social {
                     .any(|c| game_of(&c.id) == Some(game) && c.lines.iter().any(says_something))
             })
             .collect();
-        if kept.is_empty() && self.notes.written == 0 {
+        if kept.is_empty() && self.notes.written.is_empty() {
             return;
         }
-        self.notes.written = kept.len();
+        let written = kept.keys().map(|game| (*game).clone()).collect();
         let Ok(json) = serde_json::to_vec(&kept).map(Zeroizing::new) else {
             return;
         };
@@ -276,6 +277,7 @@ impl Social {
             rng,
         ) {
             out.push(Effect::SaveTables(sealed));
+            self.notes.written = written;
         }
     }
 

@@ -1369,8 +1369,8 @@ pub fn animate_modals(
     }
 }
 
-/// Marks the bottom footer or action row of a modal dialog so floating refusal
-/// toasts (`lobby::header::toast_lane`) stand above the modal's buttons.
+/// Marks the bottom footer or action row of a modal dialog, so that the lane
+/// of notices stands above the modal's buttons.
 #[derive(Component, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ModalFoot;
 

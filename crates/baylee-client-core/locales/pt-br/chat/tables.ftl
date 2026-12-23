@@ -10,6 +10,7 @@ OlderTableMessages =
        *[other] { $count } mensagens
     }
 TableWithNobody = Mesa
+AndTheNext = { $names }, { $next }
 DeleteTableChat = Excluir este chat
 DeleteTableChats = Excluir todos
 DeleteForGood = Excluir de vez?

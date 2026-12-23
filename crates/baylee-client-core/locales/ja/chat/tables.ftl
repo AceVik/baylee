@@ -9,6 +9,7 @@ OlderTableMessages =
        *[other] メッセージ{ $count }件
     }
 TableWithNobody = 卓
+AndTheNext = { $names }、{ $next }
 DeleteTableChat = このチャットを削除
 DeleteTableChats = すべて削除
 DeleteForGood = 完全に削除しますか？

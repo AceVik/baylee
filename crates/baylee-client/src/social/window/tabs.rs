@@ -3,6 +3,7 @@
 
 #[allow(clippy::wildcard_imports)] // the window's own vocabulary
 use super::*;
+use baylee_client_core::social::Shown;
 
 /// The tabs drawn, in order (§3.1): Lobby (everyone online); Table and Team
 /// while seated; Private; Group for a registered account.
@@ -127,7 +128,8 @@ pub(crate) fn select_tab(host: &mut SocialHost, ui: &mut ChatUi, tab: ChatTab) {
     if let Some(machine) = host.machine.as_mut() {
         // The selected tab follows its end. A previously closed or
         // scrolled-back viewport must not suppress the read on open.
-        machine.set_history_obscured(history_obscured(machine, ui));
+        let covered = covered(machine, ui);
+        machine.set_shown(if covered { Shown::Covered } else { Shown::Read });
     }
     host.act(panel_intent(tab, conv));
 }

@@ -115,6 +115,24 @@ fn what_is_said_at_a_table_after_its_chat_was_deleted_is_kept() {
     }
 }
 
+/// The gateway may still hold a line said before the deletion, for a device
+/// that was off meanwhile.
+#[test]
+fn a_line_from_before_the_deletion_that_arrives_late_is_not_kept() {
+    let (mut gw, mut alice) = alice(30);
+    let mut bob = Client::new(&mut gw, "0012", "Bob#0012", 5);
+    bob.now = START;
+    sit_and_say(&mut gw, &mut alice, &game(1), "hi");
+    sit(&mut gw, &mut bob, &game(1));
+    bob.say(&mut gw, "/t late");
+    alice.social.on_table(None);
+    alice.now += 60_000;
+    alice.act(&mut gw, Intent::ForgetTables(Some(game(1))));
+    alice.deliver(&mut gw);
+    assert_eq!(older(&alice), [""; 0]);
+    assert!(alice.disk.list(HISTORY_DIR).is_empty());
+}
+
 #[test]
 fn delete_all_deletes_what_the_list_showed() {
     let (mut gw, mut alice, _, _) = deleted_on_the_first();

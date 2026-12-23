@@ -65,17 +65,21 @@ fn when(at: u64, lang: Lang) -> String {
     }
 }
 
-/// Who else sat there, without their tags.
-fn people(table: &OlderTable, lang: Lang) -> String {
+/// Who else sat there: without their tags, but for two of one name.
+pub(crate) fn people(table: &OlderTable, lang: Lang) -> String {
     if table.people.is_empty() {
         return ChatPhrase::TableWithNobody.text(lang).to_owned();
     }
-    let names: Vec<&str> = table
-        .people
-        .iter()
-        .map(|handle| handle.split('#').next().unwrap_or(handle))
-        .collect();
-    names.join(", ")
+    let name = |handle: &'_ str| handle.split('#').next().unwrap_or(handle).to_owned();
+    let names: Vec<String> = table.people.iter().map(|handle| name(handle)).collect();
+    let shown = |at: usize| {
+        let twice = names.iter().filter(|n| **n == names[at]).count() > 1;
+        let shown = if twice { &table.people } else { &names };
+        shown[at].clone()
+    };
+    (1..names.len()).fold(shown(0), |said, at| {
+        ChatPhrase::AndTheNext.fill(lang, &[&said, &shown(at)])
+    })
 }
 
 /// The line under the names: when, the format, how much was said.

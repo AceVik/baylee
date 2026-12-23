@@ -108,9 +108,24 @@ struct Drawn {
     m: ShellMetrics,
 }
 
+impl Drawn {
+    /// Whether everything around the cards is as it was.
+    fn but_for_the_cards(&self, now: &Self) -> bool {
+        self.undo == now.undo
+            && self.place == now.place
+            && self.lang == now.lang
+            && self.quote == now.quote
+            && self.m == now.m
+    }
+}
+
 /// The question the player owes the table, by the view's `seq`; `None`
-/// while nothing is asked of them.
+/// while nothing is asked of them. A replay's and a watched game's questions
+/// are somebody else's.
 pub(crate) fn asked(duel: &Duel) -> Option<u64> {
+    if duel.watching || duel.replay.is_some() {
+        return None;
+    }
     let seq = duel.view.as_ref().map_or(0, |view| view.seq);
     let awaited = duel
         .view
@@ -413,13 +428,9 @@ pub(crate) fn draw(
     let undo = (!notices.held && notices.place == Place::Lobby)
         .then(|| lobby.as_deref().and_then(LobbyState::undo_words))
         .flatten();
-    let now = Drawn {
-        cards: notices
-            .lane
-            .up(notices.held)
-            .take(most)
-            .map(|i| (i.id, i.count, i.what.clone()))
-            .collect(),
+    let up = || notices.lane.up(notices.held).take(most);
+    let mut now = Drawn {
+        cards: Vec::new(),
         undo,
         place: notices.place,
         lang,
@@ -431,10 +442,19 @@ pub(crate) fn draw(
             input.as_deref(),
         ),
     };
-    let empty = now.cards.is_empty() && now.undo.is_none();
-    if notices.drawn.as_ref() == Some(&now) && (empty || !lanes.is_empty()) {
+    let empty = up().next().is_none() && now.undo.is_none();
+    // Asked on every frame, so the cards are copied only to be drawn.
+    let same = notices.drawn.as_ref().is_some_and(|drawn| {
+        let cards = drawn
+            .cards
+            .iter()
+            .map(|(id, count, what)| (*id, *count, what));
+        up().map(|i| (i.id, i.count, &i.what)).eq(cards) && drawn.but_for_the_cards(&now)
+    });
+    if same && (empty || !lanes.is_empty()) {
         return;
     }
+    now.cards = up().map(|i| (i.id, i.count, i.what.clone())).collect();
     let Some(fonts) = fonts else {
         return;
     };

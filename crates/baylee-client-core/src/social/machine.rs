@@ -56,6 +56,20 @@ pub const MAX_PRUNED: usize = 32;
 
 const STATE_VERSION: u32 = 1;
 
+/// How much of the open conversation the player has before them.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Shown {
+    /// Nothing: it is not drawn, or something stands over it (a search, a
+    /// sheet, the settings).
+    Covered,
+    /// It stands there, scrolled back: what arrives is unread, and needs no
+    /// card to say so.
+    Standing,
+    /// Its end, where what arrives is read as it arrives.
+    #[default]
+    Read,
+}
+
 mod archive;
 mod identity;
 mod legacy;
@@ -252,7 +266,7 @@ pub struct Social {
     card_candidates: Vec<CardRef>,
     active: Option<ConvId>,
     panel_open: bool,
-    history_obscured: bool,
+    shown: Shown,
     focused: bool,
     /// The player owes the table a decision.
     deciding: bool,
@@ -382,7 +396,7 @@ impl Social {
             card_candidates: Vec::new(),
             active: None,
             panel_open: false,
-            history_obscured: false,
+            shown: Shown::default(),
             focused: true,
             deciding: false,
             revision: 1,
@@ -635,7 +649,12 @@ impl Social {
 
     /// Whether `conv` is the chat that stands open on the screen.
     fn in_front(&self, conv: &ConvId) -> bool {
-        self.panel_open && !self.history_obscured && self.active.as_ref() == Some(conv)
+        self.panel_open && self.shown != Shown::Covered && self.active.as_ref() == Some(conv)
+    }
+
+    /// Whether what arrives in `conv` now is read as it arrives.
+    fn being_read(&self, conv: &ConvId) -> bool {
+        self.focused && self.shown == Shown::Read && self.in_front(conv)
     }
 
     /// Raises a notice of `kind`, as loud as the player set it. Do not
@@ -1440,10 +1459,9 @@ impl Social {
         lines.split_off(skip)
     }
 
-    /// Search, a filter, a modal or a scrolled-back viewport can hide new
-    /// arrivals even though the conversation is open.
-    pub fn set_history_obscured(&mut self, obscured: bool) {
-        self.history_obscured = obscured;
+    /// Says how much of the open conversation the player has before them.
+    pub fn set_shown(&mut self, shown: Shown) {
+        self.shown = shown;
     }
 
     /// Unread lines of the conversations `filter` admits that are not

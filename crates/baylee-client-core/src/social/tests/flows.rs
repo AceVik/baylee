@@ -13,7 +13,7 @@ use super::fakegw::{Client, Gateway};
 use crate::social::convs::Body;
 use crate::social::{
     ChatLine, ChatPhrase, ChatPrefs, Effect, HttpTag, Intent, LineKey, LineKind, LineState, Method,
-    RosterSeat, TableContext, disk, sealing, vault,
+    RosterSeat, Shown, TableContext, disk, sealing, vault,
 };
 
 const ALICE: &str = "af03";
@@ -1909,7 +1909,7 @@ fn searching_or_reading_history_keeps_new_messages_unread_despite_own_echoes() {
     bob.deliver(&mut gw);
     let conv = only_key(&bob, DM_AB).conv;
     bob.act(&mut gw, Intent::Panel(Some(conv.clone())));
-    bob.social.set_history_obscured(true);
+    bob.social.set_shown(Shown::Covered);
     alice.say(&mut gw, "/w Bob unread");
     bob.deliver(&mut gw);
     bob.say(&mut gw, "/w Alice my reply");
@@ -1926,9 +1926,44 @@ fn searching_or_reading_history_keeps_new_messages_unread_despite_own_echoes() {
             .text,
         "unread"
     );
-    bob.social.set_history_obscured(false);
+    bob.social.set_shown(Shown::Read);
     bob.act(&mut gw, Intent::MarkRead(conv));
     assert_eq!(bob.social.unread_total(), 0);
+}
+
+/// Scrolled back, the chat still stands in front of the player: what arrives
+/// is unread, but no card has to say so. Under a sheet it takes the card.
+#[test]
+fn an_open_chat_raises_no_card_until_something_stands_over_it() {
+    let (mut gw, mut alice, mut bob) = pair();
+    alice.say(&mut gw, "/w Bob first");
+    bob.deliver(&mut gw);
+    let conv = only_key(&bob, DM_AB).conv;
+    bob.act(&mut gw, Intent::Panel(Some(conv.clone())));
+    let cards = |bob: &Client| {
+        let card = |e: &&Effect| matches!(e, Effect::Toast(_));
+        bob.log.iter().filter(card).count()
+    };
+    let before = cards(&bob);
+    for (n, (shown, unread, raised)) in [
+        (Shown::Read, 0, 0),
+        (Shown::Standing, 1, 0),
+        (Shown::Covered, 2, 1),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        bob.social.set_shown(shown);
+        alice.say(&mut gw, &format!("/w Bob line {n}"));
+        bob.deliver(&mut gw);
+        assert_eq!(bob.conv(DM_AB).unwrap().unread, unread, "{shown:?}");
+        assert_eq!(cards(&bob) - before, raised, "{shown:?}");
+    }
+    let about = crate::notices::About::Chat(conv);
+    assert!(!bob.social.settled(&about));
+    bob.social.set_shown(Shown::Standing);
+    assert!(bob.social.settled(&about), "its card goes, it is open");
+    assert_eq!(bob.conv(DM_AB).unwrap().unread, 2, "still to be read");
 }
 
 #[test]

@@ -9,6 +9,7 @@ OlderTableMessages =
        *[other] { $count }条消息
     }
 TableWithNobody = 牌桌
+AndTheNext = { $names }、{ $next }
 DeleteTableChat = 删除此聊天
 DeleteTableChats = 全部删除
 DeleteForGood = 永久删除？

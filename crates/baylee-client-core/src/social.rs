@@ -56,7 +56,7 @@ pub use convs::{
 pub use disk::{ChatDisk, MemoryDisk};
 pub use machine::{
     ARCHIVE_KEEPS, ArchiveError, MAX_CONVERSATIONS, OlderTable, RecentPlayer, RetainedMessage,
-    Social,
+    Shown, Social,
 };
 pub use notify::{ChatCue, Notify, NotifyContext};
 pub use select::{DrawnLine, Pos, Selection, copy_text};

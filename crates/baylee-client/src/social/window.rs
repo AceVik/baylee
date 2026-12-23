@@ -46,7 +46,7 @@ use place::{LobbyChatPlacing, lobby_panel_place, lobby_room};
 use presses::presses;
 pub(crate) use presses::save_prefs;
 pub(crate) use reading::window_focused;
-use reading::{history_obscured, mark_read, panel_follows_the_window, stamp_arrivals};
+use reading::{covered, mark_read, panel_follows_the_window, stamp_arrivals};
 use resize::{LobbyChatSizing, lobby_panel_size};
 use tabs::{doors, first_unread, keep_the_tab, panel_intent};
 pub(crate) use tabs::{
@@ -377,7 +377,7 @@ pub(crate) fn install(app: &mut App) {
 }
 
 /// A cheap fingerprint of anything hashable, for the redraw keys.
-pub(super) fn key_of<T: std::hash::Hash>(value: &T) -> u64 {
+pub(crate) fn key_of<T: std::hash::Hash>(value: &T) -> u64 {
     use std::hash::Hasher as _;
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     value.hash(&mut hasher);
@@ -555,7 +555,7 @@ mod filter;
 pub(super) mod frame;
 mod head;
 pub(crate) mod list;
-mod older;
+pub(crate) mod older;
 mod paint;
 mod place;
 mod presses;

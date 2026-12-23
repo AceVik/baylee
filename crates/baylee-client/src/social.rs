@@ -616,7 +616,7 @@ fn lobby_side(
     mut counts: Query<(&HeaderCount, &mut Text, Option<&ChildOf>)>,
     mut badges: Query<&mut Visibility, With<crate::shellkit::role::Role>>,
     mut commands: Commands,
-    mut shown: Local<usize>,
+    (mut shown, mut listed): (Local<usize>, Local<Option<u64>>),
     mut fired: MessageReader<crate::shellkit::keys::ShellFired>,
     mut typed: MessageReader<bevy::input::keyboard::KeyboardInput>,
     stack: Option<Res<crate::shellkit::keys::ShellStack>>,
@@ -690,19 +690,26 @@ fn lobby_side(
             lobby.social_unread = 0;
             lobby.social_notices.clear();
         }
+        *listed = None;
         return;
     };
     let lang = lobby.lobby.lang();
     let (unread, _) = machine.unread_where(&social::TabFilter::standard(ChatTab::All));
-    let notices = waiting(machine, lang);
-    let total_social_unread = unread as usize
-        + notices
-            .iter()
-            .filter(|n| !matches!(n.about, About::Chat(_)))
-            .count();
-    if lobby.social_unread != total_social_unread || lobby.social_notices != notices {
+    // The list is put into words only when the chat changed.
+    let me = machine.me();
+    let table = machine.table().map(|t| (&t.game, t.watching));
+    let revision = window::key_of(&(&me.gateway, &me.tag, table, machine.revision(), lang as u8));
+    if *listed != Some(revision) {
+        *listed = Some(revision);
+        let notices = waiting(machine, lang);
+        if lobby.social_notices != notices {
+            lobby.social_notices = notices;
+        }
+    }
+    let asks = |n: &&crate::lobby::Notice| !matches!(n.about, About::Chat(_));
+    let total_social_unread = unread as usize + lobby.social_notices.iter().filter(asks).count();
+    if lobby.social_unread != total_social_unread {
         lobby.social_unread = total_social_unread;
-        lobby.social_notices = notices;
     }
     let chat = crate::shellkit::header::format_badge_count(unread as usize);
     let online = machine.contacts().online_count();

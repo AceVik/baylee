@@ -101,7 +101,7 @@ impl Social {
                 self.panel_open = true;
                 self.switch_tab(&id);
                 if self.focused
-                    && !self.history_obscured
+                    && self.shown == Shown::Read
                     && let Some(conv) = self.convs.iter_mut().find(|c| c.id == id)
                 {
                     conv.mark_read();

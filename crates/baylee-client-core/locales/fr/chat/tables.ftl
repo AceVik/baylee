@@ -10,6 +10,7 @@ OlderTableMessages =
        *[other] { $count } messages
     }
 TableWithNobody = Table
+AndTheNext = { $names }, { $next }
 DeleteTableChat = Supprimer ce chat
 DeleteTableChats = Tout supprimer
 DeleteForGood = Supprimer définitivement ?

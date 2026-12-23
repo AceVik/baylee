@@ -219,3 +219,24 @@ fn what_was_unread_at_a_table_left_behind_is_no_news() {
     rig.frames(3);
     assert_eq!(rig.machine().unread_where(&all).0, 0);
 }
+
+/// Two players of one name are told apart, and only they wear their tags.
+#[test]
+fn two_players_of_one_name_are_told_apart_in_the_list() {
+    let table = |people: &[&str]| baylee_client_core::social::OlderTable {
+        game: FIRST.into(),
+        at: 0,
+        people: people.iter().map(|p| (*p).to_owned()).collect(),
+        format: None,
+        messages: 1,
+    };
+    let said = |people: &[&str], lang| window::older::people(&table(people), lang);
+    let en = baylee_client_core::Lang::En;
+    assert_eq!(said(&["Bob#0012", "Carol#0c11"], en), "Bob, Carol");
+    assert_eq!(
+        said(&["Bob#0012", "Carol#0c11", "Bob#0bad"], en),
+        "Bob#0012, Carol, Bob#0bad"
+    );
+    let ja = baylee_client_core::Lang::Ja;
+    assert_eq!(said(&["Bob#0012", "Carol#0c11"], ja), "Bob、Carol");
+}

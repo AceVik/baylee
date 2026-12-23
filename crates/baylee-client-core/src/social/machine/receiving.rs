@@ -47,8 +47,7 @@ impl Social {
             conv: conv.clone(),
             id: id.to_string(),
         };
-        let reading = self.in_front(&conv);
-        let focused = self.focused;
+        let (open, read) = (self.in_front(&conv), self.being_read(&conv));
         let entry = self.conv_entry(&conv, now_ms);
         entry.open = true;
         let muted = entry.muted;
@@ -67,7 +66,7 @@ impl Social {
         });
         // The public lobby channel is a crowd: its lines count only when
         // they mention this player (owner, 15.12.2026).
-        if !(mine || (reading && focused) || ignored) && mentions_me {
+        if !(mine || read || ignored) && mentions_me {
             entry.note_unread(&key.id);
         }
         let record = Record {
@@ -82,7 +81,8 @@ impl Social {
         if !mine {
             self.refresh_candidates();
             let ctx = NotifyContext {
-                reading,
+                open,
+                read,
                 dnd: self.quiet,
                 focused: self.focused,
                 question_up: self.deciding,
@@ -304,7 +304,8 @@ impl Social {
         }
         self.state.seen.insert(header.id.clone(), now_ms);
         self.dirty = true;
-        if self.contacts.is_blocked(&msg.from.tag) {
+        // Said before the player deleted this table's chat, delivered after.
+        if self.contacts.is_blocked(&msg.from.tag) || !self.state.forgotten.keeps(&conv, msg.at) {
             return Verdict::Done;
         }
         let mine = msg.from.tag == self.me.tag;
@@ -340,8 +341,7 @@ impl Social {
             self.state.whisperers.truncate(RECENT_KEPT);
         }
         let kind = ConvKind::of(&conv);
-        let reading = self.in_front(&conv);
-        let focused = self.focused;
+        let (open, read) = (self.in_front(&conv), self.being_read(&conv));
         let entry = self.conv_entry(&conv, now_ms);
         entry.open = true;
         let muted = entry.muted;
@@ -358,7 +358,7 @@ impl Social {
             mentions_me,
             failure: None,
         });
-        if !(mine || (reading && focused) || ignored) {
+        if !(mine || read || ignored) {
             entry.note_unread(&key.id);
         }
         self.evidence.insert(key.clone(), evidence.clone());
@@ -374,7 +374,8 @@ impl Social {
         if !mine {
             self.refresh_candidates();
             let ctx = NotifyContext {
-                reading,
+                open,
+                read,
                 dnd: self.quiet,
                 focused: self.focused,
                 question_up: self.deciding,
@@ -455,8 +456,7 @@ impl Social {
             id: id.to_owned(),
         };
         let kind = ConvKind::of(conv);
-        let reading = self.in_front(conv);
-        let focused = self.focused;
+        let (open, read) = (self.in_front(conv), self.being_read(conv));
         let entry = self.conv_entry(conv, at);
         entry.open = true;
         let muted = entry.muted;
@@ -473,14 +473,15 @@ impl Social {
             mentions_me,
             failure: None,
         });
-        if !(reading && focused) {
+        if !read {
             entry.note_unread(id);
         }
         self.bump();
         let ctx = NotifyContext {
-            reading,
+            open,
+            read,
             dnd: self.quiet,
-            focused,
+            focused: self.focused,
             question_up: self.deciding,
             mention: mentions_me,
         };

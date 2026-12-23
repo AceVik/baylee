@@ -111,6 +111,33 @@ fn a_table_opens_with_its_chat_at_the_foot_and_the_keys_stay_the_games() {
     assert!(ui(&rig).typing, "a press into the field is asking");
 }
 
+/// The dock lies under everything the client puts over the table. What is
+/// said meanwhile waits, and is read once the player is back at it.
+#[test]
+fn what_is_said_under_the_settings_is_not_read() {
+    use crate::outside::OuterKeys;
+    let mut rig = at_a_table(1280.0);
+    for over in [
+        OuterKeys {
+            settings_over_table: true,
+            ..OuterKeys::default()
+        },
+        OuterKeys {
+            report: true,
+            ..OuterKeys::default()
+        },
+    ] {
+        rig.app.insert_resource(over);
+        rig.frames(2);
+        hear(&mut rig, FIRST, "are you there?");
+        rig.frames(3);
+        assert_eq!(unread(&rig), 1, "{over:?}");
+        rig.app.insert_resource(OuterKeys::default());
+        rig.frames(3);
+        assert_eq!(unread(&rig), 0);
+    }
+}
+
 #[test]
 fn folded_away_it_stays_folded_at_the_next_table() {
     let mut rig = at_a_table(1280.0);

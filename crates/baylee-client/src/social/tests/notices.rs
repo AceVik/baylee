@@ -191,6 +191,17 @@ fn a_kind_switched_off_is_only_counted() {
     );
 }
 
+/// Somebody else's question holds nothing back.
+#[test]
+fn a_watched_game_and_a_replay_ask_nothing_of_the_player() {
+    let mut rig = with_the_lane(true);
+    ask(&mut rig, true);
+    let mut duel = rig.app.world_mut().resource_mut::<Duel>();
+    assert!(notices::asked(&duel).is_some());
+    duel.watching = true;
+    assert_eq!(notices::asked(&duel), None);
+}
+
 /// A game found cannot wait, and trouble may be about the answer itself.
 #[test]
 fn a_game_found_comes_through_a_decision() {

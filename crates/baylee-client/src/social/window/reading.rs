@@ -3,6 +3,8 @@
 
 #[allow(clippy::wildcard_imports)] // the window's own vocabulary
 use super::*;
+use crate::outside::OuterKeys;
+use baylee_client_core::social::Shown;
 
 /// Stamps what arrived, in the order it arrived (§5, the All tab).
 pub(super) fn stamp_arrivals(
@@ -45,7 +47,8 @@ pub(crate) fn window_focused(windows: &Query<&Window>) -> bool {
     windows.iter().any(|w| w.focused)
 }
 
-pub(super) fn history_obscured(machine: &Social, ui: &ChatUi) -> bool {
+/// Whether the chat's own parts leave nothing of the conversation to see.
+pub(super) fn covered(machine: &Social, ui: &ChatUi) -> bool {
     !ui.shown()
         || ui.tab == ChatTab::Log
         || ui.history_find.is_some()
@@ -56,6 +59,13 @@ pub(super) fn history_obscured(machine: &Social, ui: &ChatUi) -> bool {
         || filter::hidden_channel(ui.tab, &machine.prefs().filter(ui.tab)).is_some()
 }
 
+/// Whether another surface stands over the chat: the report form over any of
+/// its windows, the settings and an account's pages over the one at the foot
+/// of the table, which lies under everything.
+fn stood_over(ui: &ChatUi, outer: OuterKeys) -> bool {
+    outer.report || ui.docked && (outer.settings_over_table || outer.profile || outer.account)
+}
+
 /// Reading marks read (§3.3): while the panel shows a tab, the
 /// conversations its filter admits have nothing unread.
 pub(super) fn mark_read(
@@ -63,6 +73,7 @@ pub(super) fn mark_read(
     mut ui: ResMut<ChatUi>,
     windows: Query<&Window>,
     lists: Query<&LogFollow, With<Part>>,
+    outer: Option<Res<OuterKeys>>,
     mut previous: Local<Option<u64>>,
 ) {
     let visible = ui.shown() && ui.tab != ChatTab::Log;
@@ -95,11 +106,17 @@ pub(super) fn mark_read(
     }) {
         ui.share = None;
     }
-    let obscured = history_obscured(machine, &ui)
-        || !window_focused(&windows)
-        || (!ui.follow && lists.iter().any(|f| !f.stuck));
-    machine.set_history_obscured(obscured);
-    if obscured {
+    let shown = if covered(machine, &ui)
+        || stood_over(&ui, outer.as_deref().copied().unwrap_or_default())
+    {
+        Shown::Covered
+    } else if !ui.follow && lists.iter().any(|f| !f.stuck) {
+        Shown::Standing
+    } else {
+        Shown::Read
+    };
+    machine.set_shown(shown);
+    if shown != Shown::Read || !window_focused(&windows) {
         return;
     }
     let filter = tab_filter(machine, &ui, ui.tab);
