@@ -122,12 +122,7 @@ impl Offline {
                 decision_secs: None,
                 reconnect_secs: None,
                 ban_list: None,
-                admitted_formats: room
-                    .rules
-                    .formats
-                    .iter()
-                    .map(|one| one.format.clone())
-                    .collect(),
+                admitted_formats: room.admitted_keys(),
                 deck_rules_strict: room.rules.strict,
                 seats,
             };
