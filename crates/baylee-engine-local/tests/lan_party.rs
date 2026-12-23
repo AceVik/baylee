@@ -19,6 +19,12 @@ use uuid::Uuid;
 /// Longer than anything here takes on a machine full of other work.
 const PATIENCE: Duration = Duration::from_secs(120);
 
+/// `work`, which ends: a connection that is only kept alive is no answer.
+async fn soon<T>(what: &str, work: impl Future<Output = T>) -> T {
+    let done = tokio::time::timeout(PATIENCE, work).await;
+    done.unwrap_or_else(|_| panic!("{what} did not happen"))
+}
+
 /// The host's client at its two pipes.
 struct Host {
     orders: DuplexStream,
@@ -42,7 +48,7 @@ impl Host {
                 self.news.read_exact(&mut message).await.unwrap();
                 FromParty::read(&message).unwrap()
             };
-            match tokio::time::timeout(PATIENCE, read).await.expect("news") {
+            match soon("news", read).await {
                 FromParty::News(news) => return news,
                 FromParty::Record { piece, .. } => self.records.extend(piece),
             }
@@ -55,7 +61,7 @@ impl Host {
         self.send(&Ordered { id, order }).await;
         loop {
             match self.hear().await {
-                News::Door(_) => {}
+                News::Door(_) | News::Came { .. } => {}
                 news => return assert_eq!(news, News::Done { id }),
             }
         }
@@ -99,13 +105,16 @@ impl Guest {
         }
     }
 
-    async fn see(&mut self, is: impl Fn(&PartyView) -> bool) {
-        while !is(&self.party) {
-            match tell(&mut self.room).await {
-                Tell::Party(party) => self.party = *party,
-                other => panic!("{other:?}"),
+    async fn see(&mut self, what: &str, is: impl Fn(&PartyView) -> bool) {
+        soon(what, async {
+            while !is(&self.party) {
+                match tell(&mut self.room).await {
+                    Tell::Party(party) => self.party = *party,
+                    other => panic!("{what}: {other:?}"),
+                }
             }
-        }
+        })
+        .await;
     }
 
     async fn sit(&mut self, table: Uuid, chair: u8) {
@@ -130,12 +139,14 @@ impl Guest {
 }
 
 async fn tell(room: &mut Connection) -> Tell {
-    loop {
-        let next = tokio::time::timeout(PATIENCE, room.next()).await;
-        if let Frame::Text(text) = next.expect("a word").unwrap().unwrap() {
-            return Tell::read(&text).unwrap();
+    soon("a word", async {
+        loop {
+            if let Frame::Text(text) = room.next().await.unwrap().unwrap() {
+                return Tell::read(&text).unwrap();
+            }
         }
-    }
+    })
+    .await
 }
 
 struct Seat(Connection);
@@ -147,20 +158,22 @@ impl Seat {
     }
 
     /// Reads until a frame is as wanted; `false` when the connection ended.
-    async fn hear(&mut self, wanted: impl Fn(&Msg) -> bool) -> bool {
-        loop {
-            let next = tokio::time::timeout(PATIENCE, self.0.next()).await;
-            match next.expect("a frame") {
-                Some(Ok(Frame::Binary(frame))) => {
-                    let msg = Envelope::decode(&frame[..]).unwrap().msg.unwrap();
-                    if wanted(&msg) {
-                        return true;
+    async fn hear(&mut self, what: &str, wanted: impl Fn(&Msg) -> bool) -> bool {
+        soon(what, async {
+            loop {
+                match self.0.next().await {
+                    Some(Ok(Frame::Binary(frame))) => {
+                        let msg = Envelope::decode(&frame[..]).unwrap().msg.unwrap();
+                        if wanted(&msg) {
+                            return true;
+                        }
                     }
+                    None | Some(Err(_) | Ok(Frame::Close(_))) => return false,
+                    Some(Ok(_)) => {}
                 }
-                None | Some(Err(_) | Ok(Frame::Close(_))) => return false,
-                Some(Ok(_)) => {}
             }
-        }
+        })
+        .await
     }
 }
 
@@ -220,19 +233,31 @@ async fn a_host_and_a_guest_play_over_the_network_with_this_engine() {
 
     host.order(Order::OpenTable { chairs: 2 }).await;
     for guest in [&mut alva, &mut mira] {
-        guest.see(|party| party.tables.len() == 1).await;
+        guest
+            .see("the table", |party| party.tables.len() == 1)
+            .await;
     }
     let table = mira.party.tables[0].id;
     alva.sit(table, 0).await;
     mira.sit(table, 1).await;
     host.order(Order::Start { table }).await;
-    mira.see(|party| party.tables[0].state == TableState::Playing)
-        .await;
+    mira.see("the start", |party| {
+        party.tables[0].state == TableState::Playing
+    })
+    .await;
 
     let mut first = alva.play(table).await;
     let mut second = mira.play(table).await;
     for seat in [&mut first, &mut second] {
-        assert!(seat.hear(|msg| matches!(msg, Msg::GameStatic(_))).await);
+        assert!(
+            seat.hear("who plays", |msg| matches!(msg, Msg::GameStatic(_)))
+                .await
+        );
+    }
+    // Nobody may act before both have arrived; what comes earlier is not kept.
+    let curtain = |msg: &Msg| matches!(msg, Msg::Curtain(_));
+    for seat in [&mut first, &mut second] {
+        assert!(seat.hear("the curtain", curtain).await);
     }
     second
         .send(Msg::PlayerAction(v1::PlayerActionMsg {
@@ -243,15 +268,17 @@ async fn a_host_and_a_guest_play_over_the_network_with_this_engine() {
         .await;
     // Both see how it ended, and then the table hangs up.
     for seat in [&mut first, &mut second] {
-        assert!(seat.hear(|msg| matches!(msg, Msg::StateDelta(_))).await);
-        assert!(!seat.hear(|_| false).await);
+        assert!(
+            seat.hear("the last view", |msg| matches!(msg, Msg::StateDelta(_)))
+                .await
+        );
+        assert!(!seat.hear("the table hanging up", |_| false).await);
     }
-    mira.see(|party| party.tables[0].state == TableState::Over)
+    mira.see("the end", |party| party.tables[0].state == TableState::Over)
         .await;
     host.order(Order::CloseTable { table }).await;
     assert!(!host.records.is_empty(), "no record of the game");
 
     drop(host);
-    let ended = tokio::time::timeout(PATIENCE, party).await;
-    ended.expect("the party ends with its client").unwrap().unwrap();
+    soon("the end of the party", party).await.unwrap().unwrap();
 }

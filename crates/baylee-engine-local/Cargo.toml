@@ -43,6 +43,7 @@ baylee-party-wire.workspace = true
 baylee-protocol.workspace = true
 futures-util.workspace = true
 prost.workspace = true
+serde.workspace = true
 sysinfo.workspace = true
 tokio.workspace = true
 tokio-tungstenite.workspace = true
