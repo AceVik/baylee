@@ -9603,6 +9603,8 @@ and a phone's).
   every room, chip and the head's control is 44 px on the glass
   (`Page::finger`, the drawer's own `Controls::touch`), and what is asked
   stands beside the map: a phone's sheet has the width and not the height.
+  The first tap after a mouse changes the sheet once the finger has lifted
+  (`HeldInput`): redrawn under it, the sheet would lose the tap.
 
 `/state.journeys.map` reports the map standing: every room's state and box,
 the marker and the words.
