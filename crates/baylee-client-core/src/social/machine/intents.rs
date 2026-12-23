@@ -29,6 +29,7 @@ impl Social {
             }
         };
         match intent {
+            Intent::ForgetTables(game) => self.forget_tables(game.as_deref(), out),
             Intent::AddFriend { handle } => {
                 if guest_refused(self) {
                     return;

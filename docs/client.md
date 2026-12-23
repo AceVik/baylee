@@ -5546,41 +5546,71 @@ folds into the header as the gold Return pill in the gateway dot's place.
 `r` is its Return. The reconnecting strip stands while a feed that was
 live is down (`feed::follow_the_feed`), with Retry now. The bell rings for
 somebody sitting down at or leaving the player's waiting table and for the
-table filling (`strips::table_news`); each ring is a toast for fifteen
-seconds, beside the lobby's own notices (`Lobby::status`), at most four,
-in the bottom-right corner one gap above the `About` footer pill (`door::FOOTER_BOTTOM + door::FOOTER_PILL_H`), under the header on a Phone
-(`header::toast_lane`), in a lane of its own outside the lobby's tree. The
-update card holds the same corner, so the lane stands on top of it, right
-edge on right edge and one gap above, and follows it as it comes, grows and
-goes (`header::LaneRest::place_above`, `stand_over_the_update_card`); while a
-modal scrim stands (`ModalScrim`), non-refusal notices wait behind it without
-ageing and refusal toasts stand one gap above the modal's foot (`ModalFoot`),
-clear of its buttons. Each toast's cross takes that toast away, named by
-the number it came with (`header::ToastId`), never by its place in the lane.
+table filling (`strips::table_news`); each ring is a notice (§"Notices").
 The bell's press opens its list (`header::bell`, owner 25.11.2026: notifications
 "schöner und besser durchdacht"): a head with the gilt bell, then **Waiting for
-you**, what social keeps standing while it is true (unread chat, friend
-requests, table and group invitations, each behind its mark: `header::Notice`),
-then **At your table**, the rings newest first, each behind its own mark
-(joined, left, filled) with how long ago it rang (`strips::ago`: "just now",
-then whole minutes, hours, days). The rings unread when the list was opened are
+you**, what stands while it is true (`social::waiting`: one line per
+conversation with something unread and how many, each friend request, each
+invitation), then **At your table**, the rings newest first, each behind its
+own mark (joined, left, filled) with how long ago it rang (`strips::ago`:
+"just now", then whole minutes, hours, days). Every line is a button to what
+it is about, and shuts the list. The rings unread when the list was opened are
 lit and dotted (`Bell::fresh`, set by `read_all`), only in that list. It
 scrolls past 380 px with its bar only while it overflows, stands on the solid
 glass, and with nothing in it is an empty state (the bell struck through, what
 will appear there), never a bare "nothing new".
-The lane is put away when a table opens (`put_the_toasts_away`), and what it
-said does not come back after the game: it ages and answers its cross only
-while the lobby runs, so the toasts of the last rings before a game, which
-is when a table fills, stood over the whole game with a cross that did
-nothing (owner, 22.10.2026). A `401` lands on the front door with "Signed out
+A `401` lands on the front door with "Signed out
 — your session ended · Sign in again", and the builder's draft and pool are
 kept for the next sign-in.
-A notice that is no news stands no toast (owner, 25.11.2026: "ich weiß, dass
+
+### Notices
+
+What comes up by itself comes up in one lane with one card
+(`baylee-client/src/notices.rs`; owner, 22.12.2026), whether the chat, the
+lobby, the waiting table or the ranked search raised it. What a notice is and
+when the lane stands back is pure (`client_core::notices`).
+
+- **One card per matter.** A notice says what it is about (`About`: a
+  conversation, a request, an invitation, the waiting table …). A second one
+  about the same takes the first one's place, with a count in the head. It
+  stands 12 s, or until it is answered where it asks something. A press on it
+  leads there, and so does the bell's line about it; its cross takes away
+  that card, named by its number, never by its place.
+- **Read there is read everywhere.** Every frame the lane drops what is read,
+  answered or taken back (`Social::settled`, `Bell::unread`). The chat in
+  front of the player, the small one at the table included, raises nothing,
+  whether the window has the focus or not; without it the line still counts
+  and sounds.
+- **Nothing covers a decision.** While the player owes the table an answer
+  (`notices::asked`), while a sheet stands (`ModalScrim`, or one of the chat's) and in the
+  Adventure, a notice waits without ageing; it is counted and listed at once.
+  Two do not wait (`About::cannot_wait`): a ranked game found, which starts
+  without them, and trouble, which may be about that very answer.
+- **Where.** In the lobby at most three cards in the bottom-right corner, one
+  gap above the `About` footer pill (`door::FOOTER_BOTTOM + door::FOOTER_PILL_H`), under the header on a Phone; left of the
+  friends list, and over the chat's window where the player put that into the
+  corner (`social::drawer::clear_the_lane`). At a
+  table one, at the right above the hand. What the lobby said, and news of the
+  waiting table, go as a table opens (owner, 22.10.2026).
+- **How loud** is set per kind in Settings › Notifications: Off (the bell and
+  the counts still have it), Silent, With sound (`notices::Levels`, in
+  `Preferences.chat.notices`, so it follows the account; the older sound
+  switches are read into it). A found ranked game cannot be switched off.
+  Updates offers Off and Silent, and Off also keeps the update card down.
+  Under Do not disturb nothing of the chat's comes up or sounds, invitations
+  and requests included; the bell and the counts have them.
+
+The update card holds the same corner, so the lane stands on top of it, right
+edge on right edge and one gap above, and follows it as it comes, grows and
+goes (`notices::place::LaneRest::place_above`, `stand_over_the_update_card`);
+over a modal what does not wait stands one gap above its foot (`ModalFoot`),
+clear of its buttons.
+A line that is no news raises no notice (owner, 25.11.2026: "ich weiß, dass
 ich mich eingeloggt habe"): the client's own lines in `client_core::lobby::QUIET`
 (signing in, playing offline, a table being arranged or opened, a seat taken,
 a deck saved, a gateway checked) stand where they are said, on the front
 door's status line, and leave the lane as it was (`Lobby::status_quiet`). A
-refusal and anything a gateway says always stand one.
+refusal and anything a gateway says always raise one.
 
 ### A wait is not a veil
 
@@ -11420,7 +11450,7 @@ answered that there is no store.
 
 `.claude/ux-b6/DESIGN-v5.md` §12 is the design; this is how it stands.
 What decides is pure and tested in client-core: `settings_map` names the
-ten sections, every row with its section, its storage (`Scope`: this
+eleven sections, every row with its section, its storage (`Scope`: this
 device, your account, this machine — the tag drawn beside it) and the
 builds it is drawn on (`Builds`: no Updates in a browser or on a phone,
 no VSync, frame limits or display mode in a browser), and the search over the rows' words in either language
@@ -11506,7 +11536,7 @@ does (`table_settings::covers_the_table`, told to the table as
 answer the question under the screen; the report corner, the chat window
 and the update card stand over it as they stand over the lobby's.
 Only what leaves the table where it is is offered (`Section::at_table`:
-Graphics, Audio, Display, Controls, Gameplay, Privacy): the account, the
+Graphics, Audio, Notifications, Display, Controls, Gameplay, Privacy): the account, the
 gateway, the language models and the updater stay in the lobby, and
 `LobbyState::set_settings_section` refuses them there, from the nav, the
 type-ahead or a search result alike. The lobby's clicks, typing, wheel,
@@ -12423,8 +12453,7 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   chat lines in arrival order (`Arrivals`), never by time, and drops phase
   captions. The tray carries a bubble left of the scroll with the unread
   count outside its corner (rose for a whisper or a mention). The scroll and
-  `L` open the panel on Log; the bubble on the last chat tab; `Esc` never
-  closes it. Shut, new chat lines peek above the strip for 10 s and fade.
+  `L` open the panel on Log; `Esc` never closes it.
   In the lobby the same window docks bottom-left (default 560 × 38 % of the
   height, 320–520), beside the friends drawer, minimises to its tab row or
   hides to the chat pill. Its top-right corner resizes it upward and right;
@@ -12440,6 +12469,28 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   numbers. Whispers read `To Bob:` / `From Bob:`. A list scrolled more than
   half its height up shows the log's pill as "Back to the latest".
   `reduce_motion` ends every movement on its first frame.
+- **At the foot of the table** (owner, 22.12.2026; `window/dock.rs`). Sitting
+  down opens the chat small (320 wide) at the free right end of the hand's
+  band, on the table's own tab (and Team, where there is one). It stands under
+  everything the game puts in front of the hand, and the hand moves aside for
+  it (`Duel::chat_dock`); where the hand would have to fold or scroll sooner
+  for it (`hand_leaves_room`: a narrow window, a large hand) it does not
+  stand, and its button opens the large window as before. It takes no key by
+  itself: a press into its field, `/`, `R` or `Ctrl`/`Cmd`+`Enter` does, `Esc`
+  gives them back. Its fold button and the tray's bubble put it away and take
+  it out again, which is kept on this device (`ClientSettings::table_chat`);
+  nothing else folds it for good. With a whisper or a group line unread the
+  bubble leads there first. What stands in it counts as read. Who watches, a
+  replay and a local game have no table chat, so nothing opens there.
+- **The older tables** (`window/older.rs`, `machine/tables.rs`). The Table tab
+  is the current table's alone and starts empty at each new one. Its "Older
+  tables" button lists the tables before it, newest first, with day, opponents
+  and format; one opens to read, and each, or all, can be deleted (the first
+  press asks). At no table the tab is that list. The lines stay where they
+  were, in this device's encrypted chat store and in the account's archive;
+  the note of who sat there and in which format (`tables.bin`, sealed) stays
+  on this device. Kept are at most 50 tables besides the current one
+  (`TABLES_KEPT`), none longer than the history length the player set.
 - **Per-tab filters** (`⚙`) ride in `Preferences.chat` (`ChatPrefs.tabs`), so
   they follow the account; the Group tab shows one group at a time
   (its dropdown), All shows every group with its name as the prefix.
@@ -12451,7 +12502,7 @@ the chat window design). The renderer never builds a frame or an HTTP body.
 - **Presses act on release** (`social::released`): a panel that closes on a
   click is still standing when the pointer comes up, so the release cannot
   land on the lobby control under it.
-- **Drawer, toasts, sheets.** The friends drawer (requests, table and group
+- **Drawer and sheets.** The friends drawer (requests, table and group
   invites, friends by presence with Whisper/Watch/Invite and a `⋯` menu,
   groups with their menu, recent players, blocked, the status menu of
   §"The contact status", Chat & privacy)
@@ -12466,13 +12517,13 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   siblings give it their room (each lets go of a fixed width, `Squeezed`,
   and gets it back), and slides over the table at a table. Card links in
   the chat (history and composer) preview as a pool row does, from the
-  compiled pool until the builder's has come. Toasts with buttons stay until answered. A
-  message's toast shows the line that raised it (`ChatToast::line`), never a
+  compiled pool until the builder's has come. A
+  message's notice (§"Notices") shows the line that raised it (`ChatToast::line`), never a
   later or hidden one, as one line of at most 80 characters
   (`Body::preview`), and its words stand at most five lines high. The
   encryption notice stands the first time the chat opens on a device, and
   from every lock; Chat & privacy holds the server settings, history length,
-  sounds, this account's devices and Forget this device.
+  this account's devices and Forget this device.
 - **Light** (owner, 29.10.2026: a more attractive chat input and window,
   with light shader animations): one small UI material
   (`chatglass`, which the chat cues and the table's glass panels wear too;
@@ -12498,9 +12549,7 @@ the chat window design). The renderer never builds a frame or an HTTP body.
 - **What counts as unread** (owner, 15.12.2026). The public lobby channel adds
   to no count (header bubble, pill, tab, bell) unless the line mentions this
   player (`Body::mentions_tag`): whispers, team, groups and table chat do.
-  Opening a tab clears its count. A line in a group the window is not
-  reading toasts as well (`ChatPhrase::ToastGroupLine`; at a table the peek
-  line stands for it). The head's minus folds the lobby window to its head
+  Opening a tab clears its count. The head's minus folds the lobby window to its head
   and unfolds it again, and a tab pressed on the folded head opens it
   (`ChatUi::toggle_minimised`, `unfold`); before, the folded head had no way
   back. Seen on screen 16.12.2026 (local stack, whisper, group and mention
@@ -12511,7 +12560,7 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   its count rises (`BadgePulse`; a transform, so no layout moves). The
   dev-control seed takes `{"arrivals":[{"kind":"whisper|group|team|lobby",
   "text":"..","mention":true}]}`: lines filed as a sealed one would be
-  (the seed has no keys), unread and with their toasts.
+  (the seed has no keys), unread and with their notices.
 - **Where things stand** (played 29.10.2026). The header's chat count is a
   badge on the bubble's shoulder, out of the row (it lay over the word's
   last letter). Unlocked, nothing floats and nothing locks the chat again:

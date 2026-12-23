@@ -1781,20 +1781,29 @@ pub fn toast(commands: &mut Commands, kit: Kit, text: &str, action: Option<Entit
     surface
 }
 
-/// A rich notification / status toast card at the top-left:
-/// narrow (290 px) with word-wrapping, a header row (icon + title + `×` close
-/// button), semi-transparent gradient ground, and `Sheen` shader animation.
-#[allow(clippy::too_many_arguments, clippy::too_many_lines)] // one toast card: header, body, and optional action
-pub fn toast_card(
+/// What a notice's card says over its body.
+pub struct NoticeHead<'a> {
+    /// The icon font's glyph.
+    pub icon: char,
+    /// The glyph's and the card's edge.
+    pub accent: Color,
+    /// Who or what it is about.
+    pub title: &'a str,
+    /// How many it stands for; one is not said.
+    pub count: u32,
+}
+
+/// The card of every notice, wherever it comes up: narrow (290 px), a head
+/// (glyph, title, how many, a cross), the body, and an answer's buttons.
+pub fn notice_card(
     commands: &mut Commands,
     kit: Kit,
-    icon: char,
-    accent: Color,
-    title: &str,
-    text: &str,
+    head: &NoticeHead,
+    body: Entity,
     close_action: impl Bundle,
-    extra_action: Option<Entity>,
+    actions: Option<Entity>,
 ) -> Entity {
+    let accent = head.accent;
     let base = tokens::OPAQUE.with_alpha(0.90);
     let surface = commands
         .spawn((
@@ -1824,7 +1833,7 @@ pub fn toast_card(
             },
         ))
         .id();
-    let head = commands
+    let row = commands
         .spawn((
             Node {
                 width: Val::Percent(100.0),
@@ -1836,6 +1845,24 @@ pub fn toast_card(
             Pickable::IGNORE,
         ))
         .id();
+    let title = notice_title(commands, kit, head);
+    let cross = notice_cross(commands, kit, close_action);
+    commands.entity(row).add_children(&[title, cross]);
+    commands.entity(surface).add_children(&[row, body]);
+    if let Some(actions) = actions {
+        commands.entity(surface).add_child(actions);
+    }
+    surface
+}
+
+/// Its glyph, its title and how many it stands for.
+fn notice_title(commands: &mut Commands, kit: Kit, head: &NoticeHead) -> Entity {
+    let NoticeHead {
+        icon,
+        accent,
+        title,
+        count,
+    } = *head;
     let title_group = commands
         .spawn((
             Node {
@@ -1843,6 +1870,7 @@ pub fn toast_card(
                 column_gap: kit.m.px(6.0),
                 flex_shrink: 1.0,
                 min_width: px_fixed(0.0),
+                overflow: Overflow::clip_x(),
                 ..default()
             },
             Pickable::IGNORE,
@@ -1866,6 +1894,32 @@ pub fn toast_card(
         ))
         .id();
     commands.entity(title_group).add_children(&[mark, heading]);
+    if count > 1 {
+        let pill = commands
+            .spawn((
+                Node {
+                    padding: UiRect::axes(kit.m.px(6.0), px_fixed(0.0)),
+                    border_radius: BorderRadius::MAX,
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                BackgroundColor(accent.with_alpha(0.22)),
+                Pickable::IGNORE,
+                children![(
+                    Text::new(count.to_string()),
+                    tf_bold(kit.fonts, kit.m.small * 0.9),
+                    TextColor(tokens::INK),
+                    Pickable::IGNORE,
+                )],
+            ))
+            .id();
+        commands.entity(title_group).add_child(pill);
+    }
+    title_group
+}
+
+/// Its cross: a small face on a target that is larger.
+fn notice_cross(commands: &mut Commands, kit: Kit, action: impl Bundle) -> Entity {
     let close_face = commands
         .spawn((
             Node {
@@ -1901,32 +1955,11 @@ pub fn toast_card(
                 flex_shrink: 0.0,
                 ..default()
             },
-            close_action,
+            action,
         ))
         .id();
     commands.entity(close_btn).add_child(close_face);
-    commands
-        .entity(head)
-        .add_children(&[title_group, close_btn]);
-    let body = commands
-        .spawn((
-            Text::new(text),
-            tf(kit.fonts, kit.m.small),
-            TextColor(tokens::INK),
-            TextLayout::new(Justify::Left, bevy::text::LineBreak::WordOrCharacter),
-            Node {
-                width: Val::Percent(100.0),
-                flex_shrink: 1.0,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(surface).add_children(&[head, body]);
-    if let Some(action) = extra_action {
-        commands.entity(surface).add_child(action);
-    }
-    surface
+    close_btn
 }
 
 /// Where a setting is kept (§12): the row says so.

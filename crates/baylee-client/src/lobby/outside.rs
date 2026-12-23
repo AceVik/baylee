@@ -82,7 +82,7 @@ pub(crate) fn tell_the_table(
     });
     news.set_if_neq(ChatNews {
         door: machine.is_some(),
-        lit: chat.is_some_and(|ui| ui.open && !ui.minimised),
+        lit: chat.is_some_and(|ui| ui.shown()),
         unread,
         urgent,
     });

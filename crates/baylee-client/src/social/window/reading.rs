@@ -1,0 +1,150 @@
+//! What the open window reads: arrivals stamped in order, what counts as
+//! read, and what the machine is told of it.
+
+#[allow(clippy::wildcard_imports)] // the window's own vocabulary
+use super::*;
+
+/// Stamps what arrived, in the order it arrived (§5, the All tab).
+pub(super) fn stamp_arrivals(
+    host: Res<SocialHost>,
+    mut ui: ResMut<ChatUi>,
+    duel: Option<Res<Duel>>,
+    mut seen: Local<u64>,
+) {
+    if let Some(duel) = duel.as_ref() {
+        let len = duel.log.len();
+        ui.bypass_change_detection().arrivals.log_grew(len);
+    }
+    let Some(machine) = host.machine() else {
+        return;
+    };
+    let revision = key_of(&(&machine.me().gateway, &machine.me().tag, machine.revision()));
+    if *seen == revision {
+        return;
+    }
+    *seen = revision;
+    let ui = ui.bypass_change_detection();
+    // What is new to this stamp arrives in its own time order: a session's
+    // history loaded from disk reads as it was written, not conversation
+    // by conversation.
+    let mut fresh: Vec<(u64, &baylee_client_core::social::LineKey)> = machine
+        .conversations()
+        .iter()
+        .flat_map(|conv| conv.lines.iter())
+        .filter(|line| !ui.arrivals.chat.contains_key(&line.key))
+        .map(|line| (line.at, &line.key))
+        .collect();
+    fresh.sort_by_key(|(at, _)| *at);
+    for (_, key) in fresh {
+        ui.arrivals.chat_line(key);
+    }
+}
+
+/// Whether the client window is focused (or driven passively by `dev-control`).
+pub(crate) fn window_focused(windows: &Query<&Window>) -> bool {
+    windows.iter().any(|w| w.focused)
+}
+
+pub(super) fn history_obscured(machine: &Social, ui: &ChatUi) -> bool {
+    !ui.shown()
+        || ui.tab == ChatTab::Log
+        || ui.history_find.is_some()
+        || ui.sheet.is_some()
+        || ui.filters.is_some()
+        || ui.vault_open
+        || older_view(machine, ui).is_some()
+        || filter::hidden_channel(ui.tab, &machine.prefs().filter(ui.tab)).is_some()
+}
+
+/// Reading marks read (§3.3): while the panel shows a tab, the
+/// conversations its filter admits have nothing unread.
+pub(super) fn mark_read(
+    mut host: ResMut<SocialHost>,
+    mut ui: ResMut<ChatUi>,
+    windows: Query<&Window>,
+    lists: Query<&LogFollow, With<Part>>,
+    mut previous: Local<Option<u64>>,
+) {
+    let visible = ui.shown() && ui.tab != ChatTab::Log;
+    let account = host
+        .machine()
+        .map(|m| key_of(&(&m.me().gateway, &m.me().tag, &m.me().handle)));
+    let changed = previous.is_some() && *previous != account;
+    *previous = account;
+    if changed || account.is_none() {
+        if ui.share.is_some() {
+            ui.share = None;
+        }
+        if ui.row_menu.is_some() {
+            ui.row_menu = None;
+        }
+    }
+    if (!visible || changed || account.is_none()) && ui.history_find.is_some() {
+        ui.history_find = None;
+        if ui.field == Field::History {
+            ui.typing = false;
+            ui.field = Field::Composer;
+        }
+    }
+    let Some(machine) = host.bypass_change_detection().machine.as_mut() else {
+        return;
+    };
+    if ui.share.as_ref().is_some_and(|s| {
+        !visible
+            || machine.target_conv(machine.composer().target()).as_ref() != Some(s.destination())
+    }) {
+        ui.share = None;
+    }
+    let obscured = history_obscured(machine, &ui)
+        || !window_focused(&windows)
+        || (!ui.follow && lists.iter().any(|f| !f.stuck));
+    machine.set_history_obscured(obscured);
+    if obscured {
+        return;
+    }
+    let filter = tab_filter(machine, &ui, ui.tab);
+    let unread: Vec<ConvId> = machine
+        .conversations()
+        .iter()
+        .filter(|c| c.unread > 0 && filter.admits_conv(&c.id) && machine.is_current(&c.id))
+        .map(|c| c.id.clone())
+        .collect();
+    if !unread.is_empty() {
+        ui.marker = first_unread(machine, &ui, ui.tab);
+    }
+    for conv in unread {
+        host.act(Intent::MarkRead(conv));
+    }
+}
+
+/// The machine is told when the window stops showing its conversation and
+/// when it shows it again, however that came about (the cross, the header's
+/// button, the pill, minimising): a line arriving under the pill is unread.
+pub(super) fn panel_follows_the_window(
+    mut host: ResMut<SocialHost>,
+    mut ui: ResMut<ChatUi>,
+    mut was: Local<(bool, Option<ConvId>)>,
+) {
+    let shown = ui.shown();
+    let Some(machine) = host.machine() else {
+        return;
+    };
+    let conv = shown.then(|| tab_conv(machine, &ui, ui.tab)).flatten();
+    if was.0 == shown && was.1 == conv {
+        return;
+    }
+    let became_shown = shown && !was.0;
+    *was = (shown, conv.clone());
+    if !shown {
+        host.act(Intent::Panel(None));
+        return;
+    }
+    if became_shown {
+        // Shown again: the divider is noted before the machine reads the tab.
+        let marker = first_unread(machine, &ui, ui.tab);
+        if marker.is_some() {
+            ui.marker = marker;
+        }
+    }
+    host.act(panel_intent(ui.tab, conv));
+}

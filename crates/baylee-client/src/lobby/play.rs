@@ -229,36 +229,32 @@ fn home(
         .id();
     commands.entity(root).add_child(body);
     let lane = activity_lane(commands, body, metrics, kit, scrolled, solo);
-    if !state.lobby.offline() && state.lobby.token().is_some() && state.lobby.awaiting().is_none() {
-        super::drafting::entry(commands, lane, kit);
-    }
-    if super::planes::available(state) {
-        super::planes::entry(commands, lane, kit);
-    }
     // Where the lane carries the Daily and Weekly tasks the Adventure stands
     // below them (owner, 15.12.2026); elsewhere it opens the lane.
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     if !activities {
         activities::adventure(commands, lane, state, kit);
     }
-    // A guest at a gateway has the ranked tile alone; an account has it in
-    // the modes' rows (`activities::draw`).
-    #[cfg(not(target_arch = "wasm32"))]
-    if !state.lobby.offline() && !activities {
-        activities::guest_mode(commands, lane, kit);
-    }
     let hero_more = if activities {
         activities::draw(commands, lane, state, kit);
         #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
         activities::adventure(commands, lane, state, kit);
+        activities::small(commands, lane, state, kit, ["draft", "planes"]);
         HeroAnchors::default()
     } else if state.lobby.offline() {
         let hero = hero(commands, lane, state, metrics, kit);
         #[cfg(not(target_arch = "wasm32"))]
         activities::leaderboards(commands, lane, kit);
+        activities::small(commands, lane, state, kit, activities::BELOW);
         hero
     } else {
+        // What the lane is there for first, then the other ways to play.
         discovery::sidebar(commands, lane, state, kit);
+        // A guest at a gateway has the ranked tile alone; an account has it
+        // in the modes' rows (`activities::draw`).
+        #[cfg(not(target_arch = "wasm32"))]
+        activities::guest_mode(commands, lane, kit);
+        activities::small(commands, lane, state, kit, activities::BELOW);
         HeroAnchors::default()
     };
     if side && !activities {

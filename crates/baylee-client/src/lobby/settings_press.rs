@@ -99,6 +99,13 @@ pub(crate) enum SettingsPress {
     PriorityCue,
     /// Audio: make space for important events in the music.
     LowerMusic,
+    /// Notifications: how loud a kind is.
+    Notice(
+        baylee_client_core::notices::Kind,
+        baylee_client_core::notices::Level,
+    ),
+    /// Notifications: whether they quote the message.
+    NoticeText,
     /// Graphics: the ring's lean (D20).
     TableLean(baylee_client_core::tableview::RingLean),
     /// Who proposes the lands a spell taps (a device row).
@@ -510,8 +517,15 @@ impl SettingsPress {
                 let mut edit = prefs.edit();
                 edit.reduce_motion = !edit.reduce_motion;
             }
+            SettingsPress::NoticeText => {
+                let mut edit = prefs.edit();
+                edit.chat.toast_text = !edit.chat.toast_text;
+            }
             // A choice already made is no edit: `edit` schedules a write-back
             // to the gateway as well as marking the preferences changed.
+            SettingsPress::Notice(kind, level) if prefs.all().chat.notices.of(kind) != level => {
+                prefs.edit().chat.notices.set(kind, level);
+            }
             SettingsPress::MotionSpeed(speed) if prefs.all().motion_speed != speed => {
                 prefs.edit().motion_speed = speed;
             }
@@ -573,6 +587,7 @@ impl SettingsPress {
             | SettingsPress::OpenSettings
             | SettingsPress::CloseSettings
             | SettingsPress::PickSky(_)
+            | SettingsPress::Notice(..)
             | SettingsPress::MotionSpeed(_)
             | SettingsPress::PickSound(_)
             | SettingsPress::PickAtmosphere(_) => {}

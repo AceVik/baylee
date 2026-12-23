@@ -14,11 +14,12 @@ pub(crate) const PLAY: TabOrder = TabOrder {
     stops: &[
         "advent",
         "ranked",
-        "ranked-board",
         "tower",
         "daily",
         "weekly",
         "adventure",
+        "draft",
+        "planes",
         "minis",
         "return",
         "change-deck",
@@ -29,6 +30,12 @@ pub(crate) const PLAY: TabOrder = TabOrder {
         "create",
         "refresh",
         "gateway-details",
+        // Without the modes' rows these stand under finding or opening a
+        // table.
+        "ranked-board",
+        "ranked-below",
+        "draft-below",
+        "planes-below",
         "recent",
         "search",
         "chips",

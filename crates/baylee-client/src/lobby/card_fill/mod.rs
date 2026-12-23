@@ -90,8 +90,7 @@ impl FillPress {
                 view.fill.armed = false;
             }
             Self::Show => {
-                state.settings = SettingsPane::Open;
-                crate::settingsui::show(
+                super::table_settings::open_at(
                     state,
                     baylee_client_core::settings_map::of(Row::CardFill).section,
                 );

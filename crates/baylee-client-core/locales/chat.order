@@ -47,7 +47,6 @@ AmbiguousName
 GuestsCannot
 PrivateCard
 OwnCardHint
-NewTable
 MemberJoined
 MemberLeft
 GroupRenamed
@@ -257,10 +256,6 @@ ShareTable
 KeepHistory
 HistoryOff
 HistoryDays
-SoundsLabel
-SoundMention
-SoundFriendOnline
-ToastTextLabel
 YourDevices
 ThisDevice
 ForgetDevice
@@ -365,3 +360,15 @@ ChatVerifyKeys
 ChatRateRetry
 JoinFriendTable
 WatchFriendGame
+OlderTables
+OlderTablesKept
+OlderTablesUnkept
+NoOlderTables
+BackToTable
+OlderTableMessages
+TableWithNobody
+DeleteTableChat
+DeleteTableChats
+DeleteForGood
+FoldTableChat
+LargerTableChat

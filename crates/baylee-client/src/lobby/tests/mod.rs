@@ -33,6 +33,7 @@ mod guests;
 mod header;
 mod legality;
 mod perf;
+mod play_lane;
 mod printings;
 #[cfg(not(target_arch = "wasm32"))]
 mod ranked;

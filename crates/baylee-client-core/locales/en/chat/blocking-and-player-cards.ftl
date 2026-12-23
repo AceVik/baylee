@@ -188,18 +188,6 @@ HistoryDays =
        *[other] { $count } days
     }
 
-# A setting.
-SoundsLabel = Sounds
-
-# A sound.
-SoundMention = Mentions
-
-# A sound.
-SoundFriendOnline = A friend comes online
-
-# A setting.
-ToastTextLabel = Show message text in toasts
-
 # A settings list.
 YourDevices = Your devices
 
