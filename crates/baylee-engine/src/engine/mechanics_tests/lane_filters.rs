@@ -259,7 +259,7 @@ fn a_goaded_creature_that_dies_was_goaded() {
 }
 
 /// CR 603.10a for a blocker: "whenever a blocking creature dies" sees the
-/// one that was blocking and no other. COMPAT(rules_revision 6): below it
+/// one that was blocking and no other. `COMPAT(rules_revision 6)`: below it
 /// the dead creature was no longer known to have been blocking.
 #[test]
 fn a_blocking_creature_that_dies_was_blocking() {

@@ -474,7 +474,7 @@ impl HeuristicAgent {
             Filter::HasKeyword(k) => Some(object.keywords & k.bits() != 0),
             Filter::CmcAtMost(n) => Some(object.mana_value <= *n),
             Filter::CmcAtLeast(n) => Some(object.mana_value >= *n),
-            Filter::EvenManaValue => Some(object.mana_value % 2 == 0),
+            Filter::EvenManaValue => Some(object.mana_value.is_multiple_of(2)),
             Filter::Suspended => Some(object.suspended),
             // The printed cost of the face up: no effect here changes a mana
             // cost the view would have to show.

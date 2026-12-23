@@ -104,6 +104,9 @@ impl GameState {
             ltb_characteristics: _,
             ltb_combat: _,
             ceased: _,
+            // Which rule stood at which event; no card is named that is not on
+            // the battlefield.
+            trigger_rules: _,
             reflexive,
             resolution_chosen_color: _,
             resolution_chosen_number: _,
