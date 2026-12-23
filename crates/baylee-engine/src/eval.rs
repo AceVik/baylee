@@ -56,7 +56,7 @@ pub use conditions::{
     condition_holds, condition_holds_with_context, controlled_matching,
     controlled_matching_with_context, intervening_if,
 };
-pub(crate) use defender_is::defender_fits_effect;
+pub(crate) use defender_is::{defender_fits_effect, player_is, players_who};
 pub(crate) use names::chosen_name;
 pub use protection::{
     permits_enchantment, player_protected_from, protected_from, untargetable_by,

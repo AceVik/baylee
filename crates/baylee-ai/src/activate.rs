@@ -406,6 +406,7 @@ fn consumes(cost: &Cost) -> bool {
             | CostPart::ExileFromSingleGraveyard { .. }
             | CostPart::Forage
             | CostPart::CollectEvidence(_)
+            | CostPart::ExileForSymbols { .. }
             | CostPart::Teamwork(_)
             | CostPart::BeholdAndExile(_)
             | CostPart::CraftMaterials { .. }

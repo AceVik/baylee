@@ -401,6 +401,21 @@ pub enum CostPart {
     /// Something the payer does without choosing anything: mill, unattach an
     /// Equipment, let the others gain life.
     Do(CostDeed),
+    // Lane "statics", 23.12.2026.
+    /// Exile any number of matching cards from your graveyard with `least` or
+    /// more mana symbols of `color` among their mana costs (Baron Helmut
+    /// Zemo). A hybrid symbol of that color counts once (CR 107.4). The
+    /// ability remembers the cards
+    /// ([`crate::PlaySource::ExiledForCost`]). Appended to preserve replay
+    /// identities.
+    ExileForSymbols {
+        /// Which cards may be exiled.
+        filter: &'static Filter,
+        /// The color of the symbols that count.
+        color: baylee_core::color::Color,
+        /// How many of them the exiled cards have together at least.
+        least: u8,
+    },
 }
 
 /// What [`CostPart::Do`] does.

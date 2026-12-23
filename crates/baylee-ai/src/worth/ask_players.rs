@@ -109,7 +109,12 @@ impl HeuristicAgent {
                 } if mine(*player) => count(*amount) * token_worth(token),
                 // One of my turns without an attack on them, worth half of what
                 // my creatures could deal now.
-                Effect::CantAttackYouNextTurn { players } if theirs && mine(*players) => {
+                Effect::CantAttackYouNextTurn { players: who }
+                | Effect::CantAttackPlayer {
+                    who,
+                    player: PlayerRel::You,
+                    ..
+                } if theirs && mine(*who) => {
                     -attack(view, me) * life_price(view, controller) / 2 / rivals
                 }
                 Effect::LoseLife { amount, target } if mine(*target) => {

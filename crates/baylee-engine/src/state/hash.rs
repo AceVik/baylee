@@ -2149,6 +2149,15 @@ fn hash_object_situation(
         mana::riders(h, state, paid, position);
         paid.fixed_mana_cost.hash(h);
         paid.mana_spending.hash(h);
+        // Lane statics.
+        if !paid.exiled.is_empty() {
+            h.u16(989);
+            h.usize(paid.exiled.len());
+            for card in &paid.exiled {
+                h.u32(position(card.object));
+                hash_damage_source(h, state, card.object, card.version);
+            }
+        }
         // Lane mixed2.
         if let Some(helper) = paid.helped_by {
             h.u16(690);

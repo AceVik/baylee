@@ -7444,6 +7444,23 @@ pub enum Effect {
         /// Who can't attack.
         players: PlayerRel,
     },
+    // Lane "faults", taken over alone from a732d316c8.
+    /// "That player can't attack you or permanents you control during their
+    /// next turn" (Willie Lumpkin), "you can't attack that player this turn"
+    /// (Call for Aid): a rule for the players `who` names, so a creature they
+    /// come to control later is held as well (CR 611.2c). A declaration that
+    /// breaks it is illegal (CR 508.1c). Lane "faults".
+    CantAttackPlayer {
+        /// Whose creatures can't attack.
+        who: PlayerRel,
+        /// The player they can't attack, as this resolves.
+        player: PlayerRel,
+        /// Whether what that player controls can't be attacked either.
+        permanents: bool,
+        /// How long, counted by the turns of `who`:
+        /// `UntilEndOfYourNextTurn` holds during that turn only.
+        duration: crate::Duration,
+    },
 }
 
 /// What [`Effect::Conjure`] brings into the game.

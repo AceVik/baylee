@@ -1333,6 +1333,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // belongs to which.
         let priced_cost = cost.parts.as_slice();
         let wanted = cost_wizard::answers_wanted(priced_cost);
+        // An answer short of the symbols its part counts: the rest is asked.
+        let short = cost_wizard::symbols::take_short(
+            &self.state,
+            priced_cost,
+            &mut self.activation_cost_choices,
+        );
         // X = 0 still supplies one (empty) answer for its cost part.
         while self.activation_cost_choices.len() < wanted
             && match cost_wizard::asking_parts(priced_cost).nth(self.activation_cost_choices.len())
@@ -1399,7 +1405,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .activation_cost_choices
                     .iter()
                     .any(|answer| answer.contains(id))
+                    && !short.contains(id)
             });
+            let fewest = cost_wizard::symbols::fewest(&self.state, part, &short, &options)
+                .and_then(|n| u8::try_from(n).ok());
+            if fewest.is_none() {
+                self.activation_cost_choices.clear();
+                self.activation_x = None;
+                return Err(EngineError::IllegalAction("nothing can pay this cost"));
+            }
             if matches!(part, CostPart::Forage) {
                 cost_wizard::prune_incomplete_forage_graveyard(&self.state, &mut options);
             }
@@ -1438,7 +1452,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     CostPart::Forage => Some(3),
                     _ => None,
                 },
-                chosen: Vec::new(),
+                chosen: short,
             });
             // One object per question, except crew's, whose one question
             // is answered with any number of creatures with total power N or
@@ -1515,6 +1529,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 )
             } else if let CostPart::CraftMaterials { max, .. } = part {
                 (*max, None)
+            } else if matches!(part, CostPart::ExileForSymbols { .. }) {
+                (u8::try_from(options.len()).unwrap_or(u8::MAX), None)
             } else if matches!(part, CostPart::Waterbend(_) | CostPart::WaterbendX) {
                 let wb_amount = match part {
                     CostPart::Waterbend(n) => u32::from(*n),
@@ -1539,6 +1555,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 options,
                 min: if let CostPart::CraftMaterials { min, .. } = part {
                     *min
+                } else if let (CostPart::ExileForSymbols { .. }, Some(fewest)) = (part, fewest) {
+                    fewest
                 } else if matches!(
                     part,
                     CostPart::SacrificeX(_)

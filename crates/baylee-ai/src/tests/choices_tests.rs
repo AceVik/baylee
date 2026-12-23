@@ -881,6 +881,74 @@ fn an_escape_exiles_exactly_its_count_and_the_least_valuable() {
     assert_eq!(objects, vec![wurm, other_wurm], "two, and not the Elves");
 }
 
+/// The same price where the cards come back as copies to cast ("Copy those
+/// exiled cards. You may cast up to three of the copies"): the best ones.
+#[test]
+fn a_price_that_is_copied_is_paid_with_the_best_cards() {
+    use baylee_cards_dsl::{Effect, Filter, PlayCostMode, PlayCount, PlaySource, PlayerRel};
+    use baylee_engine::choice::ChoicePrompt;
+    static COPIES: [Effect; 1] = [Effect::Play {
+        source: PlaySource::ExiledForCost,
+        filter: &Filter::Any,
+        controller: PlayerRel::You,
+        count: PlayCount::UpTo(3),
+        cost: PlayCostMode::WithoutPayingManaCost,
+        cast_only: true,
+        copy: true,
+        exile_instead_of_graveyard: false,
+        optional: true,
+    }];
+    let me = PlayerId::new(0);
+    let (elves, wurm) = (obj(1), obj(2));
+    let mut v = view(0, &[20, 20], vec![]);
+    v.graveyards[0] = vec![
+        carded(permanent(elves, me, 1), "Llanowar Elves", TypeSet::CREATURE),
+        carded(permanent(wurm, me, 6), "Endless Wurm", TypeSet::CREATURE),
+    ];
+    for (card, cost) in v.graveyards[0].iter_mut().zip([1, 6]) {
+        card.mana_value = cost;
+    }
+    let chosen = |effects: &[Effect], prompt: ChoicePrompt, min: u8, max: u8| {
+        HeuristicAgent::new(AIProfile::EXPERT).act_with_context(
+            &v,
+            &Pending::ChooseCards {
+                player: v.seat,
+                options: vec![elves, wurm],
+                min,
+                max,
+                prompt,
+                total: None,
+            },
+            &baylee_engine::engine::DecisionContext {
+                effects,
+                ..Default::default()
+            },
+        )
+    };
+    let one = |card| PlayerAction::ChooseObjects {
+        objects: vec![card],
+    };
+    let price = ChoicePrompt::CostExile;
+    assert_eq!(chosen(&COPIES, price, 1, 2), one(wurm));
+    assert_eq!(
+        chosen(&COPIES, ChoicePrompt::PlayFromExile, 0, 1),
+        one(wurm)
+    );
+    let mut rich = v.clone();
+    rich.battlefield = (10..16)
+        .map(|id| carded(permanent(obj(id), me, 0), "Forest", TypeSet::LAND))
+        .collect();
+    let agent = HeuristicAgent::new(AIProfile::EXPERT);
+    let origin = crate::worth::Origin {
+        id: obj(9),
+        object: None,
+    };
+    let worth =
+        |v: &PlayerView| agent.effects_worth(v, origin, &COPIES, crate::worth::Aim::Source, 0);
+    assert_eq!(worth(&v), Some(140 + 60 + 140 + 360), "both, by their cost");
+    assert_eq!(worth(&rich), worth(&v), "the lands do not matter");
+}
+
 /// Atraxa's "for each card type, you may put a card of that type … into
 /// your hand": one of the type's cards is taken, and the best of them.
 /// The Wurm is listed first on purpose, because the fallback answers

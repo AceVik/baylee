@@ -476,6 +476,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::FirstSpellEachTurnCostAdjust { .. }
         | Modifier::MustAttackPlayer(_)
         | Modifier::MustAttackSeats(_)
+        | Modifier::CantAttackPlayer { .. }
         | Modifier::ModifyLifeGain { .. }
         | Modifier::PreventDamageRemovingCounters { .. }
         | Modifier::PreventDamageToAffectedIfAtMost(_)
@@ -2346,6 +2347,10 @@ mod tests {
                 by: &Filter::CREATURE,
             },
             Modifier::CantAttackYou,
+            Modifier::CantAttackPlayer {
+                player: baylee_core::ids::PlayerId::new(0),
+                permanents: false,
+            },
             Modifier::AttackTaxLife { life: 2 },
             Modifier::AttackTaxMana { mana: 1 },
             Modifier::PreventDamageToIt,
@@ -2991,7 +2996,7 @@ mod tests {
 
         assert_eq!(
             declared.len(),
-            359,
+            360,
             "read {} variants out of the declaration, which is not the enum",
             declared.len()
         );
@@ -3141,7 +3146,8 @@ mod tests {
         // change types, colours and abilities (+6 locking).
         // MustAttackSeats is a rule about attacking (+1 -> 262).
         // LoseAllCreatureTypes takes types away (+1 locking -> 102).
-        assert_eq!((locking, all.len() - locking), (102, 262));
+        // CantAttackPlayer is a rule about attacking (+1 -> 263).
+        assert_eq!((locking, all.len() - locking), (102, 263));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole

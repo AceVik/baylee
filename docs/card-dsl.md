@@ -869,6 +869,10 @@ express at all yet.
   link it to the resolving permanent via `Rider::SpellCostExile`),
   `CollectEvidence(n)` (CR 701.59a: exile cards with total mana value `n` or
   greater from your graveyard via `ChoicePrompt::CollectEvidence`),
+  `ExileForSymbols { filter, color, least }` (exile any number of matching
+  cards from your graveyard with `least` or more mana symbols of `color` among
+  their mana costs; a short answer is kept and the rest asked for;
+  `PlaySource::ExiledForCost` names those cards; *Baron Helmut Zemo*),
   `Waterbend(n)` / `WaterbendX` (CR 701.67a: pay `{n}` or `{X}` where tapping
   each untapped artifact or creature you control pays `{1}` of the generic
   waterbend cost),

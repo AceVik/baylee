@@ -385,6 +385,29 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 self.activation_mode_index(*source, *ability_index)
                     .map(usize::from),
             )),
+            // A price only its own words explain: how many symbols the cards
+            // exiled for it must have.
+            Some(PlanKind::PayActivationCost {
+                source,
+                ability_index,
+                ..
+            }) if self.state.object(*source).is_some_and(|object| {
+                object
+                    .printed_ability_list(&self.lookup)
+                    .abilities
+                    .get(*ability_index as usize)
+                    .is_some_and(|ability| match ability {
+                        AbilityDef::Activated { cost, .. }
+                        | AbilityDef::ActivatedConditional { cost, .. } => cost
+                            .parts
+                            .iter()
+                            .any(|part| matches!(part, CostPart::ExileForSymbols { .. })),
+                        _ => false,
+                    })
+            }) =>
+            {
+                Some((*source, *ability_index, None))
+            }
             Some(
                 PlanKind::Trigger {
                     source,

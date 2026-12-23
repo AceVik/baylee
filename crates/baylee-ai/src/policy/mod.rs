@@ -1115,6 +1115,12 @@ impl HeuristicAgent {
                 ranked.sort_by_key(|id| (value(id), *id));
                 usize::from(min.max(1).min(max))
             }
+            ChoicePrompt::PlayFromExile
+                if crate::worth::price_copies::cast_free(context.effects) =>
+            {
+                crate::worth::price_copies::dearest_first(view, &mut ranked);
+                usize::from(max)
+            }
             ChoicePrompt::SearchLibrary
             | ChoicePrompt::SearchLibraryOrGraveyard
             | ChoicePrompt::SearchLibraryTappedAndHand
@@ -1156,6 +1162,9 @@ impl HeuristicAgent {
             | ChoicePrompt::CostExile
             | ChoicePrompt::CostRemoveCounter => {
                 Self::sort_cost_price(view, prompt, &mut ranked, &value);
+                if crate::worth::price_copies::cast_free(context.effects) {
+                    crate::worth::price_copies::dearest_first(view, &mut ranked);
+                }
                 usize::from(min.max(1).min(max))
             }
             // A rummage: one card, the least valuable, goes for a fresh one.

@@ -126,6 +126,7 @@ fn cost_moves_library(part: &CostPart) -> bool {
         | CostPart::RemoveAnyCounterX { .. }
         | CostPart::Behold(_)
         | CostPart::CollectEvidence(_)
+        | CostPart::ExileForSymbols { .. }
         | CostPart::Teamwork(_)
         | CostPart::RevealFromHand(_)
         | CostPart::RevealFromHandX(_)

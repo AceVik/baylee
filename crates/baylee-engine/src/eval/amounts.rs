@@ -517,6 +517,9 @@ pub(crate) fn amount_with_event_amount(
         Amount::Difference { left, right } => eval_nested(left).saturating_sub(eval_nested(right)),
         Amount::Players(who) => super::players_for_source(*who, state, you, Some(context.source))
             .map_or(0, |seats| u32::try_from(seats.len()).unwrap_or(u32::MAX)),
+        Amount::PlayersWho(who, what) => {
+            u32::try_from(super::players_who(*who, *what, state, you, context)).unwrap_or(u32::MAX)
+        }
         Amount::DoubleX => x.unwrap_or(0).saturating_mul(2),
         Amount::XPlusCommanderCasts => {
             x.unwrap_or(0)

@@ -1347,6 +1347,13 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
         Amount::Players(who) => {
             u32::try_from(players_of(*who, state, you, res).len()).unwrap_or(u32::MAX)
         }
+        Amount::PlayersWho(who, what) => {
+            let context = res.rule_context();
+            let they = players_of(*who, state, you, res)
+                .into_iter()
+                .filter(|&player| eval::player_is(*what, state, player, you, context));
+            u32::try_from(they.count()).unwrap_or(u32::MAX)
+        }
         Amount::ManaExpendedOnSpellsThisTurn(who) => players_of(*who, state, you, res)
             .into_iter()
             .fold(0u32, |acc, p| {

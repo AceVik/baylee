@@ -1638,6 +1638,19 @@ pub(super) fn exec_immediate(
         Effect::PickEach { from, picks, rest } => {
             super::pick_each::start(state, res, from, picks, rest, op)
         }
+        Effect::CantAttackPlayer {
+            who,
+            player,
+            permanents,
+            duration,
+        } => {
+            let player = players_of(player, state, you, res).first().copied()?;
+            let attackers = players_of(who, state, you, res);
+            crate::combat::attack_bans::impose(
+                state, res.source, &attackers, player, permanents, duration,
+            );
+            None
+        }
         Effect::CantAttackYouNextTurn { players } => {
             super::lane_effects2::cant_attack_you_next_turn(state, res, players);
             None

@@ -82,6 +82,7 @@ pub const fn needs_an_answer(part: &CostPart) -> bool {
             | CostPart::RevealFromHand(_)
             | CostPart::RevealFromHandX(_)
             | CostPart::CollectEvidence(_)
+            | CostPart::ExileForSymbols { .. }
             | CostPart::Teamwork(_)
             | CostPart::Waterbend(_)
             | CostPart::WaterbendX
@@ -399,9 +400,9 @@ pub(crate) fn options_with_context(
         CostPart::Discard(_) | CostPart::DiscardX(_) | CostPart::ExileFromHand(_) => {
             (ZoneLocation::Hand(player), false, false)
         }
-        CostPart::ExileFromGraveyard(_) | CostPart::ExileFromGraveyardX(_) => {
-            (ZoneLocation::Graveyard(player), false, false)
-        }
+        CostPart::ExileFromGraveyard(_)
+        | CostPart::ExileFromGraveyardX(_)
+        | CostPart::ExileForSymbols { .. } => (ZoneLocation::Graveyard(player), false, false),
         // Where its cards are is read from the part itself below.
         CostPart::MoveCard(_) => (ZoneLocation::Hand(player), false, false),
         _ => return Vec::new(),
@@ -420,6 +421,7 @@ pub(crate) fn options_with_context(
     | CostPart::ExileFromGraveyard(filter)
     | CostPart::MoveCard(baylee_cards_dsl::MoveCost { filter, .. })
     | CostPart::ExileFromGraveyardX(filter)
+    | CostPart::ExileForSymbols { filter, .. }
     | CostPart::PutCounterOnOther { filter, .. }) = part
     else {
         return Vec::new();
@@ -589,6 +591,7 @@ const fn spends_the_source_as(own: &CostPart, part: &CostPart) -> bool {
                 | CostPart::Forage
                 | CostPart::CraftMaterials { .. }
                 | CostPart::CollectEvidence(_)
+                | CostPart::ExileForSymbols { .. }
                 | CostPart::BeholdAndExile(_)
         ) | (CostPart::PutSelfOnLibraryBottom, CostPart::MoveCard(_))
     )
@@ -611,6 +614,7 @@ pub(crate) const fn prompt(part: &CostPart) -> ChoicePrompt {
         | CostPart::ExileFromGraveyardX(_)
         | CostPart::ExileFromSingleGraveyard { .. }
         | CostPart::CraftMaterials { .. }
+        | CostPart::ExileForSymbols { .. }
         | CostPart::ExilePermanent(_) => ChoicePrompt::CostExile,
         CostPart::RemoveAnyCounter { .. } | CostPart::RemoveAnyCounterX { .. } => {
             ChoicePrompt::CostRemoveCounter
@@ -634,6 +638,7 @@ pub(crate) const fn prompt(part: &CostPart) -> ChoicePrompt {
 
 pub(crate) mod counter_remove;
 mod power;
+pub(crate) mod symbols;
 pub(crate) use power::PowerPayment;
 
 /// Pays one asking part with the object the player named.
@@ -771,7 +776,8 @@ pub(crate) fn pay(
         | CostPart::ExilePermanent(_)
         | CostPart::Forage
         | CostPart::CraftMaterials { .. }
-        | CostPart::CollectEvidence(_) => ZoneLocation::Exile(owner),
+        | CostPart::CollectEvidence(_)
+        | CostPart::ExileForSymbols { .. } => ZoneLocation::Exile(owner),
         _ => ZoneLocation::Graveyard(owner),
     };
     if let CostPart::MoveCard(moved) = part {

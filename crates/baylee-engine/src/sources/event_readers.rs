@@ -86,6 +86,7 @@ fn reads_amount(value: Amount) -> bool {
             reads_amount(*left) || reads_amount(*right)
         }
         Amount::Players(who)
+        | Amount::PlayersWho(who, _)
         | Amount::LibrarySize(who)
         | Amount::StartingDeckSize(who)
         | Amount::LifeTotal(who)
@@ -774,7 +775,8 @@ fn reads_event(effect: &Effect) -> bool {
                 || match source {
                     baylee_cards_dsl::PlaySource::Subject(spec) => reads_target(*spec),
                     baylee_cards_dsl::PlaySource::Zone { owner, .. } => reads_player(*owner),
-                    baylee_cards_dsl::PlaySource::LinkedExile => false,
+                    baylee_cards_dsl::PlaySource::LinkedExile
+                    | baylee_cards_dsl::PlaySource::ExiledForCost => false,
                 }
         }
         _ => false,
