@@ -82,6 +82,29 @@ ContinueRemovingCounters =
        *[other] { $count } marqueurs supplémentaires
     } ? Non arrête le retrait.
 UseTheOptionalAbility = Cette capacité est facultative. L’utiliser ?
+TokenOffer = Créer { $accepted } au lieu de { $declined } ?
+TokenOfferCopy = Choisissez un permanent pour créer { $accepted } au lieu de { $declined }, ou n’en choisissez aucun.
+TokenOfferAgain = { $question } (Si vous refusez, la question revient après les autres remplacements.)
+TokenOfferKind =
+    { $count ->
+        [one] { $count } jeton { $token }
+       *[other] { $count } jetons { $token }
+    }
+TokenOfferCard =
+    { $count ->
+        [one] { $count } copie de { $card }
+       *[other] { $count } copies de { $card }
+    }
+TokenOfferChosen =
+    { $count ->
+        [one] { $count } copie de ce permanent
+       *[other] { $count } copies de ce permanent
+    }
+TokenOfferOthers =
+    { $count ->
+        [one] { $count } autre jeton
+       *[other] { $count } autres jetons
+    }
 TopOfLibraryOrBottom = Votre carte va dans votre bibliothèque. Au-dessus ? (Non la met en dessous.)
 SecondFromTopOrBottom = Votre carte va dans votre bibliothèque. En deuxième position à partir du dessus ? (Non la met en dessous.)
 ClashPutOnBottom = Mettre la carte révélée au-dessous de votre bibliothèque ? (Non la laisse au-dessus.)

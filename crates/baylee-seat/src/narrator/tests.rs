@@ -2674,6 +2674,7 @@ mod power_surge;
 mod raised;
 mod suspend;
 mod symbols_price;
+mod token_offer;
 mod triage;
 mod trigger_order;
 mod upkeep_payments;

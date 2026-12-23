@@ -82,6 +82,29 @@ ContinueRemovingCounters =
        *[other] { $count } altri segnalini
     }? No interrompe la rimozione.
 UseTheOptionalAbility = Questa abilità è facoltativa. La usi?
+TokenOffer = Crei { $accepted } invece di { $declined }?
+TokenOfferCopy = Scegli un permanente per creare { $accepted } invece di { $declined }, oppure non sceglierne nessuno.
+TokenOfferAgain = { $question } (Se rifiuti, ti verrà chiesto di nuovo dopo le altre sostituzioni.)
+TokenOfferKind =
+    { $count ->
+        [one] { $count } pedina { $token }
+       *[other] { $count } pedine { $token }
+    }
+TokenOfferCard =
+    { $count ->
+        [one] { $count } copia di { $card }
+       *[other] { $count } copie di { $card }
+    }
+TokenOfferChosen =
+    { $count ->
+        [one] { $count } sua copia
+       *[other] { $count } sue copie
+    }
+TokenOfferOthers =
+    { $count ->
+        [one] { $count } altra pedina
+       *[other] { $count } altre pedine
+    }
 TopOfLibraryOrBottom = La tua carta va nel grimorio. La metti in cima? (No la mette in fondo.)
 SecondFromTopOrBottom = La tua carta va nel grimorio. La metti al secondo posto dalla cima? (No la mette in fondo.)
 ClashPutOnBottom = Metti la carta rivelata in fondo al tuo grimorio? (No la lascia in cima.)

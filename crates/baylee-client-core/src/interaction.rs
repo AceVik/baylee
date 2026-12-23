@@ -63,6 +63,8 @@ pub use sum::SumTally;
 pub use symbol_price::SymbolTally;
 mod two_piles;
 pub use two_piles::{PileUse, first_pile_lies_face_down, pile_use};
+mod token_offer;
+pub use token_offer::{token_offer_line, token_offer_words};
 mod ending;
 pub use ending::{
     Outcome, ending_reason, loss_lines, loss_phrases, outcome, table_losses, verdict,

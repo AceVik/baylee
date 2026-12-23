@@ -232,6 +232,50 @@ ContinueRemovingCounters =
 # Use the optional part of this ability? ("you may …")
 UseTheOptionalAbility = This ability is optional. Use it?
 
+# Yes or no: other tokens in place of those about to be created. Both are lists of the phrases below.
+# Arguments: accepted, declined
+TokenOffer = Create { $accepted } instead of { $declined }?
+
+# The same offer where the tokens become copies of a permanent the player chooses.
+# Arguments: accepted, declined
+TokenOfferCopy = Choose a permanent to create { $accepted } instead of { $declined }, or choose none.
+
+# One of the two questions above, when a no is followed by the same offer behind the other replacement effects.
+# Arguments: question
+TokenOfferAgain = { $question } (If you decline, you are asked again after the other replacements.)
+
+# One kind of token in those lists. The name comes in its dictionary form.
+# Arguments: token, count
+TokenOfferKind =
+    { $count ->
+        [one] { $count } { $token } token
+       *[other] { $count } { $token } tokens
+    }
+
+# Tokens that are copies of a card.
+# Arguments: card, count
+TokenOfferCard =
+    { $count ->
+        [one] { $count } copy of { $card }
+       *[other] { $count } copies of { $card }
+    }
+
+# Tokens that are copies of the permanent the player is choosing.
+# Arguments: count
+TokenOfferChosen =
+    { $count ->
+        [one] { $count } copy of it
+       *[other] { $count } copies of it
+    }
+
+# Tokens without a name, or all the kinds past the first few. It can be the only entry of a list.
+# Arguments: count
+TokenOfferOthers =
+    { $count ->
+        [one] { $count } other token
+       *[other] { $count } other tokens
+    }
+
 # Your card goes into your library: the top, or the bottom? (Subtlety)
 TopOfLibraryOrBottom = Your card goes into your library. On top? (No puts it on the bottom.)
 # Your card goes into your library: second from the top, or the bottom? (Temporal Cleansing)

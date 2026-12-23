@@ -112,6 +112,9 @@ impl Duel {
                 ))
             },
         );
+        if let Some(offer) = self.token_offer(lang, texts) {
+            headline = offer;
+        }
         if self
             .cast_menu
             .as_ref()
@@ -151,6 +154,21 @@ impl Duel {
             }
         }
         Some(headline)
+    }
+
+    /// The line of an offer of other tokens than those about to be created:
+    /// the note beside the question names both.
+    fn token_offer(
+        &self,
+        lang: baylee_client_core::i18n::Lang,
+        texts: &crate::cardtext::CardTexts,
+    ) -> Option<String> {
+        self.interaction
+            .as_ref()
+            .filter(|_| self.cast_menu.is_none())?
+            .token_offer(lang, &|token| {
+                crate::face::offered_token_name(token, texts, lang)
+            })
     }
 
     /// Whether the stack entry currently at the top of the stack (resolving
