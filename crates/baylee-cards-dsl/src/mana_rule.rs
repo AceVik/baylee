@@ -137,7 +137,14 @@ fn cost_moves_library(part: &CostPart) -> bool {
         CostPart::Either(a, b) => {
             a.parts.iter().any(cost_moves_library) || b.parts.iter().any(cost_moves_library)
         }
-        CostPart::ExileTopOfLibrary(_) => true,
+        CostPart::ExileTopOfLibrary(_) | CostPart::PutSelfOnLibraryBottom => true,
+        CostPart::MoveCard(moved) => {
+            matches!(
+                moved.to,
+                crate::CostTo::LibraryTop | crate::CostTo::LibraryBottom
+            )
+        }
+        CostPart::Do(deed) => matches!(deed, crate::CostDeed::Mill(_)),
     }
 }
 

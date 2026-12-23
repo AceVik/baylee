@@ -335,7 +335,9 @@ fn encode_cost_into(cost: &Cost, dst: &mut [f32]) {
             | CostPart::DiscardRandom
             | CostPart::DiscardLastDrawnThisTurn => dst[5] = 1.0,
             CostPart::ExileSelf
+            | CostPart::PutSelfOnLibraryBottom
             | CostPart::ExileFromGraveyard(_)
+            | CostPart::MoveCard(_)
             | CostPart::ExileFromGraveyardX(_)
             | CostPart::ExileFromHand(_)
             | CostPart::ExilePermanent(_)
@@ -361,6 +363,13 @@ fn encode_cost_into(cost: &Cost, dst: &mut [f32]) {
             | CostPart::PutCounterOnOther { .. }
             | CostPart::PayEnergy(_)
             | CostPart::PayEnergyX => dst[7] = 1.0,
+            CostPart::Do(deed) => match deed {
+                CostDeed::Mill(_) => dst[6] = 1.0,
+                CostDeed::UnattachSelf | CostDeed::UnattachGrantor => dst[2] = 0.5,
+                CostDeed::OthersGainLife(n) => {
+                    dst[4] = dst[4].max(unit(f32::from(*n), 20.0));
+                }
+            },
             CostPart::Waterbend(n) => {
                 dst[0] = (dst[0] + unit(f32::from(*n), 6.0)).clamp(0.0, 1.0);
                 dst[1] = 1.0;
@@ -669,7 +678,8 @@ fn encode_replacement_into(rule: &ReplacementRule, ch: &mut EffectChannels) {
         }
         ReplacementRule::OpeningHandOnBattlefield
         | ReplacementRule::EnterTappedIf { .. }
-        | ReplacementRule::EnterUntappedIf { .. } => {
+        | ReplacementRule::EnterUntappedIf { .. }
+        | ReplacementRule::EnterTappedAttacking { .. } => {
             ch.pump_pt += 0.5;
         }
         ReplacementRule::OpeningHandRevealAtFirstUpkeep(effects) => {

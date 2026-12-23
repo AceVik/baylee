@@ -1402,6 +1402,31 @@ fn apply_extended_token_rule(
             }
             Some(expand_manufactor_tokens(state, batch, clue, food, treasure))
         }
+        ReplacementRule::TokensBecomeOneOfEach {
+            controller_filter,
+            token_filter,
+            tokens,
+            condition,
+        } => {
+            if !token_rule_controller_matches(
+                state,
+                controller,
+                entry.source,
+                entry.controller,
+                controller_filter,
+                condition,
+            ) {
+                return Some(false);
+            }
+            Some(one_of_each(
+                state,
+                controller,
+                entry,
+                batch,
+                token_filter,
+                tokens,
+            ))
+        }
         _ => Some(false),
     }
 }
@@ -1433,6 +1458,42 @@ fn substitute_matching_tokens(
             any = true;
         }
     }
+    any
+}
+
+/// Each matching token of `batch` becomes one of each of `tokens`, entering
+/// the way it would have.
+fn one_of_each(
+    state: &mut GameState,
+    controller: PlayerId,
+    entry: &crate::state::ReplacementEntry,
+    batch: &mut Vec<ProspectiveToken>,
+    token_filter: &baylee_cards_dsl::Filter,
+    tokens: &'static [&'static baylee_cards_dsl::TokenDef],
+) -> bool {
+    let mut made = Vec::with_capacity(batch.len());
+    let mut any = false;
+    for item in batch.drain(..) {
+        if !item.matches_filter(
+            state,
+            controller,
+            token_filter,
+            entry.controller,
+            entry.source,
+        ) {
+            made.push(item);
+            continue;
+        }
+        any = true;
+        made.extend(tokens.iter().map(|&token| ProspectiveToken::Def {
+            token,
+            size: None,
+            text: TextChangeMap::IDENTITY,
+            entry: item.entry_state(),
+            count: item.count(),
+        }));
+    }
+    *batch = made;
     any
 }
 

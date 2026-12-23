@@ -13,7 +13,7 @@ use crate::casting;
 use crate::choice::{
     CastModeDesc, CastModeKind, ChoicePrompt, NumberPrompt, TargetPrompt, YesNoPrompt,
 };
-use baylee_cards_dsl::{AltCondition, CostPart, TargetReq, TargetSpec};
+use baylee_cards_dsl::{AltCondition, CostDeed, CostPart, TargetReq, TargetSpec};
 use baylee_core::mana::ManaCost;
 
 mod announced_costs;
@@ -887,6 +887,7 @@ pub(crate) fn paid_as_an_alternative_cost(part: &CostPart) -> bool {
     match part {
         CostPart::PayLife(_)
         | CostPart::DealDamageToYou(_)
+        | CostPart::Do(CostDeed::Mill(_) | CostDeed::OthersGainLife(_))
         | CostPart::ExileFromHand(_)
         | CostPart::Sacrifice(_)
         | CostPart::ReturnToHand(_)
@@ -923,8 +924,10 @@ pub(crate) fn paid_as_a_mandatory_additional_cost(part: &CostPart) -> bool {
         | CostPart::ExilePermanent(_)
         | CostPart::ExileFromHand(_)
         | CostPart::ExileFromGraveyard(_)
+        | CostPart::MoveCard(_)
         | CostPart::ExileFromGraveyardX(_)
         | CostPart::ExileTopOfLibrary(_)
+        | CostPart::Do(CostDeed::Mill(_) | CostDeed::OthersGainLife(_))
         | CostPart::Discard(_)
         | CostPart::DiscardX(_)
         | CostPart::DiscardRandom

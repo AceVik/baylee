@@ -743,6 +743,16 @@ express at all yet.
   graveyard, binding `Amount::X`),
   `Forage` (CR 701.61a: "Exile three cards from your graveyard or sacrifice a
   Food"),
+  `PutSelfOnLibraryBottom` ("Put this card from your graveyard on the bottom of
+  your library"),
+  `MoveCard(&MoveCost { from, to, filter })` (one card of your choice from one
+  zone into another: "Put a card an opponent owns from exile into that player's
+  graveyard" is `CostFrom::Exile` to `CostTo::Graveyard`, "Put a card from your
+  hand on top of your library" `CostFrom::YourHand` to `CostTo::LibraryTop`; a
+  price of several cards is several parts),
+  `Do(CostDeed)` (what a cost does without asking anything: `CostDeed::Mill(n)`,
+  `UnattachSelf` and `UnattachGrantor` for "Unattach this Equipment" on the
+  Equipment's own and on a granted ability, `OthersGainLife(n)`),
   `CraftMaterials { filter, min, max }` (craft's "Exile [materials] from among
   other permanents you control and/or cards from your graveyard", CR 702.167a–c:
   records exiled card materials on the stack ability for

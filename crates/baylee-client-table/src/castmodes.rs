@@ -73,7 +73,7 @@
 //! the only place CR 903.8 charges it. This module reads a card in hand and
 //! nothing else, so here there is no tax to add rather than one left unread.
 
-use baylee_cards_dsl::{AltCondition, CostPart, Filter};
+use baylee_cards_dsl::{AltCondition, CostDeed, CostFrom, CostPart, Filter};
 use baylee_client_core::decision::resource_player;
 use baylee_client_core::manaplan::Plan;
 use baylee_core::ids::ObjectId;
@@ -832,6 +832,7 @@ fn parts_payable(view: &PlayerView, card: ObjectId, parts: &[CostPart]) -> bool 
         | CostPart::RevealSelfFromHand
         | CostPart::RevealChosenPlayer
         | CostPart::ExileSelf
+        | CostPart::PutSelfOnLibraryBottom
         | CostPart::ReturnSelfToHand
         | CostPart::RemoveCounterSelf { .. }
         | CostPart::RemoveCounterSelfX { .. }
@@ -855,6 +856,15 @@ fn parts_payable(view: &PlayerView, card: ObjectId, parts: &[CostPart]) -> bool 
         | CostPart::ExileFromGraveyardX(_)
         | CostPart::Forage
         | CostPart::CraftMaterials { .. } => false,
+        CostPart::Do(deed) => match deed {
+            CostDeed::Mill(n) => view
+                .seat(resource_player(view))
+                .is_some_and(|seat| seat.library_count >= u32::from(*n)),
+            // The engine offers the spell only while every other player can
+            // gain life; the view says nothing that contradicts it.
+            CostDeed::OthersGainLife(_) => true,
+            CostDeed::UnattachSelf | CostDeed::UnattachGrantor => false,
+        },
         CostPart::Behold(filter) | CostPart::BeholdAndExile(filter) => {
             behold_payable(view, card, filter)
         }
@@ -866,6 +876,21 @@ fn parts_payable(view: &PlayerView, card: ObjectId, parts: &[CostPart]) -> bool 
                     && !o.status.is_phased_out()
                     && crate::targeting::matches(view, o, filter) != Some(false)
             })
+        }
+        CostPart::MoveCard(moved) => {
+            let payer = resource_player(view);
+            let fits = |o: &baylee_view::PublicObject| {
+                o.id != card && crate::targeting::matches(view, o, moved.filter) != Some(false)
+            };
+            match moved.from {
+                CostFrom::YourGraveyard => view
+                    .graveyards
+                    .get(usize::from(payer.get()))
+                    .is_some_and(|gy| gy.iter().any(fits)),
+                CostFrom::AnyGraveyard => view.graveyards.iter().flatten().any(fits),
+                CostFrom::Exile | CostFrom::ExiledWithThis => view.exile.iter().flatten().any(fits),
+                CostFrom::YourHand => hand_reveal_payable(view, card, moved.filter),
+            }
         }
         CostPart::ExileFromGraveyard(filter) => {
             let payer = resource_player(view);

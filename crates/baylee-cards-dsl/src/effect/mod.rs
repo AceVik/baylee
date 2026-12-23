@@ -6873,6 +6873,11 @@ pub enum Effect {
     /// 701.12a), so with one of them gone nothing happens. Its requirement
     /// is `TargetReq::exactly(TargetSpec::AnyPlayer, 2)`.
     TargetPlayersExchangeLifeTotals,
+    // Lane "faults" (22.12.2026), appended to preserve replay identities.
+    /// A player may pay a price of several like objects at once, with life
+    /// beside it where the card asks for both: Bull Elephant's two Forests,
+    /// Tresserhorn's Lord's three creatures and 3 life.
+    PlayerMayPayTogether(&'static PriceTogether),
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).
@@ -7086,6 +7091,25 @@ pub enum MoveCounterCount {
     /// Move one counter of each kind on `from` that is not currently on `to`
     /// (*Goldberry, River-Daughter*).
     OneOfEachKindNotOnDest,
+}
+
+/// The price of [`Effect::PlayerMayPayTogether`]: all of it is paid at once or
+/// nothing of it.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct PriceTogether {
+    /// Who decides and pays.
+    pub player: PlayerRel,
+    /// The objects paid and how many of them, each paid by this part, which
+    /// names an object; `None` where only `paid` and life make the price.
+    pub objects: Option<(&'static crate::CostPart, u8)>,
+    /// The life paid with them.
+    pub life: u8,
+    /// What happens once the price is paid; what else the card has the
+    /// player do as part of the price ("have target opponent draw three
+    /// cards") stands first in it.
+    pub paid: &'static [Effect],
+    /// What happens when it is not.
+    pub unpaid: &'static [Effect],
 }
 
 /// Subject losing counters in [`Effect::RemoveCounters`].

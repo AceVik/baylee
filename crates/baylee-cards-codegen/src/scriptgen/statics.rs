@@ -1993,6 +1993,9 @@ impl Tx<'_> {
             };
             return Some(format!("PtCount::CountersOnThis({kind})"));
         }
+        if let Some(mana) = Self::lane_faults_pt_count(count) {
+            return Some(mana);
+        }
         match count {
             "Count$ChosenNumber" if self.has_chosen_source_number() => {
                 return Some("PtCount::ChosenNumber".to_string());
@@ -2675,6 +2678,12 @@ impl Tx<'_> {
                     out.push(Self::static_expr(
                         filter,
                         &format!("Modifier::ModifyPTByCount({total})"),
+                    ));
+                    emitted_pt = true;
+                } else if let Some(mana) = Self::lane_faults_pt_count(trimmed) {
+                    out.push(Self::static_expr(
+                        filter,
+                        &format!("Modifier::ModifyPTByCount({mana})"),
                     ));
                     emitted_pt = true;
                 } else if let Some(counter) = trimmed.strip_prefix("Count$CardCounters.") {
@@ -6513,6 +6522,7 @@ impl Tx<'_> {
                 || part.starts_with("ExileFromHand(")
                 || part.starts_with("ExileFromGraveyard(")
                 || part.starts_with("ExileTopOfLibrary(")
+                || part.starts_with("Do(")
                 || part.starts_with("Discard(")
                 || part == "DiscardRandom"
                 || part == "DiscardHand"

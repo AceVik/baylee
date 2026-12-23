@@ -1147,7 +1147,9 @@ impl Tx<'_> {
         if chain.effects.is_empty() {
             return self.deny("a granted ability that reads as no effect at all".to_string());
         }
-        let mana = chain.could_add_mana && !chain.moves_library;
+        let mana = chain.could_add_mana
+            && !chain.moves_library
+            && !Self::lane_faults_cost_moves_library(&cost);
         Some(format!(
             "Modifier::GrantActivated {{ cost: {cost}, effects: &[{}], mana_ability: {mana} }}",
             chain.effects.join(", ")

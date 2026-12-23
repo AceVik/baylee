@@ -195,6 +195,7 @@ mod r5_information_dealer;
 mod r5_insidious_dreams;
 mod r5_ivy_seer;
 mod r5_jasmine_seer;
+mod r5_johan;
 mod r5_junkyo_bell;
 mod r5_kami_of_industry;
 mod r5_killer_instinct;
@@ -208,6 +209,7 @@ mod r5_momo_s_heist;
 mod r5_mwonvuli_ooze;
 mod r5_nightshade_seer;
 mod r5_nurturing_licid;
+mod r5_ogre_marauder;
 mod r5_overburden;
 mod r5_pack_hunt;
 mod r5_painful_memories;
@@ -796,6 +798,11 @@ static ROWS: &[Row] = &[
         old: &r5_jasmine_seer::CARD,
     },
     Row {
+        card: baylee_core::generated::index::JOHAN,
+        fixed_in: 6,
+        old: &r5_johan::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::JUNKYO_BELL,
         fixed_in: 6,
         old: &r5_junkyo_bell::CARD,
@@ -949,6 +956,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::NURTURING_PIXIE,
         fixed_in: 1,
         old: &r0_nurturing_pixie::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::OGRE_MARAUDER,
+        fixed_in: 6,
+        old: &r5_ogre_marauder::CARD,
     },
     Row {
         card: baylee_core::generated::index::OLIVIA_VOLDAREN,

@@ -793,7 +793,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 source: t.source,
                 on_stack: t.source,
                 controller: t.controller,
-                effects: crate::resolve::flatten(effects),
+                effects: crate::resolve::program(&self.state, effects),
                 pc: 0,
                 targets: SmallVec::new(),
                 second_targets: SmallVec::new(),

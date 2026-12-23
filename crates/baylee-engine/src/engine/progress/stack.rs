@@ -726,7 +726,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             source: loc.source,
             on_stack: top,
             controller: obj.controller,
-            effects: resolve::flatten(effects),
+            effects: resolve::program(&self.state, effects),
             pc: 0,
             targets: obj.targets.clone(),
             second_targets: SmallVec::from_slice(obj.second_targets()),
@@ -986,7 +986,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         | AbilityDef::Triggered { effects, .. }
                         | AbilityDef::Loyalty { effects, .. }
                         | AbilityDef::SagaChapter { effects, .. },
-                    ) => resolve::flatten(effects),
+                    ) => resolve::program(&self.state, effects),
                     // A keyword with a printed cost and no effect list:
                     // what it does is written out as it resolves.
                     Some(AbilityDef::Echo { cost }) => {
@@ -1008,7 +1008,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             .mode_index
                             .expect("a modal trigger on the stack has its mode")
                             as usize;
-                        resolve::flatten(
+                        resolve::program(
+                            &self.state,
                             modes
                                 .get(idx)
                                 .map(|m| m.effects)
@@ -1055,7 +1056,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     source: loc.source,
                     on_stack: top,
                     controller: obj.controller,
-                    effects: resolve::flatten(synthetic),
+                    effects: resolve::program(&self.state, synthetic),
                     pc: 0,
                     targets: obj.targets.clone(),
                     second_targets: SmallVec::from_slice(obj.second_targets()),
@@ -1238,9 +1239,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         abilities.iter().find_map(|a| match a {
                             AbilityDef::Spell {
                                 effects, targets, ..
-                            } if !effects.is_empty() => {
-                                Some((resolve::flatten(effects), targets.is_some(), None))
-                            }
+                            } if !effects.is_empty() => Some((
+                                resolve::program(&self.state, effects),
+                                targets.is_some(),
+                                None,
+                            )),
                             _ => None,
                         })
                     })
@@ -1416,6 +1419,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// the ones "target" means (`Resolution::retarget_left`).
     #[allow(clippy::type_complexity)]
     fn build_multi_modal_steps<'a>(
+        state: &crate::state::GameState,
         obj: &GameObject,
         chosen: impl Iterator<Item = &'a baylee_cards_dsl::SpellMode>,
     ) -> (
@@ -1477,7 +1481,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     staged.push(step);
                 }
             }
-            program.extend(resolve::flatten(mode.effects));
+            program.extend(resolve::program(state, mode.effects));
         }
         let total_len = program.len();
         for step in &mut staged {
@@ -1505,6 +1509,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .find_map(|a| a.modal_spell().map(|(modes, ..)| modes))?;
         if let Some(packed) = obj.repeated_modes() {
             return Some(Self::build_multi_modal_steps(
+                &self.state,
                 obj,
                 crate::casting::chosen_repeated_modes(modes, packed).map(|(_, m)| m),
             ));
@@ -1523,19 +1528,20 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         }
                         targeting += 1;
                     }
-                    program.extend(resolve::flatten(mode.effects));
+                    program.extend(resolve::program(&self.state, mode.effects));
                 }
                 let left = second.map(|at| program.len() - at);
                 return Some((program, targeting > 0, left, None, Vec::new()));
             }
             return Some(Self::build_multi_modal_steps(
+                &self.state,
                 obj,
                 crate::casting::chosen_modes(modes, obj.modes).map(|(_, m)| m),
             ));
         }
         let mode = modes.get(usize::from(obj.mode_index?))?;
         Some((
-            resolve::flatten(mode.effects),
+            resolve::program(&self.state, mode.effects),
             mode.targets.is_some(),
             None,
             None,
@@ -1567,10 +1573,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         };
         let (left_fx, left_t1, left_t2) = spell_of(0).unwrap_or((&[], None, None));
         let (right_fx, right_t1, right_t2) = spell_of(1).unwrap_or((&[], None, None));
-        let mut program = resolve::flatten(left_fx);
+        let mut program = resolve::program(&self.state, left_fx);
         let split_at =
             (left_t1.is_some() && left_t2.is_none() && right_t1.is_some()).then_some(program.len());
-        program.extend(resolve::flatten(right_fx));
+        program.extend(resolve::program(&self.state, right_fx));
         if program.is_empty() {
             return None;
         }

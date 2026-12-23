@@ -10,6 +10,7 @@ use baylee_core::ids::PlayerId;
 use baylee_core::types::{SupertypeSet, TypeSet};
 
 mod damage_clearing;
+mod destroyed_instead;
 mod destruction;
 pub(crate) use damage_clearing::{
     DamageClearingChoices, answer_damage_clearing_choice, damage_clearing_choice,
@@ -1040,6 +1041,9 @@ fn destroy_with_replacements(
         );
     }
     if regeneratable && apply_regeneration_shield(state, id, standing_regeneration) {
+        return;
+    }
+    if destroyed_instead::replace(state, id) {
         return;
     }
     if replace_destroy_with_umbra_armor(state, id) {

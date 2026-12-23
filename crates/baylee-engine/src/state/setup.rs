@@ -178,6 +178,7 @@ impl GameState {
             damage_sources: Vec::new(),
             source_memory: crate::sources::SourceMemory::default(),
             characteristics_generation: u64::MAX,
+            projected_mana: 0,
             projection_ids: Vec::new(),
             projected_cross_zone: false,
             printed_pt_cda: Vec::new(),

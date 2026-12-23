@@ -53,9 +53,35 @@ pub(super) fn start(
         selected: Vec::new(),
         drawn_since: None,
     }));
+    if let Some(reference) = source {
+        draw_before_conniving(state, reference);
+    }
     state.draw_cards(player, count as usize);
     // Keep this instruction until run() has settled all queued draw replacements.
     None
+}
+
+/// "If a creature you control would connive, instead you draw a card, then
+/// that creature connives": each such effect replaces the event once
+/// (CR 614.5), and what it leaves still connives.
+fn draw_before_conniving(state: &mut GameState, conniving: DamageSourceRef) {
+    if !state.effects.may_change_player_or_sba_rules() {
+        return;
+    }
+    let drawing: Vec<PlayerId> = state.source_object(conniving).map_or_default(|object| {
+        state
+            .effects
+            .iter()
+            .filter(|fx| {
+                fx.modifier == baylee_cards_dsl::Modifier::DrawBeforeConniving
+                    && crate::effects::applies_to(state, fx, object)
+            })
+            .map(|fx| fx.controller)
+            .collect()
+    });
+    for player in drawing {
+        state.draw_cards(player, 1);
+    }
 }
 
 /// Draw first, then discard only surviving cards drawn by this instruction.

@@ -2,7 +2,7 @@
 
 use super::{
     LayerPlan, applies, apply, apply_pt_counters, next_type_effect, prohibited_keywords, pt_count,
-    update_intrinsic_mana_summary,
+    restrictions, update_intrinsic_mana_summary,
 };
 use crate::{
     eval,
@@ -120,6 +120,7 @@ pub(super) fn recompute_observing<'a>(
     let all = state.effects.as_slice();
     let mut prohibited = KeywordSet::EMPTY;
     let mut max_ability_ts = 0_u64;
+    let mut stated = KeywordSet::EMPTY;
     for layer in LAYERS {
         if layer == Layer::Text {
             // Text changes affect the type line and printed/copied keywords
@@ -221,6 +222,7 @@ pub(super) fn recompute_observing<'a>(
                 };
                 if applies_now {
                     prohibited = prohibited.union(prohibited_keywords(&fx.modifier));
+                    stated = stated.union(restrictions::stated(state, fx, obj, layer));
                     if carried && layer == Layer::Type {
                         animations.push(idx);
                     }
@@ -259,6 +261,11 @@ pub(super) fn recompute_observing<'a>(
                     applied(layer, fx, c_mut);
                 }
             }
+        }
+        // CR 613.11: a rule another object states about this one is applied
+        // after its characteristics are settled, whatever took its abilities.
+        if layer == Layer::Ability && !stated.difference(c.keywords).is_empty() {
+            c.to_mut().keywords = c.keywords.union(stated);
         }
         // CR 702.98a: "This permanent can't block as long as it has a +1/+1
         // counter on it." Evaluated after layer-6 effects so losing Unleash

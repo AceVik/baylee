@@ -611,6 +611,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::PlayerMayPayThenElse { .. }
         | Effect::PlayerMayPayCostOr { .. }
         | Effect::PlayerMayPayCostThen { .. }
+        | Effect::PlayerMayPayTogether(_)
         | Effect::PayManaOrLose { .. } => {
             facts.deeds.add(Deeds::ASKS);
             facts.reads.add(Stuff::MANA);

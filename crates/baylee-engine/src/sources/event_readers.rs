@@ -25,6 +25,7 @@ fn reads_filter(filter: &baylee_cards_dsl::Filter) -> bool {
         | F::SharesColorWithMostCommon(inner)
         | F::SharesCreatureTypeWith(inner)
         | F::ControllerControls(inner)
+        | F::SharesNameWithPermanent(inner)
         | F::TargetsYouControl(inner) => reads_filter(inner),
         _ => false,
     }
@@ -266,6 +267,7 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::BottomCardFromHand { player, .. }
         | Effect::PlayerMayPayCostThen { player, .. }
         | Effect::PlayerMayPayCostOr { player, .. }
+        | Effect::PlayerMayPayTogether(baylee_cards_dsl::PriceTogether { player, .. })
         | Effect::PlayerMayPayManaOr { player, .. }
         | Effect::PlayerMayPayManaThen { player, .. }
         | Effect::ExileAttackingForThenMaySearchBasicLands { player }

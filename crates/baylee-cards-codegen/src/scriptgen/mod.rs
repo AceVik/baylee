@@ -70,6 +70,7 @@ mod horse_johan;
 mod imprison;
 mod keywords;
 mod kicker;
+mod lane_faults;
 mod lane_filter;
 mod lane_filters;
 mod lane_static;
@@ -541,6 +542,9 @@ enum Price {
     Part(String),
     /// Repeated colored mana cost (`UnlessColor$ G | UnlessCost$ Y`).
     RepeatedMana { each: String, times: String },
+    /// Several like objects, life, or cards another player draws, paid
+    /// together: `PlayerMayPayTogether` (lane "faults").
+    Together(lane_faults::Together),
 }
 
 /// Which side of a block a `T:Mode$ AttackerBlockedByCreature` line puts

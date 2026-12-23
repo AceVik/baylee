@@ -544,6 +544,15 @@ impl Tx<'_> {
                 clauses.push(cond.to_string());
             }
         }
+        // "… unless you have an enduring story" (Bombur, Gentle Dreamer).
+        match p.take("EnduringStory").as_deref().map(str::trim) {
+            None => {}
+            Some("True") => clauses.push("Condition::EnduringStory".to_string()),
+            Some("False") => {
+                clauses.push("Condition::Not(&Condition::EnduringStory)".to_string());
+            }
+            Some(_) => return None,
+        }
         Some(())
     }
 

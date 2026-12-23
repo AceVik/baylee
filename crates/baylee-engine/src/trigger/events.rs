@@ -1,6 +1,6 @@
 //! What a journal entry tells a trigger: its damage, player and objects, the targets it adds, and where a source stood.
 
-use super::watches::{combat_damage_by_in_batch, combat_damage_in_batch};
+use super::damage_events;
 use crate::event::GameEvent;
 use crate::state::GameState;
 use baylee_cards_dsl::Trigger;
@@ -26,28 +26,29 @@ pub(super) fn event_damage_of(
     match event {
         GameEvent::DamageDealt {
             source: Some(source),
-            is_combat: true,
+            amount,
+            is_combat,
             ..
-        } if matches!(
-            trigger,
-            Trigger::DealsDamage(_) | Trigger::DealsCombatDamage(_)
-        ) =>
+        } if matches!(trigger, Trigger::DealsDamage(_))
+            || (*is_combat && matches!(trigger, Trigger::DealsCombatDamage(_))) =>
         {
-            Some(combat_damage_by_in_batch(batch, *source))
+            Some(damage_events::amount_by(event, batch, *source).unwrap_or(*amount))
         }
         GameEvent::DamageDealt { amount, .. } if matches!(trigger, Trigger::DealsDamage(_)) => {
             Some(*amount)
         }
         GameEvent::DamageDealt {
             target,
-            is_combat: true,
+            amount,
+            is_combat,
             ..
         } if matches!(
             trigger,
-            Trigger::PlayerDealtDamage(_) | Trigger::DealtDamage(_) | Trigger::DealtCombatDamage(_)
-        ) =>
+            Trigger::PlayerDealtDamage(_) | Trigger::DealtDamage(_)
+        ) || (*is_combat && matches!(trigger, Trigger::DealtCombatDamage(_)))
+            || (!*is_combat && matches!(trigger, Trigger::PlayerDealtNoncombatDamage(_))) =>
         {
-            Some(combat_damage_in_batch(batch, *target))
+            Some(damage_events::amount_to(event, batch, *target).unwrap_or(*amount))
         }
         GameEvent::DamageDealt { amount, .. } => Some(*amount),
         GameEvent::LifeChanged { old, new, .. } => Some(new.abs_diff(*old)),

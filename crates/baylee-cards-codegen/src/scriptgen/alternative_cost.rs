@@ -71,6 +71,8 @@ impl Tx<'_> {
                 || part.starts_with("ReturnToHand(")
                 || part.starts_with("TapN {")
                 || part.starts_with("RemoveAnyCounter {")
+                || part.starts_with("Do(CostDeed::OthersGainLife(")
+                || part.starts_with("Do(CostDeed::Mill(")
                 || part == "Forage"
         };
         if (mana.is_empty() && parts.is_empty()) || !parts.iter().all(paid) {

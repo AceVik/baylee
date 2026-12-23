@@ -30,7 +30,10 @@ card!(
             effects: &[
                 Effect::continuous(
                     &Filter::This,
-                    Modifier::AddKeyword(KeywordSet::CANT_ATTACK),
+                    Modifier::GrantStatic {
+                        filter: &Filter::This,
+                        modifier: &Modifier::AddKeyword(KeywordSet::CANT_ATTACK)
+                    },
                     Duration::UntilEndOfCombat
                 ),
                 Effect::AttackWithoutTappingWhileSourceUntappedThisCombat,

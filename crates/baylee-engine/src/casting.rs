@@ -3565,7 +3565,9 @@ fn alternative_parts_payable(
     parts: &[baylee_cards_dsl::CostPart],
 ) -> bool {
     use baylee_cards_dsl::CostPart;
-    if !pitch_costs_payable(state, player, card, parts, &[]) {
+    if !pitch_costs_payable(state, player, card, parts, &[])
+        || !crate::engine::cost_deeds::payable(state, player, card, parts)
+    {
         return false;
     }
     parts.iter().all(|part| match part {
@@ -3639,9 +3641,12 @@ fn alternative_parts_payable(
         | CostPart::Saddle(_)
         | CostPart::ReturnToHand(_)
         | CostPart::ExileFromGraveyard(_)
+        | CostPart::Do(_)
+        | CostPart::MoveCard(_)
         | CostPart::DiscardSelf
         | CostPart::RevealSelfFromHand
         | CostPart::ExileSelf
+        | CostPart::PutSelfOnLibraryBottom
         | CostPart::ReturnSelfToHand
         | CostPart::RemoveCounterSelfX { .. }
         | CostPart::RemoveAnyCounterX { .. }

@@ -4948,6 +4948,9 @@ impl Tx<'_> {
         {
             return Some(modifier);
         }
+        if let Some(modifier) = self.lane_faults_tapped_unless_behold(cost) {
+            return Some(modifier);
+        }
         self.note(format!("replacement `Moved` charging `{cost}`"));
         None
     }
@@ -6418,6 +6421,7 @@ fn is_graveyard_activation_part(part: &str) -> bool {
         || part.starts_with("TapOther(")
         || part.starts_with("ExileFromGraveyard(")
         || part.starts_with("ExileTopOfLibrary(")
+        || part.starts_with("Do(")
         || part.starts_with("ExilePermanent(")
         || part.starts_with("RevealFromHand(")
         || part.starts_with("PutCounterOnOther {")

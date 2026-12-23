@@ -910,9 +910,18 @@ impl Tx<'_> {
     /// The price of an "unless" line: what the older rules read, and what this
     /// module adds where they refuse. Only [`Self::unless`] may ask here: the
     /// marks are no `CostPart`, and only [`Self::unless_wrap`] spells them out.
-    pub(super) fn values_price_of_unless(&mut self, raw: &str) -> Option<Price> {
+    /// Several permanents, and several cards of your own hand, keep the words
+    /// of this module; [`Price::Together`] takes every other price of several
+    /// like things.
+    pub(super) fn values_price_of_unless(&mut self, raw: &str, payer: &str) -> Option<Price> {
         let before = self.unclaimed.borrow().clone();
         if let Some(price) = self.unless_price(raw) {
+            if matches!(price, Price::Together(_))
+                && let Some(part) = self.values_unless_price(raw)
+                && (part.starts_with(UNLESS_SACRIFICE) || payer == "PlayerRel::You")
+            {
+                return Some(Price::Part(part));
+            }
             return Some(price);
         }
         let refused = self.unclaimed.replace(before);

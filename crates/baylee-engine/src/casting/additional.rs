@@ -200,6 +200,12 @@ fn fixed_spell_resources_payable(
             _ => None,
         })
         .sum();
+    let deeds: Vec<CostPart> = crate::engine::cast_wizard::wizard_cost_parts(face, choice)
+        .copied()
+        .collect();
+    if !crate::engine::cost_deeds::payable(state, player, card, &deeds) {
+        return false;
+    }
     if top_exile > 0 && state.zones.list(ZoneLocation::Library(player)).len() < top_exile {
         return false;
     }

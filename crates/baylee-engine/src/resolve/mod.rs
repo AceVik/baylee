@@ -28,7 +28,9 @@ mod bird_entry;
 mod names;
 pub(crate) mod wave4_combat;
 pub use names::resume_name;
-pub(crate) use wave4_combat::finish_sneak_enter_attacking;
+pub(crate) use wave4_combat::{
+    creatures_may_join_combat, finish_enter_attacking, finish_sneak_enter_attacking,
+};
 mod chosen;
 pub(crate) mod clash;
 mod class;
@@ -40,6 +42,7 @@ mod control_choice;
 mod control_observers;
 mod copying;
 mod damage_returns;
+mod damage_together;
 pub(crate) mod for_each;
 mod wave10b;
 mod wave12a;
@@ -77,6 +80,7 @@ mod keep_one_of_each_tests;
 mod landwalk;
 mod target_groups;
 mod untap_suppression;
+pub use damage_together::{printed_width, program};
 pub use landwalk::resume_with_subtype;
 mod any_player_payment;
 mod attacking_tokens;
@@ -143,6 +147,7 @@ pub(crate) mod mutate;
 mod permissions;
 mod piles;
 mod player_number_choices;
+mod price_together;
 mod private_hand;
 #[cfg(test)]
 mod private_hand_tests;
@@ -2147,6 +2152,7 @@ fn filter_reads_resolution_player_at(filter: &baylee_cards_dsl::Filter, depth: u
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
         | Filter::ControllerControls(f)
+        | Filter::SharesNameWithPermanent(f)
         | Filter::TargetsYouControl(f) => filter_reads_resolution_player_at(f, depth),
         _ => false,
     }
@@ -3169,6 +3175,7 @@ fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pendi
         | Effect::ChooseOne { .. }
         | Effect::ChooseOneRestricted { .. }
         | Effect::PlayerMayPayOneOfCostsOr { .. }
+        | Effect::PlayerMayPayTogether(_)
         | Effect::PlayersChooseMode(_)
         | Effect::CreepingDread { .. }
         | Effect::PhyrexianGrimoire { .. }
@@ -3494,7 +3501,8 @@ fn run_nested(
     branch: &'static [Effect],
 ) -> Option<Pending> {
     let targets = res.targets.clone();
-    run_nested_with(state, res, flatten(branch), targets)
+    let ops = program(state, branch);
+    run_nested_with(state, res, ops, targets)
 }
 
 /// Runs a dynamically constructed nested instruction sequence inline.

@@ -234,7 +234,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .is_some_and(|ability| ability.is_cycling());
         let granted = self.granted_definition(source, ability_index);
         let reads_grantor = granted.is_some_and(|grant| grant_reads_grantor(grant.effects));
-        let grantor = if reads_grantor || cost.parts.contains(&CostPart::SacrificeGrantor) {
+        let grantor = if reads_grantor
+            || cost.parts.contains(&CostPart::SacrificeGrantor)
+            || crate::engine::cost_deeds::spends_the_grantor(cost.parts)
+        {
             granted
                 .and_then(|grant| grant.source)
                 .and_then(|id| self.state.source_identity(id))
@@ -1489,6 +1492,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             CostPart::TapSelf | CostPart::UntapSelf => {
                 !crate::static_rules::too_new_to_tap(&self.state, object)
                     && object.status.contains(Status::TAPPED) == matches!(part, CostPart::UntapSelf)
+                    && (matches!(part, CostPart::TapSelf)
+                        || !crate::effects::cant_become_untapped(&self.state, object))
             }
             _ => unreachable!("source action cost"),
         })
@@ -1562,7 +1567,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             };
             return branch(a) || branch(b);
         }
-        if !self.source_cost_parts_ready(source, parts) {
+        if !self.source_cost_parts_ready(source, parts)
+            || !crate::engine::cost_deeds::payable(&self.state, player, source, parts)
+        {
             return false;
         }
         let x = self.activation_x.unwrap_or(0);
@@ -1721,6 +1728,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 | CostPart::ReturnToHand(_)
                 | CostPart::ReturnUnblockedAttacker
                 | CostPart::ExileFromGraveyard(_)
+                | CostPart::MoveCard(_)
                 | CostPart::PutCounterOnOther { .. }
                 | CostPart::Behold(_)
                 | CostPart::BeholdAndExile(_)
@@ -1787,7 +1795,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 | CostPart::DiscardSelf
                 | CostPart::RevealSelfFromHand
                 | CostPart::ExileSelf
+                | CostPart::PutSelfOnLibraryBottom
                 | CostPart::ReturnSelfToHand
+                | CostPart::Do(_)
                 | CostPart::RemoveCounterSelfX { .. }
                 | CostPart::PutCounterSelf { .. }
                 | CostPart::PayLifeX
@@ -2252,6 +2262,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 CostPart::PayLife(n) => {
                     self.state.change_life(player, -i32::from(*n), Cause::Cost);
                 }
+                CostPart::Do(deed) => crate::engine::cost_deeds::pay(
+                    &mut self.state,
+                    player,
+                    source,
+                    cost.grantor,
+                    *deed,
+                )?,
                 CostPart::ExileTopOfLibrary(n) => {
                     let count = usize::from(*n);
                     if self.state.zones.list(ZoneLocation::Library(player)).len() < count {
@@ -2274,6 +2291,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             Cause::Cost,
                         )?;
                     }
+                }
+                CostPart::PutSelfOnLibraryBottom => {
+                    let owner = self.state.object(source).map_or(player, |o| o.owner);
+                    self.state.move_object(
+                        source,
+                        ZoneLocation::Library(owner),
+                        ZonePosition::Bottom,
+                        Cause::Cost,
+                    )?;
                 }
                 CostPart::ExileSelf => {
                     let owner = self.state.object(source).map_or(player, |o| o.owner);
@@ -2535,6 +2561,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 | CostPart::ReturnToHand(_)
                 | CostPart::ReturnUnblockedAttacker
                 | CostPart::ExileFromGraveyard(_)
+                | CostPart::MoveCard(_)
                 | CostPart::PutCounterOnOther { .. }
                 | CostPart::Behold(_)
                 | CostPart::BeholdAndExile(_)
@@ -2573,6 +2600,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             CostPart::Sacrifice(_)
                                 | CostPart::ExilePermanent(_)
                                 | CostPart::ExileFromGraveyard(_)
+                                | CostPart::MoveCard(_)
                         ) || (matches!(part, CostPart::BeholdAndExile(_))
                             && self
                                 .state

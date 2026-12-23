@@ -1,4 +1,5 @@
 //! Entry replacements which must finish before an object reaches the battlefield.
+mod attacking;
 mod auras;
 mod battles;
 mod choices;
@@ -137,6 +138,8 @@ struct Attempt {
     applied_self_replace: bool,
     applied_own_control: bool,
     zone_play_rider: baylee_cards_dsl::ZonePlayCastRider,
+    /// "Instead it enters tapped and attacking".
+    attacking: attacking::Attacking,
 }
 
 impl Attempt {
@@ -197,6 +200,7 @@ impl Attempt {
             applied_self_replace: false,
             applied_own_control: false,
             zone_play_rider: baylee_cards_dsl::ZonePlayCastRider::None,
+            attacking: attacking::Attacking::No,
         }
     }
 
@@ -249,6 +253,7 @@ impl Hash for Attempt {
             applied_self_replace,
             applied_own_control,
             zone_play_rider,
+            attacking,
         } = self;
         object.hash(h);
         version.hash(h);
@@ -336,6 +341,9 @@ impl Hash for Attempt {
         // entry hashes bit-identical (reserved tag 573).
         if *zone_play_rider != baylee_cards_dsl::ZonePlayCastRider::None {
             (573_u16, zone_play_rider).hash(h);
+        }
+        if *attacking != attacking::Attacking::No {
+            (255_u8, 744_u16, attacking).hash(h);
         }
     }
 }
@@ -459,6 +467,10 @@ enum Question {
     EntrySubtypeTie {
         options: Vec<baylee_core::ids::SubtypeId>,
     },
+    // Lane "faults": which player, then which permanent of theirs, a creature
+    // entering attacking attacks.
+    AttackPlayer,
+    AttackPermanent,
 }
 
 impl Hash for Entries {

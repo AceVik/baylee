@@ -357,10 +357,27 @@ pub fn inline_mode_words(card: CardIndex, face: usize, mode: usize) -> Option<&'
         .iter()
         .chain(RESOLUTION_CHOICES_PRINTED_INLINE)
         .chain(RESOLUTION_CHOICE_NAMES)
-        .find(|entry| entry.card == card && usize::from(entry.face) == face)?
-        .words
+        .find(|entry| entry.card == card && usize::from(entry.face) == face)
+        .map_or_else(|| draw_kind_words(card, face), |entry| entry.words)
         .get(mode)
         .copied()
+}
+
+/// "Choose land or nonland", said of any card whose draw replacement asks it.
+fn draw_kind_words(card: CardIndex, face: usize) -> &'static [&'static str] {
+    use baylee_cards_dsl::{DrawInstead, ReplacementRule};
+    let asks = crate::by_index(card).is_some_and(|def| {
+        def.abilities_for_face(face).iter().any(|ability| {
+            matches!(
+                ability,
+                AbilityDef::Replacement(ReplacementRule::DrawInstead {
+                    instead: DrawInstead::RevealUntilKind { .. },
+                    ..
+                })
+            )
+        })
+    });
+    if asks { &["land", "nonland"] } else { &[] }
 }
 
 /// Which printed sentence one **alternative cost** is stated by, if it is

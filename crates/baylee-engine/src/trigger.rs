@@ -12,6 +12,7 @@ pub(crate) mod battles;
 mod becomes_target;
 pub(crate) mod bird_entry;
 mod combat_keywords;
+mod damage_events;
 mod discarded;
 mod emblems;
 mod entry_keywords;

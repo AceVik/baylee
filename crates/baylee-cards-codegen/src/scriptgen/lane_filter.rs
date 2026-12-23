@@ -641,8 +641,9 @@ impl Tx<'_> {
 
     /// "3 damage to target player and 3 damage to target creature that
     /// player controls": one sentence is one damage event (CR 120.4b), which
-    /// the script says by gathering the damage first. The effect that deals
-    /// to both groups at once has one amount, so two amounts stay refused.
+    /// the script says by gathering the damage first. One amount is the
+    /// effect that deals to both groups; two amounts are two instructions of
+    /// one list, which a resolution deals together.
     pub(super) fn lane_filter_one_damage_event(
         &mut self,
         chain: &mut Chain,
@@ -672,8 +673,11 @@ impl Tx<'_> {
                 .and_then(amount),
             _ => None,
         };
-        if first.is_none() || first != second {
+        if first.is_none() || second.is_none() {
             return self.deny("one damage event of two amounts".to_string());
+        }
+        if first != second {
+            return Some(effects);
         }
         chain.effects.pop();
         Some(vec![format!(
@@ -684,14 +688,10 @@ impl Tx<'_> {
 
     /// "Each creature that player controls" of a sweep, where the ability
     /// has one player for its target. A sweep in the same sentence as damage
-    /// to that player is one event with it (CR 120.4b), which two effects
-    /// are not.
+    /// to that player is one event with it (CR 120.4b): the two instructions
+    /// stand side by side in one list, which a resolution deals together.
     pub(super) fn lane_filter_chosen_players(&mut self, valid: &str) -> Option<String> {
-        let gathered = self
-            .svars
-            .values()
-            .any(|line| line.trim().starts_with("DB$ DamageResolve"));
-        if gathered || self.current_single_player_rel != Some("PlayerRel::Chosen") {
+        if self.current_single_player_rel != Some("PlayerRel::Chosen") {
             return None;
         }
         let valid = valid.replace("ControlledBy TargetedPlayer", "TargetedPlayerCtrl");

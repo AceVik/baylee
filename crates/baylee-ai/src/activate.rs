@@ -368,6 +368,8 @@ fn consumes(cost: &Cost) -> bool {
         | CostPart::PayEnergyX
             | CostPart::DiscardSelf
             | CostPart::ExileSelf
+            | CostPart::PutSelfOnLibraryBottom
+            | CostPart::Do(_)
             | CostPart::ExileFromHand(_)
             | CostPart::ReturnSelfToHand
             | CostPart::PayLife(_)
@@ -400,6 +402,7 @@ fn consumes(cost: &Cost) -> bool {
             // A card exiled out of the graveyard is gone for good, so the
             // pile that pays for the next activation is one card shorter.
             | CostPart::ExileFromGraveyard(_)
+            | CostPart::MoveCard(_)
             | CostPart::ExileFromSingleGraveyard { .. }
             | CostPart::Forage
             | CostPart::CollectEvidence(_)

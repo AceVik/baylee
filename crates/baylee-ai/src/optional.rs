@@ -223,6 +223,14 @@ pub(crate) fn may_branch(effects: &[Effect]) -> Option<Result<&'static [Effect],
             Err(())
         }),
         Effect::MayDoFor { .. } => Some(Err(())),
+        // What the price itself costs is chosen with the next question.
+        Effect::PlayerMayPayTogether(price) => {
+            Some(if price.player == baylee_cards_dsl::PlayerRel::You {
+                Ok(price.paid)
+            } else {
+                Err(())
+            })
+        }
         other => {
             let (then, otherwise) = other.branches();
             may_branch(then).or_else(|| may_branch(otherwise))
@@ -245,6 +253,43 @@ pub(crate) fn is_draw_skip(source: Option<AbilityRef>) -> bool {
             ))
         )
     })
+}
+
+/// "Choose land or nonland" of a draw replacement: a land while this seat has
+/// none in hand and fewer than five in play. `None` for another question.
+pub(crate) fn land_or_nonland(
+    view: &PlayerView,
+    object: ObjectId,
+    options: &[baylee_engine::choice::CastModeDesc],
+) -> Option<usize> {
+    let card = view
+        .battlefield
+        .iter()
+        .find(|o| o.id == object)?
+        .card?
+        .index;
+    let asks = baylee_cards::by_index(card).is_some_and(|def| {
+        def.abilities.iter().any(|ability| {
+            matches!(
+                ability,
+                AbilityDef::Replacement(ReplacementRule::DrawInstead {
+                    instead: baylee_cards_dsl::DrawInstead::RevealUntilKind { .. },
+                    ..
+                })
+            )
+        })
+    });
+    if !asks || options.len() != 2 {
+        return None;
+    }
+    let is_land = |types: TypeSet| types.contains(TypeSet::LAND);
+    let in_play = view
+        .battlefield
+        .iter()
+        .filter(|o| o.controller == view.seat && is_land(o.types))
+        .count();
+    let in_hand = view.hand.iter().any(|o| is_land(o.types));
+    Some(usize::from(in_hand || in_play >= 5))
 }
 
 /// Mandatory cards `effects` draw for this seat (`You` or `EachPlayer`).

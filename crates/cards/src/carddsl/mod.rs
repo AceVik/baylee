@@ -23,8 +23,9 @@
 
 use crate::dsl::{
     AbilityDef, ActivationLimit, ActivationTiming, ActivationZone, Amount, CardDef, CommanderRule,
-    Cost, CostPart, DivisionAmount, Effect, EnterModifier, FaceDef, Filter, KeywordSet, Modifier,
-    PartnerKind, ReplacementRule, StaticAbility, TargetReq, TargetSpec, TokenDef, Trigger,
+    Cost, CostDeed, CostPart, DivisionAmount, Effect, EnterModifier, FaceDef, Filter, KeywordSet,
+    Modifier, PartnerKind, ReplacementRule, StaticAbility, TargetReq, TargetSpec, TokenDef,
+    Trigger,
 };
 use baylee_core::color::{Color, ColorSet};
 use baylee_core::ids::CardIndex;

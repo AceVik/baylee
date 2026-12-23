@@ -110,10 +110,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         parts: &[CostPart],
     ) -> Option<(PlayerId, ObjectId)> {
         let mut returned: SmallVec<[ObjectId; 2]> = SmallVec::new();
-        if parts
-            .iter()
-            .any(|part| matches!(part, CostPart::ReturnSelfToHand))
-        {
+        if parts.iter().any(|part| {
+            matches!(
+                part,
+                CostPart::ReturnSelfToHand | CostPart::PutSelfOnLibraryBottom
+            )
+        }) {
             returned.push(source);
         }
         for (part, answer) in
@@ -121,7 +123,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         {
             if matches!(
                 part,
-                CostPart::ReturnToHand(_) | CostPart::ReturnUnblockedAttacker
+                CostPart::ReturnToHand(_)
+                    | CostPart::ReturnUnblockedAttacker
+                    | CostPart::MoveCard(baylee_cards_dsl::MoveCost {
+                        to: baylee_cards_dsl::CostTo::LibraryTop
+                            | baylee_cards_dsl::CostTo::LibraryBottom,
+                        ..
+                    })
             ) {
                 returned.extend(answer.iter().copied());
             }
@@ -1683,7 +1691,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // Asked here, once the price is known to be payable, so nothing
         // stands in `commander_redirect` across a mana window.
         if let Some((owner, card)) = self.cost_commander_to_ask(source, cost.parts.as_slice()) {
-            self.pending = self.state.commander_replace_question(owner, card, false);
+            // A cost that takes it out of the graveyard puts it under its
+            // owner's library; from the battlefield it goes to the hand.
+            let to_library = self
+                .state
+                .object(card)
+                .is_some_and(|o| o.zone == crate::zone::Zone::Graveyard);
+            self.pending = self
+                .state
+                .commander_replace_question(owner, card, to_library);
             self.pending_plan = Some(PlanKind::ActivationCommander {
                 activator: player,
                 source,

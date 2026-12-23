@@ -292,6 +292,11 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::ExtraLandDrops(_)
         | Modifier::CantActivateArtifacts
         | Modifier::OpponentsCantActivate
+        | Modifier::UnspentManaStays { .. }
+        | Modifier::UnspentManaBecomes(_)
+        | Modifier::CantBecomeUntapped
+        | Modifier::InsteadOfDestruction(_)
+        | Modifier::DrawBeforeConniving
         | Modifier::CantActivate
         | Modifier::ChosenNameCantActivate
         | Modifier::OpponentsCastAsSorcery
@@ -1089,6 +1094,11 @@ impl EffectTable {
                     | Modifier::SkipDrawStep { .. }
                     | Modifier::LegendRuleOff
                     | Modifier::RegenerateInsteadOfDestroy
+                    | Modifier::UnspentManaStays { .. }
+                    | Modifier::UnspentManaBecomes(_)
+                    | Modifier::CantBecomeUntapped
+                    | Modifier::InsteadOfDestruction(_)
+                    | Modifier::DrawBeforeConniving
             ),
         );
         self.hints.insert_if(
@@ -1507,10 +1517,26 @@ pub fn applies_to(
 /// Found once by a reader that asks about many permanents, such as a view
 /// of the whole board, and handed to [`keeps_tapped`] for each.
 pub fn untap_holds(state: &crate::state::GameState) -> impl Iterator<Item = &ContinuousEffect> {
-    state
-        .effects
-        .iter()
-        .filter(|fx| matches!(fx.modifier, Modifier::DoesNotUntap))
+    state.effects.iter().filter(|fx| {
+        matches!(
+            fx.modifier,
+            Modifier::DoesNotUntap | Modifier::CantBecomeUntapped
+        )
+    })
+}
+
+/// Whether nothing can untap `obj` (`Modifier::CantBecomeUntapped`), in its
+/// controller's untap step or out of it.
+#[must_use]
+pub fn cant_become_untapped(
+    state: &crate::state::GameState,
+    obj: &crate::object::GameObject,
+) -> bool {
+    state.effects.may_change_player_or_sba_rules()
+        && state
+            .effects
+            .iter()
+            .any(|fx| fx.modifier == Modifier::CantBecomeUntapped && applies_to(state, fx, obj))
 }
 
 /// Whether one of `holds` keeps `obj` from untapping during `untapping`'s
@@ -2225,6 +2251,16 @@ mod tests {
             Modifier::ExtraLandDrops(2),
             Modifier::CantActivateArtifacts,
             Modifier::OpponentsCantActivate,
+            Modifier::UnspentManaStays {
+                who: PlayerRel::You,
+                color: Some(baylee_core::mana::ManaColor::Red),
+            },
+            Modifier::UnspentManaBecomes(baylee_core::mana::ManaColor::Colorless),
+            Modifier::CantBecomeUntapped,
+            Modifier::InsteadOfDestruction(
+                baylee_cards_dsl::DestructionInstead::SacrificeSourceForIndestructible,
+            ),
+            Modifier::DrawBeforeConniving,
             Modifier::CantActivate,
             Modifier::ChosenNameCantActivate,
             Modifier::OpponentsCastAsSorcery,
@@ -2886,7 +2922,7 @@ mod tests {
 
         assert_eq!(
             declared.len(),
-            343,
+            348,
             "read {} variants out of the declaration, which is not the enum",
             declared.len()
         );
@@ -3030,7 +3066,7 @@ mod tests {
         // source's characteristics or locking in a set of permanents.
         assert!(!locks_its_set(&Modifier::OpponentsCantActivate));
         // PlayerShroud and MaxHandSize are about players (+2 rules-only).
-        assert_eq!((locking, all.len() - locking), (94, 254));
+        assert_eq!((locking, all.len() - locking), (94, 259));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole

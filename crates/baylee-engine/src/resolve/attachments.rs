@@ -647,7 +647,7 @@ pub(super) fn resume_attach_chosen_then(
         if !then_if_attached.is_empty() {
             let next = res.pc + 1;
             res.effects
-                .splice(next..next, super::flatten(then_if_attached));
+                .splice(next..next, super::program(state, then_if_attached));
         }
     }
 }
@@ -761,6 +761,6 @@ pub(super) fn resume_relocate_attachment(
     {
         let next = res.pc + 1;
         res.effects
-            .splice(next..next, super::flatten(then_if_moved));
+            .splice(next..next, super::program(state, then_if_moved));
     }
 }

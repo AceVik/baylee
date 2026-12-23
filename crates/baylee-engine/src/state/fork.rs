@@ -168,6 +168,7 @@ impl GameState {
             source_memory: _,
             // Rewritten: invalidated and refreshed by the settle.
             characteristics_generation: _,
+            projected_mana: _,
             // The refresh's scratch, rebuilt by every refresh.
             projection_ids: _,
             projected_cross_zone: _,

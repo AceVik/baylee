@@ -5092,7 +5092,7 @@ impl Tx<'_> {
         } else if p.has("UnlessColor") {
             self.wave29_modal_mana_unless_color_price(raw_cost, p)?
         } else {
-            self.values_price_of_unless(raw_cost)?
+            self.values_price_of_unless(raw_cost, payer)?
         };
         if payer == "ANY_PLAYER" {
             let valid_any_player = match &price {
@@ -5107,7 +5107,7 @@ impl Tx<'_> {
                     .and_then(|s| s.strip_suffix(')'))
                     .and_then(|s| s.parse::<u32>().ok())
                     .is_some(),
-                Price::RepeatedMana { .. } => false,
+                Price::RepeatedMana { .. } | Price::Together(_) => false,
             };
             if !valid_any_player {
                 return self.deny("an unless-cost paid by `Player`".to_string());
@@ -5243,7 +5243,15 @@ impl Tx<'_> {
         {
             return Some(Price::Part("Sacrifice(&Filter::This)".to_string()));
         }
+        if let Some(price) = self.lane_faults_price_with_draws(raw) {
+            return price;
+        }
         let (mana, parts) = self.cost_pieces(raw)?;
+        if mana.is_empty()
+            && let Some(together) = super::lane_faults::Together::of_parts(&parts)
+        {
+            return Some(Price::Together(together));
+        }
         match (mana.as_str(), parts.as_slice()) {
             (m, []) if !m.is_empty() => Some(match generic_mana(m) {
                 Some(n) => Price::Generic(format!("Amount::Fixed({n})")),
@@ -5360,6 +5368,8 @@ impl Tx<'_> {
                 "Effect::PlayerMayPayManaEachThenElse {{ player: {payer}, each: mana!(\"{each}\"), \
                  times: {times}, paid: &[{list}], unpaid: &[] }}"
             ),
+            (Price::Together(price), false) => price.effect(payer, "", &list),
+            (Price::Together(price), true) => price.effect(payer, &list, ""),
             (Price::Part(part), false) => {
                 if let Some(n) = part.strip_prefix("__PAY_ENERGY__:") {
                     format!("Effect::MayPayEnergyOr {{ amount: {n}, effect: &{one} }}")
