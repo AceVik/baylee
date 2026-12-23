@@ -68,14 +68,25 @@ pub(super) fn bind_remembered_object(state: &GameState, res: &mut Resolution, id
     res.event_object = Some(id);
     if let Some(obj) = state.object_or_departed(id) {
         let power = obj.characteristics().power.unwrap_or(0);
-        res.subject.set_event_identity(Some((
-            DamageSourceRef {
-                object: id,
-                version: obj.version,
-            },
-            power,
-        )));
+        let reference = still_entering(state, id).unwrap_or(DamageSourceRef {
+            object: id,
+            version: obj.version,
+        });
+        res.subject.set_event_identity(Some((reference, power)));
     }
+}
+
+/// The permanent a card becomes that this instruction puts onto the battlefield,
+/// while something about its entry (a counter doubler, a choice made as it
+/// enters) is still to be settled (CR 400.7).
+// lane triggers2
+pub(super) fn still_entering(state: &GameState, id: ObjectId) -> Option<DamageSourceRef> {
+    // COMPAT(rules_revision 6): below it "it" stayed the card it was before it
+    // entered, so the rest of the sentence missed the permanent.
+    if state.rules_revision < 6 {
+        return None;
+    }
+    crate::entry::battlefield_reference(state, id)
 }
 
 /// Grant protection from `res.source_chosen_color(state)` until end of turn to

@@ -224,6 +224,7 @@ mod lotus_cobra;
 mod loxodon_peacekeeper;
 mod loyal_warhound;
 mod lurking_nightstalker;
+mod mach_1_swooping_scoundrel;
 mod mad_dog;
 mod magus_of_the_unseen;
 mod malevolent_hermit;

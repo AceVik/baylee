@@ -3330,6 +3330,47 @@ impl core::hash::Hash for SpellMode {
     }
 }
 
+// lane triggers2
+impl AbilityDef {
+    /// Where this ability is activated, or `None` for one that isn't. Every
+    /// kind of ability answers here, so that a new one cannot be forgotten.
+    #[must_use]
+    pub const fn activation_zone(&self) -> Option<ActivationZone> {
+        match self {
+            Self::Activated { zone, .. }
+            | Self::ActivatedConditional { zone, .. }
+            | Self::ModalActivated { zone, .. } => Some(*zone),
+            // CR 702.84a, 702.141a.
+            Self::Unearth { .. } | Self::Encore { .. } => Some(ActivationZone::Graveyard),
+            // CR 606.3: of a permanent its player controls.
+            Self::Loyalty { .. } => Some(ActivationZone::Battlefield),
+            Self::Unimplemented
+            | Self::StartYourEngines
+            | Self::Spell { .. }
+            | Self::Triggered { .. }
+            | Self::Ward { .. }
+            | Self::Toxic { .. }
+            | Self::SagaChapter { .. }
+            | Self::Prepared { .. }
+            | Self::Echo { .. }
+            | Self::Static(_)
+            | Self::Replacement(_)
+            | Self::ModalSpell { .. }
+            // Exiled from the hand as a special action (CR 702.62a, 116.2f).
+            | Self::Suspend { .. }
+            | Self::CopyOnEnterUntilEot { .. }
+            | Self::CopyOnEnter { .. }
+            | Self::ModalTriggered { .. }
+            | Self::PerExtraTargetCost(_)
+            | Self::Splice { .. }
+            | Self::Awaken { .. }
+            | Self::Champion { .. }
+            | Self::Modal { .. }
+            | Self::WardWaterbend { .. } => None,
+        }
+    }
+}
+
 /// Which event a trigger-modifying rule cares about.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum TriggerEventKind {

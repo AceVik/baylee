@@ -278,6 +278,7 @@ mod r5_krovikan_vampire;
 mod r5_ledev_champion;
 mod r5_leeching_licid;
 mod r5_lowland_oaf;
+mod r5_mach_1_swooping_scoundrel;
 mod r5_marshaling_the_troops;
 mod r5_martha_jones;
 mod r5_minas_tirith_garrison;
@@ -287,6 +288,7 @@ mod r5_mirror_march;
 mod r5_mischievous_quanar;
 mod r5_molten_echoes;
 mod r5_momo_s_heist;
+mod r5_moonstone_harbinger;
 mod r5_mwonvuli_ooze;
 mod r5_niambi_faithful_healer;
 mod r5_nightshade_seer;
@@ -2261,6 +2263,16 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::ZUBERI_GOLDEN_FEATHER,
         fixed_in: 6,
         old: &r5_zuberi_golden_feather::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::MACH_1_SWOOPING_SCOUNDREL,
+        fixed_in: 6,
+        old: &r5_mach_1_swooping_scoundrel::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::MOONSTONE_HARBINGER,
+        fixed_in: 6,
+        old: &r5_moonstone_harbinger::CARD,
     },
 ];
 

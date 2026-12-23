@@ -549,3 +549,43 @@ fn counters_put_on_several_permanents_are_one_event() {
     refused(&line(""));
     refused(&line("CounterType$ P1P1 | ValidSource$ Opponent | "));
 }
+
+/// "When this enters and whenever you gain life" and "whenever you gain or
+/// lose life": one limit of one sentence is one ability, not two.
+#[test]
+fn a_limited_sentence_with_two_events_is_one_ability() {
+    let two = |first: &str, second: &str| {
+        let line = |event: &str| {
+            format!(
+                "T:Mode$ {event} | TriggerZones$ Battlefield | Execute$ Gain | ActivationLimit$ 1"
+            )
+        };
+        creature(&format!(
+            "{}\n{} | Secondary$ True\n{GAIN}",
+            line(first),
+            line(second)
+        ))
+    };
+    let enters = "ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self";
+    for (first, second, trigger) in [
+        (
+            enters,
+            "LifeGained | ValidPlayer$ You",
+            "Trigger::AnyOf(&[Trigger::ETB, Trigger::GainsLife(PlayerRel::You)])",
+        ),
+        (
+            "LifeGained | ValidPlayer$ You",
+            "LifeLost | ValidPlayer$ You",
+            "Trigger::AnyOf(&[Trigger::GainsLife(PlayerRel::You), Trigger::LosesLife(PlayerRel::You)])",
+        ),
+    ] {
+        let text = said(&two(first, second));
+        assert!(text.contains(trigger), "{text}");
+        assert_eq!(text.matches("triggered!(").count(), 1, "{text}");
+        assert!(text.contains("once_per_turn = true"), "{text}");
+    }
+    refused(&two(
+        "LifeGained | ValidPlayer$ You",
+        "ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Creature.YouCtrl",
+    ));
+}

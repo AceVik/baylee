@@ -5,8 +5,8 @@
 use super::*;
 use crate::event::Cause;
 use baylee_cards_dsl::{
-    Condition, DefenderIs, Duration, Filter, PlayerRel, StepKind, TargetSlot, TargetSpec, TokenDef,
-    Trigger, ZoneRef, spell, triggered,
+    Condition, DefenderIs, Duration, Filter, PlayerRel, ReplacementRule, StepKind, TargetSlot,
+    TargetSpec, TokenDef, Trigger, TriggerEventKind, ZoneRef, spell, triggered,
 };
 use baylee_core::ids::Defender;
 
@@ -23,6 +23,8 @@ const SPARK: u32 = 99_769;
 const PUPIL: u32 = 99_770;
 const HIGHBORN: u32 = 99_771;
 const LESSON: u32 = 99_772;
+const AGAIN: u32 = 99_773;
+const DEVOTION: u32 = 99_774;
 
 static YOURS: Filter = Filter::And(&[Filter::CREATURE, Filter::ControlledByYou]);
 static NOT_DYING: Trigger = Trigger::LeavesBattlefieldTo {
@@ -72,6 +74,26 @@ static SECOND: Filter = Filter::And(&[
 static COUNTING: &[AbilityDef] = &[triggered!(
     Trigger::SpellCast(&SECOND),
     &[Effect::gain_life(1)]
+)];
+/// "If a triggered ability of a permanent you control triggers, that ability
+/// triggers an additional time."
+static ONCE_MORE: &[AbilityDef] = &[AbilityDef::Replacement(
+    ReplacementRule::TriggerMultiplier {
+        source_filter: &Filter::ControlledByYou,
+        event: TriggerEventKind::Any,
+    },
+)];
+/// "Whenever a permanent is returned to a player's hand, that player discards
+/// a card."
+static DEVOTED: &[AbilityDef] = &[triggered!(
+    Trigger::LeavesBattlefieldTo {
+        to: &[ZoneRef::Hand],
+        filter: &Filter::Any
+    },
+    &[Effect::DiscardForPlayers {
+        who: PlayerRel::OwnerOfEvent,
+        count: 1
+    }]
 )];
 static SPARKING: &[AbilityDef] = &[spell!(&[Effect::scry(0)])];
 static STUDIES: &[AbilityDef] = &[
@@ -188,6 +210,8 @@ fn cards() -> Vec<&'static CardDef> {
         plain(ONCE, enchantment("Once"), ONLY_ONCE),
         plain(KEEPSAKE, face("Keepsake", "{0}", TypeSet::SORCERY), KEPT),
         plain(COUNTS, enchantment("Counts"), COUNTING),
+        plain(AGAIN, enchantment("Again"), ONCE_MORE),
+        plain(DEVOTION, enchantment("Devotion"), DEVOTED),
         plain(SPARK, face("Spark", "{0}", TypeSet::INSTANT), SPARKING),
         plain(PUPIL, creature_face("Pupil", "{0}", 1, 1), STUDIES),
         plain(HIGHBORN, creature_face("Highborn", "{0}", 1, 1), RICHEST),
@@ -448,4 +472,88 @@ fn the_most_life_is_asked_of_every_player() {
         finish(&mut engine);
         assert_eq!(life(&engine, me()) - before, expected, "{theirs}");
     }
+}
+
+/// An ability that triggers only once, this turn or ever, does so where another
+/// permanent says it triggers an additional time: how often it may trigger is
+/// its own to say. The unlimited ability beside it does trigger again
+/// (CR 603.2d).
+#[test]
+fn a_limited_trigger_is_not_doubled() {
+    let mut engine = bench_now(
+        770,
+        cards(),
+        [Seat::with(&[LOOKS, ONCE, DRIVER, AGAIN]), Seat::default()],
+    );
+    to_main(&mut engine, me());
+    assert_eq!(
+        act(&mut engine, SCRY_AND_SURVEIL, None),
+        1 + 4 * 10,
+        "two events, once and four times"
+    );
+    assert_eq!(act(&mut engine, SOLDIERS, None), 1, "one of two creatures");
+    assert_eq!(act(&mut engine, SOLDIERS, None), 0);
+    to_main(&mut engine, them());
+    to_main(&mut engine, me());
+    assert_eq!(act(&mut engine, SCRY_AND_SURVEIL, None), 41, "a new turn");
+    assert_eq!(act(&mut engine, SOLDIERS, None), 0, "only once at all");
+}
+
+/// A token returned to a hand is no more by the time the ability resolves
+/// (CR 111.7): the player whose token it was discards.
+#[test]
+fn the_owner_of_a_token_that_left_is_known() {
+    let revision = baylee_core::preset::RULES_REVISION;
+    for (revision, discarded) in [(5, 0), (revision, 2)] {
+        let mut engine = bench_at(
+            revision,
+            771,
+            cards(),
+            [
+                Seat::with(&[DRIVER]).holding(&[SPARK, KEEPSAKE, LESSON]),
+                Seat::with(&[DEVOTION]).holding(&[SPARK, SPARK]),
+            ],
+        );
+        to_main(&mut engine, me());
+        let hand = |engine: &Bench, seat| engine.state().zones.list(ZoneLocation::Hand(seat)).len();
+        act(&mut engine, SOLDIERS, None);
+        let before = [me(), them()].map(|seat| hand(&engine, seat));
+        activate_driver(&mut engine, BOUNCE_ALL);
+        for _ in 0..60 {
+            match engine.pending().clone() {
+                Pending::Priority { player, .. }
+                    if player == me() && engine.state().zones.stack_is_empty() =>
+                {
+                    break;
+                }
+                Pending::ChooseCards {
+                    player,
+                    options,
+                    min,
+                    ..
+                } => {
+                    assert_eq!((player, min), (me(), 1), "their own card");
+                    engine
+                        .apply(
+                            player,
+                            PlayerAction::ChooseObjects {
+                                objects: options[..1].to_vec(),
+                            },
+                        )
+                        .expect("a discard");
+                }
+                pending => assert!(walk_past(&mut engine, &pending), "unexpected {pending:?}"),
+            }
+        }
+        assert_eq!(
+            [me(), them()].map(|seat| hand(&engine, seat)),
+            [before[0] - discarded, before[1]],
+            "revision {revision}"
+        );
+    }
+}
+
+fn activate_driver(engine: &mut Bench, ability: u32) {
+    let driver = the(engine, ZoneLocation::Battlefield, DRIVER);
+    activate(engine, me(), driver, ability);
 }

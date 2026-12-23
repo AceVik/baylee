@@ -1761,3 +1761,17 @@ fn add_mana_choice_for_and_player_mana_triggers_align_under_cr_605_1() {
         LineShape::Triggered
     );
 }
+
+/// "Whenever you gain or lose life": the sentence is found by either event.
+#[test]
+fn a_trigger_with_two_events_finds_its_sentence_by_either() {
+    use baylee_cards_dsl::effect::PlayerRel;
+    use baylee_cards_dsl::{Trigger, triggered};
+    static EITHER: [Trigger; 2] = [
+        Trigger::GainsLife(PlayerRel::You),
+        Trigger::LosesLife(PlayerRel::You),
+    ];
+    let ability = triggered!(Trigger::AnyOf(&EITHER), draw(1), once_per_turn = true);
+    let text = "Flying\nWhenever you gain or lose life during your turn, draw a card. This ability triggers only once each turn.";
+    assert_eq!(map(&[ability], text).lines, vec![Some(1)]);
+}

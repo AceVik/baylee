@@ -24,12 +24,9 @@ card!(
         power = Some(1),
         toughness = Some(3),
     ),],
-    abilities = &[
-        triggered!(Trigger::ETB, &[Effect::surveil(1)], once_per_turn = true),
-        triggered!(
-            Trigger::GainsLife(PlayerRel::You),
-            &[Effect::surveil(1)],
-            once_per_turn = true
-        ),
-    ],
+    abilities = &[triggered!(
+        Trigger::AnyOf(&[Trigger::ETB, Trigger::GainsLife(PlayerRel::You)]),
+        &[Effect::surveil(1)],
+        once_per_turn = true
+    ),],
 );

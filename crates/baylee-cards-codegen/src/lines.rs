@@ -811,6 +811,17 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
     }
 }
 
+/// Whether the lowercase sentence `line` is `trigger`'s: any one event of a
+/// trigger with several ("whenever you gain or lose life") says it.
+fn trigger_fits(trigger: &Trigger, line: &str) -> bool {
+    if let Trigger::AnyOf(alternatives) = trigger {
+        return alternatives.iter().any(|one| trigger_fits(one, line));
+    }
+    let words = trigger_words(trigger);
+    (words.is_empty() || words.iter().any(|w| line.contains(w)))
+        && whose_trigger_fits(trigger, line)
+}
+
 /// Does the *subject* of a trigger fit the sentence?
 ///
 /// A card whose two triggers use the same verb is where the verb alone runs
@@ -1040,10 +1051,7 @@ pub fn content_fits(ability: &baylee_cards_dsl::AbilityDef, line: &str) -> bool 
                 == Some(*level)
         }
         A::Triggered { trigger, .. } => {
-            let lower = without_reminder(line).to_lowercase();
-            let words = trigger_words(trigger);
-            (words.is_empty() || words.iter().any(|w| lower.contains(w)))
-                && whose_trigger_fits(trigger, &lower)
+            trigger_fits(trigger, &without_reminder(line).to_lowercase())
         }
         // Echo prints as the keyword line `Echo {3}{W}{W}`, which is not a
         // sentence and is not shaped like one. Saying so is what stops it

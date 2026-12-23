@@ -375,7 +375,9 @@ fn bind_hits_and_splice_then(
         return;
     }
     for &card in hits {
-        if let Some(id_ref) = state.source_identity(card) {
+        if let Some(id_ref) =
+            super::wave3_ops::still_entering(state, card).or_else(|| state.source_identity(card))
+        {
             res.subject.found.push(id_ref);
         }
     }

@@ -545,6 +545,18 @@ A trigger that works in a graveyard looks at the board as it was right before
 the event from revision 6 (CR 603.10a), so a card that went to the graveyard
 together with the creature does not see it die; and a card that was given
 cycling counts as cycled. Neither asks a new question.
+MACH-1, Swooping Scoundrel and Moonstone Harbinger name two events in one
+sentence that "triggers only once each turn": that is one ability with one
+limit (`Trigger::AnyOf`). Below revision 6 each event has an ability and a
+limit of its own.
+A card that an instruction puts onto the battlefield is "it" in the rest of the
+sentence also while its entry waits for an answer or for a counter replacement
+(CR 400.7, `resolve::wave3_ops::still_entering`: Vivien's Invocation, Armored
+Skyhunter and Aethermage's Touch beside Winding Constrictor). Whose a token was
+that is no more is known as it last was (CR 608.2h, `PlayerRel::OwnerOfEvent`:
+Dead Man's Chest). Below it the sentence was about the card before it
+entered (it joined no attack, and dealt damage without what an anthem gives it),
+and found no owner.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,
