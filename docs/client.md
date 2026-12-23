@@ -9783,9 +9783,11 @@ and a phone's).
 - **To look at it**: a press on the dungeon card or its badge, anyone's. A
   chip for every player in a dungeon changes whose map stands. The card
   again, the control at its head or `Esc` puts it away; the cursor keys walk
-  the rooms. It stands where a reveal does (`Z_LOG`), over the players'
-  strip, and steps aside for a question of this seat's own; on a phone it
-  takes the window. A marker that moves while it is open walks to its room
+  the rooms, unless a text is being typed or a chooser stands, which have
+  them first. It stands where a reveal does (`Z_LOG`), over the players'
+  strip; on a phone it takes the window. Any new question of this seat's own
+  puts it away, a priority too, because the clock runs under it; one the
+  standing orders answer does not. A marker that moves while it is open walks to its room
   in 0.3 s; with reduced motion it stands there at once and the room is lit.
 - **To answer on it**: `ChooseCastMode` asking for a room or for the dungeon
   to enter is a decision sheet like any other (fold, pill, the shelf's
@@ -9795,7 +9797,7 @@ and a phone's).
   room, and the map closes what that choice gives up; the shelf's button
   then says "Enter {room}". A second press on the same room, Enter or Space
   sends it. Nothing is sent by the first press, because no room is left
-  again. A dungeon to enter is a chip each, over that dungeon's map.
+  again; on a map folded to its pill a digit only opens it. A dungeon to enter is a chip each, over that dungeon's map.
 - **With a finger** (a phone, or a table squeezed into a phone's window)
   every room, chip and the head's control is 44 px on the glass
   (`Page::finger`, the drawer's own `Controls::touch`), and what is asked

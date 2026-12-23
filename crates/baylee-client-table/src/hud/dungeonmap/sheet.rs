@@ -120,6 +120,29 @@ fn width(window: Vec2, phone: bool) -> f32 {
     }
 }
 
+/// Puts the open map away where the player whose it is has left the dungeon,
+/// and for a question of this seat's own: on a phone it covers the table, and
+/// the clock runs. A question the standing orders answer is gone before this
+/// is asked, and the same question sent again is not a new one. It writes only
+/// where something goes: this runs every frame.
+fn put_away(duel: &mut ResMut<Duel>) {
+    let asked = duel.dungeons.asked;
+    if asked {
+        duel.dungeons.asked = false;
+    }
+    let Some(player) = duel.dungeons.open else {
+        return;
+    };
+    let left = duel
+        .view
+        .as_ref()
+        .is_some_and(|view| travellers(view).iter().all(|at| at.player != player));
+    if left || (asked && duel.is_my_turn_to_act()) {
+        duel.dungeons.open = None;
+        duel.dungeons.read = None;
+    }
+}
+
 /// Draws the map a player looks at, and takes it away when none is open.
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 pub fn sync(
@@ -137,16 +160,7 @@ pub fn sync(
     prefs: Option<Res<crate::prefs::Prefs>>,
     mut drawn: Local<(Option<Reading>, place::Memory, HeldInput)>,
 ) {
-    // The player whose map it is left the dungeon: the map goes with it.
-    if let Some(player) = duel.dungeons.open
-        && duel
-            .view
-            .as_ref()
-            .is_some_and(|view| travellers(view).iter().all(|at| at.player != player))
-    {
-        duel.dungeons.open = None;
-        duel.dungeons.read = None;
-    }
+    put_away(&mut duel);
     let (last, held, held_input) = &mut *drawn;
     let input = held_input.of(&input);
     let next = if duel.dungeons.open.is_some() {

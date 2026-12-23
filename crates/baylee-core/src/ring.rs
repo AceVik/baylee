@@ -4,8 +4,9 @@
 //! beside the dungeons' rooms ([`crate::dungeon`]), for everyone who has to
 //! say them: the client's sheet and the language-model seat's narrator.
 
-/// The Ring's four abilities in the order it gains them (CR 701.54c), in the
-/// words the rule gives them.
+/// The Ring's four abilities in the order it gains them. The first, second
+/// and fourth are said as CR 701.54c says them; in the third "that creature's
+/// controller" stands for the rule's "the blocking creature's controller".
 pub const ABILITIES: [&str; 4] = [
     "Your Ring-bearer is legendary and can't be blocked by creatures with greater power.",
     "Whenever your Ring-bearer attacks, draw a card, then discard a card.",

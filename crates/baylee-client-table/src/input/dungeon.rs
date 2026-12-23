@@ -23,8 +23,7 @@ pub(super) fn press_card(duel: &mut Duel, object: ObjectId) -> bool {
         // A question stands where the map would: its own card opens the
         // question again where it was folded away, and no other map shows.
         if asked(duel).is_some() && duel.decision_fold.is_folded(duel.decision_seq()) {
-            let seq = duel.decision_seq();
-            duel.decision_fold.toggle(seq);
+            duel.fold_decision();
         }
         return true;
     }
@@ -37,6 +36,7 @@ pub(super) fn press_card(duel: &mut Duel, object: ObjectId) -> bool {
 pub(super) fn show(duel: &mut Duel, player: Option<baylee_core::ids::PlayerId>) {
     duel.dungeons.open = player;
     duel.dungeons.read = None;
+    duel.dungeons.asked = false;
     if player.is_some() {
         // The card's own preview would stand over the map it opened.
         duel.hovered = None;
@@ -69,11 +69,16 @@ fn send(duel: &mut Duel) {
 
 /// A press on answer `index` of the map. The first takes it and shows what
 /// it leads to and gives up; the second on the same one sends it, as the
-/// button does. There is no way back out of a room.
+/// button does. There is no way back out of a room, so nothing is taken from
+/// a map nobody sees: folded to its pill, the first digit opens it.
 pub(super) fn press_answer(duel: &mut Duel, index: usize) -> bool {
     let Some((question, chosen)) = asked(duel) else {
         return false;
     };
+    if duel.decision_fold.is_folded(duel.decision_seq()) {
+        duel.fold_decision();
+        return true;
+    }
     if index < question.len() {
         if chosen == Some(index) {
             send(duel);
@@ -82,6 +87,16 @@ pub(super) fn press_answer(duel: &mut Duel, index: usize) -> bool {
         }
     }
     true
+}
+
+/// Whether the cursor keys belong to something that stands over the table
+/// beside a map opened to look: a text being typed, or a chooser.
+fn held_elsewhere(duel: &Duel) -> bool {
+    duel.browser.is_typing()
+        || duel.ability_menu.is_some()
+        || duel.cast_menu.is_some()
+        || duel.granted_menu.open
+        || crate::modesheet::standing(duel).is_some()
 }
 
 /// The keys on a map: the cursor keys walk the asked rooms or dungeons and
@@ -116,7 +131,7 @@ pub(super) fn keys(fired: Fired, duel: &mut Duel) -> bool {
         }
         return true;
     }
-    if forward == back || crate::hud::sheet_asked(duel) {
+    if forward == back || crate::hud::sheet_asked(duel) || held_elsewhere(duel) {
         return false;
     }
     let Some(at) = duel.dungeons.open.and_then(|player| {

@@ -43,6 +43,8 @@ pub struct Dungeons {
     /// The room whose words are shown: the last one tapped, or walked to with
     /// the keys. The marker's while `None`.
     pub read: Option<u8>,
+    /// A question of this seat's own has come since the map was opened.
+    pub asked: bool,
     /// The markers that have just moved.
     pub walks: baylee_client_core::dungeonmap::Walks,
 }
