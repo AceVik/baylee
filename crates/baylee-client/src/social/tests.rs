@@ -1635,6 +1635,22 @@ mod pane {
         /// The lobby signed in, the window shut to its pill, the clock at
         /// sixty frames a second. `reduce_motion` as the player set it.
         pub(super) fn new(reduce_motion: bool) -> Self {
+            let mut app = App::new();
+            app.add_plugins(MinimalPlugins);
+            let window = Window {
+                focused: true,
+                ..default()
+            };
+            Self::over(app, UiFonts::default(), window, reduce_motion)
+        }
+
+        /// The same in an app that lays out what is drawn.
+        pub(super) fn over(
+            mut app: App,
+            fonts: UiFonts,
+            window: Window,
+            reduce_motion: bool,
+        ) -> Self {
             let mut gateway = Gateway::default();
             let alice = account(&mut gateway, ALICE, "Alice#af03");
             let bob = account(&mut gateway, BOB, "Bob#0012");
@@ -1645,15 +1661,14 @@ mod pane {
                 token: "session".into(),
                 username: Some("alice".into()),
             });
-            let mut app = App::new();
-            app.add_plugins((MinimalPlugins, StatesPlugin))
+            app.add_plugins(StatesPlugin)
                 .init_state::<crate::DuelPhase>()
                 .add_message::<bevy::picking::events::PointerOver>()
                 .add_message::<bevy::picking::events::PointerOut>()
                 .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(
                     FRAME,
                 )))
-                .insert_resource(UiFonts::default())
+                .insert_resource(fonts)
                 .insert_resource(Zoom::default())
                 .insert_resource(DrawerSlide::default())
                 .insert_resource(SocialHost {
@@ -1664,10 +1679,7 @@ mod pane {
                 .insert_resource(lobby)
                 .insert_resource(prefs);
             window::install(&mut app);
-            app.world_mut().spawn(Window {
-                focused: true,
-                ..default()
-            });
+            app.world_mut().spawn(window);
             let mut rig = Self { app, gateway, bob };
             // The first frame's time is nothing; the pill's own opening is
             // over before a test looks at one.

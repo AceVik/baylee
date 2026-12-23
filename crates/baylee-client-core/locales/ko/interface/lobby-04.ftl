@@ -26,6 +26,7 @@ RoomFits = 적합
 RoomOffList = 목록에서 거부됨
 RoomDeckWarnings = 덱 경고
 RoomDeckWarned = 경고
+RoomRulesPartly = 금지 카드와 사용 가능 여부를 모두 확인하지 못했습니다
 RoomDeckUnchecked = 형식과 금지 카드 목록을 모두 확인하지 못했습니다.
 RoomDeckNoCatalog = 이 형식의 카탈로그가 없어 금지 카드와 사용 가능 여부를 모두 확인하지 못했습니다.
 RoomDeckPrivate = { $reasons } · 카드 이름은 비공개입니다

@@ -26,6 +26,7 @@ RoomFits = 使用可能
 RoomOffList = リストにより使用不可
 RoomDeckWarnings = デッキの警告
 RoomDeckWarned = 警告
+RoomRulesPartly = 禁止カードと使用可否をすべて確認できませんでした
 RoomDeckUnchecked = フォーマットと禁止カードリストの確認が完了していません。
 RoomDeckNoCatalog = このフォーマットのカタログがないため、禁止カードと使用可否をすべて確認できませんでした。
 RoomDeckPrivate = { $reasons } · カード名は非公開です

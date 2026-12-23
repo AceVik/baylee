@@ -646,7 +646,10 @@ fn lobby_side(
     mut fired: MessageReader<crate::shellkit::keys::ShellFired>,
     mut typed: MessageReader<bevy::input::keyboard::KeyboardInput>,
     stack: Option<Res<crate::shellkit::keys::ShellStack>>,
-    focus: Option<Res<bevy::input_focus::InputFocusVisible>>,
+    (focus, codes): (
+        Option<Res<bevy::input_focus::InputFocusVisible>>,
+        Option<Res<ButtonInput<KeyCode>>>,
+    ),
     phase: Option<Res<State<crate::DuelPhase>>>,
 ) {
     use baylee_client_core::shellkeys::ShellAction;
@@ -706,7 +709,20 @@ fn lobby_side(
         let free = stack.as_ref().is_some_and(|s| {
             s.live && !s.stack.field && !s.stack.modal && !s.stack.menu && !s.stack.typeahead
         });
-        if entered && free && header.is_some() && !focus.as_ref().is_some_and(|f| f.0) {
+        // A chord is another control's (`Ctrl`+`Enter` starts the table).
+        let plain = !codes.is_some_and(|codes| {
+            codes.any_pressed([
+                KeyCode::ControlLeft,
+                KeyCode::ControlRight,
+                KeyCode::SuperLeft,
+                KeyCode::SuperRight,
+                KeyCode::AltLeft,
+                KeyCode::AltRight,
+                KeyCode::ShiftLeft,
+                KeyCode::ShiftRight,
+            ])
+        });
+        if entered && plain && free && header.is_some() && !focus.as_ref().is_some_and(|f| f.0) {
             header_ask(&mut host, &mut ui, crate::lobby::ShellAsk::Chat);
             ui.swallow = true;
         }

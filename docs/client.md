@@ -12878,22 +12878,28 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   numbers. Whispers read `To Bob:` / `From Bob:`. A list scrolled more than
   half its height up shows the log's pill as "Back to the latest".
   `reduce_motion` ends every movement on its first frame.
-- **In the waiting room** (owner, 23.12.2026; `window/room.rs`). The same
-  window stands open on the room's page, under the seats, on the table's
-  own tab. The page only keeps the place free
-  (`RoomSlot`, asked for through `LobbyState::room_chat`) and the window is laid
-  over it, because the page is drawn anew and the window is not. Beside the
-  rules it takes all the height that is left and never less than five lines;
-  the seats, and the rules beside them, then scroll by themselves
-  (`List::Table`, `List::RoomRules`). In a window lower than 600, as on a
-  phone held sideways, and in the shell's phone layout it starts folded to its
-  head beneath the seats, with the count of what is unread; a press opens it.
-  How the player left it holds for that room. It takes no key by itself: a
-  press into its field, `Enter` or the header's chat button does, and only
-  then the first explanation of the encryption comes up. While one of the lobby's sheets is up it has no keys, and what
-  is said behind it stays unread. On another page it is not there. The game
-  goes on with the same conversation. A room on this device has no chat, and
-  its place stays free.
+- **In the waiting room** (owner, 23.12.2026; `window/room.rs`). The same window
+  stands open on the room's page, under the seats, on the table's own tab. The
+  page only keeps the place free (`RoomSlot`, asked for through
+  `LobbyState::room_chat`) and the window is laid over it, because the page is
+  drawn anew and the window is not. Beside the rules it takes all the height
+  that is left and never less than five lines; the seats, and the rules beside
+  them, then scroll by themselves (`List::Table`, `List::RoomRules`). It starts
+  folded to its head, with the count of what is unread, where the seats and
+  those five lines have no room together (measured once, on the page as it was
+  laid out), in a window lower than 600, as on a phone held sideways, and in the
+  shell's narrow phone layouts (`Frame::Phone`, `Frame::Compact`); a press opens
+  it. An upright phone's page is scaled down to a wider layout, and starts with
+  it open. How the player left it holds for that room, also over a lost
+  connection: the page keeps the place, and the window comes back as it was. It
+  takes no key by itself: a press into its field, `Enter` without another key
+  held (`Ctrl`+`Enter` starts the table) or the header's chat button does, and
+  only then the first explanation of the encryption comes up. While one of the
+  lobby's sheets is up (`ShellStack::sheet`) it has no keys, also where the
+  sheet comes up while one types, and what is said behind it stays unread. A
+  draft waits at the table it was typed for. On another page it is not there.
+  The game goes on with the same conversation. A room on this device has no
+  chat, and its place stays free.
 - **At the foot of the table** (owner, 22. and 23.12.2026; `window/dock.rs`). In
   a game the chat is folded at first: the tray's bubble counts what is unread,
   and a press takes the chat out, small (320 wide), at the free right end of the
@@ -15769,6 +15775,12 @@ buffer but moves focus out of hidden card/counter inputs. The desktop/tablet
 room header stays above the scroller so Start and Leave remain reachable;
 the room now has a scrollbar. Offline guidance describes local deck/AI setup
 and omits the online host-succession explanation.
+
+Where the seats stand in several rows and the window is too low for full cards
+(`ShellMetrics::low`, below 1024 at the default text step; pointer only), a
+card is low (`seat::low_cards`): the picture beside the name, one line for the
+deck, and the short controls in the line under the name. Eight seats stand
+whole above the open chat at 1280x720.
 
 Permanent annotations use renderer-independent collision placement, measured
 logical text size after layout, and occupied rectangles for card prints,

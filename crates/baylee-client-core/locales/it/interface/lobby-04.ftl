@@ -26,6 +26,7 @@ RoomFits = adatto
 RoomOffList = rifiutato dalla lista
 RoomDeckWarnings = Avvisi sul mazzo
 RoomDeckWarned = Avviso
+RoomRulesPartly = Carte bandite e legalità verificate solo in parte
 RoomDeckUnchecked = La verifica del formato e della lista delle carte bandite è incompleta.
 RoomDeckNoCatalog = Manca il catalogo per questo formato. La verifica delle carte bandite e della legalità è parziale.
 RoomDeckPrivate = { $reasons } · I nomi delle carte restano privati

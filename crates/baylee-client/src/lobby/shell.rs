@@ -303,6 +303,8 @@ pub(super) struct KitDrawn {
     frame: Frame,
     step: crate::shellkit::TextSize,
     input: crate::shellkit::InputClass,
+    /// Too low for rows of full height (`ShellMetrics::low`).
+    low: bool,
     strip: bool,
     /// Tall enough for the front door's full colophon.
     tall: bool,
@@ -467,6 +469,7 @@ pub(super) fn ui(
         frame: shell_m.frame,
         step,
         input: *kit_inputs.0,
+        low: shell_m.low,
         strip: super::header::seated(&state).is_some(),
         tall,
         front_logo,

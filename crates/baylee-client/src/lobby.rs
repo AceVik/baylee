@@ -1413,6 +1413,8 @@ mod resume;
 mod room;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 pub(crate) use room::mcp::live_controls as live_mcp_controls;
+#[cfg(test)]
+pub(crate) use room::page_testing;
 pub(crate) use room::teams::tint as team_tint;
 mod scrolling;
 pub(crate) use scrolling::WHEEL_LINE;

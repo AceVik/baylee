@@ -655,7 +655,7 @@ pub(super) fn map_button(c: &mut Commands, kit: Kit, game: &GameSummary, at: u8)
     let size = if kit.m.touch() {
         px_fixed(kit.m.hit - 4.)
     } else {
-        kit.m.px(35.)
+        px_fixed(kit.m.scaled(35.).min(kit.m.hit))
     };
     let face = c
         .spawn((

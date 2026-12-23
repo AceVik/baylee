@@ -26,6 +26,7 @@ RoomFits = passt
 RoomOffList = von der Liste abgelehnt
 RoomDeckWarnings = Deckwarnungen
 RoomDeckWarned = Warnung
+RoomRulesPartly = Bannliste und Zulässigkeit nur teilweise geprüft
 RoomDeckUnchecked = Die Prüfung von Format und Bannliste ist unvollständig.
 RoomDeckNoCatalog = Für dieses Format fehlt der Kartenkatalog. Bannliste und Zulässigkeit konnten nur teilweise geprüft werden.
 RoomDeckPrivate = { $reasons } · Kartennamen bleiben privat

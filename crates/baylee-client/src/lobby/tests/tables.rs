@@ -5,6 +5,7 @@ use super::*;
 use baylee_client_core::lobby::play::ClockChoice;
 
 mod drag;
+mod room;
 
 #[test]
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]

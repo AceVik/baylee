@@ -12,7 +12,9 @@ pub(super) fn card(commands: &mut Commands, parent: Entity, chair: Chair, accent
         compact,
         ..
     } = chair;
-    let (gap, padding) = if chair.two_rows {
+    let (gap, padding) = if chair.low {
+        (3., 4.)
+    } else if chair.two_rows {
         (2., 2.)
     } else if dense(chair) {
         (3., 5.)
@@ -71,6 +73,7 @@ pub(super) fn card(commands: &mut Commands, parent: Entity, chair: Chair, accent
                 },
             },
             surfaces::elevation_card(),
+            crate::social::window::RoomSeat,
             Pickable::IGNORE,
         ))
         .id();
@@ -99,8 +102,14 @@ fn dense(chair: Chair) -> bool {
     chair.state.lobby.games()[chair.index].seats.len() > 4
 }
 
+/// A low card's picture and the two lines beside it.
+const LOW: f32 = 56.;
+
 fn height(chair: Chair) -> Val {
     let m = chair.kit.m;
+    if chair.low {
+        return chair.kit.m.px(LOW);
+    }
     px_fixed((2. * m.hit).max(m.scaled(if chair.compact { 88. } else { 112. })))
 }
 
@@ -111,18 +120,85 @@ fn rail_width(kit: Kit) -> Val {
 /// Keep long titles and rank ribbons free to use the full line below the
 /// portrait. The inspect and drag area only owns the column between the
 /// action rails, including the grip and the centre of those two lines.
-pub(super) fn inspect_area(kit: Kit) -> Node {
-    Node {
+pub(super) fn inspect_area(chair: Chair) -> (Node, ZIndex) {
+    let kit = chair.kit;
+    if chair.low {
+        // The whole of it, under the few controls that stand there.
+        let node = Node {
+            position_type: PositionType::Absolute,
+            top: px_fixed(0.),
+            bottom: px_fixed(0.),
+            left: px_fixed(0.),
+            right: px_fixed(0.),
+            ..default()
+        };
+        return (node, ZIndex(-1));
+    }
+    let node = Node {
         position_type: PositionType::Absolute,
         top: px_fixed(0.),
         bottom: px_fixed(0.),
         left: rail_width(kit),
         right: rail_width(kit),
         ..default()
+    };
+    (node, ZIndex::default())
+}
+
+/// Where a chair's small things stand around its picture and name: in two
+/// rails beside the picture, or on a low card in the two lines beside it, the
+/// number over the picture's corner.
+#[derive(Clone, Copy)]
+pub(super) struct Sides {
+    pub(super) number: Entity,
+    pub(super) map: Entity,
+    pub(super) life: Entity,
+    pub(super) tools: Entity,
+}
+
+impl Sides {
+    pub(super) fn of(commands: &mut Commands, chair: Chair) -> Self {
+        if !chair.low {
+            let left = side(commands, chair, true);
+            let right = side(commands, chair, false);
+            return Self {
+                number: left,
+                map: left,
+                life: right,
+                tools: right,
+            };
+        }
+        let mut held = |corner: bool| {
+            commands
+                .spawn((
+                    Node {
+                        position_type: if corner {
+                            PositionType::Absolute
+                        } else {
+                            PositionType::Relative
+                        },
+                        top: px_fixed(0.),
+                        left: px_fixed(0.),
+                        align_items: AlignItems::Center,
+                        column_gap: chair.kit.m.px(4.),
+                        flex_shrink: 0.,
+                        ..default()
+                    },
+                    Pickable::IGNORE,
+                ))
+                .id()
+        };
+        let tools = held(false);
+        Self {
+            number: held(true),
+            map: tools,
+            life: held(false),
+            tools,
+        }
     }
 }
 
-pub(super) fn side(commands: &mut Commands, chair: Chair, left: bool) -> Entity {
+fn side(commands: &mut Commands, chair: Chair, left: bool) -> Entity {
     commands
         .spawn((
             Node {
@@ -148,7 +224,11 @@ pub(super) fn portrait(commands: &mut Commands, chair: Chair) -> Entity {
         .spawn((
             Node {
                 height: height(chair),
-                width: percent(100),
+                width: if chair.low {
+                    chair.kit.m.px(LOW)
+                } else {
+                    percent(100)
+                },
                 flex_shrink: 0.,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,

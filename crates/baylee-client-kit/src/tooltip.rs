@@ -1,5 +1,7 @@
 //! Measured rich details stay within the viewport, including near its lower edge.
-use super::controls::{Disabled, FloatingTooltip, FocusTooltip, Tooltip, TooltipHold};
+use super::controls::{
+    Disabled, FloatingTooltip, FocusTooltip, Tooltip, TooltipFrame, TooltipHold,
+};
 use super::px_fixed;
 use bevy::picking::hover::PickingInteraction;
 use bevy::prelude::*;
@@ -49,13 +51,13 @@ pub fn place_detail_tooltips(
             Entity,
             &Tooltip,
             Option<&PickingInteraction>,
-            (Has<Disabled>, Option<&TooltipHold>),
+            (Has<Disabled>, Option<&TooltipHold>, Option<&TooltipFrame>),
             &ComputedNode,
             &UiGlobalTransform,
         ),
         With<FocusTooltip>,
     >,
-    parents: Query<&ChildOf>,
+    (parents, frames): (Query<&ChildOf>, Query<&ComputedNode>),
     children: Query<&Children>,
     owner_vis: Query<&Visibility, Without<FloatingTooltip>>,
     owner_nodes: Query<&Node, Without<FloatingTooltip>>,
@@ -73,7 +75,7 @@ pub fn place_detail_tooltips(
     let canvas = windows.single().map_or(Vec2::new(1280.0, 800.0), |w| {
         crate::scale::space(w, ui.as_deref())
     });
-    for (owner, tip, interaction, (is_disabled, hold), owner_c, owner_t) in &owners {
+    for (owner, tip, interaction, (is_disabled, hold, frame), owner_c, owner_t) in &owners {
         let Ok((mut shown, mut node, tip_c)) = tips.get_mut(tip.0) else {
             continue;
         };
@@ -105,7 +107,8 @@ pub fn place_detail_tooltips(
             continue;
         }
         let owner_rect = Rect::from_center_size(owner_t.translation * owner_inv, owner_size);
-        let at = detail_anchor(owner_rect, measured, canvas);
+        let frame = frame.and_then(|f| frames.get(f.0).ok().zip(globals.get(f.0).ok()));
+        let at = detail_anchor(within(owner_rect, frame), measured, canvas);
         node.left = px_fixed(at.x);
         node.top = px_fixed(at.y);
         node.right = Val::Auto;
@@ -123,6 +126,20 @@ pub fn place_detail_tooltips(
             }
         }
         *shown = Visibility::Visible;
+    }
+}
+
+/// The owner as tall as it is and as wide as the frame it lines up with.
+pub fn within(owner: Rect, frame: Option<(&ComputedNode, &UiGlobalTransform)>) -> Rect {
+    let Some((node, at)) = frame.filter(|(node, _)| node.size().x > 0.0) else {
+        return owner;
+    };
+    let scale = node.inverse_scale_factor();
+    let half = node.size().x * scale * 0.5;
+    let centre = at.translation.x * scale;
+    Rect {
+        min: Vec2::new(centre - half, owner.min.y),
+        max: Vec2::new(centre + half, owner.max.y),
     }
 }
 
