@@ -112,6 +112,19 @@ impl Duel {
                 ))
             },
         );
+        // Other tokens than those about to be created: the note names both.
+        if let Some(offer) = self
+            .interaction
+            .as_ref()
+            .filter(|_| self.cast_menu.is_none())
+            .and_then(|i| {
+                i.token_offer(lang, &|token| {
+                    crate::face::offered_token_name(token, texts, lang)
+                })
+            })
+        {
+            headline = offer;
+        }
         if self
             .cast_menu
             .as_ref()

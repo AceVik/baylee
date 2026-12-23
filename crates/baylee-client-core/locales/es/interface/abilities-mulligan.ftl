@@ -72,6 +72,29 @@ ContinueRemovingCounters =
        *[other] { $count } contadores más
     }? No detiene la eliminación.
 UseTheOptionalAbility = Esta habilidad es opcional. ¿Usarla?
+TokenOffer = ¿Crear { $accepted } en vez de { $declined }?
+TokenOfferCopy = Elige un permanente para crear { $accepted } en vez de { $declined }, o no elijas ninguno.
+TokenOfferAgain = { $question } (Si dices que no, se te preguntará otra vez tras los demás reemplazos).
+TokenOfferKind =
+    { $count ->
+        [one] { $count } ficha de { $token }
+       *[other] { $count } fichas de { $token }
+    }
+TokenOfferCard =
+    { $count ->
+        [one] { $count } copia de { $card }
+       *[other] { $count } copias de { $card }
+    }
+TokenOfferChosen =
+    { $count ->
+        [one] { $count } copia de él
+       *[other] { $count } copias de él
+    }
+TokenOfferOthers =
+    { $count ->
+        [one] { $count } ficha distinta
+       *[other] { $count } fichas distintas
+    }
 TopOfLibraryOrBottom = Tu carta va a tu biblioteca. ¿Encima? (No la pone debajo).
 ClashPutOnBottom = ¿Poner la carta mostrada debajo de tu biblioteca? (No la deja encima).
 TakeOneOfType = Pon hasta una carta de { $card_type } en tu mano

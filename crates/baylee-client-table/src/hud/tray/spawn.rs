@@ -694,16 +694,20 @@ pub(super) fn spawn_tray(
                 }
             )
         {
-            let line = target_context_line(
-                commands,
-                fonts,
-                &answering.prompt_in(view).headline(
+            let offer = faces.texts.and_then(|texts| {
+                answering.token_offer(lang, &|token| {
+                    crate::face::offered_token_name(token, texts, lang)
+                })
+            });
+            let question = offer.unwrap_or_else(|| {
+                answering.prompt_in(view).headline(
                     lang,
                     baylee_client_core::Turn::for_player(view, view.seat),
                     Some(statics),
                     false,
-                ),
-            );
+                )
+            });
+            let line = target_context_line(commands, fonts, &question);
             commands.entity(head).add_child(line);
         }
     }

@@ -73,6 +73,25 @@ ContinueRemovingCounters =
        *[other] { $count } Marken
     } entfernen? „Nein“ beendet das Entfernen.
 UseTheOptionalAbility = Diese Fähigkeit ist optional. Einsetzen?
+TokenOffer = { $accepted } statt { $declined } erzeugen?
+TokenOfferCopy = Wähle ein Permanent, um { $accepted } statt { $declined } zu erzeugen, oder wähle keines.
+TokenOfferAgain = { $question } (Lehnst du ab, wirst du nach den anderen Ersatzeffekten noch einmal gefragt.)
+TokenOfferKind = { $count }× { $token }
+TokenOfferCard =
+    { $count ->
+        [one] { $count } Kopie von { $card }
+       *[other] { $count } Kopien von { $card }
+    }
+TokenOfferChosen =
+    { $count ->
+        [one] { $count } Kopie davon
+       *[other] { $count } Kopien davon
+    }
+TokenOfferOthers =
+    { $count ->
+        [one] { $count } anderen Spielstein
+       *[other] { $count } andere Spielsteine
+    }
 TopOfLibraryOrBottom = Deine Karte kommt in deine Bibliothek. Oben drauf? („Nein“ legt sie nach unten.)
 ClashPutOnBottom = Aufgedeckte Karte unter deine Bibliothek legen? („Nein“ lässt sie oben.)
 TakeOneOfType = Nimm bis zu eine Karte vom Typ { $card_type } auf deine Hand

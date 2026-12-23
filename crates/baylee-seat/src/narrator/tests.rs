@@ -2552,6 +2552,7 @@ mod pay_life;
 mod power_surge;
 mod raised;
 mod suspend;
+mod token_offer;
 mod triage;
 mod trigger_order;
 mod upkeep_payments;

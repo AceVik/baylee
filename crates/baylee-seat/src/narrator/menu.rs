@@ -22,6 +22,7 @@ use baylee_engine::choice::{
     CastModeDesc, CastModeKind, LegalActions, NumberPrompt, Pending, PlayerAction, TargetPrompt,
     YesNoPrompt,
 };
+use baylee_engine::engine::{NotedToken, TokensInsteadNote};
 use baylee_view::{ManaPoolView, PublicObject};
 use serde_json::Value;
 use std::fmt::Write as _;
@@ -1915,6 +1916,20 @@ fn reveal_guess_words(
         format!("reveal {whose} hand"),
         format!("do not reveal {whose} hand"),
     )
+}
+
+/// The English name of a token an offer lists: a registry token's, or the
+/// card's a copy is made of.
+fn offered_token_name(token: NotedToken) -> Option<String> {
+    let name = match token {
+        NotedToken::Token(id) => baylee_cards::tokens::by_token_id(id)?.name,
+        NotedToken::Card(card, face) => {
+            let faces = baylee_cards::by_index(card)?.faces;
+            faces.get(usize::from(face))?.name
+        }
+        NotedToken::Chosen | NotedToken::Unnamed => return None,
+    };
+    Some(name.to_string())
 }
 
 fn may_do_words() -> (String, String, String) {

@@ -67,6 +67,13 @@ ContinueRemovingCounters =
        *[other] { $count }個のカウンター
     }を取り除く？「いいえ」で終了。
 UseTheOptionalAbility = この能力は任意です。使う？
+TokenOffer = { $declined }の代わりに{ $accepted }を生成する？
+TokenOfferCopy = パーマネントを選ぶと、{ $declined }の代わりに{ $accepted }を生成する。選ばなくてもよい。
+TokenOfferAgain = { $question }（「いいえ」なら、他の置換の後でもう一度聞かれる）
+TokenOfferKind = { $token }・トークン{ $count }個
+TokenOfferCard = { $card }のコピー{ $count }個
+TokenOfferChosen = そのコピー{ $count }個
+TokenOfferOthers = 他のトークン{ $count }個
 TopOfLibraryOrBottom = あなたのカードをライブラリーに置く。一番上に置く？（「いいえ」なら一番下）
 ClashPutOnBottom = 公開したカードをライブラリーの一番下に置く？（「いいえ」なら一番上に残す）
 TakeOneOfType = { $card_type }カードを最大1枚手札に加える

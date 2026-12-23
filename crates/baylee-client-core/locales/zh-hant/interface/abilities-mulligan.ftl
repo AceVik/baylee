@@ -67,6 +67,13 @@ ContinueRemovingCounters =
        *[other] { $count } 個指示物
     }？選否則停止移去。
 UseTheOptionalAbility = 此異能可選擇使用。使用嗎？
+TokenOffer = 改為派出{ $accepted }，而不是{ $declined }？
+TokenOfferCopy = 選擇一個永久物，以派出{ $accepted }，而不是{ $declined }；也可以不選。
+TokenOfferAgain = { $question }（若拒絕，其他替代之後會再問一次。）
+TokenOfferKind = 
+TokenOfferCard = 
+TokenOfferChosen = 
+TokenOfferOthers = 
 TopOfLibraryOrBottom = 你的牌將進入牌庫。置於頂端？（選否則置於底部。）
 ClashPutOnBottom = 將展示的牌置於你的牌庫底？（選否則留在頂端。）
 TakeOneOfType = 將至多一張 { $card_type } 牌置入你手上

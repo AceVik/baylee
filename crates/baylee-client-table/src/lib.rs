@@ -2220,6 +2220,9 @@ mod log_feed_tests;
 #[cfg(test)]
 mod teardown_tests;
 
+#[cfg(test)]
+mod token_offer_tests;
+
 /// A [`baylee_view::PublicObject`] carrying the registry card of that name.
 ///
 /// [`baylee_client_core::test_support::printed`] takes the index as a plain
