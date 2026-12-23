@@ -311,6 +311,7 @@ mod tests {
                 name: "Friday".to_owned(),
                 seats: 2,
                 players: vec!["Ada".to_owned(), "AI".to_owned()],
+                product: None,
             },
             view,
             host: true,

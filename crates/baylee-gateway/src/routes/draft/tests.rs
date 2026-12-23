@@ -19,7 +19,14 @@ fn player(name: &str) -> Player {
 fn pod(n: usize) -> Pod {
     let source = DraftSource::Baylee { set: None };
     let draft = Draft::new(&source, vec![false; n], 53).expect("shuffled deal");
-    let mut pod = Pod::new(player("Ada"), "Draft".to_owned(), n, draft, 0);
+    let mut pod = Pod::new(
+        player("Ada"),
+        "Draft".to_owned(),
+        (&source).into(),
+        n,
+        draft,
+        0,
+    );
     pod.join(player("Bo"));
     pod
 }
@@ -173,7 +180,7 @@ fn a_confirmed_duel_uses_only_registered_copies_and_can_be_reclaimed_once_per_ac
     }
     let id = game.id.clone();
     lobby.games.insert(id.clone(), game);
-    pod.round.record(1, id.clone(), 12);
+    pod.launched(1, id.clone(), 12);
     assert!(pod.confirm(1, 1, 13).is_err());
     pod.advance(&lobby, 500);
     assert_eq!(pod.table(0, &lobby, 500).game_id.as_ref(), Some(&id));
@@ -207,7 +214,7 @@ fn after_timeout_the_house_plays_without_claiming_the_absent_account() {
         .err()
         .expect("blocked card");
     assert!(!body.error.contains("hidden"));
-    pod.round.record(0, game.id, 120);
+    pod.launched(0, game.id, 120);
     pod.advance(&Lobby::default(), 130);
     assert_eq!(pod.round.number, 2);
     assert!(pod.confirm(0, 1, 131).is_err());
@@ -233,7 +240,7 @@ fn the_next_round_waits_for_every_launched_table_and_skips_unclaimed_pairs_only_
             now,
         ));
         let id = game.id.clone();
-        pod.round.record(seat, id.clone(), now);
+        pod.launched(seat, id.clone(), now);
         lobby.games.insert(id.clone(), game);
         id
     };
@@ -249,9 +256,56 @@ fn the_next_round_waits_for_every_launched_table_and_skips_unclaimed_pairs_only_
     pod.advance(&lobby, 301);
     assert_eq!(pod.round.number, 2);
     // A reaped game counts as finished. Unclaimed seats still have time.
-    pod.round.record(0, "reaped".to_owned(), 310);
+    pod.launched(0, "reaped".to_owned(), 310);
     pod.advance(&lobby, 549);
     assert_eq!(pod.round.number, 2);
     pod.advance(&lobby, 550);
     assert_eq!(pod.round.number, 3);
+}
+
+#[test]
+fn standings_count_what_the_engine_named_and_close_what_was_never_played() {
+    use baylee_cards::draft::MatchResult::{Drawn, Lost, Open, Running, Skipped, Won};
+    fn results(pod: &Pod, seat: usize) -> Vec<baylee_cards::draft::MatchResult> {
+        let rows = pod.standings().rows;
+        let row = rows.iter().find(|row| row.seat == seat).unwrap();
+        row.matches.iter().map(|m| m.result).collect()
+    }
+    fn play(pod: &mut Pod, seat: usize, game: &str, winners: Option<&[u32]>) {
+        let round = pod.round.number;
+        pod.launched(seat, game.to_owned(), 10);
+        assert_eq!(results(pod, seat)[round - 1], Running);
+        assert!(!pod.ended("another game", &[0]));
+        if let Some(winners) = winners {
+            assert!(pod.ended(game, winners));
+        }
+    }
+    // The lobby knows none of these games, so each counts as over.
+    let lobby = Lobby::default();
+    let mut pod = complete(4);
+    assert_eq!(results(&pod, 0), [Open; 3]);
+    // Round 1: Bo opens the game against Ada, so Bo is its seat 0.
+    assert_eq!(pod.round.opponent(1), 0);
+    play(&mut pod, 1, "a", Some(&[0]));
+    pod.advance(&lobby, 11);
+    assert_eq!(results(&pod, 1), [Won, Open, Open]);
+    assert_eq!(results(&pod, 0), [Lost, Open, Open]);
+    assert_eq!(results(&pod, 2), [Skipped, Open, Open]);
+    // Round 2: one game dies without a word, the other is a draw.
+    assert_eq!(pod.round.number, 2);
+    play(&mut pod, 0, "b", None);
+    play(&mut pod, 1, "c", Some(&[]));
+    pod.advance(&lobby, 21);
+    assert_eq!(results(&pod, 0), [Lost, Drawn, Open]);
+    assert_eq!(results(&pod, 1), [Won, Drawn, Open]);
+    let rows = pod.standings().rows;
+    assert_eq!((rows[0].seat, rows[0].wins, rows[0].draws), (1, 1, 1));
+    let order: Vec<_> = rows.iter().map(|row| row.seat).collect();
+    assert_eq!(order, [1, 0, 2, 3]);
+    for row in &rows {
+        for (round, m) in row.matches.iter().enumerate() {
+            let other = rows.iter().find(|r| r.seat == m.opponent).unwrap();
+            assert_eq!(other.matches[round].opponent, row.seat);
+        }
+    }
 }

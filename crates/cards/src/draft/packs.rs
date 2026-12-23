@@ -1,8 +1,9 @@
 //! Deal in round order, then seat order. Only the server (or local pod)
-//! has the seed. Edition sheets and cubes are validated in full before
-//! any pack opens. Only Baylee packs may omit unavailable cards.
+//! has the seed. Real boosters and cubes are validated in full before any
+//! pack opens. Only Baylee packs may omit unavailable cards.
 
-mod sheets;
+mod boosters;
+pub(super) mod sheets;
 #[cfg(test)]
 mod tests;
 
@@ -35,6 +36,12 @@ pub enum DraftSource {
         /// English card names or counted deck rows, up to 1,000 copies.
         cards: Vec<String>,
     },
+    /// The boosters a set was sold in, for a set whose every card is here.
+    /// A gateway up to 0.4.4 refuses this name; it also has no list of sets.
+    Booster {
+        /// A code from [`super::DraftSets`].
+        set: String,
+    },
 }
 
 impl DraftSource {
@@ -52,9 +59,11 @@ impl DraftSource {
     }
 
     /// Number of boosters each chair opens.
-    pub const fn rounds(&self) -> usize {
+    #[must_use]
+    pub fn rounds(&self) -> usize {
         match self {
             Self::Edition { .. } => 6,
+            Self::Booster { set } => sheets::product(set).map_or(3, sheets::Product::rounds),
             Self::Baylee { .. } | Self::Cube { .. } => 3,
         }
     }
@@ -72,12 +81,15 @@ pub(super) fn deal(
     let count = source.rounds() * seats;
     let eligible = |id| playable(id) && allowed(id);
     match source {
-        DraftSource::Edition { set } | DraftSource::Baylee { set: Some(set) }
+        DraftSource::Edition { set }
+        | DraftSource::Booster { set }
+        | DraftSource::Baylee { set: Some(set) }
             if set.len() > 5 || !set.bytes().all(|c| c.is_ascii_alphanumeric()) =>
         {
             Err("Invalid draft set code.".into())
         }
-        DraftSource::Edition { set } => sheets::edition(set, seats, &eligible, &mut rng),
+        DraftSource::Edition { set } => boosters::edition(set, seats, &eligible, &mut rng),
+        DraftSource::Booster { set } => boosters::boosters(set, seats, &eligible, &mut rng),
         DraftSource::Cube { cards } => cube(cards, count * SIZE, &eligible, &mut rng),
         DraftSource::Baylee { set } => {
             let mut pool = sheets::pool(set.as_deref(), &eligible)?;
@@ -86,7 +98,7 @@ pub(super) fn deal(
     }
 }
 
-fn playable(id: CardIndex) -> bool {
+pub(super) fn playable(id: CardIndex) -> bool {
     crate::by_index(id).is_some_and(|def| {
         let types = def.faces[0].types;
         def.is_fully_read()
@@ -102,8 +114,7 @@ fn shuffle<T>(values: &mut [T], rng: &mut Rng) {
     }
 }
 
-// Partial Fisher–Yates. Repeated sheet entries give a card its weight,
-// but picking one copy excludes its other entries for this pack.
+// Partial Fisher–Yates, passing over what a colour already put in the pack.
 fn draw(pack: &mut Pack, sheet: &mut [CardIndex], until: usize, rng: &mut Rng) {
     for i in 0..sheet.len() {
         if pack.len() == until {

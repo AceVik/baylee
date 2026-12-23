@@ -3,14 +3,17 @@
 
 mod bot;
 mod packs;
+mod sets;
 mod wire;
 
 use crate::decks::{DeckCard, LoadedDeck};
 use baylee_core::generated::index::{FOREST, ISLAND, MOUNTAIN, PLAINS, SWAMP};
 use baylee_core::ids::CardIndex;
 pub use packs::DraftSource;
+pub use sets::{DraftSet, DraftSets, MISSING_NAMED, PackKind, PackSlot, SlotKind, draft_sets};
 pub use wire::{
-    DraftAction, DraftLobby, DraftPhase, DraftRequest, DraftRoom, DraftTable, DraftView,
+    DraftAction, DraftLobby, DraftMatch, DraftPhase, DraftProduct, DraftRequest, DraftRoom,
+    DraftStanding, DraftStandings, DraftTable, DraftView, MatchResult, ProductKind,
 };
 
 #[cfg(test)]

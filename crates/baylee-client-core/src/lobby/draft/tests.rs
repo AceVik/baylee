@@ -17,6 +17,7 @@ fn snapshot(draft: &Draft, id: &str) -> DraftLobby {
                 name: "Pod".into(),
                 seats: 2,
                 players: vec!["Me".into(), "Bot".into()],
+                product: None,
             },
             host: true,
             view: draft.view(0),

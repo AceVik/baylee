@@ -6395,13 +6395,29 @@ externally tagged object, for example
 `Baylee` takes an optional set code and `Cube` takes `cards`, English names
 or counted rows, 45 copies per seat minimum and 1,000 copies maximum.
 Both deal three boosters of 15 per seat. `Edition` takes `set` (DRK, FEM
-or CHAOS) and deals six boosters of eight per seat. The request limit is
+or CHAOS) and deals six boosters of eight per seat. `Booster` takes `set`
+and deals the boosters that set was sold in: three per seat, or six where a
+booster holds eight cards. The gateway refuses it with 400 unless every card
+those boosters can hold is playable in its build and not blocked. A gateway up
+to 0.4.4 does not know `Booster` and refuses the request. The request limit is
 64 KiB. Up to 128 pods can be held concurrently. Each account can make 60
 requests in ten seconds. Creating a draft and launching a game each use the
 normal game allowance.
 
+`GET /lobby/draft/sets` lists every set with a booster, newest first
+(`DraftSets`): code, name, release day, the kind and size of its booster, what
+one booster holds, how many cards are `missing` in this gateway's build (the
+first 40 by name) and which cards are `replaced` because no table can play them
+as printed. A set without missing cards is opened with `Booster`, the others
+with `Baylee` where `baylee` says so. The answer also names the whole time of a
+pick and of deck construction. `GET /lobby/draft/{id}/standings` gives a
+participant the round robin (`DraftStandings`): every chair, best first, with
+its match in every round. Both routes are newer than 0.4.4. A client that gets
+404 offers Baylee packs, the two editions and cubes, and shows no standings.
+
 `DraftLobby.rooms` gives the identifier, name, size and handles in seating
-order. Only a participant receives `current`, including `room` and `host`.
+order, and in `product` what the table opens. A cube's product names no card.
+Only a participant receives `current`, including `room` and `host`.
 After the deal, `current.view` carries only that chair's pack, pool and main
 deck beside the basic lands, progress and ready flags. No request chooses
 a chair or supplies a shuffle seed. Each pick allows 60 seconds and deck
@@ -6417,6 +6433,10 @@ first player may press Play again for a house substitute. Each pairing runs
 at most once. Once the first match has started, unclaimed pairings stop
 holding up the round after four minutes. All running games must finish before
 the next round. The last round ends with `done`.
+The standings order chairs by matches won, then by the share of their played
+matches they won, then by chair. A match is one game. `Drawn` also stands for a
+game that ended without the engine naming a winner. `Skipped` is a match the
+round went on without: two house players, or a pairing nobody claimed.
 
 The gateway checks both registered decks against current blocks, checks
 participation under the lobby lock and orders an ordinary engine without
