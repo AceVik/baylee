@@ -397,6 +397,28 @@ pub(super) static PROTECTION_COLORS: [baylee_cards_dsl::Filter; 5] = [
     baylee_cards_dsl::Filter::HasColor(ColorSet::of(baylee_core::color::Color::Green)),
 ];
 
+/// `modifier` with the color chosen in this resolution in it: "you gain
+/// protection from the color of your choice until end of turn" is about that
+/// color from here on, whatever becomes of the source and whatever is chosen
+/// next (CR 608.2h, 611.2c). `None` when no color was chosen, and the effect
+/// then does nothing.
+pub(super) fn with_chosen_color(
+    state: &GameState,
+    res: &Resolution,
+    modifier: baylee_cards_dsl::Modifier,
+) -> Option<baylee_cards_dsl::Modifier> {
+    use baylee_cards_dsl::{Filter, Modifier};
+    let Modifier::PlayerProtectionFrom {
+        who,
+        from: Filter::ChosenColor,
+    } = modifier
+    else {
+        return Some(modifier);
+    };
+    let from = PROTECTION_COLORS.get(res.source_chosen_color(state)? as usize)?;
+    Some(Modifier::PlayerProtectionFrom { who, from })
+}
+
 /// Registers "protection from `color`" on `target` for `duration`, if it is
 /// still on the battlefield — the answer to [`AwaitingOp::ProtectionColor`].
 pub(super) fn grant_protection_from(

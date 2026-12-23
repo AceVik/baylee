@@ -2484,6 +2484,7 @@ pub(super) fn exec_immediate(
             {
                 return None;
             }
+            let modifier = super::answers::with_chosen_color(state, res, modifier)?;
             let bound_seats = resolution_bound_seats(state, res, you, &modifier);
             if matches!(bound_seats.as_deref(), Some([])) {
                 return None;
