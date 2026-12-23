@@ -179,6 +179,14 @@ fn recount(state: &Shared, game_id: &str, joined: bool) -> Option<lobby::EngineL
     link
 }
 
+/// Whether a spectator who has just arrived is sent `envelope`: the opening
+/// payload, with which the table they asked for begins (field 13 of
+/// `Envelope`), or the word that the game was closed (field 39). Whatever else
+/// comes before the payload belongs to a stream that was running without them.
+fn begins_a_table(envelope: &[u8]) -> bool {
+    envelope.starts_with(&[0x6a]) || envelope.starts_with(&[0xba, 0x02])
+}
+
 /// One spectator's socket: the game's public stream out, nothing in.
 pub(crate) async fn run_watch_socket(
     state: Shared,
@@ -217,6 +225,8 @@ pub(crate) async fn run_watch_socket(
         state.social.watch_start(account, &game_id);
     }
     tracing::info!(game_id, "spectator socket opened");
+    // Whether the table they asked for has begun to come.
+    let mut begun = false;
     loop {
         tokio::select! {
             biased;
@@ -231,6 +241,8 @@ pub(crate) async fn run_watch_socket(
                 let lagged = match update {
                     Ok(bytes) => {
                         if !live.stands(crate::sessions::now()) { break; }
+                        begun |= begins_a_table(&bytes);
+                        if !begun { continue; }
                         let Ok(lagged) =
                             super::seat_socket::send_broadcast_batch(&mut socket, bytes, &mut rx)
                                 .await
@@ -264,4 +276,25 @@ pub(crate) async fn run_watch_socket(
     }
     recount(&state, &game_id, false);
     tracing::info!(game_id, "spectator socket closed");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use prost::Message as _;
+
+    #[test]
+    fn a_spectator_is_sent_nothing_before_their_table() {
+        use v1::envelope::Msg;
+        let begins = |msg| begins_a_table(&v1::Envelope { msg: Some(msg) }.encode_to_vec());
+        assert!(begins(Msg::GameStatic(v1::GameStaticMsg {
+            statics: vec![1],
+            ..v1::GameStaticMsg::default()
+        })));
+        assert!(begins(Msg::GameClosed(v1::GameClosed::default())));
+        assert!(!begins(Msg::StateDelta(v1::StateDelta::default())));
+        assert!(!begins(Msg::ChoiceRequest(v1::ChoiceRequest::default())));
+        assert!(!begins(Msg::Spectators(v1::Spectators { count: 0 })));
+        assert!(!begins(Msg::Curtain(v1::Curtain::default())));
+    }
 }

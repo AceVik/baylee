@@ -258,8 +258,8 @@ async fn only_an_administrators_session_opens_the_door() {
     for path in READS {
         assert_eq!(house.get(None, path).0, 401, "{path} without a session");
     }
-    // An address has ten wrong tries in five minutes, so one route stands for
-    // the three from here: one guard is in front of all of them.
+    // One route stands for the three from here: one guard is in front of all of
+    // them.
     let door = READS[0];
     assert_eq!(house.get(Some(&player), door).0, 401, "a player's session");
     assert_eq!(
@@ -391,7 +391,7 @@ async fn a_right_that_ended_opens_nothing() {
 }
 
 #[test]
-fn wrong_bearers_shut_out_their_own_address_and_a_session_has_a_budget() {
+fn junk_shuts_out_junk_and_a_session_has_a_budget() {
     let house = House::with(
         "manage_limits",
         &[("BAYLEE_TRUSTED_PROXIES", "127.0.0.1".into())],
@@ -407,8 +407,22 @@ fn wrong_bearers_shut_out_their_own_address_and_a_session_has_a_budget() {
     let shut = ask("203.0.113.9", "wrong");
     assert_eq!(status_of(&shut), 429);
     assert!(shut.to_lowercase().contains("retry-after: 300"));
-    // The stranger's failures are the stranger's.
-    let mut answered = 0;
+    // An administrator behind the same address is not shut out with them.
+    assert_eq!(status_of(&ask("203.0.113.9", &admin)), 200);
+
+    // Only a bearer nobody here has counts: not a request without one, and not
+    // an administrator's page that asks on after Central's word grew old.
+    let shared = "203.0.113.10";
+    let stale = house.stub.sign_in_admin(house.port(), COLLEAGUE, 16 * 60);
+    for _ in 0..12 {
+        let bare = format!("X-Forwarded-For: {shared}\r\n");
+        let bare = raw(house.port(), "GET", READS[2], &bare);
+        assert_eq!(status_of(&bare), 401);
+        assert_eq!(status_of(&ask(shared, &stale)), 401);
+    }
+    assert_eq!(status_of(&ask(shared, "wrong")), 401, "the first of ten");
+
+    let mut answered = 1;
     let refused = loop {
         let answer = ask("198.51.100.7", &admin);
         match status_of(&answer) {
@@ -478,6 +492,48 @@ async fn ending_a_game_takes_centrals_word_of_this_moment() {
     let account = house.stub.account(ADMIN).to_string();
     assert!(line.contains(&account), "who ended it: {line}");
     assert!(line.contains(&game), "which game: {line}");
+}
+
+/// A token of Central's is good for one thing: following one game, ending one,
+/// signing in or carrying the session on.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_token_that_was_used_does_nothing_more() {
+    let house = House::new("manage_once");
+    let port = house.port();
+    let _agent = common::attach_agent(&house.gw).await;
+    let player = linked(&house.gw, &house.stub, PLAYER);
+    let (game, seat) = house.game(&player, "");
+    let _seat = common::dial_seat(port, &game, &seat).await;
+    let admin = house.admin();
+    let show = |path: &str, bearer: Option<&str>, token: &str, reason: Option<&str>| {
+        let mut body = serde_json::json!({ "token": token });
+        if let Some(reason) = reason {
+            body["reason"] = reason.into();
+        }
+        http(port, "POST", path, bearer, &body.to_string()).0
+    };
+    let (watch, close) = (
+        format!("/manage/games/{game}/watch"),
+        format!("/manage/games/{game}/close"),
+    );
+    let follow = |token: &str| show(&watch, Some(&admin), token, None);
+    let end = |token: &str| show(&close, Some(&admin), token, Some("over"));
+    let token = || house.stub.admin_token(port, ADMIN, 0);
+
+    let used = token();
+    assert_eq!(follow(&used), 200);
+    assert_eq!(end(&used), 403, "a token to follow with ends nothing");
+    assert_eq!(follow(&used), 403, "nor does it follow twice");
+    let elsewhere = token();
+    let nowhere = "/manage/games/nowhere/close";
+    assert_eq!(show(nowhere, Some(&admin), &elsewhere, Some("over")), 404);
+    assert_eq!(end(&elsewhere), 403, "it was for another game");
+    for path in ["/auth/central/admin", "/auth/central/refresh"] {
+        let used = token();
+        assert_eq!(show(path, None, &used, None), 200, "{path}");
+        assert_eq!(end(&used), 403, "it went to {path}");
+    }
+    assert_eq!(end(&token()), 202, "one of its own ends the game");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -594,8 +650,22 @@ async fn nobody_notices_an_administrator_who_follows_a_game() {
     assert_eq!(to_public, to_unseen, "one stream for both");
     assert_eq!(house.gw.logs().lines().count(), lines, "no line in the log");
 
+    // Whoever comes while only the unseen one is there finds a table that
+    // begins with them: the opening payload first, and they are the only one.
+    drop(public);
+    drained(&mut unseen).await;
+    let mut public = house.spectator(&friend, &game).await;
+    let first = tokio::time::timeout(common::WAIT_BUDGET, common::next_msg(&mut public)).await;
+    assert!(
+        matches!(first, Ok(Some(v1::envelope::Msg::GameStatic(_)))),
+        "{first:?}"
+    );
+    let arrived = public_table(&mut public).await;
+    assert_eq!(arrived, public_table(&mut unseen).await, "one table");
+
     drop(unseen);
     drained(&mut seat).await;
+    drained(&mut public).await;
     assert_eq!(told(&house, &player, &admin, &game), before);
 }
 
@@ -675,6 +745,25 @@ async fn following_is_bounded_and_ends_with_the_right() {
         401,
         "bought under a right that is over"
     );
+}
+
+/// An operator may switch following a game off, and the rest of the door stays
+/// open.
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_follows_a_game_where_it_is_switched_off() {
+    let house = House::with("manage_off", &[("BAYLEE_ADMIN_WATCH", "off".to_owned())]);
+    let _agent = common::attach_agent(&house.gw).await;
+    let player = linked(&house.gw, &house.stub, PLAYER);
+    let (game, seat) = house.game(&player, "");
+    let _seat = common::dial_seat(house.port(), &game, &seat).await;
+    let admin = house.admin();
+    let live = house.read(&admin, "/manage/live");
+    assert_eq!(live["acts"][0]["watch"], "switched_off");
+    assert_eq!(live["acts"][0]["close"], Value::Null);
+    let (status, body) = house.follow(&admin, &game, ADMIN, 0);
+    assert_eq!(status, 409, "{body}");
+    assert!(!body.contains("ticket"), "{body}");
+    assert_eq!(house.end(&admin, &game, ADMIN, "over").0, 202);
 }
 
 #[test]

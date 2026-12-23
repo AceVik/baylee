@@ -15,16 +15,18 @@
 //! 1. a browser's marks, `Origin` or a `Sec-Fetch-*` header, are refused
 //!    (`403`), and no answer carries a CORS header: the client is a program,
 //!    and no page may drive this door with what a browser holds;
-//! 2. an address with [`MAX_FAILURES`] refused bearers in [`FAILURE_WINDOW`]
-//!    is `429` until the window passes. Its own count and nobody else's: a
-//!    stranger cannot lock an administrator out;
-//! 3. the bearer must be a live `admin` session (`401`), which Baylee Central
-//!    gave to somebody who administers this gateway: on the official gateway
-//!    Central's administrators, on any other the list its owner keeps at
-//!    Central. A player's session is not one, nor is `BAYLEE_ADMIN_TOKEN`.
-//!    Central must have vouched for it within [`PROOF_LASTS`]; the client
-//!    renews that while its page is open, so a stolen bearer is worth minutes;
-//! 4. past [`MAX_REQUESTS`] a minute that session is `429`.
+//! 2. the bearer is looked up. One this gateway does not know is `401` and
+//!    counts against its address, and past [`MAX_FAILURES`] of them in
+//!    [`FAILURE_WINDOW`] the answer is `429`. Only a refused bearer counts, and
+//!    only against the next one it does not know: junk from an address many
+//!    people share does not lock out the administrator among them;
+//! 3. past [`MAX_REQUESTS`] a minute that session is `429`, whosever it is;
+//! 4. it must be a live `admin` session (`401`), which Baylee Central gave to
+//!    somebody who administers this gateway: on the official gateway Central's
+//!    administrators, on any other the list its owner keeps at Central. A
+//!    player's session is not one, nor is `BAYLEE_ADMIN_TOKEN`. Central must
+//!    have vouched for it within [`PROOF_LASTS`]; the client renews that while
+//!    its page is open, so a stolen bearer is worth minutes.
 //!
 //! Following a game and ending one ask for more: a token Central signed for
 //! this very session within [`FRESH_SECS`] seconds ([`proven`]). Central looks
@@ -46,6 +48,7 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Json, Response};
 use axum::routing::{get, post};
+use central_crypto::jwt::{GatewayClaims, ReplayCache};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
@@ -62,6 +65,9 @@ const MAX_FAILURES: usize = 10;
 const MAX_REQUESTS: usize = 240;
 /// Games one session may end, and games it may begin to follow, a minute.
 const MAX_ACTS: usize = 10;
+/// `admin` tokens remembered as used. Central gives one session about seven an
+/// hour and one more for each act.
+const MAX_SPENT: usize = 4096;
 /// The largest body: a reason and a token.
 const MAX_BODY_BYTES: usize = 4 * 1024;
 
@@ -72,21 +78,50 @@ pub(crate) const PROOF_LASTS: i64 = 15 * 60;
 /// How old a token may be that following or ending a game is asked with.
 const FRESH_SECS: i64 = 30;
 
-/// This door's limits.
+/// What this door allows, and how much of it.
 pub(crate) struct Limits {
+    /// Whether a game may be followed unseen here (`BAYLEE_ADMIN_WATCH`).
+    watching: bool,
     failures: auth::RateLimiter,
     requests: auth::RateLimiter,
     acts: auth::RateLimiter,
+    /// Central's `admin` tokens that were shown here, each held until it could
+    /// no longer verify.
+    spent: parking_lot::Mutex<ReplayCache>,
 }
 
-impl Default for Limits {
-    fn default() -> Self {
+impl Limits {
+    /// From `BAYLEE_ADMIN_WATCH`: a game may be followed unseen unless it says
+    /// `off`.
+    ///
+    /// # Errors
+    /// A sentence for the operator when it says anything else; the gateway does
+    /// not start.
+    pub(crate) fn from_env(watch: Option<&str>) -> Result<Self, String> {
+        let watching = match watch.map(str::trim) {
+            None | Some("" | "on") => true,
+            Some("off") => false,
+            Some(other) => {
+                return Err(format!(
+                    "BAYLEE_ADMIN_WATCH: {other:?} is neither unset, \"on\" nor \"off\""
+                ));
+            }
+        };
         let minute = Duration::from_secs(60);
-        Self {
+        Ok(Self {
+            watching,
             failures: auth::RateLimiter::new(FAILURE_WINDOW, MAX_FAILURES),
             requests: auth::RateLimiter::new(minute, MAX_REQUESTS),
             acts: auth::RateLimiter::new(minute, MAX_ACTS),
-        }
+            spent: parking_lot::Mutex::new(ReplayCache::new(MAX_SPENT)),
+        })
+    }
+
+    /// Takes an `admin` token Central signed, once: `false` when it was taken
+    /// before, or while there is no room to remember one more. A sign-in and a
+    /// renewal take theirs too, so an act needs a token of its own.
+    pub(crate) fn first_use(&self, token: &GatewayClaims, now: i64) -> bool {
+        self.spent.lock().take(token, now).is_ok()
     }
 }
 
@@ -162,46 +197,40 @@ async fn guard(
         )
         .into_response();
     }
-    let address = crate::rate_limit_ip(&state.trusted_proxies, peer.ip(), headers);
-    if state.manage.failures.spent(&address) {
-        return too_many(FAILURE_WINDOW.as_secs());
-    }
-    let known = match crate::bearer_token(headers) {
-        Some(bearer) => {
-            let digest = auth::token_digest(bearer);
-            state.sessions.by_bearer(&digest, crate::sessions::now())
+    let refused =
+        || err(StatusCode::UNAUTHORIZED, "not an administrator's session").into_response();
+    let Some(bearer) = crate::bearer_token(headers) else {
+        return refused();
+    };
+    let digest = auth::token_digest(bearer);
+    let Some(live) = state.sessions.by_bearer(&digest, crate::sessions::now()) else {
+        let address = crate::rate_limit_ip(&state.trusted_proxies, peer.ip(), headers);
+        if !state.manage.failures.allow(&address) {
+            return too_many(FAILURE_WINDOW.as_secs());
         }
-        None => None,
+        return refused();
     };
-    let admin = match known {
-        Some(live) => match crate::central::administrator(&state, live).await {
-            Ok(admin) => admin.filter(vouched),
-            Err(status) => {
-                return err(status, "the gateway's database is unavailable").into_response();
-            }
-        },
-        None => None,
-    };
-    let Some(admin) = admin else {
-        state.manage.failures.allow(&address);
-        return err(StatusCode::UNAUTHORIZED, "not an administrator's session").into_response();
-    };
-    if !state.manage.requests.allow(&key_of(&admin)) {
+    // Before the database is asked: a player's session may knock here too.
+    if !state.manage.requests.allow(&auth::hex_lower(live.key())) {
         return too_many(60);
     }
+    let admin = match crate::central::administrator(&state, live).await {
+        Ok(admin) => admin.filter(vouched),
+        Err(status) => {
+            return err(status, "the gateway's database is unavailable").into_response();
+        }
+    };
+    let Some(admin) = admin else {
+        return refused();
+    };
     request.extensions_mut().insert(admin);
     next.run(request).await
-}
-
-/// What a session's requests are counted under.
-fn key_of(admin: &Administrator) -> String {
-    auth::hex_lower(admin.live.key())
 }
 
 /// Counts one act of `admin` and asks for Central's word of this moment on
 /// their session (the module's documentation).
 async fn proven(state: &Shared, admin: &Administrator, token: &str) -> Result<(), Refusal> {
-    if !state.manage.acts.allow(&key_of(admin)) {
+    if !state.manage.acts.allow(&auth::hex_lower(admin.live.key())) {
         return Err(err(StatusCode::TOO_MANY_REQUESTS, "too many attempts"));
     }
     match crate::central::proves(state, &admin.live, token, FRESH_SECS).await {
@@ -241,7 +270,7 @@ pub(crate) struct ManageOverview {
 /// @security bearer
 /// @return 401: `$ErrorBody` "The bearer is no administrator's session, or Central's last word on it is older than 15 minutes"
 /// @return 403: `$ErrorBody` "A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is read"
-/// @return 429: `$ErrorBody` "Ten refused bearers from this address in five minutes, or 240 requests of this session in a minute"
+/// @return 429: `$ErrorBody` "More than ten refused bearers from this address in five minutes, or 240 requests of this session in a minute"
 /// @return-header 429 Retry-After: u64 "Seconds to wait"
 /// @return 503: `$ErrorBody` "The gateway's database is unavailable"
 async fn overview(State(state): State<Shared>) -> Result<Json<ManageOverview>, Refusal> {
@@ -270,7 +299,8 @@ pub(crate) struct TableActs {
     /// @description The game's id.
     id: String,
     /// @description Why the caller may not follow it unseen; `null` when they
-    /// may. `before_update`: it started before the update that allows it.
+    /// may. `switched_off`: nobody may at this gateway (`BAYLEE_ADMIN_WATCH`).
+    /// `before_update`: it started before the update that allows it.
     watch: Option<Barred>,
     /// @description Why the caller may not end it; `null` when they may.
     close: Option<Barred>,
@@ -303,7 +333,7 @@ fn close_barred(game: &crate::lobby::LobbyGame, account: &str) -> Option<Barred>
 /// @security bearer
 /// @return 401: `$ErrorBody` "The bearer is no administrator's session, or Central's last word on it is older than 15 minutes"
 /// @return 403: `$ErrorBody` "A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is read"
-/// @return 429: `$ErrorBody` "Ten refused bearers from this address in five minutes, or 240 requests of this session in a minute"
+/// @return 429: `$ErrorBody` "More than ten refused bearers from this address in five minutes, or 240 requests of this session in a minute"
 /// @return-header 429 Retry-After: u64 "Seconds to wait"
 /// @return 503: `$ErrorBody` "The gateway's database is unavailable"
 async fn live(
@@ -312,6 +342,7 @@ async fn live(
 ) -> Result<Json<ManageLive>, Refusal> {
     let live = crate::admin::live_now(&state).await?;
     let account = admin.live.account();
+    let watching = state.manage.watching;
     let acts = {
         let lobby = state.lobby.lock();
         live.tables
@@ -321,7 +352,11 @@ async fn live(
                 let gone = Some(Barred::NotPlaying);
                 TableActs {
                     id: table.id.clone(),
-                    watch: game.map_or(gone, |game| barred(game, account)),
+                    watch: if watching {
+                        game.map_or(gone, |game| barred(game, account))
+                    } else {
+                        Some(Barred::SwitchedOff)
+                    },
                     close: game.map_or(gone, |game| close_barred(game, account)),
                 }
             })
@@ -346,7 +381,7 @@ async fn live(
 /// @return 400: "Not a moment, or a game's id over 64 characters"
 /// @return 401: `$ErrorBody` "The bearer is no administrator's session, or Central's last word on it is older than 15 minutes"
 /// @return 403: `$ErrorBody` "A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is read"
-/// @return 429: `$ErrorBody` "Ten refused bearers from this address in five minutes, or 240 requests of this session in a minute"
+/// @return 429: `$ErrorBody` "More than ten refused bearers from this address in five minutes, or 240 requests of this session in a minute"
 /// @return-header 429 Retry-After: u64 "Seconds to wait"
 async fn metrics(
     State(state): State<Shared>,
@@ -374,7 +409,7 @@ struct ManageClose {
     /// shown: 1 to 200 characters after trimming, one line.
     reason: String,
     /// @description An `admin` gateway token Baylee Central signed for this
-    /// session within the last 30 seconds.
+    /// session within the last 30 seconds and that was used for nothing else.
     /// @openapi type: string
     #[serde(deserialize_with = "secret")]
     token: Zeroizing<String>,
@@ -399,7 +434,7 @@ struct ManageClose {
 /// @return 202: "The engine was told, or the game ended"
 /// @return 400: `$ErrorBody` "Not an order to close (an unknown field included), or no reason, one over 200 characters or of two lines"
 /// @return 401: `$ErrorBody` "The bearer is no administrator's session, or Central's last word on it is older than 15 minutes"
-/// @return 403: `$ErrorBody` "A browser's request, or the token is not this session's, is older than 30 seconds, or was refused"
+/// @return 403: `$ErrorBody` "A browser's request, or the token is not this session's, is older than 30 seconds, was used before, or was refused"
 /// @return 404: `$ErrorBody` "No such table"
 /// @return 409: `$ErrorBody` "The table is not being played, the caller sits at it, or two hosts run it"
 /// @return 413: "The body is over 4 KiB"
@@ -447,7 +482,7 @@ async fn close(
 #[serde(deny_unknown_fields)]
 struct WatchOrder {
     /// @description An `admin` gateway token Baylee Central signed for this
-    /// session within the last 30 seconds.
+    /// session within the last 30 seconds and that was used for nothing else.
     /// @openapi type: string
     #[serde(deserialize_with = "secret")]
     token: Zeroizing<String>,
@@ -472,7 +507,8 @@ struct WatchGrant {
 /// @description A single-use ticket for `GET /games/{id}/watch`, whose socket
 /// then carries the public table as a spectator sees it: no hand, no
 /// face-down card, no chat. Nobody is told of it, the count of spectators
-/// included, and a table closed to spectators can be followed too. Asked for
+/// included, and a table closed to spectators can be followed too. Not where
+/// the gateway's operator switched it off (`BAYLEE_ADMIN_WATCH=off`). Asked for
 /// with a token Central signed at that moment. At most two games for an
 /// administrator, two administrators for a game and eight sockets for a
 /// gateway. The socket closes when the right ends: at once when Central
@@ -484,9 +520,9 @@ struct WatchGrant {
 /// @body `$WatchOrder`
 /// @return 400: `$ErrorBody` "Not `{\"token\"}`"
 /// @return 401: `$ErrorBody` "The bearer is no administrator's session, or Central's last word on it is older than 15 minutes"
-/// @return 403: `$ErrorBody` "A browser's request, or the token is not this session's, is older than 30 seconds, or was refused"
+/// @return 403: `$ErrorBody` "A browser's request, or the token is not this session's, is older than 30 seconds, was used before, or was refused"
 /// @return 404: `$ErrorBody` "No such game"
-/// @return 409: `$ErrorBody` "It is not being played or still starting, it started before the update that allows this, the caller sits at it, two hosts run it, or it is an Adventure encounter, a Tower run or a challenge"
+/// @return 409: `$ErrorBody` "It is switched off at this gateway, the game is not being played or still starting, it started before the update that allows this, the caller sits at it, two hosts run it, or it is an Adventure encounter, a Tower run or a challenge"
 /// @return 413: "The body is over 4 KiB"
 /// @return 429: `$ErrorBody` "As for a read, more than ten games followed or ended in a minute, or no place left"
 /// @return 503: `$ErrorBody` "The gateway's database or Central's keys are unavailable, or no ticket is left"
@@ -496,6 +532,9 @@ async fn watch(
     Path(game_id): Path<String>,
     body: Bytes,
 ) -> Result<Json<WatchGrant>, Refusal> {
+    if !state.manage.watching {
+        return Err(err(StatusCode::CONFLICT, Barred::SwitchedOff.saying()));
+    }
     let order: WatchOrder = serde_json::from_slice(&body)
         .map_err(|_| err(StatusCode::BAD_REQUEST, "send {\"token\": \"…\"}"))?;
     proven(&state, &admin, &order.token).await?;
@@ -512,4 +551,21 @@ async fn watch(
         ticket,
         expires_in: state.tickets.ttl().as_secs(),
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_game_is_followed_unseen_unless_the_operator_says_no() {
+        let watching = |value| Limits::from_env(value).map(|limits| limits.watching);
+        for on in [None, Some(""), Some("on"), Some(" on ")] {
+            assert_eq!(watching(on), Ok(true), "{on:?}");
+        }
+        assert_eq!(watching(Some("off")), Ok(false));
+        for typo in ["no", "0", "false", "Off"] {
+            assert!(watching(Some(typo)).is_err(), "{typo}");
+        }
+    }
 }

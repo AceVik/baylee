@@ -148,13 +148,23 @@ fn stream(out: &[Envelope], unseen: bool) -> Vec<bytes::Bytes> {
         .collect()
 }
 
+/// Everything the gateway hands to the unseen: their own frames, and the
+/// spectators' as well.
+fn for_the_unseen(out: &[Envelope]) -> Vec<bytes::Bytes> {
+    out.iter()
+        .filter_map(|env| match &env.msg {
+            Some(v1::envelope::Msg::SpectatorFrame(frame)) => Some(frame.envelope.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
 /// What leaves the engine for anybody but the unseen, byte for byte: the
-/// seats' frames, the record, the end, and the spectators' stream while
-/// anybody the table is told of watches it.
-fn for_everybody_else(out: &[Envelope], spectators: bool) -> Vec<Vec<u8>> {
+/// seats' frames, the record, the end, and the spectators' stream.
+fn for_everybody_else(out: &[Envelope]) -> Vec<Vec<u8>> {
     out.iter()
         .filter(|env| match &env.msg {
-            Some(v1::envelope::Msg::SpectatorFrame(frame)) => spectators && !frame.unseen,
+            Some(v1::envelope::Msg::SpectatorFrame(frame)) => !frame.unseen,
             _ => true,
         })
         .map(prost::Message::encode_to_vec)
@@ -164,6 +174,8 @@ fn for_everybody_else(out: &[Envelope], spectators: bool) -> Vec<Vec<u8>> {
 /// The views a watcher's frames leave it with, one after another.
 #[derive(Default)]
 struct Watcher {
+    /// The most spectators the table was ever told of.
+    counted: u32,
     reader: baylee_view::ViewReader,
     views: Vec<baylee_view::PlayerView>,
 }
@@ -180,12 +192,54 @@ impl Watcher {
                     self.views.push(view.expect("a view").clone());
                 }
                 Some(v1::envelope::Msg::Spectators(told)) => {
-                    assert!(told.count < 2, "a watcher nobody may count is counted");
+                    assert!(
+                        told.count <= self.counted,
+                        "a watcher nobody may count is counted"
+                    );
                 }
                 _ => {}
             }
         }
     }
+}
+
+/// One spectator more comes while the unseen one is there, and goes again: they
+/// are told what they would be told without them, and so is everybody after.
+fn a_spectator_comes_and_goes(
+    alone: &mut EngineRunner,
+    beside: &mut EngineRunner,
+    watcher: &mut Watcher,
+    spectators: u32,
+) {
+    let now = spectators + 1;
+    watcher.counted = now;
+    let a = audience(alone, now, 0, true);
+    let b = audience(beside, now, 1, true);
+    assert!(!stream(&a, false).is_empty());
+    assert_eq!(for_everybody_else(&a), for_everybody_else(&b));
+    watcher.read(&for_the_unseen(&b));
+    let a = audience(alone, spectators, 0, false);
+    let b = audience(beside, spectators, 1, false);
+    assert_eq!(for_everybody_else(&a), for_everybody_else(&b));
+    watcher.read(&for_the_unseen(&b));
+    let turn = alone
+        .session()
+        .and_then(baylee_gamehost::Session::awaiting_seat)
+        .expect("somebody is asked");
+    let answer = alone
+        .session()
+        .and_then(|s| s.timeout_action(turn))
+        .expect("an answer");
+    let a = act(alone, u32::from(turn.get()), &answer);
+    let b = act(beside, u32::from(turn.get()), &answer);
+    assert_eq!(for_everybody_else(&a), for_everybody_else(&b));
+    watcher.read(&for_the_unseen(&b));
+    let table = beside.session().unwrap().spectator_view();
+    assert_eq!(
+        watcher.views.last(),
+        Some(&table.into_player_view(PlayerId::new(0))),
+        "the unseen one lost the table with the spectator"
+    );
 }
 
 /// A watcher nobody is told of (`SpectatorsChanged.unseen`): the same game
@@ -204,10 +258,13 @@ fn an_unseen_watcher_changes_no_byte_for_anybody_else() {
             sit(runner, 0);
             audience(runner, spectators, 0, public);
         }
-        let mut watcher = Watcher::default();
+        let mut watcher = Watcher {
+            counted: spectators,
+            ..Watcher::default()
+        };
         let joined = unseen_joins(&mut beside, spectators, 1);
         assert!(
-            for_everybody_else(&joined, true).is_empty(),
+            for_everybody_else(&joined).is_empty(),
             "arriving is said to somebody: {:?}",
             said(&joined)
         );
@@ -222,11 +279,8 @@ fn an_unseen_watcher_changes_no_byte_for_anybody_else() {
         assert_eq!(watcher.views.len(), 1, "the table as it stands");
 
         let (a, b) = (sit(&mut alone, 1), sit(&mut beside, 1));
-        assert_eq!(
-            for_everybody_else(&a, public),
-            for_everybody_else(&b, public)
-        );
-        watcher.read(&stream(&b, false));
+        assert_eq!(for_everybody_else(&a), for_everybody_else(&b));
+        watcher.read(&for_the_unseen(&b));
         let mut answers = 0;
         for turn in 0..60 {
             let seat = u8::try_from(turn % 2).unwrap();
@@ -240,15 +294,15 @@ fn an_unseen_watcher_changes_no_byte_for_anybody_else() {
             let a = act(&mut alone, u32::from(seat), &answer);
             let b = act(&mut beside, u32::from(seat), &answer);
             assert_eq!(
-                for_everybody_else(&a, public),
-                for_everybody_else(&b, public),
+                for_everybody_else(&a),
+                for_everybody_else(&b),
                 "answer {turn} is told differently with a watcher"
             );
-            watcher.read(&stream(&b, false));
+            watcher.read(&for_the_unseen(&b));
             // One that fell behind is brought up again, which nobody notices.
             if turn % 9 == 5 {
                 let again = unseen_joins(&mut beside, spectators, 1);
-                assert!(for_everybody_else(&again, true).is_empty());
+                assert!(for_everybody_else(&again).is_empty());
                 let held = watcher.views.last().cloned();
                 watcher.read(&stream(&again, true));
                 assert_eq!(watcher.views.last(), held.as_ref(), "the same table");
@@ -270,14 +324,13 @@ fn an_unseen_watcher_changes_no_byte_for_anybody_else() {
             alone.session().unwrap().snapshot_hash(),
             beside.session().unwrap().snapshot_hash()
         );
+        a_spectator_comes_and_goes(&mut alone, &mut beside, &mut watcher, spectators);
+
         let gone = audience(&mut beside, spectators, 0, false);
         assert!(gone.is_empty(), "leaving is said to nobody");
         // The game goes on as the other does after the watcher left, too.
         let (a, b) = (close(&mut alone), close(&mut beside));
-        assert_eq!(
-            for_everybody_else(&a, public),
-            for_everybody_else(&b, public)
-        );
+        assert_eq!(for_everybody_else(&a), for_everybody_else(&b));
     }
 }
 
@@ -335,5 +388,6 @@ fn seats_are_told_the_public_number_and_only_when_it_moves() {
     assert_eq!(told(&audience(&mut runner, 0, 1, false)), [0, 0]);
     // The unseen one is still sent the game after the last spectator left.
     let up = sit(&mut runner, 1);
-    assert!(!stream(&up, false).is_empty());
+    assert!(!stream(&up, true).is_empty());
+    assert!(stream(&up, false).is_empty(), "and nobody else is");
 }

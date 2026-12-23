@@ -11,7 +11,12 @@
 //! The right is asked for twice, when the ticket is bought and at the
 //! socket's door, and the socket ends with it: at once when Central revokes
 //! the session, and at the latest [`crate::manage::PROOF_LASTS`] after Central
-//! last vouched for it.
+//! last vouched for it. A watcher who stops reading does not outlast it: what
+//! they are sent waits [`SEND_WITHIN`] and no longer.
+//!
+//! The operator can switch it off (`BAYLEE_ADMIN_WATCH=off`): then no ticket is
+//! given, so no socket opens. Following a game is a reading and is not logged
+//! (owner, 18.12.2026).
 
 use super::{engine_ready, tell_engine};
 use crate::routes::seat_socket::{MAX_SEAT_FRAME, refuse_seat, table_protocol};
@@ -29,16 +34,21 @@ const PER_GAME: usize = 2;
 /// the public table of a game it might otherwise tell to nobody.
 const PER_GATEWAY: usize = 8;
 
+/// How long a frame may wait for a watcher who does not read.
+const SEND_WITHIN: std::time::Duration = std::time::Duration::from_secs(5);
+
 /// The engine link from which a game keeps the unseen apart
 /// (`baylee_protocol::ENGINE_LINK`).
 const LINK: u32 = 2;
 
 /// Why an administrator may not follow a game, or not end it.
-/// @openapi enum: [not_playing, starting, before_update, seated, two_hosts, own_rules]
+/// @openapi enum: [switched_off, not_playing, starting, before_update, seated, two_hosts, own_rules]
 #[expect(clippy::doc_markdown, reason = "OpenAPI literal wire values")]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Barred {
+    /// This gateway lets nobody follow a game unseen (`BAYLEE_ADMIN_WATCH`).
+    SwitchedOff,
     /// It is not being played.
     NotPlaying,
     /// Its engine has not come yet.
@@ -58,6 +68,7 @@ impl Barred {
     /// The sentence an answer says it with.
     pub(crate) const fn saying(self) -> &'static str {
         match self {
+            Self::SwitchedOff => "following a game unseen is switched off here",
             Self::NotPlaying => "that table is not being played",
             Self::Starting => "that game is still starting",
             Self::BeforeUpdate => "that game started before the update and cannot be followed",
@@ -194,6 +205,26 @@ pub(super) async fn open(
         .on_upgrade(move |socket| run(place, admin, socket)))
 }
 
+/// Sends `first` and what is queued behind it, for as long as the session stands
+/// and no longer than [`SEND_WITHIN`]. Says whether they fell behind the
+/// stream; `None` when the socket is to close.
+async fn hand_over<S: futures_util::Sink<Message> + Unpin>(
+    socket: &mut S,
+    first: bytes::Bytes,
+    rx: &mut tokio::sync::broadcast::Receiver<bytes::Bytes>,
+    live: &crate::sessions::Live,
+) -> Option<bool> {
+    let sent = crate::routes::seat_socket::send_broadcast_batch(socket, first, rx);
+    tokio::select! {
+        biased;
+        _ = live.ended() => None,
+        sent = tokio::time::timeout(SEND_WITHIN, sent) => match sent {
+            Ok(Ok(behind)) => Some(behind.is_some()),
+            Ok(Err(())) | Err(_) => None,
+        },
+    }
+}
+
 /// One unseen watcher's socket: the public stream out, nothing in.
 async fn run(place: Place, admin: crate::central::Administrator, mut socket: WebSocket) {
     let live = Arc::clone(&admin.live);
@@ -237,15 +268,12 @@ async fn run(place: Place, admin: crate::central::Administrator, mut socket: Web
             update = rx.recv() => {
                 let behind = match update {
                     Ok(bytes) => {
-                        if !live.stands(crate::sessions::now()) { break; }
-                        let Ok(behind) = crate::routes::seat_socket::send_broadcast_batch(
-                            &mut socket, bytes, &mut rx,
-                        )
-                        .await
+                        if !crate::manage::vouched(&admin) { break; }
+                        let Some(behind) = hand_over(&mut socket, bytes, &mut rx, &live).await
                         else {
                             break;
                         };
-                        behind.is_some()
+                        behind
                     }
                     Err(RecvError::Lagged(_)) => true,
                     Err(RecvError::Closed) => break,

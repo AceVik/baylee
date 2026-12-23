@@ -152,6 +152,8 @@ pub(super) async fn run() {
         var("BAYLEE_SOCIAL_KEEP_DAYS").as_deref(),
     )
     .unwrap_or_else(|why| panic!("{why}"));
+    let manage = crate::manage::Limits::from_env(var("BAYLEE_ADMIN_WATCH").as_deref())
+        .unwrap_or_else(|why| panic!("{why}"));
     let seathost_token = seathost::token_from_env(
         var("BAYLEE_SEATHOST_TOKEN").as_deref(),
         &[
@@ -223,7 +225,7 @@ pub(super) async fn run() {
         hellos: auth::Gauge::new(engine::HELLOS_PER_ADDRESS),
         sockets: auth::Gauge::new(presence::SOCKETS_PER_HOLDER),
         bodies: auth::Gauge::new(LARGE_BODIES_PER_ADDRESS),
-        manage: crate::manage::Limits::default(),
+        manage,
         watch_tickets: auth::RateLimiter::new(std::time::Duration::from_mins(1), 30),
         deck_shelves: auth::Gauge::new(2),
         shelf_turns: tokio::sync::Semaphore::new(4),

@@ -187,6 +187,10 @@ async fn sign_in(state: &Shared, token: &str, purpose: Purpose) -> Result<Json<V
     if claims.purpose != purpose || (purpose == Purpose::Ranked) != claims.ranked_match.is_some() {
         return Err(StatusCode::UNAUTHORIZED.into());
     }
+    if purpose == Purpose::Admin {
+        // Good for this sign-in, and for no act after it.
+        state.manage.first_use(&claims, sessions::now());
+    }
     let central = claims.account().ok_or(StatusCode::UNAUTHORIZED)?;
     if purpose == Purpose::Ranked {
         return ranked_session(state, &bridge.trust, &claims, central).map_err(Into::into);
@@ -487,8 +491,9 @@ async fn admin_login(
 
 /// Whether Central signed `token` for exactly the `admin` session `live`, no
 /// more than `within` seconds ago: Central asked itself then whether the
-/// account, its session and its right stand. Proves nothing about any other
-/// session, and opens none.
+/// account, its session and its right stand. It proves that once: the token is
+/// spent with this answer, or was with an earlier one. Proves nothing about any
+/// other session, and opens none.
 pub(crate) async fn proves(
     state: &Shared,
     live: &sessions::Live,
@@ -504,7 +509,8 @@ pub(crate) async fn proves(
             .signed()
             .is_some_and(|signed| signed.admin && claims.account() == Some(signed.central))
         && now - claims.iat <= within
-        && live.stands(now))
+        && live.stands(now)
+        && state.manage.first_use(&claims, now))
 }
 
 /// A later gateway token of a session this gateway holds.
@@ -525,6 +531,10 @@ async fn refreshed(state: &Shared, token: &str) -> Result<Json<Value>, StatusCod
         || admin != signed.admin
     {
         return Err(StatusCode::UNAUTHORIZED);
+    }
+    if admin {
+        // Good for this renewal, and for no act after it.
+        state.manage.first_use(&claims, now);
     }
     live.extend(claims.exp);
     signed.set_terms(claims.terms);

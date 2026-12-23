@@ -1,6 +1,5 @@
 use crate::{
-    Clock, EngineRunner, Envelope, LoopDetection, Session, SessionRegistry, ended, frames,
-    seat_frames, v1,
+    Clock, EngineRunner, Envelope, LoopDetection, Session, SessionRegistry, ended, seat_frames, v1,
 };
 
 impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> EngineRunner<D, R, T> {
@@ -67,9 +66,7 @@ impl<D: LoopDetection, R: SessionRegistry, T: crate::recording::Transport> Engin
             })),
         };
         let mut out: Vec<Envelope> = seat_frames(self.attached.iter().copied(), &closed).collect();
-        if self.audience() > 0 {
-            out.push(frames::spectator_frame(&closed));
-        }
+        out.extend(self.for_watchers(&closed));
         if let Some(data) = self.session.as_mut().map(Session::take_record) {
             out.extend(self.record_chunk(data, true));
         }

@@ -256,6 +256,8 @@ pub struct GameLog {
     /// How many lines may have been sent to somebody. Those never change
     /// again, so every seat is told the same line at the same index.
     sealed: usize,
+    /// The first line a repeat was folded into since [`Self::take_folded`].
+    folded: usize,
     /// Every object named so far, as it was when last named.
     seen: BTreeMap<ObjectId, Seen>,
     /// Whether the first turn has begun. Before it, cards moving between
@@ -334,6 +336,7 @@ impl GameLog {
             logged_life,
             lines: Vec::new(),
             sealed: 0,
+            folded: usize::MAX,
             seen: BTreeMap::new(),
             started: false,
             turn: state.turn.number,
@@ -393,6 +396,13 @@ impl GameLog {
     #[must_use]
     pub const fn sealed(&self) -> usize {
         self.sealed
+    }
+
+    /// The first line that took a repeat in since this was last asked, or
+    /// `usize::MAX`: from where a reader who may be told lines nothing sealed
+    /// has to be told again. Asking changes nothing anybody else is told.
+    pub(crate) const fn take_folded(&mut self) -> usize {
+        std::mem::replace(&mut self.folded, usize::MAX)
     }
 
     /// A line only the session knows, naming no object.
@@ -1655,6 +1665,7 @@ impl GameLog {
                 for (earlier, later) in self.lines[start..].iter_mut().zip(later) {
                     earlier.absorb(later);
                 }
+                self.folded = self.folded.min(start);
                 return true;
             }
         }
@@ -2359,6 +2370,7 @@ mod tests {
             read: 0,
             lines: Vec::new(),
             sealed: 0,
+            folded: usize::MAX,
             seen: BTreeMap::new(),
             started: true,
             turn: 1,

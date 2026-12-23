@@ -695,7 +695,8 @@ at Central on any other.
   Not the client's version or platform, which the gateway does not know, and no
   address.
 - **Watching a game:** an administrator can follow a running game, also one
-  whose host allows no spectators. They see what a spectator sees: the open
+  whose host allows no spectators, unless the gateway's operator switched it off
+  (`BAYLEE_ADMIN_WATCH=off`). They see what a spectator sees: the open
   table, no hand and no face-down card, no chat. Nobody at the table is shown
   that they do.
 - **Kept:** nothing. "Since when" is a moment in memory that goes when the

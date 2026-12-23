@@ -157,7 +157,7 @@ pub struct EngineRunner<
     spectators: u32,
     /// How many sockets watch that nobody at the table is told of
     /// (`docs/protocol.md` §"Watching as an administrator"). They get the
-    /// spectators' stream and nothing else.
+    /// public table and nothing else.
     unseen: u32,
     /// Seats whose connection was lost (not left on purpose) and that have
     /// not come back, so their return can be told.

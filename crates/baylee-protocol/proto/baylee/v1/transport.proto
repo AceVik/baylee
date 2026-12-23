@@ -524,7 +524,8 @@ message SpectatorsChanged {
 message SpectatorFrame {
   bytes envelope = 1;
   // For the watchers nobody is told of alone (`SpectatorsChanged.unseen`): what
-  // brings one of them up to the stream, which the spectators already hold.
+  // brings one of them up to the stream, which the spectators already hold,
+  // and everything they are sent while `SpectatorsChanged.count` is 0.
   bool unseen = 2;
 }
 

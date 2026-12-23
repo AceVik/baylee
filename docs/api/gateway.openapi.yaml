@@ -1920,8 +1920,8 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
         "429":
           description: >-
-            Ten refused bearers from this address in five minutes, or 240 requests of this
-            session in a minute
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
           content:
             application/json:
               schema:
@@ -1978,8 +1978,8 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
         "429":
           description: >-
-            Ten refused bearers from this address in five minutes, or 240 requests of this
-            session in a minute
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
           content:
             application/json:
               schema:
@@ -2053,8 +2053,8 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
         "429":
           description: >-
-            Ten refused bearers from this address in five minutes, or 240 requests of this
-            session in a minute
+            More than ten refused bearers from this address in five minutes, or 240
+            requests of this session in a minute
           content:
             application/json:
               schema:
@@ -2117,7 +2117,7 @@ paths:
         "403":
           description: >-
             A browser's request, or the token is not this session's, is older than 30
-            seconds, or was refused
+            seconds, was used before, or was refused
           content:
             application/json:
               schema:
@@ -2155,7 +2155,8 @@ paths:
         A single-use ticket for `GET /games/{id}/watch`, whose socket
         then carries the public table as a spectator sees it: no hand, no
         face-down card, no chat. Nobody is told of it, the count of spectators
-        included, and a table closed to spectators can be followed too. Asked for
+        included, and a table closed to spectators can be followed too. Not where
+        the gateway's operator switched it off (`BAYLEE_ADMIN_WATCH=off`). Asked for
         with a token Central signed at that moment. At most two games for an
         administrator, two administrators for a game and eight sockets for a
         gateway. The socket closes when the right ends: at once when Central
@@ -2203,7 +2204,7 @@ paths:
         "403":
           description: >-
             A browser's request, or the token is not this session's, is older than 30
-            seconds, or was refused
+            seconds, was used before, or was refused
           content:
             application/json:
               schema:
@@ -2216,9 +2217,9 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
         "409":
           description: >-
-            It is not being played or still starting, it started before the update that
-            allows this, the caller sits at it, two hosts run it, or it is an Adventure
-            encounter, a Tower run or a challenge
+            It is switched off at this gateway, the game is not being played or still
+            starting, it started before the update that allows this, the caller sits at it, two
+            hosts run it, or it is an Adventure encounter, a Tower run or a challenge
           content:
             application/json:
               schema:
@@ -8123,6 +8124,7 @@ components:
     Barred:
       type: string
       enum:
+      - switched_off
       - not_playing
       - starting
       - before_update
@@ -12694,7 +12696,7 @@ components:
         token:
           description: >-
             An `admin` gateway token Baylee Central signed for this session within the last
-            30 seconds.
+            30 seconds and that was used for nothing else.
           type: string
       required:
       - reason
@@ -15512,7 +15514,7 @@ components:
           anyOf:
           - $ref: "#/components/schemas/Barred"
           - type: "null"
-          description: "Why the caller may not follow it unseen; `null` when they may. `before_update`: it started before the update that allows it."
+          description: "Why the caller may not follow it unseen; `null` when they may. `switched_off`: nobody may at this gateway (`BAYLEE_ADMIN_WATCH`). `before_update`: it started before the update that allows it."
         close:
           anyOf:
           - $ref: "#/components/schemas/Barred"
@@ -15937,7 +15939,7 @@ components:
         token:
           description: >-
             An `admin` gateway token Baylee Central signed for this session within the last
-            30 seconds.
+            30 seconds and that was used for nothing else.
           type: string
       required:
       - token

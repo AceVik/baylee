@@ -40,7 +40,9 @@ pub fn spectator_frame(envelope: &Envelope) -> Envelope {
     }
 }
 
-/// One frame for the watchers nobody is told of alone (`SpectatorFrame.unseen`).
+/// One frame for the watchers nobody is told of alone (`SpectatorFrame.unseen`): what
+/// brings one of them up to the stream, and all they are sent while no
+/// spectator is counted.
 #[must_use]
 pub fn unseen_frame(envelope: &Envelope) -> Envelope {
     Envelope {

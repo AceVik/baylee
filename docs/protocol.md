@@ -3830,22 +3830,34 @@ A signed-in player may watch a running table whose host allowed it
 
 An administrator of a gateway may follow a running game there without anybody
 at the table being told (owner, 22.12.2026), a table closed to spectators
-included. They are shown what a spectator is shown, by the same stream and the
-same `SpectatorView`: no hand, no face-down card, no chat, and nothing they send
+included. They are shown what a spectator is shown, built from the same
+`SpectatorView`: no hand, no face-down card, no chat, and nothing they send
 is read.
+
+**It is on unless the gateway's operator sets `BAYLEE_ADMIN_WATCH=off`** (owner,
+23.12.2026), apart from the rest of the administration: then
+`POST /manage/games/{id}/watch` answers `409` to everybody, `/manage/live` says
+`switched_off` for every table, and no socket opens this way.
 
 - **Door.** `POST /manage/games/{id}/watch` (§"Administration from the
   client") answers the ticket; `POST /ws-ticket` gives none. The socket is
   `/games/{id}/watch`, as a spectator's.
 - **Nobody is told.** The gateway counts these sockets apart
   (`SpectatorsChanged.unseen`): they are in no `Spectators { count }`, no
-  listing, no presence and no friends list, not even in `/admin/live`. The
-  whole snapshot such a socket opens with is a `SpectatorFrame` marked
-  `unseen`, which the gateway hands to these sockets alone, so a spectator is
-  sent nothing they would not have been sent anyway. A game nobody else watches
-  builds the public view for them; the rules, the record, the clocks and every
-  engine hash are what they would have been. `an_unseen_watcher_changes_no_byte_for_anybody_else`
-  and `nobody_notices_an_administrator_who_follows_a_game` hold that byte for
+  listing, no presence and no friends list, not even in `/admin/live`.
+  Beside a spectator they are sent the spectators' stream, and the snapshot that
+  brings them up to it is a `SpectatorFrame` marked `unseen`, which the gateway
+  hands to these sockets alone. **While no spectator is counted every such frame
+  is marked so**, from a stream of its own: the spectators' channel stays
+  silent, and whoever arrives next begins with a snapshot, as at any table (a
+  watch socket passes over whatever comes before its `GameStatic`). The rules,
+  the record, the clocks and every engine hash are what they would have been.
+- **No trace in the log.** A line that was told somebody no longer takes a
+  repeat in (`GameLog::seal`), and the record notes how far that went. Telling
+  the unseen settles nothing: when a line they hold grows, they are told it
+  again. `an_unseen_watcher_changes_no_byte_for_anybody_else`,
+  `an_unseen_watcher_leaves_no_trace_in_the_record` and
+  `nobody_notices_an_administrator_who_follows_a_game` hold all this byte for
   byte.
 - **Not every game.** `409` for a game that is not being played or whose
   engine is still coming, one whose engine speaks an engine link below 2
@@ -3857,8 +3869,9 @@ is read.
   eight sockets for a gateway (`429`).
 - **The end of the right.** The socket is bound to the administrator's
   session: it closes when Central revokes that, and when Central's last word on
-  it is 15 minutes old. Every dial takes a new ticket, and with it Central's
-  word of that moment.
+  it is 15 minutes old. A frame waits five seconds for a watcher who does not
+  read, so they do not outlast it either. Every dial takes a new ticket, and with
+  it Central's word of that moment.
 - Watching this way is not logged, as no reading by an administrator is
   (owner, 18.12.2026).
 
@@ -4719,19 +4732,22 @@ shows or hides.
 1. `Origin` or any `Sec-Fetch-*` present: `403`. No page drives this door, and
    no answer carries a CORS header. So the client in a browser does not have the
    page yet.
-2. Ten refused bearers from one address in five minutes: `429` for that address
-   until the window passes.
-3. The bearer is a live `admin` session, and Central vouched for it within the
+2. A bearer this gateway does not know: `401`, and after ten of them from one
+   address in five minutes `429`. Nothing else counts there, and a bearer it
+   knows is looked at whatever else came from that address, so junk behind a
+   shared address locks no administrator out.
+3. 240 requests a minute for a session: `429`.
+4. The bearer is a live `admin` session, and Central vouched for it within the
    last 15 minutes: `401` otherwise. The client renews the session with a new
    token every few minutes while its page is open
    (`POST /auth/central/refresh`), so a stolen bearer is worth minutes. A member
    removed at Central, a disabled account and a sign-out everywhere revoke it at
    once.
-4. 240 requests a minute for a session: `429`.
 
 Ending a game and following one ask for more: a `token` in the body, an `admin`
 gateway token of this very session that Central signed **within the last 30
-seconds**, else `403`. Central looks at the account, its session and its right
+seconds** and that was **used for nothing before**, else `403`: one that a game
+was followed with ends none, and one a sign-in or a renewal took does neither. Central looks at the account, its session and its right
 as it signs, so an administrator whose account was disabled or who was signed
 out everywhere gets no such token from that moment on, and one signed just before
 is worth nothing half a minute later, even where the revocation has not reached
@@ -4741,10 +4757,13 @@ this gateway. Ten such acts a minute (`429`). Bodies are at most
 | route | answer |
 | --- | --- |
 | `GET /manage/overview` | `{"role", "stats"}`: as what the caller looks (`central` or `gateway`) and the numbers of `GET /admin/stats` |
-| `GET /manage/live` | `GET /admin/live`, and `acts`: `[{"id", "watch", "close"}]`, for each table why the caller may not follow or end it, `null` where they may: `not_playing`, `starting`, `before_update`, `seated`, `two_hosts`, `own_rules` |
+| `GET /manage/live` | `GET /admin/live`, and `acts`: `[{"id", "watch", "close"}]`, for each table why the caller may not follow or end it, `null` where they may: `switched_off`, `not_playing`, `starting`, `before_update`, `seated`, `two_hosts`, `own_rules` |
 | `GET /manage/metrics?since=&game=` | `GET /admin/metrics`, without the games' columns unless one is named |
 | `POST /manage/games/{id}/close` | `{"reason", "token"}`: ends it as §"Acting on a game" says; `202`; `404`, `409` as there, and `409` for a game the caller has a chair in |
 | `POST /manage/games/{id}/watch` | `{"token"}`: `{"ticket", "expires_in"}` for §"Watching as an administrator" |
+
+The token names the session and not the act, because Central is not told which
+one it is for. So the gateway holds it to the first it is shown with.
 
 **Audit.** Ending a game is a line on `baylee_gateway::audit` with
 `action=game.close`, the game and `admin=<the account's id at Central>`, never

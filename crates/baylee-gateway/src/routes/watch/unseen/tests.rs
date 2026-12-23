@@ -99,3 +99,76 @@ fn there_is_room_for_two_at_a_game_two_of_one_and_eight_in_all() {
     }
     assert_eq!(refused(&lobby, "g8", "ninth"), full, "eight in all");
 }
+
+/// A watcher who has stopped reading: their socket takes nothing.
+struct Stalled;
+
+impl futures_util::Sink<Message> for Stalled {
+    type Error = axum::Error;
+    fn poll_ready(
+        self: std::pin::Pin<&mut Self>,
+        _: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<(), axum::Error>> {
+        std::task::Poll::Pending
+    }
+    fn start_send(self: std::pin::Pin<&mut Self>, _: Message) -> Result<(), axum::Error> {
+        panic!("it was never ready")
+    }
+    fn poll_flush(
+        self: std::pin::Pin<&mut Self>,
+        _: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<(), axum::Error>> {
+        std::task::Poll::Pending
+    }
+    fn poll_close(
+        self: std::pin::Pin<&mut Self>,
+        _: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<(), axum::Error>> {
+        std::task::Poll::Pending
+    }
+}
+
+fn session() -> std::sync::Arc<crate::sessions::Live> {
+    crate::sessions::Book::default()
+        .open_local(vec![1; 32], ADMIN, 0)
+        .expect("room for one")
+}
+
+/// Who does not read holds neither the place nor the right open: the frame
+/// waits [`SEND_WITHIN`], and not a moment past the end of the session.
+#[tokio::test(start_paused = true)]
+async fn a_watcher_who_stops_reading_does_not_outlast_the_right() {
+    let frame = || bytes::Bytes::from_static(b"frame");
+    let (send, mut rx) = tokio::sync::broadcast::channel(4);
+    let live = session();
+
+    let began = tokio::time::Instant::now();
+    assert_eq!(hand_over(&mut Stalled, frame(), &mut rx, &live).await, None);
+    assert_eq!(began.elapsed(), SEND_WITHIN);
+
+    let began = tokio::time::Instant::now();
+    let ends = async {
+        tokio::time::sleep(SEND_WITHIN / 5).await;
+        live.end(crate::sessions::Ended::Revoked);
+    };
+    let mut stalled = Stalled;
+    let (handed, ()) = tokio::join!(hand_over(&mut stalled, frame(), &mut rx, &live), ends);
+    assert_eq!(handed, None);
+    assert_eq!(began.elapsed(), SEND_WITHIN / 5, "at once");
+
+    // One who reads is sent what waits, and is told apart when they fell behind.
+    let live = session();
+    let mut reads = futures_util::sink::drain::<Message>();
+    send.send(frame()).expect("somebody listens");
+    assert_eq!(
+        hand_over(&mut reads, frame(), &mut rx, &live).await,
+        Some(false)
+    );
+    for _ in 0..6 {
+        send.send(frame()).expect("somebody listens");
+    }
+    assert_eq!(
+        hand_over(&mut reads, frame(), &mut rx, &live).await,
+        Some(true)
+    );
+}
