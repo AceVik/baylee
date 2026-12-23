@@ -6350,9 +6350,10 @@ this build does not know). A deck of `freeform` has nothing to keep to.
 
 ### The formats' lists and their changes (`GET /bans`)
 
-What each paper format bans, restricts or has on trial today, and what changed
-since this gateway began to watch. It is for the client's "Ban lists" page and
-for the website, needs **no session**, writes nothing and holds nothing about a
+What each paper format takes, bans, restricts or has on trial today, and what
+changed since this gateway began to watch. It is for the client's "Ban lists"
+page, for the website and for the runner that asks before each game whether a
+language model's deck still stands. It needs **no session**, writes nothing and holds nothing about a
 person. New with 0.5.0; a gateway before it answers `404`.
 
 ```
@@ -6364,6 +6365,10 @@ If-None-Match: "<version>"       304 with no body while nothing changed
 {"version": "b768281be93d5f67",
  "formats": [
    {"key": "highlander", "name": "European Highlander",
+    "version": "03d1c8a94e77b2f0",
+    "rule": "Cards from every paper set, one copy each except basic lands.",
+    "deck": {"cards": 100, "exact": false, "copies": 1, "sideboard": 0},
+    "changed": "2026-11-15",
     "source": {"name": "European Highlander Council",
                "url": "https://europeanhighlander.eu/rules/"},
     "read": "2026-12-24", "history_from": "2026-11-15",
@@ -6389,6 +6394,10 @@ date is a UTC day, `YYYY-MM-DD`.
 | `version` | 16 hex digits of a hash of the rest, and the `ETag` |
 | `formats` | in the order to offer them: `standard`, `pioneer`, `modern`, `legacy`, `vintage`, `pauper`, `commander`, `duel` (Duel Commander), `highlander` (European Highlander), then any other paper format. No digital format, and not Old School, whose verdict hangs on the printing. |
 | `name` | the format's English name, for a reader that has no word of its own for `key` |
+| `version` (of a format) | the same kind of hash over this format alone: it moves when its rule, a card or a day of it does, and not when it was only read again |
+| `rule` | which cards the format takes, in one English sentence of our own, for a reader the list is too long for: "Cards from sets since Eighth Edition (2003), except the banned ones." Standard's names its oldest and newest set and follows the rotation. |
+| `deck` | the size of the main deck with its commanders, whether that is the exact size or the least, the copies a card without a text of its own may have, and the most a sideboard holds; left out for a format whose shape this gateway does not check |
+| `changed` | the day of the newest change of this format in `changes`: its `since`, else its `seen`; left out while there is none |
 | `source` | who the list was read from, by name and address, to be shown with it. `official`, of the same shape, is the format's own page where that is another one. |
 | `read` | the day the source was last read and said this; left out until it was read once |
 | `history_from` | the first day a change of this format could be seen. **What came before is not known here and is not in `changes`:** a card without `since` or `seen` was on the list on that day already. |
@@ -6399,6 +6408,7 @@ date is a UTC day, `YYYY-MM-DD`.
 | `was`, `now` | `legal`, `banned`, `restricted` or `trial` |
 | `since`, `until` | a day **the source itself names**. Neither the card feed nor the council gives one for an ordinary ban, so most changes have none. |
 | `seen` | the day this gateway first read the change. Say "seen on", and not "banned since", where `since` is missing. |
+| `read_by` | `assistant` where Central's assistant read the page because the gateway's own reader could not. The answer passed the same checks. Left out otherwise. |
 
 A list holds every card its source names, with `index` left out for one this
 gateway has no card for, so it is the whole list and not the pool's part of it.
