@@ -69,3 +69,55 @@ fn synod_sanctum_exiles_own_permanents_and_returns_all_on_sacrifice() {
     assert!(on_battlefield(&engine, p0, gray_ogre()).is_some());
     assert!(on_battlefield(&engine, p0, llanowar_elves()).is_some());
 }
+
+/// Both cards return as one event: the Aura asks for its host before the Ogre
+/// is back and can't be put on it (CR 303.4f).
+///
+/// `COMPAT(rules_revision 6)`: below it the Ogre was there already.
+#[test]
+fn synod_sanctum_returns_a_creature_and_an_aura_together() {
+    use baylee_card_testkit::card_tests::legends_kit as lk;
+    use baylee_core::generated::index::HOLY_STRENGTH;
+
+    for revision in [5, baylee_core::preset::RULES_REVISION] {
+        let mut e = lk::game_at(
+            revision,
+            SEED,
+            &[synod_sanctum(), gray_ogre(), llanowar_elves()],
+            &[],
+            &[HOLY_STRENGTH],
+            &[],
+        );
+        let ogre = lk::obj(&e, lk::P0, gray_ogre());
+        let elves = lk::obj(&e, lk::P0, llanowar_elves());
+        lk::float(&mut e, lk::P0, &[(ManaColor::White, 1)]);
+        lk::cast_at(&mut e, lk::P0, HOLY_STRENGTH, &[elves], &[]);
+        let aura = lk::obj(&e, lk::P0, HOLY_STRENGTH);
+        for card in [ogre, aura] {
+            lk::float(&mut e, lk::P0, &[(ManaColor::White, 2)]);
+            lk::use_ability(&mut e, lk::P0, synod_sanctum(), 0, &[card], &[]);
+            assert_eq!(lk::zone_of(&e, card), Zone::Exile);
+            next_own_main(&mut e, lk::P0);
+        }
+        lk::float(&mut e, lk::P0, &[(ManaColor::White, 2)]);
+        activate(&mut e, lk::P0, synod_sanctum(), 1);
+        pass_until(&mut e, |e| {
+            matches!(e.pending(), Pending::ChooseCards { .. })
+        });
+        let Pending::ChooseCards { options, .. } = e.pending().clone() else {
+            unreachable!()
+        };
+        assert!(options.contains(&elves));
+        assert_eq!(options.contains(&ogre), revision < 6, "revision {revision}");
+        e.apply(
+            lk::P0,
+            PlayerAction::ChooseObjects {
+                objects: vec![elves],
+            },
+        )
+        .unwrap();
+        lk::settle(&mut e);
+        assert_eq!(lk::zone_of(&e, ogre), Zone::Battlefield);
+        assert_eq!(pt(&e, elves), (2, 3), "the Aura is on the Elves");
+    }
+}

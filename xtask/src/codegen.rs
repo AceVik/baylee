@@ -359,7 +359,7 @@ impl<'a> CardRenderer<'a> {
                 "{name} is not fully read: {}",
                 scripts.and_then(|lookup| lookup.script(name)).map_or_else(
                     || "missing or unresolved reference script".to_owned(),
-                    |script| crate::batch::refusal_cause(&script, cats, tokens)
+                    |script| crate::batch::named_refusal_cause(&script, cats, tokens)
                 )
             );
         }

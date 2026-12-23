@@ -12,6 +12,7 @@ mod names;
 mod protection;
 mod relations;
 mod stack_filters;
+pub(crate) mod target_count;
 pub(crate) mod target_domain;
 pub(crate) mod target_pair;
 mod targets;
@@ -64,6 +65,7 @@ pub(crate) use targets::{
     DistinctGroupPool, can_complete_target_groups, defenders_target_filter,
     retain_distinct_group_options,
 };
+pub(crate) use targets::{asks_for_one_player, names_only_players};
 pub use targets::{
     asks_player_by_player, choice_options, choice_options_with_context,
     eligible_same_controller_groups, first_target_players, living_players_in_turn_order,
@@ -851,6 +853,28 @@ pub(crate) fn matches_projected_with_choices(
         Filter::DealtDamageThisTurn => state.per_turn.damage_log.iter().any(|e| {
             e.to == crate::event::DamageTarget::Object(obj.id) && e.to_version == Some(obj.version)
         }),
+        // The object that dealt it (CR 400.7), and players who were dealt it,
+        // one who has left since included (CR 800.4a).
+        Filter::DealtDamageToPlayerThisTurn(who) => {
+            amounts::turn_history_seats(*who, state, you, Some(this)).is_some_and(|players| {
+                state.per_turn.damage_log.iter().any(|entry| {
+                    entry.source.object == obj.id
+                        && entry.source.version == obj.version
+                        && matches!(
+                            entry.to,
+                            crate::event::DamageTarget::Player(player) if players.contains(&player)
+                        )
+                })
+            })
+        }
+        Filter::HasToxic => {
+            chars.abilities_lost.is_none()
+                && !chars.rules_text_lost
+                && obj
+                    .printed_abilities(state.bases.as_ref())
+                    .iter()
+                    .any(|ability| matches!(ability, baylee_cards_dsl::AbilityDef::Toxic { .. }))
+        }
         Filter::BlockedThisTurn => state
             .per_turn
             .blocks

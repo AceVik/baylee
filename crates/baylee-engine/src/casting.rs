@@ -947,6 +947,47 @@ pub(crate) fn spell_clause_distinct_pool(
     }
 }
 
+fn counts_targets(reqs: &[Option<baylee_cards_dsl::TargetReq>]) -> bool {
+    reqs.iter()
+        .flatten()
+        .any(|req| req.counted_bounds().is_some())
+}
+
+/// The requirements of a spell not yet announced with their counts read,
+/// once for each cast of it a player may announce: with its gift promised
+/// and without (CR 601.2b). The counts belong together, so they are read
+/// under one announcement each: a spell that wants one target or the other
+/// never wants neither. X is not known yet and read as 0; a bargain only
+/// adds targets here, so a spell is offered for its unbargained cast.
+fn announced_counts<const N: usize>(
+    reqs: [Option<baylee_cards_dsl::TargetReq>; N],
+    state: &GameState,
+    player: PlayerId,
+    card: ObjectId,
+) -> impl Iterator<Item = [Option<baylee_cards_dsl::TargetReq>; N]> {
+    [false, true].into_iter().map(move |gift_promised| {
+        reqs.map(|req| {
+            req.map(|req| {
+                crate::eval::target_count::settle(
+                    req,
+                    state,
+                    &crate::eval::target_count::Announcement {
+                        you: player,
+                        context: crate::eval::live_context(state, card),
+                        source_version: None,
+                        x: None,
+                        event_amount: None,
+                        cast: Some(crate::eval::target_count::CastFacts {
+                            gift_promised,
+                            bargained: false,
+                        }),
+                    },
+                )
+            })
+        })
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn requirements3_are_reachable_for(
     first: Option<baylee_cards_dsl::TargetReq>,
@@ -958,6 +999,21 @@ pub(crate) fn requirements3_are_reachable_for(
     face: Option<(&baylee_cards_dsl::CardDef, usize)>,
     selected_domain: Option<bool>,
 ) -> bool {
+    let reqs = [first, second, third];
+    if counts_targets(&reqs) {
+        return announced_counts(reqs, state, player, card).any(|[first, second, third]| {
+            requirements3_are_reachable_for(
+                first,
+                second,
+                third,
+                state,
+                player,
+                card,
+                face,
+                selected_domain,
+            )
+        });
+    }
     let wall_only =
         selected_domain.unwrap_or_else(|| crate::eval::target_domain::walls3(first, second, third));
     if !requirement_is_reachable_for(first, state, player, card, face, wall_only)
@@ -1044,6 +1100,10 @@ pub(crate) fn requirement_is_reachable_for(
     let Some(req) = req else {
         return true;
     };
+    if counts_targets(&[Some(req)]) {
+        return announced_counts([Some(req)], state, player, card)
+            .any(|[req]| requirement_is_reachable_for(req, state, player, card, face, wall_only));
+    }
     if req.min == 0
         || req.count_is_x
         || matches!(req.spec, baylee_cards_dsl::TargetSpec::ThisObject)

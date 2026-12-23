@@ -74,7 +74,10 @@ pub(super) fn allowed(
     library: PlayerId,
     searcher: PlayerId,
 ) -> bool {
-    if state.has_left(searcher) || state.has_left(library) {
+    if state.has_left(searcher)
+        || state.has_left(library)
+        || crate::static_rules::cant_search_libraries(state, searcher)
+    {
         return false;
     }
     !(searcher == res.controller

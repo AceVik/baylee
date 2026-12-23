@@ -315,6 +315,8 @@ pub mod dragonborn_looter;
 pub mod dread_linnorm;
 #[path = "clb/drillworks_mole.rs"]
 pub mod drillworks_mole;
+#[path = "clb/druidic_ritual.rs"]
+pub mod druidic_ritual;
 #[path = "clb/duke_ulder_ravengard.rs"]
 pub mod duke_ulder_ravengard;
 #[path = "clb/dungeoneer_s_pack.rs"]
@@ -569,6 +571,8 @@ pub mod life_of_the_party;
 pub mod light_em_up;
 #[path = "clb/livaan_cultist_of_tiamat.rs"]
 pub mod livaan_cultist_of_tiamat;
+#[path = "psnc/lord_xander_the_collector.rs"]
+pub mod lord_xander_the_collector;
 #[path = "clb/lozhan_dragons_legacy.rs"]
 pub mod lozhan_dragons_legacy;
 #[path = "clb/lulu_loyal_hollyphant.rs"]
@@ -707,6 +711,8 @@ pub mod patriar_s_seal;
 pub mod patron_of_the_arts;
 #[path = "clb/pegasus_guardian.rs"]
 pub mod pegasus_guardian;
+#[path = "ncc/phabine_boss_s_confidant.rs"]
+pub mod phabine_boss_s_confidant;
 #[path = "snc/plasma_jockey.rs"]
 pub mod plasma_jockey;
 #[path = "clb/poison_the_blade.rs"]
@@ -783,6 +789,8 @@ pub mod rhox_pummeler;
 pub mod rigo_streetwise_mentor;
 #[path = "clb/rilsa_rael_kingpin.rs"]
 pub mod rilsa_rael_kingpin;
+#[path = "ncc/riveteers_confluence.rs"]
+pub mod riveteers_confluence;
 #[path = "snc/riveteers_decoy.rs"]
 pub mod riveteers_decoy;
 #[path = "snc/riveteers_initiate.rs"]
@@ -881,6 +889,8 @@ pub mod stirge;
 pub mod stirring_bard;
 #[path = "clb/stoneskin.rs"]
 pub mod stoneskin;
+#[path = "clb/stonespeaker_crystal.rs"]
+pub mod stonespeaker_crystal;
 #[path = "clb/storm_king_s_thunder.rs"]
 pub mod storm_king_s_thunder;
 #[path = "snc/strangle.rs"]

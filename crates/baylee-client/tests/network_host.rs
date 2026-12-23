@@ -452,7 +452,7 @@ fn choices(messages: &[HostMessage]) -> Vec<&Pending> {
     messages
         .iter()
         .filter_map(|m| match m {
-            HostMessage::Choice(p) => Some(&**p),
+            HostMessage::Choice(p, _) => Some(&**p),
             _ => None,
         })
         .collect()

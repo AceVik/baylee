@@ -2543,7 +2543,7 @@ fn wave20_attach_player_and_distinct_mana_targets() {
     );
 
     // Honest refusals: optional self-attach to event player, Permanent,Player on Destroy,
-    // invalid/single-target TargetsWithDifferentCMC, mismatched counter upper bound, and Scheming Symmetry.
+    // invalid/single-target TargetsWithDifferentCMC.
     for bad in [
         "Name:BadOptionalPlayerAttach\nManaCost:1 W\nTypes:Enchantment Aura\nK:Enchant:Player\n\
          T:Mode$ AttackersDeclared | AttackedTarget$ You | TriggerZones$ Battlefield | Execute$ TrigAttach\n\
@@ -2554,14 +2554,6 @@ fn wave20_attach_player_and_distinct_mana_targets() {
          A:SP$ ChangeZone | Origin$ Graveyard | Destination$ Battlefield | ValidTgts$ Creature.YouOwn | TargetsWithDifferentCMC$ True",
         "Name:BadDistinctCmcMaybe\nManaCost:2 B\nTypes:Sorcery\n\
          A:SP$ ChangeZone | Origin$ Graveyard | Destination$ Battlefield | TargetMin$ 0 | TargetMax$ 2 | ValidTgts$ Creature.YouOwn | TargetsWithDifferentCMC$ Maybe",
-        "Name:BadSupersetMax\nManaCost:X B B\nTypes:Sorcery\n\
-         A:SP$ ChangeZone | Origin$ Graveyard | Destination$ Battlefield | TargetMin$ 0 | TargetMax$ Y | ValidTgts$ Creature.YouOwn+cmcLEX | TargetsWithDifferentCMC$ True\n\
-         SVar:X:Count$xPaid\nSVar:Y:Count$ValidGraveyard Artifact.YouOwn",
-        "Name:BadCounterMax\nManaCost:3 W\nTypes:Sorcery\n\
-         A:SP$ ChangeZone | ValidTgts$ Creature.counters_GE1_M1M1 | TargetMin$ 0 | TargetMax$ MaxTargets | Origin$ Battlefield | Destination$ Exile\n\
-         SVar:MaxTargets:Count$Valid Creature.counters_GE2_M1M1",
-        "Name:SchemingSymmetryLike\nManaCost:B\nTypes:Sorcery\n\
-         A:SP$ ChangeZone | ValidTgts$ Player | TargetMin$ 2 | TargetMax$ 2 | Origin$ Library | Destination$ Library | ChangeType$ Card | ChangeNum$ 1",
     ] {
         assert!(
             refused(bad),

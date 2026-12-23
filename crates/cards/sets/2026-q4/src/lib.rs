@@ -19,6 +19,8 @@ pub mod a_good_day_to_die;
 pub mod academic_ascent;
 #[path = "trk/academy_instructor.rs"]
 pub mod academy_instructor;
+#[path = "trk/adversary_by_algorithm.rs"]
+pub mod adversary_by_algorithm;
 #[path = "fra/aerid_konstrari.rs"]
 pub mod aerid_konstrari;
 #[path = "fra/afterthought_sentry.rs"]
@@ -115,6 +117,8 @@ pub mod bloombrute;
 pub mod blor_the_impervious;
 #[path = "fra/blossom_blessed_angel.rs"]
 pub mod blossom_blessed_angel;
+#[path = "trk/boarding_action.rs"]
+pub mod boarding_action;
 #[path = "trk/borg_cube.rs"]
 pub mod borg_cube;
 #[path = "trc/borg_incursion.rs"]
@@ -177,6 +181,8 @@ pub mod chief_magistrate_of_mercadia;
 pub mod chief_miles_o_brien;
 #[path = "trc/christine_chapel_combat_medic.rs"]
 pub mod christine_chapel_combat_medic;
+#[path = "fra/clash_of_elements.rs"]
+pub mod clash_of_elements;
 #[path = "trc/class_4_tactical_cube.rs"]
 pub mod class_4_tactical_cube;
 #[path = "trk/class_f_shuttlecraft.rs"]
@@ -329,6 +335,8 @@ pub mod emergency_medical_hologram;
 pub mod emergency_phytomedic;
 #[path = "trc/emergency_regeneration.rs"]
 pub mod emergency_regeneration;
+#[path = "trk/energize.rs"]
+pub mod energize;
 #[path = "trc/ensign_harry_kim_operations.rs"]
 pub mod ensign_harry_kim_operations;
 #[path = "trk/enterprise_nx_01.rs"]
@@ -369,12 +377,16 @@ pub mod federation_field_medic;
 pub mod federation_outpost;
 #[path = "trk/federation_probe.rs"]
 pub mod federation_probe;
+#[path = "trk/federation_resupply.rs"]
+pub mod federation_resupply;
 #[path = "trk/ferenginar.rs"]
 pub mod ferenginar;
 #[path = "trc/ferocious_colonist.rs"]
 pub mod ferocious_colonist;
 #[path = "fra/ferocity_of_the_hunt.rs"]
 pub mod ferocity_of_the_hunt;
+#[path = "trk/final_frontier.rs"]
+pub mod final_frontier;
 #[path = "trc/fleet_captain_christopher_pike.rs"]
 pub mod fleet_captain_christopher_pike;
 #[path = "fra/flickering_hound.rs"]
@@ -487,6 +499,8 @@ pub mod hexhaven_dueling_arena;
 pub mod hexhaven_invigorator;
 #[path = "trk/highly_illogical.rs"]
 pub mod highly_illogical;
+#[path = "trk/hit_it.rs"]
+pub mod hit_it;
 #[path = "trk/hive_mind_coprocessor.rs"]
 pub mod hive_mind_coprocessor;
 #[path = "trk/holo_engineer.rs"]
@@ -495,6 +509,8 @@ pub mod holo_engineer;
 pub mod hologram_janeway;
 #[path = "trk/hologram_stalker.rs"]
 pub mod hologram_stalker;
+#[path = "mbc/homer_the_hermit.rs"]
+pub mod homer_the_hermit;
 #[path = "trk/horta.rs"]
 pub mod horta;
 #[path = "trk/humpback_whales.rs"]
@@ -665,6 +681,8 @@ pub mod maco_strike_team;
 pub mod make_it_so;
 #[path = "trk/malfunctioning_holodeck.rs"]
 pub mod malfunctioning_holodeck;
+#[path = "trk/marooned.rs"]
+pub mod marooned;
 #[path = "fra/marwyn_the_clearcutter.rs"]
 pub mod marwyn_the_clearcutter;
 #[path = "fra/marwyn_the_preserver.rs"]
@@ -749,6 +767,8 @@ pub mod overwrite_the_multiverse;
 pub mod own_the_day;
 #[path = "trk/pah_wraith.rs"]
 pub mod pah_wraith;
+#[path = "trk/pattern_buffer_preservation.rs"]
+pub mod pattern_buffer_preservation;
 #[path = "trk/peace_in_our_time.rs"]
 pub mod peace_in_our_time;
 #[path = "trc/pelia_immortal_innovator.rs"]
@@ -801,6 +821,8 @@ pub mod prophesied_end;
 pub mod protege_s_awakening;
 #[path = "fra/puppet_crafting.rs"]
 pub mod puppet_crafting;
+#[path = "trk/pure_energy.rs"]
+pub mod pure_energy;
 #[path = "fra/pyre_rhymer.rs"]
 pub mod pyre_rhymer;
 #[path = "trk/q_continuum.rs"]
@@ -827,6 +849,8 @@ pub mod ravenous_cosmozoan;
 pub mod reclamation_specialist;
 #[path = "trc/reconnaissance_partition.rs"]
 pub mod reconnaissance_partition;
+#[path = "fra/recursive_recruitment.rs"]
+pub mod recursive_recruitment;
 #[path = "trk/red_alert.rs"]
 pub mod red_alert;
 #[path = "fra/refute_destiny.rs"]
@@ -977,6 +1001,8 @@ pub mod stingerquill_charm;
 pub mod stinging_vitriol;
 #[path = "trc/stratagem_emulator.rs"]
 pub mod stratagem_emulator;
+#[path = "trk/stray_from_history.rs"]
+pub mod stray_from_history;
 #[path = "trk/subcommander_t_pol.rs"]
 pub mod subcommander_t_pol;
 #[path = "trk/subspace_anomaly.rs"]
@@ -1087,6 +1113,10 @@ pub mod theorist_s_proxy;
 pub mod theorix_annex;
 #[path = "fra/theorix_charm.rs"]
 pub mod theorix_charm;
+#[path = "fra/theorix_metamage.rs"]
+pub mod theorix_metamage;
+#[path = "trk/there_s_coffee_in_that_nebula.rs"]
+pub mod there_s_coffee_in_that_nebula;
 #[path = "trk/those_old_scientists.rs"]
 pub mod those_old_scientists;
 #[path = "fra/tinybones_pocket_nuisance.rs"]
@@ -1097,6 +1127,8 @@ pub mod tom_paris_risk_taker;
 pub mod tomik_izzet_sparkmage;
 #[path = "fra/transformative_commons.rs"]
 pub mod transformative_commons;
+#[path = "trk/transporter_malfunction.rs"]
+pub mod transporter_malfunction;
 #[path = "trc/transwarp_hub.rs"]
 pub mod transwarp_hub;
 #[path = "fra/traxos_academy_guardian.rs"]
@@ -1159,6 +1191,8 @@ pub mod undulating_witness;
 pub mod unexplored_territory;
 #[path = "fra/unflinching_hortimancer.rs"]
 pub mod unflinching_hortimancer;
+#[path = "trc/unification.rs"]
+pub mod unification;
 #[path = "mbc/uugguu_the_omniplasm.rs"]
 pub mod uugguu_the_omniplasm;
 #[path = "trk/v_ger_the_intruder.rs"]
@@ -1183,10 +1217,14 @@ pub mod vigorbloom_annex;
 pub mod vigorbloom_charm;
 #[path = "fra/vigorbloom_vanguard.rs"]
 pub mod vigorbloom_vanguard;
+#[path = "fra/vindictive_triumph.rs"]
+pub mod vindictive_triumph;
 #[path = "fra/vinelasher_adept.rs"]
 pub mod vinelasher_adept;
 #[path = "fra/violent_echoes.rs"]
 pub mod violent_echoes;
+#[path = "fra/void_extrapolator.rs"]
+pub mod void_extrapolator;
 #[path = "trc/voq_torchbearer.rs"]
 pub mod voq_torchbearer;
 #[path = "fra/vraska_s_final_mercy.rs"]

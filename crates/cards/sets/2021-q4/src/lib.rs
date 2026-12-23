@@ -73,6 +73,8 @@ pub mod breath_of_the_sleepless;
 pub mod brine_comber;
 #[path = "pvow/by_invitation_only.rs"]
 pub mod by_invitation_only;
+#[path = "vow/cartographer_s_survey.rs"]
+pub mod cartographer_s_survey;
 #[path = "pvow/cemetery_prowler.rs"]
 pub mod cemetery_prowler;
 #[path = "vow/ceremonial_knife.rs"]
@@ -193,6 +195,8 @@ pub mod gluttonous_guest;
 pub mod graf_reaver;
 #[path = "vow/grisly_ritual.rs"]
 pub mod grisly_ritual;
+#[path = "pvow/grolnok_the_omnivore.rs"]
+pub mod grolnok_the_omnivore;
 #[path = "vow/gryff_rider.rs"]
 pub mod gryff_rider;
 #[path = "vow/gryffwing_cavalry.rs"]
@@ -281,6 +285,8 @@ pub mod markov_retribution;
 pub mod markov_waltzer;
 #[path = "vow/massive_might.rs"]
 pub mod massive_might;
+#[path = "voc/midnight_arsonist.rs"]
+pub mod midnight_arsonist;
 #[path = "vow/militia_rallier.rs"]
 pub mod militia_rallier;
 #[path = "voc/millicent_restless_revenant.rs"]
@@ -381,6 +387,8 @@ pub mod skulking_killer;
 pub mod skull_skaab;
 #[path = "vow/skywarp_skaab.rs"]
 pub mod skywarp_skaab;
+#[path = "vow/soulcipher_board.rs"]
+pub mod soulcipher_board;
 #[path = "voc/spectral_arcanist.rs"]
 pub mod spectral_arcanist;
 #[path = "vow/spiked_ripsaw.rs"]

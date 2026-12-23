@@ -168,7 +168,7 @@ fn project(
             *latest = Some(view);
         }
         Some(HostMessage::View(_, _)) => return Err(()),
-        Some(HostMessage::Choice(pending)) => {
+        Some(HostMessage::Choice(pending, _)) => {
             if let Pending::GameOver(result) = *pending {
                 table.events([ExternalEvent::Terminal {
                     seat,

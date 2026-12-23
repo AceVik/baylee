@@ -95,6 +95,7 @@ pub(crate) use remembered::{
     RememberedObject, matches_remembered_filter, remembered_amount, remembered_controllers,
     remembered_owners, remembered_players_live,
 };
+mod pick_each;
 mod regeneration;
 mod retarget;
 mod reveal_put;
@@ -166,6 +167,7 @@ mod resume;
 mod search;
 mod search_group;
 mod settle;
+mod several_players;
 mod shared_land;
 mod upgrade;
 pub(crate) mod vote;
@@ -2431,8 +2433,7 @@ pub(super) fn players_of(
                     .then(|| res.target_players.iter().next())
                     .flatten()
             })
-            .into_iter()
-            .collect(),
+            .map_or_else(|| several_players::targeted(state, res), |p| vec![p]),
         // Only an instruction applying to each player names one, and it
         // reads its amounts through `amount_for_player`.
         PlayerRel::Recipient => Vec::new(),
@@ -2478,7 +2479,26 @@ pub(super) fn players_of(
             .collect(),
         // Of the triggering attacker, or the source for a nontriggered instruction (CR 508.5).
         PlayerRel::DefendingPlayer => {
-            eval::defending_player_of(state, res.event_object.unwrap_or(res.source), you)
+            let named = res.event_object.unwrap_or(res.source);
+            // The event of "becomes blocked" is about the blocker, which
+            // attacked nobody: the attacker is the source or what it is
+            // attached to.
+            // COMPAT(rules_revision 6): below it the blocker was asked, and
+            // with several opponents the instruction found nobody.
+            let attacker = if state.rules_revision < 6 {
+                named
+            } else {
+                [
+                    Some(named),
+                    Some(res.source),
+                    attached_host(state, res).map(|(host, _)| host),
+                ]
+                .into_iter()
+                .flatten()
+                .find(|&object| eval::last_defender(state, object).is_some())
+                .unwrap_or(named)
+            };
+            eval::defending_player_of(state, attacker, you)
                 .into_iter()
                 .collect()
         }
@@ -3249,9 +3269,15 @@ fn may_clause_possible(state: &GameState, res: &Resolution, effects: &[Effect]) 
                 && !o.status.contains(crate::object::Status::PHASED_OUT)
                 && o.counters.get(*kind) >= *n
         }),
-        [Effect::ExileEventFromGraveyardWithCounters { .. }, ..] => {
-            subjects::event_in_graveyard(state, res).is_some()
-        }
+        [
+            Effect::ExileEventFromGraveyardWithCounters { .. }
+            | Effect::ExileEventCardFromGraveyard
+            | Effect::CaptureAffected {
+                first: [Effect::ExileEventCardFromGraveyard, ..],
+                ..
+            },
+            ..,
+        ] => subjects::event_in_graveyard(state, res).is_some(),
         [Effect::RemoveCountersFromChosenExile { owner, kind, n }, ..] => {
             !exile_counters::candidates(state, res, *owner, *kind, *n).is_empty()
         }

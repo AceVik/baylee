@@ -7,7 +7,7 @@ use crate::batch::script_for;
 use crate::blockers::{Tally, Tree};
 use crate::{
     BTreeMap, BTreeSet, Path, collect_scripts, fs, refusal_cause, scriptgen, scripts_root,
-    scryfall, stub_names, tokengen,
+    scryfall, stub_names, tokengen, with_the_parameter,
 };
 
 /// Counts how many reference scripts the transcoder reads in full.
@@ -190,6 +190,7 @@ pub(crate) fn transcode_report(
         let script = lookup.parse(&text);
         let body = scriptgen::transcode(&script, &cats, tokens.as_ref());
         let whole = body.is_some() || scriptgen::is_vanilla(&script);
+        // The diagnosis is held against what the reader said, word for word.
         let cause = (!whole).then(|| refusal_cause(&script, &cats, tokens.as_ref()));
         let diagnosis = tally
             .as_mut()
@@ -197,6 +198,10 @@ pub(crate) fn transcode_report(
             .transpose()
             .map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
         if let Some(cause) = cause {
+            let cause = with_the_parameter(cause, || {
+                let made = || scriptgen::diagnose(&script, &cats, tokens.as_ref());
+                diagnosis.clone().unwrap_or_else(made)
+            });
             refused += 1;
             let wanted_cause = reason.is_none_or(|want| cause.contains(want));
             *causes.entry(cause.clone()).or_insert(0usize) += 1;

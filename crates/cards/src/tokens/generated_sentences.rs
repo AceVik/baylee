@@ -676,4 +676,18 @@ pub(super) static ROWS: &[(&TokenDef, &[&str])] = &[
     ),
     // Viral Spawning.
     (&token::PHYREXIAN_BEAST_3_3_GREEN_TOXIC_1, &["Toxic 1"]),
+    // Bonny Pall, Clearcutter.
+    (
+        &token::BEAU_LEGENDARY_X_X_BLUE_AC1FE3DC7,
+        &["Beau's power and toughness are each equal to the number of lands you control."],
+    ),
+    // Nahiri, the Lithomancer.
+    (
+        &token::STONEFORGED_BLADE_EQUIP_0_INDESTRUCTIBLE_A1757195B,
+        &[
+            "Equip {0}",
+            "Equipped creature gets +5/+5.",
+            "Equipped creature has double strike.",
+        ],
+    ),
 ];

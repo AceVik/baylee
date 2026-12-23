@@ -256,3 +256,17 @@ fn card_blocks_cover_the_command_zone() {
     assert!(scenario::table(&players, &house[..1], 1, 60, &blocks).is_ok());
     assert!(scenario::table(&players, &house, 1, 60, &blocks).is_err());
 }
+
+/// The realm deals out copies by its own rules: a starter's list, four of an
+/// earned card, a shared allowance of duplicates. A card that prints a number
+/// of its own needs a rule there before it joins either list.
+#[test]
+fn no_card_of_the_realm_prints_its_own_number_of_copies() {
+    use baylee_cards::formats::{Shape, copy_limit, is_basic_land};
+    for &name in baylee_world_protocol::decks::CARDS.iter().chain(&ex::CARDS) {
+        let card = baylee_cards::decks::by_name(name).expect(name);
+        if !is_basic_land(card) {
+            assert_eq!(copy_limit(Shape::Constructed, card), Some(4), "{name}");
+        }
+    }
+}

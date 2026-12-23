@@ -442,6 +442,20 @@ Simulacrum, The Theorist, Jace Beleren and Venser, Visionary Traveler) asks
 opponent by opponent, as a trigger with those words always has (CR 601.2c).
 Below it one question ran over the permanents of all opponents and took
 several of one opponent's.
+From revision 6 an instruction that moves every matching card of a zone
+(`MoveSubject::AllInZone`, such as Synod Sanctum, Pyrrhic Revival and Storm of
+Souls) or several targets (such as Ever After and Relive the Past, or with
+`Effect::GraveyardToBattlefield` Return to the Ranks) moves them as one event.
+What they ask as they enter is asked in APNAP order while all of them still
+wait (CR 101.4), and an Aura can't be put on a permanent that enters with it
+(CR 303.4f). Below it each card entered on its own, and the Aura could. The
+questions are the existing ones.
+Also from revision 6, `ChoicePrompt::EntryOrder` is left out where the order of
+a player's arrivals can't matter: at most one of them has a choice, a
+replacement or any other reason to wait, and at most one brings a static
+ability, whose timestamp the order decides (CR 613.7). Below it one arrival with
+a choice was enough, so a tapland beside a plain creature asked for an order
+that changed nothing.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

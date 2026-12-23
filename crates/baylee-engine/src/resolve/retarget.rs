@@ -378,14 +378,16 @@ fn write(state: &mut GameState, retarget: &Retarget) {
             req: inst.req,
         })
         .collect();
+    // "Target player" keeps its one player in `chosen_player`; several are a
+    // set, as they were announced.
+    let one_player = first_req.is_some_and(|req| eval::names_only_players(&req.spec))
+        && retarget.was.iter().filter(|(group, _)| *group == 0).count() == 1;
     for ((group, was), now) in retarget.was.iter().zip(&retarget.now) {
         let aim = now.unwrap_or(*was);
         match (*group, aim) {
             (0, Aim::Object(reference)) => obj.targets.push(reference.object),
             (0, Aim::Player(player)) => {
-                if first_req.is_some_and(|req| {
-                    matches!(req.spec, TargetSpec::AnyPlayer | TargetSpec::AnyOpponent)
-                }) {
+                if one_player {
                     obj.chosen_player = Some(player);
                 } else {
                     obj.target_players.insert(player);

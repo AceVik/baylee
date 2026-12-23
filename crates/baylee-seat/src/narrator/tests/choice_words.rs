@@ -1,0 +1,151 @@
+//! A choice made while something resolves or enters, as the seat reads it
+//! off a real engine: the menu says what each option does, and never by the
+//! number it stands at.
+
+use super::carbon_b4::{asked_with_note, told};
+use super::*;
+use crate::wake::tests::played::position;
+use baylee_engine::choice::{Pending, PlayerAction};
+use baylee_gamehost::Session;
+
+/// Answers everything on the way to the next question asked as modes.
+fn until_the_choice(session: &mut Session) {
+    for _ in 0..200 {
+        let pending = session.pending().clone();
+        let player = pending.asked().expect("someone is asked");
+        let action = match pending {
+            Pending::ChooseCastMode { .. } => return,
+            Pending::Priority { .. } => PlayerAction::PassPriority,
+            Pending::YesNo { .. } => PlayerAction::YesNo(true),
+            Pending::ChooseAttackers { .. } => PlayerAction::DeclareAttackers { attackers: vec![] },
+            Pending::ChooseTargets { options, .. } => PlayerAction::ChooseTargets {
+                objects: vec![options[0]],
+                players: Vec::new(),
+            },
+            other => panic!("unexpected question on the way: {other:?}"),
+        };
+        session
+            .act_slice(player, action, 0)
+            .expect("an offered answer");
+    }
+    panic!("the choice was never asked");
+}
+
+fn menu_lines(session: &Session) -> Vec<String> {
+    let request = asked_with_note(session);
+    Narrator::new(&request.context)
+        .menu(&request)
+        .offered()
+        .iter()
+        .map(|option| option.text.clone())
+        .collect()
+}
+
+/// Golem Artisan's second ability: "Target artifact creature gains your
+/// choice of flying, trample, or haste until end of turn." It was offered as
+/// "Cast it with mode 1 for no mana".
+#[test]
+fn golem_artisans_choice_is_offered_as_the_three_keywords() {
+    let (mut session, view, _) =
+        position(&["Golem Artisan", "Mountain", "Mountain"], &["Shock"], &[]);
+    let id = |name: &str| {
+        view.battlefield
+            .iter()
+            .filter(|o| o.name == name)
+            .map(|o| o.id)
+            .collect::<Vec<_>>()
+    };
+    for source in id("Mountain") {
+        session
+            .act_slice(ME, PlayerAction::ActivateManaAbility { source }, 0)
+            .expect("a Mountain");
+    }
+    session
+        .act_slice(
+            ME,
+            PlayerAction::ActivateAbility {
+                source: id("Golem Artisan")[0],
+                ability_index: 1,
+            },
+            0,
+        )
+        .expect("{2}: your choice of flying, trample, or haste");
+    until_the_choice(&mut session);
+    let offered = menu_lines(&session);
+    for word in ["Flying", "Trample", "Haste"] {
+        assert!(
+            offered.iter().any(|line| line == word),
+            "{word} is an option: {offered:#?}"
+        );
+    }
+    let text = told(&asked_with_note(&session));
+    assert!(!text.contains("mode 1"), "{text}");
+    assert!(!text.contains("How do you cast"), "{text}");
+}
+
+/// Primal Clay is still a spell when it asks which creature it enters as, and
+/// the question was how to cast it.
+#[test]
+fn primal_clays_shapes_are_offered_as_bodies() {
+    let (mut session, view, _) = position(&["Mountain"; 4], &["Primal Clay"], &[]);
+    for land in view.battlefield.iter().filter(|o| o.controller == ME) {
+        session
+            .act_slice(ME, PlayerAction::ActivateManaAbility { source: land.id }, 0)
+            .expect("a Mountain");
+    }
+    let clay = view.hand[0].id;
+    session
+        .act_slice(ME, PlayerAction::CastSpell { card: clay }, 0)
+        .expect("Primal Clay is paid for");
+    until_the_choice(&mut session);
+    let offered = menu_lines(&session);
+    for word in ["3/3", "2/2, flying", "1/6, Wall, defender"] {
+        assert!(
+            offered.iter().any(|line| line == word),
+            "{word} is an option: {offered:#?}"
+        );
+    }
+    let text = told(&asked_with_note(&session));
+    assert!(text.contains("QUESTION: Choose one for"), "{text}");
+}
+
+/// The Toymaker's Trap: at its upkeep the seat chooses a number in secret for
+/// an opponent to guess. The option for 3 is `m3` and reads "3"; counted from
+/// one like a card's modes it was `m4`, and `m3` chose 2.
+#[test]
+fn a_secret_number_is_its_own_option_id() {
+    let (mut session, view, _) = position(&["Swamp"; 3], &["The Toymaker's Trap"], &[]);
+    for land in view.battlefield.iter().filter(|o| o.controller == ME) {
+        session
+            .act_slice(ME, PlayerAction::ActivateManaAbility { source: land.id }, 0)
+            .expect("a Swamp");
+    }
+    let trap = view.hand[0].id;
+    session
+        .act_slice(ME, PlayerAction::CastSpell { card: trap }, 0)
+        .expect("the Trap is paid for");
+    until_the_choice(&mut session);
+    assert_eq!(
+        session.pending().asked(),
+        Some(ME),
+        "its controller chooses"
+    );
+    let request = asked_with_note(&session);
+    let menu = Narrator::new(&request.context).menu(&request);
+    let numbers: Vec<(&str, &str)> = menu
+        .offered()
+        .iter()
+        .filter(|option| option.id.starts_with('m'))
+        .map(|option| (option.id.as_str(), option.text.as_str()))
+        .collect();
+    assert_eq!(
+        numbers,
+        [
+            ("m1", "1"),
+            ("m2", "2"),
+            ("m3", "3"),
+            ("m4", "4"),
+            ("m5", "5")
+        ]
+    );
+}

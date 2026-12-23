@@ -4,7 +4,7 @@
 use super::facts::{self, Change, Deeds, Facts, Reading, Stuff, Total};
 use super::memory::TriggerMemory;
 use super::{Reason, Standing, Table, TriggerKey, Waiting, suggest};
-use baylee_cards::dsl::AbilityDef;
+use baylee_cards::dsl::{AbilityDef, Effect, Filter, Trigger, TriggerZone};
 use baylee_core::ids::{AbilityRef, CardIndex, ObjectId, PlayerId};
 
 const ME: PlayerId = PlayerId::new(0);
@@ -689,6 +689,41 @@ fn followers_are_followed_and_a_circle_of_them_ends() {
         read.changes.is_empty(),
         "nothing a follower does is certain"
     );
+}
+
+/// "Whenever a card is put into a graveyard from anywhere" watches what a
+/// mill makes; a permanent's own way to the graveyard watches nothing.
+#[test]
+fn a_mill_wakes_who_watches_the_graveyard() {
+    static WATCHES: AbilityDef = baylee_cards::dsl::triggered!(
+        Trigger::PutIntoGraveyard {
+            origin: None,
+            filter: &Filter::Any,
+        },
+        &[Effect::gain_life(1)]
+    );
+    static ITSELF: AbilityDef = baylee_cards::dsl::triggered!(
+        Trigger::PutIntoGraveyard {
+            origin: None,
+            filter: &Filter::This,
+        },
+        &[Effect::gain_life(1)],
+        zone = TriggerZone::Graveyard
+    );
+    let opponents = [THEM];
+    let reading = Reading {
+        me: ME,
+        opponents: &opponents,
+        event_player: None,
+        event_amount: None,
+    };
+    assert!(facts::follower(&ITSELF, &reading).is_none());
+    let watcher = facts::follower(&WATCHES, &reading).expect("a follower");
+    let mill = makes(Stuff::GRAVEYARD).with_followers(&[watcher]);
+    let waiting = [trigger(2, doing(Deeds::HURTS_ME)), trigger(1, mill)];
+    let suggestion = suggest(&waiting, &table(20, 20), &TriggerMemory::default());
+    assert_eq!(suggestion.order, vec![1, 0]);
+    assert_eq!(suggestion.reason, Reason::GainFirst);
 }
 
 /// How much of the pool's triggers the reading has something to say about:

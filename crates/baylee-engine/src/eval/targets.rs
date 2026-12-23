@@ -2,6 +2,7 @@
 
 mod players;
 
+pub(crate) use players::{asks_for_one_player, names_only_players};
 pub use players::{
     first_target_players, target_player_options, target_player_options_from, targeted_players,
 };

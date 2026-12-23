@@ -73,6 +73,8 @@ pub mod boon_of_the_spirit_realm;
 pub mod boundary_lands_ranger;
 #[path = "pwoe/bramble_familiar.rs"]
 pub mod bramble_familiar;
+#[path = "woe/brave_the_wilds.rs"]
+pub mod brave_the_wilds;
 #[path = "woe/break_the_spell.rs"]
 pub mod break_the_spell;
 #[path = "cmm/cacophony_unleashed.rs"]

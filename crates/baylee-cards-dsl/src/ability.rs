@@ -1737,6 +1737,31 @@ pub enum Trigger {
     /// [`Self::DealsCombatDamageToPlayerOrPlaneswalker`]. Appended to
     /// preserve replay identities.
     DealsCombatDamageToPlayerOrBattle(&'static Filter),
+    /// "Whenever a [filter] card is put into a graveyard from anywhere"
+    /// (`origin: None`; *Vulturous Zombie*, *Compost*) or from one zone, once
+    /// for each card. A token is not a card and is not seen, unless the
+    /// filter is [`Filter::This`]: a token that is a copy of the card has the
+    /// ability itself and triggers before it ceases to exist (CR 111.7).
+    ///
+    /// Never a leaves-the-battlefield ability, "even if an object is put into
+    /// that zone from the battlefield" (CR 603.6c): the card is read as it is
+    /// in the graveyard, and the source is asked as it is right after the
+    /// event (CR 603.10). A permanent destroyed together with the card does
+    /// not see it, and a card whose ability works in the graveyard sees the
+    /// cards put there together with it. "When this is put into a graveyard
+    /// from anywhere" (*Serra Avatar*) is
+    /// `PutIntoGraveyard { origin: None, filter: &Filter::This }` with
+    /// `zone = TriggerZone::Graveyard` (CR 113.6k).
+    ///
+    /// Whose graveyard it is says the filter: a card is always in its owner's
+    /// (CR 400.3). `EventObject` is the card in the graveyard. Appended to
+    /// preserve replay identities.
+    PutIntoGraveyard {
+        /// The zone it comes from, any when `None`.
+        origin: Option<crate::ZoneRef>,
+        /// What the card in the graveyard must match.
+        filter: &'static Filter,
+    },
 }
 
 /// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].

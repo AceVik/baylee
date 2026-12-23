@@ -24,6 +24,7 @@ mod hooks;
 mod ledger_cmd;
 mod legacy_copy;
 mod mechanics;
+mod oracle_check;
 mod oracle_lines;
 mod precons;
 mod printings;
@@ -38,7 +39,10 @@ mod validate;
 mod verify;
 
 use adopt::{adopt, adopt_stub_card, refresh_oracle, set_header_line};
-use batch::{batch, collect_scripts, coverage_set, reach_list, refusal_cause, stub_names};
+use batch::{
+    batch, collect_scripts, coverage_set, named_refusal_cause, reach_list, refusal_cause,
+    stub_names, with_the_parameter,
+};
 #[cfg(test)]
 use batch::{drift_from_status, script_for};
 use baylee_cards_codegen::{
@@ -265,6 +269,24 @@ fn main() -> anyhow::Result<()> {
             cache,
             blockers,
         } => explain(&root, &name, &scripts, &cache, blockers),
+        Cmd::OracleCheck {
+            names,
+            dump,
+            pool,
+            samples,
+            all,
+            scripts,
+            cache,
+        } => {
+            let selection = oracle_check::Selection {
+                names: names.as_deref(),
+                dump: dump.as_deref(),
+                pool: &pool,
+                samples,
+                all,
+            };
+            oracle_check::oracle_check(&root, &selection, &scripts, &cache)
+        }
         Cmd::CardBatch {
             cards,
             out,

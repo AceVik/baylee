@@ -21,6 +21,10 @@ pub mod academy_ruins;
 pub mod adarkar_valkyrie;
 #[path = "csp/adarkar_windform.rs"]
 pub mod adarkar_windform;
+#[path = "tsp/aether_web.rs"]
+pub mod aether_web;
+#[path = "tsp/aetherflame_wall.rs"]
+pub mod aetherflame_wall;
 #[path = "dis/aethermage_s_touch.rs"]
 pub mod aethermage_s_touch;
 #[path = "gpt/agent_of_masks.rs"]
@@ -99,6 +103,8 @@ pub mod bioplasm;
 pub mod blazing_blade_askari;
 #[path = "dis/blessing_of_the_nephilim.rs"]
 pub mod blessing_of_the_nephilim;
+#[path = "csp/blizzard_specter.rs"]
+pub mod blizzard_specter;
 #[path = "dis/blood_crypt.rs"]
 pub mod blood_crypt;
 #[path = "gpt/bloodscale_prowler.rs"]
@@ -201,6 +207,8 @@ pub mod crime;
 pub mod crookclaw_transmuter;
 #[path = "csp/cryoclasm.rs"]
 pub mod cryoclasm;
+#[path = "dis/crypt_champion.rs"]
+pub mod crypt_champion;
 #[path = "gpt/cryptwailing.rs"]
 pub mod cryptwailing;
 #[path = "gpt/crystal_seer.rs"]
@@ -403,6 +411,8 @@ pub mod ghost_quarter;
 pub mod ghost_warden;
 #[path = "tsp/ghostflame_sliver.rs"]
 pub mod ghostflame_sliver;
+#[path = "gpt/ghostway.rs"]
+pub mod ghostway;
 #[path = "gpt/giant_solifuge.rs"]
 pub mod giant_solifuge;
 #[path = "gpt/gigadrowse.rs"]
@@ -577,6 +587,8 @@ pub mod lightning_serpent;
 pub mod lionheart_maverick;
 #[path = "tsp/living_end.rs"]
 pub mod living_end;
+#[path = "dis/loaming_shaman.rs"]
+pub mod loaming_shaman;
 #[path = "tsp/looter_il_kor.rs"]
 pub mod looter_il_kor;
 #[path = "ptsp/lotus_bloom.rs"]
@@ -623,6 +635,8 @@ pub mod mistral_charger;
 pub mod mizzium_transreliquat;
 #[path = "tsp/mogg_war_marshal.rs"]
 pub mod mogg_war_marshal;
+#[path = "tsp/molder.rs"]
+pub mod molder;
 #[path = "tsp/molten_slagheap.rs"]
 pub mod molten_slagheap;
 #[path = "tsp/momentary_blink.rs"]
@@ -809,10 +823,14 @@ pub mod rakdos_the_defiler;
 pub mod ratcatcher;
 #[path = "tsp/reiterate.rs"]
 pub mod reiterate;
+#[path = "gpt/repeal.rs"]
+pub mod repeal;
 #[path = "gpt/restless_bones.rs"]
 pub mod restless_bones;
 #[path = "tsp/restore_balance.rs"]
 pub mod restore_balance;
+#[path = "tsp/return_to_dust.rs"]
+pub mod return_to_dust;
 #[path = "gpt/revenant_patriarch.rs"]
 pub mod revenant_patriarch;
 #[path = "tsp/rift_bolt.rs"]

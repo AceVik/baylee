@@ -459,6 +459,8 @@ pub mod fencing_ace;
 pub mod fervent_cathar;
 #[path = "avr/fettergeist.rs"]
 pub mod fettergeist;
+#[path = "dka/fiend_of_the_shadows.rs"]
+pub mod fiend_of_the_shadows;
 #[path = "rtr/firemind_s_foresight.rs"]
 pub mod firemind_s_foresight;
 #[path = "dka/fires_of_undeath.rs"]
@@ -675,6 +677,8 @@ pub mod izzet_charm;
 pub mod izzet_guildgate;
 #[path = "rtr/izzet_keyrune.rs"]
 pub mod izzet_keyrune;
+#[path = "rtr/izzet_staticaster.rs"]
+pub mod izzet_staticaster;
 #[path = "m13/jace_s_phantasm.rs"]
 pub mod jace_s_phantasm;
 #[path = "ddj/jarad_golgari_lich_lord.rs"]
@@ -721,6 +725,8 @@ pub mod leap_of_faith;
 pub mod lightning_mauler;
 #[path = "avr/lightning_prowess.rs"]
 pub mod lightning_prowess;
+#[path = "m13/liliana_of_the_dark_realms.rs"]
+pub mod liliana_of_the_dark_realms;
 #[path = "m13/liliana_s_shade.rs"]
 pub mod liliana_s_shade;
 #[path = "f12/lingering_souls.rs"]
@@ -1157,10 +1163,14 @@ pub mod talons_of_falkenrath;
 pub mod talrand_s_invocation;
 #[path = "m13/talrand_sky_summoner.rs"]
 pub mod talrand_sky_summoner;
+#[path = "avr/tamiyo_the_moon_sage.rs"]
+pub mod tamiyo_the_moon_sage;
 #[path = "avr/tandem_lookout.rs"]
 pub mod tandem_lookout;
 #[path = "rtr/tavern_swindler.rs"]
 pub mod tavern_swindler;
+#[path = "rtr/teleportal.rs"]
+pub mod teleportal;
 #[path = "avr/temporal_mastery.rs"]
 pub mod temporal_mastery;
 #[path = "rtr/tenement_crasher.rs"]
@@ -1285,6 +1295,8 @@ pub mod village_survivors;
 pub mod vitu_ghazi_guildmage;
 #[path = "avr/voice_of_the_provinces.rs"]
 pub mod voice_of_the_provinces;
+#[path = "m13/void_stalker.rs"]
+pub mod void_stalker;
 #[path = "rtr/voidwielder.rs"]
 pub mod voidwielder;
 #[path = "rtr/volatile_rig.rs"]
@@ -1329,6 +1341,8 @@ pub mod wolfir_avenger;
 pub mod wolfir_silverheart;
 #[path = "m13/worldfire.rs"]
 pub mod worldfire;
+#[path = "rtr/worldspine_wurm.rs"]
+pub mod worldspine_wurm;
 #[path = "dka/wrack_with_madness.rs"]
 pub mod wrack_with_madness;
 #[path = "pm13/xathrid_gorgon.rs"]

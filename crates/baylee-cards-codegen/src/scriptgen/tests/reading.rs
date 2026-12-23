@@ -2959,8 +2959,6 @@ fn spell_cast_granted_valid_sa_and_trigger_refusals() {
          T:Mode$ SpellCast | ValidCard$ Card | ValidActivatingPlayer$ Opponent | TriggerZones$ Battlefield | ValidSA$ Spell.ManaSpent EQ0 | Execute$ D\nSVar:D:DB$ Draw | NumCards$ 1",
         "Name:BadBecomesTargetUnsupportedSource\nManaCost:2 R\nTypes:Creature\nPT:4/3\n\
          T:Mode$ BecomesTarget | ValidTarget$ Card.Self | ValidSource$ Spell.withMaxTargets 1 | TriggerZones$ Battlefield | Execute$ D\nSVar:D:DB$ Draw | NumCards$ 1",
-        "Name:BadAnyToGraveyard\nManaCost:1 G\nTypes:Creature\nPT:2/2\n\
-         T:Mode$ ChangesZone | Origin$ Any | Destination$ Graveyard | ValidCard$ Land.!token+YouOwn | TriggerZones$ Battlefield | Execute$ D\nSVar:D:DB$ GainLife | LifeAmount$ 1",
         "Name:BadGrantedSelfSpellCast\nManaCost:1 W\nTypes:Enchantment\n\
          S:Mode$ Continuous | Affected$ Creature.YouCtrl | AddTrigger$ BadT\n\
          SVar:BadT:Mode$ SpellCast | ValidCard$ Card.Self | ValidActivatingPlayer$ You | Execute$ D\nSVar:D:DB$ Draw | NumCards$ 1",
@@ -3136,4 +3134,24 @@ fn reduce_cost_check_svar_turn_history_and_refusals() {
     ] {
         assert!(refused(bad), "must refuse:\n{bad}");
     }
+}
+
+#[test]
+fn a_header_said_twice_is_said_once() {
+    let twice = |again: &str| {
+        format!(
+            "Name:Front\nManaCost:R\nTypes:Creature Goblin\nPT:1/1\n\
+             AlternateMode:DoubleFaced\n{again}\nALTERNATE\n\
+             Name:Back\nTypes:Creature Goblin\nPT:2/2\nK:Trample\n"
+        )
+    };
+    assert!(
+        parse(&twice("AlternateMode:DoubleFaced"))
+            .unknown_lines
+            .is_empty()
+    );
+    assert_eq!(
+        parse(&twice("AlternateMode:Split")).unknown_lines,
+        ["AlternateMode:Split"]
+    );
 }

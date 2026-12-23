@@ -249,6 +249,8 @@ pub mod gigastorm_titan;
 pub mod glacier_godmaw;
 #[path = "eoc/glittering_massif.rs"]
 pub mod glittering_massif;
+#[path = "spe/grasping_tentacles.rs"]
+pub mod grasping_tentacles;
 #[path = "eoe/gravblade_heavy.rs"]
 pub mod gravblade_heavy;
 #[path = "eoe/gravkill.rs"]

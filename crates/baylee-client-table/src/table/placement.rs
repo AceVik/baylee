@@ -631,7 +631,7 @@ fn resting(
         count,
         badge: 0,
         art,
-        offer: pile_offer(duel, object),
+        offer: pile_offer(duel, object).choosing(holds_a_target_at_this_x(duel, slot.player, kind)),
         corner: baylee_client_core::cardplate::Corner::default(),
         selected: duel
             .interaction
@@ -651,6 +651,17 @@ fn resting(
     }
 }
 
+/// The cards the felt lights as a question's own, for a test that has no
+/// business with the rest of a placement.
+#[cfg(test)]
+pub(crate) fn choosable_objects(duel: &Duel) -> Vec<ObjectId> {
+    placements(duel)
+        .into_iter()
+        .filter(|placement| placement.offer.choosable)
+        .map(|placement| placement.object)
+        .collect()
+}
+
 /// Whether the question this seat is answering will take one of `members`
 /// that it has not taken yet: a legal target, a card it may choose, a card
 /// to order (report 09). Combat's declarations are their own picture
@@ -662,6 +673,9 @@ fn resting(
 /// Cleansing's land, while its life payment is asked, the one card left
 /// bright among the dimmed. The light is all it gets; a press on it answers
 /// nothing, since nothing on the table is selectable in a yes-or-no question.
+///
+/// And so does what the spell being cast could target at the X on the dial
+/// ([`crate::xpreview`]), which is lit before there is anything to press.
 pub fn choosable(duel: &Duel, members: &[ObjectId]) -> bool {
     duel.interaction.as_ref().is_some_and(|i| {
         (i.bounds().is_some()
@@ -670,7 +684,9 @@ pub fn choosable(duel: &Duel, members: &[ObjectId]) -> bool {
             && !members.iter().any(|id| i.is_selected(*id)))
             || i.asked_about()
                 .is_some_and(|about| members.contains(&about))
-    })
+    }) || members
+        .iter()
+        .any(|id| crate::xpreview::would_be_target(duel, *id))
 }
 
 /// The passing states a permanent standing for `group` is drawn in
@@ -711,4 +727,24 @@ fn pile_offer(duel: &Duel, object: ObjectId) -> crate::cardmat::Offer {
         reach == Some(crate::Reach::Offered),
     )
     .reaching(reach == Some(crate::Reach::Taps))
+    .choosing(reach == Some(crate::Reach::AtThisX))
+}
+
+/// Whether a card anywhere in the graveyard lying as this pile could be
+/// targeted at the X on the dial (Postmortem Lunge). Only the top card of a
+/// pile is drawn, and the one the player is looking for is rarely it, so the
+/// pile says that it is in there; the fan and the zone sheet light the card.
+fn holds_a_target_at_this_x(
+    duel: &Duel,
+    player: baylee_core::ids::PlayerId,
+    kind: baylee_client_core::PileKind,
+) -> bool {
+    kind == baylee_client_core::PileKind::Graveyard
+        && duel
+            .view
+            .as_ref()
+            .and_then(|view| view.graveyards.get(usize::from(player.get())))
+            .into_iter()
+            .flatten()
+            .any(|card| crate::xpreview::would_be_target(duel, card.id))
 }

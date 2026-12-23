@@ -167,6 +167,8 @@ pub mod grappling_kraken;
 pub mod guarded_heir;
 #[path = "fdn/gutless_plunderer.rs"]
 pub mod gutless_plunderer;
+#[path = "fdn/hare_apparent.rs"]
+pub mod hare_apparent;
 #[path = "j25/hearts_on_fire.rs"]
 pub mod hearts_on_fire;
 #[path = "fdn/helpful_hunter.rs"]

@@ -2092,8 +2092,24 @@ fn clause_preview_targets(
             };
             (min_c, max_c)
         }
-        None | Some(baylee_cards_dsl::TargetConstraint::DistinctFromPriorTargetGroups) => {
+        // A count relates no targets (`TargetReq::constraint` never reports one).
+        None
+        | Some(
+            baylee_cards_dsl::TargetConstraint::DistinctFromPriorTargetGroups
+            | baylee_cards_dsl::TargetConstraint::CountBetween { .. }
+            | baylee_cards_dsl::TargetConstraint::CountSettled { .. },
+        ) => {
             let avail = u32::try_from(objs.len() + pls.len()).unwrap_or(u32::MAX);
+            if req.counted_bounds().is_some() {
+                let context = crate::eval::live_context(state, card);
+                let (least, most) = crate::eval::target_count::span(req, state, player, context);
+                return ClauseTargets {
+                    min: least,
+                    max: most.min(avail),
+                    objects: objs,
+                    players: pls,
+                };
+            }
             let min_c = if req.count_is_x {
                 0
             } else {
@@ -3882,7 +3898,7 @@ mod tests {
             partner: baylee_cards_dsl::PartnerKind::None,
             coverage: Coverage::Implemented,
             abilities: ABILITIES,
-            fuse: false,
+            ..CardDef::DEFAULT
         };
 
         let seat = || SeatSpec {

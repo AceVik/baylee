@@ -137,6 +137,8 @@ pub mod exuberant_fuseling;
 pub mod eye_of_malcator;
 #[path = "one/feed_the_infection.rs"]
 pub mod feed_the_infection;
+#[path = "one/flensing_raptor.rs"]
+pub mod flensing_raptor;
 #[path = "one/fleshless_gladiator.rs"]
 pub mod fleshless_gladiator;
 #[path = "one/font_of_progress.rs"]
@@ -177,6 +179,8 @@ pub mod hazardous_blast;
 pub mod hexgold_halberd;
 #[path = "one/hexgold_hoverwings.rs"]
 pub mod hexgold_hoverwings;
+#[path = "one/hexgold_slash.rs"]
+pub mod hexgold_slash;
 #[path = "onc/hexplate_wallbreaker.rs"]
 pub mod hexplate_wallbreaker;
 #[path = "pw23/ice_out.rs"]
@@ -209,6 +213,8 @@ pub mod kemba_kha_enduring;
 pub mod kemba_s_banner;
 #[path = "one/kethek_crucible_goliath.rs"]
 pub mod kethek_crucible_goliath;
+#[path = "one/koth_fire_of_resistance.rs"]
+pub mod koth_fire_of_resistance;
 #[path = "one/kuldotha_cackler.rs"]
 pub mod kuldotha_cackler;
 #[path = "one/lattice_blade_mantis.rs"]
@@ -225,6 +231,8 @@ pub mod malcator_purity_overseer;
 pub mod malcator_s_watcher;
 #[path = "one/mandible_justiciar.rs"]
 pub mod mandible_justiciar;
+#[path = "one/maze_s_mantle.rs"]
+pub mod maze_s_mantle;
 #[path = "one/maze_skullbomb.rs"]
 pub mod maze_skullbomb;
 #[path = "one/meldweb_curator.rs"]
@@ -261,6 +269,8 @@ pub mod monumental_corruption;
 pub mod myr_convert;
 #[path = "one/myr_kinsmith.rs"]
 pub mod myr_kinsmith;
+#[path = "one/necrogen_rotpriest.rs"]
+pub mod necrogen_rotpriest;
 #[path = "one/necrosquito.rs"]
 pub mod necrosquito;
 #[path = "one/nimraiser_paladin.rs"]
@@ -293,6 +303,8 @@ pub mod phyrexian_atlas;
 pub mod planar_disruption;
 #[path = "one/plated_onslaught.rs"]
 pub mod plated_onslaught;
+#[path = "one/porcelain_zealot.rs"]
+pub mod porcelain_zealot;
 #[path = "one/predation_steward.rs"]
 pub mod predation_steward;
 #[path = "one/prologue_to_phyresis.rs"]
@@ -329,10 +341,14 @@ pub mod sheoldred_s_headcleaver;
 pub mod shrapnel_slinger;
 #[path = "one/sinew_dancer.rs"]
 pub mod sinew_dancer;
+#[path = "one/skrelv_s_hive.rs"]
+pub mod skrelv_s_hive;
 #[path = "onc/skyhunter_strike_force.rs"]
 pub mod skyhunter_strike_force;
 #[path = "one/skyscythe_engulfer.rs"]
 pub mod skyscythe_engulfer;
+#[path = "one/slaughter_singer.rs"]
+pub mod slaughter_singer;
 #[path = "one/slobad_iron_goblin.rs"]
 pub mod slobad_iron_goblin;
 #[path = "one/solphim_mayhem_dominus.rs"]
@@ -395,6 +411,8 @@ pub mod trawler_drake;
 pub mod tyrranax_atrocity;
 #[path = "one/tyrranax_rex.rs"]
 pub mod tyrranax_rex;
+#[path = "one/tyvar_jubilant_brawler.rs"]
+pub mod tyvar_jubilant_brawler;
 #[path = "one/tyvar_s_stand.rs"]
 pub mod tyvar_s_stand;
 #[path = "one/unctus_grand_metatect.rs"]

@@ -8548,6 +8548,100 @@ pub static SPIRIT_X_X_BLUE_FLYING: TokenDef = TokenDef {
     ..TokenDef::DEFAULT
 };
 
+/// */* blue legendary Beau.
+pub static BEAU_LEGENDARY_X_X_BLUE_AC1FE3DC7: TokenDef = TokenDef {
+    name: "Beau",
+    colors: ColorSet::from_slice(&[Color::Blue]),
+    types: TypeSet::CREATURE,
+    supertypes: SupertypeSet::LEGENDARY,
+    subtypes: &[creature::OX],
+    abilities: &[static_ability!(
+        Filter::This,
+        Modifier::CharacteristicPT {
+            count: PtCount::YouControl(&Filter::YOUR_LAND),
+            toughness_plus: 0
+        }
+    )],
+    ..TokenDef::DEFAULT
+};
+
+/// 0/0 green Ooze with trample.
+pub static OOZE_0_0_GREEN_TRAMPLE: TokenDef = TokenDef {
+    name: "Ooze",
+    colors: ColorSet::from_slice(&[Color::Green]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::OOZE],
+    power: Some(0),
+    toughness: Some(0),
+    keywords: KeywordSet::TRAMPLE,
+    ..TokenDef::DEFAULT
+};
+
+/// 4/5 green Spirit.
+pub static SPIRIT_4_5_GREEN: TokenDef = TokenDef {
+    name: "Spirit",
+    colors: ColorSet::from_slice(&[Color::Green]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::SPIRIT],
+    power: Some(4),
+    toughness: Some(5),
+    ..TokenDef::DEFAULT
+};
+
+/// 5/5 green Tyranid.
+pub static TYRANID_5_5_GREEN: TokenDef = TokenDef {
+    name: "Tyranid",
+    colors: ColorSet::from_slice(&[Color::Green]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::TYRANID],
+    power: Some(5),
+    toughness: Some(5),
+    ..TokenDef::DEFAULT
+};
+
+/// 3/1 red Elemental Shaman with haste.
+pub static ELEMENTAL_SHAMAN_3_1_RED_HASTE: TokenDef = TokenDef {
+    name: "Elemental Shaman",
+    colors: ColorSet::from_slice(&[Color::Red]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::ELEMENTAL, creature::SHAMAN],
+    power: Some(3),
+    toughness: Some(1),
+    keywords: KeywordSet::HASTE,
+    ..TokenDef::DEFAULT
+};
+
+/// colorless Stoneforged Blade with equip 0 and indestructible.
+pub static STONEFORGED_BLADE_EQUIP_0_INDESTRUCTIBLE_A1757195B: TokenDef = TokenDef {
+    name: "Stoneforged Blade",
+    types: TypeSet::ARTIFACT,
+    subtypes: &[artifact::EQUIPMENT],
+    keywords: KeywordSet::INDESTRUCTIBLE,
+    abilities: &[
+        equip!(cost!("{0}")),
+        static_ability!(
+            Filter::And(&[Filter::CREATURE, Filter::AttachedToBySource]),
+            Modifier::ModifyPT(5, 5)
+        ),
+        static_ability!(
+            Filter::And(&[Filter::CREATURE, Filter::AttachedToBySource]),
+            Modifier::AddKeyword(KeywordSet::DOUBLE_STRIKE)
+        ),
+    ],
+    ..TokenDef::DEFAULT
+};
+
+/// 3/3 blue artifact Robot Warrior.
+pub static ROBOT_WARRIOR_ARTIFACT_3_3_BLUE: TokenDef = TokenDef {
+    name: "Robot Warrior",
+    colors: ColorSet::from_slice(&[Color::Blue]),
+    types: TypeSet::ARTIFACT.union(TypeSet::CREATURE),
+    subtypes: &[creature::ROBOT, creature::WARRIOR],
+    power: Some(3),
+    toughness: Some(3),
+    ..TokenDef::DEFAULT
+};
+
 /// Every token there is, in the order ids were assigned.
 pub static ALL: &[&TokenDef] = &[
     &tokens::ALLY_1_1_WHITE,
@@ -9990,6 +10084,13 @@ pub static ALL: &[&TokenDef] = &[
     &SPIDER_2_2_GREEN_REACH,
     &PHYREXIAN_BEAST_3_3_GREEN_TOXIC_1,
     &SPIRIT_X_X_BLUE_FLYING,
+    &BEAU_LEGENDARY_X_X_BLUE_AC1FE3DC7,
+    &OOZE_0_0_GREEN_TRAMPLE,
+    &SPIRIT_4_5_GREEN,
+    &TYRANID_5_5_GREEN,
+    &ELEMENTAL_SHAMAN_3_1_RED_HASTE,
+    &STONEFORGED_BLADE_EQUIP_0_INDESTRUCTIBLE_A1757195B,
+    &ROBOT_WARRIOR_ARTIFACT_3_3_BLUE,
 ];
 
 /// The entries a reader wrote, as a subset of [`ALL`] — never a second
@@ -10640,6 +10741,13 @@ pub static GENERATED: &[&TokenDef] = &[
     &SPIDER_2_2_GREEN_REACH,
     &PHYREXIAN_BEAST_3_3_GREEN_TOXIC_1,
     &SPIRIT_X_X_BLUE_FLYING,
+    &BEAU_LEGENDARY_X_X_BLUE_AC1FE3DC7,
+    &OOZE_0_0_GREEN_TRAMPLE,
+    &SPIRIT_4_5_GREEN,
+    &TYRANID_5_5_GREEN,
+    &ELEMENTAL_SHAMAN_3_1_RED_HASTE,
+    &STONEFORGED_BLADE_EQUIP_0_INDESTRUCTIBLE_A1757195B,
+    &ROBOT_WARRIOR_ARTIFACT_3_3_BLUE,
 ];
 
 /// Legacy duplicate ids and the canonical ids they now resolve to.
