@@ -11,8 +11,10 @@ import torch
 from torch.nn import functional as F
 
 import model4 as M4
+from cast_relation4 import CastRelationProjection
 from dataset4 import padded_stack
 from deck_plan4 import DeckPlanProjection
+from model4.candidate import score_candidate_hidden
 from export_onnx4 import export_critic_semantics, load_export_checkpoint
 from torch_io4 import file_digest
 
@@ -86,7 +88,7 @@ class FrozenDeckPlanTests(unittest.TestCase):
         self.assertTrue(root.is_absolute())
         torch.set_num_threads(1)
         cases = json.load(sys.stdin)
-        self.assertEqual(cases["schema"], "deck_plan_frozen_v7")
+        self.assertEqual(cases["schema"], "deck_plan_frozen_v8")
         net = self._load_player(root)
         options = ort.SessionOptions()
         options.intra_op_num_threads = 1
@@ -97,6 +99,7 @@ class FrozenDeckPlanTests(unittest.TestCase):
         for key in keys:
             with self.subTest(case=key):
                 self.assertEqual(cases[key]["links"], [])
+                self.assertTrue(all(row is None for row in cases[key]["counts"]))
                 samples[key] = self._check_decision(net, session, cases[key], key)
         if len(samples) == len(keys):
             with self.subTest(case="cast_margin"):
@@ -154,6 +157,38 @@ class FrozenDeckPlanTests(unittest.TestCase):
             self.assertIs(link["shared_type"], candidate == b)
             self.assertIs(link["entry_counter"], vanguard and candidate == b)
 
+    def _check_cast_projection(self, net, inputs, counts, baseline, a, b, vanguard):
+        args = tuple(inputs[name] for name in M4.INPUT_NAMES)
+        board, pad = net.encode_board(*args[:8], inputs["entity_rules"])
+        read = {}
+        net.forward_with_seat_logits(*args, encoded_board=(board, pad), readouts=read)
+        hidden = read["candidate_hidden"]
+        width = hidden.size(1)
+        mask = inputs["cand_mask"][:, :width]
+        self.assertEqual(len(counts), width)
+        self.assertEqual(counts[a], [1, 0, 1, 0])
+        self.assertEqual(counts[b], [1, 1, 1, int(vanguard)])
+        known = torch.tensor([[row is not None for row in counts]])
+        self.assertEqual(known.sum().item(), 2)
+        x = hidden.new_tensor([[row if row is not None else [float("nan")] * 4
+                                for row in counts]])
+        layer = CastRelationProjection(hidden.size(-1))
+        projected = layer(hidden, x, known, mask)
+        self.assertTrue(torch.equal(projected, hidden))
+        # All legal options contribute to pooling, even those without links.
+        z = torch.cat((read["g_ref"][:, None], read["s_ref"]), dim=1)
+        logits = score_candidate_hidden(net, projected, mask, net.thinking_keys(z, board, pad),
+                                        inputs["thinking_steps"])
+        self.assertTrue(torch.equal(logits.view(torch.int32), baseline[1].view(torch.int32)))
+        grad, signal = torch.autograd.grad(logits[0, b] - logits[0, a], (layer.weight, projected))
+        self.assertTrue(torch.isfinite(grad).all().item())
+        expected = signal[0, [a, b]].T @ x[0, [a, b]]
+        torch.testing.assert_close(grad, expected, rtol=1e-5, atol=1e-8)
+        self.assertGreater(grad[:, 1].norm().item(), 0)
+        self.assertEqual(grad[:, 3].count_nonzero().item() > 0, vanguard)
+        print(f"cast_type_grad={grad[:, 1].norm().item():.8g} "
+              f"cast_trigger_grad={grad[:, 3].norm().item():.8g}", flush=True)
+
     def _check_payoff(self, net, session, cases):
         hand = None
         for suffix in ("", "_reversed"):
@@ -167,6 +202,8 @@ class FrozenDeckPlanTests(unittest.TestCase):
                     a, b, i, j = self._cast_indices(cases[key]["casts"], inputs, known)
                     self._check_links(cases[key]["links"], inputs, known, a, b, i, j,
                                       board == "vanguard")
+                    self._check_cast_projection(net, inputs, cases[key]["counts"], baseline,
+                                                a, b, board == "vanguard")
                     rows = features[0, [i, j]]
                     if hand is None:
                         hand = rows

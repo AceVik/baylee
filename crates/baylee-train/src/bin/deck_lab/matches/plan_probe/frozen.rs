@@ -1,5 +1,6 @@
 //! An opt-in Rust/PyTorch integration test. Only inputs of the accepted
 //! opening decisions cross a local pipe. No game data is written to disk.
+use super::alignment::relations;
 use super::{
     EntityFrame, Plan, project,
     tests::{bear_preset, opening_preset},
@@ -143,9 +144,9 @@ fn fixture(net: &mut NetPlayer4, (plan, preset): (Plan, GamePreset)) -> Result<V
     );
     let mut value = payload(row, &frame)?;
     value["casts"] = json!(casts);
-    value["links"] = json!(super::alignment::relations::links(
-        &view, &pending, &state, &menu
-    ));
+    let links = relations::links(&view, &pending, &state, &menu);
+    value["counts"] = json!(relations::candidate_counts(&links, menu.candidates.len()));
+    value["links"] = json!(links);
     Ok(value)
 }
 
@@ -179,7 +180,7 @@ fn comparison(root: &Path, digest: &str) -> Result<Value> {
     let casts = fixture(&mut net, bears)?;
     let elf_casts = fixture(&mut net, elves)?;
     let mut cases = json!({
-        "schema": "deck_plan_frozen_v7", "alone": alone, "paired": paired, "mixed": mixed,
+        "schema": "deck_plan_frozen_v8", "alone": alone, "paired": paired, "mixed": mixed,
         "casts": casts, "elf_casts": elf_casts,
     });
     for (name, _, position) in casts::payoff::positions() {

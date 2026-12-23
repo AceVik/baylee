@@ -1663,6 +1663,16 @@ A match does not establish that the spell
 will resolve or that a counter will actually be placed. No interaction
 features enter the released model or PPO.
 
+For an offline check, `CastRelationProjection` adds a linear projection
+of these four counts to the decoded candidate tokens. Mask missing and
+inactive rows before multiplying. Keep all legal options in menu pooling,
+including passing priority. At zero weights the four cast positions must
+reproduce the frozen policy's logits bit for bit. Check the derivative of
+the Elf minus Bear margin against the two candidate rows. Only the two
+Vanguard positions can produce a gradient on the trigger-match column.
+Run `uv run --frozen python -m unittest -v test_cast_relation4` from
+`tools/trainer` for direct CPU checks without a checkpoint.
+
 The PyTorch test also batches its first five decisions. The training reader
 pads candidate references with zero and Rust inference pads them with −1.
 Check both conventions with the same candidate masks and compare all
