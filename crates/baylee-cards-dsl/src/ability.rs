@@ -2002,6 +2002,12 @@ pub enum Trigger {
     /// activating a craft ability" (*Market Gnome*): exiled as a material of
     /// a craft cost this ability's controller pays (CR 702.167a).
     ExiledToCraft(&'static Filter),
+    /// "When you lose control of this artifact" (*Gustha's Scepter*,
+    /// *Duplicity*): another player gains control of it, or it leaves the
+    /// battlefield. It looks back in time (CR 603.10d): the ability is
+    /// controlled by the player who lost it, who is also `EventPlayer`, and
+    /// `EventObject` is the permanent.
+    YouLoseControlOfThis,
     // End of package d2-1.
 }
 

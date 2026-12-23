@@ -294,6 +294,7 @@ mod r5_reprocess;
 mod r5_reviving_vapors;
 mod r5_reward_the_faithful;
 mod r5_rionya_fire_dancer;
+mod r5_risky_move;
 mod r5_rivaz_of_the_claw;
 mod r5_rootwater_thief;
 mod r5_rumbling_crescendo;
@@ -1550,6 +1551,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::RIONYA_FIRE_DANCER,
         fixed_in: 6,
         old: &r5_rionya_fire_dancer::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::RISKY_MOVE,
+        fixed_in: 6,
+        old: &r5_risky_move::CARD,
     },
     Row {
         card: baylee_core::generated::index::RIVAZ_OF_THE_CLAW,

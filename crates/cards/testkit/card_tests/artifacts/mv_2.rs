@@ -4,6 +4,7 @@
 use super::*;
 
 mod abzan_monument;
+mod aegis_of_the_legion;
 mod aeolipile;
 mod agatha_s_soul_cauldron;
 mod altar_of_dementia;

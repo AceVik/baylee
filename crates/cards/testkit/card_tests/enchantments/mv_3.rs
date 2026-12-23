@@ -141,6 +141,7 @@ mod underworld_dreams;
 mod unspeakable_symbol;
 mod veiled_crocodile;
 mod veiled_serpent;
+mod verity_circle;
 mod vile_consumption;
 mod wave_of_terror;
 mod winter_s_night;

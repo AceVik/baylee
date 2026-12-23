@@ -345,8 +345,10 @@ pub(super) fn event_player_for(
     if let Some(player) = damage_player_for(trigger, entry, state) {
         return Some(player);
     }
-    if let (Trigger::GainsControl { .. }, GameEvent::ControllerChanged { old, .. }) =
-        (trigger, &entry.event)
+    if let (
+        Trigger::GainsControl { .. } | Trigger::YouLoseControlOfThis,
+        GameEvent::ControllerChanged { old, .. },
+    ) = (trigger, &entry.event)
     {
         return Some(*old);
     }
@@ -492,6 +494,23 @@ pub(super) struct ControlChange {
     old: PlayerId,
 }
 
+/// Who controls "when you lose control of this" as its permanent passes to
+/// another player: whoever had it (CR 603.10d).
+pub(super) fn who_lost_it(
+    trigger: &Trigger,
+    event: &GameEvent,
+    source: ObjectId,
+) -> Option<PlayerId> {
+    match event {
+        GameEvent::ControllerChanged { object, old, .. }
+            if *trigger == Trigger::YouLoseControlOfThis && *object == source =>
+        {
+            Some(*old)
+        }
+        _ => None,
+    }
+}
+
 pub(super) fn control_changes(
     entries: &[crate::event::JournalEntry],
 ) -> smallvec::SmallVec<[ControlChange; 4]> {
@@ -603,9 +622,10 @@ pub(super) fn event_object_for(
     match (trigger.heard(), event) {
         // A group has no one object.
         (Trigger::AtOnce { .. }, _) => None,
-        (Trigger::GainsControl { .. }, GameEvent::ControllerChanged { object, .. }) => {
-            Some(*object)
-        }
+        (
+            Trigger::GainsControl { .. } | Trigger::YouLoseControlOfThis,
+            GameEvent::ControllerChanged { object, .. },
+        ) => Some(*object),
         // The other creature of the pair: the one that is not the creature
         // this source is attached to.
         (

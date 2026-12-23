@@ -834,6 +834,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::GainsControl { .. } => &["gain control"],
         T::ManaAbilityResolves(_) => &["mana ability"],
         T::ExiledToCraft(_) => &["craft ability"],
+        T::YouLoseControlOfThis => &["lose control"],
         T::CountersPut { .. } => &["put one or more counters", "puts one or more counters"],
         T::CountersPutTogether { .. } => &["counters"],
         T::DamageAtOnce { .. } => &["deal", "damage"],

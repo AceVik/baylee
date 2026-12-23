@@ -59,6 +59,17 @@ pub(super) fn matches(
             Trigger::GainsControl { who, filter },
             GameEvent::ControllerChanged { object, old, new },
         ) => old != new && names(*who, *new, state, you, context) && fits(filter, *object),
+        (Trigger::YouLoseControlOfThis, GameEvent::ControllerChanged { object, old, new }) => {
+            old != new && *old == you && *object == context.source
+        }
+        (
+            Trigger::YouLoseControlOfThis,
+            GameEvent::ZoneChanged {
+                object,
+                from: Zone::Battlefield,
+                ..
+            },
+        ) => *object == context.source,
         (
             Trigger::ManaAbilityResolves(filter),
             GameEvent::ManaProduced {

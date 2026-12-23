@@ -15,6 +15,7 @@ mod might_makes_right;
 mod mind_over_matter;
 mod primeval_bounty;
 mod rage_reflection;
+mod risky_move;
 mod rite_of_the_dragoncaller;
 mod ritual_of_subdual;
 mod storm_of_saruman;

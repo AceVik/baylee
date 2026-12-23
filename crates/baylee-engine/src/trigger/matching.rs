@@ -189,7 +189,8 @@ pub(super) const fn trigger_looks_back(trigger: &Trigger) -> bool {
             what: baylee_cards_dsl::AtOnce::Sacrificed(_),
             ..
         }
-        | Trigger::ExiledToCraft(_) => true,
+        | Trigger::ExiledToCraft(_)
+        | Trigger::YouLoseControlOfThis => true,
         Trigger::FirstEachTurn(first) => trigger_looks_back(first),
         Trigger::ChangesZoneAll {
             origin,

@@ -5,6 +5,7 @@ use super::*;
 
 mod hezrou;
 mod iridescent_angel;
+mod jokulmorder;
 mod murktide_regent;
 mod resolute_archangel;
 

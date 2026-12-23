@@ -1451,7 +1451,8 @@ fn collect_for_objects(
                 let controller = if observes_tap {
                     events::tap_observer_controller(source, entry, &control_changes, &moves)
                 } else {
-                    source.controller
+                    events::who_lost_it(trigger, &entry.event, permanent)
+                        .unwrap_or(source.controller)
                 };
                 // A grant belongs to its recipient's battlefield incarnation,
                 // not the new card in the graveyard (CR 603.10a).
@@ -1924,6 +1925,7 @@ fn collect_for_objects(
                 && (!observes_tap || control_changes.is_empty())
                 && !condition_reads_event
                 && !obj_condition_holds
+                && *trigger != Trigger::YouLoseControlOfThis
             {
                 continue;
             }
@@ -1969,7 +1971,8 @@ fn collect_for_objects(
                 let controller = if observes_tap {
                     events::tap_observer_controller(source, entry, &control_changes, &moves)
                 } else {
-                    source.controller
+                    events::who_lost_it(trigger, &entry.event, permanent)
+                        .unwrap_or(source.controller)
                 };
                 let same_as_obj = std::ptr::eq(source, obj);
                 let context = if same_as_obj {

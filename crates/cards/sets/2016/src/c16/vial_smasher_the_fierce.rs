@@ -18,7 +18,7 @@ card!(
     scryfall_id = "cc7be939-2202-40fe-8899-a05682d76190",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red]),
     commander = CommanderRule::Legendary,
-    keywords = KeywordSet::PARTNER,
+    partner = PartnerKind::Partner,
     coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vial Smasher the Fierce",
