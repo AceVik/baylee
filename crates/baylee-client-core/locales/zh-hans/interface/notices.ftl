@@ -22,3 +22,4 @@ NoticeUpdates = 新版本
 HelpNoticeUpdates = 角落里的卡片。“Update”中始终可见。
 NoticeText = 显示消息内容
 HelpNoticeText = 关闭：只显示发送者。
+NoticeOff = 关

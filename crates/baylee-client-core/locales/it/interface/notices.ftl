@@ -22,3 +22,4 @@ NoticeUpdates = Nuova versione
 HelpNoticeUpdates = La scheda nell'angolo. In Aggiornamenti si vede comunque.
 NoticeText = Mostra il messaggio
 HelpNoticeText = No: solo chi ha scritto.
+NoticeOff = Disattivato

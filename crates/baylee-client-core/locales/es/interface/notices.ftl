@@ -22,3 +22,4 @@ NoticeUpdates = Nueva versión
 HelpNoticeUpdates = La tarjeta de la esquina. En Actualizaciones se ve siempre.
 NoticeText = Mostrar el mensaje
 HelpNoticeText = No: solo quién escribió.
+NoticeOff = Desactivado

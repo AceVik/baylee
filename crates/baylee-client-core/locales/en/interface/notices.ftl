@@ -33,3 +33,6 @@ HelpNoticeUpdates = The card in the corner. Updates shows it either way.
 # Settings, notifications: whether a notification quotes the message.
 NoticeText = Show the message
 HelpNoticeText = Off: only who wrote.
+
+# One of three choices per kind: only counted and listed, never shown by itself.
+NoticeOff = Off

@@ -149,6 +149,29 @@ fn the_chat_in_front_of_the_player_raises_nothing() {
     assert!(cards(&mut rig).is_empty());
 }
 
+/// Baylee on a second screen, the player writing elsewhere: the open chat
+/// shows the line, so no card says it again, but it still counts.
+#[test]
+fn without_the_focus_the_open_chat_raises_no_card_and_takes_its_own_away() {
+    let mut rig = with_the_lane(false);
+    rig.bob_says("first");
+    rig.frames(2);
+    assert_eq!(cards(&mut rig).len(), 1);
+    {
+        let world = rig.app.world_mut();
+        let mut window = world.query::<&mut Window>().single_mut(world).unwrap();
+        window.focused = false;
+    }
+    rig.frames(2);
+    rig.open_by_door();
+    rig.frames(3);
+    assert!(cards(&mut rig).is_empty(), "its chat stands open");
+    rig.bob_says("second");
+    rig.frames(3);
+    assert!(cards(&mut rig).is_empty());
+    assert!(whispers(&rig) > 0, "not read yet: nobody is looking");
+}
+
 #[test]
 fn a_kind_switched_off_is_only_counted() {
     let mut rig = with_the_lane(false);

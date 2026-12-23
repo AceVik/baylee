@@ -29,7 +29,7 @@ const fn id(kind: Kind) -> &'static str {
 /// What a level is called.
 const fn word(level: Level) -> Phrase {
     match level {
-        Level::Off => Phrase::SwitchOff,
+        Level::Off => Phrase::NoticeOff,
         Level::Silent => Phrase::NoticeSilent,
         Level::Sound => Phrase::NoticeSound,
     }

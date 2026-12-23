@@ -262,7 +262,7 @@ fn reading_the_conversation_with_the_focus_does_nothing() {
 }
 
 #[test]
-fn reading_without_the_focus_still_notifies() {
+fn an_open_chat_without_the_focus_counts_and_sounds_but_raises_no_card() {
     let n = line(
         ConvKind::Whisper,
         NotifyContext {
@@ -271,7 +271,7 @@ fn reading_without_the_focus_still_notifies() {
             ..ctx()
         },
     );
-    assert!(n.badge && n.toast);
+    assert!(n.badge && !n.toast);
     assert_eq!(n.sound, Some(ChatCue::Whisper));
 }
 
@@ -350,7 +350,10 @@ fn check(kind: ConvKind, muted: bool, ignored: bool, c: NotifyContext, n: Notify
         );
         return;
     }
-    assert!(n.toast, "{what}: and goes into the lane");
+    assert_eq!(
+        n.toast, !c.reading,
+        "{what}: and goes into the lane, unless it is open in front"
+    );
     let urgent = c.mention || kind == ConvKind::Whisper;
     if c.question_up && !urgent {
         assert_eq!(n.sound, None, "{what}: a question silences it");

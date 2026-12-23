@@ -22,3 +22,4 @@ NoticeUpdates = 새 버전
 HelpNoticeUpdates = 구석의 카드. Update에서는 항상 보입니다.
 NoticeText = 메시지 내용 표시
 HelpNoticeText = 끄면 보낸 사람만.
+NoticeOff = 꺼짐

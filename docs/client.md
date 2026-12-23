@@ -5571,7 +5571,9 @@ when the lane stands back is pure (`client_core::notices`).
   that card, named by its number, never by its place.
 - **Read there is read everywhere.** Every frame the lane drops what is read,
   answered or taken back (`Social::settled`, `Bell::unread`). The chat in
-  front of the player, the small one at the table included, raises nothing.
+  front of the player, the small one at the table included, raises nothing,
+  whether the window has the focus or not; without it the line still counts
+  and sounds.
 - **Nothing covers a decision.** While the player owes the table an answer
   (`notices::asked`), while a sheet stands (`ModalScrim`, or one of the chat's) and in the
   Adventure, a notice waits without ageing; it is counted and listed at once.

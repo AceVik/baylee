@@ -22,3 +22,4 @@ NoticeUpdates = Neue Version
 HelpNoticeUpdates = Die Karte in der Ecke. Unter Updates steht sie in jedem Fall.
 NoticeText = Nachricht anzeigen
 HelpNoticeText = Aus: nur, wer geschrieben hat.
+NoticeOff = Aus

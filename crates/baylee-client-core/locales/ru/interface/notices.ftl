@@ -22,3 +22,4 @@ NoticeUpdates = Новая версия
 HelpNoticeUpdates = Карточка в углу. В разделе обновлений она есть всегда.
 NoticeText = Показывать сообщение
 HelpNoticeText = Выкл.: только кто написал.
+NoticeOff = Выкл.

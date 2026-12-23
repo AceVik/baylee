@@ -604,7 +604,7 @@ impl Social {
     #[must_use]
     pub fn settled(&self, about: &About) -> bool {
         match about {
-            About::Chat(conv) => !self.waiting().any(|c| c.id == *conv),
+            About::Chat(conv) => self.in_front(conv) || !self.waiting().any(|c| c.id == *conv),
             About::FriendRequest(tag) => !self.contacts.incoming.iter().any(|p| p.tag == *tag),
             About::GroupInvite(id) => !self
                 .contacts
@@ -620,6 +620,11 @@ impl Social {
             | About::Answer
             | About::Trouble => false,
         }
+    }
+
+    /// Whether `conv` is the chat that stands open on the screen.
+    fn in_front(&self, conv: &ConvId) -> bool {
+        self.panel_open && !self.history_obscured && self.active.as_ref() == Some(conv)
     }
 
     /// Raises a notice of `kind`, as loud as the player set it. Do not

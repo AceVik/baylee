@@ -98,7 +98,9 @@ pub fn on_line(
     };
     Notify {
         badge: true,
-        toast: level.shows(),
+        // Open in front of the player it says itself; without the focus they
+        // may look elsewhere, so it counts and sounds all the same.
+        toast: level.shows() && !ctx.reading,
         sound: (level.sounds() && !quiet).then_some(cue),
     }
 }

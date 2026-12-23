@@ -22,3 +22,4 @@ NoticeUpdates = 新しいバージョン
 HelpNoticeUpdates = 隅のカード。アップデート欄には常に出ます。
 NoticeText = 本文を表示
 HelpNoticeText = オフ：誰からかだけ。
+NoticeOff = オフ
