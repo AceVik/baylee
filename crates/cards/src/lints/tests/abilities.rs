@@ -1096,6 +1096,10 @@ fn no_trigger_asks_for_more_targets_of_its_modes_than_the_engine_does() {
                     .iter()
                     .filter_map(several_modes_fault)
                     .map(move |fault| format!("{}: {fault}", def.name()))
+            })
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
 #[test]
