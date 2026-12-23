@@ -2,6 +2,7 @@ RoomStepsHint = Dites ce qui doit changer à la table. Vous voyez chaque changem
 RoomStepsPrompt = p. ex. Place les deux équipes en alternance
 RoomStepsMore = Que faut-il changer ?
 RoomStepsTitle = Proposition
+RoomStepsGroupLeaves = Retirer de la table
 RoomStepsGroupSeats = Places et équipes
 RoomStepsGroupPlayers = IA et decks
 RoomStepsGroupRules = Règles et départ
@@ -41,6 +42,10 @@ RoomStepsDecks =
 # Arguments: player
 RoomStepsDeckOwn = { $player } joue son deck par défaut
 # Arguments: player
+RoomStepsRemove = Retirer { $player } de la table
+# Arguments: player
+RoomStepsRemoveNote = { $player } saura que cela vient de vous et pourra se rasseoir.
+# Arguments: player
 RoomStepsHost = { $player } devient l’hôte
 # Arguments: player
 RoomStepsHostNote = Ensuite, seul { $player } pourra organiser ce salon et vous le rendre.
@@ -51,7 +56,7 @@ RoomStepsModel = Modèle d’IA
 RoomStepsAlready = Déjà le cas
 RoomStepsForGood = Définitif
 RoomStepsNews = Revérifié
-RoomStepsNoRemove = Les joueurs ne quittent le salon que d’eux-mêmes.
+RoomStepsNoRemove = Pour retirer quelqu’un, dites-le clairement et nommez la personne.
 RoomStepsNoPlayerDeck = Chaque joueur choisit son deck.
 RoomStepsNoPlayerName = Chaque joueur choisit son nom.
 RoomStepsNoPlayerReady = Chaque joueur indique lui-même qu’il est prêt.
@@ -124,6 +129,7 @@ RoomStepsDone =
     }
 RoomStepsUndone = Annulé. Le salon est comme avant.
 RoomStepsUndonePart = Annulé, sauf ceci :
+RoomStepsStayPlayer = Un joueur parti ne revient pas de lui-même.
 RoomStepsStayModel = Un modèle d’IA parti ne revient pas de lui-même.
 RoomStepsStayDecks = Cet appareil ne connaît pas les decks précédents de l’IA.
 RoomStepsStayOwnDeck = Votre propre deck reste tel qu’il est.

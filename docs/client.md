@@ -15059,6 +15059,19 @@ seats and may suggest one existing control or draft change, which the
 client resolves again before the host confirms it. Its examples fill the
 field and preview the change here.
 
+**The host removes a player (owner, 23.12.2026).** Before the game the menu
+of a seated player's chair ends with "Remove from the table…", in the ink of
+what cannot be taken back. It is there where the gateway says so for that
+chair (`GameSeat::removable`), which it does for the host alone and never at
+a ranked, Tower or draft table; an older gateway never does. The question
+that follows names the player with their whole handle, and the yes is about
+that player: if somebody else has the chair by then, nobody is removed and
+the status line says so. The removed player's client learns it from the
+listing (`GameSummary::removed`, for that account only): it lets the ticket
+go, is back in the lobby and says who did it and at which table, once for
+each removal (`Lobby::removed_from`). A list that merely lacks their chair
+is no removal. An offline table has nobody else to remove.
+
 **The assistant at the table (owner, 23.12.2026).** The host says what the
 room should be, and the assistant answers with a proposal for all of it.
 Nothing in the room moves before the host accepts.
@@ -15087,20 +15100,26 @@ Nothing in the room moves before the host accepts.
   into lines: one change each, whether it can be done, is so already, or
   cannot be done and why. Each press a line needs is tried on a copy of the
   room first, with the seating rules the server itself uses (`Table::press`).
-- **The card** groups the lines (seats and teams, AIs and decks, rules and
-  start, room, new host), shows the seats now and after in the teams' colours, and has
-  a switch for each line. Accept says how many changes it makes; Refuse puts
+- **The card** groups the lines (remove from the table, seats and teams, AIs
+  and decks, rules and start, room, new host), shows the seats now and after
+  in the teams' colours, and has a switch for each line. Accept says how many changes it makes; Refuse puts
   the lines away; the field under them takes the next words, which go out
   with what was proposed, left out and refused. The chips above the field
   need no model and no account. Giving the room to somebody else stands by
   itself in gold, with their whole name and what follows from it, because
-  only the new host can give it back. A card this client does not know is
+  only the new host can give it back. Removing a player stands by itself in
+  the same gold, above everything else, with their whole name and "No undo";
+  it is proposed only where the host's own words name that player and send
+  them away (Central's rule), and never because of what a name, a deck or
+  the chat says. A card this client does not know is
   "an unknown card": what the answer called it is not shown.
 - **A room that changed** meanwhile is met line by line: a step still means
   the person it meant, wherever they sit now, and a line that stands
   otherwise than before is marked as checked again.
 - **The presses** (`lobby::room::assist::run`) go one after the other through
-  the handler of the host's own press (`RoomPress::act`). One counts as made
+  the handler of the host's own press (`RoomPress::act`); only a removal
+  leaves out the menu's question, which the accepted card has answered. One
+  counts as made
   once the server has answered it and the listing shows what the plan said;
   the first answer is the press's, whatever becomes of the list read after
   it. A refusal, a change by somebody else, the host's own unsaved rules or
@@ -15112,9 +15131,9 @@ Nothing in the room moves before the host accepts.
   starting positions in one form. Undo goes back from the room as it is then
   and says what it cannot bring back. Closing the sheet or `Esc` stops the
   presses; what was done and its Undo are there when it is opened again.
-- **What stays by hand:** the password, sending a seated person away, a
-  person's deck, name and readiness, clock and spectators of an open room,
-  counters and artwork of starting cards, pairing an own program, leaving.
+- **What stays by hand:** the password, a person's deck, name and
+  readiness, clock and spectators of an open room, counters and artwork of
+  starting cards, pairing an own program, leaving.
   The assistant says so instead of trying.
 
 `Enter` in this field asks, and the line above it says what is sent. In the

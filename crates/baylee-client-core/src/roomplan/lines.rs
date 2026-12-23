@@ -84,6 +84,9 @@ pub struct Facts {
 /// Under what a line stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Group {
+    /// A player leaves by the host's word. It stands by itself, before
+    /// everything else.
+    Leaves,
     /// Seats and teams.
     Seats,
     /// AIs and decks.
@@ -175,6 +178,14 @@ pub enum What {
         who: u8,
         /// Which, where one can be told.
         model: Option<(String, String)>,
+    },
+    /// The host removes a player.
+    Remove {
+        /// Who.
+        who: u8,
+        /// Their whole name when the words were said. Nobody else is meant,
+        /// whoever has the chair by then.
+        player: String,
     },
     /// An AI leaves.
     Open {
@@ -341,6 +352,7 @@ impl Line {
             | What::CopyStart { .. }
             | What::BanList(_) => Group::Rules,
             What::Host { .. } => Group::Host,
+            What::Remove { .. } => Group::Leaves,
             What::Name(_) | What::Invite | What::Ready(_) | What::Begin | What::Cannot(_) => {
                 Group::Room
             }
@@ -352,7 +364,7 @@ impl Line {
     pub const fn for_good(&self) -> bool {
         matches!(
             self.what,
-            What::Host { .. } | What::Begin | What::Model { .. }
+            What::Host { .. } | What::Remove { .. } | What::Begin | What::Model { .. }
         )
     }
 }

@@ -2,6 +2,7 @@ RoomStepsHint = Скажите, что изменить за столом. Вы 
 RoomStepsPrompt = напр.: Рассади две команды через одного
 RoomStepsMore = Что должно быть по-другому?
 RoomStepsTitle = Предложение
+RoomStepsGroupLeaves = Убрать из-за стола
 RoomStepsGroupSeats = Места и команды
 RoomStepsGroupPlayers = ИИ и колоды
 RoomStepsGroupRules = Правила и начало
@@ -43,6 +44,10 @@ RoomStepsDecks =
 # Arguments: player
 RoomStepsDeckOwn = { $player }: колода по умолчанию
 # Arguments: player
+RoomStepsRemove = Убрать игрока { $player } из-за стола
+# Arguments: player
+RoomStepsRemoveNote = { $player } узнает, что это сделали вы, и сможет сесть снова.
+# Arguments: player
 RoomStepsHost = Новый хост: { $player }
 # Arguments: player
 RoomStepsHostNote = После этого управлять комнатой и вернуть её сможет только { $player }.
@@ -53,7 +58,7 @@ RoomStepsModel = Модель ИИ
 RoomStepsAlready = Уже так
 RoomStepsForGood = Без отмены
 RoomStepsNews = Проверено снова
-RoomStepsNoRemove = Игроки выходят из комнаты только сами.
+RoomStepsNoRemove = Чтобы убрать игрока, скажите это прямо и назовите его.
 RoomStepsNoPlayerDeck = Каждый игрок сам выбирает колоду.
 RoomStepsNoPlayerName = Каждый игрок сам выбирает имя.
 RoomStepsNoPlayerReady = Каждый игрок сам сообщает о готовности.
@@ -128,6 +133,7 @@ RoomStepsDone =
     }
 RoomStepsUndone = Отменено. Комната как прежде.
 RoomStepsUndonePart = Отменено, кроме этого:
+RoomStepsStayPlayer = Ушедший игрок сам не возвращается.
 RoomStepsStayModel = Ушедшая модель ИИ сама не возвращается.
 RoomStepsStayDecks = Это устройство не знает прежних колод ИИ.
 RoomStepsStayOwnDeck = Ваша колода останется такой, как сейчас.

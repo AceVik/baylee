@@ -29,6 +29,13 @@ ChairSeatNoAdapter = Füge zuerst einen Adapter hinzu: ein Programm, das auf die
 ChairNothingChanged = Nichts geändert.
 LeaveHostingQuestion = „{ $name }“ verlassen?
 LeaveHostingHint = Du leitest diesen Tisch: Er geht an den, der am längsten sitzt, oder schließt, wenn sonst niemand sitzt.
+# Arguments: name
+RemovePlayerQuestion = { $name } vom Tisch entfernen?
+RemovePlayerHint = Der Platz wird frei. Die Person erfährt es und kann sich wieder setzen.
+# Arguments: player
+RemovePlayerGone = { $player } sitzt nicht mehr dort.
+# Arguments: table
+RemovedFromTable = Der Host hat dich von „{ $table }“ entfernt. Du bist wieder in der Lobby.
 FormatCommander = Commander
 FormatFreeform = Freiform
 FormatMixed = Gemischt

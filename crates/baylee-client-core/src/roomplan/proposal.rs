@@ -256,6 +256,14 @@ impl Proposal {
                     model: model.cloned(),
                 }]
             }
+            Step::RemovePlayer { seat } => {
+                let who = who(seat);
+                let chair = self.base.chairs.get(usize::from(who));
+                vec![What::Remove {
+                    who,
+                    player: chair.map(|chair| chair.name.clone()).unwrap_or_default(),
+                }]
+            }
             Step::Open { seats } => each(seats, &|who| What::Open { who }),
             Step::Decks { .. } => Vec::new(),
             Step::Host { seat } => vec![What::Host { who: who(seat) }],

@@ -4,6 +4,7 @@ RoomStepsHint = Say what should change at the table. You see every change first 
 RoomStepsPrompt = e.g. Seat the two teams alternately
 RoomStepsMore = What should be different?
 RoomStepsTitle = Proposed changes
+RoomStepsGroupLeaves = Remove from the table
 RoomStepsGroupSeats = Seats and teams
 RoomStepsGroupPlayers = AIs and decks
 RoomStepsGroupRules = Rules and start
@@ -44,6 +45,10 @@ RoomStepsDecks =
 # Arguments: player
 RoomStepsDeckOwn = { $player } plays its default deck
 # Arguments: player
+RoomStepsRemove = Remove { $player } from the table
+# Arguments: player
+RoomStepsRemoveNote = { $player } will know it was you and can sit down again.
+# Arguments: player
 RoomStepsHost = { $player } becomes the host
 # Arguments: player
 RoomStepsHostNote = After that only { $player } can arrange this room and give it back.
@@ -55,7 +60,7 @@ RoomStepsAlready = Already so
 RoomStepsForGood = No undo
 RoomStepsNews = Checked again
 # Why a change cannot be made.
-RoomStepsNoRemove = Players only leave the room themselves.
+RoomStepsNoRemove = To remove a player, say so plainly and name them.
 RoomStepsNoPlayerDeck = Players choose their own deck.
 RoomStepsNoPlayerName = Players choose their own name.
 RoomStepsNoPlayerReady = Players say themselves when they are ready.
@@ -126,6 +131,7 @@ RoomStepsDone =
     }
 RoomStepsUndone = Undone. The room is as it was.
 RoomStepsUndonePart = Undone, except for this:
+RoomStepsStayPlayer = A player who has left doesn’t come back by themselves.
 RoomStepsStayModel = An AI model that has left doesn’t come back by itself.
 RoomStepsStayDecks = This device doesn’t know the AI’s earlier decks.
 RoomStepsStayOwnDeck = Your own deck stays as it is now.

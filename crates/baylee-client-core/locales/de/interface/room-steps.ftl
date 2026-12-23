@@ -2,6 +2,7 @@ RoomStepsHint = Sag, was sich am Tisch ändern soll. Du siehst jede Änderung vo
 RoomStepsPrompt = z. B. Setz die beiden Teams abwechselnd
 RoomStepsMore = Was soll anders sein?
 RoomStepsTitle = Vorschlag
+RoomStepsGroupLeaves = Vom Tisch entfernen
 RoomStepsGroupSeats = Plätze und Teams
 RoomStepsGroupPlayers = KIs und Decks
 RoomStepsGroupRules = Regeln und Start
@@ -41,6 +42,10 @@ RoomStepsDecks =
 # Arguments: player
 RoomStepsDeckOwn = { $player } spielt das Standarddeck
 # Arguments: player
+RoomStepsRemove = { $player } vom Tisch entfernen
+# Arguments: player
+RoomStepsRemoveNote = { $player } erfährt, dass du das warst, und kann sich wieder setzen.
+# Arguments: player
 RoomStepsHost = { $player } wird Host
 # Arguments: player
 RoomStepsHostNote = Danach kann nur noch { $player } diesen Raum gestalten und ihn zurückgeben.
@@ -51,7 +56,7 @@ RoomStepsModel = KI-Modell
 RoomStepsAlready = Ist schon so
 RoomStepsForGood = Endgültig
 RoomStepsNews = Neu geprüft
-RoomStepsNoRemove = Spieler verlassen den Raum nur selbst.
+RoomStepsNoRemove = Um jemanden zu entfernen, sag es klar und nenn die Person.
 RoomStepsNoPlayerDeck = Spieler wählen ihr Deck selbst.
 RoomStepsNoPlayerName = Spieler wählen ihren Namen selbst.
 RoomStepsNoPlayerReady = Spieler melden sich selbst bereit.
@@ -122,6 +127,7 @@ RoomStepsDone =
     }
 RoomStepsUndone = Rückgängig gemacht. Der Raum ist wie vorher.
 RoomStepsUndonePart = Rückgängig gemacht, bis auf:
+RoomStepsStayPlayer = Wer den Tisch verlassen hat, kommt nicht von selbst zurück.
 RoomStepsStayModel = Ein KI-Modell, das gegangen ist, kommt nicht von selbst zurück.
 RoomStepsStayDecks = Dieses Gerät kennt die früheren Decks der KI nicht.
 RoomStepsStayOwnDeck = Dein eigenes Deck bleibt, wie es jetzt ist.

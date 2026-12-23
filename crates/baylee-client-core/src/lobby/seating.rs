@@ -478,6 +478,50 @@ impl Lobby {
         })
     }
 
+    /// Takes the chair back from `player`, who sits on `seat`. For the host,
+    /// where the gateway says it can be done ([`super::GameSeat::removable`]).
+    pub fn remove_player(
+        &mut self,
+        game_id: &str,
+        seat: u32,
+        player: &str,
+    ) -> Option<LobbyRequest> {
+        if self.busy || !self.has_a_performer() {
+            return None;
+        }
+        let chairs = &self.games.iter().find(|g| g.id == game_id)?.seats;
+        let chair = chairs.iter().find(|chair| chair.seat == seat)?;
+        if !chair.removable || chair.player.as_deref() != Some(player) {
+            return None;
+        }
+        self.busy = true;
+        self.note(Phrase::RemovingPlayer);
+        Some(LobbyRequest::RemovePlayer {
+            game_id: game_id.to_string(),
+            seat,
+            player: player.to_string(),
+        })
+    }
+
+    /// The seat this player waited on, where a listing says that the host
+    /// took it from them. A chair that is merely gone says nothing: the list
+    /// may be older than the seat, and so may the word about an earlier
+    /// removal, which counts once.
+    pub(super) fn removed_from(&mut self, games: &[super::GameSummary]) -> Option<String> {
+        let waited = &self.awaiting.as_ref()?.game_id;
+        let game = games.iter().find(|game| game.id == *waited)?;
+        let number = game.removed.filter(|_| game.mine().is_none())?;
+        let known = self.removal.as_ref();
+        if known.is_some_and(|(at, last)| at == waited && *last >= number) {
+            return None;
+        }
+        self.removal = Some((waited.clone(), number));
+        // Asking for the chair again would only be refused.
+        self.resume_candidates
+            .retain(|seat| seat.game_id != *waited);
+        Some(super::strips::table_name(game))
+    }
+
     /// Submit a participant's proposal or a decision on the displayed proposal.
     pub fn mcp_offer(&mut self, seat: u8, command: super::McpOfferAction) -> Option<LobbyRequest> {
         if self.busy || self.offline() || self.guest() || self.token().is_none() {

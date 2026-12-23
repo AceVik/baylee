@@ -28,6 +28,13 @@ ChairSeatNoAdapter = 请先添加适配器：此电脑上的程序，或带密�
 ChairNothingChanged = 没有更改。
 LeaveHostingQuestion = 离开“{ $name }”？
 LeaveHostingHint = 你是牌桌房主：房主将转交给入座最久的玩家；若没有其他玩家，牌桌将关闭。
+# Arguments: name
+RemovePlayerQuestion = 将 { $name } 移出牌桌？
+RemovePlayerHint = 席位会空出。对方会收到通知，并可重新入座。
+# Arguments: player
+RemovePlayerGone = { $player } 已不在该席位。
+# Arguments: table
+RemovedFromTable = 房主已将你移出“{ $table }”。你已回到大厅。
 FormatCommander = Commander
 FormatFreeform = 自由构筑
 FormatMixed = 混合

@@ -87,6 +87,7 @@ LibraryCounts =
     }
 ChooseNewPassword = Выберите новый пароль
 HandingOver = передача комнаты…
+RemovingPlayer = освобождаем место…
 CombatShareTitle = Назначьте боевые повреждения
 CombatShareRecipient = Существо, получающее повреждения
 CombatShareConfirm = Назначить эти повреждения

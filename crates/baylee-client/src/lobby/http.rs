@@ -551,6 +551,17 @@ fn build_with_deck(
             ),
             Expect::Moved,
         ),
+        LobbyRequest::RemovePlayer {
+            game_id,
+            seat,
+            player,
+        } => (
+            json_post(
+                &format!("{base}/lobby/games/{game_id}/remove"),
+                &serde_json::json!({ "seat": seat, "player": player }),
+            ),
+            Expect::Moved,
+        ),
         LobbyRequest::LeaveGame { game_id } => (
             json_post(
                 &format!("{base}/lobby/games/{game_id}/leave"),

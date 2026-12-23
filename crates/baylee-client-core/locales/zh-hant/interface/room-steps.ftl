@@ -2,6 +2,7 @@ RoomStepsHint = 說說牌桌上要改什麼。每項變更都會先給你看，�
 RoomStepsPrompt = 例如：讓兩隊交替入座
 RoomStepsMore = 哪裡需要不同？
 RoomStepsTitle = 提議
+RoomStepsGroupLeaves = 移出牌桌
 RoomStepsGroupSeats = 座位與隊伍
 RoomStepsGroupPlayers = AI 與 Deck
 RoomStepsGroupRules = 規則與開局
@@ -40,6 +41,10 @@ RoomStepsDecks =
 # Arguments: player
 RoomStepsDeckOwn = { $player } 使用預設 Deck
 # Arguments: player
+RoomStepsRemove = 將 { $player } 移出牌桌
+# Arguments: player
+RoomStepsRemoveNote = { $player } 會知道是你移出的，並可重新入座。
+# Arguments: player
 RoomStepsHost = { $player } 成為房主
 # Arguments: player
 RoomStepsHostNote = 之後只有 { $player } 能管理並歸還這個房間。
@@ -50,7 +55,7 @@ RoomStepsModel = AI 模型
 RoomStepsAlready = 已經如此
 RoomStepsForGood = 無法復原
 RoomStepsNews = 已重新檢查
-RoomStepsNoRemove = 玩家只能自己離開房間。
+RoomStepsNoRemove = 要移出玩家，請明確說出是誰。
 RoomStepsNoPlayerDeck = 玩家自己選擇 Deck。
 RoomStepsNoPlayerName = 玩家自己選擇名稱。
 RoomStepsNoPlayerReady = 玩家自己表示準備好。
@@ -119,6 +124,7 @@ RoomStepsDone =
     }
 RoomStepsUndone = 已復原。房間恢復原樣。
 RoomStepsUndonePart = 已復原，以下除外：
+RoomStepsStayPlayer = 離開的玩家不會自己回來。
 RoomStepsStayModel = 離開的 AI 模型不會自己回來。
 RoomStepsStayDecks = 此裝置不知道 AI 之前的 Deck。
 RoomStepsStayOwnDeck = 你自己的 Deck 保持現在的樣子。

@@ -2,6 +2,7 @@ RoomStepsHint = Di’ cosa deve cambiare al tavolo. Vedi ogni modifica prima e d
 RoomStepsPrompt = es. Alterna le due squadre ai posti
 RoomStepsMore = Cosa deve essere diverso?
 RoomStepsTitle = Proposta
+RoomStepsGroupLeaves = Rimuovi dal tavolo
 RoomStepsGroupSeats = Posti e squadre
 RoomStepsGroupPlayers = IA e mazzi
 RoomStepsGroupRules = Regole e inizio
@@ -42,6 +43,10 @@ RoomStepsDecks =
 # Arguments: player
 RoomStepsDeckOwn = { $player } gioca il suo mazzo predefinito
 # Arguments: player
+RoomStepsRemove = Rimuovi { $player } dal tavolo
+# Arguments: player
+RoomStepsRemoveNote = { $player } saprà che lo hai deciso tu e potrà sedersi di nuovo.
+# Arguments: player
 RoomStepsHost = { $player } diventa l’host
 # Arguments: player
 RoomStepsHostNote = Dopo, solo { $player } potrà gestire questa stanza e restituirla.
@@ -52,7 +57,7 @@ RoomStepsModel = Modello di IA
 RoomStepsAlready = È già così
 RoomStepsForGood = Definitivo
 RoomStepsNews = Ricontrollato
-RoomStepsNoRemove = I giocatori lasciano la stanza solo da sé.
+RoomStepsNoRemove = Per rimuovere qualcuno, dillo chiaramente e indica la persona.
 RoomStepsNoPlayerDeck = Ogni giocatore sceglie il proprio mazzo.
 RoomStepsNoPlayerName = Ogni giocatore sceglie il proprio nome.
 RoomStepsNoPlayerReady = Ogni giocatore dice da sé quando è pronto.
@@ -125,6 +130,7 @@ RoomStepsDone =
     }
 RoomStepsUndone = Annullato. La stanza è come prima.
 RoomStepsUndonePart = Annullato, tranne questo:
+RoomStepsStayPlayer = Un giocatore che se n’è andato non torna da solo.
 RoomStepsStayModel = Un modello di IA che se n’è andato non torna da solo.
 RoomStepsStayDecks = Questo dispositivo non conosce i mazzi precedenti dell’IA.
 RoomStepsStayOwnDeck = Il tuo mazzo resta com’è ora.

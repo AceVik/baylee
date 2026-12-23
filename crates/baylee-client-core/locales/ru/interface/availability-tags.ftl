@@ -31,6 +31,13 @@ ChairSeatNoAdapter = Сначала добавьте адаптер: прогр�
 ChairNothingChanged = Ничего не изменилось.
 LeaveHostingQuestion = Покинуть «{ $name }»?
 LeaveHostingHint = Вы хозяин этого стола: он перейдёт игроку, который дольше всех занимает место, или закроется, если за столом больше никого нет.
+# Arguments: name
+RemovePlayerQuestion = Убрать игрока { $name } из-за стола?
+RemovePlayerHint = Место освободится. Игрок узнает об этом и сможет сесть снова.
+# Arguments: player
+RemovePlayerGone = Игрока { $player } на этом месте уже нет.
+# Arguments: table
+RemovedFromTable = Хозяин убрал вас из-за стола «{ $table }». Вы снова в лобби.
 FormatCommander = Командир
 FormatFreeform = Свободный
 FormatMixed = Смешанный

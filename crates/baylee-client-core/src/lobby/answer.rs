@@ -270,6 +270,12 @@ impl Lobby {
                 self.list()
             }
             LobbyEvent::Games(mut listing) => {
+                let removed = self.removed_from(&listing.games);
+                if removed.is_some() {
+                    self.awaiting = None;
+                    self.room_edit = None;
+                    self.room_saving = false;
+                }
                 self.keep_local_team_names(&mut listing.games);
                 if let Some(edit) = &self.room_edit
                     && let Some(hand) = &self.awaiting
@@ -321,6 +327,11 @@ impl Lobby {
                 if started && let Some(handover) = self.awaiting.take() {
                     self.note(Phrase::TakingTheSeat);
                     self.screen = Screen::Seated(handover);
+                }
+                // The list so far was the one table's.
+                if let Some(table) = removed {
+                    self.tell_refusal(Phrase::RemovedFromTable, &[&table]);
+                    return self.list();
                 }
                 // Tables close while somebody is reading page three of them.
                 // A page past the end of the list is an empty screen with a

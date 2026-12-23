@@ -27,6 +27,8 @@ RoomStartingPosition = Starting position…
 
 # A seat's menu: the house or a model out, a person's chair again.
 RoomMakeOpen = Make it an open seat
+# The host takes the chair back from the player in it.
+RoomRemovePlayer = Remove from the table…
 
 # Under the house AI's name.
 RoomHouseAi = house AI

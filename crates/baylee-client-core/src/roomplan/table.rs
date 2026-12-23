@@ -53,6 +53,24 @@ pub struct Chair {
     /// Whether a program this client connected itself plays here: it is let
     /// go where it was connected.
     pub paired: bool,
+    /// The player who brought the program that plays here, where one did.
+    pub brought: Option<String>,
+    /// Whether the server lets the host remove who sits here.
+    pub removable: bool,
+}
+
+impl Chair {
+    /// Whoever sits here stands up. The team is the room's and stays.
+    fn leave(&mut self) {
+        self.kind = Kind::Nobody;
+        self.name.clear();
+        self.ready = false;
+        self.deck = false;
+        self.decks = None;
+        self.paired = false;
+        self.brought = None;
+        self.removable = false;
+    }
 }
 
 /// The room.
@@ -117,6 +135,14 @@ pub enum Press {
         seat: u8,
         /// The team, 0 for none.
         team: u8,
+    },
+    /// A player leaves by the host's word.
+    Remove {
+        /// Where they sit.
+        seat: u8,
+        /// Their whole name, as the host read it. The server removes nobody
+        /// else.
+        player: String,
     },
     /// Nobody there any more.
     Open {
@@ -229,6 +255,8 @@ impl Table {
                 deck: !seat.deck.is_empty(),
                 decks: None,
                 paired: false,
+                brought: seat.delegated_by.clone(),
+                removable: seat.removable && kind == Kind::Person,
             }
         });
         Self {
@@ -438,6 +466,23 @@ impl Table {
                 self.teams_moved();
                 self.unready();
             }
+            Press::Remove { seat, player } => {
+                let at = usize::from(*seat);
+                let chair = self.chairs.get(at)?;
+                if !chair.removable || chair.you || player.is_empty() || chair.name != *player {
+                    return None;
+                }
+                // As if they had stood up: everybody else stays ready, and a
+                // program they brought goes with them.
+                for chair in &mut self.chairs {
+                    if chair.name == *player || chair.brought.as_ref() == Some(player) {
+                        chair.leave();
+                    }
+                }
+                if let Some(places) = &mut self.places {
+                    places.vacate(at);
+                }
+            }
             Press::Open { seat } => {
                 let local = self.local;
                 let chair = self.chairs.get_mut(usize::from(*seat))?;
@@ -533,6 +578,8 @@ impl Table {
         chair.kind = kind;
         chair.level = level;
         chair.name.clear();
+        chair.brought = None;
+        chair.removable = false;
         chair.ready = kind == Kind::House;
         // An AI that has just come may be given what it had last time, so
         // what it plays is not known.
@@ -584,6 +631,8 @@ impl Table {
                 deck: self.local,
                 decks: None,
                 paired: false,
+                brought: None,
+                removable: false,
             });
         }
         let mut teams: Vec<Option<u8>> = self

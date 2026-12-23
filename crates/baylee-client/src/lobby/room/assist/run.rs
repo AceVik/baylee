@@ -471,6 +471,14 @@ fn make(press: Step, state: &mut ResMut<LobbyState>, mailbox: &Mailbox, scroll: 
                 .map(|command| RoomPress::Places(places::Action::Submit(command)))
         }
         Step::Team { seat, team } => Some(RoomPress::SeatTeam(index, u32::from(seat), team)),
+        Step::Remove { seat, player } => {
+            // The accepted line is the question the menu's own press asks.
+            let game = state.lobby.games()[index].id.clone();
+            let request = state.lobby.remove_player(&game, seat.into(), &player);
+            dispatch(state, mailbox, request);
+            sent(state);
+            return;
+        }
         Step::Open { seat } => Some(RoomPress::SeatKind(index, u32::from(seat), SeatKind::Human)),
         Step::House { seat, level } => Some(RoomPress::SeatAiOpen(index, u32::from(seat), level)),
         Step::Model { seat, profile } => state

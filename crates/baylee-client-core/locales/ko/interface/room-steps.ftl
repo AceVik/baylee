@@ -2,6 +2,7 @@ RoomStepsHint = 테이블에서 바꿀 점을 말하세요. 모든 변경을 먼
 RoomStepsPrompt = 예: 두 팀을 번갈아 앉혀 줘
 RoomStepsMore = 무엇을 다르게 할까요?
 RoomStepsTitle = 제안
+RoomStepsGroupLeaves = 테이블에서 내보내기
 RoomStepsGroupSeats = 자리와 팀
 RoomStepsGroupPlayers = AI와 Deck
 RoomStepsGroupRules = 규칙과 시작
@@ -40,6 +41,10 @@ RoomStepsDecks =
 # Arguments: player
 RoomStepsDeckOwn = { $player }: 기본 Deck 사용
 # Arguments: player
+RoomStepsRemove = { $player } 님을 테이블에서 내보내기
+# Arguments: player
+RoomStepsRemoveNote = { $player } 님에게 내보낸 사실이 알려지며, 다시 앉을 수 있습니다.
+# Arguments: player
 RoomStepsHost = 새 방장: { $player }
 # Arguments: player
 RoomStepsHostNote = 그 뒤로는 { $player }만 이 방을 관리하고 돌려줄 수 있습니다.
@@ -50,7 +55,7 @@ RoomStepsModel = AI 모델
 RoomStepsAlready = 이미 그렇습니다
 RoomStepsForGood = 되돌릴 수 없음
 RoomStepsNews = 다시 확인함
-RoomStepsNoRemove = 플레이어는 스스로만 방을 나갑니다.
+RoomStepsNoRemove = 플레이어를 내보내려면 누구인지 분명히 말해 주세요.
 RoomStepsNoPlayerDeck = Deck은 각 플레이어가 고릅니다.
 RoomStepsNoPlayerName = 이름은 각 플레이어가 고릅니다.
 RoomStepsNoPlayerReady = 준비 여부는 각 플레이어가 알립니다.
@@ -119,6 +124,7 @@ RoomStepsDone =
     }
 RoomStepsUndone = 되돌렸습니다. 방이 이전과 같습니다.
 RoomStepsUndonePart = 다음을 빼고 되돌렸습니다:
+RoomStepsStayPlayer = 떠난 플레이어는 저절로 돌아오지 않습니다.
 RoomStepsStayModel = 떠난 AI 모델은 저절로 돌아오지 않습니다.
 RoomStepsStayDecks = 이 기기는 AI의 이전 Deck을 모릅니다.
 RoomStepsStayOwnDeck = 내 Deck은 지금 그대로 남습니다.

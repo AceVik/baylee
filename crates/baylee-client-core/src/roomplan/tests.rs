@@ -628,6 +628,136 @@ fn one_press_brings_the_room_back() {
     assert_eq!(stay, [Stay::Ready]);
 }
 
+/// The room as a server shows it that lets its host remove people.
+fn removable(teams: &[u8]) -> GameSummary {
+    let mut room = people(teams);
+    for seat in &mut room.seats[1..] {
+        seat.removable = true;
+    }
+    room
+}
+
+#[test]
+fn a_player_who_is_removed_stands_first_and_by_themselves() {
+    let mut room = removable(&[1, 2, 1, 2]);
+    room.places.as_mut().unwrap().locked = 0b10;
+    let it = proposal(
+        &room,
+        "Remove Bruno, give the seat to an AI and seat the teams by turns",
+        vec![
+            Step::House {
+                seats: vec![2],
+                level: Some(3),
+            },
+            Step::RemovePlayer { seat: 2 },
+        ],
+    );
+    let first = &it.lines[0];
+    let bruno = What::Remove {
+        who: 1,
+        player: "Bruno".into(),
+    };
+    assert_eq!(first.what, bruno);
+    assert_eq!((first.group(), first.for_good()), (Group::Leaves, true));
+    let alone = it.lines.iter().filter(|line| line.group() == Group::Leaves);
+    assert_eq!(alone.count(), 1);
+    assert!(it.lines.iter().all(Line::counts));
+    assert_eq!(
+        it.presses()[0].0,
+        Press::Remove {
+            seat: 1,
+            player: "Bruno".into()
+        }
+    );
+    let after = walked(&it);
+    assert_eq!(after.chairs[1].kind, Kind::House);
+    assert!(!after.pinned(1), "the seat was fixed for Bruno");
+    assert!(after.chairs[2].ready, "nobody else has to say so again");
+    // The way back opens the seat, and says that Bruno does not come back.
+    let (back, stay) = undo(&after, it.base(), |_| None).expect("a way back");
+    let table = back.last().map(|(_, table)| table).unwrap();
+    assert_eq!(table.chairs[1].kind, Kind::Nobody);
+    assert_eq!(who(table), ["Ava", "", "Clio", "Dario"]);
+    assert!(stay.contains(&Stay::Player));
+}
+
+#[test]
+fn a_removal_left_out_takes_the_ai_on_that_seat_along() {
+    let mut it = proposal(
+        &removable(&[0, 0]),
+        "Remove Bruno and put an AI there",
+        vec![
+            Step::RemovePlayer { seat: 2 },
+            Step::House {
+                seats: vec![2],
+                level: None,
+            },
+        ],
+    );
+    assert_eq!(it.presses().len(), 2);
+    it.toggle(0);
+    assert_eq!(it.lines[1].state, State::No(Reason::Taken));
+    assert!(!it.ready());
+}
+
+#[test]
+fn a_removal_means_the_player_and_not_the_seat() {
+    let room = removable(&[0, 0, 0]);
+    let ask = || proposal(&room, "Remove Bruno", vec![Step::RemovePlayer { seat: 2 }]);
+    // Bruno and Clio changed seats
+    let mut moved = room.clone();
+    moved.seats.swap(1, 2);
+    let mut it = ask();
+    it.look_again(Table::of(&moved, false), facts());
+    assert_eq!(who(&walked(&it)), ["Ava", "Clio", ""]);
+    // Bruno left and somebody else sat down, or nobody
+    let mut other = room.clone();
+    other.seats[1].player = Some("Ines".into());
+    let mut left = room.clone();
+    left.seats[1] = free(1);
+    for now in [other, left] {
+        let mut it = ask();
+        it.look_again(Table::of(&now, false), facts());
+        assert!(it.lines[0].news);
+        assert!(matches!(it.lines[0].state, State::No(_)));
+        assert!(!it.ready());
+    }
+}
+
+#[test]
+fn nobody_is_removed_where_the_server_does_not_offer_it() {
+    let steps = || vec![Step::RemovePlayer { seat: 2 }];
+    let it = proposal(&people(&[0, 0]), "Remove Bruno", steps());
+    assert_eq!(it.lines[0].state, State::No(Reason::OldServer));
+    let own = vec![Step::RemovePlayer { seat: 1 }];
+    let it = unchecked(&removable(&[0, 0]), "Remove me", own);
+    assert_eq!(it.lines[0].state, State::No(Reason::Asked(Cannot::Leave)));
+    let mut ai = removable(&[0, 0]);
+    ai.seats[1] = house(1, "steady");
+    let it = unchecked(&ai, "Remove seat 2", steps());
+    assert_eq!(it.lines[0].state, State::No(Reason::Gone));
+}
+
+/// What a removed player brought to the table leaves with them.
+#[test]
+fn a_program_goes_with_the_player_who_brought_it() {
+    let mut room = removable(&[0, 0]);
+    room.seats.push(GameSeat {
+        delegated_by: Some("Bruno".into()),
+        taken: true,
+        ..free(2)
+    });
+    let it = proposal(&room, "Remove Bruno", vec![Step::RemovePlayer { seat: 2 }]);
+    let after = walked(&it);
+    assert!(
+        after.chairs[1..]
+            .iter()
+            .all(|chair| chair.kind == Kind::Nobody)
+    );
+    let (_, stay) = undo(&after, it.base(), |_| None).expect("a way back");
+    assert_eq!(stay, [Stay::Player, Stay::Model]);
+}
+
 #[test]
 fn chairs_taken_away_come_back_with_the_house_on_them() {
     let mut room = people(&[0, 0]);
@@ -1323,14 +1453,17 @@ impl Numbers {
         for (at, name) in (1..=1 + self.below(7)).zip(names) {
             let seat = u32::from(at);
             room.seats.push(match self.below(5) {
-                0 | 1 => person(seat, name, 0),
+                0 | 1 => GameSeat {
+                    removable: true,
+                    ..person(seat, name, 0)
+                },
                 2 => house(
                     seat,
                     ["rookie", "steady", "sharp"][usize::from(self.below(3))],
                 ),
                 3 => free(seat),
                 _ => GameSeat {
-                    delegated_by: Some("Ava".into()),
+                    delegated_by: Some(["Ava", "Bruno"][usize::from(self.below(2))].into()),
                     taken: true,
                     ..free(seat)
                 },
@@ -1365,7 +1498,7 @@ impl Numbers {
     }
 
     fn step(&mut self, chairs: u8) -> Step {
-        match self.below(13) {
+        match self.below(14) {
             0 => {
                 let mut order: Vec<u8> = (1..=chairs).collect();
                 for at in (1..chairs).rev() {
@@ -1423,6 +1556,9 @@ impl Numbers {
                 seats: self.some(chairs),
                 named: Vec::new(),
                 fitting: 1 + self.below(3),
+            },
+            12 => Step::RemovePlayer {
+                seat: 1 + self.below(chairs),
             },
             _ => Step::BanList { list: None },
         }

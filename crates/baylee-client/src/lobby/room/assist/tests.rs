@@ -58,6 +58,7 @@ impl Server {
                 host: at == 0,
                 deck: "Mine".into(),
                 ready: true,
+                removable: at != 0,
                 team: (*team > 0).then_some(*team),
                 ..Default::default()
             })
@@ -117,6 +118,7 @@ impl Server {
             | LobbyRequest::RenameTeam { .. }
             | LobbyRequest::SetChairDecks { .. }
             | LobbyRequest::HandOver { .. }
+            | LobbyRequest::RemovePlayer { .. }
             | LobbyRequest::StartGame { .. }) => {
                 self.asked.push(change.clone());
                 if self.patience == 0 {
@@ -232,6 +234,18 @@ impl Server {
                     .as_mut()?
                     .rename(&command, teams.into_iter())
                     .ok()?;
+            }
+            LobbyRequest::RemovePlayer { seat, player, .. } => {
+                let chair = game.seats.get_mut(usize::try_from(seat).ok()?)?;
+                if !chair.removable || chair.player != Some(player) {
+                    return None;
+                }
+                *chair = GameSeat {
+                    seat,
+                    team: chair.team,
+                    ..GameSeat::default()
+                };
+                game.places.as_mut()?.vacate(usize::try_from(seat).ok()?);
             }
             LobbyRequest::SetChairDecks { seat, decks, .. } => {
                 game.seats.get_mut(usize::try_from(seat).ok()?)?.deck = decks.join(" / ");
@@ -431,6 +445,59 @@ fn the_teams_sit_by_turns_after_one_accept_and_as_before_after_one_undo() {
         assert_eq!(done(&app).undone.as_deref(), Some(&[][..]));
         assert!(!on_screen(&mut app, RoomPress::Assist(Press::Undo)));
     }
+}
+
+/// The accepted card is the host's yes: nothing goes out before it, and no
+/// second question comes after it.
+#[test]
+fn a_player_is_removed_by_the_accepted_card_alone() {
+    let (mut app, server) = at_the_table(Server::new(&FOUR, 0), true);
+    let steps = || vec![Step::RemovePlayer { seat: 2 }];
+    say(&mut app, "Remove Ben", steps());
+    let lang = state(&app).lobby.lang();
+    let line = Phrase::RoomStepsRemove.fill(lang, &["Ben"]);
+    let note = Phrase::RoomStepsRemoveNote.fill(lang, &["Ben"]);
+    for said in [&*line, &*note, Phrase::RoomStepsGroupLeaves.text(lang)] {
+        assert!(words_on_screen(&mut app).contains(said), "{said}");
+    }
+    press(&mut app, RoomPress::Assist(Press::Refuse));
+    assert_eq!(asked(&server), 0, "refused, and Ben sits");
+    say(&mut app, "Remove Ben", steps());
+    assert_eq!(asked(&server), 0, "a proposal removes nobody");
+    press_through(&mut app, Press::Accept);
+    assert!(state(&app).confirmation.is_none());
+    let sent = server.lock().unwrap().asked.clone();
+    assert!(
+        matches!(&sent[..], [LobbyRequest::RemovePlayer { seat: 1, player, .. }] if player == "Ben"),
+        "{sent:?}"
+    );
+    assert_eq!(
+        seated(&server)[1],
+        (String::new(), 1),
+        "a free seat of the team"
+    );
+    // The way back has no press for it, and nothing else was done.
+    assert!(done(&app).stopped.is_none());
+}
+
+/// Somebody else has the chair by the time it is Ben's turn.
+#[test]
+fn a_removal_does_not_meet_whoever_sits_there_next() {
+    let mut server = Server::new(&FOUR, 0);
+    server.meddler = Some((1, |game| game.seats[2].player = Some("Emil".into())));
+    let (mut app, server) = at_the_table(server, true);
+    let steps = vec![
+        Step::RemovePlayer { seat: 2 },
+        Step::RemovePlayer { seat: 3 },
+    ];
+    say(&mut app, "Remove Ben and Cleo", steps);
+    press_through(&mut app, Press::Accept);
+    assert_eq!(asked(&server), 1);
+    assert_eq!(seated(&server)[2].0, "Emil");
+    assert_eq!(
+        done(&app).stopped.as_ref().map(|(_, why)| why),
+        Some(&run::Why::Changed)
+    );
 }
 
 #[test]

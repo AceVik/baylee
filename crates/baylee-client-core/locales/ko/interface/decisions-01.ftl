@@ -63,6 +63,7 @@ LibraryCounts =
     }
 ChooseNewPassword = 새 비밀번호 선택
 HandingOver = 방 넘기는 중…
+RemovingPlayer = 자리 비우는 중…
 CombatShareTitle = 전투피해 배정
 CombatShareRecipient = 피해를 받는 생물
 CombatShareConfirm = 이 피해 배정

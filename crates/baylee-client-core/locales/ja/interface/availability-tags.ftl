@@ -28,6 +28,13 @@ ChairSeatNoAdapter = 先にアダプターを追加してください。この�
 ChairNothingChanged = 変更はありません。
 LeaveHostingQuestion = 「{ $name }」を離れる？
 LeaveHostingHint = あなたはこの卓のホストです。ホストは最も長く着席しているプレイヤーに引き継がれ、他に誰もいなければ卓は閉じます。
+# Arguments: name
+RemovePlayerQuestion = { $name }を卓から外しますか？
+RemovePlayerHint = 席が空きます。本人に伝えられ、また着席できます。
+# Arguments: player
+RemovePlayerGone = { $player }はもうその席にいません。
+# Arguments: table
+RemovedFromTable = ホストがあなたを「{ $table }」から外しました。ロビーに戻りました。
 FormatCommander = 統率者
 FormatFreeform = フリーフォーム
 FormatMixed = 混合

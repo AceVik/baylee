@@ -2,6 +2,7 @@ RoomStepsHint = Diga o que deve mudar na mesa. Você vê cada alteração antes 
 RoomStepsPrompt = ex.: Sente as duas equipes alternadas
 RoomStepsMore = O que deve ser diferente?
 RoomStepsTitle = Proposta
+RoomStepsGroupLeaves = Remover da mesa
 RoomStepsGroupSeats = Lugares e equipes
 RoomStepsGroupPlayers = IAs e decks
 RoomStepsGroupRules = Regras e início
@@ -42,6 +43,10 @@ RoomStepsDecks =
 # Arguments: player
 RoomStepsDeckOwn = { $player } joga com seu deck padrão
 # Arguments: player
+RoomStepsRemove = Remover { $player } da mesa
+# Arguments: player
+RoomStepsRemoveNote = { $player } saberá que foi você e poderá se sentar de novo.
+# Arguments: player
 RoomStepsHost = { $player } passa a ser o anfitrião
 # Arguments: player
 RoomStepsHostNote = Depois disso, só { $player } poderá organizar esta sala e devolvê-la.
@@ -52,7 +57,7 @@ RoomStepsModel = Modelo de IA
 RoomStepsAlready = Já está assim
 RoomStepsForGood = Definitivo
 RoomStepsNews = Verificado de novo
-RoomStepsNoRemove = Os jogadores só saem da sala por conta própria.
+RoomStepsNoRemove = Para remover alguém, diga isso claramente e indique a pessoa.
 RoomStepsNoPlayerDeck = Cada jogador escolhe o próprio deck.
 RoomStepsNoPlayerName = Cada jogador escolhe o próprio nome.
 RoomStepsNoPlayerReady = Cada jogador diz por si quando está pronto.
@@ -125,6 +130,7 @@ RoomStepsDone =
     }
 RoomStepsUndone = Desfeito. A sala está como antes.
 RoomStepsUndonePart = Desfeito, exceto isto:
+RoomStepsStayPlayer = Um jogador que saiu não volta sozinho.
 RoomStepsStayModel = Um modelo de IA que saiu não volta sozinho.
 RoomStepsStayDecks = Este aparelho não conhece os decks anteriores da IA.
 RoomStepsStayOwnDeck = Seu próprio deck fica como está agora.

@@ -29,6 +29,13 @@ ChairSeatNoAdapter = Adicione um adaptador primeiro: um programa encontrado nest
 ChairNothingChanged = Nada mudou.
 LeaveHostingQuestion = Sair de “{ $name }”?
 LeaveHostingHint = Você hospeda esta mesa: ela passa ao jogador há mais tempo sentado ou fecha se não houver mais ninguém.
+# Arguments: name
+RemovePlayerQuestion = Remover { $name } da mesa?
+RemovePlayerHint = O lugar fica livre. A pessoa é avisada e pode se sentar de novo.
+# Arguments: player
+RemovePlayerGone = { $player } não está mais nesse lugar.
+# Arguments: table
+RemovedFromTable = O anfitrião removeu você de “{ $table }”. Você voltou ao lobby.
 FormatCommander = Commander
 FormatFreeform = Livre
 FormatMixed = Misto

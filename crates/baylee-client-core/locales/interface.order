@@ -5427,3 +5427,13 @@ RoomStepsOpen
 RoomStepsStopLost
 RoomStepsStopUnseen
 RoomStepsNoEffect
+RoomRemovePlayer
+RemovingPlayer
+RemovePlayerQuestion
+RemovePlayerHint
+RemovePlayerGone
+RemovedFromTable
+RoomStepsGroupLeaves
+RoomStepsRemove
+RoomStepsRemoveNote
+RoomStepsStayPlayer

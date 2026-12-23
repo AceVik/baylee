@@ -179,6 +179,32 @@ impl Proposal {
                 goal.list = Some(list.clone());
                 Ok(true)
             }
+            What::Remove { who, player } => {
+                let seat = seat_of(table, *who)?;
+                if table.local {
+                    return Err(Reason::Local);
+                }
+                let chair = &table.chairs[usize::from(seat)];
+                if chair.you {
+                    return Err(Reason::Asked(Cannot::Leave));
+                }
+                match chair.kind {
+                    Kind::Person if chair.name == *player => {}
+                    Kind::Nobody => return Err(Reason::NobodyThere),
+                    _ => return Err(Reason::Gone),
+                }
+                if !chair.removable {
+                    return Err(Reason::OldServer);
+                }
+                table
+                    .press(&Press::Remove {
+                        seat,
+                        player: player.clone(),
+                    })
+                    .ok_or(Reason::NoWay)?;
+                goal.removed.push((*who, player.clone()));
+                Ok(true)
+            }
             What::Open { who } => {
                 let seat = seat_of(table, *who)?;
                 let chair = &table.chairs[usize::from(seat)];
@@ -388,6 +414,7 @@ impl Proposal {
             What::Game(GameKind::TwoHeadedGiant) => 5,
             What::Game(_) => 0,
             What::Chairs(count) if usize::from(*count) > chairs.len() => 1,
+            What::Remove { .. } => 1,
             What::Decks { who, .. } if chairs.iter().any(|c| c.who == *who && c.you) => 13,
             What::Open { .. } | What::House { .. } | What::Model { .. } => 2,
             What::Seats(_) => 3,

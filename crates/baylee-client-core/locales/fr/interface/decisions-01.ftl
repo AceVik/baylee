@@ -71,6 +71,7 @@ LibraryCounts =
     }
 ChooseNewPassword = Choisir un nouveau mot de passe
 HandingOver = transfert du salon…
+RemovingPlayer = libération de la place…
 CombatShareTitle = Assigner les blessures de combat
 CombatShareRecipient = Créature recevant les blessures
 CombatShareConfirm = Assigner ces blessures

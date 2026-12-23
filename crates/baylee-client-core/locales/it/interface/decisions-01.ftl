@@ -71,6 +71,7 @@ LibraryCounts =
     }
 ChooseNewPassword = Scegli una nuova password
 HandingOver = trasferimento della stanza…
+RemovingPlayer = liberazione del posto…
 CombatShareTitle = Assegna il danno da combattimento
 CombatShareRecipient = Creatura che riceve danno
 CombatShareConfirm = Assegna questo danno

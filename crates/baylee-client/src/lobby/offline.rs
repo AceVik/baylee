@@ -633,6 +633,7 @@ impl Offline {
             | LobbyRequest::DeleteAccount { .. }
             | LobbyRequest::JoinGame { .. }
             | LobbyRequest::HandOver { .. }
+            | LobbyRequest::RemovePlayer { .. }
             // Nothing here can be handed back: the table lives in this
             // process, so a client that restarts has lost the game itself and
             // not merely the ticket to it.

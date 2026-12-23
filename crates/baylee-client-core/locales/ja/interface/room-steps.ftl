@@ -2,6 +2,7 @@ RoomStepsHint = 卓で変えたいことを伝えてください。変更はす�
 RoomStepsPrompt = 例：2チームを交互に座らせて
 RoomStepsMore = どこを変えますか？
 RoomStepsTitle = 提案
+RoomStepsGroupLeaves = 卓から外す
 RoomStepsGroupSeats = 席とチーム
 RoomStepsGroupPlayers = AIとデッキ
 RoomStepsGroupRules = ルールと開始時
@@ -40,6 +41,10 @@ RoomStepsDecks =
 # Arguments: player
 RoomStepsDeckOwn = { $player }は標準のデッキを使用
 # Arguments: player
+RoomStepsRemove = { $player }を卓から外す
+# Arguments: player
+RoomStepsRemoveNote = あなたが外したことが{ $player }に伝わります。また着席できます。
+# Arguments: player
 RoomStepsHost = { $player }がホストになる
 # Arguments: player
 RoomStepsHostNote = 以後、この部屋を設定し、返せるのは{ $player }だけです。
@@ -50,7 +55,7 @@ RoomStepsModel = AIモデル
 RoomStepsAlready = すでにそうなっています
 RoomStepsForGood = 元に戻せません
 RoomStepsNews = 再確認済み
-RoomStepsNoRemove = プレイヤーは自分でのみ退室できます。
+RoomStepsNoRemove = プレイヤーを外すには、誰を外すかをはっきり伝えてください。
 RoomStepsNoPlayerDeck = デッキは各プレイヤーが選びます。
 RoomStepsNoPlayerName = 名前は各プレイヤーが選びます。
 RoomStepsNoPlayerReady = 準備完了は各プレイヤーが伝えます。
@@ -119,6 +124,7 @@ RoomStepsDone =
     }
 RoomStepsUndone = 元に戻しました。部屋は以前のままです。
 RoomStepsUndonePart = 次を除いて元に戻しました：
+RoomStepsStayPlayer = 退席したプレイヤーは自動では戻りません。
 RoomStepsStayModel = 退いたAIモデルは自動では戻りません。
 RoomStepsStayDecks = AIの以前のデッキはこの端末ではわかりません。
 RoomStepsStayOwnDeck = 自分のデッキは今のままです。

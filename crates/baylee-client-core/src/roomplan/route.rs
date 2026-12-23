@@ -14,6 +14,8 @@ const MOST: usize = 120;
 pub struct Goal {
     /// People, teams, fixed seats, rules, starts, names and decks.
     pub table: Table,
+    /// Players who are removed, with their whole names.
+    pub removed: Vec<(u8, String)>,
     /// Chairs the gateway's models are asked for, by who has them now.
     pub models: Vec<(u8, String)>,
     /// The ban list, where it is to change.
@@ -32,6 +34,7 @@ impl Goal {
     pub const fn stay(table: Table) -> Self {
         Self {
             table,
+            removed: Vec::new(),
             models: Vec::new(),
             list: None,
             invite: false,
@@ -87,9 +90,17 @@ impl Way {
         self.configure(chairs, &goal.name, &goal.setup)
     }
 
-    /// AIs come and go before anybody moves: a model cannot be moved, and a
-    /// chair it leaves can be taken.
+    /// Players the host removes go, and AIs come and go, before anybody
+    /// moves: a model cannot be moved, and a chair somebody leaves can be
+    /// taken.
     fn staff(&mut self, goal: &Goal) -> Option<()> {
+        // While they still sit where the host saw them.
+        for (who, player) in &goal.removed {
+            self.press(Press::Remove {
+                seat: self.table.seat_of(*who)?,
+                player: player.clone(),
+            })?;
+        }
         // A chair that goes with a room that shrinks is swapped for one that
         // stays, and a model on it lets nobody sit there.
         for seat in 0..u8::try_from(goal.table.chairs.len()).ok()? {
@@ -276,6 +287,8 @@ pub fn route(now: &Table, goal: &Goal) -> Option<Presses> {
 /// What a press cannot take back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Stay {
+    /// A player the host has removed.
+    Player,
     /// A model that has left its chair.
     Model,
     /// Decks this client never knew.
@@ -303,26 +316,32 @@ pub fn undo(
     let mut goal = Goal::stay(before.clone());
     let mut stay = Vec::new();
     let mut added = now.next_who();
-    for chair in &mut goal.table.chairs {
-        let Some(present) = now.chairs.iter().find(|c| c.who == chair.who) else {
-            // A chair that was taken away comes back as an added one, and
-            // whoever had it can only have been the house.
-            match chair.kind {
-                Kind::Person => return None,
-                Kind::Model => {
-                    chair.kind = Kind::Nobody;
-                    stay.push(Stay::Model);
+    for (seat, chair) in goal.table.chairs.iter_mut().enumerate() {
+        let present = now.chairs.iter().find(|c| c.who == chair.who);
+        // The host's word brings neither back: their chair is free again.
+        for (kind, gone) in [(Kind::Person, Stay::Player), (Kind::Model, Stay::Model)] {
+            if chair.kind == kind && present.is_none_or(|present| present.kind != kind) {
+                if chair.you {
+                    return None;
                 }
-                Kind::House | Kind::Nobody => {}
+                chair.kind = Kind::Nobody;
+                if kind == Kind::Person {
+                    chair.name.clear();
+                    chair.deck = false;
+                    // Nobody is left whose seat it would be.
+                    if let Some(places) = &mut goal.table.places {
+                        places.vacate(seat);
+                    }
+                }
+                stay.push(gone);
             }
+        }
+        let Some(present) = present else {
+            // A chair that was taken away comes back as an added one.
             chair.who = added;
             added += 1;
             continue;
         };
-        if chair.kind == Kind::Model && present.kind != Kind::Model {
-            chair.kind = Kind::Nobody;
-            stay.push(Stay::Model);
-        }
         if chair.you {
             if chair.decks.is_none() && present.decks.is_some() {
                 stay.push(Stay::OwnDeck);

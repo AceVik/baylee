@@ -29,6 +29,13 @@ ChairSeatNoAdapter = Ajoutez d’abord un adaptateur : un programme présent sur
 ChairNothingChanged = Rien n’a changé.
 LeaveHostingQuestion = Quitter « { $name } » ?
 LeaveHostingHint = Vous hébergez cette table : elle passe au joueur assis depuis le plus longtemps, ou ferme si personne d’autre n’est assis.
+# Arguments: name
+RemovePlayerQuestion = Retirer { $name } de la table ?
+RemovePlayerHint = La place se libère. La personne en est informée et peut se rasseoir.
+# Arguments: player
+RemovePlayerGone = { $player } n’est plus à cette place.
+# Arguments: table
+RemovedFromTable = L’hôte vous a fait quitter « { $table } ». Vous revoici dans le lobby.
 FormatCommander = Commander
 FormatFreeform = Libre
 FormatMixed = Mixte

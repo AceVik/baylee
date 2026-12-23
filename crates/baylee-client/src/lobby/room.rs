@@ -270,6 +270,12 @@ fn seat_menu(state: &LobbyState, index: usize, seat: u8) -> Vec<MenuItem<'static
             Press::Room(RoomPress::SeatKind(index, chair.seat, SeatKind::Human)),
         ));
     }
+    if chair.removable {
+        items.push(super::menus::danger(
+            Phrase::RoomRemovePlayer.text(lang),
+            Press::Room(RoomPress::RemovePlayer(index, chair.seat)),
+        ));
+    }
     items
 }
 fn add_heading(commands: &mut Commands, parent: Entity, fonts: &UiFonts, m: Metrics, text: &str) {
@@ -382,6 +388,8 @@ pub(crate) enum RoomPress {
     StartRoom(usize),
     /// Hand the room to the player in a chair.
     HandOver(usize, u32),
+    /// Ask whether the player in a chair is to leave the table.
+    RemovePlayer(usize, u32),
     /// Make a chair a person's or the AI's.
     SeatKind(usize, u32, SeatKind),
     /// Move a chair onto a side. `0` puts it back on its own.
@@ -629,6 +637,21 @@ impl RoomPress {
                 if let Some(game) = game {
                     let request = state.lobby.hand_over(&game, seat);
                     dispatch(state, mailbox, request);
+                }
+            }
+            RoomPress::RemovePlayer(index, seat) => {
+                let game = state.lobby.games().get(index);
+                let asked = game.and_then(|game| {
+                    let chair = game.seats.iter().find(|chair| chair.seat == seat)?;
+                    let player = chair.player.clone().filter(|_| chair.removable)?;
+                    Some(super::confirm::Destructive::RemovePlayer {
+                        game: game.id.clone(),
+                        seat,
+                        player,
+                    })
+                });
+                if asked.is_some() {
+                    state.confirmation = asked;
                 }
             }
             RoomPress::Chair(index, press) => chair::press(state, mailbox, index, press),

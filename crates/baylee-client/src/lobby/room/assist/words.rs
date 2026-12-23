@@ -270,6 +270,7 @@ pub(super) fn line(lang: Lang, table: &Table, what: &What) -> String {
                 .as_ref()
                 .map_or(Phrase::RoomStepsModel.text(lang), |(_, name)| name),
         ),
+        What::Remove { player, .. } => Phrase::RoomStepsRemove.fill(lang, &[player]),
         What::Open { who } => on_seat(*who, Phrase::PlaceAvailable.text(lang)),
         What::Decks {
             who: player,
@@ -399,6 +400,7 @@ pub(super) fn press(lang: Lang, table: &Table, step: &Step, names: &Facts) -> St
             ),
             &team(lang, table, *to),
         ),
+        Step::Remove { player, .. } => Phrase::RoomStepsRemove.fill(lang, &[player]),
         Step::Open { seat } => on_seat(*seat, Phrase::PlaceAvailable.text(lang)),
         Step::House { seat, level: key } => on_seat(*seat, &level(lang, Some(key))),
         Step::Model { seat, profile } => on_seat(
@@ -440,6 +442,7 @@ pub(super) fn press(lang: Lang, table: &Table, step: &Step, names: &Facts) -> St
 /// What an undo left as it was.
 pub(super) const fn stay(what: Stay) -> Phrase {
     match what {
+        Stay::Player => Phrase::RoomStepsStayPlayer,
         Stay::Model => Phrase::RoomStepsStayModel,
         Stay::Decks => Phrase::RoomStepsStayDecks,
         Stay::OwnDeck => Phrase::RoomStepsStayOwnDeck,

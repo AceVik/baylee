@@ -149,7 +149,7 @@ fn review(c: &mut Commands, panel: Entity, state: &LobbyState, kit: Kit, proposa
             Some((of, list)) if of == line.group() => list,
             _ => {
                 let list = column(c, kit, 4.);
-                if line.group() == Group::Host {
+                if matches!(line.group(), Group::Host | Group::Leaves) {
                     set_apart(c, kit, list);
                 }
                 let name = parts::caption(c, kit, group_name(line.group()).text(lang));
@@ -194,8 +194,8 @@ fn review(c: &mut Commands, panel: Entity, state: &LobbyState, kit: Kit, proposa
     }
 }
 
-/// The one group that takes the room out of the host's hands has an edge of
-/// its own.
+/// What takes the room out of the host's hands, or a player out of the room,
+/// has an edge of its own.
 fn set_apart(c: &mut Commands, kit: Kit, list: Entity) {
     c.entity(list)
         .insert((
@@ -212,6 +212,7 @@ fn set_apart(c: &mut Commands, kit: Kit, list: Entity) {
 
 const fn group_name(group: Group) -> Phrase {
     match group {
+        Group::Leaves => Phrase::RoomStepsGroupLeaves,
         Group::Seats => Phrase::RoomStepsGroupSeats,
         Group::Players => Phrase::RoomStepsGroupPlayers,
         Group::Rules => Phrase::RoomStepsGroupRules,
@@ -248,13 +249,17 @@ fn line_row(c: &mut Commands, kit: Kit, proposal: &Proposal, at: usize, line: &L
         tokens::MUTED
     };
     let said = words::line(lang, base, &line.what);
-    if let What::Host { who } = line.what
-        && line.counts()
-    {
+    let note = match &line.what {
+        What::Host { who } => {
+            let name = words::full_name(lang, base, *who);
+            Some(Phrase::RoomStepsHostNote.fill(lang, &[&name]))
+        }
+        What::Remove { player, .. } => Some(Phrase::RoomStepsRemoveNote.fill(lang, &[player])),
+        _ => None,
+    };
+    if let Some(note) = note.filter(|_| line.counts()) {
         let warning = parts::WARNING;
         let text = parts::marked_line(c, kit, warning, &said, kit.m.body, tokens::GOLD);
-        let name = words::full_name(lang, base, who);
-        let note = Phrase::RoomStepsHostNote.fill(lang, &[&name]);
         let note = parts::line(c, kit, &note, kit.m.small, tokens::INK);
         c.entity(words).add_children(&[text, note]);
     } else {
