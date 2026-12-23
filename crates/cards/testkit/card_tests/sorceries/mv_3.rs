@@ -89,6 +89,7 @@ mod repentance;
 mod rhystic_tutor;
 mod riding_red_hare;
 mod righteous_charge;
+mod savor_the_moment;
 mod screaming_fury;
 mod searing_rays;
 mod seeds_of_innocence;

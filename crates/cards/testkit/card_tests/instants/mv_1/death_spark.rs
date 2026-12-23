@@ -182,9 +182,9 @@ fn death_spark_does_not_return_without_a_creature_card_directly_above_it() {
     }
 }
 
-/// Known gap, pinned: the creature IS directly above Death Spark (the Bolt is above the creature),
+/// Below rules revision 6 (`COMPAT(rules_revision 6)`): the creature IS directly above Death Spark (the Bolt is above the creature),
 /// so the printed text returns it, but the card only recognises a creature as the single card
-/// above it. When a condition can say "directly above", this test must move to the returning side.
+/// above it.
 #[test]
 fn death_spark_misses_a_creature_directly_above_it_with_other_cards_on_top() {
     let p0 = PlayerId::new(0);
@@ -192,4 +192,51 @@ fn death_spark_misses_a_creature_directly_above_it_with_other_cards_on_top() {
     pass_to_main_unasked(&mut engine, PlayerId::new(1));
     pass_to_main_unasked(&mut engine, p0);
     assert!(in_graveyard(&engine, p0, death_spark()).is_some());
+}
+
+/// The finished card, from rules revision 6 on; the tests above play it as every
+/// older record does.
+mod finished {
+    //! Death Spark under a creature card, whatever lies on top of that.
+
+    use super::*;
+    use baylee_card_testkit::card_tests::legends_kit as kit;
+    use baylee_core::generated::index;
+    use kit::{P0, P1};
+
+    fn card() -> CardIndex {
+        card_index("4b23a89c-89ba-41ad-b894-ec02221689eb")
+    }
+
+    /// "If this card is in your graveyard with a creature card directly above it":
+    /// what lies on the creature card doesn't matter, a card between them does.
+    #[test]
+    fn only_the_next_card_of_the_pile_counts() {
+        let (bears, bolt) = (index::GRIZZLY_BEARS, index::LIGHTNING_BOLT);
+        for (pile, returns) in [([bears, bolt], true), ([bolt, bears], false)] {
+            let mut e = kit::game_now(SEED, &[], &[], &[card(), bears, bolt], &[]);
+            let spark = kit::into_graveyard(&mut e, P0, card());
+            for next in pile {
+                kit::into_graveyard(&mut e, P0, next);
+            }
+            kit::next_main(&mut e, P1);
+            pass_until(&mut e, |e| {
+                matches!(e.pending(), Pending::YesNo { .. })
+                    || e.state().turn.active == P0 && e.state().turn.phase == Phase::FirstMain
+            });
+            assert_eq!(
+                matches!(e.pending(), Pending::YesNo { .. }),
+                returns,
+                "{pile:?}"
+            );
+            if returns {
+                kit::yes_no(&mut e, true);
+            }
+            assert_eq!(
+                kit::zone_of(&e, spark),
+                Zone::Graveyard,
+                "nothing was paid yet"
+            );
+        }
+    }
 }

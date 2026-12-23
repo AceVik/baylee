@@ -4,5 +4,7 @@
 use super::*;
 
 mod clutch_of_undeath;
+mod curse_of_misfortunes;
 mod glasswing_grace;
+mod mantle_of_the_ancients;
 mod treachery;

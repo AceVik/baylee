@@ -101,6 +101,7 @@ mod grim_lavamancer;
 mod grist_voracious_larva;
 mod gustcloak_runner;
 mod harmonized_trio;
+mod hateful_eidolon;
 mod healer_of_the_glade;
 mod hexdrinker;
 mod hired_claw;

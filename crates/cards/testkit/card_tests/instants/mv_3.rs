@@ -57,6 +57,7 @@ mod fierce_guardianship;
 mod fiery_temper;
 mod fire_covenant;
 mod flare;
+mod flash_foliage;
 mod flawless_maneuver;
 mod folk_medicine;
 mod forbid;

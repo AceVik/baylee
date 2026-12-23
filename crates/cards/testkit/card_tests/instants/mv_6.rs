@@ -8,6 +8,7 @@ mod betrayal_of_flesh;
 mod cauldron_dance;
 mod fireblast;
 mod into_thin_air;
+mod mirror_match;
 mod opportunity;
 mod pull_under;
 mod pyrokinesis;

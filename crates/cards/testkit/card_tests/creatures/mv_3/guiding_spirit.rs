@@ -25,3 +25,41 @@ fn guiding_spirit_enters_with_flying() {
     assert_eq!(pt(&engine, spirit), (1, 2));
     assert!(keywords(&engine, spirit).contains(KeywordSet::FLYING));
 }
+
+/// The finished card, from rules revision 6 on; the tests above play it as every
+/// older record does.
+mod finished {
+    //! Guiding Spirit: a creature card on top of a graveyard goes back on top of
+    //! the library.
+
+    use super::*;
+    use baylee_card_testkit::card_tests::legends_kit as kit;
+    use baylee_core::generated::index;
+    use kit::{P0, P1};
+
+    fn card() -> CardIndex {
+        card_index("c474b52f-2f50-416e-b6c2-07043c7b339d")
+    }
+
+    /// "{T}: If the top card of target player's graveyard is a creature card, put
+    /// that card on top of that player's library."
+    #[test]
+    fn only_the_very_top_card_counts() {
+        let (bears, bolt) = (index::GRIZZLY_BEARS, index::LIGHTNING_BOLT);
+        for covered in [false, true] {
+            let mut e = kit::game_now(SEED, &[card()], &[], &[], &[bears, bolt]);
+            let creature = kit::into_graveyard(&mut e, P1, bears);
+            if covered {
+                kit::into_graveyard(&mut e, P1, bolt);
+            }
+            kit::use_ability(&mut e, P0, card(), 0, &[], &[P1]);
+            let zone = if covered {
+                Zone::Graveyard
+            } else {
+                Zone::Library
+            };
+            assert_eq!(kit::zone_of(&e, creature), zone);
+            assert_eq!(kit::top_of(&e, P1, 1) == [creature], !covered);
+        }
+    }
+}

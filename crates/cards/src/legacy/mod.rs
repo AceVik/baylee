@@ -153,6 +153,7 @@ mod r5_avenging_druid;
 mod r5_bestial_fury;
 mod r5_blastoneuron;
 mod r5_boldwyr_heavyweights;
+mod r5_bone_dancer;
 mod r5_bone_harvest;
 mod r5_borderland_explorer;
 mod r5_boseiju_who_endures;
@@ -179,6 +180,7 @@ mod r5_corpse_harvester;
 mod r5_corrupting_licid;
 mod r5_courier_of_comestibles;
 mod r5_dark_supplicant;
+mod r5_death_spark;
 mod r5_deathknell_kami;
 mod r5_demolition_field;
 mod r5_depthshaker_titan;
@@ -217,6 +219,7 @@ mod r5_gisa_and_geralf;
 mod r5_gliding_licid;
 mod r5_grand_abolisher;
 mod r5_guidelight_pathmaker;
+mod r5_guiding_spirit;
 mod r5_hakim_loreweaver;
 mod r5_hate_mirage;
 mod r5_haunting_misery;
@@ -249,6 +252,7 @@ mod r5_kazuul_warlord;
 mod r5_killer_instinct;
 mod r5_kindred_charge;
 mod r5_krovikan_elementalist;
+mod r5_krovikan_horror;
 mod r5_krovikan_vampire;
 mod r5_leeching_licid;
 mod r5_lowland_oaf;
@@ -486,6 +490,11 @@ static ROWS: &[Row] = &[
         old: &r5_boldwyr_heavyweights::CARD,
     },
     Row {
+        card: baylee_core::generated::index::BONE_DANCER,
+        fixed_in: 6,
+        old: &r5_bone_dancer::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::BONE_HARVEST,
         fixed_in: 6,
         old: &r5_bone_harvest::CARD,
@@ -644,6 +653,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::COURIER_OF_COMESTIBLES,
         fixed_in: 6,
         old: &r5_courier_of_comestibles::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::DEATH_SPARK,
+        fixed_in: 6,
+        old: &r5_death_spark::CARD,
     },
     Row {
         card: baylee_core::generated::index::D_7_BATTLE_CRUISER,
@@ -956,6 +970,11 @@ static ROWS: &[Row] = &[
         old: &r5_guidelight_pathmaker::CARD,
     },
     Row {
+        card: baylee_core::generated::index::GUIDING_SPIRIT,
+        fixed_in: 6,
+        old: &r5_guiding_spirit::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::HAKIM_LOREWEAVER,
         fixed_in: 6,
         old: &r5_hakim_loreweaver::CARD,
@@ -1164,6 +1183,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::KROVIKAN_ELEMENTALIST,
         fixed_in: 6,
         old: &r5_krovikan_elementalist::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::KROVIKAN_HORROR,
+        fixed_in: 6,
+        old: &r5_krovikan_horror::CARD,
     },
     Row {
         card: baylee_core::generated::index::KROVIKAN_VAMPIRE,

@@ -59,6 +59,7 @@ mod paralyze;
 mod predatory_hunger;
 mod primal_frenzy;
 mod private_research;
+mod radiant_grace;
 mod rancor;
 mod red_scarab;
 mod red_ward;

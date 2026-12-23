@@ -24,6 +24,7 @@ mod gimli_s_axe;
 mod greatsword;
 mod haunted_cloak;
 mod heavy_mattock;
+mod holy_avenger;
 mod loxodon_warhammer;
 mod magebane_armor;
 mod nemesis_mask;

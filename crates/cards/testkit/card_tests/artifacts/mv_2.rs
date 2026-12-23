@@ -46,6 +46,7 @@ mod genesis_chamber;
 mod golem_s_heart;
 mod grim_monolith;
 mod grinding_station;
+mod guidelight_matrix;
 mod helm_of_awakening;
 mod howling_mine;
 mod illusionary_mask;
