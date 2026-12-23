@@ -202,6 +202,8 @@ pub(super) fn chooser(
         None,
         Press::Room(RoomPress::CloseLists),
     );
+    // What stands on them, and what changed.
+    let bans = super::super::bans::link(commands, kit, ());
     // Twenty-odd lists stand taller than a window, a player's own last.
     let surface = surfaces::sheet_box_listed(
         commands,
@@ -209,7 +211,7 @@ pub(super) fn chooser(
         SheetWidth::Small,
         Phrase::RoomListTitle.text(lang),
         &body,
-        &[close],
+        &[bans, close],
         super::super::Scrollable(List::Check),
     );
     let scrim = surfaces::sheet(commands, surface);

@@ -83,6 +83,8 @@ pub(crate) enum SharedPress {
     OpenMenu(super::menus::ShellMenu),
     /// The scrim behind an open menu: close it.
     CloseMenu,
+    /// The page of ban lists, and what opens it.
+    Bans(super::bans::BansPress),
 }
 
 /// What a press's handler may touch: the resources the `clicks` system
@@ -101,6 +103,10 @@ impl SharedPress {
     /// What a click on this control does.
     #[allow(clippy::too_many_lines)] // one arm per press
     pub(super) fn handle(self, cx: Cx<'_, '_, '_, '_, '_>) {
+        if let Self::Bans(press) = self {
+            press.handle(cx);
+            return;
+        }
         let Cx {
             state,
             prefs,
@@ -237,6 +243,7 @@ impl SharedPress {
                     state.menu = None;
                 }
             }
+            SharedPress::Bans(_) => {}
         }
     }
 }

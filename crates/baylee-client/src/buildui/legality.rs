@@ -224,8 +224,8 @@ fn problem_line(commands: &mut Commands, kit: Kit, problem: &Line, id: &'static 
     }
 }
 
-/// The word a deck row wears, drawn as a small plate of danger ink.
-pub(super) fn badge(commands: &mut Commands, kit: Kit, word: &str) -> Entity {
+/// The word a deck row wears, drawn as a small plate of `ink`.
+pub(super) fn badge(commands: &mut Commands, kit: Kit, word: &str, ink: Color) -> Entity {
     let m = kit.m;
     let plate = commands
         .spawn((
@@ -236,11 +236,11 @@ pub(super) fn badge(commands: &mut Commands, kit: Kit, word: &str) -> Entity {
                 flex_shrink: 0.0,
                 ..default()
             },
-            BorderColor::all(tokens::DANGER),
+            BorderColor::all(ink),
             Pickable::IGNORE,
         ))
         .id();
-    let words = controls::label(commands, kit, word, m.small * 0.9, tokens::DANGER);
+    let words = controls::label(commands, kit, word, m.small * 0.9, ink);
     commands.entity(plate).add_child(words);
     plate
 }

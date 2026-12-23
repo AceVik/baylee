@@ -142,6 +142,29 @@ pub(super) fn keyboard(
         }
         return;
     }
+    // The page of ban lists: Esc clears its search, then closes it.
+    if state.lobby.bans_open() {
+        if codes.just_pressed(KeyCode::Escape) {
+            if state.lobby.field(Field::BanSearch).is_empty() {
+                super::bans::close(&mut state);
+            } else {
+                state.lobby.set_field(Field::BanSearch, "");
+            }
+        } else if !keys.is_empty() && !SoftKeyboard::owns_typing() {
+            text_field_keys(
+                &mut keys,
+                &codes,
+                &mut state,
+                &mut prefs,
+                &mailbox,
+                Form::Settings,
+                clipboard.as_deref_mut(),
+                &mut form_paste,
+            );
+        }
+        keys.clear();
+        return;
+    }
     if state.confirmation.is_some() {
         keys.clear();
         if codes.just_pressed(KeyCode::Escape) {
@@ -767,7 +790,8 @@ enum Form {
     Door,
     /// The table screen: Play, Decks, the room.
     Table,
-    /// The settings screen's search, which filters as it is typed.
+    /// The settings screen's search, or the ban lists': it filters as it
+    /// is typed.
     Settings,
 }
 

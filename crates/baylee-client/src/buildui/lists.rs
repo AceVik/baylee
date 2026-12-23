@@ -92,6 +92,11 @@ pub(super) fn picker(commands: &mut Commands, env: &Env, body: &mut Vec<Entity>)
             ),
         ));
     }
+    actions.push(crate::lobby::bans::link(
+        commands,
+        kit,
+        sheet_stop("ban-lists"),
+    ));
     body.push(line(commands, kit, &actions));
 }
 

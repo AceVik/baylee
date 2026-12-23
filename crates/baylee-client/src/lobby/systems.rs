@@ -725,6 +725,14 @@ pub(super) fn watch(
     dispatch(&mut state, &mailbox, request);
 }
 
+/// Whether the platform's text input edits the builder's fields: over them,
+/// the page of ban lists has the only one.
+fn builder_types(state: &LobbyState) -> bool {
+    !state.lobby.bans_open()
+        && (matches!(state.lobby.screen(), Screen::Build)
+            || state.lobby.builder().picker().is_some())
+}
+
 /// Hands the sign-in form to the platform's own text input, where there is one.
 ///
 /// Android, iOS and the browser focus a real platform input,
@@ -757,9 +765,7 @@ pub(super) fn softkeys(
     #[cfg(any(target_os = "android", target_os = "ios"))]
     let activated = {
         let request = state.bypass_change_detection().ime_request.take();
-        let target = if matches!(state.lobby.screen(), Screen::Build)
-            || state.lobby.builder().picker().is_some()
-        {
+        let target = if builder_types(&state) {
             Press::Build(BuildPress::FocusBuild(state.lobby.builder().focus()))
         } else {
             Press::Shared(SharedPress::Focus(state.lobby.focus()))
@@ -794,7 +800,7 @@ pub(super) fn softkeys(
     }
     // The builder counts its own placements, so it gets its own tally: one
     // shared counter would open the keyboard on the way between the screens.
-    if matches!(state.lobby.screen(), Screen::Build) || state.lobby.builder().picker().is_some() {
+    if builder_types(&state) {
         let builder = state.lobby.builder();
         // The export dialog has no field, and the import dialog only its
         // review's two: the phone keyboard stays down while one stands over
@@ -860,7 +866,10 @@ pub(super) fn softkeys(
     // The table screen has two fields of its own — the search box and the
     // room password — so it types like the form does. Everything else has
     // none, and holding a keyboard open over it covers half a phone.
-    if !matches!(state.lobby.screen(), Screen::SignIn { .. } | Screen::Table) {
+    // The page of ban lists brings its search along, over any screen.
+    if !matches!(state.lobby.screen(), Screen::SignIn { .. } | Screen::Table)
+        && !state.lobby.bans_open()
+    {
         keys.close();
         *epoch = state.lobby.focus_epoch();
         return;

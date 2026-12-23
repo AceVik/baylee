@@ -252,11 +252,22 @@ fn code(images: &mut Assets<Image>, url: &str) -> Option<Code> {
 /// one the tile drew, and nothing else is ever opened.
 pub(super) fn open(press: super::front::FrontPress, state: &LobbyState) {
     if let Some(url) = address_of(press, state) {
-        #[cfg(test)]
-        if let Ok(mut urls) = state.opened_urls.lock() {
-            urls.push(url);
-        }
-        #[cfg(not(test))]
+        open_address(&url, state);
+    }
+}
+
+/// Opens an address another surface drew, checked as [`open`]'s are.
+pub(super) fn open_address(url: &str, state: &LobbyState) {
+    let Some(url) = web_address(url) else {
+        return;
+    };
+    #[cfg(test)]
+    if let Ok(mut urls) = state.opened_urls.lock() {
+        urls.push(url);
+    }
+    #[cfg(not(test))]
+    {
+        let _ = state;
         browse(&url);
     }
 }

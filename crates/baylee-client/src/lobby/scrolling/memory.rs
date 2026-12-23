@@ -7,6 +7,8 @@ pub(crate) enum List {
     Pool,
     /// The deck check's sheet.
     Check,
+    /// The page of ban lists.
+    Bans,
     /// The deck being built.
     Deck,
     /// The tables and decks on the lobby screen.
@@ -76,6 +78,7 @@ pub(crate) enum List {
 pub(crate) struct Scrolled {
     pool: f32,
     check: f32,
+    bans: f32,
     deck: f32,
     table: f32,
     draft: f32,
@@ -132,6 +135,7 @@ impl Scrolled {
         match list {
             List::Pool => self.pool,
             List::Check => self.check,
+            List::Bans => self.bans,
             List::Deck => self.deck,
             List::Table => self.table,
             List::Draft => self.draft,
@@ -171,6 +175,7 @@ impl Scrolled {
         match list {
             List::Pool => self.pool = at,
             List::Check => self.check = at,
+            List::Bans => self.bans = at,
             List::Deck => self.deck = at,
             List::Table => self.table = at,
             List::Draft => self.draft = at,

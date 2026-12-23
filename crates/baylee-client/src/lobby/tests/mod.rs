@@ -13,6 +13,7 @@
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 mod adventure;
 mod ai_decks;
+mod bans;
 mod builder;
 mod builder_wp4;
 mod card_fill;

@@ -73,6 +73,8 @@ struct Whole {
     /// The header popover (drawn by the lobby's header, outside these
     /// sections), as its `Debug` spelling.
     popover: String,
+    /// The formats' lists behind the rows' marks.
+    bans: Option<String>,
 }
 
 impl Whole {
@@ -83,6 +85,7 @@ impl Whole {
             layout: env.layout,
             pane: env.layout.one_pane().then_some(env.ui().pane),
             popover: format!("{:?}|{}", env.state.header_menu, env.state.front_menu),
+            bans: env.state.lobby.bans_version().map(str::to_owned),
         }
     }
 }

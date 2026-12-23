@@ -13,6 +13,7 @@
 
 mod account;
 mod answer;
+mod bans;
 mod chairdecks;
 mod challenge;
 mod debug;
@@ -168,6 +169,8 @@ pub enum Field {
     /// search did not behave like the username). Typed into only while the
     /// settings screen is open ([`Lobby::set_settings_open`]).
     SettingsSearch,
+    /// What the page of ban lists is searched for ([`Lobby::open_bans`]).
+    BanSearch,
 }
 
 /// How the line under the form should read.
@@ -1398,6 +1401,8 @@ pub struct Lobby {
     /// The settings screen stands over whatever screen this is: its search
     /// is then the one box typed into.
     settings_open: bool,
+    /// The page of ban lists, which stands over any screen as well.
+    bans: bans::Bans,
     performer: Performer,
     decks: Vec<DeckSummary>,
     games: Vec<GameSummary>,
@@ -1665,6 +1670,7 @@ impl Lobby {
             | Field::DeckTags
             | Field::ReplaySearch
             | Field::SettingsSearch
+            | Field::BanSearch
             | Field::RoomName
             | Field::TableAssist
             | Field::RoomAssist
@@ -1718,6 +1724,7 @@ impl Lobby {
             Field::DeckTags => &self.deck_tags,
             Field::ReplaySearch => &self.replay_search,
             Field::SettingsSearch => &self.settings_search,
+            Field::BanSearch => &self.bans.search,
             Field::AccountPassword => &self.account_password,
         }
     }
@@ -2442,7 +2449,10 @@ impl Lobby {
         if self.settings_open {
             return self.focus == Field::SettingsSearch;
         }
-        if self.focus == Field::SettingsSearch {
+        if self.bans.is_open() {
+            return self.focus == Field::BanSearch;
+        }
+        if matches!(self.focus, Field::SettingsSearch | Field::BanSearch) {
             return false;
         }
         match self.screen {
@@ -2475,6 +2485,7 @@ impl Lobby {
                 | Field::DeckTags
                 | Field::ReplaySearch
                 | Field::SettingsSearch
+                | Field::BanSearch
                 | Field::AccountPassword => false,
             },
             Screen::Table => match self.focus {
@@ -3038,6 +3049,7 @@ impl Lobby {
             Field::DeckTags => &mut self.deck_tags,
             Field::ReplaySearch => &mut self.replay_search,
             Field::SettingsSearch => &mut self.settings_search,
+            Field::BanSearch => &mut self.bans.search,
             Field::AccountPassword => &mut self.account_password,
         }
     }

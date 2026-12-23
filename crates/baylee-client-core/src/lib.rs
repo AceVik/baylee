@@ -51,6 +51,7 @@ pub mod audiomix;
 pub mod automation;
 pub mod avatar;
 pub mod banlist;
+pub mod bans;
 pub mod board;
 pub mod browser;
 pub mod bugreport;
