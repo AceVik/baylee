@@ -337,6 +337,25 @@ fn if_event_object_matches_body_is_visited() {
 }
 
 #[test]
+fn what_enters_with_counters_is_visited() {
+    static EFFECTS: &[Effect] = &[Effect::EntersWith {
+        filter: &crate::Filter::CREATURE,
+        kind: crate::CounterKind::P1P1,
+        amount: crate::Amount::Fixed(2),
+        effects: &[Effect::Exile {
+            target: TargetSpec::Object(&crate::Filter::NONLAND),
+        }],
+    }];
+    let mut seen = 0;
+    let mut body_seen = false;
+    Effect::walk(EFFECTS, &mut seen, &mut |effect| {
+        body_seen |= matches!(effect, Effect::Exile { .. });
+    });
+    assert_eq!(seen, 2);
+    assert!(body_seen);
+}
+
+#[test]
 fn if_target_matches_body_is_visited() {
     static EFFECTS: &[Effect] = &[Effect::IfTargetMatches {
         filter: &crate::Filter::CmcAtMostColorsSpent,
