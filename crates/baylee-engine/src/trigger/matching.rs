@@ -2155,7 +2155,6 @@ fn matches(
         ) => super::lane_triggers::matches(trigger, event, batch, state, you, context),
         (
             Trigger::CounterPut { .. }
-            | Trigger::CountersPutTogether { .. }
             | Trigger::CardsMilled { .. }
             | Trigger::AttachmentChanges { .. }
             | Trigger::Crews { .. },

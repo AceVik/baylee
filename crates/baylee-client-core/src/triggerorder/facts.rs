@@ -193,7 +193,6 @@ pub fn follower(ability: &AbilityDef, reading: &Reading<'_>) -> Option<Follower>
         Trigger::CountersPlaced { .. }
         | Trigger::CountersPut { .. }
         | Trigger::CounterPut { .. }
-        | Trigger::CountersPutTogether { .. }
         | Trigger::PlayerGetsCounters { .. } => Stuff::COUNTERS,
         Trigger::CardsMilled { .. } => Stuff::GRAVEYARD,
         // A card's own way there is told in the graveyard, not from here.

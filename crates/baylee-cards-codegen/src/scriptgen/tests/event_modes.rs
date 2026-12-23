@@ -165,17 +165,6 @@ fn a_counter_without_a_number_is_each_counter() {
         &["Trigger::CounterPut { by: PlayerRel::EachPlayer, \
            kind: Some(CounterKind::P1P1), filter: &Filter::This }"],
     );
-    says(
-        &does(
-            "CounterAddedAll | Valid$ Creature | ValidSource$ You | CounterType$ P1P1",
-            "DB$ GainLife | Defined$ You | LifeAmount$ X\nSVar:X:TriggerCount$Amount",
-        ),
-        &[
-            "Trigger::CountersPutTogether { by: PlayerRel::You, \
-             kind: Some(CounterKind::P1P1)",
-            "Amount::EventAmount",
-        ],
-    );
 }
 
 #[test]

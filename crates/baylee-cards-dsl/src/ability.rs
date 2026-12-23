@@ -1920,17 +1920,6 @@ pub enum Trigger {
         /// The permanent that gets it.
         filter: &'static Filter,
     },
-    /// Counters one instruction puts on one or more permanents, one trigger
-    /// for all of them: "whenever one or more +1/+1 counters are put on one
-    /// or more Humans you control". `EventAmount` is how many.
-    CountersPutTogether {
-        /// Who puts them.
-        by: crate::PlayerRel,
-        /// Of which kind; any where the card names none.
-        kind: Option<crate::CounterKind>,
-        /// The permanents that count.
-        filter: &'static Filter,
-    },
     /// Cards are milled (CR 701.17a). A card counts as it is in the zone it
     /// came to, where that is a public one (CR 701.17c). `EventAmount` is
     /// how many of them match.

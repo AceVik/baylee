@@ -491,7 +491,6 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::Performs { .. }
         | Trigger::CountersPut { .. }
         | Trigger::CounterPut { .. }
-        | Trigger::CountersPutTogether { .. }
         | Trigger::CardsMilled { .. }
         | Trigger::AttachmentChanges { .. }
         | Trigger::Crews { .. }

@@ -120,10 +120,6 @@ impl Tx<'_> {
                      once: MilledOnce::{once} }}"
                 ))
             }
-            "CounterAddedAll" => {
-                let filter = self.lane_events_filter("Valid", p)?;
-                self.counters_trigger("CountersPutTogether", &filter, p)
-            }
             "TokenCreated" | "TokenCreatedOnce" => self.token_created_trigger(mode, p),
             "Attached" | "Unattached" => {
                 let apart = mode == "Unattached";
@@ -171,10 +167,10 @@ impl Tx<'_> {
             return self.deny("trigger mode `CounterAdded`".to_string());
         }
         let filter = self.lane_events_filter("ValidCard", p)?;
-        self.counters_trigger("CounterPut", &filter, p)
+        self.counter_put_trigger(&filter, p)
     }
 
-    fn counters_trigger(&mut self, event: &str, filter: &str, p: &mut Params) -> Option<String> {
+    fn counter_put_trigger(&self, filter: &str, p: &mut Params) -> Option<String> {
         let by = self.lane_events_player("ValidSource", p)?;
         let kind = match p.take("CounterType") {
             None => "None".to_string(),
@@ -186,7 +182,7 @@ impl Tx<'_> {
             }
         };
         Some(format!(
-            "Trigger::{event} {{ by: {by}, kind: {kind}, filter: {filter} }}"
+            "Trigger::CounterPut {{ by: {by}, kind: {kind}, filter: {filter} }}"
         ))
     }
 

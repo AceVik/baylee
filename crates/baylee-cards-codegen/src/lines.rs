@@ -805,7 +805,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
             baylee_cards_dsl::KeywordAction::CopySpell => &["copy", "copies"],
             baylee_cards_dsl::KeywordAction::ActivateExhaust => &["exhaust ability"],
         },
-        T::CounterPut { .. } | T::CountersPutTogether { .. } => &["counter"],
+        T::CounterPut { .. } => &["counter"],
         T::CardsMilled { .. } => &["mill"],
         T::AttachmentChanges { .. } => &["attached"],
         T::Crews { .. } => &["crews", "saddles"],

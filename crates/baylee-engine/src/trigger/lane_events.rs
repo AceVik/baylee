@@ -42,9 +42,6 @@ pub(super) fn hits(
         {
             u32::from(new.saturating_sub(*old))
         }
-        (Trigger::CountersPutTogether { .. }, GameEvent::CounterChanged { .. }) => {
-            u32::from(counters_put_together(trigger, event, batch, state, you, context).is_some())
-        }
         (Trigger::CardsMilled { once, .. }, GameEvent::Milled { .. }) => {
             match (
                 once,
@@ -99,9 +96,6 @@ pub(super) fn amount(
     context: RuleContext,
 ) -> Option<u32> {
     match trigger {
-        Trigger::CountersPutTogether { .. } => {
-            counters_put_together(trigger, event, batch, state, you, context)
-        }
         Trigger::CardsMilled { .. } => cards_milled(trigger, event, batch, state, you, context),
         Trigger::PlayerGetsCounters { .. } => match event {
             GameEvent::PlayerCountersChanged { old, new, .. } => {
@@ -115,67 +109,6 @@ pub(super) fn amount(
 
 const fn reference(object: ObjectId, version: u32) -> DamageSourceRef {
     DamageSourceRef { object, version }
-}
-
-/// How many counters the instruction `event` belongs to puts on permanents
-/// the trigger is about, or nothing where `event` is not its first such row.
-/// The rows of one instruction follow each other with nothing but counters
-/// in between; the same kind on the same permanent again is the next one.
-fn counters_put_together(
-    trigger: &Trigger,
-    event: &GameEvent,
-    batch: &[JournalEntry],
-    state: &GameState,
-    you: PlayerId,
-    context: RuleContext,
-) -> Option<u32> {
-    let Trigger::CountersPutTogether { by, kind, filter } = trigger else {
-        return None;
-    };
-    let at = super::event_groups::index_of_event(event, batch)?;
-    let start = batch[..at]
-        .iter()
-        .rposition(|entry| !matches!(entry.event, GameEvent::CounterChanged { .. }))
-        .map_or(0, |before| before + 1);
-    let mut seen: smallvec::SmallVec<[(ObjectId, CounterKind); 8]> = smallvec::SmallVec::new();
-    let mut first = None;
-    let mut sum = 0_u32;
-    for (index, entry) in batch.iter().enumerate().skip(start) {
-        let GameEvent::CounterChanged {
-            object,
-            version,
-            by: placer,
-            kind: put,
-            old,
-            new,
-            ..
-        } = entry.event
-        else {
-            break;
-        };
-        let Some(placer) = placer.filter(|_| new > old) else {
-            continue;
-        };
-        if seen.contains(&(object, put)) {
-            if index > at {
-                break;
-            }
-            seen.clear();
-            first = None;
-            sum = 0;
-        }
-        seen.push((object, put));
-        if kind.is_none_or(|kind| kind == put)
-            && names(*by, placer, state, you, context)
-            && state
-                .source_object(reference(object, version))
-                .is_some_and(|o| crate::eval::matches_with_context(filter, state, o, you, context))
-        {
-            first.get_or_insert(index);
-            sum = sum.saturating_add(u32::from(new - old));
-        }
-    }
-    (first == Some(at)).then_some(sum)
 }
 
 /// How many cards the trigger is about were milled, or nothing where there

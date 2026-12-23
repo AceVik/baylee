@@ -123,14 +123,12 @@ static COUNTERS: &[AbilityDef] = &[
         &[],
     ),
     triggered!(
-        Trigger::CountersPutTogether {
+        Trigger::CounterPut {
             by: PlayerRel::You,
             kind: Some(PLUS),
             filter: &Filter::CREATURE,
         },
-        &[Effect::GainLife {
-            amount: Amount::EventAmount
-        }],
+        &[Effect::gain_life(1)],
     ),
     triggered!(
         Trigger::CounterPut {
@@ -171,23 +169,23 @@ fn counters_board(seed: u64) -> (Bench, ObjectId) {
 }
 
 #[test]
-fn each_counter_triggers_and_one_instruction_triggers_once_with_all_of_them() {
+fn each_counter_triggers() {
     let (mut engine, watch) = counters_board(99_760);
     to_main(&mut engine, me());
     use_tool(&mut engine, me(), 0);
     settle(&mut engine, me());
     // Two on each of two creatures of mine, and two on the opponent's.
-    assert_eq!(fired(&engine, watch), [4, 1, 0]);
+    assert_eq!(fired(&engine, watch), [4, 6, 0]);
     assert_eq!(life(&engine, me()), 20 + 6);
 
     use_tool(&mut engine, me(), 1);
     settle(&mut engine, me());
-    assert_eq!(fired(&engine, watch), [8, 3, 0]);
-    assert_eq!(life(&engine, me()), 26 + 3 + 3);
+    assert_eq!(fired(&engine, watch), [8, 12, 0]);
+    assert_eq!(life(&engine, me()), 20 + 12);
 
     use_tool(&mut engine, me(), 2);
     settle(&mut engine, me());
-    assert_eq!(fired(&engine, watch), [8, 3, 0], "other counters");
+    assert_eq!(fired(&engine, watch), [8, 12, 0], "other counters");
 }
 
 #[test]

@@ -1306,9 +1306,10 @@ impl Tx<'_> {
             | "SpellAbilityCast" => self.lane_triggers_event(mode, p),
             "Proliferate" | "DungeonCompleted" | "BecomeMonarch" | "LosesGame" | "Shuffled"
             | "Explores" | "BecomeRenowned" | "Evolved" | "BecomesSaddled" | "SpellCopy"
-            | "Countered" | "Exiled" | "Milled" | "MilledOnce" | "MilledAll"
-            | "CounterAddedAll" | "TokenCreated" | "TokenCreatedOnce" | "Attached"
-            | "Unattached" | "Crewed" | "Saddled" => self.lane_events_event(mode, p),
+            | "Countered" | "Exiled" | "Milled" | "MilledOnce" | "MilledAll" | "TokenCreated"
+            | "TokenCreatedOnce" | "Attached" | "Unattached" | "Crewed" | "Saddled" => {
+                self.lane_events_event(mode, p)
+            }
             other => self.deny(format!("trigger mode `{other}`")),
         }
     }

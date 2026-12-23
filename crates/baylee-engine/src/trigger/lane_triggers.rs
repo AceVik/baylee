@@ -208,8 +208,7 @@ pub(super) fn amount(
         Trigger::AttackersNumber { attackers, .. } => {
             attackers_number(attackers, event, batch, state, you, context)
         }
-        Trigger::CountersPutTogether { .. }
-        | Trigger::CardsMilled { .. }
+        Trigger::CardsMilled { .. }
         | Trigger::PlayerGetsCounters { .. } => {
             super::lane_events::amount(trigger, event, batch, state, you, context)
         }
@@ -408,7 +407,7 @@ fn damage_at_once(
 /// Whether the permanent that was dealt damage was `filter` then: as it last
 /// was on the battlefield where it left in one of the rows `after` the damage
 /// (CR 603.10a), the creature a land had become or a token among them.
-fn damaged_matches(
+pub(super) fn damaged_matches(
     filter: &Filter,
     state: &GameState,
     after: &[JournalEntry],
