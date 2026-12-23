@@ -285,7 +285,10 @@ fn deeds_of_the_turn_are_counted() {
     ] {
         says(
             &asks("Player", "", &[&format!("N:{count}")]),
-            &[&format!("Condition::AmountAtLeast({amount}, 1)")],
+            &[&format!(
+                "Condition::AmountCompare {{ left: &{amount}, op: AmountCmp::AtLeast, \
+                 right: &Amount::Fixed(1) }}"
+            )],
         );
     }
     refused(&asks(

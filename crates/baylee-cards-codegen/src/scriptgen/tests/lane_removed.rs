@@ -125,7 +125,7 @@ fn cards_leaving_two_zones_at_one_time_are_heard_once() {
 fn final_chapters_trigger_and_resolve() {
     says(
         &when(
-            "AbilityTriggered | ValidMode$ CounterAdded | ValidSource$ Saga.YouCtrl | \
+            "AbilityTriggered | ValidMode$ CounterAdded | ValidSource$ Enchantment.YouCtrl | \
              ValidSpellAbility$ Triggered.LastChapter",
         ),
         &[
@@ -134,7 +134,7 @@ fn final_chapters_trigger_and_resolve() {
     );
     says(
         "Name:Test Bard\nManaCost:2\nTypes:Creature Bard\nPT:2/2\n\
-         T:Mode$ AbilityResolves | ValidSource$ Saga.YouCtrl | \
+         T:Mode$ AbilityResolves | ValidSource$ Enchantment.YouCtrl | \
          ValidSpellAbility$ Triggered.LastChapter | TriggerZones$ Battlefield | Execute$ Life\n\
          SVar:Life:DB$ GainLife | Defined$ You | LifeAmount$ X\n\
          SVar:X:TriggeredSpellAbility$CardManaCost",
@@ -147,7 +147,7 @@ fn final_chapters_trigger_and_resolve() {
         "AbilityTriggered | ValidMode$ ChangesZone | ValidDestination$ Battlefield",
     ));
     refused(&when(
-        "AbilityResolves | ValidSource$ Saga.YouCtrl | ValidSpellAbility$ Triggered.Chapter",
+        "AbilityResolves | ValidSource$ Enchantment.YouCtrl | ValidSpellAbility$ Triggered.Chapter",
     ));
 }
 
@@ -168,7 +168,7 @@ fn deeds_are_heard_of_whom_the_script_names() {
         ),
         (
             "Fight | ValidCard$ Creature.YouCtrl",
-            "KeywordAction::Fight, who: PlayerRel::EachPlayer, filter: &TRIGGER",
+            "KeywordAction::Fight, who: PlayerRel::EachPlayer, filter: &Filter::YOUR_CREATURE",
         ),
     ] {
         says(&when(event), &[needle]);
@@ -190,14 +190,22 @@ fn the_attacking_player_is_another_one_than_the_attacked() {
         )
     };
     says(
-        &taunt("DB$ Draw | Defined$ TriggeredAttackingPlayer | SubAbility$ Lose"),
+        &taunt("DB$ Draw | NumCards$ 1 | Defined$ TriggeredAttackingPlayer | SubAbility$ Lose"),
         &[
             "Trigger::AttackersDeclaredAtTarget",
             "PlayerRel::ActivePlayer",
             "Effect::LoseLife { target: PlayerRel::EventPlayer",
         ],
     );
+    says(
+        &taunt("DB$ Draw | NumCards$ 1 | Defined$ TriggeredAttackingPlayer & You"),
+        &["who: PlayerRel::YouAndActivePlayer"],
+    );
+    says(
+        &taunt("DB$ LoseLife | LifeAmount$ 1 | Defined$ You & TriggeredAttackedTarget"),
+        &["PlayerRel::YouAndEventPlayer"],
+    );
     refused(&taunt(
-        "DB$ Draw | Defined$ TriggeredPlayer | SubAbility$ Lose",
+        "DB$ Draw | NumCards$ 1 | Defined$ TriggeredPlayer | SubAbility$ Lose",
     ));
 }

@@ -10097,6 +10097,18 @@ impl Tx<'_> {
         } else {
             defined
         };
+        // "You and that player each ...".
+        if let Some((one, other)) = defined.and_then(|defined| defined.split_once(" & ")) {
+            let that = match (one.trim(), other.trim()) {
+                ("You", that) | (that, "You") => that,
+                _ => return None,
+            };
+            return match self.wave11_player_of_line(Some(that), target, targets_a_player)? {
+                "PlayerRel::EventPlayer" => Some("PlayerRel::YouAndEventPlayer"),
+                "PlayerRel::ActivePlayer" => Some("PlayerRel::YouAndActivePlayer"),
+                _ => None,
+            };
+        }
         if defined.is_none() && targets_a_player {
             return Some("PlayerRel::Chosen");
         }

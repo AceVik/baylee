@@ -10775,6 +10775,8 @@ impl Tx<'_> {
                             | "Untaps"
                             | "TurnFaceUp"
                             | "Transformed"
+                            | "Connives"
+                            | "Fight"
                     )
                 )
             }
