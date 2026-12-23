@@ -6,7 +6,6 @@ use baylee_account::ranked::Format;
 use baylee_cards::decks::{LoadedDeck, preset_for};
 use baylee_core::preset::{AIProfile, FormatId, HouseRules, SeatController};
 use baylee_engine::choice::Pending;
-use baylee_gamehost::Session;
 use baylee_seat::{deckbuild::check::Rows, ranked::Frozen};
 use serde::Serialize;
 use std::path::Path;
@@ -189,7 +188,9 @@ impl Pilot {
             chair.controller = SeatController::Ai(AIProfile::EXPERT);
             chair.starting_life = Some(life);
         }
-        let mut session = Session::new(&preset).context("could not deal the deck comparison")?;
+        let mut session = observations
+            .deal(&preset)
+            .context("could not deal the deck comparison")?;
         // The game id supplies the house policy seed, separate from the shuffle.
         session.describe(format!("deck-lab-{table}"), vec!["0".into(), "1".into()]);
         session.set_fair_scouting(true);
@@ -241,7 +242,8 @@ impl Pilot {
         if let Some(writer) = observations.trace {
             outcome.check_trace()?;
             let (_, coverage) = observations.probe.as_mut().context("missing plan")?;
-            coverage.trace = Some(writer.finish(coverage.neural_decisions)?);
+            coverage.trace =
+                Some(writer.finish(coverage.neural_decisions, &session.take_record())?);
         }
         Ok(Game {
             outcome,
