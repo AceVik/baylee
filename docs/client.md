@@ -10288,8 +10288,9 @@ plays, so no long frame of the page's one thread is a gap in the music. Nothing 
 fetched before the player's first press, which is when a browser lets a page
 sound, nor while the music is off. A hidden tab plays on like a window in the
 background, or falls silent where the settings say so. While a recording is still
-to come (`music::loading`), the music's row in the settings says so. Rows and
-levels are the same in every build.
+to come (`music::coming`), the music's row in the settings says so. One that does
+not come is asked for three times and then again with the next scene, which the
+row says too. Rows and levels are the same in every build.
 
 `POST /music` of the harness plays any scene by its name.
 

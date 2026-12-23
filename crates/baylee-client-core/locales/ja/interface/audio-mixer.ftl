@@ -10,3 +10,4 @@ HelpAtmosphereLevel = ターン交代、対戦結果、報酬
 RowLowerMusic = 音楽の音量を自動調整
 HelpLowerMusic = 重要な効果音が鳴る間、音楽の音量を一時的に下げます
 MusicLoading = 音楽を読み込んでいます
+MusicGivenUp = 音楽を読み込めませんでした。次の場面でもう一度試します。

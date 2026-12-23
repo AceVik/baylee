@@ -10,3 +10,4 @@ HelpAtmosphereLevel = Zugwechsel, Spielende und Belohnungen
 RowLowerMusic = Musik automatisch absenken
 HelpLowerMusic = Bei wichtigen Spielklängen wird die Musik kurz leiser
 MusicLoading = Die Musik wird noch geladen
+MusicGivenUp = Die Musik wurde nicht geladen. In der nächsten Szene wird es wieder versucht.

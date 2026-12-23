@@ -866,23 +866,29 @@ pub(super) fn settings_at(section: baylee_client_core::settings_map::Section) ->
 /// it says what the row is for once the music is there.
 #[test]
 fn the_music_row_says_that_a_recording_is_still_to_come() {
+    use crate::music::Coming;
     use baylee_client_core::settings_map::Section;
     let lang = Lang::En;
     let says = |app: &mut App, phrase: Phrase| {
         let mut texts = app.world_mut().query::<&Text>();
         texts.iter(app.world()).any(|t| t.0 == phrase.text(lang))
     };
-    crate::music::set_loading(true);
+    crate::music::say(Coming::Fetched);
     let mut app = settings_at(Section::Audio);
     app.add_systems(PreUpdate, crate::settingsui::keys::follow_music);
     app.update();
     assert!(says(&mut app, Phrase::MusicLoading));
     assert!(!says(&mut app, Phrase::HelpMusic));
-    crate::music::set_loading(false);
+    crate::music::say(Coming::GivenUp);
+    app.update();
+    app.update();
+    assert!(says(&mut app, Phrase::MusicGivenUp));
+    assert!(!says(&mut app, Phrase::MusicLoading));
+    crate::music::say(Coming::There);
     app.update();
     app.update();
     assert!(says(&mut app, Phrase::HelpMusic));
-    assert!(!says(&mut app, Phrase::MusicLoading));
+    assert!(!says(&mut app, Phrase::MusicGivenUp));
 }
 /// §17 WP5: a graphics preset writes the device's rows only — never an
 /// account field (atmosphere, hold the table still, sky, sound).

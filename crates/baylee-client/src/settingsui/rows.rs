@@ -10,6 +10,7 @@ use baylee_client_core::settings_map::{self, Row, Scope};
 use bevy::prelude::*;
 
 use crate::lobby::Press;
+use crate::music::Coming;
 use crate::shellkit::controls::{self, Kit, Live, Weight};
 use crate::shellkit::focus::{Current, Stop};
 use crate::shellkit::metrics::px_fixed;
@@ -75,10 +76,10 @@ impl Out<'_, '_, '_> {
             )
         };
         // The browser fetches each recording when it is first needed.
-        let help = if row == Row::Music && crate::music::loading() {
-            Phrase::MusicLoading
-        } else {
-            def.help
+        let help = match crate::music::coming() {
+            Coming::Fetched if row == Row::Music => Phrase::MusicLoading,
+            Coming::GivenUp if row == Row::Music => Phrase::MusicGivenUp,
+            _ => def.help,
         };
         // Accessibility remains adjustable before admission to a gateway.
         // Until then preferences are kept by the existing local prefs store.

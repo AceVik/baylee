@@ -10,3 +10,4 @@ HelpAtmosphereLevel = 回合切換、對局結果和獎勵
 RowLowerMusic = 自動降低音樂音量
 HelpLowerMusic = 播放重要遊戲音效時，暫時調低音樂音量
 MusicLoading = 音樂仍在載入
+MusicGivenUp = 音樂未能載入，將在下一個場景重試。
