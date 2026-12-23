@@ -180,3 +180,6 @@ ThisTableHasNoList
 HandSharingIsDisabledInThisMode
 ContinuousHandSharingIsDisabledInThisMode
 TargetsMustHaveDifferentManaValues
+NotOnePilePerDestination
+APileOutsideItsBounds
+NotEveryOfferedCardExactlyOnce
