@@ -253,6 +253,39 @@ fn first_may(effects: &[Effect], searches: bool) -> Option<Result<&'static [Effe
     })
 }
 
+/// How many cards "they may discard their hand. If they do, they draw seven
+/// cards" gives the player who is asked.
+fn new_hand(effects: &[Effect]) -> Option<u32> {
+    effects.iter().find_map(|effect| match effect {
+        Effect::AsPlayer {
+            effects:
+                [
+                    Effect::MayDo {
+                        effects:
+                            [
+                                Effect::DiscardHand {
+                                    who: PlayerRel::You,
+                                },
+                                Effect::DrawCards {
+                                    amount: baylee_cards_dsl::Amount::Fixed(cards),
+                                },
+                                ..,
+                            ],
+                    },
+                ],
+            ..
+        } => Some(*cards),
+        _ => None,
+    })
+}
+
+/// Whether a new hand of `cards` is more than this seat holds and leaves it a
+/// library. What a contract asks for is paid by who has already lost.
+fn takes_new_hand(view: &PlayerView, cards: u32) -> bool {
+    view.seat(view.seat)
+        .is_some_and(|me| me.hand_count < cards && me.library_count > cards)
+}
+
 /// Whether every "you may" in `effects` is a search of a library.
 fn offers_only_searches(effects: &[Effect]) -> bool {
     effects.iter().all(|effect| match effect {
@@ -386,6 +419,24 @@ pub(crate) fn skips_draw(view: &PlayerView, hostile: impl Fn(PlayerId) -> bool) 
 }
 
 impl HeuristicAgent {
+    /// Whether `value` is more than the X of the spell or ability that set
+    /// this off, which is this seat's own.
+    fn raises_x(
+        &self,
+        view: &PlayerView,
+        id: ObjectId,
+        value: baylee_cards_dsl::Amount,
+        context: &baylee_engine::engine::DecisionContext<'_>,
+    ) -> bool {
+        let now = context
+            .event_object
+            .and_then(|id| view.object(id))
+            .and_then(|spell| spell.chosen_x)
+            .unwrap_or(0);
+        self.count(view, Origin::of(view, id), value, Aim::Source, context.x)
+            .is_some_and(|value| value > i64::from(now))
+    }
+
     /// A "you may" (`YesNoPrompt::MayDo`): the known prompts by what they
     /// are, the rest by what the yes would do on this board — declined when
     /// it costs this seat or decks its library, taken when it is free or
@@ -405,6 +456,9 @@ impl HeuristicAgent {
             return context
                 .source
                 .is_some_and(|source| self.joins(view, source, then, context.x));
+        }
+        if let Some(cards) = new_hand(context.effects) {
+            return takes_new_hand(view, cards);
         }
         let then = match may_branch(context.effects) {
             Some(Ok(then)) => then,
@@ -461,6 +515,9 @@ impl HeuristicAgent {
             _ => None,
         }) {
             return self.moves_counter_to_event(view, id, context.event_object, kind);
+        }
+        if let [Effect::EventXBecomes { value }] = then {
+            return self.raises_x(view, id, *value, context);
         }
         // The resolving object's own target, when it has one: what "it" is
         // in the yes. For a triggered or activated ability on the stack,

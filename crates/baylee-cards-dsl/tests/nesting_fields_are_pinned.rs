@@ -129,7 +129,10 @@
 // EntersWith (`effects`) adds one walker-tested body.
 // SeparateFaceDownAndFaceUp adds two walker-tested bodies.
 // ChooseCardType and WithRememberedObjects add one walker-tested body each.
-const NESTING_FIELDS: usize = 154;
+// WithEventObject and PayAnyNumberOfTimes (`then`) add one walker-tested body each.
+// ExtraTurnWith (`end_step`) adds one walker-tested body.
+// WhenPlayerLoses (`effects`) adds one walker-tested body.
+const NESTING_FIELDS: usize = 158;
 
 /// How many variants contain those fields.
 ///
@@ -237,7 +240,11 @@ const NESTING_FIELDS: usize = 154;
 /// (`face_down_and_face_up_pile_branches_are_visited`), `ChooseCardType` and
 /// `WithRememberedObjects` to 135 (`a_choice_among_card_types_is_visited`,
 /// `capture_affected_for_each_remembered_and_with_all_targets_are_visited`).
-const CARRYING_VARIANTS: usize = 135;
+/// `WithEventObject` and `PayAnyNumberOfTimes` bring it to 137
+/// (`with_event_object_body_is_visited`, `what_repeated_payments_buy_is_visited`).
+/// `ExtraTurnWith` brings it to 138 (`a_ruled_extra_turn_is_visited`).
+/// `WhenPlayerLoses` brings it to 139 (`what_happens_when_a_player_loses_is_visited`).
+const CARRYING_VARIANTS: usize = 139;
 
 /// The floor under the reader itself.
 ///

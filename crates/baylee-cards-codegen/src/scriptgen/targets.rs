@@ -2649,7 +2649,14 @@ impl Tx<'_> {
             // who cast it, read off the cast (CR 112.2: the player who put
             // it on the stack). Not "each opponent", which is what the
             // hand-written cards had said (Rhystic Study).
-            "TriggeredActivator" if trigger == Some("SpellCast") => "PlayerRel::EventPlayer",
+            "TriggeredActivator"
+                if matches!(
+                    trigger,
+                    Some("SpellCast" | "AbilityCast" | "LoyaltyAbilityActivated")
+                ) =>
+            {
+                "PlayerRel::EventPlayer"
+            }
             // Whoever helped to pay for it (`lane_mixed2_helped_spell_trigger`).
             "TriggeredSpellAbility>ManaSpender.Other" if trigger == Some("SpellCastWithHelp") => {
                 "PlayerRel::EventPlayer"

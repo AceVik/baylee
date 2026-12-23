@@ -7347,11 +7347,6 @@ fn gain_control_each_opponent_self_targeted_controller_and_fickle_efreet() {
     );
 
     for bad in [
-        // Spell-triggered target binding for Loki is not modelled yet.
-        "Name:LokiRefused\nManaCost:1 R R\nTypes:Creature God\nPT:3/3\n\
-         T:Mode$ SpellCast | ValidCard$ Card | Execute$ TrigGain | ValidActivatingPlayer$ You | \
-         IsSingleTarget$ True | TriggerZones$ Battlefield | TargetsValid$ Creature.inZoneBattlefield\n\
-         SVar:TrigGain:DB$ GainControl | Defined$ TriggeredSpellAbilityTargets | LoseControl$ EOT",
         // CorrectedSelf is non-spell only.
         "Name:SpellCorrectedSelf\nManaCost:1 R\nTypes:Instant\n\
          A:SP$ GainControl | Defined$ CorrectedSelf | NewController$ Opponent",

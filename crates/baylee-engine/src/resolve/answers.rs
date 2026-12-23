@@ -1778,6 +1778,19 @@ pub(super) fn resume_tax_choice_inner(
             upgrade::place(state, res, card, player, actually_paid);
             return finish_choice(state, res, since);
         }
+        ManaPaymentOutcome::Again { times, most, then } => {
+            let since = state.journal.last_seq();
+            let times = times.saturating_add(u32::from(actually_paid));
+            if actually_paid
+                && let Some(pending) =
+                    super::repeated_payment::offer(state, res, cost, times, most, then)
+            {
+                return next_choice(state, res, since, pending);
+            }
+            super::repeated_payment::bought(state, res, times, then);
+            res.pc += 1;
+            return run(state, res);
+        }
         ManaPaymentOutcome::WaterbendEffects { effect, taps } => {
             if actually_paid {
                 for id in taps {

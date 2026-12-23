@@ -128,8 +128,13 @@ impl Tx<'_> {
         {
             api = "Pump".to_string();
         }
-        if self.damage_trigger_finds_sources && p.peek("Defined") == Some("TriggeredSources") {
-            return self.lane_triggers_those_sources(&api, p, chain);
+        if self.damage_trigger_finds_sources
+            && matches!(
+                p.peek("Defined"),
+                Some("TriggeredSources" | "TriggeredSpellAbilityTargets")
+            )
+        {
+            return self.lane_triggers_those(&api, p, chain);
         }
         chain.could_add_mana |= api == "Mana";
         chain.moves_library |= Self::line_moves_library(&api, &p);
@@ -164,6 +169,9 @@ impl Tx<'_> {
             && spec.starts_with("AB$")
         {
             return self.life_for_cards(p, chain);
+        }
+        if api == "Draw" && p.peek("UnlessCost") == Some("Discard<1/Hand>") {
+            return self.hand_for_cards(p, chain);
         }
         if Self::is_face_down_search(&api, &p) {
             return self.face_down_search_chain(p, chain);
@@ -6702,6 +6710,10 @@ impl Tx<'_> {
                 {
                     return Some(fx);
                 }
+                if p.has("TriggeredCounterMap") {
+                    let aimed = targets_here && !targets_a_player;
+                    return self.lane_triggers_just_put(p, target, aimed);
+                }
                 if let Some(monstrosity) = p.take("Monstrosity") {
                     if self.on_a_spell
                         || target.is_some()
@@ -8107,7 +8119,14 @@ impl Tx<'_> {
                     if turns != 1 || target.is_some() || targets_a_player {
                         return None;
                     }
-                    vec![self.turn_with_end_step(p)?]
+                    let ruled = self.turn_with_rules(p);
+                    vec![match ruled {
+                        Some((turn, rest)) => {
+                            *p = rest;
+                            turn
+                        }
+                        None => self.turn_with_end_step(p)?,
+                    }]
                 } else {
                     vec!["Effect::TakeExtraTurn".to_string(); turns]
                 }
@@ -8177,6 +8196,7 @@ impl Tx<'_> {
                 }
             }
             "Counter" => self.wave29_modal_mana_counter_effect(p, target, targets_here)?,
+            "ChangeX" => self.x_becomes(p, target)?,
             "Attach" => {
                 if p.peek("Move") == Some("True")
                     && p.has("Choices")

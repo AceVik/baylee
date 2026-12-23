@@ -253,6 +253,12 @@ pub enum ReflexiveWhen {
     /// Fires when the resolution tapped at least one permanent matching the
     /// filter (`ThisWayEntry::Tapped`).
     Tapped(&'static Filter),
+    // Lane "triggers", appended to preserve replay identities.
+    /// Fires once where the amount is at least one as this instruction
+    /// resolves, and keeps it as [`Amount::EventAmount`]: "roll a d20. When
+    /// you do, … where X is the result", "when you pay this cost one or
+    /// more times, … that many".
+    Number(Amount),
 }
 
 /// Which step of a turn a delayed triggered ability (`Effect::RegisterDelayedTrigger`)
@@ -7444,6 +7450,78 @@ pub enum Effect {
         /// Who can't attack.
         players: PlayerRel,
     },
+    // --- lane "triggers" ---
+    /// Execute `effects` with the event's object as their only target ("you
+    /// may choose new targets for that spell"). Nothing is targeted, and with
+    /// that object gone or a new one (CR 400.7) they have none.
+    WithEventObject(&'static [Effect]),
+    /// "You may pay {1}{W} any number of times" / "up to three times": the
+    /// price is offered until it is refused, cannot be paid or was paid
+    /// `most` times. Then `then` is carried out once if it was paid at all,
+    /// with the number of payments as [`Amount::ResolutionChosenNumber`].
+    PayAnyNumberOfTimes {
+        /// The price of one payment.
+        cost: ManaCost,
+        /// "Up to three times".
+        most: Option<u8>,
+        /// What the payments buy together.
+        then: &'static [Effect],
+    },
+    /// "When you do, choose one —": the ability that stands after the
+    /// resolving one in the list of its source triggers, once or for each
+    /// time `when` happened (CR 603.12). It is the way to a reflexive
+    /// ability with modes, which are chosen as it goes on the stack
+    /// (CR 603.3c). That ability is written with [`crate::Trigger::WhenYouDo`],
+    /// and its own `condition` is its intervening "if".
+    ReflexiveAbility {
+        /// What was done earlier in this resolution.
+        when: ReflexiveWhen,
+        /// Once, however often it was done.
+        once: bool,
+        /// What the ability keeps from this resolution.
+        remember: TriggerRemember,
+    },
+    /// "The value of X becomes 5": of the spell or ability on the stack that
+    /// triggered this one. It changes no cost, paid or not, and no target or
+    /// division already chosen; everything that reads X afterwards reads the
+    /// new value, also an enters ability of the permanent the spell becomes
+    /// (CR 107.3a, 107.3i, 107.3m).
+    EventXBecomes {
+        /// The new value.
+        value: Amount,
+    },
+    /// "For as long as they have a contract counter, when they lose the game,
+    /// …" (CR 603.7): one delayed trigger for each of `who`. It looks back at
+    /// what the player controlled as they lost (CR 603.10f), which leaves the
+    /// game with them (CR 800.4a), and ends when the player has no counter of
+    /// that kind left.
+    WhenPlayerLoses {
+        /// Whose loss is waited for.
+        who: PlayerRel,
+        /// The counter that player has to keep.
+        while_counter: Option<CounterKind>,
+        /// Which of the permanents they controlled the trigger is about
+        /// ([`Self::CreateCopyOfEachRemembered`]).
+        remember: &'static Filter,
+        /// Instructions of the delayed trigger.
+        effects: &'static [Effect],
+    },
+    /// "For each of them, create a token that's a copy of it": one token for
+    /// each object a delayed trigger remembers, as it is or as it last
+    /// existed (CR 608.2h), all created at once.
+    CreateCopyOfEachRemembered,
+    // --- end of lane "triggers" ---
+    /// "Take an extra turn after this one. Skip the untap step of that turn"
+    /// (*Savor the Moment*), "During that turn, damage can't be prevented"
+    /// (*Alchemist's Gambit*): [`Self::TakeExtraTurn`] with rules that hold
+    /// for that turn alone and an ability for its end step
+    /// ([`Self::ExtraTurnWithEndStep`]).
+    ExtraTurnWith {
+        /// Rules of the game that hold during that turn and end with it.
+        during: &'static [crate::Modifier],
+        /// "At the beginning of that turn's end step, …"; nothing when empty.
+        end_step: &'static [Effect],
+    },
 }
 
 /// What [`Effect::Conjure`] brings into the game.
@@ -7683,6 +7761,13 @@ pub enum CounterDonor {
     Source,
     /// The triggering event object (or its LKI if it died or left the battlefield).
     Event,
+    // Lane "triggers", appended to preserve replay identities.
+    /// No object, but the counters the event of [`crate::Trigger::CountersPut`]
+    /// put: "put the same number and kind of counters on this".
+    JustPut {
+        /// "One of each of those kinds" instead of as many.
+        one_of_each: bool,
+    },
 }
 
 /// Subject whose counters are multiplied by [`Effect::MultiplyCounters`].

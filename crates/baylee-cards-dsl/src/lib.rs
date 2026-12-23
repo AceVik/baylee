@@ -130,10 +130,10 @@ pub static SPIRIT_X_X_WHITE: TokenDef = TokenDef {
 };
 
 pub use ability::{
-    AbilityDef, ActivationLimit, ActivationTiming, ActivationX, ActivationZone, AmountCmp,
-    AttackedTargetKind, Condition, CopyMod, CounterPlacementSubject, DealtTo, KeywordAction,
-    LifeTotalOperand, ModeCount, OncePer, SpellMode, StepKind, TappedMana, TargetSourceKind,
-    Trigger, TriggerEventKind, TriggerModes, TriggerZone,
+    AbilityDef, ActivatedUse, ActivationLimit, ActivationTiming, ActivationX, ActivationZone,
+    AmountCmp, AttackedTargetKind, Condition, CopyMod, CounterPlacementSubject, DealtTo,
+    KeywordAction, LifeTotalOperand, ModeCount, OncePer, SpellMode, StepKind, TappedMana,
+    TargetSourceKind, Trigger, TriggerEventKind, TriggerModes, TriggerZone,
 };
 pub use build::prelude;
 pub use build::{

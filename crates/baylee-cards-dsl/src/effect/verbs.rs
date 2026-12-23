@@ -743,12 +743,17 @@ impl Effect {
             | Effect::AtNextTurnsUpkeep { effects }
             | Effect::CreateDelayedObserver { effects, .. }
             | Effect::ExtraTurnWithEndStep { effects }
+            | Effect::ExtraTurnWith {
+                during: _,
+                end_step: effects,
+            }
             | Effect::AtNextEndStepIfStillExiled { effects }
             | Effect::AtNextEndStep { effects }
             | Effect::AtNextEndStepAboutSubject { effects }
             | Effect::AtNextEndStepForCreatedTokens { effects }
             | Effect::AtNextCleanup { effects }
             | Effect::WhenTargetDiesThisTurn { effects }
+            | Effect::WhenPlayerLoses { effects, .. }
             | Effect::WhenSourceDiesThisTurn { effects }
             | Effect::WhenTargetLeavesBattlefieldThisTurn { effects }
             | Effect::WhenSourceLeavesBattlefieldThisTurn { effects }
@@ -774,6 +779,12 @@ impl Effect {
             | Effect::WithThirdTarget(effects)
             | Effect::WithAllTargets(effects)
             | Effect::WithRememberedObjects(effects)
+            | Effect::WithEventObject(effects)
+            | Effect::PayAnyNumberOfTimes {
+                cost: _,
+                most: _,
+                then: effects,
+            }
             | Effect::ForEachRemembered { filter: _, effects }
             | Effect::AnyPlayerMayPayManaAmount {
                 on_payment: true,
@@ -1239,7 +1250,10 @@ impl Effect {
             | Effect::BecomeDayOrNight(_)
             | Effect::Conjure(_)
             | Effect::EarthbendAmount(_)
+            | Effect::EventXBecomes { .. }
+            | Effect::CreateCopyOfEachRemembered
             | Effect::LoseGame
+            | Effect::ReflexiveAbility { .. }
             | Effect::WinGame
             | Effect::DrawGame
             | Effect::ExchangeBlockersOfTargetAttackers

@@ -1,3 +1,4 @@
+use crate::counters::CounterEntry;
 use crate::objects::CardIdentity;
 use baylee_core::ids::{ObjectId, PlayerId};
 use serde::{Deserialize, Serialize};
@@ -17,6 +18,7 @@ pub(crate) fn is_legacy_omitted_field(key: &str) -> bool {
                 | "colorless_first"
                 | "active_partner"
                 | "experience"
+                | "named_counters"
         )
 }
 
@@ -69,6 +71,21 @@ fn read_legacy_count<'de, D: serde::Deserializer<'de>>(reader: D) -> Result<u16,
         Ok(0)
     } else {
         u16::deserialize(reader)
+    }
+}
+
+/// Counters the frozen version-113 layout does not have, as a count is not.
+fn omit_named_counters(value: &Vec<CounterEntry>) -> bool {
+    LEGACY_MANA.get() || baylee_core::wire::left_out(value)
+}
+
+fn read_named_counters<'de, D: serde::Deserializer<'de>>(
+    reader: D,
+) -> Result<Vec<CounterEntry>, D::Error> {
+    if LEGACY_MANA.get() {
+        Ok(Vec::new())
+    } else {
+        Vec::deserialize(reader)
     }
 }
 
@@ -259,6 +276,13 @@ pub struct SeatView {
         deserialize_with = "read_legacy_count"
     )]
     pub experience: u16,
+    /// Counters of the kinds cards name themselves, contract counters say.
+    #[serde(
+        default,
+        skip_serializing_if = "omit_named_counters",
+        deserialize_with = "read_named_counters"
+    )]
+    pub named_counters: Vec<CounterEntry>,
     /// Cards in hand. Contents are only in [`PlayerView::hand`], and only for
     /// the viewing seat.
     ///

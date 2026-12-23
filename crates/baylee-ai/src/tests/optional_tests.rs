@@ -772,3 +772,81 @@ fn a_villainous_choice_is_answered_with_what_hurts_less() {
         "nothing to sacrifice"
     );
 }
+
+/// Seven new cards for the hand, offered by an opponent's trigger: taken for
+/// fewer cards than that, and never by who would run out of library.
+#[test]
+fn a_new_hand_is_taken_for_a_smaller_one() {
+    static OFFER: [Effect; 1] = [Effect::AsPlayer {
+        who: PlayerRel::EventPlayer,
+        effects: &[Effect::MayDo {
+            effects: &[
+                Effect::DiscardHand {
+                    who: PlayerRel::You,
+                },
+                Effect::DrawCards {
+                    amount: Amount::Fixed(7),
+                },
+                Effect::PlayerCounters {
+                    who: PlayerRel::You,
+                    kind: baylee_cards_dsl::counters::CONTRACT,
+                    amount: Amount::Fixed(1),
+                },
+            ],
+        }],
+    }];
+    for (hand, library, takes) in [(0, 40, true), (6, 40, true), (7, 40, false), (0, 7, false)] {
+        let mut v = view(0, &[20, 20], vec![creature(1, THEM, 5, 3)]);
+        v.seats[0].hand_count = hand;
+        v.seats[0].library_count = library;
+        let answer = agent().act_with_context(
+            &v,
+            &Pending::YesNo {
+                player: ME,
+                prompt: YesNoPrompt::MayDo,
+                source: None,
+            },
+            &DecisionContext {
+                source: Some(obj(1)),
+                effects: &OFFER,
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            answer,
+            PlayerAction::YesNo(takes),
+            "{hand} in hand, {library} left"
+        );
+    }
+}
+
+/// Its own spell, whose X it announced: five is worth taking when it paid for
+/// less and not when it paid for more.
+#[test]
+fn a_new_value_of_x_is_taken_only_when_it_is_higher() {
+    static BECOMES_FIVE: [Effect; 1] = [Effect::MayDoOnceEachTurn {
+        effects: &[Effect::EventXBecomes {
+            value: Amount::Fixed(5),
+        }],
+    }];
+    for (announced, takes) in [(0, true), (4, true), (5, false), (9, false)] {
+        let mut spell = creature(2, ME, 0, 0);
+        spell.chosen_x = Some(announced);
+        let v = view(0, &[20, 20], vec![creature(1, ME, 5, 5), spell]);
+        let answer = agent().act_with_context(
+            &v,
+            &Pending::YesNo {
+                player: ME,
+                prompt: YesNoPrompt::MayDo,
+                source: None,
+            },
+            &DecisionContext {
+                source: Some(obj(1)),
+                effects: &BECOMES_FIVE,
+                event_object: Some(obj(2)),
+                ..Default::default()
+            },
+        );
+        assert_eq!(answer, PlayerAction::YesNo(takes), "X = {announced}");
+    }
+}

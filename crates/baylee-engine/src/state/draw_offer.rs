@@ -961,6 +961,7 @@ impl GameState {
             cards: vec![card.object],
         });
         self.reflexive.push(crate::trigger::PendingTrigger {
+            event_counters: None,
             text: crate::text_changes::TextChangeMap::IDENTITY,
             source: card.object,
             source_version: Some(card.version),

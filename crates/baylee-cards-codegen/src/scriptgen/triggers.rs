@@ -494,6 +494,9 @@ impl Tx<'_> {
             ".YouDontCtrl" => "PlayerRel::EachOtherPlayer",
             _ => unreachable!("player relation was checked above"),
         };
+        if self.is_spell_cast_at(targets_valid, p) {
+            return self.spell_cast_at_trigger(valid, who, whose, targets_valid, only);
+        }
         let mut targets_you = false;
         let mut obj_alts = Vec::new();
         for alt in targets_valid.split(',').map(str::trim) {
@@ -677,9 +680,12 @@ impl Tx<'_> {
             Some("Opponent" | "Player.Opponent") => "PlayerRel::EachOpponent",
             Some(other) => return self.deny(format!("an `AbilityCast` trigger by `{other}`")),
         };
-        let valid_sa = p.take("ValidSA");
+        let mut valid_sa = p.take("ValidSA");
+        let (who, counters_paid) = Self::lane_triggers_loyalty(who, &mut valid_sa);
         let is_loyalty = valid_sa.as_deref() == Some("Activated.Loyalty");
+        let is_power_up = valid_sa.as_deref() == Some("Activated.PowerUp");
         let (tap_cost, mana_ability) = match valid_sa.as_deref() {
+            _ if is_power_up => ("None", "None"),
             None | Some("SpellAbility" | "Activated" | "Activated.Loyalty") => ("None", "None"),
             Some("SpellAbility.!ManaAbility" | "Activated.!ManaAbility") => ("None", "Some(false)"),
             Some("SpellAbility.ManaAbility" | "Activated.ManaAbility") => ("None", "Some(true)"),
@@ -711,7 +717,18 @@ impl Tx<'_> {
                 format!("&{}", self.body.filter_static("TRIGGER", &expr))
             }
         };
-        if is_loyalty {
+        if is_power_up {
+            Some(format!(
+                "Trigger::SpellOrAbility {{ who: {who}, spell: None, ability: Some(ActivatedUse {{ \
+                 source: {filter}, loyalty: None, mana: None, with_x: false, \
+                 kind: Some(ActivatedAbilityKind::PowerUp) }}) }}"
+            ))
+        } else if let Some(at_least) = counters_paid {
+            Some(format!(
+                "Trigger::LoyaltyCountersPaid {{ who: {who}, filter: {filter}, \
+                 at_least: {at_least} }}"
+            ))
+        } else if is_loyalty {
             Some(format!(
                 "Trigger::LoyaltyAbilityActivated {{ filter: {filter}, who: {who} }}"
             ))
@@ -970,11 +987,7 @@ impl Tx<'_> {
                     "Trigger::DealsDamageToObject {{ source: {filter}, recipient: {recipient} }}"
                 ))
             }
-            (other, _) => self.deny(format!(
-                "damage dealt to `{}`{}",
-                other.unwrap_or("anything"),
-                if combat { " in combat" } else { "" }
-            )),
+            (other, _) => self.damage_to_another(other, combat, &filter),
         }
     }
 
@@ -1290,9 +1303,11 @@ impl Tx<'_> {
             "Firebend" | "Firebends" => self.firebends_trigger(p),
             "UnlockDoor" => self.unlock_door_trigger(p, zone_taken),
             "DayTimeChanges" => Some("Trigger::DayNightChanges".to_string()),
-            "FacesDilemma" | "Connives" | "CounterPlayerAddedAll" | "DamageAll" => {
-                self.lane_triggers_event(mode, p)
-            }
+            "FacesDilemma"
+            | "Connives"
+            | "CounterPlayerAddedAll"
+            | "DamageAll"
+            | "SpellAbilityCast" => self.lane_triggers_event(mode, p),
             "TapAll" => self.lane_triggers2_tap_all_trigger(p),
             "CounterAddedAll" => self.lane_triggers2_counters_together(p),
             // Written by [`Self::lane_triggers2_triggered`] itself.
@@ -2230,9 +2245,12 @@ impl Tx<'_> {
         let attacked_target = p.take("AttackedTarget");
         if let Some(amount_raw) = p.take("ValidAttackersAmount") {
             if attacked_target.is_some() || attacking_player.as_deref() != Some("You") {
-                return self.deny(format!(
-                    "`AttackersDeclared` with `ValidAttackersAmount$ {amount_raw}`"
-                ));
+                return self.attackers_number_trigger(
+                    valid_attackers.as_deref(),
+                    attacking_player.as_deref(),
+                    attacked_target.as_deref(),
+                    &amount_raw,
+                );
             }
             if let Some(exact) = Self::attack_with_exactly(&amount_raw, valid_attackers.as_deref())
             {
@@ -3550,6 +3568,8 @@ impl Tx<'_> {
         self.trigger_changes_zone_to_graveyard_or_exile =
             trigger.starts_with("Trigger::DiesOrExiled(");
         self.trigger_blocks_creature = trigger.starts_with("Trigger::BlocksCreature(");
+        self.counters_put_by_you =
+            trigger.starts_with("Trigger::CountersPut { by: PlayerRel::You,");
         self.damage_trigger_binds_source = Self::wave28b_trigger_binds_damage_source(&trigger)
             || super::lane_triggers::binds_damage_source(&trigger);
         self.damage_trigger_binds_single_source =
@@ -3557,7 +3577,8 @@ impl Tx<'_> {
                 || super::lane_triggers::binds_damage_source(&trigger);
         self.damage_trigger_binds_player = Self::wave28b_trigger_binds_damage_player(&trigger)
             || super::lane_triggers::binds_damaged_player(&trigger);
-        self.damage_trigger_finds_sources = trigger.starts_with("Trigger::DamageAtOnce {");
+        self.damage_trigger_finds_sources = trigger.starts_with("Trigger::DamageAtOnce {")
+            || trigger.starts_with("Trigger::SpellCastAt {");
         self.damage_trigger_is_combat =
             trigger.contains("CombatDamage") || trigger.contains("combat: Some(true)");
         self.becomes_target_binds_target =
@@ -3579,7 +3600,8 @@ impl Tx<'_> {
         self.in_resolution_chosen_x =
             matches!(price, Some(OptionalTriggerPrice::ChooseNumberPay { .. }));
         let is_attackers_at_target = trigger.starts_with("Trigger::AttackersDeclaredAtTarget");
-        let is_loyalty_activated = trigger.starts_with("Trigger::LoyaltyAbilityActivated");
+        let is_loyalty_activated = trigger.starts_with("Trigger::LoyaltyAbilityActivated")
+            || trigger.starts_with("Trigger::LoyaltyCountersPaid");
         let is_exact_attack = trigger.starts_with("Trigger::AttackWithExactly");
         let saved_trigger_mode = if is_attackers_at_target {
             self.trigger_mode
@@ -3595,6 +3617,8 @@ impl Tx<'_> {
         };
         let saved_statics = self.body.statics.len();
         let saved_unclaimed = self.unclaimed.borrow().clone();
+        self.reflexive_ability = None;
+        self.reflexive_may_follow = true;
         let mut chain_ok = if self.wave29c_is_sac_dependent_ab_dig_until(&body) {
             self.wave29c_trigger_sac_dig_until(&body, &mut chain)
         } else if is_exact_attack {
@@ -3604,6 +3628,7 @@ impl Tx<'_> {
         } else {
             self.chain(&body, &mut chain)
         };
+        self.reflexive_may_follow = false;
         if chain_ok.is_none() && is_attackers_at_target {
             let mut at_chain = Chain::default();
             let after_first_statics = self.body.statics.len();
@@ -4047,8 +4072,7 @@ impl Tx<'_> {
                 return Some(());
             }
         }
-        self.body.abilities.push(ability);
-        Some(())
+        self.push_with_its_reflexive(ability)
     }
 
     /// Strips `Cost$ Mandatory Sac<1/CARDNAME>` from a trigger-executed `AB$`
@@ -4631,14 +4655,15 @@ impl Tx<'_> {
         } else {
             None
         };
-        if p.has("Announce")
+        let number = if p.has("Announce")
             || p.has("AnnounceMax")
             || p.has("RememberSVarAmount")
             || p.has("TriggerAmount")
         {
-            return self
-                .deny("an `ImmediateTrigger` with announced or remembered amount".to_string());
-        }
+            Some(self.reflexive_number(p)?)
+        } else {
+            None
+        };
         let optional = match p.take("OptionalDecider").as_deref() {
             None => false,
             Some("You") => true,
@@ -4649,6 +4674,8 @@ impl Tx<'_> {
         let done_this_way = p.peek("ConditionPresent").map(str::to_string);
         let (when, once, extra_cond) = if let Some((when, extra)) = counted {
             (when, true, extra)
+        } else if let Some(number) = &number {
+            (number.when(), true, None)
         } else if matches!(
             p.peek("ConditionDefined"),
             Some("Remembered" | "RememberedLKI")
@@ -4709,7 +4736,18 @@ impl Tx<'_> {
             .replace(self.lane_filter_reflexive_player());
         let counts = done_this_way.filter(|_| once && when.starts_with("ReflexiveWhen::ThisWay("));
         let saved_counts = std::mem::replace(&mut self.reflexive_counts_this_way, counts);
-        let body = self.parse_delayed_body(p, None, optional);
+        let saved_kept = self.reflexive_kept.replace(super::lane_reflexive::Kept {
+            number: when.starts_with("ReflexiveWhen::Number(")
+                || (once && when.starts_with("ReflexiveWhen::ThisWay(")),
+            one_card: once && Self::reflexive_moves_one_card(&when, chain),
+        });
+        let modes = self.reflexive_modes(p, optional);
+        let body = match &modes {
+            Ok(Some(modes)) => Some((modes.clone(), None)),
+            Ok(None) => self.parse_delayed_body(p, None, optional),
+            Err(()) => None,
+        };
+        self.reflexive_kept.set(saved_kept);
         let keeps_player = self.lane_filter_reflexive_player.replace(saved_player)
             == Some(super::lane_filter::ReflexivePlayer::DamagedAsked);
         self.reflexive_counts_this_way = saved_counts;
@@ -4749,10 +4787,21 @@ impl Tx<'_> {
             return self.deny(format!("unclaimed parameter `ImmediateTrigger.{key}`"));
         }
         let targets_expr = targets.map_or_else(|| "None".to_string(), |req| format!("Some({req})"));
-        Some(format!(
+        if let Ok(Some(modes)) = modes {
+            let effect = self.reflexive_with_modes(&when, once, &cond, remember, &modes)?;
+            return Some(match number {
+                Some(number) => number.behind_its_price(effect),
+                None => effect,
+            });
+        }
+        let trigger = format!(
             "Effect::ReflexiveTrigger {{ when: {when}, once: {once}, condition: {cond}, \
              targets: {targets_expr}, remember: {remember}, effects: &[{effects}] }}"
-        ))
+        );
+        Some(match number {
+            Some(number) => number.behind_its_price(trigger),
+            None => trigger,
+        })
     }
 
     /// Whether every `DelayTriggerRemembered` in the `Execute$` chain `exec`
@@ -4781,12 +4830,22 @@ impl Tx<'_> {
 
     fn immediate_remembered_when(&mut self, p: &mut Params, chain: &Chain) -> Option<String> {
         p.take("ConditionDefined");
-        if !matches!(p.take("ConditionCompare").as_deref(), None | Some("GE1")) {
+        let last = Self::what_was_done(chain)?;
+        let may = "Effect::MayDo { effects: &[Effect::DiscardForPlayers {";
+        if chain.effects.iter().any(|effect| effect.starts_with(may))
+            && !self.oracle.is_empty()
+            && !self.zones_prints(&["may discard"])
+        {
+            return self.deny("a discard the print does not leave open".to_string());
+        }
+        let compare = p.take("ConditionCompare");
+        // "Exactly one" of an instruction that moves one is "one or more".
+        let one_is_all = compare.as_deref() == Some("EQ1") && Self::moves_one_card(last);
+        if !matches!(compare.as_deref(), None | Some("GE1")) && !one_is_all {
             return self
                 .deny("an `ImmediateTrigger` with unsupported `ConditionCompare$`".to_string());
         }
         let cond_valid = p.take("ConditionPresent")?;
-        let last = chain.effects.last()?;
         let zone_filter = |this: &mut Self, in_zone: bool| -> Option<String> {
             if cond_valid == "Card" {
                 return Some("&Filter::Any".to_string());
@@ -4839,7 +4898,10 @@ impl Tx<'_> {
                 "ReflexiveWhen::ThisWay(ThisWay::ExiledFromBattlefield({f}))"
             ));
         }
-        if last.starts_with("Effect::ExileTop {") {
+        if last.starts_with("Effect::ExileTop {")
+            || last.starts_with("Effect::ExileTopWithPermission {")
+            || last.starts_with("Effect::ExileTopToPlay {")
+        {
             let f = zone_filter(self, true)?;
             return Some(format!(
                 "ReflexiveWhen::ThisWay(ThisWay::ExiledFromLibrary({f}))"
@@ -5642,6 +5704,7 @@ impl Tx<'_> {
             | "Connives"
             | "CounterPlayerAddedAll"
             | "CounterAddedAll"
+            | "SpellAbilityCast"
             | "DamageAll" => true,
             "AbilityCast" => !p
                 .peek("ValidCard")

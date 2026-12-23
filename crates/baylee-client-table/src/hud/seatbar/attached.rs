@@ -1479,6 +1479,7 @@ pub const fn detail_glyph(detail: Detail) -> char {
         Detail::Energy(_) => ENERGY,
         Detail::Rad(_) => 'R',
         Detail::Experience(_) => 'X',
+        Detail::Named(_) => 'C',
         Detail::Speed(_) => 'S',
         Detail::Commander(_) => glyph::COMMANDER_DAMAGE,
     }

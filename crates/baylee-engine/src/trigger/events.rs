@@ -235,7 +235,7 @@ pub(super) fn event_found_for(
             event, batch, state, you, context, filter,
         )));
     }
-    if let Trigger::DamageAtOnce { .. } = trigger {
+    if let Trigger::DamageAtOnce { .. } | Trigger::SpellCastAt { .. } = trigger {
         return super::lane_triggers::found(trigger, event, batch, state, you, context);
     }
     let Trigger::AttackersDeclaredAtTarget {
@@ -337,7 +337,9 @@ pub(super) fn event_player_for(
             .map(|d| d.controller);
     }
     if let (
-        Trigger::PlayerAttacked(_) | Trigger::AttackersDeclaredAgainst { .. },
+        Trigger::PlayerAttacked(_)
+        | Trigger::AttackersDeclaredAgainst { .. }
+        | Trigger::AttackersNumber { .. },
         GameEvent::BecameAttacker { object, .. },
     ) = (trigger, &entry.event)
     {
@@ -582,6 +584,7 @@ pub(super) fn event_object_for(
         (
             Trigger::DealsDamageToPlayer { .. }
             | Trigger::DealsCombatDamageToPlayer(_)
+            | Trigger::DealsCombatDamageToPlayerWithout { .. }
             | Trigger::DealsCombatDamageToOpponent(_)
             | Trigger::DealsDamageToOpponent(_)
             | Trigger::OneOrMoreDealCombatDamageToPlayer(_)

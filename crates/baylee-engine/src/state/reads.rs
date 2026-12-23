@@ -1554,6 +1554,19 @@ pub(crate) fn card_reads_life_lost_last_turn(def: &CardDef) -> bool {
     )
 }
 
+pub(crate) fn card_reads_noncombat_damage_last_turn(def: &CardDef) -> bool {
+    card_reads_pred(
+        def,
+        &|cond| {
+            matches!(
+                cond,
+                baylee_cards_dsl::Condition::NoncombatDamageLastTurn(_)
+            )
+        },
+        &|_| false,
+    )
+}
+
 pub(crate) fn card_reads_counter_placement_facts(def: &CardDef) -> bool {
     card_reads_pred(
         def,
@@ -2562,6 +2575,9 @@ fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
         | Trigger::Performs { filter: f, .. }
         | Trigger::CountersPut { filter: f, .. }
         | Trigger::CountersPutTogether { filter: f, .. }
+        | Trigger::AttackersNumber { attackers: f, .. }
+        | Trigger::LoyaltyCountersPaid { filter: f, .. }
+        | Trigger::DealsCombatDamageToPlayerWithout { source: f, .. }
         | Trigger::DamageAtOnce {
             source: f,
             to: DealtTo::Anything | DealtTo::Player(_),
@@ -2574,9 +2590,18 @@ fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
         } => filter_reads_cast_origin_zone(source, 0) || filter_reads_cast_origin_zone(f, 0),
         Trigger::AnyOf(alternatives) => alternatives.iter().any(trigger_reads_cast_origin_zone),
         Trigger::OnlyOnce(event) => trigger_reads_cast_origin_zone(event),
-        Trigger::SpellCastTargeting { spell, target, .. } => {
+        Trigger::SpellCastTargeting { spell, target, .. }
+        | Trigger::SpellCastAt {
+            spell,
+            permanent: target,
+            ..
+        } => {
             filter_reads_cast_origin_zone(spell, 0)
                 || target.is_some_and(|tf| filter_reads_cast_origin_zone(tf, 0))
+        }
+        Trigger::SpellOrAbility { spell, ability, .. } => {
+            spell.is_some_and(|sf| filter_reads_cast_origin_zone(sf, 0))
+                || ability.is_some_and(|used| filter_reads_cast_origin_zone(used.source, 0))
         }
         Trigger::BecomesTargetEx { target, source, .. } => {
             target.is_some_and(|tf| filter_reads_cast_origin_zone(tf, 0))

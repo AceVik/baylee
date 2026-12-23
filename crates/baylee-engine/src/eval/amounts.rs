@@ -1695,16 +1695,10 @@ pub(crate) fn player_counter_count(
     seat: PlayerId,
     kind: baylee_cards_dsl::CounterKind,
 ) -> u32 {
-    let Some(p) = state.players.get(usize::from(seat.get())) else {
-        return 0;
-    };
-    match kind {
-        baylee_cards_dsl::CounterKind::Poison => u32::from(p.poison),
-        baylee_cards_dsl::CounterKind::Energy => u32::from(p.energy),
-        baylee_cards_dsl::CounterKind::Rad => u32::from(p.rad),
-        baylee_cards_dsl::counters::EXPERIENCE => u32::from(p.experience),
-        _ => 0,
-    }
+    state
+        .players
+        .get(usize::from(seat.get()))
+        .map_or(0, |player| u32::from(player.counters_of(kind)))
 }
 
 /// Greatest number of cards in hand among active opponents of `you` (`0` if none).

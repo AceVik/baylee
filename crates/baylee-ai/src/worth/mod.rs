@@ -22,8 +22,8 @@
 //! about the table and not about the board.
 
 use baylee_cards_dsl::{
-    AbilityDef, Amount, Cost, CostDeed, CostPart, CounterKind, Duration, Effect, Filter,
-    KeywordSet, Modifier, PlayerRel, TargetReq, TargetSpec, Trigger, ZoneRef, ZoneSel,
+    AbilityDef, Amount, Cost, CostDeed, CostPart, CounterDonor, CounterKind, Duration, Effect,
+    Filter, KeywordSet, Modifier, PlayerRel, TargetReq, TargetSpec, Trigger, ZoneRef, ZoneSel,
 };
 use baylee_core::ids::{Defender, ObjectId, PlayerId};
 use baylee_core::types::TypeSet;
@@ -2172,6 +2172,7 @@ impl HeuristicAgent {
                 | Effect::WhenTargetLeavesBattlefieldThisTurn { .. }
                 | Effect::WhenSourceLeavesBattlefieldThisTurn { .. }
                 | Effect::CreateDelayedObserver { .. }
+                | Effect::ReflexiveAbility { .. }
                 | Effect::ReflexiveTrigger {
                     targets: Some(_),
                     ..
@@ -3158,10 +3159,13 @@ impl HeuristicAgent {
                     }
                 })
             }
-            Effect::ExtraTurnWithEndStep { effects } if effects.contains(&Effect::LoseGame) => {
-                -10_000
-            }
-            Effect::TakeExtraTurn | Effect::ExtraTurnWithEndStep { .. } => 10_000,
+            Effect::ExtraTurnWithEndStep { effects }
+            | Effect::ExtraTurnWith {
+                end_step: effects, ..
+            } if effects.contains(&Effect::LoseGame) => -10_000,
+            Effect::TakeExtraTurn
+            | Effect::ExtraTurnWithEndStep { .. }
+            | Effect::ExtraTurnWith { .. } => 10_000,
             Effect::TakeInitiative(who) => self
                 .players(view, *who, aim)?
                 .iter()
@@ -3661,6 +3665,14 @@ impl HeuristicAgent {
                     .sum(),
                 _ => 0,
             },
+            // What was put is not told; most often it is a +1/+1 counter.
+            Effect::PutAllCountersFrom {
+                donor: CounterDonor::JustPut { .. },
+                ..
+            } => subject.map_or(0, |target| {
+                self.counters(view, target, CounterKind::P1P1, 1)
+                    .unwrap_or(0)
+            }),
             Effect::PutAllCountersFrom { .. } => match (subject, origin.object) {
                 (Some(target), Some(src)) => src
                     .counters

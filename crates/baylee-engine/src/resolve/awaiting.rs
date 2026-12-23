@@ -2088,6 +2088,15 @@ pub enum ManaPaymentOutcome {
         /// Permanents chosen to tap for `{1}` each.
         taps: Vec<ObjectId>,
     },
+    /// Offer the same price again (`Effect::PayAnyNumberOfTimes`).
+    Again {
+        /// How often it was paid before.
+        times: u32,
+        /// How often it may be paid.
+        most: Option<u8>,
+        /// What the payments buy together.
+        then: &'static [Effect],
+    },
 }
 
 impl AwaitingOp {

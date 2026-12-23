@@ -304,6 +304,7 @@ mod tests {
                 speed: 0,
                 rad: 0,
                 experience: 0,
+                named_counters: Vec::new(),
                 hand_count: 7,
                 no_max_hand_size: false,
                 library_count: 53,

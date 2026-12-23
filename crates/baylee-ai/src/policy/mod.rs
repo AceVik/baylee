@@ -5829,6 +5829,7 @@ pub(crate) fn pays_tax_as(
             effect,
             Effect::PlayerMayPayThen { .. }
                 | Effect::PlayerMayPayManaThen { .. }
+                | Effect::PayAnyNumberOfTimes { .. }
                 | Effect::PlayerMayPayThenElse { .. }
                 | Effect::PlayerMayPayManaEachThenElse { .. }
                 | Effect::PlayerMayPayManaAndLifeEachThenElse { .. }
@@ -5854,6 +5855,7 @@ pub(crate) fn pays_tax_as(
                     effect,
                     Effect::PlayerMayPayThen { .. }
                         | Effect::PlayerMayPayManaThen { .. }
+                        | Effect::PayAnyNumberOfTimes { .. }
                         | Effect::PlayerMayPayThenElse { .. }
                         | Effect::PlayerMayPayManaEachThenElse { .. }
                 )

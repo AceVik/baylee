@@ -1186,7 +1186,7 @@ fn wave1_named_flavor_and_mixed_case_time_counters() {
     );
 
     // Excluded player / intrinsic keyword counters must stay refused.
-    for excluded in ["TICKET", "Experience", "Contract", "Decayed", "Exalted"] {
+    for excluded in ["TICKET", "Experience", "Decayed", "Exalted"] {
         let script = format!(
             "Name:ExcludedCtrProxy\nManaCost:2\nTypes:Artifact\n\
              A:AB$ PutCounter | Cost$ T | Defined$ Self | CounterType$ {excluded} | CounterNum$ 1"

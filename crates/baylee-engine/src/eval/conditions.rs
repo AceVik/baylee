@@ -995,6 +995,12 @@ pub fn condition_holds_with_context(
                     .any(|p| state.per_turn.dilemmas_faced.0.items.contains(p))
             })
         }
+        Condition::NoncombatDamageLastTurn(who) => {
+            super::players_for_source(who, state, you, Some(source)).is_some_and(|seats| {
+                let dealt = &state.per_turn.noncombat_damage_last_turn.0.items;
+                seats.iter().any(|p| dealt.contains(p))
+            })
+        }
         Condition::CommittedCrimeThisTurn(who) => {
             super::players_for_source(who, state, you, Some(source))
                 .is_some_and(|seats| seats.iter().any(|&p| state.per_turn.committed_crime(p)))

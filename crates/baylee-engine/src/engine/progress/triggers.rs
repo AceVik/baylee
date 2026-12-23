@@ -318,6 +318,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .riders
                     .push(crate::object::Rider::EventSubject(subject));
             }
+            if let Some(counters) = &trigger.event_counters {
+                let put = counters.iter();
+                object
+                    .riders
+                    .extend(put.map(|&(kind, n)| crate::object::Rider::CounterJustPut(kind, n)));
+            }
             if let Some(related) = &trigger.related_objects {
                 object.riders.extend(
                     related
@@ -944,6 +950,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             smallvec::SmallVec::new()
         };
         let arena = &state.arena;
+        let players = &state.players;
         let mut watch_idx = 0usize;
         state.delayed.retain(|d| {
             let consumed = on_event_consumed.get(watch_idx).copied().unwrap_or(false);
@@ -958,6 +965,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         o.zone == crate::zone::Zone::Battlefield && o.version == watch.version
                     }) && !d.when.observation_fired(entries, d.controller)
                 }
+                crate::state::DelayedWhen::PlayerLoses {
+                    player,
+                    while_counter,
+                    ..
+                } => players.get(usize::from(player.get())).is_some_and(|p| {
+                    !p.has_lost() && while_counter.is_none_or(|kind| p.counters_of(kind) > 0)
+                }),
                 crate::state::DelayedWhen::DiesOrIsExiled { card, version, .. }
                 | crate::state::DelayedWhen::DiesThisTurn { card, version, .. }
                 | crate::state::DelayedWhen::DealtDamageThisTurn { card, version, .. }
@@ -2407,6 +2421,7 @@ fn synthetic_copy_etb_trigger(
     amount: Option<u32>,
 ) -> crate::trigger::PendingTrigger {
     crate::trigger::PendingTrigger {
+        event_counters: None,
         text: crate::text_changes::TextChangeMap::IDENTITY,
         source_version: Some(entrant.version),
         related_objects: None,

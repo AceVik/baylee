@@ -361,8 +361,8 @@ pub use turn::{DayNight, Phase, Step};
 /// plays revision 0 and never asks it.
 /// Version 117 adds the other active player for shared team turns. Frozen
 /// version-113 games always take individual turns.
-/// Version 118 adds [`SeatView::experience`]. The frozen version-113 layout
-/// leaves it out and reads it as zero.
+/// Version 118 adds [`SeatView::experience`] and [`SeatView::named_counters`].
+/// The frozen version-113 layout leaves both out and reads them as none.
 pub const VIEW_VERSION: u32 = 118;
 
 // ------------------------------------------------------------------- targets

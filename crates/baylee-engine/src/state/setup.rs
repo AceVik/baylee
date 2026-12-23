@@ -63,6 +63,7 @@ impl GameState {
                     speed: 0,
                     rad: 0,
                     experience: 0,
+                    named_counters: std::collections::BTreeMap::new(),
                     enduring_story: false,
                     citys_blessing: false,
                     mana_pool: ManaPool::new(),
@@ -599,6 +600,8 @@ impl GameState {
         self.per_turn.dilemmas_faced.0.tracked |= super::reads::card_reads_dilemmas(def);
         self.per_turn.deeds.tracked |= super::reads::card_reads_deeds(def);
         self.first_spells.tracked |= super::reads::card_reads_first_spell_of_game(def);
+        self.per_turn.noncombat_damage_last_turn.0.tracked |=
+            super::reads::card_reads_noncombat_damage_last_turn(def);
         let base = self.card_base(def, entry.card);
         let card = CardRef {
             index: entry.card,
@@ -755,6 +758,8 @@ impl GameState {
         self.per_turn.dilemmas_faced.0.tracked |= super::reads::card_reads_dilemmas(def);
         self.per_turn.deeds.tracked |= super::reads::card_reads_deeds(def);
         self.first_spells.tracked |= super::reads::card_reads_first_spell_of_game(def);
+        self.per_turn.noncombat_damage_last_turn.0.tracked |=
+            super::reads::card_reads_noncombat_damage_last_turn(def);
         Ok(PrintedCard {
             base: self.card_base(def, index),
             cda: printed_pt_cda(def),
