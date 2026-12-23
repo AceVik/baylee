@@ -1642,7 +1642,10 @@ BAYLEE_DECK_FROZEN_ROOT=/absolute/ROOT BAYLEE_DECK_FROZEN_SHA256=TRUSTED_SHA256 
 The CPU test `test_card_stage_gradients` checks the card stage separately
 from the policy. Its synthetic example compares full-catalog gradients
 with sums over smaller active subtrees, including a subtree shared by
-training and held-out cards. An optional second test uses the frozen
+training and held-out cards. A second synthetic test compares the joint
+loss, probe and symbol gradients, global clipping norm and weights after
+one AdamW step, starting from identical warmed-up probes. Only the
+synthetic fixture takes optimizer steps. An optional test uses the frozen
 checkpoint above. Generate `card_structure.json` and `current-labels.json`
 with `card_structure4 --out` and `--labels` on the same build. Save the
 JSON from `card_structure4 --check-model ROOT/graphs --card-stage-labels
@@ -1658,7 +1661,8 @@ BAYLEE_DECK_FROZEN_ROOT=/absolute/ROOT BAYLEE_DECK_FROZEN_SHA256=TRUSTED_SHA256 
   uv run --frozen python -m unittest -v test_card_stage_gradients
 ```
 
-New symbols receive temporary donor values in memory. Fixed random
+In the frozen checkpoint test, new symbols receive temporary donor
+values in memory. Fixed random
 probes read the training faces in batches of 128. Each loss is weighted
 by its share of training examples with the corresponding target. Every
 new operator reachable from training faces must get a finite nonzero
