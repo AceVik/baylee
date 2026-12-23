@@ -1,20 +1,23 @@
-//! Windows: `netsh`, once to look and once, elevated, to change.
+//! Windows: the firewall's list to look at, and `netsh`, elevated, to change it.
 
+use crate::list::{self, Found};
 use crate::{Rule, Unchanged};
 use baylee_party_wire::limits::PORT;
 use std::ffi::OsString;
 use std::os::windows::ffi::{OsStrExt as _, OsStringExt as _};
-use std::os::windows::process::CommandExt as _;
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
-use windows_sys::Win32::Foundation::{CloseHandle, ERROR_CANCELLED, GetLastError, WAIT_OBJECT_0};
+use std::path::{Path, PathBuf};
+use windows_sys::Win32::Foundation::{
+    CloseHandle, ERROR_CANCELLED, ERROR_MORE_DATA, ERROR_SUCCESS, GetLastError, WAIT_OBJECT_0,
+};
 use windows_sys::Win32::System::Com::{
     COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
 };
-use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
-use windows_sys::Win32::System::Threading::{
-    CREATE_NO_WINDOW, GetExitCodeProcess, WaitForSingleObject,
+use windows_sys::Win32::System::Registry::{
+    HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_64KEY, REG_SZ, RegCloseKey, RegEnumValueW,
+    RegOpenKeyExW,
 };
+use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
+use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
 use windows_sys::Win32::UI::Shell::{
     SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW,
 };
@@ -23,11 +26,6 @@ use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
 /// How long `netsh` may take once it runs. The player's own time to answer is
 /// before that and has no limit.
 const PATIENCE: u32 = 30_000;
-
-/// The rule's name, with the port: a rule for another port is not this one.
-fn name() -> String {
-    format!("name=\"Baylee LAN party (TCP {PORT})\"")
-}
 
 /// `netsh` out of the system's own folder, asked of the system and not of the
 /// environment, which anybody who starts us can set.
@@ -40,51 +38,128 @@ fn netsh() -> Option<PathBuf> {
     (!folder.is_empty()).then(|| PathBuf::from(OsString::from_wide(folder)).join("netsh.exe"))
 }
 
-pub(crate) fn rule() -> Rule {
-    let shown = netsh().and_then(|netsh| {
-        Command::new(netsh)
-            .raw_arg(format!("advfirewall firewall show rule {}", name()))
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW)
-            .status()
-            .ok()
-    });
-    // Its words are in the player's language; its exit code is not.
-    if shown.is_some_and(|status| status.success()) {
+/// Where the firewall keeps its rules. Everybody may read it.
+const RULES: &str =
+    r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules";
+
+/// The longest rule that is read, in UTF-16 units. Windows makes them some
+/// hundred long; whoever makes a longer one is not asking about us.
+const LONGEST: usize = 16 * 1024;
+
+/// The firewall's rules, one a line. `None`: the list could not be opened.
+fn rules() -> Option<Vec<String>> {
+    let path: Vec<u16> = RULES.encode_utf16().chain([0]).collect();
+    let mut key = std::ptr::null_mut();
+    // SAFETY: the path ends in a zero and outlives the call, and `key` is where
+    // the handle goes.
+    let opened = unsafe {
+        RegOpenKeyExW(
+            HKEY_LOCAL_MACHINE,
+            path.as_ptr(),
+            0,
+            KEY_READ | KEY_WOW64_64KEY,
+            &raw mut key,
+        )
+    };
+    if opened != ERROR_SUCCESS {
+        return None;
+    }
+    let mut all = Vec::new();
+    let mut name = vec![0_u16; LONGEST];
+    let mut data = vec![0_u16; LONGEST];
+    for at in 0.. {
+        let mut name_length = LONGEST as u32;
+        let mut length = size_of_val(&data[..]) as u32;
+        let mut kind = 0;
+        // SAFETY: `key` is open. Both lengths are those of the buffers they stand
+        // beside, the first in units and the second in bytes, and everything
+        // outlives the call.
+        let read = unsafe {
+            RegEnumValueW(
+                key,
+                at,
+                name.as_mut_ptr(),
+                &raw mut name_length,
+                std::ptr::null(),
+                &raw mut kind,
+                data.as_mut_ptr().cast(),
+                &raw mut length,
+            )
+        };
+        match read {
+            ERROR_SUCCESS if kind == REG_SZ => {
+                let units = data.get(..length as usize / 2).unwrap_or_default();
+                let line = String::from_utf16_lossy(units);
+                all.push(line.trim_end_matches('\0').to_owned());
+            }
+            ERROR_SUCCESS | ERROR_MORE_DATA => {}
+            _ => break,
+        }
+    }
+    // SAFETY: opened above, and closed exactly once.
+    unsafe { RegCloseKey(key) };
+    Some(all)
+}
+
+fn look(program: &str) -> Found {
+    let rules = rules().unwrap_or_default();
+    list::read(rules.iter().map(String::as_str), program)
+}
+
+/// The path as it stands in a rule, and fit to stand between two quotes.
+fn named(program: &Path) -> Option<&str> {
+    program
+        .to_str()
+        .filter(|path| program.is_absolute() && !path.contains(['"', '%']))
+        .filter(|path| !path.chars().any(char::is_control))
+}
+
+pub(crate) fn rule(program: &Path) -> Rule {
+    let found = look(named(program).unwrap_or_default());
+    if found.blocked {
+        Rule::Blocked
+    } else if found.right {
         Rule::Present
     } else {
         Rule::Missing
     }
 }
 
-pub(crate) fn allow() -> Result<(), Unchanged> {
-    if rule() == Rule::Present {
-        return Ok(());
+pub(crate) fn allow(program: &Path) -> Result<(), Unchanged> {
+    let program = named(program).ok_or(Unchanged::Failed)?;
+    let found = look(program);
+    if found.blocked {
+        elevated(format!(
+            "advfirewall firewall delete rule name=all dir=in program=\"{program}\""
+        ))?;
     }
-    elevated(format!(
-        "advfirewall firewall add rule {} dir=in action=allow protocol=TCP localport={PORT} \
-         remoteip=localsubnet profile=private",
-        name()
-    ))?;
-    confirmed(Rule::Present)
+    if found.named && !found.right {
+        forget()?;
+    }
+    if !found.right {
+        elevated(format!(
+            "advfirewall firewall add rule name=\"{}\" dir=in action=allow protocol=TCP \
+             localport={PORT} remoteip=localsubnet profile=private",
+            list::name()
+        ))?;
+    }
+    let found = look(program);
+    confirmed(found.right && !found.blocked)
 }
 
 pub(crate) fn forget() -> Result<(), Unchanged> {
-    if rule() == Rule::Missing {
+    if !look("").named {
         return Ok(());
     }
-    elevated(format!("advfirewall firewall delete rule {}", name()))?;
-    confirmed(Rule::Missing)
+    elevated(format!(
+        "advfirewall firewall delete rule name=\"{}\"",
+        list::name()
+    ))?;
+    confirmed(!look("").named)
 }
 
-fn confirmed(wanted: Rule) -> Result<(), Unchanged> {
-    if rule() == wanted {
-        Ok(())
-    } else {
-        Err(Unchanged::Failed)
-    }
+fn confirmed(done: bool) -> Result<(), Unchanged> {
+    if done { Ok(()) } else { Err(Unchanged::Failed) }
 }
 
 /// Runs `netsh` as an administrator, on a thread of its own: the shell needs COM,
@@ -155,14 +230,12 @@ mod tests {
     /// Looking changes nothing and asks nobody. Changing does, so that is tried
     /// by hand (`docs/lan-party.md`).
     #[test]
-    fn the_system_s_own_program_is_found_and_answers() {
+    fn the_system_s_own_program_and_the_firewall_s_list_are_found() {
         assert!(netsh().unwrap().is_file());
-        let _ = rule();
-        let missing = Command::new(netsh().unwrap())
-            .raw_arg("advfirewall firewall show rule name=\"Baylee no such rule\"")
-            .stdout(Stdio::null())
-            .status()
-            .unwrap();
-        assert!(!missing.success());
+        // Every Windows has some hundred, all for one direction or the other.
+        let rules = rules().unwrap();
+        assert!(rules.iter().any(|rule| rule.contains("|Dir=In|")));
+        let program = std::env::current_exe().unwrap();
+        assert_eq!(rule(&program), Rule::Missing);
     }
 }

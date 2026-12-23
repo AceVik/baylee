@@ -16,8 +16,12 @@
 //!
 //! Every other system needs none of this, and says [`Rule::NotNeeded`].
 
+#[cfg(any(windows, test))]
+mod list;
 #[cfg(windows)]
 mod windows;
+
+use std::path::Path;
 
 /// How the firewall stands to a party.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,8 +30,12 @@ pub enum Rule {
     NotNeeded,
     /// Guests come through.
     Present,
-    /// The player has to allow it first.
+    /// The player has to allow it first: there is no rule, or it was changed or
+    /// switched off.
     Missing,
+    /// Another rule keeps guests out, whatever ours says. Mostly Windows made it
+    /// when somebody closed its question.
+    Blocked,
 }
 
 /// Why nothing was changed.
@@ -41,26 +49,34 @@ pub enum Unchanged {
     Failed,
 }
 
-/// How it stands now. Starts a program and waits for it: not on the frame
-/// thread.
+/// How it stands now for a party whose program is `program`. Reads a few hundred
+/// lines: not every frame.
 #[must_use]
-pub fn rule() -> Rule {
+pub fn rule(program: &Path) -> Rule {
     #[cfg(windows)]
-    return windows::rule();
+    return windows::rule(program);
     #[cfg(not(windows))]
-    Rule::NotNeeded
+    {
+        let _ = program;
+        Rule::NotNeeded
+    }
 }
 
 /// Lets guests through. Windows asks the player for an administrator's yes, and
-/// this waits for it: not on the frame thread.
+/// this waits for it: not on the frame thread. A rule that keeps
+/// `program` from the network is taken away first, and Windows asks for that as
+/// well: twice in all, only when [`rule`] said [`Rule::Blocked`].
 ///
 /// # Errors
 /// [`Unchanged`].
-pub fn allow() -> Result<(), Unchanged> {
+pub fn allow(program: &Path) -> Result<(), Unchanged> {
     #[cfg(windows)]
-    return windows::allow();
+    return windows::allow(program);
     #[cfg(not(windows))]
-    Ok(())
+    {
+        let _ = program;
+        Ok(())
+    }
 }
 
 /// Takes the rule away again, with the same question.
