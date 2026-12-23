@@ -14,7 +14,8 @@ fn lantern_lit(b1: &[CardIndex], h1: &[CardIndex]) -> Engine<RegistryLookup> {
     kit::float(&mut e, P0, &[(ManaColor::Black, 4)]);
     cast_with_floating(&mut e, P0, card());
     if matches!(e.pending(), Pending::ChooseCastMode { .. }) {
-        choose_cast_kind(&mut e, baylee_engine::choice::CastModeKind::Face(1));
+        let way = choose_cast_kind(&e, baylee_engine::choice::CastModeKind::Face(1));
+        e.apply(P0, PlayerAction::ChooseMode(way)).unwrap();
     }
     kit::settle(&mut e);
     e

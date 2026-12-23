@@ -64,7 +64,8 @@ fn flashback_asks_for_the_parts_again() {
     e.apply(P0, PlayerAction::CastSpell { card: spell })
         .unwrap();
     if matches!(e.pending(), Pending::ChooseCastMode { .. }) {
-        choose_cast_kind(&mut e, baylee_engine::choice::CastModeKind::Flashback);
+        let way = choose_cast_kind(&e, baylee_engine::choice::CastModeKind::Flashback);
+        e.apply(P0, PlayerAction::ChooseMode(way)).unwrap();
     }
     let zombie = cobble(&mut e, &[ogre]);
     assert_eq!(pt(&e, zombie), (2, 2));

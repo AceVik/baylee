@@ -57,7 +57,8 @@ fn the_throne_turns_a_creature_card_into_a_card() {
     kit::float(&mut e, P0, &[(ManaColor::Black, 1)]);
     cast_with_floating(&mut e, P0, card());
     if matches!(e.pending(), Pending::ChooseCastMode { .. }) {
-        choose_cast_kind(&mut e, baylee_engine::choice::CastModeKind::Face(1));
+        let way = choose_cast_kind(&e, baylee_engine::choice::CastModeKind::Face(1));
+        e.apply(P0, PlayerAction::ChooseMode(way)).unwrap();
     }
     kit::settle(&mut e);
     assert!(
