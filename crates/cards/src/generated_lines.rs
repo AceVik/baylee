@@ -11851,7 +11851,7 @@ pub static ABILITY_LINES: &[&[FaceLines]] = &[
     &[FaceLines {
         sentences: 1,
         stackable: 0,
-        lines: &[None, None],
+        lines: &[Some(0), Some(0)],
         modes: &[],
         alternatives: &[],
     }],
