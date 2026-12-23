@@ -39,6 +39,11 @@ struct Seed {
     lines: usize,
     /// A short, linked conversation in an offline, memory-only social session.
     chat_preview: bool,
+    /// Who the player is in the seeded social session, `Seeded` unless named.
+    me: String,
+    /// A conversation in the lobby's chat, who and what in order:
+    /// `[["Mira","Is anybody up for a long one?"],["Wanderer","Me!"]]`.
+    said: Vec<(String, String)>,
     /// Messages that arrive while the chat is closed: each is filed unread
     /// with its toast, as a sealed one would be (no keys here to seal).
     arrivals: Vec<Arrival>,
@@ -344,6 +349,7 @@ pub(super) fn answer(
     }
     if seed.friends > 0
         || seed.lines > 0
+        || !seed.said.is_empty()
         || seed.chat_preview
         || seed.table.is_some()
         || !seed.arrivals.is_empty()
@@ -563,11 +569,16 @@ fn seated(machine: &Social, kind: &str) -> Option<Person> {
 
 fn seed_the_machine(machine: &mut Social, seed: &Seed) -> usize {
     let mut frames = Vec::with_capacity(seed.lines + 1);
-    if seed.friends > 0 || seed.chat_preview || !seed.arrivals.is_empty() {
+    let me = if seed.me.is_empty() {
+        "Seeded"
+    } else {
+        &seed.me
+    };
+    if seed.friends > 0 || seed.chat_preview || !seed.arrivals.is_empty() || !seed.said.is_empty() {
         // A guest has no search over its friends, and offline everyone is one.
         frames.push(Down::Welcome {
             tag: machine.me().tag.clone(),
-            handle: "Seeded#0001".to_owned(),
+            handle: format!("{me}#0001"),
             device: machine.device_id().to_owned(),
             guest: false,
         });
@@ -600,6 +611,7 @@ fn seed_the_machine(machine: &mut Social, seed: &Seed) -> usize {
         }));
     }
     frames.extend((0..seed.lines).map(line));
+    frames.extend(said(&seed.said, me));
     if seed.chat_preview {
         frames.extend(chat::lines());
     }
@@ -662,6 +674,33 @@ fn line(n: usize) -> Down {
         })
         .unwrap_or_default(),
     }
+}
+
+/// The seed's own words in the lobby's chat, half a minute apart.
+fn said<'a>(lines: &'a [(String, String)], me: &'a str) -> impl Iterator<Item = Down> + 'a {
+    lines.iter().enumerate().map(move |(n, (who, text))| {
+        let first = lines.iter().position(|(name, _)| name == who).unwrap_or(n);
+        let tag = if who == me {
+            "0001".to_owned()
+        } else {
+            format!("{:04x}", 0x3000 + first)
+        };
+        Down::Global {
+            id: line_id(50_000 + n),
+            at: SEEDED_AT_MS + n as u64 * 30_000,
+            from: Sender {
+                handle: format!("{who}#{tag}"),
+                tag,
+                device: "seed".to_owned(),
+                guest: false,
+            },
+            body: serde_json::to_string(&Body {
+                text: text.clone(),
+                ..Body::default()
+            })
+            .unwrap_or_default(),
+        }
+    })
 }
 
 /// Marks `seat` away in the roster the table holds and shows: the house

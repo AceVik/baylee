@@ -26,7 +26,8 @@ struct Words {
     evening: &'static str,
     beginners: &'static str,
     pairs: &'static str,
-    greeting: &'static str,
+    said: [&'static str; 4],
+    lobby: &'static str,
     concede: &'static str,
     concede_again: &'static str,
 }
@@ -35,7 +36,13 @@ const EN: Words = Words {
     evening: "The long evening",
     beginners: "Beginners welcome",
     pairs: "Two against two",
-    greeting: "Good evening! I'll take the last chair.",
+    said: [
+        "Who has time for a long one tonight?",
+        "Me! My commander wants out.",
+        "My deck has only sixty cards. Nobody will notice.",
+        "Good evening! I'll take the last chair.",
+    ],
+    lobby: "Lobby",
     concede: "Concede",
     concede_again: "Concede? Press again",
 };
@@ -43,7 +50,13 @@ const DE: Words = Words {
     evening: "Der lange Abend",
     beginners: "Anfänger willkommen",
     pairs: "Zwei gegen zwei",
-    greeting: "Guten Abend! Ich nehme den letzten Platz.",
+    said: [
+        "Wer hat heute Zeit für eine lange Runde?",
+        "Ich! Mein Commander will endlich raus.",
+        "Mein Deck hat nur sechzig Karten. Das merkt doch keiner.",
+        "Guten Abend! Ich nehme den letzten Platz.",
+    ],
+    lobby: "Lobby",
     concede: "Aufgeben",
     concede_again: "Aufgeben? Nochmal drücken",
 };
@@ -104,10 +117,10 @@ struct Guest {
 
 impl Guest {
     /// Signs in with a deck of the showcase (`data/decks/showcase`).
-    fn new(stack: Stack, name: &str, deck: &str) -> Result<Self> {
+    fn new(stack: Stack, name: &str, deck: &str, format: &str) -> Result<Self> {
         let session = stack.post("/auth/guest", None, &json!({"display_name": name}))?;
         let token = session["token"].as_str().context("no token")?.to_owned();
-        let mut saved = json!({"name": "", "cards": [], "commanders": []});
+        let mut saved = json!({"name": "", "cards": [], "commanders": [], "format": format});
         let mut part = "cards";
         for line in deck.lines().map(str::trim) {
             if let Some(named) = line.strip_prefix("[deck:") {
@@ -150,13 +163,15 @@ macro_rules! showcase {
 }
 
 /// Three tables with people at them: one with a single chair left, where one
-/// deck does not fit the format, so its chair carries the warning.
+/// deck is not what it says it is, so its chair carries the warning. The
+/// others play freely: a stack without a card catalog would warn of every
+/// deck of a format it cannot look up.
 fn people(stack: Stack, words: &Words) -> Result<Vec<Guest>> {
-    let mira = Guest::new(stack, "Mira", showcase!("ring-lyra"))?;
-    let jonas = Guest::new(stack, "Jonas", showcase!("ring-tatyova"))?;
-    let juni = Guest::new(stack, "Juni", showcase!("duel-skies"))?;
-    let toma = Guest::new(stack, "Toma", showcase!("duel-stompy"))?;
-    let selin = Guest::new(stack, "Selin", showcase!("ring-ryusei"))?;
+    let mira = Guest::new(stack, "Mira", showcase!("ring-lyra"), "freeform")?;
+    let jonas = Guest::new(stack, "Jonas", showcase!("ring-tatyova"), "freeform")?;
+    let juni = Guest::new(stack, "Juni", showcase!("duel-skies"), "commander")?;
+    let toma = Guest::new(stack, "Toma", showcase!("duel-stompy"), "freeform")?;
+    let selin = Guest::new(stack, "Selin", showcase!("ring-ryusei"), "commander")?;
     selin.opens(words.pairs, 4, "sesame")?;
     toma.opens(words.beginners, 2, "")?;
     let evening = mira.opens(words.evening, 4, "")?;
@@ -216,6 +231,33 @@ impl Walk<'_> {
         self.client.click(target)
     }
 
+    /// Play on the home: the box of cards and its plate are two rectangles of
+    /// one press, so it is named by the first of them.
+    fn take_up_play(&self) -> Result<()> {
+        let screen = self.client.screen()?;
+        let play = screen.control(HOME).context("the home shows no Play")?;
+        let (x, y) = play.rect.centre();
+        self.glide((x, y), 1100)?;
+        rest(0.7);
+        self.client.click(at(x, y))
+    }
+
+    /// The words drawn last, so on top: the chat's own, where the header
+    /// says the same.
+    fn press_the_last(&self, words: &str) -> Result<()> {
+        let screen = self.client.screen()?;
+        let (x, y) = screen
+            .nodes()
+            .iter()
+            .rfind(|node| node.text.as_deref() == Some(words))
+            .with_context(|| format!("nothing says {words}"))?
+            .rect
+            .centre();
+        self.glide((x, y), 1100)?;
+        rest(0.7);
+        self.client.click(at(x, y))
+    }
+
     /// Moves the pointer to a place given in shares of the window.
     fn aside(&self, x: f32, y: f32) -> Result<()> {
         let window = self.client.screen()?.window();
@@ -231,7 +273,7 @@ impl Walk<'_> {
 const HOME: &str = "Hub(Tab(Tables))";
 
 /// From the front door to the painted home, as a guest of the stack.
-fn come_in(walk: &Walk<'_>) -> Result<()> {
+fn come_in(walk: &Walk<'_>, words: &Words) -> Result<()> {
     let client = &walk.client;
     for step in [
         "Front(WithoutAccount)",
@@ -249,7 +291,9 @@ fn come_in(walk: &Walk<'_>) -> Result<()> {
     client.devctl().post(
         "seed",
         &json!({"home": {"name": "Wanderer", "rank": "Gold II · 1712", "tables": 3,
-            "tasks": "new", "news": "Tatyova's Tides"}}),
+            "tasks": "new", "news": "Tatyova's Tides"},
+            "me": "Wanderer", "said": [["Mira", words.said[0]], ["Jonas", words.said[1]],
+            ["Juni", words.said[2]], ["Wanderer", words.said[3]]]}),
     )?;
     walk.until("the home", |s| {
         s.flag("/account/gateway_authenticated")
@@ -268,7 +312,7 @@ fn look_around(walk: &mut Walk<'_>) -> Result<()> {
     // Named by where they lie in the master picture (`places.json`), since a
     // place a guest cannot enter has no control to be named by.
     for (name, x, y) in [
-        ("ranked", 0.359, 0.84),
+        ("ranked", 0.375, 0.865),
         ("adventure", 0.24, 0.93),
         ("profile", 0.53, 0.94),
         ("play", 0.51, 0.80),
@@ -284,7 +328,7 @@ fn look_around(walk: &mut Walk<'_>) -> Result<()> {
 
 /// Play's step with the open tables, and the page of all of them.
 fn the_tables(walk: &mut Walk<'_>) -> Result<()> {
-    walk.press(press(HOME))?;
+    walk.take_up_play()?;
     walk.until("Play's step", |s| s.control("Play(AllTables)").is_some())?;
     rest(5.0);
     walk.stop("step")?;
@@ -298,7 +342,7 @@ fn the_tables(walk: &mut Walk<'_>) -> Result<()> {
     walk.client.press("Escape")?;
     walk.until("the home again", |s| s.control("Play(AllTables)").is_none())?;
     rest(5.0);
-    walk.press(press(HOME))?;
+    walk.take_up_play()?;
     walk.until("Play's step", |s| s.control("Play(AllTables)").is_some())?;
     rest(1.5);
     walk.press(press("Play(AllTables)"))?;
@@ -340,16 +384,12 @@ fn the_waiting_room(walk: &mut Walk<'_>, words: &Words) -> Result<()> {
         }
     }
     walk.stop("room-warning")?;
-    if walk.client.screen()?.shows("Chat") {
-        walk.press(text("Chat"))?;
+    let chat = press("Header(Chat)");
+    if walk.client.locate(&chat).is_ok() {
+        walk.press(chat)?;
         rest(1.5);
-        for letter in words.greeting.chars() {
-            walk.client.type_text(&letter.to_string())?;
-            rest(0.03);
-        }
-        rest(1.0);
-        walk.client.press("Enter")?;
-        rest(5.0);
+        walk.press_the_last(words.lobby)?;
+        rest(6.0);
         walk.stop("room-chat")?;
         walk.client.press("Escape")?;
         rest(1.0);
@@ -370,15 +410,23 @@ fn the_waiting_room(walk: &mut Walk<'_>, words: &Words) -> Result<()> {
 /// The house, two turns of a game, and the way out of it.
 fn against_the_house(walk: &mut Walk<'_>, words: &Words) -> Result<()> {
     back_to_the_home(walk)?;
-    walk.press(press(HOME))?;
+    walk.take_up_play()?;
     walk.until("Play's step", |s| s.control("Play(House)").is_some())?;
     rest(1.0);
     walk.press(press("Play(House)"))?;
     walk.until("the house's page", |s| {
         s.control("Play(PlayHouse)").is_some()
     })?;
-    rest(5.0);
+    rest(4.0);
     walk.stop("house")?;
+    // A guest without a deck is offered three of the house.
+    let offered = |s: &Screen| s.control("Decks(AddAndUse(1))").is_some();
+    if offered(&walk.client.screen()?) {
+        walk.press(press("Decks(AddAndUse(1))"))?;
+        walk.until("the chosen deck", |s| !offered(s))?;
+        rest(3.0);
+        walk.stop("house-deck")?;
+    }
     walk.press(press("Play(PlayHouse)"))?;
     walk.client
         .wait_for("the opening hand", Duration::from_secs(90), |s| {
@@ -485,7 +533,7 @@ fn lobby_tour() {
     let size = asked("BAYLEE_TOUR_WINDOW", "1920x1080");
     let (wide, high) = size.split_once('x').expect("a size like 1920x1080");
     let origin = format!("http://127.0.0.1:{}", stack.0);
-    let launch = Launch::new()
+    let mut launch = Launch::new()
         .viewport(Viewport::new(
             "tour",
             wide.parse().expect("a width"),
@@ -498,6 +546,10 @@ fn lobby_tour() {
         .env("BAYLEE_DEV_WORLD_GATEWAY", &origin)
         .env("BAYLEE_CENTRAL_DEV_ENDPOINT", "http://127.0.0.1:9")
         .env("BAYLEE_KEY_STORE", "off");
+    // Card pictures of an earlier walk, so that this one does not wait for them.
+    if let Ok(cache) = std::env::var("BAYLEE_TOUR_CACHE") {
+        launch = launch.env("XDG_CACHE_HOME", &cache);
+    }
     e2e::run_with(launch, |client| {
         client.devctl().post("pointer/draw", &json!({"on": true}))?;
         let mut walk = Walk {
@@ -505,7 +557,7 @@ fn lobby_tour() {
             began: Instant::now(),
             pictures: std::env::var_os("BAYLEE_TOUR_PICTURES").is_some(),
         };
-        come_in(&walk)?;
+        come_in(&walk, words)?;
         look_around(&mut walk)?;
         the_tables(&mut walk)?;
         the_waiting_room(&mut walk, words)?;

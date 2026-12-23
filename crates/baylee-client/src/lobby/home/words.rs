@@ -456,8 +456,8 @@ fn set(
     let large = Vec2::new(room.0, room.1) * SHARP;
     let near = match next.thing.view() {
         View::Home => super::light::near_the_flame(carrier.area.centre()),
-        // Its lantern does not flicker.
-        View::Close => 0.0,
+        // Their lantern does not flicker.
+        View::Close | View::Book => 0.0,
     };
     let letter = |rest: Color, hot: Color| Letter {
         thing: next.thing,

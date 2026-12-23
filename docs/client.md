@@ -14224,6 +14224,9 @@ accounts), so a seed of friends or lines first stands up the harness's own
 memory-only session (`LobbyState::seeded_social`, `SocialHost::start_seeded`): no
 gateway, no token, nothing sent, and the contacts open as for an account. It exists
 in `dev-control` builds alone. The engine knows nothing of that stack, and its next view takes it away.
+`"said":[["Mira","Anybody up for a long one?"],["Wanderer","Me!"]]` puts a
+conversation of your own into the lobby's chat, and `"me":"Wanderer"` says who
+of them the player is.
 `"away": 2` marks that seat away in the roster the table holds, so the house plays
 for it and the banner says so (`hud::lostbanner`; beside the players' strip at a
 ring); a later roster from the host takes it back.
