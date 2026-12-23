@@ -146,6 +146,9 @@ const NUMBER_PT: f32 = 11.0;
 
 /// An icon beside a number, and the status mark.
 const ICON_PT: f32 = 9.0;
+/// The Ring's emblem, a picture that needs more room than a glyph. It is laid
+/// out as one and reaches into the gaps beside it, which hold no ink.
+const RING_PT: f32 = 13.0;
 
 /// The ground a chip rests on: the lobby's blue hour, a little translucent
 /// so the shelf's cloth still reads through it.
@@ -1574,8 +1577,19 @@ fn write(
                     step,
                 )
             } else {
-                let size = ICON_PT * step;
-                crate::hud::ringmark::outline(commands, facts.player, size, ICON_GAP)
+                let level = facts
+                    .plate
+                    .ring
+                    .map_or(0, baylee_client_core::seatplate::Ring::level);
+                let over = (ICON_PT - RING_PT) * step * 0.5;
+                let margin = UiRect::new(px(over), px(ICON_GAP + over), px(0), px(0));
+                crate::hud::ringmark::mark(
+                    commands,
+                    facts.player,
+                    level,
+                    RING_PT * step,
+                    Some(margin),
+                )
             });
             let unlimited = matches!(
                 detail,

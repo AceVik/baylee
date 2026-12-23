@@ -243,7 +243,7 @@ pub(in crate::hud) fn spawn_head(
     )
 }
 
-pub(in crate::hud) fn spawn_choice_head(
+pub(super) fn spawn_choice_head(
     commands: &mut Commands,
     fonts: &UiFonts,
     head: &Head,
@@ -468,7 +468,7 @@ fn thumbnail(
 
 /// The fold control: a down chevron on an open sheet, an up one on the pill,
 /// with its key cap under a pointer.
-fn fold_button(
+pub(in crate::hud) fn fold_button(
     commands: &mut Commands,
     fonts: &UiFonts,
     action: MenuAction,

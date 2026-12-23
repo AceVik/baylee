@@ -116,13 +116,25 @@ pub enum Cue {
     Crowned,
     /// A seat took the initiative.
     Initiative,
+    /// The Ring tempted this seat's player (CR 701.54).
+    MyRingTempts,
+    /// The Ring tempted somebody else.
+    TheirRingTempts,
+    /// This seat's player went on to another room of a dungeon (CR 701.49).
+    MyRoomEntered,
+    /// Somebody else did, on a map this player has open.
+    TheirRoomEntered,
+    /// This seat's player completed a dungeon (CR 309.7).
+    MyDungeonCompleted,
+    /// Somebody else did.
+    TheirDungeonCompleted,
 }
 
 impl Cue {
     /// Every cue, in no particular order but in *all* of them.
     ///
     /// Tests use this list to check every voice and each supported count.
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 31] = [
         Self::FirstStrike,
         Self::CombatStrike,
         Self::MyLifeLost,
@@ -148,6 +160,12 @@ impl Cue {
         Self::Night,
         Self::Crowned,
         Self::Initiative,
+        Self::MyRingTempts,
+        Self::TheirRingTempts,
+        Self::MyRoomEntered,
+        Self::TheirRoomEntered,
+        Self::MyDungeonCompleted,
+        Self::TheirDungeonCompleted,
     ];
 
     /// Its own name, for `/state` and for whatever ends up playing it.
@@ -182,6 +200,12 @@ impl Cue {
             Self::Night => "Night",
             Self::Crowned => "Crowned",
             Self::Initiative => "Initiative",
+            Self::MyRingTempts => "MyRingTempts",
+            Self::TheirRingTempts => "TheirRingTempts",
+            Self::MyRoomEntered => "MyRoomEntered",
+            Self::TheirRoomEntered => "TheirRoomEntered",
+            Self::MyDungeonCompleted => "MyDungeonCompleted",
+            Self::TheirDungeonCompleted => "TheirDungeonCompleted",
         }
     }
 
@@ -579,6 +603,41 @@ impl Cues {
                 life: change.delta.unsigned_abs(),
                 ..Beat::seated(cue, change.seat)
             });
+        }
+    }
+
+    /// Reads whom the Ring tempted and who moved through a dungeon since the
+    /// last view. Somebody else's step is heard only over an open map: it is
+    /// a small thing nobody asked about otherwise.
+    pub fn note_journeys(
+        &mut self,
+        tempted: &[PlayerId],
+        steps: &crate::dungeonmap::Steps,
+        mine: PlayerId,
+        map_open: bool,
+    ) {
+        let walked: &[PlayerId] = if map_open || steps.walked.contains(&mine) {
+            &steps.walked
+        } else {
+            &[]
+        };
+        for (players, own, other) in [
+            (tempted, Cue::MyRingTempts, Cue::TheirRingTempts),
+            (walked, Cue::MyRoomEntered, Cue::TheirRoomEntered),
+            (
+                &steps.completed,
+                Cue::MyDungeonCompleted,
+                Cue::TheirDungeonCompleted,
+            ),
+        ] {
+            // Several at once are one sound, this player's own before all.
+            if players.contains(&mine) {
+                self.enqueue(Beat::seated(own, mine));
+            } else {
+                for player in players {
+                    self.enqueue(Beat::seated(other, *player));
+                }
+            }
         }
     }
 
@@ -1036,6 +1095,41 @@ mod tests {
                 Beat::seated(Cue::Crowned, player),
                 Beat::seated(Cue::Initiative, player),
             ]
+        );
+    }
+
+    /// One sound for a temptation however many it struck, this player's own
+    /// before another's; a step of somebody else's is heard on an open map
+    /// and nowhere else.
+    #[test]
+    fn the_ring_and_the_dungeons_are_heard_once_a_view() {
+        let steps = |walked: &[u8], completed: &[u8]| crate::dungeonmap::Steps {
+            walked: walked.iter().map(|seat| who(*seat)).collect(),
+            completed: completed.iter().map(|seat| who(*seat)).collect(),
+        };
+        let heard = |tempted: &[u8], steps: &crate::dungeonmap::Steps, open| {
+            let mut cues = Cues::new();
+            let tempted: Vec<_> = tempted.iter().map(|seat| who(*seat)).collect();
+            cues.note_journeys(&tempted, steps, who(0), open);
+            cues.take().iter().map(|beat| beat.cue).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            heard(&[2, 0, 1], &steps(&[], &[]), false),
+            [Cue::MyRingTempts]
+        );
+        assert_eq!(
+            heard(&[2, 1], &steps(&[], &[]), false),
+            [Cue::TheirRingTempts]
+        );
+        assert_eq!(heard(&[], &steps(&[1], &[]), false), []);
+        assert_eq!(heard(&[], &steps(&[1], &[]), true), [Cue::TheirRoomEntered]);
+        assert_eq!(
+            heard(&[], &steps(&[1, 0], &[]), false),
+            [Cue::MyRoomEntered]
+        );
+        assert_eq!(
+            heard(&[], &steps(&[], &[1]), false),
+            [Cue::TheirDungeonCompleted]
         );
     }
 

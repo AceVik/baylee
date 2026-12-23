@@ -146,7 +146,7 @@ impl Controls {
             });
     }
 
-    pub(super) fn answer(
+    pub(in crate::hud) fn answer(
         self,
         commands: &mut Commands,
         fonts: &UiFonts,

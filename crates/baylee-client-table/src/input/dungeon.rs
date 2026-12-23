@@ -19,12 +19,7 @@ pub(super) fn press_card(duel: &mut Duel, object: ObjectId) -> bool {
     else {
         return false;
     };
-    if crate::hud::sheet_asked(duel) {
-        // A question stands where the map would: its own card opens the
-        // question again where it was folded away, and no other map shows.
-        if asked(duel).is_some() && duel.decision_fold.is_folded(duel.decision_seq()) {
-            duel.fold_decision();
-        }
+    if question_has_it(duel) {
         return true;
     }
     let open = duel.dungeons.open != Some(at.player);
@@ -32,8 +27,24 @@ pub(super) fn press_card(duel: &mut Duel, object: ObjectId) -> bool {
     true
 }
 
+/// Whether a question stands where a map would. Its own is opened again where
+/// it was folded away, and no other map shows: opened behind the question it
+/// would come up once that is answered, unasked for.
+fn question_has_it(duel: &mut Duel) -> bool {
+    if !crate::hud::sheet_asked(duel) {
+        return false;
+    }
+    if asked(duel).is_some() && duel.decision_fold.is_folded(duel.decision_seq()) {
+        duel.fold_decision();
+    }
+    true
+}
+
 /// Shows `player`'s map, or puts the open one away.
 pub(super) fn show(duel: &mut Duel, player: Option<baylee_core::ids::PlayerId>) {
+    if player.is_some() && question_has_it(duel) {
+        return;
+    }
     duel.dungeons.open = player;
     duel.dungeons.read = None;
     duel.dungeons.asked = false;
@@ -90,10 +101,9 @@ pub(super) fn press_answer(duel: &mut Duel, index: usize) -> bool {
 }
 
 /// Whether the cursor keys belong to something that stands over the table
-/// beside a map opened to look: a text being typed, or a chooser.
+/// beside a map opened to look: a chooser of any kind.
 fn held_elsewhere(duel: &Duel) -> bool {
-    duel.browser.is_typing()
-        || duel.ability_menu.is_some()
+    duel.ability_menu.is_some()
         || duel.cast_menu.is_some()
         || duel.granted_menu.open
         || crate::modesheet::standing(duel).is_some()
@@ -102,8 +112,13 @@ fn held_elsewhere(duel: &Duel) -> bool {
 /// The keys on a map: the cursor keys walk the asked rooms or dungeons and
 /// the confirm keys send the taken one, taking the first where none is
 /// (`pile_keys` says why a confirm key does not send at once). On a map
-/// opened to look, the cursor keys walk its rooms to read them.
+/// opened to look, the cursor keys walk its rooms to read them. A letter
+/// typed into the pile's filter is a letter whichever map stands: a question
+/// that comes in the middle of a word must not be answered by its rest.
 pub(super) fn keys(fired: Fired, duel: &mut Duel) -> bool {
+    if duel.browser.is_typing() {
+        return false;
+    }
     // The arrows are the number keys' bindings, on and back.
     let forward = fired.has(Action::CursorDown)
         || fired.has(Action::CursorRight)

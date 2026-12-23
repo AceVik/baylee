@@ -171,7 +171,17 @@ from four original ElevenLabs Sound Effects v2 generations (18 December
 2026), supplied with text prompts only. No exclusivity is claimed.
 https://elevenlabs.io/terms-of-use-eu
 https://elevenlabs.io/use-policy
+Three further recordings of 23 December 2026 (ring-tempt, room-enter,
+dungeon-done) come from the same tool, prompts and terms.
 See docs/legal.md section 5 and art/baylee/foley/README.md.
+
+Table pictures (23 December 2026)
+The Ring's emblem and the dungeon map's scenes, sheet and ornaments in
+art/baylee/table/ were generated for this project on Higgsfield from
+original text prompts only. They show kinds of rooms and a plain gold band,
+and no printed card. No exclusive rights in them are claimed. Keep them and
+derived data out of AI training under Higgsfield's terms, section 5.2(iv).
+See docs/legal.md, the guardrails, and the README beside each picture.
 
 Recorded soundtrack (18 November 2026): the nine Ogg-Opus files in
 art/baylee/score/out/, the music of the client, are AI-generated

@@ -275,6 +275,13 @@ pub fn sync_scene(
         {
             glow |= crate::cardmat::glow::LOG_REFERENCE;
         }
+        if let Some(seat) = duel
+            .view
+            .as_ref()
+            .and_then(|view| view.seat_of_ring_bearer(placement.object))
+        {
+            glow |= crate::cardmat::glow::bearer(seat.ring_level());
+        }
         if hovered == Some(placement.object) {
             hovered_offer = glow & crate::cardmat::glow::OFFERS != 0;
         }

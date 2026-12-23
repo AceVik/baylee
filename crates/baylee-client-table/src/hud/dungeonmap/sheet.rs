@@ -1,129 +1,239 @@
-//! The map a player opens to look at: whoever is in a dungeon, a chip each,
-//! over the shown one's map.
+//! The sheet a map lies on: over the whole window, for whoever looks at a
+//! dungeon and for a question answered on its map.
 //!
-//! It stands where a reveal and the decision sheet do (`revealed`), on the
-//! log's rung, and steps aside for a question of this seat's own; a phone's
-//! and a finger's take the window's height. Its own gate redraws it, so the overlay's rebuilds leave
-//! it standing (`OverlayTree`).
+//! A light veil lies over the table and the sheet over that, on the zone
+//! dialog's rung. It is drawn afresh only where what it says has changed
+//! ([`Reading`]); a figure's walk, a pointed room's words and the ring of the
+//! keys change what stands. Another dungeon's map comes up through the blank
+//! paper ([`Turn`]), so that leafing through three shows three.
 
-use super::super::ledge::drawer::{self, place};
-use super::super::ledge::{Controls, HeldInput, InputNow};
-use super::super::{EDGE, HudRoot, MenuAction, MenuButton, UiFonts, UiSheets, Z_LOG, palette};
-use super::{Page, SHEET_W, chip, chips};
+use super::art::MapArt;
+use super::asked;
+use super::draw::{Pen, boxed, full, picture};
+use super::motion::{Closes, Moves, Opens, Part};
+use super::{DungeonChip, MapCursor, MapMarker, MapRoom, MapWords};
 use crate::Duel;
-use crate::hud::scale;
+use crate::hud::ledge::{Controls, HeldInput, InputNow};
+use crate::hud::{
+    ChoiceButton, HudRoot, MenuAction, MenuButton, PromptButton, UiFonts, Z_SHEET, scale,
+    sheet_asked,
+};
 use crate::shellkit::InputClass;
-use baylee_client_core::dungeonmap::{Shown, travellers};
+use baylee_client_core::dungeonmap::{
+    Paper, Question, Shown, Traveller, colour, progress, signs, travellers,
+};
 use baylee_client_core::i18n::{Lang, Phrase};
+use baylee_client_core::interaction::DecisionId;
+use baylee_client_core::prefs::Action;
 use baylee_client_core::tableview::TableFrame;
+use baylee_core::dungeon::Dungeon;
 use baylee_core::ids::PlayerId;
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 
-/// The sheet.
+/// The veil and the sheet.
 #[derive(Component)]
 pub struct DungeonSheet;
 
-/// A player in a dungeon, over the map: a press shows theirs.
+/// What lies on the sheet and is drawn afresh with the reading.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
-pub struct DungeonChip {
-    /// Who.
-    pub player: PlayerId,
+pub enum Layer {
+    /// What is painted: ways, rooms, mist and figures.
+    Ink,
+    /// What is written over it.
+    Words,
 }
 
-/// The side padding of the sheet's paper.
-const PAD: f32 = 16.0;
+/// Blank paper over the painted map, clear but while the map changes.
+#[derive(Component)]
+pub struct Blank;
 
-/// What the sheet was last drawn from.
+/// The light veil: the game stays to be seen. It is blended in linear light,
+/// where this much halves what the eye sees.
+pub(super) const VEIL: Color = Color::srgba(0.016, 0.031, 0.055, 0.72);
+/// How long a map takes to go under the paper, and the next to come up.
+const TURN: f32 = 0.12;
+
+/// A seat in a dungeon as its figure and its tag show it.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Seat {
+    pub(super) player: PlayerId,
+    pub(super) name: String,
+    pub(super) sign: String,
+    pub(super) colour: Color,
+    pub(super) dungeon: Dungeon,
+    pub(super) room: u8,
+    pub(super) progress: (usize, usize),
+}
+
+/// What a map says; equal readings draw alike.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Reading {
-    page: Page,
-    /// Every chip: who, and what it says.
-    chips: Vec<(PlayerId, String)>,
-    title: &'static str,
-    completed: Option<String>,
-    cap: Option<String>,
-    lang: Lang,
-    lift: f32,
-    /// The head's sizes: a mouse's, or a finger's.
-    controls: Controls,
+    /// The dungeon, the route through it and what is asked.
+    pub(super) shown: Shown,
+    /// Whose map.
+    pub(super) player: PlayerId,
+    /// What is answered on it, and the answer so far.
+    pub(super) question: Option<(Question, Option<usize>)>,
+    /// The question's identity, which its buttons answer.
+    pub(super) decision: Option<DecisionId>,
+    pub(super) seats: Vec<Seat>,
+    pub(super) paper: Paper,
+    pub(super) controls: Controls,
+    /// Whether a finger answers: no key caps, and targets for a finger.
+    pub(super) finger: bool,
+    /// What the button that answers says, once an answer is taken.
+    pub(super) enter: Option<String>,
+    pub(super) enter_cap: Option<String>,
+    pub(super) close_cap: Option<String>,
+    pub(super) lang: Lang,
+    /// Whether this player's figure is on its way to its room.
+    pub(super) arriving: bool,
 }
 
-/// How the sheet is held: the window's layout pixels, how far it is lifted
-/// off its foot, and the sizes a finger needs, where one answers.
-#[derive(Clone, Copy, Debug)]
-struct Hold {
-    window: Vec2,
-    lift: f32,
-    touch: Option<Controls>,
-}
-
-/// What the sheet says now, or `None` while none stands.
-fn reading(
-    duel: &Duel,
-    lang: Lang,
-    Hold {
-        window,
-        lift,
-        touch,
-    }: Hold,
-    cap: Option<String>,
-) -> Option<Reading> {
-    let view = duel.view.as_ref()?;
-    let shown = duel.dungeons.open?;
-    if duel.ending().is_some() || drawer::sheet_asked(duel) {
-        return None;
+impl Reading {
+    pub(super) fn seat(&self, player: PlayerId) -> Option<&Seat> {
+        self.seats.iter().find(|seat| seat.player == player)
     }
-    let everybody = travellers(view);
-    let at = everybody.iter().find(|at| at.player == shown)?;
-    let phone = TableFrame::of(window.x, window.y) == TableFrame::Phone;
-    let controls = touch.or(phone.then_some(Controls::PHONE));
-    let chips = everybody
+
+    /// Which answer `room` is, where it is asked.
+    pub(super) fn answer_of(&self, room: u8) -> Option<usize> {
+        self.shown
+            .offered
+            .iter()
+            .position(|offered| *offered == room)
+    }
+
+    /// The least height of what is pressed.
+    pub(super) fn finger_tall(&self) -> f32 {
+        if self.finger {
+            self.controls.finger()
+        } else {
+            0.0
+        }
+    }
+}
+
+/// How the sheet is held: the window's layout pixels, the sizes a finger
+/// needs where one answers, and the keys.
+#[derive(Clone, Copy)]
+pub(super) struct Hold<'a> {
+    pub window: Vec2,
+    pub touch: Option<Controls>,
+    pub prefs: Option<&'a crate::prefs::Prefs>,
+}
+
+fn seats(duel: &Duel, lang: Lang, everybody: &[Traveller]) -> Vec<Seat> {
+    let names: Vec<_> = everybody
         .iter()
         .map(|at| {
-            let name = super::super::seatbar::called(
+            let role = crate::hud::seatbar::role_of(duel, at.player);
+            let name = crate::hud::seatbar::called(
                 lang,
                 duel.reader(),
                 duel.display_statics(),
                 at.player,
-                super::super::seatbar::role_of(duel, at.player),
+                role,
             );
-            let rooms = at.dungeon.rooms().len();
-            (at.player, format!("{name} {}/{rooms}", at.room + 1))
+            (at.player, name)
         })
         .collect();
-    let done = view.seat(shown).map_or(0, |seat| seat.dungeons_completed);
+    let table = duel.view.as_ref().map_or(0, |view| view.seats.len());
+    let reader = duel.reader().unwrap_or(PlayerId::new(0));
+    let statics = duel.display_statics();
+    everybody
+        .iter()
+        .zip(signs(&names))
+        .zip(names)
+        .map(|((at, sign), (_, name))| {
+            // A teamless opponent has no colour of their own at the table.
+            let teamed = statics
+                .and_then(|s| s.seats.iter().find(|seat| seat.player == at.player))
+                .is_some_and(|seat| seat.team.is_some());
+            let colour = if at.player == reader || teamed {
+                crate::hud::seat_colour(reader, statics, at.player)
+            } else {
+                let [r, g, b] = colour(reader, at.player, table);
+                Color::srgb(r, g, b)
+            };
+            Seat {
+                player: at.player,
+                name,
+                sign,
+                colour,
+                dungeon: at.dungeon,
+                room: at.room,
+                progress: progress(at.dungeon, at.room),
+            }
+        })
+        .collect()
+}
+
+/// What the sheet says now, or `None` while none stands.
+pub(super) fn reading(duel: &Duel, lang: Lang, hold: Hold<'_>) -> Option<Reading> {
+    if duel.ending().is_some() {
+        return None;
+    }
+    let everybody = duel.view.as_ref().map_or_default(travellers);
+    let of = |player: PlayerId| everybody.iter().find(|at| at.player == player);
+    let walked = |at: &Traveller| Shown::walked(at, &everybody, &duel.dungeons.walks);
+    let (player, shown, question) = if sheet_asked(duel) {
+        if duel.decision_fold.is_folded(duel.decision_seq()) {
+            return None;
+        }
+        let (player, question, chosen) = asked(duel)?;
+        let shown = Shown::asked(&question, chosen, of(player).map(walked));
+        (player, shown, Some((question, chosen)))
+    } else {
+        let at = of(duel.dungeons.open?)?;
+        (at.player, walked(at), None)
+    };
+    let phone = TableFrame::of(hold.window.x, hold.window.y) == TableFrame::Phone;
+    let controls = hold.touch.or(phone.then_some(Controls::PHONE));
+    let cap = |action| {
+        let keys = hold.prefs.filter(|_| controls.is_none())?.keymap();
+        keys.chords(action)
+            .first()
+            .map(baylee_client_core::prefs::Chord::display)
+    };
+    let enter = question.as_ref().and_then(|(question, chosen)| {
+        let place = question.place((*chosen)?)?;
+        Some(Phrase::DungeonEnter.fill(lang, &[place]))
+    });
     Some(Reading {
-        page: Page {
-            shown: Shown::walked(at),
-            player: shown,
-            question: None,
-            decision: None,
-            inner: width(window, phone) - 2.0 * PAD - 2.0,
-            finger: controls.map(Controls::finger),
-            text: controls.map_or(1.0, |controls| controls.size(1.0)),
-        },
-        chips,
-        title: at.dungeon.name(),
-        completed: (done > 0).then(|| Phrase::DungeonCompleted.fill(lang, &[&done.to_string()])),
-        cap: cap.filter(|_| controls.is_none()),
-        lang,
-        lift,
+        paper: Paper::of(
+            shown.dungeon,
+            hold.window,
+            controls.map(Controls::finger),
+            matches!(question, Some((Question::Enter(_), _))),
+        ),
+        shown,
+        player,
+        decision: duel
+            .interaction
+            .as_ref()
+            .filter(|_| question.is_some())
+            .and_then(baylee_client_core::Interaction::decision_id),
+        seats: seats(duel, lang, &everybody),
         controls: controls.unwrap_or_default(),
+        finger: controls.is_some(),
+        enter,
+        enter_cap: cap(Action::Confirm),
+        close_cap: cap(if question.is_some() {
+            Action::FoldDecision
+        } else {
+            Action::Cancel
+        }),
+        arriving: question.is_none() && duel.dungeons.walks.of(player).is_some(),
+        question,
+        lang,
     })
 }
 
-fn width(window: Vec2, phone: bool) -> f32 {
-    if phone {
-        window.x
-    } else {
-        SHEET_W.min(window.x - 4.0 * EDGE)
-    }
-}
-
 /// Puts the open map away where the player whose it is has left the dungeon,
-/// and for a question of this seat's own: on a phone it covers the table, and
-/// the clock runs. A question the standing orders answer is gone before this
-/// is asked, and the same question sent again is not a new one. It writes only
+/// and for a question of this seat's own: the sheet covers the table, and the
+/// clock runs. A question the standing orders answer is gone before this is
+/// asked, and the same question sent again is not a new one. It writes only
 /// where something goes: this runs every frame.
 fn put_away(duel: &mut ResMut<Duel>) {
     let asked = duel.dungeons.asked;
@@ -143,127 +253,223 @@ fn put_away(duel: &mut ResMut<Duel>) {
     }
 }
 
-/// Draws the map a player looks at, and takes it away when none is open.
-#[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
+/// How far the blank paper lies over the map: 0 is clear, 1 is blank.
+#[derive(Default)]
+pub struct Turn(f32);
+
+impl Turn {
+    /// One frame towards `blank` or away from it; answers whether the map
+    /// under the paper may be changed now.
+    fn step(&mut self, blank: bool, dt: f32) -> bool {
+        let by = if blank { dt } else { -dt } / TURN;
+        self.0 = (self.0 + by).clamp(0.0, 1.0);
+        !blank || self.0 >= 1.0
+    }
+}
+
+/// What the sheet is held by from frame to frame.
+#[derive(Default)]
+pub struct Standing {
+    drawn: Option<Reading>,
+    input: HeldInput,
+    turn: Turn,
+}
+
+/// The window, the hand and the settings a map is drawn for.
+#[derive(SystemParam)]
+pub struct Held<'w, 's> {
+    windows: Query<'w, 's, &'static Window>,
+    ui: Option<Res<'w, UiScale>>,
+    input: InputNow<'w>,
+    fonts: Res<'w, UiFonts>,
+    art: Option<Res<'w, MapArt>>,
+    settings: Res<'w, crate::settings::ClientSettings>,
+    prefs: Option<Res<'w, crate::prefs::Prefs>>,
+    time: Res<'w, Time>,
+}
+
+/// Draws the map a player looks at or is asked on, and takes it away when
+/// none stands.
+#[allow(clippy::too_many_arguments)] // a Bevy system: the sheet and what it is drawn for
 pub fn sync(
     mut commands: Commands,
     mut duel: ResMut<Duel>,
+    held: Held,
     roots: Query<Entity, With<HudRoot>>,
     standing: Query<Entity, With<DungeonSheet>>,
-    windows: Query<&Window>,
-    ui: Option<Res<UiScale>>,
-    input: InputNow,
-    strips: crate::hud::stack::StripQuery,
-    fonts: Res<UiFonts>,
-    sheets: Option<Res<UiSheets>>,
-    settings: Res<crate::settings::ClientSettings>,
-    prefs: Option<Res<crate::prefs::Prefs>>,
-    mut drawn: Local<(Option<Reading>, place::Memory, HeldInput)>,
+    layers: Query<(Entity, &Layer)>,
+    mut blanks: Query<&mut ImageNode, With<Blank>>,
+    mut state: Local<Standing>,
 ) {
     put_away(&mut duel);
-    let (last, held, held_input) = &mut *drawn;
-    let input = held_input.of(&input);
-    let next = if duel.dungeons.open.is_some() {
-        let window =
-            scale::window_space(&windows, ui.as_deref()).unwrap_or(Vec2::new(1280.0, 720.0));
-        let strip = crate::hud::ledge::players::laid_out(&strips);
-        let foot = drawer::drawer_foot(duel.replay.is_some());
-        let clear = held.place(window, strip, foot, place::Asking::Map);
-        let cap = prefs.as_deref().and_then(|prefs| {
-            prefs
-                .keymap()
-                .chords(baylee_client_core::prefs::Action::Cancel)
-                .first()
-                .map(baylee_client_core::prefs::Chord::display)
-        });
+    let Standing { drawn, input, turn } = &mut *state;
+    let input = input.of(&held.input);
+    let ui = held.ui.as_deref();
+    let next = held.art.as_ref().and_then(|_| {
+        if duel.dungeons.open.is_none() && !sheet_asked(&duel) {
+            return None;
+        }
         let touch = input == InputClass::Touch;
         let hold = Hold {
-            window,
-            lift: clear.lift,
-            touch: touch.then(|| Controls::touch(ui.as_deref().map_or(1.0, |ui| ui.0))),
+            window: scale::window_space(&held.windows, ui).unwrap_or(Vec2::new(1280.0, 720.0)),
+            touch: touch.then(|| Controls::touch(ui.map_or(1.0, |ui| ui.0))),
+            prefs: held.prefs.as_deref(),
         };
-        reading(&duel, Lang::of(&settings.lang), hold, cap)
-    } else {
-        held.forget();
-        None
+        reading(&duel, Lang::of(&held.settings.lang), hold)
+    });
+    let still = held.prefs.as_ref().is_some_and(|p| p.all().reduce_motion);
+    let leafed = !still
+        && !standing.is_empty()
+        && drawn
+            .as_ref()
+            .zip(next.as_ref())
+            .is_some_and(|(last, next)| last.shown.dungeon != next.shown.dungeon);
+    let ready = turn.step(leafed, held.time.delta_secs());
+    for mut blank in &mut blanks {
+        if blank.color.alpha().to_bits() != turn.0.to_bits() {
+            blank.color.set_alpha(turn.0);
+        }
+    }
+    if !ready || (*drawn == next && standing.is_empty() == next.is_none()) {
+        return;
+    }
+    let last = std::mem::replace(drawn, next);
+    let (Some(reading), Some(art), Ok(root)) =
+        (drawn.as_ref(), held.art.as_deref(), roots.single())
+    else {
+        *turn = Turn::default();
+        for sheet in &standing {
+            if still {
+                commands.entity(sheet).try_despawn();
+            } else {
+                close(&mut commands, sheet);
+            }
+        }
+        return;
     };
-    if *last == next && standing.is_empty() == next.is_none() {
+    let mut pen = Pen {
+        commands: &mut commands,
+        fonts: &held.fonts,
+        art,
+        reading,
+    };
+    // The veil and the paper stay while the same sheet is written on afresh.
+    let same = last.is_some_and(|last| {
+        last.paper.sheet == reading.paper.sheet
+            && last.question.is_some() == reading.question.is_some()
+    });
+    if same && !standing.is_empty() {
+        for (at, layer) in &layers {
+            pen.commands.entity(at).despawn_related::<Children>();
+            match layer {
+                Layer::Ink => pen.ink(at),
+                Layer::Words => pen.words(at),
+            }
+        }
         return;
     }
     for sheet in &standing {
-        commands.entity(sheet).try_despawn();
+        pen.commands.entity(sheet).try_despawn();
     }
-    *last = next;
-    let (Some(reading), Ok(root)) = (last.as_ref(), roots.single()) else {
-        return;
-    };
-    let sheet = reading.spawn(&mut commands, &fonts, sheets.as_deref());
+    // A new sheet comes down blank and its drawing comes up out of it.
+    if !still && standing.is_empty() {
+        turn.0 = 1.0;
+    }
+    let sheet = pen.sheet(turn.0);
     crate::hud::add_child_if_alive(&mut commands, root, sheet);
 }
 
-impl Reading {
-    fn spawn(&self, commands: &mut Commands, fonts: &UiFonts, sheets: Option<&UiSheets>) -> Entity {
-        let phone = self.page.finger.is_some();
-        let mut band = drawer::root_node();
-        if phone {
-            band.bottom = px(0);
-        } else if let Val::Px(foot) = band.bottom {
-            band.bottom = px(foot + self.lift);
-        }
-        let rung = if phone { crate::hud::Z_SHEET } else { Z_LOG };
-        let band = commands
-            .spawn((DungeonSheet, band, ZIndex(rung), Pickable::IGNORE))
-            .id();
-        let sheet = commands
+/// Sends `sheet` off the table. It is no map any more from now on: nothing on
+/// it is pressed, read or walked.
+fn close(commands: &mut Commands, sheet: Entity) {
+    commands
+        .entity(sheet)
+        .remove::<DungeonSheet>()
+        .insert(Closes::default())
+        .remove_recursive::<Children, (ChoiceButton, MenuButton, PromptButton, DungeonChip)>()
+        .remove_recursive::<Children, (MapRoom, MapMarker, MapWords, MapCursor)>()
+        .remove_recursive::<Children, (Layer, Blank, Opens, Moves)>()
+        .insert_recursive::<Children>(Pickable::IGNORE);
+}
+
+impl Pen<'_, '_, '_> {
+    /// The veil, the paper and everything on it, `blank` of it still under
+    /// the paper.
+    pub(super) fn sheet(&mut self, blank: f32) -> Entity {
+        let reading = self.reading;
+        let paper = &reading.paper;
+        let size = paper.sheet.max - paper.sheet.min;
+        let root = self
+            .commands
             .spawn((
+                DungeonSheet,
                 Node {
-                    width: px(self.page.inner + 2.0 * PAD + 2.0),
-                    flex_direction: FlexDirection::Column,
-                    row_gap: px(8),
-                    padding: UiRect::axes(px(PAD), px(10)),
-                    border: UiRect::all(px(1)),
-                    border_radius: super::super::sheet_radius(),
-                    ..default()
+                    overflow: Overflow::clip(),
+                    ..full()
                 },
-                BackgroundColor(palette::DOCK_GROUND),
-                BorderColor::all(palette::DOCK_EDGE),
-                palette::elevation_upward(),
+                ZIndex(Z_SHEET),
+                Pickable::IGNORE,
             ))
             .id();
-        let head = drawer::sheet::spawn_choice_head(
-            commands,
-            fonts,
-            &drawer::sheet::Head {
-                title: self.title.to_string(),
-                detail: self.completed.iter().cloned().collect(),
-                source: None,
-                folded: false,
-            },
-            None,
-            (MenuAction::CloseDungeon, self.cap.as_deref()),
-            None,
-            (self.controls, None),
-        );
-        let row = chips(commands);
-        for (player, said) in &self.chips {
-            let chip = chip(
-                commands,
-                fonts,
-                said,
-                *player == self.page.player,
-                &self.page,
-            );
-            commands.entity(chip).insert((
-                DungeonChip { player: *player },
-                MenuButton {
-                    action: MenuAction::ShowDungeon(*player),
-                },
-            ));
-            commands.entity(row).add_child(chip);
+        let veil = self
+            .commands
+            .spawn((
+                full(),
+                BackgroundColor(VEIL),
+                Opens::new(Part::Veil),
+                Part::Veil,
+                ChildOf(root),
+            ))
+            .id();
+        if reading.question.is_some() {
+            // The question stands until it is answered; what lies under the
+            // veil is still pointed at to be read.
+            self.commands.entity(veil).insert(Pickable::IGNORE);
+        } else {
+            self.commands.entity(veil).insert(MenuButton {
+                action: MenuAction::CloseDungeon,
+            });
         }
-        let page = self.page.spawn(commands, fonts, sheets, self.lang);
-        commands.entity(sheet).add_children(&[head, row, page]);
-        commands.entity(band).add_child(sheet);
-        band
+        let whole = Rect::from_corners(Vec2::ZERO, Vec2::new(1480.0, 734.0));
+        let sheet = self
+            .commands
+            .spawn((
+                boxed(paper.sheet.min, size),
+                picture(&self.art.sheet, whole, Color::WHITE),
+                Opens::new(Part::Sheet),
+                Part::Sheet,
+                ChildOf(root),
+            ))
+            .id();
+        let ink = self.layer(sheet, Layer::Ink);
+        // The middle of the same paper over what is painted: its edge is
+        // nowhere to be seen, because the two are one picture.
+        let inner = Vec2::splat(0.06);
+        self.commands.spawn((
+            Blank,
+            Part::Blank,
+            boxed(inner * size, (Vec2::ONE - 2.0 * inner) * size),
+            picture(
+                &self.art.sheet,
+                Rect::from_corners(inner * whole.max, (Vec2::ONE - inner) * whole.max),
+                Color::WHITE.with_alpha(blank),
+            ),
+            Pickable::IGNORE,
+            ChildOf(sheet),
+        ));
+        let words = self.layer(sheet, Layer::Words);
+        self.commands
+            .entity(words)
+            .insert((Opens::new(Part::Words), Part::Words));
+        self.commands.entity(ink).insert(Part::Ink);
+        self.ink(ink);
+        self.words(words);
+        root
+    }
+
+    fn layer(&mut self, sheet: Entity, layer: Layer) -> Entity {
+        self.commands
+            .spawn((layer, full(), Pickable::IGNORE, ChildOf(sheet)))
+            .id()
     }
 }

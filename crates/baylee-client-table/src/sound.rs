@@ -230,7 +230,13 @@ fn group(cue: Cue) -> Channel {
         | Cue::Day
         | Cue::Night
         | Cue::Crowned
-        | Cue::Initiative => Channel::Atmosphere,
+        | Cue::Initiative
+        | Cue::MyRingTempts
+        | Cue::TheirRingTempts
+        | Cue::MyRoomEntered
+        | Cue::TheirRoomEntered
+        | Cue::MyDungeonCompleted
+        | Cue::TheirDungeonCompleted => Channel::Atmosphere,
         _ => Channel::Battlefield,
     }
 }
@@ -278,8 +284,11 @@ pub fn play_the_cues(
         .as_ref()
         .map_or(1.0, |s| s.text_size.factor());
     for beat in audible(&beats, mix, room) {
-        let cycle = if beat.cue == Cue::YourMove
-            && let Some(voices) = effects.voices.as_mut()
+        // What comes often never sounds twice alike.
+        let cycle = if matches!(
+            beat.cue,
+            Cue::YourMove | Cue::MyRoomEntered | Cue::TheirRoomEntered
+        ) && let Some(voices) = effects.voices.as_mut()
         {
             let cycle = voices.priority_cycle;
             voices.priority_cycle = cycle.wrapping_add(1);
@@ -309,7 +318,13 @@ fn rank(cue: Cue) -> u8 {
         Cue::MyLifeLost | Cue::MyLifeGained | Cue::Countered => 1,
         Cue::TheirLifeLost | Cue::TheirLifeGained => 2,
         Cue::CreatureShrank => 3,
-        Cue::CreatureGrew | Cue::Crowned | Cue::Initiative => 4,
+        Cue::CreatureGrew
+        | Cue::Crowned
+        | Cue::Initiative
+        | Cue::MyRingTempts
+        | Cue::TheirRingTempts
+        | Cue::MyDungeonCompleted
+        | Cue::TheirDungeonCompleted => 4,
         Cue::CardDrawn | Cue::Discarded => 5,
         Cue::LandPlayed | Cue::SpellCast | Cue::Activated => 6,
         _ => 7,

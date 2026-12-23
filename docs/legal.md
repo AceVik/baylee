@@ -124,6 +124,13 @@ The gallery uses no third-party game artwork or card data. The
 [image terms](https://scryfall.com/docs/api/images) both returned HTTP 403
 during this review.
 
+The Ring's emblem and the painted dungeon map (23 December 2026) are generated
+from text prompts alone: a plain gold band without inscription, and scenes of
+the kind of a room (a cave, a forge). No printed dungeon card, film or game was
+a reference or is imitated; room names and effects are the game's data and
+stand in no picture. Prompts and job numbers are beside the pictures, in
+`art/baylee/table/ring/README.md` and `art/baylee/table/dungeon/README.md`.
+
 The 16 November run-ending/editor pass rechecked the same
 [Fan Content Policy and FAQ](https://company.wizards.com/en/legal/fancontentpolicy).
 The victory and defeat landscapes are original generated fantasy settings,
@@ -738,6 +745,10 @@ not a broader legal approval.
    19.12.2026), so no attribution is required and the free plan's
    non-commercial limit does not apply; keep the provider terms and use
    restrictions above with the files. The music below is unchanged.
+
+   On 23 December 2026 three further takes were made with Mirelo on
+   Higgsfield from text alone, for the Ring's temptation and the dungeons;
+   the same register describes them.
 
    [Higgsfield's terms](https://higgsfield.ai/terms-of-use-agreement),
    checked 13 December 2026, §4.4 allow users to “transfer or sublicense

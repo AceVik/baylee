@@ -64,7 +64,14 @@ fn excerpt(source: &str, from: usize, to: usize, speed: f32) -> Vec<f32> {
         .collect();
     assert!(cut.len() > frame(18), "empty cut from {path}");
     let last = cut.len() - 1;
-    let fade = (last / 3).min(frame(180));
+    // What rings on is let go slowly.
+    let ends = match source {
+        "tempt" => 900,
+        "completed" => 800,
+        "room" => 400,
+        _ => 180,
+    };
+    let fade = (last / 3).min(frame(ends));
     for (i, s) in cut.iter_mut().enumerate() {
         let edge = (i as f32 / frame(2) as f32)
             .min((last - i) as f32 / fade as f32)
