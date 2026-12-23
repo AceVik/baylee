@@ -25,10 +25,9 @@ fn a_complete_set_and_an_unfinished_one_never_share_a_tab() {
             set.missing_names.clear();
             set.replaced = vec!["Contract from Below".into()];
         }
-        1 => set.missing = 12,
-        _ => {}
+        _ => set.missing = 12,
     });
-    let (whole, short) = (&sets[0], &sets[1]);
+    let whole = &sets[0];
     press(&mut app, Press::Draft(Action::Tab(Tab::Sets)));
     let shown = said(&mut app);
     assert!(shown.contains(&whole.name) && shown.contains(&whole.code));
@@ -60,13 +59,18 @@ fn a_complete_set_and_an_unfinished_one_never_share_a_tab() {
 
     press(&mut app, Press::Draft(Action::Tab(Tab::Baylee)));
     let shown = said(&mut app);
-    assert!(shown.contains(&short.name) && shown.contains("12 missing"));
+    let state = lobby(&app);
+    let short = state.draft.sets(state)[0];
+    assert_ne!(short.code, whole.code);
+    assert!(
+        shown.contains(&short.name) && shown.contains("12 missing"),
+        "{shown}"
+    );
 }
 
 fn picking() -> (App, Pod) {
-    let mut app = desk();
     let pod = Pod::default();
-    lobby_mut(&mut app).draft_fixture = Some(pod.clone());
+    let mut app = desk_at(Some(&pod));
     for _ in 0..4 {
         app.update();
     }
@@ -195,10 +199,9 @@ fn a_gateway_without_standings_still_offers_the_match() {
 /// so, offers nothing and asks no more; opened again, it asks again.
 #[test]
 fn a_gateway_without_drafts_is_said_to_have_none() {
-    let mut app = desk();
     let pod = Pod::default();
     pod.none();
-    lobby_mut(&mut app).draft_fixture = Some(pod.clone());
+    let mut app = desk_at(Some(&pod));
     lobby_mut(&mut app).draft.interval = f32::MAX;
     for _ in 0..3 {
         app.update();
@@ -228,10 +231,9 @@ fn a_gateway_without_drafts_is_said_to_have_none() {
 /// nothing to start.
 #[test]
 fn a_guest_joins_an_open_pod_and_waits() {
-    let mut app = desk();
     let pod = Pod::default();
     pod.invite("Dominaria");
-    lobby_mut(&mut app).draft_fixture = Some(pod.clone());
+    let mut app = desk_at(Some(&pod));
     lobby_mut(&mut app).draft.interval = f32::MAX;
     for _ in 0..4 {
         app.update();

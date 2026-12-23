@@ -412,7 +412,7 @@ fn press_target(app: &mut App, wanted: Press) -> Entity {
     let found = query.iter(app.world()).find(|(_, press)| **press == wanted);
     match found {
         Some((entity, _)) => entity,
-        None => panic!("{wanted:?} is on screen"),
+        None => panic!("{wanted:?} is not on screen: {:?}", presses(app)),
     }
 }
 

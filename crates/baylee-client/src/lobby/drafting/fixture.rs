@@ -106,7 +106,7 @@ impl Pod {
             inner.lost -= 1;
             return None;
         }
-        if inner.old {
+        if inner.old || inner.none {
             return Some((404, Vec::new()));
         }
         let body = if path.ends_with("/standings") {

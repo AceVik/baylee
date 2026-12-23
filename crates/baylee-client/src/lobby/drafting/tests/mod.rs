@@ -31,6 +31,11 @@ fn lobby_mut(app: &mut App) -> Mut<'_, LobbyState> {
 
 /// A signed-in lobby with the draft's page open, and no gateway behind it.
 fn desk() -> App {
+    desk_at(None)
+}
+
+/// The same in front of a pretended gateway.
+fn desk_at(pod: Option<&Pod>) -> App {
     let mut app = headless();
     {
         let mut state = lobby_mut(&mut app);
@@ -39,6 +44,7 @@ fn desk() -> App {
             username: None,
         });
         state.lobby.apply(LobbyEvent::Decks(vec![]));
+        state.draft_fixture = pod.cloned();
         state.hub = Hub::Play;
         state.draft = Desk {
             open: true,
@@ -258,6 +264,14 @@ fn mine(app: &App) -> Vec<baylee_core::ids::CardIndex> {
     main
 }
 
+/// A look into the library and back to the lobby's first page.
+fn away(app: &mut App) {
+    for hub in [Hub::Decks, Hub::Play] {
+        lobby_mut(app).hub = hub;
+        app.update();
+    }
+}
+
 /// The library is one press away while a deck is built, and the way back led
 /// to the suggested deck: every change was gone without a word.
 #[test]
@@ -290,13 +304,13 @@ fn a_draft_deck_survives_a_look_into_the_library() {
     assert!(super::builds(lobby(&app)));
     assert_eq!(mine(&app), before);
     press(&mut app, Press::Build(BuildPress::CloseBuilder));
-    press(&mut app, Press::Draft(Action::Close));
+    away(&mut app);
     press(&mut app, Press::Draft(Action::Open));
     answer(&mut app, What::Read, Ok(data.clone()));
     assert_eq!(mine(&app), before);
     press(&mut app, Press::Build(BuildPress::CloseBuilder));
     // Another session never sees it.
-    press(&mut app, Press::Draft(Action::Close));
+    away(&mut app);
     lobby_mut(&mut app).gateway_epoch += 1;
     app.update();
     press(&mut app, Press::Draft(Action::Open));
@@ -317,7 +331,6 @@ fn a_changed_draft_deck_is_submitted_before_the_time_runs_out() {
     };
     for (left, goes) in [(30, false), (4, true)] {
         let (mut app, _) = building(left);
-        app.update();
         assert_eq!(writing(&app), goes, "{left} s left");
         lobby_mut(&mut app).draft.request = None;
         app.update();

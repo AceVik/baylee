@@ -17,7 +17,8 @@ fn grid(count: usize, width: f32, height: f32, gap: f32) -> (usize, usize, f32, 
 fn a_pack_has_the_sizes_of_the_design() {
     for (area, count, columns, rows, width, height) in [
         ((1488.0, 864.0), 15, 5, 3, 200.0, 280.0),
-        ((1488.0, 864.0), 14, 5, 3, 200.0, 280.0),
+        // Two full rows of seven are a little larger than three with a gap.
+        ((1488.0, 864.0), 14, 7, 2, 200.0, 280.0),
         ((1488.0, 864.0), 8, 4, 2, 260.0, 363.0),
         ((932.0, 544.0), 15, 5, 3, 124.0, 173.0),
         ((932.0, 544.0), 14, 5, 3, 124.0, 173.0),

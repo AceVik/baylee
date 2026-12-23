@@ -6,9 +6,8 @@ use bevy::input::keyboard::Key;
 
 /// A signed-in lobby in front of a pretended gateway.
 fn with_a_gateway() -> (App, Pod) {
-    let mut app = desk();
     let pod = Pod::default();
-    lobby_mut(&mut app).draft_fixture = Some(pod.clone());
+    let mut app = desk_at(Some(&pod));
     // The list of sets and the first reading.
     for _ in 0..4 {
         app.update();
