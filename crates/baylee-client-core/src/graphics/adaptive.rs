@@ -13,6 +13,8 @@ pub struct LoadWindow {
     good_seconds: f32,
     /// Frames longer than [`STALL`], one after another.
     long: u8,
+    /// Seconds of the scene's arrival still to be passed over.
+    arriving: f32,
 }
 
 /// Longer than this is a stall, unless the next frames are as long.
@@ -21,7 +23,23 @@ const STALL: f32 = 0.25;
 /// Longer than this and the app was suspended.
 const ASLEEP: f32 = 2.0;
 
+/// How long a scene is still loading once it is there. A long frame counts
+/// for no more than [`STALL`], or three of them would be the whole of it.
+const ARRIVAL: f32 = 4.0;
+
+/// Fewer frames than this are a stall, however long they took.
+const FEWEST: u32 = 8;
+
 impl LoadWindow {
+    /// A scene begins or changes: its first seconds load what it shows, and
+    /// say nothing of what it costs to draw.
+    pub fn arrive(&mut self) {
+        self.seconds = 0.;
+        self.frames = 0;
+        self.long = 0;
+        self.arriving = ARRIVAL;
+    }
+
     /// Suspended apps, 30 Hz film playback and loading stalls are not samples
     /// of the cost of interactive rendering. Probe only while targeting 60+.
     /// One long frame is a stall and is passed over; the third in a row is how
@@ -37,17 +55,26 @@ impl LoadWindow {
             self.long = 0;
             return;
         }
-        self.long = if dt > STALL {
-            self.long.saturating_add(1)
+        if self.arriving > 0. {
+            self.arriving -= dt.min(STALL);
+            return;
+        }
+        if dt > STALL {
+            self.long = self.long.saturating_add(1);
         } else {
-            0
-        };
+            if (3..FEWEST).contains(&u32::from(self.long)) {
+                // Over after a few: a stall after all, and not to be counted.
+                self.seconds = 0.;
+                self.frames = 0;
+            }
+            self.long = 0;
+        }
         if (1..3).contains(&self.long) {
             return;
         }
         self.seconds += dt;
         self.frames += 1;
-        if self.seconds < 2.5 {
+        if self.seconds < 2.5 || self.frames < FEWEST {
             return;
         }
         // 2.5 s at 10 kHz is still exact in f32.
@@ -76,9 +103,87 @@ impl LoadWindow {
     }
 }
 
+/// Whether a film keeps up with its clock. What a browser says of its own
+/// decoder is not always so, and a decoder too slow for a film shows it.
+#[derive(Debug, Default)]
+pub struct FilmWindow {
+    seconds: f32,
+    late: f32,
+}
+
+/// A picture this old is late: a decoder fast enough for the film has caught
+/// up with any stall of the page long before.
+const LATE: f32 = 0.25;
+
+impl FilmWindow {
+    /// One look at the film, `dt` seconds after the last, with its newest
+    /// picture `behind` seconds old. True when the pictures were late for most
+    /// of three seconds.
+    pub fn observe(&mut self, dt: f32, behind: f32) -> bool {
+        if dt > STALL {
+            // The page stood still, which says nothing of the decoder.
+            return false;
+        }
+        self.seconds += dt;
+        if behind > LATE {
+            self.late += dt;
+        }
+        if self.seconds < 3. {
+            return false;
+        }
+        let late = self.late > self.seconds * 0.6;
+        *self = Self::default();
+        late
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Three long frames while a scene loaded took the edge smoothing away
+    /// for twelve seconds.
+    #[test]
+    fn what_a_scene_loads_is_not_what_it_costs() {
+        let mut sample = LoadWindow::default();
+        for _ in 0..3 {
+            sample.observe(0.9, Pace::Fps(60), true);
+        }
+        for _ in 0..300 {
+            sample.observe(1. / 60., Pace::Fps(60), true);
+        }
+        assert!(!sample.constrained(), "three frames are a stall");
+        sample.arrive();
+        for _ in 0..12 {
+            sample.observe(0.3, Pace::Fps(60), true);
+        }
+        for _ in 0..300 {
+            sample.observe(1. / 60., Pace::Fps(60), true);
+        }
+        assert!(!sample.constrained(), "nor are a scene's first seconds");
+        sample.arrive();
+        for _ in 0..60 {
+            sample.observe(0.3, Pace::Fps(60), true);
+        }
+        assert!(sample.constrained(), "a slow machine stays slow");
+    }
+
+    #[test]
+    fn a_film_is_late_when_its_decoder_is_and_not_when_the_page_was() {
+        let frame = 1. / 60.;
+        let mut slow = FilmWindow::default();
+        // Half the film's speed: half a second more behind with each second.
+        #[allow(clippy::cast_precision_loss)]
+        let late = (0..360).any(|n| slow.observe(frame, n as f32 * frame / 2.));
+        assert!(late);
+        let mut quick = FilmWindow::default();
+        for n in 0..3600_u16 {
+            // A page that stood still every five seconds, and caught up.
+            let dt = if n % 300 == 0 { 1.2 } else { frame };
+            let behind = if n % 300 < 30 { 0.6 } else { 0.02 };
+            assert!(!quick.observe(dt, behind), "at {n}");
+        }
+    }
 
     #[test]
     fn film_pacing_and_backgrounding_do_not_teach_a_false_gpu_limit() {
