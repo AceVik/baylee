@@ -643,7 +643,6 @@ mod tests {
 
     #[test]
     fn every_profile_is_blind_to_an_opponents_hidden_cards() {
-        let forest = baylee_cards::decks::by_name("Forest").unwrap();
         let island = baylee_cards::decks::by_name("Island").unwrap();
         let mut preset = forest_preset();
         let entry = preset.seats[1].deck[0];
