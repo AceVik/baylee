@@ -371,6 +371,25 @@ pub(crate) fn identity(view: &PlayerView, id: ObjectId) -> Option<CardIdentity> 
         .or_else(|| view.object(id).and_then(|o| o.card))
 }
 
+/// The emerge an effect of this seat's gives the spell `face` makes, at its
+/// mana cost (Xeketh, Herigast): the view names no grant, so any permanent
+/// of the seat that prints one stands for it. Only the order of what is
+/// sacrificed is read off this; the engine names what may be.
+fn given_emerge(view: &PlayerView, face: &FaceDef) -> Option<baylee_cards_dsl::Emerge> {
+    view.battlefield_of(resource_player(view))
+        .filter_map(|permanent| permanent.card)
+        .filter_map(|card| Some((baylee_cards::by_index(card.index)?, usize::from(card.face))))
+        .flat_map(|(def, up)| def.abilities_for_face(up))
+        .any(|ability| {
+            matches!(
+                ability,
+                AbilityDef::Static(sa)
+                    if matches!(sa.modifier, baylee_cards_dsl::Modifier::GrantEmergeCardManaCost)
+            )
+        })
+        .then(|| baylee_cards_dsl::Emerge::creature(face.mana_cost))
+}
+
 /// Everything this seat could cast before any mana floats: its hand, its
 /// commanders, and whatever the view says it has flashback for.
 ///
@@ -905,7 +924,7 @@ impl HeuristicAgent {
             .casting
             .and_then(|c| identity(view, c))
             .and_then(face)
-            .and_then(|f| f.emerge)
+            .and_then(|f| f.emerge.or_else(|| given_emerge(view, f)))
             && let Some(seat) = view.seat(resource_player(view))
         {
             let untapped_mana = view

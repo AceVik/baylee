@@ -255,6 +255,10 @@ pub struct CastWizard {
     pub squad: u8,
     /// The permanent chosen to sacrifice for `Emerge` (`CR 702.119c`).
     pub emerge_sacrifice: Option<ObjectId>,
+    /// The emerge costs among `options` ([`CastWays::emerges`]), fixed as the
+    /// cast is announced: what gives the spell emerge may itself be the
+    /// permanent sacrificed.
+    pub emerges: Vec<(usize, baylee_cards_dsl::Emerge)>,
     /// How many times the replicate cost is paid.
     pub replicated: u8,
     /// How many conspire instances were accepted (`CR 702.78a–b`).
@@ -375,6 +379,19 @@ pub(crate) struct AltCastWizardState {
     pub selected: Option<casting::AltCastGrantRoute>,
 }
 
+/// What `Engine::cast_ways` found: the ways themselves, and what the wizard
+/// must know of one beyond the kind and the price it is offered under. Both
+/// lists name an option by its position in `options`.
+pub(crate) struct CastWays {
+    /// The ways, as they are offered.
+    pub options: Vec<CastModeDesc>,
+    /// Continuous `MayCastWithAltCost` routes.
+    pub alt_routes: Vec<(usize, casting::AltCastGrantRoute)>,
+    /// The emerge cost each `CastModeKind::Emerge` is: a card can have two
+    /// ([`casting::effective_emerge_costs`]).
+    pub emerges: Vec<(usize, baylee_cards_dsl::Emerge)>,
+}
+
 /// Boxed per-player targeting progress for
 /// [`baylee_cards_dsl::TargetConstraint::OnePerPlayer`] on [`CastWizard`].
 #[derive(Debug, Clone, Hash)]
@@ -402,6 +419,15 @@ pub(crate) struct OnePerPlayerBindings {
 impl CastWizard {
     pub(in crate::engine) fn selected_alt_grant(&self) -> Option<casting::AltCastGrantRoute> {
         self.alt_cast.as_deref().and_then(|s| s.selected)
+    }
+
+    /// The emerge cost this cast pays, once its way is chosen.
+    pub(in crate::engine) fn chosen_emerge(&self) -> Option<baylee_cards_dsl::Emerge> {
+        let chosen = usize::from(self.chosen_option_index?);
+        self.emerges
+            .iter()
+            .find(|(at, _)| *at == chosen)
+            .map(|&(_, emerge)| emerge)
     }
     pub(super) fn clause_first_targets(
         &self,
@@ -493,6 +519,7 @@ impl CastWizard {
             gift_recipient: None,
             squad: 0,
             emerge_sacrifice: None,
+            emerges: Vec::new(),
             replicated: 0,
             conspired: 0,
             conspire_cursor: 0,
@@ -1001,8 +1028,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let pay_in_window = !self.commanded_card(card)
             && casting::can_cast(&self.state, &self.lookup, player, card).is_err()
             && self.compute_legal(player).payable.contains(&card);
-        let (options, alt_cost_routes) =
-            self.cast_options_with_routes(player, card, pay_in_window)?;
+        let CastWays {
+            options,
+            alt_routes: alt_cost_routes,
+            emerges,
+        } = self.cast_ways(player, card, pay_in_window)?;
         let plot_modal = self.is_plot_only_modal(player, card);
         let alt_cast = (!alt_cost_routes.is_empty()).then(|| {
             Box::new(AltCastWizardState {
@@ -1020,6 +1050,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 casting::Paying::FromThePool
             },
             started: (!self.commanded_card(card)).then(|| self.cast_start()),
+            emerges,
             ..CastWizard::new(card, player, WizardStage::ChooseMode, options)
         });
         if wizard.options.len() == 1 {

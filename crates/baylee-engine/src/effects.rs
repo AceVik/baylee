@@ -189,6 +189,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::GrantReplicateCardManaCost
         | Modifier::GrantRipple(_)
         | Modifier::GrantBlitzCardManaCost
+        | Modifier::GrantEmergeCardManaCost
         | Modifier::GrantProwl(_)
         | Modifier::GrantFreerunning(_)
         | Modifier::GrantMiracle(_)
@@ -933,6 +934,7 @@ impl EffectTable {
                     | Modifier::FirstSpellEachTurnCostAdjust { .. }
                     | Modifier::GrantAffinity(_)
                     | Modifier::GrantBlitzCardManaCost
+                    | Modifier::GrantEmergeCardManaCost
                     | Modifier::GrantProwl(_)
                     | Modifier::GrantFreerunning(_)
                     | Modifier::GrantMiracle(_)
@@ -2696,6 +2698,7 @@ mod tests {
             Modifier::GrantReplicateCardManaCost,
             Modifier::GrantRipple(4),
             Modifier::GrantBlitzCardManaCost,
+            Modifier::GrantEmergeCardManaCost,
             Modifier::GrantProwl(baylee_core::mana::ManaCost::ZERO),
             Modifier::GrantFreerunning(baylee_core::mana::ManaCost::ZERO),
             Modifier::GrantsHarmonizeManaCost,

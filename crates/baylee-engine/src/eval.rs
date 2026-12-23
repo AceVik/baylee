@@ -843,6 +843,7 @@ pub(crate) fn matches_projected_with_choices(
         Filter::CastForBlitz => obj.riders.contains(&crate::object::Rider::Blitzed),
         Filter::CastForFlashback => obj.riders.contains(&crate::object::Rider::Flashback),
         Filter::CastForDash => obj.riders.contains(&crate::object::Rider::Dashed),
+        Filter::Emerged => obj.riders.contains(&crate::object::Rider::Emerged),
         Filter::FirstMatchingSpellThisTurn(inner) => {
             let items = &state.per_turn.cast_spells_this_turn.items;
             let limit = items

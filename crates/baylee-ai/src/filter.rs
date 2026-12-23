@@ -614,6 +614,7 @@ impl HeuristicAgent {
         | Filter::TargetsYouControl(_)
         | Filter::HasRampage
         | Filter::HasToxic
+        | Filter::Emerged
         | Filter::HasCumulativeUpkeep
         | Filter::BlockingSource
         | Filter::SpellTargetingAffected

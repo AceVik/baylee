@@ -473,7 +473,11 @@ pub fn take_the_chosen_cast_mode(duel: &mut Duel) {
     if *player != seat || *object != card {
         return;
     }
-    let at = options.iter().position(|option| option.kind == kind);
+    let at = castmodes::way_at_price(
+        options.iter().map(|option| (option.kind, option.cost)),
+        kind,
+        duel.cast_price,
+    );
     duel.cast_answer = None;
     let Some(at) = at else {
         duel.last_error = Some(Refusal::Said(Phrase::CastModeWithdrawn));

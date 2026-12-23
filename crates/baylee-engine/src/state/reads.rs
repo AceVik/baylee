@@ -1231,6 +1231,15 @@ pub(crate) fn card_reads_zone_changes(def: &CardDef) -> bool {
     )
 }
 
+/// Whether `def` asks if a creature emerged (`Filter::Emerged`).
+pub(crate) fn card_reads_emerged(def: &CardDef) -> bool {
+    card_reads_filter_or_modifier(
+        def,
+        &|f| matches!(f, baylee_cards_dsl::Filter::Emerged),
+        &|_| false,
+    )
+}
+
 /// Whether `def` reads who exiled an exile-zone card (`Filter::ExiledByYou` or
 /// `AltCastZones::ExiledByYou`).
 pub(crate) fn card_reads_exiled_by(def: &CardDef) -> bool {

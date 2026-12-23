@@ -712,6 +712,16 @@ pub enum Filter {
     /// the inner filter, which is read for the same player: "an instant card
     /// with the same name as a card in your graveyard" (Frostpyre Arcanist).
     SharesNameWithCardInGraveyard(&'static Filter),
+    // --- lane hand (22.12.2026) ---
+    /// Emerged: the spell was cast for its emerge cost (CR 702.119a), or the
+    /// permanent is what such a spell became (CR 400.7d), whether the card
+    /// prints emerge or was given it: "whenever a creature you control
+    /// enters, if it emerged" (*Xeketh, Revenist Faithful*). A creature put
+    /// onto the battlefield, blinked or cast for any other cost did not
+    /// emerge. It is a fact of the past, so a condition that read it once
+    /// reads the same on resolution (CR 603.4). Recorded only while a card in
+    /// the game asks. Appended to preserve replay identities.
+    Emerged,
 }
 
 /// What kind of source produced mana a spell was cast with

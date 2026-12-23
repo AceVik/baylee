@@ -2596,6 +2596,15 @@ pub enum Modifier {
         /// Whose, relative to the effect's controller.
         who: crate::PlayerRel,
     },
+    // --- lane hand (22.12.2026) ---
+    /// Emerge (CR 702.119a) with an emerge cost equal to the spell's mana
+    /// cost, granted on the stack: "each sea monster spell you cast has
+    /// emerge. The emerge cost is equal to its mana cost" (*Xeketh, Revenist
+    /// Faithful*), "each creature spell you cast has emerge" (*Herigast,
+    /// Erupting Nullkite*). Beside an emerge the card prints it is a second
+    /// way to cast the spell, never instead of it. Appended to preserve
+    /// replay identities.
+    GrantEmergeCardManaCost,
 }
 
 /// What is done another way ([`Modifier::DoesInstead`]).
@@ -3159,6 +3168,7 @@ impl Modifier {
             | Self::GrantReplicateCardManaCost
             | Self::GrantRipple(_)
             | Self::GrantBlitzCardManaCost
+            | Self::GrantEmergeCardManaCost
             | Self::GrantProwl(_)
             | Self::GrantFreerunning(_)
             | Self::GrantMiracle(_)
@@ -4468,6 +4478,7 @@ mod tests {
             (Modifier::GrantReplicateCardManaCost, Layer::Ability),
             (Modifier::GrantRipple(4), Layer::Ability),
             (Modifier::GrantBlitzCardManaCost, Layer::Ability),
+            (Modifier::GrantEmergeCardManaCost, Layer::Ability),
             (
                 Modifier::GrantProwl(baylee_core::mana::ManaCost::ZERO),
                 Layer::Ability,
