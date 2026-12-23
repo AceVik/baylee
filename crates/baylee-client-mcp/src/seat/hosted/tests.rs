@@ -131,7 +131,7 @@ async fn a_temporarily_unverified_chair_can_resume_but_a_gone_chair_cannot() {
                     online:true, waiting:true, preset:preset::RoomSetup::default(),
                     format_policy:preset::TableFormat::Host, mode:mcp::Mode::Duel,
                     deck_format:None, engine_format:None, decision_secs:None,
-                    reconnect_secs:None, ban_list:None, seats:vec![],
+                    reconnect_secs:None, ban_list:None, admitted_formats:vec![], deck_rules_strict:false, seats:vec![],
                 }}))
                 .into_response()
             }

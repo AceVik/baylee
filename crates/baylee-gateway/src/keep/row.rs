@@ -8,6 +8,7 @@
 //! identity are the record's header.
 
 use crate::lobby::pool::SetDeck;
+use crate::lobby::rules::{self, RoomRules};
 use crate::lobby::{
     Delegate, HostedChair, Kept, LobbyGame, LobbySeat, LobbyState, RoomList, SeatKind,
 };
@@ -34,6 +35,11 @@ pub(crate) struct Row {
     pub(crate) format: Option<String>,
     /// The list the decks passed, as the room held it.
     pub(crate) list: Option<List>,
+    /// What the table held a deck to, where `format` and `list` cannot say
+    /// it. Absent for every other table, so such a row is what it was before
+    /// a table could admit several formats.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) rules: Option<Rules>,
     /// The custom starting state.
     pub(crate) setup: RoomSetup,
     /// Whether people with no chair may watch.
@@ -60,6 +66,42 @@ pub(crate) struct List {
     pub(crate) id: uuid::Uuid,
     /// The list and its cards.
     pub(crate) body: baylee_cardtext::ListBody,
+}
+
+/// A room's rules as a row holds them ([`RoomRules`]).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Rules {
+    /// The formats admitted.
+    pub(crate) formats: Vec<Admitted>,
+    /// The bans of the others.
+    pub(crate) bans: Bans,
+    /// Whether they had to be kept.
+    pub(crate) strict: bool,
+}
+
+/// One format of [`Rules`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Admitted {
+    /// Its key.
+    pub(crate) format: String,
+    /// Its own bans.
+    pub(crate) bans: Option<Bans>,
+    /// Its official list.
+    pub(crate) official: Option<List>,
+}
+
+/// The bans of [`Rules`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Bans {
+    /// The format's own.
+    Format,
+    /// None.
+    None,
+    /// A list's.
+    List(List),
 }
 
 /// One chair.
@@ -120,14 +162,13 @@ pub(crate) fn keepable(game: &LobbyGame) -> bool {
 impl Row {
     /// `game` as its row, or `None` when it is not kept ([`keepable`]).
     pub(crate) fn of(game: &LobbyGame) -> Option<Self> {
+        let (format, list) = game.rules.pair();
         keepable(game).then(|| Self {
             host: game.host.clone(),
             name: game.name.clone(),
-            format: game.format.clone(),
-            list: game.list.as_ref().map(|list| List {
-                id: list.id,
-                body: (*list.body).clone(),
-            }),
+            format: format.map(str::to_owned),
+            list: list.map(List::of),
+            rules: (!game.rules.is_pair()).then(|| Rules::of(&game.rules)),
             setup: game.setup.clone(),
             allow_spectators: game.allow_spectators,
             password_hash: game.password_hash.clone(),
@@ -147,8 +188,10 @@ impl Row {
         game.state = LobbyState::Playing;
         game.host = self.host;
         game.name = self.name;
-        game.format = self.format;
-        game.list = self.list.map(|list| RoomList::of(list.id, list.body));
+        game.rules = match self.rules {
+            Some(rules) => rules.room(),
+            None => RoomRules::of_pair(self.format, self.list.map(List::room)),
+        };
         game.setup = self.setup;
         game.allow_spectators = self.allow_spectators;
         game.password_hash = self.password_hash;
@@ -206,6 +249,65 @@ impl Row {
         accounts.sort();
         accounts.dedup();
         accounts
+    }
+}
+
+impl List {
+    fn of(list: &RoomList) -> Self {
+        Self {
+            id: list.id,
+            body: (*list.body).clone(),
+        }
+    }
+
+    fn room(self) -> RoomList {
+        RoomList::of(self.id, self.body)
+    }
+}
+
+impl Bans {
+    fn of(bans: &rules::Bans) -> Self {
+        match bans {
+            rules::Bans::Format => Self::Format,
+            rules::Bans::None => Self::None,
+            rules::Bans::List(list) => Self::List(List::of(list)),
+        }
+    }
+
+    fn room(self) -> rules::Bans {
+        match self {
+            Self::Format => rules::Bans::Format,
+            Self::None => rules::Bans::None,
+            Self::List(list) => rules::Bans::List(list.room()),
+        }
+    }
+}
+
+impl Rules {
+    fn of(rules: &RoomRules) -> Self {
+        let formats = rules.formats.iter().map(|one| Admitted {
+            format: one.format.clone(),
+            bans: one.bans.as_ref().map(Bans::of),
+            official: one.official.as_ref().map(List::of),
+        });
+        Self {
+            formats: formats.collect(),
+            bans: Bans::of(&rules.bans),
+            strict: rules.strict,
+        }
+    }
+
+    fn room(self) -> RoomRules {
+        let formats = self.formats.into_iter().map(|one| rules::Admitted {
+            format: one.format,
+            bans: one.bans.map(Bans::room),
+            official: one.official.map(List::room),
+        });
+        RoomRules {
+            formats: formats.collect(),
+            bans: self.bans.room(),
+            strict: self.strict,
+        }
     }
 }
 

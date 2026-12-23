@@ -297,6 +297,8 @@ async fn paired_tools_wait_for_their_own_decision_and_submit_once() {
                 decision_secs: None,
                 reconnect_secs: None,
                 ban_list: None,
+                admitted_formats: Vec::new(),
+                deck_rules_strict: false,
                 seats: vec![],
             },
             None,

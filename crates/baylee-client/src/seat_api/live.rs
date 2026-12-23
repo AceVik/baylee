@@ -138,6 +138,8 @@ fn play(assigned: bool) {
         decision_secs: None,
         reconnect_secs: None,
         ban_list: None,
+        admitted_formats: Vec::new(),
+        deck_rules_strict: false,
         seats: vec![],
     };
     table.publish_setup(0, rules, assigned.then(|| "Islands".into()), false);

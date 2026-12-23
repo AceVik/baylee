@@ -94,6 +94,7 @@ mod e2e_social_presence;
 mod e2e_social_reports;
 mod e2e_social_table;
 mod e2e_spectate;
+mod e2e_table_rules;
 mod e2e_terms;
 mod e2e_text;
 mod e2e_usernames;

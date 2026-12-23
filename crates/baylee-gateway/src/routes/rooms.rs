@@ -632,7 +632,7 @@ pub(crate) async fn set_seat(
         body.submitted_deck,
     )
     .await?;
-    let guard = match &chosen {
+    let mut guard = match &chosen {
         Some(_) => super::room_list::guard(&state, &id).await?,
         None => None,
     };
@@ -653,6 +653,9 @@ pub(crate) async fn set_seat(
             game.map(lobby::LobbyGame::ahead)
         };
         if let Some(mut table) = table {
+            if let Some(guard) = &mut guard {
+                guard.host_plays(&deck.format);
+            }
             table.terms.host_format = Some(deck.format.clone());
             table.judge(facts.as_ref());
         }

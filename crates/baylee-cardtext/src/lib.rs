@@ -61,6 +61,7 @@ mod deckcheck;
 mod entry;
 mod pick;
 mod poolfacts;
+mod tablerules;
 mod text;
 mod verify;
 mod wire;
@@ -76,6 +77,9 @@ pub use entry::{TextFace, TextPrinting, card_entry};
 pub use pick::{Layer, Printing, pick};
 pub use poolfacts::{
     CardFacts, CardLine, Legality, PoolFacts, PoolFactsBody, PoolSet, Printed, Rarity,
+};
+pub use tablerules::{
+    BansFrom, FormatPick, FormatTerms, HeldList, MAX_ADMITTED_FORMATS, RulesPick, TableTerms,
 };
 pub use text::{repair_braces, repair_printed_symbols, sentence_count, sentences, symbols};
 pub use verify::{Verdict, localized, localized_lines, verify};

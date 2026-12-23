@@ -13,6 +13,7 @@
 //! own ("A deck can have any number of cards named …") keeps to that in every
 //! shape, the singleton ones included. Whoever counts copies asks there.
 
+mod admitted;
 mod deck_rules;
 mod highlander;
 mod rules;
@@ -30,6 +31,7 @@ use baylee_core::types::{SupertypeSet, TypeSet};
 use crate::decks::{leader_of, may_lead_together};
 use deck_rules::definitions;
 
+pub use admitted::{DeckSize, admitted, same_format};
 pub use baylee_cardtext::{ListRules, ListStatus, PoolFacts, Problem, Report, Standing, Unchecked};
 pub use deck_rules::{circles_fit, limits_led_by, takes_any_identity};
 pub use highlander::{EUROPEAN_BANS, EUROPEAN_HIGHLANDER, HIGHLANDER, card_legality, catalog_key};

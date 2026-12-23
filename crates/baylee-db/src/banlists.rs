@@ -230,6 +230,23 @@ pub async fn held(db: &impl ConnectionTrait, id: Uuid) -> Result<Option<Banlist>
     .transpose()
 }
 
+/// The official list of `format`, where there is one.
+///
+/// # Errors
+///
+/// When the database fails.
+pub async fn official(db: &impl ConnectionTrait, format: &str) -> Result<Option<Banlist>, DbErr> {
+    db.query_one_raw(statement(
+        db,
+        &format!("SELECT {COLUMNS} FROM banlists b WHERE b.builtin AND b.format = $1"),
+        vec![format.into()],
+    ))
+    .await?
+    .as_ref()
+    .map(read)
+    .transpose()
+}
+
 /// Every card on the list, by oracle id.
 ///
 /// # Errors

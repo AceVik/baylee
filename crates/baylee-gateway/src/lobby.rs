@@ -15,6 +15,7 @@ use tokio::sync::{broadcast, mpsc, watch};
 pub(crate) mod giant;
 pub(crate) mod lineup;
 pub(crate) mod pool;
+pub(crate) mod rules;
 pub(crate) mod warnings;
 
 /// Lobby state of a game.
@@ -387,6 +388,13 @@ pub struct RoomList {
     pub rules: std::sync::Arc<baylee_cardtext::ListRules>,
 }
 
+/// Two copies of one version of a list say the same.
+impl PartialEq for RoomList {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id && self.body.row.version == other.body.row.version
+    }
+}
+
 impl RoomList {
     /// A copy of `list` as a room holds it.
     #[must_use]
@@ -455,14 +463,11 @@ pub struct LobbyGame {
     pub house_rules: baylee_core::preset::HouseRules,
     /// The custom starting state, visible to every participant.
     pub setup: baylee_core::preset::RoomSetup,
-    /// The format the host says the table plays, by Scryfall's key. Without
-    /// a list its deck checks are advisory.
-    pub format: Option<String>,
-    /// The list a deck must keep to here; `None` and everything may sit
-    /// down. While the room waits it is read again before every check; from
-    /// the moment the game starts it stays the version the decks passed, so
-    /// neither a refresh nor an edit can reach a running game.
-    pub list: Option<RoomList>,
+    /// What a deck is held to here. While the room waits its lists are read
+    /// again before every check; from the moment the game starts they stay
+    /// the versions the decks passed, so neither a refresh nor an edit can
+    /// reach a running game.
+    pub rules: rules::RoomRules,
     /// SHA-256 of the token the engine proves itself with. One game's worth
     /// of authority: it is issued when the engine is ordered and is useless
     /// for anything but attaching to this game.
@@ -836,8 +841,7 @@ impl LobbyGame {
             preset: None,
             house_rules: baylee_core::preset::HouseRules::new_table(),
             setup: baylee_core::preset::RoomSetup::default(),
-            format: None,
-            list: None,
+            rules: rules::RoomRules::default(),
             engine_token_hash: None,
             engine_job: None,
             agent_id: None,
@@ -894,10 +898,9 @@ impl LobbyGame {
             // which anybody could have said otherwise.
             house_rules: parent.house_rules.clone(),
             setup: parent.setup.clone(),
-            // The rules travel too. It is a new game, so the list is read
+            // The rules travel too. It is a new game, so its lists are read
             // again before it starts: what froze was the last game's.
-            format: parent.format.clone(),
-            list: parent.list.clone(),
+            rules: parent.rules.clone(),
             password_hash: parent.password_hash.clone(),
             next_seq: parent.next_seq,
             parent: Some(parent.id.clone()),
@@ -1575,16 +1578,21 @@ pub struct TableClock {
 
 /// What a table holds a deck to, as the caller sees it.
 ///
-/// @description What a table holds a deck to. A table with a list turns a
-/// deck it rejects away; one without takes every deck.
+/// @description What a table holds a deck to. `terms` says all of it;
+/// `format` and `list` say it to a client before 0.5.0, as far as one format
+/// and one list that must be kept can.
 /// @openapi
 #[derive(serde::Serialize)]
 pub struct TableRules {
-    /// @description The format the host says the table plays, by Scryfall's
-    /// key; `null` for none.
+    /// @description The one format the host says the table plays, by
+    /// Scryfall's key; `null` for none, and for several.
     format: Option<String>,
-    /// @description The list a deck must keep to; `null` for none.
+    /// @description The one list every deck must keep to; `null` for none,
+    /// for several, and where the table only warns.
     list: Option<TableList>,
+    /// @description The formats admitted, the bans that hold for each and
+    /// whether they must be kept.
+    terms: baylee_cardtext::TableTerms,
 }
 
 /// The list a table holds decks to, as the caller sees it.
@@ -1616,9 +1624,10 @@ impl TableRules {
                 .seats
                 .iter()
                 .any(|seat| seat.account_id.as_deref() == Some(me));
+        let (format, list) = game.rules.pair();
         Self {
-            format: game.format.clone(),
-            list: game.list.as_ref().map(|list| {
+            format: format.map(str::to_owned),
+            list: list.map(|list| {
                 let row = &list.body.row;
                 TableList {
                     builtin: row.builtin,
@@ -1627,6 +1636,7 @@ impl TableRules {
                     frozen: game.state != LobbyState::Waiting,
                 }
             }),
+            terms: game.table_terms(me),
         }
     }
 }
@@ -1846,7 +1856,7 @@ mod tests {
         assert!(warning(&game, "observer").is_none());
         // A host cannot repeatedly change a seated player's format to
         // discover what cards a different catalog would have rejected.
-        game.format = Some("commander".into());
+        game.rules = rules::RoomRules::of_pair(Some("commander".into()), None);
         game.review_decks(None, None);
         assert_eq!(warning(&game, "guest").unwrap()["format"], "commander");
         let changed = warning(&game, "host").unwrap();
@@ -1894,7 +1904,7 @@ mod tests {
         ];
         game.review_decks(Some(&facts), Some(1));
         for key in ["standard", "commander", "highlander"] {
-            game.format = Some(key.into());
+            game.rules = rules::RoomRules::of_pair(Some(key.into()), None);
             game.review_decks(Some(&facts), None);
             let guest = &game.seats[1];
             let private = game.warning_for(guest, "guest").unwrap();
