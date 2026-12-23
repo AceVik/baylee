@@ -167,6 +167,11 @@ FacedControllerDraws =
         [one] il suo controllore pesca una carta
        *[other] il suo controllore pesca { $count } carte
     }
+FacedControllerSurveils =
+    { $count ->
+        [one] il suo controllore guarda la prima carta del suo grimorio e può metterla nel suo cimitero
+       *[other] il suo controllore guarda le prime { $count } carte del suo grimorio e può metterne nel suo cimitero
+    }
 FacedMillDamage =
     { $count ->
         [one] il suo controllore macina una carta: danni a te pari al suo valore di mana

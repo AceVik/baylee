@@ -167,6 +167,11 @@ FacedControllerDraws =
         [one] son contrôleur pioche une carte
        *[other] son contrôleur pioche { $count } cartes
     }
+FacedControllerSurveils =
+    { $count ->
+        [one] son contrôleur regarde la carte du dessus de sa bibliothèque et peut la mettre dans son cimetière
+       *[other] son contrôleur regarde les { $count } cartes du dessus de sa bibliothèque et peut en mettre dans son cimetière
+    }
 FacedMillDamage =
     { $count ->
         [one] son contrôleur meule une carte : blessures pour vous égales à sa valeur de mana
