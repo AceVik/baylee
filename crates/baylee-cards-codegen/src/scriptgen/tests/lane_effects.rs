@@ -274,11 +274,15 @@ fn having_looked_ahead_this_turn_is_a_scry_or_a_surveil() {
     };
     says(
         &back("Count$YouScryThisTurn/Plus.Y"),
-        &["Condition::Any(&[Condition::ScriedThisTurn, Condition::SurveilledThisTurn])"],
+        &[
+            "Condition::AmountAtLeast(Amount::TimesDoneThisTurn(PlayerRel::You, &[TurnDeed::Scry, TurnDeed::Surveil]), 1)",
+        ],
     );
     says(
         &back("Count$YouSurveilThisTurn"),
-        &["Condition::SurveilledThisTurn"],
+        &[
+            "Condition::AmountAtLeast(Amount::TimesDoneThisTurn(PlayerRel::You, &[TurnDeed::Surveil]), 1)",
+        ],
     );
 }
 

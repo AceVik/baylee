@@ -38758,6 +38758,8 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "573a3afb-3a2a-41b7-ac1a-9685b90bffa3",
         &baylee_cards_2023_q1::hexgold_slash::CARD,
+    ),
+    (
         "574044cf-2e2f-4b5c-b4d1-cf05ba814ab2",
         &baylee_cards_1999::warrior_s_oath::CARD,
     ),
@@ -105888,6 +105890,8 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "ec73863f-417b-45d7-a6b7-97a69ce0196a",
         &baylee_cards_2014::might_makes_right::CARD,
+    ),
+    (
         "ec744a2d-4a33-4807-bce0-d95cd5277b1f",
         &baylee_cards_2026_q2::joined_researchers::CARD,
     ),

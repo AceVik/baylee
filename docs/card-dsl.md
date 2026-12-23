@@ -6602,9 +6602,8 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
 - States of a permanent as filters: `Filter::Goaded` (CR 701.15),
   `Filter::Renowned` (CR 702.112b), `Filter::Transformed` (a double-faced
   permanent with its back face up, CR 701.27g) and, for a card in exile,
-  `Filter::Suspended` (CR 702.62b). `Filter::EvenManaValue` counts zero as
-  even; an odd value is its negation. A ban on casting by parity is not
-  expressible with it: X is chosen after the ban is asked (CR 601.3a).
+  `Filter::Suspended` (CR 702.62b). `Filter::ManaValueParity { odd }` counts
+  zero as even. A ban on casting by parity is not expressible with it: X is chosen after the ban is asked (CR 601.3a).
 - `Filter::Blocking` also knows a creature that left while it was blocking,
   as `Filter::Attacking` does (from rules revision 6 on).
 - `Modifier::PlayerShroud { who }` is a player with shroud (CR 702.18):
@@ -6718,7 +6717,7 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
 - "It connives" of the permanent a trigger is about, or of the enchanted creature, is `Effect::ConniveObject { target, amount }`; `Effect::Connive` stays the target's or the source's. "It becomes unprepared" is `Effect::BecomeUnprepared { target }`.
 - "Choose odd or even. Destroy each … of the chosen quality" is `Effect::ChooseOne` between the two sentences, each with `Filter::ManaValueParity { odd }`. Its options say "odd" and "even" by themselves (`cards::lines::inline_mode_words`). A quality chosen as a permanent enters is not this.
 - "Each player gains control of all [permanents] they own" is `Effect::PermanentsToOwners { filter }`, and `Effect::AllCreaturesToOwner` for all creatures.
-- "If you've scried this turn" is `Condition::ScriedThisTurn`, "surveilled" `Condition::SurveilledThisTurn`; scry 0 and surveil 0 are neither.
+- "If you've scried or surveilled this turn" is `Amount::TimesDoneThisTurn` of both, at least one; scry 0 and surveil 0 are neither.
 - "Surveil 1. If you put a [filter] card into your graveyard this way, put that card into your hand" is `CaptureAffected` around the surveil with `GraveyardAllToHand { filter: &Filter::And(&[Filter::IsRemembered, …]) }` after it.
 - "You may reselect which player or permanent that creature is attacking" is `Effect::ReselectAttacked { creatures, players_only }` (`CR 508.7`). Write no `MayDo` around it for the "may": what the creature attacks now is among the answers. What it was declared against stays what it attacked.
 - "Until end of turn, you may activate loyalty abilities of [these] any time you could cast an instant" is `Effect::continuous` with `Modifier::MayActivateLoyaltyAsInstant`; a planeswalker that arrives later counts too.

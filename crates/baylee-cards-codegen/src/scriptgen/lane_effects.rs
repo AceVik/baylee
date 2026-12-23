@@ -10,8 +10,6 @@ const YOU_WERE_ATTACKED: &str = "PlayerCountPropertyYou$HasPropertyBeenAttackedT
 
 /// "Mana value of the chosen quality", after "choose odd or even".
 const CHOSEN_PARITY: &str = "cmcChosenEvenOdd";
-const SCRIED: &str = "Count$YouScryThisTurn";
-const SURVEILLED: &str = "Count$YouSurveilThisTurn";
 
 impl Tx<'_> {
     /// "Cast this spell only … if you've been attacked this step" (CR 601.3,
@@ -466,28 +464,6 @@ impl Tx<'_> {
             "Effect::continuous(&{filter}, \
              Modifier::MayActivateLoyaltyAsInstant {{ who: PlayerRel::You }}, {duration})"
         )])
-    }
-
-    /// "If you've scried or surveilled this turn", the count of both.
-    pub(super) fn lane_effects_looked_ahead_condition(
-        &self,
-        raw: &str,
-        cmp: &str,
-    ) -> Option<String> {
-        if !matches!(cmp.trim(), "GE1" | "GT0") {
-            return None;
-        }
-        let (scried, surveilled) = ("Condition::ScriedThisTurn", "Condition::SurveilledThisTurn");
-        match raw.trim().split_once("/Plus.") {
-            None if raw.trim() == SCRIED => Some(scried.to_string()),
-            None if raw.trim() == SURVEILLED => Some(surveilled.to_string()),
-            Some((SCRIED, other))
-                if self.svars.get(other.trim()).map(|raw| raw.trim()) == Some(SURVEILLED) =>
-            {
-                Some(format!("Condition::Any(&[{scried}, {surveilled}])"))
-            }
-            _ => None,
-        }
     }
 }
 

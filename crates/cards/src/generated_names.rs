@@ -2615,7 +2615,7 @@ pub static SLOTS: [u16; 32768] = [
 /// lands in some slot as well, and comparing what is written there
 /// is the whole difference between `None` and the wrong card.
 #[rustfmt::skip]
-pub static NAMES: [(&str, CardIndex); 28643] = [
+pub static NAMES: [(&str, CardIndex); 28646] = [
     ("+2 Mace", CardIndex::new(21706)),
     ("70,000 Light-Years from Home", CardIndex::new(33586)),
     ("A Good Day to Die", CardIndex::new(33587)),

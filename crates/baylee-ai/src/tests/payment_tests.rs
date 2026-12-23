@@ -959,11 +959,17 @@ fn parity_and_suspension_are_known_and_unmarked_states_are_not() {
     let v = view(0, &[20, 20], vec![card.clone()]);
     let read =
         |f: &Filter, card: &PublicObject| a.filter_matches(f, &v, card, ZoneRef::Battlefield, None);
-    assert_eq!(read(&Filter::EvenManaValue, &card), Some(true));
+    assert_eq!(
+        read(&Filter::ManaValueParity { odd: false }, &card),
+        Some(true)
+    );
     assert_eq!(read(&Filter::Suspended, &card), Some(false));
     card.mana_value = 5;
     card.suspended = true;
-    assert_eq!(read(&Filter::EvenManaValue, &card), Some(false));
+    assert_eq!(
+        read(&Filter::ManaValueParity { odd: false }, &card),
+        Some(false)
+    );
     assert_eq!(read(&Filter::Suspended, &card), Some(true));
     for filter in [Filter::Goaded, Filter::Renowned, Filter::Transformed] {
         assert_eq!(read(&filter, &card), None, "{filter:?}");

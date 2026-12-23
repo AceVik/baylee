@@ -515,7 +515,6 @@ impl HeuristicAgent {
             Filter::CmcAtMost(n) => Some(object.mana_value <= *n),
             Filter::ManaValueParity { odd } => Some((object.mana_value % 2 == 1) == *odd),
             Filter::CmcAtLeast(n) => Some(object.mana_value >= *n),
-            Filter::EvenManaValue => Some(object.mana_value.is_multiple_of(2)),
             Filter::Suspended => Some(object.suspended),
             // The printed cost of the face up: no effect here changes a mana
             // cost the view would have to show.

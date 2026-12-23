@@ -721,10 +721,6 @@ pub enum Filter {
     /// (melded, merged), nor a copy that is represented by a single-faced
     /// card. Appended to preserve replay identities.
     Transformed,
-    /// An even mana value, zero included (CR 202.3): "spells with even mana
-    /// values". An odd one is its negation. Appended to preserve replay
-    /// identities.
-    EvenManaValue,
     /// A spell cast using teamwork: its teamwork cost was paid as it was cast
     /// (`CostPart::Teamwork`). Asked of a spell on the stack.
     CastUsingTeamwork,

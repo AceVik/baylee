@@ -99,6 +99,7 @@ const fn mode(gain: u32) -> SpellMode {
         second_targets: None,
         cost_override: None,
         additional_cost: None,
+        escalate: false,
     }
 }
 

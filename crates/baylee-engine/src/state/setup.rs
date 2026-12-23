@@ -564,9 +564,7 @@ impl GameState {
         self.per_turn.surveilled_cards.tracked |=
             super::reads::card_reads_surveilled_this_turn(def);
         self.per_turn.surveilled_seats.tracked |=
-            super::reads::card_reads_first_surveil_each_turn(def)
-                || super::reads::card_reads_surveil_by_turn(def);
-        self.per_turn.scried_seats.tracked |= super::reads::card_reads_scry_by_turn(def);
+            super::reads::card_reads_first_surveil_each_turn(def);
         self.per_turn.cards_foretold.tracked |= super::reads::card_reads_foretold_count(def);
         self.per_turn.discard_history.tracked |= super::reads::card_reads_first_discard_batch(def);
         self.per_turn.extra_draw_occurred.tracked |= super::reads::card_reads_first_extra_draw(def);
@@ -721,9 +719,7 @@ impl GameState {
         self.per_turn.surveilled_cards.tracked |=
             super::reads::card_reads_surveilled_this_turn(def);
         self.per_turn.surveilled_seats.tracked |=
-            super::reads::card_reads_first_surveil_each_turn(def)
-                || super::reads::card_reads_surveil_by_turn(def);
-        self.per_turn.scried_seats.tracked |= super::reads::card_reads_scry_by_turn(def);
+            super::reads::card_reads_first_surveil_each_turn(def);
         self.per_turn.cards_foretold.tracked |= super::reads::card_reads_foretold_count(def);
         self.per_turn.discard_history.tracked |= super::reads::card_reads_first_discard_batch(def);
         self.per_turn.extra_draw_occurred.tracked |= super::reads::card_reads_first_extra_draw(def);
