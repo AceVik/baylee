@@ -55,13 +55,13 @@ fn a_new_hand_costs_an_opponent_five() {
     assert_eq!((kit::life(&e, P0), kit::life(&e, P1)), (20, 20));
 }
 
-/// Nobody can choose to draw who may not (CR 121.3): under Spirit of the
-/// Labyrinth `P1` had the card of the turn and is not asked. A game below
-/// rules revision 6 asked them all the same.
+/// Nobody can choose to draw five cards who may draw one a turn (CR 121.2b,
+/// 121.3): under Spirit of the Labyrinth neither the player who had theirs nor
+/// the one who did not is asked. A game below rules revision 6 asked both.
 #[test]
 fn who_may_not_draw_is_not_asked() {
     let (asked, e) = snort(6, &[SPIRIT], [true, true]);
-    assert_eq!(asked, [P0]);
+    assert_eq!(asked, []);
     assert_eq!((hands(&e), kit::life(&e, P1)), ([1, 1], 20));
     let (asked, e) = snort(5, &[SPIRIT], [true, true]);
     assert_eq!(asked, [P0, P1]);
