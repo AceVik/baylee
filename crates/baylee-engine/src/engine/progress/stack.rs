@@ -1774,6 +1774,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.exile_the_stack(res.on_stack);
             return;
         }
+        crate::trigger::ability_resolved(&mut self.state, res);
         // The reflexive triggers this resolution created (CR 603.12) join
         // the queue as it ends, and from there take the ordinary path.
         // `queue_new_triggers` sorts them with that pass's other triggers

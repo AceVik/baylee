@@ -818,6 +818,22 @@ pub enum GameEvent {
         /// The permanent that did it.
         object: Option<baylee_core::ids::DamageSourceRef>,
     },
+    // Package d2-1.
+    /// [`Self::Performed`] for an action done with something: a creature
+    /// mentors another one, a permanent is championed, a player discovers a
+    /// number.
+    PerformedWith {
+        /// What was done.
+        action: baylee_cards_dsl::KeywordAction,
+        /// The player who did it, or the permanent's controller.
+        player: PlayerId,
+        /// The permanent that did it.
+        object: Option<baylee_core::ids::DamageSourceRef>,
+        /// The object it was done to.
+        with: Option<baylee_core::ids::DamageSourceRef>,
+        /// How much, where the action has a number.
+        amount: u32,
+    },
 }
 
 /// Where in a library a card was put.

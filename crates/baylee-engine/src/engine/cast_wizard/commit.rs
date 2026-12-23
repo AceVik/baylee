@@ -623,6 +623,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             record_exiled_cost(&self.state, &mut spell_cost_exiles, id);
                         }
                     }
+                    self.state.note_performed(
+                        baylee_cards_dsl::KeywordAction::Forage,
+                        player,
+                        None,
+                    );
                 }
                 CostPart::DiscardX(_)
                 | CostPart::RevealFromHandX(_)
@@ -943,6 +948,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             super::super::cost_wizard::pay(&mut self.state, player, part, id)?;
                         }
                     }
+                    self.state.note_performed(
+                        baylee_cards_dsl::KeywordAction::Forage,
+                        player,
+                        None,
+                    );
                 }
                 CostPart::Sacrifice(_)
                 | CostPart::Discard(_)

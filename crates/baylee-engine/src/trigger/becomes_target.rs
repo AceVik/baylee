@@ -132,14 +132,90 @@ fn source_kind_matches(
                     .object(stack_obj)
                     .is_some_and(|o| eval::matches_with_context(filter, state, o, you, context))
         }
+        TargetSourceKind::BackupAbility => !by_spell && super::at_once::is_backup(state, stack_obj),
+        TargetSourceKind::Only(kind) => {
+            target_count(state, stack_obj) == 1
+                && source_kind_matches(*kind, stack_obj, by_spell, state, you, context)
+        }
     }
+}
+
+/// How many different objects and players `stack_obj` targets now.
+fn target_count(state: &GameState, stack_obj: ObjectId) -> usize {
+    let Some(object) = state.object(stack_obj) else {
+        return 0;
+    };
+    let mut objects: SmallVec<[ObjectId; 4]> = object
+        .targets
+        .iter()
+        .chain(object.second_targets())
+        .chain(
+            object
+                .extra_target_instances()
+                .iter()
+                .flat_map(|instance| instance.targets.iter()),
+        )
+        .copied()
+        .collect();
+    objects.sort_unstable();
+    objects.dedup();
+    let mut players: SmallVec<[PlayerId; 4]> = object
+        .target_players
+        .iter()
+        .chain(object.second_target_players().iter())
+        .chain(
+            object
+                .extra_target_instances()
+                .iter()
+                .flat_map(|instance| instance.players.iter()),
+        )
+        .collect();
+    players.sort_unstable();
+    players.dedup();
+    objects.len() + players.len()
+}
+
+/// The hits of the trigger in a [`Trigger::TargetedTogether`], one for each
+/// spell or ability: its first one. A copy or a new choice of targets has a
+/// journal row for each target, and those of one stack object are one event.
+fn together(
+    trigger: &Trigger,
+    entry: &JournalEntry,
+    batch: &[JournalEntry],
+    state: &GameState,
+    context: RuleContext,
+    you: PlayerId,
+) -> SmallVec<[TargetHit; 2]> {
+    let mut found = hits(trigger, entry, batch, state, context, you);
+    found.truncate(1);
+    let row_of = |event: &GameEvent| match *event {
+        GameEvent::BecameTarget { object, .. } | GameEvent::PlayerBecameTarget { object, .. } => {
+            Some(object)
+        }
+        _ => None,
+    };
+    let Some(stack_obj) = row_of(&entry.event).filter(|_| !found.is_empty()) else {
+        return found;
+    };
+    let heard = batch
+        .iter()
+        .take_while(|earlier| earlier.seq < entry.seq)
+        .filter(|earlier| row_of(&earlier.event) == Some(stack_obj))
+        .any(|earlier| !hits(trigger, earlier, batch, state, context, you).is_empty());
+    if heard {
+        found.clear();
+    }
+    found
 }
 
 fn source_kind_matches_record(source: TargetSourceKind, by_spell: bool) -> bool {
     match source {
+        TargetSourceKind::Only(kind) => source_kind_matches_record(*kind, by_spell),
         TargetSourceKind::SpellOrAbility => true,
         TargetSourceKind::Spell | TargetSourceKind::SpellMatching(_) => by_spell,
-        TargetSourceKind::Ability | TargetSourceKind::AbilityMatching(_) => !by_spell,
+        TargetSourceKind::Ability
+        | TargetSourceKind::AbilityMatching(_)
+        | TargetSourceKind::BackupAbility => !by_spell,
     }
 }
 
@@ -206,6 +282,9 @@ pub(super) fn hits(
     context: RuleContext,
     you: PlayerId,
 ) -> SmallVec<[TargetHit; 2]> {
+    if let Trigger::TargetedTogether(one) = trigger {
+        return together(one, entry, batch, state, context, you);
+    }
     let Trigger::BecomesTargetEx {
         target,
         you: counts_you,

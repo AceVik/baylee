@@ -25,7 +25,7 @@ pub(super) fn matches(
                 filter,
             },
             _,
-        ) => performed(event).is_some_and(|(done, player, object)| {
+        ) => performed(event, state).is_some_and(|(done, player, object)| {
             done == *action
                 && names(*who, player, state, you, context)
                 && (matches!(filter, Filter::Any)
@@ -63,15 +63,33 @@ pub(super) fn matches(
 }
 
 /// What `event` says was done, by whom, and by which permanent.
-pub(super) const fn performed(
+pub(super) fn performed(
     event: &GameEvent,
+    state: &GameState,
 ) -> Option<(KeywordAction, PlayerId, Option<DamageSourceRef>)> {
     match *event {
         GameEvent::Performed {
             action,
             player,
             object,
+        }
+        | GameEvent::PerformedWith {
+            action,
+            player,
+            object,
+            ..
         } => Some((action, player, object)),
+        GameEvent::CreatureMutated { object } => {
+            let creature = state.object_or_departed(object)?;
+            Some((
+                KeywordAction::Mutate,
+                creature.controller,
+                Some(DamageSourceRef {
+                    object,
+                    version: creature.version,
+                }),
+            ))
+        }
         GameEvent::Connived { object, player } => {
             Some((KeywordAction::Connive, player, Some(object)))
         }
@@ -90,6 +108,10 @@ pub(super) fn amount(
 ) -> Option<u32> {
     match trigger {
         Trigger::CountersPut { .. } => counters_put(event, batch),
+        Trigger::Performs { .. } => match event {
+            GameEvent::PerformedWith { amount, .. } => Some(*amount),
+            _ => None,
+        },
         Trigger::DamageAtOnce { .. } => {
             damage_at_once(trigger, event, batch, state, you, context).map(|(sum, _)| sum)
         }
@@ -110,7 +132,7 @@ pub(super) fn found(
         .map(|(_, sources)| std::sync::Arc::new(sources))
 }
 
-fn names(
+pub(super) fn names(
     who: PlayerRel,
     player: PlayerId,
     state: &GameState,
@@ -126,7 +148,7 @@ fn names(
 /// counters of several kinds on a permanent writes a row for each kind, with
 /// nothing but counters in between; a kind that comes a second time belongs
 /// to the next placement.
-fn counters_put(event: &GameEvent, batch: &[JournalEntry]) -> Option<u32> {
+pub(super) fn counters_put(event: &GameEvent, batch: &[JournalEntry]) -> Option<u32> {
     let GameEvent::CounterChanged {
         object, version, ..
     } = *event
@@ -210,12 +232,21 @@ fn damage_at_once(
         DealtTo::Player(who) => {
             crate::eval::players_for_source(*who, state, you, Some(context.source))?
         }
+        DealtTo::PlayerOrPermanent(who, _) => {
+            crate::eval::players_for_source(*who, state, you, Some(context.source))
+                .unwrap_or_default()
+        }
         DealtTo::Anything | DealtTo::Permanent(_) => Vec::new(),
     };
     let counts = |target: DamageTarget| match (to, target) {
         (DealtTo::Anything, _) => true,
-        (DealtTo::Player(_), DamageTarget::Player(player)) => seats.contains(&player),
-        (DealtTo::Permanent(filter), DamageTarget::Object(object)) => state
+        (DealtTo::Player(_) | DealtTo::PlayerOrPermanent(..), DamageTarget::Player(player)) => {
+            seats.contains(&player)
+        }
+        (
+            DealtTo::Permanent(filter) | DealtTo::PlayerOrPermanent(_, filter),
+            DamageTarget::Object(object),
+        ) => state
             .object(object)
             .is_some_and(|o| crate::eval::matches_with_context(filter, state, o, you, context)),
         _ => false,
@@ -224,6 +255,13 @@ fn damage_at_once(
         return None;
     }
     let at = super::event_groups::index_of_event(event, batch)?;
+    let whose = match once {
+        OncePer::SourceController => Some(
+            super::matching::damage_source_at_event(state, batch.get(at), batch, here_source?)?
+                .controller,
+        ),
+        _ => None,
+    };
     let mut first = None;
     let mut sum = 0_u32;
     let mut sources = Vec::new();
@@ -239,7 +277,7 @@ fn damage_at_once(
             continue;
         };
         let same_group = match once {
-            OncePer::Time => true,
+            OncePer::Time | OncePer::SourceController => true,
             OncePer::Recipient => target == here_target,
             OncePer::Source => Some(source) == here_source,
         };
@@ -258,6 +296,9 @@ fn damage_at_once(
         else {
             continue;
         };
+        if whose.is_some_and(|controller| dealer.controller != controller) {
+            continue;
+        }
         if *first.get_or_insert(index) != at {
             return None;
         }

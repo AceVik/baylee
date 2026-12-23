@@ -68,6 +68,9 @@ pub(super) fn hits_with_context(
             .map(|one| hits_with_context(one, event, batch, state, context, you))
             .max()
             .unwrap_or(0),
+        Trigger::FirstEachTurn(first) => {
+            super::at_once::first_this_turn(first, event, batch, state, context, you)
+        }
         Trigger::DrawsExceptFirst(rel) => match event {
             GameEvent::CardsDrawn {
                 player,
@@ -181,7 +184,13 @@ pub(super) const fn trigger_looks_back(trigger: &Trigger) -> bool {
         | Trigger::LeavesBattlefieldTo { .. }
         | Trigger::LinkedCreatureLeaves
         | Trigger::Sacrificed { .. }
-        | Trigger::Exploited { .. } => true,
+        | Trigger::Exploited { .. }
+        | Trigger::AtOnce {
+            what: baylee_cards_dsl::AtOnce::Sacrificed(_),
+            ..
+        }
+        | Trigger::ExiledToCraft(_) => true,
+        Trigger::FirstEachTurn(first) => trigger_looks_back(first),
         Trigger::ChangesZoneAll {
             origin,
             destination,
@@ -289,7 +298,7 @@ pub(super) fn damage_source_at_event<'a>(
 /// time to the game state immediately before it phased out. Its projected
 /// characteristics and controller stay frozen at phase-out (`phasing.rs`), so
 /// clearing the phased-out status bits reconstructs the pre-event permanent.
-fn phased_out_matches(
+pub(super) fn phased_out_matches(
     filter: &baylee_cards_dsl::Filter,
     state: &GameState,
     object: ObjectId,
@@ -476,7 +485,12 @@ const fn trigger_event_kind(trigger: &Trigger) -> baylee_cards_dsl::TriggerEvent
         | Trigger::AttacksAlone(_)
         | Trigger::PlayerAttacked(_)
         | Trigger::AttackersDeclaredAtTarget { .. }
-        | Trigger::AttackersDeclaredAgainst { .. } => baylee_cards_dsl::TriggerEventKind::Attack,
+        | Trigger::AttackersDeclaredAgainst { .. }
+        | Trigger::AtOnce {
+            what: baylee_cards_dsl::AtOnce::Attack(_) | baylee_cards_dsl::AtOnce::AllAttack,
+            ..
+        } => baylee_cards_dsl::TriggerEventKind::Attack,
+        Trigger::FirstEachTurn(first) => trigger_event_kind(first),
         _ => baylee_cards_dsl::TriggerEventKind::Any,
     }
 }
@@ -2259,7 +2273,7 @@ fn matches(
             Trigger::Performs { .. } | Trigger::CountersPut { .. } | Trigger::DamageAtOnce { .. },
             _,
         ) => super::lane_triggers::matches(trigger, event, batch, state, you, context),
-        _ => false,
+        _ => super::at_once::matches(trigger, event, batch, state, you, context),
     }
 }
 

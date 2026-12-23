@@ -69,10 +69,19 @@ static MELEE_EFFECTS: &[Effect] = &[Effect::PumpFilter {
     duration: Duration::UntilEndOfTurn,
 }];
 
-static MENTOR_TARGET: Filter =
+pub(super) static MENTOR_TARGET: Filter =
     Filter::And(&[Filter::ATTACKING_CREATURE, Filter::PowerLessThanSourcePower]);
 
-static MENTOR_EFFECTS: &[Effect] = &[Effect::AddCounter {
+pub(super) static MENTOR_EFFECTS: &[Effect] = &[Effect::AddCounter {
+    kind: CounterKind::P1P1,
+    amount: Amount::Fixed(1),
+}];
+
+/// [`PLUS_ONE_COUNTER_SOURCE`] said another way, so that what a resolving
+/// training ability did is told from what dethrone did ("whenever this
+/// creature trains", CR 702.149c).
+pub(super) static TRAINING_EFFECTS: &[Effect] = &[Effect::AddCounterFilter {
+    filter: &Filter::This,
     kind: CounterKind::P1P1,
     amount: Amount::Fixed(1),
 }];
@@ -217,7 +226,13 @@ pub(super) fn collect(
                 source,
                 entry.seq,
                 n,
-                PLUS_ONE_COUNTER_SOURCE,
+                // COMPAT(rules_revision 6): below it training was spelled as
+                // dethrone is, which the stack's hash shows.
+                if state.rules_revision >= 6 {
+                    TRAINING_EFFECTS
+                } else {
+                    PLUS_ONE_COUNTER_SOURCE
+                },
                 None,
                 None,
                 triggers,

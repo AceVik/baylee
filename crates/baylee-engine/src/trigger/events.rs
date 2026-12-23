@@ -94,6 +94,10 @@ pub(super) fn event_amount_for(
     you: PlayerId,
     context: crate::text_changes::RuleContext,
 ) -> Option<u32> {
+    let trigger = trigger.heard();
+    if let Some(amount) = super::at_once::amount(trigger, event, batch, state, you, context) {
+        return Some(amount);
+    }
     if let Some(amount) = super::lane_triggers::amount(trigger, event, batch, state, you, context) {
         return Some(amount);
     }
@@ -205,6 +209,10 @@ pub(super) fn event_found_for(
     you: PlayerId,
     context: crate::text_changes::RuleContext,
 ) -> Option<std::sync::Arc<Vec<baylee_core::ids::DamageSourceRef>>> {
+    let trigger = trigger.heard();
+    if let Trigger::AtOnce { .. } = trigger {
+        return super::at_once::found(trigger, event, batch, state, you, context);
+    }
     if let Trigger::OneOrMoreCardsDiscarded {
         who,
         filter,
@@ -312,6 +320,7 @@ pub(super) fn event_player_of(event: &GameEvent) -> Option<PlayerId> {
         | GameEvent::SpellWarped { player, .. }
         | GameEvent::CommittedCrime { player }
         | GameEvent::Performed { player, .. }
+        | GameEvent::PerformedWith { player, .. }
         | GameEvent::Connived { player, .. }
         | GameEvent::ManaExpended { player, .. }
         | GameEvent::Clashed { player, .. }
@@ -329,6 +338,18 @@ pub(super) fn event_player_for(
     entry: &crate::event::JournalEntry,
     state: &GameState,
 ) -> Option<PlayerId> {
+    let trigger = trigger.heard();
+    if let Trigger::AtOnce { what, .. } = trigger {
+        return super::at_once::player(*what, entry, state);
+    }
+    if let Some(player) = damage_player_for(trigger, entry, state) {
+        return Some(player);
+    }
+    if let (Trigger::GainsControl { .. }, GameEvent::ControllerChanged { old, .. }) =
+        (trigger, &entry.event)
+    {
+        return Some(*old);
+    }
     if matches!(trigger, Trigger::Sacrificed { .. }) {
         return entry
             .departure
@@ -367,12 +388,50 @@ pub(super) fn event_player_for(
     event_player_of(&entry.event)
 }
 
+/// The player of a damage trigger where that is not simply the one dealt it:
+/// who controls the sources, or who controls the permanent that was dealt it.
+fn damage_player_for(
+    trigger: &Trigger,
+    entry: &crate::event::JournalEntry,
+    state: &GameState,
+) -> Option<PlayerId> {
+    use baylee_cards_dsl::{DealtTo, OncePer};
+    let GameEvent::DamageDealt { source, target, .. } = &entry.event else {
+        return None;
+    };
+    match trigger {
+        Trigger::DamageAtOnce {
+            once: OncePer::SourceController,
+            ..
+        } => state
+            .damage_source((*source)?, entry.damage_source_version)
+            .or_else(|| state.object_or_departed((*source)?))
+            .map(|dealer| dealer.controller),
+        // COMPAT(rules_revision 6): below it a creature that damaged a
+        // planeswalker named no player.
+        Trigger::DamageAtOnce {
+            to: DealtTo::PlayerOrPermanent(..),
+            ..
+        }
+        | Trigger::DealsCombatDamageToPlayerOrPlaneswalker(_)
+            if state.rules_revision >= 6 =>
+        {
+            match *target {
+                crate::event::DamageTarget::Object(object) => state.last_known_controller(object),
+                crate::event::DamageTarget::Player(_) => None,
+            }
+        }
+        _ => None,
+    }
+}
+
 pub(super) fn event_identity_for(
     trigger: &Trigger,
     entry: &crate::event::JournalEntry,
     id: ObjectId,
     state: &GameState,
 ) -> Option<(u32, i16)> {
+    let trigger = trigger.heard();
     if matches!(trigger, Trigger::PutIntoGraveyard { .. }) {
         return graveyard_identity(state, entry.seq, id);
     }
@@ -541,7 +600,12 @@ pub(super) fn event_object_for(
     source: ObjectId,
     state: &GameState,
 ) -> Option<ObjectId> {
-    match (trigger, event) {
+    match (trigger.heard(), event) {
+        // A group has no one object.
+        (Trigger::AtOnce { .. }, _) => None,
+        (Trigger::GainsControl { .. }, GameEvent::ControllerChanged { object, .. }) => {
+            Some(*object)
+        }
         // The other creature of the pair: the one that is not the creature
         // this source is attached to.
         (
@@ -612,7 +676,13 @@ pub(super) fn event_object_for(
             ) => Some(*recipient),
             _ => None,
         },
-        (Trigger::Performs { .. }, event) => super::lane_triggers::performed(event)?
+        (
+            Trigger::Performs { .. },
+            GameEvent::PerformedWith {
+                with: Some(with), ..
+            },
+        ) => Some(with.object),
+        (Trigger::Performs { .. }, event) => super::lane_triggers::performed(event, state)?
             .2
             .map(|it| it.object),
         (

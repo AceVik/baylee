@@ -234,6 +234,20 @@ pub(super) fn resume_champion_exile(
                 obj.riders.push(rider);
             }
         }
+        // CR 702.72c: exiled as the direct result of the champion ability.
+        if state.object(card).is_some_and(|o| o.zone == Zone::Exile) {
+            let champion = baylee_core::ids::DamageSourceRef {
+                object: res.source,
+                version: host_version,
+            };
+            state.note_performed_with(
+                baylee_cards_dsl::KeywordAction::Champion,
+                you,
+                Some(champion),
+                Some(card),
+                0,
+            );
+        }
     } else {
         sacrifice_champion_self(state, res);
     }

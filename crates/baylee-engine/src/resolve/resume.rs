@@ -2367,6 +2367,9 @@ pub(super) fn resume_inner(
                             .is_ok();
                 }
             }
+            if paid {
+                state.note_performed(baylee_cards_dsl::KeywordAction::Forage, player, None);
+            }
             if paid == on_payment {
                 return run_fallback(state, res, std::slice::from_ref(effect));
             }
@@ -2547,6 +2550,9 @@ pub(super) fn resume_inner(
             // when it was offered, so a refusal here is a rules outcome
             // and never a reason to abandon the resolution.
             let paid = pay_single_resolution_cost(state, res, player, cost, chosen);
+            if paid && matches!(cost, baylee_cards_dsl::CostPart::Forage) {
+                state.note_performed(baylee_cards_dsl::KeywordAction::Forage, player, None);
+            }
             if paid == on_payment {
                 return run_fallback(state, res, std::slice::from_ref(effect));
             }

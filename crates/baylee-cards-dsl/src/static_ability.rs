@@ -2701,6 +2701,9 @@ pub enum ActivatedAbilityKind {
     /// Cycling and typecycling abilities (CR 702.29a, 702.29e).
     Cycling,
     // --- end of lane "statics" ---
+    // Package d2-1.
+    /// Outlast abilities (CR 702.107a).
+    Outlast,
 }
 
 impl ActivatedAbilityKind {
@@ -2756,6 +2759,17 @@ impl ActivatedAbilityKind {
                 .any(|part| matches!(part, CostPart::Crew(_))),
             Self::Cycling => ability.is_cycling(),
             Self::PowerUp => reduction == POWER_UP,
+            Self::Outlast => {
+                timing == ActivationTiming::SorcerySpeed
+                    && cost.parts.contains(&CostPart::TapSelf)
+                    && matches!(
+                        effects,
+                        [Effect::AddCounterSource {
+                            kind: crate::CounterKind::P1P1,
+                            amount: crate::Amount::Fixed(1),
+                        }]
+                    )
+            }
         }
     }
 }

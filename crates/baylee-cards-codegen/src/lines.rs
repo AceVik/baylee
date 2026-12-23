@@ -804,7 +804,36 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
             baylee_cards_dsl::KeywordAction::FaceDilemma => &["a dilemma"],
             baylee_cards_dsl::KeywordAction::Connive => &["connives"],
             baylee_cards_dsl::KeywordAction::LeaveToChance => &["at random"],
+            baylee_cards_dsl::KeywordAction::Forage => &["forage"],
+            baylee_cards_dsl::KeywordAction::Discover => &["discover"],
+            baylee_cards_dsl::KeywordAction::Mentor => &["mentors"],
+            baylee_cards_dsl::KeywordAction::Train => &["trains"],
+            baylee_cards_dsl::KeywordAction::Champion => &["championed"],
+            baylee_cards_dsl::KeywordAction::SolveCase => &["solve a case"],
+            baylee_cards_dsl::KeywordAction::PayEcho => &["echo cost is paid"],
+            baylee_cards_dsl::KeywordAction::Mutate => &["mutates"],
+            baylee_cards_dsl::KeywordAction::Craft => &["craft"],
         },
+        T::AtOnce { what, .. } => match what {
+            baylee_cards_dsl::AtOnce::Sacrificed(_) => &["sacrifice one or more"],
+            baylee_cards_dsl::AtOnce::TokensCreated(_) => &["create one or more"],
+            baylee_cards_dsl::AtOnce::BecomeBlocked => &["become blocked"],
+            baylee_cards_dsl::AtOnce::Block => &["block"],
+            baylee_cards_dsl::AtOnce::PhaseOut => &["phase out"],
+            baylee_cards_dsl::AtOnce::UntappedInUntapStep(_) => &["untap one or more"],
+            baylee_cards_dsl::AtOnce::AttackUnblocked(_) => &["aren't blocked"],
+            baylee_cards_dsl::AtOnce::Attack(_) | baylee_cards_dsl::AtOnce::AllAttack => {
+                &["attack"]
+            }
+        },
+        T::FirstEachTurn(event) | T::TargetedTogether(event) => trigger_words(event),
+        T::FirstCountersPut(_) => &["counters are put on"],
+        T::PlaysMatchingLand { .. } => &["play a", "play an"],
+        T::BecomesTappedNotAttacking(_) => &["becomes tapped"],
+        T::ActivatesKind { .. } => &["activate"],
+        T::GainsControl { .. } => &["gain control"],
+        T::ManaAbilityResolves(_) => &["mana ability"],
+        T::ExiledToCraft(_) => &["craft ability"],
         T::CountersPut { .. } => &["put one or more counters", "puts one or more counters"],
         T::CountersPutTogether { .. } => &["counters"],
         T::DamageAtOnce { .. } => &["deal", "damage"],
@@ -872,6 +901,8 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::LosesLife(rel)
         | Trigger::LifeFirstTimeEachTurn { who: rel, .. }
         | Trigger::PlaysLand(rel)
+        | Trigger::PlaysMatchingLand { who: rel, .. }
+        | Trigger::ActivatesKind { who: rel, .. }
         | Trigger::InstantCastAfterFirst { who: rel }
         | Trigger::FirstNoncreatureSpellCast(rel)
         | Trigger::PlayerDealtDamage(rel)
@@ -942,6 +973,12 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::Performs { filter, .. }
         | Trigger::CountersPut { filter, .. }
         | Trigger::CountersPutTogether { filter, .. }
+        | Trigger::AtOnce { filter, .. }
+        | Trigger::FirstCountersPut(filter)
+        | Trigger::BecomesTappedNotAttacking(filter)
+        | Trigger::GainsControl { filter, .. }
+        | Trigger::ManaAbilityResolves(filter)
+        | Trigger::ExiledToCraft(filter)
         | Trigger::SpellCast(filter)
         | Trigger::SpellCastUsingSourceMana(filter)
         | Trigger::SpellCastWithHelp(filter)

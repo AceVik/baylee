@@ -286,7 +286,7 @@ pub(super) const fn changes_zone_all_looks_back(
             ))
 }
 
-const fn breaks_zone_run(event: &GameEvent) -> bool {
+pub(super) const fn breaks_zone_run(event: &GameEvent) -> bool {
     matches!(
         event,
         GameEvent::CardsDrawn { .. }
@@ -636,6 +636,9 @@ pub(super) fn defender_matches(
         K::You => matches!(defending, D::Player(p) if p == you),
         K::Planeswalker => matches!(defending, D::Planeswalker(_)),
         K::Battle => matches!(defending, D::Battle(_)),
+        K::YourPlaneswalker => {
+            matches!(defending, D::Planeswalker(id) if state.last_known_controller(id) == Some(you))
+        }
         K::YouOrYourPlaneswalker => match defending {
             D::Player(p) => p == you,
             D::Planeswalker(id) => state.last_known_controller(id) == Some(you),

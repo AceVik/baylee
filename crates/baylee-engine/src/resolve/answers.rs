@@ -1786,6 +1786,9 @@ pub(super) fn resume_tax_choice_inner(
     // A tax runs its effect on a refusal and a price on a payment; the
     // other answer is the ability doing nothing more.
     if actually_paid != on_payment {
+        if actually_paid {
+            state.note_tax_paid(res);
+        }
         res.pc += 1;
         return run(state, res);
     }

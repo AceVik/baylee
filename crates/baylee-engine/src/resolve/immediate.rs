@@ -4834,6 +4834,12 @@ pub(super) fn exec_immediate(
             });
             if can_solve && let Some(obj) = state.object_mut(res.source) {
                 obj.riders.push(crate::object::Rider::Solved);
+                let case = state.source_identity(res.source);
+                state.note_performed(
+                    baylee_cards_dsl::KeywordAction::SolveCase,
+                    res.controller,
+                    case,
+                );
             }
             None
         }
@@ -5859,6 +5865,13 @@ fn discover(state: &mut GameState, res: &Resolution, mana_value: u32) -> Option<
     if let Some((card, version)) = found {
         state.discovered.push((you, card, version));
     }
+    state.note_performed_with(
+        baylee_cards_dsl::KeywordAction::Discover,
+        you,
+        None,
+        None,
+        mana_value,
+    );
     None
 }
 

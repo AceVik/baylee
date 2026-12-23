@@ -112,6 +112,11 @@ fn for_each_object(event: &mut GameEvent, f: &mut impl FnMut(&mut ObjectId)) {
                 f(&mut object.object);
             }
         }
+        GameEvent::PerformedWith { object, with, .. } => {
+            for named in [object, with].into_iter().flatten() {
+                f(&mut named.object);
+            }
+        }
         GameEvent::DamageDealt { source, target, .. } => {
             if let Some(source) = source {
                 f(source);

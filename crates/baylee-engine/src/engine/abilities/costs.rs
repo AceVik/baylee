@@ -2286,6 +2286,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             return Err(EngineError::IllegalAction("invalid forage payment"));
                         }
                     }
+                    self.state.note_performed(
+                        baylee_cards_dsl::KeywordAction::Forage,
+                        player,
+                        None,
+                    );
                 }
                 CostPart::PayLife(n) => {
                     self.state.change_life(player, -i32::from(*n), Cause::Cost);
@@ -2498,6 +2503,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     {
                         return Err(EngineError::IllegalAction("invalid craft material group"));
                     }
+                    self.state.note_crafting(player);
                     for &id in selected {
                         if let Some(obj) = self.state.object_mut(id)
                             && obj.is_card()

@@ -8,6 +8,7 @@
 //! `engine::progress::trigger_order`).
 
 mod activations;
+mod at_once;
 pub(crate) mod battles;
 mod becomes_target;
 pub(crate) mod bird_entry;
@@ -20,6 +21,7 @@ mod entry_keywords;
 mod event_groups;
 mod events;
 mod flanking;
+mod keyword_actions;
 mod lane_triggers;
 mod matching;
 mod provoke;
@@ -30,6 +32,7 @@ pub(crate) mod shared_step;
 mod soulbond;
 mod speed;
 mod watches;
+pub(crate) use keyword_actions::as_it_ends as ability_resolved;
 
 pub(crate) use becomes_target::record_targeted_this_turn;
 pub(crate) use compound::{had_its_go, only_once, take_its_go};
@@ -1381,6 +1384,7 @@ fn collect_for_objects(
                     | Trigger::BecomesUntapped(_)
                     | Trigger::TappedForTeamwork(_)
                     | Trigger::OneOrMoreBecomeTapped(_)
+                    | Trigger::BecomesTappedNotAttacking(_)
             );
             let text = state.effect_text(fx);
             let context = RuleContext {
@@ -1393,7 +1397,12 @@ fn collect_for_objects(
             };
             let is_phase_out_trigger = matches!(
                 trigger,
-                Trigger::PhasesOut(_) | Trigger::PhasesOutOrLeavesBattlefield(_)
+                Trigger::PhasesOut(_)
+                    | Trigger::PhasesOutOrLeavesBattlefield(_)
+                    | Trigger::AtOnce {
+                        what: baylee_cards_dsl::AtOnce::PhaseOut,
+                        ..
+                    }
             );
             let look_back = is_phase_out_trigger || trigger_looks_back(trigger);
             if (!all_kinds && !look_back) || (phased_out_only && !is_phase_out_trigger) {
@@ -1467,7 +1476,10 @@ fn collect_for_objects(
                 {
                     continue;
                 }
-                if matches!(trigger, Trigger::BecomesTargetEx { .. }) {
+                if matches!(
+                    trigger,
+                    Trigger::BecomesTargetEx { .. } | Trigger::TargetedTogether(_)
+                ) {
                     let target_hits =
                         becomes_target::hits(trigger, entry, events, state, context, controller);
                     if !target_hits.is_empty() {
@@ -1868,10 +1880,16 @@ fn collect_for_objects(
                     | Trigger::BecomesUntapped(_)
                     | Trigger::TappedForTeamwork(_)
                     | Trigger::OneOrMoreBecomeTapped(_)
+                    | Trigger::BecomesTappedNotAttacking(_)
             );
             let is_phase_out_trigger = matches!(
                 trigger,
-                Trigger::PhasesOut(_) | Trigger::PhasesOutOrLeavesBattlefield(_)
+                Trigger::PhasesOut(_)
+                    | Trigger::PhasesOutOrLeavesBattlefield(_)
+                    | Trigger::AtOnce {
+                        what: baylee_cards_dsl::AtOnce::PhaseOut,
+                        ..
+                    }
             );
             // Off the battlefield (or newly phased out), the triggers that
             // look back (CR 603.10a-b) and "when you cycle this card", which
@@ -1975,7 +1993,10 @@ fn collect_for_objects(
                 if !cond_ok {
                     continue;
                 }
-                if matches!(trigger, Trigger::BecomesTargetEx { .. }) {
+                if matches!(
+                    trigger,
+                    Trigger::BecomesTargetEx { .. } | Trigger::TargetedTogether(_)
+                ) {
                     let target_hits =
                         becomes_target::hits(trigger, entry, events, state, context, controller);
                     if !target_hits.is_empty() {

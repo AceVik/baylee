@@ -391,7 +391,10 @@ fn encode_cost_into(cost: &Cost, dst: &mut [f32]) {
 fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
     // dst has length 10: [etb, dies, ltb, attacks, blocks, combat_damage, spell_cast, step_upkeep_end, landfall_or_life, counter_or_sac]
     match trigger {
-        Trigger::AnyOf(_) | Trigger::OnlyOnce(_) => {
+        Trigger::AnyOf(_)
+        | Trigger::OnlyOnce(_)
+        | Trigger::FirstEachTurn(_)
+        | Trigger::TargetedTogether(_) => {
             for event in trigger.events() {
                 encode_trigger_into(event, dst);
             }
@@ -510,6 +513,20 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::Performs { .. }
         | Trigger::CountersPut { .. }
         | Trigger::Cycled { .. } => dst[9] = 1.0,
+        Trigger::AtOnce { what, .. } => match what {
+            baylee_cards_dsl::AtOnce::Attack(_)
+            | baylee_cards_dsl::AtOnce::AllAttack
+            | baylee_cards_dsl::AtOnce::AttackUnblocked(_) => dst[3] = 1.0,
+            baylee_cards_dsl::AtOnce::BecomeBlocked | baylee_cards_dsl::AtOnce::Block => {
+                dst[4] = 1.0
+            }
+            baylee_cards_dsl::AtOnce::PhaseOut => dst[2] = 1.0,
+            baylee_cards_dsl::AtOnce::Sacrificed(_) => dst[9] = 1.0,
+            baylee_cards_dsl::AtOnce::TokensCreated(_) => dst[0] = 1.0,
+            baylee_cards_dsl::AtOnce::UntappedInUntapStep(_) => dst[7] = 1.0,
+        },
+        Trigger::PlaysMatchingLand { .. } => dst[8] = 1.0,
+        Trigger::FirstCountersPut(_) => dst[9] = 1.0,
         _ => dst[8] = 0.5,
     }
 }

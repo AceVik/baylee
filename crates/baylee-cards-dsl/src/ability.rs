@@ -175,6 +175,9 @@ pub enum AttackedTargetKind {
     OpponentOrTheirPlaneswalker,
     /// The player enchanted by this Aura (`Player.EnchantedBy`).
     EnchantedPlayer,
+    /// A planeswalker the trigger's controller controls. Appended to preserve
+    /// replay identities.
+    YourPlaneswalker,
 }
 
 /// Relational comparison operator between two [`crate::Amount`] expressions.
@@ -669,7 +672,7 @@ pub enum Condition {
     /// CR 702.166b–c). Appended to preserve replay identities.
     Bargained,
     /// This spell (or the permanent it became, or a copy of either) is
-    /// prototyped (Prototype, CR 702.160, CR 719.3b–d). Appended to preserve
+    /// prototyped (Prototype, CR 702.160, CR 720.3b–d). Appended to preserve
     /// replay identities.
     Prototyped,
     /// The game is in the combat phase in or after the declare-blockers step
@@ -1934,6 +1937,102 @@ pub enum Trigger {
     /// the trigger's event player.
     SpellCastWithHelp(&'static Filter),
     // End of lane mixed2.
+    // Package d2-1, appended to preserve replay identities.
+    /// "Whenever one or more [filter] …": what several objects do, or what
+    /// becomes of them, at one time, heard once for all of them (CR 603.2c).
+    /// `EventAmount` is how many match and the found objects are those, as
+    /// they are then; there is no `EventObject`. `EventPlayer` is who
+    /// sacrifices, creates, untaps or attacks with them.
+    AtOnce {
+        /// What they do, or what becomes of them.
+        what: AtOnce,
+        /// Which of them count.
+        filter: &'static Filter,
+    },
+    /// "Whenever [event] for the first time each turn": the event and no
+    /// other of the same kind before it this turn, also from before this
+    /// ability was there (CR 603.2). The earlier ones are read off the turn's
+    /// journal, so the event has to be one whose clause reads only what the
+    /// journal says of it: a card cycled, tokens created.
+    FirstEachTurn(&'static Trigger),
+    /// "Whenever one or more counters are put on [filter], if it's the first
+    /// time counters have been put on it this turn": the first counters of
+    /// any kind, whoever puts them. `EventObject` is the permanent,
+    /// `EventAmount` the number of counters.
+    FirstCountersPut(&'static Filter),
+    /// A player plays a land that matches: "whenever you play a legendary
+    /// land". `EventObject` is the land, `EventPlayer` the player.
+    PlaysMatchingLand {
+        /// Who plays it.
+        who: crate::PlayerRel,
+        /// What the land is.
+        filter: &'static Filter,
+    },
+    /// "Whenever [filter] becomes tapped, if it isn't being declared as an
+    /// attacker" (*Verity Circle*).
+    BecomesTappedNotAttacking(&'static Filter),
+    /// One trigger for a spell or ability that targets several of what the
+    /// [`Self::BecomesTargetEx`] in it names: "whenever you and/or at least
+    /// one permanent you control becomes the target of a spell or ability"
+    /// (*Leyline of Combustion*).
+    TargetedTogether(&'static Trigger),
+    /// A player activates an ability of this kind: "whenever you activate a
+    /// ninjutsu ability". `EventObject` is what the ability is of.
+    ActivatesKind {
+        /// The kind, by what its keyword stands for.
+        kind: crate::ActivatedAbilityKind,
+        /// Who activates it.
+        who: crate::PlayerRel,
+        /// What the ability is of.
+        filter: &'static Filter,
+    },
+    /// A player gains control of a permanent from another player: "when you
+    /// gain control of this enchantment from another player" (*Risky Move*).
+    /// `EventObject` is the permanent, `EventPlayer` who had it before.
+    GainsControl {
+        /// Who gains it.
+        who: crate::PlayerRel,
+        /// The permanent.
+        filter: &'static Filter,
+    },
+    /// "Whenever a mana ability of [filter] resolves" (*Tyvar the
+    /// Bellicose*): `EventAmount` is the mana it produced.
+    ManaAbilityResolves(&'static Filter),
+    /// "When this creature is exiled from the battlefield while you're
+    /// activating a craft ability" (*Market Gnome*): exiled as a material of
+    /// a craft cost this ability's controller pays (CR 702.167a).
+    ExiledToCraft(&'static Filter),
+    // End of package d2-1.
+}
+
+/// What [`Trigger::AtOnce`] hears of several objects at one time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum AtOnce {
+    /// The player sacrifices them (CR 701.21a). Each is read as it last was
+    /// on the battlefield.
+    Sacrificed(crate::PlayerRel),
+    /// The player creates them (CR 111.2).
+    TokensCreated(crate::PlayerRel),
+    /// Attacking creatures become blocked (CR 509.1h), in the declaration of
+    /// blockers or by an effect.
+    BecomeBlocked,
+    /// Creatures are declared as blockers (CR 509.1g).
+    Block,
+    /// Permanents phase out (CR 702.26b), read as they were before.
+    PhaseOut,
+    /// The player untaps permanents of theirs during their own untap step
+    /// (CR 502.3).
+    UntappedInUntapStep(crate::PlayerRel),
+    /// Creatures attack such a player or permanent and no creature is
+    /// declared to block them (CR 509.1h); once for each player who attacks
+    /// with them.
+    AttackUnblocked(AttackedTargetKind),
+    /// Creatures are declared as attackers of such players or permanents
+    /// (CR 508.1).
+    Attack(AttackedTargetKind),
+    /// Every permanent that matches is declared as an attacker, one at least:
+    /// "whenever all non-Wall creatures you control attack".
+    AllAttack,
 }
 
 /// Who or what is dealt the damage of [`Trigger::DamageAtOnce`].
@@ -1945,6 +2044,10 @@ pub enum DealtTo {
     Player(crate::PlayerRel),
     /// A permanent that matches.
     Permanent(&'static Filter),
+    /// A player the relation names or a permanent that matches: "you or a
+    /// planeswalker you control". `EventPlayer` is then the player, or who
+    /// controls the permanent. Appended to preserve replay identities.
+    PlayerOrPermanent(crate::PlayerRel, &'static Filter),
 }
 
 /// How often [`Trigger::DamageAtOnce`] triggers for damage dealt at one time.
@@ -1956,6 +2059,11 @@ pub enum OncePer {
     Recipient,
     /// Once for each source that deals damage.
     Source,
+    /// Once for each player who controls such a source: "whenever one or more
+    /// creatures an opponent controls deal combat damage to …, the controller
+    /// of those creatures". `EventPlayer` is that player, whoever is dealt
+    /// the damage. Appended to preserve replay identities.
+    SourceController,
 }
 
 /// What a player or permanent does to set off [`Trigger::Performs`].
@@ -1977,6 +2085,30 @@ pub enum KeywordAction {
     /// many they are. No keyword action of the rules, only what one sentence
     /// lists.
     LeaveToChance,
+    // Package d2-1, appended to preserve replay identities.
+    /// A player forages (CR 701.61a), as a cost or as an effect says.
+    Forage,
+    /// A player discovers (CR 701.57a). How much is the `EventAmount`.
+    Discover,
+    /// A creature mentors another: its mentor ability resolves with that
+    /// creature as its target (CR 702.134c). The other creature is the
+    /// `EventObject`.
+    Mentor,
+    /// A creature trains: its training ability puts one or more +1/+1
+    /// counters on it (CR 702.149c).
+    Train,
+    /// A creature champions a permanent, which its champion ability exiles
+    /// (CR 702.72c). That permanent is the `EventObject`.
+    Champion,
+    /// A player solves a Case (CR 720.3b), which is the `EventObject`.
+    SolveCase,
+    /// A permanent's echo cost is paid (CR 702.30a).
+    PayEcho,
+    /// A creature mutates (CR 702.140d).
+    Mutate,
+    /// A player exiles the materials of a craft ability they activate
+    /// (CR 702.167a).
+    Craft,
 }
 
 /// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].
@@ -1995,6 +2127,12 @@ pub enum TargetSourceKind {
     /// of an activated ability" is `Filter::ActivatedAbilityFrom(&Filter::Any)`
     /// (CR 602.1; *Professor Hojo*). Appended to preserve replay identities.
     AbilityMatching(&'static Filter),
+    // Package d2-1, appended to preserve replay identities.
+    /// Only a backup ability (CR 702.165a), known by what it does.
+    BackupAbility,
+    /// Only such a spell or ability with no other target: "an ability that
+    /// targets only it" (CR 115.1).
+    Only(&'static TargetSourceKind),
 }
 
 impl Trigger {
@@ -2016,8 +2154,20 @@ impl Trigger {
     pub const fn events(&self) -> &[Self] {
         match self {
             Self::AnyOf(events) => events,
-            Self::OnlyOnce(event) => event.events(),
+            Self::OnlyOnce(event) | Self::FirstEachTurn(event) | Self::TargetedTogether(event) => {
+                event.events()
+            }
             _ => core::slice::from_ref(self),
+        }
+    }
+
+    /// The event a wrapper of one other trigger hears: what the event says of
+    /// itself is read as that trigger reads it.
+    #[must_use]
+    pub const fn heard(&self) -> &Self {
+        match self {
+            Self::FirstEachTurn(event) | Self::TargetedTogether(event) => event.heard(),
+            _ => self,
         }
     }
 
