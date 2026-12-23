@@ -188,8 +188,16 @@ pub enum PromptAction {
     Yes,
     /// Yes for this finite series of identical stacked abilities.
     YesBatch,
-    /// No.
+    /// No for the same series.
+    NoBatch,
+    /// No; and "don't" where a trigger's target is optional.
     No,
+    /// Remember the answer given to this question, for longer with each
+    /// press (`recall`).
+    Remember,
+    /// Stop every remembered answer until the turn ends, or let them speak
+    /// again.
+    StopRemembered,
     /// Keep the hand.
     Keep,
     /// Take the mulligan.
@@ -237,10 +245,13 @@ impl PromptAction {
     /// any of the quick values on the damage sheet.
     /// Listing them is what lets [`shortcut_for`] be tested over the whole
     /// enum rather than over the variants somebody remembered.
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 19] = [
         Self::Yes,
         Self::YesBatch,
+        Self::NoBatch,
         Self::No,
+        Self::Remember,
+        Self::StopRemembered,
         Self::Keep,
         Self::Mulligan,
         Self::Confirm,
@@ -272,10 +283,12 @@ pub const fn shortcut_for(action: PromptAction) -> Option<Action> {
     Some(match action {
         PromptAction::Yes => Action::AnswerYes,
         PromptAction::No => Action::AnswerNo,
+        PromptAction::Remember => Action::Remember,
+        PromptAction::StopRemembered => Action::Cancel,
         PromptAction::Keep => Action::MulliganKeep,
         PromptAction::Mulligan => Action::MulliganTake,
         PromptAction::Confirm => Action::Confirm,
-        PromptAction::TargetBatch => Action::ConfirmTargetBatch,
+        PromptAction::TargetBatch | PromptAction::YesBatch => Action::ConfirmTargetBatch,
         PromptAction::DeclareNothing => Action::CombatNone,
         PromptAction::AimNext => Action::CombatFocusNext,
         // Both of these hand the turn to the client's own autopilot; the
@@ -283,7 +296,7 @@ pub const fn shortcut_for(action: PromptAction) -> Option<Action> {
         PromptAction::SkipTurn => Action::NextTurn,
         PromptAction::Step(1) => Action::NumberUp,
         PromptAction::Step(-1) => Action::NumberDown,
-        PromptAction::YesBatch
+        PromptAction::NoBatch
         | PromptAction::AutoDamage
         | PromptAction::DamageAmount(_)
         | PromptAction::KeepTargets
@@ -620,7 +633,7 @@ mod tests {
         for action in PromptAction::ALL {
             if matches!(
                 action,
-                PromptAction::YesBatch
+                PromptAction::NoBatch
                     | PromptAction::AutoDamage
                     | PromptAction::DamageAmount(_)
                     | PromptAction::KeepTargets

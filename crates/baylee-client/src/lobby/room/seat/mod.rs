@@ -12,6 +12,9 @@ mod frame;
 pub(super) mod grid;
 mod identity;
 pub(in crate::lobby) mod motion;
+pub(super) mod picker;
+pub(in crate::lobby) mod reasons;
+pub(in crate::lobby) use deck::fit_set_faces;
 pub(super) use identity::display_name;
 #[derive(Clone, Copy)]
 struct Chair<'a> {
@@ -167,6 +170,16 @@ fn seat_card(
     }
 
     deck::summary(commands, line, chair, &mut walk);
+    if let Some(drawn) = state.ai_decks.drawn(&game.id, seat.seat) {
+        let said = parts::line(
+            commands,
+            kit,
+            &Phrase::AiDecksDrawnNow.fill(lang, &[drawn]),
+            kit.m.small,
+            tokens::GOLD,
+        );
+        commands.entity(card).add_child(said);
+    }
     // Ready: a large toggle on my own card (the host starts instead).
     if seat.you && !game.yours {
         let ready = game.i_am_ready();
@@ -350,8 +363,6 @@ fn seat_card(
         }
         commands.entity(tools).add_child(more);
     }
-    // The setup instructions live in a separate sheet. Reserve the card for the player and deck.
-    deck::picker(commands, details, chair, &mut walk);
     // A language model of this client's in this chair: what it plays.
     if let Some(planned) = state.llm.planned(seat.seat).filter(|_| game.yours) {
         let current = state.llm.current(seat.seat);

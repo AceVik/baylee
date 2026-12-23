@@ -46,6 +46,7 @@ pub struct Checkpoint<D: LoopDetection = DetectLoops> {
     activation_targets_answered: bool,
     activation_x: Option<u32>,
     activation_graveyard: Option<PlayerId>,
+    related: Option<Box<super::related::RelatedTargets>>,
     activation_phyrexian: Vec<bool>,
     activation_either_branches: Vec<bool>,
     activation_counter_removals: Vec<(ObjectId, baylee_cards_dsl::CounterKind)>,
@@ -117,6 +118,7 @@ impl<D: LoopDetection> Checkpoint<D> {
             activation_targets_answered,
             activation_x,
             activation_graveyard,
+            related,
             activation_phyrexian,
             activation_either_branches,
             activation_counter_removals,
@@ -168,6 +170,7 @@ impl<D: LoopDetection> Checkpoint<D> {
             activation_targets_answered: *activation_targets_answered,
             activation_x: *activation_x,
             activation_graveyard: *activation_graveyard,
+            related: related.clone(),
             activation_phyrexian: activation_phyrexian.clone(),
             activation_either_branches: activation_either_branches.clone(),
             activation_counter_removals: activation_counter_removals.clone(),
@@ -227,6 +230,7 @@ impl<D: LoopDetection> Checkpoint<D> {
             activation_targets_answered,
             activation_x,
             activation_graveyard,
+            related,
             activation_phyrexian,
             activation_either_branches,
             activation_counter_removals,
@@ -278,6 +282,7 @@ impl<D: LoopDetection> Checkpoint<D> {
         *activation_targets_answered = self.activation_targets_answered;
         *activation_x = self.activation_x;
         *activation_graveyard = self.activation_graveyard;
+        *related = self.related;
         *activation_phyrexian = self.activation_phyrexian;
         *activation_either_branches = self.activation_either_branches;
         *activation_counter_removals = self.activation_counter_removals;

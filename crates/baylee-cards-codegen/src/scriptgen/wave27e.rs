@@ -348,6 +348,22 @@ impl Tx<'_> {
             .get(replace_with.trim())
             .and_then(|s| Params::parse(s))?;
         body.drop_prose();
+        if api == "LoseLife" {
+            // "That player loses that much life instead."
+            let lost = body.take("LifeAmount")?;
+            if Self::resolve_svar_str(self.svars, lost.trim())? != "ReplaceCount$LifeGained"
+                || body.take("Defined").as_deref() != Some("ReplacedPlayer")
+                || !body.exhausted()
+            {
+                return None;
+            }
+            self.push_static_with_cond(
+                "Filter::Any",
+                &format!("Modifier::ModifyLifeGain {{ who: {who}, op: LifeGainOp::Lose }}"),
+                &cond,
+            );
+            return Some(());
+        }
         if api != "ReplaceEffect" || body.take("VarName").as_deref() != Some("LifeGained") {
             return None;
         }

@@ -4,6 +4,10 @@ use crate::{Cost, CostPart, Effect, SearchDest};
 
 /// Whether a nonloyalty activated ability meets CR 605.1a.
 ///
+/// A cost that mills makes it no mana ability: the rules effective as of
+/// November 6, 2026 ask that "its cost and effect don't move any card to or
+/// from a library". Earlier texts of the rule do not say so.
+///
 /// Read its own cost and immediate effects, including conditional branches.
 /// Other abilities it grants or schedules are separate abilities. External
 /// replacements are deliberately not evaluated; a card's self-replacement
@@ -57,6 +61,7 @@ fn immediate_branches(effect: &Effect) -> (&'static [Effect], &'static [Effect])
         | Effect::CreateDelayedObserver { .. }
         | Effect::Reflexive { .. }
         | Effect::ReflexiveTrigger { .. }
+        | Effect::ReflexiveAbility { .. }
         | Effect::RegisterDelayedTrigger { .. }
         | Effect::ScheduleLinkedCounterCleanup { .. }
         | Effect::AtNextEndStep { .. }
@@ -134,6 +139,7 @@ fn cost_moves_library(part: &CostPart) -> bool {
         | CostPart::BeholdAndExile(_)
         | CostPart::Waterbend(_)
         | CostPart::WaterbendX
+        | CostPart::UntapOther(_)
         | CostPart::RevealChosenPlayer => false,
         CostPart::Either(a, b) => {
             a.parts.iter().any(cost_moves_library) || b.parts.iter().any(cost_moves_library)
@@ -217,6 +223,7 @@ const fn always_moves_library(effect: &Effect) -> bool {
             | Effect::ExileWithPermission { .. }
             | Effect::GrantLinkedExilePermission { .. }
             | Effect::GrantRememberedExilePermission { .. }
+            | Effect::GrantFoundExilePermission(_)
             | Effect::SearchLibraryAttachedToEvent { .. }
             | Effect::TaintedPact
             | Effect::PhyrexianGrimoire { .. }
@@ -238,6 +245,7 @@ const fn always_moves_library(effect: &Effect) -> bool {
             | Effect::PutTargetOnBottomOfLibrary
             | Effect::PutOnBottomOfLibraryFromGraveyard { .. }
             | Effect::OwnerPutsOnTopOrBottom { .. }
+            | Effect::OwnerPutsSecondFromTopOrBottom { .. }
             | Effect::GraveyardToLibraryBottom { .. }
             | Effect::ShuffleTargetsIntoOwnersLibraries
             | Effect::ShuffleSourceAndTargetsIntoOwnersLibraries
@@ -324,6 +332,7 @@ fn moves_library(effect: &Effect) -> bool {
             ..
         } => choose_move_touches_library(*zone, *movement) || then.iter().any(moves_library),
         Effect::ChooseDistinctPowersOnBattlefield { then, .. } => then.iter().any(moves_library),
+        Effect::MoveRemembered(to) => choose_move_touches_library(crate::ChooseZone::Found, *to),
         Effect::PutOntoBattlefieldAttached { subject, .. }
         | Effect::PutOntoBattlefieldAttacking { subject, .. } => matches!(
             subject,

@@ -1,0 +1,15 @@
+LogRingYou = Кольцо искушает { $you_object }; хранитель Кольца: { $bearer }
+LogRing = Кольцо искушает игрока { $player }; хранитель Кольца: { $bearer }
+LogRingNoBearerYou = Кольцо искушает { $you_object }
+LogRingNoBearer = Кольцо искушает игрока { $player }
+RingTitle = Кольцо · уровень { $level } из 4
+RingPlate = Кольцо, уровень { $level }
+RingBearerNamed = Хранитель Кольца: { $name }
+RingNoBearer = нет хранителя Кольца
+RingBearerLevel = Хранитель Кольца · уровень { $level }
+ChooseRingBearer = Выберите хранителя Кольца
+DungeonHere = (здесь)
+DungeonCompleted = Пройдено: { $count }
+DungeonsCompleted = Пройдено подземелий: { $count }
+DungeonOffered = { $dungeon } · комнат: { $count }
+DungeonEnter = Войти: { $place }

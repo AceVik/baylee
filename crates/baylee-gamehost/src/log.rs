@@ -730,6 +730,8 @@ impl GameLog {
             | GameEvent::Cycled { .. }
             // The board shows what an Aura or Equipment is on.
             | GameEvent::BecameAttached { .. }
+            // The life lost is a line of its own.
+            | GameEvent::LifeLostTo { .. }
             // Madness's discard and hand-to-exile move already have their own
             // public lines; this internal marker only arms the exact trigger.
             | GameEvent::MadnessExiled { .. }
@@ -765,7 +767,6 @@ impl GameLog {
             | GameEvent::PlayerSurveilled { .. }
             | GameEvent::RoomFullyUnlocked { .. }
             | GameEvent::BecameMonstrous { .. }
-            | GameEvent::RingTempted { .. }
             | GameEvent::PlayerFirebent { .. }
             | GameEvent::CommittedCrime { .. }
             | GameEvent::Performed { .. }
@@ -1121,6 +1122,21 @@ impl GameLog {
             }
             GameEvent::TookInitiative { player } => {
                 self.push(LogEvent::TookInitiative { player: *player }, Vec::new());
+            }
+            GameEvent::RingTempted {
+                player,
+                ring_bearer,
+                count,
+            } => {
+                let (bearer, sees) = ring_bearer.map(|id| self.refer(state, id)).unzip();
+                self.push(
+                    LogEvent::RingTempted {
+                        player: *player,
+                        bearer,
+                        count: *count,
+                    },
+                    sees.into_iter().collect(),
+                );
             }
             GameEvent::TurnedFaceUp { object } => {
                 let (object, sees) = self.refer(state, *object);

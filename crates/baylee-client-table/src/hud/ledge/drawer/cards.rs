@@ -42,6 +42,7 @@ impl SelectedTarget {
             tapped: object.status.is_tapped(),
             combat,
             endangered: false,
+            outcome: None,
         })
     }
 }
@@ -85,7 +86,7 @@ pub(super) fn bounded_body(
     use baylee_client_kit::scroll::WheelScrolls;
     use bevy::ui::ScrollPosition;
     let room = revision.room;
-    let width = revision.controls.panel_width();
+    let width = revision.width();
     let roomy = revision.controls.roomy();
     commands
         .entity(panel)
@@ -266,6 +267,15 @@ fn marks(
             palette::DOCK_INK,
         );
         commands.entity(line).add_child(pt);
+    }
+    if let Some((outcome, kills)) = &target.outcome {
+        let ink = if *kills {
+            palette::DANGER
+        } else {
+            palette::DOCK_INK
+        };
+        let said = words(commands, fonts, outcome.clone(), controls.size(11.), ink);
+        commands.entity(line).add_child(said);
     }
     if let Some(state) = target.combat.filter(|&s| s != mark) {
         let status = commands.spawn(icon(state)).id();

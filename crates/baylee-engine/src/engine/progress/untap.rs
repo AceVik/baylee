@@ -121,7 +121,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             || self.takes_waiting_skip(baylee_cards_dsl::SkippedPart::UntapStep)
         {
             self.advance_step();
-            return false;
+            return self.asks_what_mana_becomes();
         }
         let arena = &self.state.arena;
         self.state.effects.remove_where(|effect| {
@@ -173,12 +173,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 })
             })
             .collect();
+        // Asked before anything phases out or in: all of it is simultaneous
+        // (CR 502.1).
+        let coming = self.state.not_kept_out(coming);
         let phased = !going.is_empty() || !coming.is_empty();
         if !going.is_empty() {
             self.state.phase_out(&going);
         }
         for id in coming {
-            self.state.phase_in(id);
+            self.state.bring_in(id);
         }
         // What phased in has its statics back before anything untaps, and
         // what phased out has them set aside (CR 502.1 comes before 502.3,
@@ -432,7 +435,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.expire_untap_effects(head);
         }
         self.advance_step();
-        false
+        self.asks_what_mana_becomes()
     }
 
     fn expire_untap_effects(&mut self, active: PlayerId) {

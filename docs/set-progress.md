@@ -59,6 +59,25 @@ The earlier feedback handoff's "seven Alpha Partials" tracked only seven cards
 whose cast-only tests were backfilled, not the entire set. Its subsequent "one
 remaining" claim was incorrect. This complete inventory supersedes those counts.
 
+## The fourth bundle of the reader lanes — 2026-12-23
+
+- **245 cards enter.** 45 of them are played in a card test of their own, 15 of
+  those written by hand. The other 200 are the reader's, and the sweeps over
+  the whole pool play them. A review compared each definition with its Oracle
+  text, and `xtask oracle-check` asked once more for every printed word no part
+  of a definition answers.
+- **20 stubs and 4 cards played in part are complete** from rules revision 6
+  (`docs/protocol.md` names them). Each is played in its own test.
+- **What the reviews hold back** has its cause in `data/held-back.tsv` under
+  "Fourth bundle" and "Newest sets".
+- The union of the lanes was read over the whole corpus after each group of
+  merges and compared with the reading before it: no script was lost, and no
+  finished card reads differently without a decision.
+- The reader takes 29,713 of 34,491 scripts in full, 29,472 before. A card
+  that reads and has had no review stays out of the pool.
+- `xtask validate`: 29,440 of 29,790 cards finished, 2,753 of them
+  hand-owned and 26,687 machine-owned; 350 stubs.
+
 ## The third bundle of the reader lanes — 2026-12-23
 
 - **904 cards enter**, read by the lanes for triggers, targets, statics,
@@ -74,8 +93,8 @@ remaining" claim was incorrect. This complete inventory supersedes those counts.
   definitions the reviews had read, card by card: eleven are written
   otherwise, none means anything else.
 - The reader takes 29,472 of 34,491 scripts in full, 28,377 before.
-- `xtask validate`: 29,175 of 29,545 cards finished, 2,741 of them hand-owned
-  and 26,434 machine-owned; 370 stubs.
+- `xtask validate`: 29,175 of 29,545 cards finished, 2,742 of them hand-owned
+  and 26,433 machine-owned; 370 stubs.
 - 80 more precons are offered, three more of them in training.
 
 ## The second bundle of the reader lanes — 2026-12-23

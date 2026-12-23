@@ -1,5 +1,5 @@
 //! The settings screen's map (the shell design, `DESIGN-v5` §12; WP5): its
-//! ten sections, every row in them, where each row is kept, and the search
+//! sections, every row in them, where each row is kept, and the search
 //! over them.
 //!
 //! Pure, so the screen and its tests read the same list: the screen draws a
@@ -13,8 +13,9 @@
 //! language-model seat but on a desktop.
 
 use crate::i18n::{Lang, Phrase};
+use crate::notices::Kind;
 
-/// One of the ten sections, in the sidebar's order.
+/// One of the sections, in the sidebar's order.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Section {
     /// The device's graphics, and the account's three rows about the table.
@@ -22,6 +23,8 @@ pub enum Section {
     Graphics,
     /// Volumes, and the account's table sounds.
     Audio,
+    /// What may come up by itself, and how loud.
+    Notifications,
     /// Language, text size, the preview.
     Display,
     /// Keys: the shell's and the table's.
@@ -42,10 +45,11 @@ pub enum Section {
 
 impl Section {
     /// Every section, in the sidebar's order.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Display,
         Self::Graphics,
         Self::Audio,
+        Self::Notifications,
         Self::Controls,
         Self::Gameplay,
         Self::Account,
@@ -75,6 +79,7 @@ impl Section {
         match self {
             Self::Graphics => Phrase::SectionGraphics,
             Self::Audio => Phrase::SectionAudio,
+            Self::Notifications => Phrase::SectionNotifications,
             Self::Display => Phrase::SectionDisplay,
             Self::Controls => Phrase::SectionControls,
             Self::Gameplay => Phrase::SectionGameplay,
@@ -99,7 +104,7 @@ impl Section {
             | Self::Network
             | Self::Updates
             | Self::Privacy => Scope::Device,
-            Self::Controls | Self::Gameplay | Self::Account => Scope::Account,
+            Self::Notifications | Self::Controls | Self::Gameplay | Self::Account => Scope::Account,
             Self::LanguageModels => Scope::Machine,
         }
     }
@@ -115,6 +120,7 @@ impl Section {
         match self {
             Self::Graphics
             | Self::Audio
+            | Self::Notifications
             | Self::Display
             | Self::Controls
             | Self::Gameplay
@@ -255,12 +261,6 @@ pub enum Row {
     Master,
     /// The music.
     Music,
-    /// The recorded soundtrack, one of fifteen suites, or a different suite each game.
-    MusicTheme,
-    /// Sample bank shared by every suite.
-    MusicSamples,
-    /// Combined level under the account's sounds preference.
-    Effects,
     /// Menu and notification sounds.
     InterfaceLevel,
     /// Conversation and friend events.
@@ -279,6 +279,11 @@ pub enum Row {
     PriorityCue,
     /// The account's table sounds: Off · Half · Full.
     TableSounds,
+    // Notifications (account)
+    /// How loud one kind is: Off · Silent · Sound.
+    Notice(Kind),
+    /// Whether a notification quotes the message.
+    NoticeText,
     // Display & Interface
     /// The interface's language (and the card text's).
     Language,
@@ -305,9 +310,22 @@ pub enum Row {
     /// Who proposes the lands a spell taps: the Mana AI or the heuristic.
     ManaPayment,
     // Account
+    /// The profile picture.
+    Picture,
     /// The handle, and copying it.
     Handle,
-    /// Signing out.
+    /// The display name, while the account has none.
+    DisplayName,
+    /// Whether the website shows a page about the player.
+    PublicProfile,
+    /// The account's e-mail address.
+    AccountEmail,
+    /// Where the account is signed in.
+    SignedIn,
+    /// What Central stores about the account, as a file.
+    DataExport,
+    /// What only the website does.
+    OnWebsite,
     /// Deleting the account.
     DeleteAccount,
     // Network & Gateway
@@ -520,7 +538,14 @@ pub const ROWS: &[RowDef] = &[
         P::MuteInBackground,
         P::HelpMuteUnfocused,
     ),
-    def(Row::Effects, S::Audio, D, P::EffectsVolume, P::HelpEffects),
+    def(
+        Row::LowerMusic,
+        S::Audio,
+        D,
+        P::RowLowerMusic,
+        P::HelpLowerMusic,
+    ),
+    def(Row::Music, S::Audio, D, P::RowMusic, P::HelpMusic),
     def(
         Row::InterfaceLevel,
         S::Audio,
@@ -556,34 +581,82 @@ pub const ROWS: &[RowDef] = &[
         P::RowPriorityCue,
         P::HelpPriorityCue,
     ),
-    def(Row::Music, S::Audio, D, P::RowMusic, P::HelpMusic),
-    def(
-        Row::LowerMusic,
-        S::Audio,
-        D,
-        P::RowLowerMusic,
-        P::HelpLowerMusic,
-    ),
-    def(
-        Row::MusicTheme,
-        S::Audio,
-        D,
-        P::RowMusicTheme,
-        P::HelpMusicTheme,
-    ),
-    def(
-        Row::MusicSamples,
-        S::Audio,
-        D,
-        P::RowMusicSamples,
-        P::HelpMusicSamples,
-    ),
     def(
         Row::TableSounds,
         S::Audio,
         A,
         P::RowTableSounds,
         P::HelpTableSounds,
+    ),
+    def(
+        Row::Notice(Kind::Personal),
+        S::Notifications,
+        A,
+        P::NoticePersonal,
+        P::HelpNoticePersonal,
+    ),
+    def(
+        Row::Notice(Kind::Groups),
+        S::Notifications,
+        A,
+        P::NoticeGroups,
+        P::HelpNoticeGroups,
+    ),
+    def(
+        Row::Notice(Kind::TableChat),
+        S::Notifications,
+        A,
+        P::NoticeTableChat,
+        P::HelpNoticeTableChat,
+    ),
+    def(
+        Row::Notice(Kind::FriendRequests),
+        S::Notifications,
+        A,
+        P::NoticeFriendRequests,
+        P::HelpNoticeFriendRequests,
+    ),
+    def(
+        Row::Notice(Kind::FriendOnline),
+        S::Notifications,
+        A,
+        P::NoticeFriendOnline,
+        P::HelpNoticeFriendOnline,
+    ),
+    def(
+        Row::Notice(Kind::Invitations),
+        S::Notifications,
+        A,
+        P::NoticeInvitations,
+        P::HelpNoticeInvitations,
+    ),
+    def(
+        Row::Notice(Kind::MyTable),
+        S::Notifications,
+        A,
+        P::NoticeMyTable,
+        P::HelpNoticeMyTable,
+    ),
+    def(
+        Row::Notice(Kind::Ranked),
+        S::Notifications,
+        A,
+        P::NoticeRanked,
+        P::HelpNoticeRanked,
+    ),
+    def(
+        Row::Notice(Kind::Updates),
+        S::Notifications,
+        A,
+        P::NoticeUpdates,
+        P::HelpNoticeUpdates,
+    ),
+    def(
+        Row::NoticeText,
+        S::Notifications,
+        A,
+        P::NoticeText,
+        P::HelpNoticeText,
     ),
     def(Row::Language, S::Display, D, P::Language, P::HelpLanguage),
     def(
@@ -633,8 +706,8 @@ pub const ROWS: &[RowDef] = &[
         Row::AbilityAnswers,
         S::Gameplay,
         A,
-        P::RowAbilityAnswers,
-        P::HelpAbilityAnswers,
+        P::RecallTitle,
+        P::RecallHow,
     ),
     def(
         Row::TriggerOrder,
@@ -650,7 +723,50 @@ pub const ROWS: &[RowDef] = &[
         P::RowManaPayment,
         P::HelpManaPayment,
     ),
+    def(Row::Picture, S::Account, A, P::RowPicture, P::HelpPicture),
     def(Row::Handle, S::Account, A, P::RowHandle, P::HelpHandle),
+    def(
+        Row::DisplayName,
+        S::Account,
+        A,
+        P::RowDisplayName,
+        P::HelpDisplayName,
+    ),
+    def(
+        Row::PublicProfile,
+        S::Account,
+        A,
+        P::RowPublicProfile,
+        P::HelpPublicProfile,
+    ),
+    def(
+        Row::AccountEmail,
+        S::Account,
+        A,
+        P::RowAccountEmail,
+        P::HelpAccountEmail,
+    ),
+    def(
+        Row::SignedIn,
+        S::Account,
+        A,
+        P::RowSignedIn,
+        P::HelpSignedIn,
+    ),
+    def(
+        Row::DataExport,
+        S::Account,
+        A,
+        P::RowDataExport,
+        P::HelpDataExport,
+    ),
+    def(
+        Row::OnWebsite,
+        S::Account,
+        A,
+        P::RowOnWebsite,
+        P::HelpOnWebsite,
+    ),
     def(
         Row::DeleteAccount,
         S::Account,
@@ -798,7 +914,16 @@ pub fn offered(row: Row, builds: Builds) -> bool {
         Row::CheckAutomatically
         | Row::InstallAutomatically
         | Row::ParallelDownloads
-        | Row::CheckNow => builds.desktop,
+        | Row::CheckNow
+        | Row::Notice(Kind::Updates) => builds.desktop,
+        // A page has no session of its own at Central: `OnWebsite` opens the
+        // website for all of these.
+        Row::Picture
+        | Row::DisplayName
+        | Row::PublicProfile
+        | Row::AccountEmail
+        | Row::SignedIn
+        | Row::DataExport => !builds.web,
         // A browser caches for itself, and a phone's disk and data plan are
         // not filled behind its owner's back.
         Row::CardFill | Row::CardFillPace | Row::CardFillReach | Row::CardFillBudget => {
@@ -897,8 +1022,8 @@ mod tests {
             Row::Automation,
             Row::Stops,
             Row::AbilityAnswers,
-            Row::Effects,
             Row::TextSize,
+            Row::Notice(Kind::TableChat),
             Row::ReportProblem,
         ];
         for row in kept {
@@ -921,7 +1046,6 @@ mod tests {
             Row::AntiAliasing,
             Row::Ambient,
             Row::Master,
-            Row::Effects,
             Row::ManaPayment,
             Row::TableLean,
             Row::VisitCamera,
@@ -953,6 +1077,13 @@ mod tests {
             assert!(!offered(row, Builds::WEB), "{row:?} on the web");
             assert!(offered(row, Builds::DESKTOP), "{row:?} on a desktop");
         }
+        // The browser plays the same soundtrack and has the same levels.
+        for builds in [Builds::WEB, Builds::PHONE] {
+            assert!(
+                rows_of(Section::Audio, builds).eq(rows_of(Section::Audio, Builds::DESKTOP)),
+                "{builds:?}"
+            );
+        }
         assert_eq!(rows_of(Section::Updates, Builds::WEB).count(), 0);
         let audio: Vec<Row> = rows_of(Section::Audio, Builds::DESKTOP)
             .map(|d| d.row)
@@ -963,19 +1094,32 @@ mod tests {
                 Row::MuteAudio,
                 Row::Master,
                 Row::MuteUnfocused,
-                Row::Effects,
+                Row::LowerMusic,
+                Row::Music,
                 Row::InterfaceLevel,
                 Row::ChatLevel,
                 Row::BattlefieldLevel,
                 Row::AtmosphereLevel,
                 Row::PriorityCue,
-                Row::Music,
-                Row::LowerMusic,
-                Row::MusicTheme,
-                Row::MusicSamples,
                 Row::TableSounds
             ]
         );
+    }
+
+    /// Every kind has its row, named as the lane and the list name it.
+    #[test]
+    fn every_kind_of_notice_has_its_row() {
+        let kinds: Vec<Kind> = rows_of(Section::Notifications, Builds::DESKTOP)
+            .filter_map(|d| match d.row {
+                Row::Notice(kind) => {
+                    assert_eq!(d.label, kind.name());
+                    Some(kind)
+                }
+                _ => None,
+            })
+            .collect();
+        assert_eq!(kinds, Kind::ALL);
+        assert!(!offered(Row::Notice(Kind::Updates), Builds::WEB));
     }
 
     #[test]

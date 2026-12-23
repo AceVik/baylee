@@ -155,6 +155,11 @@ FacedControllerDraws =
         [one] der Beherrscher zieht eine Karte
        *[other] der Beherrscher zieht { $count } Karten
     }
+FacedControllerSurveils =
+    { $count ->
+        [one] der Beherrscher schaut seine oberste Karte an und darf sie auf den Friedhof legen
+       *[other] der Beherrscher schaut seine obersten { $count } Karten an und darf welche auf den Friedhof legen
+    }
 FacedMillDamage =
     { $count ->
         [one] der Beherrscher millt eine Karte: Schaden für dich in Höhe ihres Manabetrags

@@ -236,6 +236,11 @@ pub enum TriggerRemember {
     /// step"), where [`Self::EachTarget`] makes one trigger for each.
     /// [`Effect::WithRememberedObjects`] says what happens to them.
     TargetsTogether,
+    // Lane "targets", spelled as lane triggers2 spells it.
+    /// How many, counted once as the trigger is made (CR 608.2h) and read by
+    /// it as [`Amount::EventAmount`]: "you gain 1 life for each creature
+    /// returned to your hand this way".
+    Counting(&'static Amount),
 }
 
 /// What gates an on-resolution reflexive stack trigger (CR 603.12).
@@ -253,6 +258,12 @@ pub enum ReflexiveWhen {
     /// Fires when the resolution tapped at least one permanent matching the
     /// filter (`ThisWayEntry::Tapped`).
     Tapped(&'static Filter),
+    // Lane "triggers", appended to preserve replay identities.
+    /// Fires once where the amount is at least one as this instruction
+    /// resolves, and keeps it as [`Amount::EventAmount`]: "roll a d20. When
+    /// you do, … where X is the result", "when you pay this cost one or
+    /// more times, … that many".
+    Number(Amount),
 }
 
 /// Which step of a turn a delayed triggered ability (`Effect::RegisterDelayedTrigger`)
@@ -5541,6 +5552,7 @@ pub enum Effect {
     },
     /// Create `amount` tokens of `token` under `who`'s control with copiable
     /// base power and toughness set at creation time (`CR 111.3`, `CR 707.2`).
+    /// A token that is no creature and prints neither has neither (CR 208.1).
     /// Appended to preserve replay identities.
     CreateTokenSized {
         /// Printed characteristics and abilities of the token.
@@ -6908,9 +6920,9 @@ pub enum Effect {
     /// is `TargetReq::exactly(TargetSpec::AnyPlayer, 2)`.
     TargetPlayersExchangeLifeTotals,
     // Lane "faults" (22.12.2026), appended to preserve replay identities.
-    /// A player may pay a price of several like objects at once, with life
-    /// beside it where the card asks for both: Bull Elephant's two Forests,
-    /// Tresserhorn's Lord's three creatures and 3 life.
+    /// A player may pay a price of several parts at once: Bull Elephant's two
+    /// Forests, Tresserhorn's Lord's three creatures and 3 life, "you may pay
+    /// {1} and discard a card. If you do, …".
     PlayerMayPayTogether(&'static PriceTogether),
     /// "Each player may …": every player named is asked in turn order, and
     /// nothing happens before the last one has answered (CR 101.4). Written
@@ -7444,6 +7456,19 @@ pub enum Effect {
         /// Who can't attack.
         players: PlayerRel,
     },
+    // Lane "effects2", 23.12.2026.
+    /// "Harness this" (CR 701.64a): the ability's source, if it is still the
+    /// permanent it was, becomes harnessed until it leaves the battlefield.
+    /// One that is harnessed already stays so and nothing happens.
+    HarnessSource,
+    /// "Each creature you control becomes prepared" (CR 723.3a): every
+    /// permanent that matches, of those that have a prepare spell and are not
+    /// prepared yet.
+    PrepareAll(&'static Filter),
+    /// "You may play those cards": the permission on each card the trigger
+    /// found that is still where it was exiled to. A card exiled face down is
+    /// played as what it is.
+    GrantFoundExilePermission(ExilePermission),
     // Lane "faults", taken over alone from a732d316c8.
     /// "That player can't attack you or permanents you control during their
     /// next turn" (Willie Lumpkin), "you can't attack that player this turn"
@@ -7460,6 +7485,170 @@ pub enum Effect {
         /// How long, counted by the turns of `who`:
         /// `UntilEndOfYourNextTurn` holds during that turn only.
         duration: crate::Duration,
+    },
+    /// "Sacrifice this unless you pay its mana cost" (Disruption Aura,
+    /// Pendrell Flux): the tax of [`Effect::PlayerMayPayManaOr`] with the
+    /// mana cost the source has as this resolves. A source without one can't
+    /// be paid for (CR 118.6). Lane "faults".
+    PlayerMayPayItsManaCostOr {
+        /// Who decides.
+        player: PlayerRel,
+        /// What happens when they don't pay.
+        effect: &'static Effect,
+    },
+    /// "Sacrifice them": the permanents the delayed trigger resolving was made
+    /// about, as far as each is still that object and its controller's
+    /// (CR 603.7c, 701.21a), at once. Only the engine writes it. Lane "faults".
+    SacrificeDelayedObjects,
+    // Lane "zones", 23.12.2026.
+    /// The cards the enclosing [`Self::CaptureAffected`] remembers change
+    /// zones as one event: "each opponent exiles a card from their
+    /// graveyard", chosen in turn order and moved at once (CR 101.4). What
+    /// moved stays remembered.
+    MoveRemembered(ChooseMove),
+    /// "That creature gains '[an ability about the exiled card]'": what
+    /// `target` names gains `ability` for good, and that ability's
+    /// [`PlaySource::OfGrant`] is the card the enclosing
+    /// [`Self::CaptureAffected`] remembers, for this one instance of it
+    /// (CR 607.2). Without such a card nothing is gained.
+    GrantAboutRemembered {
+        /// What gains the ability.
+        target: TargetSpec,
+        /// The triggered ability.
+        ability: &'static crate::ability::AbilityDef,
+    },
+    /// What `target` names on the battlefield is linked to the source: a later
+    /// ability of the source finds it as [`ZoneSel::LinkedPermanents`], for as
+    /// long as it stays the same object ("the Borg assimilated with this
+    /// Saga", CR 701.72c). Every permanent linked this way is found.
+    LinkPermanent {
+        /// The permanent.
+        target: TargetSpec,
+    },
+    // End of lane "zones", 23.12.2026.
+    // --- lane "triggers" ---
+    /// Execute `effects` with the event's object as their only target ("you
+    /// may choose new targets for that spell"). Nothing is targeted, and with
+    /// that object gone or a new one (CR 400.7) they have none.
+    WithEventObject(&'static [Effect]),
+    /// "You may pay {1}{W} any number of times" / "up to three times": the
+    /// price is offered until it is refused, cannot be paid or was paid
+    /// `most` times. Then `then` is carried out once if it was paid at all,
+    /// with the number of payments as [`Amount::ResolutionChosenNumber`].
+    PayAnyNumberOfTimes {
+        /// The price of one payment.
+        cost: ManaCost,
+        /// "Up to three times".
+        most: Option<u8>,
+        /// What the payments buy together.
+        then: &'static [Effect],
+    },
+    /// "When you do, choose one —": the ability that stands after the
+    /// resolving one in the list of its source triggers, once or for each
+    /// time `when` happened (CR 603.12). It is the way to a reflexive
+    /// ability with modes, which are chosen as it goes on the stack
+    /// (CR 603.3c). That ability is written with [`crate::Trigger::WhenYouDo`],
+    /// and its own `condition` is its intervening "if".
+    ReflexiveAbility {
+        /// What was done earlier in this resolution.
+        when: ReflexiveWhen,
+        /// Once, however often it was done.
+        once: bool,
+        /// What the ability keeps from this resolution.
+        remember: TriggerRemember,
+    },
+    /// "The value of X becomes 5": of the spell or ability on the stack that
+    /// triggered this one. It changes no cost, paid or not, and no target or
+    /// division already chosen; everything that reads X afterwards reads the
+    /// new value, also an enters ability of the permanent the spell becomes
+    /// (CR 107.3a, 107.3i, 107.3m).
+    EventXBecomes {
+        /// The new value.
+        value: Amount,
+    },
+    /// "For as long as they have a contract counter, when they lose the game,
+    /// …" (CR 603.7): one delayed trigger for each of `who`. It looks back at
+    /// what the player controlled as they lost (CR 603.10f), which leaves the
+    /// game with them (CR 800.4a), and ends when the player has no counter of
+    /// that kind left.
+    WhenPlayerLoses {
+        /// Whose loss is waited for.
+        who: PlayerRel,
+        /// The counter that player has to keep.
+        while_counter: Option<CounterKind>,
+        /// Which of the permanents they controlled the trigger is about
+        /// ([`Self::CreateCopyOfEachRemembered`]).
+        remember: &'static Filter,
+        /// Instructions of the delayed trigger.
+        effects: &'static [Effect],
+    },
+    /// "For each of them, create a token that's a copy of it": one token for
+    /// each object a delayed trigger remembers, as it is or as it last
+    /// existed (CR 608.2h), all created at once.
+    CreateCopyOfEachRemembered,
+    // --- end of lane "triggers" ---
+    /// "Take an extra turn after this one. Skip the untap step of that turn"
+    /// (*Savor the Moment*), "During that turn, damage can't be prevented"
+    /// (*Alchemist's Gambit*): [`Self::TakeExtraTurn`] with rules that hold
+    /// for that turn alone and an ability for its end step
+    /// ([`Self::ExtraTurnWithEndStep`]).
+    ExtraTurnWith {
+        /// Rules of the game that hold during that turn and end with it.
+        during: &'static [crate::Modifier],
+        /// "At the beginning of that turn's end step, …"; nothing when empty.
+        end_step: &'static [Effect],
+    },
+    // Lane "targets", December 2026.
+    /// "Prevent the next 5 damage that would be dealt this turn to any number
+    /// of targets, divided as you choose" (Remedy): a shield on each target of
+    /// the share it was given as the targets were announced (CR 601.2d, 615.7).
+    /// The total is known then, as [`Self::DealDamageDivided`]'s is, and an
+    /// illegal target takes its share with it (CR 608.2b).
+    PreventDamageDivided {
+        /// What is divided.
+        amount: DivisionAmount,
+    },
+    /// As [`Self::HoldRemembered`], each card going back to the zone it was
+    /// exiled from ("exile a nonland card from their hand or the chosen
+    /// creature until this creature leaves the battlefield"): a permanent to
+    /// the battlefield under its owner's control, a card from a hand or a
+    /// graveyard to that zone (CR 610.3, 610.3c).
+    HoldRememberedWhereFound,
+    // Lane zones2 (appended to preserve replay identities).
+    /// "The owner of target permanent puts it into their library second from
+    /// the top or on the bottom" (Temporal Cleansing):
+    /// [`Self::OwnerPutsOnTopOrBottom`] with one card left above it. In an
+    /// empty library both ends are the same place.
+    OwnerPutsSecondFromTopOrBottom {
+        /// What (a spell or a permanent the ability targeted).
+        target: TargetSpec,
+    },
+    /// "Put two time counters on that card. If it doesn't have suspend, it
+    /// gains suspend" (CR 702.62b): a card in exile, which its owner's
+    /// upkeeps then count down like one suspended from the hand.
+    SuspendCard {
+        /// The card in exile.
+        target: TargetSpec,
+        /// Time counters put on it first.
+        counters: Amount,
+    },
+    /// "You may …. If you don't, …": [`Self::MayDo`] with what happens on a
+    /// no. An option that cannot be carried out is not offered (CR 608.2d),
+    /// so then `otherwise` happens.
+    MayDoElse {
+        /// What happens on a yes.
+        then: &'static [Effect],
+        /// What happens when the player does not.
+        otherwise: &'static [Effect],
+    },
+    /// "Exiles cards from the top of their library until they have exiled
+    /// cards with total mana value 20 or greater". An empty library ends it
+    /// as well.
+    ExileUntilManaValue {
+        /// Whose library.
+        library: PlayerRel,
+        /// The total to reach.
+        at_least: u16,
     },
     /// Search a library and leave the cards found where they are: what
     /// becomes of them is said by the instructions after it, which a
@@ -7481,6 +7670,14 @@ pub enum Effect {
         distinct: SearchDistinct,
         /// Whether everyone is shown what was found.
         reveal: bool,
+    },
+    /// Put every permanent that matches on one end of its owner's library.
+    /// Each owner orders their own cards (CR 401.4) and tells nobody how.
+    PutAllInLibrary {
+        /// Which permanents.
+        filter: &'static Filter,
+        /// On top, not on the bottom.
+        top: bool,
     },
 }
 
@@ -7590,6 +7787,11 @@ pub enum PlayerFilter {
     /// recorded: "choose an opponent with the highest number" after
     /// [`Effect::SecretChooseNumbers`] recorded everybody tied for it.
     Remembered(PlayerRel),
+    // --- lane "values" ---
+    /// Any living player matching `PlayerRel` whom the event object, an Aura,
+    /// can enchant (CR 303.4c, 303.4j): "attach it to an opponent of your
+    /// choice" (*The Unluckiest Planeswalker*).
+    EnchantableByEventObject(PlayerRel),
 }
 
 /// Simultaneous secret numeric choice specification for [`Effect::SecretChooseNumbers`].
@@ -7721,6 +7923,13 @@ pub enum CounterDonor {
     Source,
     /// The triggering event object (or its LKI if it died or left the battlefield).
     Event,
+    // Lane "triggers", appended to preserve replay identities.
+    /// No object, but the counters the event of [`crate::Trigger::CountersPut`]
+    /// put: "put the same number and kind of counters on this".
+    JustPut {
+        /// "One of each of those kinds" instead of as many.
+        one_of_each: bool,
+    },
 }
 
 /// Subject whose counters are multiplied by [`Effect::MultiplyCounters`].
@@ -7796,14 +8005,13 @@ pub enum MoveCounterCount {
 pub struct PriceTogether {
     /// Who decides and pays.
     pub player: PlayerRel,
-    /// The objects paid and how many of them, each paid by this part, which
-    /// names an object; `None` where only `paid` and life make the price.
-    pub objects: Option<(&'static crate::CostPart, u8)>,
-    /// The life paid with them.
-    pub life: u8,
-    /// What happens once the price is paid; what else the card has the
-    /// player do as part of the price ("have target opponent draw three
-    /// cards") stands first in it.
+    /// Mana, life and what names an object or asks nothing. Equal parts side
+    /// by side are one question ("sacrifice three creatures").
+    pub cost: crate::Cost,
+    /// What happens once the price is paid. What else the card has the
+    /// player do as part of the price stands first in it ("have target
+    /// opponent draw three cards", "sacrifice this", "exile that card"); a
+    /// first effect that can no longer happen makes the price unpayable.
     pub paid: &'static [Effect],
     /// What happens when it is not.
     pub unpaid: &'static [Effect],

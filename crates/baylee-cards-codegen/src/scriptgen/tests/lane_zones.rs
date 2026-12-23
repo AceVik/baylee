@@ -250,6 +250,96 @@ fn a_card_you_may_exile_from_your_hand_is_asked_for_once() {
     assert_eq!(text(&source).matches("Effect::MayDo {").count(), 1);
 }
 
+/// "You may … . If you do" is the payment's own question. "You may … unless
+/// you pay" is a decision beside the payment, and the reader keeps both.
+#[test]
+fn a_payment_is_the_question_only_where_it_brings_the_effect() {
+    let upkeep = |switched: &str, sentence: &str| {
+        text(&format!(
+            "Name:Ferryman\nManaCost:2 W\nTypes:Creature Wizard\nPT:2/2\n\
+             T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ Do | OptionalDecider$ You | TriggerDescription$ {sentence}\n\
+             SVar:Do:DB$ GainLife | LifeAmount$ 2 | UnlessCost$ PayLife<1> | UnlessPayer$ You{switched}\n\
+             Oracle:{sentence}"
+        ))
+    };
+    for (got, asked) in [
+        (
+            upkeep(
+                " | UnlessSwitched$ True",
+                "At the beginning of your upkeep, you may pay 1 life. If you do, you gain 2 life.",
+            ),
+            0,
+        ),
+        (
+            upkeep(
+                "",
+                "At the beginning of your upkeep, you may gain 2 life unless you pay 1 life.",
+            ),
+            1,
+        ),
+    ] {
+        assert!(got.contains("Effect::PlayerMayPay"), "{got}");
+        assert_eq!(got.matches("Effect::MayDo {").count(), asked, "{got}");
+    }
+}
+
+/// "A Goblin card" is any card of that kind, a kindred instant too; the script
+/// says `Creature.Goblin` for it.
+#[test]
+fn a_card_of_a_kind_is_revealed_whether_it_is_a_creature_or_not() {
+    for (noun, creature) in [("Goblin card", false), ("Goblin creature card", true)] {
+        let got = text(&format!(
+            "Name:Ferryman\nManaCost:2 W\nTypes:Creature Wizard\nPT:2/2\n\
+             T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ Do | OptionalDecider$ You | TriggerDescription$ At the beginning of your upkeep, you may reveal a {noun} from your hand. If you do, you gain 2 life.\n\
+             SVar:Do:DB$ GainLife | LifeAmount$ 2 | UnlessCost$ Reveal<1/Creature.Goblin> | UnlessPayer$ You | UnlessSwitched$ True\n\
+             Oracle:At the beginning of your upkeep, you may reveal a {noun} from your hand. If you do, you gain 2 life."
+        ));
+        assert!(got.contains("creature::GOBLIN"), "{got}");
+        assert_eq!(got.contains("Filter::CREATURE"), creature, "{noun}: {got}");
+    }
+}
+
+/// A creature exiled instead of dying was destroyed all the same, and the
+/// script remembers it either way. The printed verb decides.
+#[test]
+fn a_creature_that_dies_this_way_is_asked_whether_it_died() {
+    let purge = |condition: &str, sentence: &str| {
+        text(&format!(
+            "Name:Purge\nManaCost:B R\nTypes:Sorcery\n\
+             A:SP$ Destroy | ValidTgts$ Creature | RememberLKI$ True | SubAbility$ Hurt | SpellDescription$ Destroy target creature. {sentence}\n\
+             SVar:Hurt:DB$ DealDamage | Defined$ RememberedController | NumDmg$ Z | {condition} | SubAbility$ Forget\n\
+             SVar:Forget:DB$ Cleanup | ClearRemembered$ True\n\
+             SVar:Y:Remembered$Amount\n\
+             SVar:Z:RememberedLKI$CardPower\n\
+             Oracle:Destroy target creature. {sentence}"
+        ))
+    };
+    let died = "Amount::ThisWay(ThisWay::Died(&Filter::CREATURE))";
+    let counted = "ConditionCheckSVar$ Y";
+    let got = purge(
+        counted,
+        "If that creature dies this way, Purge deals damage equal to its power to its controller.",
+    );
+    assert!(
+        got.contains(died) && !got.contains("RememberedCount"),
+        "{got}"
+    );
+    let got = purge(
+        counted,
+        "If that creature is destroyed this way, Purge deals damage equal to its power to its controller.",
+    );
+    assert!(
+        !got.contains("Died") && got.contains("RememberedCount"),
+        "{got}"
+    );
+    // A condition of its own stands inside the question.
+    let got = purge(
+        "ConditionDefined$ RememberedLKI | ConditionPresent$ Creature.White",
+        "If a white creature dies this way, Purge deals damage equal to its power to its controller.",
+    );
+    assert!(got.contains(died) && got.contains("Color::White"), "{got}");
+}
+
 /// "If a creature card is put into a graveyard this way" leaves a token out;
 /// "if a nonred permanent is dealt damage this way", "if a Goblin is sacrificed
 /// this way" and "if you do" count it. The script writes the same condition for
@@ -749,15 +839,20 @@ fn a_price_in_cards_is_offered_to_who_can_pay_it() {
     assert_reads(
         &source,
         &[
-            "AmountAtLeast(Amount::HandSize(PlayerRel::You), 2)",
-            "Effect::MayDo { effects: &[Effect::DiscardForPlayers",
+            // Who has fewer cards is not asked (`resolve::price_together`).
+            "Effect::PlayerMayPayTogether(&PriceTogether { player: PlayerRel::You, cost: cost!(Discard(&Filter::Any), Discard(&Filter::Any)), paid: &[Effect::ChooseFromYourGraveyard",
+            "unpaid: &[] }",
         ],
     );
     assert_refused_without(&source, &[("If you do, return", "Return")]);
     let mill = source
         .replace("Discard<2/Card>", "Mill<3>")
         .replace("discard two cards", "mill three cards");
-    assert_reads(&mill, &["Amount::LibrarySize(PlayerRel::You), 3"]);
+    // Nor who has fewer cards to mill (`engine::cost_deeds`).
+    assert_reads(
+        &mill,
+        &["cost: cost!(Do(CostDeed::Mill(3))), paid: &[Effect::ChooseFromYourGraveyard"],
+    );
 }
 
 #[test]
@@ -1030,7 +1125,7 @@ fn every_hand_is_discarded_before_anyone_draws() {
     assert_reads(
         &may,
         &[
-            "first: &[Effect::AskPlayers { players: PlayerRel::EachPlayer, needs: AskNeeds::Draw }]",
+            "first: &[Effect::AskPlayers { players: PlayerRel::EachPlayer, needs: AskNeeds::Draw(5) }]",
             "then: &[Effect::DiscardHand { who: PlayerRel::RememberedPlayer }, Effect::DrawCardsFor {",
         ],
     );
@@ -1341,8 +1436,7 @@ fn an_attacker_taps_others_for_its_effect() {
     assert_reads(
         &source,
         &[
-            "Effect::PlayerMayPayCostThen",
-            "CostPart::TapN",
+            "Effect::PlayerMayPayTogether(&PriceTogether { player: PlayerRel::You, cost: cost!(TapOther(&COST1), TapOther(&COST1)), paid: &[Effect::PumpFilter",
             "Filter::Another",
         ],
     );
@@ -1368,7 +1462,14 @@ fn a_card_put_under_the_library_buys_the_effect() {
         &source.replace("<1/-1/", "<1/0/"),
         &["CostPart::MoveCard(&MoveCost { from: CostFrom::YourGraveyard, to: CostTo::LibraryTop"],
     );
-    assert_refused_without(&source, &[("<1/-1/", "<2/-1/")]);
+    // Two cards are one price of two parts.
+    assert_reads(
+        &source.replace("<1/-1/", "<2/-1/"),
+        &[
+            "Effect::PlayerMayPayTogether(&PriceTogether",
+            "to: CostTo::LibraryBottom",
+        ],
+    );
 }
 
 #[test]
@@ -2097,12 +2198,14 @@ fn an_exiled_card_put_away_buys_the_effect() {
             "movement: ChooseMove::Graveyard, then: &[Effect::bounce(",
         ],
     );
-    assert_refused_without(
-        &source,
-        &[(
-            "ExiledMoveToGrave<1/Card.OppOwn",
-            "ExiledMoveToGrave<2/Card.OppOwn",
-        )],
+    // Two cards are one price of two parts, and they are still an opponent's.
+    assert_reads(
+        &source.replace("ExiledMoveToGrave<1/", "ExiledMoveToGrave<2/"),
+        &[
+            "Effect::PlayerMayPayTogether(&PriceTogether",
+            "from: CostFrom::Exile",
+            "PlayerRel::EachOpponent",
+        ],
     );
 }
 

@@ -135,7 +135,7 @@ pub(super) fn collect_choose_zone_candidates(
                 .flat_map(|p| state.zones.list(ZoneLocation::Graveyard(p)).iter().copied())
                 .collect()
         }
-        ChooseZone::Hand(owner_rel) => {
+        ChooseZone::Hand(owner_rel) | ChooseZone::HandOrTargets(owner_rel) => {
             super::wave12a::apnap_seats_of(state, players_of(owner_rel, state, you, res))
                 .into_iter()
                 .flat_map(|p| state.zones.list(ZoneLocation::Hand(p)).iter().copied())
@@ -206,6 +206,15 @@ pub(super) fn collect_choose_zone_candidates(
         if matches_choose_candidate(filter, state, obj, you, res, ask_player) {
             out.push((id, obj.version, obj.zone));
         }
+    }
+    if let ChooseZone::HandOrTargets(_) = zone {
+        let targeted = res.targets.iter().chain(&res.second_targets);
+        out.extend(targeted.filter_map(|&id| {
+            let permanent = state.object(id)?;
+            let here = permanent.zone == Zone::Battlefield
+                && !permanent.status.contains(crate::object::Status::PHASED_OUT);
+            here.then_some((id, permanent.version, permanent.zone))
+        }));
     }
     out
 }
@@ -347,7 +356,17 @@ pub(super) fn choose_card_ex(
     let max_clamped = u8::try_from(max_n).unwrap_or(u8::MAX).min(avail);
     let min_clamped = min.min(max_clamped);
     let options: Vec<ObjectId> = candidates.iter().map(|&(id, _, _)| id).collect();
-    let prompt = choose_prompt_in(res, zone, movement, then);
+    // COMPAT(rules_revision 6): an opponent was asked for "cards" without a
+    // word on where they go.
+    let prompt = if state.rules_revision >= 6
+        && ask_player != you
+        && matches!(movement, ChooseMove::Graveyard)
+        && matches!(zone, ChooseZone::Remembered)
+    {
+        ChoicePrompt::PutIntoGraveyard
+    } else {
+        choose_prompt_in(res, zone, movement, then)
+    };
     res.awaiting = Some(AwaitingOp::ChooseCardExOp(Box::new(suspended)));
     Some(Pending::ChooseCards {
         player: ask_player,

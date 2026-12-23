@@ -98,6 +98,32 @@ pub enum ManaUse {
     /// Only casting the exact card incarnation most recently exiled by the
     /// producing source's linked ability. No other payment or same-named card qualifies.
     LastLinkedExile,
+    // --- lane "values" ---
+    /// Only the payments listed: "to cast an Equipment spell or activate an
+    /// equip ability", "to turn permanents face up".
+    Only(&'static [PaymentKind]),
+    // --- end of lane "values" ---
+}
+
+/// One kind of payment [`ManaUse::Only`] admits.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum PaymentKind {
+    /// Casting a spell the restriction's `filter` matches.
+    MatchingSpell,
+    /// Casting a spell face down (CR 708.4).
+    FaceDownSpell,
+    /// Casting a spell for its disturb cost (CR 702.146a).
+    DisturbSpell,
+    /// Activating an ability of this kind. The restriction's `ability_filter`,
+    /// where it has one, must match the ability's source.
+    Ability(crate::ActivatedAbilityKind),
+    /// Turning a permanent face up (CR 116.2b); `ability_filter`, where the
+    /// restriction has one, must match the permanent.
+    TurningFaceUp,
+    /// Unlocking a door (CR 116.2m, 709.5e).
+    UnlockingDoor,
+    /// Foretelling a card from the hand (CR 116.2h).
+    Foretelling,
 }
 
 /// What produced mana may be spent on (Cavern of Souls), or what spending

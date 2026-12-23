@@ -11,16 +11,23 @@ use crate::event::{DamageTarget, GameEvent, JournalEntry};
 use baylee_core::ids::{ObjectId, PlayerId};
 use core::ops::Range;
 
+/// Whether a noncombat event begins with this entry.
+const fn starts(entry: &JournalEntry) -> bool {
+    matches!(entry.event, GameEvent::DamageDealt { .. }) && !entry.same_damage
+}
+
+/// Where the noncombat event the entry at `at` is part of begins.
+fn start(batch: &[JournalEntry], at: usize) -> usize {
+    batch[..=at].iter().rposition(starts).unwrap_or(0)
+}
+
 /// The entries of the noncombat event the entry at `at` is part of.
 fn chain(batch: &[JournalEntry], at: usize) -> &[JournalEntry] {
     &batch[chain_span(batch, at)]
 }
 
 fn chain_span(batch: &[JournalEntry], at: usize) -> Range<usize> {
-    let starts = |entry: &JournalEntry| {
-        matches!(entry.event, GameEvent::DamageDealt { .. }) && !entry.same_damage
-    };
-    let from = batch[..=at].iter().rposition(starts).unwrap_or(0);
+    let from = start(batch, at);
     let to = batch[at + 1..]
         .iter()
         .position(starts)
@@ -85,6 +92,27 @@ pub(super) fn first_by(event: &GameEvent, batch: &[JournalEntry], source: Object
         return watches::first_combat_damage_by(event, batch, source);
     }
     first(event, batch, |from, _| from == Some(source))
+}
+
+/// Whether `event` is the first of its event of damage in which its source
+/// dealt this very amount, however many were dealt it.
+pub(super) fn first_of_its_amount(event: &GameEvent, batch: &[JournalEntry]) -> bool {
+    let GameEvent::DamageDealt { source, amount, .. } = *event else {
+        return false;
+    };
+    let Some(at) = event_groups::index_of_event(event, batch) else {
+        // A watcher asked about an event on its own.
+        return true;
+    };
+    let combat = is_combat(event);
+    let from = if combat { 0 } else { start(batch, at) };
+    !batch[from..at].iter().any(|entry| {
+        matches!(
+            entry.event,
+            GameEvent::DamageDealt { source: from, amount: dealt, is_combat, .. }
+                if from == source && dealt == amount && is_combat == combat
+        )
+    })
 }
 
 /// All the damage the event `event` is part of dealt to `dealt`.

@@ -72,7 +72,7 @@ fn a_strip_lies_on_its_card_and_under_the_next_one() {
 #[test]
 fn a_strip_uses_the_outer_border_only_when_it_clears_the_next_print() {
     let mut card = placements(&duel(vec![creature(1, vec![KeywordBadge::Trample])])).remove(0);
-    let strip = cardrail::Strip::new(card.marks, None, [None; 2]);
+    let strip = cardrail::Strip::new(card.marks, None, [None; 3]);
     card.room = cardplate::PlateRoom::OPEN;
     let shift = strip_offset(strip, &card);
     let [left, top, right, bottom] = strip.rect();

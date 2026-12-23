@@ -3,7 +3,6 @@ use super::{
     DecksPress, Field, Kit, LobbyState, Phrase, PlayPress, Press, Scrolled, orders, parts,
 };
 use crate::lobby::deck_picker::{self, Dialog};
-use baylee_client_core::lobby::{DeckSummary, library::HouseDeck};
 use bevy::prelude::*;
 
 pub(super) fn picker(
@@ -42,7 +41,7 @@ pub(super) fn picker(
         .library()
         .house
         .iter()
-        .map(summary)
+        .map(crate::lobby::room::aidecks::summary)
         .collect::<Vec<_>>();
     let mut shared = Vec::new();
     for index in deck_picker::filter_and_sort(&house, None, None, query, &state.deck_picker) {
@@ -79,6 +78,9 @@ pub(super) fn picker(
         kit,
         scrolled,
         Dialog {
+            title: Phrase::PlayChangeDeck.text(kit.lang()),
+            lead: &[],
+            filter: None,
             format: None,
             close: Press::Play(PlayPress::CloseSheet),
             tiles: &tiles,
@@ -87,21 +89,4 @@ pub(super) fn picker(
             footer: &[],
         },
     );
-}
-
-fn summary(deck: &HouseDeck) -> DeckSummary {
-    DeckSummary {
-        id: deck.id.clone(),
-        name: deck.name.clone(),
-        format: deck.format.clone(),
-        copies: deck.copies,
-        cards: deck.cards,
-        identity: deck.identity.clone(),
-        commanders: deck.commanders.clone(),
-        leaders: deck.leaders.clone(),
-        signature: deck.signature.clone(),
-        blocked: deck.blocked.clone(),
-        unplayable: deck.unplayable,
-        ..default()
-    }
 }

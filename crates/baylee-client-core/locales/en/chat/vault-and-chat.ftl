@@ -163,7 +163,6 @@ PrivateCard = That card's identity isn't yours to share
 OwnCardHint = You're naming a card only you can see
 
 # The divider a rematch room begins with.
-NewTable = New table
 
 # The gateway: someone joined the group.
 # Arguments: player

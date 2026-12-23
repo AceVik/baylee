@@ -23,6 +23,7 @@ impl Spans {
         lang: Lang,
         focused: bool,
         inks: Inks,
+        small: bool,
     ) {
         let c = machine.composer();
         let text = c.text();
@@ -59,10 +60,11 @@ impl Spans {
         }
         self.plain = None;
         commands.entity(field).despawn_children();
-        draw(commands, field, fonts, machine, lang, focused, inks);
+        draw(commands, field, fonts, machine, lang, focused, inks, small);
     }
 }
 
+#[allow(clippy::too_many_arguments)] // the field and what it shows
 fn draw(
     commands: &mut Commands,
     field: Entity,
@@ -71,11 +73,12 @@ fn draw(
     lang: Lang,
     focused: bool,
     inks: Inks,
+    small: bool,
 ) {
     let c = machine.composer();
     let text = c.text();
     if text.is_empty() && !focused {
-        let placeholder = placeholder(machine, c.target(), lang);
+        let placeholder = placeholder(machine, c.target(), lang, small);
         let span = commands
             .spawn((
                 TextSpan::new(placeholder),

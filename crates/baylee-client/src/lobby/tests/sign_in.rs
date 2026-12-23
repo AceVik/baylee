@@ -2502,7 +2502,7 @@ fn about_dialog_renders_structured_hyperlinks_and_always_opens_on_click() {
         ExternalLink::Bevy,
         ExternalLink::Rav1d,
         ExternalLink::OpaqueKe,
-        ExternalLink::Vsco2,
+        ExternalLink::ElevenLabs,
     ] {
         assert!(
             about_presses.contains(&Press::Front(FrontPress::OpenExternal(expected))),

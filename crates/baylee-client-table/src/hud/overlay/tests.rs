@@ -85,6 +85,7 @@ fn bar_of(duel: Duel) -> App {
         .init_resource::<ledge::LedgeRevision>()
         .init_resource::<ledge::LedgeLayout>()
         .init_resource::<ledge::drawer::DrawerRevision>()
+        .init_resource::<ledge::drawer::DrawerReading>()
         .init_resource::<ledge::players::PlayersRevision>()
         .init_resource::<ledge::menu::MenuRevision>()
         .init_resource::<tray::TrayRevision>()

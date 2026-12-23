@@ -257,6 +257,12 @@ pub enum ChooseZone {
     /// incarnation currently occupies (`CR 400.7`). Appended to preserve replay
     /// identities.
     Remembered,
+    // Lane "targets", appended to preserve replay identities.
+    /// Cards in the hand of the player and, beside them, the permanents this
+    /// spell or ability targets, in one choice: "a nonland card from their
+    /// hand or the chosen creature". The filter is asked of the hand alone;
+    /// what was targeted has been asked already.
+    HandOrTargets(super::PlayerRel),
 }
 
 /// Optional zone movement applied to each card or permanent chosen (or left
@@ -315,6 +321,14 @@ pub enum PeekPickDest {
     Graveyard,
     /// Exile chosen card(s).
     Exile,
+    // Lane zones2 (appended to preserve replay identities).
+    /// Exile chosen card(s) face down (CR 406.3). With `min_pick: u8::MAX`
+    /// and `Filter::Any` every inspected card goes and nothing is asked.
+    ExileFaceDown {
+        /// Who looks at the card(s) and may go on looking for as long as they
+        /// stay exiled; `None`: nobody sees them.
+        seen_by: Option<super::PlayerRel>,
+    },
 }
 
 /// Destination for unchosen inspected cards in [`super::Effect::PeekAndReveal`].
@@ -437,10 +451,9 @@ pub enum AskNeeds {
     CardsInHand(u8),
     /// "May search their library": being able to search it.
     Search,
-    /// "May draw a card": being allowed to draw one. Who has drawn all the cards
-    /// an effect lets them draw can not choose it (CR 121.3); an empty library
-    /// is no reason.
-    Draw,
+    /// "May draw [that many] cards": nobody who can't draw all of them now
+    /// chooses to (CR 121.2b, 121.3).
+    Draw(u8),
 }
 
 /// Who shuffles after [`super::Effect::PlayersSearch`].

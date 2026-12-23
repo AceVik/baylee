@@ -1,6 +1,7 @@
 //! Repair only a rejected local replica with an authenticated Central counterpart.
 use super::{ChatDevice, Error, MemoryDisk, Social, merge, persist, social, sync};
 use std::{
+    collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
 };
@@ -41,12 +42,14 @@ impl Repairs {
     }
 
     /// The caller holds the account's exclusive guard. Keep even unreadable
-    /// ciphertext, as it may contain messages that were never uploaded.
+    /// ciphertext, as it may contain messages that were never uploaded. All of
+    /// `disk` stays on this device; `upload` gets what the account takes.
     pub(super) fn publish(
         self,
         target: &Path,
+        device: &ChatDevice,
         disk: MemoryDisk,
-        upload: impl FnOnce(MemoryDisk) -> Result<(), Error>,
+        upload: impl FnOnce(BTreeMap<String, Vec<u8>>) -> Result<(), Error>,
     ) -> Result<(), Error> {
         let replacing = self.damaged.iter().any(|path| path == target);
         let staged = target.with_extension(format!("repair-{}", uuid::Uuid::now_v7()));
@@ -63,7 +66,9 @@ impl Repairs {
             let builder = fs::DirBuilder::new();
             builder.create(&staged).map_err(|_| Error::Io)?;
         }
-        let result = persist(destination, &disk).and_then(|()| upload(disk));
+        let result = persist(destination, &disk)
+            .and_then(|()| sync::account_part(device, disk.files))
+            .and_then(upload);
         if let Err(error) = result {
             if replacing {
                 let _ = fs::remove_dir_all(&staged);

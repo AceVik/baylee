@@ -20,7 +20,6 @@ BackgroundFrames = Im Hintergrund
 RowRestLimit = Bildrate in Ruhe
 AmbientEffects = Umgebungseffekte
 MasterVolume = Gesamt
-EffectsVolume = Spielklänge
 MuteInBackground = Im Hintergrund stumm
 MuteAllAudio = Alles stummschalten
 HelpMuteAllAudio = Schaltet Musik und Effekte stumm und behält die eingestellten Lautstärken

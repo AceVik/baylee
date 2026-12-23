@@ -1813,13 +1813,13 @@ fn wave19b_change_zone_library_destination_alt_shuffle_false_hand_exile_and_all(
         gy_bottom.abilities
     );
 
-    // Refusals: `LibraryPosition$ 1` + `DestinationAlternative$`, multi-target `DestinationAlternative$`,
+    // Refusals: `LibraryPosition$ 2` + `DestinationAlternative$`, multi-target `DestinationAlternative$`,
     // non-owner `DestinationAlternative$`, `Shuffle$ False` without shuffle, `Intuition` split,
-    // `LibraryPosition$ -2`, non-imprint opponent Hand -> Exile, Battlefield sweep to bottom.
+    // `LibraryPosition$ -2`, non-imprint opponent Hand -> Exile, a sweep to the third place.
     for bad in [
-        "Name:BadSecondOrBottom\nManaCost:2 U\nTypes:Instant\n\
+        "Name:BadThirdOrBottom\nManaCost:2 U\nTypes:Instant\n\
          A:SP$ ChangeZone | ValidTgts$ Creature | AlternativeDecider$ TargetedOwner | Origin$ Battlefield | \
-         Destination$ Library | LibraryPosition$ 1 | DestinationAlternative$ Library | LibraryPositionAlternative$ -1",
+         Destination$ Library | LibraryPosition$ 2 | DestinationAlternative$ Library | LibraryPositionAlternative$ -1",
         "Name:BadMultiAlt\nManaCost:3 U\nTypes:Instant\n\
          A:SP$ ChangeZone | ValidTgts$ Creature | TargetMin$ 0 | TargetMax$ 2 | AlternativeDecider$ TargetedOwner | \
          Origin$ Battlefield | Destination$ Library | DestinationAlternative$ Library | LibraryPositionAlternative$ -1",
@@ -1844,8 +1844,8 @@ fn wave19b_change_zone_library_destination_alt_shuffle_false_hand_exile_and_all(
          ChangeNum$ 1 | RememberChanged$ True | SubAbility$ DBEff\n\
          SVar:DBEff:DB$ Effect | RememberObjects$ Remembered | StaticAbilities$ ST | Duration$ Permanent\n\
          SVar:ST:Mode$ Continuous | MayPlay$ True | Affected$ Card.IsRemembered | AffectedZone$ Exile",
-        "Name:BadHallowedBurial\nManaCost:3 W W\nTypes:Sorcery\n\
-         A:SP$ ChangeZoneAll | Origin$ Battlefield | Destination$ Library | LibraryPosition$ -1 | ChangeType$ Creature",
+        "Name:BadThirdFromTheTop\nManaCost:3 W W\nTypes:Sorcery\n\
+         A:SP$ ChangeZoneAll | Origin$ Battlefield | Destination$ Library | LibraryPosition$ 2 | ChangeType$ Creature",
     ] {
         assert!(refused(bad), "must refuse: {bad}");
     }
@@ -3289,7 +3289,6 @@ SVar:DBClean:DB$ Cleanup | ClearChosenCard$ True | ClearRemembered$ True | Clear
     // 10. Honest refusals stay refused:
     //     - Battlefield->Exile linked to Exile->Hand (Rider::Linked vs Rider::LinkedExile mismatch)
     //     - Origin$ Sideboard (WishToHand searches exile too)
-    //     - Multi-owner Battlefield->Library bottom chosen order (CR 401.4)
     for bad in [
         "Name:BadBfLinkedToHand
 ManaCost:2 W
@@ -3303,10 +3302,6 @@ SVar:TrigRet:DB$ ChangeZone | Origin$ Exile | Destination$ Hand | Defined$ Remem
 ManaCost:1 R
 Types:Sorcery
 A:SP$ ChangeZone | Origin$ Sideboard | Destination$ Hand | ChangeType$ Sorcery.YouOwn | ChangeNum$ 1 | Hidden$ True | Reveal$ True",
-        "Name:BadMultiOwnerBottom
-ManaCost:3 W W
-Types:Sorcery
-A:SP$ ChangeZoneAll | Origin$ Battlefield | Destination$ Library | LibraryPosition$ -1 | ChangeType$ Creature",
     ] {
         assert!(refused_z(bad), "must refuse:
 {bad}");

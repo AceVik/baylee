@@ -12409,7 +12409,6 @@ One Dozen Eyes
 Override
 Pearl Shard
 Platinum Angel
-Blinding Angel
 Sunscour
 Serra Avenger
 Coalition Relic
@@ -29462,3 +29461,241 @@ Zero, Incorporeal Sensate
 Zimone, Infinite Analyst
 Zuko, Firebending Master
 Zygon Infiltrator
+All Good Things...
+S.S. Botany Bay
+The Best of Both Worlds
+Power Pack
+Spider-Woman, Secret Agent
+Worlds Within Worlds
+Massimo, the Magician
+Teferi's Reproach
+Aang, the Last Airbender
+Aethersnatch
+Airbender Ascension
+Airbender's Reversal
+Airbending Lesson
+All of History, All at Once
+Amoeboid Changeling
+Appa, Loyal Sky Bison
+Appa, Steadfast Guardian
+Assault Suit
+Beifong's Bounty Hunters
+Bramble Elemental
+Bumi's Feast Lecture
+Call Damage Control
+Candles' Glow
+Chandra, Chill of Compliance
+Chandra, Hope's Beacon
+Clackbridge Troll
+Commandeer
+Countryside Crusher
+Cracked Earth Technique
+Creeping Renaissance
+Dai Li Agents
+Dash Hopes
+Dose of Dawnglow
+Ego Erasure
+Elsewhere Flask
+Emerald Collector
+Endless Atlas
+Evra, Halcyon Witness
+Fear of Impostors
+Fight for the Throne
+Garza's Assassin
+Glider Staff
+Glorious Gale
+Goblin Barrage
+Greater Gargadon
+Hulk's Thunderclap
+Infinite Diversity
+Innocent Traveler // Malicious Invader
+Inscription of Insight
+Inscription of Ruin
+Into the Night
+Jace, the Perfected Mind
+Jace's Defeat
+Jadelight Spelunker
+Jet Collector
+Jo Grant
+Karakyk Guardian
+Kargan Intimidator
+Lavabrink Floodgates
+Luminate Primordial
+Mechanized Production
+Mizzium Meddler
+Monk Gyatso
+Moria Scavenger
+Nameless Inversion
+Palladia-Mors, the Ruiner
+Phantasmagorian
+Pinchy McStingbutt
+Poison the Cup
+Reservoir Kraken
+Rockalanche
+Rotating Fireplace
+Ruby Collector
+Sapphire Collector
+Sceptre of Eternal Glory
+Shapeshifter's Marrow
+Sorin, Grim Nemesis
+Soul of Emancipation
+Speedball, New Warrior
+Spellskite
+Sphinx's Tutelage
+Stiltzkin, Moogle Merchant
+Storm Entity
+Survivor's Med Kit
+Tell Me What You See
+Temporary Truce
+Terraformer
+Test of Faith
+The Boulder, Ready to Rumble
+The Celestus
+The Legend of Kyoshi // Avatar Kyoshi
+The War in Heaven
+Three Bowls of Porridge
+Time Beetle
+Toph, Earthbending Master
+Toph, Greatest Earthbender
+Tree of Perdition
+Tree of Redemption
+Unnatural Moonrise
+Unwanted Remake
+Urborg Repossession
+Vexing Devil
+Vigean Intuition
+Wibbly-wobbly, Timey-wimey
+Will of the Jeskai
+Winding Way
+World Queller
+Zoyowa's Justice
+Atlantis Attacks
+Balefang the Unslayable
+Codie, Ravenous Codex
+Generous Plunderer
+Go Nuts!
+HULK SMASH!
+Murdock's Crusade
+Rules of Acquisition
+The Madcap Jester
+The Mind Stone
+The Soul Stone
+Widow's Bite
+Zagorka, Mother of Sanctum
+Cityscape Leveler
+Verdant Command
+Kuroki, Thief of Talents
+Selenia, the Cursed Heart
+Pearl Collector
+Commander Spock
+Ensign Pavel Chekov
+Gift of Perfection
+The Guardian of Forever
+Vulcan Mind-Meld
+Will Riker, First in the Field
+Black Widow, Super Spy
+Cosmic Cube
+Happy Hogan, Bodyguard
+Kang Prime
+Klaw, Master of Sound
+Scarlet Witch, Chaotic Avenger
+Trickster's Stratagem
+Gandalf, Goblins' Bane // Flameshape
+Dack Fayden, Helping Hand
+Variable Chaser // Arc of Fortune
+Magik, Illyana Rasputin // Darkchild, Demon Uncaged
+Q, Stacking the Deck
+Bartz and Boko
+Bloodletter of Aclazotz
+Caparocti Sunborn
+Chandra, Bold Pyromancer
+Circu, Dimir Lobotomist
+Crowd-Control Warden
+Disruption Aura
+Dreamshaper Shaman
+Eon Hub
+Foot Chopper
+Gerrard's Hourglass Pendant
+Gideon the Oathless
+Hand of Vecna
+Hooded Hydra
+Kamahl's Will
+Kediss, Emberclaw Familiar
+Kindle the Inner Flame
+Krumar Initiate
+Lich's Mirror
+Mindreaver
+Nivmagus Elemental
+Ogre-Head Helm
+Sample Collector
+Slumbering Walker
+Stranglehold
+Tekuthal, Inquiry Dominus
+The Golden Throne
+Twinning Staff
+Ultimecia, Time Sorceress // Ultimecia, Omnipotent
+Shai-Hulud
+Harness the Storm
+Chandra, Flame's Fury
+Dragon's Approach
+Ulamog's Nullifier
+Blight Herder
+Moonlight Hunt
+The Bears of Littjara
+Chisei, Heart of Oceans
+Sanctuary Warden
+Leatherhead, Swamp Stalker
+Archon of Coronation
+Eligeth, Crossroads Augur
+Exquisite Archangel
+Topography Tracker
+Karlov Watchdog
+Bubble Smuggler
+Unable to Scream
+Crackleburr
+Damping Sphere
+Frostpyre Arcanist
+Gibbering Descent
+Halo Fountain
+Izoni, Center of the Web
+Killer Service
+Mana Reflection
+Nyxbloom Ancient
+Plague Drone
+Sokenzan Smelter
+Tainted Remedy
+Virtue of Strength // Garenbrig Growth
+Way of the Mind Sculptor
+Captain Marvel, Apex Avenger
+Command the Stage
+Danitha, Spear of Agony
+Everett K. Ross, Hapless Attaché
+Glava, Five-Advents Mage
+Gorbag of Minas Morgul
+Hawkeye, Master Marksman
+Kai Winn, Faithless Leader
+Kang the Conqueror
+Loki, God of Lies
+Marvel Boy, Noh-Varr
+Miss Highwater
+Storm, Windrider
+Trouble in Pairs
+Cloak and Dagger, Entwined
+Cmdr. Troi, Outgoing Empath
+Dyfed, the Guiding Hand
+Mohiam, Imperial Truthsayer
+The Eagles Are Coming!
+Uldaros Theorix
+Galvanizing Tenor
+Martok, Hero of the Empire
+The Master of Lake-town
+Bilbo, Luckwearer // Burglar's Plot
+Captain Jonathan Archer
+Captain Benjamin Sisko
+The City on the Edge of Forever
+Hercules, Olympian Hero
+Heroic Sacrifice
+Quinjet Technician
+Ronin, Shadow Stalker
+Sahir, Visitor in Darkness
+The Unluckiest Planeswalker

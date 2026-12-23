@@ -2,6 +2,8 @@
 pub const HOURGLASS: char = '\u{f254}';
 /// Clock from the same cmap: a seat's decision clock beside its plate.
 pub const CLOCK: char = '\u{f017}';
+/// Clock with an arrow turning back: what was before.
+pub const RECENT: char = '\u{f1da}';
 /// Sun: the daily challenge.
 pub const SUN: char = '\u{f185}';
 /// Moon: the weekly challenge.
@@ -83,6 +85,8 @@ pub const HEART: char = '\u{f004}';
 pub const HAND: char = '\u{f256}';
 /// Layer group (library).
 pub const LIBRARY: char = '\u{f5fd}';
+/// Dice: one of several, by chance.
+pub const DICE: char = '\u{f522}';
 /// Paintbrush beside a printing's illustration credit.
 pub const ARTIST: char = '\u{f1fc}';
 /// Skull (graveyard).
@@ -273,6 +277,8 @@ pub const USER_MINUS: char = '\u{f503}';
 pub const PERCENT: char = '\u{f295}';
 /// A clock turning back: everything so far, a history.
 pub const HISTORY: char = '\u{f1da}';
+/// A bookmark: kept for the next time.
+pub const BOOKMARK: char = '\u{f02e}';
 /// A chair: a table's seats, the list of tables.
 pub const CHAIR: char = '\u{f6c0}';
 /// Flag with a chequered field: the best finish, the turn a task was won on.
@@ -309,6 +315,11 @@ pub const UNDO: char = '\u{f2ea}';
 /// gained together, said once at its middle (report 01a280a4) — the type
 /// layer (CR 613.1d) laid over all of them at once.
 pub const LAYERS: char = '\u{f5fd}';
+
+/// `f0ac` — fa-globe (Font Awesome 6 Free, solid; checked in
+/// `fa-solid-900.ttf` cmap): the planes, on the way to the Planechase
+/// practice.
+pub const GLOBE: char = '\u{f0ac}';
 
 #[cfg(test)]
 mod tests {

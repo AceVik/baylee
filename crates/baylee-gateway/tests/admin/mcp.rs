@@ -324,14 +324,23 @@ fn operator_deadline_expires_while_its_body_is_pending() {
         time::{Duration, SystemTime, UNIX_EPOCH},
     };
     let now = || SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
-    let expiry = now().as_secs() + 10;
-    let gateway = console(
-        "mcp_operator_inflight_expiry",
-        &[
-            ("BAYLEE_MCP_OPERATOR_SHA256", token_digest()),
-            ("BAYLEE_MCP_OPERATOR_EXPIRES_UNIX", expiry.to_string()),
-        ],
-    );
+    // The lifetime runs from before the gateway starts, and on a busy machine
+    // the start alone outlasts ten seconds: then a longer one has to do.
+    let (gateway, expiry) = [10, 40, 160]
+        .into_iter()
+        .find_map(|lifetime| {
+            let expiry = now().as_secs() + lifetime;
+            let gateway = console(
+                &format!("mcp_operator_inflight_expiry_{lifetime}"),
+                &[
+                    ("BAYLEE_MCP_OPERATOR_SHA256", token_digest()),
+                    ("BAYLEE_MCP_OPERATOR_EXPIRES_UNIX", expiry.to_string()),
+                ],
+            );
+            (now() + Duration::from_secs(3) < Duration::from_secs(expiry))
+                .then_some((gateway, expiry))
+        })
+        .expect("a gateway starts within its operator's lifetime");
     let until = Duration::from_secs(expiry);
     std::thread::sleep(
         until

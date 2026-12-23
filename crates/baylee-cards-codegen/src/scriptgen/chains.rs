@@ -128,8 +128,13 @@ impl Tx<'_> {
         {
             api = "Pump".to_string();
         }
-        if self.damage_trigger_finds_sources && p.peek("Defined") == Some("TriggeredSources") {
-            return self.lane_triggers_those_sources(&api, p, chain);
+        if self.damage_trigger_finds_sources
+            && matches!(
+                p.peek("Defined"),
+                Some("TriggeredSources" | "TriggeredSpellAbilityTargets")
+            )
+        {
+            return self.lane_triggers_those(&api, p, chain);
         }
         chain.could_add_mana |= api == "Mana";
         chain.moves_library |= Self::line_moves_library(&api, &p);
@@ -164,6 +169,9 @@ impl Tx<'_> {
             && spec.starts_with("AB$")
         {
             return self.life_for_cards(p, chain);
+        }
+        if api == "Draw" && p.peek("UnlessCost") == Some("Discard<1/Hand>") {
+            return self.hand_for_cards(p, chain);
         }
         if Self::is_face_down_search(&api, &p) {
             return self.face_down_search_chain(p, chain);
@@ -322,9 +330,10 @@ impl Tx<'_> {
         {
             return Some(());
         }
-        if self
-            .lane_targets_second_group(&api, &p, spec, chain)
-            .is_some()
+        if self.lane_whole(&api, &p, chain).is_some()
+            || self
+                .lane_targets_second_group(&api, &p, spec, chain)
+                .is_some()
         {
             return Some(());
         }
@@ -383,6 +392,7 @@ impl Tx<'_> {
                 "TargetSpec::AnyPlayer"
                     | "TargetSpec::AnyOpponent"
                     | "TargetSpec::PlayerWhoAttackedThisTurn"
+                    | "TargetSpec::ActiveOpponent"
             )
         }) && chain.target_exact.is_none()
             && !chain.target_is_x
@@ -707,8 +717,8 @@ impl Tx<'_> {
             return Some(());
         }
         if api == "Nothing"
-            && self.on_a_spell
-            && spec.trim_start().starts_with("SP$")
+            && (self.on_a_spell && spec.trim_start().starts_with("SP$")
+                || spec.trim_start().starts_with("AB$") && self.trigger_mode.is_some())
             && !targets_here
             && chain.target.is_none()
             && chain.effects.is_empty()
@@ -784,6 +794,10 @@ impl Tx<'_> {
             return self.lane_effects2_each_may(&p, sub.as_deref(), chain);
         }
         if api == "RepeatEach" {
+            if let Some(effect) = self.values_auras_to_players(&p) {
+                chain.effects.push(effect);
+                return self.chain_sub_ability(sub, chain);
+            }
             if let Some(effect) = self.for_each_captured(&p, chain) {
                 chain.effects.push(effect);
                 return self.chain_sub_ability(sub, chain);
@@ -3145,7 +3159,8 @@ impl Tx<'_> {
                         "Fight" => {
                             let same_line_pair = chain.second_target_constraint
                                 == Some("TargetConstraint::DistinctFromPriorTargetGroups")
-                                && chain.target == chain.second_target
+                                && (chain.target == chain.second_target
+                                    || Self::lane_related_takes_rivals(&mut p))
                                 && p.peek("Defined").is_none();
                             self.fight_effect(&mut p, true, same_line_pair)
                         }
@@ -3266,7 +3281,8 @@ impl Tx<'_> {
                             if same_line_pair
                                 || p.take("Defined").as_deref() == Some("ParentTarget")
                             {
-                                Some(vec!["Effect::ExchangeControl".to_string()])
+                                Self::lane_related_may_exchange(&mut p)
+                                    .map(|exchange| vec![exchange])
                             } else {
                                 None
                             }
@@ -4368,6 +4384,8 @@ impl Tx<'_> {
                         self.present_clause(p, &valid)?
                     }
                 }
+            } else if let Some(worn) = self.lane_faults_wears_something(p, &valid) {
+                worn
             } else {
                 self.present_clause(p, &valid)?
             }
@@ -4502,6 +4520,8 @@ impl Tx<'_> {
                         && p.peek("TargetUnique") == Some("True")
                     {
                         self.exchange_shared_type_target(valid, p)
+                    } else if Self::lane_related_partner_words(p, chain).is_some() {
+                        self.lane_related_partner(valid, p, chain)
                     } else if chain.target.is_some()
                         && let Some(spec) = self.lane_filter_second_target(api, valid, p, chain)
                     {
@@ -5079,9 +5099,10 @@ impl Tx<'_> {
                     p.take("TargetMax");
                     spec = format!("TargetSpec::ObjectOfEachOpponent(&{filter_name})");
                     chain.target_up_to = Some(u8::MAX);
-                } else if multi_target_ok
+                } else if (multi_target_ok
                     && p.peek("TargetsForEachPlayer") == Some("True")
-                    && self.try_one_per_player_target(p, valid, &mut spec, chain)?
+                    && self.try_one_per_player_target(p, valid, &mut spec, chain)?)
+                    || self.lane_related_targets(api, p, (valid, &spec), multi_target_ok, chain)?
                 {
                 } else if api == "ExchangeControl"
                     && chain.effects.is_empty()
@@ -5107,6 +5128,7 @@ impl Tx<'_> {
                     }
                     return None;
                 } else if api == "Fight" && Self::two_distinct_object_targets(p, &spec, chain) {
+                    self.lane_related_rivals(valid, p, chain)?;
                     return Some(());
                 } else if self.several_target_players(p, &spec, chain) {
                 } else {
@@ -5339,7 +5361,7 @@ impl Tx<'_> {
                     .and_then(|s| s.strip_suffix(')'))
                     .and_then(|s| s.parse::<u32>().ok())
                     .is_some(),
-                Price::RepeatedMana { .. } | Price::Together(_) => false,
+                Price::RepeatedMana { .. } | Price::Together(_) | Price::ItsManaCost => false,
             };
             if !valid_any_player {
                 return self.deny("an unless-cost paid by `Player`".to_string());
@@ -5458,6 +5480,21 @@ impl Tx<'_> {
         if self.lane_is_twice_x(raw) {
             return Some(Price::Generic("Amount::DoubleX".to_string()));
         }
+        if raw == "DefinedCost_Self" {
+            return Some(Price::ItsManaCost);
+        }
+        // A number the script counts under a name of its own (Draco's {10}
+        // less {2} for each basic land type).
+        if raw.len() > 1
+            && raw.bytes().all(|b| b.is_ascii_alphabetic())
+            && self
+                .svars
+                .get(raw)
+                .is_some_and(|v| v.starts_with("Number$") || v.starts_with("Count$"))
+            && let Some(counted) = self.amount_or_count_ext(raw)
+        {
+            return Some(Price::Generic(counted));
+        }
         if raw.starts_with("Waterbend<")
             && let Some(price) = self.wave18b_try_waterbend_unless_price(raw)
         {
@@ -5476,7 +5513,11 @@ impl Tx<'_> {
         {
             return Some(Price::Part("Sacrifice(&Filter::This)".to_string()));
         }
-        if let Some(price) = self.lane_faults_price_with_draws(raw) {
+        if let Some(price) = self
+            .lane_faults_price_of_a_counter(raw)
+            .or_else(|| self.lane_faults_price_with_draws(raw))
+            .or_else(|| self.lane_faults_price_with_this_spell(raw))
+        {
             return price;
         }
         let (mana, parts) = self.cost_pieces(raw)?;
@@ -5502,7 +5543,10 @@ impl Tx<'_> {
             {
                 Some(Price::Part(one.clone()))
             }
-            _ => self.deny(format!("an unless-cost of `{raw}`")),
+            (m, many) => super::lane_faults::Together::of_all(m, many)
+                .filter(|_| !many.is_empty())
+                .map(Price::Together)
+                .or_else(|| self.deny(format!("an unless-cost of `{raw}`"))),
         }
     }
 
@@ -5610,6 +5654,12 @@ impl Tx<'_> {
                  times: {times}, paid: &[{list}], unpaid: &[] }}"
             ),
             (Price::Together(price), false) => price.effect(payer, "", &list),
+            (Price::ItsManaCost, false) => {
+                format!("Effect::PlayerMayPayItsManaCostOr {{ player: {payer}, effect: &{one} }}")
+            }
+            (Price::ItsManaCost, true) => {
+                return self.deny("an offer to pay the source's own mana cost".to_string());
+            }
             (Price::Together(price), true) => price.effect(payer, &list, ""),
             (Price::Part(part), false) => {
                 if let Some(n) = part.strip_prefix("__PAY_ENERGY__:") {
@@ -5828,7 +5878,9 @@ impl Tx<'_> {
             "Suspect" => self.suspect_api_effect(p, target, targets_here)?,
             "Radiation" => self.radiation_effect(p, target, targets_a_player)?,
             "ExchangeControl" => {
-                self.exchange_control_single_effect(p, target, targets_here, single_target)?
+                Self::lane_related_exchange(p, target, targets_here, single_target).or_else(
+                    || self.exchange_control_single_effect(p, target, targets_here, single_target),
+                )?
             }
             "SkipPhase" => self.skip_phase_effect(p, target, targets_a_player)?,
             "LosesGame" => {
@@ -6702,6 +6754,10 @@ impl Tx<'_> {
                 {
                     return Some(fx);
                 }
+                if p.has("TriggeredCounterMap") {
+                    let aimed = targets_here && !targets_a_player;
+                    return self.lane_triggers_just_put(p, target, aimed);
+                }
                 if let Some(monstrosity) = p.take("Monstrosity") {
                     if self.on_a_spell
                         || target.is_some()
@@ -7560,11 +7616,19 @@ impl Tx<'_> {
             // The bare line only: the reference narrows it with keys this
             // rule does not claim, and those refuse.
             "Fog" => vec!["Effect::PreventAllCombatDamageThisTurn".to_string()],
+            "EachDamage" => self.lane_faults_each_damage(p, target, single_target)?,
+            "DamageAll" if p.has("DamageSource") => {
+                self.lane_faults_group_damage_by(p, target, single_target)?
+            }
             "DamageAll" => {
                 if targets_here {
                     let mut probe = p.clone();
                     if let Some(effs) = self.evenly_divided_damage_all(&mut probe, target) {
                         *p = probe;
+                        return Some(effs);
+                    }
+                    if let Some(effs) = self.lane_faults_player_and_theirs(p, target, single_target)
+                    {
                         return Some(effs);
                     }
                     return self.wave30_top_targeted_player_damage_all(p, target, single_target);
@@ -7749,7 +7813,9 @@ impl Tx<'_> {
                 let snapshot = p.clone();
                 let saved_unclaimed = self.unclaimed.borrow().clone();
                 let saved_statics_len = self.body.statics.len();
-                if let Some(effects) = self.static_effect(p, target) {
+                if let Some(effects) = self.lane_faults_player_cant_attack(p, target) {
+                    effects
+                } else if let Some(effects) = self.static_effect(p, target) {
                     if targets_here && !single_target {
                         Self::lane_targets_modify_each(effects)
                     } else {
@@ -8107,7 +8173,14 @@ impl Tx<'_> {
                     if turns != 1 || target.is_some() || targets_a_player {
                         return None;
                     }
-                    vec![self.turn_with_end_step(p)?]
+                    let ruled = self.turn_with_rules(p);
+                    vec![match ruled {
+                        Some((turn, rest)) => {
+                            *p = rest;
+                            turn
+                        }
+                        None => self.turn_with_end_step(p)?,
+                    }]
                 } else {
                     vec!["Effect::TakeExtraTurn".to_string(); turns]
                 }
@@ -8177,6 +8250,7 @@ impl Tx<'_> {
                 }
             }
             "Counter" => self.wave29_modal_mana_counter_effect(p, target, targets_here)?,
+            "ChangeX" => self.x_becomes(p, target)?,
             "Attach" => {
                 if p.peek("Move") == Some("True")
                     && p.has("Choices")
@@ -8341,6 +8415,7 @@ impl Tx<'_> {
                 "TargetSpec::AnyPlayer"
                     | "TargetSpec::AnyOpponent"
                     | "TargetSpec::PlayerWhoAttackedThisTurn"
+                    | "TargetSpec::ActiveOpponent"
             ) || t.starts_with("TargetSpec::Player(")
                 || t.starts_with("TargetSpec::OpponentWithMoreThan")
         });

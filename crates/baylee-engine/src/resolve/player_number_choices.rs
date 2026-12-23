@@ -66,6 +66,18 @@ fn evaluate_player_filter(
             .into_iter()
             .filter(|p| res.subject.remembered_players.contains(p))
             .collect(),
+        PlayerFilter::EnchantableByEventObject(rel) => {
+            let aura = super::subjects::event(state, res)
+                .filter(|identity| super::subjects::is_current(state, *identity));
+            players_of(rel, state, you, res)
+                .into_iter()
+                .filter(|player| {
+                    aura.is_some_and(|aura| {
+                        crate::aura_bindings::can_attach_player(state, aura.object, *player)
+                    })
+                })
+                .collect()
+        }
         PlayerFilter::OpponentNotAttackedBySourceLastCombat => {
             let src_ref = source_version(state, res)
                 .map(|version| baylee_core::ids::DamageSourceRef {
@@ -737,7 +749,7 @@ pub(super) fn resume_repeat_pay_until_none(
                 if let Ok(life) = i32::try_from(amount)
                     && state.can_pay_life(current, life)
                 {
-                    state.change_life(current, -life, Cause::Cost);
+                    state.change_life_for(res.controller, current, -life, Cause::Cost);
                     true
                 } else {
                     false

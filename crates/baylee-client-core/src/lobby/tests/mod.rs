@@ -1,3 +1,4 @@
+mod chair_decks;
 mod decks;
 mod deletion;
 mod diagnostics;

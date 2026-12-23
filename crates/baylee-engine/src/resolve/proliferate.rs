@@ -2,6 +2,7 @@
 use super::{
     AwaitingOp, ChoicePrompt, GameState, ObjectId, Pending, PlayerId, Resolution, YesNoPrompt,
 };
+use baylee_cards_dsl::{DeedInstead, PlayerRel};
 use baylee_core::ids::{DamageSourceRef, SeatSet};
 
 /// Choices are gathered before the single proliferate instruction changes counters.
@@ -16,6 +17,12 @@ pub struct Selection {
 }
 
 pub(super) fn start(state: &mut GameState, res: &mut Resolution) -> Option<Pending> {
+    if !super::deeds_instead::settled(res) {
+        let effects = state.deeds_instead(res.controller, |deed| {
+            (deed == DeedInstead::ProliferateTwice).then_some(PlayerRel::You)
+        });
+        super::deeds_instead::twice(res, effects);
+    }
     let selection = Selection {
         objects: state
             .battlefield_seen()

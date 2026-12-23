@@ -478,6 +478,7 @@ const fn trigger_event_kind(trigger: &Trigger) -> baylee_cards_dsl::TriggerEvent
         | Trigger::AttacksAlone(_)
         | Trigger::PlayerAttacked(_)
         | Trigger::AttackersDeclaredAtTarget { .. }
+        | Trigger::AttackersNumber { .. }
         | Trigger::AttackersDeclaredAgainst { .. } => baylee_cards_dsl::TriggerEventKind::Attack,
         _ => baylee_cards_dsl::TriggerEventKind::Any,
     }
@@ -1296,6 +1297,45 @@ fn matches(
                 })
         }
         (
+            Trigger::DealsExactDamageToPlayer {
+                source: filter,
+                player: who,
+                amount: exactly,
+            },
+            GameEvent::DamageDealt {
+                source: Some(damage_source),
+                target: crate::event::DamageTarget::Player(player),
+                amount,
+                ..
+            },
+        ) => {
+            let entry = event_groups::index_of_event(event, batch).and_then(|i| batch.get(i));
+            amount == exactly
+                && eval::players_for_source(*who, state, you, Some(source))
+                    .is_some_and(|players| players.contains(player))
+                && damage_source_at_event(state, entry, batch, *damage_source).is_some_and(|o| {
+                    eval::matches_damage_source_with_context(filter, state, o, you, context)
+                })
+        }
+        (
+            Trigger::LosesExactLifeTo {
+                who,
+                by,
+                amount: exactly,
+            },
+            GameEvent::LifeLostTo {
+                player,
+                amount,
+                whose,
+            },
+        ) => {
+            let is = |rel, seat| {
+                eval::players_for_source(rel, state, you, Some(source))
+                    .is_some_and(|seats| seats.contains(seat))
+            };
+            amount == exactly && is(*who, player) && is(*by, whose)
+        }
+        (
             Trigger::DealsDamageOfExactly { source, amount },
             GameEvent::DamageDealt {
                 source: Some(damage_source),
@@ -1305,7 +1345,7 @@ fn matches(
         ) => {
             let entry = event_groups::index_of_event(event, batch).and_then(|i| batch.get(i));
             dealt == amount
-                && event_groups::first_of_its_amount(event, batch)
+                && damage_events::first_of_its_amount(event, batch)
                 && damage_source_at_event(state, entry, batch, *damage_source).is_some_and(|o| {
                     eval::matches_damage_source_with_context(source, state, o, you, context)
                 })
@@ -1510,6 +1550,26 @@ fn matches(
                 })
         }
         (
+            Trigger::LoyaltyAbilityActivatedFor {
+                filter,
+                who,
+                removed,
+            },
+            GameEvent::AbilityActivated {
+                source: activated,
+                player,
+                loyalty: true,
+                ..
+            },
+        ) => {
+            activations::loyalty_removed(event, batch) >= *removed
+                && eval::players_for_source(*who, state, you, Some(source))
+                    .is_some_and(|players| players.contains(player))
+                && state.source_object(*activated).is_some_and(|object| {
+                    activations::source_matches(filter, state, object, you, context)
+                })
+        }
+        (
             Trigger::DealsDamageToObject { source, recipient },
             GameEvent::DamageDealt {
                 source: Some(dealer),
@@ -1547,6 +1607,10 @@ fn matches(
                         .types
                         .contains(baylee_core::types::TypeSet::CREATURE)
                 })
+        }
+        (Trigger::ExiledFromLibraryBy { by, whose }, GameEvent::ZoneChanged { .. }) => {
+            super::lane_effects2::exiled_from_library(event, batch, state, you, source, *by, *whose)
+                .is_some()
         }
         (Trigger::BecomesTappedFirstTimeEachTurn(_), GameEvent::ObjectTapped { .. })
             if !event_groups::index_of_event(event, batch)
@@ -1710,6 +1774,14 @@ fn matches(
             }
             _ => true,
         },
+        (Trigger::PlaysLandFrom { who, from }, GameEvent::LandPlayed { player, object }) => {
+            let theirs = match who {
+                PlayerRel::You => *player == you,
+                PlayerRel::Opponent | PlayerRel::EachOpponent => state.is_opponent(*player, you),
+                _ => true,
+            };
+            theirs && land_was_played_from(state, batch, event, *object, *player, *from)
+        }
         (Trigger::AttackWithAtLeast(minimum), GameEvent::BecameAttacker { .. }) => {
             event_groups::attack_threshold(event, batch, state, you, *minimum, None)
         }
@@ -2341,7 +2413,13 @@ fn matches(
                 .is_some()
         }
         (
-            Trigger::Performs { .. } | Trigger::CountersPut { .. } | Trigger::DamageAtOnce { .. },
+            Trigger::Performs { .. }
+            | Trigger::CountersPut { .. }
+            | Trigger::DamageAtOnce { .. }
+            | Trigger::AttackersNumber { .. }
+            | Trigger::DealsCombatDamageToPlayerWithout { .. }
+            | Trigger::SpellCastAt { .. }
+            | Trigger::SpellOrAbility { .. },
             _,
         ) => super::lane_triggers::matches(trigger, event, batch, state, you, context),
         _ => false,
@@ -2470,4 +2548,40 @@ fn spell_cast_targeting_matches(
     });
     let any_player = targets_you && player_targets.contains(&you);
     (any_obj || any_player) && (!only || obj_targets.len() + player_targets.len() == 1)
+}
+
+/// Where the land of a [`GameEvent::LandPlayed`] was: the move that brought
+/// it onto the battlefield stands right before it (`play_land`).
+fn land_was_played_from(
+    state: &GameState,
+    batch: &[crate::event::JournalEntry],
+    event: &GameEvent,
+    land: ObjectId,
+    player: PlayerId,
+    wanted: baylee_cards_dsl::LandOrigin,
+) -> bool {
+    use baylee_cards_dsl::LandOrigin;
+    let before = event_groups::index_of_event(event, batch).unwrap_or(0);
+    let Some(from) = batch[..before]
+        .iter()
+        .rev()
+        .find_map(|entry| match entry.event {
+            GameEvent::ZoneChanged {
+                object,
+                from,
+                to: Zone::Battlefield,
+                ..
+            } if object == land => Some(from),
+            _ => None,
+        })
+    else {
+        return false;
+    };
+    match wanted {
+        LandOrigin::Exile => from == Zone::Exile,
+        LandOrigin::NoHand => from != Zone::Hand,
+        LandOrigin::AnotherHand => {
+            from == Zone::Hand && state.object(land).is_some_and(|o| o.owner != player)
+        }
+    }
 }

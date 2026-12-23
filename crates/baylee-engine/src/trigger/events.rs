@@ -52,7 +52,9 @@ pub(super) fn event_damage_of(
         {
             Some(damage_events::amount_to(event, batch, *target).unwrap_or(*amount))
         }
-        GameEvent::DamageDealt { amount, .. } => Some(*amount),
+        GameEvent::DamageDealt { amount, .. } | GameEvent::LifeLostTo { amount, .. } => {
+            Some(*amount)
+        }
         GameEvent::LifeChanged { old, new, .. } => Some(new.abs_diff(*old)),
         GameEvent::DiceRolled { result, .. } => Some(*result),
         GameEvent::DiceBatchRolled {
@@ -243,8 +245,20 @@ pub(super) fn event_found_for(
             event, batch, state, you, context, filter,
         )));
     }
-    if let Trigger::DamageAtOnce { .. } = trigger {
+    if let Trigger::DamageAtOnce { .. } | Trigger::SpellCastAt { .. } = trigger {
         return super::lane_triggers::found(trigger, event, batch, state, you, context);
+    }
+    if let Trigger::ExiledFromLibraryBy { by, whose } = trigger {
+        return super::lane_effects2::exiled_from_library(
+            event,
+            batch,
+            state,
+            you,
+            context.source,
+            *by,
+            *whose,
+        )
+        .map(std::sync::Arc::new);
     }
     let Trigger::AttackersDeclaredAtTarget {
         attackers,
@@ -298,6 +312,7 @@ pub(super) fn event_player_of(event: &GameEvent) -> Option<PlayerId> {
         | GameEvent::Discarded { player, .. }
         | GameEvent::MadnessExiled { owner: player, .. }
         | GameEvent::LifeChanged { player, .. }
+        | GameEvent::LifeLostTo { player, .. }
         | GameEvent::ManaProduced { player, .. }
         | GameEvent::LibrarySearched { player }
         | GameEvent::OtherLibrarySearched { player }
@@ -345,7 +360,9 @@ pub(super) fn event_player_for(
             .map(|d| d.controller);
     }
     if let (
-        Trigger::PlayerAttacked(_) | Trigger::AttackersDeclaredAgainst { .. },
+        Trigger::PlayerAttacked(_)
+        | Trigger::AttackersDeclaredAgainst { .. }
+        | Trigger::AttackersNumber { .. },
         GameEvent::BecameAttacker { object, .. },
     ) = (trigger, &entry.event)
     {
@@ -373,6 +390,7 @@ pub(super) fn event_player_for(
             .and_then(|paid| paid.helped_by);
     }
     event_player_of(&entry.event)
+        .or_else(|| super::lane_triggers::entered_under(trigger, entry, state))
 }
 
 pub(super) fn event_identity_for(
@@ -590,6 +608,7 @@ pub(super) fn event_object_for(
         (
             Trigger::DealsDamageToPlayer { .. }
             | Trigger::DealsCombatDamageToPlayer(_)
+            | Trigger::DealsCombatDamageToPlayerWithout { .. }
             | Trigger::DealsCombatDamageToOpponent(_)
             | Trigger::DealsDamageToOpponent(_)
             | Trigger::OneOrMoreDealCombatDamageToPlayer(_)
@@ -599,7 +618,8 @@ pub(super) fn event_object_for(
             | Trigger::DealsCombatDamageToPlayerOrPlaneswalker(_)
             | Trigger::DealsNoncombatDamageToPlayer { .. }
             | Trigger::DealsCombatDamageToPlayerOrBattle(_)
-            | Trigger::DealsDamageOfExactly { .. },
+            | Trigger::DealsDamageOfExactly { .. }
+            | Trigger::DealsExactDamageToPlayer { .. },
             GameEvent::DamageDealt {
                 source: damage_source,
                 ..

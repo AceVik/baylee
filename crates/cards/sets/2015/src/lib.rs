@@ -35,6 +35,8 @@ pub mod adverse_conditions;
 pub mod aerial_volley;
 #[path = "dtk/aerie_bowmasters.rs"]
 pub mod aerie_bowmasters;
+#[path = "c15/aethersnatch.rs"]
+pub mod aethersnatch;
 #[path = "dtk/ainok_artillerist.rs"]
 pub mod ainok_artillerist;
 #[path = "frf/ainok_guide.rs"]
@@ -175,6 +177,8 @@ pub mod blazing_hellhound;
 pub mod blessed_reincarnation;
 #[path = "ori/blessed_spirits.rs"]
 pub mod blessed_spirits;
+#[path = "bfz/blight_herder.rs"]
+pub mod blight_herder;
 #[path = "bfz/blighted_cataract.rs"]
 pub mod blighted_cataract;
 #[path = "bfz/blighted_fen.rs"]
@@ -907,6 +911,8 @@ pub mod mist_intruder;
 pub mod mistfire_adept;
 #[path = "dtk/misthoof_kirin.rs"]
 pub mod misthoof_kirin;
+#[path = "ori/mizzium_meddler.rs"]
+pub mod mizzium_meddler;
 #[path = "c15/mizzix_of_the_izmagnus.rs"]
 pub mod mizzix_of_the_izmagnus;
 #[path = "c15/mizzix_s_mastery.rs"]
@@ -1339,6 +1345,8 @@ pub mod soulblade_djinn;
 pub mod spawning_bed;
 #[path = "bfz/spell_shrivel.rs"]
 pub mod spell_shrivel;
+#[path = "ori/sphinx_s_tutelage.rs"]
+pub mod sphinx_s_tutelage;
 #[path = "dtk/sprinting_warbrute.rs"]
 pub mod sprinting_warbrute;
 #[path = "ori/stalwart_aven.rs"]
@@ -1405,6 +1413,8 @@ pub mod sword_of_the_animist;
 pub mod taigam_s_strike;
 #[path = "dtk/tail_slash.rs"]
 pub mod tail_slash;
+#[path = "ori/tainted_remedy.rs"]
+pub mod tainted_remedy;
 #[path = "bfz/tajuru_beastmaster.rs"]
 pub mod tajuru_beastmaster;
 #[path = "bfz/tajuru_stalwart.rs"]
@@ -1477,6 +1487,8 @@ pub mod ugin_s_insight;
 pub mod ugin_the_spirit_dragon;
 #[path = "dtk/ukud_cobra.rs"]
 pub mod ukud_cobra;
+#[path = "bfz/ulamog_s_nullifier.rs"]
+pub mod ulamog_s_nullifier;
 #[path = "bfz/ulamog_s_reclaimer.rs"]
 pub mod ulamog_s_reclaimer;
 #[path = "bfz/ulamog_the_ceaseless_hunger.rs"]

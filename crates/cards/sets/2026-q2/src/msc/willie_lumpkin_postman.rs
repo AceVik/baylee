@@ -32,7 +32,7 @@ card!(
                 Effect::CaptureAffected {
                     first: &[Effect::AskPlayers {
                         players: PlayerRel::DamagedPlayer,
-                        needs: AskNeeds::Draw
+                        needs: AskNeeds::Draw(1)
                     }],
                     then: &[
                         Effect::DrawCardsFor {

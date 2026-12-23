@@ -278,6 +278,30 @@ PowerTally = Total power chosen: { $have } of { $need }
 # Arguments: mv
 CollectEvidenceWithManaValue = Collect evidence { $mv }: exile any number of cards with total mana value { $mv } or greater from your graveyard
 
+# A price counted in mana symbols (Baron Helmut Zemo): $need or more of them, all of one $color, on the cards exiled; $have are chosen so far. The color comes in small letters.
+# Arguments: need, color, have
+ExileForSymbols = Exile cards from your graveyard with { $need } or more { $color } mana symbols among them (chosen: { $have } of { $need })
+
+# The same price above the cards to choose from: $have of the $need symbols are chosen. The color comes in small letters.
+# Arguments: have, need, color
+SymbolsTally = { $have } of { $need } { $color } mana symbols
+
+# On the button that sends the answer, while the chosen cards have too few symbols.
+# Arguments: missing
+SymbolsMissing =
+    { $missing ->
+        [one] { $missing } more symbol
+       *[other] { $missing } more symbols
+    }
+
+# Above the cards to choose from, for a price that sums mana values (collect evidence).
+# Arguments: have, need
+ManaValueTally = Total mana value chosen: { $have } of { $need }
+
+# On the button that sends the answer, while any other sum is not reached (power, mana value).
+# Arguments: missing
+TotalMissing = { $missing } more needed
+
 # Identifies the current target before asking whether to change it.
 # Arguments: position, total, target, question
 RetargetContext = Target { $position } of { $total }: { $target }. { $question }
@@ -331,6 +355,10 @@ NameChosenHint = “{ $name }” is chosen: press Enter, or click it, to name it
 # One target's share of damage divided as the player chooses (Fury).
 # Arguments: position, total, remaining, min, max
 DamageShare = Damage to target { $position } of { $total }, { $remaining } left to divide ({ $min }–{ $max })
+
+# One target's share of prevented damage divided as the player chooses (Remedy).
+# Arguments: position, total, remaining, min, max
+DividedShieldShare = Damage prevented for target { $position } of { $total }, { $remaining } left to divide ({ $min }–{ $max })
 
 # Replicate $cost: pay it how many times? ($min–$max)
 # Arguments: cost, min, max

@@ -322,7 +322,7 @@ fn who_accepted_does_not_attack_during_their_next_turn() {
     says(
         &truce("UntilTheEndOfYourNextTurn"),
         &[
-            "Effect::AskPlayers { players: PlayerRel::EachOpponent, needs: AskNeeds::Draw }",
+            "Effect::AskPlayers { players: PlayerRel::EachOpponent, needs: AskNeeds::Draw(1) }",
             "Effect::CantAttackYouNextTurn { players: PlayerRel::RememberedOpponent }",
         ],
     );
@@ -347,6 +347,21 @@ fn a_tapped_token_for_another_player_enters_tapped() {
     // Your own go the way they always went.
     let read = made(&gift("TokenOwner$ You | "));
     assert!(!read.contains("CreateTokenSized"), "{read}");
+    // No creature: a token without power and toughness is tapped as well.
+    let relics = TokenLookup::held(&[(
+        "c_a_relic",
+        "Name:Relic Token\nColors:colorless\nTypes:Artifact",
+    )]);
+    let script =
+        gift("ValidTgts$ Opponent | TokenOwner$ Targeted | ").replace("r_1_1_goblin", "c_a_relic");
+    let read = transcode(&parse(&script), &cats(), Some(&relics))
+        .expect("a tapped relic")
+        .abilities
+        .join("\n");
+    assert!(
+        read.contains("power: Amount::Fixed(0), toughness: Amount::Fixed(0), who: PlayerRel::Chosen, tapped: true"),
+        "{read}"
+    );
 }
 
 /// "If it's the first time that creature has become tapped this turn", of a
@@ -556,5 +571,130 @@ fn a_loyalty_ability_is_told_from_the_others() {
     says(
         &counter("activated ability from a planeswalker source"),
         &["= Filter::ActivatedAbilityFrom(&Filter::PLANESWALKER)"],
+    );
+}
+
+/// "Choose one. If this spell was cast using teamwork, choose both instead."
+/// with two target clauses, one of them about two creatures.
+#[test]
+fn both_modes_for_a_teamwork_cost() {
+    let charm = |text: &str| {
+        format!(
+            "Name:Ledger Rage\nManaCost:1 R\nTypes:Instant\nK:Teamwork:4\nA:SP$ Charm | CharmNum$ X | Choices$ Wreck,Bash | AdditionalDescription$ . {text}\nSVar:Wreck:DB$ Destroy | ValidTgts$ Artifact.nonCreature | SpellDescription$ Destroy one.\nSVar:Bash:DB$ Pump | ValidTgts$ Creature | NumAtt$ -2 | NumDef$ -2 | IsCurse$ True | SpellDescription$ Shrink one.\nSVar:X:Count$Teamwork.2.1"
+        )
+    };
+    says(
+        &charm("If this spell was cast using teamwork, choose both instead."),
+        &[
+            "AbilityDef::ModalSpell { choose: ModeCount::ONE, modes: &[mode!(&[Effect::destroy(",
+            "mode!(&[Effect::PumpTarget {",
+        ],
+    );
+    let body = read(&charm(
+        "If this spell was cast using teamwork, choose both instead.",
+    ));
+    assert_eq!(body.entwine.as_deref(), Some("Some(cost!(Teamwork(4)))"));
+}
+
+/// "Harness this" and the ability a harnessed permanent has, which is no
+/// clause that is asked again as it resolves.
+#[test]
+fn a_harnessed_permanent_has_its_infinity_ability() {
+    says(
+        "Name:Ledger Stone\nManaCost:1 W\nTypes:Legendary Artifact\nA:AB$ AlterAttribute | Cost$ 5 W T | Defined$ Self | Attributes$ Harnessed\nT:Mode$ Phase | Phase$ End of Turn | ValidPlayer$ You | IsPresent$ Card.Self+harnessed | NoResolvingCheck$ True | TriggerZones$ Battlefield | Execute$ Rest | TriggerDescription$ At the beginning of your end step, gain 2 life.\nSVar:Rest:DB$ GainLife | LifeAmount$ 2",
+        &[
+            "&[Effect::HarnessSource]",
+            "condition = Some(Condition::TriggerOnly(&Condition::IsHarnessed))",
+        ],
+    );
+}
+
+/// "Whenever you cast a prepared spell" and "each creature you control
+/// becomes prepared": the spell and the permanent are told apart.
+#[test]
+fn prepared_spells_and_permanents() {
+    let reader = |who: &str| {
+        format!(
+            "Name:Ravenous Reader\nManaCost:3\nTypes:Artifact Creature Construct\nPT:1/4\nT:Mode$ SpellCast | ValidCard$ Card.prepared | {who}Execute$ Gain | TriggerZones$ Battlefield | TriggerDescription$ Whenever you cast a prepared spell, gain 1 life.\nSVar:Gain:DB$ GainLife | LifeAmount$ 1\nA:AB$ AlterAttribute | Cost$ W T | Defined$ Valid Creature.YouCtrl | Attributes$ Prepared"
+        )
+    };
+    says(
+        &reader("ValidActivatingPlayer$ You | "),
+        &[
+            "Filter::And(&[Filter::PreparedSpell, Filter::ControlledByYou])",
+            "Trigger::SpellCast(&",
+            "Effect::PrepareAll(&",
+        ],
+    );
+    refused(&reader("ValidActivatingPlayer$ Opponent | "));
+    refused(&reader(""));
+}
+
+/// "Whenever a spell or ability you control causes one or more cards to be
+/// exiled from an opponent's library, you may play those cards …"
+#[test]
+fn cards_an_ability_exiled_from_a_library_may_be_played() {
+    let jest = |cards: &str, cause: &str, play: &str| {
+        format!(
+            "Name:Ledger Jest\nManaCost:1 U B R\nTypes:Creature Wizard\nPT:3/2\nT:Mode$ ChangesZoneAll | TriggerZones$ Battlefield | ValidCards$ {cards} | Origin$ Library | Destination$ Exile | ValidCause$ {cause} | Execute$ Lend | TriggerDescription$ Whenever it happens, play them.\nSVar:Lend:DB$ Effect | RememberObjects$ TriggeredCards | StaticAbilities$ Play | ForgetOnMoved$ Exile | Duration$ UntilTheEndOfYourNextTurn\nSVar:Play:Mode$ Continuous | MayPlay$ True | {play}Affected$ Card.IsRemembered | AffectedZone$ Exile"
+        )
+    };
+    says(
+        &jest(
+            "Card.OppOwn",
+            "SpellAbility.YouCtrl",
+            "MayPlayIgnoreType$ True | ",
+        ),
+        &[
+            "Trigger::ExiledFromLibraryBy { by: PlayerRel::You, whose: PlayerRel::EachOpponent }",
+            "Effect::GrantFoundExilePermission(ExilePermission::play(PlayWindow::ThroughYourNextTurn).spend_mana_as_any_type())",
+        ],
+    );
+    says(
+        &jest("Card.OppOwn", "SpellAbility.YouCtrl", ""),
+        &["ExilePermission::play(PlayWindow::ThroughYourNextTurn))"],
+    );
+    refused(&jest("Card.YouOwn", "SpellAbility.YouCtrl", ""));
+    refused(&jest("Card.OppOwn", "SpellAbility.OppCtrl", ""));
+}
+
+/// "Target opponent may draw four cards. If they do, look at that player's
+/// hand and you may cast a spell from it for free. If they don't, …"
+#[test]
+fn an_offer_to_draw_and_what_follows_either_answer() {
+    let thief = |payer: &str, no: &str| {
+        format!(
+            "Name:Ledger Thief\nManaCost:4 B\nTypes:Creature Spirit\nPT:4/4\nT:Mode$ Phase | Phase$ End of Turn | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ Ask | TriggerDescription$ At the beginning of your end step, ask.\nSVar:Ask:DB$ RevealHand | ValidTgts$ Opponent | UnlessCost$ Draw<4/{payer}> | UnlessPayer$ {payer} | UnlessSwitched$ True | Look$ True | RememberRevealedPlayer$ True | SubAbility$ Steal\nSVar:Steal:DB$ Play | Valid$ Card.ControlledBy Player.targetedBy | ValidZone$ Hand | ValidSA$ Spell | WithoutManaCost$ True | Optional$ True | ConditionCheckSVar$ X | SubAbility$ Grow\nSVar:Grow:DB$ PutCounter | Defined$ Self | CounterType$ P1P1 | CounterNum$ 2 | ConditionCheckSVar$ X | ConditionSVarCompare$ {no} | SubAbility$ Tidy\nSVar:Tidy:DB$ Cleanup | ClearRemembered$ True\nSVar:X:Count$RememberedSize"
+        )
+    };
+    says(
+        &thief("Player.targetedBy", "EQ0"),
+        &[
+            "Effect::AskPlayers { players: PlayerRel::Chosen, needs: AskNeeds::Draw(4) }",
+            "Effect::DrawCardsFor { amount: Amount::Fixed(4), who: PlayerRel::RememberedPlayer }",
+            "Effect::LookAtChosenHand",
+            "owner: PlayerRel::Chosen",
+            "cast_only: true",
+            "otherwise: &[Effect::AddCounterFilter { filter: &Filter::This,",
+        ],
+    );
+    refused(&thief("You", "EQ0"));
+    refused(&thief("Player.targetedBy", "GE2"));
+}
+
+/// "Target opponent gains control of target nonland permanent you control. If
+/// they do, you draw three cards."
+#[test]
+fn a_draw_if_the_permanent_changed_hands() {
+    says(
+        &sorcery(
+            "3 U",
+            "A:SP$ TargetOnly | ValidTgts$ Opponent | SubAbility$ Give\nSVar:Give:DB$ GainControl | ValidTgts$ Permanent.nonLand+YouCtrl | Defined$ Targeted | NewController$ ParentTarget | RememberControlled$ True | SubAbility$ Three\nSVar:Three:DB$ Draw | Defined$ You | NumCards$ 3 | ConditionDefined$ Remembered | ConditionPresent$ Card.OppCtrl | SubAbility$ Tidy\nSVar:Tidy:DB$ Cleanup | ClearRemembered$ True",
+        ),
+        &[
+            "Effect::WithSecondTarget(&[Effect::GainControlEx {",
+            "left: &Amount::ThisWay(ThisWay::ControlChanged)",
+            "then: &[Effect::draw(3)], otherwise: &[]",
+        ],
     );
 }

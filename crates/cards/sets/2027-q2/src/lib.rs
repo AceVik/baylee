@@ -19,6 +19,8 @@ pub mod gargantos_the_endbringer;
 pub mod hela_mistress_of_darkness;
 #[path = "mdd/hela_s_arcanum.rs"]
 pub mod hela_s_arcanum;
+#[path = "mdd/magik_illyana_rasputin.rs"]
+pub mod magik_illyana_rasputin;
 #[path = "mdd/penance_stare.rs"]
 pub mod penance_stare;
 #[path = "mdd/rise_from_the_nether.rs"]
