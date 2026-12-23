@@ -171,6 +171,38 @@ fn offline_replays_omit_server_source_tabs_while_online_replays_offer_them() {
     );
 }
 
+/// A page of the account's games that did not come: said, and it can be asked
+/// for again. "Older games" stayed grey for the whole visit before.
+#[test]
+fn a_page_of_replays_that_did_not_come_can_be_asked_for_again() {
+    use crate::lobby::replays::Online;
+    use baylee_client_core::replay::words::ReplayPhrase;
+
+    let mut app = headless();
+    sized(&mut app, 1400.0);
+    stocked(&mut app);
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.hub = Hub::Replays;
+        state.replays.local_read = true;
+        state.replays.online = Online::Asking(20);
+        state.replays.library.online_total = 40;
+        let epoch = state.gateway_epoch;
+        let mailbox = app.world().resource::<Mailbox>().clone();
+        mailbox.0.lock().unwrap().push(Reply::Remote(
+            epoch,
+            Box::new(Reply::ReplaysUnread { archived: false }),
+        ));
+    }
+    app.update();
+    let state = app.world().resource::<LobbyState>();
+    assert_eq!(state.replays.online, Online::Read);
+    assert_eq!(
+        state.lobby.status(),
+        ReplayPhrase::OnlineUnread.text(state.lobby.lang())
+    );
+}
+
 #[test]
 fn deck_history_menu_item_requires_online_gateway_session() {
     let mut offline = offline_app();

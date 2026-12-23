@@ -410,11 +410,12 @@ pub(super) fn poll(
                 }
                 Reply::Replays(page) => super::replays::online_page(&mut state, &page),
                 Reply::ReplaysArchived(page) => super::replays::archived_page(&mut state, &page),
-                Reply::ReplayRefused(why) => {
-                    // Read again: what the list shows came from this client's
-                    // own guess at the answer.
-                    state.replays.forget_visit();
-                    state.lobby.say(why);
+                Reply::ReplaysUnread { archived } => {
+                    super::replays::unread(&mut state, archived);
+                }
+                Reply::ReplayRefused { why } => super::replays::refused(&mut state, why),
+                Reply::ReplayShare(answer) => {
+                    super::replays::share_answered(&mut state, &mailbox, answer);
                 }
                 Reply::AutoSaved { deck_id, archived } => {
                     super::decksave::save_landed(
@@ -1047,7 +1048,7 @@ pub(super) fn leave_keys(
     exits: Query<&Press, With<super::DuelExit>>,
     mut state: ResMut<LobbyState>,
     mut closes: crate::arrival::return_trip::Exit,
-    desk: Option<Res<crate::report::ReportDesk>>,
+    outside: Option<Res<crate::outside::OuterKeys>>,
     host: Option<Res<InstalledHost>>,
     mailbox: Res<Mailbox>,
 ) {
@@ -1056,9 +1057,10 @@ pub(super) fn leave_keys(
         return;
     }
     // The report form opens over the end screen too (F8, the corner
-    // button): while it is up, `Esc` shuts the form and `Enter` is a line
-    // break in its text, and neither is an answer to this sheet.
-    if desk.is_some_and(|desk| desk.holds_keyboard()) {
+    // button), and the chat stays open over it: while one of them has the
+    // keys, `Esc` is its own, `Enter` breaks or sends a line and Space is a
+    // space, and none of them is an answer to this sheet.
+    if outside.is_some_and(|o| o.hold_the_table() || o.account) {
         return;
     }
     let fired = crate::keys::Fired::of(&keys, prefs.keymap());
@@ -1125,16 +1127,7 @@ fn take_the_way_out(
         Press::End(EndPress::Leave) => {}
         Press::End(EndPress::Share) => {
             if let Screen::Seated(handover) = state.lobby.screen().clone() {
-                let game = handover.game_id;
-                let shared = state
-                    .replays
-                    .end_share
-                    .as_ref()
-                    .filter(|(g, _)| *g == game)
-                    .is_none_or(|(_, shared)| *shared);
-                state.replays.end_share = Some((game.clone(), !shared));
-                state.replays.end_redraw = true;
-                super::replays::send_share(state, mailbox, &game, !shared);
+                super::replays::share_from_the_end(state, mailbox, handover.game_id);
             }
             return;
         }

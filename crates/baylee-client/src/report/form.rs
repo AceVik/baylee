@@ -139,7 +139,7 @@ pub(crate) enum ReportAnchor {
 
 impl ReportAnchor {
     /// The `/state.report` id for it.
-    #[cfg(any(test, all(feature = "dev-control", not(target_arch = "wasm32"))))]
+    #[cfg(any(test, feature = "dev-control"))]
     pub(crate) const fn id(self) -> &'static str {
         match self {
             Self::Form => "report_form",

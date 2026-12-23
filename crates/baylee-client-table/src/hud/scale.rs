@@ -9,6 +9,7 @@ use crate::DuelPhase;
 use crate::shellkit::Platform;
 use bevy::prelude::*;
 
+// PLATFORM(android): the camera cutout and the tick under a finger, asked of the system.
 #[cfg(target_os = "android")]
 pub(crate) mod android;
 
@@ -18,6 +19,7 @@ pub(crate) mod android;
 pub struct SafeEdges(UVec2);
 
 impl SafeEdges {
+    // PLATFORM(mobile): only a phone's screen has a cutout.
     #[cfg(any(test, target_os = "android", target_os = "ios"))]
     pub(crate) fn from_cutout(left: u32, top: u32, right: u32, bottom: u32) -> Self {
         Self(UVec2::new(left.max(right), top.max(bottom)))
@@ -35,6 +37,7 @@ impl SafeEdges {
     /// indicator only consumes space below the content.
     #[must_use]
     pub fn content_size(size: Vec2, margin: Vec2) -> Vec2 {
+        // PLATFORM(ios): the home indicator stands below only.
         inset_size(size, margin, cfg!(target_os = "ios"))
     }
 }

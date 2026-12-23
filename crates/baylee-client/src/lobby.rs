@@ -1190,8 +1190,17 @@ enum Reply {
     Replays(client_core::replay::library::ReplayPage),
     /// A page of the archived ones (`?archived=true`).
     ReplaysArchived(client_core::replay::library::ReplayPage),
+    /// The page of the account's games (or its archived ones) that was asked
+    /// for did not come.
+    ReplaysUnread {
+        archived: bool,
+    },
     /// A replay change the gateway refused (archive, share), in its words.
-    ReplayRefused(String),
+    ReplayRefused {
+        why: String,
+    },
+    /// What came of the end sheet's consent (§18.2).
+    ReplayShare(replays::ShareAnswer),
     /// An auto-save in the deck builder finished. `archived`: the gateway
     /// kept the state it replaced in the deck's history.
     AutoSaved {

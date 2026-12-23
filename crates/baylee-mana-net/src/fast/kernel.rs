@@ -118,8 +118,10 @@ impl Kind {
                 std::arch::is_aarch64_feature_detected!("neon")
                     && std::arch::is_aarch64_feature_detected!("dotprod")
             }
+            // PLATFORM(browser): its processor's own instructions, as each system above has.
             #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
             Self::Simd128 => true,
+            // PLATFORM(browser): its processor's own instructions, as each system above has.
             #[cfg(all(target_arch = "wasm32", target_feature = "relaxed-simd"))]
             Self::RelaxedSimd => true,
             #[allow(
@@ -311,6 +313,7 @@ impl Mat {
                     );
                 }
             }
+            // PLATFORM(browser): its processor's own instructions, as each system above has.
             #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
             Kind::Simd128 => {
                 // SAFETY: the build enabled `simd128`; the bounds as above.
@@ -324,6 +327,7 @@ impl Mat {
                     );
                 }
             }
+            // PLATFORM(browser): its processor's own instructions, as each system above has.
             #[cfg(all(target_arch = "wasm32", target_feature = "relaxed-simd"))]
             Kind::RelaxedSimd => {
                 // SAFETY: the build enabled `relaxed-simd`; the bounds as above.
@@ -561,6 +565,7 @@ mod arm {
     }
 }
 
+// PLATFORM(browser): the page's instructions, as `arm` holds a phone's.
 #[cfg(all(target_arch = "wasm32", target_feature = "simd128"))]
 #[allow(clippy::cast_ptr_alignment, reason = "`v128_load` reads unaligned")]
 mod wasm {
