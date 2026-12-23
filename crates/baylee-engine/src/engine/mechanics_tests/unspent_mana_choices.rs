@@ -3,6 +3,7 @@
 
 use super::*;
 use baylee_cards_dsl::{CostPart, CounterKind, Filter, Modifier, PlayerRel, static_ability};
+use baylee_core::ids::{AbilityRef, CardIndex};
 use baylee_core::mana::ManaColor;
 
 const TOOL: u32 = 99_735;
@@ -72,18 +73,35 @@ fn on_board(engine: &Bench, index: u32) -> ObjectId {
     the(engine, ZoneLocation::Battlefield, index)
 }
 
+/// Whether somebody is asked what their unspent mana becomes.
+fn asks(engine: &Bench) -> bool {
+    matches!(
+        engine.pending(),
+        Pending::YesNo {
+            source: Some(source),
+            ..
+        } if source.index == AbilityRef::UNSPENT_MANA
+    )
+}
+
+/// The first question is about the color, by the card that makes it one; no
+/// is the other card's.
 fn choose_color(engine: &mut Bench, player: PlayerId, color: ManaColor) {
-    let Pending::ChooseColor {
+    let Pending::YesNo {
         player: asked,
-        options,
+        source: Some(source),
+        ..
     } = engine.pending().clone()
     else {
         panic!("which mana, not {:?}", engine.pending());
     };
     assert_eq!(asked, player);
-    assert_eq!(options, [ManaColor::Red, ManaColor::Colorless]);
+    assert_eq!(
+        source,
+        AbilityRef::new(CardIndex::new(RED), AbilityRef::UNSPENT_MANA)
+    );
     engine
-        .apply(player, PlayerAction::ChooseColor(color))
+        .apply(player, PlayerAction::YesNo(color == ManaColor::Red))
         .expect("one of the two");
 }
 
@@ -99,14 +117,13 @@ fn mana_about_to_be_lost_turns_as_its_player_chooses() {
     let now = baylee_core::preset::RULES_REVISION;
     let both = [RED, COLORLESS];
     let mut engine = board(now, &both, &both);
-    let asked = |e: &Bench| matches!(e.pending(), Pending::ChooseColor { .. });
     for seat in [0, 1] {
         engine.state.players[seat]
             .mana_pool
             .add(ManaColor::Green, 2);
     }
     let step = engine.state().turn.step;
-    walk_until(&mut engine, asked);
+    walk_until(&mut engine, asks);
     assert_eq!(engine.state().turn.step, step, "the step has not ended yet");
     choose_color(&mut engine, me(), ManaColor::Red);
     choose_color(&mut engine, them(), ManaColor::Colorless);
@@ -115,27 +132,32 @@ fn mana_about_to_be_lost_turns_as_its_player_chooses() {
         (unspent(&engine, 0), unspent(&engine, 1)),
         ([2, 0, 0], [0, 0, 2])
     );
-    walk_until(&mut engine, asked);
+    walk_until(&mut engine, asks);
     choose_color(&mut engine, me(), ManaColor::Colorless);
     choose_color(&mut engine, them(), ManaColor::Colorless);
     assert_eq!(unspent(&engine, 0), [0, 0, 2]);
 }
 
-/// Nothing to lose, or both effects saying the same, is no question.
+/// Nothing to lose, or both effects saying the same, is no question; mana
+/// under two that differ is one, at the same moment.
 #[test]
 fn one_kind_of_mana_is_no_choice() {
     let now = baylee_core::preset::RULES_REVISION;
-    for mine in [&[RED, COLORLESS][..], &[RED, RED]] {
-        let mut engine = board(now, mine, &[]);
-        let turn = engine.state().turn.number;
-        if mine[1] == RED {
-            engine.state.players[0].mana_pool.add(ManaColor::Green, 1);
+    for (mine, green, becomes) in [
+        ([RED, COLORLESS], 0, None),
+        ([RED, RED], 1, Some([1, 0, 0])),
+        ([RED, COLORLESS], 1, None),
+    ] {
+        let mut engine = board(now, &mine, &[]);
+        engine.state.players[0]
+            .mana_pool
+            .add(ManaColor::Green, green);
+        let step = engine.state().turn.step;
+        walk_until(&mut engine, |e| asks(e) || e.state().turn.step != step);
+        assert_eq!(asks(&engine), mine[1] == COLORLESS && green > 0, "{mine:?}");
+        if let Some(becomes) = becomes {
+            assert_eq!(unspent(&engine, 0), becomes);
         }
-        walk_until(&mut engine, |e| {
-            assert!(!matches!(e.pending(), Pending::ChooseColor { .. }));
-            e.state().turn.number > turn
-        });
-        assert_eq!(unspent(&engine, 0)[0], u64::from(mine[1] == RED));
     }
 }
 
@@ -152,9 +174,7 @@ fn an_effect_that_empties_pools_asks_too() {
     }
     let tool = on_board(&engine, TOOL);
     activate(&mut engine, me(), tool, LOSE_MANA);
-    walk_until(&mut engine, |e| {
-        matches!(e.pending(), Pending::ChooseColor { .. })
-    });
+    walk_until(&mut engine, asks);
     choose_color(&mut engine, me(), ManaColor::Colorless);
     choose_color(&mut engine, them(), ManaColor::Red);
     assert_eq!(

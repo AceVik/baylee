@@ -49,7 +49,7 @@ mod cost_choice;
 pub use cost_choice::{cost_choice_labels, either_cost_branch, nonmana_price};
 mod combat_and_fate;
 mod opening_hand;
-pub use combat_and_fate::{asks_what_it_attacks, replaces_destruction};
+pub use combat_and_fate::asks_what_it_attacks;
 pub use opening_hand::{luck_offer, luck_offer_card, luck_offer_labels, luck_offer_line};
 mod ending;
 pub use ending::{
@@ -349,6 +349,12 @@ pub enum Prompt {
     /// What another card does instead of a permanent being destroyed, or
     /// the next replacement that applies. Yes and no are the engine's.
     ReplaceDestruction {
+        /// The card, in the pool's English.
+        card: &'static str,
+    },
+    /// Whether unspent mana becomes what this card says instead of being
+    /// lost, or what another one says. Yes and no are the engine's.
+    UnspentMana {
         /// The card, in the pool's English.
         card: &'static str,
     },
@@ -943,13 +949,11 @@ impl Interaction {
                     card: opening_hand::luck_offer(pending).unwrap_or_default(),
                 }
             }
-            pending @ Pending::YesNo { prompt, .. } => match replaces_destruction(pending) {
-                Some(card) => Prompt::ReplaceDestruction { card },
-                None => Prompt::YesNo {
+            pending @ Pending::YesNo { prompt, .. } => combat_and_fate::named_by_its_card(pending)
+                .unwrap_or(Prompt::YesNo {
                     question: *prompt,
                     whose: None,
-                },
-            },
+                }),
             Pending::GameOver(_) => Prompt::GameOver,
         }
     }

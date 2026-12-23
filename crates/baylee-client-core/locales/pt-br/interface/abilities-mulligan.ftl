@@ -61,6 +61,7 @@ UseRegenerationShield = Usar um escudo de regeneração? Não usa a regeneraçã
 UseShieldCounter = Usar um marcador de escudo em vez de regenerar?
 UseDamageClearingReplacement = Substituir a destruição removendo todo o dano marcado? Não usa outro efeito de substituição aplicável.
 ReplaceDestructionBy = Substituir a destruição pelo que { $card } faz? Não usa outro efeito de substituição aplicável.
+UnspentManaBy = Transformar o mana não gasto como diz { $card } em vez de perdê-lo? Não usa o outro efeito.
 AttackInstead = O que ela ataca? Escolha um destes, ou nenhum para atacar o jogador.
 ApplyAdditionalCountersNext =
     Aplicar { $count } { $count ->

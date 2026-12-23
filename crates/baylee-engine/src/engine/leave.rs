@@ -89,6 +89,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.awaiting_answer = true;
             return;
         }
+        if self.ask_the_board_again(asked == Some(player)) {
+            return;
+        }
         if asked == Some(player) {
             self.drop_the_leavers_question(player);
         } else if !self.refresh_attack_sacrifice() && !self.forget_the_departed(&exiled) {
@@ -114,6 +117,40 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     || self.state.entries.waiting()
             }
         }
+    }
+
+    /// A question the state asks and nobody's spell or ability is asked
+    /// again from the board the leaver left, of whoever is still in the game:
+    /// an effect it names may have gone with its owner.
+    ///
+    /// A step that waits to end until somebody has said what their unspent
+    /// mana becomes goes on ending. Running the machine instead would hand
+    /// out priority in it a second time.
+    fn ask_the_board_again(&mut self, theirs: bool) -> bool {
+        if let Some(PlanKind::UnspentMana { said, .. }) = self
+            .pending_plan
+            .take_if(|plan| matches!(plan, PlanKind::UnspentMana { .. }))
+        {
+            self.awaiting_answer = false;
+            self.end_step(said);
+            self.run_until_choice();
+            return true;
+        }
+        // The leaver's own is declined with every other question of theirs.
+        // COMPAT(rules_revision 6): below it a question of somebody else's
+        // stood as it was.
+        if theirs || self.state.rules_revision < 6 {
+            return false;
+        }
+        let Some(res) = self.resolution.take_if(|res| {
+            res.awaiting
+                .as_ref()
+                .is_some_and(resolve::departed::asked_by_the_board)
+        }) else {
+            return false;
+        };
+        self.decline_for_the_departed(res);
+        true
     }
 
     fn refresh_damage_question(&mut self) -> bool {
@@ -491,36 +528,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// clause is not taken, and cards looked at stay where they are. A
     /// question with no empty answer (a colour, a number, a player) ends the
     /// resolution there: nobody else can make it for them.
+    /// `resolve::departed` says which question is which, for every one.
     fn decline_for_the_departed(&mut self, mut res: Resolution) {
-        let state = &mut self.state;
-        let flow = match (&self.pending, &res.awaiting) {
-            (_, Some(AwaitingOp::RegenerationChoice)) => {
-                res.awaiting = None;
-                resolve::run(state, &mut res)
-            }
-            (_, None) => Flow::Complete,
-            (Pending::YesNo { .. }, Some(AwaitingOp::PlayerMayPay { .. })) => {
-                resolve::resume_tax_choice(state, &mut res, false)
-            }
-            (Pending::YesNo { .. }, Some(AwaitingOp::MayDo { .. })) => {
-                resolve::resume_may_do(state, &mut res, false)
-            }
-            (Pending::YesNo { .. }, _) => resolve::resume_yes_no(state, &mut res, false),
-            (Pending::ChooseCards { .. }, _) => resolve::resume(state, &mut res, &[]),
-            (Pending::ChooseCastMode { .. }, Some(AwaitingOp::OptionVote(_))) => {
-                resolve::vote::skip_departed_option_voter(state, &mut res)
-            }
-            (Pending::ChooseDamageSource { .. }, _) => {
-                resolve::resume_source(state, &mut res, None)
-            }
-            (Pending::ChooseTargets { .. }, _) => {
-                resolve::resume_targets(state, &mut res, &[], &[])
-            }
-            (Pending::Arrange { piles, .. }, _) => {
-                resolve::resume_arranged(state, &mut res, &vec![Vec::new(); piles.len()])
-            }
-            _ => Flow::Complete,
-        };
+        let flow = resolve::departed::go_on_without(&mut self.state, &mut res, &self.pending);
         self.go_on_with(res, flow);
     }
 

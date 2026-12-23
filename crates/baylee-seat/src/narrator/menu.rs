@@ -1779,7 +1779,10 @@ fn yes_no_words(
             "choose a number for another kind of counter".into(),
             "stop removing counters".into(),
         ),
-        YesNoPrompt::MayDo => may_do_words(),
+        YesNoPrompt::MayDo => source
+            .filter(|source| source.index == AbilityRef::UNSPENT_MANA)
+            .and_then(|source| baylee_cards::by_index(source.card))
+            .map_or_else(may_do_words, |card| unspent_mana_words(card.faces[0].name)),
         YesNoPrompt::TopOfLibrary { card } => (
             format!(
                 "Put {} on the top of its owner's library? (No puts it on the bottom.)",
@@ -1913,6 +1916,15 @@ fn reveal_guess_words(
         ),
         format!("reveal {whose} hand"),
         format!("do not reveal {whose} hand"),
+    )
+}
+
+/// Which of several effects says what unspent mana becomes (CR 616.1).
+fn unspent_mana_words(card: &str) -> (String, String, String) {
+    (
+        format!("You would lose your unspent mana: change it as {card} says instead?"),
+        format!("change it as {card} says"),
+        "change it as the other effect says".into(),
     )
 }
 

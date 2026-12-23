@@ -9,10 +9,32 @@
 //! nothing is left for the other.
 
 use super::GameState;
+use crate::choice::{Pending, YesNoPrompt};
 use baylee_cards_dsl::{Modifier, PtCount};
-use baylee_core::ids::PlayerId;
+use baylee_core::ids::{AbilityRef, PlayerId};
 use baylee_core::mana::ManaColor;
 use smallvec::SmallVec;
+
+/// What the players answered so far about one loss of unspent mana.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct ManaTurns {
+    /// Whose mana becomes what.
+    taken: SmallVec<[(PlayerId, ManaColor); 2]>,
+    /// What a player's mana does not become.
+    refused: SmallVec<[(PlayerId, ManaColor); 2]>,
+}
+
+impl ManaTurns {
+    /// `player`'s answer about `color`.
+    pub(crate) fn say(&mut self, player: PlayerId, color: ManaColor, yes: bool) {
+        let list = if yes {
+            &mut self.taken
+        } else {
+            &mut self.refused
+        };
+        list.push((player, color));
+    }
+}
 
 /// How much unspent mana `player` has, of one type or of all.
 pub(crate) fn in_pool(state: &GameState, player: PlayerId, color: Option<ManaColor>) -> i16 {
@@ -76,22 +98,44 @@ impl GameState {
         (stays, becomes)
     }
 
-    /// What `player` chooses their unspent mana to become as they lose it, at
-    /// the end of a step or to an effect: more than one type, and only while
-    /// there is mana to lose.
-    pub(crate) fn unspent_mana_choice(
+    /// The types `player`'s lost mana may still become after what they `said`.
+    fn mana_may_become(&self, player: PlayerId, said: &ManaTurns) -> SmallVec<[ManaColor; 2]> {
+        let (_, mut becomes) = self.unspent_mana_rules(player);
+        if let Some(&(_, taken)) = said.taken.iter().find(|(who, _)| *who == player) {
+            return smallvec::smallvec![taken];
+        }
+        // One of them applies whatever they refuse (CR 616.1), and what they
+        // refused is all there is when the other's source has gone since.
+        if becomes
+            .iter()
+            .any(|c| !said.refused.contains(&(player, *c)))
+        {
+            becomes.retain(|c| !said.refused.contains(&(player, *c)));
+        }
+        becomes
+    }
+
+    /// The type `player` is asked about as they lose their unspent mana, at
+    /// the end of a step or to an effect: only where effects name more than
+    /// one, and only while there is mana to lose. A color comes first.
+    pub(crate) fn mana_turn_in_question(
         &self,
         player: PlayerId,
         at_step_end: bool,
-    ) -> Option<Vec<ManaColor>> {
+        said: &ManaTurns,
+    ) -> Option<ManaColor> {
         if !self.effects.may_change_player_or_sba_rules() || self.has_left(player) {
             return None;
         }
-        let (stays, becomes) = self.unspent_mana_rules(player);
+        let becomes = self.mana_may_become(player, said);
         if becomes.len() < 2 {
             return None;
         }
-        let stays = if at_step_end { stays } else { [false; 6] };
+        let stays = if at_step_end {
+            self.unspent_mana_rules(player).0
+        } else {
+            [false; 6]
+        };
         // Lost on trial: whether any mana at all would turn.
         let mut pool = self.players[usize::from(player.get())].mana_pool.clone();
         if at_step_end && self.turn.step == crate::turn::Step::CombatEnd {
@@ -99,41 +143,52 @@ impl GameState {
         }
         let mut lost = pool.clone();
         lost.lose_unspent(at_step_end, stays, None);
-        (lost != pool).then(|| {
-            ManaColor::ALL
-                .into_iter()
-                .filter(|color| becomes.contains(color))
-                .collect()
-        })
+        if lost == pool {
+            return None;
+        }
+        ManaColor::ALL
+            .into_iter()
+            .find(|color| becomes.contains(color))
     }
 
-    /// The next player who chooses as the step ends, in turn order, among
-    /// those `chosen` does not name.
-    pub(crate) fn step_end_mana_choice(
-        &self,
-        chosen: &[(PlayerId, ManaColor)],
-    ) -> Option<(PlayerId, Vec<ManaColor>)> {
-        let mut asked: Vec<_> = self
-            .players
+    /// The next player who chooses as the step ends, in turn order, and what
+    /// they are asked about.
+    pub(crate) fn step_end_mana_choice(&self, said: &ManaTurns) -> Option<(PlayerId, ManaColor)> {
+        self.players
             .iter()
-            .filter(|player| !chosen.iter().any(|(done, _)| *done == player.id))
-            .filter_map(|player| Some((player.id, self.unspent_mana_choice(player.id, true)?)))
-            .collect();
-        asked.sort_by_key(|(player, _)| self.apnap_distance(*player));
-        asked.into_iter().next()
+            .filter_map(|p| Some((p.id, self.mana_turn_in_question(p.id, true, said)?)))
+            .min_by_key(|(player, _)| self.apnap_distance(*player))
+    }
+
+    /// "Does your mana become this instead of being lost?", named by the card
+    /// that says so. No is the other effect.
+    pub(crate) fn mana_turn_question(&self, player: PlayerId, color: ManaColor) -> Pending {
+        let says = Modifier::UnspentManaBecomes(color);
+        let source = self
+            .effects
+            .iter()
+            .filter(|fx| fx.controller == player && fx.modifier == says)
+            .find_map(|fx| {
+                let source = fx.source?;
+                self.printed_static(source, says)
+                    .map(|printed| printed.card)
+                    .or_else(|| self.card_it_reads(source))
+            });
+        Pending::YesNo {
+            player,
+            prompt: YesNoPrompt::MayDo,
+            source: source.map(|card| AbilityRef::new(card, AbilityRef::UNSPENT_MANA)),
+        }
     }
 
     /// Every pool empties (CR 500.5), but for what an effect keeps in it.
-    /// `chosen` is what [`GameState::step_end_mana_choice`] asked.
-    pub(crate) fn lose_unspent_mana_at_step_end(&mut self, chosen: &[(PlayerId, ManaColor)]) {
+    /// `said` is what the players answered to
+    /// [`GameState::step_end_mana_choice`].
+    pub(crate) fn lose_unspent_mana_at_step_end(&mut self, said: &ManaTurns) {
         for seat in 0..self.players.len() {
             let player = PlayerId::new(u8::try_from(seat).unwrap_or(u8::MAX));
-            let (stays, becomes) = self.unspent_mana_rules(player);
-            let becomes = chosen
-                .iter()
-                .find(|(chooser, _)| *chooser == player)
-                .map(|(_, color)| *color)
-                .or_else(|| becomes.first().copied());
+            let stays = self.unspent_mana_rules(player).0;
+            let becomes = self.mana_may_become(player, said).first().copied();
             self.players[seat]
                 .mana_pool
                 .lose_unspent(true, stays, becomes);
@@ -141,12 +196,13 @@ impl GameState {
     }
 
     /// `player` loses all unspent mana (Mana Short), which an effect may
-    /// make another type instead: `chosen`, where they had a choice.
-    pub(crate) fn lose_unspent_mana(&mut self, player: PlayerId, chosen: Option<ManaColor>) {
-        let becomes = if chosen.is_none() && self.effects.may_change_player_or_sba_rules() {
-            self.unspent_mana_rules(player).1.first().copied()
+    /// make another type instead: the one they `said`, where they had a
+    /// choice.
+    pub(crate) fn lose_unspent_mana(&mut self, player: PlayerId, said: &ManaTurns) {
+        let becomes = if self.effects.may_change_player_or_sba_rules() {
+            self.mana_may_become(player, said).first().copied()
         } else {
-            chosen
+            None
         };
         self.players[usize::from(player.get())]
             .mana_pool

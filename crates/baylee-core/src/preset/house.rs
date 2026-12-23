@@ -284,6 +284,8 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   704.3), and a permanent's controller chooses among several replacements
 ///   of its destruction, umbra armor among them (CR 616.1). Before, the
 ///   targets went one by one and the order of the replacements was fixed.
+///   What the state asks a player (these, the order of counters) is asked
+///   again from the board another player left behind. Before, it stood.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

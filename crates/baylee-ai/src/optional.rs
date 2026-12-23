@@ -361,6 +361,11 @@ impl HeuristicAgent {
         if is_draw_skip(source) {
             return skips_draw(view, hostile);
         }
+        // What unspent mana becomes: a color is asked about before colorless,
+        // and pays for more.
+        if source.is_some_and(|source| source.index == AbilityRef::UNSPENT_MANA) {
+            return true;
+        }
         let then = match may_branch(context.effects) {
             Some(Ok(then)) => then,
             // A legal decline is safer than valuing another controller's

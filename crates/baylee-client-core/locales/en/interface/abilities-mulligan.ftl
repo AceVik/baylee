@@ -191,6 +191,10 @@ UseDamageClearingReplacement = Replace destruction by removing all marked damage
 # Arguments: card
 ReplaceDestructionBy = Replace the destruction with what { $card } does? No uses another applicable replacement.
 
+# Choose which card says what unspent mana becomes. $card is its name.
+# Arguments: card
+UnspentManaBy = Change unspent mana as { $card } says instead of losing it? No uses the other effect.
+
 # A creature that enters attacking: a planeswalker or battle instead of the player.
 AttackInstead = What does it attack? Choose one of these, or none to attack the player.
 

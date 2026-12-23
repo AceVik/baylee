@@ -58,6 +58,7 @@ UseRegenerationShield = 消耗一次重生保護？選否則使用該永久物�
 UseShieldCounter = 使用護盾指示物而不重生？
 UseDamageClearingReplacement = 移去所有已標記的傷害以替代消滅？選否則使用另一個適用的替代效應。
 ReplaceDestructionBy = 以{ $card }的效應替代消滅？選否則使用另一個適用的替代效應。
+UnspentManaBy = 未用的魔法力依{ $card }所述改變而不失去？選否則使用另一個效應。
 AttackInstead = 它攻擊什麼？從中選擇一個，不選則攻擊該牌手。
 ApplyAdditionalCountersNext =
     接著每種各放置額外 { $count } 個 { $count ->

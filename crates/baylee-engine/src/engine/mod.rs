@@ -946,8 +946,10 @@ enum PlanKind {
     UnspentMana {
         /// Whose mana it is.
         player: PlayerId,
-        /// The players who have chosen before.
-        turned: SmallVec<[(PlayerId, baylee_core::mana::ManaColor); 2]>,
+        /// The type they are asked about.
+        color: baylee_core::mana::ManaColor,
+        /// What has been answered before, theirs and others'.
+        said: crate::state::ManaTurns,
     },
     /// Choosing which land face of an MDFC to play (pathways).
     PlayLandFace {

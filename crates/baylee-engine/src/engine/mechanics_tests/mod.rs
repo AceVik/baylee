@@ -48,6 +48,7 @@ mod damaged_object;
 mod delayed_departure;
 mod delayed_target_controller;
 mod departed;
+mod departed_choices;
 mod destruction_order;
 mod destruction_receipts;
 mod draw_instead;

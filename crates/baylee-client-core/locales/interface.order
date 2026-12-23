@@ -5099,4 +5099,5 @@ PlaneDestroy
 PlaneGrant
 PlaneSafe
 ReplaceDestructionBy
+UnspentManaBy
 AttackInstead

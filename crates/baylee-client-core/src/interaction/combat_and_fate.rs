@@ -1,17 +1,28 @@
-//! Two questions whose words the engine's prompt does not carry, read off what
-//! it asks about: the card that would replace a destruction, and what a
-//! creature that enters attacking attacks. The prompts themselves stay as they
-//! are: a new one would move the frozen protocol.
+//! Three questions whose words the engine's prompt does not carry, read off
+//! what it asks about: the card that would replace a destruction, the one that
+//! says what unspent mana becomes, and what a creature that enters attacking
+//! attacks. The prompts themselves stay as they are: a new one would move the
+//! frozen protocol.
 
+use baylee_core::ids::AbilityRef;
 use baylee_core::types::TypeSet;
 use baylee_engine::choice::{ChoicePrompt, Pending, YesNoPrompt};
 use baylee_view::{Phase, PlayerView};
 
+use super::Prompt;
+
+/// The question a card asks by being named: what it does instead of a
+/// destruction, what it says becomes of unspent mana.
+pub(super) fn named_by_its_card(pending: &Pending) -> Option<Prompt> {
+    turns_unspent_mana(pending)
+        .map(|card| Prompt::UnspentMana { card })
+        .or_else(|| replaces_destruction(pending).map(|card| Prompt::ReplaceDestruction { card }))
+}
+
 /// The card that does something instead of the destruction this question is
-/// about (CR 616.1): umbra armor's Aura, a Dr. McCoy. `None` for the effect
+/// about (CR 616.1): the Aura with umbra armor, say. `None` for the effect
 /// that only removes the damage, which names nothing.
-#[must_use]
-pub fn replaces_destruction(pending: &Pending) -> Option<&'static str> {
+fn replaces_destruction(pending: &Pending) -> Option<&'static str> {
     let Pending::YesNo {
         prompt: YesNoPrompt::UseDamageClearingReplacement { .. },
         source: Some(source),
@@ -20,6 +31,24 @@ pub fn replaces_destruction(pending: &Pending) -> Option<&'static str> {
     else {
         return None;
     };
+    let def = baylee_cards::by_index(source.card)?;
+    def.faces.first().map(|face| face.name)
+}
+
+/// The card that says what unspent mana becomes instead of being lost, where
+/// this asks whether its effect is the one that applies (CR 616.1).
+fn turns_unspent_mana(pending: &Pending) -> Option<&'static str> {
+    let Pending::YesNo {
+        prompt: YesNoPrompt::MayDo,
+        source: Some(source),
+        ..
+    } = pending
+    else {
+        return None;
+    };
+    if source.index != AbilityRef::UNSPENT_MANA {
+        return None;
+    }
     let def = baylee_cards::by_index(source.card)?;
     def.faces.first().map(|face| face.name)
 }
@@ -60,7 +89,7 @@ mod tests {
     use super::*;
     use crate::test_support::{ViewBuilder, token};
     use crate::{Interaction, Lang, Turn};
-    use baylee_core::ids::{AbilityRef, PlayerId};
+    use baylee_core::ids::PlayerId;
 
     fn line(pending: Pending, view: &PlayerView) -> String {
         let interaction = Interaction::new(pending, view.seat);
@@ -91,6 +120,30 @@ mod tests {
         );
         assert!(named.contains(card.faces[0].name), "{named}");
         assert!(line(ask(None), &view).contains("all marked damage"));
+    }
+
+    /// The question says that it is about unspent mana, and which card asks.
+    #[test]
+    fn unspent_mana_names_what_changes_it() {
+        let view = ViewBuilder::new(2).build();
+        let index = baylee_core::ids::CardIndex::new(1);
+        let card = baylee_cards::by_index(index).expect("a card").faces[0].name;
+        let ask = |ability| {
+            line(
+                Pending::YesNo {
+                    player: PlayerId::new(0),
+                    prompt: YesNoPrompt::MayDo,
+                    source: Some(AbilityRef::new(index, ability)),
+                },
+                &view,
+            )
+        };
+        let mana = ask(AbilityRef::UNSPENT_MANA);
+        assert!(
+            mana.contains(card) && mana.contains("unspent mana"),
+            "{mana}"
+        );
+        assert!(!ask(0).contains("mana"));
     }
 
     /// Only the choice among an opponent's planeswalkers and battles in
