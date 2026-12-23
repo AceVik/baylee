@@ -17,6 +17,8 @@ use serde_json::{Value, json};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+mod casts;
+
 fn two_bears() -> (Plan, GamePreset) {
     opening_preset(&[
         "24 Forest".into(),
@@ -89,12 +91,13 @@ fn fixture(net: &mut NetPlayer4, (plan, preset): (Plan, GamePreset)) -> Result<V
         neural::step(net, &mut game, seat.get(), &mut observations)?;
     }
     ensure!(!game.needs_pump(), "other seat still has pending answers");
+    if preset.house_rules.scenario.is_some() {
+        casts::tap_forests(&mut game, seat, |view| net.observe(view))?;
+    }
     net.observe(&game.observe_view_with_announcement_context(seat))?;
     let (pending, view) = game
         .view_for_with_announcement_context(seat)
         .context("opening question")?;
-    let (state, menu) = net.policy_encoding(&view, &pending, &[None, None]);
-    let frame = project(&plan, &view, &state);
     let mut capture = RowCapture4::one_decision();
     capture.set_context(0, seat.get());
     ensure!(net.set_capture(Some(capture)).is_none());
@@ -103,6 +106,14 @@ fn fixture(net: &mut NetPlayer4, (plan, preset): (Plan, GamePreset)) -> Result<V
         .map_err(|_| anyhow::anyhow!("strict opening decision failed"))?;
     let captured = net.set_capture(None).context("missing capture")?;
     ensure!(answer.provenance.source == SourceKind4::Net);
+    let (state, menu) = net.policy_encoding(&view, &pending, &[None, None]);
+    let frame = project(&plan, &view, &state);
+    let casts = preset
+        .house_rules
+        .scenario
+        .is_some()
+        .then(|| casts::locate(&pending, &view, &state, &menu))
+        .transpose()?;
     game.act_slice(seat, answer.action, 0)
         .map_err(|_| anyhow::anyhow!("opening decision refused"))?;
     let row = captured.into_decision()?;
@@ -130,7 +141,9 @@ fn fixture(net: &mut NetPlayer4, (plan, preset): (Plan, GamePreset)) -> Result<V
         net.rule_refs_left_out() == 0,
         "missing references in the tested decision"
     );
-    payload(row, &frame)
+    let mut value = payload(row, &frame)?;
+    value["casts"] = json!(casts);
+    Ok(value)
 }
 
 fn payload(row: DumpRow, frame: &EntityFrame) -> Result<Value> {
@@ -159,7 +172,10 @@ fn comparison(root: &Path, digest: &str) -> Result<Value> {
     let alone = fixture(&mut net, bear_preset())?;
     let paired = fixture(&mut net, two_bears())?;
     let mixed = fixture(&mut net, mixed_spells())?;
-    Ok(json!({"schema": "deck_plan_frozen_v3", "alone": alone, "paired": paired, "mixed": mixed}))
+    let casts = fixture(&mut net, casts::preset())?;
+    Ok(
+        json!({"schema": "deck_plan_frozen_v4", "alone": alone, "paired": paired, "mixed": mixed, "casts": casts}),
+    )
 }
 
 #[test]

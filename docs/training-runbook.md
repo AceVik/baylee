@@ -1550,7 +1550,7 @@ layout and unchanged board tokens with zero weights. This cannot certify
 stronger play. A policy trial still needs independent alignment with the
 training rows, a matching catalog, export parity and a fresh comparison.
 
-For three accepted opening decisions, the opt-in test below sends the Rust
+For four accepted decisions, the opt-in test below sends the Rust
 player's packed K2 tensors and aligned deck features to a local PyTorch
 test through a pipe. The test compares the frozen player's outputs with its
 FP32 ONNX graph and checks zero-initialized projection parity, masking and
@@ -1561,15 +1561,24 @@ different mechanical scores. As a control, exchange just the highest and
 lowest visible scores in that opening. The zero projection must preserve
 the logits. Only the mechanical weight gradient may change, by the score
 difference times the difference between the two board row gradients. This
-separates sensitivity to card position from the known-spell mask. These
-are synthetic lists for testing the input contract. No optimizer runs or
-game records are saved.
+separates sensitivity to card position from the known-spell mask.
+
+The fourth position starts in the first main phase. After tapping two
+Forests, either Grizzly Bears or Cylian Elf can be cast. The Rust test
+plays each legal alternative from the same starting position and checks
+the mapping from card objects to candidate and entity rows. In the
+separate frozen policy test, swap only those two mechanical scores.
+A fixed projection with alternating +1 and −1 coefficients on that column
+must change the difference between the two cast logits above rounding
+noise. The sign of this change has no training or gameplay interpretation.
+All four fixtures use synthetic lists. No optimizer runs or game records
+are saved.
 
 Use an independently trusted V5/E11 checkpoint at `ROOT/net.pt`, its full
 SHA-256 from the original training receipt and a matching export under
 `ROOT/graphs`. The test uses the local `tools/trainer/.venv`. For an older
 catalog, `BAYLEE_TEST_CATALOG_DRIFT=1` permits loading the model for this
-diagnostic. Missing rule references in the tested opening still fail it.
+diagnostic. Missing rule references in any tested decision still fail it.
 
 ```bash
 cargo build --locked -p baylee-train-ops --bin train_ops --bin trajectory_cache4
