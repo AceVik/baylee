@@ -660,7 +660,7 @@ fn the_census_counts_each_implicit_object_the_resolver_reads_once() {
         Effect::PutCounterChoice {
             target: TargetSpec::EventObject,
             choices: &[CounterKind::Reach],
-            amount: Amount::Fixed(1),
+            amount: baylee_cards_dsl::Amount::Fixed(1),
         },
         Effect::PutOntoBattlefieldAttacking {
             subject: DefinedObjects::Spec(TargetSpec::EventObject),
