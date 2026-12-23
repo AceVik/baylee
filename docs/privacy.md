@@ -233,6 +233,14 @@ from sync and normal history pruning and remain until removed locally.
 | Update choice and payloads | the player's device: `update.json`; per-user updater state (paths below) | choices until changed; active and previous payload retained; older payloads removed on a safe next launch | the player; the launcher when no runtime is using them |
 | Where the player was, across "Restart to update" (no secret) | the player's device, `resume.json` beside the settings (desktop only) | until the next start reads it; ignored after ten minutes | the client, at the next start |
 
+## LAN party
+
+A LAN party is only between the players' own computers (`docs/lan-party.md`). We
+learn nothing of it, and it needs no account. The game runs on the host's computer: the
+host could look at every hand, sees the network addresses of their guests while the
+party runs, and keeps the records of the last 20 games. Everybody in the same network
+sees the name of the party and of its host.
+
 ## Friends and chat (beta.8)
 
 **What the gateway can't read.** Message text, card links and mentions are
