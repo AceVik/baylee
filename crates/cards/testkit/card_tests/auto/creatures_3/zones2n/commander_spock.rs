@@ -4,7 +4,8 @@ use super::*;
 use baylee_card_testkit::card_tests::{legends_kit as lk, zones2_kit as kit};
 use baylee_core::generated::index;
 
-/// Two differently named lands, three of them.
+/// Two differently named lands, three of them: a card of mana value three is
+/// one too many.
 const LANDS: fn() -> [CardIndex; 3] = || [forest(), forest(), island()];
 
 /// "Whenever Commander Spock enters or attacks, reveal the top card of your
@@ -17,7 +18,7 @@ fn spock_casts_a_cheap_card_for_nothing_and_draws_any_other() {
     for (card, offer) in [
         (index::GRIZZLY_BEARS, Some(true)),
         (index::GRIZZLY_BEARS, Some(false)),
-        (index::HILL_GIANT, None),
+        (index::DIVINATION, None),
     ] {
         let hand = [index::COMMANDER_SPOCK, card];
         let mut e = kit::table_now(SEED, &[(&LANDS(), &hand), (&[], &[])]);

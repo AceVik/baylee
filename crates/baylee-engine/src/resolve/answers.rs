@@ -1370,12 +1370,16 @@ pub(super) fn resume_may_do_inner(state: &mut GameState, res: &mut Resolution, y
     if yes && let Some(key) = once_each_turn {
         state.take_once_each_turn(key, res.controller);
     }
-    let effects = match res.effects.get(res.pc) {
-        _ if yes => effects,
-        Some(Effect::MayDoElse { otherwise, .. }) => *otherwise,
-        _ => &[],
+    // A plain no runs nothing at all, not even an empty branch: a branch
+    // writes down what the resolution remembers, and that is hashed.
+    let branch = match res.effects.get(res.pc) {
+        _ if yes => Some(effects),
+        Some(Effect::MayDoElse { otherwise, .. }) => Some(*otherwise),
+        _ => None,
     };
-    if let Some(pending) = run_nested(state, res, effects) {
+    if let Some(branch) = branch
+        && let Some(pending) = run_nested(state, res, branch)
+    {
         return Flow::Wait(pending);
     }
     res.pc += 1;

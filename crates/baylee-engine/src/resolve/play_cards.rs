@@ -4,10 +4,11 @@ use super::{
     AwaitingOp, ChoicePrompt, Effect, GameState, ObjectId, Pending, Resolution, ZoneLocation,
     players_of, subjects,
 };
-use crate::object::Status;
+use crate::object::{Characteristics, GameObject, Status};
 use crate::zone::Zone;
-use baylee_cards_dsl::{Filter, PlayCostMode, PlayCount, PlaySource, TargetSpec, ZoneRef};
+use baylee_cards_dsl::{CardDef, Filter, PlayCostMode, PlayCount, PlaySource, TargetSpec, ZoneRef};
 use baylee_core::ids::{DamageSourceRef, PlayerId};
+use std::sync::Arc;
 
 /// Per-play mode flags carried by [`PlayOffer`].
 #[derive(Clone, Copy, Debug, Hash)]
@@ -35,6 +36,44 @@ pub struct PlayOffer {
     pub flags: PlayFlags,
     /// Whether declining (`&[]`) is legal.
     pub optional: bool,
+}
+
+/// The filter of an offer to cast a spell "from among cards exiled with" its
+/// source. It asks about the spell, so each face a card could be cast as is
+/// asked for itself (CR 601.3e): Darkchild is no Hero, whoever is on her front.
+fn spell_filter(state: &GameState, op: &Effect) -> Option<&'static Filter> {
+    // COMPAT(rules_revision 6): below it the card's front face answered for
+    // every face. The other sources still read it that way.
+    match *op {
+        Effect::Play {
+            source: PlaySource::LinkedExile,
+            filter,
+            cast_only: true,
+            ..
+        } if state.rules_revision >= 6 && !matches!(filter, Filter::Any) => Some(filter),
+        _ => None,
+    }
+}
+
+/// Whether the offer `res` is making allows `card` to be cast as `face`.
+pub(crate) fn allows_face(
+    state: &GameState,
+    res: &Resolution,
+    card: &GameObject,
+    def: &CardDef,
+    face: usize,
+) -> bool {
+    let Some(filter) = res
+        .effects
+        .get(res.pc)
+        .and_then(|op| spell_filter(state, op))
+    else {
+        return true;
+    };
+    let mut spell = card.turned_up().unwrap_or_else(|| card.clone());
+    spell.base = Arc::new(Characteristics::from_face(def, face, spell.base.name));
+    spell.cache.clear();
+    super::matches_in_resolution(filter, state, &spell, res.controller, res, None)
 }
 
 pub(super) fn start(state: &GameState, res: &mut Resolution, op: &Effect) -> Option<Pending> {
@@ -82,6 +121,15 @@ pub(super) fn start(state: &GameState, res: &mut Resolution, op: &Effect) -> Opt
         else {
             continue;
         };
+        if spell_filter(state, op).is_some() {
+            // `allows_face` asks it of every face, where the card is known. A
+            // card its player may not look at stays out: no offer says what
+            // is hidden.
+            if !obj.status.contains(Status::FACE_DOWN) || obj.may_look_at_exile(player) {
+                cards.push(candidate);
+            }
+            continue;
+        }
         if matches!(source, PlaySource::LinkedExile)
             && obj.status.contains(Status::FACE_DOWN)
             && !matches!(filter, Filter::Any)

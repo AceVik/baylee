@@ -10,7 +10,7 @@ card!(
     oracle_id = "170ee399-d3cd-40ef-a340-193c0f0f6002",
     scryfall_id = "620376d0-dc0c-405f-8121-eb36d9b4f4c2",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Trickster's Stratagem",
         mana_cost = mana!("{3}{U}"),

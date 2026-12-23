@@ -65,11 +65,18 @@ fn q_copies_the_exiled_card_for_a_card_and_its_mana_cost() {
     }
     assert_eq!(granted(&e, lk::P0, crow), None, "no card in hand");
 
-    // Only its owner, only during their turn.
-    pass_until(&mut e, |e| {
-        e.state().turn.active == lk::P1 && e.state().turn.phase == Phase::FirstMain
-    });
-    assert_eq!(granted(&e, lk::P1, crow), None);
+    // Only its owner, only during their turn: a card to exile is in the hand
+    // from here on, and in the turn between nobody is offered it.
     lk::next_main(&mut e, lk::P0);
     assert!(granted(&e, lk::P0, crow).is_some(), "a card was drawn");
+    for seat in [lk::P1, lk::P0] {
+        pass_until(&mut e, |e| {
+            e.state().turn.active == lk::P1
+                && e.state().turn.phase == Phase::FirstMain
+                && matches!(e.pending(), Pending::Priority { player, .. } if *player == seat)
+        });
+        assert_eq!(granted(&e, seat, crow), None, "{seat:?}, not their turn");
+    }
+    lk::next_main(&mut e, lk::P0);
+    assert!(granted(&e, lk::P0, crow).is_some(), "their turn again");
 }

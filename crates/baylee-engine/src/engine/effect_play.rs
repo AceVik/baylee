@@ -7,7 +7,7 @@ use crate::resolve::{AwaitingOp, Flow, Resolution};
 #[derive(Clone, Debug)]
 #[doc(hidden)]
 pub struct EffectPlay {
-    resolution: Box<Resolution>,
+    pub(super) resolution: Box<Resolution>,
     control: Option<(PlayerId, PlayerId, ObjectId)>,
     linked: Option<LinkedPlay>,
     awaiting_land_entry: bool,
@@ -112,8 +112,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// Probe the same cast procedure that accepting a room offer will start.
     /// Otherwise an AI can repeatedly select an uncastable card without progress.
     pub(super) fn filter_dungeon_plays(&mut self) -> bool {
-        if let Some(AwaitingOp::PlayCards(offer)) =
-            self.resolution.as_ref().and_then(|r| r.awaiting.as_ref())
+        if let Some(resolution) = &self.resolution
+            && let Some(AwaitingOp::PlayCards(offer)) = &resolution.awaiting
         {
             let crate::choice::Pending::ChooseCards {
                 player, options, ..
@@ -128,7 +128,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .iter()
                 .copied()
                 .filter(|&card| {
-                    self.effect_play_options(player, card, cost_mode, cast_only)
+                    self.effect_play_options(resolution, player, card, cost_mode, cast_only)
                         .is_ok_and(|modes| !modes.is_empty())
                 })
                 .collect();

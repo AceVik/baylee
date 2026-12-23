@@ -67,7 +67,7 @@ static STEAL: &[Effect] = &[Effect::CaptureAffected {
 /// "Look at the top two cards of your library, then exile them face down.
 /// Then you may cast a noncreature spell from among cards exiled with this
 /// artifact without paying its mana cost."
-static CHAOS: &[Effect] = &[
+pub(super) static CHAOS: &[Effect] = &[
     Effect::PeekAndReveal {
         library: PlayerRel::You,
         count: Amount::Fixed(2),
@@ -224,7 +224,7 @@ fn cards() -> Vec<&'static CardDef> {
 }
 
 /// Puts the only copy of `card` in `owner`'s hand on top of their library.
-fn on_top(e: &mut Bench, owner: PlayerId, index: u32) -> ObjectId {
+pub(super) fn on_top(e: &mut Bench, owner: PlayerId, index: u32) -> ObjectId {
     let id = the(e, ZoneLocation::Hand(owner), index);
     e.state
         .move_object(

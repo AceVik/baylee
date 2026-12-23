@@ -128,6 +128,7 @@ mod last_known;
 mod library_costs;
 mod library_place;
 mod lane_zones2;
+mod lane_zones2_faces;
 mod lane_zones2_finds;
 mod lane_zones2_kept;
 mod lane_zones2_pair;
