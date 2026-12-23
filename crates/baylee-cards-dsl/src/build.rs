@@ -614,6 +614,7 @@ impl SpellMode {
             cost_override: None,
             additional_cost: None,
             escalate: false,
+            pawprints: 0,
         }
     }
 }
@@ -1251,8 +1252,8 @@ pub mod prelude {
         PlayWindow, PlayerFilter, PlayerRel, PriceTogether, ReflexiveEvent, ReflexiveWhen,
         RemoveCounterCount, RemoveCounterSubject, RepeatDomain, RevealUntilFound, RevealUntilRest,
         SearchDest, SecretNumberChoice, SkippedPart, SourceLeaveAction, SpendRider, StateSubject,
-        StateTransition, SubtypeKind, TargetChooser, TargetConstraint, TargetReq, TargetSlot,
-        TargetSpec, ThisWay, TokenDef, TriggerRemember, TurnDeed, VariablePayKind,
+        StateTransition, SubtypeKind, TargetChooser, TargetConstraint, TargetMeasure, TargetReq,
+        TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember, TurnDeed, VariablePayKind,
         VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
     };
     // Lane "zones", 22.12.2026.

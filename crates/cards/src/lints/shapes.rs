@@ -254,6 +254,12 @@ pub(super) fn modes_fault(ability: &AbilityDef) -> Option<&'static str> {
     if can_repeat && choose.max > 8 {
         return Some("repeats more modes than bounded selection allows");
     }
+    let worth = modes.iter().filter(|m| m.pawprints != 0).count();
+    if worth != 0
+        && (!can_repeat || worth != modes.len() || modes.iter().any(|m| m.pawprints > choose.max))
+    {
+        return Some("counts pawprints and cannot choose by them");
+    }
     if choose.is_one() && !can_repeat {
         if modes.iter().any(|m| m.additional_cost.is_some()) {
             return Some(

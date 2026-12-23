@@ -452,6 +452,7 @@ fn a_modes_fault_fires_on_each_bad_shape() {
         cost_override,
         additional_cost,
         escalate: false,
+        pawprints: 0,
     };
     let one = Some(const { ManaCost::parse("{1}") });
     let spell = |choose, modes: &'static [SpellMode]| AbilityDef::ModalSpell { modes, choose };

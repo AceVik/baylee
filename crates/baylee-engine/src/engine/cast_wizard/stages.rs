@@ -578,6 +578,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 // "Any target" is one set: a burn spell with every creature
                 // hexproofed is still castable at a player's face, so the
                 // count that has to reach `min` spans both halves.
+                let total = self.limit_total(req, wizard.x, None, max, &mut options);
                 if options.len() + player_options.len() < min as usize {
                     self.cast_wizard = None;
                     return WizardStep::Yield(Err(EngineError::IllegalAction(
@@ -627,6 +628,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     reason,
                 };
                 self.awaiting_answer = true;
+                self.begin_total(total);
                 WizardStep::Yield(Ok(()))
             }
             WizardStage::SecondTargets => {
@@ -706,6 +708,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     prior_players,
                     &later_pools,
                 );
+                let total = self.limit_total(req, wizard.x, None, max, &mut options);
                 if options.len() + player_options.len() < min as usize {
                     self.cast_wizard = None;
                     return WizardStep::Yield(Err(EngineError::IllegalAction(
@@ -733,6 +736,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     reason: TargetPrompt::Targets,
                 };
                 self.awaiting_answer = true;
+                self.begin_total(total);
                 WizardStep::Yield(Ok(()))
             }
             WizardStage::ExtraTargets => {
@@ -804,6 +808,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     prior_players,
                     &later_pools,
                 );
+                let total = self.limit_total(req, wizard.x, None, max, &mut options);
                 if options.len() + player_options.len() < min as usize {
                     self.cast_wizard = None;
                     return WizardStep::Yield(Err(EngineError::IllegalAction(
@@ -846,6 +851,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     reason,
                 };
                 self.awaiting_answer = true;
+                self.begin_total(total);
                 WizardStep::Yield(Ok(()))
             }
             WizardStage::ChoosePlayer => {

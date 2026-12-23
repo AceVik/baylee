@@ -108,6 +108,7 @@ mod increment_and_recover;
 mod instead_of;
 mod land_transformations;
 mod lane_effects;
+mod lane_effects2;
 mod lane_mixed2;
 mod lane_mixed2_base;
 mod lane_mixed2_entry_rules;

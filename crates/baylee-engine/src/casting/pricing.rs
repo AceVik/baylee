@@ -930,7 +930,7 @@ impl Drop for SpellCostDepthGuard {
     }
 }
 
-const fn is_spell_cost_modifier(modifier: baylee_cards_dsl::Modifier) -> bool {
+pub(crate) const fn is_spell_cost_modifier(modifier: baylee_cards_dsl::Modifier) -> bool {
     matches!(
         modifier,
         baylee_cards_dsl::Modifier::SpellsCostMore(_)
@@ -2196,10 +2196,13 @@ fn clause_preview_targets(
             (min_c, max_c)
         }
         // A count relates no targets (`TargetReq::constraint` never reports one).
+        // How many a limited total lets through is not counted: a preview
+        // names the most there could be.
         None
         | Some(
             baylee_cards_dsl::TargetConstraint::DistinctFromPriorTargetGroups
             | baylee_cards_dsl::TargetConstraint::CountBetween { .. }
+            | baylee_cards_dsl::TargetConstraint::TotalAtMost { .. }
             | baylee_cards_dsl::TargetConstraint::CountSettled { .. },
         ) => {
             let avail = u32::try_from(objs.len() + pls.len()).unwrap_or(u32::MAX);

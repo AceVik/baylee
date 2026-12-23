@@ -1638,6 +1638,10 @@ pub(super) fn exec_immediate(
         Effect::PickEach { from, picks, rest } => {
             super::pick_each::start(state, res, from, picks, rest, op)
         }
+        Effect::CantAttackYouNextTurn { players } => {
+            super::lane_effects2::cant_attack_you_next_turn(state, res, players);
+            None
+        }
         Effect::AskPlayers { players, needs } => {
             super::ask_players::start(state, res, players, needs)
         }
@@ -4392,7 +4396,7 @@ pub(super) fn exec_immediate(
             None
         }
         Effect::AttachSelf { target } => {
-            super::attachments::attach(state, res, target, false);
+            super::lane_effects2::attach_self(state, res, target);
             None
         }
         Effect::ChangeTargetToPlayerIfTargetsYou => {

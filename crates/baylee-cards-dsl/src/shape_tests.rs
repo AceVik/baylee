@@ -423,6 +423,7 @@ fn a_vote_is_named_wherever_the_face_prints_it() {
                 cost_override: None,
                 additional_cost: None,
                 escalate: false,
+                pawprints: 0,
             },
             SpellMode {
                 effects: &[VOTE],
@@ -431,6 +432,7 @@ fn a_vote_is_named_wherever_the_face_prints_it() {
                 cost_override: None,
                 additional_cost: None,
                 escalate: false,
+                pawprints: 0,
             },
         ],
         timing: ActivationTiming::InstantSpeed,
@@ -686,6 +688,7 @@ fn a_modal_spell_says_its_modes_its_count_and_whether_they_repeat() {
         cost_override: None,
         additional_cost: None,
         escalate: false,
+        pawprints: 0,
     }];
     let spell = AbilityDef::ModalSpell {
         modes: MODES,

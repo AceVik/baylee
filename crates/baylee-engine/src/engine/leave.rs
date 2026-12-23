@@ -221,6 +221,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let state = &self.state;
         let here = |id: &ObjectId| state.object(*id).is_some() && !exiled.contains(id);
         let playing = |p: &PlayerId| !state.players[usize::from(p.get())].has_lost();
+        if let Some(total) = &mut self.target_total {
+            total.retain(here);
+        }
         if let Some(PlanKind::DrawOffer { remaining, .. }) = &mut self.pending_plan {
             remaining.retain(playing);
         }
@@ -397,6 +400,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // trigger waiting on its mode or its targets is the queue's front,
         // and is never put on the stack (CR 800.4d); a synthetic one is
         // carried by the plan itself.
+        self.target_total = None;
         let plan = self.pending_plan.take();
         if let Some(PlanKind::Trigger { .. } | PlanKind::ModalTrigger { .. }) = plan {
             self.trigger_queue.pop_front();

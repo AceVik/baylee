@@ -2885,6 +2885,7 @@ fn permanent_tap_self_damage(abilities: &[AbilityDef]) -> i32 {
         if let AbilityDef::Triggered {
             trigger:
                 Trigger::BecomesTapped(_)
+                | Trigger::BecomesTappedFirstTimeEachTurn(_)
                 | Trigger::TappedForMana { .. }
                 | Trigger::TappedForManaOf { .. },
             effects,
@@ -3171,12 +3172,16 @@ fn is_activated_ability_worth_activating_now(
         {
             return false;
         }
-        if *cost < 0 {
+        // "−X" is taken as far as its player says, so it is neither too much
+        // nor the ultimate.
+        if *cost < 0 && *cost != AbilityDef::LOYALTY_MINUS_X {
             let cur_loyalty = i32::from(obj.loyalty.unwrap_or(0));
             let is_ultimate = abilities
                 .iter()
                 .filter_map(|a| match a {
-                    AbilityDef::Loyalty { cost: c, .. } => Some(*c),
+                    AbilityDef::Loyalty { cost: c, .. } if *c != AbilityDef::LOYALTY_MINUS_X => {
+                        Some(*c)
+                    }
                     _ => None,
                 })
                 .min()
@@ -4223,9 +4228,11 @@ fn mana_action_pain_tier(view: &PlayerView, action: &PlayerAction) -> u8 {
         matches!(
             ab,
             AbilityDef::Triggered {
-                trigger: Trigger::BecomesTapped(_)
-            | Trigger::TappedForMana { .. }
-            | Trigger::TappedForManaOf { .. },
+                trigger:
+                    Trigger::BecomesTapped(_)
+                    | Trigger::BecomesTappedFirstTimeEachTurn(_)
+                    | Trigger::TappedForMana { .. }
+                    | Trigger::TappedForManaOf { .. },
                 effects,
                 targets,
                 ..

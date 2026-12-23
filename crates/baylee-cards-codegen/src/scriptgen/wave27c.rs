@@ -383,6 +383,8 @@ impl Tx<'_> {
             "DealDamage" | "DamageAll" => "RememberDamaged",
             "PutCounter" => "RememberPut",
             "TargetOnly" => "RememberTargets",
+            "Amass" => "RememberAmass",
+            "Attach" => "RememberAttached",
             _ => return None,
         };
         if p.peek(primary) == Some("True") {
@@ -461,6 +463,8 @@ impl Tx<'_> {
                 | "DamageAll"
                 | "Token"
                 | "CopyPermanent"
+                | "Amass"
+                | "Attach"
         ) || (matches!(api, "ChangeZone" | "ChangeZoneAll")
             && p.peek("Origin") == Some("Battlefield"));
 
@@ -554,6 +558,8 @@ impl Tx<'_> {
                         ))
             }
             "Token" => matches!(p.peek("TokenAmount"), None | Some("1")),
+            "Amass" => true,
+            "Attach" => flags.targets_here && flags.single_target,
             "Discard" => {
                 matches!(p.peek("NumCards"), None | Some("1"))
                     && (flags.targets_a_player || matches!(p.peek("Defined"), None | Some("You")))
@@ -1460,7 +1466,7 @@ impl Tx<'_> {
     }
 
     /// Remove a single `Key$ Value` segment from a Forge ability line.
-    fn strip_param_key(spec: &str, key: &str) -> String {
+    pub(super) fn strip_param_key(spec: &str, key: &str) -> String {
         let mut parts = spec.split(" | ");
         let Some(head) = parts.next() else {
             return spec.to_string();

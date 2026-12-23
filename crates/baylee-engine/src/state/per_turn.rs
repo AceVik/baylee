@@ -525,6 +525,9 @@ pub struct PerTurn {
     pub keyword_activations: PerTurnTracked<KeywordActivated>,
     /// Permanents targeted by spells or abilities this turn (`Trigger::BecomesTargetEx` `first_time_each_turn`).
     pub targeted_this_turn: PerTurnTracked<TargetedRecord>,
+    /// Permanents that have become tapped this turn
+    /// (`Trigger::BecomesTappedFirstTimeEachTurn`).
+    pub tapped_this_turn: PerTurnTracked<baylee_core::ids::DamageSourceRef>,
     /// Combat phases begun this turn (`Condition::FirstCombatPhaseOfTurn`).
     pub combat_phases: PerTurnCombatPhases,
     /// Who faced a dilemma this turn, once for each (CR 700.17;
@@ -1164,6 +1167,7 @@ impl PerTurn {
             activated_abilities_this_turn: PerTurnTracked::default(),
             keyword_activations: PerTurnTracked::default(),
             targeted_this_turn: PerTurnTracked::default(),
+            tapped_this_turn: PerTurnTracked::default(),
             combat_phases: PerTurnCombatPhases::default(),
             dilemmas_faced: PerTurnTagged::default(),
             deeds: PerTurnTracked::default(),
@@ -1350,6 +1354,7 @@ impl PerTurn {
         self.activated_abilities_this_turn.items.clear();
         self.keyword_activations.items.clear();
         self.targeted_this_turn.items.clear();
+        self.tapped_this_turn.items.clear();
         self.combat_phases.begun = 0;
         self.dilemmas_faced.0.items.clear();
         self.deeds.items.clear();
@@ -1450,6 +1455,7 @@ impl PerTurn {
             activated_abilities_this_turn: _,
             keyword_activations: _,
             targeted_this_turn: _,
+            tapped_this_turn: _,
             combat_phases: _,
             dilemmas_faced: _,
             deeds: _,

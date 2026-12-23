@@ -24,6 +24,7 @@ Attack = 攻擊
 Block = 阻擋
 TargetingFor = { $source } 的目標
 TargetingSecond = 第二個目標條款
+TargetingTotal = 逐一選擇目標。只會列出總和仍容得下的目標；不選即結束。
 TargetingExactly =
     已選：{ $selected }/{ $min } • { $count } { $count ->
        *[other] 個可用目標
