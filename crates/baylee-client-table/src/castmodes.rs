@@ -778,6 +778,7 @@ fn uses_self_identity(filter: &Filter) -> bool {
 /// **view** is refused. Every arm is named for the reason the engine's own
 /// version names them — a twelfth [`CostPart`] has to be looked at here too,
 /// rather than quietly falling into a wildcard and being declared payable.
+#[allow(clippy::too_many_lines)] // One arm per part of a cost.
 fn parts_payable(view: &PlayerView, card: ObjectId, parts: &[CostPart]) -> bool {
     if !pitch_cards_payable(view, card, parts) || !permanents_payable(view, parts) {
         return false;

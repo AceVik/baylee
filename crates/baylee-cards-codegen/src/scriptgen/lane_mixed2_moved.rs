@@ -53,6 +53,15 @@ impl Tx<'_> {
             self.lane_mixed2_among(api, &mut step, sub, chain)
                 .filter(|_| step.exhausted())
         };
+        if read.is_some() {
+            return read;
+        }
+        self.put_back(&before, chain);
+        sub.clone_from(&said);
+        step = p.clone();
+        let read = self
+            .lane_mixed2_several(api, &mut step, sub, chain)
+            .filter(|_| step.exhausted());
         if read.is_none() {
             self.put_back(&before, chain);
             *sub = said;

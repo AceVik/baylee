@@ -943,14 +943,22 @@ the scan decide.
 ### Records kept only for a card that reads them
 
 Some records are kept only in a game with a card that asks for them: base power
-and toughness, who exiled a card, the first spell of a turn. Setup asks every
-definition (`state/reads.rs`), and a place the question misses makes the card
-play as though its condition were never true, without an error. A new question
-goes through `baylee_cards_dsl::parts`: `def.any_part(…)` visits every filter,
-amount, condition, modifier, trigger, effect and ability wherever it stands, by
-a derive (`crate::Parts`) that each type of the DSL carries. A new variant or
-field is searched without a line for it, and a field of a type without the
-derive does not compile. `card_reads_base_pt` is the example.
+and toughness, who exiled a card, the spells cast and the cards moved this
+turn. Setup asks every definition what it reads, and what the question misses
+makes the card play as though nothing had happened, or leaves out of the state's
+hash what the card reads, without an error.
+
+`state/asked.rs` is that question. It lists each such record once (`Record`),
+with the words of the DSL that read it, and searches the whole definition through
+`baylee_cards_dsl::parts`: `def.any_part(…)` visits every filter, amount,
+condition, modifier, trigger, effect and ability wherever it stands, by a derive
+(`crate::Parts`) that each type of the DSL carries. A new variant or field is
+searched without a line for it, and a field of a type without the derive does not
+compile. A new record gets a `Record`, its switch in `PerTurn::kept` and the
+words that read it; `baylee-gamehost/tests/turn_history.rs` asks the same of
+every card of the pool in another way and fails for a card whose record is not
+kept. Below rules revision 6 the older walks of `state/reads.rs` decide alone,
+each of which knows some places and passes over others.
 
 ### The order of a player's triggers
 

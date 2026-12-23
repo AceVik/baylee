@@ -514,6 +514,7 @@ impl GameState {
             self.per_turn.counter_placement_facts.tracked |=
                 super::reads::card_reads_counter_placement_facts(def);
             self.per_turn.track_base_pt.0 |= super::reads::card_reads_base_pt(def);
+            self.keep_what_is_asked(def);
             for face in 0..def.faces.len() {
                 for ability in def.abilities_for_face(face) {
                     if let baylee_cards_dsl::AbilityDef::Prepared { card, .. } = ability

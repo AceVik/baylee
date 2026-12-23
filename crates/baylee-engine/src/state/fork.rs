@@ -363,7 +363,7 @@ impl GameState {
             object
                 .card
                 .and_then(|card| lookup.card(card.index))
-                .is_some_and(crate::graveyard_order::card_reads_order)
+                .is_some_and(|card| self.card_reads_graveyard_order(card))
         });
         self.graveyard_order.enabled = enabled;
         self.graveyard_order.captured_through = if enabled { self.journal.last_seq() } else { 0 };

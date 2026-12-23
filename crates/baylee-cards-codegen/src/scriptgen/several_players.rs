@@ -39,6 +39,7 @@ const YOURS: &[&str] = &[
     // A line that only names its targets.
     "Effect::PumpTarget { power: Amount::Fixed(0), toughness: Amount::Fixed(0), \
      keywords: KeywordSet::EMPTY,",
+    "Effect::DestroyAll {",
 ];
 
 /// "They each search their library": the search acts on one library, so it is
@@ -64,6 +65,9 @@ fn reaches_each(effect: &str) -> bool {
                     .map_or(one.len(), |next| next + head.len());
                 reaches_each(&one[..end])
             });
+    }
+    if super::lane_mixed2_several::counts_them(effect) {
+        return true;
     }
     match effect.matches("PlayerRel::Chosen").count() {
         0 => YOURS.iter().any(|head| effect.starts_with(head)),

@@ -1,7 +1,7 @@
 //! Milling batches and the inherent radiation instruction.
 use super::{
-    Amount, Cause, GameState, ObjectId, Pending, PlayerId, PlayerRel, Resolution, amount2,
-    players_of,
+    Amount, Cause, GameState, ObjectId, Pending, PlayerId, PlayerRel, Resolution,
+    amount_for_player, players_of,
 };
 use baylee_cards_dsl::CounterKind;
 use baylee_core::types::TypeSet;
@@ -12,9 +12,17 @@ pub(super) fn mill(
     amount: Amount,
     target: PlayerRel,
 ) -> Option<Pending> {
-    let n = amount2(&amount, state, res.controller, res) as usize;
-    for player in players_of(target, state, res.controller, res) {
-        let _ = mill_player(state, player, n);
+    // They mill at once, so every number is read before the first card moves
+    // ("each mill half their library").
+    let counts: Vec<(PlayerId, u32)> = players_of(target, state, res.controller, res)
+        .into_iter()
+        .map(|player| {
+            let n = amount_for_player(&amount, state, res.controller, res, player);
+            (player, n)
+        })
+        .collect();
+    for (player, n) in counts {
+        let _ = mill_player(state, player, n as usize);
     }
     None
 }

@@ -6451,6 +6451,26 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
   grant knows its own card. A copy of the creature does not know it.
 - `PlayCount::Repeated(&amount)` with `copy: true` is "copy it X times. You may
   cast the copies"; the number is counted once.
+- `Amount::GreatestThisWay { what, of, who }` is "the greatest power (mana value)
+  among cards put into your graveyard this way": `what` is a `ThisWay`, `of` a
+  `CardNumber`, `who` whose cards count; none makes it zero.
+- `Amount::ManaSymbolsIn { zone, filter, color }` counts the mana symbols of one
+  color in the costs of those cards (chroma), hybrid symbols included (CR
+  107.4e), and `PtCount::ManaSymbolsOfAffected(color)` those in the cost of the
+  creature that gets the bonus.
+- `Condition::AmountIsPrime(amount)` is "a prime number of …".
+- `Effect::SearchAllZonesAndExile { whose, filter, up_to }` is one search of a
+  player's graveyard, hand and library together, with one shuffle; `up_to: None`
+  is "any number". `Effect::LookAtHandOf { who }` before it shows the hand, and
+  `Amount::ThisWay(ThisWay::ExiledFromHand(&filter))` counts what left it.
+- `Effect::AddCountersTo { target, kind, amount }` puts counters on what `target`
+  names wherever it is, as on a card in exile.
+- To choose among the cards a step has moved, put the step into `first` of a
+  `CaptureAffected` and a `ChooseCardEx` over `ChooseZone::Remembered` into
+  `then`. With `max` zero it asks nothing and moves all of them
+  (`not_chosen_movement`), as for "put the revealed cards on the bottom".
+- `Effect::Mill` for several players reads each one's number, by
+  `PlayerRel::Recipient`, before the first card moves.
 - `Effect::PutOnBottomOfLibrary { target }` records what it moved, so "when you
   do" after it is a condition on `Amount::RememberedCount`.
 

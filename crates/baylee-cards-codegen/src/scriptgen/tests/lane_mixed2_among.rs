@@ -146,3 +146,43 @@ fn mana_symbols_in_costs_give_sizes() {
         &["Modifier::ModifyPTByCount(PtCount::ManaSymbolsOfAffected(Color::White))"],
     );
 }
+
+#[test]
+fn several_players_mill_each_by_their_own_library() {
+    let mill = |number: &str| {
+        sorcery(&format!(
+            "A:SP$ TargetOnly | ValidTgts$ Player | TargetMin$ 0 | TargetMax$ Max | SubAbility$ Each\n\
+             SVar:Each:DB$ RepeatEach | RepeatPlayers$ Targeted | RepeatSubAbility$ Mill\n\
+             SVar:Mill:DB$ Mill | Defined$ Remembered | NumCards$ Half\n\
+             SVar:Half:Count$ValidLibrary {number}\n\
+             SVar:Max:PlayerCountPlayers$Amount"
+        ))
+    };
+    says(
+        &mill("Card.RememberedPlayerOwn/HalfUp"),
+        &[
+            "Effect::Mill { amount: Amount::Half { base: &Amount::LibrarySize(PlayerRel::Recipient), round_up: true }, target: PlayerRel::Chosen }",
+            "TargetReq::up_to(TargetSpec::AnyPlayer, u8::MAX)",
+        ],
+    );
+    refused(&mill("Creature.RememberedPlayerOwn/HalfUp"));
+}
+
+#[test]
+fn those_who_did_not_discard_are_counted() {
+    let discard = |each: u8| {
+        creature(&format!(
+            "T:Mode$ Attacks | ValidCard$ Card.Self | Execute$ Discard\n\
+             SVar:Discard:DB$ Discard | ValidTgts$ Opponent | NumCards$ {each} | RememberDiscarded$ True | Mode$ TgtChoose | TargetMin$ 0 | TargetMax$ Max | SubAbility$ Draw\n\
+             SVar:Draw:DB$ Draw | NumCards$ Others | Defined$ You | SubAbility$ Forget\n\
+             SVar:Others:TargetedPlayer$Amount/Minus.Remembered$Valid Land\n\
+             SVar:Max:PlayerCountOpponents$Amount\n{FORGETS}"
+        ))
+    };
+    says(
+        &discard(1),
+        &["left: &Amount::Players(PlayerRel::Chosen), right: &Amount::ThisWay(ThisWay::DiscardedMatching("],
+    );
+    // One player may have discarded two of them.
+    refused(&discard(2));
+}

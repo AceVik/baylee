@@ -73,6 +73,7 @@ mod lane_mixed2;
 mod lane_mixed2_among;
 mod lane_mixed2_effects;
 mod lane_mixed2_moved;
+mod lane_mixed2_several;
 mod lane_static;
 mod lane_static_rules;
 mod lane_targets;

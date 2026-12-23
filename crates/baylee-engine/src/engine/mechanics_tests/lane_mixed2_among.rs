@@ -438,7 +438,9 @@ fn cards_are_exiled_until_i_stop_and_cast_if_they_cost_little_together() {
             answer(&mut engine, true);
         }
         // What the house AI goes by when it is asked again.
-        walk_until(&mut engine, |e| matches!(e.pending(), Pending::YesNo { .. }));
+        walk_until(&mut engine, |e| {
+            matches!(e.pending(), Pending::YesNo { .. })
+        });
         assert!(matches!(
             engine.decision_context().effects,
             [Effect::RepeatProcess { .. }, ..]
@@ -986,5 +988,155 @@ fn a_prime_number_of_lands_is_asked_for() {
         to_main(&mut engine, me());
         to_main(&mut engine, them());
         assert_eq!(life(&engine, me()), 20 + gained, "{lands} lands");
+    }
+}
+
+// ------------------------------------------------- several target players
+
+fn seat(n: u8) -> PlayerId {
+    PlayerId::new(n)
+}
+
+fn cards_in(engine: &Bench, zone: ZoneLocation) -> usize {
+    engine.state().zones.list(zone).len()
+}
+
+/// Names `players` as the targets of what is being put on the stack.
+fn name(engine: &mut Bench, players: &[PlayerId]) {
+    walk_until(
+        engine,
+        |e| matches!(e.pending(), Pending::ChooseTargets { player, .. } if *player == me()),
+    );
+    engine
+        .apply(
+            me(),
+            PlayerAction::ChooseTargets {
+                objects: Vec::new(),
+                players: players.to_vec(),
+            },
+        )
+        .expect("legal targets");
+}
+
+/// "Any number of target players each mill half their library, rounded down."
+#[test]
+fn each_target_player_mills_by_their_own_library() {
+    static RUPTURE: &[AbilityDef] = &[spell!(
+        &[Effect::Mill {
+            amount: Amount::Half {
+                base: &Amount::LibrarySize(PlayerRel::Recipient),
+                round_up: false,
+            },
+            target: PlayerRel::Chosen,
+        }],
+        targets = Some(TargetReq::up_to(TargetSpec::AnyPlayer, u8::MAX))
+    )];
+    for (seed, chosen) in [(9994, vec![1, 2]), (9995, vec![2]), (9996, vec![])] {
+        let mut cards = others();
+        cards.push(sorcery(RUPTURE));
+        let mut engine = bench_now(
+            seed,
+            cards,
+            [
+                Seat::default().holding(&[CARD]),
+                Seat::default(),
+                Seat::default(),
+            ],
+        );
+        to_main(&mut engine, me());
+        engine
+            .dev_state_mut(me())
+            .expect("dev commands")
+            .mill_top(seat(1), 21);
+        let before = [1, 2].map(|n| cards_in(&engine, ZoneLocation::Library(seat(n))));
+        assert_ne!(before[0], before[1]);
+        cast(&mut engine);
+        let named: Vec<PlayerId> = chosen.iter().map(|&n| seat(n)).collect();
+        name(&mut engine, &named);
+        settle(&mut engine, me());
+        for (n, before) in [1, 2].into_iter().zip(before) {
+            let milled = if chosen.contains(&n) { before / 2 } else { 0 };
+            assert_eq!(
+                cards_in(&engine, ZoneLocation::Library(seat(n))),
+                before - milled,
+                "seat {n} of {chosen:?}"
+            );
+        }
+    }
+}
+
+/// "Any number of target opponents each discard a card. For each of those
+/// opponents who didn't discard a card with mana value 4 or greater, draw a
+/// card": a small card, or none at all.
+#[test]
+fn whoever_did_not_discard_a_large_card_lets_me_draw() {
+    static LARGE: Filter = Filter::CmcAtLeast(4);
+    static MARAUDS: &[AbilityDef] = &[triggered!(
+        Trigger::EntersBattlefield(&Filter::This),
+        &[
+            Effect::DiscardForPlayers {
+                who: PlayerRel::Chosen,
+                count: 1,
+            },
+            Effect::DrawCards {
+                amount: Amount::Difference {
+                    left: &Amount::Players(PlayerRel::Chosen),
+                    right: &Amount::ThisWay(ThisWay::DiscardedMatching(&LARGE)),
+                },
+            },
+        ],
+        targets = Some(TargetReq::up_to(TargetSpec::AnyOpponent, u8::MAX))
+    )];
+    for (seed, chosen, drawn) in [
+        (9997, vec![1, 2, 3], 2),
+        (9998, vec![1], 0),
+        (9999, vec![3], 1),
+        (10000, vec![], 0),
+    ] {
+        let mut cards = others();
+        cards.push(card(
+            CARD,
+            creature_face("Marauder", "{0}", 4, 2),
+            KeywordSet::EMPTY,
+            MARAUDS,
+        ));
+        let mut engine = bench_now(
+            seed,
+            cards,
+            [
+                Seat::default().holding(&[CARD]),
+                Seat::default().holding(&[GIANT]),
+                Seat::default().holding(&[BEAR]),
+                Seat::default(),
+            ],
+        );
+        cast(&mut engine);
+        let named: Vec<PlayerId> = chosen.iter().map(|&n| seat(n)).collect();
+        name(&mut engine, &named);
+        // Whoever has one card has nothing to choose, asked or not.
+        while !holds_priority_in(&engine, me(), crate::turn::Step::Main)
+            || !engine.state().zones.stack_is_empty()
+        {
+            let pending = engine.pending().clone();
+            if let Pending::ChooseCards {
+                player, options, ..
+            } = pending
+            {
+                engine
+                    .apply(player, PlayerAction::ChooseObjects { objects: options })
+                    .expect("the only card");
+            } else {
+                assert!(walk_past(&mut engine, &pending), "{pending:?}");
+            }
+        }
+        for n in [1, 2] {
+            let held = usize::from(!chosen.contains(&n));
+            assert_eq!(cards_in(&engine, ZoneLocation::Hand(seat(n))), held);
+        }
+        assert_eq!(
+            cards_in(&engine, ZoneLocation::Hand(me())),
+            drawn,
+            "{chosen:?}"
+        );
     }
 }
