@@ -1396,8 +1396,18 @@ fn consent_note(app: &mut App) -> String {
 
 /// Presses the consent, and draws it again for the next press.
 fn flip(app: &mut App) {
+    redrawn(app);
     press(app, Press::End(EndPress::Share));
     consent_box(app);
+}
+
+/// The sheet takes its ways out away in one frame and draws them again in the
+/// next, and an answer comes in whichever frame its thread is done. Where the
+/// last frame was the one that took them away, this runs the one that has them.
+fn redrawn(app: &mut App) {
+    if consents(app).is_empty() {
+        app.update();
+    }
 }
 
 /// What the one consent on the sheet draws in its box, once it is redrawn.
@@ -1405,6 +1415,7 @@ fn consent_box(app: &mut App) -> String {
     for _ in 0..3 {
         app.update();
     }
+    redrawn(app);
     let found = consents(app);
     assert_eq!(found.len(), 1, "{found:?}");
     box_of(app, found[0])
