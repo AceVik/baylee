@@ -135,8 +135,9 @@ pub(super) fn says(
 }
 
 /// How the three things on Play's step stand: a table and a draft want a
-/// server, a draft an account as well, and the house always plays.
-fn kinds(state: &LobbyState) -> [Stand; 3] {
+/// server and somebody signed in to it, a guest as well as an account, and
+/// the house always plays.
+pub(in crate::lobby) fn kinds(state: &LobbyState) -> [Stand; 3] {
     let lobby = &state.lobby;
     let away = lobby.offline() || activity::reach(state) == Reach::Down;
     let table = if strips::strip(lobby).is_some() {
@@ -150,7 +151,7 @@ fn kinds(state: &LobbyState) -> [Stand; 3] {
     };
     let draft = if away {
         Stand::Barred(Why::Unreachable)
-    } else if lobby.guest() || lobby.token().is_none() {
+    } else if lobby.token().is_none() {
         Stand::Barred(Why::SignIn)
     } else {
         Stand::Open
