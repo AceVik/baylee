@@ -23,6 +23,8 @@ pub struct Situation<'a> {
     view: &'a PlayerView,
     table: Table,
     count: Count<'a>,
+    /// An opponent has answered, and that has resolved.
+    answered: bool,
 }
 
 /// A question the memory can be asked about.
@@ -68,16 +70,21 @@ pub enum Why {
     Spent,
     /// The target is on the player's own side now.
     OwnSide,
+    /// Another player controls the target now.
+    OtherController,
     /// It costs somebody the game now.
     Kills,
     /// It no longer costs anybody the game.
     KillsNoMore,
     /// It costs the player the game.
     CostsYou,
-    /// It takes life, and the client cannot count how much.
+    /// It takes life, and the client cannot count how much, or cannot read
+    /// what the ability does.
     Uncounted,
     /// An opponent has something on the stack.
     Response,
+    /// An opponent has answered, and that has resolved.
+    Responded,
     /// The decision is another player's, whom this seat controls.
     OtherChooser,
     /// The player stopped the memory for this turn.
@@ -86,12 +93,18 @@ pub enum Why {
 
 impl Why {
     /// Whether giving the same answer again teaches that it holds in this
-    /// situation too. A pause and a turn of somebody else's teach nothing.
+    /// situation too ([`Entry::confirmed`]). A pause and a turn of somebody
+    /// else's teach nothing.
     #[must_use]
     pub const fn teaches(self) -> bool {
         matches!(
             self,
-            Self::OwnSide | Self::Kills | Self::KillsNoMore | Self::Response
+            Self::OwnSide
+                | Self::OtherController
+                | Self::Kills
+                | Self::KillsNoMore
+                | Self::Response
+                | Self::Responded
         )
     }
 }
@@ -155,7 +168,16 @@ impl<'a> Situation<'a> {
             view,
             table: table_of(view, statics),
             count,
+            answered: false,
         }
+    }
+
+    /// The same table, where an opponent has answered what the player did
+    /// ([`super::responses::Responses`]).
+    #[must_use]
+    pub const fn answered(mut self, answered: bool) -> Self {
+        self.answered = answered;
+        self
     }
 
     /// The view it is read from.
@@ -255,16 +277,32 @@ impl<'a> Situation<'a> {
 
     fn falls_to_yes(&self, subject: Subject) -> Vec<PlayerId> {
         let opponents = self.opponents();
-        let reading = Reading {
+        facts::ability(subject)
+            .and_then(|ability| facts::of_yes(ability, &self.reading(&opponents)))
+            .map_or_else(Vec::new, |facts| falls(&facts.changes, &self.table))
+    }
+
+    const fn reading<'o>(&self, opponents: &'o [PlayerId]) -> Reading<'o> {
+        Reading {
             me: self.me(),
-            opponents: &opponents,
+            opponents,
             event_player: None,
             event_amount: None,
-        };
-        let Some(facts) = facts::ability(subject).and_then(|a| facts::of_yes(a, &reading)) else {
-            return Vec::new();
-        };
-        falls(&facts.changes, &self.table)
+        }
+    }
+
+    /// Whether nobody can say from the table what an answer costs. A "no" is
+    /// as much in the dark as the yes it is measured by.
+    fn is_in_the_dark(&self, i: &Interaction, question: Question, given: Given) -> bool {
+        match (question.kind, given) {
+            (Kind::Target { .. }, Given::Target(pick)) => self.is_uncounted(i, pick),
+            (Kind::May, _) => {
+                let opponents = self.opponents();
+                facts::ability(question.subject)
+                    .is_none_or(|a| facts::yes_is_uncounted(a, &self.reading(&opponents)))
+            }
+            (Kind::Target { .. }, _) => false,
+        }
     }
 
     /// What is true of an answer now, to be kept beside it.
@@ -276,8 +314,11 @@ impl<'a> Situation<'a> {
             } else {
                 Kills::Yes
             },
-            opposed: self.is_opposed(),
-            own: matches!(given, Given::Target(pick) if self.is_own(pick)),
+            opposed: self.answered || self.is_opposed(),
+            of: match given {
+                Given::Target(Pick::Object(id)) => self.view.object(id).map(|o| o.controller),
+                _ => None,
+            },
         }
     }
 
@@ -405,9 +446,7 @@ pub fn verdict(
             why: Why::Spent,
         };
     }
-    if let Given::Target(pick) = given
-        && situation.is_uncounted(i, pick)
-    {
+    if situation.is_in_the_dark(i, question, given) {
         return suggest(Why::Uncounted);
     }
     let fallen = situation.falls_to(i, question, given);
@@ -415,15 +454,25 @@ pub fn verdict(
         return suggest(Why::CostsYou);
     }
     let now = situation.seen(i, question, given);
-    if now.own && !entry.seen.own {
-        return suggest(Why::OwnSide);
+    if let Some((was, is)) = entry.seen.of.zip(now.of)
+        && was != is
+    {
+        return suggest(if situation.ally(is) {
+            Why::OwnSide
+        } else {
+            Why::OtherController
+        });
     }
     let kills = !fallen.is_empty();
     if !entry.seen.kills.covers(kills) {
         return suggest(if kills { Why::Kills } else { Why::KillsNoMore });
     }
     if now.opposed && !entry.seen.opposed {
-        return suggest(Why::Response);
+        return suggest(if situation.is_opposed() {
+            Why::Response
+        } else {
+            Why::Responded
+        });
     }
     Verdict::Give(given)
 }

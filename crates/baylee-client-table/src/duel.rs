@@ -412,6 +412,10 @@ impl Duel {
         if self.perspective.read(&view) {
             self.perspective_epoch = self.perspective_epoch.wrapping_add(1);
         }
+        let statics = self.statics.as_ref();
+        self.recall
+            .responses
+            .see(&view, |a, b| crate::hud::same_team(statics, a, b));
         self.view = Some(view);
         if self.ending().is_some() {
             self.hovered = None;
@@ -1532,6 +1536,11 @@ impl Duel {
         self.target_page = 0;
         self.target_filter = None;
         let seat = self.seat().unwrap_or(PlayerId::new(0));
+        if matches!(&pending, Pending::Priority { player, .. } if *player == seat)
+            && self.view.as_ref().is_some_and(|view| view.stack.is_empty())
+        {
+            self.recall.responses.settle();
+        }
         if !matches!(
             pending,
             Pending::ChooseSubtype { .. } | Pending::ChooseCardName { .. }

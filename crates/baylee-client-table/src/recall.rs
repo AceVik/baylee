@@ -18,6 +18,7 @@ use baylee_cards_dsl::Amount;
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::interaction::{Interaction, Pick, Series};
 use baylee_client_core::recall::mays::MayRun;
+use baylee_client_core::recall::responses::Responses;
 use baylee_client_core::recall::run::{Order, Plan};
 use baylee_client_core::recall::verdict::{
     Given, Kind, Question, Situation, Verdict, Why, question, verdict,
@@ -40,8 +41,12 @@ const BEAT: f32 = 0.6;
 const BEAT_IN_A_ROW: f32 = 0.25;
 /// A target picked sooner than this after its question came is the second
 /// half of a double click on the one before: it stays picked, and the
-/// confirm sends it.
+/// confirm sends it. A press on a key or a button of an answer that soon
+/// sends nothing ([`Duel::own_press`]).
 const TOO_SOON: f32 = 0.35;
+/// The most one frame counts for. A frame that took a second showed the
+/// player nothing of that second.
+const LONGEST_FRAME: f32 = 0.1;
 /// How long the note about it stands.
 const NOTE_SECS: f32 = 4.0;
 
@@ -123,7 +128,7 @@ enum Lesson {
     Learn(Entry, Given, bool),
     /// Forget what is known about this ability.
     Forget(Subject),
-    /// The same answer in a new situation.
+    /// The same answer in a new situation ([`Entry::confirmed`]).
     Widen(Subject, Seen),
 }
 
@@ -150,6 +155,8 @@ pub struct Recall {
     pub note: Option<Note>,
     /// The list, while the game menu shows it.
     pub list: Option<ListAt>,
+    /// Whether an opponent has answered what the player did.
+    pub responses: Responses,
     order: Order,
     plan: Option<Plan>,
     lesson: Option<Lesson>,
@@ -178,6 +185,13 @@ impl Recall {
         if let Some(asked) = self.asked.as_mut() {
             asked.due = None;
         }
+    }
+
+    /// Whether the question has only just come, so that a press may still be
+    /// the second half of one on the question before.
+    #[must_use]
+    pub fn is_new(&self) -> bool {
+        self.asked.is_some_and(|asked| asked.age < TOO_SOON)
     }
 
     /// Whether a remembered answer is about to go out.
@@ -381,23 +395,30 @@ pub fn answer_what_is_known(
         return;
     }
     let picked = i.pick_count() > 0 && !i.is_suggested();
+    let passed = time.delta_secs().min(LONGEST_FRAME);
     if let Some(asked) = duel.bypass_change_detection().recall.asked.as_mut() {
         asked.hasty |= picked && asked.age < TOO_SOON;
-        asked.age += time.delta_secs();
+        asked.age += passed;
     }
     let Some((asked, i)) = duel.recall.asked.zip(duel.interaction.as_ref()) else {
         return;
     };
     if let (Some(due), Verdict::Give(given)) = (asked.due, asked.verdict) {
-        // The player has touched the answer: it is theirs now.
-        if matches!(given, Given::Target(_)) && !i.is_suggested() {
+        // The player has touched the answer, or has asked to stop at this
+        // point of the stack: it is theirs now. A target clicked while the
+        // memory would say "don't" is as much an answer as another target.
+        if picked
+            || matches!(given, Given::Target(_)) && !i.is_suggested()
+            || duel.stack_stop_requested
+            || duel.at_marked_stack_top()
+        {
             duel.take_over();
             return;
         }
         if held.anything() {
             return;
         }
-        let due = due - time.delta_secs();
+        let due = due - passed;
         if due > 0.0 {
             if let Some(asked) = duel.bypass_change_detection().recall.asked.as_mut() {
                 asked.due = Some(due);
@@ -405,6 +426,7 @@ pub fn answer_what_is_known(
             return;
         }
         if let Some(action) = action_of(given, i) {
+            duel.note_use(asked.question.subject, &mut prefs);
             duel.tell(asked.question, given);
             duel.submit_unasked(action);
         }
@@ -447,13 +469,13 @@ impl Duel {
                 let batch = view.targeting.as_ref().map_or(1, |t| t.batch_count);
                 self.recall
                     .order
-                    .arrive(subject)
+                    .arrive(subject, view.turn)
                     .max(usize::try_from(batch).unwrap_or(1))
             }
             _ => 1,
         };
         if let Some(plan) = self.recall.plan.as_mut() {
-            let given = plan.give(asked, i);
+            let given = plan.give(asked, i, view.turn);
             if plan.is_over() {
                 self.recall.plan = None;
             }
@@ -463,7 +485,8 @@ impl Duel {
         }
         let question = asked?;
         let count = counting(view);
-        let now = Situation::new(view, self.statics.as_ref(), &count);
+        let now = Situation::new(view, self.statics.as_ref(), &count)
+            .answered(self.recall.responses.heard());
         let session = &self.recall.session;
         let says = verdict(
             &now,
@@ -522,6 +545,37 @@ impl Duel {
     fn take_over(&mut self) {
         if let Some(asked) = self.recall.asked.as_mut() {
             asked.due = None;
+        }
+    }
+
+    /// The player pressed a key or a button of an answer, whichever it was:
+    /// from here on the question is theirs, and nothing remembered goes out
+    /// at it. `false` where the question has only just come, because the
+    /// press is then the second half of one on the question before.
+    pub fn own_press(&mut self) -> bool {
+        self.take_over();
+        !self.recall.is_new()
+    }
+
+    /// The account's line this answer came from was used, so it is not the
+    /// next to make room.
+    fn note_use(&self, subject: Subject, prefs: &mut Prefs) {
+        let Some(turn) = self.view.as_ref().map(|view| view.turn) else {
+            return;
+        };
+        let kept = &prefs.all().recall;
+        let Some(line) = self
+            .recall
+            .session
+            .current(kept, turn, subject)
+            .filter(|line| line.span.lasts())
+            .cloned()
+        else {
+            return;
+        };
+        let mut kept = kept.clone();
+        if kept.used(&line) {
+            prefs.edit().recall = kept;
         }
     }
 
@@ -625,9 +679,12 @@ impl Duel {
             && let Some(top_first) = piles.first()
             && !view.trigger_order.is_empty()
         {
-            self.recall.order = Order::answered(&view.trigger_order, top_first);
+            self.recall.order = Order::answered(&view.trigger_order, top_first, view.turn);
         }
         let Some((asked, i)) = self.recall.asked.take().zip(self.interaction.as_ref()) else {
+            return;
+        };
+        let Some(view) = self.view.as_ref() else {
             return;
         };
         let targets = matches!(asked.question.kind, Kind::Target { .. });
@@ -642,6 +699,7 @@ impl Duel {
             debug_assert!(series.waiting >= batch);
             self.recall.plan = Plan::new(
                 asked.question.subject,
+                view.turn,
                 rest.iter().skip(batch - 1).map(|pick| Given::Target(*pick)),
             );
         }
@@ -657,11 +715,9 @@ impl Duel {
                 None => return,
             },
         };
-        let Some(view) = self.view.as_ref() else {
-            return;
-        };
         let count = counting(view);
-        let now = Situation::new(view, self.statics.as_ref(), &count);
+        let now = Situation::new(view, self.statics.as_ref(), &count)
+            .answered(self.recall.responses.heard());
         let seen = now.seen(i, asked.question, given);
         self.recall.lesson = match (asked.chip, asked.verdict) {
             (Chip::Set(Some(span)), _) => {
@@ -723,14 +779,13 @@ impl Duel {
             }
             Lesson::Forget(subject) => session.forget(&mut kept, subject),
             Lesson::Widen(subject, seen) => {
-                let Some(entry) = session.current(&kept, turn, subject).cloned() else {
+                let Some(entry) = session
+                    .current(&kept, turn, subject)
+                    .and_then(|entry| entry.confirmed(seen))
+                else {
                     return;
                 };
-                let widened = Entry {
-                    seen: entry.seen.widened(seen),
-                    ..entry
-                };
-                session.learn(&mut kept, turn, widened)
+                session.learn(&mut kept, turn, entry)
             }
         };
         if changed {
@@ -770,6 +825,7 @@ impl Duel {
         if self.link_note.is_some() {
             return true;
         }
+        let turn = self.view.as_ref().map_or(0, |view| view.turn);
         let Some(i) = self.interaction.as_mut() else {
             return false;
         };
@@ -791,7 +847,7 @@ impl Duel {
             return false;
         };
         self.submit(action);
-        self.recall.plan = Plan::new(subject, after);
+        self.recall.plan = Plan::new(subject, turn, after);
         true
     }
 
@@ -843,6 +899,30 @@ impl Duel {
                 return false;
             };
             action
+        };
+        self.submit(action);
+        true
+    }
+
+    /// "Send the run" (`⇧Enter`, and the button that says so): all of it at
+    /// the one target named, or every trigger at the target it was given. The
+    /// ones without a target are asked again.
+    pub fn send_the_run(&mut self) -> bool {
+        if self.send_all_at_one() {
+            return true;
+        }
+        let action = self
+            .interaction
+            .as_ref()
+            .zip(self.view.as_ref())
+            .and_then(|(i, view)| {
+                baylee_client_core::targeting::batch_answer(i, view).or_else(|| {
+                    i.confirm()
+                        .filter(|_| i.series().is_some() && i.pick_count() > 0)
+                })
+            });
+        let Some(action) = action else {
+            return false;
         };
         self.submit(action);
         true
