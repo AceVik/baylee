@@ -287,6 +287,12 @@ describe("the overview's services and reports", () => {
             },
             agents: { connected: 0, local: 0, capacity: null, games: 0 },
             daily: [{ day: "2026-10-10", registered: 0, guests: 0, started: 1, finished: 0, players: 2 }],
+            ban_lists: {
+              highlander_read: "2026-12-24",
+              highlander_refused: "the page has no ban list <b>",
+              feed_read: null,
+              feed_refused: null,
+            },
           },
         };
       }
@@ -301,6 +307,9 @@ describe("the overview's services and reports", () => {
     expect((await services.findByTestId("feedback-version")).textContent).toBe("0.1.0-beta.7 (fb)");
     expect(services.getByText(/answered in \d+ ms/)).toBeTruthy();
     expect(services.getByText("0.1.0-beta.7 (gw)")).toBeTruthy();
+    expect(services.getByText("read on 2026-12-24")).toBeTruthy();
+    expect(services.getByText("not read yet")).toBeTruthy();
+    expect(services.getByText(/left the old list in force: .*the page has no ban list <b>/)).toBeTruthy();
     const chart = await screen.findByRole("figure", { name: "Reports per day" });
     expect(chart.textContent).toContain("3 in 30 days");
     expect(within(chart).getAllByText("Bugs and crashes").length).toBeGreaterThan(0);

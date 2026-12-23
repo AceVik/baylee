@@ -10,6 +10,7 @@ import { useCallback, useState, type ReactNode } from "react";
 import {
   api,
   SignedOut,
+  type BanListsState,
   type ConsoleChange,
   type Facets,
   type Health,
@@ -86,6 +87,41 @@ export function reportDays(
   return days;
 }
 
+/** When each ban list was last read, and why one stays as it was. */
+function BanLists({ lang, lists }: { lang: Lang; lists: BanListsState }) {
+  const rows = [
+    ["srv.highlanderList", lists.highlander_read, lists.highlander_refused],
+    ["srv.feedVerdicts", lists.feed_read, lists.feed_refused],
+  ] as const;
+  return (
+    <>
+      <h3>{t(lang, "srv.banLists")}</h3>
+      <Facts
+        rows={rows.map(([name, day, refused]) => [
+          t(lang, name),
+          <Badge
+            key={name}
+            tone={refused !== null ? "warn" : day === null ? "muted" : "ok"}
+            dot
+          >
+            {day === null
+              ? t(lang, "srv.notRead")
+              : t(lang, "srv.readOn", { day })}
+          </Badge>,
+        ])}
+      />
+      {rows.map(
+        ([name, , refused]) =>
+          refused !== null && (
+            <p key={name} className="small">
+              {t(lang, name)}: {t(lang, "srv.listKept", { why: refused })}
+            </p>
+          ),
+      )}
+    </>
+  );
+}
+
 /** The service itself and the gateway: versions, and whether each answers. */
 function Services({
   lang,
@@ -139,6 +175,9 @@ function Services({
           ],
         ]}
       />
+      {stats.ban_lists !== undefined && (
+        <BanLists lang={lang} lists={stats.ban_lists} />
+      )}
       <h3>
         {t(lang, "srv.gateway")} · {t(lang, "stats.version")}
       </h3>
