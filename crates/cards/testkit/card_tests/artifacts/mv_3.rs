@@ -117,6 +117,7 @@ mod tooth_of_ramos;
 mod troll_horn_cameo;
 mod unerring_sling;
 mod urza_s_incubator;
+mod urza_s_sylex;
 mod veinfire_borderpost;
 mod ventifact_bottle;
 mod war_chariot;

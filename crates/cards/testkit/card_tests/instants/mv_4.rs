@@ -71,6 +71,7 @@ mod snuff_out;
 mod solar_blast;
 mod solidarity;
 mod spirit_flare;
+mod storm_of_forms;
 mod storm_seeker;
 mod sudden_impact;
 mod sudden_strength;

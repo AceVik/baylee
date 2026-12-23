@@ -60,6 +60,7 @@ mod mind_warp;
 mod mizzix_s_mastery;
 mod multani_s_decree;
 mod mutilate;
+mod mythos_of_snapdax;
 mod natural_order;
 mod pack_hunt;
 mod past_in_flames;

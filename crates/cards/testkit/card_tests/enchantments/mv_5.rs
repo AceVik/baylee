@@ -124,6 +124,7 @@ mod centaur_glade;
 mod confusion_in_the_ranks;
 mod curse_of_marit_lage;
 mod death_pits_of_rath;
+mod descent_into_madness;
 mod dictate_of_heliod;
 mod dire_undercurrents;
 mod discordant_dirge;

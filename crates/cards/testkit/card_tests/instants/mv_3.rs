@@ -28,6 +28,7 @@ mod chord_of_calling;
 mod circular_logic;
 mod complicate;
 mod consume_strength;
+mod contractual_safeguard;
 mod corpse_dance;
 mod corpse_lunge;
 mod crash;

@@ -160,6 +160,8 @@ fn fitting(
         .filter(|&id| {
             state.object(id).is_some_and(|object| {
                 object.controller == player
+                    && (what.fate != Fate::Sacrifice
+                        || state.can_be_sacrificed(id, Some(res.controller)))
                     && matches_in_resolution(
                         pick.filter,
                         state,

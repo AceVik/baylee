@@ -313,6 +313,7 @@ mod misdirection;
 mod muse_s_encouragement;
 mod narset_s_rebuke;
 mod necrologia;
+mod perilous_predicament;
 mod prophetic_bolt;
 mod rain_of_rust;
 mod ride_s_end;

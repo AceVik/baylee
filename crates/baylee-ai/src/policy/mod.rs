@@ -1024,6 +1024,20 @@ impl HeuristicAgent {
         if let ChoicePrompt::NewHost { aura } = prompt {
             return Some(self.move_attachment_answer(view, options, min, max, Some(aura), context));
         }
+        // Package d2-3. "Each player exiles X permanents they control and/or
+        // cards from their hand": as many as are asked for, the least of ours
+        // and the best of theirs.
+        if prompt == ChoicePrompt::Generic
+            && context.effects.iter().any(|e| {
+                matches!(e, baylee_cards_dsl::Effect::ChooseThenAllAtOnce(what)
+                    if matches!(what.falls_on, baylee_cards_dsl::FallsOn::Chosen))
+            })
+        {
+            let mut ranked = self.keep_permanents(view, options, u8::MAX);
+            ranked.reverse();
+            ranked.truncate(usize::from(min));
+            return Some(ranked);
+        }
         if prompt == ChoicePrompt::Generic
             && max > 0
             && context
@@ -1411,11 +1425,19 @@ impl HeuristicAgent {
         let card_value = Self::card_value(view);
         let mut ranked = options.to_vec();
         ranked.sort_by_key(|id| {
-            let value = view
-                .battlefield
-                .iter()
-                .find(|o| o.id == *id)
-                .map_or_else(|| card_value(id), |o| self.given_up(view, o));
+            let value = view.battlefield.iter().find(|o| o.id == *id).map_or_else(
+                || card_value(id),
+                |o| {
+                    // "You choose the permanents for each player":
+                    // an opponent keeps the least.
+                    let worth = self.given_up(view, o);
+                    if self.hostile(o.controller, view.seat) {
+                        -worth
+                    } else {
+                        worth
+                    }
+                },
+            );
             (std::cmp::Reverse(value), *id)
         });
         ranked.truncate(usize::from(max));

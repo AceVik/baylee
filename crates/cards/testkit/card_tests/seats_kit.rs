@@ -153,3 +153,31 @@ pub fn cast_way(e: &mut Engine<RegistryLookup>, kind: baylee_engine::choice::Cas
     e.apply(player, PlayerAction::ChooseMode(way))
         .expect("the way was offered");
 }
+
+/// Answers `seat`'s question for a kind of counter; returns what was offered.
+#[track_caller]
+pub fn counter_kind(
+    e: &mut Engine<RegistryLookup>,
+    seat: PlayerId,
+    kind: baylee_cards_dsl::CounterKind,
+) -> Vec<baylee_cards_dsl::CounterKind> {
+    let Pending::ChooseCounterKind { player, choices } = e.pending().clone() else {
+        panic!("a kind of counter was to be chosen, got {:?}", e.pending());
+    };
+    assert_eq!(player, seat, "whose question it is");
+    e.apply(seat, PlayerAction::ChooseCounterKind(kind))
+        .expect("the kind was offered");
+    choices
+}
+
+/// Casts this very card, from wherever it may be cast.
+#[track_caller]
+pub fn cast_card(e: &mut Engine<RegistryLookup>, seat: PlayerId, card: ObjectId) {
+    e.apply(seat, PlayerAction::CastSpell { card })
+        .expect("the card may be cast");
+}
+
+/// Whether this very card is on the castable list of `seat`.
+pub fn may_cast(e: &Engine<RegistryLookup>, seat: PlayerId, card: ObjectId) -> bool {
+    matches!(e.pending(), Pending::Priority { player, legal } if *player == seat && legal.castable.contains(&card))
+}

@@ -3,6 +3,7 @@
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 
+mod canopy_gargantuan;
 mod iridescent_angel;
 mod murktide_regent;
 mod phyrexian_ingester;

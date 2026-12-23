@@ -17,6 +17,7 @@ mod bridgeworks_battle;
 mod brush_with_death;
 mod buried_alive;
 mod call_of_the_herd;
+mod catch;
 mod choking_sands;
 mod cleansing;
 mod coercion;
