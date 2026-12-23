@@ -96,7 +96,8 @@ impl Controls {
 
     /// Gives a sentence in the tray the length it is written in. Left to
     /// its text it was laid out as wide as its longest word and ran down
-    /// over the hand. Where the tray is full it gives way and wraps.
+    /// over the hand. Where the tray is full it gives way and wraps, and its
+    /// lines may use the tray's own padding: it is not a thing to press.
     pub(super) fn hold_sentence(self, commands: &mut Commands, line: Entity, text: &str) {
         if !self.gestures {
             return;
@@ -108,7 +109,7 @@ impl Controls {
             .and_modify(move |mut n| {
                 n.width = px(width);
                 n.min_width = px(0);
-                n.max_height = px(self.hit);
+                n.max_height = px(self.hit + 8.);
                 n.overflow = Overflow::clip();
             });
     }

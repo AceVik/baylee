@@ -931,15 +931,29 @@ mod tests {
         }
     }
 
+    /// The layout app with the face a sentence is written in. It leaves that
+    /// one to a wider stand-in, which wraps where the client does not.
+    fn layout_app_with_the_italic() -> (App, UiFonts) {
+        let (mut app, mut fonts) = crate::shellkit::header::testing::layout_app();
+        let face = include_bytes!("../../../../baylee-client/assets/fonts/AlegreyaSans-Italic.ttf");
+        fonts.italic = app
+            .world_mut()
+            .resource_mut::<Assets<Font>>()
+            .add(Font::from_bytes(face.to_vec()));
+        (app, fonts)
+    }
+
     /// The same words under a finger, on a phone and on a 1280 window: in the
-    /// tray, beside the row and no taller than it. Red while the sentence was
-    /// as wide as its longest word and ran down over the hand.
+    /// tray, beside the row, and written out within the height it has. The
+    /// sentence once stood as wide as its longest word and ran down over the
+    /// hand.
     #[test]
     fn the_words_about_life_stand_in_a_fingers_tray() {
         use super::super::controls::tray_room;
         use crate::shellkit::Platform;
-        use crate::shellkit::header::testing::{bounds, layout_app};
+        use crate::shellkit::header::testing::bounds;
 
+        let mut wrong = Vec::new();
         for size in [UVec2::new(844, 390), UVec2::new(1280, 720)] {
             let platform = if size.x < 1000 {
                 Platform::Mobile
@@ -950,7 +964,7 @@ mod tests {
             let controls = Controls::touch(scale);
             #[allow(clippy::cast_possible_truncation)] // logical window width
             let window_w = (size.as_vec2().x / scale) as i32;
-            let (mut app, fonts) = layout_app();
+            let (mut app, fonts) = layout_app_with_the_italic();
             app.insert_resource(UiScale(scale));
             app.world_mut().spawn(Window {
                 resolution: bevy::window::WindowResolution::new(size.x, size.y)
@@ -968,6 +982,15 @@ mod tests {
                             window_w,
                         )))
                         .id();
+                    #[allow(clippy::cast_precision_loss)] // logical window width
+                    let shelf = commands
+                        .spawn(Node {
+                            width: px(window_w as f32),
+                            height: px(super::super::hand::LEDGE_H),
+                            ..default()
+                        })
+                        .id();
+                    commands.entity(shelf).add_child(column);
                     let tray = controls.middle(&mut commands, column, tray_room(window_w), false);
                     let line = super::super::sentence(
                         &mut commands,
@@ -1004,17 +1027,25 @@ mod tests {
             }
             let world = app.world();
             for (lang, words, tray, line, row) in trays {
+                let written = world
+                    .get::<bevy::text::TextLayoutInfo>(line)
+                    .expect("a text")
+                    .size;
                 let [tray, line, row] = [tray, line, row].map(|at| bounds(world, at));
-                assert!(
-                    line.height() <= tray.height() && line.max.x <= row.min.x + 0.5,
-                    "{size} {lang:?} {words:?}: {line:?} beside {row:?} in {tray:?}"
-                );
-                assert!(
-                    row.max.x <= tray.max.x + 0.5 && line.min.x >= tray.min.x,
-                    "{size} {lang:?}: {row:?} leaves {tray:?}"
-                );
+                let beside = line.min.x >= tray.min.x - 0.5
+                    && line.max.x <= row.min.x + 0.5
+                    && row.max.x <= tray.max.x + 0.5;
+                let whole = written.x > 0.0
+                    && written.y <= line.height() + 0.5
+                    && line.height() <= tray.height();
+                if !(beside && whole) {
+                    wrong.push(format!(
+                        "{size} {lang:?} {words:?}: {written} in {line:?} beside {row:?} in {tray:?}"
+                    ));
+                }
             }
         }
+        assert!(wrong.is_empty(), "{wrong:#?}");
     }
 
     /// The row over a window owing `{1}` with two Forests: payable at once by

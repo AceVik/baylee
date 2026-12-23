@@ -116,7 +116,8 @@ mod tests {
     fn an_unchanged_frame_reads_nothing() {
         let mut app = table();
         assert_eq!(reads(&mut app), 1, "a new question is read");
-        assert!(!app.world().resource::<DrawerReading>().said.rows.is_empty());
+        let said = &app.world().resource::<DrawerReading>().said;
+        assert_eq!(said.filter.as_deref(), Some(""), "the type is asked for");
         assert_eq!(reads(&mut app), 1);
         assert_eq!(reads(&mut app), 1, "nothing changed: nothing is read");
 
