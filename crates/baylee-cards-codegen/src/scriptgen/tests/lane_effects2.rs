@@ -670,7 +670,7 @@ fn an_offer_to_draw_and_what_follows_either_answer() {
     says(
         &thief("Player.targetedBy", "EQ0"),
         &[
-            "Effect::AskPlayers { players: PlayerRel::Chosen, needs: AskNeeds::Draw }",
+            "Effect::AskPlayers { players: PlayerRel::Chosen, needs: AskNeeds::Draw(4) }",
             "Effect::DrawCardsFor { amount: Amount::Fixed(4), who: PlayerRel::RememberedPlayer }",
             "Effect::LookAtChosenHand",
             "owner: PlayerRel::Chosen",

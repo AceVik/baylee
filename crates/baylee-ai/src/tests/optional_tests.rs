@@ -781,7 +781,7 @@ fn four_cards_for_a_spell_out_of_this_seats_hand() {
     static THIEF: [Effect; 1] = [Effect::CaptureAffected {
         first: &[Effect::AskPlayers {
             players: PlayerRel::Chosen,
-            needs: baylee_cards_dsl::AskNeeds::Draw,
+            needs: baylee_cards_dsl::AskNeeds::Draw(4),
         }],
         then: &[
             Effect::DrawCardsFor {

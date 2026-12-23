@@ -2714,10 +2714,12 @@ instruction to draw three under a limit of one is **partially carried out** —
 one card arrives and the other two do not. The engine enforces it inside
 `GameState::draw_cards`'s own loop for exactly that reason. Two such effects
 do not add up and the newest does not win: the lowest limit holds, which is
-what "can't" means (CR 101.2). The half CR 121.2b spends its own second half
-on is not covered — a player under the limit also cannot *choose* to draw
-more, nor pay a cost that draws more — and no card in the pool prints either
-today.
+what "can't" means (CR 101.2). CR 121.2b also says that a player under the
+limit cannot *choose* to draw more than it leaves. From rules revision 6 on a
+`MayDo` that begins with the asked player's own draw is not asked then,
+`ChooseNumberEx` for the number of cards to draw goes no higher, and
+`AskNeeds::Draw(n)` leaves that player out. A cost that draws more cannot be
+paid either; no cost here draws.
 
 `DoesNotUntap` is Basalt Monolith's whole special clause and needs neither a
 filter beyond `Filter::This` nor a duration. It changes a **rule** and not a
@@ -3467,7 +3469,9 @@ Filters, conditions, modifiers and durations:
 - **`Trigger::ExiledFromLibraryBy { by, whose }`** is "whenever a spell or
   ability `by` controls causes one or more cards to be exiled from `whose`
   library": once for each player whose cards were exiled together, with exactly
-  those cards found. A cost is nothing an ability causes as it
+  those cards found, one that the same resolution moved on from exile among
+  them. Two instructions in a row in one resolution count as together, as for
+  every "one or more" trigger. A cost is nothing an ability causes as it
   resolves. "You may play those cards" is
   **`Effect::GrantFoundExilePermission(permission)`**, on each of them that is
   still the same object in exile (The Madcap Jester).

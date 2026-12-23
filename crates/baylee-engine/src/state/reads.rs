@@ -1494,7 +1494,18 @@ pub(crate) fn card_reads_exiled_by(def: &CardDef) -> bool {
             part,
             Part::Filter(baylee_cards_dsl::Filter::ExiledByYou)
                 | Part::CastZones(baylee_cards_dsl::AltCastZones::ExiledByYou)
-                | Part::Trigger(baylee_cards_dsl::Trigger::ExiledFromLibraryBy { .. })
+        )
+    })
+}
+
+/// Whether `def` triggers on cards a player's spells and abilities exile from
+/// a library (`Trigger::ExiledFromLibraryBy`).
+pub(crate) fn card_reads_library_exiles(def: &CardDef) -> bool {
+    use baylee_cards_dsl::parts::{Part, Parts};
+    def.any_part(&mut |part| {
+        matches!(
+            part,
+            Part::Trigger(baylee_cards_dsl::Trigger::ExiledFromLibraryBy { .. })
         )
     })
 }

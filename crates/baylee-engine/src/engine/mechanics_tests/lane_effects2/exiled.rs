@@ -22,6 +22,7 @@ const EACH_OPPONENT: u32 = 0;
 const MYSELF: u32 = 1;
 const SEARCH: u32 = 2;
 const COST: u32 = 3;
+const MOVED_ON: u32 = 4;
 const fn top(who: PlayerRel, count: u32) -> Effect {
     Effect::ExileTop {
         who,
@@ -46,6 +47,18 @@ static KNIFE: &[AbilityDef] = &[
     paid(
         baylee_cards_dsl::cost!(ExileTopOfLibrary(1)),
         &[Effect::gain_life(1)],
+        None,
+    ),
+    free(
+        &[Effect::CaptureAffected {
+            first: &[top(PlayerRel::Opponent, 1)],
+            then: &[Effect::ForEachRemembered {
+                filter: &Filter::Any,
+                effects: &[Effect::ReturnToHand {
+                    target: TargetSpec::EventObject,
+                }],
+            }],
+        }],
         None,
     ),
 ];
@@ -166,6 +179,28 @@ fn neither_my_own_cards_nor_what_another_player_exiles() {
     to_main(&mut engine, them());
     assert_eq!(cut(&mut engine, them(), MYSELF), 0, "their ability");
     assert_eq!(cut(&mut engine, them(), EACH_OPPONENT), 0);
+}
+
+/// A card the same ability puts into a hand was exiled from the library all
+/// the same: the ability triggers, and there is nothing to play.
+#[test]
+fn a_card_that_has_left_exile_again() {
+    let mut engine = table(baylee_core::preset::RULES_REVISION);
+    let hands = |engine: &Bench| {
+        [them(), third()].map(|seat| engine.state().zones.list(ZoneLocation::Hand(seat)).len())
+    };
+    let before = hands(&engine);
+    assert_eq!(
+        cut(&mut engine, me(), MOVED_ON),
+        2,
+        "once for each opponent"
+    );
+    assert_eq!(hands(&engine), before.map(|cards| cards + 1));
+    assert!(exiled(&engine, them()).is_empty() && exiled(&engine, third()).is_empty());
+    let rose = the(&engine, ZoneLocation::Hand(them()), ROSE);
+    add_pool(&mut engine, me(), baylee_core::mana::ManaColor::Red, 1);
+    assert!(!engine.compute_legal(me()).castable.contains(&rose));
+    assert!(engine.state().per_turn.library_exiles.0.items.is_empty());
 }
 
 /// A card found by a search is exiled by the ability too, although the

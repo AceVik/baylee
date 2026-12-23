@@ -923,9 +923,7 @@ pub fn condition_holds_with_context(
         Condition::IsSolved => state
             .object(source)
             .is_some_and(|object| object_is_solved(state, object)),
-        Condition::IsHarnessed => state
-            .object(source)
-            .is_some_and(|object| object_is_harnessed(object)),
+        Condition::IsHarnessed => state.object(source).is_some_and(object_is_harnessed),
         Condition::ChosenMode(mode) => state.object(source).is_some_and(|object| {
             object
                 .riders

@@ -413,6 +413,12 @@ searching one's own for Archivist of Oghma and Wan Shi Tong, Librarian.
 A general search trigger still matches both. Earlier games keep their original
 search event and Wan Shi Tong trigger. All choices use existing questions.
 The six new pool admissions have no previous definitions.
+From revision 6 a player under a limit on the cards they may draw each turn
+(Spirit of the Labyrinth, Leovold, Narset, Parter of Veils) is not offered a
+draw past it (CR 121.2b): "you may draw two cards" is not asked once fewer
+are left, and "up to three cards" goes as high as the limit leaves. Below it
+they were asked, and drew what the limit left. No old definition is kept: the
+engine reads the revision.
 From revision 6 an ability that ends in "Do this only once each turn" does not
 trigger while its source's controller has taken the action this turn (CR
 603.2h, `GameState::once_each_turn_taken`): declining, or having the ability

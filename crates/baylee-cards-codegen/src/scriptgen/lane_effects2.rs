@@ -785,7 +785,7 @@ impl Tx<'_> {
         let did_not = std::mem::take(&mut chain.effects).join(", ");
         chain.effects.push(format!(
             "Effect::CaptureAffected {{ first: &[Effect::AskPlayers {{ \
-             players: PlayerRel::Chosen, needs: AskNeeds::Draw }}], then: &[\
+             players: PlayerRel::Chosen, needs: AskNeeds::Draw({count}) }}], then: &[\
              Effect::DrawCardsFor {{ amount: Amount::Fixed({count}), \
              who: PlayerRel::RememberedPlayer }}, \
              Effect::IfCondition {{ condition: Condition::AmountCompare {{ \

@@ -13,7 +13,7 @@ static THIEF: &[AbilityDef] = &[free(
     &[Effect::CaptureAffected {
         first: &[Effect::AskPlayers {
             players: PlayerRel::Chosen,
-            needs: AskNeeds::Draw,
+            needs: AskNeeds::Draw(4),
         }],
         then: &[
             Effect::DrawCardsFor {
@@ -64,9 +64,14 @@ static LIMITS: &[AbilityDef] = &[baylee_cards_dsl::static_ability!(
 )];
 
 /// My ability asks the opponent, who has a rose of {5}{R} in hand; it is the
-/// opponent's question.
-fn asked(limited: bool) -> (Bench, ObjectId) {
-    let mine: &[u32] = if limited { &[SPELL, LIMIT] } else { &[SPELL] };
+/// opponent's question. With `limited` my opponents have a limit, and it is
+/// that player's turn.
+fn asked(limited: Option<PlayerId>) -> (Bench, ObjectId) {
+    let mine: &[u32] = if limited.is_some() {
+        &[SPELL, LIMIT]
+    } else {
+        &[SPELL]
+    };
     let mut engine = bench_now(
         7720,
         vec![
@@ -87,7 +92,7 @@ fn asked(limited: bool) -> (Bench, ObjectId) {
         [Seat::with(mine), Seat::default().holding(&[ROSE])],
     );
     to_main(&mut engine, me());
-    if limited {
+    if limited == Some(them()) {
         to_main(&mut engine, them());
     }
     walk_until(
@@ -126,7 +131,7 @@ fn hand(engine: &Bench) -> usize {
 /// under my control.
 #[test]
 fn a_yes_draws_four_and_costs_them_a_spell() {
-    let (mut engine, source) = asked(false);
+    let (mut engine, source) = asked(None);
     let before = hand(&engine);
     answer(&mut engine, true);
     assert_eq!(hand(&engine), before + 4);
@@ -176,7 +181,7 @@ fn a_yes_draws_four_and_costs_them_a_spell() {
 /// They decline: nobody sees or casts anything, and it grows.
 #[test]
 fn a_no_puts_two_counters_on_it() {
-    let (mut engine, source) = asked(false);
+    let (mut engine, source) = asked(None);
     let before = hand(&engine);
     answer(&mut engine, false);
     settle(&mut engine, me());
@@ -185,12 +190,25 @@ fn a_no_puts_two_counters_on_it() {
     assert_eq!(counters.get(CounterKind::P1P1), 2);
 }
 
-/// Who can't draw a card now is not asked (CR 121.3): in their own turn they
-/// have drawn the one card they may.
+/// Who can't draw all four now is not asked and draws none: in their own turn
+/// they have drawn the one card they may (CR 121.3), and in mine there is one
+/// left of the four (CR 121.2b).
 #[test]
-fn who_cant_draw_cant_say_yes() {
-    let (mut engine, source) = asked(true);
-    walk_until(&mut engine, |e| e.state().zones.stack_is_empty());
-    let counters = &engine.state().object(source).unwrap().counters;
-    assert_eq!(counters.get(CounterKind::P1P1), 2);
+fn who_cant_draw_them_all_cant_say_yes() {
+    for (turn, drawn) in [(them(), 1), (me(), 0)] {
+        let (mut engine, source) = asked(Some(turn));
+        let seat = usize::from(them().get());
+        assert_eq!(engine.state().per_turn.draws[seat], drawn);
+        let before = hand(&engine);
+        walk_until(&mut engine, |e| {
+            assert!(
+                !matches!(e.pending(), Pending::YesNo { player, .. } if *player == them()),
+                "nobody asks them"
+            );
+            e.state().zones.stack_is_empty()
+        });
+        assert_eq!(hand(&engine), before);
+        let counters = &engine.state().object(source).unwrap().counters;
+        assert_eq!(counters.get(CounterKind::P1P1), 2);
+    }
 }

@@ -535,6 +535,11 @@ pub struct PerTurn {
     pub dilemmas_faced: PerTurnTagged<PlayerId, 1020>,
     /// What players did this turn (`Amount::TimesDoneThisTurn`).
     pub deeds: PerTurnTracked<(PlayerId, baylee_cards_dsl::TurnDeed)>,
+    /// Cards exiled from a library since triggers were last looked for: the
+    /// journal entry of the move, whose spell or ability did it, and the card
+    /// as it was in exile, which it may have left again since
+    /// (`Trigger::ExiledFromLibraryBy`). Lane "effects2".
+    pub library_exiles: PerTurnTagged<(u64, PlayerId, baylee_core::ids::DamageSourceRef), 827>,
 }
 
 /// One discarded card recorded this turn ([`PerTurn::discard_history`]).
@@ -1171,6 +1176,7 @@ impl PerTurn {
             combat_phases: PerTurnCombatPhases::default(),
             dilemmas_faced: PerTurnTagged::default(),
             deeds: PerTurnTracked::default(),
+            library_exiles: PerTurnTagged::default(),
         }
     }
 
@@ -1358,6 +1364,7 @@ impl PerTurn {
         self.combat_phases.begun = 0;
         self.dilemmas_faced.0.items.clear();
         self.deeds.items.clear();
+        self.library_exiles.0.items.clear();
     }
 
     /// Resets all counters (called at every turn start).
@@ -1459,6 +1466,7 @@ impl PerTurn {
             combat_phases: _,
             dilemmas_faced: _,
             deeds: _,
+            library_exiles: _,
         } = self;
         *untapped_lands_at_start = 0;
         *hand_size_at_start = 0;
