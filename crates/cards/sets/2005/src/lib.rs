@@ -127,8 +127,12 @@ pub mod char;
 pub mod charge_across_the_araba;
 #[path = "bok/child_of_thorns.rs"]
 pub mod child_of_thorns;
+#[path = "bok/chisei_heart_of_oceans.rs"]
+pub mod chisei_heart_of_oceans;
 #[path = "rav/chord_of_calling.rs"]
 pub mod chord_of_calling;
+#[path = "rav/circu_dimir_lobotomist.rs"]
+pub mod circu_dimir_lobotomist;
 #[path = "rav/civic_wayfinder.rs"]
 pub mod civic_wayfinder;
 #[path = "bok/clash_of_realities.rs"]

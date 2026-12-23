@@ -1083,6 +1083,8 @@ pub mod stony_silence;
 pub mod stormblood_berserker;
 #[path = "mbs/strandwalker.rs"]
 pub mod strandwalker;
+#[path = "cmd/stranglehold.rs"]
+pub mod stranglehold;
 #[path = "isd/stromkirk_noble.rs"]
 pub mod stromkirk_noble;
 #[path = "isd/stromkirk_patrol.rs"]

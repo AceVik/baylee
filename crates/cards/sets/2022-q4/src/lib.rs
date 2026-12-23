@@ -525,6 +525,8 @@ pub mod phyrexian_fleshgorger;
 pub mod pink_horror;
 #[path = "j22/pirated_copy.rs"]
 pub mod pirated_copy;
+#[path = "40k/plague_drone.rs"]
+pub mod plague_drone;
 #[path = "j22/planar_atlas.rs"]
 pub mod planar_atlas;
 #[path = "40k/plasmancer.rs"]
@@ -731,6 +733,8 @@ pub mod the_big_top;
 pub mod the_first_tyrannic_war;
 #[path = "40k/the_flesh_is_weak.rs"]
 pub mod the_flesh_is_weak;
+#[path = "40k/the_golden_throne.rs"]
+pub mod the_golden_throne;
 #[path = "bro/the_mightstone_and_weakstone.rs"]
 pub mod the_mightstone_and_weakstone;
 #[path = "40k/the_red_terror.rs"]

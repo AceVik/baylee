@@ -251,6 +251,8 @@ pub mod devour_in_shadow;
 pub mod devouring_greed;
 #[path = "chk/devouring_rage.rs"]
 pub mod devouring_rage;
+#[path = "5dn/disruption_aura.rs"]
+pub mod disruption_aura;
 #[path = "chk/distress.rs"]
 pub mod distress;
 #[path = "chk/dosan_the_falling_leaf.rs"]
@@ -299,6 +301,8 @@ pub mod energy_chamber;
 pub mod engineered_explosives;
 #[path = "5dn/ensouled_scimitar.rs"]
 pub mod ensouled_scimitar;
+#[path = "5dn/eon_hub.rs"]
+pub mod eon_hub;
 #[path = "dst/essence_drain.rs"]
 pub mod essence_drain;
 #[path = "5dn/etched_oracle.rs"]

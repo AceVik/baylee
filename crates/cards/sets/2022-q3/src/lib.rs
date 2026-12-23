@@ -155,6 +155,8 @@ pub mod garna_bloodfist_of_keld;
 pub mod general_marhault_elsdragon;
 #[path = "dmu/geothermal_bog.rs"]
 pub mod geothermal_bog;
+#[path = "dmc/gerrard_s_hourglass_pendant.rs"]
+pub mod gerrard_s_hourglass_pendant;
 #[path = "dmu/ghitu_amplifier.rs"]
 pub mod ghitu_amplifier;
 #[path = "dmu/gibbering_barricade.rs"]

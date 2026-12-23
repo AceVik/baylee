@@ -33,6 +33,8 @@ pub mod ajani_s_anguish;
 pub mod ajani_unrelenting;
 #[path = "trc/alexander_ship_s_fool.rs"]
 pub mod alexander_ship_s_fool;
+#[path = "trk/all_good_things.rs"]
+pub mod all_good_things;
 #[path = "trc/amanda_grayson_logic_s_link.rs"]
 pub mod amanda_grayson_logic_s_link;
 #[path = "trc/ambassador_k_ehleyr.rs"]
@@ -161,6 +163,8 @@ pub mod captain_james_t_kirk;
 pub mod captain_janeway_endgame;
 #[path = "trk/captain_jean_luc_picard.rs"]
 pub mod captain_jean_luc_picard;
+#[path = "trk/captain_jonathan_archer.rs"]
+pub mod captain_jonathan_archer;
 #[path = "trk/captain_kathryn_janeway.rs"]
 pub mod captain_kathryn_janeway;
 #[path = "trc/captain_kirk_boldly_going.rs"]
@@ -215,6 +219,8 @@ pub mod cleveland_booker_empath;
 pub mod cloak_and_phaser;
 #[path = "trk/cloistered_telepath.rs"]
 pub mod cloistered_telepath;
+#[path = "trc/cmdr_troi_outgoing_empath.rs"]
+pub mod cmdr_troi_outgoing_empath;
 #[path = "trc/co_option_adjutant.rs"]
 pub mod co_option_adjutant;
 #[path = "fra/codie_ravenous_codex.rs"]
@@ -237,6 +243,8 @@ pub mod command_chair;
 pub mod command_decision;
 #[path = "trk/command_subadjunct.rs"]
 pub mod command_subadjunct;
+#[path = "fra/command_the_stage.rs"]
+pub mod command_the_stage;
 #[path = "trk/commander_raffi_musiker.rs"]
 pub mod commander_raffi_musiker;
 #[path = "trc/commander_spock.rs"]
@@ -289,6 +297,8 @@ pub mod dahar_master;
 pub mod dal_r_el_augment_orphan;
 #[path = "trk/daniels_temporal_agent.rs"]
 pub mod daniels_temporal_agent;
+#[path = "fra/danitha_spear_of_agony.rs"]
+pub mod danitha_spear_of_agony;
 #[path = "fra/danitha_sword_of_hope.rs"]
 pub mod danitha_sword_of_hope;
 #[path = "fra/dark_matter_manipulator.rs"]
@@ -361,6 +371,8 @@ pub mod dr_pulaski_cynical_clinician;
 pub mod draconic_visitor;
 #[path = "mbc/dragon_s_smile.rs"]
 pub mod dragon_s_smile;
+#[path = "mbc/dyfed_the_guiding_hand.rs"]
+pub mod dyfed_the_guiding_hand;
 #[path = "fra/eardrum_rattler.rs"]
 pub mod eardrum_rattler;
 #[path = "trk/earth_sector_001.rs"]
@@ -479,6 +491,8 @@ pub mod gagh_slinger;
 pub mod gallia_the_merrymaker;
 #[path = "fra/gallia_tragic_host.rs"]
 pub mod gallia_tragic_host;
+#[path = "trc/galvanizing_tenor.rs"]
+pub mod galvanizing_tenor;
 #[path = "fra/gardenize.rs"]
 pub mod gardenize;
 #[path = "fra/garruk_curse_breaker.rs"]
@@ -513,12 +527,16 @@ pub mod ghost_of_illyria;
 pub mod giant_space_amoeba;
 #[path = "fra/gideon_s_memorial.rs"]
 pub mod gideon_s_memorial;
+#[path = "fra/gideon_the_oathless.rs"]
+pub mod gideon_the_oathless;
 #[path = "trc/gift_of_perfection.rs"]
 pub mod gift_of_perfection;
 #[path = "trc/gin_tak_charge.rs"]
 pub mod gin_tak_charge;
 #[path = "frc/ginger_queen_of_sweets.rs"]
 pub mod ginger_queen_of_sweets;
+#[path = "mbc/glava_five_advents_mage.rs"]
+pub mod glava_five_advents_mage;
 #[path = "trc/glory_to_the_empire.rs"]
 pub mod glory_to_the_empire;
 #[path = "trc/gnarling_targ.rs"]
@@ -687,6 +705,8 @@ pub mod jurati_cordial_queen;
 pub mod k_t_inga_class_battle_cruiser;
 #[path = "trc/k_vort_class_raider.rs"]
 pub mod k_vort_class_raider;
+#[path = "trk/kai_winn_faithless_leader.rs"]
+pub mod kai_winn_faithless_leader;
 #[path = "trc/kang_suspicious_captain.rs"]
 pub mod kang_suspicious_captain;
 #[path = "fra/karn_argent_defender.rs"]
@@ -807,12 +827,16 @@ pub mod make_it_so;
 pub mod malfunctioning_holodeck;
 #[path = "trk/marooned.rs"]
 pub mod marooned;
+#[path = "trc/martok_hero_of_the_empire.rs"]
+pub mod martok_hero_of_the_empire;
 #[path = "fra/marwyn_the_clearcutter.rs"]
 pub mod marwyn_the_clearcutter;
 #[path = "fra/marwyn_the_preserver.rs"]
 pub mod marwyn_the_preserver;
 #[path = "fra/massacre_girl_most_wanted.rs"]
 pub mod massacre_girl_most_wanted;
+#[path = "mbc/massimo_the_magician.rs"]
+pub mod massimo_the_magician;
 #[path = "fra/master_of_barbs.rs"]
 pub mod master_of_barbs;
 #[path = "mbc/matoc_lavamancer.rs"]
@@ -847,6 +871,8 @@ pub mod mind_meanderer;
 pub mod mindseeker_oculus;
 #[path = "trk/mirror_universe_intrusion.rs"]
 pub mod mirror_universe_intrusion;
+#[path = "mbc/miss_highwater.rs"]
+pub mod miss_highwater;
 #[path = "trk/moopsy.rs"]
 pub mod moopsy;
 #[path = "trk/mr_spock_science_officer.rs"]
@@ -1065,6 +1091,8 @@ pub mod ruric_thar_biomagus;
 pub mod ruric_thar_magecrusher;
 #[path = "trk/rutherford_upgraded_ensign.rs"]
 pub mod rutherford_upgraded_ensign;
+#[path = "trc/s_s_botany_bay.rs"]
+pub mod s_s_botany_bay;
 #[path = "trk/saavik_stoic_student.rs"]
 pub mod saavik_stoic_student;
 #[path = "fra/saheeli_consul_of_oversight.rs"]
@@ -1245,6 +1273,8 @@ pub mod targ_wrangler;
 pub mod tasha_yar_out_of_time;
 #[path = "trk/tea_earl_grey_hot.rs"]
 pub mod tea_earl_grey_hot;
+#[path = "frc/teferi_s_reproach.rs"]
+pub mod teferi_s_reproach;
 #[path = "trk/tell_me_what_you_see.rs"]
 pub mod tell_me_what_you_see;
 #[path = "trk/temporal_anomaly.rs"]
@@ -1285,6 +1315,8 @@ pub mod teyo_lightshield_expert;
 pub mod thalia_the_survivor;
 #[path = "trc/the_beacon_of_kahless.rs"]
 pub mod the_beacon_of_kahless;
+#[path = "trc/the_best_of_both_worlds.rs"]
+pub mod the_best_of_both_worlds;
 #[path = "trc/the_borg_queen.rs"]
 pub mod the_borg_queen;
 #[path = "trk/the_caretaker.rs"]
@@ -1425,6 +1457,8 @@ pub mod u_s_s_stargazer_here_and_there;
 pub mod u_s_s_voyager_lone_wanderer;
 #[path = "trc/uhura_xenolinguist.rs"]
 pub mod uhura_xenolinguist;
+#[path = "fra/uldaros_theorix.rs"]
+pub mod uldaros_theorix;
 #[path = "trk/una_chin_riley_number_one.rs"]
 pub mod una_chin_riley_number_one;
 #[path = "fra/undulating_witness.rs"]
@@ -1501,6 +1535,8 @@ pub mod way_of_the_deathbringer;
 pub mod way_of_the_healer;
 #[path = "fra/way_of_the_mentor.rs"]
 pub mod way_of_the_mentor;
+#[path = "fra/way_of_the_mind_sculptor.rs"]
+pub mod way_of_the_mind_sculptor;
 #[path = "fra/way_of_the_necromancer.rs"]
 pub mod way_of_the_necromancer;
 #[path = "fra/way_of_the_paradox.rs"]

@@ -162,6 +162,7 @@ mod r5_assassin_s_trophy;
 mod r5_astor_bearer_of_blades;
 mod r5_attack_in_the_box;
 mod r5_author_of_shadows;
+mod r5_aven_shrine;
 mod r5_avengers_disassembled;
 mod r5_avengers_quinjet;
 mod r5_avenging_druid;
@@ -179,9 +180,12 @@ mod r5_broken_visage;
 mod r5_burning_wish;
 mod r5_c_70_000_light_years_from_home;
 mod r5_cabal_conditioning;
+mod r5_cabal_shrine;
 mod r5_cabaretti_confluence;
+mod r5_cadaverous_bloom;
 mod r5_calming_licid;
 mod r5_carrion_cruiser;
+mod r5_cephalid_shrine;
 mod r5_chandra_flameshaper;
 mod r5_chandra_s_firemaw;
 mod r5_charmed_griffin;
@@ -195,8 +199,10 @@ mod r5_cloud_ex_soldier;
 mod r5_cogwork_assembler;
 mod r5_come_back_wrong;
 mod r5_compost;
+mod r5_contamination;
 mod r5_convulsing_licid;
 mod r5_coral_fighters;
+mod r5_cornered_market;
 mod r5_corpse_harvester;
 mod r5_corrupting_licid;
 mod r5_courier_of_comestibles;
@@ -213,8 +219,10 @@ mod r5_devout_invocation;
 mod r5_discordant_dirge;
 mod r5_dominion_infiltration;
 mod r5_domri_s_nodorog;
+mod r5_draco;
 mod r5_dream_cache;
 mod r5_dusk_legion_sergeant;
+mod r5_dwarven_shrine;
 mod r5_earth_king_s_lieutenant;
 mod r5_electroduplicate;
 mod r5_elspeth_s_devotee;
@@ -225,6 +233,7 @@ mod r5_enraging_licid;
 mod r5_enslaved_horror;
 mod r5_ensnare;
 mod r5_eradicate;
+mod r5_essence_leak;
 mod r5_ethereal_elk;
 mod r5_exhume;
 mod r5_falling_timber;
@@ -312,6 +321,7 @@ mod r5_lightning_reflexes;
 mod r5_living_wish;
 mod r5_longhorn_firebeast;
 mod r5_lowland_oaf;
+mod r5_lurking_evil;
 mod r5_mach_1_swooping_scoundrel;
 mod r5_marshaling_the_troops;
 mod r5_martha_jones;
@@ -326,8 +336,11 @@ mod r5_molten_echoes;
 mod r5_moment_of_silence;
 mod r5_momo_s_heist;
 mod r5_moonstone_harbinger;
+mod r5_mundungu;
+mod r5_murderous_betrayal;
 mod r5_mwonvuli_ooze;
 mod r5_mystic_veil;
+mod r5_nantuko_shrine;
 mod r5_new_frontiers;
 mod r5_niambi_faithful_healer;
 mod r5_nightshade_seer;
@@ -350,6 +363,7 @@ mod r5_parapet;
 mod r5_pardic_miner;
 mod r5_path_to_redemption;
 mod r5_pedantic_learning;
+mod r5_pendrell_flux;
 mod r5_phantom_wings;
 mod r5_phyrexian_splicer;
 mod r5_planar_void;
@@ -362,6 +376,7 @@ mod r5_priest_of_the_wakening_sun;
 mod r5_primeval_titan;
 mod r5_prophecy;
 mod r5_psionic_sliver;
+mod r5_pulse_of_llanowar;
 mod r5_purphoros_bronze_blooded;
 mod r5_pursuit_of_knowledge;
 mod r5_quash;
@@ -448,6 +463,7 @@ mod r5_tidal_bore;
 mod r5_timeless_witness;
 mod r5_tomb_tyrant;
 mod r5_torch_courier;
+mod r5_tornado;
 mod r5_totentanz_swarm_piper;
 mod r5_transmogrifying_licid;
 mod r5_truce;
@@ -601,6 +617,11 @@ static ROWS: &[Row] = &[
         old: &r5_author_of_shadows::CARD,
     },
     Row {
+        card: baylee_core::generated::index::AVEN_SHRINE,
+        fixed_in: 6,
+        old: &r5_aven_shrine::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::AVENGERS_DISASSEMBLED,
         fixed_in: 6,
         old: &r5_avengers_disassembled::CARD,
@@ -716,9 +737,19 @@ static ROWS: &[Row] = &[
         old: &r5_cabal_conditioning::CARD,
     },
     Row {
+        card: baylee_core::generated::index::CABAL_SHRINE,
+        fixed_in: 6,
+        old: &r5_cabal_shrine::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::CABARETTI_CONFLUENCE,
         fixed_in: 6,
         old: &r5_cabaretti_confluence::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::CADAVEROUS_BLOOM,
+        fixed_in: 6,
+        old: &r5_cadaverous_bloom::CARD,
     },
     Row {
         card: baylee_core::generated::index::CALMING_LICID,
@@ -734,6 +765,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::CARRION_CRUISER,
         fixed_in: 6,
         old: &r5_carrion_cruiser::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::CEPHALID_SHRINE,
+        fixed_in: 6,
+        old: &r5_cephalid_shrine::CARD,
     },
     Row {
         card: baylee_core::generated::index::CHANDRA_FLAMESHAPER,
@@ -826,6 +862,11 @@ static ROWS: &[Row] = &[
         old: &r2_conformer_shuriken::CARD,
     },
     Row {
+        card: baylee_core::generated::index::CONTAMINATION,
+        fixed_in: 6,
+        old: &r5_contamination::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::CONVULSING_LICID,
         fixed_in: 6,
         old: &r5_convulsing_licid::CARD,
@@ -834,6 +875,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::CORAL_FIGHTERS,
         fixed_in: 6,
         old: &r5_coral_fighters::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::CORNERED_MARKET,
+        fixed_in: 6,
+        old: &r5_cornered_market::CARD,
     },
     Row {
         card: baylee_core::generated::index::CORPSE_HARVESTER,
@@ -961,6 +1007,11 @@ static ROWS: &[Row] = &[
         old: &r0_dorothea_vengeful_victim::CARD,
     },
     Row {
+        card: baylee_core::generated::index::DRACO,
+        fixed_in: 6,
+        old: &r5_draco::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::DREAM_CACHE,
         fixed_in: 6,
         old: &r5_dream_cache::CARD,
@@ -969,6 +1020,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::DUSK_LEGION_SERGEANT,
         fixed_in: 6,
         old: &r5_dusk_legion_sergeant::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::DWARVEN_SHRINE,
+        fixed_in: 6,
+        old: &r5_dwarven_shrine::CARD,
     },
     Row {
         card: baylee_core::generated::index::EARTH_KING_S_LIEUTENANT,
@@ -1029,6 +1085,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::ERADICATE,
         fixed_in: 6,
         old: &r5_eradicate::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::ESSENCE_LEAK,
+        fixed_in: 6,
+        old: &r5_essence_leak::CARD,
     },
     Row {
         card: baylee_core::generated::index::ETHEREAL_ELK,
@@ -1606,6 +1667,11 @@ static ROWS: &[Row] = &[
         old: &r5_lowland_oaf::CARD,
     },
     Row {
+        card: baylee_core::generated::index::LURKING_EVIL,
+        fixed_in: 6,
+        old: &r5_lurking_evil::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::MACH_1_SWOOPING_SCOUNDREL,
         fixed_in: 6,
         old: &r5_mach_1_swooping_scoundrel::CARD,
@@ -1716,6 +1782,16 @@ static ROWS: &[Row] = &[
         old: &r2_mournwillow::CARD,
     },
     Row {
+        card: baylee_core::generated::index::MUNDUNGU,
+        fixed_in: 6,
+        old: &r5_mundungu::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::MURDEROUS_BETRAYAL,
+        fixed_in: 6,
+        old: &r5_murderous_betrayal::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::MWONVULI_OOZE,
         fixed_in: 6,
         old: &r5_mwonvuli_ooze::CARD,
@@ -1729,6 +1805,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::MYSTIC_VEIL,
         fixed_in: 6,
         old: &r5_mystic_veil::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::NANTUKO_SHRINE,
+        fixed_in: 6,
+        old: &r5_nantuko_shrine::CARD,
     },
     Row {
         card: baylee_core::generated::index::NEW_FRONTIERS,
@@ -1871,6 +1952,11 @@ static ROWS: &[Row] = &[
         old: &r5_pedantic_learning::CARD,
     },
     Row {
+        card: baylee_core::generated::index::PENDRELL_FLUX,
+        fixed_in: 6,
+        old: &r5_pendrell_flux::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::PERPETUAL_TIMEPIECE,
         fixed_in: 3,
         old: &r2_perpetual_timepiece::CARD,
@@ -1944,6 +2030,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::PSIONIC_SLIVER,
         fixed_in: 6,
         old: &r5_psionic_sliver::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::PULSE_OF_LLANOWAR,
+        fixed_in: 6,
+        old: &r5_pulse_of_llanowar::CARD,
     },
     Row {
         card: baylee_core::generated::index::PURPHOROS_BRONZE_BLOODED,
@@ -2554,6 +2645,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::TORCH_COURIER,
         fixed_in: 6,
         old: &r5_torch_courier::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::TORNADO,
+        fixed_in: 6,
+        old: &r5_tornado::CARD,
     },
     Row {
         card: baylee_core::generated::index::TOTENTANZ_SWARM_PIPER,

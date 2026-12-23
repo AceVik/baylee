@@ -755,6 +755,8 @@ pub mod hanweir_garrison;
 pub mod hanweir_militia_captain;
 #[path = "emn/harmless_offering.rs"]
 pub mod harmless_offering;
+#[path = "psoi/harness_the_storm.rs"]
+pub mod harness_the_storm;
 #[path = "kld/harnessed_lightning.rs"]
 pub mod harnessed_lightning;
 #[path = "kld/harsh_scrutiny.rs"]
@@ -1065,6 +1067,8 @@ pub mod mirrorpool;
 pub mod mockery_of_nature;
 #[path = "soi/moldgraf_scavenger.rs"]
 pub mod moldgraf_scavenger;
+#[path = "soi/moonlight_hunt.rs"]
+pub mod moonlight_hunt;
 #[path = "soi/moorland_drifter.rs"]
 pub mod moorland_drifter;
 #[path = "kld/morbid_curiosity.rs"]
