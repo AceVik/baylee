@@ -143,6 +143,14 @@ impl DraftDesk {
         false
     }
 
+    /// Take the deck over from the editor it is built in. The server checks
+    /// every copy again, so this holds whatever the editor laid out.
+    pub fn compose(&mut self, main: Vec<CardIndex>) {
+        if self.editable() {
+            self.main = main;
+        }
+    }
+
     /// Restore the suggested deck without submitting it.
     pub fn reset(&mut self) {
         if let Some(view) = self

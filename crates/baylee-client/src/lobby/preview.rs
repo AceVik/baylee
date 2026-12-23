@@ -123,6 +123,8 @@ pub(super) fn hovers(
     ui: Option<Res<UiScale>>,
     chat_pin: Option<Res<crate::social::window::preview::Pinned>>,
     chat_links: Query<(), With<crate::social::rows::ChatCardLink>>,
+    draft_pin: Option<Res<super::drafting::Pinned>>,
+    beside: Query<(&ComputedNode, &UiGlobalTransform), With<super::drafting::Beside>>,
 ) {
     let house_tab_without_preview = !matches!(state.lobby.screen(), Screen::Build)
         && state.hub == Hub::Decks
@@ -173,6 +175,7 @@ pub(super) fn hovers(
         if over.pointer.id.is_touch()
             && (matches!(state.lobby.screen(), Screen::Build)
                 || state.room_setup_seat.is_some()
+                || state.draft.fills(&state)
                 || chat_links.contains(over.entity))
         {
             under = Under::Nothing;
@@ -201,7 +204,10 @@ pub(super) fn hovers(
         next = None;
         source = None;
     }
-    let pinned = chat_pin.and_then(|pin| pin.0).and_then(|(entity, at)| {
+    let pin = chat_pin
+        .and_then(|pin| pin.0)
+        .or_else(|| draft_pin.and_then(|pin| pin.0));
+    let pinned = pin.and_then(|(entity, at)| {
         cards
             .get(entity)
             .ok()
@@ -226,12 +232,37 @@ pub(super) fn hovers(
     }
     hovered.under = under;
     let moved = source != hovered.source;
+    if let Some((node, place)) = source.and_then(|row| beside.get(row).ok()) {
+        at = beside_at(node, place, windows.iter().next().map(Window::size));
+    }
     hovered.source = source;
     if next != hovered.card || moved {
         hovered.card = next;
         hovered.at = at;
         hovered.epoch = hovered.epoch.wrapping_add(1);
     }
+}
+
+/// The point a preview is placed from so that it stands beside `node` and over
+/// none of the page's foot, where the draft's button is.
+fn beside_at(node: &ComputedNode, place: &UiGlobalTransform, window: Option<Vec2>) -> Vec2 {
+    /// The foot of a page: its row of buttons and the air round it.
+    const FOOT: f32 = 64.0;
+    /// What `place` keeps between the point and the card, less the gap
+    /// that is wanted beside a row.
+    const REACH: f32 = 12.0;
+    let scale = node.inverse_scale_factor();
+    let rect = Rect::from_center_size(place.translation * scale, node.size() * scale);
+    let canvas = window.unwrap_or(rect.max);
+    let shown = self::place(rect.center(), canvas);
+    let right = rect.max.x - REACH;
+    let x = if right + shown.width() + 32.0 < canvas.x {
+        right
+    } else {
+        rect.min.x + REACH
+    };
+    let lowest = (canvas.y - FOOT - shown.height() / 2.0).max(shown.height() / 2.0);
+    Vec2::new(x, rect.center().y.min(lowest))
 }
 
 /// Whether a pointer at `cursor` is on its way from `apex` to the preview

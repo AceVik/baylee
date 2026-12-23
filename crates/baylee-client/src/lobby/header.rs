@@ -877,6 +877,7 @@ fn strips(
         let bar = kit_header::strip(commands, kit, &strip.sentence(lang), &actions);
         commands.entity(root).add_child(bar);
     }
+    super::drafting::strip(commands, root, state, kit);
     if let Some(behind) = state
         .version_behind()
         .filter(|_| matches!(state.lobby.screen(), Screen::Table))

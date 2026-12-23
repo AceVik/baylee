@@ -9,8 +9,54 @@ use baylee_cards::draft::{DraftLobby, DraftRequest, DraftRoom, DraftSource, MAX_
 use std::sync::{Arc, Mutex, Weak};
 use uuid::Uuid;
 
-type Answer = Result<DraftLobby, String>;
+/// Why an answer is none.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Fault {
+    pub text: String,
+    /// Nothing came back at all: the line is down, and nobody refused.
+    pub line: bool,
+}
+
+impl Fault {
+    pub(super) const fn said(text: String) -> Self {
+        Self { text, line: false }
+    }
+
+    pub(super) const fn silent(text: String) -> Self {
+        Self { text, line: true }
+    }
+}
+
+type Answer = Result<DraftLobby, Fault>;
 type Slot = Mutex<Option<Answer>>;
+
+/// The status and the bytes of an answer to a plain question, none where
+/// nothing came back.
+pub(super) type Raw = Arc<Mutex<Option<Option<(u16, Vec<u8>)>>>>;
+
+/// Reads `path` for this session.
+pub(super) fn read(state: &LobbyState, path: &str) -> Raw {
+    let reply = Raw::default();
+    #[cfg(any(test, feature = "dev-control"))]
+    if let Some(pod) = super::fixture::standing(state) {
+        *reply.lock().expect("a fresh lock") = Some(pod.read(path));
+        return reply;
+    }
+    let request = bearer(
+        ehttp::Request::get(format!("{}{path}", state.gateway.trim_end_matches('/'))),
+        state.lobby.token(),
+    );
+    // The desk drops its sole strong reference with the session.
+    let slot = Arc::downgrade(&reply);
+    crate::transport::fetch(request.with_timeout(Some(PROBE_TIMEOUT)), move |answer| {
+        if let Some(reply) = slot.upgrade()
+            && let Ok(mut reply) = reply.lock()
+        {
+            *reply = Some(answer.ok().map(|r| (r.status, r.bytes)));
+        }
+    });
+    reply
+}
 
 struct Destination {
     base: String,
@@ -26,9 +72,14 @@ pub(super) fn send(
     cube: Option<String>,
     reply: Arc<Slot>,
 ) {
+    #[cfg(any(test, feature = "dev-control"))]
+    if let Some(pod) = super::fixture::standing(state) {
+        deliver(&reply, pod.answer(request));
+        return;
+    }
     let lang = state.lobby.lang();
     let Some(token) = state.lobby.token() else {
-        deliver(&reply, Err(Phrase::SignedOut.text(lang).to_owned()));
+        deliver(&reply, Err(Fault::said(Phrase::SignedOut.text(lang).to_owned())));
         return;
     };
     let target = Destination {
@@ -87,7 +138,10 @@ pub(super) fn send(
             );
         }) && let Some(reply) = failed.upgrade()
         {
-            deliver(&reply, Err(Phrase::LibraryReadFailed.text(lang).to_owned()));
+            deliver(
+                &reply,
+                Err(Fault::said(Phrase::LibraryReadFailed.text(lang).to_owned())),
+            );
         }
         return;
     }
@@ -121,14 +175,18 @@ impl Destination {
     }
 
     fn unreadable(&self) {
-        self.finish(Err(Phrase::LibraryReadFailed.text(self.lang).to_owned()));
+        self.finish(Err(Fault::said(
+            Phrase::LibraryReadFailed.text(self.lang).to_owned(),
+        )));
     }
 
     fn response(&self, answer: ehttp::Result<ehttp::Response>) -> Option<ehttp::Response> {
         match answer {
             Ok(response) if response.ok => return Some(response),
-            Ok(response) => self.finish(Err(gateway_error(self.lang, &response))),
-            Err(_) => self.finish(Err(Phrase::GatewayUnreachable.text(self.lang).to_owned())),
+            Ok(response) => self.finish(Err(Fault::said(gateway_error(self.lang, &response)))),
+            Err(_) => self.finish(Err(Fault::silent(
+                Phrase::GatewayUnreachable.text(self.lang).to_owned(),
+            ))),
         }
         None
     }
@@ -159,7 +217,7 @@ impl Destination {
                 return;
             };
             let result = read_lobby(&response.bytes).ok_or_else(|| {
-                Phrase::Unreadable.fill(self.lang, &[Phrase::TheGameList.text(self.lang)])
+                Fault::said(Phrase::DraftNewer.text(self.lang).to_owned())
             });
             self.finish(result);
         });
@@ -225,6 +283,10 @@ fn valid_room(room: &DraftRoom) -> bool {
         && (1..=room.seats).contains(&room.players.len())
         && room.name.len() <= 240
         && room.players.iter().all(|p| p.len() <= 256)
+        && room.product.as_ref().is_none_or(|product| {
+            product.set.as_ref().is_none_or(|set| set.len() <= 5)
+                && product.name.as_ref().is_none_or(|name| name.len() <= 240)
+        })
 }
 
 /// Reject out-of-range seats and cards before they can become UI indices,

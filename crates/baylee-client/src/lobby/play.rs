@@ -172,7 +172,7 @@ pub(super) fn draw(
     if let Some(practice) = super::planes::current(state) {
         super::planes::draw(commands, root, practice, kit, scrolled, parent_scrolls);
     } else if state.draft.visible(state) {
-        super::drafting::draw(commands, root, state, kit, scrolled, parent_scrolls);
+        super::drafting::draw(commands, root, state, kit, scrolled);
     } else {
         home(commands, root, state, metrics, kit, scrolled);
     }

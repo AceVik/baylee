@@ -89,6 +89,7 @@ impl Plugin for LobbyPlugin {
         #[cfg(not(target_arch = "wasm32"))]
         deck_appearance::install(app);
         challenges::install(app);
+        drafting::install(app);
         #[cfg(not(target_arch = "wasm32"))]
         ranked::install(app);
         #[cfg(not(target_arch = "wasm32"))]

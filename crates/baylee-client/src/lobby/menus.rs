@@ -45,6 +45,8 @@ pub(crate) enum ShellMenu {
     ChairEffort,
     /// The chair sheet's deck select.
     ChairDeck,
+    /// The years the draft's sets are cut to.
+    DraftYear,
 }
 
 impl ShellMenu {

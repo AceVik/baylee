@@ -1,0 +1,436 @@
+//! What comes back from the gateway, and the clock that runs meanwhile.
+use super::act::{enter, send};
+use super::desk::{Desk, InFlight, Side, Tab, What};
+use super::http::{self, Fault};
+use crate::hud::palette;
+use crate::lobby::{LobbyState, Mailbox, Screen};
+use baylee_cards::draft::{DraftLobby, DraftPhase, DraftStandings};
+use baylee_client_core::{i18n::Phrase, lobby::draft::SetShelf};
+use bevy::prelude::*;
+
+/// The clock's words.
+#[derive(Component)]
+pub(in crate::lobby) struct DraftClock;
+
+/// The clock's bar, as long as the time that is left.
+#[derive(Component)]
+pub(super) struct ClockBar;
+
+/// Seconds between two readings while the page stands open: of a draft that
+/// runs, of the list of open pods, and of a draft nobody looks at.
+const RUNNING: f32 = 1.;
+const WAITING: f32 = 4.;
+const AWAY: f32 = 10.;
+/// Readings in a row that may fail before the player is offered a button.
+pub(super) const PATIENCE: u8 = 3;
+
+pub(super) fn countdown(seconds: f32) -> String {
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a timer
+    let seconds = seconds.max(0.).ceil() as u64;
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
+/// The clock's ink: a word of warning at ten seconds, another at five.
+pub(super) fn urgency(seconds: f32) -> Color {
+    if seconds <= 5. {
+        palette::DANGER
+    } else if seconds <= 10. {
+        palette::ACTIVE
+    } else {
+        palette::INK
+    }
+}
+
+type Clocks<'w, 's> = Query<'w, 's, (&'static mut Text, &'static mut TextColor), With<DraftClock>>;
+type Bars<'w, 's> =
+    Query<'w, 's, (&'static mut Node, &'static mut BackgroundColor), With<ClockBar>>;
+
+#[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
+pub(in crate::lobby) fn update(
+    mut state: ResMut<LobbyState>,
+    time: Res<Time>,
+    mut clipboard: Option<ResMut<bevy::clipboard::Clipboard>>,
+    mut pending: Local<Option<(u64, bevy::clipboard::ClipboardRead)>>,
+    touch: Option<Res<crate::ui_button::TouchHelp>>,
+    windows: Query<&Window>,
+    mailbox: Res<Mailbox>,
+    mut clocks: Clocks,
+    mut bars: Bars,
+) {
+    if state.draft.open && !state.draft.visible(&state) && !super::builds(&state) {
+        state.draft = std::mem::take(&mut state.draft).closed(&state);
+    }
+    if !Desk::reachable(&state) {
+        *pending = None;
+        return;
+    }
+    let at_home = matches!(state.lobby.screen(), Screen::Table | Screen::Build)
+        && state.lobby.awaiting().is_none();
+    if !at_home {
+        return;
+    }
+    let delta = time.delta_secs();
+    {
+        let raw = state.bypass_change_detection();
+        if (raw.draft.epoch, raw.draft.session)
+            != (raw.gateway_epoch, raw.lobby.session_serial())
+        {
+            raw.draft = Desk {
+                epoch: raw.gateway_epoch,
+                session: raw.lobby.session_serial(),
+                ..default()
+            };
+        }
+        raw.draft.touch = touch.as_deref().is_some_and(crate::ui_button::TouchHelp::active);
+        raw.draft.since += delta;
+        if let Some(window) = windows.iter().next() {
+            raw.draft.window = window.size();
+        }
+        if let Some(clock) = &mut raw.draft.clock {
+            *clock = (*clock - delta).max(0.);
+        }
+    }
+    if state.is_changed() {
+        super::build::sync(state.bypass_change_detection());
+    }
+    let undone = state.bypass_change_detection().draft.undo.as_mut().is_some_and(|undo| {
+        undo.1 -= delta;
+        undo.1 <= 0.
+    });
+    if undone {
+        state.draft.undo = None;
+    }
+    paste(&mut state, clipboard.as_deref_mut(), &mut pending);
+    poll(&mut state, delta, &mailbox);
+    lists(&mut state, delta);
+    wind(&state.draft, &mut clocks, &mut bars);
+    if out_of_time(&state.draft) {
+        register_in_time(&mut state);
+    }
+}
+
+/// Writes the seconds where they stand: a ticking clock must not tear down
+/// the pack under a pointer.
+fn wind(desk: &Desk, clocks: &mut Clocks, bars: &mut Bars) {
+    let Some(left) = desk.clock else { return };
+    let (words, ink) = (countdown(left), urgency(left));
+    for (mut text, mut color) in clocks {
+        if text.0 != words {
+            text.0.clone_from(&words);
+        }
+        color.set_if_neq(TextColor(ink));
+    }
+    let width = share(left, desk.full_time());
+    for (mut node, mut color) in bars {
+        if node.width != width {
+            node.width = width;
+        }
+        color.set_if_neq(BackgroundColor(ink));
+    }
+}
+
+/// How much of the bar is left, in steps a pixel wide.
+pub(super) fn share(left: f32, full: f32) -> Val {
+    Val::Percent(((left / full.max(1.)).clamp(0., 1.) * 120.).ceil() / 1.2)
+}
+
+fn paste(
+    state: &mut ResMut<LobbyState>,
+    clipboard: Option<&mut bevy::clipboard::Clipboard>,
+    pending: &mut Option<(u64, bevy::clipboard::ClipboardRead)>,
+) {
+    let unread = |state: &mut LobbyState| {
+        state.draft.error = Phrase::DraftError.text(state.lobby.lang()).into();
+    };
+    if state.draft.paste {
+        state.draft.paste = false;
+        *pending = clipboard.map(|c| (state.gateway_epoch, c.fetch_text()));
+        if pending.is_none() {
+            unread(state);
+        }
+    }
+    let Some((epoch, read)) = pending.as_mut() else {
+        return;
+    };
+    let Some(result) = read.poll_result() else {
+        return;
+    };
+    if *epoch == state.gateway_epoch
+        && state.draft.door.tab == Tab::Cube
+        && state.draft.data.current.is_none()
+    {
+        let cards = result
+            .ok()
+            .filter(|s| s.len() <= 512_000)
+            .unwrap_or_default();
+        let door = &mut state.draft.door;
+        door.cube = cards
+            .lines()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .collect();
+        door.deck = None;
+        if door.cube.is_empty() {
+            unread(state);
+        }
+    }
+    *pending = None;
+}
+
+/// Seconds before the end of the building time in which an unsent deck is
+/// registered: enough for a slow line, too little to be missed for building.
+const LAST_SECONDS: f32 = 5.;
+
+/// Whether the player's own deck would be lost with the next few seconds.
+fn out_of_time(desk: &Desk) -> bool {
+    !desk.request.as_ref().is_some_and(InFlight::writing)
+        && !desk.in_time
+        && desk.view().is_some_and(|v| v.phase == DraftPhase::Building)
+        && desk.clock.is_some_and(|left| left <= LAST_SECONDS)
+        && desk.edit.changed()
+}
+
+/// Registers the deck as it stands on the page. When the time ran out, the
+/// server registered its own suggestion, and a whole draft was played with a
+/// deck the player had changed for ten minutes. One that is too small to be
+/// registered still goes that way.
+fn register_in_time(state: &mut LobbyState) {
+    let Some(request) = state.draft.edit.submit() else {
+        return;
+    };
+    state.draft.in_time = true;
+    send(state, Some(request), None, What::Act);
+    let note = Phrase::DraftInTime.text(state.lobby.lang());
+    state.lobby.note_said(note);
+}
+
+fn pause(desk: &Desk) -> f32 {
+    match (desk.open, desk.data.current.is_some()) {
+        (true, true) => RUNNING,
+        (true, false) => WAITING,
+        (false, true) => AWAY,
+        (false, false) => f32::INFINITY,
+    }
+}
+
+fn poll(state: &mut ResMut<LobbyState>, delta: f32, mailbox: &Mailbox) {
+    let raw = state.bypass_change_detection();
+    let Some(request) = raw.draft.request.as_mut() else {
+        raw.draft.interval += delta;
+        // Whether a draft of this account still runs is asked once, so that
+        // the lobby can lead back into it.
+        let first = !raw.draft.asked;
+        if first || raw.draft.interval >= pause(&raw.draft) {
+            raw.draft.asked = true;
+            send(raw, None, None, What::Read);
+        }
+        return;
+    };
+    request.age += delta;
+    let reply = request.reply.lock().ok().and_then(|mut slot| slot.take());
+    if reply.is_none() && request.age < 30. {
+        return;
+    }
+    let what = request.what.clone();
+    raw.draft.request = None;
+    raw.draft.interval = 0.;
+    let silent = || Fault::silent(Phrase::GatewayUnreachable.text(raw.lobby.lang()).into());
+    match reply.unwrap_or_else(|| Err(silent())) {
+        Ok(data) => arrived(state, data, &what, mailbox),
+        Err(fault) => failed(state, fault, &what),
+    }
+}
+
+fn arrived(
+    state: &mut ResMut<LobbyState>,
+    mut data: DraftLobby,
+    what: &What,
+    mailbox: &Mailbox,
+) {
+    let raw = state.bypass_change_detection();
+    let left = data.current.as_mut().and_then(|t| t.seconds_left.take());
+    let heard = *what != What::Read || raw.draft.unreached || raw.draft.failures > 0;
+    let game = |data: &DraftLobby| data.current.as_ref().and_then(|t| t.game_id.clone());
+    let room = |data: &DraftLobby| data.current.as_ref().map(|t| t.room.id.clone());
+    if raw.draft.data != data {
+        // A match that starts while the player looks on is taken up; one that
+        // was running when they came back waits for their press.
+        let started = game(&data).filter(|new| {
+            game(&raw.draft.data).as_ref() != Some(new)
+                && raw.draft.open
+                && (*what != What::Read || room(&raw.draft.data) == room(&data))
+        });
+        let known = (room(&raw.draft.data) != room(&data))
+            .then(kept::known)
+            .flatten();
+        state.draft.apply(data, known);
+        if let Some((id, seen)) = state.draft.journey.seen() {
+            kept::keep(id, seen);
+        }
+        super::build::follow(state);
+        if let Some(game) = started {
+            enter(state, mailbox, &game);
+        }
+    }
+    let bare = state.draft.clock.is_none() != left.is_none();
+    state.bypass_change_detection().draft.wind(left);
+    if heard || bare {
+        state.draft.failures = 0;
+        if *what != What::Read || state.draft.unreached {
+            state.draft.unreached = false;
+            state.draft.error.clear();
+        }
+    }
+}
+
+fn failed(state: &mut ResMut<LobbyState>, fault: Fault, what: &What) {
+    let raw = state.bypass_change_detection();
+    if !raw.draft.open {
+        return;
+    }
+    if fault.line || *what == What::Read {
+        // Drawn again only while the line says something new.
+        if raw.draft.failures < PATIENCE {
+            state.draft.failures += 1;
+        }
+        if state.draft.data.current.is_some() {
+            return;
+        }
+    }
+    match what {
+        What::Pick => {
+            state.draft.journey.refused();
+            state.draft.moved = true;
+            state.draft.card = None;
+            // The pack that is there now is asked for at once.
+            state.draft.interval = f32::MAX;
+            return;
+        }
+        What::Join(id) => {
+            state.draft.door.refused = Some((id.clone(), fault.text));
+            state.draft.interval = f32::MAX;
+            return;
+        }
+        _ => {}
+    }
+    // A refusal the player has not read yet outranks a reading that failed
+    // behind it.
+    let raw = state.bypass_change_detection();
+    let writing = *what != What::Read;
+    if writing || raw.draft.unreached || raw.draft.error.is_empty() {
+        raw.draft.unreached = !writing;
+        if raw.draft.error != fault.text {
+            state.draft.error = fault.text;
+        }
+    }
+}
+
+/// Seconds an answer to a plain question may take.
+const LATE: f32 = 30.;
+
+/// What came back for `side`: none while it is on its way.
+fn heard(side: &mut Side, delta: f32) -> Option<Option<(u16, Vec<u8>)>> {
+    let reply = side.reply.as_ref()?;
+    side.age += delta;
+    let answer = reply.lock().ok().and_then(|mut slot| slot.take());
+    let answer = match answer {
+        None if side.age < LATE => return None,
+        answer => answer.flatten(),
+    };
+    side.reply = None;
+    side.age = 0.;
+    Some(answer)
+}
+
+/// The sets to choose from, and the results once the matches run.
+fn lists(state: &mut ResMut<LobbyState>, delta: f32) {
+    let raw = state.bypass_change_detection();
+    if !raw.draft.open {
+        return;
+    }
+    if let Some(answer) = heard(&mut raw.draft.shelf_side, delta) {
+        let desk = &mut state.draft;
+        match answer {
+            Some((200, bytes)) => desk.shelf_side.failed = !desk.shelf.answered(&bytes),
+            Some((404, _)) => desk.shelf.older_gateway(),
+            _ => desk.shelf_side.failed = true,
+        }
+    } else if raw.draft.shelf.is_empty()
+        && raw.draft.shelf_side.reply.is_none()
+        && !raw.draft.shelf_side.failed
+    {
+        raw.draft.shelf_side.reply = Some(http::read(raw, SetShelf::PATH));
+    }
+    let raw = state.bypass_change_detection();
+    let id = raw
+        .draft
+        .data
+        .current
+        .as_ref()
+        .filter(|t| t.view.as_ref().is_some_and(|v| v.phase == DraftPhase::Complete))
+        .map(|t| t.room.id.clone());
+    let Some(id) = id.filter(|_| !raw.draft.board.missing) else {
+        return;
+    };
+    if let Some(answer) = heard(&mut raw.draft.board.side, delta) {
+        match answer {
+            Some((200, bytes)) => {
+                if let Some(rows) = board(&bytes)
+                    && rows != raw.draft.board.rows
+                {
+                    state.draft.board.rows = rows;
+                }
+            }
+            Some((404, _)) => state.draft.board.missing = true,
+            _ => {}
+        }
+        return;
+    }
+    let side = &mut raw.draft.board.side;
+    if side.reply.is_some() {
+        return;
+    }
+    side.age += delta;
+    if raw.draft.board.rows.rows.is_empty() || side.age >= WAITING {
+        side.age = 0.;
+        let path = format!("/lobby/draft/{id}/standings");
+        raw.draft.board.side.reply = Some(http::read(raw, &path));
+    }
+}
+
+/// Bounds every chair of the results before one becomes an index.
+fn board(bytes: &[u8]) -> Option<DraftStandings> {
+    if bytes.len() > 64 * 1024 {
+        return None;
+    }
+    let board: DraftStandings = serde_json::from_slice(bytes).ok()?;
+    let fits = board.rows.len() <= 8
+        && board.rows.iter().all(|row| {
+            row.seat < 8
+                && row.matches.len() <= 8
+                && row.matches.iter().all(|played| played.opponent < 8)
+        });
+    fits.then_some(board)
+}
+
+/// How much of a draft's pool this player has seen, kept beside the client's
+/// settings: a client started again can say what the house took meanwhile.
+mod kept {
+    use crate::settings::store;
+
+    const FILE: &str = "draft-seen.json";
+
+    pub(super) fn known() -> Option<(String, usize)> {
+        serde_json::from_str(&store::read_named(FILE)?).ok()
+    }
+
+    pub(super) fn keep(id: &str, seen: usize) {
+        if known().is_some_and(|(kept, n)| kept == id && n == seen) {
+            return;
+        }
+        if let Ok(text) = serde_json::to_string(&(id, seen)) {
+            store::write_named(FILE, &text);
+        }
+    }
+}

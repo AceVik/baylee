@@ -1,0 +1,190 @@
+//! Whole drafts against the house, through the controls the page draws: once
+//! by the keyboard, once by a finger, once over a line that breaks.
+use super::*;
+use crate::lobby::tests::front_keys::{focused, press_key};
+use bevy::input::keyboard::Key;
+
+/// A signed-in lobby in front of a pretended gateway.
+fn with_a_gateway() -> (App, Pod) {
+    let mut app = desk();
+    let pod = Pod::default();
+    lobby_mut(&mut app).draft_fixture = Some(pod.clone());
+    // The list of sets and the first reading.
+    for _ in 0..4 {
+        app.update();
+    }
+    (app, pod)
+}
+
+fn enter(app: &mut App) {
+    press_key(app, KeyCode::Enter, Key::Enter, &[]);
+}
+
+fn arrow(app: &mut App, code: KeyCode, key: Key) {
+    press_key(app, code, key, &[]);
+}
+
+fn phase_of(app: &App) -> Option<DraftPhase> {
+    lobby(app).draft.view().map(|view| view.phase)
+}
+
+/// Tab to the control `id` of the page.
+fn tab_to(app: &mut App, id: &str) {
+    for _ in 0..40 {
+        if focused(app).is_some_and(|stop| stop.id == id) {
+            return;
+        }
+        press_key(app, KeyCode::Tab, Key::Tab, &[]);
+    }
+    panic!("Tab never reached {id}, it stands on {:?}", focused(app));
+}
+
+#[test]
+fn a_whole_draft_is_played_by_the_keyboard() {
+    let (mut app, pod) = with_a_gateway();
+    tab_to(&mut app, "sets");
+    enter(&mut app);
+    assert!(lobby(&app).draft.chosen_set().is_some(), "Enter chose a set");
+    tab_to(&mut app, "seats");
+    arrow(&mut app, KeyCode::ArrowLeft, Key::ArrowLeft);
+    enter(&mut app);
+    tab_to(&mut app, "create");
+    enter(&mut app);
+    tab_to(&mut app, "start");
+    enter(&mut app);
+    assert_eq!(phase_of(&app), Some(DraftPhase::Picking));
+
+    let mut picks = 0;
+    while phase_of(&app) == Some(DraftPhase::Picking) {
+        let stop = focused(&app).expect("the ring stands on the new pack");
+        assert_eq!((stop.id, stop.item), ("pack", 0), "pick {picks}");
+        assert_eq!(lobby(&app).draft.card, None, "nothing is chosen yet");
+        let last = lobby(&app).draft.picking().unwrap().pack.len() == 1;
+        if last {
+            enter(&mut app);
+        } else {
+            arrow(&mut app, KeyCode::ArrowRight, Key::ArrowRight);
+            assert_eq!(lobby(&app).draft.card, Some(1), "an arrow chooses");
+        }
+        enter(&mut app);
+        picks += 1;
+        assert!(picks < 100, "the draft goes on");
+    }
+    assert_eq!(phase_of(&app), Some(DraftPhase::Building));
+    let sent = acts(&pod);
+    assert_eq!(sent.len(), picks, "one pick was sent for each pack");
+
+    assert!(super::super::builds(lobby(&app)));
+    press(&mut app, Press::Build(BuildPress::SaveDeck));
+    press(&mut app, Press::Shared(SharedPress::ConfirmDestructive));
+    app.update();
+    assert_eq!(phase_of(&app), Some(DraftPhase::Complete));
+    assert!(!super::super::builds(lobby(&app)), "back on the draft's page");
+
+    let mut rounds = 0;
+    while !lobby(&app).draft.data.current.as_ref().unwrap().done {
+        tab_to(&mut app, "play");
+        enter(&mut app);
+        rounds += 1;
+        assert!(rounds < 10);
+    }
+    assert_eq!(rounds, lobby(&app).draft.seats().min(8) - 1);
+    assert!(presses(&mut app).contains(&Press::Draft(Action::Save)));
+}
+
+/// A finger's draft: a tap chooses, the second tap or the button takes.
+#[test]
+fn a_whole_draft_is_played_by_touch() {
+    let (mut app, pod) = with_a_gateway();
+    app.insert_resource(crate::shellkit::size::PinnedInput(
+        crate::shellkit::InputClass::Touch,
+    ));
+    crate::lobby::tests::sized(&mut app, 420.);
+    app.update();
+    press(&mut app, Press::Draft(Action::Tab(Tab::Baylee)));
+    press(&mut app, Press::Draft(Action::AllSets));
+    assert!(lobby(&app).draft.sheet().is_some(), "the set's sheet is up");
+    press(&mut app, Press::Draft(Action::Seats(2)));
+    press(&mut app, Press::Draft(Action::Create));
+    app.update();
+    press(&mut app, Press::Draft(Action::Start));
+    app.update();
+    let mut picks = 0;
+    while let Some((round, pick)) = lobby(&app)
+        .draft
+        .picking()
+        .map(|view| (view.round, view.pick))
+    {
+        let card = slot(round, pick, 0);
+        press(&mut app, Press::Draft(Action::Choose(card)));
+        assert_eq!(lobby(&app).draft.card, Some(0));
+        if picks % 2 == 0 {
+            press(&mut app, Press::Draft(Action::Confirm));
+        } else {
+            // The second tap on the chosen card.
+            press(&mut app, Press::Draft(Action::Choose(card)));
+        }
+        app.update();
+        picks += 1;
+        assert!(picks < 100, "the draft goes on");
+    }
+    assert_eq!(acts(&pod).len(), picks);
+    assert_eq!(phase_of(&app), Some(DraftPhase::Building));
+}
+
+/// While the line is down the pack stays, nothing can be sent, and the first
+/// answer brings the page back. A pick is never sent again by itself.
+#[test]
+fn a_broken_line_keeps_the_pack_and_sends_no_pick_twice() {
+    let (mut app, pod) = with_a_gateway();
+    press(&mut app, Press::Draft(Action::Tab(Tab::Baylee)));
+    press(&mut app, Press::Draft(Action::AllSets));
+    press(&mut app, Press::Draft(Action::Create));
+    app.update();
+    press(&mut app, Press::Draft(Action::Start));
+    app.update();
+    let pack = lobby(&app).draft.picking().unwrap().pack.clone();
+    press(&mut app, Press::Draft(Action::Choose(slot(1, 1, 2))));
+    pod.lose(u32::MAX);
+    press(&mut app, Press::Draft(Action::Confirm));
+    app.update();
+    app.update();
+    let line = |app: &mut App| said(app).contains("Connection lost");
+    assert!(line(&mut app), "{}", said(&mut app));
+    assert_eq!(lobby(&app).draft.picking().unwrap().pack, pack);
+    assert!(
+        !presses(&mut app).contains(&Press::Draft(Action::Confirm)),
+        "no pick can be sent"
+    );
+    assert_eq!(acts(&pod).len(), 1);
+    for _ in 0..3 {
+        lobby_mut(&mut app).draft.interval = f32::MAX;
+        app.update();
+        app.update();
+    }
+    assert!(presses(&mut app).contains(&Press::Draft(Action::Retry)));
+    pod.lose(0);
+    press(&mut app, Press::Draft(Action::Retry));
+    app.update();
+    app.update();
+    assert!(!line(&mut app));
+    assert_eq!(acts(&pod).len(), 1, "nobody sent the pick again");
+    assert_eq!(lobby(&app).draft.picking().unwrap().pack, pack);
+}
+
+/// The time runs out over a pack: the house's card is said to be the house's.
+#[test]
+fn a_card_the_clock_took_is_said_to_be_the_houses() {
+    let (mut app, pod) = with_a_gateway();
+    press(&mut app, Press::Draft(Action::Tab(Tab::Baylee)));
+    press(&mut app, Press::Draft(Action::AllSets));
+    press(&mut app, Press::Draft(Action::Create));
+    app.update();
+    press(&mut app, Press::Draft(Action::Start));
+    app.update();
+    pod.time_out();
+    lobby_mut(&mut app).draft.interval = f32::MAX;
+    app.update();
+    app.update();
+    assert!(said(&mut app).contains("Picked for you"), "{}", said(&mut app));
+}

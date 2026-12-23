@@ -1,0 +1,274 @@
+//! The page: its frame, its head, and which of the draft's screens is on it.
+use super::act::Action;
+use super::bits::{Page, button, column, grow, label, notice, row};
+use super::desk::Ask;
+use super::live::{ClockBar, DraftClock, PATIENCE, countdown, share, urgency};
+use super::{build, door, pack, pod, rounds};
+use crate::hud::palette;
+use crate::lobby::{LobbyState, Scrolled, orders, press::Press};
+use crate::shellkit::{
+    Role, controls,
+    controls::{Kit, Live, Weight},
+    glass, header as kit_header, px_fixed,
+};
+use baylee_cards::draft::DraftPhase;
+use baylee_client_core::i18n::Phrase;
+use bevy::prelude::*;
+
+/// The way into the draft from Play. The strip over the page says so while
+/// one runs, so the button only opens the door.
+pub(in crate::lobby) fn entry(c: &mut Commands, parent: Entity, kit: Kit) {
+    let child = controls::button(
+        c,
+        kit,
+        Phrase::DraftTitle.text(kit.lang()),
+        Weight::Secondary,
+        Live::Yes,
+        None,
+        Press::Draft(Action::Open),
+    );
+    orders::stop(c, child, &orders::PLAY, "draft");
+    c.entity(parent).add_child(child);
+}
+
+/// The strip under the lobby's header while a draft runs and its page is
+/// not the one on the screen.
+pub(in crate::lobby) fn strip(c: &mut Commands, root: Entity, state: &LobbyState, kit: Kit) {
+    let desk = &state.draft;
+    let Some(table) = desk.data.current.as_ref() else {
+        return;
+    };
+    if desk.visible(state) || build::standing(state) || table.done || !super::Desk::reachable(state)
+    {
+        return;
+    }
+    let lang = kit.lang();
+    let said = match table.view.as_ref() {
+        None => Phrase::DraftNowPod.text(lang).to_owned(),
+        Some(view) => match view.phase {
+            DraftPhase::Picking => Phrase::DraftNowPick
+                .fill(lang, &[&view.round.to_string(), &view.pick.to_string()]),
+            DraftPhase::Building => Phrase::DraftNowBuild.text(lang).to_owned(),
+            DraftPhase::Complete => {
+                Phrase::DraftNowRound.fill(lang, &[&table.round.to_string()])
+            }
+        },
+    };
+    let back = controls::button_compact(
+        c,
+        kit,
+        None,
+        Phrase::ShellReturn.text(lang),
+        Weight::Gold,
+        Live::Yes,
+        Press::Draft(Action::Open),
+    );
+    let bar = kit_header::strip(c, kit, &said, &[back]);
+    c.entity(root).add_child(bar);
+}
+
+pub(in crate::lobby) fn draw(
+    c: &mut Commands,
+    root: Entity,
+    state: &LobbyState,
+    kit: Kit,
+    scroll: &Scrolled,
+) {
+    let page = Page { state, kit, scroll };
+    let running = state.draft.data.current.is_some();
+    let (edge, gap) = if running {
+        page.air()
+    } else {
+        (kit.m.body, kit.m.gap)
+    };
+    let panel = c
+        .spawn((
+            Role::Panel,
+            Node {
+                width: percent(100),
+                min_height: px_fixed(0.),
+                flex_grow: 1.,
+                flex_basis: px_fixed(0.),
+                flex_direction: FlexDirection::Column,
+                padding: UiRect::axes(px_fixed(edge.max(8.)), px_fixed(edge)),
+                row_gap: px_fixed(gap),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            glass::pane(glass::Density::Reading),
+        ))
+        .id();
+    c.entity(root).add_child(panel);
+    let Some(table) = state.draft.data.current.as_ref() else {
+        door::draw(c, root, panel, page);
+        return;
+    };
+    match table.view.as_ref() {
+        None => pod::draw(c, panel, page, table),
+        Some(view) if view.phase == DraftPhase::Picking => {
+            pack::draw(c, root, panel, page, table, view);
+        }
+        Some(view) if view.phase == DraftPhase::Building => {
+            rounds::building(c, panel, page, table, view);
+        }
+        Some(view) => rounds::draw(c, panel, page, table, view),
+    }
+}
+
+/// The head of a running draft: the way out on the left, then `fill`, and
+/// the clock on the right.
+pub(super) fn head(
+    c: &mut Commands,
+    panel: Entity,
+    page: Page,
+    fill: impl FnOnce(&mut Commands, Entity),
+) -> Entity {
+    let head = row(c, panel, page, false);
+    if page.phone() {
+        // The line is as low as its words; the button's target reaches over
+        // its edges.
+        c.entity(head)
+            .entry::<Node>()
+            .and_modify(|mut n| n.height = px_fixed(28.));
+        let leave = controls::button_compact(
+            c,
+            page.kit,
+            None,
+            page.say(Phrase::DraftLeave),
+            Weight::Ghost,
+            Live::Yes,
+            Press::Draft(Action::Ask(Ask::Leave)),
+        );
+        orders::stop(c, leave, &orders::DRAFT, "leave");
+        c.entity(head).add_child(leave);
+    } else {
+        button(
+            c,
+            head,
+            page,
+            page.say(Phrase::DraftLeave),
+            (Weight::Ghost, Live::Yes),
+            Action::Ask(Ask::Leave),
+            "leave",
+        );
+    }
+    fill(c, head);
+    grow(c, head);
+    clock(c, head, page);
+    head
+}
+
+/// The seconds left and how much of the step they are. Nothing where no
+/// time runs.
+pub(super) fn clock(c: &mut Commands, parent: Entity, page: Page) {
+    let desk = &page.state.draft;
+    let Some(left) = desk.clock else { return };
+    let kit = page.kit;
+    let ink = urgency(left);
+    let text = controls::label(c, kit, &countdown(left), kit.m.text, ink);
+    c.entity(text).insert(DraftClock);
+    let track = c
+        .spawn((
+            Node {
+                width: px_fixed(120.),
+                height: px_fixed(4.),
+                flex_shrink: 0.,
+                border_radius: BorderRadius::all(px_fixed(2.)),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            BackgroundColor(palette::PANEL_LIT),
+            Pickable::IGNORE,
+        ))
+        .id();
+    let fill = c
+        .spawn((
+            ClockBar,
+            Node {
+                width: share(left, desk.full_time()),
+                height: percent(100),
+                border_radius: BorderRadius::all(px_fixed(2.)),
+                ..default()
+            },
+            BackgroundColor(ink),
+            Pickable::IGNORE,
+        ))
+        .id();
+    c.entity(track).add_child(fill);
+    c.entity(parent).add_child(text);
+    if !page.phone() {
+        c.entity(parent).add_child(track);
+    }
+}
+
+/// What went wrong and what happened unseen, under the head.
+pub(super) fn notices(c: &mut Commands, panel: Entity, page: Page) {
+    let desk = &page.state.draft;
+    let lang = page.lang();
+    if desk.line_down() {
+        let line = row(c, panel, page, true);
+        label(
+            c,
+            line,
+            page,
+            page.say(Phrase::DraftLineLost),
+            page.kit.m.text,
+            palette::ACTIVE,
+        );
+        label(
+            c,
+            line,
+            page,
+            page.say(Phrase::DraftHousePicks),
+            page.kit.m.small,
+            palette::MUTED,
+        );
+        if desk.failures >= PATIENCE {
+            button(
+                c,
+                line,
+                page,
+                page.say(Phrase::ShellRetryNow),
+                (Weight::Secondary, Live::Yes),
+                Action::Retry,
+                "retry",
+            );
+        }
+    } else if !desk.error.is_empty() {
+        notice(c, panel, page, &desk.error, palette::DANGER);
+    }
+    if desk.moved {
+        notice(
+            c,
+            panel,
+            page,
+            page.say(Phrase::DraftMoved),
+            palette::ACTIVE,
+        );
+    }
+    let away = desk.journey.away();
+    if !away.is_empty() {
+        let names: Vec<String> = away.iter().map(|card| pack::title(page.state, *card)).collect();
+        let line = row(c, panel, page, false);
+        let said = column(c, line, 0.);
+        c.entity(said)
+            .entry::<Node>()
+            .and_modify(|mut n| n.flex_shrink = 1.);
+        super::bits::words(
+            c,
+            said,
+            page,
+            &Phrase::DraftAway.fill(lang, &[&names.join(", ")]),
+            page.kit.m.text,
+            palette::ACTIVE,
+        );
+        let close = crate::lobby::parts::icon_button(
+            c,
+            page.kit,
+            crate::hud::glyph::CLOSE,
+            Press::Draft(Action::Dismiss),
+        );
+        orders::stop(c, close, &orders::DRAFT, "away");
+        c.entity(line).add_child(close);
+    }
+}

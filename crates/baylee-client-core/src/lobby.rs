@@ -158,6 +158,8 @@ pub enum Field {
     /// What the Replays screen's list is being searched for: players and
     /// commanders (`replay::library::Filters::query`).
     ReplaySearch,
+    /// Which set a draft is to be opened from: a name, a code or a year.
+    DraftSearch,
     /// The password again, asked before the account is deleted (#292). The
     /// confirmation's own box and never the sign-in form's, so a password
     /// half-typed on one is not sent from the other.
@@ -1355,6 +1357,8 @@ pub struct Lobby {
     deck_tags: TextBuffer,
     /// The Replays screen's search ([`Field::ReplaySearch`]).
     replay_search: TextBuffer,
+    /// The draft door's search ([`Field::DraftSearch`]).
+    draft_search: TextBuffer,
     /// The settings screen's search ([`Field::SettingsSearch`]).
     settings_search: TextBuffer,
     /// The settings screen stands over whatever screen this is: its search
@@ -1626,6 +1630,7 @@ impl Lobby {
             | Field::DeckFolder
             | Field::DeckTags
             | Field::ReplaySearch
+            | Field::DraftSearch
             | Field::SettingsSearch
             | Field::RoomName
             | Field::TableAssist
@@ -1679,6 +1684,7 @@ impl Lobby {
             Field::DeckFolder => &self.deck_folder,
             Field::DeckTags => &self.deck_tags,
             Field::ReplaySearch => &self.replay_search,
+            Field::DraftSearch => &self.draft_search,
             Field::SettingsSearch => &self.settings_search,
             Field::AccountPassword => &self.account_password,
         }
@@ -2435,6 +2441,7 @@ impl Lobby {
                 | Field::DeckFolder
                 | Field::DeckTags
                 | Field::ReplaySearch
+                | Field::DraftSearch
                 | Field::SettingsSearch
                 | Field::AccountPassword => false,
             },
@@ -2469,7 +2476,7 @@ impl Lobby {
                         && (self.awaiting.is_none()
                             || self.room_edit.as_ref().is_some_and(|d| d.host))
                 }
-                Field::Search => !self.offline(),
+                Field::Search | Field::DraftSearch => !self.offline(),
                 Field::DeckSearch | Field::DeckFolder | Field::DeckTags | Field::ReplaySearch => {
                     true
                 }
@@ -2998,6 +3005,7 @@ impl Lobby {
             Field::DeckFolder => &mut self.deck_folder,
             Field::DeckTags => &mut self.deck_tags,
             Field::ReplaySearch => &mut self.replay_search,
+            Field::DraftSearch => &mut self.draft_search,
             Field::SettingsSearch => &mut self.settings_search,
             Field::AccountPassword => &mut self.account_password,
         }

@@ -37,6 +37,9 @@ pub(crate) enum Destructive {
     /// takes it up at Central; the question stands until Central answers.
     #[cfg(not(target_arch = "wasm32"))]
     FriendInvite(Box<super::invites::link::Asked>),
+    /// What a draft asks before it does it: leaving, registering the deck for
+    /// good, and putting the suggested deck over the player's own.
+    Draft(super::drafting::Ask),
     /// Resetting a settings section back to its defaults. Carried out by
     /// `press.rs`, which has `Prefs` and `ClientSettings`.
     ResetSettingsSection(baylee_client_core::settings_map::Section),
@@ -55,6 +58,7 @@ impl Destructive {
             Destructive::LeaveHosting(_) => "leave-hosting",
             Destructive::AddGateway(_) => "add-gateway",
             Destructive::FriendInvite(_) => "friend-invite",
+            Destructive::Draft(_) => "draft",
             Destructive::ResetSettingsSection(_) => "reset-settings-section",
         }
     }
@@ -103,6 +107,10 @@ pub(super) fn accept(state: &mut LobbyState) -> Option<LobbyRequest> {
         | Destructive::ResetSettingsSection(_) => None,
         #[cfg(not(target_arch = "wasm32"))]
         Destructive::FriendInvite(_) => None,
+        Destructive::Draft(ask) => {
+            super::drafting::answer(state, ask);
+            None
+        }
         Destructive::LeaveHosting(game) => state.lobby.leave_table(&game),
     }
 }
@@ -134,6 +142,10 @@ pub(super) fn draw(
     #[cfg(not(target_arch = "wasm32"))]
     if let Destructive::FriendInvite(asked) = action {
         draw_invite(commands, root, state, fonts, metrics, asked);
+        return;
+    }
+    if let Destructive::Draft(ask) = action {
+        draw_draft(commands, root, state, fonts, metrics, *ask);
         return;
     }
     let mut chosen = String::new();
@@ -189,6 +201,7 @@ pub(super) fn draw(
             section.name().text(lang),
             Phrase::SettingsResetSectionHint,
         ),
+        Destructive::Draft(_) => unreachable!("drawn by `draw_draft`"),
         Destructive::AddGateway(_) => unreachable!("drawn by `draw_proposal`"),
         #[cfg(not(target_arch = "wasm32"))]
         Destructive::FriendInvite(_) => unreachable!("drawn by `draw_invite`"),
@@ -247,6 +260,75 @@ pub(super) fn draw(
         ));
     }
     let actions = dialog_actions(commands, &[cancel, yes]);
+    commands.entity(panel).add_children(&[head, hint, actions]);
+}
+
+/// A draft's question: what follows in one sentence, and the way that changes
+/// nothing first.
+fn draw_draft(
+    commands: &mut Commands,
+    root: Entity,
+    state: &LobbyState,
+    fonts: &UiFonts,
+    metrics: Metrics,
+    ask: super::drafting::Ask,
+) {
+    use super::drafting::Ask;
+    let lang = state.lobby.lang();
+    let dealt = state.draft.dealt();
+    let (kind, tone, title, said, stay, go) = match ask {
+        Ask::Leave => (
+            DialogKind::Destructive,
+            SplitTone::Danger,
+            Phrase::DraftTitle,
+            if dealt {
+                Phrase::DraftLeaveAsk
+            } else {
+                Phrase::DraftLeavePod
+            },
+            Phrase::DraftStay,
+            Phrase::DraftLeave,
+        ),
+        Ask::Ready => (
+            DialogKind::Proposal,
+            SplitTone::Accent,
+            Phrase::DraftBuildTitle,
+            Phrase::DraftReadyAsk,
+            Phrase::DraftKeepBuilding,
+            Phrase::DraftReady,
+        ),
+        Ask::Suggest => (
+            DialogKind::Proposal,
+            SplitTone::Accent,
+            Phrase::DraftBuildTitle,
+            Phrase::DraftAutoAsk,
+            Phrase::DraftKeepBuilding,
+            Phrase::DraftReplace,
+        ),
+    };
+    let cancel = Press::Shared(SharedPress::CancelDestructive);
+    let panel = modal(commands, root, metrics, cancel, kind);
+    let head = dialog_header(commands, fonts, metrics, title.text(lang), None, kind);
+    let hint = dialog_body(commands, fonts, metrics, said.text(lang));
+    let stay = split_button(
+        commands,
+        fonts,
+        metrics,
+        stay.text(lang),
+        cancel,
+        SplitTone::Neutral,
+        true,
+    );
+    let go = split_button(
+        commands,
+        fonts,
+        metrics,
+        go.text(lang),
+        Press::Shared(SharedPress::ConfirmDestructive),
+        tone,
+        true,
+    );
+    let actions = dialog_actions(commands, &[stay, go]);
     commands.entity(panel).add_children(&[head, hint, actions]);
 }
 

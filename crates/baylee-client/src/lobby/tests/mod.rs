@@ -26,7 +26,7 @@ mod end_screen;
 mod entrance;
 mod feed;
 mod frame;
-mod front_keys;
+pub(in crate::lobby) mod front_keys;
 mod front_terms;
 mod gateway;
 mod guests;

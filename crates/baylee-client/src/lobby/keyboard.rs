@@ -529,6 +529,9 @@ fn shell_layer_keys(codes: &ButtonInput<KeyCode>, state: &mut ResMut<LobbyState>
         }
         return true;
     }
+    if state.draft.visible(state) && super::drafting::escape(codes, state) {
+        return true;
+    }
     if state.lists_sheet {
         if escape {
             state.lists_sheet = false;
@@ -619,6 +622,7 @@ pub(super) fn field_drawn(state: &LobbyState) -> bool {
             !room && !sheet && state.hub == Hub::Decks && state.decks.filing.editing.is_some()
         }
         Field::Search | Field::ReplaySearch => !room && !sheet,
+        Field::DraftSearch => !room && !sheet && state.draft.searches(state),
         Field::Gateway | Field::GatewaySearch => state.showing_gateway_hub(),
         _ => true,
     }
@@ -940,7 +944,10 @@ fn text_field_keys(
                 if table
                     && matches!(
                         state.lobby.focus(),
-                        Field::Search | Field::DeckSearch | Field::ReplaySearch
+                        Field::Search
+                            | Field::DeckSearch
+                            | Field::ReplaySearch
+                            | Field::DraftSearch
                     ) =>
             {
                 let focus = state.lobby.focus();
@@ -990,7 +997,10 @@ fn text_field_keys(
             // more to ask.
             Key::Enter
                 if table
-                    && matches!(state.lobby.focus(), Field::DeckSearch | Field::ReplaySearch) => {}
+                    && matches!(
+                        state.lobby.focus(),
+                        Field::DeckSearch | Field::ReplaySearch | Field::DraftSearch
+                    ) => {}
             Key::Enter => {
                 let request = if table {
                     state.lobby.search_again()
