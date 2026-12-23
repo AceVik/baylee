@@ -2,6 +2,9 @@
 
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
+use baylee_card_testkit::card_tests::legends_kit as lk;
+use baylee_core::preset::RULES_REVISION;
+use baylee_engine::event::GameEvent;
 
 /// Solemn Simulacrum: "When this creature enters, you may search your
 /// library for a basic land card, put that card onto the battlefield tapped,
@@ -72,4 +75,79 @@ fn solemn_simulacrum_fetches_a_tapped_basic_and_draws_when_it_dies() {
         "the Bolt left the hand and the death drew one card"
     );
     assert_eq!(library_size(&engine, p0), lib_before - 1);
+}
+
+/// Solemn Simulacrum's enters trigger, resolving at the rules of `revision`
+/// up to its first question.
+fn entering(revision: u16) -> Engine<RegistryLookup> {
+    let hand = [solemn_simulacrum(), lightning_bolt()];
+    let mut e = lk::game_at(revision, SEED, &[], &[], &hand, &[]);
+    lk::float(&mut e, lk::P0, &[(ManaColor::Colorless, 4)]);
+    cast_with_floating(&mut e, lk::P0, solemn_simulacrum());
+    pass_until(&mut e, |e| !matches!(e.pending(), Pending::Priority { .. }));
+    e
+}
+
+/// Bolts the Simulacrum and resolves its death trigger up to a question or
+/// its end.
+fn bolted(e: &mut Engine<RegistryLookup>) {
+    let golem = lk::obj(e, lk::P0, solemn_simulacrum());
+    lk::float(e, lk::P0, &[(ManaColor::Red, 1)]);
+    cast_with_floating(e, lk::P0, lightning_bolt());
+    lk::aim(e, &[golem], &[]);
+    pass_until(e, |e| {
+        !matches!(e.pending(), Pending::Priority { .. }) || stack_is_empty(e)
+    });
+}
+
+/// Whether player 0 has searched a library so far.
+fn searched(e: &Engine<RegistryLookup>) -> bool {
+    e.state()
+        .journal
+        .entries()
+        .iter()
+        .any(|entry| matches!(entry.event, GameEvent::LibrarySearched { player: lk::P0 }))
+}
+
+/// "You may search": who declines has not searched the library, so no card of
+/// it was seen and it is not shuffled. "You may draw a card": who declines
+/// that draws nothing.
+#[test]
+fn solemn_simulacrum_asks_before_it_searches_and_before_it_draws() {
+    for (yes, drawn) in [(false, 0), (true, 1)] {
+        let mut e = entering(RULES_REVISION);
+        let order = e.state().zones.list(ZoneLocation::Library(lk::P0)).clone();
+        lk::yes_no(&mut e, false);
+        lk::settle(&mut e);
+        assert!(!searched(&e));
+        assert_eq!(*e.state().zones.list(ZoneLocation::Library(lk::P0)), order);
+
+        bolted(&mut e);
+        let hand = lk::cards_in_hand(&e, lk::P0);
+        lk::yes_no(&mut e, yes);
+        lk::settle(&mut e);
+        assert_eq!(lk::cards_in_hand(&e, lk::P0), hand + drawn);
+    }
+}
+
+/// Below rules revision 6 neither was asked: the library was searched and
+/// shuffled whatever its owner wanted, and the card was drawn.
+#[test]
+fn solemn_simulacrum_searched_and_drew_unasked_below_revision_6() {
+    let mut e = entering(5);
+    assert!(matches!(
+        e.pending(),
+        Pending::ChooseCards { min: 0, max: 1, .. }
+    ));
+    let order = e.state().zones.list(ZoneLocation::Library(lk::P0)).clone();
+    e.apply(lk::P0, PlayerAction::ChooseObjects { objects: vec![] })
+        .unwrap();
+    lk::settle(&mut e);
+    assert!(searched(&e));
+    assert_ne!(*e.state().zones.list(ZoneLocation::Library(lk::P0)), order);
+
+    let hand = lk::cards_in_hand(&e, lk::P0);
+    bolted(&mut e);
+    assert!(stack_is_empty(&e), "nothing was asked: {:?}", e.pending());
+    assert_eq!(lk::cards_in_hand(&e, lk::P0), hand, "one cast, one drawn");
 }

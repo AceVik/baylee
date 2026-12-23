@@ -12,7 +12,7 @@ card!(
     oracle_id = "a8af4d61-1aed-415d-8d8e-7384194ee3e2",
     scryfall_id = "a96f2106-3524-4fc0-85df-8cf9d0901ea8",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Brackwater Elemental",
         mana_cost = mana!("{2}{U}"),
@@ -35,7 +35,9 @@ card!(
                     duration: Duration::UntilEndOfTurn
                 },
                 Effect::AtNextEndStep {
-                    effects: &[Effect::SacrificeEvent]
+                    effects: &[Effect::SacrificeObject {
+                        target: TargetSpec::EventObject
+                    }]
                 }
             ]
         ),
@@ -51,7 +53,9 @@ card!(
                     duration: Duration::UntilEndOfTurn
                 },
                 Effect::AtNextEndStep {
-                    effects: &[Effect::SacrificeEvent]
+                    effects: &[Effect::SacrificeObject {
+                        target: TargetSpec::EventObject
+                    }]
                 }
             ]
         ),

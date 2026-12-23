@@ -24,6 +24,7 @@ Attack = 攻撃
 Block = ブロック
 TargetingFor = { $source }の対象
 TargetingSecond = 2つ目の対象指定
+TargetingTotal = 対象を1つずつ選びます。合計に収まるものだけが表示されます。選ばなければ終了します。
 TargetingExactly =
     選択：{ $selected }/{ $min } • 対象候補{ $count ->
        *[other] { $count }個
@@ -58,9 +59,7 @@ StackAlwaysPass = 常にパス
 StackAsk = 常に確認
 StackAlwaysYes = 常にはい
 StackAlwaysNo = 常にいいえ
-StackResetRules = 能力の自動化をリセット
 StackNoPolicy = この項目に再利用可能なカード能力はありません。
-StackPolicyHint = 対象と支払いは引き続き選択が必要です。
 StackRuleName = { $card } · 能力{ $number }
 StackTitle = スタック
 StackSpell = 呪文

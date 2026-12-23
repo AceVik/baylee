@@ -24,6 +24,7 @@ Attack = Атаковать
 Block = Блокировать
 TargetingFor = Цели для { $source }
 TargetingSecond = Второе условие цели
+TargetingTotal = Выбирайте цели по одной. Предлагаются только те, что ещё укладываются в сумму; не выбирайте ничего, чтобы закончить.
 TargetingExactly =
     Выбрано: { $selected }/{ $min } • { $count } { $count ->
         [one] доступная цель
@@ -64,9 +65,7 @@ StackAlwaysPass = Всегда пасовать
 StackAsk = Всегда спрашивать
 StackAlwaysYes = Всегда да
 StackAlwaysNo = Всегда нет
-StackResetRules = Сбросить автоматизацию способности
 StackNoPolicy = У этой записи нет повторно используемой способности карты.
-StackPolicyHint = Цели и оплата по-прежнему требуют вашего решения.
 StackRuleName = { $card } · Способность { $number }
 StackTitle = Стек
 StackSpell = Заклинание

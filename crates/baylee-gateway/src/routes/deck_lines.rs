@@ -365,18 +365,17 @@ pub(crate) fn validate_deck(body: &DeckBody) -> Result<(), (StatusCode, Json<Err
         leaders.push(leader);
     }
     if !leaders.is_empty() {
-        let allowed = leaders
-            .iter()
-            .filter_map(|leader| baylee_cards::formats::identity(leader.index))
-            .fold(baylee_core::color::ColorSet::EMPTY, |all, colors| {
-                all.union(colors)
-            });
+        let leaders: Vec<_> = leaders.iter().map(|leader| leader.index).collect();
         for row in parse_deck_lines(&body.cards)?
             .iter()
             .chain(&parse_deck_lines(&body.sideboard)?)
         {
             if row.index == baylee_core::generated::index::CRYPTIC_SPIRES
-                && !row.print.choices.colors().difference(allowed).is_empty()
+                && !baylee_cards::formats::circles_fit(
+                    &leaders,
+                    row.index,
+                    row.print.choices.colors(),
+                )
             {
                 return Err(err(
                     StatusCode::BAD_REQUEST,

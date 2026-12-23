@@ -521,9 +521,7 @@ fn wave25a_change_zone_hand_exile_library_and_owner_battlefield() {
     );
 
     // Honest refusals: Kitesail Freebooter (`Duration$ UntilHostLeavesPlay` from Hand),
-    // Deep-Cavern Bat (private `"look at"` opponent's hand), Painful Memories (private `"look at"`
-    // to top of library), Nautiloid Ship (unlinked `ExileGraveyard` producer), Show and Tell /
-    // Exhume (multi-player simultaneous entry per CR 101.4), and bare `Card` / `Player.Other`.
+    // Deep-Cavern Bat (private `"look at"` opponent's hand), and bare `Card`.
     for bad in [
         "Name:KitesailRefusal\nManaCost:1 B\nTypes:Creature\nPT:1/2\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ Ex\n\
@@ -533,27 +531,8 @@ fn wave25a_change_zone_hand_exile_library_and_owner_battlefield() {
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ Ex\n\
          SVar:Ex:DB$ ChangeZone | Origin$ Hand | Destination$ Exile | ValidTgts$ Opponent | DefinedPlayer$ Targeted | Chooser$ You | ChangeType$ Card.nonLand | ChangeNum$ 1\n\
          Oracle:When this enters, look at target opponent's hand. You may exile a nonland card from it.",
-        "Name:PainfulMemoriesRefusal\nManaCost:1 B\nTypes:Sorcery\n\
-         A:SP$ ChangeZone | Origin$ Hand | Destination$ Library | LibraryPosition$ 0 | ValidTgts$ Opponent | ChangeType$ Card | ChangeNum$ 1 | IsCurse$ True | Mandatory$ True\n\
-         Oracle:Look at target opponent's hand and choose a card from it. Put that card on top of that player's library.",
-        "Name:NautiloidShipRefusal\nManaCost:4\nTypes:Artifact\n\
-         T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigExileGrave\n\
-         SVar:TrigExileGrave:DB$ ChangeZoneAll | Origin$ Graveyard | Destination$ Exile | ValidTgts$ Player | ChangeType$ Card\n\
-         T:Mode$ DamageDone | ValidSource$ Card.Self | Execute$ TrigPut | CombatDamage$ True | ValidTarget$ Player | TriggerZones$ Battlefield | OptionalDecider$ You\n\
-         SVar:TrigPut:DB$ ChangeZone | Origin$ Exile | Destination$ Battlefield | Hidden$ True | ChangeType$ Creature.ExiledWithSource | GainControl$ True\n\
-         Oracle:When this enters, exile target player's graveyard.\\nWhenever this deals combat damage to a player, you may put a creature card exiled with this onto the battlefield under your control.",
-        "Name:ShowAndTellRefusal\nManaCost:2 U\nTypes:Sorcery\n\
-         A:SP$ ChangeZone | Origin$ Hand | Destination$ Battlefield | ChangeType$ Creature,Artifact,Enchantment,Land | DefinedPlayer$ Player | ChangeNum$ 1\n\
-         Oracle:Each player may put an artifact, creature, enchantment, or land card from their hand onto the battlefield.",
-        "Name:ExhumeRefusal\nManaCost:1 B\nTypes:Sorcery\n\
-         A:SP$ ChangeZone | Origin$ Graveyard | Destination$ Battlefield | ChangeType$ Creature | DefinedPlayer$ Player | ChangeNum$ 1 | Hidden$ True | Mandatory$ True\n\
-         Oracle:Each player puts a creature card from their graveyard onto the battlefield.",
         "Name:NonPermanentHandBfRefusal\nManaCost:2 G\nTypes:Sorcery\n\
          A:SP$ ChangeZone | DefinedPlayer$ Opponent | Origin$ Hand | Destination$ Battlefield | ChangeType$ Card | Optional$ True",
-        "Name:PlayerOtherHandBfRefusal\nManaCost:3 W\nTypes:Creature\nPT:3/3\n\
-         T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ Trig\n\
-         SVar:Trig:DB$ ChangeZone | Origin$ Hand | Destination$ Battlefield | ChangeType$ Artifact,Enchantment | DefinedPlayer$ Player.Other | ChangeNum$ 1\n\
-         Oracle:When this enters, each other player may put an artifact or enchantment card onto the battlefield from their hand.",
     ] {
         assert!(refused(bad), "must refuse:\n{bad}");
     }

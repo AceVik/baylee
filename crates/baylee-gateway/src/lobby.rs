@@ -12,7 +12,9 @@ use bytes::Bytes;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use tokio::sync::{broadcast, mpsc, watch};
 
-mod giant;
+pub(crate) mod giant;
+pub(crate) mod lineup;
+pub(crate) mod pool;
 mod warnings;
 
 /// Lobby state of a game.
@@ -90,6 +92,9 @@ pub struct LobbySeat {
     pub(crate) socket_pending: Option<uuid::Uuid>,
     /// Socket currently announced to the engine. Only this owner may detach it.
     pub(crate) socket_owner: Option<uuid::Uuid>,
+    /// When the last socket went, in seconds. `None` while one is there and
+    /// before the first.
+    pub(crate) socket_lost: Option<u64>,
     /// The authenticated engine confirmed this participation ended: loss,
     /// concession, or a house-held chair after every human stopped playing.
     /// A dropped connection alone never sets this.
@@ -100,6 +105,14 @@ pub struct LobbySeat {
     /// choice, or the deck the host gave an AI — and what the preset is built
     /// from when the game starts.
     pub deck: Option<crate::store::Deck>,
+    /// The decks an AI's chair draws one of at the start (`pool.rs`): none,
+    /// or two and more. While the room waits, `deck` is `None` beside a set;
+    /// once the game runs it is the one that was drawn.
+    pub(crate) pool: Vec<pool::Pooled>,
+    /// The deck the seat bridge in this chair brought or uploaded itself,
+    /// which it plays again once the host takes back the decks it chose.
+    /// Goes with the bridge.
+    pub(crate) brought: Option<Box<crate::store::Deck>>,
     /// Ephemeral check of this exact deck. Never persisted with the game.
     pub(crate) review: Option<Box<warnings::Review>>,
     /// Whether the room's list, chosen over this deck, would turn it away.
@@ -208,9 +221,12 @@ impl LobbySeat {
             central_session: None,
             socket_pending: None,
             socket_owner: None,
+            socket_lost: None,
             participation_ended: false,
             deck_name: String::new(),
             deck: None,
+            pool: Vec::new(),
+            brought: None,
             review: None,
             off_list: false,
             said_ready: false,
@@ -221,12 +237,22 @@ impl LobbySeat {
         }
     }
 
+    /// Since when nobody has been at this chair of a game that began at
+    /// `began`. `None` while its player is there.
+    pub(crate) fn away_since(&self, began: u64) -> Option<u64> {
+        self.socket_owner
+            .is_none()
+            .then(|| self.socket_lost.unwrap_or(began))
+    }
+
     /// Every other source, including lab and previously assigned decks,
     /// defaults to protected. The house fallback has no deck row.
     pub(crate) fn mcp_deck_locked(&self) -> bool {
-        self.deck
-            .as_ref()
-            .is_some_and(|deck| self.mcp_upload.as_ref() != Some(&deck.id))
+        !self.pool.is_empty()
+            || self
+                .deck
+                .as_ref()
+                .is_some_and(|deck| self.mcp_upload.as_ref() != Some(&deck.id))
     }
 
     /// Whether anybody sits here: a player, or a host's delegate, or a
@@ -259,7 +285,7 @@ impl LobbySeat {
         match self.kind {
             SeatKind::Human => {
                 self.occupied()
-                    && self.deck.is_some()
+                    && self.assigned()
                     && self.seat_token_hash.is_some()
                     && self
                         .delegate
@@ -270,6 +296,14 @@ impl LobbySeat {
             // nothing left to wait for.
             SeatKind::Ai => true,
         }
+    }
+
+    /// A player who sat down at a playing table without a deck of their own:
+    /// a draft match, whose decks belong to its pod. Every other table asks
+    /// a player for one before it starts.
+    #[must_use]
+    pub fn drafted(&self) -> bool {
+        self.kind == SeatKind::Human && self.account_id.is_some() && self.deck.is_none()
     }
 
     /// Empties the chair, keeping only which chair it is.
@@ -295,15 +329,19 @@ impl LobbySeat {
     /// A host's delegate does not travel at all: its bridge plays one game
     /// and is gone, and nothing could claim the chair for it at the next
     /// table. The chair waits open, on its side, for the host to seat
-    /// another.
+    /// another, and keeps the set the host gave it.
+    ///
+    /// A set travels and the deck drawn from it does not: the next table
+    /// draws again.
     #[must_use]
     pub fn again(&self) -> Self {
         if self.delegate.is_some() || self.hosted.is_some() {
             let mut open = self.clone();
-            open.vacate();
+            open.vacate_beside_the_set();
             return open;
         }
         Self {
+            deck: self.deck.clone().filter(|_| self.pool.is_empty()),
             seat_token_hash: None,
             review: None,
             mcp_retirement: None,
@@ -312,6 +350,7 @@ impl LobbySeat {
             central_session: None,
             socket_pending: None,
             socket_owner: None,
+            socket_lost: None,
             participation_ended: false,
             said_ready: false,
             ..self.clone()
@@ -1424,11 +1463,7 @@ impl Lobby {
                     you: s.account_id.as_deref() == Some(me),
                     host: s.account_id.is_some() && s.account_id == g.host,
                     deck: s.deck_name.clone(),
-                    format: s
-                        .deck
-                        .as_ref()
-                        .map_or("commander", |d| d.format.as_str())
-                        .to_owned(),
+                    format: s.deck_format().unwrap_or("commander").to_owned(),
                     ready: g.seat_ready(s),
                     // `null` for a chair that plays for itself, which
                     // is every chair at a table with no teams on it.
@@ -1703,9 +1738,12 @@ mod tests {
             central_session: Some(vec![7; 32]),
             socket_pending: Some(uuid::Uuid::now_v7()),
             socket_owner: Some(uuid::Uuid::now_v7()),
+            socket_lost: Some(9),
             participation_ended: false,
             deck_name: "Deck".into(),
             deck: Some(deck()),
+            pool: Vec::new(),
+            brought: None,
             review: None,
             off_list: false,
             said_ready: true,
@@ -2324,6 +2362,7 @@ mod tests {
         assert_eq!(next.central_session, None);
         assert_eq!(next.socket_pending, None);
         assert_eq!(next.socket_owner, None);
+        assert_eq!(next.socket_lost, None);
         assert!(!next.said_ready);
 
         let mut without = next;
@@ -2331,6 +2370,7 @@ mod tests {
         without.central_session.clone_from(&seat.central_session);
         without.socket_pending = seat.socket_pending;
         without.socket_owner = seat.socket_owner;
+        without.socket_lost = seat.socket_lost;
         without.said_ready = seat.said_ready;
         assert_eq!(
             format!("{without:?}"),

@@ -44,7 +44,7 @@ pub(super) fn stamp_arrivals(
 
 /// Whether the client window is focused (or driven passively by `dev-control`).
 pub(crate) fn window_focused(windows: &Query<&Window>) -> bool {
-    windows.iter().any(|w| w.focused)
+    windows.iter().any(crate::quality::in_front)
 }
 
 /// Whether the chat's own parts leave nothing of the conversation to see.

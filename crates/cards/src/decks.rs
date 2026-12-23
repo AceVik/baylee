@@ -268,22 +268,13 @@ pub fn from_lines(
             None => DeckCard::plain(index),
         })
         .collect();
-    if !commanders.is_empty() {
-        let allowed = commanders
-            .iter()
-            .filter_map(|card| crate::formats::identity(card.index))
-            .fold(baylee_core::color::ColorSet::EMPTY, |all, colors| {
-                all.union(colors)
-            });
-        if main
-            .iter()
-            .chain(&sideboard)
-            .any(|card| !card.choices.colors().difference(allowed).is_empty())
-        {
-            return Err(
-                "Cryptic Spires' circled colors exceed the commander's color identity".into(),
-            );
-        }
+    let leaders: Vec<CardIndex> = commanders.iter().map(|card| card.index).collect();
+    if main
+        .iter()
+        .chain(&sideboard)
+        .any(|card| !crate::formats::circles_fit(&leaders, card.index, card.choices.colors()))
+    {
+        return Err("Cryptic Spires' circled colors exceed the commander's color identity".into());
     }
     Ok(LoadedDeck {
         name: name.to_string(),
@@ -493,7 +484,8 @@ impl Leader {
 /// Five ways, and no sixth: both generic `Partner`; `Partner with` naming
 /// **each other**, which is checked in both directions because a card that
 /// names a partner is only paired by the card that names it back; both
-/// `Friends forever`; a Doctor's companion beside a Doctor; and a
+/// `Partner—[text]` with the same text (`Friends forever`, `Survivors`,
+/// `Father & son`, `Character select`; CR 702.124i); a Doctor's companion beside a Doctor; and a
 /// Background beside the card that chooses one. Anything else is two
 /// legendary creatures in one command zone, which is not a deck.
 #[must_use]
@@ -503,7 +495,10 @@ pub fn may_lead_together(a: &Leader, b: &Leader) -> bool {
     }
     match (a.partner, b.partner) {
         (PartnerKind::Partner, PartnerKind::Partner)
-        | (PartnerKind::FriendsForever, PartnerKind::FriendsForever) => true,
+        | (PartnerKind::FriendsForever, PartnerKind::FriendsForever)
+        | (PartnerKind::Survivors, PartnerKind::Survivors)
+        | (PartnerKind::FatherAndSon, PartnerKind::FatherAndSon)
+        | (PartnerKind::CharacterSelect, PartnerKind::CharacterSelect) => true,
         (PartnerKind::PartnerWith(mine), PartnerKind::PartnerWith(theirs)) => {
             mine == b.index && theirs == a.index
         }
@@ -1333,6 +1328,20 @@ mod partner_tests {
             !may_lead_together(&a, &thrasios),
             "friends forever does not pair with partner"
         );
+        let texts = [
+            PartnerKind::FriendsForever,
+            PartnerKind::Survivors,
+            PartnerKind::FatherAndSon,
+            PartnerKind::CharacterSelect,
+            PartnerKind::Partner,
+        ];
+        for one in texts {
+            for other in texts {
+                let a = leader(index::WILSON_REFINED_GRIZZLY, one);
+                let b = leader(index::ZINNIA_VALLEY_S_VOICE, other);
+                assert_eq!(may_lead_together(&a, &b), one == other, "{one:?} {other:?}");
+            }
+        }
 
         let companion = leader(index::ROSE_TYLER, PartnerKind::DoctorsCompanion);
         let mut doctor = leader(index::THE_TENTH_DOCTOR, PartnerKind::None);

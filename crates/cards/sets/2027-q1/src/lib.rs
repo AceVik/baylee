@@ -17,6 +17,8 @@ pub use baylee_cards_base::{filters, generated_tokens, tokens};
 pub mod abyssal_lotus;
 #[path = "nau/calmwater_mentor.rs"]
 pub mod calmwater_mentor;
+#[path = "nau/goramou_the_coral_taken.rs"]
+pub mod goramou_the_coral_taken;
 #[path = "nau/ring_of_unity.rs"]
 pub mod ring_of_unity;
 #[path = "nau/salinae_the_ocean_mother.rs"]
@@ -25,3 +27,7 @@ pub mod salinae_the_ocean_mother;
 pub mod shimmering_citadel;
 #[path = "nau/tecton_malignant_ruin.rs"]
 pub mod tecton_malignant_ruin;
+#[path = "nac/the_noble_serpent.rs"]
+pub mod the_noble_serpent;
+#[path = "nac/xeketh_revenist_faithful.rs"]
+pub mod xeketh_revenist_faithful;

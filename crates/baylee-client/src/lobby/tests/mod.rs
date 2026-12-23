@@ -12,6 +12,7 @@
 
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 mod adventure;
+mod ai_decks;
 mod builder;
 mod builder_wp4;
 mod card_fill;
@@ -175,7 +176,7 @@ pub(in crate::lobby) fn settle(app: &mut App) {
 
 /// The presses a player can make: every control drawn, less the kit's
 /// disabled ones (drawn and focusable for their reason, answering nothing).
-fn presses(app: &mut App) -> Vec<Press> {
+pub(in crate::lobby) fn presses(app: &mut App) -> Vec<Press> {
     let mut query = app
         .world_mut()
         .query_filtered::<&Press, Without<crate::shellkit::controls::Disabled>>();
@@ -301,7 +302,7 @@ fn collect_linked_sentence_text(world: &World, entity: Entity, out: &mut String)
 }
 
 /// Moves the app into a phase and lets that transition's systems run.
-fn phase(app: &mut App, next: DuelPhase) {
+pub(in crate::lobby) fn phase(app: &mut App, next: DuelPhase) {
     app.world_mut()
         .resource_mut::<NextState<DuelPhase>>()
         .set(next);

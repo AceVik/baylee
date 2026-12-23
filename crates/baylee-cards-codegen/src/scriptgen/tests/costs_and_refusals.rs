@@ -397,6 +397,16 @@ fn a_cost_is_not_split_inside_its_own_brackets() {
         body.abilities,
         ["activated!(cost!(\"{2}\", TapSelf, SacrificeSelf), &[Effect::gain_life(3)])"]
     );
+    // Ovinomancer's script names the return first; the source is tapped while
+    // it is still there.
+    let returned = read(
+        "Name:X\nManaCost:no cost\nTypes:Artifact\n\
+         A:AB$ GainLife | Cost$ Return<1/CARDNAME> T | LifeAmount$ 3\n",
+    );
+    assert_eq!(
+        returned.abilities,
+        ["activated!(cost!(TapSelf, ReturnSelfToHand), &[Effect::gain_life(3)])"]
+    );
 
     let quirion = read(
         "Name:Quirion Ranger\nManaCost:G\nTypes:Creature Elf Ranger\nPT:1/1\n\
@@ -800,7 +810,7 @@ fn a_static_ability_refuses_what_it_cannot_say() {
     assert!(refused(
         "Name:X\nTypes:Creature\n\
          S:Mode$ Continuous | Affected$ Creature.YouCtrl | AddPower$ 1 | \
-         IsPresent$ Island.YouCtrl | PresentCompare$ EQ2\n"
+         IsPresent$ Island.YouCtrl | PresentCompare$ NE2\n"
     ));
     // A mode that is not Continuous is not this rule.
     assert!(refused(
@@ -1184,7 +1194,7 @@ fn flashback_reads_its_complete_supported_cost() {
     for script in [
         "Name:X\nTypes:Instant\nK:Flashback:",
         "Name:X\nTypes:Instant\nK:Flashback:T",
-        "Name:X\nTypes:Instant\nK:Flashback:Discard<1/Card>",
+        "Name:X\nTypes:Instant\nK:Flashback:Reveal<1/Card>",
         "Name:X\nTypes:Instant\nK:Flashback:Return<1/CARDNAME>",
         "Name:X\nTypes:Instant\nK:Flashback:1 R:Unexpected",
     ] {
@@ -4151,7 +4161,6 @@ fn wave14a_modular_soulbond_renown_and_refusals() {
     );
 
     for bad in [
-        "Name:ModSun\nManaCost:3\nTypes:Artifact Creature\nPT:0/0\nK:Modular:Sunburst",
         "Name:ModBare\nManaCost:1\nTypes:Artifact Creature\nPT:0/0\nK:Modular",
         "Name:ModSpell\nManaCost:1\nTypes:Instant\nK:Modular:1\nA:SP$ Draw | NumCards$ 1",
         "Name:RenZero\nManaCost:W\nTypes:Creature\nPT:1/1\nK:Renown:0",
@@ -4945,7 +4954,7 @@ fn wave18a_planeswalker_loyalty_cost_refusals() {
     for (script, expected) in [
         (
             "Name:BadX\nTypes:Legendary Planeswalker\nLoyalty:3\n\
-             A:AB$ Draw | Cost$ SubCounter<X/LOYALTY> | Planeswalker$ True | NumCards$ X\n\
+             A:AB$ Draw | Cost$ AddCounter<X/LOYALTY> | Planeswalker$ True | NumCards$ X\n\
              SVar:X:Count$xPaid",
             "a variable-X loyalty cost",
         ),
@@ -5038,7 +5047,8 @@ fn wave18a_planeswalker_loyalty_modifier_refusals() {
         ),
         (
             "Name:BadCond\nTypes:Legendary Planeswalker\nLoyalty:3\n\
-             A:AB$ Draw | Cost$ AddCounter<1/LOYALTY> | Planeswalker$ True | Condition$ Threshold | NumCards$ 1",
+             A:AB$ Draw | Cost$ AddCounter<1/LOYALTY> | Planeswalker$ True | CheckSVar$ X | SVarCompare$ GE3 | NumCards$ 1\n\
+             SVar:X:Count$LifeYouLostThisTurn",
             "an activation condition on a loyalty ability",
         ),
         (
@@ -5614,7 +5624,7 @@ fn wave20a_mana_spend_riders_and_triggers_when_spent() {
         "Name:X\nTypes:Land\nA:AB$ Mana | Cost$ T | Produced$ G | AddsKeywords$ Riot | AddsKeywordsValid$ Spell.Creature",
         "Name:X\nTypes:Land\nA:AB$ Mana | Cost$ T | Produced$ G | RestrictValid$ Spell.Creature | AddsKeywords$ Haste | AddsKeywordsValid$ Spell.Creature",
         "Name:X\nTypes:Land\nA:AB$ Mana | Cost$ T | Produced$ Any | AddsCounters$ Card.Creature_M1M1_1",
-        "Name:X\nTypes:Land\nA:AB$ Mana | Cost$ T | Produced$ G | TriggersWhenSpent$ T\nSVar:T:Mode$ SpellCast | ValidCard$ Creature | Execute$ G\nSVar:G:DB$ GainLife | LifeAmount$ 2",
+        "Name:X\nTypes:Land\nA:AB$ Mana | Cost$ T | Produced$ G | TriggersWhenSpent$ T\nSVar:T:Mode$ SpellCast | ValidCard$ Creature | Execute$ G\nSVar:G:DB$ Mill | NumCards$ 2",
         "Name:X\nTypes:Land\nA:AB$ Mana | Cost$ T | Produced$ U | TriggersWhenSpent$ T\nSVar:T:Mode$ SpellAbilityCast | ValidSA$ Spell,Activated | Execute$ C\nSVar:C:DB$ CopySpellAbility | Defined$ TriggeredSpellAbility | MayChooseTarget$ True",
     ] {
         assert!(refused(bad), "must refuse: {bad}");

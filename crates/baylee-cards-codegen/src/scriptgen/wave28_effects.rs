@@ -133,7 +133,7 @@ impl Tx<'_> {
             })
     }
 
-    fn resolves_to_card_power(&self, raw: &str) -> bool {
+    pub(super) fn resolves_to_card_power(&self, raw: &str) -> bool {
         let trimmed = raw.trim();
         trimmed == "Count$CardPower"
             || self
@@ -1632,7 +1632,7 @@ impl Tx<'_> {
              watch: TriggerRemember::None, duration: {delayed_dur} }}, \
              condition: None, targets: Some(TargetReq::one(TargetSpec::ObjectOfEventPlayer(&{tgt_static}))), \
              remember: TriggerRemember::None, \
-             effects: &[Effect::EventObjectDealsDamage {{ amount: Amount::EventAmount, target: TargetSpec::Target }}] }}"
+             effects: &[Effect::EventObjectDealsDamage {{ amount: Amount::EventAmount, target: TargetSpec::ObjectOfEventPlayer(&{tgt_static}) }}] }}"
         )])
     }
 

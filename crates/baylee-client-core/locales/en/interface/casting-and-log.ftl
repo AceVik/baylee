@@ -89,6 +89,9 @@ TargetingFor = Targets for { $source }
 # Target selection explanation or explicit shortcut.
 TargetingSecond = Second target clause
 
+# The rule of a target choice whose total is limited, under its question.
+TargetingTotal = Name one target at a time. Only what still fits the total is offered; name none to finish.
+
 # Target selection explanation or explicit shortcut.
 # Exact target count, available choices and current selection.
 # Arguments: min, max, count, selected
@@ -186,13 +189,7 @@ StackAlwaysYes = Always yes
 StackAlwaysNo = Always no
 
 # Stack automation control.
-StackResetRules = Reset ability automation
-
-# Stack automation control.
 StackNoPolicy = This entry has no reusable card ability.
-
-# Stack automation control.
-StackPolicyHint = Targets and payments still require your decision.
 
 # Stack panel title.
 # Arguments: card, number

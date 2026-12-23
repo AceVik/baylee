@@ -43,7 +43,9 @@ ranked loopback harness. It never queues a match.
 | `deck_mana_filters` | In offline Play, check the alignment of the personal and template tiles, combine colours, switch to colourless and verify the keys stay in place and the library keeps its own filters. |
 | `ranked_loading_plates` | Check the separate player and deck divisions, the opponent's public deck details and both frame sizes on a synthetic 1v1 loading cover. |
 | `ranked_updates` | Publish a new leader on the first open ladder. Check it updates without input, a blank interval or a moving header. |
+| `mana_choices` | Switch Dismember's two Phyrexian symbols to life on the pay row and with `Q`, then strike Gut Shot's only Mountain: Pay sends nothing until the symbol is switched. Click a Forest under three Great Divide Guides and a Chromatic Lantern: five colours and nothing else, and one line in its preview. Photographed at three window sizes. |
 | `protection_borders` | Deal Mirran Crusader, Tolarian Terror and Sword of Fire and Ice, equip the Sword, and check the layers and colours of the borders drawn on the table and in the preview (`/state.cards[].border`, `/state.preview_border`). |
+| `trigger_run` | Two Allies enter beside two Tuktuk Scrappers and a Hagra Diabolist: aim the six triggers together with a counted number of presses, remember an answer and see it given again; and the same run under a thumb on a phone. |
 | `combat_stage` | Declare a flank attack, force a block and photograph the strike in slow motion. Verify damage and the two creatures' destinations. |
 | `site_scenes` | The website's moving pictures, filmed only when `BAYLEE_SITE_FILM` names a directory ([media](media.md) §"Film a scene for the website"). |
 | [`upkeep_dice`](#upkeep-dice-preview) | Roll every face of both dice at the same priority stop and check the results clear without advancing the game. |
@@ -57,6 +59,31 @@ These checks use isolated accounts or local games. The puzzle check does
 not submit a win. The independent replay check runs with
 `cargo test -p baylee-gamehost --lib door_eight` and also covers a refused
 second mana click, two pump timings, two priority settings and both land choices.
+
+### Whole games
+
+`cargo dev e2e whole_` plays games against the house to their end and goes back
+to the lobby, with keys only (`baylee_client_e2e::player`): a duel, a four-seat
+Commander table in German while the window changes size, a Highlander duel in
+Japanese with a deck saved in the run before, and a duel on a table with more
+than forty permanents and a hand of twenty. A key that changes nothing for
+ninety presses fails the test with the question that stood, which is how a
+question no key answers shows itself. Each takes two to eight minutes.
+
+### Losing the connection
+
+The tests in `tests/lost_connection.rs` play on a local guest stack through a
+wire they can break (`baylee_client_e2e::wire`): cut, so every connection
+closes, or quiet, so nothing arrives any more. One plays a whole game over
+four such breaks, the other closes the client in the middle and opens it
+again. Without `BAYLEE_E2E_STACK_PORT` they are skipped, and a server that
+takes accounts or has terms is refused.
+
+```bash
+BAYLEE_TERMS_PATH=off cargo dev stack up --no-client --gateway-port 28776 --state-dir target/wire-stack
+BAYLEE_E2E_STACK_PORT=28776 cargo dev e2e lost_connection
+cargo dev stack down --state-dir target/wire-stack
+```
 
 ## Upkeep dice preview
 

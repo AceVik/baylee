@@ -296,6 +296,18 @@ Back to **296 B** the same day, in the review: the choice is a rider
 the eight bytes every object in every cloned state paid for it bought nothing
 for the others; the rider costs the Emissary one rider entry.
 
+## What a spell may target is boxed (23.12.2026)
+
+`GameObject` **296 → 280 B**. A number of targets that is itself a count
+("up to X target creatures", `TargetConstraint::CountBetween`) carries two
+references, and `GameObject::target_req` held the whole requirement inline on
+every object: 312 B, over the budget. It is one `Option<Box<…>>` now, null on
+everything but a spell or ability with a target on the stack, like the second
+target group beside it, and read through `GameObject::target_req()`. That
+costs one small allocation per targeted spell or ability; the state hash reads
+the same value. The budget was lowered to 280. `state/clone` was not
+re-benched.
+
 ## The snapshot hash names every field (24.09.2026, #122)
 
 `GameState::snapshot_hash` now takes every struct it walks apart by name, so

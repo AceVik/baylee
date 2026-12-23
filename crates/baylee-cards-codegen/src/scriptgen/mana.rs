@@ -216,7 +216,11 @@ impl Tx<'_> {
         Some(out)
     }
 
-    fn take_mana_spend_rider(&self, p: &mut Params, has_restrict: bool) -> Option<ManaSpendRider> {
+    fn take_mana_spend_rider(
+        &mut self,
+        p: &mut Params,
+        has_restrict: bool,
+    ) -> Option<ManaSpendRider> {
         let adds_no_counter = p.take("AddsNoCounter");
         let adds_keywords = p.take("AddsKeywords");
         let adds_counters = p.take("AddsCounters");
@@ -304,11 +308,23 @@ impl Tx<'_> {
     }
 
     fn parse_triggers_when_spent(
-        &self,
+        &mut self,
         trig_name: &str,
         has_restrict: bool,
     ) -> Option<ManaSpendRider> {
-        let deny = || self.deny(format!("`Mana.TriggersWhenSpent$ {trig_name}`"));
+        let refused = format!("`Mana.TriggersWhenSpent$ {trig_name}`");
+        if let Some(rider) = self.read_triggers_when_spent(trig_name, has_restrict) {
+            return Some(rider);
+        }
+        self.deny(refused)
+    }
+
+    fn read_triggers_when_spent(
+        &mut self,
+        trig_name: &str,
+        has_restrict: bool,
+    ) -> Option<ManaSpendRider> {
+        let deny = || None;
         if has_restrict {
             return deny();
         }
@@ -387,6 +403,13 @@ impl Tx<'_> {
                     return deny();
                 }
                 "SpendRider::Copy".to_string()
+            }
+            "Draw" | "GainLife" => {
+                let effects = self.effect_of(&exec_api, &mut ep, None, false, false)?;
+                if !ep.exhausted() {
+                    return deny();
+                }
+                format!("SpendRider::Effects(&[{}])", effects.join(", "))
             }
             _ => return deny(),
         };
@@ -1318,6 +1341,9 @@ impl Tx<'_> {
         ) {
             return Some("Amount::StartingLifeTotal(PlayerRel::You)".to_string());
         }
+        if def == "Count$YourStartingLibrarySize" {
+            return Some("Amount::StartingDeckSize(PlayerRel::You)".to_string());
+        }
         if def == "Count$LifeYouGainedThisTurn" {
             return Some("Amount::LifeGainedThisTurn(PlayerRel::You)".to_string());
         }
@@ -1335,6 +1361,9 @@ impl Tx<'_> {
         }
         if matches!(def, "Count$YourRadCounters" | "Count$YourCountersRAD") {
             return Some("Amount::CountersOnYou(CounterKind::Rad)".to_string());
+        }
+        if def == "Count$YourCountersExperience" {
+            return Some("Amount::CountersOnYou(counters::EXPERIENCE)".to_string());
         }
         if def == "Count$DamageYouTookThisTurn" {
             return Some("Amount::DamageDealtToYouThisTurn".to_string());
@@ -1601,6 +1630,11 @@ impl Tx<'_> {
             let expr = self.filter_expr(basic_valid)?;
             let name = self.body.filter_static("COUNT", &expr);
             return Some(format!("Amount::BasicLandTypesAmong(&{name})"));
+        }
+        if let Some((valid, kind)) = super::lane_filters::subtypes_among(valid) {
+            let expr = self.filter_expr(valid)?;
+            let name = self.body.filter_static("COUNT", &expr);
+            return Some(super::lane_filters::subtype_count(kind, &name));
         }
         if let Some(mv_valid) = valid.strip_suffix("$GreatestCardManaCost")
             && !mv_valid.contains('/')
@@ -1962,6 +1996,9 @@ impl Tx<'_> {
     /// `cmcLE2`, `cmcGE4`, `cmcEQX`, or dynamic Wave 14a `SVar` comparisons
     /// (`Filter::CmcAtMostAmount`, `Filter::CmcEqualsAmount`).
     pub(super) fn cmc_atom(&self, atom: &str) -> Option<String> {
+        if let Some(parity) = Self::lane_effects_parity_atom(atom) {
+            return Some(parity);
+        }
         let (cmp, number) = atom.strip_prefix("cmc")?.split_at_checked(2)?;
         if !number.is_empty() && number.chars().all(|c| c.is_ascii_alphabetic()) {
             let def = self.svars.get(number).map(|s| s.trim());
@@ -2197,7 +2234,8 @@ impl Tx<'_> {
                         "ChangesZoneAll"
                             | "DiscardedAll"
                             | "AttackersDeclared"
-                            | "AttackersDeclaredOneTarget",
+                            | "AttackersDeclaredOneTarget"
+                            | "CounterAddedAll",
                     )
                 ))
         {
@@ -2371,6 +2409,12 @@ impl Tx<'_> {
             let expr = self.filter_expr(sub)?;
             return Some(format!("Amount::BasicLandTypesAmong(&{expr})"));
         }
+        if let Some((sub, kind)) = super::lane_filters::subtypes_among(valid)
+            && !has_dynamic_stat(sub)
+        {
+            let expr = self.filter_expr(sub)?;
+            return Some(super::lane_filters::subtype_count(kind, &expr));
+        }
         if valid.contains('$') || valid.contains('/') || has_dynamic_stat(valid) {
             return None;
         }
@@ -2451,6 +2495,9 @@ impl Tx<'_> {
     }
 
     fn amount_or_count_inner(&mut self, raw: &str) -> Option<String> {
+        if self.lane_effects2_yes.as_deref() == Some(raw.trim()) {
+            return Some("Amount::Players(PlayerRel::RememberedPlayer)".to_string());
+        }
         if let Some(expr) = self.resolution_chosen_amount(raw) {
             return Some(expr);
         }
@@ -2718,6 +2765,8 @@ impl Tx<'_> {
                 parts.push(self.sub_counter_cost(n, kind, token)?);
             } else if let Some((kind, body)) = object_cost(token) {
                 parts.extend(self.object_cost_part(kind, body, token)?);
+            } else if let Some(read) = self.lane_faults_library_cost(token) {
+                parts.extend(read?);
             } else if token.starts_with("Blight<") {
                 parts.push(self.parse_blight_cost_token(token)?);
             } else if token.starts_with("Reveal<") {
@@ -2754,6 +2803,7 @@ impl Tx<'_> {
                 return self.deny(format!("cost `{head}`"));
             }
         }
+        tap_while_it_is_there(&mut parts);
         Some((mana, parts))
     }
 
@@ -3141,7 +3191,8 @@ impl Tx<'_> {
         let multi_parts = (matches!(
             kind,
             "Sac" | "Discard" | "ExileFromGrave" | "Return" | "Exile"
-        ) || (self.in_alternative_cost && kind == "ExileFromHand"))
+        ) || (self.in_alternative_cost && kind == "ExileFromHand")
+            || (self.trigger_mode.is_some() && kind == "tapXType"))
             && n.parse::<usize>()
                 .is_ok_and(|count| (2..=15).contains(&count))
             && !is_self_name;
@@ -3176,7 +3227,9 @@ impl Tx<'_> {
             return Some(vec!["DiscardRandom".to_string(); part_count]);
         }
         let spec = normalize_object_cost_spec(spec, variant, controlled);
-        let expr = if variant == "ExileFromHand" || discard_x || exile_grave_x {
+        let expr = if let Some(own) = self.lane_filter_own_name(&spec) {
+            own
+        } else if variant == "ExileFromHand" || discard_x || exile_grave_x {
             self.filter_expr_in_zone(&spec, true)?
         } else {
             self.filter_expr(&spec)?
@@ -3307,6 +3360,7 @@ fn dynamic_filter_scalar_atom(def: &str) -> Option<String> {
             "Count$YourRadCounters" | "Count$YourCountersRAD" => {
                 "Amount::CountersOnYou(CounterKind::Rad)"
             }
+            "Count$YourCountersExperience" => "Amount::CountersOnYou(counters::EXPERIENCE)",
             "Count$DamageYouTookThisTurn" => "Amount::DamageDealtToYouThisTurn",
             "PlayerCountOpponents$Amount" => "Amount::Players(PlayerRel::Opponent)",
             "PlayerCountPlayers$Amount" => "Amount::Players(PlayerRel::EachPlayer)",
@@ -3485,4 +3539,19 @@ fn has_unscoped_spend_atom(valid: &str) -> bool {
                 || matches!(a, "Self" | "Other" | "StrictlyOther")
         })
     })
+}
+
+/// `Return<1/CARDNAME> T` (Ovinomancer): the parts may be paid in any order (CR
+/// 601.2h), and the source is tapped while it is still there.
+fn tap_while_it_is_there(parts: &mut [String]) {
+    if let Some(tap) = parts.iter().position(|part| part == "TapSelf")
+        && parts[..tap].iter().any(|part| {
+            matches!(
+                part.as_str(),
+                "SacrificeSelf" | "ReturnSelfToHand" | "ExileSelf" | "PutSelfOnLibraryBottom"
+            )
+        })
+    {
+        parts[..=tap].rotate_right(1);
+    }
 }

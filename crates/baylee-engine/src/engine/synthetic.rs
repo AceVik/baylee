@@ -61,6 +61,7 @@ pub fn land_face(name: &'static str) -> FaceDef {
         foretell: None,
         miracle: None,
         entwine: None,
+        modes_instead: None,
         flashback: None,
         flashback_parts: &[],
         beam_me_up: None,
@@ -118,9 +119,9 @@ pub fn land(index: u32, name: &'static str, abilities: &'static [AbilityDef]) ->
         keywords: KeywordSet::EMPTY,
         commander: CommanderRule::NotEligible,
         partner: baylee_cards_dsl::PartnerKind::None,
-        fuse: false,
         coverage: Coverage::Implemented,
         abilities,
+        ..CardDef::DEFAULT
     }))
 }
 
@@ -170,9 +171,9 @@ pub fn creature(
         keywords: KeywordSet::EMPTY,
         commander: CommanderRule::NotEligible,
         partner: baylee_cards_dsl::PartnerKind::None,
-        fuse: false,
         coverage: Coverage::Implemented,
         abilities: &[],
+        ..CardDef::DEFAULT
     }))
 }
 
@@ -260,7 +261,7 @@ pub fn preset_both(seed: u64, battlefield: &[u32], theirs: &[u32]) -> GamePreset
         seed,
         house_rules: HouseRules {
             starting_player: Some(0),
-            ..HouseRules::default()
+            ..super::testkit::house_rules()
         },
         modifiers: vec![],
         prints: vec![PrintInfo {

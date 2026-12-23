@@ -121,6 +121,7 @@ fn zone_matches_grant(
         AltCastZones::ExiledByYou => {
             obj.zone == Zone::Exile && obj.riders.contains(&Rider::ExiledBy(player))
         }
+        AltCastZones::OwnExile => obj.zone == Zone::Exile && obj.owner == player,
     }
 }
 
@@ -320,8 +321,10 @@ fn harmonize_cost_matches_face(
     def: &'static CardDef,
     face: usize,
 ) -> Option<ManaCost> {
-    let Modifier::GrantsHarmonizeManaCost = effect.modifier else {
-        return None;
+    let cost = match effect.modifier {
+        Modifier::GrantsHarmonizeManaCost => def.faces[face].mana_cost,
+        Modifier::Harmonize(cost) => cost,
+        _ => return None,
     };
     if obj.zone != Zone::Graveyard
         || obj.zone_owner != Some(player)
@@ -329,11 +332,11 @@ fn harmonize_cost_matches_face(
             .types
             .intersects(TypeSet::INSTANT.union(TypeSet::SORCERY))
         || !crate::effects::applies_to(state, effect, obj)
-        || !super::has_a_printed_cost(&def.faces[face].mana_cost)
+        || !super::has_a_printed_cost(&cost)
     {
         return None;
     }
-    Some(def.faces[face].mana_cost)
+    Some(cost)
 }
 
 fn targeted_gy_grant_matches_face(
@@ -445,7 +448,8 @@ pub(crate) fn alt_cast_graveyard_land_zone_open(state: &GameState, player: Playe
                 AltCastZones::Zones(zs) => zs.iter().any(|z| Zone::Graveyard.matches_ref(*z)),
                 AltCastZones::TopOfLibrary
                 | AltCastZones::LinkedExile
-                | AltCastZones::ExiledByYou => false,
+                | AltCastZones::ExiledByYou
+                | AltCastZones::OwnExile => false,
             };
             reaches_gy
                 && effect_allows_player(state, effect, player, grant.who, grant.once_per_turn)
@@ -468,7 +472,7 @@ pub(crate) fn consume_alt_cast_land_allowance(
     let face_up = super::playable_exile_projection(state, player, raw);
     let obj: &GameObject = &face_up;
     let mut unlimited_rider: Option<ZonePlayCastRider> = None;
-    let mut once_choice: Option<(EffectId, ZonePlayCastRider)> = None;
+    let mut once_choice: Option<(EffectId, ZonePlayCastRider, bool)> = None;
     for effect in state.effects.iter() {
         let Some(grant) = as_zone_play_grant(&effect.modifier) else {
             continue;
@@ -492,7 +496,7 @@ pub(crate) fn consume_alt_cast_land_allowance(
             && zone_matches_grant(state, player, effect, obj, grant.zones)
             && effect_matches_land_object(state, effect, obj)
         {
-            if !grant.once_per_turn {
+            if !grant.once_per_turn && !state.effects.shares_uses(effect.id) {
                 if grant.rider == ZonePlayCastRider::None {
                     return ZonePlayCastRider::None;
                 }
@@ -500,15 +504,18 @@ pub(crate) fn consume_alt_cast_land_allowance(
                 continue;
             }
             if once_choice.is_none() {
-                once_choice = Some((effect.id, grant.rider));
+                once_choice = Some((effect.id, grant.rider, grant.once_per_turn));
             }
         }
     }
     if let Some(rider) = unlimited_rider {
         return rider;
     }
-    if let Some((id, rider)) = once_choice {
-        state.per_turn.graveyard_allowances_used.push((player, id));
+    if let Some((id, rider, once_per_turn)) = once_choice {
+        if once_per_turn {
+            state.per_turn.graveyard_allowances_used.push((player, id));
+        }
+        state.effects.spend_shared_use(id);
         return rider;
     }
     ZonePlayCastRider::None
@@ -598,7 +605,7 @@ pub(crate) fn alt_cast_zone_spell_open(
                 && player == effect.controller
                 && crate::effects::applies_to(state, effect, obj)
         }
-        Modifier::GrantsHarmonizeManaCost => {
+        Modifier::GrantsHarmonizeManaCost | Modifier::Harmonize(_) => {
             obj.zone == Zone::Graveyard
                 && obj.zone_owner == Some(player)
                 && crate::effects::applies_to(state, effect, obj)
@@ -752,7 +759,7 @@ fn collect_effect_grant_options(
                 false,
             )
         }
-        Modifier::GrantsHarmonizeManaCost => {
+        Modifier::GrantsHarmonizeManaCost | Modifier::Harmonize(_) => {
             if !(0..def.faces.len()).any(|face| {
                 harmonize_cost_matches_face(state, player, effect, obj, def, face).is_some()
             }) {
@@ -762,7 +769,10 @@ fn collect_effect_grant_options(
                 true,
                 false,
                 false,
-                AltCastPrice::Normal,
+                match effect.modifier {
+                    Modifier::Harmonize(cost) => AltCastPrice::Mana(cost),
+                    _ => AltCastPrice::Normal,
+                },
                 true,
                 false,
                 true,
@@ -808,7 +818,9 @@ fn collect_effect_grant_options(
                 return;
             };
             let (exile_gy, finality, death_life, leave_exile) = match grant.rider {
-                ZonePlayCastRider::None => (false, false, None, false),
+                ZonePlayCastRider::None | ZonePlayCastRider::LandsEnterTapped => {
+                    (false, false, None, false)
+                }
                 ZonePlayCastRider::ExileInsteadOfGraveyard => (true, false, None, false),
                 ZonePlayCastRider::EntryFinality => (false, true, None, false),
                 ZonePlayCastRider::GrantDeathExileAndGainLife(life) => {

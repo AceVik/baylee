@@ -2,8 +2,9 @@
 //! cast, False Orders' re-block taken, and the piles split by strength.
 
 use super::*;
-use baylee_cards_dsl::{Amount, Effect, PlayerRel};
+use baylee_cards_dsl::{Amount, Effect, MultiPlayerChoice, MultiPlayerChoiceAggregate, PlayerRel};
 use baylee_core::ids::AbilityRef;
+use baylee_engine::choice::{CastModeDesc, CastModeKind};
 use baylee_engine::engine::DecisionContext;
 use baylee_view::AttackerView;
 
@@ -270,6 +271,38 @@ fn raging_river_labels_the_side_that_stops_the_attacker_least() {
         ask(vec![vec![obj(5), obj(6)], vec![obj(7)]]),
         PlayerAction::ChooseMode(0)
     );
+}
+
+/// A pile that lies face down is weighed by its number of cards and nothing
+/// else: it names no card this seat could read. The better pile is taken for
+/// the seat's own hand and the worse one given to an opponent's.
+#[test]
+fn a_face_down_pile_counts_its_cards() {
+    let hidden = |n: u32| (0..n).map(ObjectId::face_down_in_pile).collect::<Vec<_>>();
+    let ask = |mine: bool, down: u32, up: Vec<ObjectId>| {
+        let mut v = view(0, &[20, 20], vec![]);
+        v.looking_at = [20, 21]
+            .map(|slot| {
+                let card = permanent(obj(slot), ME, 2);
+                carded(card, "Grizzly Bears", TypeSet::CREATURE)
+            })
+            .to_vec();
+        v.stack = vec![permanent(obj(9), if mine { ME } else { THEM }, 0)];
+        agent().act(
+            &v,
+            &Pending::ChoosePile {
+                player: ME,
+                piles: vec![hidden(down), up],
+                label: None,
+            },
+        )
+    };
+    let (down, up) = (PlayerAction::ChooseMode(0), PlayerAction::ChooseMode(1));
+    assert_eq!(ask(true, 3, vec![obj(20)]), down);
+    assert_eq!(ask(true, 1, vec![obj(20), obj(21)]), up);
+    assert_eq!(ask(true, 0, vec![obj(20)]), up);
+    assert_eq!(ask(false, 3, vec![obj(20)]), up);
+    assert_eq!(ask(false, 0, vec![obj(20)]), down);
 }
 
 #[test]
@@ -565,5 +598,177 @@ fn graft_never_buffs_opponent_and_endure_favors_evasive_attackers_over_vanilla()
             },
         ),
         PlayerAction::YesNo(false)
+    );
+}
+
+/// "Each player may …", asked by an opponent's card: a new hand for a small
+/// one, life rather than a card only while there is enough of it, and a fair
+/// trade only where others pay for it too.
+#[test]
+fn an_offer_to_every_player_is_taken_for_this_seats_own_gain() {
+    const ASK: &[Effect] = &[Effect::AskPlayers {
+        players: PlayerRel::EachPlayer,
+        needs: baylee_cards_dsl::AskNeeds::Nothing,
+    }];
+    static WHEEL: [Effect; 1] = [Effect::CaptureAffected {
+        first: ASK,
+        then: &[
+            Effect::DiscardHand {
+                who: PlayerRel::RememberedPlayer,
+            },
+            Effect::DrawCardsFor {
+                amount: Amount::Fixed(5),
+                who: PlayerRel::RememberedPlayer,
+            },
+        ],
+    }];
+    static TOLL: [Effect; 1] = [Effect::CaptureAffected {
+        first: ASK,
+        then: &[
+            Effect::DiscardForPlayers {
+                who: PlayerRel::RememberedPlayer,
+                count: 1,
+            },
+            Effect::LoseLife {
+                amount: Amount::Fixed(3),
+                target: PlayerRel::UnrememberedPlayer,
+            },
+        ],
+    }];
+    static TRADE: [Effect; 1] = [Effect::CaptureAffected {
+        first: ASK,
+        then: &[
+            Effect::DrawCardsFor {
+                amount: Amount::Fixed(1),
+                who: PlayerRel::RememberedPlayer,
+            },
+            Effect::DrawCards {
+                amount: Amount::Players(PlayerRel::RememberedPlayer),
+            },
+        ],
+    }];
+    static QUEST: [Effect; 1] = [Effect::CaptureAffected {
+        first: ASK,
+        then: &[Effect::PlayersSearch {
+            players: PlayerRel::RememberedPlayer,
+            filter: &baylee_cards_dsl::Filter::LAND,
+            count: Amount::Fixed(1),
+            find: &baylee_cards_dsl::Find::BATTLEFIELD,
+            shuffle: baylee_cards_dsl::SearchShuffle::Searched,
+        }],
+    }];
+    let ask = |effects: &'static [Effect], lives: &[i32], hand: u32, library: u32| {
+        let mut v = view(0, lives, vec![creature(7, THEM, 1, 1)]);
+        v.seats[0].hand_count = hand;
+        v.seats[0].library_count = library;
+        let answer = agent().act_with_context(
+            &v,
+            &may(None),
+            &DecisionContext {
+                source: Some(obj(7)),
+                effects,
+                ..Default::default()
+            },
+        );
+        answer == PlayerAction::YesNo(true)
+    };
+    assert!(ask(&WHEEL, &[20, 20], 2, 40), "five cards for two");
+    assert!(!ask(&WHEEL, &[20, 20], 6, 40), "five cards for six");
+    assert!(!ask(&WHEEL, &[20, 20], 2, 5), "the last five cards");
+    assert!(!ask(&TOLL, &[20, 20], 2, 40), "a card for three life");
+    assert!(ask(&TOLL, &[3, 20], 2, 40), "or the game");
+    assert!(ask(&QUEST, &[20, 20], 2, 40), "a land for nothing");
+    assert!(!ask(&TRADE, &[20, 20], 2, 40), "a card each in a duel");
+    assert!(ask(&TRADE, &[20, 20, 20, 20], 2, 40), "a card each of four");
+}
+
+/// "Its controller may search their library" is read as the search it is, so
+/// that whoever is asked takes it; beside another "you may" of the same ability
+/// it is not, because the context does not say which of the two is asked.
+#[test]
+fn an_offered_search_is_read_only_where_nothing_else_is_offered() {
+    use baylee_cards_dsl::{Filter, Find};
+    const OTHERS: PlayerRel = PlayerRel::ControllerOfTarget;
+    static SEARCH: [Effect; 1] = [Effect::SearchLibraryOf {
+        library: OTHERS,
+        owner_searches: true,
+        filter: &Filter::BASIC_LAND,
+        mana_value: None,
+        finds: &[Find::BATTLEFIELD],
+        optional: false,
+    }];
+    static DRAW: [Effect; 1] = [Effect::draw(1)];
+    let offer = Effect::MayDoFor {
+        player: OTHERS,
+        effects: &SEARCH,
+    };
+    let other = Effect::MayDo { effects: &DRAW };
+    assert_eq!(optional::may_branch(&[offer]), Some(Ok(&SEARCH[..])));
+    assert_eq!(optional::may_branch(&[offer, offer]), Some(Ok(&SEARCH[..])));
+    assert_eq!(optional::may_branch(&[offer, other]), Some(Err(())));
+    assert_eq!(optional::may_branch(&[other, offer]), Some(Ok(&DRAW[..])));
+}
+
+/// "That player faces a villainous choice — they sacrifice a creature, or
+/// they lose 2 life and you draw a card": the creature is worth more than
+/// two life, until those are the last two.
+#[test]
+fn a_villainous_choice_is_answered_with_what_hurts_less() {
+    static FACED: [Effect; 1] = [Effect::PlayersChooseMode(MultiPlayerChoice {
+        players: PlayerRel::DamagedPlayer,
+        labels: &["They sacrifice a creature", "They lose 2 life"],
+        branches: &[
+            &[Effect::SacrificeFilter {
+                who: PlayerRel::EventPlayer,
+                filter: &baylee_cards_dsl::Filter::CREATURE,
+            }],
+            &[
+                Effect::LoseLife {
+                    amount: Amount::Fixed(2),
+                    target: PlayerRel::EventPlayer,
+                },
+                Effect::DrawCards {
+                    amount: Amount::Fixed(1),
+                },
+            ],
+        ],
+        secret: false,
+        aggregate: MultiPlayerChoiceAggregate::PerModeChooser,
+    })];
+    let answer = |life: i32, mine: Vec<PublicObject>| {
+        let mut board = vec![creature(7, THEM, 5, 5)];
+        board.extend(mine);
+        let v = view(0, &[life, 20], board);
+        let mode = |index: usize| CastModeDesc {
+            index: u32::try_from(index).expect("small"),
+            kind: CastModeKind::Mode(index),
+            cost: baylee_core::mana::ManaCost::ZERO,
+        };
+        agent().act_with_context(
+            &v,
+            &Pending::ChooseCastMode {
+                player: v.seat,
+                object: obj(7),
+                options: vec![mode(0), mode(1)],
+            },
+            &DecisionContext {
+                source: Some(obj(7)),
+                effects: &FACED,
+                ..Default::default()
+            },
+        )
+    };
+    assert_eq!(
+        answer(20, vec![creature(1, ME, 6, 6)]),
+        PlayerAction::ChooseMode(1)
+    );
+    assert_eq!(
+        answer(2, vec![creature(1, ME, 6, 6)]),
+        PlayerAction::ChooseMode(0)
+    );
+    assert_eq!(
+        answer(20, vec![]),
+        PlayerAction::ChooseMode(0),
+        "nothing to sacrifice"
     );
 }

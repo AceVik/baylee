@@ -128,6 +128,96 @@ fn dig_remember_changed_exile_with_event_step_and_permission() {
     );
 }
 
+/// The script has one parameter for both permissions, so the sentence decides:
+/// "cast" leaves out the land face of the exiled card, "play" allows it.
+#[test]
+fn the_printed_word_decides_between_casting_and_playing_an_exiled_card() {
+    let script = |sentence: &str| {
+        format!(
+            "Name:Theft Probe\nManaCost:2 B\nTypes:Creature Shade\nPT:2/2\n\
+             T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ DigTop\n\
+             SVar:DigTop:DB$ Dig | Defined$ You | DigNum$ 1 | ChangeNum$ All | DestinationZone$ Exile | RememberChanged$ True | SubAbility$ Allow\n\
+             SVar:Allow:DB$ Effect | Duration$ Permanent | RememberObjects$ Remembered | ForgetOnMoved$ Exile | StaticAbilities$ Permit\n\
+             SVar:Permit:Mode$ Continuous | MayPlay$ True | Affected$ Card.IsRemembered | AffectedZone$ Exile | Description$ {sentence}"
+        )
+    };
+    for (sentence, permission) in [
+        ("You may cast it from exile.", "ExilePermission::cast("),
+        ("You may play it from exile.", "ExilePermission::play("),
+        (
+            "You may play it from exile. If you may cast it, any mana will do.",
+            "ExilePermission::play(",
+        ),
+    ] {
+        let body = read_w26e(&script(sentence));
+        assert!(
+            body.abilities[0].contains(permission),
+            "{sentence}: {}",
+            body.abilities[0]
+        );
+    }
+}
+
+/// "Except it has 'At the beginning of the end step, sacrifice (exile) this
+/// token'" is the token's own ability; "sacrifice (exile) it at the beginning of
+/// the next end step" is a delayed one of whoever made the token.
+#[test]
+fn a_copy_that_says_to_end_itself_has_that_ability() {
+    let read = |parameter: &str, deed: &str| {
+        let sentence = if parameter == "AtEOTTrig" {
+            format!(
+                "Create a token that's a copy of target creature you control, except it has haste and \"At the beginning of the end step, {} this token.\"",
+                deed.to_ascii_lowercase()
+            )
+        } else {
+            format!(
+                "Create a token that's a copy of target creature you control, except it has haste. {deed} it at the beginning of the next end step."
+            )
+        };
+        [
+            format!(
+                "Name:Copy Probe\nManaCost:2 R\nTypes:Sorcery\n\
+                 A:SP$ CopyPermanent | ValidTgts$ Creature.YouCtrl | AddKeywords$ Haste | {parameter}$ {deed}\n\
+                 Oracle:{sentence}"
+            ),
+            // The same words on a card that copies what it exiled.
+            format!(
+                "Name:Copy Probe\nManaCost:2 R\nTypes:Sorcery\n\
+                 A:SP$ ChangeZone | Origin$ Graveyard | Destination$ Exile | ValidTgts$ Creature | RememberChanged$ True | SubAbility$ Copy\n\
+                 SVar:Copy:DB$ CopyPermanent | Defined$ Remembered | AddKeywords$ Haste | {parameter}$ {deed} | SubAbility$ End\n\
+                 SVar:End:DB$ Cleanup | ClearRemembered$ True\n\
+                 Oracle:{sentence}"
+            ),
+        ]
+    };
+    for (deed, effect, cleanup) in [
+        (
+            "Sacrifice",
+            "&[Effect::SacrificeSelf]",
+            "CopyCleanup::SacrificeAtNextEndStep",
+        ),
+        (
+            "Exile",
+            "&[Effect::exile(TargetSpec::ThisObject)]",
+            "CopyCleanup::ExileAtNextEndStep",
+        ),
+    ] {
+        for script in read("AtEOTTrig", deed) {
+            let own = read_w26e(&script).abilities[0].clone();
+            assert!(own.contains("CopyMod::GrantAbility(&triggered!("), "{own}");
+            assert!(own.contains(effect), "{own}");
+            assert!(own.contains("CopyCleanup::None"), "{own}");
+            // The parameter without the printed ability says nothing.
+            assert!(refused_w26e(&script.replace(['"'], "")), "{script}");
+        }
+        for script in read("AtEOT", deed) {
+            let delayed = read_w26e(&script).abilities[0].clone();
+            assert!(!delayed.contains("GrantAbility"), "{delayed}");
+            assert!(delayed.contains(cleanup), "{delayed}");
+        }
+    }
+}
+
 #[test]
 fn permanent_exile_permission_outlives_the_trigger_source() {
     let script = "Name:Theft Probe\nManaCost:2 B\nTypes:Enchantment\n\

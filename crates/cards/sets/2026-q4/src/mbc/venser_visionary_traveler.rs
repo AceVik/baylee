@@ -17,7 +17,7 @@ card!(
     scryfall_id = "24c9aafe-95d0-47c1-996e-21befbcaa578",
     color_identity = ColorSet::from_slice(&[Color::Blue, Color::White]),
     commander = CommanderRule::ExplicitlyAllowed,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Venser, Visionary Traveler",
         mana_cost = mana!("{3}{W}{U}"),

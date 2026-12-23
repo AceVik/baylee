@@ -223,7 +223,7 @@ pub struct LobbyState {
     pub(crate) room_setup_seat: Option<u8>,
     starts: room::presets::State,
     team_batch: Option<room::teams::Batch>,
-    matching_decks: bool,
+    ai_decks: room::aidecks::State,
     place_picker: Option<room::places::Picker>,
     room_detail: Option<(String, client_core::lobby::GameSeat)>,
     room_target: Option<room::teams::Edit>,
@@ -728,7 +728,7 @@ impl LobbyState {
             room_setup_seat: None,
             starts: room::presets::State::default(),
             team_batch: None,
-            matching_decks: false,
+            ai_decks: room::aidecks::State::default(),
             place_picker: None,
             room_detail: None,
             room_target: None,
@@ -1140,6 +1140,9 @@ enum Reply {
     LibrarySession(central::Handle, Box<Reply>),
     #[cfg(not(target_arch = "wasm32"))]
     PlayDeck(Box<http::submitted::Prepared>),
+    // PLATFORM(browser): lent decks come with the account code.
+    #[cfg(not(target_arch = "wasm32"))]
+    PlayDecks(Box<http::submitted::set::Prepared>),
     #[cfg(not(target_arch = "wasm32"))]
     SubmittedLook(Box<http::submitted::worn::Selection>, Box<Reply>),
     #[cfg(not(target_arch = "wasm32"))]
@@ -1202,8 +1205,17 @@ enum Reply {
     Replays(client_core::replay::library::ReplayPage),
     /// A page of the archived ones (`?archived=true`).
     ReplaysArchived(client_core::replay::library::ReplayPage),
+    /// The page of the account's games (or its archived ones) that was asked
+    /// for did not come.
+    ReplaysUnread {
+        archived: bool,
+    },
     /// A replay change the gateway refused (archive, share), in its words.
-    ReplayRefused(String),
+    ReplayRefused {
+        why: String,
+    },
+    /// What came of the end sheet's consent (§18.2).
+    ReplayShare(replays::ShareAnswer),
     /// An auto-save in the deck builder finished. `archived`: the gateway
     /// kept the state it replaced in the deck's history.
     AutoSaved {
@@ -1233,6 +1245,11 @@ enum Expect {
     BanlistDeleted(String),
     /// A table's list; a `404` is a table that has none.
     RoomList,
+    /// Which decks a table's AIs draw from; a `404` with no body is a
+    /// gateway that knows one deck a chair.
+    ChairDecks,
+    /// A chair's decks were set; a gateway without the route is told apart.
+    ChairChoice,
     Library(client_core::lobby::library::Request),
     /// `{"token":…}`.
     LoggedIn,

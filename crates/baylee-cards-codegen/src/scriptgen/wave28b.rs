@@ -11,21 +11,25 @@ use super::{
 };
 
 impl Tx<'_> {
-    /// Whether `trigger` is one of the six `baylee-engine` damage triggers that
+    /// Whether `trigger` is one of the eight `baylee-engine` damage triggers that
     /// bind `event_object = damage_source` in `trigger/events.rs`.
     pub(super) fn wave28b_trigger_binds_damage_source(trigger: &str) -> bool {
         trigger.starts_with("Trigger::DealsDamageToPlayer {")
             || trigger.starts_with("Trigger::DealsCombatDamageToPlayer(")
             || trigger.starts_with("Trigger::OneOrMoreDealCombatDamageToPlayer(")
+            || trigger.starts_with("Trigger::GroupDealsCombatDamageToPlayer(")
             || trigger.starts_with("Trigger::DealsCombatDamageToYou(")
             || trigger.starts_with("Trigger::DealsCombatDamage(")
             || trigger.starts_with("Trigger::DealsCombatDamageToPlayerOrPlaneswalker(")
+            || trigger.starts_with("Trigger::DealsCombatDamageToPlayerOrBattle(")
+            || trigger.starts_with("Trigger::DealsNoncombatDamageToPlayer {")
     }
 
     /// Whether `trigger` is a `DamageDone` player-target trigger binding `event_player`
     /// to the damaged player (`PlayerRel::DamagedPlayer`).
     pub(super) fn wave28b_trigger_binds_damage_player(trigger: &str) -> bool {
         trigger.starts_with("Trigger::DealsDamageToPlayer {")
+            || trigger.starts_with("Trigger::DealsNoncombatDamageToPlayer {")
             || trigger.starts_with("Trigger::DealsCombatDamageToPlayer(")
             || trigger.starts_with("Trigger::DealsCombatDamageToOpponent(")
             || trigger.starts_with("Trigger::DealsDamageToOpponent(")
@@ -136,7 +140,9 @@ impl Tx<'_> {
             }
             if let Some(rest) = def.strip_prefix("Count$ThisTurnCast_")
                 && rest.contains("!CastSaSource")
-                && let Some(expr) = self.wave28b_other_cast_this_turn_amount(rest, false)
+                && let Some(expr) = self
+                    .wave28b_other_cast_this_turn_amount(rest, false)
+                    .or_else(|| self.values_other_spells_cast(rest))
             {
                 return Some(expr);
             }
@@ -529,9 +535,9 @@ impl Tx<'_> {
     /// Lowers unfiltered `Count$ThisTurnCast_Card.YouCtrl+!CastSaSource` (or
     /// `Card.!CastSaSource+YouCtrl`) on a resolving spell or ETB into
     /// `SpellsCastMatchingThisTurn(Any, You)` minus 1 iff `SourceWasCastByYou`.
-    /// Filtered `!CastSaSource` expressions (e.g. `Card.Red+!CastSaSource+YouCtrl`)
-    /// stay refused because cast-time characteristics can differ from resolution-time
-    /// characteristics (and `wave27a` asserts that refusal boundary).
+    /// Filtered ones are `Amount::OtherSpellsCastThisTurn`
+    /// (`values_other_spells_cast`): what a spell was as it was cast can
+    /// differ from what it is now.
     fn wave28b_other_cast_this_turn_amount(
         &self,
         rest: &str,
@@ -568,7 +574,9 @@ impl Tx<'_> {
         let cmp = cmp.trim();
         if let Some(rest) = def.strip_prefix("Count$ThisTurnCast_")
             && rest.contains("!CastSaSource")
-            && let Some(amt) = self.wave28b_other_cast_this_turn_amount(rest, true)
+            && let Some(amt) = self
+                .wave28b_other_cast_this_turn_amount(rest, true)
+                .or_else(|| self.values_other_spells_cast(rest))
         {
             return Self::wave28b_amount_cmp_num(&amt, cmp);
         }
@@ -1150,6 +1158,12 @@ impl Tx<'_> {
                      who: PlayerRel::EventPlayer }}] }}] }}"
                 )]);
             }
+            if !targets_a_player && defined.as_deref() == Some("Player.Other") {
+                return Some(vec![Self::values_each_may_draw_up_to(
+                    "PlayerRel::EachOtherPlayer",
+                    &max,
+                )]);
+            }
             if let Some(who) =
                 self.wave11_player_of_line(defined.as_deref(), target, targets_a_player)
                 && Self::wave28b_is_single_player_rel(who)
@@ -1396,9 +1410,11 @@ impl Tx<'_> {
         }
         if api == "PutCounter"
             && matches!(p.peek("RememberCards"), None | Some("True"))
-            && single_target
             && !targets_a_player
-            && target.is_some_and(|t| t.starts_with("TargetSpec::Object("))
+            && target.is_some_and(|t| {
+                (single_target && t.starts_with("TargetSpec::Object("))
+                    || (targets_here && t.starts_with("TargetSpec::ObjectOfEachOpponent("))
+            })
             && sub.is_some()
             && let Some(fx) = self.wave28b_put_counter_while_counter_remains(p, sub)
         {
@@ -2378,6 +2394,16 @@ impl Tx<'_> {
                 },
             ));
         }
+        if self.is_own_burial_trigger
+            && !is_immediate
+            && matches!(
+                cost,
+                "ExileAnyGrave<1/Card.TriggeredCard>" | "ExileAnyGrave<1/Card.TriggeredNewCard>"
+            )
+            && !rest_without_cost().contains("Triggered")
+        {
+            return Some((rest_without_cost(), OptionalTriggerPrice::ExileEventCard));
+        }
         if self.in_granted_trigger
             && is_immediate
             && (cost == "Sac<1/OriginalHost>"
@@ -2540,6 +2566,19 @@ impl Tx<'_> {
         };
         if !mana.is_empty() && !mana.contains("{X}") && cost_parts.is_empty() {
             return Some((rest_without_cost(), OptionalTriggerPrice::Printed(mana)));
+        }
+        if !mana.is_empty()
+            && !mana.contains("{X}")
+            && let [only] = cost_parts.as_slice()
+            && let Some(filter) = only
+                .strip_prefix("ExileFromGraveyard(")
+                .and_then(|s| s.strip_suffix(')'))
+        {
+            let filter = filter.to_string();
+            return Some((
+                rest_without_cost(),
+                OptionalTriggerPrice::ManaAndGraveyardCard { mana, filter },
+            ));
         }
         if !mana.is_empty()
             && !mana.contains("{X}")
@@ -2741,6 +2780,9 @@ impl Tx<'_> {
                 "Effect::PlayerMaySacrificeNThen {{ player: PlayerRel::You, \
                  filter: {filter}, count: {count}, effect: &{one_effect} }}"
             ),
+            OptionalTriggerPrice::Instruction(done) => {
+                Self::values_instruction_then(&done, effects)?
+            }
             OptionalTriggerPrice::DiscardHand => format!(
                 "Effect::MayDo {{ effects: &[Effect::DiscardHand {{ who: PlayerRel::You }}, \
                  {effects}] }}"
@@ -2752,6 +2794,9 @@ impl Tx<'_> {
             OptionalTriggerPrice::ExileSelfFromGraveyard { reflexive: false } => {
                 format!("Effect::MayDo {{ effects: &[Effect::ExileSource, {effects}] }}")
             }
+            OptionalTriggerPrice::ExileEventCard => format!(
+                "Effect::MayDo {{ effects: &[Effect::ExileEventCardFromGraveyard, {effects}] }}"
+            ),
             OptionalTriggerPrice::ExileSelfFromGraveyard { reflexive: true } => {
                 Self::wrap_reflexive_optional_trigger(
                     effects,
@@ -2770,6 +2815,9 @@ impl Tx<'_> {
                 "Effect::MayExileFromYourGraveyardThen {{ count: {count}, \
                  filter: {filter}, then: &[{effects}] }}"
             ),
+            OptionalTriggerPrice::ManaAndGraveyardCard { mana, filter } => {
+                Self::lane_triggers2_mana_and_graveyard_card(&mana, &filter, effects)
+            }
             OptionalTriggerPrice::ManaAndLife { mana, life } => format!(
                 "Effect::PlayerMayPayManaAndLifeEachThenElse {{ player: PlayerRel::You, \
                  mana: mana!(\"{mana}\"), life: {life}, times: Amount::Fixed(1), \

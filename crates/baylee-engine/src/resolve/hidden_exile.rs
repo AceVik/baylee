@@ -209,6 +209,11 @@ pub(super) fn exile_top(state: &mut GameState, res: &Resolution) {
     }
 }
 
+/// A card goes to exile face down and no player may look at it (CR 406.3).
+pub(super) fn exile_unseen(state: &mut GameState, res: &Resolution, card: ObjectId) {
+    exile(state, res, card, false, SeatSet::new());
+}
+
 /// A searched card goes to exile face down (CR 406.3): the player who found
 /// it knows it and may look at it, nobody else learns it.
 pub(super) fn exile_found(
@@ -227,6 +232,31 @@ pub(super) fn exile_found(
             player,
         });
     exile(state, res, card, false, std::iter::once(player).collect());
+}
+
+/// Turns a card this resolution has just exiled face down, for `player` alone
+/// to look at (CR 406.3). A source that is not recorded hides it all the same.
+pub(super) fn turn_down_for(
+    state: &mut GameState,
+    res: &Resolution,
+    card: ObjectId,
+    player: PlayerId,
+) {
+    let (source, acquisition) = match link(state, res) {
+        Some(Rider::LinkedExile {
+            source,
+            acquisition,
+        }) => (source, acquisition),
+        _ => (
+            DamageSourceRef {
+                object: res.source,
+                version: source_version(state, res).unwrap_or(0),
+            },
+            super::subjects::acquisition(state, res),
+        ),
+    };
+    let seen = std::iter::once(player).collect();
+    state.hide_exiled_card(card, source, acquisition, seen, false);
 }
 
 fn exile(state: &mut GameState, res: &Resolution, card: ObjectId, hideaway: bool, seen: SeatSet) {

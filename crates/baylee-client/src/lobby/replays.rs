@@ -54,6 +54,8 @@ pub(crate) enum Online {
     Asking(u64),
     /// Read.
     Read,
+    /// The first page did not come: the list offers to ask for it again.
+    Missed,
 }
 
 /// Sort order for the Replays list.
@@ -162,6 +164,14 @@ pub(crate) struct ReplaysUi {
     /// The consent the end sheet shows for the game just played (§18.2):
     /// the game's id and whether the player shares; ticked by default.
     pub(crate) end_share: Option<(String, bool)>,
+    /// What the gateway holds of that consent as far as it has said, with
+    /// the game's id; a game it said nothing of is shared, as it begins.
+    pub(super) end_held: Option<(String, bool)>,
+    /// The change of it that is under way.
+    end_asking: Option<ShareAsked>,
+    /// Why the last change of it was not taken, with the game's id, until
+    /// the box is pressed again.
+    end_refused: Option<(String, String)>,
     /// The end sheet's ways are drawn again (the consent was flipped).
     pub(crate) end_redraw: bool,
 }
@@ -173,6 +183,40 @@ impl ReplaysUi {
         self.online = Online::Unasked;
         self.archived = Online::Unasked;
     }
+
+    /// Whether the player wants `game` shared, as last pressed on its end
+    /// sheet.
+    pub(super) fn end_shares(&self, game: &str) -> bool {
+        shares(self.end_share.as_ref(), game)
+    }
+
+    /// What the end sheet of `game` says of its consent. Neither shared nor
+    /// hidden while the gateway has not said so: a box that said "not shared"
+    /// from the press on was wrong until the answer came.
+    pub(super) fn end_consent(&self, game: &str) -> EndConsent<'_> {
+        let wish = self.end_shares(game);
+        let asking = self.end_asking.as_ref().is_some_and(|a| a.game == game);
+        EndConsent {
+            wish,
+            settled: !asking && wish == shares(self.end_held.as_ref(), game),
+            refused: self
+                .end_refused
+                .as_ref()
+                .filter(|(of, _)| of == game)
+                .map(|(_, why)| why.as_str()),
+        }
+    }
+}
+
+/// The consent as the end sheet draws it.
+pub(super) struct EndConsent<'a> {
+    /// What the player pressed.
+    pub(super) wish: bool,
+    /// Whether the gateway holds the same, and is not being asked for a
+    /// change.
+    pub(super) settled: bool,
+    /// Why it did not take the last press.
+    pub(super) refused: Option<&'a str>,
 }
 
 /// A control of the Replays tab.
@@ -205,7 +249,8 @@ pub(crate) enum ReplaysPress {
     /// Flip whether the viewer shares their hand and deck in entry `i`'s
     /// replays (§18.2; a hosted game).
     Share(usize),
-    /// The next page of online games.
+    /// The next page of online games, or the first one again after it was
+    /// missed.
     Older,
 }
 
@@ -260,11 +305,17 @@ impl ReplaysPress {
                         (entry.sharing, &entry.source)
                 {
                     state.replays.library.set_sharing(&entry.source, !shared);
-                    send_share(state, cx.mailbox, game, !shared);
+                    send_share(state, cx.mailbox, game, !shared, refusal);
                 }
             }
             Self::Older => {
-                let offset = state.replays.library.online_held;
+                // The pages of an earlier visit may still be held: a first
+                // page that was missed is asked for from its beginning.
+                let offset = if state.replays.online == Online::Missed {
+                    0
+                } else {
+                    state.replays.library.online_held
+                };
                 ask_online(state, cx.mailbox, offset);
             }
         }
@@ -365,32 +416,196 @@ fn send_archive(state: &LobbyState, mailbox: &Mailbox, game: &str, archived: boo
         ehttp::Method::PUT,
         &format!("/replays/{game}/archived"),
         &serde_json::json!({ "archived": archived }),
+        refusal,
     );
 }
 
 /// The viewer's consent for a hosted game (§18.2): `PUT
-/// /replays/{game}/share {"shared": …}`.
-pub(super) fn send_share(state: &LobbyState, mailbox: &Mailbox, game: &str, shared: bool) {
+/// /replays/{game}/share {"shared": …}`. `false` when there is no session
+/// to send it with.
+fn send_share(
+    state: &LobbyState,
+    mailbox: &Mailbox,
+    game: &str,
+    shared: bool,
+    answer: impl 'static + Send + FnOnce(Taken) -> Option<Reply>,
+) -> bool {
     send(
         state,
         mailbox,
         ehttp::Method::PUT,
         &format!("/replays/{game}/share"),
         &serde_json::json!({ "shared": shared }),
-    );
+        answer,
+    )
+}
+
+/// What came of a change: taken, or why not.
+type Taken = Result<(), NotTaken>;
+
+/// Why a change was not taken, as the player reads it, and whether that is
+/// certain: a request nobody answered may have arrived all the same.
+pub(crate) struct NotTaken {
+    why: String,
+    certain: bool,
+}
+
+/// A refusal alone is worth a word.
+fn refusal(taken: Taken) -> Option<Reply> {
+    taken.err().map(|not| Reply::ReplayRefused { why: not.why })
+}
+
+/// A change of the end sheet's consent on its way to the gateway.
+pub(crate) struct ShareAsked {
+    epoch: u64,
+    game: String,
+    shared: bool,
+}
+
+/// What came of the end sheet's consent for `game`, asked to be `shared`.
+pub(crate) struct ShareAnswer {
+    game: String,
+    shared: bool,
+    taken: Taken,
+}
+
+/// Whether the end sheet shows `game` as shared, or the gateway holds it so.
+fn shares(said: Option<&(String, bool)>, game: &str) -> bool {
+    said.filter(|(of, _)| of == game)
+        .is_none_or(|(_, shared)| *shared)
+}
+
+/// The end sheet's consent was pressed. One change is under way at a time:
+/// two could arrive in either order, and the box would show the wrong one.
+/// What was pressed meanwhile goes out with the answer ([`share_answered`]).
+pub(super) fn share_from_the_end(state: &mut LobbyState, mailbox: &Mailbox, game: String) {
+    let shared = state.replays.end_shares(&game);
+    state.replays.end_share = Some((game, !shared));
+    state.replays.end_refused = None;
+    state.replays.end_redraw = true;
+    if state.replays.end_asking.is_none() {
+        ask_share(state, mailbox);
+    }
+}
+
+/// Asks the gateway for what the end sheet shows, where it holds another
+/// choice.
+fn ask_share(state: &mut LobbyState, mailbox: &Mailbox) {
+    let Some((game, shared)) = state.replays.end_share.clone() else {
+        return;
+    };
+    let held = shares(state.replays.end_held.as_ref(), &game);
+    if shared == held {
+        return;
+    }
+    let asked = game.clone();
+    if send_share(state, mailbox, &game, shared, move |taken| {
+        Some(Reply::ReplayShare(ShareAnswer {
+            game: asked,
+            shared,
+            taken,
+        }))
+    }) {
+        state.replays.end_asking = Some(ShareAsked {
+            epoch: state.gateway_epoch,
+            game,
+            shared,
+        });
+    } else {
+        // No session to send it with.
+        let why = Phrase::ReplayChangeUnconfirmed.text(state.lobby.lang());
+        state.replays.end_share = Some((game.clone(), held));
+        state.replays.end_refused = Some((game, why.to_string()));
+        state.replays.end_redraw = true;
+    }
+}
+
+/// The gateway answered the end sheet's consent, or nobody did. The box goes
+/// back to what the gateway holds, with the reason beside it: left as pressed,
+/// it said "not shared" over a hand the others could go on seeing. Where that
+/// is not known it says "shared", which another press can change.
+pub(super) fn share_answered(state: &mut LobbyState, mailbox: &Mailbox, answer: ShareAnswer) {
+    let ShareAnswer {
+        game,
+        shared,
+        taken,
+    } = answer;
+    state.replays.end_asking = None;
+    state.replays.end_redraw = true;
+    let held = match &taken {
+        Ok(()) => shared,
+        Err(not) => shares(state.replays.end_held.as_ref(), &game) || (shared && !not.certain),
+    };
+    state.replays.end_held = Some((game.clone(), held));
+    if let Err(not) = taken {
+        // Pressed again since: that choice still stands, and goes out below
+        // where the gateway holds another.
+        if state.replays.end_share == Some((game.clone(), shared)) {
+            state.replays.end_refused = Some((game.clone(), not.why.clone()));
+            state.replays.end_share = Some((game, held));
+        }
+        refused(state, not.why);
+    }
+    ask_share(state, mailbox);
+}
+
+/// Hears what came of the end sheet's consent while a table is open. Every
+/// other answer waits for the lobby (`systems::poll`).
+pub(super) fn hear_share(mut state: ResMut<LobbyState>, mailbox: Res<Mailbox>) {
+    let heard: Vec<Reply> = {
+        let Ok(mut box_) = mailbox.0.lock() else {
+            return;
+        };
+        box_.extract_if(
+            ..,
+            |reply| matches!(reply, Reply::Remote(_, of) if matches!(**of, Reply::ReplayShare(_))),
+        )
+        .collect()
+    };
+    for reply in heard {
+        if let Reply::Remote(epoch, of) = reply
+            && epoch == state.gateway_epoch
+            && let Reply::ReplayShare(answer) = *of
+        {
+            share_answered(&mut state, &mailbox, answer);
+        }
+    }
+    // Asked of a gateway or a session that is gone: its answer is not heard.
+    let epoch = state.gateway_epoch;
+    if state
+        .replays
+        .end_asking
+        .as_ref()
+        .is_some_and(|asked| asked.epoch != epoch)
+        && let Some(ShareAsked { game, shared, .. }) = state.replays.end_asking.take()
+    {
+        let why = Phrase::ReplayChangeUnconfirmed.text(state.lobby.lang());
+        let taken = Err(NotTaken {
+            why: why.to_string(),
+            certain: false,
+        });
+        let answer = ShareAnswer {
+            game,
+            shared,
+            taken,
+        };
+        share_answered(&mut state, &mailbox, answer);
+    }
 }
 
 /// Sends a change to the gateway with the session, off the lobby's chain;
-/// a refusal is said on the status line in the gateway's words.
+/// `reply` says what the lobby is told of the answer. `false` when there is no
+/// session to send it with.
 fn send(
     state: &LobbyState,
     mailbox: &Mailbox,
     method: ehttp::Method,
     path: &str,
     body: &serde_json::Value,
-) {
+    reply: impl 'static + Send + FnOnce(Taken) -> Option<Reply>,
+) -> bool {
     let Some(token) = state.lobby.token() else {
-        return;
+        return false;
     };
     let url = format!("{}{path}", state.gateway.trim_end_matches('/'));
     let mut request = ehttp::Request::post(url, serde_json::to_vec(body).unwrap_or_default());
@@ -404,28 +619,52 @@ fn send(
         .insert("Authorization", format!("Bearer {token}"));
     let box_ = Arc::clone(&mailbox.0);
     let epoch = state.gateway_epoch;
+    let lang = state.lobby.lang();
     crate::transport::fetch(request, move |answer| {
-        let refused = match answer {
-            Ok(response) if response.ok => return,
-            Ok(response) => {
-                #[derive(serde::Deserialize)]
-                struct Refused {
-                    error: String,
-                }
-                serde_json::from_slice::<Refused>(&response.bytes).map_or_else(
-                    |_| format!("{} {}", response.status, response.status_text),
-                    |r| r.error,
-                )
-            }
-            Err(why) => why,
+        let taken = match answer {
+            Ok(response) if response.ok => Ok(()),
+            Ok(response) => Err(NotTaken {
+                why: super::http::gateway_error(lang, &response),
+                // A 5xx may be a proxy's, for an answer it lost.
+                certain: response.status < 500,
+            }),
+            Err(_) => Err(NotTaken {
+                why: Phrase::ReplayChangeUnconfirmed.text(lang).to_string(),
+                certain: false,
+            }),
         };
-        if let Ok(mut box_) = box_.lock() {
-            box_.push(Reply::Remote(
-                epoch,
-                Box::new(Reply::ReplayRefused(refused)),
-            ));
+        if let Some(reply) = reply(taken)
+            && let Ok(mut box_) = box_.lock()
+        {
+            box_.push(Reply::Remote(epoch, Box::new(reply)));
         }
     });
+    true
+}
+
+/// The gateway did not take a change: the list, which shows this client's own
+/// guess at the answer, is read again.
+pub(super) fn refused(state: &mut LobbyState, why: String) {
+    state.replays.forget_visit();
+    state.lobby.say(why);
+}
+
+/// A page did not come. The list says so and can be asked for again: while
+/// it counted as still asking, "older games" stayed grey for the whole visit
+/// and the hosted games were missing without a word.
+pub(super) fn unread(state: &mut LobbyState, archived: bool) {
+    if archived {
+        state.replays.archived = Online::Unasked;
+    } else {
+        state.replays.online = match state.replays.online {
+            Online::Asking(0) => Online::Missed,
+            _ => Online::Read,
+        };
+    }
+    let lang = state.lobby.lang();
+    state
+        .lobby
+        .say(ReplayPhrase::OnlineUnread.text(lang).to_string());
 }
 
 /// Asks the gateway for the account's archived games.
@@ -439,13 +678,14 @@ fn ask_archived(state: &mut LobbyState, mailbox: &Mailbox) {
         return;
     };
     state.replays.archived = Online::Asking(0);
-    super::http::ask_aside::<ReplayPage>(
+    super::http::ask_aside_or::<ReplayPage>(
         &state.gateway,
         "/replays?archived=true&offset=0&limit=50",
         token,
         state.gateway_epoch,
         mailbox,
         Reply::ReplaysArchived,
+        Some(Reply::ReplaysUnread { archived: true }),
     );
 }
 
@@ -465,13 +705,14 @@ pub(super) fn ask_online(state: &mut LobbyState, mailbox: &Mailbox, offset: u64)
         return;
     };
     state.replays.online = Online::Asking(offset);
-    super::http::ask_aside::<ReplayPage>(
+    super::http::ask_aside_or::<ReplayPage>(
         &state.gateway,
         &format!("/replays?offset={offset}&limit=20"),
         token,
         state.gateway_epoch,
         mailbox,
         Reply::Replays,
+        Some(Reply::ReplaysUnread { archived: false }),
     );
 }
 
@@ -1419,12 +1660,18 @@ pub(super) fn draw(
         let row = entry_row(commands, root, kit, state, i, entry, offset, lang);
         commands.entity(scroll).add_child(row);
     }
-    if ui.library.more_online() && ui.filters.source != SourceFilter::House {
+    let missed = ui.online == Online::Missed;
+    if (missed || ui.library.more_online()) && ui.filters.source != SourceFilter::House {
+        let (icon, words) = if missed {
+            (crate::hud::glyph::REFRESH, Phrase::ShellRetry.text(lang))
+        } else {
+            ('\u{f017}', ReplayPhrase::OlderOnline.text(lang))
+        };
         let older = controls::button_with_icon(
             commands,
             kit,
-            '\u{f017}',
-            ReplayPhrase::OlderOnline.text(lang),
+            icon,
+            words,
             Weight::Secondary,
             if matches!(ui.online, Online::Asking(_)) {
                 Live::No(Phrase::VeilTalking.text(lang))

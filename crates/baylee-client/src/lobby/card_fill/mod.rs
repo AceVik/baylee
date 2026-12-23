@@ -17,7 +17,7 @@ use baylee_client_core::cachefill::{
 };
 use baylee_client_core::settings_map::Row;
 
-#[cfg(any(test, all(feature = "dev-control", not(target_arch = "wasm32"))))]
+#[cfg(any(test, feature = "dev-control"))]
 pub(crate) mod fixture;
 
 /// How often the fill's numbers are read.
@@ -247,9 +247,7 @@ pub(super) fn read(
     time: Res<Time<bevy::time::Real>>,
     mut board: ResMut<FillBoard>,
     mut state: ResMut<LobbyState>,
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))] preview: Option<
-        Res<fixture::Preview>,
-    >,
+    #[cfg(feature = "dev-control")] preview: Option<Res<fixture::Preview>>,
 ) {
     let now = time.elapsed_secs_f64();
     if now < board.read_at {
@@ -257,13 +255,13 @@ pub(super) fn read(
     }
     board.bypass_change_detection().read_at = now + READ_EVERY;
     let second = time.elapsed().as_secs();
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    #[cfg(feature = "dev-control")]
     let progress = preview
         .filter(|_| super::ranked::visual_fixture::fixture_session(&state))
         .map_or_else(crate::cachefill::read, |sample| {
             sample.read(board.bypass_change_detection(), second)
         });
-    #[cfg(not(all(feature = "dev-control", not(target_arch = "wasm32"))))]
+    #[cfg(not(feature = "dev-control"))]
     let progress = crate::cachefill::read();
     let reset = progress.bytes < board.progress.bytes || progress.status == Status::Off;
     let last = if reset { None } else { board.sample_second };

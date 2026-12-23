@@ -29,7 +29,6 @@
 use super::Caps;
 use serde::{Deserialize, Serialize};
 
-#[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
 
 /// The spend book's name, beside the settings file.
@@ -519,13 +518,11 @@ fn tokens(count: f64) -> String {
 
 /// The spend book on disk: [`FILE`], with a lock file beside it that every
 /// change holds.
-#[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone, Debug)]
 pub struct Book {
     path: PathBuf,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
 impl Book {
     /// The book at `path`.
     #[must_use]
@@ -591,7 +588,7 @@ impl Book {
         let mut ledger = self.read()?;
         let answer = change(&mut ledger)?;
         super::store::write_whole(&self.path, ledger.to_json().as_bytes()).map_err(io)?;
-        drop(lock);
+        // The lock goes with this call.
         Ok(answer)
     }
 

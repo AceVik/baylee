@@ -324,6 +324,7 @@ mod stonefury;
 mod strength_of_cedars;
 mod submerge;
 mod sunder;
+mod synchronized_eviction;
 mod syphon_fuel;
 mod take_up_arms;
 mod thoughtflare;

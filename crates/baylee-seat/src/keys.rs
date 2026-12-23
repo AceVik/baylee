@@ -41,28 +41,15 @@ pub fn store(env: &dyn Fn(&str) -> Option<String>) -> Arc<dyn KeyStore> {
         }
         return Arc::new(FileKeys::new(dir));
     }
-    os()
-}
-
-#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
-fn os() -> Arc<dyn KeyStore> {
     Arc::new(OsKeys)
 }
 
-#[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
-fn os() -> Arc<dyn KeyStore> {
-    Arc::new(MemoryKeys::unavailable(
-        "this platform has no credential store the bridge can open",
-    ))
-}
-
 /// The platform's store: the Keychain, the Credential Manager, the Secret
-/// Service. Never opened by a test.
-#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
+/// Service. Elsewhere it says that it cannot be opened (`baylee_keyring`).
+/// Never opened by a test.
 #[derive(Debug, Clone, Copy)]
 pub struct OsKeys;
 
-#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 impl OsKeys {
     fn entry(entry: &KeyEntry) -> Result<keyring::Entry, String> {
         keyring::Entry::new(SERVICE, &entry.account()).map_err(said)
@@ -71,7 +58,6 @@ impl OsKeys {
 
 /// A store's error as a sentence. Its messages name the entry at most,
 /// never a secret; a key-shaped run is blanked all the same.
-#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 fn said(error: keyring::Error) -> String {
     let text = match error {
         keyring::Error::NoDefaultStore => {
@@ -85,7 +71,6 @@ fn said(error: keyring::Error) -> String {
         .collect()
 }
 
-#[cfg(any(windows, target_os = "macos", target_os = "linux"))]
 impl KeyStore for OsKeys {
     fn available(&self) -> Result<(), String> {
         match keyring::Entry::store_status() {

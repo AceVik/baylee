@@ -33,6 +33,11 @@ NounTappedForCounters =
         [one] getapptes Permanent für eine Marke
        *[other] getappte Permanents für je eine Marke
     }
+NounForTimeCounter =
+    { $count ->
+        [one] Permanent oder Karte für eine weitere Zeitmarke
+       *[other] Permanents oder Karten für je eine weitere Zeitmarke
+    }
 ChooseCounterKind = Wähle eine Markensorte
 LogCountersStun =
     { $count ->

@@ -40,8 +40,10 @@ pub mod devctl;
 pub mod flows;
 pub mod layout;
 pub mod monitor;
+pub mod player;
 pub mod screen;
 pub mod viewport;
+pub mod wire;
 
 pub use client::{Client, Key, Launch};
 pub use devctl::{Devctl, Refused};

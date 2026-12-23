@@ -37,4 +37,25 @@ mod tests {
         }
         assert!(non_zero > 20, "expected >20 encoded cards in 1..500");
     }
+
+    /// "−X" is written as the least loyalty cost there is, which has no
+    /// positive counterpart: it reads as a large cost and not as none.
+    #[test]
+    fn a_loyalty_cost_of_minus_x_is_a_large_cost() {
+        let cost = |cost: i8| {
+            encode_ability_def(&AbilityDef::Loyalty {
+                cost,
+                effects: &[],
+                targets: None,
+                second_targets: None,
+                third_targets: None,
+            })[20]
+        };
+        assert_eq!(
+            cost(AbilityDef::LOYALTY_MINUS_X).to_bits(),
+            1.0_f32.to_bits()
+        );
+        assert_eq!(cost(-3).to_bits(), 0.3_f32.to_bits());
+        assert_eq!(cost(1).to_bits(), 0.0_f32.to_bits());
+    }
 }

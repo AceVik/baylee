@@ -258,6 +258,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         )
     }
 
+    #[allow(clippy::too_many_lines)]
     pub(super) fn can_plan_activation_with_x(
         &self,
         player: PlayerId,
@@ -297,6 +298,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         && self.state.can_be_sacrificed(grantor.object, None)
                 })
             })
+        {
+            return false;
+        }
+        if super::cost_deeds::spends_the_grantor(&cost.parts)
+            && !super::cost_deeds::grantor_is_worn(&self.state, source, cost.grantor)
         {
             return false;
         }

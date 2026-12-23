@@ -24,6 +24,7 @@ mod combat_tests;
 mod counters_tests;
 mod ice_consumers_tests;
 mod land_tests;
+mod lane_effects_tests;
 mod library_top_tests;
 mod mana_tests;
 mod modes_tests;
@@ -244,6 +245,7 @@ fn view(seat: u8, lives: &[i32], battlefield: Vec<PublicObject>) -> PlayerView {
             energy: 0,
             speed: 0,
             rad: 0,
+            experience: 0,
             hand_count: 0,
             no_max_hand_size: false,
             library_count: 40,

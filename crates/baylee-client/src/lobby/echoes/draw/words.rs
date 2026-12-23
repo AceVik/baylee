@@ -11,7 +11,7 @@ pub(super) const GLYPH_DUEL: char = '\u{f6de}';
 /// Snowflake (`fa-solid-900.ttf` U+F2DC): freeze or unfreeze the shop shelf.
 pub(super) const GLYPH_SNOWFLAKE: char = '\u{f2dc}';
 /// Dice (`fa-solid-900.ttf` U+F522): reroll shop offers.
-pub(super) const GLYPH_DICE: char = '\u{f522}';
+pub(super) const GLYPH_DICE: char = crate::hud::glyph::DICE;
 /// Alphabetic sort (`fa-solid-900.ttf` U+F15D): sort inventory by name (A–Z).
 pub(super) const GLYPH_SORT_ALPHA: char = '\u{f15d}';
 /// Cubes (`fa-solid-900.ttf` U+F1B3): sort inventory by item family.

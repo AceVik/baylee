@@ -1,0 +1,4 @@
+TargetsMustHaveDifferentManaValues = 目标的法术力值必须各不相同
+NotOnePilePerDestination = 每个去处必须恰好有一堆牌
+APileOutsideItsBounds = 有一堆牌的数量太少或太多
+NotEveryOfferedCardExactlyOnce = 每张牌必须恰好放置一次

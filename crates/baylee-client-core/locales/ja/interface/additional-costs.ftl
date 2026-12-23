@@ -1,4 +1,4 @@
-CostChoiceHeading = 追加コストを選ぶ
+CostChoiceHeading = 支払い方を選ぶ
 CostChoiceMana = { $mana }を支払う
 CostChoiceCreature = クリーチャー１体を生け贄に捧げる
 CostChoiceArtifact = アーティファクト１つを生け贄に捧げる
@@ -10,3 +10,4 @@ CostChoiceReveal = 手札から{ $subtype }・カード１枚を公開
 CostChoiceExileTwo = 自分の墓地のカード２枚を追放
 CostChoiceForage = 給餌する
 CostChoiceBlight = 自分のクリーチャーに−1/−1カウンター{ $amount }個
+CostChoiceLoyalty = 自分のプレインズウォーカーから忠誠カウンター１個を取り除く

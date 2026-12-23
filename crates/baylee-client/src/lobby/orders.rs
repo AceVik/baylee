@@ -236,7 +236,8 @@ pub(crate) const PREVIEW: TabOrder = TabOrder {
 pub(crate) const PICKER: TabOrder = TabOrder {
     name: "picker",
     stops: &[
-        "query", "sort", "colors", "legal", "clear", "tiles", "pages", "cancel",
+        "mode", "own", "remember", "rating", "groups", "query", "sort", "colors", "fitting",
+        "legal", "clear", "tiles", "pages", "chosen", "use", "cancel",
     ],
     modal: true,
 };

@@ -1,5 +1,5 @@
 # Settings heading for independent effect levels.
-SettingsChannels = Effects mixer
+SettingsChannels = Volumes
 # Device fader for the user interface.
 RowInterfaceLevel = Interface
 # Examples of interface sounds.
@@ -20,3 +20,8 @@ HelpAtmosphereLevel = Turn changes, game results and rewards
 RowLowerMusic = Lower music automatically
 # Explain that music comes back on its own.
 HelpLowerMusic = Briefly lowers the music for important game sounds
+
+# In place of the music row's help while the browser still fetches the recording.
+MusicLoading = The music is still loading
+# The same, when the recording did not come after several tries.
+MusicGivenUp = The music did not load. It is tried again with the next scene.

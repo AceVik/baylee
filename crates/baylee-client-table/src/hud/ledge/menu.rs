@@ -65,7 +65,9 @@
 #[allow(clippy::wildcard_imports)] // the HUD's own vocabulary
 use super::*;
 use crate::ui_button::UiButton;
+mod parts;
 mod priority;
+pub(in crate::hud) mod remembered;
 
 /// How wide the panel is.
 ///
@@ -171,7 +173,6 @@ pub struct MenuZoom {
     t: f32,
     closing: bool,
     stops: bool,
-    pair: Option<usize>,
 }
 
 impl Default for MenuZoom {
@@ -180,7 +181,6 @@ impl Default for MenuZoom {
             t: 1.0,
             closing: true,
             stops: false,
-            pair: None,
         }
     }
 }
@@ -191,7 +191,7 @@ impl Default for MenuZoom {
 /// fourth: the panel changes when the menu is opened, when the concession is
 /// armed and when this seat gains or loses priority, and the shelf changes
 /// when the question does. One counter would have to lie about one of them.
-#[derive(Resource, Default, Clone, PartialEq, Eq, Debug)]
+#[derive(Resource, Default, Clone, PartialEq, Debug)]
 // Five bools, and they are five independent questions about one panel rather
 // than a state that wants an enum: the menu can be open while the game is
 // over, armed while a draw cannot be offered, and every pair of them occurs.
@@ -201,6 +201,10 @@ impl Default for MenuZoom {
 #[allow(clippy::struct_excessive_bools)]
 pub struct MenuRevision {
     guidance: Option<priority::Page>,
+    /// The list of everything remembered, while it is open.
+    remembered: Option<remembered::Page>,
+    /// How long that list is, for its row.
+    remembers: usize,
     /// Whether the player has it open.
     open: bool,
     /// Whether the game has ended, which empties it of both ways out.
@@ -368,12 +372,19 @@ pub fn sync_menu(
     let over = duel.ending().is_some();
     if fold.stops && (!duel.game_menu || !priority::available(&duel)) {
         fold.stops = false;
-        fold.pair = None;
     }
     let next = MenuRevision {
-        guidance: fold
-            .stops
-            .then(|| priority::Page::read(&duel, prefs.as_deref(), fold.pair, texts.as_deref())),
+        guidance: fold.stops.then(|| priority::Page::read(&duel)),
+        remembered: duel
+            .recall
+            .list
+            .filter(|_| duel.game_menu && priority::available(&duel))
+            .map(|at| remembered::Page::read(&duel, prefs.as_deref(), at, lang, texts.as_deref())),
+        remembers: if duel.game_menu {
+            remembered::count(&duel, prefs.as_deref())
+        } else {
+            0
+        },
         open: duel.game_menu && !over,
         over,
         armed: duel.concede_armed,
@@ -423,8 +434,12 @@ pub fn sync_menu(
     if !next.open {
         return;
     }
+    if let Some(page) = &next.remembered {
+        remembered::show(&mut commands, panel, &fonts, lang, page, texts.as_deref());
+        return;
+    }
     if let Some(page) = &next.guidance {
-        priority::show(&mut commands, panel, &fonts, lang, page, texts.as_deref());
+        priority::show(&mut commands, panel, &fonts, lang, page);
         return;
     }
 
@@ -599,6 +614,7 @@ pub fn sync_menu(
             lang,
             duel.priority_stops.count(),
         );
+        remembered::entry(&mut commands, panel, &fonts, lang, next.remembers);
     }
 
     let music = commands.spawn((MusicSlot, Node::default())).id();

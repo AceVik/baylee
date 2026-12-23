@@ -181,26 +181,89 @@ fn legal_targets(view: &PlayerView, spec: &TargetSpec) -> Option<usize> {
 /// The player specs answer `None` and not a number, which reads oddly and is
 /// the point: a player is always there, so a spell pointing at one can never
 /// be the targetless case and the proof is refused rather than computed.
+#[allow(clippy::too_many_lines)] // One arm per kind of target.
 fn legal_targets_from(
     view: &PlayerView,
     spec: &TargetSpec,
     source: Option<baylee_core::ids::ObjectId>,
 ) -> Option<usize> {
-    match spec {
+    // The view names no teams, so a teammate counts as an opponent here:
+    // one target too many offers the spell, one too few would withhold it.
+    let (among, filter) = candidates(view, spec, &|_, _| false)?;
+    count(view, among.into_iter(), filter, source)
+}
+
+/// Every object that is a legal target for `spec` once `x` is announced, as
+/// far as the view shows it (CR 601.2b, CR 601.2c).
+///
+/// The light a player dials X by ([`crate::xpreview`]) and never a reason to
+/// withhold anything: what cannot be read is left unlit, and the engine's own
+/// offer answers it the moment X is announced. Shroud and an opponent's
+/// hexproof are read here, as the house AI reads them for the same question;
+/// protection is the engine's to know. `friends` tells two players of one
+/// team, whose graveyards and permanents are no opponent's (CR 102.3).
+///
+/// A filter that reads no X has none: the number on the dial decides nothing
+/// about it.
+pub(crate) fn targets_at_x(
+    view: &PlayerView,
+    spec: &TargetSpec,
+    source: baylee_core::ids::ObjectId,
+    x: u32,
+    friends: &dyn Fn(PlayerId, PlayerId) -> bool,
+) -> Vec<baylee_core::ids::ObjectId> {
+    let Some((among, filter)) = candidates(view, spec, friends) else {
+        return Vec::new();
+    };
+    if !baylee_engine::eval::reads_announced_x(filter) {
+        return Vec::new();
+    }
+    let barred = |candidate: &PublicObject| {
+        view.battlefield.iter().any(|o| o.id == candidate.id)
+            && (candidate
+                .status
+                .contains(baylee_view::ObjectStatus::PHASED_OUT)
+                || candidate.keywords & KeywordSet::SHROUD.bits() != 0
+                || candidate.keywords & KeywordSet::HEXPROOF.bits() != 0
+                    && !friends(candidate.controller, you(view)))
+    };
+    among
+        .into_iter()
+        .filter(|candidate| {
+            candidate.id != source
+                && matches_at(view, candidate, filter, Walk::at(x)) == Some(true)
+                && !barred(candidate)
+        })
+        .map(|candidate| candidate.id)
+        .collect()
+}
+
+/// The objects `spec` looks among and the filter it asks of each, or `None`
+/// where the view cannot say which objects those are. `friends` tells
+/// teammates apart, whom the view does not name.
+fn candidates<'v>(
+    view: &'v PlayerView,
+    spec: &TargetSpec,
+    friends: &dyn Fn(PlayerId, PlayerId) -> bool,
+) -> Option<(Vec<&'v PublicObject>, &'static Filter)> {
+    let opposes = |player: PlayerId| player != you(view) && !friends(player, you(view));
+    let spells = || {
+        view.stack
+            .iter()
+            .filter(|o| matches!(o.stack_item, Some(StackItem::Spell)))
+    };
+    Some(match spec {
         // "Battlefield, or stack for spells" — and the battlefield is the
         // half a spell in hand is pointed at. A permanent spell already on
         // the stack is somebody else's problem and is counted by `Spell`.
-        TargetSpec::Object(filter) => count(view, view.battlefield.iter(), filter, source),
-        // One per opponent, and an ally's permanent is none of them: the
-        // count errs, if at all, towards "there is something to point at",
-        // since a teammate is not told apart here.
-        TargetSpec::ObjectOfEachOpponent(filter) => count(
-            view,
+        TargetSpec::Object(filter) => (view.battlefield.iter().collect(), *filter),
+        // One per opponent, and an ally's permanent is none of them.
+        TargetSpec::ObjectOfEachOpponent(filter) => (
             view.battlefield
                 .iter()
-                .filter(|o| o.controller != you(view)),
-            filter,
-            source,
+                .filter(|o| opposes(o.controller))
+                .collect(),
+            *filter,
         ),
         // The stack holds both kinds and these three specs want different
         // halves of it, which `PublicObject::stack_item` is the field to ask.
@@ -208,36 +271,19 @@ fn legal_targets_from(
         // in the safe direction — but "a counterspell has a target" and
         // "there is an ability on the stack" are different sentences, and a
         // reading that conflates them is one nobody can later trust.
-        TargetSpec::Spell(filter) => count(
-            view,
+        TargetSpec::Spell(filter) => (spells().collect(), *filter),
+        TargetSpec::AbilityOnStack(filter) => (
             view.stack
                 .iter()
-                .filter(|o| matches!(o.stack_item, Some(StackItem::Spell))),
-            filter,
-            source,
+                .filter(|o| matches!(o.stack_item, Some(StackItem::Ability { .. })))
+                .collect(),
+            *filter,
         ),
-        TargetSpec::AbilityOnStack(filter) => count(
-            view,
-            view.stack
-                .iter()
-                .filter(|o| matches!(o.stack_item, Some(StackItem::Ability { .. }))),
-            filter,
-            source,
-        ),
-        TargetSpec::SpellOrAbility(filter) => count(view, view.stack.iter(), filter, source),
+        TargetSpec::SpellOrAbility(filter) => (view.stack.iter().collect(), *filter),
         // "Target spell or permanent": the spell half of the stack, as the
         // engine offers it (abilities on the stack aren't spells, CR 113.9).
         TargetSpec::StackOrBattlefield(filter) => {
-            let stack = count(
-                view,
-                view.stack
-                    .iter()
-                    .filter(|o| matches!(o.stack_item, Some(StackItem::Spell))),
-                filter,
-                source,
-            )?;
-            let field = count(view, view.battlefield.iter(), filter, source)?;
-            Some(stack + field)
+            (spells().chain(view.battlefield.iter()).collect(), *filter)
         }
         // A graveyard is a public zone (CR 400.3), so the view carries every
         // card in one and this is answerable — it simply was not answered.
@@ -264,14 +310,26 @@ fn legal_targets_from(
                 PlayerRel::Opponent | PlayerRel::EachOpponent => view
                     .graveyards
                     .iter()
-                    .enumerate()
-                    .filter(|(seat, _)| *seat != mine)
-                    .flat_map(|(_, pile)| pile)
+                    .zip(0_u8..)
+                    .filter(|(_, seat)| opposes(PlayerId::new(*seat)))
+                    .flat_map(|(pile, _)| pile)
                     .collect(),
                 PlayerRel::ActivePlayer => std::iter::once(view.active)
                     .chain(view.active_partner)
                     .filter_map(|p| view.graveyards.get(usize::from(p.get())))
                     .flatten()
+                    .collect(),
+                PlayerRel::NonactivePlayers => view
+                    .graveyards
+                    .iter()
+                    .enumerate()
+                    .filter(|(seat, _)| {
+                        *seat != usize::from(view.active.get())
+                            && view
+                                .active_partner
+                                .is_none_or(|partner| *seat != usize::from(partner.get()))
+                    })
+                    .flat_map(|(_, pile)| pile)
                     .collect(),
                 // Whose the enchanted permanent is, the view could say only
                 // for a spell already attached to something, and a spell
@@ -286,6 +344,8 @@ fn legal_targets_from(
                 | PlayerRel::RememberedController
                 | PlayerRel::RememberedOwner
                 | PlayerRel::RememberedPlayer
+                | PlayerRel::RememberedOpponent
+                | PlayerRel::UnrememberedPlayer
                 | PlayerRel::ControllerOfEvent
                 | PlayerRel::ControllerOfAttached
                 | PlayerRel::EnchantedPlayer
@@ -307,12 +367,94 @@ fn legal_targets_from(
                     return None;
                 }
             };
-            count(view, piles.into_iter(), filter, source)
+            (piles, *filter)
         }
         // Every other spec: the four that name a player, and the two that
         // name something the spell already holds. A refusal here is the safe
         // direction by construction.
-        _ => None,
+        _ => return None,
+    })
+}
+
+const MAX_FILTER_DEPTH: u8 = 8;
+
+/// What a filter walk carries down with it: how deep it is, and what it may
+/// say about the X of the spell that is looking for a target.
+#[derive(Clone, Copy)]
+struct Walk {
+    depth: u8,
+    x: AnnouncedX,
+    /// A count of what stands on the table now, not a proof that nothing
+    /// does: a visible permanent this client cannot name (a copy's token) is
+    /// read by the characteristics the view gives it.
+    counts: bool,
+}
+
+/// The X of the spell a filter is read for (CR 107.3a).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum AnnouncedX {
+    /// Nobody said whose X it would be: a leaf that reads one stays unread.
+    Unread,
+    /// Not announced yet. X is announced (CR 601.2b) before targets are
+    /// chosen (CR 601.2c), so before the cast "is there a target" can only
+    /// mean "is there one for some X", which is what the engine's own offer
+    /// asks (`baylee_engine::eval::matches_for_some_x`).
+    Open,
+    /// This X.
+    At(u32),
+}
+
+impl AnnouncedX {
+    /// A leaf comparing against X: `at` for the X announced, yes while any X
+    /// may still be, unread where there is no X to speak of.
+    fn reads(self, at: impl Fn(u32) -> bool) -> Option<bool> {
+        match self {
+            Self::Unread => None,
+            Self::Open => Some(true),
+            Self::At(x) => Some(at(x)),
+        }
+    }
+}
+
+impl Walk {
+    /// [`matches`]: a filter asked about a cost or a source, where no X is.
+    const STRICT: Self = Self {
+        depth: 0,
+        x: AnnouncedX::Unread,
+        counts: false,
+    };
+    /// An amount counted for the preview and the memory ([`count_now`]).
+    const COUNTING: Self = Self {
+        counts: true,
+        ..Self::STRICT
+    };
+    /// A target asked for before the spell is cast.
+    const BEFORE_X: Self = Self {
+        depth: 0,
+        x: AnnouncedX::Open,
+        counts: false,
+    };
+
+    /// A target asked for with this X announced.
+    const fn at(x: u32) -> Self {
+        Self {
+            depth: 0,
+            x: AnnouncedX::At(x),
+            counts: false,
+        }
+    }
+
+    const fn deeper(self) -> Self {
+        Self {
+            depth: self.depth + 1,
+            ..self
+        }
+    }
+
+    /// Whether X is still open and `filter` reads it, the case where the
+    /// engine's pre-announcement probe answers without the number.
+    fn open_for(self, filter: &Filter) -> bool {
+        self.x == AnnouncedX::Open && baylee_engine::eval::reads_announced_x(filter)
     }
 }
 
@@ -322,15 +464,13 @@ fn legal_targets_from(
 /// One unreadable candidate abandons the whole count, because the claim being
 /// built is a *negative*: "none of these matches" is only true if every one of
 /// them was actually looked at.
-const MAX_FILTER_DEPTH: u8 = 8;
-
 fn count<'a>(
     view: &PlayerView,
     objects: impl Iterator<Item = &'a PublicObject>,
     filter: &Filter,
     source: Option<baylee_core::ids::ObjectId>,
 ) -> Option<usize> {
-    count_at(view, objects, filter, source, 0)
+    count_at(view, objects, filter, source, Walk::BEFORE_X)
 }
 
 fn count_at<'a>(
@@ -338,29 +478,40 @@ fn count_at<'a>(
     objects: impl Iterator<Item = &'a PublicObject>,
     filter: &Filter,
     source: Option<baylee_core::ids::ObjectId>,
-    depth: u8,
+    walk: Walk,
 ) -> Option<usize> {
     let mut found = 0;
     for object in objects {
         if source == Some(object.id) {
             continue;
         }
-        if matches_at(view, object, filter, depth)? {
+        if matches_at(view, object, filter, walk)? {
             found += 1;
         }
     }
     Some(found)
 }
 
-fn eval_amount_at(view: &PlayerView, amt: &baylee_cards_dsl::Amount, depth: u8) -> Option<i32> {
-    use baylee_cards_dsl::{Amount as A, ZoneSel};
-    if depth >= MAX_FILTER_DEPTH {
+/// An amount as the public view counts it now, for the player who decides;
+/// `None` for one it cannot count.
+#[must_use]
+pub fn count_now(view: &PlayerView, amount: &baylee_cards_dsl::Amount) -> Option<i64> {
+    eval_amount_at(view, amount, Walk::COUNTING).map(i64::from)
+}
+
+fn eval_amount_at(view: &PlayerView, amt: &baylee_cards_dsl::Amount, walk: Walk) -> Option<i32> {
+    use baylee_cards_dsl::Amount as A;
+    if walk.depth >= MAX_FILTER_DEPTH {
         return None;
     }
     match amt {
         A::Fixed(n) => i32::try_from(*n).ok(),
+        A::X => match walk.x {
+            AnnouncedX::At(x) => i32::try_from(x).ok(),
+            AnnouncedX::Unread | AnnouncedX::Open => None,
+        },
         A::NegXFixed(n) => i32::try_from(*n).ok().and_then(i32::checked_neg),
-        A::Negated(inner) => eval_amount_at(view, inner, depth + 1).and_then(i32::checked_neg),
+        A::Negated(inner) => eval_amount_at(view, inner, walk.deeper()).and_then(i32::checked_neg),
         A::LifeTotal(rel) => {
             let player = match rel {
                 PlayerRel::You => you(view),
@@ -369,82 +520,107 @@ fn eval_amount_at(view: &PlayerView, amt: &baylee_cards_dsl::Amount, depth: u8) 
             };
             Some(view.seat(player)?.life.max(0))
         }
-        A::CountOf { filter, zone } => {
-            let n = match zone {
-                ZoneSel::Battlefield => {
-                    count_at(view, view.battlefield.iter(), filter, None, depth + 1)?
-                }
-                ZoneSel::GraveyardYou | ZoneSel::GraveyardOf(PlayerRel::You) => {
-                    let mine = usize::from(you(view).get());
-                    count_at(
-                        view,
-                        view.graveyards.get(mine)?.iter(),
-                        filter,
-                        None,
-                        depth + 1,
-                    )?
-                }
-                ZoneSel::GraveyardOpponents
-                | ZoneSel::GraveyardOf(PlayerRel::Opponent | PlayerRel::EachOpponent)
-                    if view.seats.len() == 2 =>
-                {
-                    let mine = usize::from(you(view).get());
-                    let piles = view
-                        .graveyards
-                        .iter()
-                        .enumerate()
-                        .filter(|(seat, _)| *seat != mine)
-                        .flat_map(|(_, pile)| pile);
-                    count_at(view, piles, filter, None, depth + 1)?
-                }
-                ZoneSel::GraveyardAll | ZoneSel::GraveyardOf(PlayerRel::EachPlayer) => count_at(
-                    view,
-                    view.graveyards.iter().flatten(),
-                    filter,
-                    None,
-                    depth + 1,
-                )?,
-                _ => return None,
-            };
-            i32::try_from(n).ok()
-        }
-        A::Sum { left, right } => eval_amount_at(view, left, depth + 1)?
-            .checked_add(eval_amount_at(view, right, depth + 1)?),
+        A::CountOf { filter, zone } => i32::try_from(count_of(view, filter, *zone, walk)?).ok(),
+        A::Sum { left, right } => eval_amount_at(view, left, walk.deeper())?
+            .checked_add(eval_amount_at(view, right, walk.deeper())?),
         A::Difference { left, right } => Some(
-            eval_amount_at(view, left, depth + 1)?
-                .checked_sub(eval_amount_at(view, right, depth + 1)?)?
+            eval_amount_at(view, left, walk.deeper())?
+                .checked_sub(eval_amount_at(view, right, walk.deeper())?)?
                 .max(0),
         ),
         A::Times { base, factor } => {
-            eval_amount_at(view, base, depth + 1)?.checked_mul(i32::try_from(*factor).ok()?)
+            eval_amount_at(view, base, walk.deeper())?.checked_mul(i32::try_from(*factor).ok()?)
         }
-        A::GreatestPowerAmong(filter) | A::GreatestToughnessAmong(filter) => {
-            if filter_reaches_other_zones(filter) {
-                return None;
-            }
-            let mut greatest: Option<i32> = None;
-            for object in &view.battlefield {
-                if object
-                    .status
-                    .contains(baylee_view::ObjectStatus::PHASED_OUT)
-                {
-                    continue;
-                }
-                if matches_at(view, object, filter, depth + 1)? {
-                    let stat = if matches!(amt, A::GreatestToughnessAmong(_)) {
-                        object.toughness
-                    } else {
-                        object.power
-                    };
-                    let Some(value) = stat else {
-                        continue;
-                    };
-                    let clamped = i32::from(value.max(0));
-                    greatest = Some(greatest.map_or(clamped, |cur| cur.max(clamped)));
-                }
-            }
-            Some(greatest.unwrap_or(0))
+        A::GreatestPowerAmong(filter) => greatest_among(view, filter, walk, |o| o.power),
+        A::GreatestToughnessAmong(filter) => greatest_among(view, filter, walk, |o| o.toughness),
+        _ => None,
+    }
+}
+
+/// The greatest `stat` among the permanents `filter` takes; one without that
+/// characteristic is passed over.
+fn greatest_among(
+    view: &PlayerView,
+    filter: &Filter,
+    walk: Walk,
+    stat: impl Fn(&PublicObject) -> Option<i16>,
+) -> Option<i32> {
+    if filter_reaches_other_zones(filter) {
+        return None;
+    }
+    let mut greatest: Option<i32> = None;
+    for object in &view.battlefield {
+        if object
+            .status
+            .contains(baylee_view::ObjectStatus::PHASED_OUT)
+        {
+            continue;
         }
+        if matches_at(view, object, filter, walk.deeper())? {
+            let Some(value) = stat(object) else {
+                continue;
+            };
+            let value = i32::from(value);
+            greatest = Some(greatest.map_or(value, |cur| cur.max(value)));
+        }
+    }
+    // Below zero a comparison uses the number as it is and a result is 0
+    // (CR 107.1b), and which one the engine compares with turns on the game's
+    // rules revision (6), which no view names.
+    match greatest.unwrap_or(0) {
+        below if below < 0 => None,
+        greatest => Some(greatest),
+    }
+}
+
+/// How many objects of a zone match, where the zone is in the view.
+fn count_of(
+    view: &PlayerView,
+    filter: &Filter,
+    zone: baylee_cards_dsl::ZoneSel,
+    walk: Walk,
+) -> Option<usize> {
+    use baylee_cards_dsl::ZoneSel;
+    match zone {
+        // What is phased out is treated as though it did not exist
+        // (CR 702.26b).
+        ZoneSel::Battlefield => {
+            let there = view
+                .battlefield
+                .iter()
+                .filter(|o| !o.status.contains(baylee_view::ObjectStatus::PHASED_OUT));
+            count_at(view, there, filter, None, walk.deeper())
+        }
+        ZoneSel::GraveyardYou | ZoneSel::GraveyardOf(PlayerRel::You) => {
+            let mine = usize::from(you(view).get());
+            count_at(
+                view,
+                view.graveyards.get(mine)?.iter(),
+                filter,
+                None,
+                walk.deeper(),
+            )
+        }
+        ZoneSel::GraveyardOpponents
+        | ZoneSel::GraveyardOf(PlayerRel::Opponent | PlayerRel::EachOpponent)
+            if view.seats.len() == 2 =>
+        {
+            let mine = usize::from(you(view).get());
+            let piles = view
+                .graveyards
+                .iter()
+                .enumerate()
+                .filter(|(seat, _)| *seat != mine)
+                .flat_map(|(_, pile)| pile);
+            count_at(view, piles, filter, None, walk.deeper())
+        }
+        ZoneSel::GraveyardAll | ZoneSel::GraveyardOf(PlayerRel::EachPlayer) => count_at(
+            view,
+            view.graveyards.iter().flatten(),
+            filter,
+            None,
+            walk.deeper(),
+        ),
         _ => None,
     }
 }
@@ -457,7 +633,24 @@ fn filter_reaches_other_zones(filter: &Filter) -> bool {
         Filter::ByGift { ordinary, promised } => {
             filter_reaches_other_zones(ordinary) || filter_reaches_other_zones(promised)
         }
-        Filter::Not(inner) | Filter::AttachedTo(inner) => filter_reaches_other_zones(inner),
+        Filter::ByOptionalCost { ordinary, paid } => {
+            filter_reaches_other_zones(ordinary) || filter_reaches_other_zones(paid)
+        }
+        Filter::Not(inner) | Filter::AttachedTo(inner) | Filter::HasAttached(inner) => {
+            filter_reaches_other_zones(inner)
+        }
+        _ => false,
+    }
+}
+
+/// Whether the filter asks for something the player who decides controls and
+/// this is somebody else's, which is known of a face-down permanent too.
+fn refused_by_controller(view: &PlayerView, object: &PublicObject, filter: &Filter) -> bool {
+    match filter {
+        Filter::And(parts) => parts
+            .iter()
+            .any(|part| refused_by_controller(view, object, part)),
+        Filter::ControlledByYou => object.controller != you(view),
         _ => false,
     }
 }
@@ -500,7 +693,22 @@ fn is_unblocked(view: &PlayerView, object: baylee_core::ids::ObjectId) -> bool {
 /// rather than falling into a wildcard and being quietly declared absent.
 #[allow(clippy::too_many_lines)] // One arm per `Filter` variant, exhaustive on purpose.
 pub fn matches(view: &PlayerView, object: &PublicObject, filter: &Filter) -> Option<bool> {
-    matches_at(view, object, filter, 0)
+    matches_at(view, object, filter, Walk::STRICT)
+}
+
+/// Whether one of several alternatives holds. One that does is enough,
+/// whatever the others are; one that cannot be read leaves the answer open
+/// only while none does.
+fn any_of(alternatives: impl IntoIterator<Item = Option<bool>>) -> Option<bool> {
+    let mut unread = false;
+    for alternative in alternatives {
+        match alternative {
+            Some(true) => return Some(true),
+            Some(false) => {}
+            None => unread = true,
+        }
+    }
+    (!unread).then_some(false)
 }
 
 #[allow(clippy::too_many_lines)] // One arm per `Filter` variant, exhaustive on purpose.
@@ -508,9 +716,9 @@ fn matches_at(
     view: &PlayerView,
     object: &PublicObject,
     filter: &Filter,
-    depth: u8,
+    walk: Walk,
 ) -> Option<bool> {
-    if depth >= MAX_FILTER_DEPTH {
+    if walk.depth >= MAX_FILTER_DEPTH {
         return None;
     }
     // Neither a card nor a registry token, which is **two** kinds of object
@@ -524,9 +732,11 @@ fn matches_at(
     //
     // Only the first is a hazard; the second costs coverage. Both answer
     // `None`, because the proof being built is a negative and the safe
-    // direction of a refusal here is to offer the spell.
-    if object.card.is_none() && object.token.is_none() {
-        return None;
+    // direction of a refusal here is to offer the spell. Its controller is
+    // public either way.
+    let seen = walk.counts && !object.status.is_face_down();
+    if object.card.is_none() && object.token.is_none() && !seen {
+        return refused_by_controller(view, object, filter).then_some(false);
     }
     Some(match filter {
         // `Another` is `Any` here and not by coincidence: both are asked
@@ -538,26 +748,38 @@ fn matches_at(
         Filter::This => false,
         Filter::And(parts) => {
             for part in *parts {
-                if !matches_at(view, object, part, depth + 1)? {
+                if !matches_at(view, object, part, walk.deeper())? {
                     return Some(false);
                 }
             }
             true
         }
         Filter::Or(parts) => {
-            let mut any = false;
-            for part in *parts {
-                any |= matches_at(view, object, part, depth + 1)?;
-            }
-            any
+            return any_of(
+                parts
+                    .iter()
+                    .map(|part| matches_at(view, object, part, walk.deeper())),
+            );
         }
         // Before announcement either choice can supply a legal target.
         // After announcement the engine supplies the exact target offer.
         Filter::ByGift { ordinary, promised } => {
-            matches_at(view, object, ordinary, depth + 1)?
-                || matches_at(view, object, promised, depth + 1)?
+            return any_of(
+                [ordinary, promised]
+                    .into_iter()
+                    .map(|part| matches_at(view, object, part, walk.deeper())),
+            );
         }
-        Filter::Not(f) => !matches_at(view, object, f, depth + 1)?,
+        Filter::ByOptionalCost { ordinary, paid } => {
+            return any_of(
+                [ordinary, paid]
+                    .into_iter()
+                    .map(|part| matches_at(view, object, part, walk.deeper())),
+            );
+        }
+        // The engine offers a negated X without asking which X, so this does.
+        Filter::Not(f) if walk.open_for(f) => true,
+        Filter::Not(f) => !matches_at(view, object, f, walk.deeper())?,
         Filter::HasType(t) => object.types.intersects(*t),
         Filter::LacksType(t) => !object.types.intersects(*t),
         Filter::HasSupertype(t) => object.supertypes.contains(*t),
@@ -593,6 +815,14 @@ fn matches_at(
         }
         Filter::TargetsYouControl(filter) => {
             return targets_you_control_matching(view, object, filter);
+        }
+        Filter::SharesNameWithPermanent(inner) => {
+            return any_of(
+                view.battlefield
+                    .iter()
+                    .filter(|other| !other.name.is_empty() && other.name == object.name)
+                    .map(|other| matches_at(view, other, inner, walk.deeper())),
+            );
         }
         Filter::HasKeyword(keywords) => {
             // `KeywordSet::contains` means ANY requested bit, not all bits.
@@ -630,6 +860,11 @@ fn matches_at(
             .attackers
             .iter()
             .any(|attacker| attacker.creature == object.id),
+        // CR 506.5: it attacks and nothing else does.
+        Filter::AttackingAlone => matches!(
+            view.combat.attackers.as_slice(),
+            [only] if only.creature == object.id
+        ),
         Filter::Blocking => view
             .combat
             .blockers
@@ -683,12 +918,40 @@ fn matches_at(
             // lacks a target. Only the host's public projection is read.
             return matches(view, view.object(host)?, inner);
         }
+        Filter::HasAttached(inner) => {
+            return any_of(
+                view.battlefield
+                    .iter()
+                    .filter(|attached| attached.attached_to == Some(object.id))
+                    .map(|attached| matches(view, attached, inner)),
+            );
+        }
+        Filter::ColorInManaCost(color) => {
+            let of_it = baylee_core::color::ColorSet::from_slice(&[*color]);
+            object.card.is_none_or(|card| {
+                baylee_cards::by_index(card.index)
+                    .and_then(|def| def.faces.get(usize::from(card.face)))
+                    .is_none_or(|face| {
+                        face.mana_cost
+                            .symbols()
+                            .any(|symbol| symbol.colors().intersects(of_it))
+                    })
+            })
+        }
         Filter::CmcAtMost(n) => object.mana_value <= *n,
+        Filter::ManaValueParity { odd } => (object.mana_value % 2 == 1) == *odd,
         Filter::CmcAtLeast(n) => object.mana_value >= *n,
+        // The view marks a suspended card in exile (CR 702.62b).
+        Filter::Suspended => object.suspended,
         Filter::ManaCostIs(cost) => object.card.is_none_or(|card| {
             baylee_cards::by_index(card.index)
                 .and_then(|def| def.faces.get(usize::from(card.face)))
                 .is_none_or(|face| face.mana_cost == **cost)
+        }),
+        Filter::XInManaCost => object.card.is_none_or(|card| {
+            baylee_cards::by_index(card.index)
+                .and_then(|def| def.faces.get(usize::from(card.face)))
+                .is_none_or(|face| face.mana_cost.has_variable())
         }),
         Filter::ToughnessAtMost(n) => object.toughness.is_some_and(|t| t <= *n),
         Filter::ToughnessAtLeast(n) => object.toughness.is_some_and(|t| t >= *n),
@@ -696,9 +959,31 @@ fn matches_at(
         // engine compares and the number the player is looking at.
         Filter::PowerAtLeast(n) => object.power.is_some_and(|p| p >= *n),
         Filter::PowerAtMost(n) => object.power.is_some_and(|p| p <= *n),
+        // Against the X of the spell looking for a target, before or after it
+        // is announced. The arms are `eval::matches_for_x`'s, one for one.
+        Filter::CmcAtMostX => walk.x.reads(|x| object.mana_value <= x)?,
+        Filter::CmcExactlyX => walk.x.reads(|x| object.mana_value == x)?,
+        Filter::TwiceCmcExactlyX => {
+            walk.x.reads(|x| object.mana_value.saturating_mul(2) == x)?
+        }
+        Filter::PowerAtMostAmount(_)
+        | Filter::PowerAtLeastAmount(_)
+        | Filter::PowerEqualsAmount(_)
+            if walk.open_for(filter) =>
+        {
+            object.power.is_some()
+        }
+        Filter::ToughnessAtMostAmount(_)
+        | Filter::ToughnessAtLeastAmount(_)
+        | Filter::ToughnessEqualsAmount(_)
+            if walk.open_for(filter) =>
+        {
+            object.toughness.is_some()
+        }
+        Filter::CmcAtMostAmount(_) | Filter::CmcEqualsAmount(_) if walk.open_for(filter) => true,
+        Filter::ActivatedAbilityFrom(of) => return stack_ability::activated_from(object, of),
         // Source-relative choices require a spell already cast; this
-        // preflight has no source context. In particular, neither X filter
-        // can use a candidate's mana value as the unannounced source's X.
+        // preflight has no source context.
         // Continuous ability removal and grants are evaluated by the engine.
         // Card identity cannot establish verified physical printing facts.
         Filter::OwnedBySourceOwner
@@ -713,8 +998,6 @@ fn matches_at(
         | Filter::SharesSubtypeWithCommander
         | Filter::AttachedToBySource
         | Filter::AttachedToSource
-        | Filter::CmcAtMostX
-        | Filter::CmcExactlyX
         // Bounded by what the source's payment spent, which no view carries
         // either.
         | Filter::CmcAtMostColorsSpent
@@ -730,6 +1013,10 @@ fn matches_at(
         | Filter::Solved
         | Filter::PutIntoGraveyardThisTurn
         | Filter::SurveilledByYouThisTurn
+        | Filter::YouPutCounterOnThisTurn(_)
+        | Filter::BasePower(..)
+        | Filter::BaseToughness(..)
+        | Filter::PowerAgainstBase(_)
         | Filter::ControlledByYourTeam
         | Filter::ControlledByPlayerWhoChoseMode(_)
         | Filter::CreatedBySource
@@ -757,18 +1044,21 @@ fn matches_at(
         | Filter::DoubleFaced
         | Filter::CanTransform
         | Filter::Flipped
-        // StackItem has neither an exact source incarnation nor an
-        // authoritative activated/triggered kind. Printed ability identity
-        // cannot stand in for either (grants, copies and departed sources).
-        // Damage-source LKI rows are sent only for a source-choice decision,
-        // so following the live source handle here would be unsound.
-        | Filter::ActivatedAbilityFrom(_)
+        // A triggered ability on the stack names no source incarnation a
+        // filter could be held against.
+        | Filter::AbilityFrom(_)
+        | Filter::TriggeredAbilityFrom(_)
+        | Filter::LoyaltyAbility
         | Filter::HasRampage
+        | Filter::HasToxic
+        | Filter::Emerged
+        | Filter::HasDealtDamage
         | Filter::HasCumulativeUpkeep
         | Filter::BlockingSource
         | Filter::BlockedBySource
         | Filter::SpellTargetingAffected
         | Filter::Kicked
+        | Filter::CastUsingTeamwork
         | Filter::CastFromHand
         | Filter::WasCast
         | Filter::WasCastByYou
@@ -776,6 +1066,8 @@ fn matches_at(
         | Filter::CastForFlashback
         | Filter::CastForDash
         | Filter::ManaFromSpentAtLeast(..)
+        | Filter::HauntedBySource
+        | Filter::LastResolved
         // Relative to a resolution's reference object, this turn's blocks
         // and damage, or a colour chosen or compared across
         // the board: nothing a target probe from the view can close.
@@ -792,9 +1084,13 @@ fn matches_at(
         | Filter::DealtDamageBySourceThisTurn
         | Filter::BlockedByReference
         | Filter::DealtDamageThisTurn
+        | Filter::HasDealtCombatDamage
+        | Filter::DealtDamageToPlayerThisTurn(_)
+        | Filter::Goaded
+        | Filter::Renowned
+        | Filter::Transformed
         | Filter::BlockedThisTurn
         | Filter::AttackedDuringControllersLastTurn
-        | Filter::TwiceCmcExactlyX
         | Filter::CouldHaveAttackedThisTurn
         | Filter::ControllerControls(_)
         | Filter::TappedToPayForSourceThisTurn
@@ -807,6 +1103,7 @@ fn matches_at(
         | Filter::CmcEqualsCountersOnSource(_)
         | Filter::NotControlledByReferenceController
         | Filter::LowestManaValueOnBattlefield(_)
+        | Filter::GreatestPowerOfItsController(_)
         | Filter::SameNameAsLinkedExile
         | Filter::SharesColorWithExiledWithSource
         | Filter::CmcAtMostSnowManaSpent
@@ -815,6 +1112,7 @@ fn matches_at(
         | Filter::RingBearer
         | Filter::SameManaValueAsSource
         | Filter::SharesColorWithSource
+        | Filter::SameNameAsSource
         | Filter::CmcEqualsYourUnspentMana
         | Filter::ControlledByChooser
         | Filter::CmcEqualsChosenNumber
@@ -829,6 +1127,9 @@ fn matches_at(
         | Filter::SharesCardTypeWithReference
         | Filter::CastForBlitz
         | Filter::FirstMatchingSpellThisTurn(_)
+        | Filter::NthMatchingSpellThisTurn(..)
+        // Asked of an attack as it is declared, never of a target.
+        | Filter::AttackingDefender(_)
         | Filter::EnteredCurrentZoneThisTurn(_)
         | Filter::ExiledByYou
         // Winnow asks this only while resolving, never while choosing a target.
@@ -855,28 +1156,36 @@ fn matches_at(
                 })
         }
         Filter::CmcAtMostAmount(amt) => {
-            let limit = eval_amount_at(view, amt, depth + 1)?;
+            let limit = eval_amount_at(view, amt, walk.deeper())?;
             limit >= 0 && u32::try_from(limit).is_ok_and(|l| object.mana_value <= l)
         }
         Filter::CmcEqualsAmount(amt) => {
-            let target = eval_amount_at(view, amt, depth + 1)?;
+            let target = eval_amount_at(view, amt, walk.deeper())?;
             u32::try_from(target).is_ok_and(|t| object.mana_value == t)
         }
         Filter::PowerAtMostAmount(amt) => {
-            let max = eval_amount_at(view, amt, depth + 1)?;
+            let max = eval_amount_at(view, amt, walk.deeper())?;
             object.power.is_some_and(|p| i32::from(p) <= max)
         }
         Filter::PowerAtLeastAmount(amt) => {
-            let min = eval_amount_at(view, amt, depth + 1)?;
+            let min = eval_amount_at(view, amt, walk.deeper())?;
             object.power.is_some_and(|p| i32::from(p) >= min)
         }
         Filter::PowerEqualsAmount(amt) => {
-            let target = eval_amount_at(view, amt, depth + 1)?;
+            let target = eval_amount_at(view, amt, walk.deeper())?;
             object.power.is_some_and(|p| i32::from(p) == target)
         }
         Filter::ToughnessEqualsAmount(amt) => {
-            let target = eval_amount_at(view, amt, depth + 1)?;
+            let target = eval_amount_at(view, amt, walk.deeper())?;
             object.toughness.is_some_and(|t| i32::from(t) == target)
+        }
+        Filter::ToughnessAtMostAmount(amt) => {
+            let max = eval_amount_at(view, amt, walk.deeper())?;
+            object.toughness.is_some_and(|t| i32::from(t) <= max)
+        }
+        Filter::ToughnessAtLeastAmount(amt) => {
+            let min = eval_amount_at(view, amt, walk.deeper())?;
+            object.toughness.is_some_and(|t| i32::from(t) >= min)
         }
         Filter::ControlledBy(rel) => player_rel_matches(view, object.controller, *rel)?,
         Filter::OwnedBy(rel) => player_rel_matches(view, object.owner, *rel)?,
@@ -884,6 +1193,7 @@ fn matches_at(
         Filter::DefendingPlayerIsYou => attacking_you_or_planeswalker(view, object.id, true)?,
         Filter::FaceDown => object.status.contains(baylee_view::ObjectStatus::FACE_DOWN),
         Filter::WarpedInExile => object.warped,
+        Filter::Prepared => object.prepared_spell.is_some(),
         Filter::Suspected => object.suspected,
         Filter::InZone(zone) => match zone {
             baylee_cards_dsl::ZoneRef::Battlefield => {
@@ -1058,6 +1368,8 @@ pub fn only_a_dearer_mode_is_left(
             .filter(|m| m.cost_override.is_none())
             .all(|m| !possible(m))
 }
+
+mod stack_ability;
 
 #[cfg(test)]
 mod tests {

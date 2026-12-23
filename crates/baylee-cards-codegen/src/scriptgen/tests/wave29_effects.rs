@@ -89,18 +89,7 @@ fn wave29_effects_self_blink_delayed_returns_and_guards() {
         "{cb}"
     );
 
-    // 4. Soundness guards: missing `GainControl$ True` against "under your control" text must refuse;
-    //    `RememberObjects$ RememberedLKI` must stay refused; non-Haste follow-up pump must refuse.
-    assert!(refused_w29(
-        "Name:MismatchedControl\nManaCost:2 U U\nTypes:Creature Sphinx\nPT:4/3\n\
-         A:AB$ ChangeZone | Cost$ U | Defined$ Self | Origin$ Battlefield | Destination$ Exile | \
-         RememberChanged$ True | SubAbility$ DelTrig\n\
-         SVar:DelTrig:DB$ DelayedTrigger | Mode$ Phase | Phase$ End of Turn | Execute$ TrigReturn | \
-         RememberObjects$ Remembered\n\
-         SVar:TrigReturn:DB$ ChangeZone | Defined$ DelayTriggerRememberedLKI | Origin$ Exile | \
-         Destination$ Battlefield\n\
-         Oracle:{U}: Exile MismatchedControl. Return it to the battlefield under your control at the beginning of the next end step."
-    ));
+    // 4. Soundness guards: `RememberObjects$ RememberedLKI` must stay refused; non-Haste follow-up pump must refuse.
     assert!(refused_w29(
         "Name:BadRemLki\nManaCost:2 U\nTypes:Creature\nPT:2/2\n\
          A:AB$ ChangeZone | Cost$ U | Defined$ Self | Origin$ Battlefield | Destination$ Exile | \

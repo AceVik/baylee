@@ -7,6 +7,7 @@
 //! best-effort by design: a corrupt, missing or unreadable store must never
 //! stop the game from starting.
 
+use baylee_client_core::i18n::{Lang, Phrase};
 use bevy::prelude::Resource;
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -587,9 +588,35 @@ impl ClientSettings {
     }
 }
 
+/// Why the client's store kept nothing of what it was handed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Refused {
+    /// The system's own words: a full disk, a folder nobody may write.
+    Said(String),
+    /// The browser gives this page no store at all.
+    Shut,
+    /// The browser's store holds as much as a page may keep.
+    Full,
+}
+
+impl Refused {
+    /// The reason in the player's language, as it follows
+    /// [`Phrase::SeatNotSaved`].
+    #[must_use]
+    pub fn words(&self, lang: Lang) -> String {
+        match self {
+            Self::Said(why) => why.clone(),
+            Self::Shut => Phrase::StoreShut.text(lang).to_string(),
+            Self::Full => Phrase::StoreFull.text(lang).to_string(),
+        }
+    }
+}
+
 /// The native back end: JSON files in the platform config dir.
 #[cfg(not(target_arch = "wasm32"))]
 pub mod store {
+    use super::Refused;
+
     /// The file the client's own settings live in.
     const SETTINGS: &str = "client-settings.json";
 
@@ -621,6 +648,19 @@ pub mod store {
         if let Some(path) = path(name) {
             write_at(&path, text);
         }
+    }
+
+    /// [`write_named`], saying why it did not: for what a player is told is
+    /// saved. A process that has not opened the store writes nothing, and
+    /// nothing is what it was asked to keep.
+    ///
+    /// # Errors
+    ///
+    /// The system's words for a disk that is full or may not be written.
+    pub fn keep_named(name: &str, text: &str) -> Result<(), Refused> {
+        path(name).map_or(Ok(()), |path| {
+            write_at_checked(&path, text).map_err(|e| Refused::Said(e.to_string()))
+        })
     }
 
     /// [`write_named`] at a path, door or no door, for the test that reads
@@ -838,6 +878,8 @@ pub mod store {
 /// to the origin the client is served from.
 #[cfg(target_arch = "wasm32")]
 pub mod store {
+    use super::Refused;
+
     /// The `localStorage` key holding the settings JSON. Namespaced because a
     /// browser origin is shared with whatever else is served from it.
     const KEY: &str = "baylee:client-settings";
@@ -862,6 +904,18 @@ pub mod store {
     /// Writes one named document, under the same namespace.
     pub fn write_named(name: &str, text: &str) {
         write_key(&format!("baylee:{name}"), text);
+    }
+
+    /// [`write_named`], saying when the browser's store refused it.
+    ///
+    /// # Errors
+    ///
+    /// A store that is full or switched off.
+    pub fn keep_named(name: &str, text: &str) -> Result<(), Refused> {
+        storage()
+            .ok_or(Refused::Shut)?
+            .set_item(&format!("baylee:{name}"), text)
+            .map_err(|_| Refused::Full)
     }
 
     /// Removes one named document, under the same namespace.
@@ -907,6 +961,16 @@ pub mod store {
             let _ = storage.remove_item(key);
         }
     }
+
+    /// The folder `name` beside the settings: a page has none.
+    // PLATFORM-TODO(browser): a store for whole files would let a page keep its records.
+    #[must_use]
+    pub const fn folder(_name: &str) -> Option<std::path::PathBuf> {
+        None
+    }
+
+    /// Writes a file in such a folder, so never here.
+    pub fn write_at(_path: &std::path::Path, _bytes: impl AsRef<[u8]>) {}
 
     /// The origin's `localStorage`, or `None` when it is unavailable.
     ///

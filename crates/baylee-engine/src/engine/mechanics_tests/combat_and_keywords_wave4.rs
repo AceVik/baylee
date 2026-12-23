@@ -351,8 +351,8 @@ fn commander_ninjutsu_bench(seed: u64) -> Bench {
         commander: CommanderRule::Legendary,
         partner: PartnerKind::None,
         coverage: Coverage::Implemented,
-        fuse: false,
         abilities: COMMANDER_NINJA_ABILITIES,
+        ..CardDef::DEFAULT
     }));
     let cards = vec![
         card(
@@ -391,7 +391,7 @@ fn commander_ninjutsu_bench(seed: u64) -> Bench {
         seed,
         house_rules: HouseRules {
             starting_player: Some(0),
-            ..HouseRules::default()
+            ..crate::engine::testkit::house_rules()
         },
         modifiers: vec![],
         prints: vec![PrintInfo {

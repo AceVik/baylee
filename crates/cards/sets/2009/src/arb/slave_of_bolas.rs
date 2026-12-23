@@ -10,7 +10,7 @@ card!(
     oracle_id = "07190a8b-2a59-45b3-9fbf-505161698a9c",
     scryfall_id = "b3947ce7-0a14-41d0-9b8f-ee6d62c460fa",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red, Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Slave of Bolas",
         mana_cost = mana!("{3}{U/R}{B}"),
@@ -27,7 +27,9 @@ card!(
                 duration: Duration::UntilEndOfTurn
             },
             Effect::AtNextEndStep {
-                effects: &[Effect::SacrificeEvent]
+                effects: &[Effect::SacrificeObject {
+                    target: TargetSpec::EventObject
+                }]
             }
         ],
         targets = Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE)))

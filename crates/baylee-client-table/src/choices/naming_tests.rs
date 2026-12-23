@@ -122,6 +122,7 @@ fn a_name_is_found_in_the_clients_language_and_english_and_no_other() {
         pool: Some(&pool),
         facts: None,
         lists: None,
+        asks: None,
     };
     let rows = card_name_rows(search("relampago"), NOTHING, NOTHING);
     let row = rows.first().expect("its own language finds it");
@@ -138,6 +139,7 @@ fn a_name_is_found_in_the_clients_language_and_english_and_no_other() {
         pool: Some(&pool),
         facts: None,
         lists: None,
+        asks: None,
     };
     assert!(!card_name_rows(search("blitzschlag"), NOTHING, NOTHING).is_empty());
     assert!(card_name_rows(search("relampago"), NOTHING, NOTHING).is_empty());
@@ -209,6 +211,7 @@ fn the_table_narrows_the_names_and_without_it_nothing_is_guessed() {
         pool: Some(&pool),
         facts: Some(&facts),
         lists: None,
+        asks: None,
     };
     assert!(!card_name_rows(informed("s:m21 relampago"), NOTHING, NOTHING).is_empty());
     assert!(!card_name_rows(informed("f:modern relampago"), NOTHING, NOTHING).is_empty());
@@ -218,6 +221,7 @@ fn the_table_narrows_the_names_and_without_it_nothing_is_guessed() {
         pool: Some(&pool),
         facts: None,
         lists: None,
+        asks: None,
     };
     for line in ["s:m21 relampago", "-s:m21 relampago", "f:modern relampago"] {
         assert!(
@@ -241,6 +245,7 @@ fn the_table_narrows_the_names_and_without_it_nothing_is_guessed() {
         pool: Some(&pool),
         facts: None,
         lists: Some(&shelf),
+        asks: None,
     };
     assert!(
         !card_name_rows(listed("list:\"kitchen table\" relampago"), NOTHING, NOTHING).is_empty()

@@ -41,6 +41,27 @@ pub(super) fn start(state: &mut GameState, res: &mut Resolution) -> Option<Pendi
     advance(state, res, selection)
 }
 
+/// "For each kind of counter on target permanent or player, give that
+/// permanent or player another counter of that kind": the same without a
+/// choice to make.
+pub(super) fn targets(
+    state: &mut GameState,
+    res: &mut Resolution,
+    target: baylee_cards_dsl::TargetSpec,
+) -> Option<Pending> {
+    let (chosen, chosen_players) =
+        super::choices::counter_choice_recipients(state, res, res.controller, target);
+    let selection = Selection {
+        objects: Vec::new(),
+        next_object: 0,
+        chosen,
+        players: Vec::new(),
+        next_player: 0,
+        chosen_players,
+    };
+    choose_poison(state, res, selection, SeatSet::new())
+}
+
 pub(super) fn objects(
     state: &mut GameState,
     res: &mut Resolution,

@@ -95,10 +95,11 @@ pub fn is_optional(trigger: &OrderedTrigger, view: &PlayerView) -> bool {
         })
 }
 
-/// The table as the seat plates show it.
-fn table_of(view: &PlayerView, statics: &GameStatic) -> Table {
+/// The table as the seat plates show it, from the viewer's chair.
+#[must_use]
+pub fn table_of(view: &PlayerView, statics: Option<&GameStatic>) -> Table {
     let team_of = |seat: PlayerId| {
-        statics
+        statics?
             .seats
             .iter()
             .find(|s| s.player == seat)
@@ -184,7 +185,7 @@ impl Sheet {
             return None;
         }
         let me = view.seat;
-        let table = table_of(view, statics);
+        let table = table_of(view, Some(statics));
         let opponents: Vec<PlayerId> = table
             .players
             .iter()

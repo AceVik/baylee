@@ -9,10 +9,17 @@ const BULLET: char = '\u{2022}';
 
 /// Whether a printed sentence is one mode of a modal card's list: a bullet,
 /// or spree's plus sign in front of the mode's own cost — "+ {1} — …"
-/// (CR 702.172b: the plus sign is a bullet with a reminder in it).
+/// (CR 702.172b: the plus sign is a bullet with a reminder in it), or the
+/// pawprints the mode is worth, "{P}{P} — …" (CR 700.2i).
 fn is_mode_line(line: &str) -> bool {
     let line = line.trim_start();
-    line.starts_with(BULLET) || line.starts_with("+ {")
+    line.starts_with(BULLET)
+        || line.starts_with("+ {")
+        || line
+            .trim_start_matches("{P}")
+            .trim_start()
+            .starts_with('\u{2014}')
+            && line.starts_with("{P}")
 }
 
 /// Which printed sentence each mode of a modal spell came from.
@@ -126,7 +133,7 @@ pub fn map_modes(modes: &[SpellMode], oracle: &str) -> Vec<Option<u8>> {
     // A modal card that also prints a keyword line — "Flying" over a body
     // over an overload cost — leaves two candidates for one mode and is
     // refused here rather than given the first of them.
-    let body: Vec<usize> = lines
+    let mut body: Vec<usize> = lines
         .iter()
         .enumerate()
         .filter(|(at, line)| !spoken.contains(at) && line_shape(line) == LineShape::Other)
@@ -135,6 +142,12 @@ pub fn map_modes(modes: &[SpellMode], oracle: &str) -> Vec<Option<u8>> {
     let plain: Vec<usize> = (0..modes.len())
         .filter(|at| modes[*at].cost_override.is_none())
         .collect();
+    // A cleaved spell may go on after the sentence its cost changes (*Lunar
+    // Rejection*: "Draw a card."). That sentence is the one with the words in
+    // square brackets (CR 702.148a).
+    if body.len() > plain.len() {
+        body.retain(|at| lines[*at].contains('['));
+    }
     if body.len() != plain.len() {
         return refuse();
     }

@@ -51,9 +51,9 @@ pub(super) fn cover_padding(canvas: Vec2) -> (f32, f32) {
 
 pub(crate) use crate::journey::{Destination, Journey};
 
-#[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+#[cfg(feature = "dev-control")]
 mod preview;
-#[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+#[cfg(feature = "dev-control")]
 pub(crate) use preview::{DevPreview, DevPreviewMode};
 
 /// A generation-tagged request prevents a render acknowledgement from a
@@ -166,7 +166,7 @@ pub(crate) fn install(app: &mut App) {
         .add_systems(OnEnter(DuelPhase::Opening), begin_table)
         .add_systems(OnEnter(DuelPhase::Closed), close_table)
         .add_systems(Update, cancel);
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    #[cfg(feature = "dev-control")]
     app.init_resource::<DevPreview>();
     #[cfg(not(target_arch = "wasm32"))]
     app.add_systems(
@@ -209,11 +209,9 @@ fn cover_requests(
     phase: Res<State<DuelPhase>>,
     mut journey: ResMut<Journey>,
     mut prepared: ResMut<Prepared>,
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))] dev_preview: Option<
-        Res<DevPreview>,
-    >,
+    #[cfg(feature = "dev-control")] dev_preview: Option<Res<DevPreview>>,
 ) {
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    #[cfg(feature = "dev-control")]
     if dev_preview.as_deref().is_some_and(|p| p.mode.is_some()) {
         return;
     }
@@ -347,7 +345,6 @@ fn play_after_table_arrival(duel: &Duel, next: &mut NextState<DuelPhase>) {
 /// Optional scenery loads concurrently with the normal scene. Give only the
 /// initial login reveal a bounded wait, measured from the start of loading.
 /// A pending download can never stop a table or interrupt an ongoing flight.
-#[cfg(not(target_arch = "wasm32"))]
 fn wait_for_scenery(journey: &Journey, elapsed: f64, ready: bool) -> bool {
     journey.destination == Destination::Login
         && journey.departure.is_none()
@@ -364,7 +361,7 @@ fn prepare(
     assets: Res<AssetServer>,
     mut images: ResMut<Assets<Image>>,
     vista_art: Option<Res<crate::vista::VistaArt>>,
-    #[cfg(not(target_arch = "wasm32"))] loops: Option<Res<crate::vista::Loops>>,
+    loops: Option<Res<crate::vista::Loops>>,
     meshes: Query<&Mesh3d>,
     textures: Res<crate::textures::CardTextures>,
     lobby: Option<Res<crate::lobby::LobbyState>>,
@@ -376,11 +373,9 @@ fn prepare(
         Res<Time<Real>>,
         Option<Res<crate::standalone::opening::FirstPaint>>,
     ),
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))] dev_preview: Option<
-        Res<DevPreview>,
-    >,
+    #[cfg(feature = "dev-control")] dev_preview: Option<Res<DevPreview>>,
 ) {
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
+    #[cfg(feature = "dev-control")]
     if dev_preview.as_deref().is_some_and(|p| p.mode.is_some()) {
         return;
     }
@@ -473,7 +468,6 @@ fn prepare(
     }
     // Keep rendering and acknowledging the scene under the loading screen.
     // This leaves the window reveal and the initial music fade independent.
-    #[cfg(not(target_arch = "wasm32"))]
     if wait_for_scenery(
         &journey,
         now - since,
@@ -755,9 +749,7 @@ fn paint(
     #[cfg(not(target_arch = "wasm32"))] socket: Option<
         Res<crate::lobby::ranked::native::RankedSocket>,
     >,
-    #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))] dev_preview: Option<
-        Res<DevPreview>,
-    >,
+    #[cfg(feature = "dev-control")] dev_preview: Option<Res<DevPreview>>,
     orbit: Query<&login::Origin>,
     mut root: Query<(&mut Visibility, &mut BackgroundColor, &mut Node), With<Cover>>,
     mut surface: Query<

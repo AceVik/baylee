@@ -14,6 +14,7 @@
 
 use super::facts::{Change, Total};
 use super::{Reason, Standing, Table, Waiting};
+use baylee_core::ids::PlayerId;
 
 /// How many states the search may visit: it runs on the frame the question
 /// arrives, so a board of sixteen different lethal triggers is where it stops.
@@ -78,6 +79,26 @@ impl Totals {
     const fn out(&self) -> bool {
         self.lost || self.life <= 0 || self.library < 0 || self.poison >= LETHAL_POISON
     }
+}
+
+/// Who is out of the game after these changes, by the public totals: the
+/// players whose life, library or poison they end, and everybody else where
+/// they win it for `me`'s side.
+pub(crate) fn falls(changes: &[Change], table: &Table) -> Vec<PlayerId> {
+    let after = |standing: &Standing| {
+        let mut totals = Totals::of(standing);
+        for change in changes.iter().filter(|c| c.who == standing.seat) {
+            totals.apply(change.what, 1);
+        }
+        totals
+    };
+    let won = table.players.iter().any(|p| p.ally && after(p).won);
+    table
+        .players
+        .iter()
+        .filter(|p| after(p).out() || (won && !p.ally))
+        .map(|p| p.seat)
+        .collect()
 }
 
 struct Search<'a> {

@@ -212,7 +212,6 @@ WorldGlow = 泛光
 WorldVignette = 暗角
 WorldShadows = 動態陰影
 WorldAmbience = 環境音
-WorldEffects = 音效
 
 LookSidePart = 側分
 LookPageboy = 鍋蓋頭

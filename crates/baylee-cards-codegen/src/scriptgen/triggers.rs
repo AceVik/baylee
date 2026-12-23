@@ -1,6 +1,7 @@
 //! Reading triggered abilities, delayed ones, and what happens as a
 //! permanent enters.
 
+use super::lane_triggers::Choice;
 use super::{
     BlockHalf, BlockRole, Bound, Chain, Params, Tx, activated::OptionalTriggerPrice, color_word,
     count_bound, counter_kind, keyword_const, pump_amount,
@@ -17,6 +18,28 @@ pub(super) enum RelativePresent {
     Matched(String),
     NotApplicable,
     Denied,
+}
+
+/// Which damage a damage trigger hears.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum DamageHeard {
+    /// No `CombatDamage$`: "deals damage".
+    Any,
+    /// `CombatDamage$ True`: "deals combat damage".
+    Combat,
+    /// `CombatDamage$ False`: "deals noncombat damage".
+    Noncombat,
+}
+
+impl DamageHeard {
+    /// The `combat` of `Trigger::DamageAtOnce`.
+    const fn word(self) -> &'static str {
+        match self {
+            Self::Any => "None",
+            Self::Combat => "Some(true)",
+            Self::Noncombat => "Some(false)",
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -40,6 +63,9 @@ impl Tx<'_> {
     /// spellings cannot drift.
     #[allow(clippy::too_many_lines)]
     pub(super) fn spell_cast_trigger(&mut self, p: &mut Params, zoned: bool) -> Option<String> {
+        if zoned && p.peek("ValidSA") == Some("Spell.ManaSpentBy Player.Other") {
+            return self.lane_mixed2_helped_spell_trigger(p);
+        }
         // **An absent `TriggerZones$` is not the battlefield here.** Most
         // zoneless `SpellCast` lines write `ValidCard$ Card.Self` — "when you
         // cast this spell", which fires on the stack via
@@ -79,11 +105,15 @@ impl Tx<'_> {
         {
             return Some(trigger);
         }
+        if p.peek("ValidActivatingPlayer") == Some("Player.!Active") {
+            return self.lane_triggers2_spell_off_turn(p);
+        }
         let valid = match p.take("ValidCard") {
             Some(valid) => valid,
             None if !p.has("ValidSA") => "Card".to_string(),
             None => return self.deny("a `SpellCast` trigger with no `ValidCard$`".to_string()),
         };
+        let valid = self.lane_filters_played_card(valid);
         // The same sentence, refused a second way: a cast trigger
         // is one whatever zone it claims.
         if valid.split(['.', '+']).any(|atom| atom == "Self") {
@@ -110,6 +140,7 @@ impl Tx<'_> {
             Some("You") => ".YouCtrl",
             Some("Opponent" | "Player.Opponent") => ".OppCtrl",
             Some("Player.Other") => ".YouDontCtrl",
+            Some("Player.!Active") => ".!ActivePlayerCtrl",
             Some("Player.Chosen" | "ChosenPlayer") if self.has_chosen_source_player() => {
                 ".ChosenCtrl"
             }
@@ -133,7 +164,7 @@ impl Tx<'_> {
                 ".YouCtrl" => "PlayerRel::You",
                 ".OppCtrl" => "PlayerRel::EachOpponent",
                 ".YouDontCtrl" => "PlayerRel::EachOtherPlayer",
-                _ => unreachable!("player relation was checked above"),
+                _ => return self.deny("a spell warped by that player".to_string()),
             };
             let filter = if valid == "Card" {
                 "&Filter::Any".to_string()
@@ -161,7 +192,7 @@ impl Tx<'_> {
                     ".YouCtrl" => "PlayerRel::You",
                     ".OppCtrl" => "PlayerRel::EachOpponent",
                     ".YouDontCtrl" => "PlayerRel::EachOtherPlayer",
-                    _ => unreachable!("player relation was checked above"),
+                    _ => return self.deny("a spell warped by that player".to_string()),
                 };
                 return Some(format!("Trigger::InstantCastAfterFirst {{ who: {who} }}"));
             }
@@ -203,7 +234,8 @@ impl Tx<'_> {
                     ("Card", ".OppCtrl") | ("Card.OppCtrl", "" | ".OppCtrl") => {
                         "&Filter::ControlledByOpponent"
                     }
-                    _ => return self.deny(format!("cast history `{valid}` compared `{count}`")),
+                    _ if n == 1 => return self.first_matching_spell_trigger(&valid, whose),
+                    _ => return self.lane_triggers2_nth_matching_spell(&valid, whose, n),
                 };
                 return Some(format!(
                     "Trigger::NthSpellCast {{ n: {n}, filter: {filter} }}"
@@ -222,15 +254,7 @@ impl Tx<'_> {
             }
             _ => None,
         };
-        let valid = if whose.is_empty() {
-            valid
-        } else {
-            valid
-                .split(',')
-                .map(|alt| format!("{alt}{whose}"))
-                .collect::<Vec<_>>()
-                .join(",")
-        };
+        let valid = Self::cast_by(&valid, whose);
         // CR 110.4b: spells on the stack are not permanents, so `"Permanent"`
         // must keep its permanent-card type union (`card_zone = true`) rather
         // than collapsing away as on the battlefield.
@@ -241,6 +265,30 @@ impl Tx<'_> {
             None => expr,
         };
         let filter = self.body.filter_static("TRIGGER", &expr);
+        Some(format!("Trigger::SpellCast(&{filter})"))
+    }
+
+    /// `valid` with the caster's controller atom appended to every
+    /// alternative.
+    pub(super) fn cast_by(valid: &str, whose: &str) -> String {
+        valid
+            .split(',')
+            .map(|alt| format!("{alt}{whose}"))
+            .collect::<Vec<_>>()
+            .join(",")
+    }
+
+    /// `ActivatorThisTurnCast$ EQ1` over a narrower spell than "a spell":
+    /// "whenever you cast your first enchantment spell each turn" (Tuvasa the
+    /// Sunlit). The spell matches, and no spell its caster cast earlier this
+    /// turn did; the same filter is asked both times.
+    fn first_matching_spell_trigger(&mut self, valid: &str, whose: &str) -> Option<String> {
+        let expr = self.filter_expr_in_zone(&Self::cast_by(valid, whose), true)?;
+        let earlier = self.body.filter_static("FIRST_SPELL", &expr);
+        let filter = self.body.filter_static(
+            "TRIGGER",
+            &format!("Filter::And(&[{expr}, Filter::FirstMatchingSpellThisTurn(&{earlier})])"),
+        );
         Some(format!("Trigger::SpellCast(&{filter})"))
     }
 
@@ -288,6 +336,7 @@ impl Tx<'_> {
             Some("You") => ".YouCtrl",
             Some("Opponent" | "Player.Opponent") => ".OppCtrl",
             Some("Player.Other") => ".YouDontCtrl",
+            Some("Player.!Active") => ".!ActivePlayerCtrl",
             Some("Player.Chosen" | "ChosenPlayer") if self.has_chosen_source_player() => {
                 ".ChosenCtrl"
             }
@@ -820,14 +869,14 @@ impl Tx<'_> {
     /// 603.2c) and what `Trigger::DealtDamage` does; it is read for a
     /// permanent dealt damage by anything, and refused for a player or with
     /// a source or combat named.
+    ///
+    /// `CombatDamage$ False` is "noncombat damage", its own sentence and
+    /// never "any damage": a recipient whose noncombat trigger the DSL does
+    /// not have is refused, not widened.
     pub(super) fn damage_trigger(&mut self, p: &mut Params, once: bool) -> Option<String> {
         let target = p.take("ValidTarget");
         let source = p.take("ValidSource");
-        let combat = match p.take("CombatDamage").as_deref() {
-            None => false,
-            Some("True") => true,
-            Some(other) => return self.deny(format!("`CombatDamage$ {other}`")),
-        };
+        let damage = self.damage_heard(p)?;
         let filter_of = |this: &mut Self, valid: &str| -> Option<String> {
             if valid == "Card.Self" {
                 return Some("&Filter::This".to_string());
@@ -836,7 +885,9 @@ impl Tx<'_> {
             Some(format!("&{}", this.body.filter_static("TRIGGER", &expr)))
         };
         if once {
-            return self.damage_done_once_trigger(source, target, combat);
+            let first = self.values_first_time_dealt(p, target.as_deref())?;
+            let trigger = self.damage_done_once_trigger(source, target, damage)?;
+            return self.values_damage_at_once(p, &trigger, first);
         }
         let target = match target.as_deref() {
             Some("Player.You") => Some("You"),
@@ -859,15 +910,32 @@ impl Tx<'_> {
             "&Filter::Any".to_string()
         } else {
             return self
-                .wave29_modal_mana_damage_no_source(p, target, combat)
+                .wave29_modal_mana_damage_no_source(p, target, damage)
                 .or_else(|| {
                     self.deny("a `DamageDone` trigger with no `ValidSource$`".to_string())
                 });
         };
+        if damage == DamageHeard::Noncombat {
+            return self.noncombat_damage_trigger(&filter, target);
+        }
+        let combat = damage == DamageHeard::Combat;
         match (target, combat) {
             (Some("Player"), true) => Some(format!("Trigger::DealsCombatDamageToPlayer({filter})")),
             (Some("Player,Planeswalker" | "Planeswalker,Player"), true) => Some(format!(
                 "Trigger::DealsCombatDamageToPlayerOrPlaneswalker({filter})"
+            )),
+            // The recipient may be either, so no word for "that player" or
+            // "that battle" is read off this trigger.
+            (Some("Player,Battle" | "Battle,Player"), true)
+                if self
+                    .svars
+                    .values()
+                    .any(|body| body.contains("TriggeredTarget")) =>
+            {
+                self.deny("the player or battle that was dealt the damage".to_string())
+            }
+            (Some("Player,Battle" | "Battle,Player"), true) => Some(format!(
+                "Trigger::DealsCombatDamageToPlayerOrBattle({filter})"
             )),
             (Some("You"), true) => Some(format!("Trigger::DealsCombatDamageToYou({filter})")),
             (Some("Creature"), true) => {
@@ -910,13 +978,48 @@ impl Tx<'_> {
         }
     }
 
+    fn noncombat_damage_trigger(&mut self, source: &str, target: Option<&str>) -> Option<String> {
+        let player = match target {
+            Some("You") => "PlayerRel::You",
+            Some("Player") => "PlayerRel::EachPlayer",
+            Some("Player.Other") => "PlayerRel::EachOtherPlayer",
+            Some("Opponent" | "Player.Opponent") => "PlayerRel::EachOpponent",
+            other => {
+                return self.deny(format!(
+                    "noncombat damage dealt to `{}`",
+                    other.unwrap_or("anything")
+                ));
+            }
+        };
+        Some(format!(
+            "Trigger::DealsNoncombatDamageToPlayer {{ source: {source}, player: {player} }}"
+        ))
+    }
+
+    /// Claims `CombatDamage$` off a damage trigger.
+    fn damage_heard(&mut self, p: &mut Params) -> Option<DamageHeard> {
+        match p.take("CombatDamage").as_deref() {
+            None => Some(DamageHeard::Any),
+            Some("True") => Some(DamageHeard::Combat),
+            Some("False") => Some(DamageHeard::Noncombat),
+            Some(other) => self.deny(format!("`CombatDamage$ {other}`")),
+        }
+    }
+
     fn damage_done_once_trigger(
         &mut self,
         source: Option<String>,
         target: Option<String>,
-        combat: bool,
+        damage: DamageHeard,
     ) -> Option<String> {
         let Some(target) = target else {
+            // One remembered creature has a reader of its own (Spiritualize).
+            if source
+                .as_deref()
+                .is_some_and(|source| !source.contains("Self") && !source.contains("IsRemembered"))
+            {
+                return self.damage_at_once(source.as_deref(), None, damage.word(), "Source");
+            }
             return self.deny("a `DamageDoneOnce` trigger with no `ValidTarget$`".to_string());
         };
         let player_rel = match target.as_str() {
@@ -925,6 +1028,20 @@ impl Tx<'_> {
             "Opponent" | "Player.Opponent" => Some("PlayerRel::EachOpponent"),
             _ => None,
         };
+        if damage == DamageHeard::Noncombat {
+            return match player_rel {
+                Some(who) if source.as_deref().is_none_or(|source| source == "Card") => {
+                    Some(format!("Trigger::PlayerDealtNoncombatDamage({who})"))
+                }
+                _ => self.damage_at_once(
+                    source.as_deref(),
+                    Some(&target),
+                    damage.word(),
+                    "Recipient",
+                ),
+            };
+        }
+        let combat = damage == DamageHeard::Combat;
         if let Some(source) = source {
             if combat && target == "Player" {
                 let filter = if source == "Card.Self" {
@@ -943,7 +1060,7 @@ impl Tx<'_> {
             {
                 return Some(format!("Trigger::PlayerDealtDamage({who})"));
             }
-            return self.deny("a `DamageDoneOnce` trigger naming its source".to_string());
+            return self.damage_at_once(Some(&source), Some(&target), damage.word(), "Recipient");
         }
         if !combat && let Some(who) = player_rel {
             return Some(format!("Trigger::PlayerDealtDamage({who})"));
@@ -952,7 +1069,7 @@ impl Tx<'_> {
             .split(['.', ','])
             .any(|w| matches!(w, "You" | "Player" | "Opponent"))
         {
-            return self.deny(format!("damage dealt to `{target}` at once"));
+            return self.damage_at_once(None, Some(&target), damage.word(), "Recipient");
         }
         let filter = if target == "Card.Self" {
             "&Filter::This".to_string()
@@ -972,20 +1089,17 @@ impl Tx<'_> {
     /// combat damage" (Noble Purpose) or "whenever [this] deals damage"
     /// (El-Hajjâj): once per damage event or combat-damage step per source.
     pub(super) fn damage_dealt_once_trigger(&mut self, p: &mut Params) -> Option<String> {
-        let combat = match p.take("CombatDamage").as_deref() {
-            None | Some("False") => false,
-            Some("True") => true,
-            Some(other) => return self.deny(format!("`CombatDamage$ {other}`")),
-        };
-        match p.take("ValidTarget").as_deref() {
-            None | Some("Player,Permanent" | "Permanent,Player") => {}
-            Some(target) => {
-                return self.deny(format!("`DamageDealtOnce` naming `ValidTarget$ {target}`"));
-            }
-        }
+        let damage = self.damage_heard(p)?;
+        let combat = damage == DamageHeard::Combat;
+        let target = p
+            .take("ValidTarget")
+            .filter(|valid| !matches!(valid.as_str(), "Player,Permanent" | "Permanent,Player"));
         let Some(source) = p.take("ValidSource") else {
             return self.deny("a `DamageDealtOnce` trigger with no `ValidSource$`".to_string());
         };
+        if target.is_some() || damage == DamageHeard::Noncombat {
+            return self.damage_at_once(Some(&source), target.as_deref(), damage.word(), "Source");
+        }
         self.damage_trigger_source_is_attached = Self::wave28b_is_attached_damage_source(&source);
         let filter = if source == "Card.Self" {
             "&Filter::This".to_string()
@@ -1029,8 +1143,18 @@ impl Tx<'_> {
             None | Some("True") => {}
             Some(other) => return self.deny(format!("`Static$ {other}`")),
         }
+        let mana = match p.take("Produced").as_deref() {
+            None => {
+                return Some(format!(
+                    "Trigger::TappedForMana {{ by: {by}, filter: {filter} }}"
+                ));
+            }
+            Some("C") => "TappedMana::Of(ManaColor::Colorless)",
+            Some("ChosenColor") => "TappedMana::Chosen",
+            Some(other) => return self.deny(format!("a permanent tapped for `{other}`")),
+        };
         Some(format!(
-            "Trigger::TappedForMana {{ by: {by}, filter: {filter} }}"
+            "Trigger::TappedForManaOf {{ by: {by}, filter: {filter}, mana: {mana} }}"
         ))
     }
 
@@ -1057,6 +1181,8 @@ impl Tx<'_> {
         match mode {
             "AttackerBlockedByCreature" => self.block_trigger(p),
             "AttackerBlocked" => self.attacker_blocked_trigger(p),
+            "ChangesZone" if !zone_taken && Self::names_its_own_burial(p) => self
+                .deny("a card's own way to the graveyard, seen from the battlefield".to_string()),
             "ChangesZone" => self.changes_zone_trigger(p),
             "Phase" => self.phase_step_trigger(p),
             "Attacks" => self.attacks_trigger(p),
@@ -1075,9 +1201,23 @@ impl Tx<'_> {
             // Brass), or any permanent the filter matches (Lifetap).
             "Taps" | "Untaps" => {
                 let untap = mode == "Untaps";
+                if !untap && p.has("FirstTime") {
+                    return self.lane_effects2_first_tap(p);
+                }
                 let Some(valid) = p.take("ValidCard") else {
                     return self.deny("a tap-state trigger with no `ValidCard$`".to_string());
                 };
+                // "Becomes tapped to pay a teamwork cost."
+                if !untap && p.peek("Teamwork") == Some("True") {
+                    p.take("Teamwork");
+                    let filter = if valid == "Card.Self" {
+                        "Filter::This".to_string()
+                    } else {
+                        let expr = self.filter_expr(&valid)?;
+                        self.body.filter_static("TRIGGER", &expr)
+                    };
+                    return Some(format!("Trigger::TappedForTeamwork(&{filter})"));
+                }
                 if valid == "Card.Self" {
                     return Some(if untap {
                         "Trigger::BecomesUntapped(&Filter::This)".to_string()
@@ -1098,6 +1238,7 @@ impl Tx<'_> {
             "Drawn" => self.drawn_trigger(p, zoned),
             super::first_draw_reveal::REVEALED_MODE => self.draw_revealed_trigger(p),
             "TurnFaceUp" => self.turn_face_up_trigger(p, zoned),
+            "Attached" => self.values_attached_trigger(p, zoned),
             "Transformed" => self.transformed_trigger(p),
             "Cycled" => self.cycled_trigger(p, zoned),
             "Discarded" => self.discarded_trigger(p, zoned),
@@ -1149,6 +1290,20 @@ impl Tx<'_> {
             "Firebend" | "Firebends" => self.firebends_trigger(p),
             "UnlockDoor" => self.unlock_door_trigger(p, zone_taken),
             "DayTimeChanges" => Some("Trigger::DayNightChanges".to_string()),
+            "FacesDilemma" | "Connives" | "CounterPlayerAddedAll" | "DamageAll" => {
+                self.lane_triggers_event(mode, p)
+            }
+            "TapAll" => self.lane_triggers2_tap_all_trigger(p),
+            "CounterAddedAll" => self.lane_triggers2_counters_together(p),
+            // Written by [`Self::lane_triggers2_triggered`] itself.
+            "LeavesToChance" => {
+                p.take("ValidPlayer");
+                Some(
+                    "Trigger::Performs { action: KeywordAction::LeaveToChance, \
+                     who: PlayerRel::You, filter: &Filter::Any }"
+                        .to_string(),
+                )
+            }
             other => self.deny(format!("trigger mode `{other}`")),
         }
     }
@@ -1691,6 +1846,7 @@ impl Tx<'_> {
             return self.deny(format!("a `CounterAddedOnce` trigger for `{kind_code}`"));
         };
         let by = match p.take("ValidSource").as_deref() {
+            None if self.says_you_put_counters() => "PlayerRel::You",
             None | Some("Player") => "PlayerRel::EachPlayer",
             Some("You") => "PlayerRel::You",
             Some("Opponent" | "Player.Opponent") => "PlayerRel::EachOpponent",
@@ -1820,6 +1976,14 @@ impl Tx<'_> {
             let filter = self.body.filter_static("TRIGGER", &expr);
             return Some(format!("Trigger::LeavesGraveyard(&{filter})"));
         }
+        if dest == "Graveyard"
+            && matches!(
+                origin.as_str(),
+                "Any" | "Library" | "Library,Hand,Exile,Command,Stack"
+            )
+        {
+            return self.put_into_graveyard_trigger(&origin, &valid, p.peek("Execute"));
+        }
         let filter = if valid == "Card.Self" {
             "&Filter::This".to_string()
         } else {
@@ -1846,6 +2010,7 @@ impl Tx<'_> {
                 Some("Trigger::EnteredThisFrom(ZoneRef::Graveyard)".to_string())
             }
             ("Battlefield", "Any") => Some(format!("Trigger::LeavesBattlefield({filter})")),
+            ("Battlefield", dest) => self.lane_triggers2_leaves_to(dest, &filter),
             _ => self.deny(format!("trigger on a move from {origin} to {dest}")),
         }
     }
@@ -2000,6 +2165,9 @@ impl Tx<'_> {
         let Some(valid) = p.take("ValidCard") else {
             return self.deny("an `Attacks` trigger with no `ValidCard$`".to_string());
         };
+        if let Some(trigger) = self.lane_filters_attacks_while(p, &valid) {
+            return Some(trigger);
+        }
         let alone = match p.take("Alone").as_deref() {
             None => false,
             Some("True") => true,
@@ -2015,13 +2183,17 @@ impl Tx<'_> {
                     .join(","),
                 None,
             ),
-            Some("You,Planeswalker.YouCtrl" | "Planeswalker.YouCtrl,You") => {
-                (valid, Some("Filter::AttackingYouOrYourPlaneswalker"))
-            }
+            Some("You,Planeswalker.YouCtrl" | "Planeswalker.YouCtrl,You") => (
+                valid,
+                Some("Filter::AttackingYouOrYourPlaneswalker".to_string()),
+            ),
             Some("You,Planeswalker.YouCtrl,Battle.ProtectedBy You") => {
-                (valid, Some("Filter::DefendingPlayerIsYou"))
+                (valid, Some("Filter::DefendingPlayerIsYou".to_string()))
             }
-            Some(other) => return self.deny(format!("an attack against `{other}`")),
+            Some(other) => {
+                let extra = self.lane_triggers2_attacked(other, p.peek("Execute"))?;
+                (valid, Some(extra))
+            }
         };
         let base_expr = if valid == "Card.Self" {
             "Filter::This".to_string()
@@ -2046,6 +2218,9 @@ impl Tx<'_> {
 
     #[allow(clippy::too_many_lines)]
     fn attackers_declared_trigger(&mut self, p: &mut Params) -> Option<String> {
+        if let Some(least) = p.take("FirstTotalPower") {
+            return self.lane_mixed2_first_big_attack_trigger(&least, p);
+        }
         match p.take("Secondary").as_deref() {
             None | Some("True") => {}
             Some(other) => return self.deny(format!("`Secondary$ {other}`")),
@@ -2058,6 +2233,10 @@ impl Tx<'_> {
                 return self.deny(format!(
                     "`AttackersDeclared` with `ValidAttackersAmount$ {amount_raw}`"
                 ));
+            }
+            if let Some(exact) = Self::attack_with_exactly(&amount_raw, valid_attackers.as_deref())
+            {
+                return Some(exact);
             }
             let Some(n) = amount_raw
                 .strip_prefix("GE")
@@ -2204,7 +2383,7 @@ impl Tx<'_> {
             if !zoned && p.take("ValidCause").as_deref() == Some("SpellAbility.OppCtrl") {
                 return Some("Trigger::DiscardedThisByOpponent".to_string());
             }
-            return self.deny("a self-`Discarded` trigger without opponent cause".to_string());
+            return self.lane_triggers2_discarded_itself(p, zoned);
         }
         if !zoned {
             return self.deny("a `Discarded` trigger with no `TriggerZones$`".to_string());
@@ -2252,6 +2431,15 @@ impl Tx<'_> {
             Some("Opponent.Active") => "PlayerRel::ActivePlayer",
             Some(other) => return self.deny(format!("life change for `{other}`")),
         };
+        match p.take("FirstTime").as_deref() {
+            None => {}
+            Some("True") => {
+                return Some(format!(
+                    "Trigger::LifeFirstTimeEachTurn {{ who: {who}, loses: {lost} }}"
+                ));
+            }
+            Some(other) => return self.deny(format!("a life change with `FirstTime$ {other}`")),
+        }
         let variant = if lost { "LosesLife" } else { "GainsLife" };
         Some(format!("Trigger::{variant}({who})"))
     }
@@ -2508,6 +2696,12 @@ impl Tx<'_> {
         if api == "SetState" {
             return self.set_state_turn_face_down_on_enter(p);
         }
+        if api == "PutCounter" {
+            return self.lane_entry_put_counter(p);
+        }
+        if api == "Tap" {
+            return self.lane_entry_tapped(p);
+        }
         if api != "ChooseColor" {
             return self.deny(format!("as-enters effect `{api}`"));
         }
@@ -2613,21 +2807,13 @@ impl Tx<'_> {
         } else {
             format!("{base}.{}", kept.join("+"))
         };
-        let expr = self.filter_expr(&valid)?;
-        let filter = self.body.filter_static("CHOICE", &expr);
-        if p.entries
-            .iter()
-            .any(|(key, _)| !matches!(key.as_str(), "AddTypes" | "AddKeywords"))
-        {
-            return self.deny("unsupported copy-on-entry modification".into());
-        }
-        let mods = self.copy_mods(&mut p, false)?;
+        let (target, mods) = self.lane_entry_copy(&mut p, &valid)?;
         if !p.exhausted() {
             let key = p.first_key().unwrap_or_default();
             return self.deny(format!("unclaimed parameter `Clone.{key}`"));
         }
         self.body.abilities.push(format!(
-            "AbilityDef::CopyOnEnter {{ target: TargetSpec::Object(&{filter}), mods: &[{}] }}",
+            "AbilityDef::CopyOnEnter {{ target: {target}, mods: &[{}] }}",
             mods.join(", ")
         ));
         Some(())
@@ -2713,6 +2899,10 @@ impl Tx<'_> {
 
     #[allow(clippy::too_many_lines)]
     pub(super) fn triggered(&mut self, spec: &str) -> Option<()> {
+        if let Some(read) = self.lane_triggers2_triggered(spec) {
+            return read;
+        }
+        let is_printed = std::mem::take(&mut self.on_printed_trigger);
         let Some((mode, mut p)) = Params::parse(spec) else {
             return self.deny("a `T:` line with no `$` in it".to_string());
         };
@@ -2854,6 +3044,9 @@ impl Tx<'_> {
                 Some(other) => return self.deny(format!("`Secondary$ {other}`")),
             }
         }
+        if mode == "AttackersDeclared" {
+            self.lane_mixed2_first_big_attack(&mut p);
+        }
         let no_resolving_check = if mode == "Always" {
             false
         } else {
@@ -2863,7 +3056,11 @@ impl Tx<'_> {
                 Some(other) => return self.deny(format!("`NoResolvingCheck$ {other}`")),
             }
         };
-        let zone = Self::take_trigger_zone(&mode, &mut p);
+        let zone = if Self::triggers_on_its_own_burial(&mode, &p) {
+            ", zone = TriggerZone::Graveyard"
+        } else {
+            Self::take_trigger_zone(&mode, &mut p)
+        };
         self.trigger_self_etb_kicked = false;
         self.trigger_self_etb_kicked_with = None;
         self.trigger_self_spell_cond = None;
@@ -2878,8 +3075,10 @@ impl Tx<'_> {
                 Some("Card.Self+CastSa Spell.Warp" | "Card.Self+Warped") => {
                     Some("Condition::WarpCostPaid")
                 }
-                _ => None,
+                _ => self.lane_filter_self_enters_paid(&mut p),
             }
+        } else if mode == "ChangesZone" {
+            self.lane_filter_self_enters_paid(&mut p)
         } else {
             None
         };
@@ -2891,6 +3090,10 @@ impl Tx<'_> {
                 }
             }
         }
+        self.outgrown_check = None;
+        let outgrown_cond = (mode == "ChangesZone")
+            .then(|| self.lane_mixed2_outgrown_entry(&mut p))
+            .flatten();
         // `(is_trigger_clause, condition_expr)` preserves exact existing clause
         // order when `NoResolvingCheck$` is absent, while cleanly partitioning
         // trigger-only clauses from genuine intervening-if clauses when
@@ -2900,6 +3103,7 @@ impl Tx<'_> {
         let raw_valid_is_self = p.peek("ValidCard").is_some_and(|v| {
             !v.contains(',') && v.split(['.', '+']).any(|atom| atom.trim() == "Self")
         });
+        self.trigger_about_self_attacking = mode == "Attacks" && raw_valid_is_self;
         let trigger = if mode == "Always" {
             self.state_trigger(&mut p)?
         } else {
@@ -2918,6 +3122,12 @@ impl Tx<'_> {
                 p.take("FirstAttack");
                 always_trigger_only_clauses
                     .push("Condition::SourceAttackingForTheFirstTimeThisTurn".to_string());
+            }
+            // "Deals 5 or more damage": part of the event, like the above.
+            if mode == "DamageDone"
+                && let Some(clause) = Self::values_damage_amount_clause(&mut p)
+            {
+                always_trigger_only_clauses.push(clause);
             }
             // "If it's the first combat phase of the turn" (CR 603.4): an
             // intervening `if`, true again as it resolves in the same phase.
@@ -2975,6 +3185,9 @@ impl Tx<'_> {
         if let Some(clause) = self_etb_extra_cond {
             tagged_clauses.push((false, clause.to_string()));
         }
+        if let Some(clause) = outgrown_cond {
+            tagged_clauses.push((false, clause.to_string()));
+        }
         if let Some(clause) = werewolf_cond {
             tagged_clauses.push((false, clause.to_string()));
         }
@@ -2987,7 +3200,8 @@ impl Tx<'_> {
                 .peek("SVarCompare")
                 .map_or_else(|| "GE1".to_string(), str::to_string);
             if let Some(clause) = self
-                .svar_condition(&var, &cmp)
+                .lane_triggers2_svar_condition(&mode, &var, &cmp)
+                .or_else(|| self.svar_condition(&var, &cmp))
                 .or_else(|| self.extra_svar_condition_clause(&var, &cmp))
                 .or_else(|| self.extra_svar_condition_wave8(&var, &cmp))
                 .or_else(|| self.wave7_svar_condition(&var, &cmp))
@@ -3025,13 +3239,18 @@ impl Tx<'_> {
         if let Some(clause) = etb_mana_if {
             tagged_clauses.push((true, clause));
         }
-        if let Some(clause) = Self::take_check_defined_player(&mut p) {
+        if let Some(clause) = Self::take_check_defined_player(&mut p)
+            .or_else(|| Self::lane_triggers2_check_defined_player(&mut p))
+        {
             tagged_clauses.push((true, clause.to_string()));
         }
         if let Some(bool_clauses) = Self::take_trigger_bool_conditions(&mut p) {
             for clause in bool_clauses {
                 tagged_clauses.push((true, clause.to_string()));
             }
+        }
+        if let Some(clause) = self.lane_triggers2_attacked_player_if(&mode, &p) {
+            tagged_clauses.push((true, clause.to_string()));
         }
         if no_resolving_check && !tagged_clauses.iter().any(|(is_trig, _)| *is_trig) {
             return self.deny("`NoResolvingCheck$ True` with no trigger condition".to_string());
@@ -3110,6 +3329,7 @@ impl Tx<'_> {
             || trigger == "Trigger::TransformsIntoThis"
             || trigger == "Trigger::CycledThis"
             || trigger == "Trigger::DiscardedThisByOpponent"
+            || trigger == "Trigger::DiscardedThis"
             || trigger == "Trigger::BecomesBlocked"
             || trigger == "Trigger::Mutates"
             || trigger == "Trigger::PHASES_IN"
@@ -3126,24 +3346,18 @@ impl Tx<'_> {
             Some(other) => return self.deny(format!("trigger `Optional$ {other}`")),
         };
         let decider = p.take("OptionalDecider");
-        // Only a "may" read from the description alone (or `Optional$ Yes`)
-        // can meet an executed line that asks by itself; an `OptionalDecider$`
-        // keeps its old wrap.
         let may_from_prose = decider.is_none() && optional_flag.is_none() && prose_may;
         let (mut may, may_decider): (bool, Option<&'static str>) =
             match (decider.as_deref(), optional_flag) {
                 (None, Some(false)) => (false, None),
                 (None, None) => (prose_may, None),
                 (None, Some(true)) => (true, None),
+                // A card with no "may" anywhere offers nothing: the script
+                // asks where the card does not, and the printed text wins.
                 (Some("You"), None | Some(true)) => {
-                    if !self.oracle.is_empty() && !self.oracle.to_ascii_lowercase().contains("may")
-                    {
-                        return self.deny(
-                            "`OptionalDecider$ You` on a trigger whose `Oracle:` has no `may`"
-                                .to_string(),
-                        );
-                    }
-                    (true, None)
+                    let offers =
+                        self.oracle.is_empty() || self.oracle.to_ascii_lowercase().contains("may");
+                    (offers, None)
                 }
                 (Some(other), Some(false)) => {
                     return self.deny(format!(
@@ -3180,6 +3394,23 @@ impl Tx<'_> {
                     (true, Some(rel))
                 }
             };
+        // "Do this only once each turn." beside "you may": the go is spent by
+        // doing it and not by triggering, which is
+        // `Effect::MayDoOnceEachTurn`. The engine keeps the go under the
+        // ability's own place on its permanent, so it is read on a printed
+        // trigger whose controller decides, and on one such trigger a card.
+        // `ActivationLimit$ 1` beside it keeps its record in the same place.
+        let once_each_turn = is_printed
+            && may
+            && decider.as_deref() == Some("You")
+            && once_per_turn.is_empty()
+            && !self
+                .body
+                .abilities
+                .iter()
+                .any(|ability| ability.contains("Effect::MayDoOnceEachTurn"))
+            && p.peek("ResolvedLimit") == Some("1")
+            && p.take("ResolvedLimit").is_some();
         if !p.exhausted() {
             if let Some(key) = p.first_key() {
                 return self.deny(format!("unclaimed parameter `{mode}.{key}`"));
@@ -3189,6 +3420,7 @@ impl Tx<'_> {
         let Some(body) = self.svars.get(&execute).cloned() else {
             return self.deny(format!("`Execute$ {execute}` names no SVar"));
         };
+        let body = Self::lane_triggers2_without_monarch(&mode, body);
         if may
             && decider.as_deref() == Some("You")
             && Params::parse(&body).is_some_and(|(api, cp)| {
@@ -3216,8 +3448,11 @@ impl Tx<'_> {
                     &mut self.is_dies_self_trigger,
                     trigger == "Trigger::Dies(&Filter::This)",
                 );
+                self.is_own_burial_trigger = trigger.starts_with("Trigger::PutIntoGraveyard ")
+                    && trigger.contains("&Filter::This");
                 let parsed = self.optional_trigger_price(&body);
                 self.is_dies_self_trigger = prev_dies_self;
+                self.is_own_burial_trigger = false;
                 match parsed {
                     Some((stripped, price)) => (stripped, Some(price)),
                     None => (body, None),
@@ -3239,10 +3474,17 @@ impl Tx<'_> {
             && api == "Charm"
         {
             cp.drop_prose();
+            let random = self.lane_effects2_random_mode(&mut cp)?;
+            let at_random = !random.is_empty();
             let restriction = match cp.take("ChoiceRestriction").as_deref() {
-                None => "",
-                Some("ThisTurn") => ", restriction = ModalRestriction::OncePerTurn",
-                Some("ThisGame") => ", restriction = ModalRestriction::OncePerPermanent",
+                None => random,
+                Some(_) if !random.is_empty() => {
+                    return self.deny("a random mode chosen once".to_string());
+                }
+                Some("ThisTurn") => ", restriction = ModalRestriction::OncePerTurn".to_string(),
+                Some("ThisGame") => {
+                    ", restriction = ModalRestriction::OncePerPermanent".to_string()
+                }
                 Some(other) => {
                     return self.deny(format!("a modal trigger with `ChoiceRestriction$ {other}`"));
                 }
@@ -3250,9 +3492,10 @@ impl Tx<'_> {
             let Some(choices) = cp.take("Choices") else {
                 return self.deny("a modal trigger with no `Choices$`".to_string());
             };
-            match cp.take("CharmNum").as_deref() {
-                None | Some("1") => {}
-                Some(n) => return self.deny(format!("a modal trigger choosing `{n}`")),
+            let up_to_one = Self::values_modal_trigger_up_to_one(&mut cp, &restriction);
+            let several = self.several_trigger_modes(&mut cp, &choices, &trigger)?;
+            if at_random && !matches!(several, Choice::One) {
+                return self.deny("several modes at random".to_string());
             }
             if let Some(key) = cp.first_key() {
                 return self.deny(format!("unclaimed parameter `Charm.{key}`"));
@@ -3264,7 +3507,12 @@ impl Tx<'_> {
                 trigger.starts_with("Trigger::Dies(") || trigger == "Trigger::DiesThis";
             self.trigger_changes_zone_to_graveyard_or_exile =
                 trigger.starts_with("Trigger::DiesOrExiled(");
-            let parsed = self.read_charm_modes(&choices);
+            let parsed = match &several {
+                Choice::One => self.read_charm_modes(&choices),
+                Choice::Several(several) => {
+                    self.read_several_modes(&choices, several.different_players)
+                }
+            };
             self.trigger_is_self = false;
             self.is_etb_self_trigger = false;
             self.trigger_self_etb_kicked = false;
@@ -3276,9 +3524,16 @@ impl Tx<'_> {
                 return self
                     .deny("a modal trigger with an unsupported number of modes".to_string());
             }
-            let modes: Vec<String> = parsed.into_iter().map(|(m, _, _, _)| m).collect();
+            let choose = match several {
+                Choice::One => String::new(),
+                Choice::Several(several) => self.several_modes_choice(&several, &parsed)?,
+            };
+            let mut modes: Vec<String> = parsed.into_iter().map(|(m, _, _, _)| m).collect();
+            if up_to_one {
+                modes.push("mode!(&[])".to_string());
+            }
             self.body.abilities.push(format!(
-                "modal_triggered!({trigger}, &[{}]{zone}{once_per_turn}{condition}{restriction})",
+                "modal_triggered!({trigger}, &[{}]{zone}{once_per_turn}{condition}{restriction}{choose})",
                 modes.join(", ")
             ));
             return Some(());
@@ -3288,16 +3543,23 @@ impl Tx<'_> {
         self.in_graveyard_trigger = zone == ", zone = TriggerZone::Graveyard";
         self.is_etb_self_trigger = trigger == "Trigger::ETB";
         self.trigger_self_etb_kicked = trigger_self_etb_kicked;
-        self.trigger_changes_zone_to_graveyard =
-            trigger.starts_with("Trigger::Dies(") || trigger == "Trigger::DiesThis";
+        self.trigger_changes_zone_to_graveyard = trigger.starts_with("Trigger::Dies(")
+            || trigger == "Trigger::DiesThis"
+            || trigger.starts_with("Trigger::PutIntoGraveyard ");
+        self.trigger_is_may = may && may_decider.is_none();
         self.trigger_changes_zone_to_graveyard_or_exile =
             trigger.starts_with("Trigger::DiesOrExiled(");
         self.trigger_blocks_creature = trigger.starts_with("Trigger::BlocksCreature(");
-        self.damage_trigger_binds_source = Self::wave28b_trigger_binds_damage_source(&trigger);
+        self.damage_trigger_binds_source = Self::wave28b_trigger_binds_damage_source(&trigger)
+            || super::lane_triggers::binds_damage_source(&trigger);
         self.damage_trigger_binds_single_source =
-            Self::single_source_damage_trigger_binds_source(&trigger);
-        self.damage_trigger_binds_player = Self::wave28b_trigger_binds_damage_player(&trigger);
-        self.damage_trigger_is_combat = trigger.contains("CombatDamage");
+            Self::single_source_damage_trigger_binds_source(&trigger)
+                || super::lane_triggers::binds_damage_source(&trigger);
+        self.damage_trigger_binds_player = Self::wave28b_trigger_binds_damage_player(&trigger)
+            || super::lane_triggers::binds_damaged_player(&trigger);
+        self.damage_trigger_finds_sources = trigger.starts_with("Trigger::DamageAtOnce {");
+        self.damage_trigger_is_combat =
+            trigger.contains("CombatDamage") || trigger.contains("combat: Some(true)");
         self.becomes_target_binds_target =
             trigger.starts_with("Trigger::BecomesTargetEx { target: Some(");
         self.cost_sacrifices_self = matches!(
@@ -3318,9 +3580,13 @@ impl Tx<'_> {
             matches!(price, Some(OptionalTriggerPrice::ChooseNumberPay { .. }));
         let is_attackers_at_target = trigger.starts_with("Trigger::AttackersDeclaredAtTarget");
         let is_loyalty_activated = trigger.starts_with("Trigger::LoyaltyAbilityActivated");
+        let is_exact_attack = trigger.starts_with("Trigger::AttackWithExactly");
         let saved_trigger_mode = if is_attackers_at_target {
             self.trigger_mode
                 .replace("AttackersDeclaredAtTarget".to_string())
+        } else if is_exact_attack {
+            self.trigger_mode
+                .replace("AttackersDeclaredExactly".to_string())
         } else if is_loyalty_activated {
             self.trigger_mode
                 .replace("LoyaltyAbilityActivated".to_string())
@@ -3331,6 +3597,10 @@ impl Tx<'_> {
         let saved_unclaimed = self.unclaimed.borrow().clone();
         let mut chain_ok = if self.wave29c_is_sac_dependent_ab_dig_until(&body) {
             self.wave29c_trigger_sac_dig_until(&body, &mut chain)
+        } else if is_exact_attack {
+            self.exact_attackers_chain(&body, &mut chain)
+        } else if self.takes_a_discarded_card(&body) {
+            self.discarded_card_chain(&body, &mut chain)
         } else {
             self.chain(&body, &mut chain)
         };
@@ -3453,6 +3723,8 @@ impl Tx<'_> {
             {
                 self.trigger_is_self = false;
                 self.in_graveyard_trigger = false;
+                self.trigger_is_may = false;
+                self.exiled_the_event_card = None;
                 self.is_etb_self_trigger = false;
                 self.trigger_self_etb_kicked = false;
                 self.trigger_changes_zone_to_graveyard = false;
@@ -3461,6 +3733,7 @@ impl Tx<'_> {
                 self.damage_trigger_binds_source = false;
                 self.damage_trigger_binds_single_source = false;
                 self.damage_trigger_binds_player = false;
+                self.damage_trigger_finds_sources = false;
                 self.damage_trigger_source_is_attached = false;
                 self.damage_trigger_is_combat = false;
                 self.becomes_target_binds_target = false;
@@ -3474,11 +3747,13 @@ impl Tx<'_> {
             self.body.statics.truncate(after_prev_statics);
             *self.unclaimed.borrow_mut() = after_prev_unclaimed;
         }
-        if is_attackers_at_target || is_loyalty_activated {
+        if is_attackers_at_target || is_exact_attack || is_loyalty_activated {
             self.trigger_mode = saved_trigger_mode;
         }
         self.trigger_is_self = false;
         self.in_graveyard_trigger = false;
+        self.trigger_is_may = false;
+        self.exiled_the_event_card = None;
         self.is_etb_self_trigger = false;
         self.trigger_self_etb_kicked = false;
         self.trigger_changes_zone_to_graveyard = false;
@@ -3487,6 +3762,7 @@ impl Tx<'_> {
         self.damage_trigger_binds_source = false;
         self.damage_trigger_binds_single_source = false;
         self.damage_trigger_binds_player = false;
+        self.damage_trigger_finds_sources = false;
         self.damage_trigger_source_is_attached = false;
         self.damage_trigger_is_combat = false;
         self.becomes_target_binds_target = false;
@@ -3555,6 +3831,7 @@ impl Tx<'_> {
                     "MayPlayLinkedExile",
                     "Modifier::CastSpellsFromGraveyard",
                     "ChooseAndCreateTokenCopy",
+                    "DiscardUpToForPlayers",
                 ]
                 .iter()
                 .any(|needle| e.contains(needle))
@@ -3626,12 +3903,25 @@ impl Tx<'_> {
         // and an optional inner effect are one decision: a chain that already
         // asks (`Effect::MayDo` / `PlayerMayPay*`) is not asked twice. Likewise
         // a bare `TapOrUntap` already wraps its toggle in `MayDo`.
-        let asks_already = ((may_from_prose || optional_flag == Some(true))
+        // An `OptionalDecider$ You` beside a line that asks you by itself is
+        // that one decision as well (Isochron Scepter's imprint).
+        let asks_already = ((may_from_prose
+            || optional_flag == Some(true)
+            || trigger.starts_with("Trigger::PutIntoGraveyard "))
             && chain.effects.iter().all(|e| {
                 e.starts_with("Effect::MayDo {") || e.starts_with("Effect::PlayerMayPay")
             }))
+            || (may
+                && may_decider.is_none()
+                && chain.effects.iter().all(|e| {
+                    e.starts_with("Effect::MayDo {")
+                        || (e.starts_with("Effect::PlayerMayPay")
+                            && e.contains("player: PlayerRel::You,"))
+                }))
             || (chain.effects.len() == 1
-                && chain.effects[0] == "Effect::MayDo { effects: &[Effect::ToggleTapTarget] }");
+                && (chain.effects[0] == "Effect::MayDo { effects: &[Effect::ToggleTapTarget] }"
+                    || chain.effects[0].starts_with("Effect::ReselectAttacked {")))
+            || Self::zones_asks_by_itself(&chain.effects);
         if let Some(decider_rel) = may_decider {
             let decider_name = decider.as_deref().unwrap_or("?");
             if chain.target.is_some() || chain.second_target.is_some() {
@@ -3657,6 +3947,25 @@ impl Tx<'_> {
         };
         let effects = chain.effects.join(", ");
         let has_targets = chain.target.is_some() || chain.second_target.is_some();
+        if once_each_turn {
+            // The one "you may" of the sentence is the go. A price, or an
+            // effect that asks again, would spend it on a second question
+            // answered no.
+            let asks_again = [
+                "MayDo",
+                "PlayerMayPay",
+                "optional: true",
+                "min: 0,",
+                "min_pick: 0,",
+            ]
+            .iter()
+            .any(|needle| effects.contains(needle));
+            if !may || price.is_some() || mandatory_sac_self || asks_already || asks_again {
+                return self.deny(
+                    "`ResolvedLimit$ 1` on a choice that is not one plain \"you may\"".to_string(),
+                );
+            }
+        }
         let effects = match price {
             Some(price) => {
                 if matches!(
@@ -3678,6 +3987,9 @@ impl Tx<'_> {
             }
             None if mandatory_sac_self => {
                 format!("Effect::SacrificeSelfThen {{ then: &[{effects}] }}")
+            }
+            None if once_each_turn => {
+                format!("Effect::MayDoOnceEachTurn {{ effects: &[{effects}] }}")
             }
             None if may && !asks_already => match may_decider {
                 Some(decider_rel) => {
@@ -3995,6 +4307,7 @@ impl Tx<'_> {
         LegacyPhase::Fallthrough
     }
 
+    #[allow(clippy::too_many_lines)] // One word of the line after another.
     fn delayed_phase_trigger(
         &mut self,
         p: &mut Params,
@@ -4095,6 +4408,7 @@ impl Tx<'_> {
         let body = self.parse_delayed_body(p, None, optional);
         self.delayed_remembers_player = saved_player;
         let (effects, targets) = body?;
+        let (remember, effects) = Self::lane_effects_about_all_together(remember, effects);
         if let Some(key) = p.first_key() {
             return self.deny(format!("unclaimed parameter `DelayedTrigger.{key}`"));
         }
@@ -4300,6 +4614,7 @@ impl Tx<'_> {
         ))
     }
 
+    #[allow(clippy::too_many_lines)]
     pub(super) fn immediate_trigger(
         &mut self,
         p: &mut Params,
@@ -4307,6 +4622,15 @@ impl Tx<'_> {
         chain: &Chain,
         starts_whenever: bool,
     ) -> Option<String> {
+        let counted = if self.values_counted.is_some() {
+            // "Whenever you put a counter this way" is one for each of them.
+            if starts_whenever {
+                return self.deny("a trigger for each thing done this way".to_string());
+            }
+            Some(self.values_when_you_do(p)?)
+        } else {
+            None
+        };
         if p.has("Announce")
             || p.has("AnnounceMax")
             || p.has("RememberSVarAmount")
@@ -4322,7 +4646,10 @@ impl Tx<'_> {
                 return self.deny(format!("an `ImmediateTrigger` `OptionalDecider$ {other}`"));
             }
         };
-        let (when, once, extra_cond) = if matches!(
+        let done_this_way = p.peek("ConditionPresent").map(str::to_string);
+        let (when, once, extra_cond) = if let Some((when, extra)) = counted {
+            (when, true, extra)
+        } else if matches!(
             p.peek("ConditionDefined"),
             Some("Remembered" | "RememberedLKI")
         ) {
@@ -4345,6 +4672,12 @@ impl Tx<'_> {
                 None
             };
             ("ReflexiveWhen::Always".to_string(), true, cond_clause)
+        };
+        let extra_cond = if when != "ReflexiveWhen::Always" && p.has("ConditionPresent") {
+            let said_twice = self.values_when_you_do_if(p)?;
+            extra_cond.or(Some(said_twice))
+        } else {
+            extra_cond
         };
         let base_cond = self.delayed_optional_condition(p)?;
         let cond = match (extra_cond, base_cond.as_str()) {
@@ -4371,7 +4704,15 @@ impl Tx<'_> {
             remembers_active,
         );
         let saved_read = self.reflexive_active_player_read.replace(false);
+        let saved_player = self
+            .lane_filter_reflexive_player
+            .replace(self.lane_filter_reflexive_player());
+        let counts = done_this_way.filter(|_| once && when.starts_with("ReflexiveWhen::ThisWay("));
+        let saved_counts = std::mem::replace(&mut self.reflexive_counts_this_way, counts);
         let body = self.parse_delayed_body(p, None, optional);
+        let keeps_player = self.lane_filter_reflexive_player.replace(saved_player)
+            == Some(super::lane_filter::ReflexivePlayer::DamagedAsked);
+        self.reflexive_counts_this_way = saved_counts;
         self.reflexive_remembers_active_player = saved_active;
         let read_active = self.reflexive_active_player_read.replace(saved_read);
         let (effects, targets) = body?;
@@ -4398,8 +4739,12 @@ impl Tx<'_> {
             {
                 "TriggerRemember::None"
             }
+            None if keeps_player => "TriggerRemember::EventObject",
             other => self.delayed_remember(other, target, chain, reads_event)?,
         };
+        if keeps_player && remember != "TriggerRemember::EventObject" {
+            return self.deny("an `ImmediateTrigger` that forgets the damaged player".to_string());
+        }
         if let Some(key) = p.first_key() {
             return self.deny(format!("unclaimed parameter `ImmediateTrigger.{key}`"));
         }
@@ -4453,6 +4798,9 @@ impl Tx<'_> {
             };
             Some(format!("&{}", this.body.filter_static("REFLEX", &expr)))
         };
+        if last.contains("Effect::GainControlEx {") && self.given_away.take().is_some() {
+            return Some("ReflexiveWhen::ThisWay(ThisWay::ControlChanged)".to_string());
+        }
         if last.starts_with("Effect::Mill {") {
             let f = zone_filter(self, true)?;
             return Some(format!("ReflexiveWhen::ThisWay(ThisWay::Milled({f}))"));
@@ -4752,8 +5100,12 @@ impl Tx<'_> {
         let saved_dmg_single_src =
             std::mem::replace(&mut self.damage_trigger_binds_single_source, false);
         let saved_dmg_player = std::mem::replace(&mut self.damage_trigger_binds_player, false);
+        let saved_dmg_found = std::mem::replace(&mut self.damage_trigger_finds_sources, false);
         let saved_block = self.block_line.take();
-        let read = self.chain(body, &mut inner);
+        let read = self
+            .lane_targets_divided_body(body, &mut inner)
+            .or_else(|| self.chain(body, &mut inner));
+        self.damage_trigger_finds_sources = saved_dmg_found;
         self.in_delayed = saved_delayed;
         self.trigger_mode = saved_mode;
         self.trigger_is_self = saved_self;
@@ -5285,7 +5637,12 @@ impl Tx<'_> {
             | "RingTemptsYou"
             | "Clashed"
             | "Firebend"
-            | "Firebends" => true,
+            | "Firebends"
+            | "FacesDilemma"
+            | "Connives"
+            | "CounterPlayerAddedAll"
+            | "CounterAddedAll"
+            | "DamageAll" => true,
             "AbilityCast" => !p
                 .peek("ValidCard")
                 .is_some_and(|v| v.split([',', '.', '+']).any(|a| a.trim() == "Self")),
@@ -5460,6 +5817,7 @@ impl Tx<'_> {
             .or_else(|| self.wave27a_trigger_svar_condition(raw, cmp))
             .or_else(|| self.wave16a_trigger_svar_condition(raw, cmp))
             .or_else(|| self.wave29_effects_svar_condition(raw, cmp))
+            .or_else(|| self.lane_triggers2_history_condition(raw, cmp))
     }
 
     /// Wave-16c shared `CheckSVar$` / `ConditionCheckSVar$` clauses for Wave 7b/8a
@@ -5909,7 +6267,6 @@ impl Tx<'_> {
                 "Filter::CREATURE" => "&Filter::CREATURE".to_string(),
                 "Filter::LAND" => "&Filter::LAND".to_string(),
                 "Filter::ARTIFACT" => "&Filter::ARTIFACT".to_string(),
-                "Filter::PERMANENT" => "&Filter::PERMANENT".to_string(),
                 _ => format!("&{}", self.body.filter_static("CHECK", &expr)),
             };
             return Some(if op == "GT" {
@@ -6209,7 +6566,6 @@ impl Tx<'_> {
         let filter_ref = match filter_expr.as_str() {
             "Filter::Any" => "&Filter::Any".to_string(),
             "Filter::CREATURE" => "&Filter::CREATURE".to_string(),
-            "Filter::PERMANENT" => "&Filter::PERMANENT".to_string(),
             "Filter::LAND" => "&Filter::LAND".to_string(),
             "Filter::ARTIFACT" => "&Filter::ARTIFACT".to_string(),
             "Filter::ENCHANTMENT" => "&Filter::ENCHANTMENT".to_string(),
@@ -6547,6 +6903,9 @@ impl Tx<'_> {
     ) -> Option<Vec<String>> {
         if p.has("Boon") || p.has("EffectOwner") || p.has("ImprintCards") {
             return None;
+        }
+        if let Some(effects) = self.watched_attackers(p) {
+            return Some(effects);
         }
         let is_emblem_name = p
             .peek("Name")
@@ -6987,7 +7346,6 @@ impl Tx<'_> {
                     | "DamageDone"
                     | "DamageDoneOnce"
                     | "DamageDealtOnce"
-                    | "DamageAll"
                     | "Taps"
                     | "Untaps"
                     | "TapsForMana"
@@ -7022,6 +7380,10 @@ impl Tx<'_> {
                     | "Clashed"
                     | "Firebend"
                     | "Firebends"
+                    | "FacesDilemma"
+                    | "Connives"
+                    | "CounterPlayerAddedAll"
+                    | "CounterAddedAll"
             ) {
                 return None;
             }
@@ -7818,7 +8180,6 @@ impl Tx<'_> {
                 "Filter::ARTIFACT" => "&Filter::ARTIFACT".to_string(),
                 "Filter::LAND" => "&Filter::LAND".to_string(),
                 "Filter::ENCHANTMENT" => "&Filter::ENCHANTMENT".to_string(),
-                "Filter::PERMANENT" => "&Filter::PERMANENT".to_string(),
                 _ => format!("&{}", self.body.filter_static("TARGET", &tgt_expr)),
             };
             let target_spec = format!("TargetSpec::ObjectOfEventPlayer({tgt_ref})");

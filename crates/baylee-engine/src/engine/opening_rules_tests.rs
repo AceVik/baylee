@@ -38,7 +38,7 @@ pub(super) fn preset(opening: Vec<SeatOpening>) -> GamePreset {
         house_rules: HouseRules {
             starting_player: Some(0),
             opening,
-            ..HouseRules::default()
+            ..crate::engine::testkit::house_rules()
         },
         modifiers: vec![],
         prints: vec![PrintInfo {

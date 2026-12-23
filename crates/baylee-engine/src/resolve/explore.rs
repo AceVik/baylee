@@ -49,7 +49,7 @@ pub(super) fn start(
             ));
         }
         for _ in 0..scries {
-            state.record_player_scried(player, 1);
+            state.record_scry_of_nothing(player, 1);
         }
     }
     explore_now(state, res, target)
@@ -86,7 +86,7 @@ pub(super) fn resume_scry(
             ));
         }
         for _ in 0..remaining {
-            state.record_player_scried(player, 1);
+            state.record_scry_of_nothing(player, 1);
         }
     }
     explore_now(state, res, target)

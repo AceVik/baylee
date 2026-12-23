@@ -214,7 +214,7 @@ fn sliced_background_worker_streams_live_views_while_busy_and_matches_synchronou
                     "resume_point must remain None while the house turn is still in flight"
                 );
                 assert!(
-                    !batch.iter().any(|m| matches!(m, HostMessage::Choice(_))),
+                    !batch.iter().any(|m| matches!(m, HostMessage::Choice(_, _))),
                     "intermediate slice must not deliver a premature Choice"
                 );
                 assert!(

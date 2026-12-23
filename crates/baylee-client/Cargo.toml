@@ -84,6 +84,8 @@ baylee-engine-local.workspace = true
 [dev-dependencies]
 baylee-media = { workspace = true, features = ["fixture-art"] }
 baylee-gamehost.workspace = true
+# A draft's host. The client never links it or its print sheets.
+baylee-draft.workspace = true
 baylee-client = { path = ".", features = ["embedded-host"] }
 # The table's test helpers (`test_pointer`, `shellkit::header::testing`, `ui_button::testing`)
 # that this crate's own tests build on.
@@ -309,6 +311,19 @@ getrandom = { workspace = true, features = ["wasm_js"] }
 # and the column would say UTC.
 time = { workspace = true, features = ["wasm-bindgen"] }
 web-sys = { workspace = true, features = [
+    # The soundtrack, played by the browser (`src/music/page.rs`).
+    "AudioContext",
+    "AudioContextState",
+    "AudioDestinationNode",
+    "AudioNode",
+    "AudioParam",
+    "BaseAudioContext",
+    "GainNode",
+    "HtmlAudioElement",
+    "HtmlMediaElement",
+    "MediaElementAudioSourceNode",
+    "MediaError",
+    "WaveShaperNode",
     "CssStyleDeclaration",
     "Document",
     "Element",
@@ -326,4 +341,5 @@ web-sys = { workspace = true, features = [
     "Window",
 ] }
 wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
 send_wrapper.workspace = true

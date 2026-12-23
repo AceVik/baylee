@@ -10,7 +10,10 @@
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes;
 
-static PUT_FROM_HAND1: Filter = Filter::HasSubtype(subtypes::creature::HERO);
+static PUT_FROM_HAND1: Filter = Filter::And(&[
+    Filter::CREATURE,
+    Filter::HasSubtype(subtypes::creature::HERO),
+]);
 
 static TARGET2: Filter = Filter::And(&[
     Filter::CREATURE,

@@ -26,13 +26,16 @@ card!(
         Trigger::ETB,
         &[Effect::RepeatEach {
             domain: RepeatDomain::EachPlayer,
-            effects: &[Effect::SearchLibraryOf {
-                library: PlayerRel::EventPlayer,
-                owner_searches: true,
-                filter: &SEARCH1,
-                mana_value: None,
-                finds: &[Find::HAND],
-                optional: true
+            effects: &[Effect::MayDoFor {
+                player: PlayerRel::EventPlayer,
+                effects: &[Effect::SearchLibraryOf {
+                    library: PlayerRel::EventPlayer,
+                    owner_searches: true,
+                    filter: &SEARCH1,
+                    mana_value: None,
+                    finds: &[Find::HAND],
+                    optional: false
+                }]
             }]
         }]
     ),],

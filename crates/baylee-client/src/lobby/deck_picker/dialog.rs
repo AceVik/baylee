@@ -1,5 +1,6 @@
-//! Dialog shared by the ranked desk and Play. The owner chooses eligible
-//! actions, the fixed header and list geometry are independent of the result.
+//! Dialog shared by the ranked desk, Play and a room's chairs. The owner
+//! chooses eligible actions, the fixed header and list geometry are
+//! independent of the result.
 use super::{
     Kit, LobbyState, Phrase, Press, SharedPress, choice_grid, glyph, parts, surfaces, tokens,
     toolbar,
@@ -13,6 +14,11 @@ use bevy::prelude::*;
 
 #[derive(Clone, Copy)]
 pub(crate) struct Dialog<'a> {
+    pub(crate) title: &'a str,
+    /// What the owner puts above the filters: how the choice is meant.
+    pub(crate) lead: &'a [Entity],
+    /// A filter only this owner has, among the common ones.
+    pub(crate) filter: Option<Entity>,
     /// A hard format constraint, never cleared by the user's filter reset.
     pub(crate) format: Option<&'a str>,
     pub(crate) close: Press,
@@ -25,7 +31,12 @@ pub(crate) struct Dialog<'a> {
 
 /// Size the panel from the available collection, before applying search,
 /// colour or legality filters. Typing must not move the search field.
-fn panel_height(state: &LobbyState, format: Option<&str>, frame: crate::shellkit::Frame) -> f32 {
+fn panel_height(
+    state: &LobbyState,
+    format: Option<&str>,
+    lead: bool,
+    frame: crate::shellkit::Frame,
+) -> f32 {
     use crate::shellkit::Frame;
 
     let candidates = state
@@ -41,6 +52,11 @@ fn panel_height(state: &LobbyState, format: Option<&str>, frame: crate::shellkit
     } else {
         1
     };
+    // The room's: with its own rows above the decks it has the window's
+    // height, whatever the shelf still brings.
+    if lead {
+        return 880.0;
+    }
     match (house, candidates.div_ceil(columns)) {
         (false, 0 | 1) => 392.0,
         (false, 2) => 548.0,
@@ -64,11 +80,12 @@ pub(crate) fn dialog(
         &view.matches.to_string(),
         tokens::ACCENT,
     );
-    let header = SheetHeader::new(Phrase::PlayChangeDeck.text(lang))
+    let header = SheetHeader::new(view.title)
         .beside(count)
         .close((view.close, Stop::new(orders::PICKER.name, "cancel")));
-    let filters = toolbar(commands, kit, state, lang, view.format, true);
-    let mut body = vec![filters];
+    let filters = toolbar(commands, kit, state, lang, view.format, view.filter);
+    let mut body = view.lead.to_vec();
+    body.push(filters);
     if !view.tiles.is_empty() {
         body.push(choice_grid(commands, kit, view.tiles));
     }
@@ -94,7 +111,7 @@ pub(crate) fn dialog(
             Scrollable(List::DeckPicker),
             ScrollPosition(Vec2::new(0.0, scrolled.get(List::DeckPicker))),
         ),
-        panel_height(state, view.format, kit.m.frame),
+        panel_height(state, view.format, !view.lead.is_empty(), kit.m.frame),
     );
     let scrim = surfaces::sheet(commands, surface);
     commands.entity(scrim).insert(view.close);

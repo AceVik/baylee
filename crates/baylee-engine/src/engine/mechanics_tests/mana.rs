@@ -120,6 +120,7 @@ const SAPLING: u32 = 7163;
 const TWIN_SAPLING: u32 = 7164;
 const GROWTH: u32 = 7165;
 const TWIN_GROVE: u32 = 7166;
+const KIND_GROVE: u32 = 7167;
 
 static CREATURE_SPELL: Filter = Filter::CREATURE;
 
@@ -145,6 +146,16 @@ static TWIN_GROVE_ABILITIES: &[AbilityDef] = &[baylee_cards_dsl::mana_ability!(&
 )
 .when_spent(&CREATURE_SPELL, SpendRider::Scry(1))])];
 
+/// "When you spend this mana to cast a creature spell, you gain 2 life."
+static KIND_GROVE_ABILITIES: &[AbilityDef] = &[baylee_cards_dsl::mana_ability!(&[Effect::mana(
+    ManaColor::Green,
+    1
+)
+.when_spent(
+    &CREATURE_SPELL,
+    SpendRider::Effects(&[Effect::gain_life(2)])
+)])];
+
 static GAIN_ONE: &[Effect] = &[Effect::gain_life(1)];
 static GROWTH_ABILITIES: &[AbilityDef] = &[AbilityDef::Spell {
     effects: GAIN_ONE,
@@ -159,6 +170,7 @@ fn grove_cards() -> Vec<&'static CardDef> {
         super::super::synthetic::land(SCRY_GROVE, "Scry Grove", SCRY_GROVE_ABILITIES),
         super::super::synthetic::land(DEEP_GROVE, "Deep Grove", DEEP_GROVE_ABILITIES),
         super::super::synthetic::land(TWIN_GROVE, "Twin Grove", TWIN_GROVE_ABILITIES),
+        super::super::synthetic::land(KIND_GROVE, "Kind Grove", KIND_GROVE_ABILITIES),
         card(
             SAPLING,
             creature_face("Sapling", "{G}", 1, 1),
@@ -291,4 +303,20 @@ fn each_unit_of_ridden_mana_scries_once() {
         vec![1, 1],
         "one grove, two mana"
     );
+}
+
+/// A trigger of its own for each unit, only for the spell it names.
+#[test]
+fn life_for_mana_spent_on_a_creature_spell() {
+    let (mut engine, sapling) = floated(7170, &[KIND_GROVE], SAPLING);
+    cast_and_count_scries(&mut engine, sapling);
+    assert_eq!(life(&engine, me()), 22);
+
+    let (mut engine, twin) = floated(7171, &[KIND_GROVE, KIND_GROVE], TWIN_SAPLING);
+    cast_and_count_scries(&mut engine, twin);
+    assert_eq!(life(&engine, me()), 24);
+
+    let (mut engine, growth) = floated(7172, &[KIND_GROVE], GROWTH);
+    cast_and_count_scries(&mut engine, growth);
+    assert_eq!(life(&engine, me()), 21, "the instant's own");
 }

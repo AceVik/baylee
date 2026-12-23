@@ -20,8 +20,8 @@
 //! a table unit), and `a_sample_between_texels_is_the_field_there` bounds
 //! what the interpolation costs.
 //!
-//! The browser build does not bake (`feltmat::bake_the_warp`): it has one
-//! thread, and a grid computed on it would stall the table it is for.
+//! A grid is worked out a row at a time ([`Bake`]): a browser has one thread,
+//! and all of it at once would stall the table it is for.
 
 use crate::feltveins::vnoise;
 
@@ -108,6 +108,63 @@ pub struct WarpField {
     pub texels: Vec<[f32; 4]>,
 }
 
+/// A [`WarpField`] being worked out, a row at a time.
+#[derive(Clone, Debug)]
+pub struct Bake {
+    field: WarpField,
+    pattern: [f32; 4],
+    row: u32,
+}
+
+impl Bake {
+    /// Begins [`WarpField::for_table`]'s grid.
+    #[must_use]
+    pub fn for_table(span: [f32; 2], pattern: [f32; 4]) -> Self {
+        Self::at_density(span, pattern, WarpField::density(span))
+    }
+
+    fn at_density(span: [f32; 2], pattern: [f32; 4], density: f32) -> Self {
+        let size = [span[0] + 2.0 * MARGIN, span[1] + 2.0 * MARGIN];
+        let side = |units: f32| ((units * density).ceil() as u32).clamp(2, MAX_TEXELS);
+        let (width, height) = (side(size[0]), side(size[1]));
+        Self {
+            field: WarpField {
+                width,
+                height,
+                origin: [-size[0] * 0.5, size[1] * 0.5],
+                size,
+                texels: Vec::with_capacity((width * height) as usize),
+            },
+            pattern,
+            row: 0,
+        }
+    }
+
+    /// Works out the next row. Says whether another is left.
+    pub fn row(&mut self) -> bool {
+        let field = &mut self.field;
+        if self.row < field.height {
+            let angle = self.pattern[2] * (std::f32::consts::TAU / 256.0);
+            let (sin, cos) = angle.sin_cos();
+            let scale = 0.85 + self.pattern[3] * (0.30 / 256.0);
+            let (width, height) = (field.width, field.height);
+            for col in 0..width {
+                let p = WarpField::centre(field.origin, field.size, width, height, col, self.row);
+                let d = domain_with_basis(p, self.pattern, sin, cos, scale);
+                field.texels.push(fields_at_domain(p, d));
+            }
+            self.row += 1;
+        }
+        self.row < field.height
+    }
+
+    /// The grid, whole once [`Self::row`] has said there is no row left.
+    #[must_use]
+    pub fn field(self) -> WarpField {
+        self.field
+    }
+}
+
 impl WarpField {
     /// The grid for a slab `span` across, centred on the table's middle,
     /// under the cloth's `pattern`.
@@ -128,28 +185,9 @@ impl WarpField {
     /// The grid over a slab `span` across at `density` points a unit.
     #[must_use]
     pub fn at_density(span: [f32; 2], pattern: [f32; 4], density: f32) -> Self {
-        let size = [span[0] + 2.0 * MARGIN, span[1] + 2.0 * MARGIN];
-        let side = |units: f32| ((units * density).ceil() as u32).clamp(2, MAX_TEXELS);
-        let (width, height) = (side(size[0]), side(size[1]));
-        let origin = [-size[0] * 0.5, size[1] * 0.5];
-        let angle = pattern[2] * (std::f32::consts::TAU / 256.0);
-        let (sin, cos) = angle.sin_cos();
-        let scale = 0.85 + pattern[3] * (0.30 / 256.0);
-        let mut texels = Vec::with_capacity((width * height) as usize);
-        for row in 0..height {
-            for col in 0..width {
-                let p = Self::centre(origin, size, width, height, col, row);
-                let d = domain_with_basis(p, pattern, sin, cos, scale);
-                texels.push(fields_at_domain(p, d));
-            }
-        }
-        Self {
-            width,
-            height,
-            origin,
-            size,
-            texels,
-        }
+        let mut bake = Bake::at_density(span, pattern, density);
+        while bake.row() {}
+        bake.field()
     }
 
     /// The table point at the centre of texel (`col`, `row`).
@@ -260,6 +298,21 @@ mod tests {
                 assert!((u - uv[0]).abs() < 1e-5 && (v - uv[1]).abs() < 1e-5);
             }
         }
+    }
+
+    /// A row at a time comes to the same grid, and stops at its last row.
+    #[test]
+    fn a_bake_in_rows_is_the_whole_grid() {
+        let (span, pattern) = ([6.0, 3.0], PATTERNS[1]);
+        let whole = WarpField::for_table(span, pattern);
+        let mut bake = Bake::for_table(span, pattern);
+        let mut rows = 1;
+        while bake.row() {
+            rows += 1;
+        }
+        assert_eq!(rows, whole.height);
+        assert!(!bake.row());
+        assert_eq!(bake.field(), whole);
     }
 
     /// Between texel centres the filtered read stays near the field: the

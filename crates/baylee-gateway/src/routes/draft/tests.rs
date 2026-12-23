@@ -1,6 +1,6 @@
 use super::{
     Draft, DraftSource, Failure, Host, Player, Pod, check_free,
-    matches::{Opponent, Round},
+    matches::{AWAY, Opponent, Round},
 };
 use crate::{
     Lobby, LobbyState,
@@ -8,6 +8,8 @@ use crate::{
 };
 use baylee_cards::draft::{DraftAction, DraftPhase};
 use baylee_core::preset::{HouseRules, SeatController};
+use baylee_protocol::v1::{Envelope, SeatDetached, envelope::Msg};
+use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 fn player(name: &str) -> Player {
     Player {
@@ -19,7 +21,14 @@ fn player(name: &str) -> Player {
 fn pod(n: usize) -> Pod {
     let source = DraftSource::Baylee { set: None };
     let draft = Draft::new(&source, vec![false; n], 53).expect("shuffled deal");
-    let mut pod = Pod::new(player("Ada"), "Draft".to_owned(), n, draft, 0);
+    let mut pod = Pod::new(
+        player("Ada"),
+        "Draft".to_owned(),
+        baylee_draft::product(&source),
+        n,
+        draft,
+        0,
+    );
     pod.join(player("Bo"));
     pod
 }
@@ -173,7 +182,7 @@ fn a_confirmed_duel_uses_only_registered_copies_and_can_be_reclaimed_once_per_ac
     }
     let id = game.id.clone();
     lobby.games.insert(id.clone(), game);
-    pod.round.record(1, id.clone(), 12);
+    pod.launched(1, id.clone(), 12);
     assert!(pod.confirm(1, 1, 13).is_err());
     pod.advance(&lobby, 500);
     assert_eq!(pod.table(0, &lobby, 500).game_id.as_ref(), Some(&id));
@@ -181,6 +190,21 @@ fn a_confirmed_duel_uses_only_registered_copies_and_can_be_reclaimed_once_per_ac
     pod.advance(&lobby, 501);
     assert!(pod.table(0, &lobby, 501).done);
     assert!(pod.confirm(1, 1, 502).is_err());
+}
+
+/// The rematch room copies each player's saved deck, and a drafted deck is
+/// none: both players would wait at a table with nothing to play.
+#[test]
+fn a_draft_match_leads_on_to_the_next_round_and_never_to_a_rematch() {
+    let pod = complete(2);
+    for opponent in [Opponent::Human, Opponent::House] {
+        let mut game = ok(pod.game(&Blocks::default(), 0, opponent, HouseRules::new_table(), 12));
+        game.state = LobbyState::Over;
+        let (status, body) = crate::routes::rematch::may_rematch(&game, "private-Ada")
+            .expect_err("no rematch of a draft match");
+        assert_eq!(status, crate::StatusCode::CONFLICT);
+        assert!(body.error.contains("draft"), "{}", body.error);
+    }
 }
 
 #[test]
@@ -207,7 +231,7 @@ fn after_timeout_the_house_plays_without_claiming_the_absent_account() {
         .err()
         .expect("blocked card");
     assert!(!body.error.contains("hidden"));
-    pod.round.record(0, game.id, 120);
+    pod.launched(0, game.id, 120);
     pod.advance(&Lobby::default(), 130);
     assert_eq!(pod.round.number, 2);
     assert!(pod.confirm(0, 1, 131).is_err());
@@ -233,7 +257,7 @@ fn the_next_round_waits_for_every_launched_table_and_skips_unclaimed_pairs_only_
             now,
         ));
         let id = game.id.clone();
-        pod.round.record(seat, id.clone(), now);
+        pod.launched(seat, id.clone(), now);
         lobby.games.insert(id.clone(), game);
         id
     };
@@ -249,9 +273,169 @@ fn the_next_round_waits_for_every_launched_table_and_skips_unclaimed_pairs_only_
     pod.advance(&lobby, 301);
     assert_eq!(pod.round.number, 2);
     // A reaped game counts as finished. Unclaimed seats still have time.
-    pod.round.record(0, "reaped".to_owned(), 310);
+    pod.launched(0, "reaped".to_owned(), 310);
     pod.advance(&lobby, 549);
     assert_eq!(pod.round.number, 2);
     pod.advance(&lobby, 550);
     assert_eq!(pod.round.number, 3);
+}
+
+#[test]
+fn standings_count_what_the_engine_named_and_close_what_was_never_played() {
+    use baylee_cards::draft::MatchResult::{Drawn, Lost, Open, Running, Skipped, Won};
+    fn results(pod: &Pod, seat: usize) -> Vec<baylee_cards::draft::MatchResult> {
+        let rows = pod.standings().rows;
+        let row = rows.iter().find(|row| row.seat == seat).unwrap();
+        row.matches.iter().map(|m| m.result).collect()
+    }
+    fn play(pod: &mut Pod, seat: usize, game: &str, winners: Option<&[u32]>) {
+        let round = pod.round.number;
+        pod.launched(seat, game.to_owned(), 10);
+        assert_eq!(results(pod, seat)[round - 1], Running);
+        assert!(!pod.ended("another game", &[0]));
+        if let Some(winners) = winners {
+            assert!(pod.ended(game, winners));
+        }
+    }
+    fn places(pod: &Pod) -> Vec<(usize, u8)> {
+        let rows = pod.standings().rows;
+        rows.iter().map(|row| (row.seat, row.place)).collect()
+    }
+    // The lobby knows none of these games, so each counts as over.
+    let lobby = Lobby::default();
+    let mut pod = complete(4);
+    assert_eq!(results(&pod, 0), [Open; 3]);
+    assert!(places(&pod).iter().all(|&(_, place)| place == 1));
+    // Round 1: Bo opens the game against Ada, so Bo is its seat 0.
+    assert_eq!(pod.round.opponent(1), 0);
+    play(&mut pod, 1, "a", Some(&[0]));
+    pod.advance(&lobby, 11);
+    assert_eq!(results(&pod, 1), [Won, Open, Open]);
+    assert_eq!(results(&pod, 0), [Lost, Open, Open]);
+    assert_eq!(results(&pod, 2), [Skipped, Open, Open]);
+    // Two house chairs that never played have not lost either, and still
+    // stand below Ada, who has.
+    assert_eq!(places(&pod), [(1, 1), (0, 2), (2, 3), (3, 3)]);
+    // Round 2: one game dies without a word, the other is a draw.
+    assert_eq!(pod.round.number, 2);
+    play(&mut pod, 0, "b", None);
+    play(&mut pod, 1, "c", Some(&[]));
+    pod.advance(&lobby, 21);
+    assert_eq!(results(&pod, 0), [Lost, Drawn, Open]);
+    assert_eq!(results(&pod, 1), [Won, Drawn, Open]);
+    let rows = pod.standings().rows;
+    assert_eq!((rows[0].seat, rows[0].wins, rows[0].draws), (1, 1, 1));
+    // One draw each for the house players, who share their place, and Ada
+    // lost a match beside hers.
+    assert_eq!(places(&pod), [(1, 1), (2, 2), (3, 2), (0, 4)]);
+    assert!(rows.iter().flat_map(|row| &row.matches).all(|m| !m.away));
+    for row in &rows {
+        for (round, m) in row.matches.iter().enumerate() {
+            let other = rows.iter().find(|r| r.seat == m.opponent).unwrap();
+            assert_eq!(other.matches[round].opponent, row.seat);
+        }
+    }
+}
+
+/// The chairs an engine was told have left for good.
+fn left(told: &mut UnboundedReceiver<Envelope>) -> Vec<u32> {
+    std::iter::from_fn(|| told.try_recv().ok())
+        .map(|frame| match frame.msg {
+            Some(Msg::SeatDetached(SeatDetached { seat, left: true })) => seat,
+            other => panic!("{other:?}"),
+        })
+        .collect()
+}
+
+/// A match of chair 0's in the first round, begun at 100, and its engine's
+/// end of the link.
+fn begun(pod: &mut Pod, opponent: Opponent) -> (Lobby, String, UnboundedReceiver<Envelope>) {
+    let rules = HouseRules::new_table();
+    let mut game = ok(pod.game(&Blocks::default(), 0, opponent, rules, 100));
+    let (link, told) = unbounded_channel();
+    game.engine = Some(link);
+    let id = game.id.clone();
+    let mut lobby = Lobby::default();
+    lobby.games.insert(id.clone(), game);
+    pod.launched(0, id.clone(), 100);
+    (lobby, id, told)
+}
+
+/// The engine holds a game with nobody at it for a day.
+#[test]
+fn a_match_against_the_house_is_lost_after_ten_minutes_away_and_the_round_goes_on() {
+    let mut pod = complete(4);
+    pod.leave(1, 0);
+    let (mut lobby, id, mut told) = begun(&mut pod, Opponent::House);
+    pod.advance(&lobby, 100 + AWAY - 1);
+    assert!(left(&mut told).is_empty(), "never came, but may yet");
+    let chair = |lobby: &mut Lobby, owner, lost| {
+        let chair = &mut lobby.games.get_mut(&id).unwrap().seats[0];
+        (chair.socket_owner, chair.socket_lost) = (owner, lost);
+    };
+    chair(&mut lobby, Some(uuid::Uuid::now_v7()), None);
+    pod.advance(&lobby, 9_000);
+    chair(&mut lobby, None, Some(9_000));
+    pod.advance(&lobby, 9_000 + AWAY - 1);
+    assert!(
+        left(&mut told).is_empty(),
+        "a long game and a short absence"
+    );
+    pod.advance(&lobby, 9_000 + AWAY);
+    assert_eq!(left(&mut told), [0]);
+    pod.advance(&lobby, 9_001 + AWAY);
+    assert!(left(&mut told).is_empty(), "told once");
+    assert_eq!(pod.round.number, 1, "until the engine has closed the game");
+    // What the engine then says does not count again.
+    assert!(pod.ended(&id, &[0]));
+    lobby.games.get_mut(&id).unwrap().state = LobbyState::Over;
+    pod.advance(&lobby, 9_002 + AWAY);
+    assert_eq!(pod.round.number, 2);
+    let rows = pod.standings().rows;
+    let shown: Vec<_> = rows
+        .iter()
+        .map(|row| {
+            (
+                row.seat,
+                row.place,
+                row.wins,
+                row.losses,
+                row.matches[0].away,
+            )
+        })
+        .collect();
+    assert_eq!(
+        shown,
+        [
+            (1, 1, 1, 0, false),
+            (0, 2, 0, 1, true),
+            (2, 3, 0, 0, false),
+            (3, 3, 0, 0, false)
+        ]
+    );
+}
+
+#[test]
+fn a_player_at_the_table_plays_on_and_two_who_are_gone_both_lose() {
+    let mut pod = complete(2);
+    let (mut lobby, id, mut told) = begun(&mut pod, Opponent::Human);
+    let seats = |lobby: &mut Lobby, owner, lost: [Option<u64>; 2]| {
+        let seats = &mut lobby.games.get_mut(&id).unwrap().seats;
+        seats[1].socket_owner = owner;
+        for (seat, lost) in seats.iter_mut().zip(lost) {
+            seat.socket_lost = lost;
+        }
+    };
+    seats(&mut lobby, Some(uuid::Uuid::now_v7()), [Some(200), None]);
+    pod.advance(&lobby, 40_000);
+    assert!(left(&mut told).is_empty(), "the house sits in for Ada");
+    seats(&mut lobby, None, [Some(200), Some(40_000)]);
+    pod.advance(&lobby, 40_000 + AWAY - 1);
+    assert!(left(&mut told).is_empty(), "Bo may come back");
+    pod.advance(&lobby, 40_000 + AWAY);
+    assert_eq!(left(&mut told), [0, 1]);
+    for row in pod.standings().rows {
+        assert_eq!((row.place, row.losses), (1, 1));
+        assert!(row.matches[0].away);
+    }
 }

@@ -36,7 +36,10 @@ card!(
         toughness = Some(2),
     ),],
     abilities = &[static_ability!(
-        Filter::HasSubtype(subtypes::creature::SLIVER),
+        Filter::And(&[
+            Filter::CREATURE,
+            Filter::HasSubtype(subtypes::creature::SLIVER)
+        ]),
         Modifier::GrantActivatedDefinition(&GRANTED_ACTIVATED_1)
     ),],
 );

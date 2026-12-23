@@ -36,6 +36,59 @@ fn known(detail: &str) -> Option<ServerPhrase> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// The reason a held-back answer gives stands beside the button, so each
+    /// one the engine can state has its words here. The match makes a new
+    /// fault stop the build until it is in the list.
+    #[test]
+    fn every_reason_an_answer_is_held_back_for_is_translated() {
+        use baylee_engine::choice::AnswerFault as F;
+        const ALL: [F; 18] = [
+            F::WrongKind,
+            F::NotOffered,
+            F::Repeated,
+            F::SameManaValue,
+            F::TooFew,
+            F::TooMany,
+            F::OutOfRange,
+            F::TotalTooLow,
+            F::TotalTooHigh,
+            F::OverCapacity,
+            F::TooFewBlockers,
+            F::TooManyBlockers,
+            F::MustAttack,
+            F::MustBlock,
+            F::NoFurtherMulligan,
+            F::Misarranged("not one pile per destination"),
+            F::Misarranged("a pile outside its bounds"),
+            F::Misarranged("not every offered card exactly once"),
+        ];
+        for fault in ALL {
+            match fault {
+                F::WrongKind
+                | F::NotOffered
+                | F::Repeated
+                | F::SameManaValue
+                | F::TooFew
+                | F::TooMany
+                | F::OutOfRange
+                | F::TotalTooLow
+                | F::TotalTooHigh
+                | F::OverCapacity
+                | F::TooFewBlockers
+                | F::TooManyBlockers
+                | F::MustAttack
+                | F::MustBlock
+                | F::NoFurtherMulligan
+                | F::Misarranged(_) => {}
+            }
+            assert!(
+                known_server_message(Lang::De, fault.reason()).is_some(),
+                "no words for {fault:?}: {}",
+                fault.reason()
+            );
+        }
+    }
+
     #[test]
     fn known_errors_translate_without_dropping_unknown_diagnostics() {
         for phrase in ServerPhrase::ALL {

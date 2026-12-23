@@ -71,6 +71,9 @@ ehttp.workspace = true
 ewebsock.workspace = true
 # The clock behind `sky.rs`, which has to work in a browser.
 web-time.workspace = true
+# The login's and the lobby's films (`vista/loops.rs`): each platform's own
+# decoder. Phones and small browsers play lower-resolution tracks.
+baylee-avif.workspace = true
 
 [target.'cfg(any(target_arch = "wasm32", target_os = "android", target_os = "ios"))'.dependencies]
 baylee-engine-local.workspace = true
@@ -125,8 +128,6 @@ dev-control = []
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 baylee-account = { workspace = true, features = ["client"] }
-# Embedded login and lobby movies. Phones ship lower-resolution AVIF tracks.
-baylee-avif.workspace = true
 # The report form's screenshot (`src/report/shot.rs`, #309) and the
 # `dev-control` harness's, and the size a card picture says it has
 # (`src/artreader.rs`), which is why it reads JPEG too.
@@ -234,6 +235,17 @@ getrandom = { workspace = true, features = ["wasm_js"] }
 # and the column would say UTC.
 time = { workspace = true, features = ["wasm-bindgen"] }
 web-sys = { workspace = true, features = [
+    # The scenes' films are fetched beside the page and checked before use.
+    "Crypto",
+    "ReadableStream",
+    "ReadableStreamDefaultReader",
+    "RequestInit",
+    "Response",
+    "SubtleCrypto",
+    # A telephone plays the small ones.
+    "MediaQueryList",
+    "Screen",
+    "VideoFrame",
     "CssStyleDeclaration",
     "Document",
     "Element",
@@ -241,6 +253,9 @@ web-sys = { workspace = true, features = [
     # A deck export is saved as a download: an anchor with a `download`
     # name and a `data:` URL, clicked once.
     "HtmlAnchorElement",
+    # The graphics card's name, which WebGPU keeps back.
+    "HtmlCanvasElement",
+    "WebGlRenderingContext",
     "HtmlElement",
     "HtmlInputElement",
     "KeyboardEvent",
@@ -250,6 +265,7 @@ web-sys = { workspace = true, features = [
     "Window",
 ] }
 wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
 send_wrapper.workspace = true
 # `dev-reload` and `dev-dylink` are bevy features named by `baylee-client`
 # alone; cargo unifies them into the bevy this crate links, so they are not

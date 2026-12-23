@@ -1,4 +1,4 @@
-SettingsChannels = 音效混音器
+SettingsChannels = 音量
 RowInterfaceLevel = 界面
 HelpInterfaceLevel = 菜单、优先权、计时器和警告
 RowChatLevel = 聊天
@@ -9,3 +9,5 @@ RowAtmosphereLevel = 氛围
 HelpAtmosphereLevel = 回合切换、对局结果和奖励
 RowLowerMusic = 自动降低音乐音量
 HelpLowerMusic = 播放重要游戏音效时，暂时调低音乐音量
+MusicLoading = 音乐仍在加载
+MusicGivenUp = 音乐未能加载，将在下一个场景重试。

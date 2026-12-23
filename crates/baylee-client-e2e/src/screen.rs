@@ -812,6 +812,17 @@ fn controls(state: &Value) -> Vec<Control> {
             list: ControlList::Chat,
         });
     }
+    // A way out of the result sheet stands in the lobby's list and in the
+    // table's: one control, not two that could be mistaken for each other.
+    let mut seen: Vec<(String, Rect)> = Vec::new();
+    out.retain(|control| {
+        let key = (control.press.clone(), control.rect);
+        let new = !seen.contains(&key);
+        if new {
+            seen.push(key);
+        }
+        new
+    });
     out
 }
 

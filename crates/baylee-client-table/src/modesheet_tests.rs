@@ -57,11 +57,15 @@ pub(crate) fn cast(
             advance_mana_run(duel);
         }
         let sent = std::mem::take(&mut duel.outbox);
-        // A target the spell asks for is the player's to click; the run
-        // waits for it (CR 601.2c before 601.2g).
+        // A target the spell asks for is the player's to click, and so is a
+        // permanent it is paid with; the run waits for it (CR 601.2b-c
+        // before 601.2g).
         if sent.is_empty()
             && (duel.mana_run.is_none()
-                || matches!(engine.pending(), Pending::ChooseTargets { .. }))
+                || matches!(
+                    engine.pending(),
+                    Pending::ChooseTargets { .. } | Pending::ChooseCards { .. }
+                ))
         {
             return;
         }
@@ -623,4 +627,112 @@ fn a_spree_mode_the_mana_does_not_reach_cannot_be_added() {
         Some(baylee_core::mana::ManaCost::parse("{2}{U}"))
     );
     assert!(!sheet.open(1), "and the copy does not fit beside it");
+}
+
+/// A triggered ability's modes are read off the card like a spell's, and
+/// nothing is cast: the sheet's last row confirms them, or chooses none.
+#[test]
+fn a_triggered_ability_s_modes_are_confirmed_and_not_cast() {
+    use baylee_client_core::i18n::Phrase;
+    use baylee_client_core::modepick::{ModeSets, Ticks};
+    static MODES: [baylee_cards_dsl::SpellMode; 2] = [
+        baylee_cards_dsl::SpellMode::new(&[baylee_cards_dsl::Effect::gain_life(1)]),
+        baylee_cards_dsl::SpellMode::new(&[baylee_cards_dsl::Effect::gain_life(2)]),
+    ];
+    static ABILITIES: [baylee_cards_dsl::AbilityDef; 1] = [baylee_cards_dsl::modal_triggered!(
+        baylee_cards_dsl::Trigger::ETB,
+        &MODES,
+        choose = &baylee_cards_dsl::TriggerModes::up_to(baylee_cards_dsl::Amount::Fixed(1))
+    )];
+    let def = baylee_cards_dsl::CardDef {
+        abilities: &ABILITIES,
+        ..baylee_cards_dsl::CardDef::DEFAULT
+    };
+    let (face, modes) = crate::modesheet::trigger_face(&def, 0, &[]).expect("its modes");
+    assert_eq!((face, modes.len()), (0, 2));
+
+    let sets = ModeSets::of([
+        (0, CastModeKind::Modes(0)),
+        (1, CastModeKind::Modes(0b01)),
+        (2, CastModeKind::Modes(0b10)),
+    ])
+    .expect("sets of modes");
+    let mut sheet = crate::modesheet::ModeSheet {
+        card: ObjectId::new(7, 0),
+        engine: true,
+        options: Vec::new(),
+        sets,
+        modes: 2,
+        printed: Some((face, modes)),
+        trigger: true,
+        rows: Vec::new(),
+        ticks: Ticks::default(),
+    };
+    assert_eq!(sheet.take_words(), Phrase::BrowseNone);
+    sheet.ticks.set = 0b10;
+    assert_eq!(sheet.take_words(), Phrase::BrowseConfirm);
+    sheet.trigger = false;
+    assert_eq!(sheet.take_words(), Phrase::CastNormally);
+}
+
+#[test]
+fn the_trigger_that_asks_is_the_one_that_can_have_made_the_offer() {
+    use baylee_cards_dsl::{AbilityDef, Amount, Effect, SpellMode, Trigger, TriggerModes};
+    const ONE: SpellMode = SpellMode::new(&[Effect::gain_life(1)]);
+    const TWO: SpellMode = SpellMode::new(&[Effect::gain_life(2)]);
+    static PAIR: [SpellMode; 2] = [ONE, TWO];
+    static SAME_PAIR: [SpellMode; 2] = [ONE, TWO];
+    static THREE: [SpellMode; 3] = [TWO, ONE, ONE];
+    static ABILITIES: [AbilityDef; 2] = [
+        baylee_cards_dsl::modal_triggered!(
+            Trigger::ETB,
+            &PAIR,
+            choose = &TriggerModes::up_to(Amount::Fixed(1))
+        ),
+        baylee_cards_dsl::modal_triggered!(
+            Trigger::ETB,
+            &THREE,
+            choose = &TriggerModes::exactly(Amount::Fixed(2))
+        ),
+    ];
+    static ENTERS_OR_ATTACKS: [AbilityDef; 2] = [
+        ABILITIES[0],
+        baylee_cards_dsl::modal_triggered!(
+            Trigger::ETB,
+            &SAME_PAIR,
+            choose = &TriggerModes::up_to(Amount::Fixed(1))
+        ),
+    ];
+    static ALIKE: [AbilityDef; 2] = [
+        ABILITIES[1],
+        baylee_cards_dsl::modal_triggered!(
+            Trigger::ETB,
+            &[ONE, ONE, ONE],
+            choose = &TriggerModes::exactly(Amount::Fixed(2))
+        ),
+    ];
+    let named = |abilities: &'static [AbilityDef], sets: &[u8]| {
+        let def = baylee_cards_dsl::CardDef {
+            abilities,
+            ..baylee_cards_dsl::CardDef::DEFAULT
+        };
+        let options: Vec<_> = sets
+            .iter()
+            .zip(0..)
+            .map(|(&set, index)| baylee_engine::choice::CastModeDesc {
+                index,
+                kind: CastModeKind::Modes(set),
+                cost: baylee_core::mana::ManaCost::ZERO,
+            })
+            .collect();
+        crate::modesheet::trigger_face(&def, 0, &options).map(|(_, modes)| modes.len())
+    };
+    assert_eq!(named(&ABILITIES, &[0b01, 0b10, 0]), Some(2));
+    assert_eq!(
+        named(&ABILITIES, &[0b011, 0b101, 0b110]),
+        None,
+        "the second one asks, and the sentences known are the first one's"
+    );
+    assert_eq!(named(&ENTERS_OR_ATTACKS, &[0b01, 0b10, 0]), Some(2));
+    assert_eq!(named(&ALIKE, &[0b011]), None, "either can have asked");
 }

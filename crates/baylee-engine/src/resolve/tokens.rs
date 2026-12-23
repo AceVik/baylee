@@ -218,9 +218,15 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             token,
             amount,
         } => {
-            let count = amount2(&amount, state, you, res);
+            // Each player's own number, all of them counted before the first
+            // token is there ("its controller creates" one for each of them).
+            let counts: smallvec::SmallVec<[(PlayerId, u32); 4]> =
+                players_of(player, state, you, res)
+                    .into_iter()
+                    .map(|who| (who, amount_for_player(&amount, state, you, res, who)))
+                    .collect();
             let mut all_made = Vec::new();
-            for controller in players_of(player, state, you, res) {
+            for (controller, count) in counts {
                 all_made.extend(create_tokens_with_text(
                     state, controller, token, None, count, res.text,
                 ));
@@ -367,6 +373,9 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             }
             remember_created_tokens(state, res, &all_made);
             None
+        }
+        Effect::CreateTokenCopyOfDeparted { amount, mods } => {
+            copy_tokens::create_of_departed(state, res, amount, mods)
         }
         Effect::CreateTokenCopy {
             target,
@@ -953,6 +962,7 @@ fn arrive(state: &mut GameState, id: ObjectId) {
         cause: crate::event::Cause::Effect,
         place: None,
     });
+    state.record_attachment(id);
 }
 
 fn create_token_entering(
@@ -1310,6 +1320,7 @@ fn apply_single_token_rule(
     }
 }
 
+#[allow(clippy::too_many_lines)]
 fn apply_extended_token_rule(
     state: &mut GameState,
     controller: PlayerId,
@@ -1402,6 +1413,31 @@ fn apply_extended_token_rule(
             }
             Some(expand_manufactor_tokens(state, batch, clue, food, treasure))
         }
+        ReplacementRule::TokensBecomeOneOfEach {
+            controller_filter,
+            token_filter,
+            tokens,
+            condition,
+        } => {
+            if !token_rule_controller_matches(
+                state,
+                controller,
+                entry.source,
+                entry.controller,
+                controller_filter,
+                condition,
+            ) {
+                return Some(false);
+            }
+            Some(one_of_each(
+                state,
+                controller,
+                entry,
+                batch,
+                token_filter,
+                tokens,
+            ))
+        }
         _ => Some(false),
     }
 }
@@ -1433,6 +1469,42 @@ fn substitute_matching_tokens(
             any = true;
         }
     }
+    any
+}
+
+/// Each matching token of `batch` becomes one of each of `tokens`, entering
+/// the way it would have.
+fn one_of_each(
+    state: &mut GameState,
+    controller: PlayerId,
+    entry: &crate::state::ReplacementEntry,
+    batch: &mut Vec<ProspectiveToken>,
+    token_filter: &baylee_cards_dsl::Filter,
+    tokens: &'static [&'static baylee_cards_dsl::TokenDef],
+) -> bool {
+    let mut made = Vec::with_capacity(batch.len());
+    let mut any = false;
+    for item in batch.drain(..) {
+        if !item.matches_filter(
+            state,
+            controller,
+            token_filter,
+            entry.controller,
+            entry.source,
+        ) {
+            made.push(item);
+            continue;
+        }
+        any = true;
+        made.extend(tokens.iter().map(|&token| ProspectiveToken::Def {
+            token,
+            size: None,
+            text: TextChangeMap::IDENTITY,
+            entry: item.entry_state(),
+            count: item.count(),
+        }));
+    }
+    *batch = made;
     any
 }
 

@@ -145,6 +145,8 @@ pub mod bioshift;
 pub mod biovisionary;
 #[path = "dgm/blast_of_genius.rs"]
 pub mod blast_of_genius;
+#[path = "dgm/blaze_commando.rs"]
+pub mod blaze_commando;
 #[path = "m14/blightcaster.rs"]
 pub mod blightcaster;
 #[path = "gtc/blind_obedience.rs"]
@@ -281,6 +283,12 @@ pub mod crypt_ghast;
 pub mod crypt_incursion;
 #[path = "c13/curse_of_chaos.rs"]
 pub mod curse_of_chaos;
+#[path = "c13/curse_of_predation.rs"]
+pub mod curse_of_predation;
+#[path = "c13/curse_of_shallow_graves.rs"]
+pub mod curse_of_shallow_graves;
+#[path = "c13/curse_of_the_forsaken.rs"]
+pub mod curse_of_the_forsaken;
 #[path = "ths/curse_of_the_swine.rs"]
 pub mod curse_of_the_swine;
 #[path = "ths/cutthroat_maneuver.rs"]
@@ -293,6 +301,8 @@ pub mod daring_skyjek;
 pub mod dark_betrayal;
 #[path = "m14/dark_prophecy.rs"]
 pub mod dark_prophecy;
+#[path = "c13/darksteel_mutation.rs"]
+pub mod darksteel_mutation;
 #[path = "ths/dauntless_onslaught.rs"]
 pub mod dauntless_onslaught;
 #[path = "m14/dawnstrike_paladin.rs"]
@@ -361,6 +371,10 @@ pub mod dragon_mantle;
 pub mod drakewing_krasis;
 #[path = "dgm/drown_in_filth.rs"]
 pub mod drown_in_filth;
+#[path = "gtc/duskmantle_guildmage.rs"]
+pub mod duskmantle_guildmage;
+#[path = "gtc/duskmantle_seer.rs"]
+pub mod duskmantle_seer;
 #[path = "gtc/dutiful_thrull.rs"]
 pub mod dutiful_thrull;
 #[path = "gtc/dying_wish.rs"]
@@ -453,8 +467,12 @@ pub mod foundry_champion;
 pub mod foundry_street_denizen;
 #[path = "gtc/frilled_oculus.rs"]
 pub mod frilled_oculus;
+#[path = "gtc/frontline_medic.rs"]
+pub mod frontline_medic;
 #[path = "gtc/furious_resistance.rs"]
 pub mod furious_resistance;
+#[path = "c13/gahiji_honored_one.rs"]
+pub mod gahiji_honored_one;
 #[path = "m14/galerider_sliver.rs"]
 pub mod galerider_sliver;
 #[path = "psdc/garruk_caller_of_beasts.rs"]
@@ -485,6 +503,8 @@ pub mod glimpse_the_future;
 pub mod gnawing_zombie;
 #[path = "pm14/goblin_diplomats.rs"]
 pub mod goblin_diplomats;
+#[path = "dgm/goblin_test_pilot.rs"]
+pub mod goblin_test_pilot;
 #[path = "ths/gods_willing.rs"]
 pub mod gods_willing;
 #[path = "dgm/golgari_cluestone.rs"]
@@ -511,6 +531,8 @@ pub mod gruul_cluestone;
 pub mod gruul_guildgate;
 #[path = "gtc/gruul_keyrune.rs"]
 pub mod gruul_keyrune;
+#[path = "gtc/gruul_ragebeast.rs"]
+pub mod gruul_ragebeast;
 #[path = "dgm/gruul_war_chant.rs"]
 pub mod gruul_war_chant;
 #[path = "m14/guardian_of_the_ages.rs"]
@@ -557,6 +579,8 @@ pub mod hive_stirrings;
 pub mod hold_the_gates;
 #[path = "gtc/holy_mantle.rs"]
 pub mod holy_mantle;
+#[path = "gtc/homing_lightning.rs"]
+pub mod homing_lightning;
 #[path = "c13/hooded_horror.rs"]
 pub mod hooded_horror;
 #[path = "ths/hopeful_eidolon.rs"]
@@ -591,6 +615,8 @@ pub mod imposing_sovereign;
 pub mod incursion_specialist;
 #[path = "ths/insatiable_harpy.rs"]
 pub mod insatiable_harpy;
+#[path = "m14/into_the_wilds.rs"]
+pub mod into_the_wilds;
 #[path = "gtc/ivy_lane_denizen.rs"]
 pub mod ivy_lane_denizen;
 #[path = "dgm/izzet_cluestone.rs"]
@@ -637,10 +663,14 @@ pub mod lash_of_the_whip;
 pub mod last_thoughts;
 #[path = "dgm/lavinia_of_the_tenth.rs"]
 pub mod lavinia_of_the_tenth;
+#[path = "gtc/lazav_dimir_mastermind.rs"]
+pub mod lazav_dimir_mastermind;
 #[path = "ths/leafcrown_dryad.rs"]
 pub mod leafcrown_dryad;
 #[path = "gtc/legion_loyalist.rs"]
 pub mod legion_loyalist;
+#[path = "dgm/legion_s_initiative.rs"]
+pub mod legion_s_initiative;
 #[path = "ths/leonin_snarecaster.rs"]
 pub mod leonin_snarecaster;
 #[path = "gtc/leyline_phantom.rs"]
@@ -733,6 +763,8 @@ pub mod minotaur_skullcleaver;
 pub mod mirko_vosk_mind_drinker;
 #[path = "ths/mistcutter_hydra.rs"]
 pub mod mistcutter_hydra;
+#[path = "ths/mogis_s_marauder.rs"]
+pub mod mogis_s_marauder;
 #[path = "m14/molten_birth.rs"]
 pub mod molten_birth;
 #[path = "gtc/molten_primordial.rs"]
@@ -761,6 +793,8 @@ pub mod nemesis_of_mortals;
 pub mod nessian_asp;
 #[path = "pths/nighthowler.rs"]
 pub mod nighthowler;
+#[path = "pgtc/nightveil_specter.rs"]
+pub mod nightveil_specter;
 #[path = "ths/nimbus_naiad.rs"]
 pub mod nimbus_naiad;
 #[path = "gtc/nimbus_swimmer.rs"]
@@ -859,6 +893,8 @@ pub mod predator_s_rapport;
 pub mod predatory_sliver;
 #[path = "ths/prescient_chimera.rs"]
 pub mod prescient_chimera;
+#[path = "c13/price_of_knowledge.rs"]
+pub mod price_of_knowledge;
 #[path = "ths/priest_of_iroas.rs"]
 pub mod priest_of_iroas;
 #[path = "c13/primal_vigor.rs"]
@@ -877,10 +913,14 @@ pub mod progenitor_mimic;
 pub mod prognostic_sphinx;
 #[path = "ths/prophet_of_kruphix.rs"]
 pub mod prophet_of_kruphix;
+#[path = "c13/prossh_skyraider_of_kher.rs"]
+pub mod prossh_skyraider_of_kher;
 #[path = "dgm/protect.rs"]
 pub mod protect;
 #[path = "ths/prowler_s_helm.rs"]
 pub mod prowler_s_helm;
+#[path = "ths/psychic_intrusion.rs"]
+pub mod psychic_intrusion;
 #[path = "gtc/psychic_strike.rs"]
 pub mod psychic_strike;
 #[path = "dgm/punish_the_enemy.rs"]
@@ -949,6 +989,8 @@ pub mod ripscale_predator;
 pub mod rise_of_the_dark_realms;
 #[path = "c13/roon_of_the_hidden_realm.rs"]
 pub mod roon_of_the_hidden_realm;
+#[path = "dgm/rot_farm_skeleton.rs"]
+pub mod rot_farm_skeleton;
 #[path = "dgm/rubblebelt_maaka.rs"]
 pub mod rubblebelt_maaka;
 #[path = "gtc/rubblebelt_raiders.rs"]
@@ -981,6 +1023,8 @@ pub mod satyr_rambler;
 pub mod savageborn_hydra;
 #[path = "gtc/scab_clan_charger.rs"]
 pub mod scab_clan_charger;
+#[path = "dgm/scab_clan_giant.rs"]
+pub mod scab_clan_giant;
 #[path = "gtc/scatter_arc.rs"]
 pub mod scatter_arc;
 #[path = "ths/scholar_of_athreos.rs"]
@@ -1011,6 +1055,8 @@ pub mod sentinel_sliver;
 pub mod sentry_of_the_underworld;
 #[path = "gtc/sepulchral_primordial.rs"]
 pub mod sepulchral_primordial;
+#[path = "m14/seraph_of_the_sword.rs"]
+pub mod seraph_of_the_sword;
 #[path = "ths/setessan_battle_priest.rs"]
 pub mod setessan_battle_priest;
 #[path = "ths/setessan_griffin.rs"]
@@ -1019,6 +1065,10 @@ pub mod setessan_griffin;
 pub mod shadow_alley_denizen;
 #[path = "gtc/shadow_slice.rs"]
 pub mod shadow_slice;
+#[path = "m14/shadowborn_apostle.rs"]
+pub mod shadowborn_apostle;
+#[path = "m14/shadowborn_demon.rs"]
+pub mod shadowborn_demon;
 #[path = "gtc/shambleshark.rs"]
 pub mod shambleshark;
 #[path = "c13/shattergang_brothers.rs"]
@@ -1091,6 +1141,8 @@ pub mod spark_jolt;
 pub mod spark_trooper;
 #[path = "c13/spawning_grounds.rs"]
 pub mod spawning_grounds;
+#[path = "ths/spear_of_heliod.rs"]
+pub mod spear_of_heliod;
 #[path = "ths/spearpoint_oread.rs"]
 pub mod spearpoint_oread;
 #[path = "dgm/species_gorger.rs"]
@@ -1133,6 +1185,8 @@ pub mod stoneshock_giant;
 pub mod stormbreath_dragon;
 #[path = "m14/striking_sliver.rs"]
 pub mod striking_sliver;
+#[path = "m14/strionic_resonator.rs"]
+pub mod strionic_resonator;
 #[path = "ths/stymied_hopes.rs"]
 pub mod stymied_hopes;
 #[path = "gtc/sunhome_guildmage.rs"]
@@ -1165,6 +1219,8 @@ pub mod temple_of_mystery;
 pub mod temple_of_silence;
 #[path = "ths/temple_of_triumph.rs"]
 pub mod temple_of_triumph;
+#[path = "c13/tempt_with_reflections.rs"]
+pub mod tempt_with_reflections;
 #[path = "m14/tenacious_dead.rs"]
 pub mod tenacious_dead;
 #[path = "c13/terra_ravager.rs"]
@@ -1327,6 +1383,8 @@ pub mod wildwood_rebirth;
 pub mod windreader_sphinx;
 #[path = "ths/wingsteed_rider.rs"]
 pub mod wingsteed_rider;
+#[path = "c13/witch_hunt.rs"]
+pub mod witch_hunt;
 #[path = "ths/witches_eye.rs"]
 pub mod witches_eye;
 #[path = "m14/witchstalker.rs"]

@@ -424,9 +424,11 @@ pub fn spell_cost_parts(
             }
         }
         CastModeKind::Emerge => {
-            if let Some(emerge) = face.emerge {
-                parts.push(CostPart::Sacrifice(emerge.from));
-            }
+            // One an effect gives (Xeketh) is plain emerge: a creature.
+            parts.push(CostPart::Sacrifice(
+                face.emerge
+                    .map_or(&baylee_cards_dsl::Filter::CREATURE, |emerge| emerge.from),
+            ));
         }
         CastModeKind::BeamMeUp => {
             parts.push(CostPart::ReturnToHand(&baylee_cards_dsl::Filter::CREATURE));

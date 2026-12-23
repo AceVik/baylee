@@ -56,3 +56,23 @@ pub(super) fn grants_keyword(ability: &AbilityDef) -> Option<&'static str> {
         _ => None,
     }
 }
+
+/// Is this line the "Max speed — …" sentence of this conditional grant?
+///
+/// Max speed is a static ability that gives the object the ability after the
+/// dash while its controller's speed is 4 (CR 702.178a). So the line keeps the
+/// shape of what it grants while the definition has the shape of a grant, and
+/// only the condition brings the two together.
+pub(super) fn max_speed_fits(ability: &AbilityDef, line: &str) -> bool {
+    let AbilityDef::Static(rule) = ability else {
+        return false;
+    };
+    rule.condition == Some(baylee_cards_dsl::Condition::MaxSpeed)
+        && granted_cost(ability).is_some_and(|cost| {
+            super::without_reminder(line)
+                .strip_prefix("Max speed — ")
+                .is_some_and(|granted| {
+                    super::ability_colon(granted).is_some() && super::cost_fits(&cost, granted)
+                })
+        })
+}

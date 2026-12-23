@@ -669,4 +669,45 @@ pub(super) static ROWS: &[(&TokenDef, &[&str])] = &[
         &token::REPLICATED_RING_SNOW_ARTIFACT_A20C146E5,
         &["{T}: Add one mana of any color."],
     ),
+    // Wildfire Awakener.
+    (
+        &token::ELEMENTAL_1_1_RED_AE9C16E05,
+        &["Whenever this token becomes tapped, it deals 1 damage to target player."],
+    ),
+    // Viral Spawning.
+    (&token::PHYREXIAN_BEAST_3_3_GREEN_TOXIC_1, &["Toxic 1"]),
+    // Bonny Pall, Clearcutter.
+    (
+        &token::BEAU_LEGENDARY_X_X_BLUE_AC1FE3DC7,
+        &["Beau's power and toughness are each equal to the number of lands you control."],
+    ),
+    // Nahiri, the Lithomancer.
+    (
+        &token::STONEFORGED_BLADE_EQUIP_0_INDESTRUCTIBLE_A1757195B,
+        &[
+            "Equip {0}",
+            "Equipped creature gets +5/+5.",
+            "Equipped creature has double strike.",
+        ],
+    ),
+    // Born to Drive, Prodigy's Prototype, Reckoner Bankbuster and Shorikai.
+    (
+        &token::PILOT_1_1_AB96ACF65,
+        &["This token crews Vehicles as though its power were 2 greater."],
+    ),
+    // Outlaws' Merriment.
+    (
+        &token::HUMAN_ROGUE_1_2_WHITE_RED_HASTE_A3EF5E792,
+        &["When this token enters, it deals 1 damage to any target."],
+    ),
+    // Gwyndala, the Progeny. The compiled Equip ability precedes the stat bonus.
+    (
+        &token::NEUROFLUX_HEIRLOOM_EQUIP_2_A837D70E1,
+        &["Equip {2}", "Equipped creature gets +1/+1."],
+    ),
+    // Worzel, the Protector.
+    (
+        &token::CAT_1_1_WHITE_A767DE235,
+        &["{T}: Put a loyalty counter on each planeswalker you control."],
+    ),
 ];

@@ -17,7 +17,7 @@ fn wave2_mana_cost_activation_zone_is_part_of_the_restriction() {
     for restriction in [
         "Spell.",
         "Activated.",
-        "Spell,Spell.hasXCost",
+        "Spell,Spell.hasYCost",
         "Activated,Activated.Equip",
         "Spell.Instant,Static.Foretelling",
         "CostContainsX",

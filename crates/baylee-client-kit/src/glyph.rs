@@ -85,6 +85,8 @@ pub const HEART: char = '\u{f004}';
 pub const HAND: char = '\u{f256}';
 /// Layer group (library).
 pub const LIBRARY: char = '\u{f5fd}';
+/// Dice: one of several, by chance.
+pub const DICE: char = '\u{f522}';
 /// Paintbrush beside a printing's illustration credit.
 pub const ARTIST: char = '\u{f1fc}';
 /// Skull (graveyard).
@@ -275,6 +277,8 @@ pub const USER_MINUS: char = '\u{f503}';
 pub const PERCENT: char = '\u{f295}';
 /// A clock turning back: everything so far, a history.
 pub const HISTORY: char = '\u{f1da}';
+/// A bookmark: kept for the next time.
+pub const BOOKMARK: char = '\u{f02e}';
 /// A chair: a table's seats, the list of tables.
 pub const CHAIR: char = '\u{f6c0}';
 /// Flag with a chequered field: the best finish, the turn a task was won on.

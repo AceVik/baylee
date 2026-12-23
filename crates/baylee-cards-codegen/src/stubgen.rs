@@ -7,14 +7,16 @@ use crate::body::CardBody;
 use crate::catalog::SubtypeCatalogs;
 use crate::error::CodegenError;
 use crate::ledger::{IndexLedger, LedgerEntry};
-use crate::scryfall::{ScryfallCard, ScryfallFace};
+use crate::scryfall::{ScryfallCard, ScryfallFace, current_type_line};
 use baylee_core::color::Color;
 use baylee_core::mana::ManaCost;
 use baylee_core::types::{SupertypeSet, TypeSet};
 use heck::ToSnakeCase;
 use std::collections::BTreeMap;
 
+mod as_printed;
 mod render;
+pub use as_printed::as_printed;
 pub use render::{render_stub, render_unimplemented};
 
 /// The marker a card file carries while nobody has finished it.
@@ -274,7 +276,7 @@ impl FaceData {
         Self {
             name: card.name.clone(),
             mana_cost: card.mana_cost.clone().unwrap_or_default(),
-            type_line: card.type_line.clone().unwrap_or_default(),
+            type_line: current_type_line(card.type_line.as_deref().unwrap_or("")).into_owned(),
             oracle_text: card.oracle_text.clone().unwrap_or_default(),
             power: card.power.clone(),
             toughness: card.toughness.clone(),
@@ -288,7 +290,7 @@ impl FaceData {
         Self {
             name: face.name.clone(),
             mana_cost: face.mana_cost.clone().unwrap_or_default(),
-            type_line: face.type_line.clone().unwrap_or_default(),
+            type_line: current_type_line(face.type_line.as_deref().unwrap_or("")).into_owned(),
             oracle_text: face.oracle_text.clone().unwrap_or_default(),
             power: face.power.clone(),
             toughness: face.toughness.clone(),
@@ -576,6 +578,13 @@ fn commander_rule(faces: &[FaceData]) -> &'static str {
     }
 }
 
+/// The words of "Partner—[text]" (CR 702.124i) and the kind each is.
+const PARTNER_TEXTS: [(&str, &str); 3] = [
+    ("Partner—Survivors", "PartnerKind::Survivors"),
+    ("Partner—Father & son", "PartnerKind::FatherAndSon"),
+    ("Partner—Character select", "PartnerKind::CharacterSelect"),
+];
+
 fn partner_kind(faces: &[FaceData], ledger: &IndexLedger) -> Result<String, CodegenError> {
     let oracle = faces
         .iter()
@@ -597,6 +606,11 @@ fn partner_kind(faces: &[FaceData], ledger: &IndexLedger) -> Result<String, Code
         "PartnerKind::ChooseABackground".to_string()
     } else if oracle.contains("Friends forever") {
         "PartnerKind::FriendsForever".to_string()
+    } else if let Some((_, kind)) = PARTNER_TEXTS
+        .iter()
+        .find(|(text, _)| oracle.lines().any(|l| l.starts_with(text)))
+    {
+        (*kind).to_string()
     } else if oracle
         .lines()
         .any(|l| l == "Partner" || l.starts_with("Partner ("))
@@ -754,6 +768,9 @@ fn render_face(
         if let Some(miracle) = body.miracle.as_deref() {
             fields.push(format!("miracle = {miracle}"));
         }
+        if let Some(beam) = body.beam_me_up.as_deref() {
+            fields.push(format!("beam_me_up = {beam}"));
+        }
         if let Some(dash) = body.dash.as_deref() {
             fields.push(format!("dash = {dash}"));
         }
@@ -835,6 +852,9 @@ fn render_face(
         }
         if let Some(e) = body.entwine.as_deref() {
             fields.push(format!("entwine = {e}"));
+        }
+        if let Some(instead) = body.modes_instead.as_deref() {
+            fields.push(format!("modes_instead = {instead}"));
         }
         if let Some(b) = body.buyback.as_deref() {
             fields.push(format!("buyback = {b}"));
@@ -992,6 +1012,12 @@ fn render_card_literal(
         if land.fuse {
             fields.push("fuse = true".to_string());
         }
+        if let Some(copies) = &land.copies {
+            fields.push(format!("copies = {copies}"));
+        }
+        if !land.deck_rules.is_empty() {
+            fields.push(format!("deck_rules = &[{}]", land.deck_rules.join(", ")));
+        }
         fields.push(read_coverage(tested).to_string());
     }
 
@@ -1128,6 +1154,7 @@ fn transcode_faces(
     cats: &SubtypeCatalogs,
     tokens: Option<&crate::tokengen::TokenLookup>,
 ) -> Option<CardBody> {
+    let script = &*as_printed::faces_as_printed(script, faces);
     let mut body = crate::scriptgen::transcode(script, cats, tokens)?;
     if body.has_partner {
         let has_printed_partner = faces.iter().any(|f| {
@@ -1153,7 +1180,10 @@ fn transcode_faces(
             return None;
         }
         if body.back.as_deref().is_some_and(|b| b.aftermath)
-            && script.alternate_mode.as_deref() != Some("Split")
+            && !matches!(
+                script.alternate_mode.as_deref(),
+                Some("Split" | "Vengeance")
+            )
         {
             return None;
         }
@@ -1166,7 +1196,7 @@ fn transcode_faces(
         let layout_ok = matches!(
             (script.alternate_mode.as_deref(), card.layout.as_deref()),
             (Some("Split"), Some("split"))
-                | (Some("Adventure"), Some("adventure"))
+                | (Some("Adventure" | "Vengeance"), Some("adventure"))
                 | (Some("Omen"), Some("adventure" | "omen"))
                 | (Some("Flip"), Some("flip"))
                 | (Some("Modal"), Some("modal_dfc"))
@@ -1577,6 +1607,23 @@ mod tests {
     /// claim is that the corpus carries every card a printed sentence could
     /// name — including one this repo compiles no `CardDef` for. Toothy is
     /// exactly that card.
+    #[test]
+    fn a_partner_text_becomes_its_own_kind() {
+        let ledger = IndexLedger::from_rows(&baylee_cards_index::ROWS).expect("the ledger loads");
+        for (line, kind) in [
+            (
+                "Partner—Survivors (You can have two commanders if both have this ability.)",
+                "PartnerKind::Survivors",
+            ),
+            ("Partner—Father & son", "PartnerKind::FatherAndSon"),
+            ("Partner—Character select", "PartnerKind::CharacterSelect"),
+            ("Partner—Friends forever", "PartnerKind::FriendsForever"),
+        ] {
+            let card = card_saying("Odd Leader", &format!("Menace\n{line}"));
+            assert_eq!(partner_of(&card, &ledger).expect("read"), kind);
+        }
+    }
+
     #[test]
     fn a_partner_with_line_becomes_the_constant_the_ledger_froze() {
         let ledger = IndexLedger::from_rows(&baylee_cards_index::ROWS).expect("the ledger loads");
@@ -2701,6 +2748,43 @@ mod tests {
     }
 
     #[test]
+    fn what_a_card_says_about_decks_is_written_on_the_card() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(
+            dir.path().join("many_rats.txt"),
+            "Name:Many Rats\nManaCost:1 B B\nTypes:Creature\nPT:2/2\n\
+             K:A deck can have any number of cards named CARDNAME.\n\
+             DeckRule:Size:AdjustMax$ Unlimited | ActiveSection$ Commander\n",
+        )
+        .expect("script");
+        let mut index = BTreeMap::new();
+        index.insert("Many Rats".to_string(), "many_rats.txt".to_string());
+        let scripts = crate::scriptgen::ScriptLookup::new(dir.path().to_path_buf(), index);
+        let rats = ScryfallCard {
+            mana_cost: Some("{1}{B}{B}".to_string()),
+            oracle_text: Some("A deck can have any number of cards named Many Rats.".to_string()),
+            power: Some("2".to_string()),
+            toughness: Some("2".to_string()),
+            ..bare_card("Many Rats", "Creature")
+        };
+        let (_, out) = render_stub(
+            &rats,
+            &row(33, "MANY_RATS"),
+            &IndexLedger::default(),
+            &SubtypeCatalogs::default(),
+            Some(&scripts),
+            None,
+            &|_| false,
+        )
+        .expect("renders");
+        assert!(out.contains("    copies = CopyLimit::Any,\n"), "{out}");
+        assert!(
+            out.contains("    deck_rules = &[DeckRule::NoMaximumSize],\n"),
+            "{out}"
+        );
+    }
+
+    #[test]
     fn wave11a_fuse_render() {
         let dir = tempfile::tempdir().expect("tempdir");
         std::fs::write(
@@ -3062,6 +3146,25 @@ mod tests {
                 && out.contains("Effect::Backup { count: 1, keywords: KeywordSet::FLYING, grant_abilities: &BACKUP_GRANTED1 }"),
             "{out}"
         );
+    }
+
+    #[test]
+    fn an_old_summon_line_is_a_creature_of_that_type() {
+        let mut cats = SubtypeCatalogs {
+            creature: vec!["Licid".into()],
+            ..SubtypeCatalogs::default()
+        };
+        cats.normalize();
+        let card: ScryfallCard =
+            serde_json::from_str(r#"{"id":"1","name":"Old Creature","type_line":"Summon Licid"}"#)
+                .expect("a payload the reader understands");
+        let (types, supers, subtype_paths, unknown) =
+            type_expr(&FaceData::from_top(&card).type_line, &cats);
+        assert_eq!(types, "TypeSet::CREATURE");
+        assert_eq!(supers, "SupertypeSet::EMPTY");
+        assert_eq!(subtype_paths, ["subtypes::creature::LICID"]);
+        assert!(unknown.is_empty(), "{unknown:?}");
+        assert_eq!(current_type_line("Summon Legend"), "Summon Legend");
     }
 
     #[test]

@@ -122,6 +122,7 @@ pub(crate) use crate::shellkit::entry::caret_lit;
 
 /// Pan just enough to expose the focused row, retaining the full canvas
 /// and its hit regions. All inputs are in physical pixels.
+// PLATFORM(mobile): the system lays its keyboard over the window and moves nothing itself.
 #[cfg(any(test, target_os = "android", target_os = "ios"))]
 fn keyboard_lift(height: f32, covered: f32, caret: f32, gap: f32) -> f32 {
     if covered <= 0. || covered >= height || height <= 0. {
@@ -131,6 +132,7 @@ fn keyboard_lift(height: f32, covered: f32, caret: f32, gap: f32) -> f32 {
     (caret + gap.min(visible * 0.5) - visible).clamp(0., covered)
 }
 
+// PLATFORM(mobile): as `keyboard_lift`.
 #[cfg(any(target_os = "android", target_os = "ios"))]
 pub(super) fn lift_form(
     keys: Res<SoftKeyboard>,

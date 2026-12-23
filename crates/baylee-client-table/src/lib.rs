@@ -48,6 +48,11 @@
 #[cfg(test)]
 use baylee_cards_pool as _;
 
+// PLATFORM(browser): the harness is a loopback HTTP server, and a page cannot listen. Said once
+// here, so that what belongs to the harness asks for the feature alone.
+#[cfg(all(feature = "dev-control", target_arch = "wasm32"))]
+compile_error!("the `dev-control` harness needs a socket to listen on; build the page without it");
+
 pub mod abilities;
 pub mod aibadge;
 pub mod ambience;
@@ -58,6 +63,7 @@ pub mod arrowmat;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod artreader;
 pub mod badgemat;
+pub mod beside;
 pub mod cachefill;
 pub mod card_loading;
 pub mod cardart;
@@ -118,10 +124,13 @@ pub mod modesheet;
 pub mod net;
 pub mod outside;
 pub mod participant_names;
+pub mod pipelines;
+pub mod pixels;
 pub mod platemat;
 pub mod prefs;
 pub mod quality;
 pub mod rank_art;
+pub mod recall;
 pub mod records;
 pub mod replay;
 pub mod rowbar;
@@ -149,7 +158,6 @@ pub mod ui_button;
 pub mod unlit;
 pub mod vista;
 pub mod window_icon;
-pub mod yes_batch;
 
 use baylee_client_core::automation::{self, AutoPilot, Situation};
 use baylee_client_core::board::BoardModel;
@@ -388,6 +396,10 @@ pub enum Reach {
     /// This client: a click taps lands first and then casts it
     /// ([`Duel::reachable`]). Indigo in the hand.
     Taps,
+    /// Nobody yet: the spell being cast could target it at the X now on the
+    /// dial ([`xpreview`]). A light and no click; the colour of a card a
+    /// question takes.
+    AtThisX,
 }
 
 /// What an [`Armed`] tap is waiting to do.
@@ -565,8 +577,9 @@ pub struct Duel {
     pub past: staged::Past,
     /// The names the table shows for its participants.
     pub participant_names: participant_names::Names,
-    /// Finite identical may decisions explicitly approved together.
-    pub yes_batch: yes_batch::YesBatch,
+    /// What the client remembers of the player's answers, and the runs of
+    /// equal triggers being answered.
+    pub recall: recall::Recall,
     /// The one-shot automatic combat instruction the player gave, if any.
     pub combat_auto: Option<baylee_client_core::combat_auto::CombatAuto>,
     /// "Keep all remaining" on a copy's new-target questions (report 10).
@@ -783,8 +796,6 @@ pub struct Duel {
     /// time a new card came into view, and every one made the engine
     /// re-offer its question (#285).
     pub ability_orders_applied: Vec<automation::AbilityOrder>,
-    /// Ability policies kept only for this table, outside account preferences.
-    pub game_orders: automation::stack::GameOrders,
     /// Per-game stops for automatic priority passes, never sent to the host.
     pub priority_stops: automation::stops::Stops,
     /// Every card this game has shown this seat, from each view's own walk
@@ -863,6 +874,9 @@ pub struct Duel {
     /// compares the answer against this every frame and rebuilds when they
     /// part.
     pub proposed: std::collections::HashMap<ObjectId, baylee_client_core::board::Proposal>,
+    /// What the spell whose X is being dialled could target at that number
+    /// ([`xpreview`]).
+    pub x_targets: xpreview::Lit,
     /// The permanent whose abilities the prompt bar is offering.
     ///
     /// Only ever set for one with more than one thing to do: a single
@@ -898,6 +912,12 @@ pub struct Duel {
     /// engine numbers its options by position in a list it rebuilds against
     /// the pool of the moment, and the moment has moved.
     pub cast_answer: Option<(ObjectId, baylee_engine::choice::CastModeKind)>,
+    /// The price that way was picked at, for a spell with two ways of one
+    /// kind ([`castmodes::way_at_price`]). Read only beside `cast_answer`.
+    pub cast_price: Option<baylee_core::mana::ManaCost>,
+    /// The answers the player gave on the pay row to the "pay 2 life?"
+    /// questions of the deed just sent ([`phyrexian::take_the_chosen_life`]).
+    pub life_answers: Option<phyrexian::LifeAnswers>,
     /// Which entry of that menu the keyboard is on.
     ///
     /// A menu the pointer can answer and the keyboard cannot is not a menu,
@@ -1454,13 +1474,13 @@ fn poll_host(
                     );
                 }
             }
-            HostMessage::Choice(pending) => {
+            HostMessage::Choice(pending, note) => {
                 sent.write(Sent::Accepted);
                 if matches!(*pending, Pending::GameOver(_)) {
                     next.set(DuelPhase::Finished);
                     reports.write(DuelReport::Finished);
                 }
-                duel.receive_choice(*pending);
+                duel.receive_question(*pending, note);
             }
             HostMessage::Failed(reason) => {
                 sent.write(Sent::Refused);
@@ -1481,6 +1501,7 @@ fn poll_host(
                 {
                     journey.fail(reason.clone());
                 }
+                duel.recall.refused();
                 duel.last_error = Some(Refusal::Verbatim(reason.clone()));
                 reports.write(DuelReport::Failed(reason));
             }
@@ -1525,19 +1546,27 @@ fn follow_the_replay(duel: &mut ResMut<Duel>, status: Option<&replay::ReplayStat
     }
 }
 
-/// Only orders for cards this game has shown (#285). A quiet frame neither
-/// allocates nor takes a mutable borrow of the duel.
+/// The passes the engine is to make for this seat, for cards this game has
+/// shown only (#285). A yes, a no and a target are the client's own to give
+/// (`recall`): the engine would answer before anybody has seen the question.
+/// A quiet frame allocates only where something is remembered.
 fn changed_ability_orders(
     duel: &Duel,
     prefs: &prefs::Prefs,
 ) -> Option<Vec<automation::AbilityOrder>> {
-    duel.view.as_ref()?;
-    let active = || {
-        duel.game_orders
-            .active(&prefs.all().ability_orders)
-            .filter(|order| duel.known_cards.contains(&order.ability.card))
-    };
-    (!duel.ability_orders_applied.iter().eq(active())).then(|| active().copied().collect())
+    let turn = duel.view.as_ref()?.turn;
+    let wanted: Vec<automation::AbilityOrder> = duel
+        .recall
+        .session
+        .passes(&prefs.all().recall, turn)
+        .into_iter()
+        .filter(|ability| duel.known_cards.contains(&ability.card))
+        .map(|ability| automation::AbilityOrder {
+            pass: true,
+            ..automation::AbilityOrder::manual(ability)
+        })
+        .collect();
+    (duel.ability_orders_applied != wanted).then_some(wanted)
 }
 
 /// Applies the standing orders and the autopilot: hands control back at
@@ -1566,12 +1595,12 @@ fn run_autopilot(mut duel: ResMut<Duel>, prefs: Res<prefs::Prefs>) {
     // Each write below is asked for first: this runs every frame, and a
     // `&mut duel` through the `ResMut` marks the whole duel changed.
     if duel.stack_stop_requested || duel.at_marked_stack_top() {
-        if !duel.yes_batch.is_idle() {
-            duel.yes_batch = yes_batch::YesBatch::default();
+        if !duel.recall.mays.is_idle() {
+            duel.recall.mays = baylee_client_core::recall::mays::MayRun::default();
         }
         return;
     }
-    if (duel.combat_auto.is_some() || duel.keep_targets.is_some() || !duel.yes_batch.is_idle())
+    if (duel.combat_auto.is_some() || duel.keep_targets.is_some() || !duel.recall.mays.is_idle())
         && let Some(answer) = requested_batch_answer(&mut duel)
     {
         duel.submit(answer);
@@ -1678,16 +1707,19 @@ fn requested_batch_answer(duel: &mut Duel) -> Option<PlayerAction> {
             return Some(answer);
         }
     }
-    duel.yes_batch.answer(view, interaction.pending())
+    duel.recall.mays.answer(view, interaction.pending())
 }
 
 pub mod mana_run;
+pub mod phyrexian;
 pub mod triggersheet;
 pub use mana_run::{
     Confirmed, ManaRun, advance_mana_run, foretell_mana_for, mana_for, suspend_mana_for,
     take_the_chosen_cast_mode,
 };
 use mana_run::{answer_the_chosen_cast_mode, run_mana_plan, spell_cost};
+use phyrexian::answer_the_chosen_life;
+pub use phyrexian::take_the_chosen_life;
 
 /// Whether there is a game on screen that a lost socket would interrupt.
 ///
@@ -2015,6 +2047,7 @@ pub fn rebuild_board(duel: &mut Duel) {
     duel.activatable = activatable(duel);
     duel.ability_reach = ability_reach(duel);
     duel.proposed = proposals(duel);
+    duel.x_targets = xpreview::Lit::read(duel);
 
     let Some(view) = duel.view.as_ref() else {
         return;
@@ -2139,6 +2172,8 @@ pub fn shown_hand(
     baylee_client_core::decision::hand_of(view, perspective.shown(view))
 }
 
+pub mod xpreview;
+
 pub mod reach;
 #[allow(clippy::wildcard_imports)] // what `rebuild_board` and the reach tests read
 use reach::*;
@@ -2168,7 +2203,11 @@ mod attached_choice_tests;
 #[cfg(test)]
 mod auto_pay_tests;
 #[cfg(test)]
+mod choice_words_tests;
+#[cfg(test)]
 mod controlled_turn_tests;
+#[cfg(test)]
+mod granted_emerge_tests;
 #[cfg(test)]
 mod granted_flash_tests;
 #[cfg(test)]

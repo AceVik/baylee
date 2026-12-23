@@ -219,6 +219,28 @@ impl GameState {
             self.effects.retimestamp_statics(source, timestamp);
         }
         self.invalidate_projections();
+        self.record_attachment(source);
+    }
+
+    /// Tells the journal that `id`, a permanent on the battlefield, has become
+    /// attached to another; nothing for one that is elsewhere or attached to
+    /// no permanent. Written only while a [`Trigger::BecomesAttached`] watches:
+    /// the entries after it keep the numbers they have in recorded games, and
+    /// some of those numbers are hashed.
+    ///
+    /// [`Trigger::BecomesAttached`]: baylee_cards_dsl::Trigger::BecomesAttached
+    pub(crate) fn record_attachment(&mut self, id: ObjectId) {
+        if let Some(host) = self
+            .object(id)
+            .filter(|o| o.zone == Zone::Battlefield)
+            .and_then(|o| o.attached_to)
+            && self.has_trigger_observer(|trigger| {
+                matches!(trigger, baylee_cards_dsl::Trigger::BecomesAttached { .. })
+            })
+        {
+            self.journal
+                .record(GameEvent::BecameAttached { object: id, host });
+        }
     }
 
     /// Attach an Aura to a player ("enchant player" / Curses, CR 303.4b). A new
@@ -622,7 +644,9 @@ impl GameState {
                 printed: crate::object::PrintedFace::new(def.index, 1),
                 token: None,
             };
-            if until_eot {
+            let lasting = crate::copiable_abilities::temporary::lasting_on_top(self, id).is_some();
+            let temporary = until_eot || lasting;
+            if temporary {
                 let copy_effect_ids: Vec<_> = self
                     .effects
                     .iter()
@@ -642,12 +666,19 @@ impl GameState {
                 }
             }
             if let Some(obj) = self.object_mut(id) {
-                if !until_eot {
+                if !temporary {
                     obj.base = flipped_base;
                 }
                 obj.take_abilities(flipped_abilities);
                 obj.own_abilities_until_eot = until_eot;
                 obj.cache.clear();
+            }
+            if lasting && let Some(flipped) = self.object(id).cloned() {
+                // What the copy comes back to when a shorter one over it ends.
+                if let Some(itself) = crate::copiable_abilities::temporary::lasting_on_top(self, id)
+                {
+                    *itself = flipped;
+                }
             }
         } else {
             self.switch_face(id, def, 1);
@@ -696,6 +727,61 @@ impl GameState {
                 || o.card
                     .and_then(|c| self.bases.card(c.index))
                     .is_some_and(CardDef::is_meld_card))
+    }
+
+    /// Whether `obj` is a "transformed permanent" (CR 701.27g): a double-faced
+    /// permanent with its back face up. A melded or merged permanent is never
+    /// one, and a copy is one only by what represents it: a copy effect on a
+    /// single-faced card turns no back face up.
+    #[must_use]
+    pub(crate) fn is_transformed_permanent(&self, obj: &crate::object::GameObject) -> bool {
+        use crate::state::CardLookup as _;
+        if obj.zone != Zone::Battlefield
+            || obj.face_index == 0
+            || obj.status.contains(crate::object::Status::FACE_DOWN)
+            || obj.status.contains(crate::object::Status::PHASED_OUT)
+            || obj.riders.iter().any(|rider| {
+                matches!(
+                    rider,
+                    crate::object::Rider::MergedComponent(_) | crate::object::Rider::MergedToken(_)
+                )
+            })
+        {
+            return false;
+        }
+        obj.token.is_some_and(|token| token.back_face.is_some())
+            || obj
+                .card
+                .and_then(|card| self.bases.card(card.index))
+                .is_some_and(CardDef::is_double_faced)
+    }
+
+    /// Whether `obj` has suspend (CR 702.62b): given by an effect, or printed
+    /// on its face-up card. A face-down card in exile has no printed abilities
+    /// (CR 708.2).
+    #[must_use]
+    pub fn has_suspend(&self, obj: &crate::object::GameObject) -> bool {
+        use crate::state::CardLookup as _;
+        obj.riders.contains(&crate::object::Rider::Suspend)
+            || (!obj.status.contains(crate::object::Status::FACE_DOWN)
+                && obj
+                    .card
+                    .and_then(|card| self.bases.card(card.index))
+                    .is_some_and(|def| {
+                        def.abilities_for_face(0)
+                            .iter()
+                            .any(|a| matches!(a, baylee_cards_dsl::AbilityDef::Suspend { .. }))
+                    }))
+    }
+
+    /// Whether `obj` is a suspended card (CR 702.62b): in exile, with suspend
+    /// and with a time counter on it.
+    #[must_use]
+    pub fn is_suspended(&self, obj: &crate::object::GameObject) -> bool {
+        obj.zone == Zone::Exile
+            && obj.is_card()
+            && obj.counters.get(baylee_cards_dsl::CounterKind::Time) > 0
+            && self.has_suspend(obj)
     }
 
     /// Whether `id` is a double-faced card or token, a melded permanent, or a
@@ -984,7 +1070,7 @@ impl GameState {
             req.is_some_and(|req| {
                 matches!(
                     req.chooser,
-                    TargetChooser::Opponent | TargetChooser::EventPlayer
+                    TargetChooser::Opponent | TargetChooser::EventPlayer | TargetChooser::AtRandom
                 )
             })
         };
@@ -994,7 +1080,7 @@ impl GameState {
         if object.kind != ObjectKind::AbilityOnStack {
             return false;
         }
-        if foreign(object.target_req) || foreign(object.second_target_req()) {
+        if foreign(object.target_req()) || foreign(object.second_target_req()) {
             return true;
         }
         let Some(loc) = object.ability else {
@@ -1014,7 +1100,7 @@ impl GameState {
             },
             crate::copiable_abilities::AbilityDefs::from,
         );
-        let announcing = object.mode_index.is_none()
+        let announcing = object.announced_modes().is_none()
             && matches!(
                 abilities.get(loc.index as usize),
                 Some(AbilityDef::ModalTriggered { .. } | AbilityDef::ModalActivated { .. })
@@ -1023,11 +1109,11 @@ impl GameState {
             && (foreign(crate::object::ability_target_req(
                 abilities.clone(),
                 loc.index,
-                object.mode_index,
+                object.announced_modes(),
             )) || foreign(crate::object::ability_second_target_req(
                 abilities,
                 loc.index,
-                object.mode_index,
+                object.announced_modes(),
             )))
     }
 
@@ -1121,6 +1207,27 @@ impl GameState {
     #[must_use]
     pub fn battlefield_view(&self) -> Vec<ObjectId> {
         self.battlefield_seen().collect()
+    }
+
+    /// Whether the last that happened to `spell` as a stack object was
+    /// resolving: not countered, not removed for want of a legal target.
+    #[must_use]
+    pub(crate) fn last_resolved(&self, spell: ObjectId) -> bool {
+        self.journal
+            .entries()
+            .iter()
+            .rev()
+            .find_map(|entry| match entry.event {
+                GameEvent::StackObjectResolved { object } if object == spell => Some(true),
+                GameEvent::StackObjectDidNotResolve { object }
+                | GameEvent::SpellCountered { object }
+                    if object == spell =>
+                {
+                    Some(false)
+                }
+                _ => None,
+            })
+            == Some(true)
     }
 
     /// [`Self::battlefield_view`] without the allocation, for a walk that

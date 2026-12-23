@@ -137,8 +137,10 @@ pub(super) fn mana_pool(state: &GameState, player: PlayerId) -> baylee_view::Man
 /// the view already carries in full. Neither is [`Pending::YesNo`]'s miracle
 /// card — a miracle is revealed from the hand it was drawn into, and that is
 /// the asking seat's own hand. A pile choice ([`Pending::ChoosePile`]) names
-/// every card of every pile: all of them were revealed, and the pile taken
-/// is chosen by what is in it. A commander question
+/// every card of every pile that lies face up: those were revealed, and the
+/// pile taken is chosen by what is in it. A face-down pile names no object
+/// ([`ObjectId::face_down_in_pile`]), so there is nothing here to show. A
+/// commander question
 /// ([`YesNoPrompt::CommanderReplace`](baylee_engine::choice::YesNoPrompt))
 /// is asked of the commander's owner alone, and from rules revision 1 can
 /// name it on top of their library, about to be drawn (CR 903.9b): the

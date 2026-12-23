@@ -100,6 +100,12 @@ pub(crate) fn cast_card(names: FaceNames<'_>, object: ObjectId) -> Option<CardIn
         .map(|card| card.index)
 }
 
+/// What a cast costs besides its mana when `cost` is a teamwork cost.
+fn teamwork_row(lang: Lang, cost: Option<baylee_cards_dsl::Cost>) -> Option<String> {
+    let total = cost?.teamwork()?;
+    Some(Phrase::TapWithPower.fill(lang, &[&total.to_string()]))
+}
+
 /// One printed sentence of the card `object` is, in the player's own
 /// language — the label a row of the cast chooser wants.
 ///
@@ -165,10 +171,10 @@ fn face_sentence(
     // is computed against the English text and is unaffected; only what the
     // row draws is.
     let said = crate::cardtext::join_rules(&blocks);
-    let said = without_spree_cost(
+    let said = without_pawprints(without_spree_cost(
         said.trim_start_matches(['\u{2022}', '*', '\u{30fb}', ' '])
             .trim(),
-    );
+    ));
     (!said.is_empty()).then(|| said.to_string())
 }
 
@@ -199,8 +205,20 @@ fn without_spree_cost(said: &str) -> &str {
     }
 }
 
+/// A mode's words without the pawprints it is worth ("{P}{P} — Draw a card.",
+/// CR 700.2i): a row is a whole choice of modes, and only choices that fit
+/// are rows.
+fn without_pawprints(said: &str) -> &str {
+    let words = said.trim_start_matches("{P}").trim_start();
+    match words.strip_prefix(['\u{2014}', '\u{2013}', '-']) {
+        Some(words) if said.starts_with("{P}") => words.trim_start(),
+        _ => said,
+    }
+}
+
 /// What one mode of a modal card says: its printed sentence, the card's own
-/// words for a choice made inside one sentence, and failing both its number.
+/// words for a choice made inside one sentence, for the mode that declines
+/// "choose up to one" that it is none of them, and failing all its number.
 pub(crate) fn mode_label(lang: Lang, object: ObjectId, names: FaceNames<'_>, i: usize) -> String {
     face_mode_label(lang, object, names, CAST_FACE, i)
 }
@@ -216,9 +234,15 @@ pub(crate) fn face_mode_label(
 ) -> String {
     // One-based in the fallback, because the printed card numbers its
     // modes from one and a player reads the card, not the index.
-    cast_card(names, object)
-        .and_then(|card| face_mode_words(names.texts, card, face, i))
-        .unwrap_or_else(|| Phrase::CastModeNumber.fill(lang, &[&(i + 1).to_string()]))
+    let card = cast_card(names, object);
+    card.and_then(|card| face_mode_words(names.texts, card, face, i))
+        .unwrap_or_else(|| {
+            baylee_client_core::unprinted_mode::unprinted_mode(
+                lang,
+                card.map(|card| (card, face)),
+                i,
+            )
+        })
 }
 
 /// What mode `i` of `card` says: its printed sentence, else the card's own
@@ -305,6 +329,8 @@ pub(crate) struct ChoicePicture {
     pub object: baylee_core::ids::ObjectId,
     pub copies: usize,
     pub detail: String,
+    /// What the pick comes to, beside the marks, and whether it kills.
+    pub outcome: Option<(String, bool)>,
 }
 
 impl ChoiceOption {
@@ -367,9 +393,19 @@ impl ChoiceOption {
                 object,
                 copies,
                 detail,
+                outcome: None,
             }),
             ..self
         }
+    }
+
+    /// The pictured card, with what picking it comes to.
+    #[must_use]
+    pub(crate) fn foretelling(mut self, outcome: Option<(String, bool)>) -> Self {
+        if let Some(picture) = &mut self.picture {
+            picture.outcome = outcome;
+        }
+        self
     }
 }
 
@@ -902,32 +938,51 @@ pub fn options<'a>(
                 })
                 .collect(),
         ),
-        Prompt::CastMode { object, options } => Some(
-            options
-                .iter()
-                .enumerate()
-                .map(|(i, desc)| ChoiceOption {
-                    // The cost is the part that actually distinguishes two
-                    // alternative costs from each other; the words above it
-                    // only say which kind of thing it is. It is *also* what
-                    // fails for a pathway, whose two options cost nothing and
-                    // differ only in the name they print — which is why the
-                    // label names the face rather than the kind.
-                    //
-                    // The normal way has no words at all, so its cost is the
-                    // whole row, and a spell cast for nothing says `{0}`
-                    // rather than drawing an empty row.
-                    cost: if desc.cost.is_empty() {
-                        matches!(desc.kind, baylee_engine::choice::CastModeKind::Normal)
-                            .then(|| ManaCost::try_parse("{0}").ok())
-                            .flatten()
-                    } else {
-                        Some(desc.cost)
-                    },
-                    ..ChoiceOption::text(i, cast_label(desc.kind, lang, *object, names))
-                })
-                .collect(),
-        ),
+        Prompt::CastMode { object, options } => {
+            // A choice made while something resolves or enters is asked as
+            // modes are, and no sentence is printed per option.
+            let words = names.view.and_then(|view| {
+                baylee_client_core::choicewords::option_words(
+                    lang,
+                    view,
+                    *object,
+                    options,
+                    search.asks,
+                )
+            });
+            Some(
+                options
+                    .iter()
+                    .enumerate()
+                    .map(|(i, desc)| ChoiceOption {
+                        // The cost is the part that actually distinguishes two
+                        // alternative costs from each other; the words above it
+                        // only say which kind of thing it is. It is *also* what
+                        // fails for a pathway, whose two options cost nothing and
+                        // differ only in the name they print — which is why the
+                        // label names the face rather than the kind.
+                        //
+                        // The normal way has no words at all, so its cost is the
+                        // whole row, and a spell cast for nothing says `{0}`
+                        // rather than drawing an empty row.
+                        cost: if desc.cost.is_empty() {
+                            matches!(desc.kind, baylee_engine::choice::CastModeKind::Normal)
+                                .then(|| ManaCost::try_parse("{0}").ok())
+                                .flatten()
+                        } else {
+                            Some(desc.cost)
+                        },
+                        ..ChoiceOption::text(
+                            i,
+                            words
+                                .as_ref()
+                                .and_then(|words| words.get(i).cloned())
+                                .unwrap_or_else(|| cast_label(desc.kind, lang, *object, names)),
+                        )
+                    })
+                    .collect(),
+            )
+        }
         Prompt::ChooseSubtype { options } => Some(subtype_rows(options, filter, lang)),
         Prompt::ChooseCardType { options } => Some(card_type_rows(options, lang)),
         Prompt::ChooseCounterKind { choices } => Some(
@@ -942,35 +997,7 @@ pub fn options<'a>(
                 })
                 .collect(),
         ),
-        // A pile is its cards: the row names them, in the order the
-        // separation gave them, and an empty pile says so rather than
-        // drawing a blank row, because it is a pile that may be taken.
-        //
-        // A Raging River label is the same question about the defender's
-        // two piles, and the headline calls them "left" and "right": rows
-        // numbered 1 and 2 left the player to work out which was which.
-        Prompt::ChoosePile { piles, label } => Some(
-            piles
-                .iter()
-                .enumerate()
-                .map(|(i, pile)| {
-                    let cards = if pile.is_empty() {
-                        Phrase::EmptyPile.text(lang).to_string()
-                    } else {
-                        pile.iter()
-                            .map(|id| names.of(*id, 0).unwrap_or_else(|| "?".to_string()))
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    };
-                    let row = match (label, i) {
-                        (Some(_), 0) => Phrase::RiverLeftRow.fill(lang, &[&cards]),
-                        (Some(_), 1) => Phrase::RiverRightRow.fill(lang, &[&cards]),
-                        _ => Phrase::PileRow.fill(lang, &[&(i + 1).to_string(), &cards]),
-                    };
-                    ChoiceOption::text(i, row)
-                })
-                .collect(),
-        ),
+        Prompt::ChoosePile { piles, label } => Some(pile_rows(lang, names, piles, label.is_some())),
         Prompt::ChooseCardName {
             types,
             excluded_types,
@@ -1020,6 +1047,9 @@ pub struct Search<'a> {
     pub facts: Option<&'a baylee_client_core::cardquery::PoolFacts>,
     /// The ban lists the client holds, which `list:` reads.
     pub lists: Option<&'a baylee_client_core::cardquery::ListShelf>,
+    /// What the host says the question is about, which tells whose options a
+    /// choice made while something resolves lists.
+    pub asks: Option<&'a baylee_engine::engine::DecisionNote>,
 }
 
 impl<'a> From<&'a str> for Search<'a> {
@@ -1029,6 +1059,7 @@ impl<'a> From<&'a str> for Search<'a> {
             pool: None,
             facts: None,
             lists: None,
+            asks: None,
         }
     }
 }
@@ -1216,6 +1247,72 @@ struct LastNames {
     rows: Vec<ChoiceOption>,
 }
 
+/// The rows of a choice of two piles.
+///
+/// A pile is its cards: the row names them, in the order the separation gave
+/// them, and an empty pile says so rather than drawing a blank row, because it
+/// is a pile that may be taken.
+///
+/// A Raging River label (`river`) is the same question about the defender's
+/// two piles, and the headline calls them "left" and "right": rows numbered 1
+/// and 2 left the player to work out which was which.
+///
+/// A pile that lies face down holds no card this client could name: its row
+/// says how many there are (CR 700.3).
+fn pile_rows(
+    lang: Lang,
+    names: FaceNames<'_>,
+    piles: &[Vec<ObjectId>],
+    river: bool,
+) -> Vec<ChoiceOption> {
+    let face_down = !river
+        && names
+            .view
+            .is_some_and(baylee_client_core::interaction::first_pile_lies_face_down);
+    piles
+        .iter()
+        .enumerate()
+        .map(|(i, pile)| ChoiceOption::text(i, pile_row(lang, names, pile, i, river, face_down)))
+        .collect()
+}
+
+/// What a card or permanent of a pile is called. A token has no printed card,
+/// and creatures are separated with their tokens (Do or Die, CR 700.3).
+fn in_pile(lang: Lang, names: FaceNames<'_>, object: ObjectId) -> Option<String> {
+    names.of(object, 0).or_else(|| {
+        let seen = names.view?.object(object)?;
+        let named = baylee_client_core::type_names::name(&seen.name, lang);
+        (!named.is_empty()).then(|| named.to_owned())
+    })
+}
+
+fn pile_row(
+    lang: Lang,
+    names: FaceNames<'_>,
+    pile: &[ObjectId],
+    i: usize,
+    river: bool,
+    face_down: bool,
+) -> String {
+    if face_down && i == 0 {
+        return Phrase::FaceDownPileRow.fill_count(lang, pile.len(), &[]);
+    }
+    let cards = if pile.is_empty() {
+        Phrase::EmptyPile.text(lang).to_string()
+    } else {
+        pile.iter()
+            .map(|id| in_pile(lang, names, *id).unwrap_or_else(|| "?".to_string()))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    match i {
+        0 if river => Phrase::RiverLeftRow.fill(lang, &[&cards]),
+        1 if river => Phrase::RiverRightRow.fill(lang, &[&cards]),
+        _ if face_down => Phrase::FaceUpPileRow.fill(lang, &[&cards]),
+        _ => Phrase::PileRow.fill(lang, &[&(i + 1).to_string(), &cards]),
+    }
+}
+
 /// The card names the search answers, cut to what the bar holds.
 ///
 /// The rows are the pool's, through the deck builder's own search
@@ -1358,9 +1455,9 @@ fn walk_the_names(
 /// the row then draws its cost and nothing invented beside it: it said
 /// "Alternative cost" before.
 ///
-/// A mode that has no sentence of its own is one of three modal triggers
-/// that state their choice **inside** one sentence (Derevi, Inspirit,
-/// Tireless Provisioner): "put your choice of a +1/+1 counter or two charge
+/// A mode that has no sentence of its own is one of two modal triggers
+/// that state their choice **inside** one sentence (Inspirit, Tireless
+/// Provisioner): "put your choice of a +1/+1 counter or two charge
 /// counters". Its row says the card's own words for it, "a +1/+1 counter",
 /// which [`baylee_cards::lines::inline_mode_words`] holds as a verbatim
 /// slice of the English Oracle sentence. English, because nothing can say
@@ -1368,10 +1465,18 @@ fn walk_the_names(
 /// falls back to English everywhere the card's text cannot be paired. These
 /// rows read "Mode 1" and "Mode 2" until #319.
 ///
-/// Only a mode that is neither keeps its number: one whose card cannot be
-/// found, and the effect-less mode a player declines "choose up to one"
-/// with, which a card prints nowhere. A trigger's mode costs nothing, so
-/// without the number those rows would be blank and identical.
+/// A choice made while something resolves or enters ("your choice of flying
+/// or haste") never comes here with words to find: its rows are written by
+/// [`baylee_client_core::choicewords::option_words`], from what each option
+/// does.
+///
+/// The effect-less mode a player declines "choose up to one" with is printed
+/// nowhere and says that it is none of them
+/// ([`baylee_client_core::unprinted_mode`]).
+///
+/// Only a mode that is none of these keeps its number: one whose card cannot
+/// be found. A trigger's mode costs nothing, so without the number those rows
+/// would be blank and identical.
 #[allow(clippy::too_many_lines)] // exhaustive flat match over every CastModeKind variant
 pub(crate) fn cast_label(
     kind: baylee_engine::choice::CastModeKind,
@@ -1381,6 +1486,17 @@ pub(crate) fn cast_label(
 ) -> String {
     use baylee_engine::choice::CastModeKind as K;
     match kind {
+        // A card that opens its own graveyard to itself names the keyword.
+        K::Permission(Some(source))
+            if source == object
+                && cast_card(names, object)
+                    .and_then(baylee_cards::by_index)
+                    .is_some_and(|def| {
+                        baylee_cards_dsl::harmonize_cost(def.abilities).is_some()
+                    }) =>
+        {
+            Phrase::CastHarmonize.text(lang).to_string()
+        }
         K::Permission(source) => source.and_then(|source| names.of(source, 0)).map_or_else(
             || Phrase::CastPermissionUnlimited.text(lang).to_string(),
             |name| format!("{}: {name}", Phrase::CastPermission.text(lang)),
@@ -1419,9 +1535,13 @@ pub(crate) fn cast_label(
         K::Normal => String::new(),
         K::Kicked => Phrase::CastKicked.text(lang).to_string(),
         K::OptionalCost => {
-            let grants_flash = cast_card(names, object)
+            let face = cast_card(names, object)
                 .and_then(baylee_cards::by_index)
-                .is_some_and(|def| def.faces[0].optional_cost_grants_flash);
+                .map(|def| &def.faces[0]);
+            if let Some(row) = teamwork_row(lang, face.and_then(|face| face.optional_cost)) {
+                return row;
+            }
+            let grants_flash = face.is_some_and(|face| face.optional_cost_grants_flash);
             if grants_flash {
                 Phrase::CastOptionalFlash
             } else {
@@ -1439,11 +1559,22 @@ pub(crate) fn cast_label(
         // words, in the order the card prints them, which is the order they
         // happen in (CR 608.2c), joined by the plus a spree card lists them
         // under.
-        K::Modes(set) => (0..u8::BITS as usize)
-            .filter(|i| set & (1 << i) != 0)
-            .map(|i| mode_label(lang, object, names, i))
-            .collect::<Vec<_>>()
-            .join(" + "),
+        K::Modes(set) => {
+            let modes = (0..u8::BITS as usize)
+                .filter(|i| set & (1 << i) != 0)
+                .map(|i| mode_label(lang, object, names, i))
+                .collect::<Vec<_>>()
+                .join(" + ");
+            // "Choose both instead" for a price that is no mana: the row says
+            // it, since the mana it draws beside the words is unchanged.
+            let entwine = cast_card(names, object)
+                .and_then(baylee_cards::by_index)
+                .and_then(|def| def.faces[0].entwine);
+            match teamwork_row(lang, entwine) {
+                Some(price) => format!("{price}: {modes}"),
+                None => modes,
+            }
+        }
         K::RepeatedModes(packed) => {
             let parts: Vec<String> = (0..8usize)
                 .filter_map(|i| {
@@ -1702,7 +1833,31 @@ fn base_target_question(
         }
         return lines;
     }
-    target_explanation(view, lang, texts)
+    let mut lines = target_explanation(view, lang, texts);
+    if let baylee_engine::choice::Pending::ChooseTargets {
+        reason: baylee_engine::choice::TargetPrompt::Targets,
+        ..
+    } = interaction.pending()
+        && view.targeting.as_ref().is_some_and(limits_total)
+    {
+        lines.push(Phrase::TargetingTotal.text(lang).to_string());
+    }
+    lines
+}
+
+/// Whether the printed sentence a target question comes from limits what the
+/// targets add up to, which the engine asks one target at a time.
+fn limits_total(context: &baylee_view::TargetingContext) -> bool {
+    use baylee_cards::oracle;
+    let rules = context.source.rules.or(context.source.card.map(Into::into));
+    rules
+        .and_then(|rules| match context.text {
+            Some(text) => oracle::sentence(rules.card, usize::from(text.face), text.line),
+            None => {
+                oracle::face(rules.card, usize::from(rules.face)).filter(|_| context.whole_spell)
+            }
+        })
+        .is_some_and(oracle::limits_target_total)
 }
 
 /// Explains in lines of text what the spell or ability being targeted is and what it needs, empty when no targeting is under way.

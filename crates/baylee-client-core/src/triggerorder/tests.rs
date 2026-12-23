@@ -4,7 +4,7 @@
 use super::facts::{self, Change, Deeds, Facts, Reading, Stuff, Total};
 use super::memory::TriggerMemory;
 use super::{Reason, Standing, Table, TriggerKey, Waiting, suggest};
-use baylee_cards::dsl::AbilityDef;
+use baylee_cards::dsl::{AbilityDef, Effect, Filter, PlayerRel, Trigger, TriggerZone};
 use baylee_core::ids::{AbilityRef, CardIndex, ObjectId, PlayerId};
 
 const ME: PlayerId = PlayerId::new(0);
@@ -670,6 +670,58 @@ fn a_trigger_that_sets_others_off_stands_where_they_belong() {
     assert_eq!(suggestion.reason, Reason::GainFirst);
 }
 
+/// An ability of two events is woken by either, whichever it names first; what
+/// no trigger is known to bring about wakes nothing.
+#[test]
+fn an_ability_of_two_events_is_woken_by_either() {
+    static TWO: [AbilityDef; 2] = [
+        baylee_cards::dsl::triggered!(
+            Trigger::AnyOf(&[
+                Trigger::Attacks(&Filter::This),
+                Trigger::EntersBattlefield(&Filter::Any)
+            ]),
+            &[Effect::gain_life(1)]
+        ),
+        baylee_cards::dsl::triggered!(
+            Trigger::AnyOf(&[
+                Trigger::EntersBattlefield(&Filter::Any),
+                Trigger::GainsLife(PlayerRel::You)
+            ]),
+            &[Effect::gain_life(1)]
+        ),
+    ];
+    static NEITHER: AbilityDef = baylee_cards::dsl::triggered!(
+        Trigger::AnyOf(&[
+            Trigger::Attacks(&Filter::This),
+            Trigger::BecomesTapped(&Filter::This)
+        ]),
+        &[Effect::gain_life(1)]
+    );
+    let opponents = [THEM];
+    let reading = Reading {
+        me: ME,
+        opponents: &opponents,
+        event_player: None,
+        event_amount: None,
+    };
+    let woken = |ability, by| {
+        let follower = facts::follower(ability, &reading).expect("a follower");
+        makes(by)
+            .with_followers(&[follower])
+            .deeds
+            .has(Deeds::HEALS_ME)
+    };
+    assert_eq!(
+        [Stuff::BOARD, Stuff::LIFE].map(|by| woken(&TWO[0], by)),
+        [true, false]
+    );
+    assert_eq!(
+        [Stuff::BOARD, Stuff::LIFE].map(|by| woken(&TWO[1], by)),
+        [true, true]
+    );
+    assert!(facts::follower(&NEITHER, &reading).is_none());
+}
+
 /// One follower waking another is followed to the end, and a circle of them
 /// ends too.
 #[test]
@@ -689,6 +741,41 @@ fn followers_are_followed_and_a_circle_of_them_ends() {
         read.changes.is_empty(),
         "nothing a follower does is certain"
     );
+}
+
+/// "Whenever a card is put into a graveyard from anywhere" watches what a
+/// mill makes; a permanent's own way to the graveyard watches nothing.
+#[test]
+fn a_mill_wakes_who_watches_the_graveyard() {
+    static WATCHES: AbilityDef = baylee_cards::dsl::triggered!(
+        Trigger::PutIntoGraveyard {
+            origin: None,
+            filter: &Filter::Any,
+        },
+        &[Effect::gain_life(1)]
+    );
+    static ITSELF: AbilityDef = baylee_cards::dsl::triggered!(
+        Trigger::PutIntoGraveyard {
+            origin: None,
+            filter: &Filter::This,
+        },
+        &[Effect::gain_life(1)],
+        zone = TriggerZone::Graveyard
+    );
+    let opponents = [THEM];
+    let reading = Reading {
+        me: ME,
+        opponents: &opponents,
+        event_player: None,
+        event_amount: None,
+    };
+    assert!(facts::follower(&ITSELF, &reading).is_none());
+    let watcher = facts::follower(&WATCHES, &reading).expect("a follower");
+    let mill = makes(Stuff::GRAVEYARD).with_followers(&[watcher]);
+    let waiting = [trigger(2, doing(Deeds::HURTS_ME)), trigger(1, mill)];
+    let suggestion = suggest(&waiting, &table(20, 20), &TriggerMemory::default());
+    assert_eq!(suggestion.order, vec![1, 0]);
+    assert_eq!(suggestion.reason, Reason::GainFirst);
 }
 
 /// How much of the pool's triggers the reading has something to say about:

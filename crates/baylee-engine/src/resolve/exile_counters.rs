@@ -48,41 +48,39 @@ fn eligible(
         })
 }
 
-fn exile_event(
-    state: &mut GameState,
-    res: &Resolution,
-    kind: baylee_cards_dsl::CounterKind,
-    n: u16,
-) {
-    let Some(card) = subjects::event_in_graveyard(state, res) else {
-        return;
-    };
-    let Some(owner) = state.object(card.object).map(|object| object.owner) else {
-        return;
-    };
-    if let Some(object) = state.object_mut(card.object) {
+/// Exiles the card the trigger's event put into a graveyard, if it is still
+/// that card there (CR 400.7), and says which one reached exile: a
+/// replacement may have sent it elsewhere.
+fn exile_event(state: &mut GameState, res: &Resolution) -> Option<ObjectId> {
+    let card = subjects::event_in_graveyard(state, res)?.object;
+    let owner = state.object(card)?.owner;
+    if let Some(object) = state.object_mut(card) {
         object.kind = ObjectKind::Card;
     }
     let _ = state.move_object(
-        card.object,
+        card,
         ZoneLocation::Exile(owner),
         ZonePosition::Top,
         Cause::Effect,
     );
-    // A replacement may have redirected the move. Counters belong on the
-    // exiled incarnation only, never on a card that went somewhere else.
-    if state
-        .object(card.object)
+    state
+        .object(card)
         .is_some_and(|object| object.zone == crate::zone::Zone::Exile)
-    {
-        crate::replacement::put_counters_by(state, res.controller, card.object, kind, n);
-    }
+        .then_some(card)
 }
 
 pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pending> {
     match op {
         Effect::ExileEventFromGraveyardWithCounters { kind, n } => {
-            exile_event(state, res, kind, n);
+            // Counters belong on the exiled incarnation only, never on a
+            // card that went somewhere else.
+            if let Some(card) = exile_event(state, res) {
+                crate::replacement::put_counters_by(state, res.controller, card, kind, n);
+            }
+            None
+        }
+        Effect::ExileEventCardFromGraveyard => {
+            exile_event(state, res);
             None
         }
         Effect::ExileTargetsWithCounters { target, kind, n } => {
@@ -121,8 +119,41 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                 total: None,
             })
         }
+        Effect::CountersInExile { card, kind, amount } => {
+            let n = u16::try_from(amount2(&amount, state, res.controller, res)).unwrap_or(u16::MAX);
+            for id in cards_in_exile(state, res, card)
+                .into_iter()
+                .filter(|_| n > 0)
+            {
+                crate::replacement::put_counters_by(state, res.controller, id, kind, n);
+            }
+            None
+        }
+        Effect::GainSuspend { card } => {
+            for id in cards_in_exile(state, res, card) {
+                if let Some(object) = state.object_mut(id)
+                    && !object.riders.contains(&crate::object::Rider::Suspend)
+                {
+                    object.riders.push(crate::object::Rider::Suspend);
+                }
+            }
+            None
+        }
         _ => unreachable!("only exile-counter operations are dispatched here"),
     }
+}
+
+/// The cards `card` names that are in exile; a token or a copy of a spell is
+/// no card and does not stay there.
+fn cards_in_exile(state: &GameState, res: &Resolution, card: TargetSpec) -> Vec<ObjectId> {
+    zones::moving_objects(state, res, card)
+        .into_iter()
+        .filter(|id| {
+            state
+                .object(*id)
+                .is_some_and(|object| object.zone == crate::zone::Zone::Exile && object.is_card())
+        })
+        .collect()
 }
 
 /// Refuse an answer whose public-zone card ceased to be a legal choice.

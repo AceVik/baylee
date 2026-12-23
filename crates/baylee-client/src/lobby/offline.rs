@@ -22,6 +22,7 @@
 
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
+use crate::settings::Refused;
 use client_core::lobby::shelf::portrait::Portrait;
 use client_core::lobby::{DeckSummary, GameListing, GameSeat, SeatHandover};
 
@@ -40,8 +41,10 @@ const PORTRAITS: &str = "offline-portraits.json";
 mod mcp;
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) mod migrate;
+mod sets;
 #[cfg(any(test, all(feature = "dev-control", not(target_arch = "wasm32"))))]
 mod showcase;
+pub(super) use sets::even_index;
 
 /// The id of the one room offline play arranges.
 ///
@@ -188,6 +191,12 @@ fn read_decks() -> Vec<StoredDeck> {
         .collect()
 }
 
+/// A change the disk refused, in the player's language with the system's
+/// own reason.
+fn not_saved(why: &Refused, lang: Lang) -> LobbyEvent {
+    LobbyEvent::Failed(Phrase::SeatNotSaved.fill(lang, &[&why.words(lang)]))
+}
+
 /// One chair at the offline table.
 #[derive(Clone, Debug)]
 struct Chair {
@@ -196,7 +205,11 @@ struct Chair {
     /// `AIProfile::NAMED` gives them.
     ai: String,
     /// The deck this chair brings, by the id [`Offline::decks`] lists.
+    /// `None` beside a [`Chair::set`] until the start draws one of it.
     deck: Option<String>,
+    /// The decks the start draws one of (two or more, by id), kept beside
+    /// the drawn one while the game runs.
+    set: Vec<String>,
     /// True only after a deliberate deck assignment. The initial house
     /// deck is a fallback and a companion can replace it.
     deck_locked: bool,
@@ -294,6 +307,9 @@ impl Room {
     }
 }
 
+/// Writes one named document, or says why it could not.
+type Keep = fn(&str, &str) -> Result<(), Refused>;
+
 /// Everything offline play holds.
 pub(crate) struct Offline {
     /// Decks the player built here, plus the two the acceptance file carries.
@@ -307,13 +323,12 @@ pub(crate) struct Offline {
     /// that no longer parses is a refusal the player should read on the room
     /// screen, not a black window after the lobby has already gone away.
     started: Option<GamePreset>,
-    /// Whether a change is written back to the deck file.
+    /// What writes a change back to the deck file: the client's own store.
     ///
-    /// False only in this module's own tests. A test that wrote the store
-    /// would edit the decks of whoever ran it, which is a thing a test suite
-    /// may never do — and the alternative, mocking the file away, would
-    /// leave the one line that actually persists untested in both directions.
-    persist: bool,
+    /// `None` only for a catalogue nobody edits and in tests. A test that
+    /// wrote the store would edit the decks of whoever ran it, which is a
+    /// thing a test suite may never do; one hands in a store that refuses.
+    keep: Option<Keep>,
 }
 
 impl Offline {
@@ -323,7 +338,7 @@ impl Offline {
             decks: builtin_decks(),
             room: None,
             started: None,
-            persist: false,
+            keep: None,
         }
     }
 
@@ -337,7 +352,7 @@ impl Offline {
             decks,
             room: None,
             started: None,
-            persist: true,
+            keep: Some(crate::settings::store::keep_named),
         }
     }
 
@@ -383,10 +398,15 @@ impl Offline {
     /// The built-ins are filtered out rather than written: they come from the
     /// acceptance file, they would be re-added on the next start, and a copy
     /// in the store would quietly stop tracking the file it was copied from.
-    fn save(&self) {
-        if !self.persist {
-            return;
-        }
+    ///
+    /// # Errors
+    ///
+    /// What the disk said when it refused them: a full one, a folder that may
+    /// not be written. The file then holds what it held before.
+    fn save(&self) -> Result<(), Refused> {
+        let Some(keep) = self.keep else {
+            return Ok(());
+        };
         let file = DeckFile {
             decks: self
                 .decks
@@ -395,17 +415,19 @@ impl Offline {
                 .cloned()
                 .collect(),
         };
-        if let Ok(text) = serde_json::to_string_pretty(&file) {
-            crate::settings::store::write_named(DECKS, &text);
-            let portraits: std::collections::BTreeMap<_, _> = file
-                .decks
-                .iter()
-                .map(|deck| (deck.portrait_key(), deck.portrait()))
-                .collect();
-            if let Ok(text) = serde_json::to_string(&portraits) {
-                crate::settings::store::write_named(PORTRAITS, &text);
-            }
+        let text = serde_json::to_string_pretty(&file).map_err(|e| Refused::Said(e.to_string()))?;
+        keep(DECKS, &text)?;
+        // The portraits are read off the decks again where they are missing,
+        // so a disk that refuses these loses nothing.
+        let portraits: std::collections::BTreeMap<_, _> = file
+            .decks
+            .iter()
+            .map(|deck| (deck.portrait_key(), deck.portrait()))
+            .collect();
+        if let Ok(text) = serde_json::to_string(&portraits) {
+            let _ = keep(PORTRAITS, &text);
         }
+        Ok(())
     }
 
     /// Answers one request, the way the gateway would have.
@@ -487,11 +509,15 @@ impl Offline {
                 sideboard,
                 commanders,
                 format,
-            } => self.save_deck(deck_id, name, cards, sideboard, commanders, format),
+            } => self.save_deck(deck_id, name, cards, sideboard, commanders, format, lang),
             LobbyRequest::DeleteDeck { deck_id } => {
+                let before = self.decks.clone();
                 self.decks.retain(|d| d.id != deck_id);
+                if let Err(why) = self.save() {
+                    self.decks = before;
+                    return not_saved(&why, lang);
+                }
                 self.forget_deck(&deck_id);
-                self.save();
                 LobbyEvent::DeckDeleted
             }
             LobbyRequest::ListGames(_) => LobbyEvent::Games(GameListing::of(
@@ -579,6 +605,10 @@ impl Offline {
                 team,
                 ..
             } => self.set_seat(seat, kind, ai, deck_id, team),
+            LobbyRequest::SetChairDecks { seat, decks, .. } => self.set_chair_decks(seat, decks),
+            LobbyRequest::LoadChairDecks { .. } => LobbyEvent::ChairDecks(
+                client_core::lobby::Reading::Table(self.table_decks()),
+            ),
             LobbyRequest::SetReady { ready, .. } => {
                 if let Some(room) = self.room.as_mut()
                     && let Some(chair) = room.chairs.get_mut(room.keyboard)
@@ -622,20 +652,10 @@ impl Offline {
         self.decks.iter().find(|d| d.id == id)
     }
 
-    /// Takes a deleted deck out of every chair that was bringing it.
-    fn forget_deck(&mut self, id: &str) {
-        if let Some(room) = self.room.as_mut() {
-            for chair in &mut room.chairs {
-                if chair.deck.as_deref() == Some(id) {
-                    chair.deck = None;
-                    chair.deck_locked = false;
-                    chair.ready = false;
-                }
-            }
-        }
-    }
-
-    /// Creates or overwrites one deck.
+    /// Creates or overwrites one deck. One the disk refused is not kept in
+    /// memory either: the list would show a deck that is gone at the next
+    /// start.
+    #[allow(clippy::too_many_arguments)] // the fields of `LobbyRequest::SaveDeck`
     fn save_deck(
         &mut self,
         deck_id: Option<String>,
@@ -644,6 +664,7 @@ impl Offline {
         sideboard: Vec<String>,
         commanders: Vec<String>,
         format: Option<String>,
+        lang: Lang,
     ) -> LobbyEvent {
         // An edit of a built-in becomes a deck of the player's own. The file
         // it came from is read every launch, so writing over it would be a
@@ -668,11 +689,15 @@ impl Offline {
             portrait: std::sync::OnceLock::new(),
         };
         deck.portrait();
+        let before = self.decks.clone();
         match self.decks.iter_mut().find(|d| d.id == id) {
             Some(slot) => *slot = deck,
             None => self.decks.push(deck),
         }
-        self.save();
+        if let Err(why) = self.save() {
+            self.decks = before;
+            return not_saved(&why, lang);
+        }
         LobbyEvent::DeckSaved {
             // The same shape the gateway answers with: an id for a new deck,
             // nothing for an edit, because the editor already has one.
@@ -722,6 +747,7 @@ impl Offline {
                                 name: d.name.clone(),
                                 format: d.format(),
                                 description: String::new(),
+                                kind: "house".into(),
                                 version: 1,
                                 cards: d.cards.len(),
                                 sideboard: d.sideboard.len(),
@@ -754,8 +780,18 @@ impl Offline {
             Request::Copy(id) => {
                 if let Some(d) = self.deck(&id).cloned() {
                     let name = self.copy_name(&d.name, lang);
-                    match self.save_deck(None, name, d.cards, d.sideboard, d.commanders, d.format) {
+                    let saved = self.save_deck(
+                        None,
+                        name,
+                        d.cards,
+                        d.sideboard,
+                        d.commanders,
+                        d.format,
+                        lang,
+                    );
+                    match saved {
                         LobbyEvent::DeckSaved { deck_id: Some(id) } => Reply::Copied(id),
+                        LobbyEvent::Failed(why) => Reply::Failed(why),
                         _ => Reply::Failed(Phrase::LibraryReadFailed.text(lang).into()),
                     }
                 } else {
@@ -774,12 +810,12 @@ impl Offline {
         // deck already in it, because a room that opens with nothing in any
         // chair is a room whose start button is dead for reasons a player has
         // to go and discover. They are all changeable.
-        let fallback = self.decks.first().map(|d| d.id.clone());
         let mut seats = Vec::with_capacity(chairs);
         seats.push(Chair {
             kind: SeatKind::Human,
             ai: String::new(),
             deck: (!deck_id.is_empty()).then(|| deck_id.to_string()),
+            set: Vec::new(),
             deck_locked: !deck_id.is_empty(),
             ready: false,
             team: None,
@@ -788,13 +824,8 @@ impl Offline {
             seats.push(Chair {
                 kind: SeatKind::Ai,
                 ai: "steady".to_string(),
-                // Round-robin over what there is, so a four-seat table with
-                // two decks is two mirrors rather than four of one.
-                deck: self
-                    .decks
-                    .get(at % self.decks.len().max(1))
-                    .map(|d| d.id.clone())
-                    .or_else(|| fallback.clone()),
+                deck: self.own_deck(at),
+                set: Vec::new(),
                 deck_locked: false,
                 ready: true,
                 team: None,
@@ -862,16 +893,15 @@ impl Offline {
             }
         }
         let changed = ai.as_ref().is_some_and(|a| *a != chair.ai)
-            || deck_id
-                .as_ref()
-                .is_some_and(|d| !chair.deck_locked || chair.deck.as_ref() != Some(d))
+            || deck_id.as_ref().is_some_and(|d| {
+                !chair.deck_locked || !chair.set.is_empty() || chair.deck.as_ref() != Some(d)
+            })
             || team.is_some_and(|t| chair.team != (t != 0).then_some(t));
         if let Some(ai) = ai {
             chair.ai = ai;
         }
         if let Some(deck) = deck_id {
-            chair.deck = Some(deck);
-            chair.deck_locked = true;
+            chair.fix(deck);
             room.mcp_decks.remove(&(seat as usize));
         }
         // Zero means "off a side", which is how the gateway spells it too, so
@@ -937,6 +967,7 @@ impl Offline {
                 kind: SeatKind::Ai,
                 ai: "steady".into(),
                 deck: self.decks.first().map(|d| d.id.clone()),
+                set: Vec::new(),
                 deck_locked: false,
                 ready: true,
                 team: None,
@@ -966,12 +997,19 @@ impl Offline {
         if room.places.offers.iter().any(|o| o.setup) {
             return LobbyEvent::Failed(Phrase::RoomResolveSeats.text(lang).into());
         }
+        // Drawn here and kept only with the start itself: a start refused
+        // below leaves the sets as they were.
+        let drawn: Vec<Option<String>> = room.chairs.iter().map(Chair::draw).collect();
         let mut loaded = Vec::with_capacity(room.chairs.len());
         for (at, chair) in room.chairs.iter().enumerate() {
             if at != room.keyboard && chair.kind == SeatKind::Human && !room.ready(at, chair) {
                 return LobbyEvent::Failed(Phrase::RoomMcpNotReady.text(lang).into());
             }
-            let Some(deck) = self.chair_deck(room, at, chair) else {
+            let deck = match &drawn[at] {
+                Some(id) => self.deck(id),
+                None => self.chair_deck(room, at, chair),
+            };
+            let Some(deck) = deck else {
                 return LobbyEvent::Failed("a chair has no deck".to_string());
             };
             match baylee_cards::decks::from_lines(
@@ -1003,6 +1041,11 @@ impl Offline {
             return LobbyEvent::Failed(why.to_string());
         }
         if let Some(room) = self.room.as_mut() {
+            for (chair, drawn) in room.chairs.iter_mut().zip(drawn) {
+                if drawn.is_some() {
+                    chair.deck = drawn;
+                }
+            }
             room.playing = true;
             room.format = Some(preset.format);
         }
@@ -1021,7 +1064,13 @@ impl Offline {
             .or_else(|| chair.deck.as_ref().and_then(|id| self.deck(id)))
     }
 
-    fn team_problems(&self, room: &Room, at: usize, format: &str) -> Vec<baylee_cardtext::Problem> {
+    fn team_problems(
+        &self,
+        room: &Room,
+        at: usize,
+        deck: &StoredDeck,
+        format: &str,
+    ) -> Vec<baylee_cardtext::Problem> {
         if !room.setup.two_headed_giant {
             return Vec::new();
         }
@@ -1029,7 +1078,7 @@ impl Offline {
         let resolve = |d: &StoredDeck| {
             client_core::deckcheck::saved_deck(&d.cards, &d.sideboard, &d.commanders)
         };
-        let Some(deck) = self.chair_deck(room, at, chair).and_then(resolve) else {
+        let Some(deck) = resolve(deck) else {
             return Vec::new();
         };
         let partner = room
@@ -1037,26 +1086,40 @@ impl Offline {
             .iter()
             .enumerate()
             .find(|(i, other)| *i != at && chair.team.is_some() && other.team == chair.team)
-            .and_then(|(i, other)| self.chair_deck(room, i, other))
+            .map_or_else(Vec::new, |(i, other)| self.possible_decks(room, i, other));
+        // Beside each deck the partner may bring; with none, by itself.
+        let mut beside: Vec<_> = partner
+            .into_iter()
             .filter(|other| room.setup.format.is_host() || other.format() == format)
-            .and_then(resolve);
-        baylee_cards::formats::two_headed_giant(
-            &deck,
-            partner.as_ref(),
-            format,
-            room.setup.starting_life == 60,
-        )
+            .map(resolve)
+            .collect();
+        if beside.is_empty() {
+            beside.push(None);
+        }
+        let mut problems = Vec::new();
+        for partner in &beside {
+            for problem in baylee_cards::formats::two_headed_giant(
+                &deck,
+                partner.as_ref(),
+                format,
+                room.setup.starting_life == 60,
+            ) {
+                if !problems.contains(&problem) {
+                    problems.push(problem);
+                }
+            }
+        }
+        problems
     }
 
     /// Offline the registry still knows deck shape, colour identity and
     /// compiled bans. Missing catalog verdicts remain visibly unchecked.
-    fn deck_warning(
+    fn warning_of(
         &self,
         room: &Room,
         at: usize,
-        chair: &Chair,
+        deck: &StoredDeck,
     ) -> Option<baylee_cardtext::DeckWarning> {
-        let deck = self.chair_deck(room, at, chair)?;
         let host = room
             .chairs
             .get(room.keyboard)
@@ -1080,7 +1143,7 @@ impl Offline {
             &deck.commanders,
             None,
         );
-        for problem in self.team_problems(room, at, &format) {
+        for problem in self.team_problems(room, at, deck, &format) {
             if !report.problems.contains(&problem) {
                 report.problems.push(problem);
             }
@@ -1104,11 +1167,9 @@ impl Offline {
             locked: false,
             startable: (!room.setup.two_headed_giant
                 || baylee_core::preset::two_headed_giant_teams(room.chairs.iter().map(|c| c.team)))
-                && room
-                    .chairs
-                    .iter()
-                    .enumerate()
-                    .all(|(at, c)| room.ready(at, c) && self.chair_deck(room, at, c).is_some()),
+                && room.chairs.iter().enumerate().all(|(at, c)| {
+                    room.ready(at, c) && !self.possible_decks(room, at, c).is_empty()
+                }),
             rematch: false,
             setup: room.setup.clone(),
             clock: None,
@@ -1149,13 +1210,10 @@ impl Offline {
                     mcp_offer: None,
                     mcp_deck_locked: chair.deck_locked,
                     hosted: None,
-                    deck: self
-                        .chair_deck(room, at, chair)
-                        .map_or_default(|d| d.name.clone()),
-                    format: self
-                        .chair_deck(room, at, chair)
-                        .map_or_default(StoredDeck::format),
-                    ready: room.ready(at, chair) && self.chair_deck(room, at, chair).is_some(),
+                    deck: self.deck_line(room, at, chair),
+                    format: self.deck_format(room, at, chair),
+                    ready: room.ready(at, chair)
+                        && !self.possible_decks(room, at, chair).is_empty(),
                     team: chair.team,
                 })
                 .collect(),
@@ -1404,7 +1462,15 @@ impl Offline {
             decks: builtin_decks(),
             room: None,
             started: None,
-            persist: false,
+            keep: None,
+        }
+    }
+
+    /// The same lobby on a disk that takes nothing.
+    pub(crate) fn on_a_full_disk() -> Self {
+        Self {
+            keep: Some(|_, _| Err(Refused::Said("the disk is full".to_string()))),
+            ..Self::without_a_file()
         }
     }
 }
@@ -1694,8 +1760,55 @@ mod tests {
             decks: offline.decks.clone(),
             room: offline.room.clone(),
             started: None,
-            persist: false,
+            keep: None,
         }
+    }
+
+    /// A deck the disk refused is said to be unsaved and is not listed, and
+    /// one it would not forget is still there: the list is what the next
+    /// start will show.
+    #[test]
+    fn a_disk_that_refuses_a_deck_is_not_called_a_save() {
+        let mut offline = Offline::on_a_full_disk();
+        let save = LobbyRequest::SaveDeck {
+            deck_id: None,
+            name: "Mine".into(),
+            cards: vec!["60 Forest".into()],
+            sideboard: Vec::new(),
+            commanders: Vec::new(),
+            format: None,
+        };
+        let listed = |offline: &mut Offline| {
+            let LobbyEvent::Decks(decks) = offline.perform(LobbyRequest::ListDecks, Lang::En)
+            else {
+                panic!("a list")
+            };
+            decks.into_iter().any(|d| d.name == "Mine")
+        };
+        let LobbyEvent::Failed(why) = offline.perform(save.clone(), Lang::En) else {
+            panic!("the disk took nothing")
+        };
+        assert!(why.contains("the disk is full"), "{why}");
+        assert!(!listed(&mut offline));
+
+        // A browser says no more than that its store is full, so the client
+        // finds the words, and in the player's language.
+        offline.keep = Some(|_, _| Err(Refused::Full));
+        let LobbyEvent::Failed(why) = offline.perform(save.clone(), Lang::De) else {
+            panic!("the browser took nothing")
+        };
+        assert!(why.contains(Phrase::StoreFull.text(Lang::De)), "{why}");
+
+        offline.keep = None;
+        let LobbyEvent::DeckSaved { deck_id: Some(id) } = offline.perform(save, Lang::En) else {
+            panic!("a new deck has an id")
+        };
+        offline.keep = Offline::on_a_full_disk().keep;
+        assert!(matches!(
+            offline.perform(LobbyRequest::DeleteDeck { deck_id: id }, Lang::En),
+            LobbyEvent::Failed(_)
+        ));
+        assert!(listed(&mut offline));
     }
 
     /// The builder's pool offline is the registry, whole.

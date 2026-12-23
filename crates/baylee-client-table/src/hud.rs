@@ -242,9 +242,15 @@ pub enum MenuAction {
     /// ([`crate::Duel::unstage_all`]); nothing was sent, so nothing else
     /// changes.
     UnstagePayment,
+    /// Switch the armed deed's n-th Phyrexian symbol between its mana and
+    /// 2 life ([`crate::Duel::switch_life`]); nothing is sent.
+    PayLife(u8),
     /// Take back the spell being cast (`Duel::cancel_cast`): the shelf's
     /// last answer while the view names one, and `Esc`'s last rung.
     CancelCast,
+    /// Open the list of everything remembered (`crate::recall`), in the
+    /// game menu.
+    Remembered,
     /// Open the report form (#309), from the game menu.
     Report,
     /// Stand the settings over the table (report of 30.10.2026), from the
@@ -934,8 +940,11 @@ pub struct HudRevision {
     mana_preview: Option<crate::mana_ai::Preview>,
     lang: Option<Lang>,
     stack_selected: Option<ObjectId>,
-    ability_orders: Vec<baylee_client_core::automation::AbilityOrder>,
-    game_orders: baylee_client_core::automation::stack::GameOrders,
+    /// What is remembered: the account's part, and this game's.
+    remembered: (
+        baylee_client_core::recall::Kept,
+        baylee_client_core::recall::Session,
+    ),
     stack_window: usize,
     hand_order: crate::hand_order::HandOrder,
     seq: Option<u64>,
@@ -1765,6 +1774,7 @@ pub mod peeks;
 mod preview_keys;
 pub use preview_keys::shift_keycap;
 pub mod rail;
+pub mod recallnote;
 pub mod revealed;
 pub mod scale;
 mod scroll;
@@ -1802,9 +1812,11 @@ pub use hint::{Hint, show_hint};
 /// The one line the actions row carries, which `frontal` paints because the
 /// row is drawn by a `MaterialNode` and a border on one is a question.
 pub use ledge::LIP as LEDGE_LIP;
+pub(crate) use ledge::drawer::target_seat_name as seat_called;
 pub use ledge::drawer::{ATTACK_LIST_FOLD, sheet_asked};
 pub use ledge::drawer::{
-    DrawerRevision, DrawerRoot, SheetPill, SheetSource, SheetTitle, sync_drawer, zoom_the_drawer,
+    DrawerReading, DrawerRevision, DrawerRoot, SheetPill, SheetSource, SheetTitle, sync_drawer,
+    zoom_the_drawer,
 };
 /// The log panel's parts, which the chat window draws its Log tab with
 /// (`crate::social::window`).
@@ -1833,6 +1845,8 @@ pub use ledge::{
 pub use ledge::{Weight as ButtonWeight, answer_sized};
 pub use lostbanner::{place_lost_banner, spawn_lost_banner, tick_lost_banner};
 pub use overlay::answer_button;
+#[cfg(test)]
+pub(crate) use overlay::lit_by_the_question;
 pub use overlay::{PreviewPop, despawn_overlay, pop_the_preview, sync_overlay};
 pub use rail::same_team;
 pub use rail::{

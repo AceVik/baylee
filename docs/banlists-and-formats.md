@@ -4,10 +4,29 @@
 are one pure predicate, `baylee_cards::formats::check` (constructed: at least
 60 cards and 4 copies; Highlander: 100 singletons; Commander: one or two leaders
 that may lead together, 100 singletons with them, every card inside their
-colour identity as the registry records it, back faces included; basic
-lands exempt from every copy limit), and the whole question is one pure function
-beside it, `formats::validate` (§"Built: the check"). The trained AI's deck
-generator calls `check`; the deck builder and the gateway call `validate`.
+colour identity as the registry records it, back faces included), and the whole
+question is one pure function beside it, `formats::validate` (§"Built: the
+check"). The trained AI's deck generator calls `check`; the deck builder and the
+gateway call `validate`.
+
+How many copies of a card a deck may hold is `formats::copy_limit(shape, card)`:
+the shape's number, none for a basic land, and for a card that prints its own
+("A deck can have any number of cards named …", "up to seven") that number
+in every shape, the singleton ones included (`CardDef::copies`, CR 101.1).
+Everything that counts copies against a format asks it. A *Restricted* verdict
+of a format or a list still means one copy. The Tower and Adventure count what
+a player owns, not what a format allows, so they have limits of their own and
+do not ask; a test beside each keeps cards that print a number out of their
+fixed catalogues until those rules say what such a card means there.
+
+A commander can let its own deck hold more ("Rulebreaker", `CardDef::deck_rules`):
+cards it names of any color identity, one more color for some of them (one for
+the whole deck, and the check takes the color that leaves the fewest cards
+outside), or any size from the format's number up. `formats::limits_led_by`,
+`takes_any_identity` and `circles_fit` answer for whoever asks with the leaders
+in hand, and `formats::check` and `validate` follow them. It works only while
+the card leads the deck. The 250 cards a stored deck may have
+(`MAX_DECK_CARDS`) are this server's bound and stand.
 
 Legality lives entirely in the gateway; the engine enforces game rules only and
 has no format, list or legality code. The deck builder shows the same verdict
@@ -44,19 +63,48 @@ Mountain and Forest can be added freely. A snow basic or Wastes must
 come from the draft, as specified by
 [MTR 7.2](https://media.wizards.com/ContentResources/WPN/MTG_MTR_2026_Feb27_EN.pdf#page=37).
 
-Baylee seats two, four, six or eight players. A Baylee pool or custom cube
-deals three boosters of 15 cards per player. Historical eight-card products
-use six boosters per player so each player drafts 48 cards. Each player
+Baylee seats two, four, six or eight players. A set is drafted with the
+boosters it was sold in as soon as every card on their print sheets is
+playable in the build (`baylee_draft::draft_sets` computes it, no list is kept by
+hand). `crates/baylee-draft/src/packs/catalog.tsv` holds the weighted pack layouts
+and print sheets of every set that had a booster made for drafting: the draft
+booster where there was one, else the play booster, else the only one. Boosters
+of 8 to 16 cards count as such. Commander boosters (CMR, CLB, CMM, CLU, MBC),
+the small ones of MAT and ACR, and boxes and spellbooks of reprints do not, so
+these sets are never offered. The importer
+(`xtask/examples/draft_catalog.rs`) prints every set it leaves out with the
+reason. A layout is drawn by its
+weight, then every slot takes cards from its sheet by weight, never the same
+place of a sheet twice. So a second copy of a card stands in a pack only where
+the real one can hold it: from another slot, such as a foil beside a common, or
+in another picture, where the sheet prints several of a card. More than a
+quarter of all Fallen Empires boosters hold such a pair. A foil slot deals an
+ordinary card. Where MTGJSON marks a common sheet as balanced, every pack shows
+all five colours.
+
+A card that no table can play as printed does not keep its set from being
+complete: ante cards (CR 407.3), Chaos Orb and Falling Star, and Shahrazad
+(`data/unplayable.tsv`, without its Un-set rows). The pack takes another card of
+the same sheet, and the list of sets names what was replaced. Nothing else is
+ever left out of a real booster.
+
+Three boosters are opened per player, six where a booster holds fewer than
+twelve cards, so those players draft 48 or more. An unfinished set can be drafted with Baylee packs, 15
+playable cards from the ones it has, and says how many are missing. The whole
+registry and custom cubes deal three packs of 15 as well. Each player
 picks one card at a time. When everyone has picked, the remaining cards
 pass left in odd-numbered boosters and right in even-numbered boosters
 ([Booster Draft](https://magic.wizards.com/en/formats/booster-draft)).
 
-`baylee_cards::draft::Draft` checks the submitted list against the private
+`baylee_draft::Draft` checks the submitted list against the private
 pool and freezes it for match play. A player can edit the suggested deck
 before submitting it. The house drafter scores the cards in its own pack
-using its previous picks, favouring two colours and a mix of mana costs.
-Its suggested deck aims for 23 spells and 17 lands and allocates basics
-according to the selected spells’ mana symbols. A timeout delegates only
+using its previous picks: what the card does (removal, evasion, cards drawn),
+its body for its cost, the curve and the number of creatures. It settles on the
+two colours its pool is strongest in, freely at first and firmly later. Its
+suggested deck takes the best 23 spells those two colours cast, helped out by a
+third colour only when they are too few, and 17 lands, basics according to the
+selected spells’ mana symbols. A timeout delegates only
 the outstanding decision to the house.
 
 ## Ranked duels
@@ -134,9 +182,8 @@ The 15 November 2026 ruling is recorded by card identity in
 Vintage catalog supplies paper legality and category exclusions for ante,
 Conspiracy, stickers and Attractions. A Vintage restriction alone allows
 the normal singleton in Europe. The builder still needs catalog verdicts
-to mark a deck legal. The compiled pool currently has no playable exceptions
-that allow extra copies by card text. Add their copy limits when introducing
-those cards into the pool.
+to mark a deck legal. A card that allows extra copies by its text brings its
+limit with it (`CardDef::copies`); the compiled pool has none yet.
 
 `cargo tools highlander` checks the [current council list](https://europeanhighlander.eu/rules/)
 against the snapshot. A change to a ban, category or trial requires review.
@@ -215,9 +262,9 @@ it.
 | Problem | Comes from |
 | --- | --- |
 | `too_few`, `wrong_size`, `sideboard_too_big` | `formats::limits_of` supplies size and sideboard limits. Copies count across both zones (CR 100.4a). Commander has no sideboard ([CR 903.5f](https://media.wizards.com/2026/downloads/MagicCompRules%2020261106.txt)). |
-| `too_many_copies` | the shape's limit, per card over every row and printing, basics aside |
+| `too_many_copies` | `formats::copy_limit`, per card over every row and printing: the shape's number, or the one the card prints; none for basics |
 | `leaders`, `not_a_leader`, `cannot_lead_together`, `leaders_not_taken` | commander eligibility, by `decks::leader_of` |
-| `outside_identity` | every face of the card, a modal double-faced card's back included |
+| `outside_identity` | every face of the card, a modal double-faced card's back included, unless a leader's own rule lets the card in |
 | `banned`, `restricted`, `not_legal` | the format's verdict in the table; restricted means one copy |
 | `list_banned`, `list_restricted`, `list_banned_as_commander` | the chosen list |
 | `unknown_card` | a card this build has no definition for |
@@ -345,7 +392,9 @@ own lists and the lobby's check.
 Metadata derived at codegen (`CommanderRule`, `PartnerKind` on `CardDef`):
 legendary creatures and cards whose oracle text says "can be your
 commander" are eligible; partner families (`Partner`, `Partner with X`,
-`Choose a Background`, `Friends forever`, `Doctor's companion`) allow
+`Choose a Background`, `Doctor's companion`, and `Partner—[text]` with the
+same text: `Friends forever`, `Survivors`, `Father & son`, `Character
+select`) allow
 exactly two commanders. The engine's command zone is a list: N commanders,
 per-commander tax and combat damage.
 

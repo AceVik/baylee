@@ -111,3 +111,29 @@ fn the_cancel_button_takes_the_cast_back() {
     assert!(cancelled(duel), "sent: {:?}", duel.outbox());
     assert!(duel.mana_run.is_none());
 }
+
+/// The pointer still stands over the card that was just clicked, so its
+/// preview is up: one `Esc` takes the target back all the same, and only the
+/// next one puts the preview away.
+#[test]
+fn escape_after_a_click_takes_the_target_of_a_trigger_back() {
+    let (mut table, [first, second]) = crate::recall::tests::Table::scrapping();
+    table.ask();
+    for id in [first, second] {
+        let mut duel = table.duel();
+        duel.interaction.as_mut().expect("a question").toggle(id);
+        duel.hovered = Some(id);
+    }
+    let picks = |duel: &crate::Duel| {
+        duel.interaction
+            .as_ref()
+            .map(baylee_client_core::Interaction::pick_count)
+    };
+    let duel = after_pressing(table.into_duel(), bevy::prelude::KeyCode::Escape);
+    assert_eq!(picks(&duel), Some(1));
+    let duel = after_pressing(duel, bevy::prelude::KeyCode::Escape);
+    assert_eq!(picks(&duel), Some(0));
+    assert_eq!(duel.hovered, Some(second));
+    let duel = after_pressing(duel, bevy::prelude::KeyCode::Escape);
+    assert_eq!(duel.hovered, None);
+}

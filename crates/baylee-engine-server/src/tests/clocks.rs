@@ -469,6 +469,32 @@ fn the_last_player_leaving_a_duel_the_house_half_holds_ends_it_once() {
     );
 }
 
+/// The gateway gives up a draft match nobody has been at for ten minutes: it
+/// says of one player after the other that they left, whether or not they
+/// ever came.
+#[test]
+fn a_duel_with_nobody_at_it_ends_once_its_players_are_given_up() {
+    let begin = |preset: &GamePreset| {
+        let mut runner = EngineRunner::new();
+        setup(&mut runner, preset);
+        runner
+    };
+    let mut gone = begin(&two_humans_window(60, 30));
+    sit_both(&mut gone);
+    detach(&mut gone, 0);
+    detach(&mut gone, 1);
+    let mut never = begin(&two_humans_window(60, 30));
+    for runner in [&mut gone, &mut never] {
+        leave(runner, 0);
+        assert!(!runner.finished(), "the other player may come back");
+        leave(runner, 1);
+        assert!(runner.finished());
+    }
+    let mut alone = begin(&duel_window(60, 30));
+    leave(&mut alone, 0);
+    assert!(alone.finished());
+}
+
 /// One seat's expired clock must never take another seat's decision, and
 /// a deadline that fired after the game moved on must take none at all.
 #[test]

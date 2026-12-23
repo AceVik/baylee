@@ -46,6 +46,7 @@ Attack = Angreifen
 Block = Blocken
 TargetingFor = Ziele für { $source }
 TargetingSecond = Zweites Ziel des Effekts
+TargetingTotal = Wähle ein Ziel nach dem anderen. Angeboten wird nur, was noch in die Summe passt; ohne weiteres Ziel ist die Wahl fertig.
 TargetingExactly =
     Ausgewählt: { $selected }/{ $min } • { $count } { $count ->
         [one] mögliches Ziel
@@ -82,9 +83,7 @@ StackAlwaysPass = Immer passen
 StackAsk = Immer fragen
 StackAlwaysYes = Immer Ja
 StackAlwaysNo = Immer Nein
-StackResetRules = Fähigkeitsautomatik zurücksetzen
 StackNoPolicy = Dieser Eintrag hat keine wiederverwendbare Kartenfähigkeit.
-StackPolicyHint = Ziele und Zahlungen entscheidest du weiterhin selbst.
 StackRuleName = { $card } · Fähigkeit { $number }
 StackTitle = Stapel
 StackSpell = Zauberspruch

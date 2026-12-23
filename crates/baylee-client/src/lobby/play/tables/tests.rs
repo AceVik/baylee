@@ -221,3 +221,68 @@ fn tables_header_places_create_button_right_of_search_with_short_label_and_toolt
         }
     }
 }
+
+/// "← ‹ Back": the pager's words carry their arrow in every language, so
+/// the buttons draw none of their own.
+#[test]
+fn the_pager_points_each_way_with_one_arrow() {
+    use client_core::lobby::GameListing;
+    for lang in Lang::ALL {
+        let (mut app, fonts) = crate::face::testing::layout_app();
+        let mut state = LobbyState::default();
+        state.lobby.set_lang(lang);
+        state.lobby.apply(LobbyEvent::LoggedIn {
+            token: "local".into(),
+            username: None,
+        });
+        state.lobby.apply(LobbyEvent::Games(GameListing {
+            total: 9,
+            offset: 4,
+            limit: 4,
+            ..GameListing::of(
+                (0..4)
+                    .map(|id| GameSummary {
+                        id: id.to_string(),
+                        state: "waiting".into(),
+                        ..default()
+                    })
+                    .collect(),
+            )
+        }));
+        let kit = Kit {
+            fonts: &fonts,
+            m: ShellMetrics::of(Viewport::desktop(1280.0, 720.0), TextSize::M),
+            language: lang,
+        };
+        let mut commands = app.world_mut().commands();
+        let root = commands.spawn(Node::default()).id();
+        tables(
+            &mut commands,
+            root,
+            &state,
+            Metrics::of(1280.0),
+            kit,
+            &Scrolled::default(),
+        );
+        app.world_mut().flush();
+        let world = app.world_mut();
+        for (forwards, word, arrow) in [
+            (false, Phrase::PageBack.text(lang), '‹'),
+            (true, Phrase::PageMore.text(lang), '›'),
+        ] {
+            assert!(word.contains(arrow), "{lang:?}: {word}");
+            let button = world
+                .query::<(Entity, &Press)>()
+                .iter(world)
+                .find_map(|(e, p)| (*p == Press::Hub(HubPress::Page(forwards))).then_some(e))
+                .expect("the pager's button");
+            let mut open = vec![button];
+            let mut said = Vec::new();
+            while let Some(e) = open.pop() {
+                said.extend(world.get::<Text>(e).map(|text| text.0.clone()));
+                open.extend(world.get::<Children>(e).into_iter().flatten().copied());
+            }
+            assert_eq!(said, [word], "{lang:?}");
+        }
+    }
+}

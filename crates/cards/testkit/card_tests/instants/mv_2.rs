@@ -8,6 +8,7 @@ mod disturbed_slumber;
 mod elemental_uprising;
 mod final_fortune;
 mod jaded_response;
+mod reroute;
 mod unexpectedly_absent;
 
 mod abeyance;
@@ -95,6 +96,7 @@ mod hero_s_demise;
 mod heroes_reunion;
 mod heroic_intervention;
 mod hisoka_s_defiance;
+mod hog_monkey_rampage;
 mod honorable_passage;
 mod hoodwink;
 mod hope_and_glory;

@@ -340,6 +340,8 @@ pub struct ModalTriggeredParts {
     pub once_per_turn: bool,
     /// The intervening-`if` clause, if the card prints one (CR 603.4).
     pub condition: Option<Condition>,
+    /// How many of the modes are chosen.
+    pub choose: &'static crate::TriggerModes,
 }
 
 impl ModalTriggeredParts {
@@ -355,6 +357,7 @@ impl ModalTriggeredParts {
             restriction: crate::ModalRestriction::None,
             once_per_turn: false,
             condition: None,
+            choose: &crate::TriggerModes::ONE,
         }
     }
 
@@ -368,6 +371,7 @@ impl ModalTriggeredParts {
             restriction: self.restriction,
             once_per_turn: self.once_per_turn,
             condition: self.condition,
+            choose: self.choose,
         }
     }
 }
@@ -609,6 +613,8 @@ impl SpellMode {
             second_targets: None,
             cost_override: None,
             additional_cost: None,
+            escalate: false,
+            pawprints: 0,
         }
     }
 }
@@ -1212,14 +1218,18 @@ macro_rules! eternalize {
 pub mod prelude {
     pub use crate::ability::{
         AbilityDef, ActivationLimit, ActivationTiming, ActivationX, ActivationZone, AmountCmp,
-        AttackedTargetKind, Condition, CopyMod, CounterPlacementSubject, LifeTotalOperand,
-        ModeCount, SpellMode, StepKind, TargetSourceKind, Trigger, TriggerEventKind, TriggerZone,
+        AttackedTargetKind, Condition, CopyMod, CounterPlacementSubject, DealtTo, KeywordAction,
+        LifeTotalOperand, ModeCount, OncePer, SpellMode, StepKind, TappedMana, TargetSourceKind,
+        Trigger, TriggerEventKind, TriggerModes, TriggerZone,
     };
     pub use crate::build::{
         ActivatedParts, EQUIP_TARGET, LoyaltyParts, ModalTriggeredParts, SagaChapterParts,
         SpellParts, StaticParts, TriggeredParts,
     };
-    pub use crate::cost::{AltCondition, AlternativeCost, Cost, CostPart, CostReduction};
+    pub use crate::cost::{
+        AltCondition, AlternativeCost, Cost, CostDeed, CostFrom, CostPart, CostReduction, CostTo,
+        MoveCost,
+    };
     /// The ids assigned to the counters that carry no rule of their own.
     ///
     /// The *module*, for [`index`]'s reason one import down: a card writes
@@ -1227,38 +1237,48 @@ pub mod prelude {
     /// would put every counter this pool has ever needed into the namespace
     /// of every card file.
     pub use crate::counters;
+    // Lane "effects".
+    pub use crate::ability::ModesInstead;
     pub use crate::effect::{
         Amount, AnyPlayerCost, AttachHost, AttachmentSource, ChooseMove, ChooseZone, ColorSubject,
-        CombatWatchEvent, CopyCleanup, CounterDestination, CounterDonor, CounterKind, CounterScope,
-        CounterSubject, DamageRedirectTo, DamageRider, DamageTo, DefinedObjects, DelayedDuration,
-        DelayedObservation, DelayedStep, DelayedTriggerWhen, DiceRollMode, DivisionAmount,
-        DoublePtSubject, Effect, ExileMana, ExilePermission, ExilePlay, ExileUntil, FaceDownSpec,
-        Find, LookRest, ManaDistribution, ManaRestriction, ManaSource, ManaUse, ManaValueBound,
-        ManaValueCmp, ModalRestriction, MoveCounterCount, MoveCounterDest, MoveCounterSource,
-        MoveSubject, MultiPlayerChoice, MultiPlayerChoiceAggregate, NumberChoiceKind, PeekPickDest,
-        PeekRestDest, PlayCostMode, PlayCount, PlaySource, PlayWindow, PlayerFilter, PlayerRel,
-        ReflexiveEvent, ReflexiveWhen, RemoveCounterCount, RemoveCounterSubject, RepeatDomain,
-        RevealUntilFound, RevealUntilRest, SearchDest, SecretNumberChoice, SourceLeaveAction,
-        SpendRider, StateSubject, StateTransition, TargetChooser, TargetConstraint, TargetReq,
-        TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember, VariablePayKind,
+        CombatWatchEvent, CopyCleanup, CopyTie, CounterDestination, CounterDonor, CounterKind,
+        CounterScope, CounterSubject, DamageRedirectTo, DamageRider, DamageTo, DefinedObjects,
+        DelayedDuration, DelayedObservation, DelayedStep, DelayedTriggerWhen, DiceRollMode,
+        DivisionAmount, DoublePtSubject, Effect, ExileMana, ExilePermission, ExilePlay, ExileUntil,
+        FaceDownSpec, Find, LookRest, ManaDistribution, ManaRestriction, ManaSource, ManaUse,
+        ManaValueBound, ManaValueCmp, ModalRestriction, MoveCounterCount, MoveCounterDest,
+        MoveCounterSource, MoveSubject, MultiPlayerChoice, MultiPlayerChoiceAggregate,
+        NumberChoiceKind, PeekPickDest, PeekRestDest, PlayCostMode, PlayCount, PlaySource,
+        PlayWindow, PlayerFilter, PlayerRel, PriceTogether, ReflexiveEvent, ReflexiveWhen,
+        RemoveCounterCount, RemoveCounterSubject, RepeatDomain, RevealUntilFound, RevealUntilRest,
+        SearchDest, SecretNumberChoice, SkippedPart, SourceLeaveAction, SpendRider, StateSubject,
+        StateTransition, SubtypeKind, TargetChooser, TargetConstraint, TargetMeasure, TargetReq,
+        TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember, TurnDeed, VariablePayKind,
         VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
     };
+    // Lane "zones", 22.12.2026.
+    pub use crate::effect::{
+        AskNeeds, CardPick, LibraryPlace, PickFrom, SearchShuffle, SpellDetour,
+    };
+    pub use crate::effect::{Conjure, ConjureTo, DayOrNight, Likeness, ReselectedAttackers};
     pub use crate::filter::{
-        Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind,
+        DefenderIs, Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind,
     };
     pub use crate::static_ability::{
         AbilityDonorZone, ActivatedAbilityKind, AltCastPrice, AltCastZones, AttackTaxTarget,
         CounterReplaceOp, DamageAmountReplacement, DamageRecipients, DamageRiderScope,
-        DamagedByScope, Duration, EntryInsteadZone, EntryPredicate, EquipTargetMetric,
-        GraveyardAltKind, GraveyardExileRider, GraveyardRedirectDest, LAYERS, Layer, LifeGainOp,
-        MiracleGrant, Modifier, MultiDrawReplacementKind, NextDrawReplacement, PtCount,
-        ReplacementRule, SpellCastMetric, StaticAbility, TargetCostCheck, TriggerCause,
-        ZonePlayCastRider, ZonePlayGrant, ZonePlayManaSpending,
+        DamagedByScope, DestructionInstead, DrawInstead, Duration, EntryInsteadZone,
+        EntryPredicate, EquipTargetMetric, GraveyardAltKind, GraveyardExileRider,
+        GraveyardRedirectDest, HandSizeChange, LAYERS, Layer, LifeGainOp, MiracleGrant, Modifier,
+        MultiDrawReplacementKind, NextDrawReplacement, PtCount, ReplacementRule, SpellCastMetric,
+        StaticAbility, TargetCostCheck, TriggerCause, ZonePlayCastRider, ZonePlayGrant,
+        ZonePlayManaSpending,
     };
+    pub use crate::static_rule::{Activations, StaticRule, TapPower, TapUse};
     pub use crate::{
-        ALL_MANA_COLORS, ANY_COLOR_MANA, BeholdOrPay, CardDef, CommanderRule, Coverage,
-        EMBALM_MODS, ETERNALIZE_MODS, Emerge, EnterModifier, Escape, FaceDef, GiftKind, KeywordSet,
-        PartnerKind, Prototype,
+        ALL_MANA_COLORS, ANY_COLOR_MANA, BeholdOrPay, CardDef, CardPhrase, CommanderRule,
+        CopyLimit, Coverage, DeckRule, EMBALM_MODS, ETERNALIZE_MODS, Emerge, EnterModifier, Escape,
+        FaceDef, GiftKind, KeywordSet, PartnerKind, Prototype,
     };
     pub use crate::{SpecialActionCost, SpecialActionEffect, SpecialActionTiming, TextWordKind};
     pub use crate::{

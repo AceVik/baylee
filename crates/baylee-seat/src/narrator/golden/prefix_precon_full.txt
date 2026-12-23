@@ -116,6 +116,8 @@ Main deck:
     Landfall — Whenever a land you control enters, choose one —
     • Put a +1/+1 counter on target creature.
     • You gain 2 life.
+  1× Scourge of Fleets {5}{U}{U} · Creature — Kraken · 6/6
+    When this creature enters, return each creature your opponents control with toughness X or less to its owner's hand, where X is the number of Islands you control.
   1× Search for Tomorrow {2}{G} · Sorcery
     Search your library for a basic land card, put it onto the battlefield, then shuffle.
     Suspend 2—{G} (Rather than cast this card from your hand, you may pay {G} and exile it with two time counters on it. At the beginning of your upkeep, remove a time counter. When the last is removed, you may cast it without paying its mana cost.)
@@ -247,5 +249,3 @@ Main deck:
   1× Fertile Ground {1}{G} · Enchantment — Aura
     Enchant land
     Whenever enchanted land is tapped for mana, its controller adds an additional one mana of any color.
-  1× Flamebraider {1}{R} · Creature — Elemental Bard · 2/2
-    {T}: Add two mana in any combination of colors. Spend this mana only to cast Elemental spells or activate abilities of Elemental sources.

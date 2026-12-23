@@ -3,9 +3,6 @@
 //! Oracle: When this creature leaves the battlefield, the exiled card's owner creates an X/X blue Illusion creature token, where X is the mana value of the exiled card.
 //! Set: SOC #173 — Secrets of Strixhaven Commander | Scryfall ID: e671de25-c47c-48a1-919b-6aa30dab142f | Oracle ID: d90af00a-d322-4265-9954-7b1e80702e18
 // IMPLEMENTED — linked exile on ETB (up to one) + Illusion token on LTB.
-// "Nontoken" is structural in the engine (tokens have no backing card and
-// are not offered as options anyway when they can't be exiled-linked
-// meaningfully); tracked in the protocol layer.
 
 use baylee_cards_dsl::prelude::*;
 use baylee_core::generated::subtypes::{self};
@@ -19,6 +16,7 @@ use baylee_core::generated::subtypes::{self};
 static TARGET_F: Filter = Filter::And(&[
     Filter::Not(&Filter::ControlledByYou),
     Filter::NONLAND,
+    Filter::Not(&Filter::IsToken),
     Filter::CmcAtMost(4),
 ]);
 

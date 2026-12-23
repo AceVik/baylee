@@ -34,12 +34,25 @@ impl Plugin for LobbyPlugin {
         #[cfg(not(target_arch = "wasm32"))]
         app.add_systems(Update, central::sync_gateways);
         app.add_systems(Update, lend_the_pool.after(poll));
+        // `poll` also takes seats and opens duels, so it rests while a table
+        // is open; what became of the end sheet's consent is heard there.
+        app.add_systems(
+            Update,
+            replays::hear_share.run_if(not(in_state(DuelPhase::Closed))),
+        );
         app.add_systems(
             Update,
             drafting::update
                 .after(poll)
                 .before(ui)
                 .run_if(in_state(DuelPhase::Closed)),
+        );
+        app.add_systems(
+            Update,
+            (drafting::know_the_match, drafting::keep_time)
+                .chain()
+                .after(drafting::update)
+                .before(ui),
         );
         #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
         app.add_systems(Update, room::mcp::sync.before(poll));
@@ -134,6 +147,14 @@ impl Plugin for LobbyPlugin {
         crate::flip::install(app);
         app.init_resource::<thumbnails::Cache>()
             .init_resource::<thumbnails::ArtCache>()
+            .init_resource::<thumbnails::palette::Taken>()
+            .add_systems(
+                PostUpdate,
+                thumbnails::palette::take
+                    .after(bevy::asset::AssetEventSystems)
+                    .before(crate::pixels::HandOver)
+                    .run_if(resource_exists::<Messages<AssetEvent<Image>>>),
+            )
             .init_resource::<Mailbox>()
             .init_resource::<feed::Feed>()
             .init_resource::<ChatJoins>()
@@ -312,7 +333,9 @@ impl Plugin for LobbyPlugin {
                 Update,
                 (
                     leave_clicks,
-                    leave_keys.after(crate::hud::log_search::finished_keys),
+                    leave_keys
+                        .after(crate::hud::log_search::finished_keys)
+                        .after(crate::outside::TellTheTable),
                 )
                     .run_if(in_state(DuelPhase::Finished)),
             )
@@ -418,6 +441,7 @@ impl Plugin for LobbyPlugin {
                     #[cfg(not(target_arch = "wasm32"))]
                     decks::paste_or_drop,
                     play::ask_for_house,
+                    room::aidecks::tend,
                     play::follow_the_room,
                     // The Replays tab reads its lists, and a replay asked
                     // for is opened (after the mailbox, before the tree).
@@ -441,6 +465,7 @@ impl Plugin for LobbyPlugin {
                             .after(bevy::ui::UiSystems::Layout)
                             .before(bevy::ui::UiSystems::PostLayout),
                         crate::buildui::focus::elide_cells.after(bevy::ui::UiSystems::Layout),
+                        room::fit_set_faces.after(bevy::ui::UiSystems::Layout),
                         crate::buildui::sample_hand::reveal.after(bevy::ui::UiSystems::Layout),
                         memorial::return_focus
                             .after(focusing::follow_focus)

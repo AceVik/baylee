@@ -64,10 +64,23 @@ pub(crate) struct KeyRunner {
 impl KeyRunner {
     /// Starts `job`.
     pub(crate) fn run(&self, job: KeyJob) {
+        self.run_by(program(), job);
+    }
+
+    /// Without a bridge the answer is there at once and nothing is started: a
+    /// page has no bridge and no thread for one.
+    fn run_by(&self, program: Option<PathBuf>, job: KeyJob) {
         let answers = Arc::clone(&self.answers);
+        let Some(program) = program else {
+            answers
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .push((job.entry().clone(), Err(no_program())));
+            return;
+        };
         std::thread::spawn(move || {
             let entry = job.entry().clone();
-            let came = run_key(&job);
+            let came = run_key(program, &job);
             answers
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
@@ -83,8 +96,7 @@ impl KeyRunner {
 
 /// Runs one key job to its end: the state the bridge prints, or the
 /// sentence it failed with (its last line on stderr).
-fn run_key(job: &KeyJob) -> Result<KeyState, String> {
-    let program = program().ok_or_else(no_program)?;
+fn run_key(program: PathBuf, job: &KeyJob) -> Result<KeyState, String> {
     let mut child = command(program)
         .args(job.args())
         .stdin(Stdio::piped())
@@ -252,5 +264,20 @@ impl Drop for Bridge {
             let _ = child.kill();
             let _ = child.wait();
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whoever asks where no bridge can be has the refusal at once: it does
+    /// not wait for a thread, which a page could not start.
+    #[test]
+    fn without_a_bridge_a_key_job_answers_at_once() {
+        let entry = KeyEntry::new("OPENAI_API_KEY", "https://api.openai.com/v1").unwrap();
+        let runner = KeyRunner::default();
+        runner.run_by(None, KeyJob::Status(entry.clone()));
+        assert_eq!(runner.take(), [(entry, Err(no_program()))]);
     }
 }

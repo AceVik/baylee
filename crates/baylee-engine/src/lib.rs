@@ -46,6 +46,7 @@ pub mod event;
 pub mod extensions;
 /// `GameState`: the complete, cloneable, hashable world.
 pub mod state;
+mod static_rules;
 pub mod target_side;
 
 /// Phases, steps, and turn bookkeeping.
@@ -123,6 +124,7 @@ mod permanent_guards;
 mod phasing;
 mod preparation;
 mod sources;
+mod trigger_modes;
 
 // The L4 firing recorder, `BAYLEE_ABILITY_LOG` (test binaries only: this
 // crate's and the card test crates'; `docs/verification-hooks.md`).

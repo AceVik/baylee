@@ -97,6 +97,55 @@ fn read(duel: &Duel) -> (Vec<Line>, Vec<crate::choices::ChoiceOption>) {
     (lines, rows)
 }
 
+/// "Any number of target players" has no card to point at: the drawer lists
+/// every seat, a press on a row ticks it and another press takes it back.
+#[test]
+fn several_target_players_are_ticked_from_the_list() {
+    let view = ViewBuilder::new(3).build();
+    let seats: Vec<_> = (0..3).map(PlayerId::new).collect();
+    let mut duel = Duel {
+        interaction: Some(Interaction::new(
+            Pending::ChooseTargets {
+                player: view.seat,
+                options: vec![],
+                player_options: seats.clone(),
+                min: 0,
+                max: 3,
+                reason: TargetPrompt::Targets,
+            },
+            view.seat,
+        )),
+        view: Some(view),
+        ..Duel::default()
+    };
+    let press = |duel: &mut Duel, row: usize| {
+        let (_, rows) = read(duel);
+        assert_eq!(rows.len(), 3, "one row for each seat");
+        crate::input::pick_choice(duel, rows[row].index);
+        let ticked: Vec<bool> = read(duel).1.iter().map(|row| row.chosen).collect();
+        let players: Vec<_> = duel
+            .interaction
+            .as_ref()
+            .unwrap()
+            .selected_players()
+            .collect();
+        (ticked, players)
+    };
+    press(&mut duel, 2);
+    assert_eq!(
+        press(&mut duel, 1),
+        (vec![false, true, true], vec![seats[2], seats[1]])
+    );
+    assert_eq!(
+        press(&mut duel, 2),
+        (vec![false, true, false], vec![seats[1]])
+    );
+    assert!(
+        duel.outbox.is_empty(),
+        "nothing is sent before it is confirmed"
+    );
+}
+
 /// QA 06.12.2026, #21: two Optimistic Scavengers, one attacking as a
 /// 3/2 and one a 1/1 at home, read the same in the target list. Each now
 /// says what tells it apart; a name that is not repeated stays bare.
@@ -788,5 +837,112 @@ fn target_chooser_localizes_tokens_in_german_and_never_draws_blank_selected_box(
     assert!(
         labels.iter().any(|t| t == "1/1"),
         "fallback slot must show P/T instead of a blank box: {labels:?}"
+    );
+}
+
+/// A run on the sheet: every tile says whose life it takes and what is left
+/// after all that is aimed, each card stands there once, and the title is
+/// the trigger's own, since the line under it counts.
+#[test]
+fn a_run_says_the_life_in_each_tile_and_shows_each_card_once() {
+    use crate::recall::tests::Table;
+    use baylee_client_core::targeting::{Target, preview::Impact};
+    let texts = crate::cardtext::CardTexts::default();
+    let look = |duel: &Duel| reading(duel, Lang::En, &texts, &mut ForecastCache::default());
+    let (mut table, [first, second]) = Table::scrapping();
+    table.ask();
+    let sheet = look(&table.duel());
+    let says = |sheet: &DrawerRevision| -> Vec<String> {
+        sheet
+            .faces
+            .iter()
+            .filter_map(|face| Some(face.outcome.as_ref()?.0.clone()))
+            .collect()
+    };
+    assert_eq!(
+        sheet.lines[0].text,
+        "4 equal triggers wait. Choose a target for each, or one for all."
+    );
+    assert_eq!(says(&sheet), ["20 → 17?", "20 → 17?"]);
+    let title = &sheet.head.as_ref().expect("a head").title;
+    assert!(title.starts_with("Targets for"), "{title}");
+
+    let pick = |table: &mut Table, id| {
+        let mut duel = table.duel();
+        duel.interaction.as_mut().unwrap().toggle(id);
+    };
+    pick(&mut table, first);
+    let sheet = look(&table.duel());
+    assert_eq!(sheet.lines[0].text, "1 of 4 aimed");
+    assert_eq!(says(&sheet), ["20 → 17", "20 → 14?"]);
+    let preview = crate::recall::foretold(&table.duel(), Target::Object(second));
+    assert!(
+        matches!(preview, Some(Impact::DestroyAndHit(hit)) if hit.after() == 14),
+        "the card's preview names the tile's number: {preview:?}"
+    );
+    assert!(
+        sheet.selected_targets.is_empty(),
+        "it is marked where it is offered"
+    );
+}
+
+/// The confirm of a run whose hits add up sends all of it at the one player
+/// aimed at, so the counter says what that leaves, not only what is aimed.
+#[test]
+fn a_run_says_what_its_confirm_leaves() {
+    use crate::recall::tests::Table;
+    let them = PlayerId::new(1);
+    let texts = crate::cardtext::CardTexts::default();
+    let look = |duel: &Duel| reading(duel, Lang::En, &texts, &mut ForecastCache::default());
+    let mut table = Table::new();
+    table.waiting(3);
+    table.ask();
+    table.click(them);
+    let one = crate::recall::total(
+        &table.duel(),
+        baylee_client_core::targeting::Target::Player(them),
+    )
+    .expect("a counted loss");
+    let line = look(&table.duel()).lines[0].text.clone();
+    assert!(line.starts_with("1 of 3 aimed  ·  All 3 at "), "{line}");
+    assert!(
+        line.ends_with(&format!(": 20 → {}", 20 - 3 * one.amount)),
+        "{line}"
+    );
+    table.click(PlayerId::new(2));
+    assert_eq!(look(&table.duel()).lines[0].text, "2 of 3 aimed");
+}
+
+/// An answer the memory gives goes out in a moment: no sheet comes up only to
+/// go again, and the shelf says the target and the life it leaves.
+#[test]
+fn no_sheet_stands_while_the_memory_answers() {
+    use crate::recall::tests::Table;
+    let them = PlayerId::new(1);
+    let texts = crate::cardtext::CardTexts::default();
+    let look = |duel: &Duel| reading(duel, Lang::En, &texts, &mut ForecastCache::default());
+    let mut table = Table::new();
+    table.ask();
+    table.remember(2);
+    table.click(them);
+    assert_eq!(table.wait(0.1).len(), 1, "the click is the answer");
+    table.wait(0.0);
+    table.receive();
+    assert!(table.duel().answering().is_some());
+    assert_eq!(look(&table.duel()), DrawerRevision::default());
+    let left = crate::recall::total(
+        &table.duel(),
+        baylee_client_core::targeting::Target::Player(them),
+    )
+    .expect("a counted loss");
+    let said = super::super::shelf_headline(&table.duel(), Lang::En, &texts).expect("said");
+    assert!(
+        said.ends_with(&format!(" · 20 → {}", left.after())),
+        "{said}"
+    );
+    table.duel().stop_remembered(true);
+    assert!(
+        look(&table.duel()).head.is_some(),
+        "stopped, it is asked as ever"
     );
 }

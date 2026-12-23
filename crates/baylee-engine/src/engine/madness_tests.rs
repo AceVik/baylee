@@ -72,6 +72,8 @@ static MODAL_SPELL: &[AbilityDef] = &[AbilityDef::ModalSpell {
             second_targets: None,
             cost_override: None,
             additional_cost: None,
+            escalate: false,
+            pawprints: 0,
         },
         SpellMode {
             effects: &[Effect::GainLife {
@@ -81,6 +83,8 @@ static MODAL_SPELL: &[AbilityDef] = &[AbilityDef::ModalSpell {
             second_targets: None,
             cost_override: Some(ManaCost::parse("{3}{G}{G}")),
             additional_cost: None,
+            escalate: false,
+            pawprints: 0,
         },
     ],
     choose: ModeCount::ONE,
@@ -95,6 +99,8 @@ static ALL_ALTERNATIVE_SPELL: &[AbilityDef] = &[AbilityDef::ModalSpell {
             second_targets: None,
             cost_override: Some(ManaCost::parse("{2}{G}")),
             additional_cost: None,
+            escalate: false,
+            pawprints: 0,
         },
         SpellMode {
             effects: &[Effect::GainLife {
@@ -104,6 +110,8 @@ static ALL_ALTERNATIVE_SPELL: &[AbilityDef] = &[AbilityDef::ModalSpell {
             second_targets: None,
             cost_override: Some(ManaCost::parse("{3}{G}{G}")),
             additional_cost: None,
+            escalate: false,
+            pawprints: 0,
         },
     ],
     choose: ModeCount::ONE,

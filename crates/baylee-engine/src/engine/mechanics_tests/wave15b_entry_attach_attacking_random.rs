@@ -22,7 +22,8 @@ use crate::zone::{Zone, ZoneLocation, ZonePosition};
 use baylee_cards_dsl::prelude::{spell, static_ability, triggered};
 use baylee_cards_dsl::{
     ActivationLimit, ActivationTiming, ActivationZone, Amount, AttachHost, ChooseMove, ChooseZone,
-    DefinedObjects, Filter, Find, Modifier, PlayerRel, TargetSlot, TargetSpec, TokenDef, Trigger,
+    CounterKind, DefinedObjects, Filter, Find, Modifier, PlayerRel, TargetSlot, TargetSpec,
+    TokenDef, Trigger,
 };
 use baylee_core::color::{Color, ColorSet};
 use baylee_core::generated::subtypes::{artifact, enchantment};
@@ -194,7 +195,7 @@ fn bench_with_deck(
         seed,
         house_rules: HouseRules {
             starting_player: Some(0),
-            ..HouseRules::default()
+            ..crate::engine::testkit::house_rules()
         },
         modifiers: vec![],
         prints: vec![PrintInfo {
@@ -838,6 +839,106 @@ fn alesha_return_tapped_and_attacking_selects_defender_and_never_counts_as_attac
         !engine.state().combat.is_attacking(goblin_id),
         "CR 506.3b: outside combat, enters tapped and NOT attacking"
     );
+}
+
+/// Jet, Rebel Leader: the card picked from the five is the event's object from
+/// then on, and it is that card, not Jet, that enters tapped and attacking.
+#[test]
+fn a_card_picked_as_jet_attacks_enters_attacking() {
+    let jet = baylee_cards::by_index(baylee_core::generated::index::JET_REBEL_LEADER)
+        .expect("Jet is in the pool");
+    let proxy = card(
+        C0,
+        creature_face("Jet Proxy", "{2}{W}", 3, 4),
+        KeywordSet::HASTE,
+        jet.abilities,
+    );
+    let raider = card(
+        C1,
+        creature_face("Goblin Raider", "{1}{R}", 2, 2),
+        KeywordSet::EMPTY,
+        &[],
+    );
+    let mut engine = bench(
+        15_302,
+        vec![proxy, raider],
+        [Seat::with(&[C0]).holding(&[C1]), Seat::default()],
+    );
+    to_main(&mut engine, me());
+    let jet = the(&engine, ZoneLocation::Battlefield, C0);
+    let raider = the(&engine, ZoneLocation::Hand(me()), C1);
+    let _ = engine.state.move_object(
+        raider,
+        ZoneLocation::Library(me()),
+        ZonePosition::Top,
+        Cause::Effect,
+    );
+    settle(&mut engine, me());
+    walk_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseAttackers { player, .. } if *player == me()),
+    );
+    engine
+        .apply(
+            me(),
+            PlayerAction::DeclareAttackers {
+                attackers: vec![(jet, Defender::Player(them()))],
+            },
+        )
+        .unwrap();
+    walk_until(
+        &mut engine,
+        |e| matches!(e.pending(), Pending::ChooseCards { player, .. } if *player == me()),
+    );
+    engine.apply(me(), choose_objects(vec![raider])).unwrap();
+    settle(&mut engine, me());
+
+    let entered = engine.state().object(raider).unwrap();
+    assert_eq!(entered.zone, Zone::Battlefield);
+    assert!(entered.status.contains(Status::TAPPED));
+    assert!(engine.state().combat.is_attacking(raider));
+}
+
+/// Invoke the Ancients: each of the two tokens is asked about by itself and
+/// gets the counter named for it.
+#[test]
+fn each_of_two_tokens_gets_the_counter_chosen_for_it() {
+    let invoke = baylee_cards::by_index(baylee_core::generated::index::INVOKE_THE_ANCIENTS)
+        .expect("Invoke the Ancients is in the pool");
+    let [AbilityDef::Spell { effects, .. }] = invoke.abilities else {
+        panic!("a sorcery with one spell ability");
+    };
+    let probe = card(
+        C0,
+        face("Ancient Probe", "{0}", TypeSet::ARTIFACT),
+        KeywordSet::EMPTY,
+        Box::leak(Box::new([free(effects, None)])),
+    );
+    let mut engine = bench(15_303, vec![probe], [Seat::with(&[C0]), Seat::default()]);
+    to_main(&mut engine, me());
+    let probe = the(&engine, ZoneLocation::Battlefield, C0);
+    activate(&mut engine, me(), probe, 0);
+    let kinds = [CounterKind::Reach, CounterKind::Trample];
+    for kind in kinds {
+        walk_until(&mut engine, |e| {
+            matches!(e.pending(), Pending::ChooseCounterKind { .. })
+        });
+        engine
+            .apply(me(), PlayerAction::ChooseCounterKind(kind))
+            .unwrap();
+    }
+    settle(&mut engine, me());
+
+    let counters: Vec<_> = engine
+        .state()
+        .zones
+        .list(ZoneLocation::Battlefield)
+        .iter()
+        .filter(|&&id| id != probe)
+        .filter_map(|&id| engine.state().object(id))
+        .map(|token| kinds.map(|kind| token.counters.get(kind)))
+        .collect();
+    assert_eq!(counters, [[1, 0], [0, 1]]);
 }
 
 // -----------------------------------------------------------------------------

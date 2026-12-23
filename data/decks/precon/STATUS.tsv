@@ -140,12 +140,12 @@ BOK/ninjutsu	BOK	Theme Deck	2005-02-04	Ninjutsu	60	no
 BOK/rats-nest	BOK	Theme Deck	2005-02-04	Rats' Nest	60	no
 BOK/spiritcraft	BOK	Theme Deck	2005-02-04	Spiritcraft	60	no
 BRB/chargoyf	BRB	Theme Deck	1999-11-12	Chargoyf	40	yes
-BRB/cinder-heart	BRB	Theme Deck	1999-11-12	Cinder Heart	40	no
+BRB/cinder-heart	BRB	Theme Deck	1999-11-12	Cinder Heart	40	yes
 BRB/spirit-gale	BRB	Theme Deck	1999-11-12	Spirit Gale	40	no
 BRB/the-deluge	BRB	Theme Deck	1999-11-12	The Deluge	40	no
 BRC/mishra-s-burnished-banner	BRC	Commander Deck	2022-11-18	Mishra's Burnished Banner	100	no
 BRC/urza-s-iron-alliance	BRC	Commander Deck	2022-11-18	Urza's Iron Alliance	100	no
-BTD/aerodoom	BTD	Theme Deck	2000-10-01	Aerodoom	61	no
+BTD/aerodoom	BTD	Theme Deck	2000-10-01	Aerodoom	61	yes
 BTD/ground-pounder	BTD	Theme Deck	2000-10-01	Ground Pounder	61	no
 C13/eternal-bargain	C13	Commander Deck	2013-11-01	Eternal Bargain	100	no
 C13/evasive-maneuvers	C13	Commander Deck	2013-11-01	Evasive Maneuvers	100	no
@@ -688,7 +688,7 @@ MIC/coven-counters	MIC	Commander Deck	2021-09-24	Coven Counters	100	no
 MIC/undead-unleashed	MIC	Commander Deck	2021-09-24	Undead Unleashed	100	no
 MID/wild-wizardry	MID	Arena Promotional Deck	2021-09-24	Wild Wizardry	60	no
 MIR/burning-sky	MIR	MTGO Theme Deck	2006-12-05	Burning Sky	60	no
-MIR/jungle-jam	MIR	MTGO Theme Deck	2006-12-05	Jungle Jam	60	no
+MIR/jungle-jam	MIR	MTGO Theme Deck	2006-12-05	Jungle Jam	60	yes
 MIR/night-terrors	MIR	MTGO Theme Deck	2006-12-05	Night Terrors	60	no
 MIR/ride-like-the-wind	MIR	MTGO Theme Deck	2006-12-05	Ride Like the Wind	60	no
 MKC/blame-game	MKC	Commander Deck	2024-02-09	Blame Game	100	no
@@ -697,8 +697,8 @@ MKC/deep-clue-sea	MKC	Commander Deck	2024-02-09	Deep Clue Sea	100	no
 MKC/revenant-recon	MKC	Commander Deck	2024-02-09	Revenant Recon	100	no
 MMQ/deepwood-menace-enhanced-deck	MMQ	Enhanced Deck	1999-10-04	Deepwood Menace - Enhanced Deck	60	no
 MMQ/deepwood-menace	MMQ	Theme Deck	1999-10-04	Deepwood Menace	60	no
-MMQ/disrupter-enhanced-deck	MMQ	Enhanced Deck	1999-10-04	Disrupter - Enhanced Deck	60	no
-MMQ/disrupter	MMQ	Theme Deck	1999-10-04	Disrupter	60	no
+MMQ/disrupter-enhanced-deck	MMQ	Enhanced Deck	1999-10-04	Disrupter - Enhanced Deck	60	yes
+MMQ/disrupter	MMQ	Theme Deck	1999-10-04	Disrupter	60	yes
 MMQ/rebel-s-call-enhanced-deck	MMQ	Enhanced Deck	1999-10-04	Rebel's Call - Enhanced Deck	60	yes
 MMQ/rebel-s-call	MMQ	Theme Deck	1999-10-04	Rebel's Call	60	yes
 MMQ/tidal-mastery-enhanced-deck	MMQ	Enhanced Deck	1999-10-04	Tidal Mastery - Enhanced Deck	60	no
@@ -741,13 +741,13 @@ NCC/obscura-operation	NCC	Commander Deck	2022-04-29	Obscura Operation	100	no
 NCC/riveteers-rampage	NCC	Commander Deck	2022-04-29	Riveteers Rampage	100	no
 NEC/buckle-up	NEC	Commander Deck	2022-02-18	Buckle Up	100	no
 NEC/upgrades-unleashed	NEC	Commander Deck	2022-02-18	Upgrades Unleashed	100	no
-NEM/breakdown-enhanced-deck	NEM	Enhanced Deck	2000-02-14	Breakdown - Enhanced Deck	60	no
+NEM/breakdown-enhanced-deck	NEM	Enhanced Deck	2000-02-14	Breakdown - Enhanced Deck	60	yes
 NEM/breakdown	NEM	Theme Deck	2000-02-14	Breakdown	60	no
 NEM/eruption-enhanced-deck	NEM	Enhanced Deck	2000-02-14	Eruption - Enhanced Deck	60	no
 NEM/eruption	NEM	Theme Deck	2000-02-14	Eruption	60	no
 NEM/mercenaries-enhanced-deck	NEM	Enhanced Deck	2000-02-14	Mercenaries - Enhanced Deck	60	no
 NEM/mercenaries	NEM	Theme Deck	2000-02-14	Mercenaries	60	no
-NEM/replicator-enhanced-deck	NEM	Enhanced Deck	2000-02-14	Replicator - Enhanced Deck	60	no
+NEM/replicator-enhanced-deck	NEM	Enhanced Deck	2000-02-14	Replicator - Enhanced Deck	60	yes
 NEM/replicator	NEM	Theme Deck	2000-02-14	Replicator	60	no
 NPH/artful-destruction	NPH	Intro Pack	2011-05-13	Artful Destruction	60	no
 NPH/devouring-skies	NPH	Intro Pack	2011-05-13	Devouring Skies	60	no
@@ -1061,7 +1061,7 @@ STH/migraine	STH	Theme Deck	1998-03-02	Migraine	60	no
 STH/the-sparkler-advanced-deck	STH	Advanced Deck	1998-03-02	The Sparkler - Advanced Deck	75	no
 STH/the-sparkler	STH	Theme Deck	1998-03-02	The Sparkler	60	no
 STH/the-spikes-advanced-deck	STH	Advanced Deck	1998-03-02	The Spikes - Advanced Deck	75	no
-STH/the-spikes	STH	Theme Deck	1998-03-02	The Spikes	60	no
+STH/the-spikes	STH	Theme Deck	1998-03-02	The Spikes	60	yes
 TD0/boltslinger	TD0	MTGO Theme Deck	2010-11-08	Boltslinger	75	no
 TD0/deathdancer-xira	TD0	MTGO Commander Deck	2009-08-26	Deathdancer Xira	100	no
 TD0/enchantress-rubinia	TD0	MTGO Commander Deck	2009-08-26	Enchantress Rubinia	100	no
@@ -1102,8 +1102,8 @@ TSP/fun-with-fungus	TSP	Theme Deck	2006-10-06	Fun With Fungus	60	no
 TSP/hope-s-crusaders	TSP	Theme Deck	2006-10-06	Hope's Crusaders	60	no
 TSP/reality-fracture	TSP	Theme Deck	2006-10-06	Reality Fracture	60	no
 TSP/sliver-evolution	TSP	Theme Deck	2006-10-06	Sliver Evolution	60	no
-UDS/assassin-enhanced-deck	UDS	Enhanced Deck	1999-06-07	Assassin - Enhanced Deck	75	no
-UDS/assassin	UDS	Theme Deck	1999-06-07	Assassin	60	no
+UDS/assassin-enhanced-deck	UDS	Enhanced Deck	1999-06-07	Assassin - Enhanced Deck	75	yes
+UDS/assassin	UDS	Theme Deck	1999-06-07	Assassin	60	yes
 UDS/battle-surge-enhanced-deck	UDS	Enhanced Deck	1999-06-07	Battle Surge - Enhanced Deck	75	yes
 UDS/battle-surge	UDS	Theme Deck	1999-06-07	Battle Surge	60	no
 UDS/enchanter-enhanced-deck	UDS	Enhanced Deck	1999-06-07	Enchanter - Enhanced Deck	75	no
@@ -1114,7 +1114,7 @@ ULG/crusher-enhanced-deck	ULG	Enhanced Deck	1999-02-15	Crusher - Enhanced Deck	7
 ULG/crusher	ULG	Theme Deck	1999-02-15	Crusher	60	yes
 ULG/phyrexian-assault-enhanced-deck	ULG	Enhanced Deck	1999-02-15	Phyrexian Assault - Enhanced Deck	75	no
 ULG/phyrexian-assault	ULG	Theme Deck	1999-02-15	Phyrexian Assault	60	no
-ULG/radiant-s-revenge-enhanced-deck	ULG	Enhanced Deck	1999-02-15	Radiant's Revenge - Enhanced Deck	75	no
+ULG/radiant-s-revenge-enhanced-deck	ULG	Enhanced Deck	1999-02-15	Radiant's Revenge - Enhanced Deck	75	yes
 ULG/radiant-s-revenge	ULG	Theme Deck	1999-02-15	Radiant's Revenge	60	no
 ULG/time-drain-enhanced-deck	ULG	Enhanced Deck	1999-02-15	Time Drain - Enhanced Deck	75	no
 ULG/time-drain	ULG	Theme Deck	1999-02-15	Time Drain	60	no
@@ -1146,15 +1146,15 @@ WAR/gideon-the-oathsworn	WAR	Planeswalker Deck	2019-05-03	Gideon, the Oathsworn	
 WAR/jace-arcane-strategist	WAR	Planeswalker Deck	2019-05-03	Jace, Arcane Strategist	60	no
 WC00/janosch-kuhn-angry-non-hermit	WC00	World Championship Deck	2000-08-02	Janosch Kühn - Angry Non-Hermit	75	no
 WC00/jon-finkel-mono-blue-tinker	WC00	World Championship Deck	2000-08-02	Jon Finkel - Mono-Blue Tinker	75	no
-WC00/nicolas-labarre-chimera	WC00	World Championship Deck	2000-08-02	Nicolas Labarre - Chimera	75	no
-WC00/tom-van-de-logt-replenish	WC00	World Championship Deck	2000-08-02	Tom van de Logt - Replenish	75	no
+WC00/nicolas-labarre-chimera	WC00	World Championship Deck	2000-08-02	Nicolas Labarre - Chimera	75	yes
+WC00/tom-van-de-logt-replenish	WC00	World Championship Deck	2000-08-02	Tom van de Logt - Replenish	75	yes
 WC01/alex-borteh-merfolk-opposition	WC01	World Championship Deck	2001-08-08	Alex Borteh - Merfolk Opposition	75	no
 WC01/antoine-ruel-blue-black-red-nether-go	WC01	World Championship Deck	2001-08-08	Antoine Ruel - Blue-Black-Red Nether-Go	75	no
 WC01/jan-tomcani-dark-fires	WC01	World Championship Deck	2001-08-08	Jan Tomcani - Dark Fires	75	no
 WC01/tom-van-de-logt-machine-head	WC01	World Championship Deck	2001-08-08	Tom van de Logt - Machine Head	75	yes
 WC02/brian-kibler-red-zone-2k2	WC02	World Championship Deck	2002-08-14	Brian Kibler - Red Zone 2K2	75	no
 WC02/carlos-romao-psychatog	WC02	World Championship Deck	2002-08-14	Carlos Romão - Psychatog	75	no
-WC02/raphael-levy-le-wonder-goose	WC02	World Championship Deck	2002-08-14	Raphael Levy - Le Wonder Goose	75	no
+WC02/raphael-levy-le-wonder-goose	WC02	World Championship Deck	2002-08-14	Raphael Levy - Le Wonder Goose	75	yes
 WC02/sim-han-how-squirrel-opposition	WC02	World Championship Deck	2002-08-14	Sim Han How - Squirrel Opposition	75	no
 WC03/daniel-zink-white-blue-green-wake	WC03	World Championship Deck	2003-08-06	Daniel Zink - White-Blue-Green Wake	75	no
 WC03/dave-humpherys-blue-green-madness	WC03	World Championship Deck	2003-08-06	Dave Humpherys - Blue-Green Madness	75	no
@@ -1165,14 +1165,14 @@ WC04/gabriel-nassif-blue-white-anti-affinity-control	WC04	World Championship Dec
 WC04/julien-nuijten-green-white-astral-slide	WC04	World Championship Deck	2004-09-01	Julien Nuijten - Green-White Astral Slide	75	yes
 WC04/manuel-bevand-myr-incubator-combo	WC04	World Championship Deck	2004-09-01	Manuel Bevand - Myr Incubator Combo	75	no
 WC97/jakub-slemr-prismatic-black-aggro	WC97	World Championship Deck	1997-08-13	Jakub Šlemr - Prismatic Black Aggro	76	no
-WC97/janosch-kuhn-red-white-blue-speed-control	WC97	World Championship Deck	1997-08-13	Janosch Kühn - Red-White-Blue Speed Control	75	no
+WC97/janosch-kuhn-red-white-blue-speed-control	WC97	World Championship Deck	1997-08-13	Janosch Kühn - Red-White-Blue Speed Control	75	yes
 WC97/paul-mccabe-red-blue-aggro-control	WC97	World Championship Deck	1997-08-13	Paul McCabe - Red-Blue Aggro Control	75	no
 WC97/svend-geertsen-green-stompy	WC97	World Championship Deck	1997-08-13	Svend Geertsen - Green Stompy	75	no
 WC98/ben-rubin-sligh	WC98	World Championship Deck	1998-08-12	Ben Rubin - Sligh	75	no
-WC98/brian-hacker-white-weenie	WC98	World Championship Deck	1998-08-12	Brian Hacker - White Weenie	75	no
+WC98/brian-hacker-white-weenie	WC98	World Championship Deck	1998-08-12	Brian Hacker - White Weenie	75	yes
 WC98/brian-selden-cali-nightmare	WC98	World Championship Deck	1998-08-12	Brian Selden - Cali Nightmare	75	no
 WC98/randy-buehler-draw-go	WC98	World Championship Deck	1998-08-12	Randy Buehler - Draw, Go	75	no
-WC99/jakub-slemr-mono-black-control	WC99	World Championship Deck	1999-08-04	Jakub Šlemr - Mono-Black Control	75	no
+WC99/jakub-slemr-mono-black-control	WC99	World Championship Deck	1999-08-04	Jakub Šlemr - Mono-Black Control	75	yes
 WC99/kai-budde-red-artifact-wildfire	WC99	World Championship Deck	1999-08-04	Kai Budde - Red-Artifact Wildfire	75	no
 WC99/mark-le-pine-sped-red	WC99	World Championship Deck	1999-08-04	Mark Le Pine - Sped Red	75	yes
 WC99/matt-linde-mono-green-stompy	WC99	World Championship Deck	1999-08-04	Matt Linde - Mono-Green Stompy	75	yes

@@ -24,12 +24,16 @@ mod escape;
 mod face_options;
 mod intrinsic;
 mod lands;
+mod lane_mixed2;
 mod library_top;
+mod modes_instead;
 pub(crate) use additional::{
     additional_card_enters_graveyard, additional_payment_capacity, additional_payment_capacity_for,
     additional_payment_capacity_for_x, additional_spell_costs, distinct_answers_exist,
     extend_sacrifices_per_mana_symbol, pitch_costs_payable, remaining_spell_card_costs,
 };
+pub(crate) use modes_instead::{modes_if_kicked, modes_now};
+mod pawprint;
 mod payment;
 mod permissions;
 pub(crate) mod player_locks;
@@ -52,9 +56,12 @@ pub(crate) use alt_grants::{
 pub(crate) use escape::{
     escape_grants, granted_escape_options, granted_escape_options_with_diag, mana_cost_mode,
 };
-pub(crate) use face_options::{optional_flash_cost_options, ordinary_face_kind};
+pub(crate) use face_options::{
+    may_choose_no_mode, optional_flash_cost_options, ordinary_face_kind,
+};
 pub use intrinsic::*;
 pub use lands::*;
+pub(crate) use lane_mixed2::{announced_targets_reachable, by_optional_cost};
 pub use library_top::library_top_visible_to;
 pub(crate) use library_top::{
     library_top_life_open, library_top_life_options, library_top_life_value, library_top_spell_open,
@@ -65,8 +72,8 @@ pub use payment::{SpellForm, SpendFor, pay_mana_for, spendable_units};
 pub(crate) use permissions::*;
 pub(crate) use pricing::{
     PreviewCastKind, PreviewDynamicDelta, card_has_self_spell_cost_statics,
-    collect_stack_modifiers, preview_cast_metric_bounds, preview_cast_metric_bounds_for,
-    preview_max_mandatory_x,
+    collect_stack_modifiers, is_spell_cost_modifier, preview_cast_metric_bounds,
+    preview_cast_metric_bounds_for, preview_max_mandatory_x,
 };
 #[cfg(feature = "test-support")]
 pub use pricing::{
@@ -84,12 +91,14 @@ pub use pricing::{
     ability_mana_spending, commander_tax, convoke_sources, delve_sources,
     effective_beam_me_up_cost, effective_blitz_cost, effective_foretell_cost,
     effective_madness_cost, effective_mayhem_cost, effective_miracle_cost, effective_warp_cost,
-    granted_foretell_reduce, granted_stack_alternatives, has_convoke, has_delve,
+    granted_foretell_reduce, granted_stack_alternatives, has_assist, has_convoke, has_delve,
     has_granted_madness, has_improvise, has_improvise_for, keyword_priced, keyword_priced_for,
     keyword_reduction, mana_cost_reduction, mana_is_wild, mana_spending, printed_reduction,
     reduction_amount, tap_colors, tap_colors_for, tap_to_pay_sources, tap_to_pay_sources_for,
     waterbend_sources,
 };
+// --- lane hand (22.12.2026) ---
+pub use pricing::effective_emerge_costs;
 
 /// Whether `player` can pay all non-mana flashback parts and mandatory
 /// additional costs on `face` to cast `card_id` from the graveyard.
@@ -528,6 +537,7 @@ pub fn has_priced_ways(def: &baylee_cards_dsl::CardDef) -> bool {
         return false;
     };
     face.entwine.is_some()
+        || modes_if_kicked(face).is_some()
         || face.kicked_targets.is_some()
         || face.dash.is_some()
         || face.blitz.is_some()
@@ -627,7 +637,8 @@ pub fn entwine_set(modes: &[baylee_cards_dsl::SpellMode]) -> u8 {
 
 /// Every set of modes a spell that chooses more than one may be cast with
 /// (CR 700.2a), as a bitmask — bit `i` is mode `i` — in increasing order:
-/// each holds as many modes as `choose` allows, none twice (CR 700.2d).
+/// each holds as many modes as `choose` allows, none twice (CR 700.2d). The
+/// set of no mode at all is one only of a spell that says "choose up to".
 ///
 /// Eight modes at most, which is a byte. The pool's widest is four.
 pub fn mode_sets(
@@ -635,7 +646,7 @@ pub fn mode_sets(
     choose: baylee_cards_dsl::ModeCount,
 ) -> impl Iterator<Item = u8> {
     let every = 1_u16 << modes.len().min(8);
-    (1..every).filter_map(move |set| {
+    (u16::from(choose.min > 0)..every).filter_map(move |set| {
         let set = u8::try_from(set).ok()?;
         let count = u8::try_from(set.count_ones()).ok()?;
         (choose.min <= count && count <= choose.max).then_some(set)
@@ -666,10 +677,22 @@ pub fn mode_set_cost(
     modes: &'static [baylee_cards_dsl::SpellMode],
     set: u8,
 ) -> ManaCost {
-    chosen_modes(modes, set).fold(base, |cost, (_, mode)| {
-        mode.additional_cost
-            .map_or(cost, |extra| cost.combine(&extra))
-    })
+    with_mode_costs(base, chosen_modes(modes, set))
+}
+
+/// `base` and what each of `chosen` adds: escalate's cost only from the second
+/// mode on (CR 702.120a).
+fn with_mode_costs(
+    base: ManaCost,
+    chosen: impl Iterator<Item = (usize, &'static baylee_cards_dsl::SpellMode)>,
+) -> ManaCost {
+    chosen
+        .enumerate()
+        .filter(|(nth, (_, mode))| *nth > 0 || !mode.escalate)
+        .fold(base, |cost, (_, (_, mode))| {
+            mode.additional_cost
+                .map_or(cost, |extra| cost.combine(&extra))
+        })
 }
 
 /// Multiplicity (`0..=15`) of mode `mode_index` (`< 8`) inside a packed
@@ -698,7 +721,8 @@ pub const fn repeated_modes_distinct_mask(packed: u32) -> u8 {
 }
 
 /// Every multiset of modes for a modal spell with `can_repeat_modes: true`
-/// (`CR 700.2d`), packed 4 bits per mode `0..8`, in deterministic order.
+/// (`CR 700.2d`), packed 4 bits per mode `0..8`, in deterministic order. Modes
+/// worth pawprints are counted by those (`CR 700.2i`).
 #[must_use]
 pub fn repeated_mode_sets(
     modes: &[baylee_cards_dsl::SpellMode],
@@ -727,6 +751,9 @@ pub fn repeated_mode_sets(
             let add = u32::from(take) << (4 * mode_idx);
             enumerate(mode_idx + 1, num_modes, remaining - take, packed | add, out);
         }
+    }
+    if modes.iter().any(|mode| mode.pawprints != 0) {
+        return pawprint::mode_sets(modes, choose);
     }
     let n = modes.len().min(8);
     let max = choose.max.min(8);
@@ -757,10 +784,7 @@ pub fn repeated_mode_set_cost(
     modes: &'static [baylee_cards_dsl::SpellMode],
     packed: u32,
 ) -> ManaCost {
-    chosen_repeated_modes(modes, packed).fold(base, |cost, (_, mode)| {
-        mode.additional_cost
-            .map_or(cost, |extra| cost.combine(&extra))
-    })
+    with_mode_costs(base, chosen_repeated_modes(modes, packed))
 }
 
 /// Every target clause across the chosen modes of `abilities` in printed order
@@ -850,6 +874,9 @@ pub fn mode_set_has_legal_targets(
         .all(|modes| {
             let wall_only = crate::eval::target_domain::modes_wall_only(modes, set);
             chosen_modes(modes, set).all(|(_, mode)| {
+                if counts_targets(&[mode.targets, mode.second_targets]) {
+                    return mode_targets_are_reachable(mode, state, player, card, None, wall_only);
+                }
                 requirement_is_reachable_for(mode.targets, state, player, card, None, wall_only)
                     && second_is_reachable(
                         mode.targets,
@@ -888,6 +915,29 @@ pub fn modes_are_the_only_way(def: &baylee_cards_dsl::CardDef, face: usize) -> b
             .iter()
             .any(|a| matches!(a, baylee_cards_dsl::AbilityDef::Spell { .. }))
         && !f.types.is_permanent()
+}
+
+/// Both target requirements of one mode, each by itself. Counted ones are
+/// read under one announcement, as a spell's are: a mode that wants one
+/// target or the other never wants neither.
+pub(crate) fn mode_targets_are_reachable(
+    mode: &baylee_cards_dsl::SpellMode,
+    state: &GameState,
+    player: PlayerId,
+    card: ObjectId,
+    face: Option<(&baylee_cards_dsl::CardDef, usize)>,
+    wall_only: bool,
+) -> bool {
+    let both = |reqs: [Option<baylee_cards_dsl::TargetReq>; 2]| {
+        reqs.into_iter()
+            .all(|req| requirement_is_reachable_for(req, state, player, card, face, wall_only))
+    };
+    let reqs = [mode.targets, mode.second_targets];
+    if counts_targets(&reqs) {
+        announced_counts(reqs, state, player, card).any(both)
+    } else {
+        both(reqs)
+    }
 }
 
 fn requirements_are_reachable(
@@ -947,6 +997,47 @@ pub(crate) fn spell_clause_distinct_pool(
     }
 }
 
+fn counts_targets(reqs: &[Option<baylee_cards_dsl::TargetReq>]) -> bool {
+    reqs.iter()
+        .flatten()
+        .any(|req| req.counted_bounds().is_some())
+}
+
+/// The requirements of a spell not yet announced with their counts read,
+/// once for each cast of it a player may announce: with its gift promised
+/// and without (CR 601.2b). The counts belong together, so they are read
+/// under one announcement each: a spell that wants one target or the other
+/// never wants neither. X is not known yet and read as 0; a bargain only
+/// adds targets here, so a spell is offered for its unbargained cast.
+fn announced_counts<const N: usize>(
+    reqs: [Option<baylee_cards_dsl::TargetReq>; N],
+    state: &GameState,
+    player: PlayerId,
+    card: ObjectId,
+) -> impl Iterator<Item = [Option<baylee_cards_dsl::TargetReq>; N]> {
+    [false, true].into_iter().map(move |gift_promised| {
+        reqs.map(|req| {
+            req.map(|req| {
+                crate::eval::target_count::settle(
+                    req,
+                    state,
+                    &crate::eval::target_count::Announcement {
+                        you: player,
+                        context: crate::eval::live_context(state, card),
+                        source_version: None,
+                        x: None,
+                        event_amount: None,
+                        cast: Some(crate::eval::target_count::CastFacts {
+                            gift_promised,
+                            bargained: false,
+                        }),
+                    },
+                )
+            })
+        })
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn requirements3_are_reachable_for(
     first: Option<baylee_cards_dsl::TargetReq>,
@@ -958,6 +1049,21 @@ pub(crate) fn requirements3_are_reachable_for(
     face: Option<(&baylee_cards_dsl::CardDef, usize)>,
     selected_domain: Option<bool>,
 ) -> bool {
+    let reqs = [first, second, third];
+    if counts_targets(&reqs) {
+        return announced_counts(reqs, state, player, card).any(|[first, second, third]| {
+            requirements3_are_reachable_for(
+                first,
+                second,
+                third,
+                state,
+                player,
+                card,
+                face,
+                selected_domain,
+            )
+        });
+    }
     let wall_only =
         selected_domain.unwrap_or_else(|| crate::eval::target_domain::walls3(first, second, third));
     if !requirement_is_reachable_for(first, state, player, card, face, wall_only)
@@ -1044,6 +1150,10 @@ pub(crate) fn requirement_is_reachable_for(
     let Some(req) = req else {
         return true;
     };
+    if counts_targets(&[Some(req)]) {
+        return announced_counts([Some(req)], state, player, card)
+            .any(|[req]| requirement_is_reachable_for(req, state, player, card, face, wall_only));
+    }
     if req.min == 0
         || req.count_is_x
         || matches!(req.spec, baylee_cards_dsl::TargetSpec::ThisObject)
@@ -1053,6 +1163,12 @@ pub(crate) fn requirement_is_reachable_for(
         )
     {
         return true;
+    }
+    if let Some(halves) = by_optional_cost(req.spec) {
+        return lane_mixed2::either_is_reachable(halves, state, player, card, face, |spec| {
+            let asked = baylee_cards_dsl::TargetReq { spec, ..req };
+            requirement_is_reachable_for(Some(asked), state, player, card, face, wall_only)
+        });
     }
     // **Both** readers, because the question a target menu asks is one
     // question over two lists. `Pending::ChooseTargets` carries `options` and
@@ -1094,7 +1210,7 @@ pub(crate) fn requirement_is_reachable_for(
         )
         .is_empty();
     }
-    if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer) {
+    if crate::eval::asks_player_by_player(state, &req) {
         return crate::eval::one_per_player_satisfied(
             state,
             &req.spec,
@@ -3119,11 +3235,12 @@ pub(crate) fn can_cast_form_paying(
                 },
             );
         // Emerge (CR 702.119a), the offer's `CastModeKind::Emerge`.
+        let emerges = || effective_emerge_costs(state, player, card, face, 0);
         let any_emerge = front_now
             && front_target_ok
             && !flashback_only
             && !gy_alt_only
-            && face.emerge.is_some_and(|emerge| {
+            && emerges().iter().any(|&emerge| {
                 emerge_candidates(state, player, card, face, emerge)
                     .into_iter()
                     .any(|(_, mv)| {
@@ -3479,7 +3596,9 @@ fn alternative_parts_payable(
     parts: &[baylee_cards_dsl::CostPart],
 ) -> bool {
     use baylee_cards_dsl::CostPart;
-    if !pitch_costs_payable(state, player, card, parts, &[]) {
+    if !pitch_costs_payable(state, player, card, parts, &[])
+        || !crate::engine::cost_deeds::payable(state, player, card, parts)
+    {
         return false;
     }
     parts.iter().all(|part| match part {
@@ -3553,9 +3672,12 @@ fn alternative_parts_payable(
         | CostPart::Saddle(_)
         | CostPart::ReturnToHand(_)
         | CostPart::ExileFromGraveyard(_)
+        | CostPart::Do(_)
+        | CostPart::MoveCard(_)
         | CostPart::DiscardSelf
         | CostPart::RevealSelfFromHand
         | CostPart::ExileSelf
+        | CostPart::PutSelfOnLibraryBottom
         | CostPart::ReturnSelfToHand
         | CostPart::RemoveCounterSelfX { .. }
         | CostPart::RemoveAnyCounterX { .. }
@@ -3571,6 +3693,13 @@ fn alternative_parts_payable(
         CostPart::PutCounterOnOther { .. } | CostPart::RevealFromHand(_) => {
             !crate::engine::cost_wizard::options(state, player, card, part).is_empty()
         }
+        CostPart::Teamwork(total) => crate::engine::cast_wizard::teamwork_reachable(
+            state,
+            player,
+            card,
+            u32::from(*total),
+            &[],
+        ),
         CostPart::CollectEvidence(mv) => {
             if *mv == 0 {
                 true

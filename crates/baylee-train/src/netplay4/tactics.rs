@@ -1854,6 +1854,7 @@ fn spell_matches_cast_filter(
         Filter::LacksType(ts) => !spell_types.intersects(*ts),
         Filter::CmcAtMost(max_c) => spell_cmc <= *max_c,
         Filter::CmcAtLeast(min_c) => spell_cmc >= *min_c,
+        Filter::ManaValueParity { odd } => (spell_cmc % 2 == 1) == *odd,
         Filter::And(list) => list
             .iter()
             .all(|f| spell_matches_cast_filter(actor, perm_controller, spell_types, spell_cmc, f)),
@@ -2127,7 +2128,11 @@ fn is_spell_worth_casting_now_inner(view: &PlayerView, id: ObjectId) -> bool {
                             matches!(
                                 ab,
                                 AbilityDef::Triggered {
-                                    trigger: Trigger::Dies(f),
+                                    trigger: Trigger::Dies(f)
+                                        | Trigger::PutIntoGraveyard {
+                                            origin: None,
+                                            filter: f,
+                                        },
                                     ..
                                 } if !matches!(f, Filter::This)
                             )
@@ -2878,7 +2883,11 @@ fn permanent_tap_self_damage(abilities: &[AbilityDef]) -> i32 {
     let mut dmg = 0_i32;
     for ab in abilities {
         if let AbilityDef::Triggered {
-            trigger: Trigger::BecomesTapped(_) | Trigger::TappedForMana { .. },
+            trigger:
+                Trigger::BecomesTapped(_)
+                | Trigger::BecomesTappedFirstTimeEachTurn(_)
+                | Trigger::TappedForMana { .. }
+                | Trigger::TappedForManaOf { .. },
             effects,
             ..
         } = ab
@@ -3163,12 +3172,16 @@ fn is_activated_ability_worth_activating_now(
         {
             return false;
         }
-        if *cost < 0 {
+        // "−X" is taken as far as its player says, so it is neither too much
+        // nor the ultimate.
+        if *cost < 0 && *cost != AbilityDef::LOYALTY_MINUS_X {
             let cur_loyalty = i32::from(obj.loyalty.unwrap_or(0));
             let is_ultimate = abilities
                 .iter()
                 .filter_map(|a| match a {
-                    AbilityDef::Loyalty { cost: c, .. } => Some(*c),
+                    AbilityDef::Loyalty { cost: c, .. } if *c != AbilityDef::LOYALTY_MINUS_X => {
+                        Some(*c)
+                    }
                     _ => None,
                 })
                 .min()
@@ -3833,7 +3846,10 @@ pub(super) fn classify_active_target_intent(
             for ab in abs {
                 if let AbilityDef::Triggered {
                     trigger:
-                        Trigger::Dies(_) | Trigger::DiesOrExiled(_) | Trigger::LeavesBattlefield(_),
+                        Trigger::Dies(_)
+                        | Trigger::DiesOrExiled(_)
+                        | Trigger::LeavesBattlefield(_)
+                        | Trigger::PutIntoGraveyard { .. },
                     effects,
                     targets: Some(_),
                     ..
@@ -4033,8 +4049,12 @@ pub(super) fn is_hostile_object_effects(effects: &[Effect]) -> bool {
             | Effect::MustBlockIfAble { .. }
             | Effect::Goad { .. }
             | Effect::GoadAll { .. }
+            | Effect::DealDamageExcessToController { .. }
             | Effect::Fight {
-                fighter: baylee_cards_dsl::TargetSlot::This,
+                fighter:
+                    baylee_cards_dsl::TargetSlot::This
+                    | baylee_cards_dsl::TargetSlot::Attached
+                    | baylee_cards_dsl::TargetSlot::EventObject,
                 ..
             }
             | Effect::PutCountersDivided {
@@ -4208,7 +4228,11 @@ fn mana_action_pain_tier(view: &PlayerView, action: &PlayerAction) -> u8 {
         matches!(
             ab,
             AbilityDef::Triggered {
-                trigger: Trigger::BecomesTapped(_) | Trigger::TappedForMana { .. },
+                trigger:
+                    Trigger::BecomesTapped(_)
+                    | Trigger::BecomesTappedFirstTimeEachTurn(_)
+                    | Trigger::TappedForMana { .. }
+                    | Trigger::TappedForManaOf { .. },
                 effects,
                 targets,
                 ..

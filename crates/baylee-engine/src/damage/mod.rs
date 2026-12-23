@@ -17,6 +17,7 @@ use baylee_core::ids::{EffectId, ObjectId, PlayerId};
 mod batch57;
 mod candidates;
 mod commit;
+pub(crate) use commit::initial_excess_threshold;
 mod counter_result;
 mod ice_combat;
 mod life_result;
@@ -812,14 +813,24 @@ impl DamageWork {
             }
             EffectKey::Shield(id) => {
                 if let Some(i) = state.shields.position(id) {
-                    let ShieldKind::Next(n) = state.shields[i].kind else {
+                    let shield = state.shields[i];
+                    let (ShieldKind::Next(n) | ShieldKind::NextAmountWithThen { remaining: n, .. }) =
+                        shield.kind
+                    else {
                         unreachable!("finite shield")
                     };
                     if n == prevented {
                         state.shields.remove(i);
                     } else {
-                        state.shields[i].kind = ShieldKind::Next(n - prevented);
+                        match &mut state.shields[i].kind {
+                            ShieldKind::Next(left)
+                            | ShieldKind::NextAmountWithThen {
+                                remaining: left, ..
+                            } => *left = n - prevented,
+                            _ => {}
+                        }
                     }
+                    self.ran_with_then(state, candidate, shield, prevented);
                 }
             }
             EffectKey::SourcePrevention {
@@ -1271,6 +1282,53 @@ impl DamageWork {
                     .push((candidate.option.controller, prevented));
             }
         }
+    }
+
+    /// Notes what a finite shield does with the damage it has just prevented
+    /// (CR 615.5): once for one damage event, whatever dealt it.
+    fn ran_with_then(
+        &mut self,
+        state: &GameState,
+        candidate: &Candidate,
+        shield: crate::prevention::Shield,
+        prevented: u32,
+    ) {
+        let ShieldKind::NextAmountWithThen {
+            then,
+            origin_source,
+            origin_version,
+            text,
+            ..
+        } = shield.kind
+        else {
+            return;
+        };
+        let first = candidate
+            .option
+            .parts
+            .first()
+            .and_then(|id| self.parts.iter().find(|part| part.view.id == *id));
+        let event_object = first.map(|part| part.view.source);
+        let event_source_version = first.and_then(|part| {
+            part.source_version
+                .or_else(|| state.object(part.view.source).map(|o| o.version))
+        });
+        self.record_then_rider(PreventThenRider {
+            key: candidate.key,
+            controller: shield.controller,
+            source: origin_source,
+            source_version: origin_version,
+            event_object,
+            event_source_version,
+            damaged_player: rider_damaged_player(candidate.recipient, then),
+            damaged_object: rider_damaged_object(candidate.recipient, then),
+            prevented,
+            only_if_prevented: true,
+            text,
+            chosen_subtype: None,
+            chosen_color: None,
+            then,
+        });
     }
 
     fn record_then_rider(&mut self, rider: PreventThenRider) {

@@ -100,3 +100,48 @@ fn serene_sunset_casts_for_x_zero() {
     lk::settle(&mut engine);
     assert!(in_graveyard(&engine, P0, serene_sunset()).is_some());
 }
+
+/// Each of the X targets deals no combat damage; below rules revision 6 it
+/// was the first one alone (`COMPAT(rules_revision 6)`).
+#[test]
+fn serene_sunset_stops_each_of_its_targets() {
+    for (revision, left) in [(baylee_core::preset::RULES_REVISION, 18), (5, 15)] {
+        let mut engine = Duel::new(SEED, forest())
+            .battlefield(0, &[forest(), forest(), forest()])
+            .hand(0, &[serene_sunset()])
+            .battlefield(
+                1,
+                &[
+                    index::HILL_GIANT,
+                    index::GRIZZLY_BEARS,
+                    index::SAVANNAH_LIONS,
+                ],
+            )
+            .house_rules(baylee_core::preset::HouseRules {
+                rules_revision: revision,
+                ..baylee_core::preset::HouseRules::default()
+            })
+            .start();
+        keep_mulligans(&mut engine);
+        reach_their_main_phase(&mut engine, P1);
+        reach_their_main_phase(&mut engine, P0);
+        reach_their_main_phase(&mut engine, P1);
+        let giant = lk::obj(&engine, P1, index::HILL_GIANT);
+        let bears = lk::obj(&engine, P1, index::GRIZZLY_BEARS);
+        let lions = lk::obj(&engine, P1, index::SAVANNAH_LIONS);
+        let _ = lk::attack(&mut engine, &[giant, bears, lions]);
+        lk::block(&mut engine, &[]);
+        pass_until(
+            &mut engine,
+            |e| matches!(e.pending(), Pending::Priority { player, .. } if *player == P0),
+        );
+        tap_all_mana(&mut engine, P0);
+        cast_with_floating(&mut engine, P0, serene_sunset());
+        engine.apply(P0, PlayerAction::ChooseNumber(2)).unwrap();
+        // The first target is the Bears, so the old reading let the Giant hit.
+        lk::aim(&mut engine, &[bears, giant], &[]);
+        pass_until(&mut engine, stack_is_empty);
+        lk::through_combat(&mut engine);
+        assert_eq!(lk::life(&engine, P0), left, "revision {revision}");
+    }
+}

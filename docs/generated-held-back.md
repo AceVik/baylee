@@ -8,99 +8,48 @@ never a reason to edit a card by hand.
 
 ## Reader gaps
 
-- **Kate Stewart** uses the actual time-counter placer. The generated trigger also creates a Soldier when an opponent adds time counters to a permanent Kate's controller controls (CR 603.2).
-- Bloodhall Ooze, Graceful Antelope: optional "may" semantics the reader drops.
-- Disembowel, Molder, Repeal: the target preview for X (its ceiling stays 6; the owner declined an exception list).
-- Cogwork Spy, Deal Broker, Illusionary Informant, Myr Kinsmith: `validate`: the printing says "you may" and the code never asks.
-- Rage-Scarred Berserker: `validate`: "you control" with no `Filter::ControlledByYou`.
-- Lotus Ring: its granted mana ability has no printed line, and it is a priced granted mana ability with no board test.
-- Demonmail Hauberk, Murderer's Axe: mana sheet row with neither printed sentence nor cost.
-- Orzhov Locket, Letter of Acceptance: a written row that cannot name its printed sentence.
 - Found by the review of PR #410 (01.11.2026), whose full run finished them wrong. Hand-owned since (`codegen --adopt-stub`, then written and played as printed in the same review, so a full run no longer writes over them); each reader rule is still wrong and still finishes any other card that prints the sentence the same way:
   - Hazy Homunculus: "can't be blocked as long as defending player controls an untapped land" comes out as plain unblockable (the condition is dropped in `scriptgen/statics.rs::cant_block_by`).
   - Wall of Vipers: "Destroy this creature and target creature it's blocking" loses "destroy this creature" (two +0/+0 pump links accepted, `scriptgen/effects.rs::pump_effect`; the `Destroy` link emits only the target).
   - Opalescence: `AddType$ Creature` with mana-value P/T is read as `Modifier::AnimateNoncreatureArtifact`, which also adds the artifact type (`scriptgen/statics.rs::pt_modifiers`; right only for artifacts). The card now uses `Modifier::CreatureWithManaValuePT`, which that rule could emit for a non-artifact filter.
   - Mercenary Informer: "target nontoken Mercenary" loses "nontoken" (the script's valid-string carries none; nothing holds the printed word against `Filter::IsToken`).
-- Sarkhan's Dragonfire (corpus gap, found in the review of the Dig reader, 19.11.2026): its card prints "the rest on the bottom of your library in a random order", and the reference script's dig line carries no random order, so the reader writes `LookAtTopFind { …, random: false }`, an order the player chooses. Leave it out until the script says so.
-- Diviner's Wand: its dual-grant sentence (`Equipped creature has "..." and "{4}: Draw a card."`) leaves both `GrantActivated` and `GrantTriggeredDefinition` without printed lines in `generated_lines.rs` (`lines::tests::every_grant_is_found_on_its_own_face`).
-- Eladamri, Lord of Leaves Avatar: Vanguard card prints `{G}{G}` in its mana trigger while Scryfall carries an empty `color_identity`, tripping `lints::tests::faces::no_card_hides_a_color_it_prints`.
-- Dune Mover: `validate`: optional `"you may"` is dropped (`SearchLibrary { ..., optional: false }`).
-- Invasion of Vryn // Overloaded Mage-Ring: reference `CopySpellAbility` script omits `MayChooseTarget$ True`, so codegen writes `may_choose_new_targets: false` for `"You may choose new targets for the copy."` (`#326`).
-- Bolshack Dragon: `Armored` subtype missing from `subtypes.rs` in `xtask validate`.
-- Omenpath to Naya: `Omenpath` subtype missing from `subtypes.rs` in `xtask validate`.
-- Psychic Whorl: lowers `"Target opponent"` to `TargetSpec::AnyPlayer` instead of an opponent target, flagged by `xtask validate`.
-- Wildfire Awakener, Neutralize the Guards: `check_text` rejects the generated token's player target and `PumpFilter.controlled_by` lowering respectively.
-- Osgood, Operation Double: cast trigger (`"When you cast this spell, create a token that's a copy of it, except it isn't legendary."`) lowers to stack `Effect::CopySpellOrAbility` instead of creating a token copy on the battlefield when resolved (CR 111.10 / CR 111.13).
-- Dion, Bahamut's Dominant, Jill, Shiva's Dominant: Chapter III (`"Exile ..., then return it to the battlefield (front face up)."`) lowers `ExileSelfReturnAsFace { owner_control: true }` despite omitting `"under its owner's control"`, tripping `entries::every_self_return_comes_back_under_the_control_its_sentence_prints`.
-- Hog-Monkey Rampage: `"creature an opponent controls"` lowers to `Filter::Not(&Filter::ControlledByYou)` instead of `Filter::ControlledByOpponent` (`xtask validate`).
-- Feast of Worms: `Sacrifice` excluding the targeted permanent is currently refused by `scriptgen`.
-- Forked-Branch Garami: dual `Soulshift 4` lowers as two single-target `Dies` triggers instead of one `"up to two target"` trigger matching its combined reminder text (`xtask validate`).
-- Swashbuckler's Whip: its compound Equipment grant leaves `Modifier::GrantActivated` (`Discover 10`) without a printed line in `generated_lines.rs` (`lines::tests::every_grant_is_found_on_its_own_face`).
-- Reroute: `scriptgen` emits nonexistent `TargetSpec::ActivatedAbility` instead of `TargetSpec::AbilityOnStack` for `"target activated ability with a single target"`.
-- Rikala, Homarid King: corpus script erroneously marks its mandatory upkeep tide-counter trigger optional (`OptionalDecider$ You`), wrapping the entire trigger in `Effect::MayDo`.
-- Furnace Scamp: `DealsCombatDamageToPlayer` lowers sacrifice-then-damage recipient as `TargetSpec::EventObject` instead of `DamagedPlayer`. Stale since a later reader fix: on 15.12.2026 the reader writes `TargetSpec::Player(PlayerRel::DamagedPlayer)` for it, as for Sword of War and Peace, which left this list that day with its card test; the Scamp still waits for its own.
-- Temporal Firestorm: `DealDamageEach` is emitted inside `ChooseCard.then` (`max: TimesKicked`) instead of after `ChooseCard`, dealing 0 damage unkicked and duplicated damage when kicked twice.
-- Taborax, Hope's Demise: `MayDo` wraps an unconditional `draw(1)` outside `IfCondition(Cleric)`, letting the controller draw when a non-Cleric dies.
-- Durkwood Tracker: `TargetPower` fight-back lowers `Durkwood Tracker` (`ThisObject` damage) as the source dealing damage to itself instead of the target creature dealing damage to `Durkwood Tracker`.
-- Batch drain holds (39 cards in `data/held-back.tsv` — 15 reader gaps, 16 lint gaps, 8 engine gaps including 2 lore/time-counter AI-guard holds):
-  - `Sekki, Seasons' Guide`: `RemoveCounterSelf` emits `Amount::ThisWay` into `u16` field `n`.
-  - `Cerebral Eruption`, `Specter's Shriek`, `The Kami War // O-Kagachi Made Manifest`: `ForEachRemembered` omits its required `filter` field.
-  - `Corrupted Resolve`, `Anoint with Affliction`, `Bring the Ending`: emits nonexistent `PlayerRel::TargetController` instead of `ControllerOfTarget`.
-  - `Titania, Voice of Gaea`, `Vanille, Cheerful l'Cie`: meld `TokenDef` emits `ManaColor` instead of `Color` in `ColorSet::from_slice`.
-  - `Arni Brokenbrow`: Boast `SetDynamicPT` omits `"you may"` optionality wrapper (`xtask validate`).
-  - `Knight Rampager`: `"target opponent chosen at random"` emits `ChoosePlayerAtRandom` without targeting (`xtask validate`).
-  - `Flanking Licid`: MB2 pre-revision `"Summon Licid"` type line parses as `TypeSet::EMPTY` (`xtask validate`).
-  - `Glaring Spotlight`, `Kaya, Bane of the Dead`: `xtask validate` `check_text` requires `Filter::ControlledByYou`/`Filter::ControlledByOpponent` beside `Modifier::IgnoreOpponentsHexproofMatching` (`lint-gap`).
-  - `Gremlin Mine`: `xtask validate` `check_target_counts` misreads `"up to four charge counters from target"` as a target count (`lint-gap`).
-  - `Cavern-Hoard Dragon`: `xtask validate` `check_text` requires `Filter::ControlledByOpponent` beside `HighestControlledCount(EachOpponent)` (`lint-gap`).
-  - `Kumano Faces Kakkazan // Etching of Kumano`: `xtask validate` `check_text` requires `Filter::ControlledByYou` beside `DamagedByScope::SourceControllerThisTurn` (`lint-gap`).
-  - `Onakke Oathkeeper`: `xtask validate` `check_text` requires `Filter::ControlledByYou` beside `AttackTaxTarget::PlaneswalkersYouControl` (`lint-gap`).
-  - `Draugr Necromancer`, `Glimpse the Cosmos`, `Maestros Ascendancy`, `Serra Paragon`, `Intrepid Paleontologist`, `Noctis, Prince of Lucis`, `The Eighth Doctor`: `xtask validate` `check_optional` flags `"you may"` on `ZonePlayGrant` (`lint-gap`).
-  - `Aetheric Amplifier`: `xtask validate` activation-cost check misses `modal_activated!` cost (`lint-gap`).
-  - `Revival of the Ancestors`: `lints::tests::abilities::every_divided_damage_has_an_announcement_stage` flags `AbilityDef::Chapter` `PutCountersDivided` (`lint-gap`).
-  - `Graf Rats`: meld card defines inline `TokenDef {` which fails `tokens::tests::no_card_file_defines_its_own_token` (`reader-gap`).
-  - `Valleymaker`, `Victory Chimes`: `mana::sheet` row cannot name its printed sentence (`reader-gap`).
-  - `Captive Audience`: `departed_control_tests` flags `"enters under the control of an opponent"` as player control (`lint-gap`).
-  - `Cytoshape`, `Geier Reach Bandit // Vildin-Pack Alpha`, `Rhuk, Hexgold Nabber`, `Unexpected Request`: `EventObject` field unread by engine in `this_object_tests` (`engine-gap`). (Sigarda's Aid and Hammer of Nazahn left on 15.12.2026: the engine always read `AttachObject { object: EventObject }`; the census lacked its spelling.)
-- Phase 2 Tier-1 drain holds (27 cards in `data/held-back.tsv` — 10 reader gaps, 11 lint gaps, 6 engine gaps including 1 lore/time-counter AI-guard hold; plus 3 readable stubs left uncompleted: `Mesmeric Fiend`, `Tayam, Luminous Enigma`, and `Dodecapod`):
-  - `Brine Comber // Brinebound Gift`, `Silence the Believers`: emits nonexistent `Filter::AURA` (`reader-gap`).
-  - `Thunderous Debut`: emits nonexistent `Condition::WasBargained` instead of `Bargained` (`reader-gap`).
-  - `Emeria Shepherd`: emits nonexistent `Effect::IfObjectMatches` instead of `IfTargetMatches` (`reader-gap`).
-  - `Fearsome Awakening`: `Effect::AddCounter` emits nonexistent `target` field (`reader-gap`).
-  - `Lost in the Woods`: emits nonexistent `Effect::RemoveFromCombat` (`reader-gap`).
-  - `The Sea Devils`: emits nonexistent `TargetSpec::Target` (`reader-gap`).
-  - `Talara's Bane`: `Effect::ForEachRemembered` omits required `filter` field (`reader-gap`).
-  - `Overflow Submatrix`: `xtask validate` `check_optional` flags omitted `"you may"` (`reader-gap`).
-  - `Slimefoot's Survey`: spells basic land search as five subtypes instead of `SupertypeSet::BASIC` (`reader-gap`).
-  - `Endrider Catalyzer`, `Gas Guzzler`, `Howlsquad Heavy`, `Kickoff Celebrations`, `Starting Column`: `every_grant_is_found_on_its_own_face` flags Max speed `Static` grant missing printed line (`lint-gap`).
-  - `Littjara Kinseekers`, `Synchronized Eviction`: `xtask validate` `check_text` requires `Filter::ControlledByYou` (`lint-gap`).
-  - `Loxodon Smiter`, `Nullhide Ferox`, `Obstinate Baloth`, `Wilt-Leaf Liege`: `xtask validate` `check_text` requires `Filter::ControlledByOpponent` beside `PutOntoBattlefieldOnOpponentDiscard` (`lint-gap`).
-  - `Heaven Sent`: `Effect::ExileWithPermission { target: TargetSpec::ThisObject }` unread by resolver in `this_object_tests` (`engine-gap`).
-  - `Brudiclad, Telchor Engineer`: `BecomeCopy { subject: This, original: EventObject }` unread by engine in `this_object_tests` (`engine-gap`).
-  - `Jace Reawakened`, `Kellan Joins Up`, `Make Your Own Luck`: `Effect::Plot { target: TargetSpec::EventObject }` unread by engine in `this_object_tests` (`engine-gap`).
-  - `The Moment`: upkeep time-counter trigger requires `#166` AI regression guard (`engine-gap`).
-- Stage 2 drain (`PR #528` + `PR #529` -> `agy/goal-drain-w1-mema`) unblocked **21** previously held cards (`Aetheric Amplifier`, `Anoint with Affliction`, `Bring the Ending`, `Cavern-Hoard Dragon`, `Cerebral Eruption`, `Corrupted Resolve`, `Draugr Necromancer`, `Glaring Spotlight`, `Glimpse the Cosmos`, `Gremlin Mine`, `Intrepid Paleontologist`, `Kaya, Bane of the Dead`, `Maestros Ascendancy`, `Noctis, Prince of Lucis`, `Onakke Oathkeeper`, `Serra Paragon`, `Specter's Shriek`, `The Eighth Doctor`, `The Kami War // O-Kagachi Made Manifest`, `Valleymaker`, `Victory Chimes`), leaving **5** re-checked holds under updated blockers and **2** new Stage 2 holds in `data/held-back.tsv`:
-  - `Charitable Levy`: `xtask validate` `check_optional` flags omitted `"you may"` on `SearchLibrary` (`reader-gap`).
-  - `Construct a Cosmic Cube`: `departed_control_tests` flags player control sentence without known departure rule (`lint-gap`).
-  - `Sekki, Seasons' Guide`: `DamageRider::is_valid_op` rejects `Effect::RemoveCounters` (`engine-gap`).
-  - `Kumano Faces Kakkazan // Etching of Kumano`: `xtask validate` `check_text` requires `Filter::ControlledByYou` beside `DamagedByScope::SourceControllerThisTurn` (`lint-gap`).
-  - `Titania, Voice of Gaea`, `Vanille, Cheerful l'Cie`: meld card defines inline `TokenDef {` which fails `tokens::tests::no_card_file_defines_its_own_token` (`reader-gap`).
-  - `Talara's Bane`: `DiscardDefined { cards: Spec(EventObject) }` unread by engine in `this_object_tests` (`engine-gap`).
+- Eladamri, Lord of Leaves Avatar: a Vanguard card. It prints `{G}{G}` in its mana trigger while Scryfall carries an empty `color_identity`, tripping `lints::tests::faces::no_card_hides_a_color_it_prints`, and no deck holds a Vanguard.
+- Bolshack Dragon: its creature type `Armored` is in no Scryfall catalog, so it has no constant. A type of our own would join every "choose a creature type" list and move old replays.
+- Omenpath to Naya: its land type `Omenpath` is in no Scryfall catalog, so it has no constant.
+- Temple of Khonshu (Darkhold Destiny, read 22.12.2026): enters tapped "unless you control a Dimension", and `Dimension` is in none of Scryfall's subtype catalogs yet. Once codegen writes the subtype, `EnterModifier::TappedUnless` says the rest; the card is written by hand.
+- Found by the reviews of 22.12.2026: the script says less than the card prints. Blink's token has no colour (printed black), Qala, Ajani's Pridemate leaves out "you control", Vault 12: The Necropolis "creature" in its third chapter, and Soul of Emancipation "other".
+- Card package 1 (22.12.2026):
+  - *Selvala, Heart of the Wilds*: "if its power is greater than each other creature's power" is read as an equality of two counts over the battlefield (the entering creature is among the strongest: 1 or 0; how many are). Once that creature has left, its last known power (CR 608.2h) is in neither count. Played: a 6/4 killed in response draws nothing beside a 2/3, and one that only ties draws.
+  - *Bilbo, Unexpected Adventurer*: a card from another player's graveyard "under its owner's control" is read as entering under yours. The fix (a missing `GainControl$` means the owner) also changes the text read for *Kenrith, the Returned King*, to what its hand-written file already says.
 
 ## Engine gaps
 
-- **Ascendant Acolyte** can have its old upkeep trigger double counters on the permanent that returned after a blink. The doubling effect checks the source object ID without its incarnation (CR 400.7).
+- Feast of Worms: "that land's controller sacrifices another land" needs a sacrifice choice that leaves out the land remembered as destroyed. The options of `SacrificeFilter` do not read `Filter::IsRemembered` (`resolve`); reading the resolution's remembered objects there is the whole change.
+- Durkwood Tracker: "If this creature is on the battlefield, it deals damage …" is asked as the ability resolves. `Condition::SourceInZone` asks the live object without its version, so a Tracker that was exiled and came back would answer yes, and `Condition::ObjectMatches` on the source reads its last known information, which always says yes (CR 400.7, 608.2h). A resolution reading of `SourceInZone` that goes through `resolve::subjects::on_battlefield` is the whole change; the reader rule for it is in b7e4a7da93, reverted.
+- Rhuk, Hexgold Nabber: "whenever an equipped creature you control … dies" never triggers. `Filter::Equipped` (`eval.rs`) reads live attachments, and the state-based actions unattach the Equipment before triggers are collected. `Filter::AttachedToBySource` beside it looks back into `ltb_attachments`; the same fallback is the whole change (CR 603.10a). *Stone Haven Outfitter*, *Koll, the Forgemaster* and *Gunner Conscript* stand in the pool with the same filter on their dies trigger and miss it too, so the fix belongs under a new rules revision.
+- Sekki, Seasons' Guide: `DamageRider::is_valid_op` refuses `Effect::RemoveCounters`, which its prevention rider removes the counters with.
 - **Hydra Trainer** allows exert as an attack cost before the linked targeted trigger is put on the stack. The generated body waits until an attack trigger resolves to ask about exerting (CR 508.1g, 607.2h, 701.43d).
 - **Last March of the Ents** permits any number of creature cards from hand. The generated choice rejects selections larger than 255 in games that can legally hold more eligible cards (CR 107.1c).
-- **Abzan Monument** reveals a basic land and puts it into hand before the shuffle. The generated search puts the shuffle first (CR 608.2c).
-- **Abzan Beastmaster**, **Deepwood Denizen**, and **Last March of the Ents** use draw instructions that need the owner decision when the drawn card is a commander (CR 903.9b).
-- **Grave Researcher // Reanimate**: when a legal target is prevented from entering the battlefield, `CaptureAffected` records no moved object, so the spell loses no life instead of life equal to that graveyard card's mana value.
-- **Mimeofacture** shuffles the searched library after the found card enters. The search resolver shuffles first. This can change a publicly visible top card before Aura host selection and miss shuffle triggers from the entering permanent.
-- **Night Dealings** (`9d52641e-b9ad-4781-a374-1d2868eb32a8`) and **Studious First-Year // Rampant Growth** (`58b0c737-0a84-4f9a-b3b7-300c5de43874`) shuffle before the found card moves when the printed order puts the move first. Night Dealings reveals and moves its find to hand. Rampant Growth moves its find to the battlefield tapped. The current public event order reverses the move and shuffle in both cases.
-- **Encouraging Aviator // Jump** and nine other cards with self-preparing abilities remain held in `data/held-back.tsv`. From rules revision 1 the engine gap is closed: an attack trigger of an Aviator that was blinked before it resolved no longer prepares the new object (CR 400.7). They join the pool with a card batch, not with the engine fix (09.12.2026): a card added to the pool shifts the training vocabulary, so every converted shard changes.
-- **Pack Hunt** (`3ee41993-9d14-43a8-bf92-433c4f3aab01`) stays a stub. Its search must reveal and put the finds into hand before shuffling. A found commander still needs its owner's choice to move it to the command zone instead of their hand (CR 903.9b).
-- Clash of the Eikons, Maelstrom Djinn: lore/time counters; the AI guard wants a regression first (#166).
+- **Metalworker** stays played in part, and **Sacellum Godspeaker**, though `Implemented`, has the same fault: the reveal makes no mana. `Amount::ThisWay` counts the journal after the `StackObjectResolved` of the resolving object, and a mana ability never has one (`resolve/this_way.rs`, `entries`), so the count is 0 (CR 605.3b). The fix gives a mana ability a start of its own to count from, behind a rules revision.
+- **Foreshadow** stays played in part: naming the right half of a split card ("Ice" for Fire // Ice) does not match, because the object keeps its left half's name off the stack (CR 709.4a gives it both). `Filter::NamedBySource` has the gap for every card that uses it (Predict, Cabal Therapy and others already in the pool); `resolve/names.rs` (`matches_name`) already compares Rooms by both names.
 - All 12 previously listed pure-paper engine-gap cards (`Comet Storm`, `Strength of the Tajuru`, `Zethi, Arcane Blademaster`, `Kolaghan's Command`, `Silumgar's Command`, `Behold the Beyond`, `Keldon Warcaller`, `Mind Unbound`, `Cruel Sadist`, `Geistflame Reservoir`, `Ayula, Queen Among Bears`, `Hourglass of the Lost`) are now resolved and promoted to `Coverage::Implemented` via `TargetReq::count_is_times_kicked`, `Effect::ExileTargetsWithCounters`, `counters::KICK`, non-mana/targeted `RemoveCounterSelfX` (CR 601.2b–c), `#166` lore-counter AI regressions, and full behavioral card tests.
+- Found by the reviews of 22.12.2026. These cards read in full and do not play as printed yet:
+  - "Each creature deals damage" is one damage event per dealer inside `ForEachMatching` instead of one for all: Moonlight Hunt, Case of the Gateway Express, Bartz and Boko, The Bears of Littjara.
+  - Damage to a player or creature and to others at once is dealt as two events: Chandra's Flame Wave, Chandra, Bold Pyromancer, Chandra, Flame's Fury.
+  - `AltCostPaid` is true after any alternative cost, not only after the one the card names: Rix Maadi Reveler (spectacle).
+  - Last known information is missing: Denry Klin, Editor in Chief (its counters), Breathkeeper Seraph (its pair).
+  - Several mana replacements on one tap apply in list order, where the controller chooses (CR 616.1): Reality Twist, Naked Singularity.
+  - `ObjectOfFirstTargetsPlayer` is never bound for a second target, so nothing can be chosen: Searing Blaze, Soul of Shandalar.
+  - "Destroyed this way" also counts what came back or replaced the destruction: Descent of the Dragons, Rampage of the Clans.
+  - Verdant Command counters every activated ability of a planeswalker, not only loyalty abilities. Sundering Archaic's converge counts 0, because the walk that records the colours spent does not read a trigger's target filter. Ember Gale misses a creature that arrives later in the turn (CR 611.2c).
+- Found by the reviews of the second bundle of 22.12.2026. The script says less than the card prints: Compleat Devotion leaves out "you control". The reader says something else than the card: Splash Portal asks for the creature type only after the blink, Blood for Bones does not leave the first card out of "another creature card", and Sandman, Shifting Scoundrel and Slimefoot and Squee return two cards in two events instead of one.
+- Found by the same reviews. These cards read in full and do not play as printed yet:
+  - Players decide and act one after the other, so a later one sees what an earlier one did (CR 101.4): The Death of Gwen Stacy, Raphael's Technique, Ruin Grinder, Variable Chaser // Arc of Fortune.
+  - "Opponents attacked this turn" is recorded only when a card asks, and the target requirements are not among those asked: Galvanizing Tenor, Martok, Hero of the Empire.
+  - "Each other" in a static power count is asked about the source: Heroes' Podium. `SharesAColorWith` and `SharesCreatureTypeWith` skip the candidate itself: Konda's Banner.
+  - Myrkul, Lord of Bones keeps the subtypes of types its copy no longer has. Decaying Soil's granted trigger sees the creature that switched it on (the stub says so, so a full run leaves it alone). Wildfire Howl's gift deals its damage as two events. Inferno Hellion's intervening "if" also asks that it is still on the battlefield. A "when you do" inside Shaun & Rebecca, Agents' mana ability never triggers. Worlds Within Worlds also counts what came back while it exiled.
+  - The client can't preview the targets of Reciprocate: no view says which creature dealt damage to you this turn.
+- Found by the reviews of the third bundle of 23.12.2026: the cards under "Third bundle" in `data/held-back.tsv`, each with its cause.
 
 ## Identity clashes
 
@@ -116,10 +65,10 @@ never a reason to edit a card by hand.
 - **Card-Forge 2e249914d01 regeneration (17.12.2026, `claude/fb1217-regen`)**: a full codegen run over the updated corpus (from bf2e330ee54) rewrote 96 pool files. The run plays 65 pool cards differently from rules revision 3; each keeps its old definition in `crates/cards/src/legacy`. It completed two readable stubs (*Mesmeric Fiend*, after its reveal was given the right field, and *Tayam, Luminous Enigma*) and admitted 15 new cards. What it does not land, and why:
   - *Not Dead After All*, *Reality Scramble*: upstream respelled their scripts. The first now runs a `RepeatEach` over `TriggeredNewCardLKICopy` with `AttachedTo$ RememberedLast`; the second compares `sharesCardTypeWith Targeted` without `RememberLKI$`. The reader reads neither spelling yet, so both are stubs from revision 3 (`reader-gap`). No offered precon lost a card: `decks-status` was unchanged by the run.
   - *Dodecapod*: read in full, but `xtask validate` `check_text` wants `Filter::ControlledByOpponent` beside `PutOntoBattlefieldOnOpponentDiscard`, as for the Loxodon Smiter family. It is held as a stub (`codegen --hold-back`, `lint-gap`).
-  - *Lazav, Familiar Stranger*, *Yuna's Decision*, *Warren Weirding*: the review found the current reader's output worse than the pool's files, which keep their older reading. A full run must not land these three until the reader is fixed (`reader-gap`):
-    - Lazav's "you may exile a card from a graveyard" becomes a `RepeatEach` in which every player exiles from their own graveyard.
-    - Yuna's "if you do" after "sacrifice a creature", and Warren Weirding's "if a Goblin is sacrificed this way", become `ForEachRemembered` over nontoken creatures, so a sacrificed token no longer counts. The `Card.<type>`-means-nontoken rule in `scriptgen/wave27c.rs` (`scope_guarantees_present`, Path B) is right for "if a creature card is put into a graveyard this way" (*Come Back Wrong*) and wrong for these two, *Gloomwidow's Feast* and *Redcap Melee*.
-  - *Isochron Scepter*, *Soul Foundry*, *Spellbinder*, *Prototype Portal*: their imprint ("you may exile …") came out as a `MayDo` inside the `MayDo` of the trigger's `OptionalDecider$ You`, so the player would be asked twice; their files keep the single question. The reader rule (`scriptgen/effects.rs`, the hand-to-exile fast path reading "you may exile" from the Oracle, beside `asks_already` in `scriptgen/triggers.rs`, which counts prose and `Optional$` but not `OptionalDecider$ You`) reaches 29 scripts, among them pool cards that already ask twice today (Academy Wall, Cryptoplasm, Goldmane Griffin) (`reader-gap`).
+  - *Lazav, Familiar Stranger*, *Yuna's Decision*, *Warren Weirding*: the review found the current reader's output worse than the pool's files, which kept their older reading. The reader writes all three as the pool has them since 23.12.2026:
+    - Lazav's "you may exile a card from a graveyard" became a `RepeatEach` in which every player exiles from their own graveyard, because the reminder text says "cards in their graveyards". The rule reads the text without reminders now.
+    - Yuna's "if you do" after "sacrifice a creature", and Warren Weirding's "if a Goblin is sacrificed this way", became `ForEachRemembered` over nontoken creatures, so a sacrificed token no longer counted. The `Card.<type>`-means-nontoken rule in `scriptgen/wave27c.rs` (`scope_guarantees_present`, Path B) is right for "if a creature card is put into a graveyard this way" (*Come Back Wrong*) and wrong for these two and *Redcap Melee*. The word "card" in the printed condition decides now (`this_way_names_a_card`).
+  - *Isochron Scepter*, *Soul Foundry*, *Spellbinder*, *Prototype Portal*: their imprint ("you may exile …") came out as a `MayDo` inside the `MayDo` of the trigger's `OptionalDecider$ You`, so the player would have been asked twice; their files kept the single question. Since 23.12.2026 a line that asks by itself is the one question of `OptionalDecider$ You` too (`asks_already` in `scriptgen/triggers.rs`). 24 pool cards asked twice until then and ask once from rules revision 6 (`docs/protocol.md`).
 - **The seven Esika cards' sentences (19.12.2026, `claude/replenish-codegen`)**: a full codegen run over Card-Forge d5ae75d13e3 completed two stubs (*Rowen*, whose Argon hold fell with the rule it lacked, and *Primitive Etchings*), admitted 16 cards and promoted *Stormtide Leviathan*. The seven files of 17.12.2026 above keep their older reading: the run rewrote them again and they were restored. What the new rules do not reach, refused by name:
   - "You **may** reveal the first card you draw each turn as you draw it" (*God-Eternal Kefnet*, *Inquisitor Eisenhorn*): a question in the middle of a draw (`engine-gap`).
   - "When ~ dies or is put into exile from the battlefield, you may put it into its owner's library third from the top" (*God-Eternal Bontu*, *Oketra*, *Rhonas*) and "return it to its owner's hand" (*Ashnod's Intervention*, *Kaya the Inexorable*): `Effect::MoveAndModify` finds the card in either zone and moves it to the battlefield only (`engine-gap`).

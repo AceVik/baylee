@@ -28,14 +28,14 @@ pub(crate) enum SettingsPress {
     ResetAllBindings,
     /// Flip one automation switch.
     ToggleAuto(baylee_client_core::prefs::AutoRule),
-    /// Return every card ability to manual responses.
-    ResetAbilityOrders,
+    /// Forget every answer the account keeps (`recall`).
+    ForgetAnswers,
     /// Goes on without asking when every pair of triggers is known.
     ToggleTriggerAccept,
     /// Forgets what the player taught about sorting triggers.
     ForgetTriggerOrders,
-    /// Forget one ability's policy.
-    ForgetAbility(baylee_core::ids::AbilityRef),
+    /// Forget one of them, by its place in the store.
+    ForgetAnswer(usize),
     /// Stop the table moving, or let it move again.
     ToggleMotion,
     /// Set how fast cards travel without affecting the turn timer.
@@ -44,10 +44,6 @@ pub(crate) enum SettingsPress {
     PickSky(baylee_client_core::sky::SkyMode),
     /// Turn the table up, down, or off.
     PickSound(baylee_client_core::cue::Loudness),
-    /// Choose the music's theme (per device; heard from the next bar).
-    PickMusicTheme(baylee_client_core::music::MusicTheme),
-    /// Recorded instrument bank.
-    PickMusicSamples(baylee_client_core::music::SampleSet),
     /// Put weather in the air over the table, or take it away.
     PickAtmosphere(baylee_client_core::atmosphere::Atmosphere),
     /// Turn one step of the phase rail red or green.
@@ -198,17 +194,6 @@ fn device(
     changed
 }
 
-fn music_choice(
-    settings: &mut Option<ResMut<crate::settings::ClientSettings>>,
-    update: impl FnOnce(&mut baylee_client_core::music::MusicLevel),
-) -> bool {
-    device(settings, |settings| {
-        let before = settings.music;
-        update(&mut settings.music);
-        before != settings.music
-    })
-}
-
 impl SettingsPress {
     /// A press on a device row (Graphics, Audio, Display, Privacy): the
     /// settings file written when it differs, and whether it changed —
@@ -258,12 +243,6 @@ impl SettingsPress {
                 s.audio.lower_music = !s.audio.lower_music;
                 true
             }),
-            SettingsPress::PickMusicSamples(samples) => {
-                music_choice(settings, |music| music.set_samples(samples))
-            }
-            SettingsPress::PickMusicTheme(theme) => {
-                music_choice(settings, |music| music.set_theme(theme))
-            }
             SettingsPress::TableLean(lean) => device(settings, |s| {
                 let differs = s.table.lean != lean;
                 s.table.lean = lean;
@@ -499,11 +478,8 @@ impl SettingsPress {
             SettingsPress::ResetAllBindings => {
                 prefs.edit().keymap = baylee_client_core::prefs::Keymap::standard();
             }
-            SettingsPress::ResetAbilityOrders => prefs.edit().ability_orders.clear(),
-            SettingsPress::ForgetAbility(ability) => prefs
-                .edit()
-                .ability_orders
-                .retain(|order| order.ability != ability),
+            SettingsPress::ForgetAnswers => prefs.edit().recall.clear(),
+            SettingsPress::ForgetAnswer(at) => prefs.edit().recall.forget_at(at),
             SettingsPress::ToggleTriggerAccept => {
                 let mut edit = prefs.edit();
                 edit.trigger_order.accept_known = !edit.trigger_order.accept_known;
@@ -569,8 +545,6 @@ impl SettingsPress {
             | SettingsPress::MuteUnfocused
             | SettingsPress::PriorityCue
             | SettingsPress::LowerMusic
-            | SettingsPress::PickMusicSamples(_)
-            | SettingsPress::PickMusicTheme(_)
             | SettingsPress::TableLean(_)
             | SettingsPress::ManaPayment(_)
             | SettingsPress::VisitCamera(_)

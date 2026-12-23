@@ -3,7 +3,7 @@ use super::{Aim, Retarget, TargetSpec};
 use crate::{eval, object::GameObject, state::GameState};
 
 fn is_pair(obj: &GameObject) -> bool {
-    [obj.target_req, obj.second_target_req()]
+    [obj.target_req(), obj.second_target_req()]
         .into_iter()
         .flatten()
         .any(|req| matches!(req.spec, TargetSpec::Object(filter) if eval::target_pair::reads_pair(filter)))
@@ -100,7 +100,7 @@ mod tests {
         let req = TargetReq::one(TargetSpec::Object(&PAIR));
         let object = state.object_mut(spell).unwrap();
         object.targets.push(wolf);
-        object.target_req = Some(req);
+        object.set_target_req(Some(req));
         object.set_second(smallvec::smallvec![other_wolf], Some(req));
         let aim = |id| Aim::Object(state.source_identity(id).unwrap());
         let mut retarget = Retarget {
@@ -110,6 +110,7 @@ mod tests {
             now: Vec::new(),
             copy: false,
             players_only: false,
+            one: None,
         };
         let object = state.object(spell).unwrap();
         assert!(

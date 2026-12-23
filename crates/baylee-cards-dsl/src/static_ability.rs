@@ -10,10 +10,11 @@ use crate::KeywordSet;
 use crate::filter::Filter;
 use baylee_core::color::{Color, ColorSet};
 use baylee_core::ids::SubtypeId;
+use baylee_core::mana::ManaColor;
 use baylee_core::types::TypeSet;
 
 /// The characteristic layers (CR 613.1), in application order.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, crate::Parts)]
 pub enum Layer {
     /// 1: copy effects.
     Copy,
@@ -59,7 +60,7 @@ pub const LAYERS: [Layer; 11] = [
 ];
 
 /// How a continuous replacement changes a damage amount.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum DamageAmountReplacement {
     /// Limit the damage to at most this amount.
     Cap(u32),
@@ -88,7 +89,7 @@ pub enum DamageAmountReplacement {
 /// How [`ReplacementRule::ReplaceMultiDraw`] transforms a multi-card draw
 /// instruction before it breaks into individual card draws (`CR 121.2`,
 /// `CR 614.11`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum MultiDrawReplacementKind {
     /// "Instead you and that player each draw a card" (*Alms Collector*;
     /// draws are queued in APNAP order per `CR 121.2c`).
@@ -99,7 +100,7 @@ pub enum MultiDrawReplacementKind {
 
 /// One-shot next-draw replacement created by a resolving spell or ability
 /// (`CR 614.1a`, `CR 616.1`; *Words of Worship*, *Words of Wilding*).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum NextDrawReplacement {
     /// "You gain `N` life instead" (*Words of Worship*).
     GainLife(u16),
@@ -109,7 +110,7 @@ pub enum NextDrawReplacement {
 
 /// Alternate destination when [`Modifier::ReplaceBattlefieldEntry`] replaces an
 /// object entering the battlefield (`CR 614.1c`, `CR 614.6`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum EntryInsteadZone {
     /// Exile the object instead of putting it onto the battlefield
     /// (*Containment Priest*, *Primeval Spawn*, *Hallowed Moonlight*, *Mistcaller*).
@@ -120,7 +121,7 @@ pub enum EntryInsteadZone {
 
 /// Provenance condition tested by [`Modifier::ReplaceBattlefieldEntry`] before
 /// an object reaches the battlefield.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum EntryPredicate {
     /// The entering permanent was not cast (*Containment Priest*, *Hallowed
     /// Moonlight*, *Mistcaller*).
@@ -135,7 +136,7 @@ pub enum EntryPredicate {
 
 /// Non-exile destination for [`ReplacementRule::RedirectGraveyard`]
 /// (`CR 614.1a`, `CR 614.6`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum GraveyardRedirectDest {
     /// Return to its owner's hand instead (*Necromancer's Magemark*).
     Hand,
@@ -150,7 +151,7 @@ pub enum GraveyardRedirectDest {
 
 /// Additional immediate action performed when a graveyard-exile replacement
 /// exiles a card or creature (`CR 614.6`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum GraveyardExileRider {
     /// Put `count` counters of `kind` on the exiled card (*Darigaaz
     /// Reincarnated*: 3 egg counters; *Ravenloft Adventurer*: 1 hit counter).
@@ -184,7 +185,7 @@ pub enum GraveyardExileRider {
 /// Granularity at which [`Modifier::ReplaceOrPreventDamageScopedWithThen`]
 /// groups simultaneous damage parts into prevention/replacement candidates and
 /// rider executions (`CR 615.5`, `CR 616.1`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum DamageRiderScope {
     /// One application per recipient across the damage batch (same as
     /// [`Modifier::ReplaceOrPreventDamageWithThen`]).
@@ -202,7 +203,7 @@ pub enum DamageRiderScope {
 /// How a [`Modifier::ModifyLifeGain`] changes the amount of a life gain
 /// (CR 614.1a: "you gain twice that much life instead", "that much life
 /// plus 1 instead").
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum LifeGainOp {
     /// Multiply the gain (*Boon Reflection*, *Rhox Faithmender*,
     /// *Alhammarret's Archive*: "twice that much").
@@ -238,7 +239,7 @@ impl LifeGainOp {
 
 /// Which damage recipients a [`Modifier::MultiplyDamageFrom`] or
 /// [`Modifier::AddDamageFrom`] replacement applies to (CR 614.1a).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum DamageRecipients {
     /// Any permanent or player ("to any target", "to a permanent or player",
     /// Furnace of Rath, Fiery Emancipation, Mechanized Warfare).
@@ -254,7 +255,8 @@ pub enum DamageRecipients {
 }
 
 /// What a continuous effect changes.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+#[part(Modifier)]
 pub enum Modifier {
     /// Replace the affected incarnation's next destruction by clearing its damage.
     /// The enclosing continuous effect supplies the lifetime and exact recipient.
@@ -755,8 +757,11 @@ pub enum Modifier {
     /// (`prevention::absorb`). Damage that can't be prevented still takes
     /// the counters and is dealt in full (CR 615.12).
     CountersPreventDamage(crate::CounterKind),
-    /// The effect's opponents can't search libraries (Ashiok, Dream
-    /// Render).
+    /// "Spells and abilities your opponents control can't cause their
+    /// controller to search their library" (Ashiok, Dream Render): each
+    /// opponent's own search of their own library, by an effect of theirs.
+    /// A player whom somebody else's effect has search is not stopped; "can't
+    /// search libraries" is [`crate::StaticRule::CantSearchLibraries`].
     OpponentsCantSearch,
     /// Opponents search only the top N cards of any library they search.
     OpponentsSearchTop(u8),
@@ -2409,7 +2414,7 @@ pub enum Modifier {
         /// When `true`, applies only during `who`'s turn.
         your_turn_only: bool,
     },
-    /// Activated keyword abilities of kind `keyword` (`Boast`, `Ninjutsu`)
+    /// Activated keyword abilities of kind `keyword`
     /// activated by `who` cost `amount` less generic mana (`CR 602.2b`;
     /// *Dragonkin Berserker*, *Silver-Fur Master*). Appended to preserve
     /// replay identities.
@@ -2531,10 +2536,148 @@ pub enum Modifier {
     /// Opponents of the effect's controller cannot activate abilities of
     /// matching permanents, including abilities any player can activate.
     OpponentsCantActivate,
+    // --- lane "statics" ---
+    /// One rule of the game that the ability changes for what its filter names,
+    /// or for the players the rule names itself (CR 604.1, 613.11). Appended to
+    /// preserve replay identities.
+    Rule(crate::static_rule::StaticRule),
+    /// Replicate with a printed cost (CR 702.56a), granted on the stack:
+    /// "artifact spells you cast have replicate {2}{U}". Appended to preserve
+    /// replay identities.
+    GrantReplicate(baylee_core::mana::ManaCost),
+    /// Harmonize with a printed cost (CR 702.180a), said by the card itself in
+    /// its graveyard: "you may cast this card from your graveyard by paying
+    /// [cost] and tapping up to one untapped creature you control …". Beside
+    /// [`Self::GrantsHarmonizeManaCost`], whose cost is the mana cost. Appended
+    /// to preserve replay identities.
+    Harmonize(baylee_core::mana::ManaCost),
+    /// The affected object is the colour its source chose as it entered, and
+    /// no other (Alloy Golem, Shifting Sky; layer 5). Appended to preserve
+    /// replay identities.
+    SetColorToChosen,
+    /// "You may spend mana as though it were mana of any color to cast
+    /// [spells the filter names] or to activate abilities of [permanents it
+    /// names] you control" (CR 609.4b): the effect's controller may, on those
+    /// alone. Appended to preserve replay identities.
+    SpendManaOn {
+        /// The spells and sources meant, `Filter::This` for the card's own.
+        filter: &'static crate::Filter,
+        /// Whether it is said of casting.
+        spells: bool,
+        /// Whether it is said of activating.
+        abilities: bool,
+        /// The one kind of mana it is said of ("spend blue mana as though …");
+        /// `None` is every kind.
+        from: Option<baylee_core::mana::ManaColor>,
+        /// "Any type" pays for colourless too, "any color" does not.
+        any_type: bool,
+    },
+    /// "… has [ability] and loses all other abilities" (Imprisoned in the
+    /// Moon): [`Self::LoseAllAbilities`], but what the same source grants with
+    /// the same timestamp stands (CR 613.7). Written before the grants.
+    /// Appended to preserve replay identities.
+    LoseAllOtherAbilities,
+    /// "… is a [subtypes] [types] and loses all other card types"
+    /// (CR 205.1a, layer 4). Beside [`Self::BecomeTypes`], which keeps no
+    /// subtype at all, this keeps those that belong to a card type the object
+    /// still has (a Plains under Imprisoned in the Moon stays a Plains), and
+    /// lets the named ones replace the others of their own set. Appended to
+    /// preserve replay identities.
+    BecomeOnly {
+        /// The card types it has from now on.
+        types: baylee_core::types::TypeSet,
+        /// The subtypes named with them.
+        subtypes: &'static [baylee_core::ids::SubtypeId],
+    },
+    /// "… loses all land types" (Lithoform Blight, layer 4), and with them the
+    /// mana abilities of the basic ones (CR 305.6). Appended to preserve
+    /// replay identities.
+    LoseLandTypes,
+    // --- end of lane "statics" ---
+    // Lane filters.
+    /// These players have shroud: they can't be the targets of spells or
+    /// abilities, their own and their teammates' included (CR 702.18a). What
+    /// ignores hexproof does not ignore it. Appended to preserve replay
+    /// identities.
+    PlayerShroud {
+        /// Affected players relative to the effect's controller.
+        who: crate::PlayerRel,
+    },
+    /// Changes the maximum hand size of these players. Every such effect
+    /// applies in timestamp order (CR 613.11), one that sets it beside one
+    /// that raises or lowers it: a number added to no maximum leaves none, and
+    /// the total is not below zero (CR 107.1b). Appended to preserve replay
+    /// identities.
+    MaxHandSize {
+        /// Affected players relative to the effect's controller.
+        who: crate::PlayerRel,
+        /// What it does to their maximum.
+        change: HandSizeChange,
+    },
+    // Lane "faults" (22.12.2026), all appended to preserve replay identities.
+    /// "You don't lose unspent red mana as steps and phases end" (Leyline
+    /// Tyrant, Upwelling; CR 106.4, 500.5). An effect that empties a pool
+    /// still does.
+    UnspentManaStays {
+        /// Whose mana, relative to the effect's controller.
+        who: crate::PlayerRel,
+        /// Mana of this type only, or all of it.
+        color: Option<ManaColor>,
+    },
+    /// "If you would lose unspent mana, that mana becomes colorless instead"
+    /// (Horizon Stone, Kruphix; CR 614.1a), however it would be lost.
+    UnspentManaBecomes(ManaColor),
+    /// "Enchanted creature can't become untapped" (Frozen in Ice): no untap
+    /// step, effect or cost untaps it, and nothing that would happen instead
+    /// of untapping happens (CR 101.2, 614.17). [`Self::DoesNotUntap`] is
+    /// about the untap step alone.
+    CantBecomeUntapped,
+    /// "If [the affected permanent] would be destroyed, instead …"
+    /// (CR 701.8, 614.1a).
+    InsteadOfDestruction(DestructionInstead),
+    /// "If a creature you control would connive, instead you draw a card,
+    /// then that creature connives" (Leader, Super-Genius).
+    DrawBeforeConniving,
+    // Lane "triggers2", appended to preserve replay identities.
+    /// "Attacks an opponent with the most life among your opponents each
+    /// combat if able": [`Self::MustAttackPlayer`] with the attacked player,
+    /// planeswalker or battle described instead of related, read as attackers
+    /// are declared (CR 508.1d).
+    MustAttackDefender(crate::DefenderIs),
+    // --- lane hand (22.12.2026) ---
+    /// Emerge (CR 702.119a) with an emerge cost equal to the spell's mana
+    /// cost, granted on the stack: "each sea monster spell you cast has
+    /// emerge. The emerge cost is equal to its mana cost" (*Xeketh, Revenist
+    /// Faithful*), "each creature spell you cast has emerge" (*Herigast,
+    /// Erupting Nullkite*). Beside an emerge the card prints it is a second
+    /// way to cast the spell, never instead of it. Appended to preserve
+    /// replay identities.
+    GrantEmergeCardManaCost,
+    // Lane "zones", 22.12.2026.
+    /// [`Self::MustAttackPlayer`] for a player only the resolution knew ("…
+    /// until the end of your next turn, target creature attacks that player
+    /// each combat if able"). The engine writes it; no card prints it.
+    MustAttackSeats(baylee_core::ids::SeatSet),
+    // Lane "effects".
+    /// "[It] loses all creature types" (Nameless Inversion). A type another
+    /// effect gives it afterwards stays (CR 613.7).
+    LoseAllCreatureTypes,
+}
+
+/// What happens to a permanent instead of being destroyed
+/// ([`Modifier::InsteadOfDestruction`]).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum DestructionInstead {
+    /// All its counters of a kind are removed, and all damage dealt to it is
+    /// healed (`Dr. Leonard "Bones" McCoy`).
+    RemoveCountersAndHeal(crate::CounterKind),
+    /// The source of the effect is sacrificed, and the permanent gains
+    /// indestructible until end of turn (Harmonious Emergence).
+    SacrificeSourceForIndestructible,
 }
 
 /// Which defenders an attack-tax static ability protects (`CR 508.1h`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum AttackTaxTarget {
     /// Only the ability's controller (*Propaganda*, *Ghostly Prison*,
     /// *Collective Restraint*, *Elephant Grass*).
@@ -2550,16 +2693,85 @@ pub enum AttackTaxTarget {
 }
 
 /// Keyword ability family matched by [`Modifier::ActivatedAbilitiesWithKeywordCostLess`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ActivatedAbilityKind {
     /// Boast abilities (`CR 702.142a`).
     Boast,
     /// Ninjutsu / Commander ninjutsu abilities (`CR 702.49a`).
     Ninjutsu,
+    /// Power-up abilities, which cost less by their permanent's mana cost on
+    /// the turn it entered (*Hulk, Gamma Goliath*). Appended to preserve
+    /// replay identities.
+    PowerUp,
+    // --- lane "statics" ---
+    /// Equip abilities (CR 702.6a).
+    Equip,
+    /// Crew abilities (CR 702.122a).
+    Crew,
+    /// Cycling and typecycling abilities (CR 702.29a, 702.29e).
+    Cycling,
+    // --- end of lane "statics" ---
+}
+
+impl ActivatedAbilityKind {
+    /// Whether `ability` is one of this kind, read off what the keyword stands
+    /// for: a definition holds no keyword's name.
+    #[must_use]
+    pub fn names(self, ability: &crate::AbilityDef) -> bool {
+        use crate::{AbilityDef, ActivationLimit, ActivationTiming, CostPart, Effect};
+        // No other ability is printed with that reduction, and every power-up
+        // ability has it.
+        const POWER_UP: Option<crate::CostReduction> =
+            Some(crate::CostReduction::OwnManaCostIfEnteredThisTurn);
+        let (cost, effects, timing, limit, reduction) = match ability {
+            AbilityDef::Activated {
+                cost,
+                effects,
+                timing,
+                limit,
+                cost_reduction,
+                ..
+            }
+            | AbilityDef::ActivatedConditional {
+                cost,
+                effects,
+                timing,
+                limit,
+                cost_reduction,
+                ..
+            } => (cost, *effects, *timing, *limit, *cost_reduction),
+            // Of these only a power-up ability is printed with modes.
+            AbilityDef::ModalActivated { cost_reduction, .. } => {
+                return self == Self::PowerUp && *cost_reduction == POWER_UP;
+            }
+            _ => return false,
+        };
+        match self {
+            Self::Boast => limit == ActivationLimit::Boast,
+            Self::Ninjutsu => {
+                cost.parts.contains(&CostPart::ReturnUnblockedAttacker)
+                    || effects
+                        .iter()
+                        .any(|effect| matches!(effect, Effect::PutNinjutsuOntoBattlefield))
+            }
+            // "Attach this Equipment to target creature you control" at instant
+            // speed is another ability of an Equipment that has equip beside it.
+            Self::Equip => {
+                timing == ActivationTiming::SorcerySpeed
+                    && matches!(effects, [Effect::AttachSelf { .. }])
+            }
+            Self::Crew => cost
+                .parts
+                .iter()
+                .any(|part| matches!(part, CostPart::Crew(_))),
+            Self::Cycling => ability.is_cycling(),
+            Self::PowerUp => reduction == POWER_UP,
+        }
+    }
 }
 
 /// Target characteristic read by [`Modifier::EquipCostsLessByTargetAmount`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum EquipTargetMetric {
     /// Target creature's power, floored at 0 (*Belt of Giant Strength*).
     Power,
@@ -2570,7 +2782,7 @@ pub enum EquipTargetMetric {
 }
 
 /// Target-dependent condition read by [`Modifier::ReduceCostIfTargetsCheck`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum TargetCostCheck {
     /// At least one chosen target's controller has at least `u32` cards in
     /// their graveyard (*Lullmage's Domination*).
@@ -2582,7 +2794,7 @@ pub enum TargetCostCheck {
 
 /// Keyword alternative-cost modes opened from a graveyard by
 /// [`Modifier::MayCastFromGraveyardUsingAlt`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum GraveyardAltKind {
     /// Mutate (`CR 702.140a`; *Brokkos, Apex of Forever*).
     Mutate,
@@ -2595,7 +2807,7 @@ pub enum GraveyardAltKind {
 }
 
 /// Miracle cost specification granted by [`Modifier::GrantMiracle`] (`CR 702.94a`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum MiracleGrant {
     /// Fixed miracle mana cost (*Lorehold, the Historian*: `{2}`, *Molecule Man*: `{0}`).
     Fixed(baylee_core::mana::ManaCost),
@@ -2606,7 +2818,7 @@ pub enum MiracleGrant {
 }
 
 /// Mana-spending color-washing mode attached to [`ZonePlayGrant`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ZonePlayManaSpending {
     /// No extra mana-spending permission beyond normal board rules.
     Exact,
@@ -2622,7 +2834,7 @@ pub enum ZonePlayManaSpending {
 }
 
 /// Extra rider attached to spells cast (or lands played) via [`ZonePlayGrant`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ZonePlayCastRider {
     /// No extra rider.
     None,
@@ -2642,10 +2854,13 @@ pub enum ZonePlayCastRider {
     /// battlefield, exile it instead of putting it anywhere else." (*The Eighth
     /// Doctor*). Applies to both cast permanent spells and played lands.
     GrantLeaveExileReplacement,
+    // Lane "zones", 22.12.2026.
+    /// "Each land played this way enters tapped." A spell is not touched.
+    LandsEnterTapped,
 }
 
 /// Extended zone-scoped cast/play permission (`CR 118.9`, `CR 601.3e`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct ZonePlayGrant {
     /// Which players may use this permission/alternative cost.
@@ -2676,9 +2891,83 @@ pub struct ZonePlayGrant {
     pub mana_cost_must_contain: Option<baylee_core::color::ColorSet>,
 }
 
+impl ZonePlayGrant {
+    /// "You may cast that card": you, from exile, at its normal cost and the
+    /// normal times. The grant of [`crate::Effect::PlayRemembered`].
+    #[must_use]
+    pub const fn exiled() -> Self {
+        Self {
+            who: crate::effect::PlayerRel::You,
+            zones: AltCastZones::Zones(&[crate::ZoneRef::Exile]),
+            grant_zone_permission: true,
+            allow_lands: false,
+            with_flash: false,
+            max_mana_value: None,
+            once_per_turn: false,
+            price: AltCastPrice::Normal,
+            mana_spending: ZonePlayManaSpending::Exact,
+            rider: ZonePlayCastRider::None,
+            your_turn_only: false,
+            as_sorcery_only: false,
+            mana_cost_must_contain: None,
+        }
+    }
+
+    /// "Play" and not only "cast": a land may be played too (CR 601.1a).
+    #[must_use]
+    pub const fn with_lands(mut self) -> Self {
+        self.allow_lands = true;
+        self
+    }
+
+    /// Given to every player `who` names, each for the cards they own.
+    #[must_use]
+    pub const fn to_owners(mut self, who: crate::effect::PlayerRel) -> Self {
+        self.who = who;
+        self.zones = AltCastZones::OwnExile;
+        self
+    }
+
+    /// From the zones named instead of exile.
+    #[must_use]
+    pub const fn from_zones(mut self, zones: AltCastZones) -> Self {
+        self.zones = zones;
+        self
+    }
+
+    /// What a spell cast this way costs.
+    #[must_use]
+    pub const fn priced(mut self, price: AltCastPrice) -> Self {
+        self.price = price;
+        self
+    }
+
+    /// How mana may be spent on a spell cast this way.
+    #[must_use]
+    pub const fn spending(mut self, mana: ZonePlayManaSpending) -> Self {
+        self.mana_spending = mana;
+        self
+    }
+
+    /// What happens to what is played this way.
+    #[must_use]
+    pub const fn riding(mut self, rider: ZonePlayCastRider) -> Self {
+        self.rider = rider;
+        self
+    }
+
+    /// Usable once each turn.
+    #[must_use]
+    pub const fn once_each_turn(mut self) -> Self {
+        self.once_per_turn = true;
+        self
+    }
+}
+
 /// Quantity evaluated during CR 601.2f spell cost determination by
 /// [`Modifier::AdjustSpellCostByCast`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+#[part(Metric)]
 pub enum SpellCastMetric {
     /// Number of distinct targets chosen for the spell (objects and players
     /// deduplicated across all target clauses; *Hinata, Dawn-Crowned*, CR 601.2c,
@@ -2717,7 +3006,7 @@ pub enum SpellCastMetric {
 }
 
 /// Donor zone(s) scanned by [`Modifier::GainActivatedAbilitiesOf`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum AbilityDonorZone {
     /// Permanents on the battlefield (*Experiment Kraj*, *Manascape Refractor*, *Marvin*).
     Battlefield,
@@ -2734,7 +3023,8 @@ pub enum AbilityDonorZone {
 }
 
 /// Candidate origin zones for [`Modifier::MayCastWithAltCost`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+#[part(CastZones)]
 pub enum AltCastZones {
     /// Any zone (`Hand`, `Graveyard`, `Library`, `Exile`, `Command`) — commonly
     /// paired with `grant_zone_permission: false` (*As Foretold*, *Fires of
@@ -2750,11 +3040,14 @@ pub enum AltCastZones {
     /// Cards in exile exiled by the casting player (`Rider::ExiledBy(player)`;
     /// *Haldan, Avid Arcanist*). Appended to preserve replay identities.
     ExiledByYou,
+    // Lane "zones", 22.12.2026.
+    /// Cards in exile the casting player owns ("its owner may play it").
+    OwnExile,
 }
 
 /// Alternative price paid rather than a spell's mana cost under
 /// [`Modifier::MayCastWithAltCost`] (`CR 118.9`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum AltCastPrice {
     /// Pay `ManaCost` rather than the spell's mana cost (`ManaCost::ZERO`
     /// for *As Foretold* / *Fires of Invention* / *Aluren* / *Omniscience*;
@@ -2778,7 +3071,7 @@ pub enum AltCastPrice {
 }
 
 /// What a [`Modifier::CharacteristicPT`] counts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, crate::Parts)]
 pub enum PtCount {
     /// A fixed constant (People of the Woods' power `1` in `1/*`).
     Fixed(u16),
@@ -2888,6 +3181,42 @@ pub enum PtCount {
     /// Counters of the named kind on the affected object (Clamavus, Toxrill).
     /// Appended to preserve replay identities.
     CountersOnAffected(crate::CounterKind),
+    /// Unspent mana in the pool of the effect's controller, of one type or of
+    /// all (Omnath, Locus of Mana; lane "faults"). Appended to preserve replay
+    /// identities.
+    UnspentMana(Option<ManaColor>),
+    // Lane filters.
+    /// A number an effect counts too: your devotion to red (Anax), the cards
+    /// you drew this turn (Duelist of the Mind). It is read off the board as
+    /// it is, so the amount must not ask for a power, a toughness or anything
+    /// only a resolution knows. Appended to preserve replay identities.
+    Of(&'static crate::effect::Amount),
+    /// Two counts together: "the number of Elves you control plus the number
+    /// of Elf cards in your graveyard" (Abomination of Llanowar). Appended to
+    /// preserve replay identities.
+    Sum(&'static PtCount, &'static PtCount),
+    // --- lane "values" ---
+    /// The highest life total among players matching the relation who are
+    /// still in the game, zero if there is none (Malignus, Scourge of the
+    /// Skyclaves). Appended to preserve replay identities.
+    HighestLifeTotal(crate::PlayerRel),
+    /// Half of another count, rounded up (CR 107.1a). Appended to preserve
+    /// replay identities.
+    HalfRoundedUp(&'static PtCount),
+    // --- end of lane "values" ---
+}
+
+/// What [`Modifier::MaxHandSize`] does to a maximum hand size.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum HandSizeChange {
+    /// "Players have no maximum hand size."
+    Unlimited,
+    /// "Your maximum hand size is two." A count below zero is zero.
+    Set(PtCount),
+    /// "Your maximum hand size is increased by one."
+    Plus(u8),
+    /// "Each opponent's maximum hand size is reduced by two."
+    Minus(u8),
 }
 
 impl Modifier {
@@ -2962,6 +3291,7 @@ impl Modifier {
             | Self::AddSubtype(_)
             | Self::AllCreatureTypes
             | Self::ReplaceCreatureTypes(_)
+            | Self::LoseAllCreatureTypes
             | Self::AllBasicLandTypes
             | Self::SetLandType(_)
             | Self::SetLandTypeToChosen
@@ -2970,10 +3300,12 @@ impl Modifier {
             | Self::AddChosenSubtype
             | Self::BecomeType { .. }
             | Self::BecomeTypes { .. }
+            | Self::BecomeOnly { .. }
+            | Self::LoseLandTypes
             | Self::AddTypeIfCountersAtLeast { .. }
             | Self::CopyLastExiledCreaturePTAndSubtypes => Layer::Type,
             // Layer 5: color-changing effects.
-            Self::AddColor(_) | Self::SetColor(_) => Layer::Color,
+            Self::AddColor(_) | Self::SetColor(_) | Self::SetColorToChosen => Layer::Color,
             // Layer 6: ability-adding and -removing effects.
             Self::AddKeyword(_)
             | Self::RemoveKeyword(_)
@@ -2982,6 +3314,7 @@ impl Modifier {
             | Self::LoseAllBandsWithOther
             | Self::CantHaveKeywords(_)
             | Self::LoseAllAbilities
+            | Self::LoseAllOtherAbilities
             | Self::AddKeywordIfCountersAtLeast { .. }
             | Self::GrantActivated { .. }
             | Self::GrantActivatedDefinition(_)
@@ -3002,8 +3335,11 @@ impl Modifier {
             | Self::GrantCascade(_)
             | Self::GrantCasualty(_)
             | Self::GrantReplicateCardManaCost
+            | Self::GrantReplicate(_)
+            | Self::Harmonize(_)
             | Self::GrantRipple(_)
             | Self::GrantBlitzCardManaCost
+            | Self::GrantEmergeCardManaCost
             | Self::GrantProwl(_)
             | Self::GrantFreerunning(_)
             | Self::GrantMiracle(_)
@@ -3095,6 +3431,12 @@ impl Modifier {
             | Self::ExtraLandDrops(_)
             | Self::OpponentsCastAsSorcery
             | Self::OpponentsCantActivate
+            | Self::UnspentManaStays { .. }
+            | Self::UnspentManaBecomes(_)
+            | Self::CantBecomeUntapped
+            | Self::InsteadOfDestruction(_)
+            | Self::DrawBeforeConniving
+            | Self::MustAttackDefender(_)
             | Self::CantActivate
             | Self::CantActivateNonMana
             | Self::ChosenNameCantActivate
@@ -3193,11 +3535,14 @@ impl Modifier {
             | Self::AttacksAloneOnly
             | Self::BoastTwice
             | Self::PlayerHexproof { .. }
+            | Self::PlayerShroud { .. }
+            | Self::MaxHandSize { .. }
             | Self::SpellsHaveFlash(_)
             | Self::SorceriesHaveFlash
             | Self::ManaIsAnyColor
             | Self::SpendManaAs { .. }
             | Self::SpendManaAsAnyColor
+            | Self::SpendManaOn { .. }
             | Self::RevealsFirstDrawOnOwnTurns
             | Self::RevealsFirstDrawEachTurn
             | Self::SearchTakeover
@@ -3243,6 +3588,7 @@ impl Modifier {
             | Self::ActivatedAbilitiesCostLess { .. }
             | Self::FirstSpellEachTurnCostAdjust { .. }
             | Self::MustAttackPlayer(_)
+            | Self::MustAttackSeats(_)
             | Self::ModifyLifeGain { .. }
             | Self::PreventDamageRemovingCounters { .. }
             | Self::PreventDamageToAffectedIfAtMost(_)
@@ -3298,14 +3644,16 @@ impl Modifier {
             | Self::CommanderTaxReplacedWithLife { .. }
             | Self::RaiseCostIfTargetsYouOrPermanent { .. }
             | Self::AdjustSpellCostBeyondFirstTarget { .. }
-            | Self::ReduceCostIfTargetsCheck { .. } => Layer::Text,
+            | Self::ReduceCostIfTargetsCheck { .. }
+            // Lane "statics": a rule of the game is in no layer.
+            | Self::Rule(_) => Layer::Text,
         }
     }
 }
 
 /// A static ability on a card: `modifier` applies to objects matching
 /// `filter` starting on `layer`, while the source is in its declared zone.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub struct StaticAbility {
     /// Zone in which this source's ability functions; independent of recipient filters.
     pub source_zone: crate::ZoneRef,
@@ -3359,7 +3707,7 @@ impl StaticAbility {
 }
 
 /// How long a created continuous effect lasts.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum Duration {
     /// While the source permanent is on the battlefield.
     WhileSourceOnBattlefield,
@@ -3432,6 +3780,22 @@ pub enum Duration {
     },
     /// Lasts until the cleanup step of the effect controller's next turn.
     UntilEndOfYourNextTurn,
+    // Lane "zones", 23.12.2026.
+    /// "Until this card is cast from exile", from an ability that exiled its
+    /// own card. A source that leaves exile another way is no longer that
+    /// card (CR 400.7), and the effect then never ends.
+    UntilCastFromExile,
+    // Lane effects2.
+    /// "The next spell you cast this turn ...": until the effect's
+    /// controller casts a spell its filter matches, and no longer than this
+    /// turn. Only an effect with a filter can last like this
+    /// ([`crate::Effect::AddGlobalTempModifier`]).
+    UntilNextMatchingSpell,
+    /// "During their next turn", about one player's creatures: it begins with
+    /// the next turn of the player the effect is about and ends with it.
+    /// Until then the effect waits. [`crate::Effect::CantAttackYouNextTurn`]
+    /// registers it.
+    DuringAffectedPlayersNextTurn,
 }
 
 impl Duration {
@@ -3444,7 +3808,7 @@ impl Duration {
 /// Arithmetic modification applied by a counter-placement replacement effect
 /// (CR 614.1a, CR 616.1; Hardened Scales, Winding Constrictor, Vorinclex,
 /// Monstrous Raider, Pir, Imaginative Rascal).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum CounterReplaceOp {
     /// Add `n` additional counters of each placed kind ("that many plus N").
     Add(u16),
@@ -3458,7 +3822,7 @@ pub enum CounterReplaceOp {
 
 /// Replacement rules and trigger modification (CR 614; Doubling Season,
 /// Panharmonicon, Elesh Norn, Roaming Throne).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ReplacementRule {
     /// Reveal your would-be draw; matching cards go to the graveyard instead.
     RevealDrawPutMatchingInGraveyard(&'static Filter),
@@ -3972,12 +4336,68 @@ pub enum ReplacementRule {
         /// New base toughness.
         toughness: i16,
     },
+    // Lane "faults" (22.12.2026), all appended to preserve replay identities.
+    /// "If one or more Food tokens would be created under your control,
+    /// instead create one of each of these": each matching token is replaced
+    /// by one of every kind (CR 614.1a).
+    TokensBecomeOneOfEach {
+        /// Whose tokens, relative to the source's controller.
+        controller_filter: &'static Filter,
+        /// Which tokens are replaced.
+        token_filter: &'static Filter,
+        /// One of each of these is created instead.
+        tokens: &'static [&'static crate::TokenDef],
+        /// Asked as the tokens would be created.
+        condition: Option<crate::Condition>,
+    },
+    /// "If a creature you control would enter while you control an attacking
+    /// creature, instead it enters tapped and attacking": its controller
+    /// chooses what it attacks as it enters (CR 508.4).
+    EnterTappedAttacking {
+        /// Prospective permanents affected.
+        filter: &'static Filter,
+        /// Asked of the source and its controller as each would enter.
+        condition: crate::ability::Condition,
+    },
+    /// "If you would draw a card, (you may) … instead", card by card
+    /// (CR 121.6, 614.11).
+    DrawInstead {
+        /// "You may".
+        optional: bool,
+        /// What happens instead of the draw.
+        instead: DrawInstead,
+    },
+    // Lane mixed2.
+    /// "Artifacts and creatures entering don't cause abilities to trigger"
+    /// (*Torpor Orb*): what entered decides, not whose ability it is, as in
+    /// [`Self::TriggerSuppress`]. Appended to preserve replay identities.
+    EntryTriggerSuppress(&'static Filter),
+}
+
+/// What [`ReplacementRule::DrawInstead`] does with one draw.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum DrawInstead {
+    /// "Put a study counter on this."
+    Counter(crate::CounterKind),
+    /// "Choose land or nonland and reveal cards from the top of your library
+    /// until you reveal a card of the chosen kind. Put that card into your
+    /// hand and the others on the bottom of your library."
+    RevealUntilKind {
+        /// "In a random order", else in any order.
+        random_order: bool,
+    },
+    /// "Return a card from your graveyard to your hand. If you can't, you
+    /// lose the game."
+    ReturnFromGraveyardOrLose,
+    /// "Exile the top card of your library face down", among the cards
+    /// exiled with the source.
+    ExileTopFaceDown,
 }
 
 /// Event-cause predicate for [`ReplacementRule::TriggerMultiplierMatching`]
 /// (`CR 603.2d`, `CR 603.10a`). Evaluated with the replacement rule's controller
 /// as `you` and replacement source as `this`.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum TriggerCause {
     /// Any triggering event (used when `TriggerMultiplierMatching` carries a
     /// `condition` without restricting the causing event: *Sanctum of All*).
@@ -4031,7 +4451,7 @@ pub enum TriggerCause {
 
 /// Which turn-local damage history [`ReplacementRule::ExileInsteadOfGraveyard`]
 /// requires on the departing permanent (`CR 614.6`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum DamagedByScope {
     /// No damage requirement.
     Any,
@@ -4143,6 +4563,14 @@ mod tests {
                 Layer::Type,
             ),
             (
+                Modifier::BecomeOnly {
+                    types: TypeSet::LAND,
+                    subtypes: &[],
+                },
+                Layer::Type,
+            ),
+            (Modifier::LoseLandTypes, Layer::Type),
+            (
                 Modifier::BecomeTypes {
                     types: TypeSet::CREATURE,
                     subtypes: &[],
@@ -4159,6 +4587,7 @@ mod tests {
             ),
             (Modifier::AddColor(ColorSet::of(Color::Red)), Layer::Color),
             (Modifier::SetColor(ColorSet::EMPTY), Layer::Color),
+            (Modifier::SetColorToChosen, Layer::Color),
             (Modifier::AddKeyword(KeywordSet::FLYING), Layer::Ability),
             (Modifier::RemoveKeyword(KeywordSet::FLYING), Layer::Ability),
             (Modifier::LoseKeywords, Layer::Ability),
@@ -4169,6 +4598,7 @@ mod tests {
                 Layer::Ability,
             ),
             (Modifier::LoseAllAbilities, Layer::Ability),
+            (Modifier::LoseAllOtherAbilities, Layer::Ability),
             (
                 Modifier::AddKeywordIfCountersAtLeast {
                     kind: crate::effect::CounterKind::Charge,
@@ -4240,8 +4670,17 @@ mod tests {
             (Modifier::GrantCascade(1), Layer::Ability),
             (Modifier::GrantCasualty(2), Layer::Ability),
             (Modifier::GrantReplicateCardManaCost, Layer::Ability),
+            (
+                Modifier::GrantReplicate(baylee_core::mana::ManaCost::ZERO),
+                Layer::Ability,
+            ),
+            (
+                Modifier::Harmonize(baylee_core::mana::ManaCost::ZERO),
+                Layer::Ability,
+            ),
             (Modifier::GrantRipple(4), Layer::Ability),
             (Modifier::GrantBlitzCardManaCost, Layer::Ability),
+            (Modifier::GrantEmergeCardManaCost, Layer::Ability),
             (
                 Modifier::GrantProwl(baylee_core::mana::ManaCost::ZERO),
                 Layer::Ability,
@@ -4413,6 +4852,15 @@ mod tests {
             Modifier::ExtraLandDrops(2),
             Modifier::OpponentsCastAsSorcery,
             Modifier::OpponentsCantActivate,
+            Modifier::UnspentManaStays {
+                who: crate::PlayerRel::You,
+                color: Some(ManaColor::Red),
+            },
+            Modifier::UnspentManaBecomes(ManaColor::Colorless),
+            Modifier::CantBecomeUntapped,
+            Modifier::InsteadOfDestruction(DestructionInstead::SacrificeSourceForIndestructible),
+            Modifier::DrawBeforeConniving,
+            Modifier::MustAttackDefender(crate::DefenderIs::Monarch),
             Modifier::CantActivate,
             Modifier::ChosenNameCantActivate,
             Modifier::SpellCastLimitPerTurn {
@@ -4544,6 +4992,13 @@ mod tests {
             Modifier::SorceriesHaveFlash,
             Modifier::ManaIsAnyColor,
             Modifier::SpendManaAsAnyColor,
+            Modifier::SpendManaOn {
+                filter: &Filter::This,
+                spells: false,
+                abilities: true,
+                from: None,
+                any_type: true,
+            },
             Modifier::RevealsFirstDrawOnOwnTurns,
             Modifier::RevealsFirstDrawEachTurn,
             Modifier::SpendManaAs {
@@ -4883,6 +5338,7 @@ mod tests {
                 reduction: baylee_core::mana::ManaCost::parse("{3}"),
                 check: TargetCostCheck::TargetControllerGraveyardAtLeast(8),
             },
+            Modifier::Rule(crate::StaticRule::NoLegendRule),
         ] {
             assert_eq!(
                 modifier.layer(),

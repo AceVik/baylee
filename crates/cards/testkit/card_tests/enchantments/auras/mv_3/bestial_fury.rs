@@ -38,6 +38,10 @@ fn attack_with_fury() -> Attack {
         )
         .battlefield(1, &[grizzly_bears(), gray_ogre()])
         .hand(0, &[bestial_fury()])
+        .house_rules(baylee_core::preset::HouseRules {
+            rules_revision: baylee_core::preset::RULES_REVISION,
+            ..baylee_core::preset::HouseRules::default()
+        })
         .start();
     keep_mulligans(&mut engine);
     reach_main_phase(&mut engine, p0);
@@ -87,7 +91,7 @@ fn attack_with_fury() -> Attack {
     }
 }
 
-/// `Bestial Fury` ({2}{R}, Enchantment — Aura, `Coverage::Partial`): "Whenever enchanted creature
+/// `Bestial Fury` ({2}{R}, Enchantment — Aura): "Whenever enchanted creature
 /// becomes blocked, it gets +4/+0 and gains trample until end of turn." It triggers once however
 /// many creatures block, and it ends with the turn.
 #[test]
@@ -229,4 +233,34 @@ fn bestial_fury_draws_a_card_at_the_next_upkeep_only() {
         mine_after,
         "it is a one-shot, not every upkeep"
     );
+}
+
+/// The trigger is the Aura's own: on player 1's Hill Giant it is player 0, the
+/// Aura's controller, who controls it. Below revision 6 the creature had the
+/// ability, and its controller the trigger.
+#[test]
+fn bestial_fury_is_controlled_by_the_auras_controller() {
+    use baylee_card_testkit::card_tests::legends_kit as lk;
+    for (revision, controller) in [(5, lk::P1), (baylee_core::preset::RULES_REVISION, lk::P0)] {
+        let mut e = lk::game_at(
+            revision,
+            SEED,
+            &[gray_ogre()],
+            &[hill_giant()],
+            &[bestial_fury()],
+            &[],
+        );
+        let ogre = lk::obj(&e, lk::P0, gray_ogre());
+        let giant = lk::obj(&e, lk::P1, hill_giant());
+        lk::float(&mut e, lk::P0, &[(ManaColor::Red, 3)]);
+        lk::cast_at(&mut e, lk::P0, bestial_fury(), &[giant], &[]);
+        reach_their_main_phase(&mut e, lk::P1);
+        lk::attack(&mut e, &[giant]);
+        lk::block(&mut e, &[(ogre, giant)]);
+        let stack = e.state().zones.list(ZoneLocation::Stack).clone();
+        assert_eq!(stack.len(), 1, "one trigger");
+        assert_eq!(e.state().object(stack[0]).unwrap().controller, controller);
+        pass_until(&mut e, stack_is_empty);
+        assert_eq!(pt(&e, giant), (7, 3));
+    }
 }

@@ -793,6 +793,7 @@ pub(super) fn resume_yes_no_inner(
         .or_else(|| resume_may_exile_graveyard(state, res, answer))
         .or_else(|| super::wave4_combat::resume_myriad_yes_no(state, res, answer))
         .or_else(|| super::set_state::resume_optional_turn_face_up(state, res, answer))
+        .or_else(|| super::ask_players::resume(state, res, answer))
     {
         return flow;
     }
@@ -1042,7 +1043,8 @@ pub(super) fn resume_yes_no_inner(
         }
         if answer {
             let next = res.pc + 1;
-            res.effects.splice(next..next, effects.iter().copied());
+            res.effects
+                .splice(next..next, super::program(state, effects));
             if let Some(pending) = life::deal_to_players(state, res, &[(asked, u32::from(damage))])
             {
                 return Flow::Wait(pending);
@@ -1057,6 +1059,9 @@ pub(super) fn resume_yes_no_inner(
         }
         res.pc += 1;
         return run(state, res);
+    }
+    if matches!(res.awaiting, Some(AwaitingOp::AnyPlayersPay(_))) {
+        return super::any_player_pays::yes_or_no(state, res, answer);
     }
     if matches!(res.awaiting, Some(AwaitingOp::AnyPlayerPayCost { .. })) {
         return super::wave18c::any_player_pay_cost_yesno(state, res, answer);
@@ -1189,8 +1194,11 @@ pub(super) fn resume_yes_no_inner(
             unreachable!("just matched")
         };
         if answer {
-            super::attachments::attach_selected(state, &objects, host);
+            super::lane_effects2::attach_selected(state, res, &objects, host);
+        } else {
+            super::lane_effects2::remember_only(res, &[]);
         }
+
         res.pc += 1;
         return run(state, res);
     }
@@ -1205,7 +1213,10 @@ pub(super) fn resume_yes_no_inner(
         if answer {
             if on_payment {
                 let next = res.pc + 1;
-                res.effects.splice(next..next, core::iter::once(*effect));
+                res.effects.splice(
+                    next..next,
+                    super::program(state, core::slice::from_ref(effect)),
+                );
             }
             if let Some(pending) = life::deal_to_players(state, res, &[(player, u32::from(damage))])
             {
@@ -1219,6 +1230,10 @@ pub(super) fn resume_yes_no_inner(
         }
         res.pc += 1;
         return run(state, res);
+    }
+    if let Some(AwaitingOp::ConfirmPriceTogether { player, price }) = res.awaiting {
+        res.awaiting = None;
+        return super::price_together::answer(state, res, player, price, answer);
     }
     if let Some(AwaitingOp::ConfirmCountedCost {
         on_payment,
@@ -1346,7 +1361,7 @@ pub(super) fn resume_may_do_inner(state: &mut GameState, res: &mut Resolution, y
     // The yes uses the turn's one go, before the body runs: the body may
     // suspend, and the go is spent by choosing to do it.
     if yes && let Some(key) = once_each_turn {
-        state.ability_fires.insert(key, 1);
+        state.take_once_each_turn(key, res.controller);
     }
     if yes && let Some(pending) = run_nested(state, res, effects) {
         return Flow::Wait(pending);
@@ -1855,6 +1870,18 @@ pub fn resume_effect_choice(state: &mut GameState, res: &mut Resolution, index: 
     if matches!(res.awaiting, Some(AwaitingOp::MutatePosition)) {
         return mutate::resume(state, res, index);
     }
+    if let Some(AwaitingOp::SkipDraw { source }) = res.awaiting {
+        res.awaiting = None;
+        let flow = match state.draw_mode_answered(source, index, res.mana_ability) {
+            Some((player, next)) => {
+                res.awaiting = Some(AwaitingOp::SkipDraw { source: next });
+                Flow::Wait(state.draw_offer_question(player, next))
+            }
+            None => run(state, res),
+        };
+        subjects::flush(state, res);
+        return flow;
+    }
     if matches!(res.awaiting, Some(AwaitingOp::MoveCounter { .. })) {
         let flow = counter_move::resume(state, res, index);
         subjects::flush(state, res);
@@ -1908,7 +1935,8 @@ pub fn resume_effect_choice(state: &mut GameState, res: &mut Resolution, index: 
         {
             let bit = 1u64 << orig_idx;
             match restriction {
-                baylee_cards_dsl::ModalRestriction::None => {}
+                baylee_cards_dsl::ModalRestriction::None
+                | baylee_cards_dsl::ModalRestriction::AtRandomUnless(_) => {}
                 baylee_cards_dsl::ModalRestriction::OncePerTurn => {
                     *state
                         .per_turn

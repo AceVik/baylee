@@ -17,6 +17,7 @@ pub(crate) mod bindings;
 pub(crate) mod gameplay;
 pub(crate) mod keys;
 pub(crate) mod notices;
+mod remembered;
 pub(crate) mod rows;
 pub(crate) mod sections;
 
@@ -59,6 +60,8 @@ pub(crate) struct View<'a> {
     pub(crate) graphics: Graphics,
     /// The display mode's trial: seconds left.
     pub(crate) trial: Option<u32>,
+    /// Why the scenes' films do not play, when nobody chose so here.
+    pub(crate) stands_still: Option<crate::vista::Still>,
     /// What this build has.
     pub(crate) builds: Builds,
     /// The lobby's metrics, for the panels this screen hosts as they are
@@ -782,7 +785,7 @@ pub(crate) fn reset_section(
             let mut edit = prefs.edit();
             edit.auto = defaults.auto;
             edit.orders = defaults.orders;
-            edit.ability_orders.clear();
+            edit.recall.clear();
             edit.trigger_order = defaults.trigger_order;
         }
         Section::Account
@@ -815,7 +818,8 @@ mod tests {
     /// the `ALL` constants: an action missing there is one nobody can bind.
     #[test]
     fn every_action_and_every_rule_has_a_row() {
-        assert_eq!(Action::ALL.len(), 54);
+        assert_eq!(Action::ALL.len(), 56);
+        assert!(Action::ALL.contains(&Action::Remember));
         assert!(Action::ALL.contains(&Action::UndoDraft));
         assert!(Action::ALL.contains(&Action::ToggleTowerItems));
         assert!(Action::ALL.contains(&Action::ArrangeBoards));

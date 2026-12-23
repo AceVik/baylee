@@ -1200,7 +1200,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 target,
                 mods,
                 copy_index: u32::try_from(index).expect("ability index fits"),
-                until_eot,
+                lasts: crate::copiable_abilities::CopyLasts::until_eot(until_eot),
                 resolving: None,
                 text,
             },

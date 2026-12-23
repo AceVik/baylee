@@ -22,12 +22,13 @@
 //! token on the battlefield was inert whatever its name said.
 
 use baylee_cards_dsl::{
-    AbilityDef, Effect, Filter, KeywordSet, Modifier, PlayerRel, PtCount, TargetSpec, TokenDef,
-    Trigger, activated, cost, mana_ability, static_ability, triggered,
+    AbilityDef, Amount, CounterKind, Duration, Effect, Filter, KeywordSet, Modifier, PlayerRel,
+    PtCount, StaticRule, TargetReq, TargetSpec, TokenDef, Trigger, activated, cost, loyalty,
+    mana_ability, static_ability, triggered,
 };
 pub use baylee_cards_dsl::{INCUBATOR_TOKEN, PHYREXIAN_TOKEN, SPIRIT_X_X_WHITE};
 use baylee_core::color::{Color, ColorSet};
-use baylee_core::generated::subtypes::{artifact, creature};
+use baylee_core::generated::subtypes::{artifact, creature, planeswalker};
 use baylee_core::mana::ManaColor;
 use baylee_core::types::TypeSet;
 
@@ -758,6 +759,37 @@ static SENTENCES: &[(&TokenDef, &[&str])] = &[
             "Whenever Hanweir, the Writhing Township attacks, create two 3/2 colorless Eldrazi Horror creature tokens that are tapped and attacking.",
         ],
     ),
+    (
+        &CHITTERING_HOST,
+        &[
+            "When this creature enters, other creatures you control get +1/+0 and gain menace until end of turn.",
+        ],
+    ),
+    (
+        &TITANIA_GAEA_INCARNATE,
+        &[
+            "Titania's power and toughness are each equal to the number of lands you control.",
+            "When Titania enters, return all land cards from your graveyard to the battlefield tapped.",
+            "{3}{G}: Put four +1/+1 counters on target land you control. It becomes a 0/0 Elemental creature with haste. It's still a land.",
+        ],
+    ),
+    (
+        &RAGNAROK_DIVINE_DELIVERANCE,
+        &[
+            "When Ragnarok dies, destroy target permanent and return target nonlegendary permanent card from your graveyard to the battlefield.",
+        ],
+    ),
+    (
+        &URZA_PLANESWALKER,
+        &[
+            "You may activate the loyalty abilities of Urza twice each turn rather than only once.",
+            "+2: Artifact, instant, and sorcery spells you cast this turn cost {2} less to cast. You gain 2 life.",
+            "+1: Draw two cards, then discard a card.",
+            "0: Create two 1/1 colorless Soldier artifact creature tokens.",
+            "\u{2212}3: Exile target nonland permanent.",
+            "\u{2212}10: Artifacts and planeswalkers you control gain indestructible until end of turn. Destroy all nonland permanents.",
+        ],
+    ),
     // Generated tokens, each quoted by the card that makes it.
     // Eldrazi Spawn: Awakening Zone and every Spawn maker.
     (
@@ -830,17 +862,19 @@ static SENTENCES: &[(&TokenDef, &[&str])] = &[
 
 /// Ability text for registry objects, indexed by the DSL list. Tower supplies
 /// use explicitly original rules. Card tokens use the printed sentences in
-/// [`SENTENCES`] and [`generated_sentences::ROWS`].
+/// [`SENTENCES`] and [`generated_sentences::ROWS`], and a token named after a
+/// card that card's own ([`TokenDef::words`]).
 #[must_use]
 pub fn ability_text(id: u16, index: u32) -> Option<&'static str> {
     let token = by_token_id(id)?;
     if let Some(text) = tower::ability_text(token, index) {
         return Some(text);
     }
-    let (_, sentences) = SENTENCES
+    let sentences = SENTENCES
         .iter()
         .chain(generated_sentences::ROWS)
-        .find(|(known, _)| std::ptr::eq(*known, token))?;
+        .find(|(known, _)| std::ptr::eq(*known, token))
+        .map_or(token.words, |(_, sentences)| *sentences);
     sentences.get(usize::try_from(index).ok()?).copied()
 }
 
@@ -969,5 +1003,234 @@ pub static BRISELA_VOICE_OF_NIGHTMARES: TokenDef = TokenDef {
         .union(KeywordSet::LIFELINK),
     abilities: BRISELA_VOICE_OF_NIGHTMARES_ABILITIES,
     scryfall_id: "5a7a212e-e0b6-4f12-a95c-173cae023f93",
+    ..TokenDef::DEFAULT
+};
+
+/// "Other creatures you control".
+static YOUR_OTHER_CREATURES: Filter =
+    Filter::And(&[Filter::CREATURE, Filter::ControlledByYou, Filter::Another]);
+
+static CHITTERING_HOST_ABILITIES: &[AbilityDef] = &[triggered!(
+    Trigger::ETB,
+    &[Effect::PumpFilter {
+        filter: &YOUR_OTHER_CREATURES,
+        controlled_by: None,
+        power: Amount::Fixed(1),
+        toughness: Amount::Fixed(0),
+        keywords: KeywordSet::MENACE,
+        duration: Duration::UntilEndOfTurn,
+    }]
+)];
+
+/// 5/6 colorless Creature — Eldrazi Horror with haste, menace, and "When this
+/// creature enters, other creatures you control get +1/+0 and gain menace
+/// until end of turn." (Graf Rats // Midnight Scavengers meld back face, INR
+/// #123b).
+pub static CHITTERING_HOST: TokenDef = TokenDef {
+    name: "Chittering Host",
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::ELDRAZI, creature::HORROR],
+    power: Some(5),
+    toughness: Some(6),
+    keywords: KeywordSet::HASTE.union(KeywordSet::MENACE),
+    abilities: CHITTERING_HOST_ABILITIES,
+    scryfall_id: "607d82bd-13b1-499a-9005-0381e716013a",
+    ..TokenDef::DEFAULT
+};
+
+static TITANIA_GAEA_INCARNATE_ABILITIES: &[AbilityDef] = &[
+    static_ability!(
+        Filter::This,
+        Modifier::CharacteristicPT {
+            count: PtCount::YouControl(&Filter::YOUR_LAND),
+            toughness_plus: 0,
+        }
+    ),
+    triggered!(
+        Trigger::ETB,
+        &[Effect::YourGraveyardToBattlefield {
+            filter: &Filter::LAND,
+            tapped: true,
+        }]
+    ),
+    activated!(
+        cost!("{3}{G}"),
+        &[
+            Effect::AddCounter {
+                kind: CounterKind::P1P1,
+                amount: Amount::Fixed(4),
+            },
+            Effect::continuous(
+                &Filter::This,
+                Modifier::AddType(TypeSet::CREATURE),
+                Duration::Indefinitely
+            ),
+            Effect::continuous(
+                &Filter::This,
+                Modifier::AddSubtype(creature::ELEMENTAL),
+                Duration::Indefinitely
+            ),
+            Effect::continuous(
+                &Filter::This,
+                Modifier::AddKeyword(KeywordSet::HASTE),
+                Duration::Indefinitely
+            ),
+            Effect::continuous(&Filter::This, Modifier::SetPT(0, 0), Duration::Indefinitely)
+        ],
+        target = Some(TargetSpec::Object(&Filter::YOUR_LAND))
+    ),
+];
+
+/// */* green Legendary Creature — Elemental Avatar with reach, vigilance,
+/// trample and haste, as large as your lands are many, that brings your lands
+/// back from the graveyard and makes a land a creature (Titania, Voice of
+/// Gaea // Argoth, Sanctum of Nature meld back face, BRO #256b).
+pub static TITANIA_GAEA_INCARNATE: TokenDef = TokenDef {
+    name: "Titania, Gaea Incarnate",
+    colors: ColorSet::from_slice(&[Color::Green]),
+    types: TypeSet::CREATURE,
+    supertypes: baylee_core::types::SupertypeSet::LEGENDARY,
+    subtypes: &[creature::ELEMENTAL, creature::AVATAR],
+    power: Some(0),
+    toughness: Some(0),
+    keywords: KeywordSet::VIGILANCE
+        .union(KeywordSet::REACH)
+        .union(KeywordSet::TRAMPLE)
+        .union(KeywordSet::HASTE),
+    abilities: TITANIA_GAEA_INCARNATE_ABILITIES,
+    scryfall_id: "414b9230-9d25-4bdf-8b1e-b4fa2035b6a4",
+    ..TokenDef::DEFAULT
+};
+
+/// "Nonlegendary permanent card".
+static NONLEGENDARY_PERMANENT_CARD: Filter = Filter::And(&[
+    Filter::HasType(
+        TypeSet::ARTIFACT
+            .union(TypeSet::BATTLE)
+            .union(TypeSet::CREATURE)
+            .union(TypeSet::ENCHANTMENT)
+            .union(TypeSet::LAND)
+            .union(TypeSet::PLANESWALKER),
+    ),
+    Filter::Not(&Filter::HasSupertype(
+        baylee_core::types::SupertypeSet::LEGENDARY,
+    )),
+]);
+
+static RAGNAROK_DIVINE_DELIVERANCE_ABILITIES: &[AbilityDef] = &[triggered!(
+    Trigger::Dies(&Filter::This),
+    &[
+        Effect::destroy(TargetSpec::Object(&Filter::Any)),
+        Effect::WithSecondTarget(&[Effect::GraveyardToBattlefield {
+            target: TargetSpec::CardInGraveyard(&NONLEGENDARY_PERMANENT_CARD, PlayerRel::You),
+            owner_control: false,
+            counters: None,
+        }])
+    ],
+    targets = Some(TargetReq::one(TargetSpec::Object(&Filter::Any))),
+    second_targets = Some(TargetReq::one(TargetSpec::CardInGraveyard(
+        &NONLEGENDARY_PERMANENT_CARD,
+        PlayerRel::You
+    )))
+)];
+
+/// 7/6 black and green Legendary Creature — Beast Avatar with reach,
+/// vigilance, menace, trample and haste, whose death destroys a permanent and
+/// brings one back (Vanille, Cheerful l'Cie // Fang, Fearless l'Cie meld back
+/// face, FIN #99b).
+pub static RAGNAROK_DIVINE_DELIVERANCE: TokenDef = TokenDef {
+    name: "Ragnarok, Divine Deliverance",
+    colors: ColorSet::from_slice(&[Color::Black, Color::Green]),
+    types: TypeSet::CREATURE,
+    supertypes: baylee_core::types::SupertypeSet::LEGENDARY,
+    subtypes: &[creature::BEAST, creature::AVATAR],
+    power: Some(7),
+    toughness: Some(6),
+    keywords: KeywordSet::VIGILANCE
+        .union(KeywordSet::MENACE)
+        .union(KeywordSet::TRAMPLE)
+        .union(KeywordSet::REACH)
+        .union(KeywordSet::HASTE),
+    abilities: RAGNAROK_DIVINE_DELIVERANCE_ABILITIES,
+    scryfall_id: "01c5bafe-c995-4cef-90fb-7ccb95858511",
+    ..TokenDef::DEFAULT
+};
+
+/// "Artifact, instant, and sorcery spells you cast".
+static YOUR_ARTIFACT_INSTANT_AND_SORCERY_SPELLS: Filter = Filter::Or(&[
+    Filter::And(&[Filter::ARTIFACT, Filter::ControlledByYou]),
+    Filter::And(&[Filter::HasType(TypeSet::INSTANT), Filter::ControlledByYou]),
+    Filter::And(&[Filter::HasType(TypeSet::SORCERY), Filter::ControlledByYou]),
+]);
+
+/// "Artifacts and planeswalkers you control".
+static YOUR_ARTIFACTS_AND_PLANESWALKERS: Filter = Filter::Or(&[
+    Filter::And(&[Filter::ARTIFACT, Filter::ControlledByYou]),
+    Filter::And(&[Filter::PLANESWALKER, Filter::ControlledByYou]),
+]);
+
+static URZA_PLANESWALKER_ABILITIES: &[AbilityDef] = &[
+    static_ability!(Filter::This, Modifier::Rule(StaticRule::LoyaltyTwice)),
+    loyalty!(
+        2,
+        &[
+            Effect::continuous(
+                &YOUR_ARTIFACT_INSTANT_AND_SORCERY_SPELLS,
+                Modifier::SpellsCostLess(2),
+                Duration::UntilEndOfTurn
+            ),
+            Effect::gain_life(2)
+        ]
+    ),
+    loyalty!(
+        1,
+        &[
+            Effect::draw(2),
+            Effect::DiscardForPlayers {
+                who: PlayerRel::You,
+                count: 1
+            }
+        ]
+    ),
+    loyalty!(
+        0,
+        &[Effect::CreateTokenN {
+            token: &crate::generated_tokens::SOLDIER_ARTIFACT_1_1,
+            amount: Amount::Fixed(2)
+        }]
+    ),
+    loyalty!(
+        -3,
+        &[Effect::exile(TargetSpec::Object(&Filter::NONLAND))],
+        targets = Some(TargetReq::one(TargetSpec::Object(&Filter::NONLAND)))
+    ),
+    loyalty!(
+        -10,
+        &[
+            Effect::PumpFilter {
+                filter: &YOUR_ARTIFACTS_AND_PLANESWALKERS,
+                controlled_by: None,
+                power: Amount::Fixed(0),
+                toughness: Amount::Fixed(0),
+                keywords: KeywordSet::INDESTRUCTIBLE,
+                duration: Duration::UntilEndOfTurn
+            },
+            Effect::destroy_all(&Filter::NONLAND)
+        ]
+    ),
+];
+
+/// White and blue Legendary Planeswalker — Urza with loyalty 7, whose loyalty
+/// abilities may be activated twice each turn (Urza, Lord Protector // The
+/// Mightstone and Weakstone meld back face, BRO #238b).
+pub static URZA_PLANESWALKER: TokenDef = TokenDef {
+    name: "Urza, Planeswalker",
+    colors: ColorSet::from_slice(&[Color::White, Color::Blue]),
+    types: TypeSet::PLANESWALKER,
+    supertypes: baylee_core::types::SupertypeSet::LEGENDARY,
+    subtypes: &[planeswalker::URZA],
+    loyalty: Some(7),
+    abilities: URZA_PLANESWALKER_ABILITIES,
+    scryfall_id: "40a01679-3224-427e-bd1d-b797b0ab68b7",
     ..TokenDef::DEFAULT
 };

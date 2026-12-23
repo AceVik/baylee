@@ -46,6 +46,10 @@ pub struct ManaRun {
     /// The plan the cast was armed with, handed to the payment window the
     /// cast opens (`Duel::carried_plan`, #614).
     plan: Option<baylee_client_core::manaplan::Plan>,
+    /// How the player pays the deed's Phyrexian symbols, if it has any: the
+    /// deed goes out only where the engine will settle them so
+    /// ([`phyrexian::settle`]).
+    settled: Option<phyrexian::Settled>,
 }
 
 /// A payment's draft as the player confirmed it: what it would tap and what
@@ -104,6 +108,7 @@ impl ManaRun {
             cast_first: None,
             carried: None,
             plan: None,
+            settled: None,
         }
     }
 
@@ -122,6 +127,7 @@ impl ManaRun {
             cast_first: Some(CastFirst::Unsent),
             carried,
             plan: None,
+            settled: None,
         }
     }
 
@@ -131,6 +137,42 @@ impl ManaRun {
     pub fn carrying(mut self, plan: baylee_client_core::manaplan::Plan) -> Self {
         self.plan = Some(plan);
         self
+    }
+
+    /// Has the run pay the deed's Phyrexian symbols as the player settled
+    /// them.
+    #[must_use]
+    pub const fn settling(mut self, settled: phyrexian::Settled) -> Self {
+        self.settled = Some(settled);
+        self
+    }
+
+    /// Rewrites every tap still to make that `to` names another action for,
+    /// and the ability the run is for with it: a granted ability whose
+    /// grantor left while an equal grant stays.
+    pub(super) fn retap(
+        &mut self,
+        to: &impl Fn(
+            ObjectId,
+            baylee_client_core::manaplan::Tap,
+        ) -> Option<baylee_client_core::manaplan::Tap>,
+    ) {
+        use baylee_client_core::manaplan::Tap;
+        let carried = self
+            .carried
+            .iter_mut()
+            .flat_map(|carried| carried.chosen.iter_mut().chain(&mut carried.suggested));
+        let plan = self.plan.iter_mut().flat_map(|plan| &mut plan.steps);
+        for step in self.steps.iter_mut().chain(carried).chain(plan) {
+            if let Some(tap) = to(step.source, step.tap) {
+                step.tap = tap;
+            }
+        }
+        if let RunEnd::Ability(index) = self.then
+            && let Some(Tap::Ability(now)) = to(self.card, Tap::Ability(index))
+        {
+            self.then = RunEnd::Ability(now);
+        }
     }
 
     /// The action a completed plan is paying for.
@@ -255,7 +297,18 @@ pub fn advance_mana_run(duel: &mut Duel) {
                 // that is castable *and* suspendable is two different deeds
                 // and neither is undoable.
                 let run = duel.mana_run.as_ref().map(|r| (r.card, r.then));
+                let settled = duel.mana_run.as_ref().and_then(|r| r.settled);
                 match run {
+                    // A Phyrexian symbol whose mana did not come up would be
+                    // taken from the life total without a question.
+                    Some((object, then))
+                        if settled.is_some_and(|settled| {
+                            phyrexian::offered(legal, object, then)
+                                && !phyrexian::settle(duel, legal, object, then, settled)
+                        }) =>
+                    {
+                        abort = Some(Phrase::PhyrexianShort);
+                    }
                     Some((source, RunEnd::Ability(ability_index))) => {
                         if legal.abilities.contains(&(source, ability_index)) {
                             action = Some(PlayerAction::ActivateAbility {
@@ -363,7 +416,13 @@ fn advance_cast_first(
         return true;
     }
     if phase == CastFirst::Unsent {
-        if legal.castable.contains(&card) || legal.payable.contains(&card) {
+        let settled = duel.mana_run.as_ref().and_then(|r| r.settled);
+        if settled
+            .is_some_and(|settled| !phyrexian::settle(duel, legal, card, RunEnd::Cast, settled))
+        {
+            duel.last_error = Some(Refusal::Said(Phrase::PhyrexianShort));
+            duel.mana_run = None;
+        } else if legal.castable.contains(&card) || legal.payable.contains(&card) {
             if let Some(run) = duel.mana_run.as_mut() {
                 run.cast_first = Some(CastFirst::Sent);
             }
@@ -473,7 +532,11 @@ pub fn take_the_chosen_cast_mode(duel: &mut Duel) {
     if *player != seat || *object != card {
         return;
     }
-    let at = options.iter().position(|option| option.kind == kind);
+    let at = castmodes::way_at_price(
+        options.iter().map(|option| (option.kind, option.cost)),
+        kind,
+        duel.cast_price,
+    );
     duel.cast_answer = None;
     let Some(at) = at else {
         duel.last_error = Some(Refusal::Said(Phrase::CastModeWithdrawn));
