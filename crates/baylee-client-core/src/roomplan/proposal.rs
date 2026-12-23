@@ -261,7 +261,7 @@ impl Proposal {
                 let chair = self.base.chairs.get(usize::from(who));
                 vec![What::Remove {
                     who,
-                    player: chair.map(|chair| chair.name.clone()).unwrap_or_default(),
+                    player: chair.map_or_default(|chair| chair.name.clone()),
                 }]
             }
             Step::Open { seats } => each(seats, &|who| What::Open { who }),

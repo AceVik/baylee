@@ -669,10 +669,14 @@ fn a_player_who_is_removed_stands_first_and_by_themselves() {
             player: "Bruno".into()
         }
     );
+    // Bruno leaving is as if he had stood up. An AI in his place is another
+    // game than the others said yes to, for the server as well.
+    let ready = |table: &Table| table.chairs[2].ready;
+    assert!(ready(&it.presses()[0].1), "Clio said so already");
     let after = walked(&it);
     assert_eq!(after.chairs[1].kind, Kind::House);
     assert!(!after.pinned(1), "the seat was fixed for Bruno");
-    assert!(after.chairs[2].ready, "nobody else has to say so again");
+    assert!(!ready(&after));
     // The way back opens the seat, and says that Bruno does not come back.
     let (back, stay) = undo(&after, it.base(), |_| None).expect("a way back");
     let table = back.last().map(|(_, table)| table).unwrap();
@@ -1323,7 +1327,7 @@ fn a_removal_is_told_again_until_the_words_take_it_back() {
     // Once Bruno is gone there is nobody to remove.
     let gone = walked(&it);
     let (ask, _) = super::ask("30 life", &gone, &facts(), Some((&it, false)));
-    let left = ask.earlier.map(|earlier| earlier.steps).unwrap_or_default();
+    let left = ask.earlier.map_or_default(|earlier| earlier.steps);
     let removal = |past: &Past| matches!(past.step, Step::RemovePlayer { .. });
     assert!(!left.iter().any(removal));
 }

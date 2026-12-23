@@ -477,23 +477,7 @@ impl Table {
                 self.teams_moved();
                 self.unready();
             }
-            Press::Remove { seat, player } => {
-                let at = usize::from(*seat);
-                let chair = self.chairs.get(at)?;
-                if !chair.removable || chair.you || player.is_empty() || chair.name != *player {
-                    return None;
-                }
-                // As if they had stood up: everybody else stays ready, and a
-                // program they brought goes with them.
-                for chair in &mut self.chairs {
-                    if chair.name == *player || chair.brought.as_ref() == Some(player) {
-                        chair.leave();
-                    }
-                }
-                if let Some(places) = &mut self.places {
-                    places.vacate(at);
-                }
-            }
+            Press::Remove { seat, player } => self.remove(usize::from(*seat), player)?,
             Press::Open { seat } => {
                 let local = self.local;
                 let chair = self.chairs.get_mut(usize::from(*seat))?;
@@ -577,6 +561,24 @@ impl Table {
             | Press::Place { .. }
             | Press::Follow { .. }
             | Press::Fix { .. } => return None,
+        }
+        Some(())
+    }
+
+    /// A player leaves by the host's word, as if they had stood up: everybody
+    /// else stays ready, and a program they brought goes with them.
+    fn remove(&mut self, at: usize, player: &str) -> Option<()> {
+        let chair = self.chairs.get(at)?;
+        if !chair.removable || chair.you || player.is_empty() || chair.name != player {
+            return None;
+        }
+        for chair in &mut self.chairs {
+            if chair.name == player || chair.brought.as_deref() == Some(player) {
+                chair.leave();
+            }
+        }
+        if let Some(places) = &mut self.places {
+            places.vacate(at);
         }
         Some(())
     }

@@ -468,7 +468,9 @@ fn a_player_is_removed_by_the_accepted_card_alone() {
     let lang = state(&app).lobby.lang();
     let line = Phrase::RoomStepsRemove.fill(lang, &["Ben"]);
     let note = Phrase::RoomStepsRemoveNote.fill(lang, &["Ben"]);
-    for said in [&*line, &*note, Phrase::RoomStepsGroupLeaves.text(lang)] {
+    // A group's name stands in capitals over its lines.
+    let group = Phrase::RoomStepsGroupLeaves.text(lang).to_uppercase();
+    for said in [&*line, &*note, &*group] {
         assert!(words_on_screen(&mut app).contains(said), "{said}");
     }
     press(&mut app, RoomPress::Assist(Press::Refuse));
