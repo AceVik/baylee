@@ -40,6 +40,11 @@ pub const ARRIVALS: (u32, u32) = (8, 40);
 /// at the party is another's then.
 pub const COMING_IN: Duration = Duration::from_secs(30);
 
+/// How many people of one address may have proven the code and not come in yet. One
+/// more takes the place of the first: nobody sees them, so the host could not ask
+/// them to leave.
+pub const COMING_IN_PER_ADDRESS: usize = 2;
+
 /// How long a connection may take to prove itself, handshake included.
 pub const STRANGER_TIME: Duration = Duration::from_secs(10);
 

@@ -186,7 +186,9 @@ impl<E: Engines> Party<E> {
         gone: mpsc::UnboundedSender<u64>,
     ) -> Result<(Self, Pass), Turned> {
         let mut people = People::default();
-        let (host, pass) = people.admit(host, Instant::now())?;
+        let (host, pass) = people.admit(host, Ipv4Addr::LOCALHOST.into(), Instant::now())?;
+        // It is their party: nobody waits for them to come to it.
+        people.keep(host);
         let party = Self {
             id: Uuid::now_v7(),
             start,
@@ -448,14 +450,14 @@ impl<E: Engines> Party<E> {
     }
 
     /// Lets go of those who proved the code and never came in.
-    fn give_up_waiting(&mut self) {
-        for person in self.people.give_up(Instant::now()) {
+    fn give_up_waiting(&mut self, from: Option<IpAddr>) {
+        for person in self.people.give_up(from, Instant::now()) {
             self.start.strangers.forget(person);
         }
     }
 
     fn hello(&mut self, from: IpAddr) -> Hello {
-        self.give_up_waiting();
+        self.give_up_waiting(None);
         let wait = self.guesses.wait(from, Instant::now());
         let standing = match (&self.way, wait) {
             (Way::Locked { .. }, _) => Standing::Locked,
@@ -500,8 +502,8 @@ impl<E: Engines> Party<E> {
             return Err(Turned::Closed);
         }
         self.guesses.right(from);
-        self.give_up_waiting();
-        let admitted = self.people.admit(name, Instant::now())?;
+        self.give_up_waiting(Some(from));
+        let admitted = self.people.admit(name, from, Instant::now())?;
         self.start.strangers.know(admitted.0, from);
         Ok(admitted)
     }

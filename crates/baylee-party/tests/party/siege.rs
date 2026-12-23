@@ -1,12 +1,14 @@
 //! What somebody on the network can try, against the program as it runs.
 
 use crate::common::{Guest, Host, PATIENCE, next_frame, next_tell, soon};
-use baylee_party_guest::{Outside, look, prove};
+use baylee_party_guest::{Outside, enter, look, prove};
 use baylee_party_trust::host::HostKey;
 use baylee_party_trust::tls;
 use baylee_party_wire::door::{FromGuest, FromHost, HEAD, Standing, length};
 use baylee_party_wire::host::Order;
-use baylee_party_wire::limits::{ASKS, KNOWN_PER_ADDRESS, OPENINGS, WRONG_PER_ADDRESS};
+use baylee_party_wire::limits::{
+    ASKS, COMING_IN_PER_ADDRESS, KNOWN_PER_ADDRESS, OPENINGS, WRONG_PER_ADDRESS,
+};
 use baylee_party_wire::opening::{LENGTH, Opening, Place, Reply};
 use baylee_party_wire::room::{Ask, Request};
 use baylee_party_wire::table::ToTable;
@@ -393,4 +395,26 @@ async fn a_message_in_endless_pieces_is_read_at_a_players_pace() {
         ready: true,
     });
     assert!(ready.await.is_err());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_proves_the_code_and_never_comes_holds_two_places_at_most() {
+    let host = Host::new().await;
+    let ours = baylee_party::versions();
+    let mut passes = Vec::new();
+    for _ in 0..COMING_IN_PER_ADDRESS + 2 {
+        let inside = prove(host.address, host.code(), "Mira", &ours).await;
+        passes.push(inside.unwrap());
+    }
+    let late = passes.split_off(passes.len() - COMING_IN_PER_ADDRESS);
+    for inside in passes {
+        let refused = enter(host.address, &inside, Place::Room).await;
+        assert!(matches!(refused, Err(Outside::Unknown)));
+    }
+    for inside in late {
+        Guest::enter(host.address, inside).await;
+    }
+    // The host comes last to their own party, and is still its host.
+    let alva = host.themselves().await;
+    assert_eq!(alva.party.people.len(), 1 + COMING_IN_PER_ADDRESS);
 }

@@ -98,16 +98,16 @@ impl Network {
         };
         let nobody = address.is_loopback()
             || address.is_unspecified()
+            || !NEIGHBOURS.contains(&prefix)
             || INSIDE.iter().any(|start| name.starts_with(start));
         let called = name.to_lowercase();
         (!nobody).then(|| Self {
             name: name.to_owned(),
             address,
             prefix,
-            // A tunnel has no card, so no number of one, and often no
-            // neighbours either.
+            // A tunnel has no card, so no number of one.
             tunnel: mac == MacAddr::UNSPECIFIED
-                || !NEIGHBOURS.contains(&prefix)
+                || prefix <= WIDE
                 || TUNNELS.iter().any(|tunnel| called.contains(tunnel)),
         })
     }
@@ -133,9 +133,12 @@ impl Network {
     }
 }
 
-/// The networks with room for somebody else. A wider one than any of one's own is
-/// a mistake or a tunnel to everywhere.
-const NEIGHBOURS: std::ops::RangeInclusive<u8> = 16..=30;
+/// The networks with room for somebody else, up to the widest private one
+/// (`10.0.0.0/8`).
+const NEIGHBOURS: std::ops::RangeInclusive<u8> = 8..=30;
+
+/// One this wide is more often a tunnel than a home, so its host picks it.
+const WIDE: u8 = 15;
 
 /// Which network the party is on.
 #[derive(Debug, Default)]
@@ -311,11 +314,30 @@ mod tests {
         ] {
             assert!(!network.holds(far.parse().unwrap()), "{far}");
         }
-        for (address, prefix) in [("5.6.7.8", 0), ("10.0.0.1", 8), ("100.101.102.103", 32)] {
-            let nobodys = network("eth0", address, prefix);
-            assert!(nobodys.tunnel);
-            assert!(!nobodys.holds(address.parse().unwrap()));
+        // Some homes are this wide. The host has to say so.
+        let wide = network("eth0", "10.0.0.1", 8);
+        assert!(wide.tunnel && wide.holds("10.200.0.1".parse().unwrap()));
+        assert!(!wide.holds("11.0.0.1".parse().unwrap()));
+        // Nobody could come over these, so nobody is offered them.
+        for (address, prefix) in [
+            ("5.6.7.8", 0),
+            ("10.0.0.1", 7),
+            ("10.9.0.2", 31),
+            ("100.101.102.103", 32),
+        ] {
+            let address = address.parse().unwrap();
+            assert_eq!(Network::found("eth0", CARD, address, prefix), None);
         }
+    }
+
+    /// By hand, on a system the tests are not run on: `cargo test -p baylee-party
+    /// what_this_computer_is_on -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "says what this computer is on, for somebody who knows"]
+    fn what_this_computer_is_on() {
+        let networks = networks();
+        println!("{networks:#?}");
+        assert!(!networks.is_empty());
     }
 
     #[test]
