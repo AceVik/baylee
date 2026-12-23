@@ -196,9 +196,7 @@ fn trigger_offer(card: CardIndex, options: Vec<PublicObject>) -> (PlayerView, In
 const THEM: PlayerId = PlayerId::new(1);
 
 /// Six Allies stand on the table.
-fn six(_: &Amount) -> Option<i64> {
-    Some(6)
-}
+const SIX: fn(&Amount) -> Option<i64> = |_| Some(6);
 
 #[test]
 fn hagra_diabolist_says_whose_life_goes_and_how_far_a_run_takes_it() {
@@ -206,7 +204,7 @@ fn hagra_diabolist_says_whose_life_goes_and_how_far_a_run_takes_it() {
     view.seats[1].life = 20;
     let them = Target::Player(THEM);
     assert_eq!(
-        Impact::read(&view, &i, them, &six),
+        Impact::read(&view, &i, them, &SIX),
         Some(Impact::LifeLoss {
             amount: 6,
             before: 20,
@@ -219,7 +217,7 @@ fn hagra_diabolist_says_whose_life_goes_and_how_far_a_run_takes_it() {
         "a number nobody could count is not made up"
     );
     let four = [Pick::Seat(THEM); 4];
-    let sum = |picks: &[Pick]| Tally::default().with(&view, &i, picks, &six);
+    let sum = |picks: &[Pick]| Tally::default().with(&view, &i, picks, &SIX);
     assert_eq!(sum(&four).hits().len(), 1);
     let hit = sum(&four).of(THEM).expect("hit");
     assert_eq!((hit.amount, hit.after()), (24, -4));
@@ -244,16 +242,16 @@ fn tuktuk_scrapper_hits_only_for_an_artifact_it_destroys_and_once_for_each() {
         before: 20,
     };
     assert_eq!(
-        Impact::read(&view, &i, Target::Object(ring.id), &six),
+        Impact::read(&view, &i, Target::Object(ring.id), &SIX),
         Some(Impact::DestroyAndHit(hit))
     );
     assert_eq!(
-        Impact::read(&view, &i, Target::Object(ingot.id), &six),
+        Impact::read(&view, &i, Target::Object(ingot.id), &SIX),
         Some(Impact::Protected),
         "it is not put into a graveyard, so nobody is burned"
     );
     let pick = |o: &PublicObject| Pick::Object(o.id);
-    let all = |picks: &[Pick]| Tally::default().with(&view, &i, picks, &six);
+    let all = |picks: &[Pick]| Tally::default().with(&view, &i, picks, &SIX);
     let sum = |picks: &[Pick]| all(picks).hits()[0].amount;
     assert_eq!(sum(&[pick(&ring), pick(&theirs)]), 12);
     assert_eq!(sum(&[pick(&ring), pick(&ring)]), 6, "destroyed only once");
@@ -280,12 +278,12 @@ fn what_is_already_on_the_stack_counts_toward_the_sum() {
         view.stack.push(waiting);
     }
     let me = view.seat;
-    let mine = Tally::on_the_stack(&view, me, &six);
+    let mine = Tally::on_the_stack(&view, me, &SIX);
     assert_eq!(mine.of(THEM).map(Hit::after), Some(2));
-    let one_more = mine.with(&view, &i, &[Pick::Seat(THEM)], &six);
+    let one_more = mine.with(&view, &i, &[Pick::Seat(THEM)], &SIX);
     assert!(one_more.of(THEM).is_some_and(Hit::kills));
     assert!(
-        Tally::on_the_stack(&view, THEM, &six).hits().is_empty(),
+        Tally::on_the_stack(&view, THEM, &SIX).hits().is_empty(),
         "another player's triggers are theirs"
     );
 }

@@ -173,6 +173,8 @@ struct SelectedTarget {
     tapped: bool,
     combat: Option<char>,
     endangered: bool,
+    /// What the pick comes to, and whether it kills.
+    outcome: Option<(String, bool)>,
     colors: baylee_core::color::ColorSet,
     pt: Option<(i16, i16)>,
 }
@@ -1207,6 +1209,7 @@ fn reading(
                 texts,
                 lang,
             )?;
+            face.outcome.clone_from(&picture.outcome);
             face.endangered = picture.copies == 1
                 && review
                     .as_ref()

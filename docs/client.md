@@ -2672,7 +2672,8 @@ gesture (`recall.rs`, `client-core::interaction::series`):
   the same (`targeting.batch_count`) or what the question of their order listed
   (`recall::run::Order`), whichever is more. Every click aims the next one, the
   counter says how many have a target, and `Esc`, `Ctrl`/`Cmd`+`Z` or the row's own
-  undo takes the last back before anything is sent. Where hits on one target add
+  undo takes the last back before anything is sent (so does `Esc` for a spell's
+  targets: one at a time, never all of them). Where hits on one target add
   up and only one is named, the confirm sends all of them there; destroying one
   artifact four times is nothing, so there it sends what is aimed, and "Don't"
   declines the others.

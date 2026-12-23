@@ -127,27 +127,17 @@ fn two_allies_enter(client: &Client) -> Result<()> {
     client.press("Enter")
 }
 
-/// Pictures of what stands, at the sizes a player has.
+/// Pictures of what stands, at a desktop's sizes. A phone's sheet is built
+/// for its window and its thumb, so it has a test of its own.
 fn photograph(client: &mut Client, name: &str) -> Result<()> {
     client.screenshot(name)?;
     client.across(
-        &[Viewport::FULL_HD, Viewport::DESKTOP_FLOOR, Viewport::PHONE],
+        &[Viewport::FULL_HD, Viewport::DESKTOP_FLOOR],
         |client, viewport| {
-            // A phone is pressed by a thumb, and its sheet is another one.
-            if viewport == Viewport::PHONE {
-                input(client, "touch")?;
-            }
             client.screenshot(&format!("{name}-{}", viewport.name))?;
             Ok(())
         },
-    )?;
-    input(client, "auto")
-}
-
-fn input(client: &Client, class: &str) -> Result<()> {
-    client.devctl().post("shell", &json!({"input": class}))?;
-    client.settled()?;
-    Ok(())
+    )
 }
 
 fn hold(client: &Client, down: bool) -> Result<()> {
@@ -255,6 +245,31 @@ fn trigger_run_is_aimed_together_and_remembered() {
         client.click(press("Settings(Section(Gameplay))"))?;
         client.scroll(text("Remembered answers"), 6.0)?;
         client.screenshot("settings")?;
+        Ok(())
+    });
+}
+
+/// The same run under a thumb, on a landscape phone.
+#[test]
+#[ignore = "opens a client window: cargo dev e2e trigger_run"]
+fn trigger_run_fits_a_phone() {
+    e2e::run_with(launch().viewport(Viewport::PHONE), |client| {
+        client.devctl().post("shell", &json!({"input": "touch"}))?;
+        open_a_game(client)?;
+        two_allies_enter(client)?;
+        client.wait_for("the first Scrapper", LONG, |s| asks_for(s, TUKTUK))?;
+        client.settled()?;
+        client.screenshot("scrapper-asked")?;
+        for (n, name) in ["Sol Ring", "Mind Stone"].iter().enumerate() {
+            client.tap(text(*name))?;
+            client.wait_until("one more aimed", |s| run(s) == (4, n as u64 + 1))?;
+        }
+        client.settled()?;
+        client.screenshot("scrapper-two-aimed")?;
+        client.tap(text("Not for the other 2"))?;
+        client.wait_for("the first Diabolist", LONG, |s| asks_for(s, HAGRA))?;
+        client.settled()?;
+        client.screenshot("diabolist-asked")?;
         Ok(())
     });
 }

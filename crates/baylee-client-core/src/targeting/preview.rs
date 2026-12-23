@@ -409,9 +409,9 @@ fn number(amount: Amount, count: Count<'_>) -> Option<i64> {
 /// where "if it is put into a graveyard this way" is its only condition.
 fn blow_after_destroying(effects: &[Effect]) -> Option<Amount> {
     match effects {
-        [Effect::DealDamageToTargetController { amount }]
-        | [
-            Effect::IfCondition {
+        [
+            Effect::DealDamageToTargetController { amount }
+            | Effect::IfCondition {
                 condition: Condition::AmountAtLeast(Amount::ThisWay(ThisWay::Died(_)), 1),
                 then: [Effect::DealDamageToTargetController { amount }],
                 otherwise: [],

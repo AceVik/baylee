@@ -189,12 +189,12 @@ fn run_lines(
 
 /// What a target's row says will happen: how many triggers are aimed at it,
 /// and the life of whoever they reach, now and after everything of this
-/// player's that is on its way there.
+/// player's that is on its way there; and whether that is the end of them.
 fn outcome(
     duel: &Duel,
     i: &baylee_client_core::Interaction,
     target: baylee_client_core::targeting::Target,
-) -> String {
+) -> Option<(String, bool)> {
     use baylee_client_core::interaction::Pick;
     use baylee_client_core::targeting::{Target, preview::Impact};
     let pick = match target {
@@ -202,27 +202,35 @@ fn outcome(
         Target::Object(id) => Pick::Object(id),
     };
     let times = i.times_picked(pick);
-    let picks = vec![pick; times.max(1)];
+    // Everything aimed counts, and this target with it: in a run beside the
+    // others, for a single trigger instead of the one picked.
+    let mut all = if times > 0 || i.series().is_some() {
+        i.picks().to_vec()
+    } else {
+        Vec::new()
+    };
+    if times == 0 {
+        all.push(pick);
+    }
     let who = match (target, crate::recall::impact(duel, target)) {
         (Target::Player(player), _) => Some(player),
         (_, Some(Impact::DestroyAndHit(hit))) => Some(hit.who),
         _ => None,
     };
-    let mut said = Vec::new();
+    let (mut said, mut kills) = (Vec::new(), false);
     if times > 1 {
         said.push(format!("×{times}"));
     }
-    // Everything picked counts where this target is one of them.
-    let all = if times > 0 { i.picks() } else { &picks[..] };
     if let Some(who) = who
-        && let Some(hit) = crate::recall::sum(duel, all)
+        && let Some(hit) = crate::recall::sum(duel, &all)
             .into_iter()
             .find(|hit| hit.who == who)
     {
         let open = if times > 0 { "" } else { "?" };
         said.push(format!("{} → {}{open}", hit.before, hit.after()));
+        kills = hit.kills();
     }
-    said.join("  ")
+    (!said.is_empty()).then(|| (said.join(" "), kills))
 }
 
 /// Source, exact sentence, selected identities and every legal option.
@@ -395,7 +403,7 @@ pub(super) fn target_reading(
             };
             let outcome = outcome(duel, i, target);
             let mut title = label(target);
-            if !outcome.is_empty() {
+            if let Some((outcome, _)) = &outcome {
                 title = format!("{title}  ·  {outcome}");
             }
             let row = crate::choices::ChoiceOption::text(offer.index, title)
@@ -405,14 +413,9 @@ pub(super) fn target_reading(
                 && let Some(o) = lookup.object(id)
             {
                 // Under a permanent's name stands its controller, whose life
-                // it is. A narrow tile cuts the end, so the name comes last.
-                let seat = target_seat_name(duel, lang, o.controller);
-                let detail = if outcome.is_empty() {
-                    seat
-                } else {
-                    format!("{outcome}  {seat}")
-                };
-                row.pictured(id, offer.copies, detail)
+                // the outcome is.
+                row.pictured(id, offer.copies, target_seat_name(duel, lang, o.controller))
+                    .foretelling(outcome)
             } else {
                 row
             }
