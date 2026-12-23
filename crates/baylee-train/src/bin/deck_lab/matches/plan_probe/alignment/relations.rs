@@ -11,6 +11,8 @@ use baylee_train::features4::{EncodedCandidates4, EncodedState4};
 use baylee_view::{HandObject, PlayerView, PublicObject};
 use std::collections::BTreeMap;
 
+#[cfg(test)]
+mod corpus;
 mod coverage;
 mod mana_counts;
 pub(in crate::matches::plan_probe) use coverage::CastCoverage;
@@ -99,20 +101,22 @@ fn creature_types(held: &HandObject) -> Option<SubtypeSet> {
 
 // Never infer a stack value from mana paid or from an unresolved X.
 fn fixed_mana_value(held: &HandObject) -> Option<u32> {
-    let def = card(held.card.index)?;
+    let (types, mana) = printed_cost(held.card.index)?;
+    (held.card.face == 0 && types == held.types && mana == held.mana_value).then_some(mana)
+}
+
+fn printed_cost(index: baylee_core::ids::CardIndex) -> Option<(TypeSet, u32)> {
+    let def = card(index)?;
     let [face] = def.faces else { return None };
     (def.is_fully_read()
-        && held.card.face == 0
-        && face.types == held.types
         && (face.types.contains(TypeSet::CREATURE) || face.types == TypeSet::ARTIFACT)
         && face.prototype.is_none()
         && face.disguise.is_none()
         && face.morph.is_none()
         && face.megamorph.is_none()
         && face.morph_parts.is_empty()
-        && !face.mana_cost.has_variable()
-        && face.mana_cost.cmc() == held.mana_value)
-        .then_some(held.mana_value)
+        && !face.mana_cost.has_variable())
+    .then(|| (face.types, face.mana_cost.cmc()))
 }
 
 fn counter_trigger(abilities: &[AbilityDef]) -> Option<&Trigger> {
@@ -159,11 +163,15 @@ fn mana_cast_counter(abilities: &[AbilityDef], mana_value: Option<u32>) -> Optio
     if abilities.is_empty() {
         return Some(false);
     }
+    Some(value >= mana_threshold(abilities)?)
+}
+
+fn mana_threshold(abilities: &[AbilityDef]) -> Option<u32> {
     match counter_trigger(abilities)? {
         Trigger::SpellCast(Filter::And(
             [Filter::CmcAtLeast(min), Filter::ControlledByYou]
             | [Filter::ControlledByYou, Filter::CmcAtLeast(min)],
-        )) => Some(value >= *min),
+        )) => Some(*min),
         _ => None,
     }
 }
