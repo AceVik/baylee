@@ -10,6 +10,7 @@ use baylee_party_wire::table::{
     FromTable, Judged, MESSAGE_BYTES, Message, Player, Seated, Start, ToTable,
 };
 use baylee_protocol::v1::{self, Envelope, envelope::Msg};
+use baylee_view::{GameStatic, LogEvent, LogTail};
 use prost::Message as _;
 use std::io::{PipeReader, PipeWriter, Read};
 use std::sync::mpsc::{Receiver, channel};
@@ -109,7 +110,7 @@ impl Party {
         }
     }
 
-    fn from_seat(&mut self, seat: u8, msg: Msg) {
+    fn seat_says(&mut self, seat: u8, msg: Msg) {
         self.send(&Message::Frame {
             seat,
             frame: Envelope { msg: Some(msg) }.encode_to_vec(),
@@ -117,7 +118,7 @@ impl Party {
     }
 
     fn act(&mut self, seat: u8, action: &PlayerAction) {
-        self.from_seat(
+        self.seat_says(
             seat,
             Msg::PlayerAction(v1::PlayerActionMsg {
                 game_id: String::new(),
@@ -130,7 +131,7 @@ impl Party {
     /// Sits down the way a client does.
     fn sit(&mut self, seat: u8) {
         self.say(ToTable::Attached { seat });
-        self.from_seat(seat, Msg::SeatReady(v1::SeatReady {}));
+        self.seat_says(seat, Msg::SeatReady(v1::SeatReady {}));
     }
 
     fn read(&mut self, deck: u32, sent: SentDeck) -> FromTable {
@@ -325,10 +326,13 @@ fn a_person_and_the_house_play_to_the_end_and_the_record_is_whole() {
     party.deal(&[person("Mira"), Player::House("novice".to_owned())]);
     party.sit(0);
     let names = party.frame(0, |msg| match msg {
-        Msg::GameStatic(it) => Some(format!("{it:?}")),
+        Msg::GameStatic(told) => {
+            let told: GameStatic = baylee_core::wire::decode(&told.statics).unwrap();
+            Some(told.seats.into_iter().map(|seat| seat.display_name))
+        }
         _ => None,
     });
-    assert!(names.contains("Mira") && names.contains("House AI"));
+    assert_eq!(names.collect::<Vec<_>>(), ["Mira", "House AI"]);
     party.frame(0, |msg| matches!(msg, Msg::ChoiceRequest(_)).then_some(()));
     party.act(0, &PlayerAction::MulliganKeep);
     party.frame(0, |msg| matches!(msg, Msg::StateDelta(_)).then_some(()));
@@ -387,10 +391,14 @@ fn nothing_a_guest_sends_ends_the_table() {
     });
     party.act(1, &PlayerAction::MulliganKeep);
     party.act(0, &PlayerAction::MulliganKeep);
-    // The game went on for the other player.
+    // The game went on for the other player: the first turn begins after both kept.
     party.frame(0, |msg| match msg {
-        Msg::StateDelta(delta) => {
-            baylee_view::ViewFrame::whole(&delta.view_frame).filter(|view| view.turn >= 1)
+        Msg::StateDelta(delta) if !delta.log.is_empty() => {
+            let tail: LogTail = baylee_core::wire::decode(&delta.log).unwrap();
+            let mut entries = tail.entries.into_iter();
+            entries
+                .any(|entry| matches!(entry.event, LogEvent::TurnStarted { .. }))
+                .then_some(())
         }
         _ => None,
     });
