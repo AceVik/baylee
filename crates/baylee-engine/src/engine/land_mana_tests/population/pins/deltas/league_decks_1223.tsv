@@ -1,8 +1,11 @@
 # Cards the league decks want, 23.12.2026: Coveted Jewel, one unconditional tap
-# for three mana of any one color.
-note	Coveted Jewel
-playable_eligible	+1
+# for three mana of any one color, and Metalworker, partly played before; its
+# line stays unparsed and its amount unread.
+note	Coveted Jewel, Metalworker
+playable_eligible	+2
+other_eligible	-1
 playable_readable	+1
 colors	+5
 routes	+1
 promises	+1
+unreadable	+1
