@@ -335,6 +335,7 @@ mod grisly_ritual;
 mod guan_yu_s_1_000_li_march;
 mod icatian_town;
 mod imperial_oath;
+mod interpret_the_signs;
 mod jokulhaups;
 mod joraga_invocation;
 mod kindred_charge;

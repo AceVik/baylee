@@ -10,6 +10,7 @@ mod dragon_roost;
 mod dragonback_assault;
 mod fable_of_wolf_and_owl;
 mod forced_fruition;
+mod haphazard_bombardment;
 mod hidden_path;
 mod might_makes_right;
 mod mind_over_matter;

@@ -4,6 +4,7 @@
 use super::*;
 
 mod arvinox_the_mind_flail;
+mod darigaaz_reincarnated;
 mod iridescent_angel;
 mod mister_negative;
 mod murktide_regent;

@@ -3,9 +3,12 @@
 #[allow(clippy::wildcard_imports)]
 use super::*;
 
+mod ajani_steadfast;
 mod arlinn_the_pack_s_hope;
 mod grand_master_of_flowers;
+mod karn_scion_of_urza;
 mod liliana_waker_of_the_dead;
+mod narset_transcendent;
 mod serra_the_benevolent;
 mod sorin_the_mirthless;
 mod zariel_archduke_of_avernus;

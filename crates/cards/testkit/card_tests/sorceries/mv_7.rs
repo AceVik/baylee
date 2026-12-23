@@ -3,6 +3,7 @@
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 
+mod boneyard_parley;
 mod sunscour;
 
 mod ancestral_tribute;

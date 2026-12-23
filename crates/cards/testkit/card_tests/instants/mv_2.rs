@@ -3,15 +3,19 @@
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 
+mod aether_gust;
 mod chain_of_plasma;
 mod corpse_cobble;
 mod disturbed_slumber;
 mod elemental_uprising;
 mod final_fortune;
+mod fumble;
 mod glorious_gale;
+mod jace_s_defeat;
 mod jaded_response;
 mod reroute;
 mod rushed_rebirth;
+mod silumgar_s_scorn;
 mod unexpectedly_absent;
 
 mod abeyance;
@@ -227,6 +231,7 @@ mod wicked_reward;
 mod wild_magic_surge;
 mod wild_might;
 mod wildwood_rebirth;
+mod winds_of_qal_sisma;
 mod winnow;
 mod wipe_clean;
 mod withering_boon;
