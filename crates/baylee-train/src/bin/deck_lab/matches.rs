@@ -454,10 +454,6 @@ pub(super) fn evaluate(
     catalog_drift: bool,
     plans: Option<&Plans>,
 ) -> Result<Report> {
-    ensure!(
-        plans.is_none_or(|p| p.control.is_some() == control.is_some()),
-        "control list and plan disagree"
-    );
     check_schedule(opponents, seed, tables)?;
     let base = freeze(format, base)?;
     let challenger = freeze(format, challenger)?;
@@ -465,6 +461,9 @@ pub(super) fn evaluate(
     let aligned_main_slots = alignment::align(&base.loaded.main, &mut trial.main);
     let control = control.map(|deck| freeze(format, deck)).transpose()?;
     let mut alternative = control.as_ref().map(|deck| deck.loaded.clone());
+    if let Some(plans) = plans {
+        plans.check_registrations(&base.loaded, &trial, alternative.as_ref())?;
+    }
     let opponents = opponents
         .iter()
         .map(|deck| freeze(format, deck))
