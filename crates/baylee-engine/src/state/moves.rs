@@ -1749,11 +1749,10 @@ impl GameState {
                 }
                 baylee_cards_dsl::GraveyardExileRider::CreateToken { token, count } => {
                     if count > 0 && !self.has_left(r_ctrl) {
-                        crate::resolve::tokens::create_tokens(
+                        crate::resolve::token_offer::create_or_owe(
                             self,
                             r_ctrl,
                             token,
-                            None,
                             u32::from(count),
                         );
                     }
@@ -1993,6 +1992,22 @@ impl GameState {
         let loc = ZoneLocation::Library(player);
         let rng = &mut self.rng;
         rng.shuffle(self.zones.list_mut(loc).as_mut_slice());
+        if self.effects.may_grant_from_linked_exile() {
+            self.invalidate_projections();
+        }
+        self.journal.record(GameEvent::Shuffled {
+            player,
+            zone: Zone::Library,
+        });
+    }
+
+    /// Shuffles a player's library except for the `keep` cards on top of it:
+    /// "shuffle and put those cards on top", said of cards already there.
+    pub(crate) fn shuffle_library_below(&mut self, player: PlayerId, keep: usize) {
+        let rng = &mut self.rng;
+        let cards = self.zones.list_mut(ZoneLocation::Library(player));
+        let below = cards.len().saturating_sub(keep);
+        rng.shuffle(&mut cards.as_mut_slice()[..below]);
         if self.effects.may_grant_from_linked_exile() {
             self.invalidate_projections();
         }

@@ -204,6 +204,27 @@ fn a_reselecting_ability_of_the_pool_asks_both_questions_in_words() {
     }
 }
 
+/// Every card of the pool that chooses cards for a hand tells the model that
+/// the others go to the graveyard, if they do ("put it into your hand or
+/// graveyard", Dark Tutor).
+#[test]
+fn a_choice_for_the_hand_tells_what_becomes_of_the_rest() {
+    let mut told_of = Vec::new();
+    for (asked, buried) in baylee_client_core::choicewords::pool::hand_questions() {
+        let mut request = request(asked.view, asked.pending, LogTail::default());
+        request.note = Some(asked.note);
+        let text = told(&request);
+        let words = "Choose the cards to put into your hand; what is not chosen goes to your \
+                     graveyard.";
+        assert_eq!(text.contains(words), buried, "{}: {text}", asked.name);
+        assert!(text.contains("Choose the cards to put into your hand"));
+        if buried {
+            told_of.push(asked.name);
+        }
+    }
+    assert!(told_of.contains(&"Dark Tutor"), "{told_of:?}");
+}
+
 /// Both questions about two piles (CR 700.3) of every card of the pool: which
 /// pile is chosen is told with what becomes of it, and a pile that lies face
 /// down is a number of cards and no name.

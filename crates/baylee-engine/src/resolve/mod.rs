@@ -134,6 +134,7 @@ mod this_way;
 mod token_choices;
 pub(crate) mod token_offer;
 mod top_card;
+mod top_cards;
 mod unspent;
 mod would_destroy;
 pub use subjects::{Asked, ModalTargetStep, ModeTargets, SubjectContext};
@@ -183,6 +184,7 @@ mod private_library;
 #[cfg(test)]
 mod private_library_tests;
 pub mod proliferate;
+mod put_blocking;
 mod repeated_graveyard_choice;
 #[cfg(test)]
 mod repeated_graveyard_tests;
@@ -704,26 +706,39 @@ pub(crate) fn this_to_affect(state: &GameState, res: &Resolution) -> Option<Obje
         .map(|r| r.object)
 }
 
-/// Whether `you` still control the permanent this resolution's ability came
-/// from, as the object it was when the ability was put on the stack.
-///
-/// The second half is the stack object's own record: a source that left the
-/// battlefield while its ability waited froze its power onto it
-/// (`GameObject::source_power_lki`), and that record outlives a blink, which
-/// brings back a new object (CR 400.7) under the same id.
 /// Whether the source is the tapped permanent it was when the ability was
 /// put on the stack, for a "for as long as this remains tapped" about to
 /// begin (CR 611.2b).
 pub(super) fn source_still_tapped(state: &GameState, res: &Resolution) -> bool {
-    let never_left = state
-        .object(res.on_stack)
-        .is_none_or(|o| o.source_power_lki.is_none());
-    never_left
+    !source_has_left(state, res)
         && state.object(res.source).is_some_and(|o| {
             o.zone == crate::zone::Zone::Battlefield
                 && o.status.contains(crate::object::Status::TAPPED)
                 && !o.status.contains(crate::object::Status::PHASED_OUT)
         })
+}
+
+/// Whether the permanent this resolution's ability came from has left the
+/// battlefield since, also where it is back: what came back is a new object
+/// (CR 400.7). A phased-out one has not left.
+///
+/// The stack object wrote it down if the source went while it waited there
+/// (`GameObject::source_power_lki`). An ability that triggered, saw its
+/// source go and only then went on the stack knows it by the incarnation it
+/// triggered from.
+pub(super) fn source_has_left(state: &GameState, res: &Resolution) -> bool {
+    let wrote_it_down = state
+        .object(res.on_stack)
+        .is_some_and(|ability| ability.source_power_lki.is_some());
+    // COMPAT(rules_revision 6): below it only what the stack object wrote
+    // down counted, so such an ability acted for the object that came back.
+    wrote_it_down
+        || (state.rules_revision >= 6
+            && subjects::source(state, res).is_some_and(|source| {
+                state
+                    .object(source.object)
+                    .is_none_or(|now| now.version != source.version)
+            }))
 }
 
 /// Whether `condition` is "if this is on the battlefield" and the permanent
@@ -742,16 +757,13 @@ fn asks_for_a_source_that_left(
             condition,
             baylee_cards_dsl::Condition::SourceInZone(baylee_cards_dsl::ZoneRef::Battlefield)
         )
-        && state
-            .object(res.on_stack)
-            .is_some_and(|ability| ability.source_power_lki.is_some())
+        && source_has_left(state, res)
 }
 
+/// Whether `you` still control the permanent this resolution's ability came
+/// from, as the object it was then ([`source_has_left`]).
 pub(super) fn source_still_yours(state: &GameState, res: &Resolution, you: PlayerId) -> bool {
-    let never_left = state
-        .object(res.on_stack)
-        .is_none_or(|o| o.source_power_lki.is_none());
-    never_left
+    !source_has_left(state, res)
         && state
             .object(res.source)
             .is_some_and(|o| o.zone == crate::zone::Zone::Battlefield && o.controller == you)
@@ -1682,6 +1694,11 @@ pub(super) fn amount2(amount: &Amount, state: &GameState, you: PlayerId, res: &R
                 eval::highest_life_lost_for_seats(state, &seats)
             }
         }
+        Amount::PlayersWhoLostLifeThisTurn(who) => {
+            let seats = eval::turn_history_seats(*who, state, you, Some(res.source))
+                .unwrap_or_else(|| players_of(*who, state, you, res).into_iter().collect());
+            eval::seats_that_lost_life(state, &seats)
+        }
         Amount::CardsDiscardedThisTurn(who) => {
             if let Some(seats) = eval::turn_history_seats(*who, state, you, Some(res.source)) {
                 eval::cards_discarded_for_seats(state, &seats)
@@ -2336,6 +2353,7 @@ fn amount_reads_resolution_player_at(amount: &baylee_cards_dsl::Amount, depth: u
         | A::LifeGainedThisTurn(r)
         | A::LifeLostThisTurn(r)
         | A::HighestLifeLostThisTurn(r)
+        | A::PlayersWhoLostLifeThisTurn(r)
         | A::CardsDiscardedThisTurn(r)
         | A::Players(r)
         | A::SpellsWarpedThisTurn(r)
@@ -3028,6 +3046,14 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
         if let Some(pending) = ask_offered_life_gain(state, res) {
             return Flow::Wait(pending);
         }
+        if state.owes_tokens() && !res.mana_ability {
+            let since = state.journal.last_seq();
+            state.entries.begin_event(since, Some(res.controller));
+            let pending = token_offer::ask_owed(state, res);
+            if let Some(flow) = order_before_continuing(state, res, pending) {
+                return flow;
+            }
+        }
         if res.pc >= res.effects.len() {
             if let Some(pending) = tapped_mana::settle(state, res) {
                 return Flow::Wait(pending);
@@ -3298,14 +3324,7 @@ pub(crate) fn commit_damage_rider(
 
 /// Executes one operation; returns `Some(pending)` when it suspends.
 fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pending> {
-    // A mana ability asks nothing it does not print.
-    if res.mana_ability || !token_offer::may_come(state) {
-        return exec_once(state, res, op);
-    }
-    let before = (state.clone(), res.clone());
-    let outer = token_offer::begin(state);
-    let pending = exec_once(state, res, op);
-    token_offer::end(state, res, before, outer).or(pending)
+    token_offer::carry_out(state, res, op, exec_once)
 }
 
 #[allow(clippy::too_many_lines)] // flat dispatch table between choice and immediate ops
@@ -3393,6 +3412,7 @@ fn exec_once(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<
         | Effect::PayManaToPreventDamage { .. }
         | Effect::SacrificeChosenByOpponent { .. }
         | Effect::ReorderTopLibrary { .. }
+        | Effect::TopToBottomInAnyOrder { .. }
         | Effect::ReorderTopLibraryOf { .. }
         | Effect::AddManaUnlessAnyPlayerPays { .. }
         | Effect::AddMana { .. }

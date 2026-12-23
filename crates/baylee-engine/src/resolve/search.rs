@@ -653,6 +653,14 @@ pub(super) fn begin_mixed_search(
 
 /// A few spells explicitly postpone the shuffle past another instruction.
 pub(super) fn finish_shuffle(state: &mut GameState, res: &Resolution, library: PlayerId) {
+    let once_at_the_end = res
+        .effects
+        .iter()
+        .skip(res.pc)
+        .any(|effect| matches!(effect, Effect::ShuffleSearched));
+    if once_at_the_end {
+        return;
+    }
     if !matches!(
         res.effects.get(res.pc),
         Some(

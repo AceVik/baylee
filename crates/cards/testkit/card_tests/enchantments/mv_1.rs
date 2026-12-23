@@ -151,6 +151,7 @@ mod thassa_s_ire;
 mod tidal_flats;
 mod tortured_existence;
 mod twists_and_turns;
+mod utopia_sprawl;
 mod vampiric_rites;
 mod veil_of_birds;
 mod veiled_sentry;

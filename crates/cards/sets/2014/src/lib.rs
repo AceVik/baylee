@@ -191,6 +191,8 @@ pub mod brawler_s_plate;
 pub mod breaching_leviathan;
 #[path = "ktk/briber_s_purse.rs"]
 pub mod briber_s_purse;
+#[path = "bng/brimaz_king_of_oreskos.rs"]
+pub mod brimaz_king_of_oreskos;
 #[path = "ktk/bring_low.rs"]
 pub mod bring_low;
 #[path = "m15/brood_keeper.rs"]
@@ -1453,6 +1455,8 @@ pub mod waste_not;
 pub mod watcher_of_the_roost;
 #[path = "ktk/waterwhirl.rs"]
 pub mod waterwhirl;
+#[path = "c14/wave_of_vitriol.rs"]
+pub mod wave_of_vitriol;
 #[path = "ktk/weave_fate.rs"]
 pub mod weave_fate;
 #[path = "bng/weight_of_the_underworld.rs"]

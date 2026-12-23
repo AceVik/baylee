@@ -8,6 +8,7 @@
 //! `engine::progress::trigger_order`).
 
 mod activations;
+mod at_once;
 pub(crate) mod battles;
 mod becomes_target;
 pub(crate) mod bird_entry;

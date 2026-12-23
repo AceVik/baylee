@@ -178,6 +178,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::HexproofFrom(_)
         | Modifier::HexproofFromOwnColors
         | Modifier::HexproofFromAbilities
+        | Modifier::GainToxic(_)
         | Modifier::BecomeCopyOf(_)
         | Modifier::GrantsFlashback
         | Modifier::GrantsFlashbackCost(_)
@@ -1683,6 +1684,35 @@ pub(crate) fn source_is_present(state: &crate::state::GameState, fx: &Continuous
     })
 }
 
+/// Whether `fx` still says what it says once `player` has put the permanents,
+/// hand and graveyard they own back into their library. Only what is bound to
+/// its source ends with it: what a spell or an ability said for the turn
+/// stays, whoever owns the card.
+pub(crate) fn outlasts_starting_over(
+    state: &crate::state::GameState,
+    fx: &ContinuousEffect,
+    player: PlayerId,
+) -> bool {
+    use crate::zone::Zone;
+    let bound = matches!(
+        fx.duration,
+        Duration::WhileSourceOnBattlefield | Duration::WhileSourceInZone(_)
+    );
+    let goes_back = || {
+        fx.source
+            .and_then(|source| state.object(source))
+            .is_some_and(|object| {
+                object.owner == player
+                    && matches!(
+                        object.zone,
+                        Zone::Battlefield | Zone::Hand | Zone::Graveyard
+                    )
+                    && !object.status.contains(crate::object::Status::PHASED_OUT)
+            })
+    };
+    source_is_present(state, fx) && !(bound && goes_back())
+}
+
 /// A captured pre-departure object may still have its now-departed grantor's ability.
 pub(crate) fn applies_to_snapshot(
     state: &crate::state::GameState,
@@ -1719,10 +1749,15 @@ pub(crate) fn applies_to_snapshot(
         && !matches!(
             (&fx.modifier, obj.zone),
             (
-                Modifier::GrantActivatedDefinition(baylee_cards_dsl::AbilityDef::Activated {
-                    zone: baylee_cards_dsl::ActivationZone::Hand,
-                    ..
-                }),
+                Modifier::GrantActivatedDefinition(
+                    baylee_cards_dsl::AbilityDef::Activated {
+                        zone: baylee_cards_dsl::ActivationZone::Hand,
+                        ..
+                    } | baylee_cards_dsl::AbilityDef::ActivatedConditional {
+                        zone: baylee_cards_dsl::ActivationZone::Hand,
+                        ..
+                    }
+                ),
                 crate::zone::Zone::Hand
             ) | (
                 Modifier::GrantActivatedDefinition(baylee_cards_dsl::AbilityDef::Activated {

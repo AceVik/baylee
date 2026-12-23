@@ -195,3 +195,4 @@ ChoosePileDestroyed = Elige el montón que será destruido
 ChoosePileSacrificed = Elige el montón que será sacrificado
 ChoosePileExiled = Elige el montón que va al exilio; el otro va al campo de batalla
 ChooseOnePile = Elige uno de los dos montones
+RestToYourGraveyard = { $selection }; lo que no elijas va a tu cementerio

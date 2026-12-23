@@ -126,7 +126,10 @@ impl Seat {
                 Some(Msg::ChoiceRequest(choice)) => {
                     pending = Some(baylee_core::wire::decode(&choice.pending)?);
                     if !choice.context.is_empty() {
-                        note = Some(baylee_core::wire::decode(&choice.context)?);
+                        note = Some(
+                            baylee_engine::engine::DecisionNote::from_wire(&choice.context)
+                                .context("Active seat note does not read")?,
+                        );
                     }
                 }
                 _ => {}

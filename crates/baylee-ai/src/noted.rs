@@ -17,7 +17,10 @@ use baylee_cards_dsl::{AbilityDef, CardDef, CopyMod, Effect};
 use baylee_core::ids::{CardIndex, SeatSet};
 use baylee_core::preset::AIProfile;
 use baylee_engine::choice::{Pending, PlayerAction};
-use baylee_engine::engine::{DecisionContext, DecisionNote, ability_effects};
+use baylee_engine::engine::{
+    DecisionContext, DecisionNote, NotedToken, OfferedToken, OfferedTokens, TokensInsteadNote,
+    ability_effects,
+};
 use baylee_engine::object::PrintedFace;
 use baylee_view::PlayerView;
 
@@ -27,6 +30,7 @@ pub struct Noted {
     note: DecisionNote,
     effects: Vec<Effect>,
     copying: Option<&'static [CopyMod]>,
+    tokens_instead: Option<OfferedTokens>,
 }
 
 impl Noted {
@@ -45,10 +49,12 @@ impl Noted {
         note.x_targets = note.x_targets.map(|count| count.min(Self::X_CEILING));
         let effects = asking_effects(&note);
         let copying = note.copying.then(|| copy_mods(&note).unwrap_or(&[]));
+        let tokens_instead = note.tokens_instead.as_ref().map(offered_tokens);
         Self {
             note,
             effects,
             copying,
+            tokens_instead,
         }
     }
 
@@ -83,6 +89,7 @@ impl Noted {
             second_instance: note.second_instance,
             first_targets: &note.first_targets,
             copying: self.copying,
+            tokens_instead: self.tokens_instead.as_ref(),
             optional_mana_offer: None,
             event_object: None,
             kicked: matches!(
@@ -149,6 +156,30 @@ fn asking_effects(note: &DecisionNote) -> Vec<Effect> {
     }
 }
 
+/// What an offer comes to, as the engine lists it.
+fn offered_tokens(note: &TokensInsteadNote) -> OfferedTokens {
+    let list = |kinds: &[(NotedToken, u32)]| {
+        kinds
+            .iter()
+            .map(|&(kind, count)| {
+                let kind = match kind {
+                    NotedToken::Token(id) => baylee_cards::tokens::by_token_id(id)
+                        .map_or(OfferedToken::Unnamed, OfferedToken::Def),
+                    NotedToken::Card(card, face) => OfferedToken::Card(card, face),
+                    NotedToken::Chosen => OfferedToken::Chosen,
+                    NotedToken::Unnamed => OfferedToken::Unnamed,
+                };
+                (kind, count)
+            })
+            .collect()
+    };
+    OfferedTokens {
+        declined: list(&note.declined),
+        accepted: list(&note.accepted),
+        order: note.order,
+    }
+}
+
 /// The copy modifications the note says are printed for its source.
 fn copy_mods(note: &DecisionNote) -> Option<&'static [CopyMod]> {
     let (card, face, at) = note.copy_mods?;
@@ -204,6 +235,7 @@ pub fn answer_as_seated(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use baylee_engine::engine::TokenOfferOrder;
 
     /// A definition with no face is read as no list, where
     /// `CardDef::abilities_for_face` would index past it.
@@ -247,5 +279,31 @@ mod tests {
             ..DecisionNote::default()
         });
         assert!(no_token.context().effects.is_empty());
+    }
+
+    /// The tokens of an offer read as the engine lists them, and one the
+    /// registry does not hold as unnamed.
+    #[test]
+    fn the_tokens_of_an_offer_are_rebuilt_from_the_registry() {
+        let clue = (0..u16::MAX)
+            .find(|&id| {
+                baylee_cards::tokens::by_token_id(id)
+                    .is_some_and(|token| std::ptr::eq(token, &raw const baylee_cards::tokens::CLUE))
+            })
+            .expect("a Clue in the registry");
+        let noted = Noted::new(DecisionNote {
+            tokens_instead: Some(TokensInsteadNote {
+                declined: vec![(NotedToken::Token(u16::MAX), u32::MAX)],
+                accepted: vec![(NotedToken::Token(clue), 2), (NotedToken::Chosen, 1)],
+                order: TokenOfferOrder::After,
+            }),
+            ..DecisionNote::default()
+        });
+        let context = noted.context();
+        let offer = context.tokens_instead.expect("the offer");
+        assert_eq!(offer.declined, [(OfferedToken::Unnamed, u32::MAX)]);
+        let clue = OfferedToken::Def(&baylee_cards::tokens::CLUE);
+        assert_eq!(offer.accepted, [(clue, 2), (OfferedToken::Chosen, 1)]);
+        assert_eq!(offer.order, TokenOfferOrder::After);
     }
 }

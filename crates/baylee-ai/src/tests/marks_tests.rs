@@ -7,6 +7,7 @@ use baylee_cards_dsl::{AbilityDef, Amount, Effect, Filter, ZoneRef, activated, c
 use baylee_view::{PermanentMark, PermanentMarks};
 
 const HARNESS: AbilityDef = activated!(cost!("{2}{B}", TapSelf), &[Effect::HarnessSource]);
+const SOLVE: AbilityDef = activated!(cost!("{2}{B}", TapSelf), &[Effect::SolveSource]);
 const MONSTROSITY: AbilityDef =
     activated!(cost!("{5}{G}"), &[Effect::Monstrosity(Amount::Fixed(3))]);
 
@@ -27,11 +28,12 @@ fn worth(profile: AIProfile, marks: PermanentMarks, ability: &AbilityDef) -> i64
 /// The first time is worth its price. A second time does nothing, so it costs
 /// what it costs; another mark changes nothing about that.
 #[test]
-fn what_is_harnessed_or_monstrous_is_not_paid_for_again() {
+fn what_carries_its_mark_already_is_not_paid_for_again() {
     let now = AIProfile::EXPERT;
     let before = now.at_generation(AIProfile::RING_BEARER);
     for (ability, mark, other) in [
         (HARNESS, PermanentMark::Harnessed, PermanentMark::Monstrous),
+        (SOLVE, PermanentMark::Solved, PermanentMark::Harnessed),
         (
             MONSTROSITY,
             PermanentMark::Monstrous,

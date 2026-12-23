@@ -72,6 +72,7 @@ pub(crate) use payment::*;
 pub use payment::{SpellForm, SpendFor, pay_mana_for, spendable_units};
 pub use payment_kind::{AbilityKinds, PaidAction};
 pub(crate) use permissions::*;
+pub(crate) use pricing::spell_targets_player;
 pub(crate) use pricing::{
     PreviewCastKind, PreviewDynamicDelta, card_has_self_spell_cost_statics,
     collect_stack_modifiers, is_spell_cost_modifier, preview_cast_metric_bounds,

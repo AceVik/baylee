@@ -6,7 +6,7 @@ use super::{
 use crate::event::Cause;
 use crate::object::Rider;
 use crate::zone::Zone;
-use baylee_cards_dsl::ZoneRef;
+use baylee_cards_dsl::{HiddenCards, HiddenSight, ZoneRef};
 use baylee_core::ids::{DamageSourceRef, PlayerId, SeatSet};
 
 pub(super) fn link(state: &GameState, res: &Resolution) -> Option<Rider> {
@@ -292,6 +292,61 @@ pub(super) fn turn_down_for(
     };
     let seen = std::iter::once(player).collect();
     state.hide_exiled_card(card, source, acquisition, seen, false);
+}
+
+/// `Effect::ExileFaceDown`: the cards leave their zones one after the other,
+/// the top card of a library first, and nobody learns more than `seen_by`
+/// says (CR 406.3).
+pub(super) fn exile_face_down(
+    state: &mut GameState,
+    res: &Resolution,
+    cards: HiddenCards,
+    seen_by: HiddenSight,
+) {
+    let you = res.controller;
+    let cards: Vec<ObjectId> = match cards {
+        HiddenCards::Top { library, count } => {
+            let count = super::amount2(&count, state, you, res) as usize;
+            super::players_of(library, state, you, res)
+                .into_iter()
+                .flat_map(|player| {
+                    let library = state.zones.list(ZoneLocation::Library(player));
+                    library.iter().rev().take(count).copied()
+                })
+                .collect()
+        }
+        HiddenCards::Hand(who) => super::players_of(who, state, you, res)
+            .into_iter()
+            .flat_map(|player| state.zones.list(ZoneLocation::Hand(player)).clone())
+            .collect(),
+        HiddenCards::Defined(named) => super::wave15b::resolve_defined_objects(state, res, named)
+            .into_iter()
+            .map(|card| card.object)
+            .collect(),
+    };
+    let seen: SeatSet = match seen_by {
+        HiddenSight::You => std::iter::once(you).collect(),
+        HiddenSight::Nobody | HiddenSight::ControllerOfThis => SeatSet::new(),
+    };
+    let source = link(state, res);
+    for card in cards {
+        exile(
+            state,
+            res,
+            card,
+            seen_by == HiddenSight::ControllerOfThis,
+            seen,
+        );
+        // "Exiled with this" for the counts and filters that ask so (CR 406.6).
+        if let Some(Rider::LinkedExile { source, .. }) = source
+            && let Some(object) = state.object_mut(card).filter(|o| o.zone == Zone::Exile)
+        {
+            object.riders.push(Rider::ExiledWith {
+                host: source.object,
+                version: u16::try_from(source.version).unwrap_or(u16::MAX),
+            });
+        }
+    }
 }
 
 fn exile(state: &mut GameState, res: &Resolution, card: ObjectId, hideaway: bool, seen: SeatSet) {

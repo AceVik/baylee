@@ -318,12 +318,16 @@ the permanent is phased out. Suspected and the Ring-bearer have fields of
 their own, and goaded is no mark on the object but an effect, which a view does
 not tell yet.
 
-On the wire it is one number, a bit for each mark in the order of
-`PermanentMark`. A mark added later is a new bit at the end and moves no
-layout; a reader that does not know a bit ignores it. JSON leaves the field
-out where there is none, and the version-113 layout never has it, by the gate
-of `experience`. The seats' narrator names the marks on the board line, and the
-house AI reads them from generation 38 on (`docs/house-ai.md`).
+On the wire it is one number, a bit for each mark: monstrous 1, renowned 2,
+saddled 4, solved 8, harnessed 16. A mark added later is a new bit at the end
+and moves no layout. A bit a reader does not know names nothing there and
+tells no two permanents apart, neither compared nor in a pile; the reader
+keeps it, because a patch is checked against the whole view the sender
+counted. JSON leaves the field out where no bit is set, and the version-113
+layout never has it, by the gate of `experience`. The seats' narrator names the
+marks on the board line, and the house AI reads them from generation 38 on
+(`docs/house-ai.md`). The trained AI's encoder 7 parts a group of permanents by
+them from rules revision 6 on, so a record from before it converts as it did.
 
 ## Colorless mana pays generic costs first (view 116)
 
@@ -584,10 +588,19 @@ shows a card as suspended where it has suspend, is in exile and has a time
 counter (CR 702.62b), whatever put it there; the views of a game below
 revision 6 show only what its own suspend action exiled.
 From revision 6 "if this is on the battlefield" inside an ability
-(`Condition::SourceInZone` in `Effect::IfCondition`: Blitz Hellion, Cerulean
-Sphinx, Gandalf, Wandering Wizard, Lightning Shrieker) is no for a permanent
-that left while the ability waited and came back: that one is a new object
-(CR 400.7, 610.3b). Below it the new one was taken for the old.
+(`Condition::SourceInZone` in `Effect::IfCondition`, such as Deep-Cavern Bat) is
+no for a permanent that left and came back: that one is a new object (CR 400.7,
+610.3b). Below it the new one was taken for the old.
+The same words as a trigger's own condition, and a permanent that is put into a
+library after them, knew the difference at every revision. Also from revision 6
+"until this leaves the battlefield" (`ExileUntil::SourceLeavesBattlefield`,
+`Effect::PhaseOutUntilSourceLeaves`) is over for a trigger whose source left
+after it triggered and before it was put on the stack, and so is "for as long as
+this remains tapped" where it is a pump or doubles power or toughness
+(such as `Effect::PumpTarget` and `Effect::DoublePT`). Below it only a source
+that left while the ability waited on the stack counted. "For as long as you
+control this" (`source_still_yours`) and the other effects that last while the
+source is tapped knew such a source at every revision.
 From revision 6 an instruction that moves every matching card of a zone
 (`MoveSubject::AllInZone`, such as Synod Sanctum, Pyrrhic Revival and Storm of
 Souls) or several targets (such as Ever After and Relive the Past, with
@@ -647,7 +660,15 @@ are in `docs/set-progress.md`, 23.12.2026, and the old definitions in
 - "Sacrifice it" at the next end step is said to the controller of the ability,
   who can't sacrifice what another player controls by then (CR 701.21a).
 
-The questions are the existing ones.
+White Plume Adventurer, Tangle Wire, Scroll Rack, Windfall and Intuition play in
+full from revision 6 as well (`legacy/r5_*`); below it they are the plain or
+partial cards they were. The questions are the existing ones.
+
+Drown in the Loch, Necromancy, Lim-Dûl's Vault and Metalworker play in full from
+revision 6 too. From it a mana ability counts what it did "this way" (Metalworker,
+Sacellum Godspeaker made no mana before), and a permanent put onto the
+battlefield attacking may be a creature only by its own static ability.
+
 A trigger that works in a graveyard looks at the board as it was right before
 the event from revision 6 (CR 603.10a), so a card that went to the graveyard
 together with the creature does not see it die; and a card that was given
@@ -696,6 +717,15 @@ Below revision 6 nobody is asked and the effect that began first applies.
 A question the state asks and no spell or ability (these, and the order of
 counters) is asked again from the board a leaving player left behind; below
 revision 6 one that was another player's stood as it was.
+"A copy of that creature" said of a creature that died is a copy of the creature
+as it last was on the battlefield (CR 608.2h,
+`Effect::CreateTokenCopyOfDeparted`) from revision 6: Chronozoa, Genestealer
+Patriarch, Ratadrabik of Urborg, Uugguu, the Omniplasm and Vaultborn Tyrant.
+Below it they copied its card in the graveyard, which for a Clone is a Clone.
+"Search your library and/or graveyard" with no "may"
+is an order and asks no `YesNoPrompt::MayDo` first: Captain Kirk, Boldly Going
+and Tale of Momo, which asked below revision 6. Firecat Blitz and Flash of
+Insight, stubs below it, play.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,
@@ -8101,7 +8131,15 @@ ability has run (`done`), the cast route (`cast_mode`, `alternative_cost`,
 `cost`), the X (`x`, `life_x`, `x_targets`), the second instance of
 "target" and what the first chose (`second_instance`, `first_targets`),
 and whether the question is what a clone enters as a copy of (`copying`,
-`copy_mods`). A seat that answers as the house does rebuilds the context
+`copy_mods`). An offer of other tokens than those about to be created
+(`YesNoPrompt::MayDo`, or `TargetPrompt::CopyOf` where the original is chosen)
+has `tokens_instead`: everything that is created after a no (`declined`) and
+after a yes (`accepted`), what the other replacements of the same tokens add
+included, and whether the offer stands alone, `Before` those (a no brings it
+once more behind them) or `After` them. A kind of token is a registry number as
+in `PublicObject::token`, a card face it is a copy of, the permanent chosen with
+the question, or unnamed; each stands once with its count, first what the offer
+is about. A seat that answers as the house does rebuilds the context
 from the card registry (`baylee_ai::noted`), so `baylee-seat --mind house`
 and its house fallback answer from the context the table's own house reads
 (`docs/house-ai.md` §"The seated house").
@@ -8122,7 +8160,8 @@ It tells the seat nothing its view does not:
   source: in a zone its view shows, read as the player entitled to look
   (its own hand, a controlled player's hand, the public zones), and not
   face down to it (`view::may_name`). And only where the seat is shown every
-  card the note points into (`view::card_shown`): a granted ability's text
+  card the note points into (`view::card_shown`; a card in `tokens_instead` it
+  is not shown reads as unnamed): a granted ability's text
   is printed on its grantor, a copy's modifications on the copy's card, so
   a grantor in an opponent's hand is never named through the ability it
   granted. Otherwise the note keeps the route, the X and the targets the
@@ -8130,9 +8169,13 @@ It tells the seat nothing its view does not:
   (`DecisionNote::without_identity`). The targeting context of the view
   (`targeting`) follows the same two rules.
 - **What a reader accepts.** A note that does not read is no note; the
-  question stands as before. `first_targets` reads at most
-  `DecisionNote::MAX_FIRST_TARGETS` (64) and a frame that names more does
-  not read; the house reads an X or a target count past `u16::MAX` as that,
+  question stands as before. `tokens_instead` is the last field, and an engine
+  from before it (the frozen version-113 workers among them) ends its note ahead
+  of it: `DecisionNote::from_wire` reads both, and every reader goes through it.
+  `first_targets` reads at most `DecisionNote::MAX_FIRST_TARGETS` (64) and a
+  list of tokens at most `TokensInsteadNote::MAX_KINDS` (16, past which the
+  writer puts the rest together as one unnamed kind); a frame that names more
+  does not read; the house reads an X or a target count past `u16::MAX` as that,
   and an index past its list, a card or token the registry does not hold or
   a card with no face as nothing (`baylee_ai::noted::Noted`).
 

@@ -27,6 +27,9 @@ enum Skip {
     No,
     /// Yes or no first and cards after it: no, or none.
     NoOrNothing,
+    /// Other tokens than those about to be created: the offer goes with its
+    /// player, and a no would be taken for that of the next one who is asked.
+    Offer,
     /// Cards or targets: none.
     Nothing,
     /// A vote for a named option: the next voter.
@@ -105,8 +108,8 @@ impl Skip {
             | AwaitingOp::AnyPlayerSacrificeOrDamage { .. }
             | AwaitingOp::AnyPlayerPayCost { .. }
             | AwaitingOp::AnyPlayersPay(_)
-            | AwaitingOp::Myriad(_)
-            | AwaitingOp::TokenOffer(_) => Skip::NoOrNothing,
+            | AwaitingOp::Myriad(_) => Skip::NoOrNothing,
+            AwaitingOp::TokenOffer(_) => Skip::Offer,
             AwaitingOp::ControlChoice(_)
             | AwaitingOp::RevealLibrarySearch
             | AwaitingOp::MeldPartner
@@ -384,6 +387,9 @@ pub(crate) fn go_on_without(
             super::run(state, res)
         }
         (Skip::Mana, _) => super::unspent::answer(state, res, None).unwrap_or(Flow::Complete),
+        (Skip::Offer, _) => {
+            super::token_offer::resume_without(state, res).unwrap_or(Flow::Complete)
+        }
         (Skip::Clause, Pending::YesNo { .. }) => super::resume_may_do(state, res, false),
         (Skip::Price, Pending::YesNo { .. }) => super::resume_tax_choice(state, res, false),
         (Skip::No | Skip::NoOrNothing | Skip::Vote, Pending::YesNo { .. }) => {

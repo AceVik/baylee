@@ -141,6 +141,13 @@ pub(super) fn resolve_defined_objects(
                 }
             }
         }
+        DefinedObjects::Remembered => {
+            for item in res.subject.remembered_objects.iter().flat_map(|o| o.iter()) {
+                if subjects::is_current(state, item.reference) {
+                    push_unique(&mut out, item.reference);
+                }
+            }
+        }
         DefinedObjects::AllInZone { zone, filter } => {
             for id in super::reanimation::zone_sel_candidates(state, res, zone, filter) {
                 if let Some(r) = state.source_identity(id) {

@@ -1130,7 +1130,14 @@ impl Tx<'_> {
             };
             match self.lane_faults_done_first(&token) {
                 Some(_) if first.is_some() => return None,
-                Some(done) => first = Some(done),
+                Some(done) => {
+                    // "That creature" is what died, and its card is in
+                    // exile once the price is paid.
+                    if done == "Effect::ExileEventCardFromGraveyard" {
+                        self.exiled_the_event_card = Some(false);
+                    }
+                    first = Some(done);
+                }
                 None => asked.push(token),
             }
         }

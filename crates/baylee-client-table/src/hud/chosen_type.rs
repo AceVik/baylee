@@ -917,25 +917,82 @@ mod tests {
         assert!(german[0].1.contains("Beschützt von"));
     }
 
-    /// Every mark the rules put on a permanent is a word of its label, in
-    /// every language, and no two are the same word.
+    /// Each mark says its own word in each language: the row is read by the
+    /// number the mark has on the wire, the column by the word.
     #[test]
     fn the_label_names_every_mark() {
-        use baylee_view::PermanentMark;
+        use baylee_view::{PermanentMark, PermanentMarks};
+        let named = [
+            (
+                Lang::En,
+                ["Monstrous", "Renowned", "Saddled", "Solved", "Harnessed"],
+            ),
+            (
+                Lang::De,
+                ["Monströs", "Berühmt", "Aufgesattelt", "Gelöst", "Gebändigt"],
+            ),
+            (
+                Lang::Fr,
+                ["Monstrueuse", "Renommée", "Sellée", "Résolue", "Maîtrisée"],
+            ),
+            (
+                Lang::Es,
+                [
+                    "Monstruosa",
+                    "Renombrada",
+                    "Ensillada",
+                    "Resuelto",
+                    "Dominado",
+                ],
+            ),
+            (
+                Lang::It,
+                ["Mostruosa", "Rinomata", "Sellata", "Risolto", "Imbrigliato"],
+            ),
+            (
+                Lang::PtBr,
+                ["Monstruosa", "Renomada", "Selada", "Resolvido", "Dominado"],
+            ),
+            (
+                Lang::Ru,
+                [
+                    "Чудовищное",
+                    "Прославленное",
+                    "Оседлано",
+                    "Раскрыто",
+                    "Обуздано",
+                ],
+            ),
+            (Lang::Ja, ["怪物的", "高名", "鞍乗", "解決済み", "制御済み"]),
+            (
+                Lang::Ko,
+                ["괴수화됨", "명성을 얻음", "안장됨", "해결됨", "제어됨"],
+            ),
+            (
+                Lang::ZhHans,
+                ["已蜕化", "具威名", "已上鞍", "已解决", "已启用"],
+            ),
+            (
+                Lang::ZhHant,
+                ["已蛻化", "具威名", "已鞍乘", "已解決", "已啟用"],
+            ),
+        ];
+        assert_eq!(named.map(|(lang, _)| lang), Lang::ALL);
         let mut object = baylee_client_core::test_support::token(1, 0, "Bear", 2, 2);
         assert_eq!(words(&object, Lang::En, false), None);
+        for (lang, names) in named {
+            for (at, name) in names.into_iter().enumerate() {
+                let bit: PermanentMarks = serde_json::from_str(&(1 << at).to_string()).unwrap();
+                object.marks = bit;
+                let said = words(&object, lang, false);
+                assert_eq!(said.as_deref(), Some(name), "{lang:?}, bit {at}");
+            }
+        }
         object.marks = PermanentMark::ALL.into_iter().collect();
         let said = words(&object, Lang::En, false).expect("five words");
         let mut at = 0;
-        for name in ["Monstrous", "Renowned", "Saddled", "Solved", "Harnessed"] {
+        for name in named[0].1 {
             at += said[at..].find(name).expect(name);
-        }
-        for lang in Lang::ALL {
-            let names: std::collections::BTreeSet<_> = PermanentMark::ALL
-                .into_iter()
-                .map(|mark| mark_name(mark).text(lang))
-                .collect();
-            assert_eq!(names.len(), PermanentMark::ALL.len(), "{lang:?}");
         }
     }
 

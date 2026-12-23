@@ -8,6 +8,7 @@ use std::borrow::Cow;
 mod accessors;
 mod display;
 mod lookups;
+mod marks;
 mod objects;
 mod table;
 mod wire_shape;

@@ -99,6 +99,9 @@ pub(super) fn event_amount_for(
     if let Some(amount) = super::lane_triggers::amount(trigger, event, batch, state, you, context) {
         return Some(amount);
     }
+    if let Some(amount) = super::at_once::amount(trigger, event, batch, state, you, context) {
+        return Some(amount);
+    }
     if let Some(amount) =
         super::compound::counters_put_together(trigger, event, batch, state, context, you)
     {
@@ -184,6 +187,14 @@ pub(super) fn event_amount_for(
     {
         return Some(u32::from(new.saturating_sub(*old)));
     }
+    // COMPAT(rules_revision 6): below it the damage of every source took life
+    // in an event of its own.
+    if state.rules_revision >= 6
+        && let Trigger::LosesLife(_) = trigger
+        && let GameEvent::LifeChanged { .. } = event
+    {
+        return Some(damage_events::life_lost(event, batch).0);
+    }
     // COMPAT(rules_revision 6): below it the amount was the damage of the
     // first of those creatures alone.
     if let Trigger::OneOrMoreDealCombatDamageToPlayer(filter) = trigger
@@ -239,6 +250,10 @@ pub(super) fn event_found_for(
     }
     if let Trigger::DamageAtOnce { .. } | Trigger::SpellCastAt { .. } = trigger {
         return super::lane_triggers::found(trigger, event, batch, state, you, context);
+    }
+    if let Trigger::AtOnce { .. } = trigger {
+        return super::at_once::group(trigger, event, batch, state, you, context)
+            .map(std::sync::Arc::new);
     }
     if let Trigger::ExiledFromLibraryBy { by, whose } = trigger {
         return super::lane_effects2::exiled_from_library(
@@ -350,6 +365,9 @@ pub(super) fn event_player_for(
             .as_ref()
             .filter(|d| d.sacrificed)
             .map(|d| d.controller);
+    }
+    if let Trigger::AtOnce { .. } = trigger {
+        return super::at_once::player(entry, state);
     }
     if let (
         Trigger::PlayerAttacked(_)
@@ -560,6 +578,8 @@ pub(super) fn event_object_for(
     state: &GameState,
 ) -> Option<ObjectId> {
     match (trigger, event) {
+        // A group has no one object.
+        (Trigger::AtOnce { .. }, _) => None,
         // The other creature of the pair: the one that is not the creature
         // this source is attached to.
         (

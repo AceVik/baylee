@@ -14,6 +14,7 @@
 
 use baylee_client_core::gamelog::LogBook;
 use baylee_engine::choice::Pending;
+use baylee_engine::engine::DecisionNote;
 use baylee_protocol::v1::{self, Envelope};
 use baylee_view::{GameStatic, LogEntry, LogTail, PlayerView, StaticReader, ViewReader};
 use prost::Message as _;
@@ -39,7 +40,7 @@ pub enum Heard {
         raw: Vec<u8>,
         /// What it is about, where the table said (`ChoiceRequest::context`);
         /// a note that does not read is no note, and the question stands.
-        note: Option<Box<baylee_engine::engine::DecisionNote>>,
+        note: Option<Box<DecisionNote>>,
     },
     /// The table opened: questions may follow.
     Curtain,
@@ -135,10 +136,7 @@ impl TableMemory {
                         seq: request.seq,
                         pending: Box::new(pending),
                         raw: request.pending,
-                        note: (!request.context.is_empty())
-                            .then(|| baylee_core::wire::decode(&request.context).ok())
-                            .flatten()
-                            .map(Box::new),
+                        note: DecisionNote::from_wire(&request.context).map(Box::new),
                     },
                     Err(e) => Heard::Unreadable(format!("unreadable question: {e}")),
                 }
@@ -236,6 +234,27 @@ mod tests {
                 active: PlayerId::new(0),
             },
             phase: None,
+        }
+    }
+
+    /// A table is read only in the version this build knows. The seats and
+    /// clients released with view version 116 hold a table to theirs with the
+    /// same comparison, which is what keeps the cards from outside the game
+    /// that `looking_at` offers since 118 (The Holodeck) from a reader that
+    /// takes them for a reveal.
+    #[test]
+    fn a_table_of_another_view_version_is_refused() {
+        let ours = baylee_view::VIEW_VERSION;
+        for view_version in [116, ours - 1, ours + 1] {
+            let setup = Envelope {
+                msg: Some(v1::envelope::Msg::GameStatic(v1::GameStaticMsg {
+                    game_id: "g".into(),
+                    view_version,
+                    ..Default::default()
+                })),
+            };
+            let heard = TableMemory::default().hear(&setup.encode_to_vec());
+            assert!(matches!(heard, Heard::Incompatible(_)), "{heard:?}");
         }
     }
 

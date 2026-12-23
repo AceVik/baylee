@@ -128,6 +128,7 @@ mod lane_mixed2_help;
 mod lane_mixed2_paid;
 mod lane_mixed2_rules;
 mod lane_mixed2_vengeance;
+mod lane_source_left;
 mod lane_targets;
 mod lane_triggers;
 mod lane_triggers2_attacks;
@@ -724,4 +725,5 @@ pub(super) fn move_to_graveyard(engine: &mut Bench, seat: PlayerId, card: Object
     engine.refresh_offer();
 }
 mod newsets_tokens_instead;
+mod shuffle_searched;
 mod whom_a_trigger_means;

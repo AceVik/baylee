@@ -5,6 +5,7 @@ use super::{
     combat, resolve, sba,
 };
 use crate::choice::CastModeKind;
+use crate::resolve::token_offer::Answer;
 
 mod declarations;
 
@@ -1346,6 +1347,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 let Some(objects) = self.answer_total(objects) else {
                     return Ok(());
                 };
+                if matches!(self.pending_plan, Some(PlanKind::OwedTokens)) {
+                    self.pending_plan = None;
+                    let answer = objects.first().copied().map_or(Answer::No, Answer::CopyOf);
+                    resolve::token_offer::answered(&mut self.state, answer);
+                    return Ok(());
+                }
                 // Checked against the question (`Pending::answer_fault`):
                 // the count across objects and seats, membership, and that
                 // nothing is named twice. The same target can't be chosen
@@ -2021,7 +2028,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     }
                     PlanKind::SkipTurn { .. }
                     | PlanKind::SkipDraw { .. }
-                    | PlanKind::LifeGainReplacement => {
+                    | PlanKind::LifeGainReplacement
+                    | PlanKind::OwedTokens => {
                         unreachable!(
                             "replacement questions are answered via YesNo or ChooseObjects"
                         )
@@ -2314,6 +2322,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             (Pending::YesNo { player: p, .. }, PlayerAction::YesNo(answer)) if *p == player => {
                 if self.attack_sacrifice.is_some() {
                     return self.answer_attack_phyrexian(answer);
+                }
+                if matches!(self.pending_plan, Some(PlanKind::OwedTokens)) {
+                    self.pending_plan = None;
+                    let answer = if answer { Answer::Yes } else { Answer::No };
+                    resolve::token_offer::answered(&mut self.state, answer);
+                    return Ok(());
                 }
                 // A commander's owner on a cost that would return it to the
                 // hand (CR 903.9b): the answer waits for the payment, and

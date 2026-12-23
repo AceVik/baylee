@@ -653,8 +653,8 @@ pub fn mana_for(duel: &Duel, card: ObjectId) -> Option<baylee_client_core::manap
 }
 
 /// Whether `card` lies in the deciding player's graveyard, exile or visible
-/// library top: where a card is cast at a price the engine names rather than
-/// one printed on it.
+/// library top, or is shown to them from outside the game: where a card is
+/// cast at a price the engine names rather than one printed on it.
 pub(super) fn from_a_pile(view: &PlayerView, card: ObjectId) -> bool {
     let caster = baylee_client_core::decision::resource_player(view);
     view.graveyards
@@ -665,6 +665,8 @@ pub(super) fn from_a_pile(view: &PlayerView, card: ObjectId) -> bool {
             .library_tops
             .iter()
             .any(|top| top.id == card && top.owner == caster)
+        // From outside the game: shown while it may be played (The Holodeck).
+        || view.looking_at.iter().any(|o| o.id == card)
 }
 
 /// The ways the engine names for casting `card`, each at its whole price

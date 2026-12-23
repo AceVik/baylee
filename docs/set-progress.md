@@ -185,7 +185,8 @@ Its version replaced them from rules revision 6 (Card-Forge d5ae75d13e3).
 - Each plays the clause that was missing in its own test, and all 37 are
   `Implemented`.
 - **Two were taken back** after their tests failed: Foreshadow and
-  Metalworker (`docs/generated-held-back.md`).
+  Metalworker (`docs/generated-held-back.md`; Metalworker is finished since
+  23.12.2026).
 - `xtask validate`, before and after: 27,590 and 27,591 of 28,036 finished,
   2,796 and 2,760 of them hand-owned, 24,794 and 24,831 machine-owned; 446
   and 445 stubs.
@@ -1367,3 +1368,27 @@ Whole pool after Wave 19 (`xtask validate`): **26,686 definitions** —
 **26,184 finished** (**2,844 hand-owned `Implemented`** and **23,340
 machine-owned `Generated`**) and **502 stubs** (**92 of 1,203** precon decks
 playable).
+
+## The league decks' cards (2026-12-23)
+
+The decks of the language-model opponents wanted 31 cards that were not
+finished. Written by hand, each with its played test:
+
+- *Najeela, the Blade-Blossom*, *White Plume Adventurer*, *Phelia, Exuberant
+  Shepherd*, *Karn, Scion of Urza*, *Delver of Secrets*, *Spider-Punk*,
+  *Thousand-Faced Shadow*, *Mosswood Dreadknight*, *Brimaz, King of Oreskos*,
+  *Combat Celebrant*, *Satoru Umezawa*, *Seasoned Pyromancer*, *Crackling
+  Drake*, *Tyvar the Bellicose*, *Steel Hellkite*, *Myr Battlesphere*, *Scroll
+  Rack*, *Tangle Wire*, *Coveted Jewel*.
+- Completed by the reader: *Windfall*, *Intuition*; new from it: *Gifts
+  Ungiven*.
+
+*White Plume Adventurer*, *Tangle Wire*, *Scroll Rack*, *Windfall* and
+*Intuition* were stubs or partly played before and stay so in a game below
+rules revision 6 (`crates/cards/src/legacy/`). The words they brought are in
+`docs/card-dsl.md` §"Words of the league decks' cards".
+
+Eight more were written with new words: *Drown in the Loch*, *Kaito, Bane of
+Nightmares*, *Utopia Sprawl*, *Skrelv, Defector Mite*, *Necromancy*, *Lim-Dûl's
+Vault*, *Siren Stormtamer* and *Metalworker*. *Metalworker* and *Sacellum
+Godspeaker* make mana for the cards revealed from rules revision 6 on.

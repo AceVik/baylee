@@ -91,6 +91,7 @@ mod mortiphobia;
 mod mudslide;
 mod narcissism;
 mod necrogen_mists;
+mod necromancy;
 mod noble_steeds;
 mod opal_acrolith;
 mod opal_avenger;

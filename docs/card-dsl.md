@@ -4968,9 +4968,10 @@ The verbs that go with it:
   `UnrememberedPlayer` (everybody else, also those who were not asked). A
   player who cannot do it is not asked: `AskNeeds::CardsInHand(1)` for "may
   discard a card", `AskNeeds::Search` for "may search their library",
-  `AskNeeds::Draw` for "may draw four cards" (nobody who can't draw a card
-  now chooses to, CR 121.3). "If they do, … If they don't, …" about one target
-  is an `IfCondition` on `Amount::Players(PlayerRel::RememberedPlayer)`
+  `AskNeeds::Draw(n)` for "may draw four cards", alone or with something else:
+  nobody chooses to draw who can't draw all of them now (CR 121.2b, 121.3), and
+  an empty library is no reason. "If they do, … If they don't, …" about one
+  target is an `IfCondition` on `Amount::Players(PlayerRel::RememberedPlayer)`
   (Kuroki, Thief of Talents).
 - `Effect::CantAttackYouNextTurn { players }` — "can't attack you during
   their next turn": one restriction for each player named. It waits
@@ -5764,6 +5765,8 @@ free untap, and the last applicable replacement is mandatory.
 `Trigger::LosesLife(PlayerRel)` observes actual life lost by the named
 players, including life payment and damage that causes life loss. It does
 not count prevented damage, zero loss, or life-total changes that gain life.
+What several sources deal to a player at once is one loss of its total
+(from rules revision 6 on; below it every source's damage was one).
 
 `Modifier::LifeGainNoLifeInstead { who }` replaces the named players' entire
 life-gain event with nothing (CR 119.10, 614.1a). It is not
@@ -6751,8 +6754,9 @@ Each triggers once per keyword instance (`layers::keyword_instances`):
   - Voting (`CR 701.38a–d`): `Effect::Vote { options, outcome, secret }` (`VoteOption`, `VoteOutcome::{MajorityOrTied, AllWinners, PerOptionCount, RepeatPerVote}`, `Amount::VoteCount(idx)`, `CastModeKind::VoteOption(idx)`) and `Effect::VoteObjects { zone, filter, optional, secret, action, if_no_votes }` (`VoteObjectAction`) prompt voters in turn order starting with the resolving controller while honoring `Modifier::AdditionalVotes { count, optional }` (`CR 701.38c`).
   - Temporary & one-shot spell cost reductions (`CR 601.2f`, `CR 608.2h`): `Effect::ReduceNextSpellCost { who, filter, generic, mana, colored_only, next_only, duration }` evaluates `generic` on resolution and applies generic and/or colored reductions either until `who` finishes casting one matching spell (`next_only: true`) or across `duration` (`next_only: false`).
   - `Effect::SuspendCard { target, counters }` (`CR 702.62b`): time counters on a card in exile, and suspend if it has none; its owner's upkeeps count it down. `Effect::MayDoElse { then, otherwise }` is "you may …. If you don't, …": a no, and an option that cannot be carried out, run `otherwise` (*Black Widow*). `Effect::ExileUntilManaValue { library, at_least }` exiles from the top until the mana values of the cards exiled add up (*Tasha's Hideous Laughter*).
-  - `Effect::SearchAndReveal { library, graveyard, filter, count, distinct, reveal }` (`CR 701.23`) finds cards and leaves them where they are; the instructions after it, inside the same `Effect::CaptureAffected`, say what becomes of them and shuffle (`Effect::ShuffleLibrary`). With `ChooseCardEx { chooser: PlayerRel::Chosen, zone: Remembered, .. }` it is "target opponent chooses one of those cards" (*Intuition*, *Gifts Ungiven*, *Threats Undetected*), with `Effect::Play` of `PlaySource::Remembered` "you may cast that card" before the shuffle (*Sunforger*). `SearchCount::{UpTo, Of, Exactly}` tells "up to four", "three cards" and "exactly two or none" apart; `SearchDistinct` asks for different names or powers one card at a time.
+  - `Effect::SearchAndReveal { library, graveyard, filter, count, distinct, reveal }` (`CR 701.23`) finds cards and leaves them where they are; the instructions after it, inside the same `Effect::CaptureAffected`, say what becomes of them and shuffle (`Effect::ShuffleLibrary`). With `ChooseCardEx { chooser: PlayerRel::Chosen, zone: Remembered, .. }` it is "target opponent chooses one of those cards" (*Intuition*, *Gifts Ungiven*, *Threats Undetected*), with `Effect::Play` of `PlaySource::Remembered` "you may cast that card" before the shuffle (*Sunforger*); with `not_chosen_movement: ChooseMove::Graveyard` it is "put it into your hand or graveyard" (*Dark Tutor*). `SearchCount::{UpTo, Of, Exactly}` tells "up to four", "three cards" and "exactly two or none" apart; `SearchDistinct` asks for different names or powers one card at a time.
   - `Effect::PutAllInLibrary { filter, top }` (`CR 401.4`) sweeps permanents onto one end of their owners' libraries, each owner ordering their own cards (*Terminus*, *Harmonic Convergence*).
+  - `Effect::ShuffleSearched` (`CR 701.24`) is "then each player who searched their library this way shuffles" (*Wave of Vitriol*): every search before it in the same resolution leaves the library as it is, `OptionalBasicLandSearchFor` in a loop over the lands included, and whoever did not search does not shuffle.
   - Nested resolution plays (`CR 608.2g`): `Effect::Play { source, filter, controller, count, cost, cast_only, copy, exile_instead_of_graveyard, optional }` (`PlaySource`, `PlayCount`, `PlayCostMode`) offers matching cards (or copies) to `controller` mid-resolution via `EffectPlay`, recording played cards in `ThisWay` and resuming any trailing `Effect`s after the nested cast(s) complete.
 
 - **Trigger-Time-Only Conditions, Modified Creatures, Composable `RevealUntilThen`, and `RepeatEachObject` (`CR 603.4`, `CR 700.9`, `CR 701.20a`, `CR 101.4`, `CR 608.2h`):**
@@ -6773,7 +6777,7 @@ Each triggers once per keyword instance (`layers::keyword_instances`):
 - **Modified Reanimation/Blink, Donor Activated Abilities, Continuous Alt-Cost Permissions, Same-Controller Targets, and Excess Damage (`CR 115.1`, `CR 118.9`, `CR 120.10`, `CR 601.3e`, `CR 611.2e`, `CR 613.1f`):**
   - `Effect::MoveAndModify { subject, expected_origin, blink, owner_control, tapped, face, counters, modifiers, duration, attach_source, when_source_leaves }` (`MoveSubject::{Target, AllInZone}`, `SourceLeaveAction::{Sacrifice, Exile}`) moves or blinks object(s) onto the battlefield with `modifiers` bound to the entering incarnation before ETB replacement/trigger checks (`CR 611.2e`), optional entry `counters`, optional source Aura attachment (`attach_source`), and optional source-LTB cleanup (`when_source_leaves`, e.g. *Animate Dead*, *Necromancy*, *Enduring Curiosity*, *Abuelo's Awakening*). From rules revision 6 the cards of one instruction, every card of `AllInZone` or several targets of one `Target`, move as one event: they leave together, their entry choices are made before any of them enters, and an Aura can't enchant another arrival (`CR 101.4`, `CR 303.4f`).
   - `Modifier::GainActivatedAbilitiesOf { filter, zone }` (`AbilityDonorZone::{Battlefield, Graveyard(PlayerRel), LinkedExile, Exile(PlayerRel), TopOfYourLibrary}`, `Layer::Ability`, `CR 613.1f`) grants affected permanents all activated abilities (including loyalty and intrinsic basic-land mana abilities) of donor objects matching `filter` in `zone`, with cycle-safe transitive battlefield resolution (*Experiment Kraj*, *Necrotic Ooze*, *Dark Impostor*, *Manascape Refractor*, *Mirran Safehouse*, *Conspicuous Snoop*).
-  - `Modifier::MayCastWithAltCost { who, zones, grant_zone_permission, allow_lands, with_flash, max_mana_value, once_per_turn, price }` (`static_ability!(card_filter, Modifier::MayCastWithAltCost { .. })`, `AltCastZones::{AnyPermitted, Zones(&[ZoneRef]), TopOfLibrary, LinkedExile}`, `AltCastPrice::{Mana(ManaCost), PayLifeEqualToManaValue}`, `CR 118.9`, `CR 601.3e`) offers alternative-cost casting (`CastModeKind::Permission` or `CastModeKind::LibraryTopLife`) for cards/faces matching `card_filter` (`Filter::Any`, `Filter::CREATURE`, or `Filter::This`), granting zone access (and optional land plays) only when `grant_zone_permission: true` (*Bolas's Citadel*, *Valgavoth*) and strictly piggybacking on existing non-alternative zone permissions when `grant_zone_permission: false` (*As Foretold*, *Fires of Invention*, *Aluren*, *Fist of Suns*).
+  - `Modifier::MayCastWithAltCost { who, zones, grant_zone_permission, allow_lands, with_flash, max_mana_value, once_per_turn, price }` (`static_ability!(card_filter, Modifier::MayCastWithAltCost { .. })`, `AltCastZones::{AnyPermitted, Zones(&[ZoneRef]), TopOfLibrary, LinkedExile, OwnGraveyardOrOutside}` (the last one also opens what the player owns outside the game, CR 400.11, but not in Commander, CR 903.11), `AltCastPrice::{Mana(ManaCost), PayLifeEqualToManaValue}`, `CR 118.9`, `CR 601.3e`) offers alternative-cost casting (`CastModeKind::Permission` or `CastModeKind::LibraryTopLife`) for cards/faces matching `card_filter` (`Filter::Any`, `Filter::CREATURE`, or `Filter::This`), granting zone access (and optional land plays) only when `grant_zone_permission: true` (*Bolas's Citadel*, *Valgavoth*) and strictly piggybacking on existing non-alternative zone permissions when `grant_zone_permission: false` (*As Foretold*, *Fires of Invention*, *Aluren*, *Fist of Suns*).
   - `TargetConstraint::SameController` (`TargetReq::with_constraint(TargetConstraint::SameController)`, `TargetChooser::ConstrainedController`) restricts multi-object target groups to permanents sharing one controller or non-battlefield cards in one player's zone across spells, activations, triggers, `CR 115.7` retargeting, and `CR 608.2b` resolution re-checks; `ThisWay::ExcessDamage` (`CR 120.10`) sums excess damage dealt to creatures, planeswalkers, and battles earlier in the current resolution.
 
 - **Generalized `ChooseCardEx`, `ChooseZone`, Chooser/Relative Controller Filters, and `SeparateIntoTwoPiles` (`CR 608.2d`, `CR 609.3`, `CR 700.3`, `CR 701.20a`):**
@@ -7120,13 +7124,23 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
 - The tokens are not there while the player is asked. No instruction can stop
   halfway, so one that meets the offer is carried out, taken back whole and
   carried out again with the answer (`resolve/token_offer.rs`). Every
-  instruction gets this, however it creates its tokens; what it asked before is
-  answered again from what the player said. The questions are
-  `YesNoPrompt::MayDo` naming the replacing ability, and
-  `TargetPrompt::CopyOf` with nothing or one.
-- Only an instruction can be taken back. Tokens that another replacement
-  creates outside of any (a draw step's draw replaced by a token) are created
-  without the offer.
+  instruction for which `Effect::creates_a_token` is true gets this, so a new
+  effect that creates tokens is named there; what it asked before is answered
+  again from what the player said. The questions are `YesNoPrompt::MayDo`
+  naming the replacing ability, and `TargetPrompt::CopyOf` with nothing or one.
+  What a no and a yes come to, and where the offer stands among the other
+  replacements, is `DecisionContext::tokens_instead` (`docs/protocol.md` §"What
+  a question is about"). An answer counts for the offer it was given to: who
+  leaves instead of answering has answered nobody else's.
+- Tokens another replacement creates (a creature that dies is exiled and a
+  Zombie created, a draw step's draw is replaced by a Bear) are owed
+  (`token_offer::create_or_owe`) and created, with the offer, before anything
+  else happens. A mana ability asks nothing, so its own tokens come without the
+  offer.
+- With other replacements of the same tokens ("plus that many Squirrels",
+  "twice that many") the offer is made before them and, after a no, once more
+  behind them (CR 616.1e), if the two come to different tokens. The others keep
+  the order of the list among themselves.
 - What is created instead of a copy is no copy: the abilities a copy's
   exceptions grant go to the copies alone, from rules revision 6 on.
 
@@ -7202,3 +7216,56 @@ player": Auras and Curses on a player, whoever controls them (CR 303.4b).
   are what the second part says. "For each graveyard with seven or more cards
   in it" is `PlayersWho(EachPlayer, PlayerWithGraveyardOf(7))`, every player
   having one graveyard; tokens on their way out are not cards and not counted.
+
+### Words of the league decks' cards (23.12.2026)
+
+- `Trigger::AtOnce { what: AtOnce, filter }` is "whenever one or more …" for
+  what becomes of several objects at one time (CR 603.2c): one trigger for the
+  event, `Amount::EventAmount` the number that match, the found objects those.
+  `AtOnce::Attack(target)` is a declaration of attackers,
+  `AtOnce::AttackUnblocked(target)` the declaration of blockers that blocks none
+  of them, once for each player who attacks with them. There is no
+  `EventObject`; `PlayerRel::EventPlayer` is the attacking player.
+- `Trigger::ManaAbilityResolves(filter)` is "whenever a mana ability of [filter]
+  resolves"; `EventAmount` is the mana it produced.
+- `Effect::JoinBlock { creatures, attacker }` is "… that's blocking that
+  creature" of tokens or cards put onto the battlefield just before (CR 509.4).
+  They never "blocked", so no "whenever this creature blocks" hears it.
+- `Effect::ExileFaceDown { cards: HiddenCards, seen_by: HiddenSight }` is "exile
+  … face down" (CR 406.3). The cards have no characteristics there (CR 406.3a)
+  and are found again as `ExiledWithSource`; inside `CaptureAffected` they are
+  the remembered ones. Who may look is `seen_by`, and nobody else's view names
+  them.
+- `Effect::PutOnTopInAnyOrder { cards }` puts your cards on top of your library
+  in an order you choose (one `Pending::Arrange`).
+- `DefinedObjects::Remembered` is what the innermost `CaptureAffected`
+  remembers, as far as it is still where that left it (CR 400.7).
+- `Effect::PermitDeadCard(ExilePermission)` permits casting the card a creature
+  became as it died, from that graveyard (CR 400.7). The types of the permission
+  pick the face: "as an Adventure" of a creature with a sorcery Adventure is
+  `with_spell_types(TypeSet::SORCERY)`.
+- `StaticRule::AbilitiesCantBeCountered` is "abilities can't be countered", of
+  everybody's. Spells have `Modifier::SpellsCantBeCountered`.
+- `Filter::ExertedThisTurn` is "if this creature hasn't been exerted this turn"
+  under `Not` (CR 701.43a). `Filter::ControllerIs(DefenderIs)` says a clause about
+  a player of an object's controller, and
+  `DefenderIs::DealtCombatDamageBySourceThisTurn` is such a clause: "whose
+  controller was dealt combat damage by this creature this turn".
+- `Filter::CmcAtMostItsControllers(amount)` is "mana value less than or equal to
+  the number of … its controller has": "you" inside the amount is the player who
+  controls the object asked about. `Filter::TargetsYou` is a spell or ability on
+  the stack that targets you.
+- `Amount::PlayersWhoLostLifeThisTurn(who)` counts players, not life: "for each
+  opponent who lost life this turn".
+- `Condition::ChosenColorIs(color)` reads the color chosen earlier in the
+  resolution, or the one the source keeps. The game's colorless is no color.
+- `Modifier::GainToxic(n)` is a granted toxic N; toxic values add up
+  (CR 702.164c).
+- `Effect::TopToBottomInAnyOrder { count }` puts the top cards on the bottom in
+  an order their owner chooses. `Effect::ShuffleBelowTop { keep }` shuffles the
+  library below its top cards ("shuffle and put those cards on top"). Of an
+  offer of life whose first instruction is the former, the player sees the cards
+  it would put away.
+- A mana ability counts what it did "this way" from its own start (from rules
+  revision 6): it has no object on the stack whose resolution could mark it
+  (CR 605.3b).

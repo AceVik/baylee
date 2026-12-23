@@ -479,6 +479,11 @@ fn open_pile(duel: &mut Duel, object: ObjectId) -> bool {
             .find(|pile| pile.is_browsable() && opens_its_pile(pile).any(|card| card == object))
             .and_then(|pile| baylee_client_core::BrowseZone::of_pile(pile.kind, pod.player))
     });
+    let opening = opening.or_else(|| {
+        crate::reach::outside_doors(duel)
+            .contains(&object)
+            .then_some(baylee_client_core::BrowseZone::Looking)
+    });
     if let Some(zone) = opening {
         duel.browser.open_at(zone);
         duel.hovered = None;

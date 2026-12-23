@@ -5,7 +5,7 @@ use super::*;
 use baylee_cards_dsl::{Amount, Effect, MultiPlayerChoice, MultiPlayerChoiceAggregate, PlayerRel};
 use baylee_core::ids::AbilityRef;
 use baylee_engine::choice::{CastModeDesc, CastModeKind};
-use baylee_engine::engine::DecisionContext;
+use baylee_engine::engine::{DecisionContext, OfferedToken, OfferedTokens, TokenOfferOrder};
 use baylee_view::AttackerView;
 
 const ME: PlayerId = PlayerId::new(0);
@@ -804,6 +804,49 @@ fn a_villainous_choice_is_answered_with_what_hurts_less() {
     );
 }
 
+/// Tokens offered instead of others are taken when they are worth more: a
+/// Clue rather than a 0/1, not rather than an Angel, and with what the other
+/// replacements add on either side.
+#[test]
+fn tokens_instead_of_others_are_taken_when_they_are_worth_more() {
+    use OfferedToken::{Def, Unnamed};
+    static PLANT: baylee_cards_dsl::TokenDef = baylee_cards_dsl::TokenDef {
+        power: Some(0),
+        toughness: Some(1),
+        ..baylee_cards::tokens::SOLDIER_1_1_WHITE
+    };
+    let (angel, plant) = (
+        Def(&baylee_cards::tokens::ANGEL_4_4_WHITE_FLYING),
+        Def(&PLANT),
+    );
+    let clue = Def(&baylee_cards::tokens::CLUE);
+    let ask = |declined: &[(OfferedToken, u32)], accepted: &[(OfferedToken, u32)]| {
+        let offer = OfferedTokens {
+            declined: declined.to_vec(),
+            accepted: accepted.to_vec(),
+            order: TokenOfferOrder::Before,
+        };
+        agent().act_with_context(
+            &view(0, &[20, 20], vec![creature(7, ME, 1, 1)]),
+            &may(None),
+            &DecisionContext {
+                source: Some(obj(7)),
+                tokens_instead: Some(&offer),
+                ..Default::default()
+            },
+        )
+    };
+    let taken = PlayerAction::YesNo;
+    assert_eq!(ask(&[(angel, 2)], &[(clue, 2)]), taken(false));
+    assert_eq!(ask(&[(plant, 3)], &[(clue, 3)]), taken(true));
+    assert_eq!(ask(&[(plant, 3), (angel, 3)], &[(clue, 3)]), taken(false));
+    assert_eq!(ask(&[(plant, 1)], &[(clue, 1), (Unnamed, 1)]), taken(true));
+    assert_eq!(
+        ask(&[(angel, u32::MAX)], &[(Unnamed, u32::MAX)]),
+        taken(false)
+    );
+}
+
 /// "Target opponent may draw four cards. If they do, … you may cast a spell
 /// from their hand for free. If they don't, two +1/+1 counters": four cards
 /// are worth one spell, unless they are the last ones.
@@ -1023,7 +1066,15 @@ fn tokens_that_may_be_copies_are_copies_of_the_best_creature() {
     };
     let mut small = creature(6, THEM, 2, 2);
     small.name = "Small".into();
-    let ask = |board: Vec<PublicObject>| {
+    (small.base_power, small.base_toughness) = (small.power, small.toughness);
+    let instead_of = |token| OfferedTokens {
+        declined: vec![(OfferedToken::Def(token), 2)],
+        accepted: vec![(OfferedToken::Chosen, 2)],
+        order: TokenOfferOrder::Only,
+    };
+    let soldiers = instead_of(&baylee_cards::tokens::SOLDIER_1_1_WHITE);
+    let angels = instead_of(&baylee_cards::tokens::ANGEL_4_4_WHITE_FLYING);
+    let ask = |board: Vec<PublicObject>, offer: Option<&OfferedTokens>| {
         let options = board.iter().map(|o| o.id).collect();
         agent().act_with_context(
             &view(0, &[20, 20], board),
@@ -1037,8 +1088,8 @@ fn tokens_that_may_be_copies_are_copies_of_the_best_creature() {
             },
             &DecisionContext {
                 source: Some(obj(7)),
-                ability_index: Some(0),
                 copying: Some(&[]),
+                tokens_instead: offer,
                 ..Default::default()
             },
         )
@@ -1047,6 +1098,10 @@ fn tokens_that_may_be_copies_are_copies_of_the_best_creature() {
         objects,
         players: vec![],
     };
-    assert_eq!(ask(vec![legend.clone(), small]), copies(vec![obj(6)]));
-    assert_eq!(ask(vec![legend]), copies(vec![]));
+    let both = vec![legend.clone(), small];
+    assert_eq!(ask(both.clone(), Some(&soldiers)), copies(vec![obj(6)]));
+    assert_eq!(ask(both, Some(&angels)), copies(vec![]));
+    assert_eq!(ask(vec![legend.clone()], Some(&soldiers)), copies(vec![]));
+    // A clone answers as it always has.
+    assert_eq!(ask(vec![legend], None), copies(vec![obj(5)]));
 }

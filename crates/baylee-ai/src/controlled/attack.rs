@@ -277,6 +277,10 @@ impl HeuristicAgent {
                     | Trigger::AttackWithAtLeastMatching { .. }
                     | Trigger::AttackWithExactly(_)
                     | Trigger::AttackersNumber { .. }
+                    | Trigger::AtOnce {
+                        what: baylee_cards_dsl::AtOnce::Attack(_),
+                        ..
+                    }
                     | Trigger::FirstAttackWithTotalPower(_) => true,
                     Trigger::BecomesBlocked
                     | Trigger::BecomesBlockedBy(_)

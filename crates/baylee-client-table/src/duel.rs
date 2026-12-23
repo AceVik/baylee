@@ -440,6 +440,12 @@ impl Duel {
         let was_choosing = self.browser.for_choice();
         if let Some(v) = self.view.as_ref() {
             self.browser.saw_reveal(v);
+            if baylee_client_core::browser::Browser::asks_nothing_of_the_shown(
+                v,
+                self.interaction.as_ref(),
+            ) {
+                self.browser.follow(v, self.interaction.as_ref());
+            }
             // If no decision is pending and no cards are being shown to this
             // seat, a `ForChoice` browser has nothing left to answer and must
             // not stay stranded un-dismissible on screen (report 01a23111).

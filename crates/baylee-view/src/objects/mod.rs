@@ -388,7 +388,7 @@ pub struct PublicObject {
     /// (`crate::seats::with_legacy_mana`): there it reads as none.
     #[serde(
         default,
-        skip_serializing_if = "crate::seats::omit_legacy",
+        skip_serializing_if = "marks::left_out",
         deserialize_with = "crate::seats::read_legacy"
     )]
     pub marks: PermanentMarks,

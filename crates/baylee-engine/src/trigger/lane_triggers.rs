@@ -157,8 +157,8 @@ fn cast_or_activated(
                     || on_stack
                         .and_then(|it| definition(state, it.object))
                         .is_some_and(|def| {
-                            (!used.with_x || costs_x(def))
-                                && used.kind.is_none_or(|kind| kind.names(def))
+                            (!used.with_x || costs_x(&def))
+                                && used.kind.is_none_or(|kind| kind.names(&def))
                         }))
                 && activated_of(used.source, *source, state, you, context)
         }),
@@ -597,11 +597,22 @@ fn activated_of(
 }
 
 /// The activated ability `on_stack`, out of the list it was put on the stack
-/// with.
-fn definition(state: &GameState, on_stack: ObjectId) -> Option<&AbilityDef> {
+/// with, or the granted one it was announced as.
+fn definition(state: &GameState, on_stack: ObjectId) -> Option<AbilityDef> {
     let object = state.object(on_stack)?;
     let at = object.ability?;
-    object.own_abilities.as_ref()?.get(at.index as usize)
+    if crate::choice::granted_slot(at.index).is_some() {
+        // COMPAT(rules_revision 6): below it a granted ability had no kind.
+        return (state.rules_revision >= 6)
+            .then(|| crate::effects::granted_definition(state, at.index))
+            .flatten()
+            .map(|granted| granted.definition);
+    }
+    object
+        .own_abilities
+        .as_ref()?
+        .get(at.index as usize)
+        .copied()
 }
 
 /// Whether the ability has {X} in its activation cost.

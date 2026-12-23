@@ -673,6 +673,8 @@ pub mod spider_man_web_slinger;
 pub mod spider_manifestation;
 #[path = "om1/spider_mobile.rs"]
 pub mod spider_mobile;
+#[path = "om1/spider_punk.rs"]
+pub mod spider_punk;
 #[path = "om1/spider_rex_daring_dino.rs"]
 pub mod spider_rex_daring_dino;
 #[path = "om1/spider_slayer_hatred_honed.rs"]

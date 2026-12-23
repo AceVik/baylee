@@ -7,6 +7,7 @@ use crate::text_changes::TextChangeMap;
 use baylee_core::ids::DamageSourceRef;
 
 pub(in crate::resolve) mod copy_tokens;
+mod instead;
 
 #[derive(Clone, Copy, Default)]
 struct TokenEntry {
@@ -1145,6 +1146,44 @@ impl ProspectiveToken {
         }
     }
 
+    /// What these tokens are, for the player who is asked about them.
+    fn kind(&self) -> super::token_offer::OfferedToken {
+        use super::token_offer::OfferedToken;
+        match self {
+            Self::Copy { base, .. } if base.name == crate::state::NAMELESS => OfferedToken::Unnamed,
+            Self::Def { token, .. }
+            | Self::Copy {
+                token: Some(token), ..
+            } => OfferedToken::Def(token),
+            Self::Copy {
+                face: Some((card, face)),
+                ..
+            } => OfferedToken::Card(*card, *face),
+            Self::Copy { .. } => OfferedToken::Unnamed,
+        }
+    }
+
+    /// Whether these are the same tokens as `other`'s, however many.
+    fn is_like(&self, other: &Self) -> bool {
+        match (self, other) {
+            (
+                Self::Def {
+                    token, size, text, ..
+                },
+                Self::Def {
+                    token: other,
+                    size: other_size,
+                    text: other_text,
+                    ..
+                },
+            ) => std::ptr::eq(*token, *other) && size == other_size && text == other_text,
+            (Self::Copy { base, .. }, Self::Copy { base: other, .. }) => {
+                std::sync::Arc::ptr_eq(base, other)
+            }
+            _ => false,
+        }
+    }
+
     fn count_mut(&mut self) -> &mut u32 {
         match self {
             Self::Def { count, .. } | Self::Copy { count, .. } => count,
@@ -1266,21 +1305,59 @@ fn apply_token_replacements(
         controller = new_controller;
     }
 
-    let mut applied: smallvec::SmallVec<[(ObjectId, usize); 4]> = smallvec::SmallVec::new();
-    let mut applied_fx: smallvec::SmallVec<[baylee_core::ids::EffectId; 4]> =
-        smallvec::SmallVec::new();
+    let mut applied = Applied::default();
+    if super::token_offer::may_come(state) {
+        instead::apply(state, controller, &mut batch, &mut applied)?;
+    } else {
+        apply_rules(state, controller, &mut batch, &mut applied)?;
+    }
+    Some((controller, batch))
+}
+
+/// The replacements one token creation has been through: each has one
+/// opportunity at it (CR 614.5).
+#[derive(Clone, Default)]
+struct Applied {
+    rules: smallvec::SmallVec<[(ObjectId, usize); 4]>,
+    effects: smallvec::SmallVec<[baylee_core::ids::EffectId; 4]>,
+    /// Only to see what would come of it: nothing is noted as having played,
+    /// which is noted for tests alone.
+    #[cfg_attr(not(any(test, feature = "test-support")), allow(dead_code))]
+    trial: bool,
+}
+
+impl Applied {
+    fn trial(&self) -> Self {
+        Self {
+            trial: true,
+            ..self.clone()
+        }
+    }
+}
+
+/// Applies the replacements that ask nothing, each once, until none applies.
+/// Whether one did; `None` when it is more tokens than the game can hold.
+fn apply_rules(
+    state: &mut GameState,
+    controller: PlayerId,
+    batch: &mut Vec<ProspectiveToken>,
+    applied: &mut Applied,
+) -> Option<bool> {
+    let mut any = false;
     loop {
         let rules: Vec<crate::state::ReplacementEntry> = state.replacement_rules.clone();
         let mut progressed = false;
         for (rule_idx, entry) in rules.into_iter().enumerate() {
             let key = (entry.source, rule_idx);
-            if applied.contains(&key) {
+            if applied.rules.contains(&key) {
                 continue;
             }
-            if apply_single_token_rule(state, controller, &entry, &mut batch)? {
+            if apply_single_token_rule(state, controller, &entry, batch)? {
                 #[cfg(any(test, feature = "test-support"))]
-                crate::ability_log::replaced(&entry);
-                applied.push(key);
+                if !applied.trial {
+                    crate::ability_log::replaced(&entry);
+                }
+                applied.rules.push(key);
                 progressed = true;
             }
         }
@@ -1288,7 +1365,7 @@ fn apply_token_replacements(
             .effects
             .iter()
             .filter_map(|fx| {
-                if applied_fx.contains(&fx.id) {
+                if applied.effects.contains(&fx.id) {
                     return None;
                 }
                 let baylee_cards_dsl::Modifier::MultiplyTokensCreated { who, factor } = fx.modifier
@@ -1304,17 +1381,17 @@ fn apply_token_replacements(
             })
             .collect();
         for (fx_id, factor) in fx_multipliers {
-            for item in &mut batch {
+            for item in batch.iter_mut() {
                 *item.count_mut() = item.count().checked_mul(factor)?;
             }
-            applied_fx.push(fx_id);
+            applied.effects.push(fx_id);
             progressed = true;
         }
         if !progressed {
-            break;
+            return Some(any);
         }
+        any = true;
     }
-    Some((controller, batch))
 }
 
 fn apply_single_token_rule(
@@ -1486,69 +1563,10 @@ fn apply_extended_token_rule(
                 tokens,
             ))
         }
-        ReplacementRule::MayCreateTokensInstead {
-            controller_filter,
-            instead,
-            condition,
-        } => Some(
-            batch.iter().any(|item| item.count() > 0)
-                && token_rule_controller_matches(
-                    state,
-                    controller,
-                    entry.source,
-                    entry.controller,
-                    controller_filter,
-                    condition,
-                )
-                && create_instead_if_wanted(state, controller, entry.source, instead, batch),
-        ),
+        // `MayCreateTokensInstead` among them, which is asked about in an
+        // order of its own (`instead::apply`).
         _ => Some(false),
     }
-}
-
-/// Offers `player` the tokens of `instead`, one for each of `batch`. Whether
-/// the rule has had its one opportunity (CR 614.5), taken or not.
-fn create_instead_if_wanted(
-    state: &mut GameState,
-    player: PlayerId,
-    source: ObjectId,
-    instead: baylee_cards_dsl::TokensInstead,
-    batch: &mut [ProspectiveToken],
-) -> bool {
-    use super::token_offer::Answer;
-    use baylee_cards_dsl::TokensInstead;
-    let attached = state.object(source).and_then(|object| object.attached_to);
-    if instead == TokensInstead::CopiesOfAttached && attached.is_none() {
-        return false;
-    }
-    let original = match super::token_offer::answer(state, player, source, instead) {
-        Answer::No => return true,
-        Answer::CopyOf(original) => Some(original),
-        Answer::Yes => attached,
-    };
-    let copied = original
-        .and_then(|original| state.source_identity(original))
-        .and_then(|reference| crate::copiable_abilities::copy_snapshot(state, reference));
-    for item in batch {
-        let count = item.count();
-        *item = match (instead, original, &copied) {
-            (TokensInstead::Token(token), ..) => ProspectiveToken::Def {
-                token,
-                size: None,
-                text: TextChangeMap::IDENTITY,
-                entry: item.entry_state(),
-                count,
-            },
-            (_, Some(original), Some((base, _))) => {
-                let Some(object) = state.object(original) else {
-                    continue;
-                };
-                ProspectiveToken::copy_of(state, object, base, count)
-            }
-            _ => continue,
-        };
-    }
-    true
 }
 
 fn substitute_matching_tokens(

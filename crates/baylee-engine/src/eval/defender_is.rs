@@ -101,6 +101,9 @@ pub(crate) fn player_is(
                 .count()
                 >= usize::from(least)
         }
+        DefenderIs::DealtCombatDamageBySourceThisTurn => {
+            super::this_turn::source_hit(state, context.source, player)
+        }
         DefenderIs::PlaneswalkerOf(_) | DefenderIs::Battle => false,
     }
 }

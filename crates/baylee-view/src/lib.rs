@@ -366,6 +366,12 @@ pub use turn::{DayNight, Phase, Step};
 /// [`SeatView::dungeons_completed`] (CR 309.7), [`LogEvent::RingTempted`] and
 /// [`PublicObject::marks`]. The frozen version-113 layout leaves the fields out
 /// and reads them as zero and none; no worker that sends it writes the line.
+/// Before any release shipped 118 it also came to mean that
+/// [`PlayerView::looking_at`] holds, while its player has priority, the cards
+/// from outside the game they may play (The Holodeck): an offer, where a reader
+/// of 116, the last version released before, opens a sheet for cards revealed.
+/// No such reader takes a table of 118, and the engines of the frozen
+/// version-113 layout never fill the field then.
 pub const VIEW_VERSION: u32 = 118;
 
 // ------------------------------------------------------------------- targets

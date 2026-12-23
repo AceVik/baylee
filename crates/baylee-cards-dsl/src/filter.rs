@@ -896,6 +896,19 @@ pub enum Filter {
     /// printed numbers are, so a negative power is less than 0. Appended to
     /// preserve replay identities.
     PowerAtMostReference,
+    // League cards (appended to preserve replay identities).
+    /// It was exerted this turn, by whatever and whoever (CR 701.43a): "if
+    /// this creature hasn't been exerted this turn".
+    ExertedThisTurn,
+    /// Whoever controls it is what the clause says of a player: "whose
+    /// controller was dealt combat damage by this creature this turn".
+    ControllerIs(DefenderIs),
+    /// Mana value at most the amount as the object's own controller counts it:
+    /// "you" inside the amount is that player ("mana value less than or equal
+    /// to the number of cards in its controller's graveyard").
+    CmcAtMostItsControllers(&'static crate::Amount),
+    /// A spell or ability on the stack that targets you.
+    TargetsYou,
 }
 
 /// What a creature is attacking ([`Filter::AttackingDefender`]), or what the
@@ -922,6 +935,10 @@ pub enum DefenderIs {
     /// A player with at least this many cards in their graveyard. Appended to
     /// preserve replay identities.
     PlayerWithGraveyardOf(u8),
+    // League cards (appended to preserve replay identities).
+    /// A player the source dealt combat damage this turn, as the object it is
+    /// or last was on the battlefield (CR 400.7).
+    DealtCombatDamageBySourceThisTurn,
 }
 
 /// What kind of source produced mana a spell was cast with

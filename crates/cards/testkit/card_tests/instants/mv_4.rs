@@ -33,6 +33,7 @@ mod fell_the_profane;
 mod foil;
 mod force_of_vigor;
 mod gaze_of_adamaro;
+mod gifts_ungiven;
 mod grab_the_reins;
 mod hagra_mauling;
 mod hidetsugu_s_second_rite;

@@ -411,6 +411,8 @@ pub mod runaway_trash_bot;
 pub mod ruthless_technomancer;
 #[path = "neo/saiba_trespassers.rs"]
 pub mod saiba_trespassers;
+#[path = "neo/satoru_umezawa.rs"]
+pub mod satoru_umezawa;
 #[path = "neo/satsuki_the_living_lore.rs"]
 pub mod satsuki_the_living_lore;
 #[path = "neo/scrap_welder.rs"]
@@ -505,6 +507,8 @@ pub mod the_restoration_of_eiganjo;
 pub mod the_shattered_states_era;
 #[path = "neo/the_wandering_emperor.rs"]
 pub mod the_wandering_emperor;
+#[path = "neo/thousand_faced_shadow.rs"]
+pub mod thousand_faced_shadow;
 #[path = "neo/thundering_raiju.rs"]
 pub mod thundering_raiju;
 #[path = "neo/thundersteel_colossus.rs"]

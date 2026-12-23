@@ -225,6 +225,8 @@ pub mod kemba_kha_enduring;
 pub mod kemba_s_banner;
 #[path = "one/kethek_crucible_goliath.rs"]
 pub mod kethek_crucible_goliath;
+#[path = "one/kinzu_of_the_bleak_coven.rs"]
+pub mod kinzu_of_the_bleak_coven;
 #[path = "one/koth_fire_of_resistance.rs"]
 pub mod koth_fire_of_resistance;
 #[path = "one/kuldotha_cackler.rs"]
@@ -365,6 +367,8 @@ pub mod sheoldred_s_headcleaver;
 pub mod shrapnel_slinger;
 #[path = "one/sinew_dancer.rs"]
 pub mod sinew_dancer;
+#[path = "one/skrelv_defector_mite.rs"]
+pub mod skrelv_defector_mite;
 #[path = "one/skrelv_s_hive.rs"]
 pub mod skrelv_s_hive;
 #[path = "onc/skyhunter_strike_force.rs"]

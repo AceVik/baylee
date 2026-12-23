@@ -16,6 +16,8 @@ use baylee_view::{CardIdentity, PlayerView};
 
 use crate::HeuristicAgent;
 
+mod bury;
+mod dig_deeper;
 mod full_casts;
 mod hand_or_target;
 mod library_exile;
@@ -24,6 +26,7 @@ mod split_finds;
 mod x_exact;
 mod x_targets;
 
+pub(crate) use dig_deeper::pays as digs_deeper;
 pub(crate) use full_casts::{pay_owed_full, pays_phyrexian_with_life};
 
 #[cfg(test)]
@@ -1139,6 +1142,16 @@ impl HeuristicAgent {
             {
                 crate::worth::price_copies::dearest_first(view, &mut ranked);
                 usize::from(max)
+            }
+            // "Put it into your hand or graveyard": the hand, unless the card
+            // is worth more buried.
+            ChoicePrompt::PutIntoHand
+                if baylee_client_core::interaction::left_to_graveyard(view, view.seat, options) =>
+            {
+                let buried = |id: &ObjectId| self.better_buried(view, *id);
+                ranked.sort_by_cached_key(|id| (buried(id), std::cmp::Reverse(value(id)), *id));
+                let kept = ranked.iter().filter(|id| !buried(id)).count();
+                kept.max(usize::from(min)).min(usize::from(max))
             }
             ChoicePrompt::SearchLibrary
             | ChoicePrompt::SearchLibraryOrGraveyard

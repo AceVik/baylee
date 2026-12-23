@@ -30,24 +30,21 @@ pub(crate) fn copy_target(
     context: &DecisionContext<'_>,
 ) -> Option<PlayerAction> {
     let mods = context.copying?;
-    // Tokens that need not be copies of anything (`TokensInstead`) are not
-    // made copies of what the legend rule would take at once.
-    if context.ability_index.is_some()
-        && objects
-            .iter()
-            .all(|&id| view.object(id).is_none_or(|o| worth(view, o, mods) <= 0))
+    let value = |id| view.object(id).map_or(i64::MIN, |o| worth(view, o, mods));
+    let best = objects
+        .iter()
+        .copied()
+        .max_by_key(|&id| (value(id), std::cmp::Reverse(id)))?;
+    // Tokens that need not be copies of anything are not made copies of what
+    // is worth less than they are, or of what the legend rule takes at once.
+    if let Some(offer) = context.tokens_instead
+        && !crate::worth::better_instead(view, offer, value(best).max(0))
     {
         return Some(PlayerAction::ChooseTargets {
             objects: vec![],
             players: vec![],
         });
     }
-    let best = objects.iter().copied().max_by_key(|&id| {
-        (
-            view.object(id).map_or(i64::MIN, |o| worth(view, o, mods)),
-            std::cmp::Reverse(id),
-        )
-    })?;
     Some(PlayerAction::ChooseTargets {
         objects: vec![best],
         players: vec![],

@@ -755,6 +755,7 @@ pub(super) fn exec_immediate(
         | Effect::DiscardHand { .. }
         | Effect::ShuffleIntoLibrary { .. }
         | Effect::ShuffleLibrary { .. }
+        | Effect::ShuffleSearched
         | Effect::RevealHand { .. }
         | Effect::RevealHandDiscard { .. }
         | Effect::DiscardMatching { .. }
@@ -2963,6 +2964,28 @@ pub(super) fn exec_immediate(
             });
             None
         }
+        Effect::JoinBlock {
+            creatures,
+            attacker,
+        } => {
+            super::put_blocking::join(state, res, creatures, attacker);
+            None
+        }
+        Effect::ExileFaceDown { cards, seen_by } => {
+            super::hidden_exile::exile_face_down(state, res, cards, seen_by);
+            None
+        }
+        Effect::PutOnTopInAnyOrder { cards } => {
+            super::graveyard_top::any_order(state, res, cards)
+        }
+        Effect::ShuffleBelowTop { keep } => {
+            state.shuffle_library_below(you, usize::from(keep));
+            None
+        }
+        Effect::PermitDeadCard(permission) => {
+            super::permissions::permit_dead_card(state, res, permission);
+            None
+        }
         Effect::JoinAttack(who) => {
             let creatures = super::wave15b::resolve_defined_objects(state, res, who)
                 .into_iter()
@@ -4874,6 +4897,7 @@ pub(super) fn exec_immediate(
         | Effect::PayManaToPreventDamage { .. }
         | Effect::SacrificeChosenByOpponent { .. }
         | Effect::ReorderTopLibrary { .. }
+        | Effect::TopToBottomInAnyOrder { .. }
         | Effect::ReorderTopLibraryOf { .. }
         | Effect::AddManaUnlessAnyPlayerPays { .. }
         | Effect::AddMana { .. }
@@ -5913,6 +5937,12 @@ pub(super) fn resolution_condition(
 ) -> bool {
     use baylee_cards_dsl::{Condition, Filter};
     match condition {
+        Condition::ChosenColorIs(color) => res
+            .subject
+            .chosen_color
+            .or_else(|| state.object(res.source).and_then(|o| o.chosen_color))
+            .and_then(eval::color_of_mana)
+            .is_some_and(|chosen| chosen == color),
         Condition::DiscardedForCost(filter) => eval::discarded_for_cost(
             state,
             res.on_stack,

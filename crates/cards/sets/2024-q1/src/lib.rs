@@ -117,6 +117,8 @@ pub mod carnage_interpreter;
 pub mod case_of_the_crimson_pulse;
 #[path = "mkm/case_of_the_filched_falcon.rs"]
 pub mod case_of_the_filched_falcon;
+#[path = "mkm/case_of_the_gateway_express.rs"]
+pub mod case_of_the_gateway_express;
 #[path = "mkm/case_of_the_gorgon_s_kiss.rs"]
 pub mod case_of_the_gorgon_s_kiss;
 #[path = "mkm/case_of_the_locked_hothouse.rs"]

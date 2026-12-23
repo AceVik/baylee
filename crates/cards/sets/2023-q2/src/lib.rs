@@ -1177,6 +1177,8 @@ pub mod treebeard_gracious_host;
 pub mod tribute_to_the_world_tree;
 #[path = "ltr/troll_of_khazad_dum.rs"]
 pub mod troll_of_khazad_dum;
+#[path = "mat/tyvar_the_bellicose.rs"]
+pub mod tyvar_the_bellicose;
 #[path = "ltr/ugluk_of_the_white_hand.rs"]
 pub mod ugluk_of_the_white_hand;
 #[path = "moc/uncivil_unrest.rs"]

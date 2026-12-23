@@ -146,6 +146,7 @@ fn in_a_pile(view: &PlayerView, caster: PlayerId, card: ObjectId) -> bool {
             .library_tops
             .iter()
             .any(|top| top.id == card && top.owner == caster)
+        || view.looking_at.iter().any(|shown| shown.id == card)
 }
 
 /// The spell `spell` as the client prices it (`mana_run::spell_cost`): a hand

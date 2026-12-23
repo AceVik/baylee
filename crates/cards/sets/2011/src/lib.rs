@@ -277,6 +277,8 @@ pub mod deceiver_exarch;
 pub mod decimator_web;
 #[path = "nph/defensive_stance.rs"]
 pub mod defensive_stance;
+#[path = "isd/delver_of_secrets.rs"]
+pub mod delver_of_secrets;
 #[path = "nph/dementia_bat.rs"]
 pub mod dementia_bat;
 #[path = "isd/demonmail_hauberk.rs"]

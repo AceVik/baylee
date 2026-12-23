@@ -248,6 +248,7 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
             seat
         };
         view.casting = self.engine.cancellable_cast(caster);
+        crate::view::show_the_cast(self.engine.state(), seat, &mut view);
         view
     }
 

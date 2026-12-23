@@ -123,13 +123,15 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         Effect::Explore { .. }
         | Effect::LookAtTopOf { .. }
         | Effect::ReorderTopLibrary { .. }
+        | Effect::TopToBottomInAnyOrder { .. }
+        | Effect::ShuffleBelowTop { .. }
         | Effect::ReorderTopLibraryOf { .. } => {
             ch.scry_surveil += 1.0;
         }
         Effect::SearchLibrary { .. }
         | Effect::SearchLibraryBeforeShuffle { .. }
-        | Effect::SearchLibraryEach { .. }
         | Effect::SearchAndReveal { .. }
+        | Effect::SearchLibraryEach { .. }
         | Effect::SearchSharedLandType
         | Effect::SearchWithManaDifference { .. }
         | Effect::SearchLibraryOrGraveyard { .. }

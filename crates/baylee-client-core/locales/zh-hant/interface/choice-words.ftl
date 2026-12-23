@@ -141,3 +141,4 @@ ChoosePileDestroyed = 選擇要被消滅的一堆
 ChoosePileSacrificed = 選擇要被犧牲的一堆
 ChoosePileExiled = 選擇要被放逐的一堆；另一堆進入戰場
 ChooseOnePile = 選擇兩堆之一
+RestToYourGraveyard = { $selection }；未選擇的牌置入你的墳墓場

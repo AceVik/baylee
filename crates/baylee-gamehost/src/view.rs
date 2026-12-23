@@ -33,6 +33,7 @@ mod zones;
 use object::{ViewBoard, exact_object_view_with_access, public_object, target_objects};
 pub(crate) use stack::rules_face;
 pub(crate) use stack::stack_item;
+pub(crate) use zones::show_the_cast;
 use zones::{looking_at, mana_pool, per_seat_zone, zone};
 
 /// Translates the engine's phase into the wire enum.
@@ -1197,13 +1198,14 @@ pub(crate) fn targeting_context<
     // does not (an opponent's hand, a library): its identity and its text
     // only where the seat may name it.
     let viewer = zones::entitled_viewer(object, seat, controlled);
-    if !zones::shown_elsewhere(object, viewer) {
+    let cast = engine.cancellable_cast(seat) == Some(id) && zones::own_outside(object, seat);
+    if !cast && !zones::shown_elsewhere(object, viewer) {
         return None;
     }
     let mut source = public_object(&ViewBoard::new(state), id, viewer)?;
-    let named = may_name(object, seat, controlled);
+    let named = cast || may_name(object, seat, controlled);
     match context.printed {
-        Some(printed) if named && card_shown(state, printed.card(), seat, controlled) => {
+        Some(printed) if named && (cast || card_shown(state, printed.card(), seat, controlled)) => {
             source.rules = Some(rules_face(printed));
         }
         // The asking text is printed on a card the seat is not shown (the
@@ -1302,6 +1304,12 @@ fn as_shown(
     seat: PlayerId,
     controlled: baylee_core::ids::SeatSet,
 ) -> baylee_engine::engine::DecisionNote {
+    let note = baylee_engine::engine::DecisionNote {
+        tokens_instead: note
+            .tokens_instead
+            .map(|tokens| tokens.naming_only(|card| card_shown(state, card, seat, controlled))),
+        ..note
+    };
     let named = note
         .source
         .and_then(|id| state.object(id))

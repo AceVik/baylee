@@ -1696,6 +1696,84 @@ fn face_down_and_face_up_pile_branches_are_visited() {
     assert!(drew && gained);
 }
 
+/// An effect that speaks of tokens, in its name, its fields or its description,
+/// creates one or stands here with the reason why it does not.
+#[test]
+fn every_effect_with_a_token_says_whether_it_creates_one() {
+    const CREATES_NONE: &[&str] = &[
+        // About tokens that are there already.
+        "AddCounterCreatedTokens",
+        "AtNextEndStepForCreatedTokens",
+        "ExileIfDiesThisTurn",
+        "MayExileTokensCreatedWithThisForCounters",
+        "PutAllCountersFromIntoFound",
+        "TransformSource",
+        "WhenCreatedTokenLeavesBattlefield",
+        "WhenSourceLeavesBattlefieldForCreatedTokens",
+        // The card two others become; a token's definition holds its values.
+        "MeldPair",
+        "MeldWithNamed",
+        // A copy of a permanent spell becomes a token, and none is created
+        // (CR 707.10f).
+        "Demonstrate",
+        // What it holds is asked for itself.
+        "AsPlayer",
+        // Tokens are what it is not about.
+        "Airbend",
+        "Conjure",
+        "ExileSourceAndSacrificed",
+        "SacrificeAmountOrLose",
+    ];
+    let declared = include_str!("mod.rs");
+    let declared = declared
+        .split_once("pub enum Effect {")
+        .expect("the enum")
+        .1;
+    let declared = declared.split_once("\n}\n").expect("its end").0;
+    let table = include_str!("verbs.rs");
+    let table = table.split_once("fn creates_a_token").expect("the table").1;
+    let table = table.split_once("\n    }\n").expect("its end").0;
+    let creates = |name: &str| {
+        table.match_indices(name).any(|(at, _)| {
+            table[..at].ends_with("Effect::")
+                && !table[at + name.len()..].starts_with(|c: char| c.is_alphanumeric())
+        })
+    };
+    let (mut about, mut creating) = (Vec::new(), 0);
+    // The lines before a variant's own are its description.
+    let (mut name, mut speaks) = ("", false);
+    let mut told = false;
+    for line in declared.lines() {
+        let text = line.trim_start();
+        let outer = line.len() - text.len() == 4;
+        let says = text.to_lowercase().contains("token");
+        if outer && text.starts_with("///") {
+            told |= says;
+            continue;
+        }
+        if outer && text.starts_with(|c: char| c.is_ascii_uppercase()) {
+            if speaks {
+                about.push(name);
+            }
+            name = text.split([' ', '(', '{', ',']).next().unwrap_or(text);
+            speaks = std::mem::take(&mut told);
+        }
+        speaks |= says && !text.starts_with("//");
+    }
+    if speaks {
+        about.push(name);
+    }
+    for name in &about {
+        assert_ne!(creates(name), CREATES_NONE.contains(name), "`{name}`");
+        creating += usize::from(creates(name));
+    }
+    assert_eq!(
+        creating,
+        table.matches("Effect::").count(),
+        "an effect in the table does not say that it creates a token: {about:?}"
+    );
+}
+
 #[test]
 fn what_repeated_payments_buy_is_visited() {
     const EFFECTS: &[Effect] = &[Effect::PayAnyNumberOfTimes {
