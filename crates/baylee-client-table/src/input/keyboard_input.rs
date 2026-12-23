@@ -130,6 +130,7 @@ pub fn keyboard(
         || crate::hud::granted_keys(fired, &mut duel)
         || damage_keys(fired, &mut duel)
         || pile_keys(fired, &mut duel)
+        || super::dungeon::keys(fired, &mut duel)
     {
         return;
     }
@@ -253,7 +254,9 @@ fn between_questions(fired: Fired, duel: &mut Duel) {
     if !fired.has(Action::Cancel) {
         return;
     }
-    if duel.hovered.is_some() {
+    if duel.dungeons.open.is_some() {
+        super::dungeon::show(duel, None);
+    } else if duel.hovered.is_some() {
         duel.hovered = None;
         duel.hovered_at = None;
     } else if duel.reveals.current().is_some() {

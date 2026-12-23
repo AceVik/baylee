@@ -85,6 +85,8 @@ impl Duel {
             protections: Default::default(),
             board: None,
             life_flash: Default::default(),
+            ring_signs: Default::default(),
+            dungeons: Default::default(),
             tally: Default::default(),
             cues: Default::default(),
             strikes: Vec::new(),

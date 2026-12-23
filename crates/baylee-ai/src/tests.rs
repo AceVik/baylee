@@ -31,6 +31,7 @@ mod modes_tests;
 mod optional_tests;
 mod payment_tests;
 mod planning_tests;
+mod ring_tests;
 mod spell_ending_tests;
 mod stack_tests;
 mod targets_tests;
@@ -246,6 +247,9 @@ fn view(seat: u8, lives: &[i32], battlefield: Vec<PublicObject>) -> PlayerView {
             speed: 0,
             rad: 0,
             experience: 0,
+            ring_temptations: 0,
+            ring_bearer: None,
+            dungeons_completed: 0,
             hand_count: 0,
             no_max_hand_size: false,
             library_count: 40,

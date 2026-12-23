@@ -300,6 +300,12 @@ pub enum MenuAction {
     DismissReveal,
     /// Fold the reveal's sheet to its pill, or open it again.
     FoldReveal,
+    /// Show the map of the dungeon this player is in (`hud::dungeonmap`).
+    ShowDungeon(PlayerId),
+    /// Put that map away, as `Esc` does.
+    CloseDungeon,
+    /// Say what this room of the map standing does: a tap's hover.
+    ReadRoom(u8),
     /// Put it back with nothing on the wire.
     ///
     /// Both of these are `MenuButton`s rather than a component of their own
@@ -1627,7 +1633,17 @@ pub struct OverlayTree<'w, 's> {
     /// again, the card under the pointer was a new entity, the preview closed
     /// and opened, and so on while the pointer rested: the reveal flickered
     /// and the preview with it (owner, 12.10.2026).
-    pub reveal: Query<'w, 's, Entity, With<revealed::RevealSheet>>,
+    ///
+    /// The map of a dungeon opened to look at stands on the same terms.
+    pub reveal: Query<
+        'w,
+        's,
+        Entity,
+        Or<(
+            With<revealed::RevealSheet>,
+            With<dungeonmap::sheet::DungeonSheet>,
+        )>,
+    >,
     /// The retained hand zone, rebuilt only when hand cards, playability,
     /// selection, grouping, width, or perspective actually change — never on
     /// pointer hover moves or unrelated phase ticks.
@@ -1712,6 +1728,7 @@ pub struct DetachedHud;
 
 pub mod chosen_type;
 pub mod controlbanner;
+pub mod dungeonmap;
 mod finish;
 pub(crate) use finish::FinishSheet;
 mod hand;
@@ -1729,6 +1746,7 @@ mod preview_keys;
 pub use preview_keys::shift_keycap;
 pub mod rail;
 pub mod revealed;
+pub mod ringmark;
 pub mod scale;
 mod scroll;
 pub mod seatbar;

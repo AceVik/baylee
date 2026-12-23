@@ -883,6 +883,10 @@ fn the_stack_can_be_let_go_of_only_while_there_is_one() {
 
 #[test]
 fn resolving_mutate_and_dungeon_choices_stand_in_the_drawer_without_a_card_anchor() {
+    // A dungeon's rooms are answered on its map: each on the drawing and in
+    // the words under it, and in no list of rows besides.
+    let asked_rooms = vec![(0, false), (0, false), (1, false), (1, false)];
+    let rows = vec![(0, false), (1, false)];
     use baylee_core::dungeon::Dungeon;
     use baylee_engine::choice::{CastModeDesc, CastModeKind};
     for kinds in [
@@ -924,7 +928,31 @@ fn resolving_mutate_and_dungeon_choices_stand_in_the_drawer_without_a_card_ancho
             PlayerId::new(0),
         ));
         let mut app = bar_of(duel);
-        assert_eq!(choice_rows(&mut app), vec![(0, false), (1, false)]);
+        let mut answers = choice_rows(&mut app);
+        answers.sort_unstable();
+        let on_a_map = matches!(kinds[0], CastModeKind::DungeonRoom { .. });
+        assert_eq!(
+            answers,
+            if on_a_map {
+                asked_rooms.clone()
+            } else {
+                rows.clone()
+            }
+        );
+        let maps = app
+            .world_mut()
+            .query::<&crate::hud::dungeonmap::MapRoom>()
+            .iter(app.world())
+            .count();
+        let map = !matches!(kinds[0], CastModeKind::MutatePosition(_));
+        assert_eq!(
+            maps,
+            if map {
+                Dungeon::LostMine.rooms().len()
+            } else {
+                0
+            }
+        );
         assert_eq!(drawer_panels(&mut app), 1);
     }
 }

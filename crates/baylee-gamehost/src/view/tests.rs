@@ -34,6 +34,7 @@ mod objects;
 mod printings;
 mod report_refs;
 mod revealed;
+mod ring;
 mod seats;
 mod shared_hand;
 mod spectator;

@@ -1,0 +1,265 @@
+//! The Ring and a dungeon as a player meets them (`docs/client.md` §"The
+//! Ring" and §"Dungeons"), on a real table against the house: the Ring
+//! tempts four times, and a dungeon is walked from its first room to its
+//! last on the map, with the mouse, the keys and a finger.
+//!
+//! What is drawn is read off `/state.journeys`: the circles and their boxes,
+//! the map's rooms and their states, the marker.
+use std::time::Duration;
+
+use anyhow::Context;
+use baylee_client_e2e::prelude::*;
+use serde_json::Value;
+
+/// The house has handed the turn over and nothing is asked but what to play.
+fn my_main_phase(s: &Screen) -> bool {
+    s.at_rest()
+        && s.at("/view/active") == s.at("/view/seat")
+        && s.at("/view/awaiting") == s.at("/view/seat")
+        && s.at("/view/step")
+            .as_str()
+            .is_some_and(|step| step.contains("Main"))
+        && s.at("/view/stack").as_array().is_none_or(Vec::is_empty)
+        && !s.at("/interaction/pending/Priority").is_null()
+}
+
+fn to_my_main_phase(client: &Client) -> Result<Screen> {
+    for _ in 0..60 {
+        let screen =
+            client.wait_for("a question for the player", Duration::from_secs(90), |s| {
+                s.at_rest() && s.at("/view/awaiting") == s.at("/view/seat")
+            })?;
+        if my_main_phase(&screen) {
+            return Ok(screen);
+        }
+        pass(client)?;
+    }
+    bail!("the player's own main phase never came")
+}
+
+/// Presses Space once and waits for the game to have moved.
+fn pass(client: &Client) -> Result<()> {
+    let seq = client.screen()?.at("/view/seq").as_u64();
+    client.press("Space")?;
+    client.wait_for("the game moving on", Duration::from_secs(60), |s| {
+        s.at("/view/seq").as_u64() != seq
+    })?;
+    Ok(())
+}
+
+/// The middle of a box `/state` reports as `[x, y, w, h]`.
+fn middle(rect: &Value) -> Result<Target> {
+    let side = |i: usize| rect[i].as_f64().context("a drawn box");
+    #[allow(clippy::cast_possible_truncation)] // pixels
+    Ok(at(
+        (side(0)? + side(2)? / 2.0) as f32,
+        (side(1)? + side(3)? / 2.0) as f32,
+    ))
+}
+
+/// How the map draws `room`: `Here`, `Ahead`, `Closed`, `Offered`, `Chosen`.
+fn state_of(s: &Screen, room: usize) -> &str {
+    s.at(&format!("/journeys/map/rooms/{room}/state"))
+        .as_str()
+        .unwrap_or_default()
+}
+
+fn room(s: &Screen, room: usize) -> Result<Target> {
+    middle(s.at(&format!("/journeys/map/rooms/{room}/rect")))
+}
+
+fn said(s: &Screen, seat: usize, words: &str) -> bool {
+    let plates = s.at("/plates").as_array();
+    plates.into_iter().flatten().any(|plate| {
+        plate["seat"].as_u64() == Some(seat as u64)
+            && plate["hint"]
+                .as_str()
+                .is_some_and(|hint| hint.contains(words))
+    })
+}
+
+fn launch(board: &str, hand: &str) -> Launch {
+    Launch::new()
+        .lang("en")
+        .env("BAYLEE_DEV_SEED", "4242")
+        .env("BAYLEE_DEV_SEAT_BOARD", board)
+        .env("BAYLEE_DEV_SEAT_HAND", hand)
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e journeys"]
+fn the_ring_tempts_four_times_and_the_table_says_so() {
+    let hand = "Birthday Escape; Birthday Escape; Birthday Escape; Birthday Escape";
+    let board = "Island; Island; Island; Island; Grizzly Bears; Hill Giant; 1:Plains";
+    e2e::run_with(launch(board, hand), |client| {
+        client.play_the_house()?;
+        client.press("K")?;
+        let before = to_my_main_phase(client)?;
+        ensure!(
+            before
+                .at("/journeys/ring/marks")
+                .as_array()
+                .is_some_and(Vec::is_empty),
+            "no Ring before it tempts anybody"
+        );
+        for level in 1..=4 {
+            client.click(in_hand("Birthday Escape"))?;
+            client.wait_until("the spell's payment", |s| s.control("SendArmed").is_some())?;
+            client.click(press("SendArmed"))?;
+            client.wait_until("the spell on the stack", |s| {
+                s.at("/view/stack")
+                    .as_array()
+                    .is_some_and(|stack| !stack.is_empty())
+                    && s.at("/view/awaiting") == s.at("/view/seat")
+            })?;
+            client.press("Space")?;
+            client.wait_until("the question for a Ring-bearer", |s| {
+                s.shows("Choose your Ring-bearer")
+            })?;
+            client.click(card("Grizzly Bears"))?;
+            client.press("Space")?;
+            client.wait_for("the Ring's level", Duration::from_secs(30), |s| {
+                said(s, 0, &format!("the Ring, level {level}"))
+            })?;
+            to_my_main_phase(client)?;
+        }
+        let screen = client.settled()?;
+        let marks = screen.at("/journeys/ring/marks");
+        ensure!(
+            marks.as_array().is_some_and(
+                |marks| marks.len() == 2 && marks.iter().all(|mark| mark["player"] == 0)
+            ),
+            "one circle on my plate and one on my chip: {marks}"
+        );
+        client.screenshot("ring-level-four")?;
+        // The sheet behind the plate says all four abilities.
+        client.hover(middle(&marks[0]["rect"])?)?;
+        client.wait_until("the plate's sheet", |s| {
+            s.shows("The Ring · level 4 of 4") && s.shows("Ring-bearer: Grizzly Bears")
+        })?;
+        client.screenshot("ring-sheet")?;
+        client.hover(card("Grizzly Bears"))?;
+        client.wait_until("the bearer's preview", |s| s.shows("Ring-bearer · level 4"))?;
+        client.settled()?;
+        client.screenshot("ring-bearer")?;
+        Ok(())
+    });
+}
+
+/// The row of the ability sheet that says to venture.
+fn venture_row(s: &Screen) -> Option<Target> {
+    s.at("/buttons").as_array()?.iter().find_map(|button| {
+        let venture = button["kind"] == "ability" && button.to_string().contains("enture");
+        #[allow(clippy::cast_possible_truncation)] // pixels
+        let side = |name: &str| button[name].as_f64().map(|v| v as f32);
+        venture.then_some(())?;
+        Some(at(side("at_x")?, side("at_y")?))
+    })
+}
+
+/// Turns one Dungeon Map: its second ability, paid with the lands.
+fn venture(client: &Client) -> Result<Screen> {
+    to_my_main_phase(client)?;
+    client.click(card("Dungeon Map"))?;
+    let menu = client.wait_until("the map's abilities", |s| {
+        !s.at("/ability_menu").is_null() && venture_row(s).is_some()
+    })?;
+    client.click(venture_row(&menu).context("the venture's row")?)?;
+    client.wait_until("the venture's payment", |s| {
+        s.control("SendArmed").is_some()
+    })?;
+    client.click(press("SendArmed"))?;
+    client.wait_until("the venture on the stack", |s| {
+        s.at("/view/stack")
+            .as_array()
+            .is_some_and(|stack| !stack.is_empty())
+            && s.at("/view/awaiting") == s.at("/view/seat")
+    })?;
+    client.press("Space")?;
+    client.wait_until("the map", |s| !s.at("/journeys/map").is_null())?;
+    client.settled()
+}
+
+fn walk_the_lost_mine(launch: Launch) {
+    e2e::run_with(launch, |client| {
+        client.play_the_house()?;
+        client.press("K")?;
+
+        // Which dungeon: a chip each. The mouse, and then the button.
+        let screen = venture(client)?;
+        ensure!(state_of(&screen, 0) == "Ahead", "nobody is in it yet");
+        client.click(text("Tomb of Annihilation · 5 rooms"))?;
+        client.wait_until("the Tomb's own map", |s| {
+            s.at("/journeys/map/rooms")
+                .as_array()
+                .is_some_and(|rooms| rooms.len() == 5)
+        })?;
+        client.screenshot("which-dungeon")?;
+        client.click(text("Lost Mine of Phandelver · 7 rooms"))?;
+        client.wait_until("the Mine's map", |s| {
+            s.shows("Enter Lost Mine of Phandelver")
+        })?;
+        client.click(press("Confirm"))?;
+        client.wait_until("the dungeon in the command zone", |s| {
+            s.at("/view/awaiting") == s.at("/view/seat") && s.at("/journeys/map").is_null()
+        })?;
+
+        // The first fork, with the keys alone.
+        let screen = venture(client)?;
+        ensure!(
+            [0, 1, 2].map(|at| state_of(&screen, at)) == ["Here", "Offered", "Offered"],
+            "the fork: {}",
+            screen.at("/journeys/map/rooms")
+        );
+        client.screenshot("the-fork")?;
+        client.press("D")?;
+        client.wait_until("the first room taken", |s| state_of(s, 1) == "Chosen")?;
+        client.press("D")?;
+        client.wait_until("the second instead", |s| state_of(s, 2) == "Chosen")?;
+        client.press("A")?;
+        client.wait_until("and back, closing the other way", |s| {
+            state_of(s, 1) == "Chosen" && state_of(s, 5) == "Closed"
+        })?;
+        client.press("Enter")?;
+        client.wait_until("the marker's room entered", |s| {
+            s.at("/journeys/map").is_null()
+        })?;
+
+        // The second, with a finger: the first tap takes, the second enters.
+        let screen = venture(client)?;
+        ensure!(state_of(&screen, 1) == "Here" && state_of(&screen, 4) == "Offered");
+        client.tap(room(&screen, 4)?)?;
+        let taken =
+            client.wait_until("the room under the finger", |s| state_of(s, 4) == "Chosen")?;
+        client.tap(room(&taken, 4)?)?;
+        client.wait_until("the second tap entering it", |s| {
+            s.at("/journeys/map").is_null()
+        })?;
+
+        // The map to look at, from the dungeon's own card.
+        to_my_main_phase(client)?;
+        client.click(card("Lost Mine of Phandelver — Dark Pool"))?;
+        let look = client.wait_until("the map to look at", |s| state_of(s, 4) == "Here")?;
+        ensure!(look.at("/journeys/map/marker/room") == 4);
+        client.screenshot("a-look")?;
+        client.press("Escape")?;
+        client.wait_until("the map put away", |s| s.at("/journeys/map").is_null())?;
+        Ok(())
+    });
+}
+
+const MINE: &str = "Dungeon Map; Dungeon Map; Dungeon Map; Dungeon Map; Island; Island; Island; \
+                    Island; Island; Island; Island; Island; Island; Island; Island; Island; \
+                    1:Plains";
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e journeys"]
+fn a_dungeon_is_walked_on_its_map() {
+    walk_the_lost_mine(launch(MINE, "Island").viewport(Viewport::DESKTOP_FLOOR));
+}
+
+#[test]
+#[ignore = "opens a client window: cargo dev e2e journeys"]
+fn a_dungeon_is_walked_on_a_phones_map() {
+    walk_the_lost_mine(launch(MINE, "Island").viewport(Viewport::PHONE));
+}

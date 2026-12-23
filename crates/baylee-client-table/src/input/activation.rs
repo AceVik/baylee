@@ -150,6 +150,11 @@ fn fire_foretell(
 /// reading of these branches, kept in step with them by hand. See
 /// [`baylee_client_core::touch`].
 pub fn activate_card(duel: &mut Duel, object: ObjectId) -> Answer {
+    // A dungeon is no permanent and no question asks for one: a press on its
+    // card is the map's and moves nothing in the game.
+    if super::dungeon::press_card(duel, object) {
+        return Answer::Took;
+    }
     if select_stack_stop(duel, object) {
         return Answer::Took;
     }

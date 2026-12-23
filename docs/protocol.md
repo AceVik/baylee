@@ -281,6 +281,31 @@ it is one more field after `rad`, which moves `VIEW_VERSION` to 118;
 has no such field: a reader that recognises that layout
 (`seats::with_legacy_mana`) neither reads nor writes it, and it reads as zero.
 
+## The Ring and completed dungeons (view 118)
+
+Three more public fields stand on every seat of a player and a spectator
+view, the same for everybody:
+
+- `ring_temptations`: how often the Ring tempted that player this game (CR
+  701.54), uncapped. How many of the Ring's four abilities are in force is
+  `SeatView::ring_level`, at most four; their words are
+  `baylee_core::ring::ABILITIES`.
+- `ring_bearer`: the creature that player chose, absent while they have none.
+  It is a designation and no characteristic, so it stands on the seat and not
+  on the object; `PlayerView::seat_of_ring_bearer` answers from the creature.
+- `dungeons_completed`: how many dungeons that player completed (CR 309.7).
+  The engine keeps the count and not which ones. The dungeon a player is in is
+  an object of the command zone whose name also says its room
+  (`Dungeon::from_public_name`).
+
+The log says each temptation: `LogEvent::RingTempted` with the player, the
+bearer they chose if they have a creature, and the count. The engine always
+recorded the event, so no hash and no rules revision changes.
+
+The version-113 layout has none of the three fields, by the same gate as
+`experience`; they read as zero and none there, and no worker that writes it
+writes the line.
+
 ## Colorless mana pays generic costs first (view 116)
 
 Where the engine chooses which floating units pay a cost, it pays the colored

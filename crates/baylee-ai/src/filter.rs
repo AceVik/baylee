@@ -297,6 +297,12 @@ impl HeuristicAgent {
             Filter::Monocolored => Some(object.colors.len() == 1),
             Filter::FaceDown => Some(object.status.contains(baylee_view::ObjectStatus::FACE_DOWN)),
             Filter::Suspected => Some(object.suspected),
+            // A designation of the battlefield; a card that left it was the
+            // bearer in the engine's journal, which a view does not carry.
+            Filter::RingBearer if !self.profile.plays(crate::AIProfile::RING_BEARER) => None,
+            Filter::RingBearer => {
+                (zone == ZoneRef::Battlefield).then(|| view.seat_of_ring_bearer(object.id).is_some())
+            }
             Filter::Modified => {
                 use baylee_core::generated::subtypes::{artifact::EQUIPMENT, enchantment::AURA};
                 if zone != ZoneRef::Battlefield
@@ -705,7 +711,6 @@ impl HeuristicAgent {
         | Filter::NotControlledByReferenceController
         | Filter::LowestManaValueOnBattlefield(_)
         | Filter::GreatestPowerOfItsController(_)
-        | Filter::RingBearer
         | Filter::CmcEqualsYourUnspentMana
         | Filter::ControlledByChooser
         | Filter::CmcAtMostAmount(_)

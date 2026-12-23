@@ -385,6 +385,8 @@ fn the_strip_is_in_the_same_place_in_both_languages() {
         ("LABEL_CREST_BITS", cardrail::label::CREST_BITS),
         ("LABEL_UNMARKED_SHIFT", cardrail::label::UNMARKED_SHIFT),
         ("LABEL_TOTAL_SHIFT", cardrail::label::TOTAL_SHIFT),
+        ("LABEL_BEARER_SHIFT", cardrail::label::BEARER_SHIFT),
+        ("LABEL_CREST_FIELDS", cardrail::label::CREST_FIELDS),
     ] {
         assert_eq!(
             wgsl_const(src, name) as u32,
@@ -1883,6 +1885,7 @@ fn the_identity_papers_are_the_same_in_both_languages() {
         ("CREST_TOKEN", crest::GLYPH_TOKEN),
         ("CREST_COPY", crest::GLYPH_COPY),
         ("CREST_COMMANDER", crest::GLYPH_COMMANDER),
+        ("CREST_RING", crest::GLYPH_RING),
     ] {
         assert!(
             (wgsl_const(src, name) - ours as f32).abs() < 0.5,
@@ -1893,6 +1896,7 @@ fn the_identity_papers_are_the_same_in_both_languages() {
         ("PAPER_TOKEN", crest::PAPER[crest::GLYPH_TOKEN]),
         ("PAPER_COPY", crest::PAPER[crest::GLYPH_COPY]),
         ("PAPER_COMMANDER", crest::PAPER[crest::GLYPH_COMMANDER]),
+        ("PAPER_RING", crest::PAPER[crest::GLYPH_RING]),
         ("CREST_INK", crest::CREST_INK),
     ] {
         let theirs = wgsl_vec3(src, name);

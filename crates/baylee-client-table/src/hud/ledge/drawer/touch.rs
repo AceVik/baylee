@@ -36,7 +36,7 @@ impl DrawerRevision {
         } else {
             Controls::default()
         };
-        if !self.rows.is_empty() && (card_list || (touch && inspectable)) {
+        if self.map.is_some() || (!self.rows.is_empty() && (card_list || (touch && inspectable))) {
             let usable = crate::hud::scale::SafeEdges::content_size(
                 crate::hud::scale::space(window, ui),
                 safe.margin(window, scale),
