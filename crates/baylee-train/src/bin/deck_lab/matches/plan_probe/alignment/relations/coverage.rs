@@ -1,6 +1,6 @@
 //! One menu per accepted E11 decision. Keep links and their digest in memory.
 use super::{EncodedCandidates4, EncodedState4, Pending, PlayerAction, PlayerView};
-use super::{candidate_counts, creature_types, links, pack_object_id};
+use super::{candidate_counts, creature_types, links, mana_cast_counts, pack_object_id};
 use crate::matches::plan_probe::trace::fingerprint;
 use anyhow::{Result, ensure};
 use std::collections::BTreeMap;
@@ -66,6 +66,7 @@ impl CastCoverage {
         self.legal_hand_casts += hand.len() as u64;
         let links = links(view, pending, state, menu);
         let counts = candidate_counts(&links, menu.candidates.len());
+        let mana = mana_cast_counts(&links, menu.candidates.len());
         for (index, item) in menu.candidates.iter().enumerate() {
             let Some(PlayerAction::CastSpell { card }) = item.action else {
                 continue;
@@ -83,7 +84,7 @@ impl CastCoverage {
             }
         }
         self.missing_from_menu += hand.len() as u64;
-        fingerprint(&(links, counts, &*self)).map(Some)
+        fingerprint(&(links, counts, mana, &*self)).map(Some)
     }
 }
 
