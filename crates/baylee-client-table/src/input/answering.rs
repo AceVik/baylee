@@ -160,8 +160,17 @@ pub(super) fn answer_the_question(fired: Fired, duel: &mut Duel, prefs: &mut cra
     // "No" to a cost that is owed: the pay row's "Don't pay", which had no
     // key at all, so an echo or a tax out of reach held a keyboard for good.
     // A cast's window is left alone: its way out takes the cast back (`Esc`).
+    // What not paying costs is the card's to say and may be the game (a
+    // Pact's upkeep), and nothing takes it back: the first press says so, and
+    // the second, with that sentence still on the table, declines.
     if fired.has(Action::AnswerNo) && duel.paying() && duel.cancellable_cast().is_none() {
-        crate::input::clicks::decline_payment(duel);
+        use baylee_client_core::i18n::{Phrase, Refusal};
+        let asked = Refusal::Said(Phrase::DeclineOwedAgain);
+        if duel.last_error.as_ref() == Some(&asked) {
+            crate::input::clicks::decline_payment(duel);
+        } else {
+            duel.last_error = Some(asked);
+        }
         return;
     }
     for (action, answer) in [(Action::AnswerYes, true), (Action::AnswerNo, false)] {

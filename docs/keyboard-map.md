@@ -67,7 +67,7 @@ the form and its draft alone. Reduced motion skips the fade.
 | Walk the ability sheet: its column / its mana pips | `W` `S` / `A` `D` | implemented |
 | Turn the ability sheet's page | `0` | implemented |
 | Mulligan keep / bottom | `K` / `B` | implemented |
-| Yes / no; in a payment window that pays for no cast (an echo, a tax), `N` is *Don't pay* | `Y` / `N` | implemented |
+| Yes / no; in a payment window that pays for no cast (an echo, a tax), `N` is *Don't pay*, pressed twice: the first press says that the card's consequence follows | `Y` / `N` | implemented |
 | Let the stack resolve (stop asking me) | `F6` | implemented |
 | Nothing more this turn (stop asking me) | `F7` | implemented |
 | Ask me again (cancel a hold) | `F6` / `F7`, or the way out on the shelf | implemented |
