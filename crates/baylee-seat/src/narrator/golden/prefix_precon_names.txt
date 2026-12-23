@@ -48,6 +48,7 @@ Main deck:
   1× Reclamation Sage
   1× Reliquary Tower
   1× Retreat to Kazandu
+  1× Scourge of Fleets
   1× Search for Tomorrow
   1× Seer's Sundial
   1× Sharktocrab
@@ -93,4 +94,3 @@ Main deck:
   1× Faeburrow Elder
   1× Fellwar Stone
   1× Fertile Ground
-  1× Flamebraider
