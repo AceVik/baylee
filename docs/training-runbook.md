@@ -1683,8 +1683,11 @@ with a joint update of probes and new symbols. Both use fresh AdamW
 state, a learning rate of 0.001, zero weight decay and one global
 gradient clip at 1 per step. Each step uses the full training split in
 groups of 512. The test checks the unchanged faces bit for bit in the
-same batch order. It reads validation losses only after both updates,
-saves no model and does not evaluate play.
+same batch order. It reads validation losses only after both updates
+and also applies the same control probes to both sets of embeddings.
+This isolates the effect of changes in the encoder from differences in
+gradient clipping. Multi-label columns absent from training stay out
+of these losses. The test saves no model and does not evaluate play.
 
 ### Reading and continuing a trial
 
