@@ -762,6 +762,7 @@ fn a_first_whisper_can_still_be_addressed_with_the_command() {
 #[test]
 fn the_last_whisper_partner_is_the_last_one_who_whispered_me_and_a_tag_resolves_to_a_person() {
     let (mut gw, mut alice, mut bob) = evening();
+    bob.social.on_table(None);
     assert_eq!(bob.social.last_whisper_partner(), None);
     assert!(bob.social.table().is_none(), "Bob sits at no table");
     alice.say(&mut gw, "/w Bob first");

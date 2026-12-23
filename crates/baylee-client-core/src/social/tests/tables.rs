@@ -3,7 +3,7 @@
 //! when the player says so. What is written down of a table stays on this
 //! device.
 
-use baylee_protocol::social::Conv;
+use baylee_protocol::social::{Conv, Down};
 
 use super::fakegw::{Client, Gateway};
 use crate::social::disk::{HISTORY_DIR, STATE_FILE, TABLES_FILE};
@@ -59,12 +59,20 @@ fn alice(history_days: u16) -> (Gateway, Client) {
     (gw, alice)
 }
 
+/// `who` sits at `game` with Alice and Bob, and the gateway says so.
+fn sit(gw: &mut Gateway, who: &mut Client, game: &str) {
+    let conv = format!("tbl:{game}");
+    gw.tables
+        .insert(conv.clone(), vec![ALICE.into(), BOB.into()]);
+    let effects = who.social.on_table(Some(table(game, &["Bob#0012"])));
+    who.run(gw, effects);
+    let members = vec![gw.person_of(ALICE), gw.person_of(BOB)];
+    who.feed(gw, Down::Members { conv, members });
+}
+
 /// Alice sits at `game` with Bob and writes `text` there.
 fn sit_and_say(gw: &mut Gateway, alice: &mut Client, game: &str, text: &str) {
-    gw.tables
-        .insert(format!("tbl:{game}"), vec![ALICE.into(), BOB.into()]);
-    let effects = alice.social.on_table(Some(table(game, &["Bob#0012"])));
-    alice.run(gw, effects);
+    sit(gw, alice, game);
     gw.clock = gw.clock.max(alice.now);
     alice.say(gw, &format!("/t {text}"));
     let conv = Conv::Table { game: game.into() };
@@ -141,8 +149,7 @@ fn an_older_tables_unread_line_counts_nowhere() {
     let mut bob = Client::new(&mut gw, BOB, "Bob#0012", 2);
     bob.now = START;
     sit_and_say(&mut gw, &mut alice, &game(1), "hello");
-    let effects = bob.social.on_table(Some(table(&game(1), &["Bob#0012"])));
-    bob.run(&mut gw, effects);
+    sit(&mut gw, &mut bob, &game(1));
     bob.say(&mut gw, "/t good game");
     alice.deliver(&mut gw);
     let all = TabFilter::standard(ChatTab::All);
