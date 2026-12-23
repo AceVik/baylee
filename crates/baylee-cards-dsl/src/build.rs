@@ -1271,8 +1271,8 @@ pub mod prelude {
         EntryPredicate, EquipTargetMetric, GraveyardAltKind, GraveyardExileRider,
         GraveyardRedirectDest, HandSizeChange, LAYERS, Layer, LifeGainOp, MiracleGrant, Modifier,
         MultiDrawReplacementKind, NextDrawReplacement, PtCount, ReplacementRule, SpellCastMetric,
-        StaticAbility, TargetCostCheck, TriggerCause, ZonePlayCastRider, ZonePlayGrant,
-        ZonePlayManaSpending,
+        StaticAbility, TargetCostCheck, TokensInstead, TriggerCause, ZonePlayCastRider,
+        ZonePlayGrant, ZonePlayManaSpending,
     };
     pub use crate::static_rule::{Activations, StaticRule, TapPower, TapUse};
     pub use crate::{

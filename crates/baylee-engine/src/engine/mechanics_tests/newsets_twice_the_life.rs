@@ -125,6 +125,7 @@ fn damage_and_an_effect_cost_the_enchanted_player_twice_the_life() {
     for (curses, times) in [(0, 1), (1, 2), (2, 4)] {
         let mut engine = board(curses, &[TOOL]);
         assert_eq!(lost(&mut engine, HURT), [3, 3 * times], "{curses} damage");
+        let mut engine = board(curses, &[TOOL]);
         assert_eq!(lost(&mut engine, DRAIN), [2, 2 * times], "{curses} effect");
     }
     let mut engine = board(1, &[TOOL]);

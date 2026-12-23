@@ -3223,7 +3223,6 @@ pub(crate) fn commit_damage_rider(
 }
 
 /// Executes one operation; returns `Some(pending)` when it suspends.
-#[allow(clippy::too_many_lines)] // flat dispatch table between choice and immediate ops
 fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pending> {
     // A mana ability asks nothing it does not print.
     if res.mana_ability || !token_offer::may_come(state) {
@@ -3235,6 +3234,7 @@ fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pendi
     token_offer::end(state, res, before, outer).or(pending)
 }
 
+#[allow(clippy::too_many_lines)] // flat dispatch table between choice and immediate ops
 fn exec_once(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pending> {
     let before = subjects::before(state, res);
     let next_effect = state.effects.hashed_parts().2;

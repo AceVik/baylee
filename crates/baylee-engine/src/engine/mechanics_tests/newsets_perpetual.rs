@@ -170,7 +170,7 @@ fn a_copy_is_printed_and_a_token_leaves_nothing_behind() {
             engine
                 .state()
                 .object(*id)
-                .is_some_and(|object| object.token.is_some())
+                .is_some_and(|object| object.card.is_none())
         })
         .expect("a token");
     assert_eq!(sees(&engine, token), PRINTED);

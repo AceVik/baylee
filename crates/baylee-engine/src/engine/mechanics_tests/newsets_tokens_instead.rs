@@ -7,6 +7,7 @@ use baylee_cards_dsl::{
     SPIRIT_X_X_WHITE, TargetReq, TargetSpec, TokenDef, TokensInstead,
 };
 use baylee_cards_dsl::{activated, cost, spell};
+use baylee_core::generated::subtypes::artifact;
 
 /// "… you may create that many Marker tokens instead."
 const MARKS: u32 = 8170;
@@ -34,6 +35,12 @@ static MARKER: TokenDef = TokenDef {
     power: None,
     toughness: None,
     abilities: &[GAINS],
+    ..SPIRIT_X_X_WHITE
+};
+
+static SPIRIT: TokenDef = TokenDef {
+    power: Some(1),
+    toughness: Some(1),
     ..SPIRIT_X_X_WHITE
 };
 
@@ -72,7 +79,7 @@ static DOUBLING: &[AbilityDef] = &[AbilityDef::Replacement(
 static RISES: &[AbilityDef] = &[spell!(&[
     Effect::draw(1),
     Effect::CreateTokenN {
-        token: &SPIRIT_X_X_WHITE,
+        token: &SPIRIT,
         amount: Amount::Fixed(2),
     },
     Effect::gain_life(1),
@@ -108,6 +115,11 @@ fn board(seed: u64, mine: &[u32], theirs: &[u32], hand: &[u32]) -> Bench {
             abilities,
         )
     };
+    // Anything but an Equipment would fall off its host (CR 704.5p).
+    let crown = FaceDef {
+        subtypes: &[artifact::EQUIPMENT],
+        ..face("Crown", "{2}", TypeSet::ARTIFACT)
+    };
     let sorcery = |index, abilities| {
         card(
             index,
@@ -129,7 +141,7 @@ fn board(seed: u64, mine: &[u32], theirs: &[u32], hand: &[u32]) -> Bench {
         vec![
             permanent(MARKS, "Marks", MARKING),
             creature(MIRROR, "Mirror", 4, 4, MIRRORING),
-            permanent(CROWN, "Crown", CROWNING),
+            card(CROWN, crown, KeywordSet::EMPTY, CROWNING),
             permanent(DOUBLER, "Doubler", DOUBLING),
             sorcery(RISE, RISES),
             sorcery(FORGE, FORGES),

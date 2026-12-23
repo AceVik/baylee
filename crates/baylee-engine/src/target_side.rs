@@ -508,6 +508,7 @@ fn effect_sign_for_enchanted_player(effects: &[Effect]) -> i32 {
 /// row here (a control Aura, a mana Aura's trigger) and for one that nets out
 /// at nothing.
 #[must_use]
+#[allow(clippy::too_many_lines)] // one row for each modifier
 pub fn aura_side(abilities: &[AbilityDef]) -> Option<TargetSide> {
     let mut sign = 0_i32;
     for ability in abilities {

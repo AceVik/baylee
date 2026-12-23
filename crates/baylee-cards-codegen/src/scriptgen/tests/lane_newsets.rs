@@ -176,7 +176,8 @@ fn auras_and_curses_attached_to_a_player() {
             "Name:Shared Grudge\nManaCost:1 B\nTypes:Sorcery\n\
              A:SP$ GainLife | LifeAmount$ X\nSVar:X:Count$Valid {valid}"
         );
-        transcode(&parse(&text), &c, None).map(|card| card.abilities.join("\n"))
+        transcode(&parse(&text), &c, None)
+            .map(|card| format!("{}{}", card.abilities.join("\n"), card.statics))
     };
     for (valid, filter) in [
         ("Aura.AttachedTo Player.You", "PlayerRel::You"),

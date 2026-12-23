@@ -146,11 +146,12 @@ impl Tx<'_> {
             return None;
         }
         let mut cond = self.static_conditions(&mut p, "twice the life lost with `CheckSVar`")?;
-        if p.take("PlayerTurn").as_deref() == Some("True") {
-            if !cond.is_empty() {
-                return None;
+        match p.take("PlayerTurn").as_deref() {
+            None => {}
+            Some("True") if cond.is_empty() => {
+                cond = ", condition = Some(Condition::YourTurn)".to_string();
             }
-            cond = ", condition = Some(Condition::YourTurn)".to_string();
+            Some(_) => return None,
         }
         p.exhausted().then(|| {
             self.push_static_with_cond(

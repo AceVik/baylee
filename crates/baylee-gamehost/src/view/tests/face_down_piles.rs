@@ -25,6 +25,9 @@ struct Table {
     engine: Engine<Registry>,
     log: crate::log::GameLog,
     top: Vec<ObjectId>,
+    /// The log lines of the setup: [`CASTS`] had the four cards in hand and
+    /// saw them go to the library, before any pile.
+    setup: usize,
 }
 
 impl Table {
@@ -71,7 +74,13 @@ impl Table {
                 .expect("onto the library");
         }
         let log = crate::log::GameLog::new(engine.state());
-        let mut table = Self { engine, log, top };
+        let setup = log.len();
+        let mut table = Self {
+            engine,
+            log,
+            top,
+            setup,
+        };
         let Pending::Priority { legal, .. } = table.engine.pending().clone() else {
             panic!("priority")
         };
@@ -102,11 +111,12 @@ impl Table {
             let view = spectator_view(self.engine.state(), 1, None, nobody, nobody, &[], &[]);
             return format!("{view:?} {:?}", self.log.told(seat, 0, self.log.len()));
         }
+        let from = if seat == CASTS { self.setup } else { 0 };
         format!(
             "{:?} {:?} {:?}",
             seen_by(&self.engine, seat),
             self.engine.pending_for(seat),
-            self.log.told(seat, 0, self.log.len())
+            self.log.told(seat, from, self.log.len())
         )
     }
 
@@ -116,7 +126,11 @@ impl Table {
         let sent = self.sent(seat);
         for i in cards {
             for word in [TOP[i].1.to_string(), format!("{:?}", self.top[i])] {
-                assert!(!sent.contains(&word), "{when}: {seat:?} is told {word}");
+                if let Some(at) = sent.find(&word) {
+                    let around: String = sent[..at + word.len()].chars().rev().take(200).collect();
+                    let around: String = around.chars().rev().collect();
+                    panic!("{when}: {seat:?} is told {word}: …{around}");
+                }
             }
         }
     }

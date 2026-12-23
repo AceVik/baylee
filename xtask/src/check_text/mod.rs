@@ -532,6 +532,9 @@ pub(crate) const OFFERS_A_CHOICE: &[&str] = &[
     // Permissions to activate at instant speed, and twice.
     "EquipsAsAnInstant",
     "LoyaltyTwice",
+    // "You may create that many … tokens instead": asked as the instruction
+    // meets the replacement.
+    "MayCreateTokensInstead",
 ];
 
 /// Whether a target count of the compiled definition runs between two
