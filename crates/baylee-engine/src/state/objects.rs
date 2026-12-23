@@ -951,7 +951,8 @@ impl GameState {
         if self.effects.may_read_board_state()
             && self.effects.iter().any(|fx| {
                 matches!(fx.filter, crate::effects::EffectFilter::Dsl(f)
-                    | crate::effects::EffectFilter::DslAbout(f, ..) if filter_reads_board_state(f))
+                    | crate::effects::EffectFilter::DslAbout(f, ..)
+                    | crate::effects::EffectFilter::DslKnowing(f, ..) if filter_reads_board_state(f))
                     || modifier_reads_combat(fx.modifier)
             })
         {

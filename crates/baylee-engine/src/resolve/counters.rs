@@ -1764,7 +1764,8 @@ mod pump_tests {
                 crate::effects::EffectFilter::Dsl(f)
                 | crate::effects::EffectFilter::DslAbout(f, ..)
                 | crate::effects::EffectFilter::DslControlledBy(f, ..)
-                | crate::effects::EffectFilter::DslWithSubtype(f, ..) => {
+                | crate::effects::EffectFilter::DslWithSubtype(f, ..)
+                | crate::effects::EffectFilter::DslKnowing(f, ..) => {
                     panic!("a dynamic filter: {f:?}")
                 }
             })
@@ -1822,7 +1823,8 @@ mod pump_tests {
                 crate::effects::EffectFilter::Dsl(f)
                 | crate::effects::EffectFilter::DslAbout(f, ..)
                 | crate::effects::EffectFilter::DslControlledBy(f, ..)
-                | crate::effects::EffectFilter::DslWithSubtype(f, ..) => {
+                | crate::effects::EffectFilter::DslWithSubtype(f, ..)
+                | crate::effects::EffectFilter::DslKnowing(f, ..) => {
                     panic!("a dynamic filter: {f:?}")
                 }
             })

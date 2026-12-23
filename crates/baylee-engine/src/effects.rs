@@ -54,6 +54,38 @@ pub enum EffectFilter {
         baylee_core::ids::SubtypeId,
         Option<SeatSet>,
     ),
+    /// A live DSL filter (with optional seats) and what the resolution knew
+    /// that created the effect (`Effect::Knowing`).
+    DslKnowing(&'static Filter, Known, Option<SeatSet>),
+}
+
+/// What an effect goes on knowing after the resolution that created it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Known {
+    /// A number that was counted then.
+    Number(u32),
+    /// A name that was chosen or read then.
+    Name(baylee_core::ids::NameRef),
+}
+
+impl Known {
+    /// The number, if it is one.
+    #[must_use]
+    pub const fn number(self) -> Option<u32> {
+        match self {
+            Self::Number(number) => Some(number),
+            Self::Name(_) => None,
+        }
+    }
+
+    /// The name, if it is one.
+    #[must_use]
+    pub const fn name(self) -> Option<baylee_core::ids::NameRef> {
+        match self {
+            Self::Name(name) => Some(name),
+            Self::Number(_) => None,
+        }
+    }
 }
 
 impl EffectFilter {
@@ -96,9 +128,9 @@ impl EffectFilter {
     #[must_use]
     pub const fn seats(&self) -> Option<SeatSet> {
         match *self {
-            Self::DslControlledBy(_, seats) | Self::DslWithSubtype(_, _, Some(seats)) => {
-                Some(seats)
-            }
+            Self::DslControlledBy(_, seats)
+            | Self::DslWithSubtype(_, _, Some(seats))
+            | Self::DslKnowing(_, _, Some(seats)) => Some(seats),
             _ => None,
         }
     }
@@ -108,6 +140,15 @@ impl EffectFilter {
     pub const fn chosen_subtype(&self) -> Option<baylee_core::ids::SubtypeId> {
         match *self {
             Self::DslWithSubtype(_, subtype, _) => Some(subtype),
+            _ => None,
+        }
+    }
+
+    /// The name [`Self::DslKnowing`] keeps, if any.
+    #[must_use]
+    pub const fn known_name(&self) -> Option<baylee_core::ids::NameRef> {
+        match *self {
+            Self::DslKnowing(_, known, _) => known.name(),
             _ => None,
         }
     }
@@ -1061,6 +1102,7 @@ impl EffectTable {
                     | EffectFilter::DslAbout(f, ..)
                     | EffectFilter::DslControlledBy(f, ..)
                     | EffectFilter::DslWithSubtype(f, ..)
+                    | EffectFilter::DslKnowing(f, ..)
                     if crate::state::filter_reads_board_state(f)
             ) || crate::state::modifier_reads_combat(fx.modifier),
         );
@@ -1614,7 +1656,8 @@ pub(crate) fn applies_to_snapshot(
     if let EffectFilter::Dsl(filter)
     | EffectFilter::DslAbout(filter, ..)
     | EffectFilter::DslControlledBy(filter, ..)
-    | EffectFilter::DslWithSubtype(filter, ..) = fx.filter
+    | EffectFilter::DslWithSubtype(filter, ..)
+    | EffectFilter::DslKnowing(filter, ..) = fx.filter
         && !matches!(
             obj.zone,
             crate::zone::Zone::Battlefield | crate::zone::Zone::Stack
@@ -1697,6 +1740,23 @@ pub(crate) fn matches_filter(
                         resolved_subtype: Some(*subtype),
                         reference: None,
                         event_mana_value: None,
+                    },
+                )
+        }
+        EffectFilter::DslKnowing(filter, known, seats) => {
+            seats.is_none_or(|s| s.contains(obj.controller))
+                && crate::eval::matches_with_context(
+                    filter,
+                    state,
+                    obj,
+                    fx.controller,
+                    crate::text_changes::RuleContext {
+                        source: fx.source.unwrap_or(obj.id),
+                        text: state.effect_text(fx),
+                        resolved_name: known.name(),
+                        resolved_subtype: None,
+                        reference: None,
+                        event_mana_value: known.number(),
                     },
                 )
         }

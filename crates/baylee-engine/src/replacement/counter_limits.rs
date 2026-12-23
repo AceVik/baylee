@@ -56,7 +56,8 @@ pub(crate) fn excess(state: &GameState) -> Vec<(ObjectId, CounterKind, u16)> {
             EffectFilter::Dsl(_)
             | EffectFilter::DslAbout(..)
             | EffectFilter::DslControlledBy(..)
-            | EffectFilter::DslWithSubtype(..) => {
+            | EffectFilter::DslWithSubtype(..)
+            | EffectFilter::DslKnowing(..) => {
                 for id in state.battlefield_seen() {
                     add(id);
                 }

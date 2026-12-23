@@ -163,6 +163,9 @@ pub struct SubjectContext {
     pub(super) last_dice_stats: Option<[u32; 4]>,
     pub(super) coins_won: u32,
     pub(super) chosen_number: Option<u32>,
+    /// What the lasting effects being created right now are to go on knowing
+    /// (`resolve::knowing`). Nothing between two instructions.
+    pub(super) known: Option<crate::effects::Known>,
     pub(super) repeat_frames: Vec<super::wave3_ops::RepeatFrame>,
     pub(super) repeat_processes: Vec<RepeatProcessFrame>,
     pub(super) vote_queue: Option<Box<super::vote::VoteQueue>>,
@@ -376,6 +379,7 @@ impl SubjectContext {
             chosen_subtype: None,
             chosen_color: None,
             chosen_number: None,
+            known: None,
             sacrificed: paid.sacrificed_lki,
             sacrifice_stats: SacrificeStats::default(),
             circled_colors: baylee_core::color::ColorSet::EMPTY,

@@ -79,7 +79,8 @@ pub(super) fn forget_effects_on_moved_objects(state: &mut crate::state::GameStat
             crate::effects::EffectFilter::Dsl(_)
             | crate::effects::EffectFilter::DslAbout(..)
             | crate::effects::EffectFilter::DslControlledBy(..)
-            | crate::effects::EffectFilter::DslWithSubtype(..) => None,
+            | crate::effects::EffectFilter::DslWithSubtype(..)
+            | crate::effects::EffectFilter::DslKnowing(..) => None,
         })
         .collect();
     if !stale.is_empty() {

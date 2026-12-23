@@ -35,7 +35,8 @@ fn named(bound: &[EffectFilter]) -> Vec<ObjectId> {
             EffectFilter::Dsl(filter)
             | EffectFilter::DslAbout(filter, ..)
             | EffectFilter::DslControlledBy(filter, ..)
-            | EffectFilter::DslWithSubtype(filter, ..) => {
+            | EffectFilter::DslWithSubtype(filter, ..)
+            | EffectFilter::DslKnowing(filter, ..) => {
                 panic!("a dynamic filter in a bound set: {filter:?}")
             }
         })

@@ -295,7 +295,8 @@ impl GameState {
             }
             EffectFilter::Dsl(_)
             | EffectFilter::DslControlledBy(..)
-            | EffectFilter::DslWithSubtype(..) => false,
+            | EffectFilter::DslWithSubtype(..)
+            | EffectFilter::DslKnowing(..) => false,
         }) {
             return Err(ForkRefusal::ReferencedHiddenCard("a continuous effect"));
         }

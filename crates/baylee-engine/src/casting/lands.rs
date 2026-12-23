@@ -586,13 +586,9 @@ pub(crate) fn land_play_is_forbidden(state: &GameState, obj: &crate::object::Gam
     }
     state.effects.may_change_cast_timing_or_lock()
         && state.effects.iter().any(|fx| match fx.modifier {
-            baylee_cards_dsl::Modifier::PlayersCantPlay(filter) => crate::eval::matches(
-                filter,
-                state,
-                obj,
-                fx.controller,
-                fx.source.unwrap_or(obj.id),
-            ),
+            baylee_cards_dsl::Modifier::PlayersCantPlay(filter) => {
+                super::player_locks::is_meant(state, fx, filter, obj)
+            }
             _ => false,
         })
 }

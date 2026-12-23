@@ -737,6 +737,7 @@ impl Effect {
             | Effect::ExtraTurnWithEndStep { effects }
             | Effect::AtNextEndStepIfStillExiled { effects }
             | Effect::AtStepIfStillExiled { effects, .. }
+            | Effect::Knowing { known: _, effects }
             | Effect::AtNextEndStep { effects }
             | Effect::AtNextEndStepAboutSubject { effects }
             | Effect::AtNextEndStepForCreatedTokens { effects }

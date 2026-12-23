@@ -2787,6 +2787,21 @@ fn hash_effect(h: &mut Hasher, fx: &crate::effects::ContinuousEffect) {
             subtype.hash(h);
             seats.hash(h);
         }
+        crate::effects::EffectFilter::DslKnowing(filter, known, seats) => {
+            h.u8(5);
+            filter_hash(h, filter);
+            match known {
+                crate::effects::Known::Number(number) => {
+                    h.u8(0);
+                    number.hash(h);
+                }
+                crate::effects::Known::Name(name) => {
+                    h.u8(1);
+                    name.hash(h);
+                }
+            }
+            seats.hash(h);
+        }
     }
     hash_modifier(h, modifier);
 }

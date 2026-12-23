@@ -7211,7 +7211,30 @@ pub enum Effect {
         /// Instructions with the group bound to the delayed ability.
         effects: &'static [Effect],
     },
+    /// What `effects` create goes on knowing something this resolution knows:
+    /// "creatures with power less than or equal to that number can't block
+    /// this turn", "spells with the same name as that creature can't be cast
+    /// until your next turn" (CR 608.2h). `effects` are
+    /// [`Self::CreateContinuousEffect`]s and nothing else.
+    Knowing {
+        /// What is kept.
+        known: Knowing,
+        /// The effects that are created.
+        effects: &'static [Effect],
+    },
     // End of lane mixed2, second block.
+}
+
+/// What a lasting effect of [`Effect::Knowing`] keeps from the resolution that
+/// created it.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum Knowing {
+    /// A number, counted as the effect is created. In the filters and the
+    /// amounts of the created effect [`Amount::EventManaValue`] is this number.
+    Number(Amount),
+    /// The name that [`Effect::ChooseCardName`] or [`Effect::NameOf`] has
+    /// given this resolution, for [`Filter::NamedBySource`].
+    Name,
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).

@@ -187,6 +187,10 @@ impl Tx<'_> {
             if self.lane_mixed2_kept(spec, chain).is_some() {
                 return Some(());
             }
+            self.put_back(&before, chain);
+            if self.lane_mixed2_known(spec, chain).is_some() {
+                return Some(());
+            }
             self.put_back(&refused, chain);
             None
         })

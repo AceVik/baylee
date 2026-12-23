@@ -166,7 +166,8 @@ impl LayerPlan {
                     EffectFilter::Dsl(_)
                     | EffectFilter::DslAbout(..)
                     | EffectFilter::DslControlledBy(..)
-                    | EffectFilter::DslWithSubtype(..) => {
+                    | EffectFilter::DslWithSubtype(..)
+                    | EffectFilter::DslKnowing(..) => {
                         plan.has_global = true;
                         plan.named.clear();
                         break;
@@ -557,6 +558,24 @@ fn applies(
                     },
                 )
         }
+        EffectFilter::DslKnowing(filter, known, seats) => {
+            seats.is_none_or(|s| s.contains(obj.controller))
+                && eval::matches_projected_with_context(
+                    filter,
+                    state,
+                    obj,
+                    projected,
+                    fx.controller,
+                    crate::text_changes::RuleContext {
+                        source: fx.source.unwrap_or(obj.id),
+                        text: state.effect_text(fx),
+                        resolved_name: known.name(),
+                        resolved_subtype: None,
+                        reference: None,
+                        event_mana_value: known.number(),
+                    },
+                )
+        }
         EffectFilter::DslAbout(filter, id, version) => eval::matches_projected_with_context(
             filter,
             state,
@@ -658,7 +677,8 @@ fn depends_on(dependent: &ContinuousEffect, depended: &ContinuousEffect, layer: 
     }
     let (EffectFilter::Dsl(filter)
     | EffectFilter::DslControlledBy(filter, _)
-    | EffectFilter::DslWithSubtype(filter, ..)) = dependent.filter
+    | EffectFilter::DslWithSubtype(filter, ..)
+    | EffectFilter::DslKnowing(filter, ..)) = dependent.filter
     else {
         return false;
     };

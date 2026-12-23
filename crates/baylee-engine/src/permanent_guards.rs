@@ -91,6 +91,21 @@ fn guards(
                     },
                 )
         }
+        EffectFilter::DslKnowing(filter, known, seats) => {
+            seats.is_none_or(|s| s.contains(object.controller))
+                && crate::eval::matches_projected_with_context(
+                    filter,
+                    state,
+                    object,
+                    characteristics,
+                    controller,
+                    crate::text_changes::RuleContext {
+                        resolved_name: known.name(),
+                        event_mana_value: known.number(),
+                        ..context
+                    },
+                )
+        }
         EffectFilter::DslAbout(filter, id, version) => crate::eval::matches_projected_with_context(
             filter,
             state,
@@ -204,6 +219,7 @@ pub(crate) fn permits_resolution_effect(
         EffectFilter::Dsl(_)
         | EffectFilter::DslAbout(..)
         | EffectFilter::DslControlledBy(..)
-        | EffectFilter::DslWithSubtype(..) => false,
+        | EffectFilter::DslWithSubtype(..)
+        | EffectFilter::DslKnowing(..) => false,
     }
 }

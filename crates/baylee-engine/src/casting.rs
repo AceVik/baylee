@@ -1403,21 +1403,11 @@ pub(crate) fn cast_is_forbidden(
             }
             baylee_cards_dsl::Modifier::OpponentsCantCast(filter) => {
                 state.is_opponent(fx.controller, player)
-                    && crate::eval::matches(
-                        filter,
-                        state,
-                        obj,
-                        fx.controller,
-                        fx.source.unwrap_or(obj.id),
-                    )
+                    && player_locks::is_meant(state, fx, filter, obj)
             }
-            baylee_cards_dsl::Modifier::PlayersCantPlay(filter) => crate::eval::matches(
-                filter,
-                state,
-                obj,
-                fx.controller,
-                fx.source.unwrap_or(obj.id),
-            ),
+            baylee_cards_dsl::Modifier::PlayersCantPlay(filter) => {
+                player_locks::is_meant(state, fx, filter, obj)
+            }
             _ => false,
         })
 }

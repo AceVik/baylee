@@ -2495,7 +2495,10 @@ pub(super) fn exec_immediate(
                 )
             };
             let timestamp = state.next_timestamp();
+            let known = res.subject.known;
+            let modifier = super::knowing::said(modifier, known);
             for filter in filters {
+                let filter = super::knowing::keep(filter, known);
                 if !crate::permanent_guards::permits_resolution_effect(state, filter, modifier, you)
                     || !state.source_duration_holds(duration, res.source, you, filter)
                 {
@@ -5053,6 +5056,10 @@ pub(super) fn exec_immediate(
             for card in super::delayed_general::still_exiled(state, res) {
                 super::permissions::grant_exile_permission(state, res, card.object, permission);
             }
+            None
+        }
+        Effect::Knowing { known, effects } => {
+            super::knowing::create(state, res, you, known, effects);
             None
         }
         Effect::AtNextEndStepIfStillExiled { effects }

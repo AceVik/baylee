@@ -27,7 +27,8 @@ impl EffectIndex {
                 EffectFilter::Dsl(_)
                 | EffectFilter::DslAbout(..)
                 | EffectFilter::DslControlledBy(..)
-                | EffectFilter::DslWithSubtype(..) => &mut index.global,
+                | EffectFilter::DslWithSubtype(..)
+                | EffectFilter::DslKnowing(..) => &mut index.global,
             };
             ranks.push(u32::try_from(rank).expect("effect plan fits u32"));
         }

@@ -27,6 +27,7 @@ mod battle_defeat;
 mod behold;
 mod bird_entry;
 pub(crate) mod lane_mixed2;
+mod knowing;
 mod by_name;
 mod exiled_with;
 mod library_place;
@@ -791,7 +792,7 @@ impl Resolution {
             // triggering event's object (Glyph of Doom's delayed trigger
             // remembers its Wall as that).
             reference: self.targets.first().copied().or(self.event_object),
-            event_mana_value: None,
+            event_mana_value: self.subject.known.and_then(crate::effects::Known::number),
         }
     }
 

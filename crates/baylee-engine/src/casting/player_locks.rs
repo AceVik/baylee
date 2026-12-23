@@ -48,12 +48,33 @@ pub(super) fn prevents(
             crate::text_changes::RuleContext {
                 source: effect.source.unwrap_or(spell.id),
                 text: state.effect_text(effect),
-                resolved_name: None,
+                resolved_name: effect.filter.known_name(),
                 resolved_subtype: effect.filter.chosen_subtype(),
                 reference: None,
                 event_mana_value: None,
             },
         )
+}
+
+/// Whether `card` is one a rule about cards means, said by `effect`: its own
+/// name where it keeps one (`Effect::Knowing`), else its source's.
+pub(super) fn is_meant(
+    state: &GameState,
+    effect: &ContinuousEffect,
+    filter: &'static Filter,
+    card: &GameObject,
+) -> bool {
+    let source = effect.source.unwrap_or(card.id);
+    crate::eval::matches_with_context(
+        filter,
+        state,
+        card,
+        effect.controller,
+        crate::text_changes::RuleContext {
+            resolved_name: effect.filter.known_name(),
+            ..crate::eval::live_context(state, source)
+        },
+    )
 }
 
 pub(super) fn matching_limit_reached(
