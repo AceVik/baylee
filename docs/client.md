@@ -13607,6 +13607,10 @@ without the other. So:
 - **A new feature takes the same path everywhere.** What a platform cannot do is
   asked at run time, as an account that is not signed in is, and not compiled
   away: the types, the match arms and the buttons then exist once.
+- **Asked at run time also answers at run time.** What a page cannot do refuses
+  there by itself, before it starts a thread, a process or a system clock
+  (`seatbin::KeyRunner`), so that a caller who forgets to ask gets the refusal
+  and not a panic.
 - **What stays out for safety stays out of the build.** Asking at run time is for
   types, states and interfaces. Code that signs in at Central or opens the
   system's keyring is native only, and a page gets a back end that answers "not
