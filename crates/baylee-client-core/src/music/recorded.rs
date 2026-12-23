@@ -1,4 +1,4 @@
-//! The recorded soundtrack (`MusicTheme::Saga`): Ogg-Opus files, cut
+//! The recorded soundtrack: Ogg-Opus files, cut
 //! and levelled from the owner's AI-generated recordings (`docs/legal.md` §5,
 //! `art/baylee/README.md`), embedded so the music plays offline.
 //!
@@ -18,33 +18,31 @@
     clippy::cast_sign_loss
 )]
 // Sample counts below 2^24 and bounded amplitudes.
-use super::{RATE, Scene, ScoreRequest};
+use super::track::{
+    DUCK_BACK, DUCK_DOWN, DUCK_FLOOR, ENDING_FADE_IN, GAIN, SCENE_FADE, STINGER_FADE_IN,
+};
+use super::{BLOCK, RATE, Scene, ScoreRequest, Track};
 use opus_decoder::OpusDecoder;
 use std::sync::OnceLock;
 
 pub(super) mod feed;
 pub(crate) mod ogg;
 
-/// One gain for the whole recorded path, so that switching between the
-/// recorded theme and a synthesised one does not jump in loudness: +2.9 dB.
+/// The safety knee the soundtrack ends in: linear up to 0.85 (−1.4 dBFS),
+/// then bending towards full scale.
 ///
-/// Measured 18.11.2026 (`the_recorded_path_is_as_loud_as_the_synth`, plain
-/// RMS over 30 s after a 5-s settle): the synth's lobby −20.1 dBFS and a
-/// mid-tension Dornenkrone table −23.5 dBFS; the recorded lobby bed −25.6 and
-/// combat bed −23.8 dBFS at unity gain. The synth's lobby is 3.4 dB louder
-/// than its table, the recordings' lobby (levelled to −19 LUFS against
-/// combat's −18) 1.8 dB quieter, so no single gain matches both: +2.9 dB
-/// splits the 5.2 dB between them, leaving the lobby 2.6 dB quieter and the
-/// table 2.6 dB louder than the synth. Matching both would take a trim per
-/// bed, which would undo the files' own levelling.
-pub(super) const RECORDED_GAIN: f32 = 1.396;
-
-// The recorded path ends in the orchestra's safety knee (`orchestra::knee`).
-// The beds stay below it (their sample peaks are −5.2 dBFS and lower, −2.3
-// after the gain); the call stinger alone peaks at −2.5 dBFS, +0.4 after the
-// gain, so its loudest moments bend there (364 of 432 000 frames in
-// `a_stinger_over_the_bed_stays_below_full_scale`).
-use super::orchestra::knee;
+/// The beds stay below it (their sample peaks are −5.2 dBFS and lower, −2.3
+/// after the gain); the call stinger alone peaks at −2.5 dBFS, +0.4 after the
+/// gain, so its loudest moments bend there (364 of 432 000 frames in
+/// `a_stinger_over_the_bed_stays_below_full_scale`).
+fn knee(x: f32) -> f32 {
+    let over = x.abs() - 0.85;
+    if over <= 0.0 {
+        x
+    } else {
+        x.signum() * (0.85 + 0.15 * over / (0.15 + over))
+    }
+}
 
 /// Moves `level` towards `target` by at most `step`, never past it.
 fn slew(level: f32, target: f32, step: f32) -> f32 {
@@ -55,152 +53,7 @@ fn slew(level: f32, target: f32, step: f32) -> f32 {
     }
 }
 
-/// A scene change's equal-power cross-fade, in seconds.
-const SCENE_FADE: f32 = 1.2;
-/// An ending's own fade-in: the cuts open with their own short fade and the
-/// victory with the fanfare, so they come in quickly while the bed before
-/// them still fades over [`SCENE_FADE`].
-const ENDING_FADE_IN: f32 = 0.25;
-/// A stinger's fade-in; the files carry their own fades.
-const STINGER_FADE_IN: f32 = 0.01;
-/// How far the bed ducks under a stinger: −7 dB.
-const DUCK_FLOOR: f32 = 0.446_683_6;
-/// Seconds from full level to the duck's floor, and back.
-const DUCK_DOWN: f32 = 0.08;
-const DUCK_BACK: f32 = 1.2;
-
-/// The embedded recordings, in library order.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Track {
-    Title,
-    Lobby,
-    Combat,
-    Tower,
-    Adventure,
-    Whisperwood,
-    EchoVault,
-    Meadow,
-    Fen,
-    Ridge,
-    Capital,
-    Harbor,
-    Frost,
-    Gorge,
-    Bloom,
-    Summit,
-    Victory,
-    Defeat,
-    Draw,
-    StingerCall,
-    StingerEpic,
-}
-
 impl Track {
-    pub(crate) const ALL: [Self; 21] = [
-        Self::Title,
-        Self::Lobby,
-        Self::Combat,
-        Self::Tower,
-        Self::Adventure,
-        Self::Whisperwood,
-        Self::EchoVault,
-        Self::Meadow,
-        Self::Fen,
-        Self::Ridge,
-        Self::Capital,
-        Self::Harbor,
-        Self::Frost,
-        Self::Gorge,
-        Self::Bloom,
-        Self::Summit,
-        Self::Victory,
-        Self::Defeat,
-        Self::Draw,
-        Self::StingerCall,
-        Self::StingerEpic,
-    ];
-
-    const fn bytes(self) -> &'static [u8] {
-        match self {
-            Self::Title => include_bytes!("../../../../art/baylee/score/out/title.opus"),
-            Self::Lobby => include_bytes!("../../../../art/baylee/score/out/lobby.opus"),
-            Self::Combat => include_bytes!("../../../../art/baylee/score/out/combat.opus"),
-            Self::Tower => include_bytes!("../../../../art/baylee/score/out/tower.opus"),
-            Self::Adventure => include_bytes!("../../../../art/baylee/world/audio/sonnenhain.opus"),
-            Self::Whisperwood => {
-                include_bytes!("../../../../art/baylee/world/audio/whisperwood.opus")
-            }
-            Self::EchoVault => include_bytes!("../../../../art/baylee/world/audio/vault.opus"),
-            Self::Meadow => include_bytes!("../../../../art/baylee/world/audio/meadow.opus"),
-            Self::Fen => include_bytes!("../../../../art/baylee/world/audio/fen.opus"),
-            Self::Ridge => include_bytes!("../../../../art/baylee/world/audio/ridge.opus"),
-            Self::Capital => include_bytes!("../../../../art/baylee/world/audio/capital.opus"),
-            Self::Harbor => include_bytes!("../../../../art/baylee/world/audio/harbor.opus"),
-            Self::Frost => include_bytes!("../../../../art/baylee/world/audio/frost.opus"),
-            Self::Gorge => include_bytes!("../../../../art/baylee/world/audio/gorge.opus"),
-            Self::Bloom => include_bytes!("../../../../art/baylee/world/audio/bloom.opus"),
-            Self::Summit => include_bytes!("../../../../art/baylee/world/audio/summit.opus"),
-            Self::Victory => include_bytes!("../../../../art/baylee/score/out/victory.opus"),
-            Self::Defeat => include_bytes!("../../../../art/baylee/score/out/defeat.opus"),
-            Self::Draw => include_bytes!("../../../../art/baylee/score/out/draw.opus"),
-            Self::StingerCall => {
-                include_bytes!("../../../../art/baylee/score/out/stinger_call.opus")
-            }
-            Self::StingerEpic => {
-                include_bytes!("../../../../art/baylee/score/out/stinger_epic.opus")
-            }
-        }
-    }
-
-    /// Seconds its head overlaps its own tail when it loops; `None` plays
-    /// once.
-    pub(crate) const fn overlap(self) -> Option<f32> {
-        match self {
-            Self::Title => Some(6.0),
-            Self::Lobby | Self::Combat => Some(4.0),
-            Self::Tower => Some(5.0),
-            Self::Adventure
-            | Self::Whisperwood
-            | Self::EchoVault
-            | Self::Meadow
-            | Self::Fen
-            | Self::Ridge
-            | Self::Capital
-            | Self::Harbor
-            | Self::Frost
-            | Self::Gorge
-            | Self::Bloom
-            | Self::Summit => Some(3.5),
-            _ => None,
-        }
-    }
-
-    /// The bed a scene plays.
-    pub(crate) const fn bed(scene: Scene) -> Option<Self> {
-        match scene {
-            Scene::FrontDoor => Some(Self::Title),
-            Scene::Lobby | Scene::Build => Some(Self::Lobby),
-            Scene::Tower => Some(Self::Tower),
-            Scene::Adventure => Some(Self::Adventure),
-            Scene::Whisperwood => Some(Self::Whisperwood),
-            Scene::EchoVault => Some(Self::EchoVault),
-            Scene::Meadow => Some(Self::Meadow),
-            Scene::Fen => Some(Self::Fen),
-            Scene::Ridge => Some(Self::Ridge),
-            Scene::Capital => Some(Self::Capital),
-            Scene::Harbor => Some(Self::Harbor),
-            Scene::Frost => Some(Self::Frost),
-            Scene::Gorge => Some(Self::Gorge),
-            Scene::Bloom => Some(Self::Bloom),
-            Scene::Summit => Some(Self::Summit),
-            Scene::Table => Some(Self::Combat),
-            Scene::Victory => Some(Self::Victory),
-            Scene::Defeat => Some(Self::Defeat),
-            Scene::Draw => Some(Self::Draw),
-            Scene::Opening => None,
-        }
-    }
-
     /// Index just the requested bed on the decoder worker. Starting the title
     /// should not read and checksum every Adventure recording first.
     pub(crate) fn stream(self) -> &'static ogg::Stream<'static> {
@@ -360,7 +213,7 @@ impl Mixer {
             wanted: None,
             pending: None,
             stingers: None,
-            duck: vec![1.0; super::orchestra::BLOCK].into_boxed_slice(),
+            duck: vec![1.0; BLOCK].into_boxed_slice(),
             duck_level: 1.0,
         }
     }
@@ -371,20 +224,16 @@ impl Mixer {
     }
 
     /// Renders the next frames for `request` into `out` (overwritten),
-    /// at most [`super::orchestra::BLOCK`] at a time.
+    /// at most [`BLOCK`] at a time.
     pub(crate) fn render(&mut self, request: ScoreRequest, out: &mut [[f32; 2]]) {
-        for chunk in out.chunks_mut(super::orchestra::BLOCK) {
+        for chunk in out.chunks_mut(BLOCK) {
             self.block(request, chunk);
         }
     }
 
     fn block(&mut self, request: ScoreRequest, out: &mut [[f32; 2]]) {
         out.fill([0.0; 2]);
-        let wanted = if request.recorded {
-            Track::bed(request.scene)
-        } else {
-            None
-        };
+        let wanted = Track::bed(request.scene);
         if wanted != self.wanted {
             self.change(wanted);
         }
@@ -409,7 +258,7 @@ impl Mixer {
         self.stinger.render(out, |_| 1.0);
         for frame in out.iter_mut() {
             for sample in frame {
-                *sample = knee(*sample * RECORDED_GAIN);
+                *sample = knee(*sample * GAIN);
             }
         }
     }
@@ -486,13 +335,9 @@ impl Mixer {
         if seen.is_none_or(|seen| seen == request.stingers) {
             return;
         }
-        if request.recorded && request.scene == Scene::Table {
-            let track = if request.stinger_epic {
-                Track::StingerEpic
-            } else {
-                Track::StingerCall
-            };
-            self.stinger.start(track, STINGER_FADE_IN);
+        if request.scene == Scene::Table {
+            self.stinger
+                .start(Track::stinger(request.stinger_epic), STINGER_FADE_IN);
         }
     }
 }

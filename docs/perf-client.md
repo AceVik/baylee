@@ -238,8 +238,10 @@ is measured in the baseline (62.9 MB, 15.6 MB brotli); its frame time is not.
 
 ## Music v2 (8 October 2026)
 
-The score was rewritten (`docs/client.md` §"One orchestra follows the
-player"): 99 recordings at 44,100 Hz instead of 30 at 22,050, looped
+_The synthesised score measured here left the client on 22.12.2026; the
+recorded soundtrack is `cargo bench ... client` `music/one_second`._
+
+The score was rewritten: 99 recordings at 44,100 Hz instead of 30 at 22,050, looped
 sustains, a synthesised lute, more voices at the climax. What it costs, on
 the M1 Max:
 

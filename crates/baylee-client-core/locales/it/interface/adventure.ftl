@@ -212,7 +212,6 @@ WorldGlow = Bagliore
 WorldVignette = Vignettatura
 WorldShadows = Ombre dinamiche
 WorldAmbience = Suoni ambientali
-WorldEffects = Effetti sonori
 
 LookSidePart = Riga laterale
 LookPageboy = Paggetto

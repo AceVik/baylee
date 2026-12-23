@@ -20,7 +20,6 @@ BackgroundFrames = В фоне
 RowRestLimit = Частота кадров в покое
 AmbientEffects = Эффекты атмосферы
 MasterVolume = Общая
-EffectsVolume = Звуки игры
 MuteInBackground = Тишина в фоне
 MuteAllAudio = Выключить все звуки
 HelpMuteAllAudio = Отключает музыку и звуковые эффекты, сохраняя их уровни громкости

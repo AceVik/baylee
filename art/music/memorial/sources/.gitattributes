@@ -1,3 +1,0 @@
-# Vendored public-domain editions stay byte-for-byte identical to sources.json.
-# Their upstream LilyPond whitespace is part of that provenance.
-*.ly whitespace=-blank-at-eol,-blank-at-eof

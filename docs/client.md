@@ -10124,183 +10124,54 @@ are the same `last_cue` and two different sounds, so a harness reading only
 the name could not tell a burst from a tap — which is precisely the thing the
 counted cues exist to do.
 
-### One orchestra follows the player
+### One soundtrack follows the player
 
-**The recorded soundtrack (18.11.2026) is the default theme.** Settings →
-Audio → Music theme opens with "Baylee soundtrack (recorded)" /
-"Baylee-Soundtrack (Aufnahme)" (`MusicTheme::Saga`), followed by the fifteen
-synthesised suites and Rotating. A suite stored by an older client was a
-choice and is kept; its stored `rotating` was only the old default, written
-whether anybody chose it or not, so it reads as the recording
-(`MusicLevel`'s stored form marks what a client with the soundtrack wrote,
-and Rotating chosen there stays Rotating). With it, every scene plays a recording
-(`client-core::music::recorded`; provenance in `docs/legal.md` §5): the sign-in
-screen the title theme, the lobby and the deck builder the lobby bed, a game
-on the table the combat bed, a Tower run's screens outside a duel (overview,
-shop, reward and every page while a run is open: `Place::Tower`) the Tower's
-bed, and the three results their endings, played once and then silent until
-the scene changes. The loading hush fades the bed out. Beds loop: the head
-starts under the tail (title 6 s, Tower 5 s, lobby and combat 4 s). At most two
-bed voices sound; a scene change cross-fades with equal power over 1.2 s, an
+The client plays one recorded soundtrack (18.11.2026) and nothing else. The
+fifteen synthesised suites and the two instrument banks that could be chosen
+instead left on 22.12.2026, with their settings rows, their samples and the
+tools that built them. A settings file that still names a suite or a bank
+keeps its volume and its mute and plays the soundtrack
+(`music::MusicLevel`).
+
+Every scene plays a recording (`client-core::music::recorded`; provenance in
+`docs/legal.md` §5): the sign-in screen the title theme, the lobby and the
+deck builder the lobby bed, a game on the table the combat bed, a Tower run's
+screens outside a duel (overview, shop, reward and every page while a run is
+open: `Place::Tower`) the Tower's bed, each Adventure region its own, and the
+three results their endings, played once and then silent until the scene
+changes. The loading screen fades the bed out. Beds loop: the head starts
+under the tail (title 6 s, Tower 5 s, lobby and combat 4 s). At most two bed
+voices sound; a scene change cross-fades with equal power over 1.2 s, an
 ending comes in over 0.25 s, and coming back to a bed that is still fading
 out fades it back up from where it stands in the music, without a restart.
 
 At a game's epic moments the title melody returns as one of two stingers cut
-from the title recording. `music::direct` decides it from the view alone: on
-the rising edge of a board that reads lethal, a player about to lose or the
-game's epicness at its top, the epic stinger, each of those causes once a
-game (a stalled board reads lethal anew every turn); on a big spell at high tension
-or this seat's own attack on a player at low life, the call. Never in a game's
-first 20 seconds and at most once in 45; an edge inside either is dropped, so
-a quiet game hears none and one lethal swing exactly one. While a stinger
-sounds the combat bed ducks by 7 dB (80 ms down, 1.2 s back); stingers play
-only at the table.
+from the title recording. `music::direct` decides it from the screen and the
+`PlayerView` alone: on the rising edge of a board that reads lethal, a player
+about to lose or the game's epicness at its top, the epic stinger, each of
+those causes once a game (a stalled board reads lethal anew every turn); on a
+big spell at high tension or this seat's own attack on a player at low life,
+the call. Never in a game's first 20 seconds and at most once in 45; an edge
+inside either is dropped, so a quiet game hears none and one lethal swing
+exactly one. While a stinger sounds the combat bed ducks by 7 dB (80 ms down,
+1.2 s back); stingers play only at the table.
 
-On desktop, `music::Instruments` prepares the synthesiser and resamples its
-instruments on a worker while the renderer starts. The first player spawns
-at zero gain after both the instruments and the first visible frame are
-ready. Its usual gain envelope then brings in the music at the user's level.
+One persistent `AudioPlayer` pulls one endless stream (`music::Tune`). It
+spawns at zero gain after the first visible frame, and its gain envelope then
+brings the music in at the player's level; volume, mute, background silence
+and the priority cue's duck all act on that one player, and a silent player is
+paused rather than decoded at volume 0. The Opus decoder allocates, so a
+worker thread decodes into a fixed ring of about 170 ms that the audio thread
+only reads; that ring is also how late the music answers a scene change. What a
+scene plays, how its loop overlaps, the fades, the duck and the overall gain
+are plain data (`music::track`) that every build has. The browser build holds
+no recording, because they are 25 MB: they are served beside it, and the
+browser fetches and plays each when the director (`music::Heard`) asks for it,
+by the same numbers and at the same level (`music::Gain`). While one is still
+to come (`music::loading`), the music's row in the settings says so. Rows and
+levels are the same in every build.
 
-The recordings play inside the same stream as the orchestra, so the music
-volume, mute, background silence, the paused sink and the priority cue's duck
-apply unchanged, and the orchestra rests while they play. The Opus decoder
-allocates, so a worker thread decodes into a fixed ring of about 170 ms that
-the audio thread only reads; that ring is also how late the recording answers
-a scene change. One gain (`RECORDED_GAIN`) matches its level to the synth's.
-The browser build carries no recordings and plays the rotating suites
-instead. With any synthesised theme everything below applies as before; a
-Tower run's screens then play what the lobby plays.
-
-For synthesised themes, `music::score::memorial` plays the Handel and Dvořák
-arrangements at login and four acoustic tavern pieces in the lobby and
-deckbuilder. These use the active orchestra. The earlier Debussy and Satie
-remembrance is retained for authors in `art/music/memorial/`, including its
-performance, sources, licences and PCM hashes. Its 157-clip chamber bank
-(126.9 MiB packed) is compiled only for the recording tests.
-
-The following fifteen original suites remain the **duel** music. Their earlier
-title/lobby arrangements remain authoring material but are no longer played there.
-
-Fifteen original suites (10 October 2026) are available. The first five remain
-unchanged, centred on **B♭ Dorian**
-(B♭ C D♭ E♭ F G A♭), are selected in **Settings → Audio → Music theme**.
-Rotating advances through all fifteen between games and never into the
-recording. Settings
-from the previous four-theme score migrate by serde aliases without losing
-volume or mute. English and German labels are supplied.
-
-| Suite | Metre / title tempo | Identity |
-|---|---|---|
-| Glutpfad / Ember Path | 4/4, quarter = 112 | Broad fifth call, violin-led answering phrase |
-| Mondglas / Moon Glass | 3/4, quarter = 132 | Falling arpeggio and rising answer, harp-led waltz |
-| Dornenkrone / Thorn Crown | 4/4, quarter = 124 | Repeated-note call, short–short–long march rhythm |
-| Nebelhafen / Mist Harbour | 6/8, dotted quarter = 92 | Lilting 1+2 cells, lyre-led flowing line |
-| Sternfall / Starfall | 5/4, quarter = 120 | Long descending octave arc and spacious answer |
-
-The ten additional suites use the owner's explicit artistic freedom for different
-keys, instrumentation and styles. The original five keep their score and sound.
-The settings selector wraps named buttons while retaining one composite keyboard
-stop (arrows choose focus, Enter selects); labels are available in German/English.
-
-| Additional suite | Style / tonal centre | Metre / title tempo |
-|---|---|---|
-| Samtnacht / Velvet Night | Piano nocturne, D minor | 4/4, quarter = 108 |
-| Kupferwerk / Copperwork | Baroque chamber, D major | 3/4, quarter = 128 |
-| Wacholderreigen / Juniper | Folk jig, G major | 6/8, quarter = 144 |
-| Lagunenlicht / Lagoon Light | Bossa nova, F major | 4/4, quarter = 132 |
-| Laternenwalzer / Lanterns | Jazz waltz, E-flat major | 3/4, quarter = 138; 59:41 swung eighths |
-| Neonpfad / Neon Path | Synthwave, C minor | 4/4, quarter = 126 |
-| Pixelsturm / Pixelstorm | Chiptune, E minor | 4/4, quarter = 156 |
-| Mosaik / Mosaic | Marimba minimalism, A major | 7/8, quarter = 144 |
-| Umlaufbahn / Orbit | Bell/pad ambient, D-flat major | 4/4, quarter = 116 |
-| Eisenpuls / Iron Pulse | Orchestral breakbeat, G minor | 4/4, quarter = 146 |
-
-`music/score/styles/manuscript.rs` supplies fifty further authored phrases;
-`styles/rhythm.rs` gives each style its own accompaniment. Every title has an
-original two-bar motif, answer, return, cadence and contrasting B section.
-All ten provide the same eight game movements, with consonant triads and
-independent ascending/descending/open-fifth result cues. Jazz colour comes from
-rhythm, voicing and timbre here: no dissonant seventh/altered chords are added.
-Native 48-kHz additive synthesis supplies eleven original pitched patches and
-three percussion voices. Harmonic tables stop below 16 kHz at the highest score
-pitch; attacks, spectral decay and instrument-specific releases give each patch
-its own articulation. These are modelled instruments, not new studio recordings.
-No third-party synthesizer preset or loop is used. The bank setting changes
-recorded voices only; wholly synthesized arrangements sound identical in both.
-The new pool is capped at 64 voices beside the existing 96 recorded voices and
-24 lyre strings, with no allocation or I/O during admission/rendering.
-
-The original five's eight situations retain the requested medieval/orchestral
-instrument groups. Their manuscript and arrangements are described below.
-
-`music/score/manuscript.rs` contains the original, independently notated
-melodies, with eighth-note durations and explicit rests. Each title opens with
-a two-bar motif: answer, recognizable return and cadence make an eight-bar
-period. The 32-bar title form uses statement, intimate repeat, a developed
-bridge and return. Tavern/table arrangements subtly quote that suite’s motif. Each suite has title, answer, tavern,
-standard-game and combat phrases. These develop into eight movements:
-
-- Title: wide intervals, consonant triads, all four instrument groups.
-- Lobby/deckbuilder: sparse Dorian tavern music, plucks with cello/viola.
-- Standard: lyre/harp/zither melodies and bowed accompaniment.
-- Combat: repeated notes and close thirds, short bowed ostinati,
-  major/minor mixture; trombone sits behind the strings.
-- Endgame: wide thematic returns, stronger strings and brass, plucked accents.
-- Victory: rising attention cue, then bright thematic music.
-- Defeat: falling attention cue, then a slower cello lament.
-- Draw: open-fifth attention cue, then consecutive major/minor colours.
-
-The pure director reads the screen and `PlayerView` only. Combat is combat;
-endgame uses high tension, lethal pressure or imminent defeat with hysteresis
-on tension. No network, rule-engine changes or hidden information enter audio.
-
-**Transitions** are admitted at the next eighth pulse, normally within about
-0.18–0.35 seconds, including a settings theme change. The short four-note result
-cue can finish before a dismissal; another result can interrupt it. One
-persistent `AudioPlayer`, sample clock and room continue throughout. Existing
-voices release from their current level, and the tempo eases over three
-seconds. No WAV is restarted and no full bar/phrase must finish. A fast
-succession of changes cannot revive a voice already in release.
-
-**Sound banks:** all fifteen suites are available in both Settings → Audio →
-Instrument sound choices. **Studio 48 kHz** prepares each composed pitch with
-32-tap Blackman-windowed sinc interpolation before playback. **Original
-44.1 kHz** reads the existing mono PCM bank with cubic interpolation. Both use
-real CC0 recordings originally made at 44.1 kHz (VCSL/VSCO 2 CE), not native
-48-kHz recordings. The harp, plucked psaltery, violin, viola, cello, bowed bass
-and trombone retain their recorded articulation; lyre is our own string model.
-The continuous output device runs at 48 kHz in both cases. Bank changes affect
-new notes on the next pulse and preserve held notes, position and room tails.
-
-Only the 51 active recordings enter the runtime bank (6.6 MB of PCM, selected
-at compile time without modifying the historical generated manifest).
-Only pitches actually used by the score are cached for Studio; only used
-families are decoded for Original. Preparation happens before the audio player
-starts, never at a scene or bank change. Polyphony and event arrays are bounded;
-rendering has no file I/O or new allocations. Studio reads one prepared frame
-per voice; Original interpolates four already-decoded frames, with a guarded
-loop-boundary path. Scalar/block equivalence, loop seams, the resampler's
-stopband, source hashes, harmonic compatibility and bank persistence are tested.
-The normal mix stays linear; a safety knee acts only above 0.85 amplitude.
-Existing master/music volume, background mute and priority-cue ducking apply.
-
-Render the **same renderer used by the client**, for review or regression:
-
-```sh
-cargo run --release -p baylee-client-core --example music_demo -- /tmp/baylee-music 180
-cargo run --profile tools -p baylee-tools -- art originality
-# Append `new` or `dorian` after the seconds argument to render only that group.
-```
-
-This writes 240 stereo PCM24/48-kHz WAVs and 30 transition tours, in
-`studio48` and `original441` directories. Those names describe the sample banks,
-not different output-device rates. Tours
-request changes deliberately off-beat, including leaving combat and dismissing
-a result during its cue. `measurements.json` records actual admitted positions,
-peak, RMS, maximum adjacent-sample step and format. These are pre-master offline
-renders, not recordings of the system output or proof of subjective quality.
-The tool refuses non-finite/clipping output. See `art/music/README.md` for the
-composition/refinement record and listening workflow.
+`POST /music` of the harness plays any scene by its name.
 
 ## The zone browser is a dialog, which is a different material
 
@@ -14728,7 +14599,7 @@ Auth configuration has the same bounded timeout as the gateway probes.
 On macOS an AppKit panel draws the sky, mountains, logo and renderer
 milestones while Metal warms up. The login cover carries the same theme
 through gateway and scene preparation, with a shortcut hint. Real events
-advance the indicators. The orchestra waits for the visible window and the
+advance the indicators. The music waits for the visible window and the
 first submission callback, with a recovery timeout for an occluded drawable.
 The login reveal starts only once the native cover has stepped aside.
 The orbit opens, the landscape appears from the edges and the logo moves
@@ -15047,14 +14918,6 @@ surface acquires its own material only when it first fades; the shared
 resting material stays unchanged. Reversing the passage restores opacity
 from the original alpha rather than compounding it. This removes the solid
 blue/gray bars that remained after the button's text and frame disappeared.
-
-Battle hands the melody to horns, reduces the piano accompaniment and brings
-in a bowed pulse and timpani even during restrained play. Outcomes have
-dedicated orchestration: an ascending brass fanfare over D–G–A–D for victory,
-quiet descending cello/piano for defeat, open fifths for a draw. No outcome
-reuses the sanctuary's current arpeggio pattern. The continuous clock, tails,
-bar-boundary changes and four-bar cadence completion remain intact.
-
 
 ### Compact gameplay annotations and offline lobby
 

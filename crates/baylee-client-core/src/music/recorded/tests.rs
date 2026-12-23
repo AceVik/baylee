@@ -31,7 +31,6 @@ const LENGTHS: [(Track, f64, usize); Track::ALL.len()] = [
 fn request(scene: Scene) -> ScoreRequest {
     ScoreRequest {
         scene,
-        recorded: true,
         ..ScoreRequest::default()
     }
 }
@@ -392,7 +391,7 @@ fn a_bed_still_fading_comes_back_where_it_stood() {
 }
 
 /// An ending plays once and then stays silent; the loading hush fades the
-/// bed out; a synthesised theme silences the recordings.
+/// bed out.
 #[test]
 fn endings_play_once_and_the_hush_is_silent() {
     let mut mixer = Mixer::new();
@@ -410,16 +409,6 @@ fn endings_play_once_and_the_hush_is_silent() {
     render(&mut mixer, request(Scene::Lobby), 3.0);
     render(&mut mixer, request(Scene::Opening), 1.3);
     assert!(mixer.silent(), "the hush fades the bed out");
-    render(&mut mixer, request(Scene::Lobby), 3.0);
-    let synth = ScoreRequest {
-        recorded: false,
-        ..request(Scene::Lobby)
-    };
-    render(&mut mixer, synth, 1.3);
-    assert!(
-        mixer.silent(),
-        "a synthesised theme silences the recordings"
-    );
 }
 
 /// A stinger plays over the table's bed, which ducks by 7 dB fast and comes
@@ -457,122 +446,6 @@ fn a_stinger_ducks_the_bed() {
     };
     render(&mut mixer, lobby, 0.5);
     assert!(mixer.stinger.free());
-}
-
-/// Switching between the recorded theme and a synthesised one does not
-/// jump in loudness: the recorded lobby and combat beds through
-/// [`RECORDED_GAIN`] against the synth's lobby (its tavern piece) and a
-/// mid-tension table (Dornenkrone), plain RMS over the same thirty seconds
-/// after a five-second settle, within 2 dB each.
-#[test]
-fn the_recorded_path_is_as_loud_as_the_synth() {
-    use crate::music::{ScoreControl, Theme, Tune};
-    use std::sync::Arc;
-    let settle = RATE as usize * 5;
-    let span = RATE as usize * 30;
-    let synth = |request: ScoreRequest| {
-        let control = Arc::new(ScoreControl::default());
-        control.set(request);
-        let mut tune = Tune::with_control(control);
-        let mut out = vec![[0.0; 2]; settle + span];
-        tune.render(&mut out);
-        rms(&out[settle..])
-    };
-    let recorded = |scene: Scene| {
-        let mut mixer = Mixer::new();
-        let out = render(
-            &mut mixer,
-            request(scene),
-            (settle + span) as f32 / RATE as f32,
-        );
-        rms(&out[settle..])
-    };
-    let db = |a: f32, b: f32| 20.0 * (a / b).log10();
-    let lobby = ScoreRequest {
-        scene: Scene::Lobby,
-        theme: Theme::Thorn,
-        ..ScoreRequest::default()
-    };
-    let table = ScoreRequest {
-        scene: Scene::Table,
-        theme: Theme::Thorn,
-        tension: 0.5,
-        action_intensity: 0.5,
-        ..ScoreRequest::default()
-    };
-    let (synth_lobby, synth_table) = (synth(lobby), synth(table));
-    let (bed_lobby, bed_table) = (recorded(Scene::Lobby), recorded(Scene::Table));
-    println!(
-        "synth lobby {:.1} dBFS, table {:.1} dBFS; recorded lobby {:.1} dBFS, combat {:.1} dBFS \
-         (gain {RECORDED_GAIN})",
-        20.0 * synth_lobby.log10(),
-        20.0 * synth_table.log10(),
-        20.0 * bed_lobby.log10(),
-        20.0 * bed_table.log10(),
-    );
-    // One gain cannot match both (see `RECORDED_GAIN`): it splits the
-    // difference, so each side stays within 2.7 dB and the two errors
-    // cancel.
-    let (lobby_error, table_error) = (db(bed_lobby, synth_lobby), db(bed_table, synth_table));
-    assert!(lobby_error.abs() <= 2.7, "lobby {lobby_error:+.1} dB");
-    assert!(table_error.abs() <= 2.7, "table {table_error:+.1} dB");
-    assert!(
-        (lobby_error + table_error).abs() <= 0.5,
-        "the gain splits the difference: {lobby_error:+.1} / {table_error:+.1} dB"
-    );
-}
-
-/// With the recorded theme the orchestra rests: a tune asked for the
-/// recording from its start gives out exactly what the mixer does; one
-/// switched to it from the synth gives out the mixer plus nothing but the
-/// orchestra's dying room; and switched back, the synth plays its lobby
-/// again.
-#[test]
-fn the_orchestra_rests_while_the_recording_plays() {
-    use crate::music::{Movement, ScoreControl, Theme, Tune};
-    use std::sync::Arc;
-    let second = RATE as usize;
-    let control = Arc::new(ScoreControl::default());
-    control.set(request(Scene::Lobby));
-    let mut tune = Tune::with_control(control.clone());
-    let mut heard = vec![[0.0; 2]; 2 * second];
-    tune.render(&mut heard);
-    let mut mixer = Mixer::new();
-    let alone = render(&mut mixer, request(Scene::Lobby), 2.0);
-    assert_eq!(heard, alone, "nothing but the recording");
-
-    let synth = ScoreRequest {
-        theme: Theme::Thorn,
-        ..ScoreRequest {
-            recorded: false,
-            ..request(Scene::Lobby)
-        }
-    };
-    let control = Arc::new(ScoreControl::default());
-    control.set(synth);
-    let mut tune = Tune::with_control(control.clone());
-    let mut buf = vec![[0.0; 2]; 2 * second];
-    tune.render(&mut buf);
-    assert!(rms(&buf) > 1e-3, "the synth plays");
-    control.set(request(Scene::Lobby));
-    let mut heard = vec![[0.0; 2]; 8 * second];
-    tune.render(&mut heard);
-    let mut mixer = Mixer::new();
-    let alone = render(&mut mixer, request(Scene::Lobby), 8.0);
-    let rest: Vec<[f32; 2]> = heard
-        .iter()
-        .zip(&alone)
-        .map(|(a, b)| [a[0] - b[0], a[1] - b[1]])
-        .collect();
-    let tail = rms(&rest[7 * second..]);
-    assert!(
-        tail < rms(&alone[7 * second..]) * 0.01,
-        "the orchestra has gone quiet under the recording: {tail}"
-    );
-    control.set(synth);
-    tune.render(&mut buf);
-    assert_eq!(tune.position().movement, Movement::Lobby);
-    assert!(rms(&buf[second..]) > 1e-3, "the synth plays again");
 }
 
 /// A stinger over the ducked bed cannot reach full scale.
