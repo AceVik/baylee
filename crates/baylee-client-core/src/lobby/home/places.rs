@@ -36,7 +36,7 @@ pub struct Ellipse {
 }
 
 impl Ellipse {
-    const fn of(x: f32, y: f32, w: f32, h: f32) -> Self {
+    pub(super) const fn of(x: f32, y: f32, w: f32, h: f32) -> Self {
         Self { x, y, w, h }
     }
 
@@ -156,6 +156,26 @@ const fn carrier(
     }
 }
 
+/// The outermost corners of these rectangles, clockwise from the upper left.
+pub(super) fn corners(boxes: &[Area]) -> [(f32, f32); 4] {
+    let outermost = |corner: fn(&Area) -> (f32, f32), across: f32, down: f32| {
+        let out = |a: &Area| {
+            let (x, y) = corner(a);
+            x * across + y * down
+        };
+        let far = boxes[1..]
+            .iter()
+            .fold(&boxes[0], |far, b| if out(b) > out(far) { b } else { far });
+        corner(far)
+    };
+    [
+        outermost(|a| (a.x0, a.y0), -1.0, -1.0),
+        outermost(|a| (a.x1, a.y0), 1.0, -1.0),
+        outermost(|a| (a.x1, a.y1), 1.0, 1.0),
+        outermost(|a| (a.x0, a.y1), -1.0, 1.0),
+    ]
+}
+
 impl Place {
     /// Every place, in the order the Tab key walks them.
     pub const ALL: [Self; 6] = [
@@ -210,23 +230,7 @@ impl Place {
     /// its rectangles, clockwise from the upper left.
     #[must_use]
     pub fn corners(self) -> [(f32, f32); 4] {
-        let boxes = self.boxes();
-        let outermost = |corner: fn(&Area) -> (f32, f32), across: f32, down: f32| {
-            let out = |a: &Area| {
-                let (x, y) = corner(a);
-                x * across + y * down
-            };
-            let far = boxes[1..]
-                .iter()
-                .fold(&boxes[0], |far, b| if out(b) > out(far) { b } else { far });
-            corner(far)
-        };
-        [
-            outermost(|a| (a.x0, a.y0), -1.0, -1.0),
-            outermost(|a| (a.x1, a.y0), 1.0, -1.0),
-            outermost(|a| (a.x1, a.y1), 1.0, 1.0),
-            outermost(|a| (a.x0, a.y1), -1.0, 1.0),
-        ]
+        corners(self.boxes())
     }
 
     /// The light that falls on it while it is hot.

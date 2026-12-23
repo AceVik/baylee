@@ -48,13 +48,25 @@ fn resize(app: &mut App, size: (f32, f32)) {
     app.update();
 }
 
-/// The home's stops as they stand.
+/// The home's stops as they stand. What hangs there and is not laid out now,
+/// like the calendar out of its season, is none.
 fn stops(app: &mut App) -> Vec<&'static str> {
-    let mut query = app.world_mut().query::<&Stop>();
+    let mut query = app.world_mut().query::<(Entity, &Stop)>();
+    let world = app.world();
+    let laid_out = |entity: Entity| {
+        std::iter::successors(Some(entity), |e| {
+            world.get::<ChildOf>(*e).map(ChildOf::parent)
+        })
+        .all(|e| {
+            world
+                .get::<Node>(e)
+                .is_none_or(|n| n.display != Display::None)
+        })
+    };
     let mut ids: Vec<_> = query
-        .iter(app.world())
-        .filter(|stop| stop.table == orders::HOME.name)
-        .map(|stop| stop.id)
+        .iter(world)
+        .filter(|(entity, stop)| stop.table == orders::HOME.name && laid_out(*entity))
+        .map(|(_, stop)| stop.id)
         .collect();
     ids.sort_by_key(|id| orders::HOME.stops.iter().position(|at| at == id));
     ids

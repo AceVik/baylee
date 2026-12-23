@@ -14,6 +14,7 @@ mod facts;
 mod light;
 mod places;
 pub(super) mod scene;
+mod sheet;
 mod slips;
 #[cfg(test)]
 mod tests;
@@ -26,7 +27,7 @@ pub(super) use light::Heat;
 pub(super) use places::Ways;
 
 use super::{Hub, LobbyState, Screen};
-use baylee_client_core::lobby::home::{Fit, Says};
+use baylee_client_core::lobby::home::{Fit, Says, Thing, View};
 use baylee_client_core::lobby::strips;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
@@ -39,6 +40,25 @@ pub(crate) struct Home {
     pub(super) fit: Option<Fit>,
     /// Whether the home is what the player looks at, and no page over it.
     pub(super) front: bool,
+    /// Whether Play's step is, the table from close.
+    pub(super) step: bool,
+    /// Which of the two paintings lies behind the page.
+    pub(super) view: View,
+}
+
+impl Home {
+    /// Whether what lies on this table can be seen and pressed now.
+    fn shows(&self, thing: Thing) -> bool {
+        match thing.view() {
+            View::Home => self.front,
+            View::Close => self.step,
+        }
+    }
+
+    /// Whether one of the two tables is in front, and no page over it.
+    fn table(&self) -> bool {
+        self.front || self.step
+    }
 }
 
 /// What the table says now.
@@ -66,6 +86,29 @@ pub(super) fn in_front(state: &LobbyState) -> bool {
         && !state.library_open()
         && state.planes.is_none()
         && !state.draft.visible(state)
+}
+
+/// Whether Play's step is in front: the page of the tables, which in a window
+/// the home covers is the same table from close.
+pub(super) fn in_step(state: &LobbyState) -> bool {
+    state.covered
+        && matches!(state.lobby.screen(), Screen::Table)
+        && state.hub == Hub::Tables
+        && (state.room_away || !strips::in_the_room(&state.lobby, false))
+        && !state.settings_open()
+        && !state.library_open()
+        && state.planes.is_none()
+        && !state.draft.visible(state)
+}
+
+/// The painting behind the page: whatever Play's step leads to stays at the
+/// table from close.
+fn view_of(state: &LobbyState) -> View {
+    if state.covered && state.hub == Hub::Tables {
+        View::Close
+    } else {
+        View::Home
+    }
 }
 
 /// Whether Escape leaves the page in front for the home: one of the lobby's
@@ -104,6 +147,8 @@ fn measure(
     home.set_if_neq(Home {
         fit,
         front: in_front(&state),
+        step: in_step(&state),
+        view: view_of(&state),
     });
 }
 

@@ -11,6 +11,8 @@ mod motion;
 mod places;
 mod plane;
 mod says;
+pub mod step;
+mod thing;
 
 pub use fit::{Area, FILM, Fit, MASTER, WING};
 pub use motion::{Curve, Tween, flicker};
@@ -20,6 +22,7 @@ pub use places::{
 };
 pub use plane::{Plane, Tilt, size_that_fits};
 pub use says::{Left, News, Page, Says, Stand, Tasks, Why};
+pub use thing::{Thing, View};
 
 #[cfg(test)]
 mod tests;

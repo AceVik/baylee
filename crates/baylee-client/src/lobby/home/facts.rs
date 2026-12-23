@@ -7,7 +7,7 @@ use crate::lobby::{LobbyState, Screen, parts};
 use crate::shellkit::header::Reach;
 use baylee_client_core::challenges::api;
 use baylee_client_core::i18n::Phrase;
-use baylee_client_core::lobby::home::{Left, News, Page, Place, Says, Stand, Tasks, Why};
+use baylee_client_core::lobby::home::{Left, News, Page, Place, Says, Stand, Tasks, Why, step};
 use baylee_client_core::lobby::strips::{self, Strip};
 use bevy::prelude::*;
 use std::time::Duration;
@@ -95,7 +95,7 @@ pub(super) fn says(state: &LobbyState, ways: &Ways, rank: Option<String>, now: i
             }),
         };
     }
-    says.tables = strips::listed_activity(state.lobby.games()).joinable;
+    says.tables = step::count(state.lobby.games(), &[]);
     if says.stand(Place::Tasks) == Stand::Open {
         says.tasks = tasks(state, now);
     }

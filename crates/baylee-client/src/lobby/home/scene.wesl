@@ -1,4 +1,5 @@
-// The lobby's home: the painted tavern with a round table in front of it.
+// The lobby's two paintings: the tavern with a round table in front of it,
+// and the same table from close.
 //
 // One quad over the whole window: the master picture, more of the room at
 // either side where the window is wider than the picture, and a second
@@ -27,6 +28,10 @@ struct HomeParams {
     powers: array<vec4<f32>, 10>,
     // When the wait for the next invitation began, in the renderer's clock.
     since: vec4<f32>,
+    // The lit painting's first row and its height in the master's pixels,
+    // whether dust hangs over the table (0 or 1), and the row under which
+    // the lit one may show: above it people sit.
+    band: vec4<f32>,
 }
 
 @group(0) @binding(1) var<uniform> globals: Globals;
@@ -39,8 +44,6 @@ struct HomeParams {
 
 // The master's size, and what the other pictures cover of it.
 const MASTER: vec2<f32> = vec2<f32>(2720.0, 1536.0);
-const LIT_TOP: f32 = 1074.0;
-const LIT_HEIGHT: f32 = 462.0;
 const WING_OUT: f32 = 432.0;
 const WING_WIDTH: f32 = 572.0;
 // Screens sold as 21:9 are up to 2.39 times as wide as high, a little more
@@ -154,7 +157,7 @@ fn dust(at: vec2<f32>, t: f32) -> f32 {
 fn painted(at: vec2<f32>, shown: f32) -> vec3<f32> {
     var rgb = room(at);
     if shown > 0.0 {
-        let y = clamp(at.y - LIT_TOP, 0.5, LIT_HEIGHT - 0.5) / LIT_HEIGHT;
+        let y = clamp(at.y - params.band.x, 0.5, params.band.y - 0.5) / params.band.y;
         let lit = picture(lit_picture, vec2<f32>(at.x / MASTER.x, y));
         rgb = mix(rgb, lit.rgb, lit.a * shown);
     }
@@ -166,8 +169,10 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let at = (in.uv - params.master.xy) / params.master.zw * MASTER;
     // The light is soft, so one answer serves every sample of a pixel.
     var shown = 0.0;
-    if at.y > LIT_TOP && at.x >= 0.0 && at.x <= MASTER.x {
-        shown = light(at, globals.time);
+    if at.y > params.band.x && at.y < params.band.x + params.band.y
+        && at.x >= 0.0 && at.x <= MASTER.x {
+        shown = light(at, globals.time)
+            * smoothstep(params.band.w, params.band.w + 23.0, at.y);
     }
     var rgb: vec3<f32>;
     if params.look.w > 1.25 {
@@ -185,7 +190,7 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
         rgb = painted(at, shown);
     }
     let over_the_table = at - DUST_FROM;
-    if params.look.y > 0.5
+    if params.look.y * params.band.z > 0.5
         && all(over_the_table > vec2<f32>(0.0)) && all(over_the_table < DUST_OVER) {
         rgb = rgb + DUST_LIGHT * dust(at, globals.time);
     }

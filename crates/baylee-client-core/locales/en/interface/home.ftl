@@ -86,3 +86,48 @@ HomeNotConnected = not connected
 
 # The guest book's red line without a connection: the way to one.
 HomeConnect = Connect
+
+# Play's step, a table from close: the brass plate at the deck box, which opens
+# a table of one's own. Short, it is set on a plate.
+StepTable = Table
+
+# Play's step: the plate at the card packs.
+StepDraft = Draft
+
+# Play's step: the plate at the bell, a game against the computer (at most
+# about 18 letters).
+StepHouse = Against the house
+
+# Play's step, at the head of the sheet of open tables: how many there are.
+# Arguments: count
+StepWaiting = { $count } waiting
+
+# Play's step: the small brass button on a line of that sheet.
+StepSit = Sit down
+
+# Play's step: what a draft that waits for players is called on that sheet.
+StepRound = Draft round
+
+# Play's step, after a draft's chairs: when it begins.
+StepWhenFull = starts when full
+
+# Play's step: chairs taken, of all a table has.
+# Arguments: taken, chairs
+StepSeats = { $taken } of { $chairs }
+
+# Play's step, after a table's chairs: a friend of the player's opened it.
+StepFriend = a friend
+
+# Play's step, after a table's chairs: it asks for a password.
+StepPassword = password
+
+# Play's step: how many lines lie below the sheet's last visible one.
+# Arguments: count
+StepMore = … and { $count } more below
+
+# Play's step: the whole sheet while no table is open. The three things stand
+# above it on the table.
+StepNobody = Nobody is waiting. Open a table yourself: choose one of the three above.
+
+# Play's step, on a thing's slip: it cannot be had without a server.
+StepOffline = Needs a connection

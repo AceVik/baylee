@@ -1,19 +1,30 @@
-//! The six places as the pointer and the keys meet them: their rectangles,
-//! what a press on them does, and the marks round the one with the focus.
+//! The things on the two tables as the pointer and the keys meet them: their
+//! rectangles, what a press on them does, and the marks round the one with
+//! the focus.
 
 use super::light::Heat;
 use super::{Home, Said};
-use crate::lobby::{Hub, HubPress, LobbyState, Press};
+use crate::lobby::play::PlayPress;
+use crate::lobby::{Hub, HubPress, LobbyState, Press, orders};
 use crate::shellkit::focus::Stop;
-use baylee_client_core::lobby::home::{Fit, Leads, Place, Stand, Step, Why};
+use baylee_client_core::lobby::home::step::Kind;
+use baylee_client_core::lobby::home::{Fit, Leads, Place, Stand, Step, Thing, View, Why};
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input_focus::{FocusCause, InputFocus, InputFocusVisible};
 use bevy::prelude::*;
 
-/// Which place a node that takes the pointer belongs to.
+/// Which thing a node that takes the pointer belongs to.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
-pub(in crate::lobby) struct On(pub(in crate::lobby) Place);
+pub(in crate::lobby) struct On(pub(in crate::lobby) Thing);
+
+/// The keys' table of a painted one.
+const fn order_of(view: View) -> &'static str {
+    match view {
+        View::Home => orders::HOME.name,
+        View::Close => orders::STEP.name,
+    }
+}
 
 /// The rectangles' own tree, a child of the stage.
 #[derive(Component)]
@@ -43,6 +54,16 @@ pub(in crate::lobby) struct Ways {
     pub(in crate::lobby) profile: Option<Way>,
 }
 
+/// What a press on this thing does now.
+fn press_on(thing: Thing, state: &LobbyState, ways: &Ways) -> Option<Press> {
+    match thing {
+        Thing::Place(place) => press_of(place, state, ways),
+        Thing::Kind(Kind::Table) => Some(Press::Play(PlayPress::CreateTable)),
+        Thing::Kind(Kind::Draft) => Some(Press::Draft(crate::lobby::drafting::Action::Open)),
+        Thing::Kind(Kind::House) => Some(Press::Play(PlayPress::PlayHouse)),
+    }
+}
+
 /// What a press on this place does now.
 pub(super) fn press_of(place: Place, state: &LobbyState, ways: &Ways) -> Option<Press> {
     let way = |way: Option<Way>| way.and_then(|way| way(state).1);
@@ -63,16 +84,16 @@ pub(super) fn press_of(place: Place, state: &LobbyState, ways: &Ways) -> Option<
 }
 
 /// A world that does not answer is asked again by a press on its map.
-fn asks_again(place: Place, stand: Stand) -> bool {
-    place == Place::Adventure && stand == Stand::Barred(Why::Unreachable)
+fn asks_again(thing: Thing, stand: Stand) -> bool {
+    thing == Thing::Place(Place::Adventure) && stand == Stand::Barred(Why::Unreachable)
 }
 
-/// What a press on each place does: nothing where it is not offered, and
-/// `Some(None)` where it is and cannot be entered.
-type Presses = [Option<Option<Press>>; 6];
+/// What a press on each thing does: nothing where it is not offered or lies
+/// on the other table, and `Some(None)` where it is and cannot be entered.
+type Presses = [Option<Option<Press>>; Thing::ALL.len()];
 
-/// Lays the rectangles out while the home is in front, and takes them away
-/// with it: a page over the home has the pointer and the keys to itself.
+/// Lays the rectangles out while a table is in front, and takes them away
+/// with it: a page over it has the pointer and the keys to itself.
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 pub(super) fn lay(
     mut commands: Commands,
@@ -85,15 +106,14 @@ pub(super) fn lay(
     mut drawn: Local<Option<(Fit, Presses)>>,
 ) {
     let menu = state.header_menu.is_some() || state.menu.is_some() || state.front_menu;
-    let next = home.fit.filter(|_| home.front).map(|fit| {
-        let ways = Place::ALL.map(|place| {
-            let stand = said.0.stand(place);
+    let next = home.fit.filter(|_| home.table()).map(|fit| {
+        let ways = Thing::ALL.map(|thing| {
+            let stand = said.0.of(thing);
             // A menu open over the table is closed by a press beside it,
             // which must not also be a press on what lies there.
-            let answers = !menu && (stand.answers() || asks_again(place, stand));
-            stand
-                .offered()
-                .then(|| answers.then(|| press_of(place, &state, &ways)).flatten())
+            let answers = !menu && (stand.answers() || asks_again(thing, stand));
+            (home.shows(thing) && stand.offered())
+                .then(|| answers.then(|| press_on(thing, &state, &ways)).flatten())
         });
         (fit, ways)
     });
@@ -123,15 +143,16 @@ pub(super) fn lay(
             Pickable::IGNORE,
         ))
         .id();
-    for place in Place::BACK_TO_FRONT {
-        let Some(press) = presses[place as usize] else {
+    let places = Place::BACK_TO_FRONT.map(Thing::Place);
+    for thing in places.into_iter().chain(Kind::ALL.map(Thing::Kind)) {
+        let Some(press) = presses[thing.index()] else {
             continue;
         };
-        for (i, area) in place.boxes().iter().enumerate() {
+        for (i, area) in thing.boxes().iter().enumerate() {
             let area = fit.area(*area);
             let node = commands
                 .spawn((
-                    On(place),
+                    On(thing),
                     ChildOf(root),
                     Node {
                         position_type: PositionType::Absolute,
@@ -149,7 +170,7 @@ pub(super) fn lay(
             if i == 0 {
                 commands
                     .entity(node)
-                    .insert(Stop::new(crate::lobby::orders::HOME.name, place.id()));
+                    .insert(Stop::new(order_of(thing.view()), thing.id()));
             }
         }
     }
@@ -163,11 +184,11 @@ pub(super) fn no_ring(mut commands: Commands, rings: Query<Entity, (With<On>, Ad
     }
 }
 
-/// The place whose stop has the focus.
+/// The thing whose stop has the focus.
 pub(super) fn focused(
     focus: Option<&InputFocus>,
     stops: &Query<(Entity, &Stop, &On)>,
-) -> Option<(Entity, Place)> {
+) -> Option<(Entity, Thing)> {
     let at = focus?.get()?;
     stops
         .iter()
@@ -193,6 +214,27 @@ pub(super) fn from_the_beam(
         Step::Down if offered(Place::Tower) => Some(Place::Tower.id()),
         Step::Down => Some(Place::Tasks.id()),
     }
+}
+
+/// Where an arrow leads on Play's step: from thing to thing, down into the
+/// lines of the sheet, along them, and up again.
+fn on_the_step(here: Option<Thing>, line: Option<usize>, step: Step, lines: usize) -> Option<StepTo> {
+    match (here, line) {
+        (Some(Thing::Kind(_)), _) if step == Step::Down => (lines > 0).then_some(StepTo::Line(0)),
+        (Some(Thing::Kind(kind)), _) => kind.beside(step).map(StepTo::Kind),
+        (_, Some(0)) if step == Step::Up => Some(StepTo::Kind(Kind::Table)),
+        (_, Some(at)) if step == Step::Up => Some(StepTo::Line(at - 1)),
+        (_, Some(at)) if step == Step::Down => (at + 1 < lines).then_some(StepTo::Line(at + 1)),
+        _ => None,
+    }
+}
+
+/// A stop of Play's step.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum StepTo {
+    Kind(Kind),
+    /// A line of the sheet, by its place on it.
+    Line(usize),
 }
 
 /// The arrows go from object to object, as they lie on the table, and up
@@ -233,13 +275,39 @@ pub(super) fn arrows(
             Key::ArrowDown => Step::Down,
             _ => continue,
         };
+        if state.hub == Hub::Tables {
+            let mut lines = others
+                .iter()
+                .filter(|(_, stop)| stop.table == orders::STEP.name && stop.id == "open");
+            let count = lines.clone().count();
+            let here = focused(Some(&focus), &stops).map(|(_, thing)| thing);
+            let line = focus.get().and_then(|at| {
+                let (_, stop) = lines.clone().find(|(line, _)| *line == at)?;
+                Some(usize::from(stop.item))
+            });
+            let entity = match on_the_step(here, line, step, count) {
+                Some(StepTo::Kind(kind)) => stops
+                    .iter()
+                    .find(|(.., on)| on.0 == Thing::Kind(kind))
+                    .map(|(entity, ..)| entity),
+                Some(StepTo::Line(at)) => lines
+                    .find(|(_, stop)| usize::from(stop.item) == at)
+                    .map(|(entity, _)| entity),
+                None => None,
+            };
+            if let Some(entity) = entity {
+                focus.set(entity, FocusCause::Navigated);
+            }
+            visible.0 |= here.is_some() || line.is_some();
+            continue;
+        }
         let offered = |place: Place| said.0.stand(place).offered();
         let beam = || {
             let home = crate::lobby::orders::HOME.name;
             others.iter().filter(move |(_, stop)| stop.table == home)
         };
         let hangs = |id: &str| beam().any(|(_, stop)| stop.id == id);
-        let next = if let Some((_, here)) = focused(Some(&focus), &stops) {
+        let next = if let Some((_, Thing::Place(here))) = focused(Some(&focus), &stops) {
             match here.leads(step, offered) {
                 Leads::To(place) => Some(place.id()),
                 Leads::Beam { bell: true } if hangs("bell") => Some("bell"),
@@ -317,18 +385,18 @@ pub(super) fn draw_marks(
     }
 }
 
-/// Stands the marks round the place the keys are on.
+/// Stands the marks round the thing the keys are on.
 #[allow(clippy::type_complexity)] // two disjoint queries over nodes
 pub(super) fn mark(
     home: Res<Home>,
     heat: Res<Heat>,
     mut roots: Query<&mut Visibility, With<Marks>>,
     mut marks: Query<(&Mark, &mut Node)>,
-    mut drawn: Local<Option<(Fit, Place)>>,
+    mut drawn: Local<Option<(Fit, Thing)>>,
 ) {
     let next = home
         .fit
-        .filter(|_| home.front)
+        .filter(|_| home.table())
         .zip(heat.keyed)
         .filter(|_| !marks.is_empty());
     for mut shown in &mut roots {
@@ -342,12 +410,12 @@ pub(super) fn mark(
         return;
     }
     *drawn = next;
-    let Some((fit, place)) = next else {
+    let Some((fit, thing)) = next else {
         return;
     };
     let leg = (LEG * fit.u).max(9.0);
     for (mark, mut node) in &mut marks {
-        let (x, y) = fit.point(place.corners()[mark.corner]);
+        let (x, y) = fit.point(thing.corners()[mark.corner]);
         // A pixel down and right, for the dark one under each.
         let shade = if mark.dark { 1.0 } else { 0.0 };
         let (right, low) = (matches!(mark.corner, 1 | 2), mark.corner >= 2);

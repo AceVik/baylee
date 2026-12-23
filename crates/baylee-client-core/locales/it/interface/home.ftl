@@ -26,3 +26,20 @@ HomeGatewayOlder = Gateway più vecchio
 HomeAdventDoor = Avvento · porta { $door }
 HomeNotConnected = non connesso
 HomeConnect = Connetti
+StepTable = Tavolo
+StepDraft = Draft
+StepHouse = Contro la casa
+StepWaiting = { $count } in attesa
+StepSit = Siediti
+StepRound = Tavolo di draft
+StepWhenFull = inizia al completo
+StepSeats = { $taken } di { $chairs }
+StepFriend = con amici
+StepPassword = password
+StepMore =
+    { $count ->
+        [one] … e un altro più in basso
+       *[other] … e altri { $count } più in basso
+    }
+StepNobody = Nessuno in attesa. Apri tu un tavolo: scegli uno dei tre oggetti qui sopra.
+StepOffline = Serve una connessione
