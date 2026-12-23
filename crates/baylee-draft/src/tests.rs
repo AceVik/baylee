@@ -151,7 +151,7 @@ fn unsupported_seat_counts_and_blocks_fail_before_opening() {
         assert!(Draft::new(&cube(), vec![false; seats], 42).is_err());
     }
     for block in [GRIZZLY_BEARS, MOUNTAIN] {
-        assert!(Draft::new_filtered(&cube(), vec![false; 2], 42, |c| c != block).is_err());
+        assert!(Draft::new_filtered(&cube(), vec![false; 2], || 42, |c| c != block).is_err());
     }
 }
 
@@ -226,6 +226,49 @@ fn is(id: CardIndex, types: TypeSet) -> bool {
     baylee_cards::by_index(id).is_some_and(|def| def.faces[0].types.contains(types))
 }
 
+/// Whether lands of the colours in `made` (`WUBRG` letters) pay the card's
+/// cost. Read from the cost as it is printed and not with the drafter's eyes,
+/// which are what is tested here.
+fn pays(card: CardIndex, made: &str) -> bool {
+    let cost = baylee_cards::by_index(card).unwrap().faces[0]
+        .mana_cost
+        .to_string();
+    cost.split(['{', '}'])
+        .filter(|symbol| !symbol.is_empty())
+        .all(|symbol| {
+            // `2/W` and `W/P` have a way without the colour. `C` and `S`
+            // ask for mana no land of the station makes.
+            let free = symbol.starts_with(|c: char| c.is_ascii_digit() || "XYZ".contains(c))
+                || symbol.ends_with('P');
+            free || symbol.split('/').any(|color| made.contains(color))
+        })
+}
+
+#[test]
+fn the_house_reads_every_cost_as_it_is_printed() {
+    let index = |name| baylee_cards::decks::by_name(name).unwrap();
+    assert!(pays(GRIZZLY_BEARS, "G") && !pays(GRIZZLY_BEARS, "WUBR"));
+    assert!(pays(index("Kitchen Finks"), "W") && !pays(index("Kitchen Finks"), "UBR"));
+    for def in baylee_cards::all() {
+        if def.faces[0].types.contains(TypeSet::LAND) {
+            continue;
+        }
+        for lands in 0..32 {
+            let made: String = (0..5)
+                .filter(|bit| lands >> bit & 1 == 1)
+                .map(|bit| b"WUBRG"[bit] as char)
+                .collect();
+            let (house, cost) = (bot::casts(def.index, &made), &def.faces[0].mana_cost);
+            assert_eq!(
+                house,
+                pays(def.index, &made),
+                "{} {cost} off {made}",
+                def.name()
+            );
+        }
+    }
+}
+
 /// The house registered decks it can cast: each spell pays with the colours
 /// of the deck's own lands.
 fn assert_castable(pod: &Draft, at: &str) {
@@ -235,15 +278,16 @@ fn assert_castable(pod: &Draft, at: &str) {
         assert_eq!(main.len(), MIN_MAIN, "{at}");
         let (lands, spells): (Vec<_>, Vec<_>) =
             main.into_iter().partition(|&id| is(id, TypeSet::LAND));
-        // Six packs of Aftermath are not 40 cards, let alone enough spells.
-        let small = pod.chairs[seat].pool.len() < MIN_MAIN;
-        let most = if small { 24 } else { 20 };
-        assert!((16..=most).contains(&lands.len()), "{at}: {}", lands.len());
+        assert!((16..=20).contains(&lands.len()), "{at}: {}", lands.len());
         let makes =
             |id: &CardIndex| baylee_cards::produces::produces(baylee_cards::by_index(*id).unwrap());
         let made: String = lands.iter().map(makes).collect();
         for &id in &spells {
-            assert!(bot::casts(id, &made), "{at}: {id:?} off {made}");
+            assert!(
+                pays(id, &made),
+                "{at}: {} off {made}",
+                packs::sheets::name(id)
+            );
         }
         // Old core sets fill a third of a pack with basic lands, so their
         // pools hold few creatures. Only the poor ones may stay behind.
@@ -256,10 +300,7 @@ fn assert_castable(pod: &Draft, at: &str) {
             .map(makes)
             .collect();
         let pool = pod.chairs[seat].pool.iter();
-        let had = pool
-            .filter(creature)
-            .filter(|&&id| bot::casts(id, &made))
-            .count();
+        let had = pool.filter(creature).filter(|&&id| pays(id, &made)).count();
         assert!(
             creatures * 4 >= had.min(14) * 3,
             "{at}: {creatures} of {had}"

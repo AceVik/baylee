@@ -103,7 +103,8 @@ impl Host {
 /// @summary Discover open drafts and recover the caller's own seat
 /// @description Returns `DraftLobby` with open rooms and the signed-in player's
 /// private draft table. Reconnecting with the same account recovers their pack,
-/// pool, registration and current game.
+/// pool, registration and current game. A gateway restart ends every draft: the
+/// answer then has no `current`.
 /// @tag Lobby
 /// @security bearer
 /// @insert `SessionRefusals`
@@ -160,7 +161,9 @@ pub(crate) async fn list_sets(
 /// @scope public
 /// @summary Read the round robin of the caller's own draft
 /// @description Returns `DraftStandings` with every chair's match in every
-/// round, best chair first. Older gateways have no such route.
+/// round, best chair first; equal results share a place. A draft this gateway
+/// no longer holds answers 404: it ended with a restart, or its time ran out.
+/// Older gateways have no such route.
 /// @tag Lobby
 /// @security bearer
 /// @insert `SessionRefusals`
@@ -309,7 +312,8 @@ async fn deal(state: &Shared, source: DraftSource, seats: usize) -> Result<Draft
     let blocked = blocked(state);
     tokio::task::spawn_blocking(move || {
         let _slot = slot;
-        Draft::new_filtered(&source, vec![false; seats], auth::new_game_seed(), |card| {
+        let seats = vec![false; seats];
+        Draft::new_filtered(&source, seats, auth::new_game_seed, |card| {
             !blocked.contains(&card.get())
         })
     })

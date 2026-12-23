@@ -12,8 +12,11 @@ use crate::{
 };
 use baylee_cards::draft::DraftPhase;
 use baylee_core::preset::{HouseRules, SeatController};
+use baylee_protocol::v1;
 
 const READY: u64 = 120;
+/// How long a match waits when nobody is at its table.
+pub(super) const AWAY: u64 = 600;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum Opponent {
@@ -82,9 +85,48 @@ impl Round {
 
 impl Pod {
     pub fn advance(&mut self, lobby: &Lobby, now: u64) {
+        self.abandon(lobby, now);
         if self.round.finished(self, lobby, now) {
             self.results.close(self.round.number);
             self.round = Round::new(self.round.number + 1, self.players.len());
+        }
+    }
+
+    /// The match is lost for everybody who has been away from it for
+    /// [`AWAY`], once nobody else is there. While a player is, the house sits
+    /// in for a missing one and the game goes on to its end. With nobody at
+    /// the table the engine would keep the game for a day and the round with
+    /// it, so it is told that they left, which ends it.
+    fn abandon(&mut self, lobby: &Lobby, now: u64) {
+        for &pair in &self.round.pairs {
+            let game = self.round.games[pair[0]]
+                .as_ref()
+                .and_then(|id| lobby.games.get(id))
+                .filter(|game| game.state == LobbyState::Playing);
+            let Some((game, link)) = game.and_then(|game| Some((game, game.engine.as_ref()?)))
+            else {
+                continue;
+            };
+            let person = [0, 1].map(|at| game.seats[at].kind == SeatKind::Human);
+            let people = || {
+                game.seats
+                    .iter()
+                    .filter(|chair| chair.kind == SeatKind::Human)
+            };
+            let gone = people().all(|chair| {
+                chair
+                    .away_since(game.created_at)
+                    .is_some_and(|since| now >= since + AWAY)
+            });
+            if gone && self.results.abandoned(self.round.number, pair, person) {
+                for chair in people() {
+                    let left = v1::envelope::Msg::SeatDetached(v1::SeatDetached {
+                        seat: chair.seat as u32,
+                        left: true,
+                    });
+                    routes::to_engine(link, left);
+                }
+            }
         }
     }
 

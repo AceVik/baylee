@@ -67,12 +67,18 @@ Baylee seats two, four, six or eight players. A set is drafted with the
 boosters it was sold in as soon as every card on their print sheets is
 playable in the build (`baylee_draft::draft_sets` computes it, no list is kept by
 hand). `crates/baylee-draft/src/packs/catalog.tsv` holds the weighted pack layouts
-and print sheets of every set that had a booster: the draft booster where there
-was one, else the play booster, else the only one. A layout is drawn by its
+and print sheets of every set that had a booster made for drafting: the draft
+booster where there was one, else the play booster, else the only one. Boosters
+of 8 to 16 cards count as such. Commander boosters (CMR, CLB, CMM, CLU, MBC),
+the small ones of MAT and ACR, and boxes and spellbooks of reprints do not, so
+these sets are never offered. The importer
+(`xtask/examples/draft_catalog.rs`) prints every set it leaves out with the
+reason. A layout is drawn by its
 weight, then every slot takes cards from its sheet by weight, never the same
 place of a sheet twice. So a second copy of a card stands in a pack only where
-the real one can hold it: from another slot, such as a foil beside a common, or a
-basic land an old sheet prints in several pictures. A foil slot deals an
+the real one can hold it: from another slot, such as a foil beside a common, or
+in another picture, where the sheet prints several of a card. More than a
+quarter of all Fallen Empires boosters hold such a pair. A foil slot deals an
 ordinary card. Where MTGJSON marks a common sheet as balanced, every pack shows
 all five colours.
 
@@ -82,8 +88,8 @@ complete: ante cards (CR 407.3), Chaos Orb and Falling Star, and Shahrazad
 the same sheet, and the list of sets names what was replaced. Nothing else is
 ever left out of a real booster.
 
-Three boosters are opened per player, six where a booster holds eight cards, so
-those players draft 48. An unfinished set can be drafted with Baylee packs, 15
+Three boosters are opened per player, six where a booster holds fewer than
+twelve cards, so those players draft 48 or more. An unfinished set can be drafted with Baylee packs, 15
 playable cards from the ones it has, and says how many are missing. The whole
 registry and custom cubes deal three packs of 15 as well. Each player
 picks one card at a time. When everyone has picked, the remaining cards

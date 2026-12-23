@@ -271,6 +271,7 @@ impl Table {
         self.rows = (0..self.room.seats)
             .map(|seat| DraftStanding {
                 seat,
+                place: 1,
                 wins: 0,
                 losses: 0,
                 draws: 0,
@@ -278,6 +279,7 @@ impl Table {
                     .map(|round| DraftMatch {
                         opponent: self.meets(seat, round),
                         result: MatchResult::Open,
+                        away: false,
                     })
                     .collect(),
             })
@@ -293,12 +295,21 @@ impl Table {
                 row.wins += 1;
                 MatchResult::Won
             } else {
+                // One player of the pretended pod never came to the second match.
+                row.matches[at].away = (row.seat, self.round) == (3, 2);
                 row.losses += 1;
                 MatchResult::Lost
             };
         }
         self.rows
             .sort_by_key(|row| (std::cmp::Reverse(row.wins), row.seat));
+        for at in 0..self.rows.len() {
+            let place = match at.checked_sub(1).map(|before| &self.rows[before]) {
+                Some(before) if before.wins == self.rows[at].wins => before.place,
+                _ => u8::try_from(at + 1).unwrap_or(u8::MAX),
+            };
+            self.rows[at].place = place;
+        }
         self.round += 1;
     }
 

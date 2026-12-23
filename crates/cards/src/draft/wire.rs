@@ -63,8 +63,9 @@ pub enum ProductKind {
 /// the players of that draft; an older gateway has no such route.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DraftStandings {
-    /// Every chair, best first: matches won, then fewer lost, then drawn,
-    /// then the chair's number.
+    /// Every chair, best first: matches won, then fewer lost, then drawn. Who
+    /// has not played stands below everybody who has. Among equals the row's
+    /// order means nothing: they share a [`place`](DraftStanding::place).
     pub rows: Vec<DraftStanding>,
 }
 
@@ -73,6 +74,9 @@ pub struct DraftStandings {
 pub struct DraftStanding {
     /// Zero-based chair, as in [`DraftRoom::players`].
     pub seat: usize,
+    /// From 1. Equal results share a place, and the next one is left out:
+    /// 1, 2, 2, 4.
+    pub place: u8,
     /// Matches won.
     pub wins: u8,
     /// Matches lost.
@@ -91,6 +95,10 @@ pub struct DraftMatch {
     pub opponent: usize,
     /// How it stands.
     pub result: MatchResult,
+    /// This chair lost because its player was away from the match for ten
+    /// minutes.
+    #[serde(default)]
+    pub away: bool,
 }
 
 /// How a match stands for one of its chairs.

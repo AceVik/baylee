@@ -245,16 +245,19 @@ five seconds before, and the page says so. Otherwise the suggested deck is
 played.
 
 The rounds show the standings with every match, and one button for what comes
-next: play, return to the running game, or wait. After a game the client
-comes back here. At the end the drafted deck can be saved to your decks.
+next: play, return to the running game, or wait. Equal results
+share a place. A match nobody has been at for ten minutes is lost for
+everybody missing, and the table says so. After a game the client comes back
+here. At the end the drafted deck can be saved to your decks.
 
 Leaving the page keeps the chair and the clock running: the lobby says that a
 draft is running and leads back to it, and on the return it names what the
 house picked meanwhile. While the connection is lost the pack stays on the
 page, the clock runs on and nothing can be picked; after three failed tries a
 button asks at once. Confirming Leave gives up the seat to a house drafter. A
-gateway restart discards pods. See [draft lifetime and privacy](privacy.md)
-and [commands and timeouts](protocol.md#booster-drafts).
+gateway restart ends every draft, and the page says that it is gone. See
+[draft lifetime and privacy](privacy.md) and [commands and
+timeouts](protocol.md#booster-drafts).
 
 ## Tables and teams
 

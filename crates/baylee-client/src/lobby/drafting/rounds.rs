@@ -285,7 +285,7 @@ fn standings(
             first: false,
         },
     );
-    for (rank, standing) in rows.iter().enumerate() {
+    for standing in rows {
         let results = standing
             .matches
             .iter()
@@ -293,6 +293,7 @@ fn standings(
                 let name = chair(&table.room, played.opponent);
                 let (phrase, ink) = match played.result {
                     MatchResult::Won => (Phrase::DraftWon, palette::INK),
+                    MatchResult::Lost if played.away => (Phrase::DraftLostAway, palette::MUTED),
                     MatchResult::Lost => (Phrase::DraftLost, palette::MUTED),
                     MatchResult::Drawn => (Phrase::DraftDrawn, palette::INK),
                     MatchResult::Running => (Phrase::DraftPlaying, palette::ACCENT),
@@ -311,13 +312,13 @@ fn standings(
             grid,
             page,
             &Cells {
-                rank: (rank + 1).to_string(),
+                rank: standing.place.to_string(),
                 name: chair(&table.room, standing.seat),
                 record,
                 rounds: results,
                 head: false,
                 own: standing.seat == view.seat,
-                first: table.done && rank == 0,
+                first: table.done && standing.place == 1,
             },
         );
     }

@@ -36,8 +36,8 @@ pub(crate) struct Sheet {
     pub groups: Vec<Group>,
 }
 
-/// Cards of one rarity and one weight. A basic land printed in several
-/// pictures is listed once for each of them on the sheets of old sets.
+/// Cards of one rarity and one weight. Where a pack takes several cards from
+/// the sheet, a card is listed once for each of its pictures there.
 pub(crate) struct Group {
     /// `c`, `u`, `r` or `m` in this set, `x` for a card of another set.
     pub rarity: char,

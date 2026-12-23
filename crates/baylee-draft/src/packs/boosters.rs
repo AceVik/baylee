@@ -3,7 +3,7 @@
 //! never the same place of the sheet twice.
 
 use super::sheets::{self, Product, Sheet};
-use super::{Pack, shuffle};
+use super::{Pack, each_round, shuffle};
 use baylee_cards::deckgen::Rng;
 use baylee_core::color::{Color, ColorSet};
 use baylee_core::ids::CardIndex;
@@ -17,12 +17,12 @@ pub(super) fn boosters(
     set: &str,
     seats: usize,
     eligible: &impl Fn(CardIndex) -> bool,
-    rng: &mut Rng,
+    seeds: &mut impl FnMut() -> u64,
 ) -> Result<Vec<Pack>, String> {
     let product = complete(set, eligible)?;
-    (0..product.rounds() * seats)
-        .map(|_| pack(product, rng))
-        .collect()
+    each_round(product.rounds(), seats, seeds, |_, _, rng| {
+        pack(product, rng)
+    })
 }
 
 /// The eight-card editions of 1994, alone or mixed three and three.
@@ -30,7 +30,7 @@ pub(super) fn edition(
     set: &str,
     seats: usize,
     eligible: &impl Fn(CardIndex) -> bool,
-    rng: &mut Rng,
+    seeds: &mut impl FnMut() -> u64,
 ) -> Result<Vec<Pack>, String> {
     let code = set.to_ascii_uppercase();
     let codes: &[&str] = match &*code {
@@ -45,23 +45,20 @@ pub(super) fn edition(
         .iter()
         .map(|code| complete(code, eligible))
         .collect::<Result<Vec<_>, _>>()?;
+    let mut rng = Rng::new(seeds());
     let turns: Vec<_> = (0..seats)
         .map(|_| {
             let mut order = [0; 6];
             if products.len() == 2 {
                 order[3..].fill(1);
-                shuffle(&mut order, rng);
+                shuffle(&mut order, &mut rng);
             }
             order
         })
         .collect();
-    let mut packs = Vec::with_capacity(seats * 6);
-    for round in 0..6 {
-        for order in &turns {
-            packs.push(pack(products[order[round]], rng)?);
-        }
-    }
-    Ok(packs)
+    each_round(6, seats, seeds, |round, seat, rng| {
+        pack(products[turns[seat][round]], rng)
+    })
 }
 
 fn complete(set: &str, eligible: &impl Fn(CardIndex) -> bool) -> Result<&'static Product, String> {
