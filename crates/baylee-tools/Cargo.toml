@@ -13,6 +13,9 @@ workspace = true
 
 [dependencies]
 baylee-cards-codegen.workspace = true
+# The ban lists' pages; without the compiled list, which needs the registry.
+baylee-banlists = { path = "../baylee-banlists", default-features = false }
+baylee-cardtext.workspace = true
 # The deck row grammar and the ledger, for the showcase decks (`site showcase`);
 # both are in the graph through codegen already.
 baylee-core.workspace = true

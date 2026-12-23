@@ -1,188 +1,199 @@
-//! Read-only council check. Never follow links in the page, evaluate its
-//! contents, or install a scraped list as a game rule.
-use anyhow::{Context, Result, ensure};
-use baylee_cards_codegen::stubgen::slug;
-use regex::Regex;
-use std::{collections::BTreeSet, fs, io::Read, path::Path, time::Duration};
-use time::{Date, Month, OffsetDateTime};
+//! The European Highlander council's page against the list this checkout
+//! compiles. A gateway puts a changed list into force by itself
+//! (`docs/banlists-and-formats.md` §"European Highlander"); this says when
+//! the list a new gateway starts from is behind. Only read, never installed.
 
-const SOURCE: &str = "https://europeanhighlander.eu/rules/";
-const MAX_BYTES: u64 = 1024 * 1024;
+use anyhow::{Context, Result, anyhow, ensure};
+use baylee_banlists::council::{self, Group, List, Ruling, SOURCE};
+use baylee_banlists::{fetch, page};
+use baylee_cards_codegen::stubgen::slug;
+use baylee_cards_index::ROWS;
+use std::{collections::BTreeMap, fs, path::Path};
+use time::{Date, OffsetDateTime};
+
 const SNAPSHOT: &str = "crates/cards/src/formats/highlander.rs";
 
-type Names = BTreeSet<String>;
+/// A card's constant and what the council says of it.
+type Rulings = BTreeMap<String, String>;
 
 pub(super) fn run(root: &Path) -> Result<()> {
-    let expected = snapshot(&fs::read_to_string(root.join(SNAPSHOT))?)?;
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .max_redirects(0)
-        .timeout_global(Some(Duration::from_secs(20)))
-        .build()
-        .into();
-    let mut response = agent
-        .get(SOURCE)
-        .header(
-            "User-Agent",
-            "Baylee-Highlander/1 (+https://github.com/AceVik/baylee)",
-        )
-        .header("Accept", "text/html")
-        .call()
-        .map_err(|_| anyhow::anyhow!("could not reach {SOURCE}"))?;
+    let ours = snapshot(&fs::read_to_string(root.join(SNAPSHOT))?)?;
+    let html = fetch::page(SOURCE).map_err(|why| anyhow!(why))?;
+    let list = read(&html)?;
+    let theirs = rulings(&list)?;
+    let said: Vec<String> = differences(&ours, &theirs);
     ensure!(
-        response.status().as_u16() == 200,
-        "unexpected response from {SOURCE}"
+        said.is_empty(),
+        "review {SNAPSHOT} against {SOURCE}:\n  {}",
+        said.join("\n  ")
     );
-    let mut page = String::new();
-    let count = response
-        .body_mut()
-        .as_reader()
-        .take(MAX_BYTES + 1)
-        .read_to_string(&mut page)?;
-    ensure!(count as u64 <= MAX_BYTES, "council page exceeds one MiB");
-    let current = council(&page)?;
-    let added: Vec<_> = current.difference(&expected).collect();
-    let removed: Vec<_> = expected.difference(&current).collect();
-    ensure!(
-        added.is_empty() && removed.is_empty(),
-        "review {SNAPSHOT} against {SOURCE}. New bans {added:?}, removed bans {removed:?}"
-    );
-    check_trials(OffsetDateTime::now_utc().date())?;
-    println!("{} European Highlander bans match {SOURCE}", current.len());
+    check_trials(&list, OffsetDateTime::now_utc().date())?;
+    println!("{} European Highlander rulings match {SOURCE}", ours.len());
     Ok(())
+}
+
+fn read(html: &str) -> Result<List> {
+    let lines = page::lines(html);
+    council::section(&lines)
+        .and_then(council::read)
+        .map_err(|why| anyhow!("{SOURCE}: {why}"))
+}
+
+fn rulings(list: &List) -> Result<Rulings> {
+    list.iter()
+        .map(|(oracle_id, ruling)| {
+            let row = ROWS
+                .iter()
+                .find(|row| row.oracle_id == oracle_id)
+                .context("the reader names a card nobody knows")?;
+            let said = match ruling {
+                Ruling::Banned { group } => match group {
+                    Group::Power => "banned".to_owned(),
+                    Group::Dexterity => "banned, dexterity".to_owned(),
+                    Group::Policy => "banned, policy".to_owned(),
+                },
+                Ruling::Trial { from, until } => format!("trial {from} to {until}"),
+            };
+            Ok((slug(row.name).to_ascii_uppercase(), said))
+        })
+        .collect()
+}
+
+fn differences(ours: &Rulings, theirs: &Rulings) -> Vec<String> {
+    let word = |side: &Rulings, card: &String| {
+        side.get(card)
+            .map_or_else(|| "nothing".to_owned(), Clone::clone)
+    };
+    let mut cards: Vec<&String> = ours.keys().chain(theirs.keys()).collect();
+    cards.sort_unstable();
+    cards.dedup();
+    cards
+        .into_iter()
+        .map(|card| (card, word(ours, card), word(theirs, card)))
+        .filter(|(_, ours, theirs)| ours != theirs)
+        .map(|(card, ours, theirs)| format!("{card}: here {ours}, there {theirs}"))
+        .collect()
 }
 
 /// An unchanged page must not silently extend an expired council trial.
-fn check_trials(today: Date) -> Result<()> {
-    let review = Date::from_calendar_date(2027, Month::February, 15)?;
+fn check_trials(list: &List, today: Date) -> Result<()> {
+    let over = list.iter().find_map(|(_, ruling)| match ruling {
+        Ruling::Trial { until, .. } if until <= today => Some(until),
+        _ => None,
+    });
     ensure!(
-        today < review,
-        "review Skullclamp and Sensei's Divining Top at {SOURCE} after the {review} trials"
+        over.is_none(),
+        "a trial ended on {}: review {SOURCE}",
+        over.map_or_else(String::new, |until| until.to_string())
     );
     Ok(())
 }
 
-fn snapshot(source: &str) -> Result<Names> {
-    let (_, rows) = source
-        .split_once("const EUROPEAN_BANS: &[CardIndex] = &[")
-        .context("missing European Highlander snapshot")?;
-    let (rows, _) = rows.split_once("];").context("incomplete snapshot")?;
-    let mut names = Names::new();
-    for row in rows.split(',').map(str::trim).filter(|row| !row.is_empty()) {
-        let name = row
-            .strip_prefix("index::")
-            .context("unexpected ban entry")?;
-        ensure!(names.insert(name.to_owned()), "duplicate in {SNAPSHOT}");
-    }
-    ensure!(!names.is_empty(), "empty snapshot");
-    Ok(names)
-}
-
-/// Only accept the council's known list markup. A change to a category,
-/// trial or layout needs human review regardless of which cards it names.
-fn council(page: &str) -> Result<Names> {
-    let (_, body) = page
-        .split_once(r#"<div class="euhl-banlist">"#)
-        .context("missing council ban list")?;
-    let (body, _) = body
-        .split_once("</div>")
-        .context("incomplete council ban list")?;
-    let (cards, categories) = body
-        .split_once("<h3>Category restrictions</h3>")
-        .context("council categories changed")?;
-    ensure!(
-        categories.matches("<li>").count() == 3
-            && categories.contains(">All ante cards</a>")
-            && categories.contains(">All Conspiracy cards</a>")
-            && categories.contains(">All cards that introduce stickers or Attractions</a>"),
-        "review category restrictions at {SOURCE}"
-    );
-    let link = Regex::new(r#"^<a href=['"]https://scryfall\.com/card/[^>]+>([^<>]{1,160})</a>$"#)?;
-    let mut bans = Names::new();
-    let mut trials = Names::new();
-    for entry in cards.split("<li>").skip(1) {
-        let (entry, _) = entry
-            .split_once("</li>")
-            .context("unterminated council entry")?;
-        let (entry, set) =
-            if let Some(trial) = entry.strip_prefix(r#"<span class="euhl-trial-card">* "#) {
-                (
-                    trial
-                        .strip_suffix("</span>")
-                        .context("unrecognised trial")?,
-                    &mut trials,
-                )
-            } else {
-                (entry, &mut bans)
-            };
-        let capture = link.captures(entry).context("unrecognised council entry")?;
-        let name = capture[1].replace("&#8217;", "'").replace("&#039;", "'");
-        let key = slug(&name).to_ascii_uppercase();
+/// The compiled list, read from its source: the registry takes minutes to
+/// compile, and this only needs its names.
+fn snapshot(source: &str) -> Result<Rulings> {
+    let rows = |name: &str| -> Result<Vec<String>> {
+        let (_, after) = source
+            .split_once(&format!("pub const {name}: "))
+            .with_context(|| format!("{SNAPSHOT} has no {name}"))?;
+        let (_, after) = after.split_once("&[").context("no list")?;
+        let (_, after) = after.split_once("&[").context("no entries")?;
+        let (body, _) = after.split_once("];").context("the list does not end")?;
+        Ok(body
+            .split("index::")
+            .skip(1)
+            .map(|row| row.trim().trim_end_matches(',').to_owned())
+            .collect())
+    };
+    let mut out = Rulings::new();
+    for card in rows("EUROPEAN_BANS")? {
         ensure!(
-            !key.is_empty() && set.insert(key),
-            "empty or duplicate council card"
+            out.insert(card.clone(), "banned".into()).is_none(),
+            "{card} is in {SNAPSHOT} twice"
         );
     }
-    ensure!(
-        trials == Names::from(["SENSEI_S_DIVINING_TOP".into(), "SKULLCLAMP".into()])
-            && cards
-                .matches(r#"<strong class="euhl-trial-allowed">allowed</strong>"#)
-                .count()
-                == trials.len()
-            && cards.matches("February 15th, 2027").count() == trials.len()
-            && trials.is_disjoint(&bans),
-        "review trial rulings at {SOURCE}"
-    );
-    ensure!(
-        !bans.is_empty() && bans.len() + trials.len() == cards.matches("mtg-card-link").count(),
-        "incomplete council entries"
-    );
-    Ok(bans)
+    for (name, group) in [
+        ("EUROPEAN_DEXTERITY", "dexterity"),
+        ("EUROPEAN_POLICY", "policy"),
+    ] {
+        for card in rows(name)? {
+            let said = out
+                .get_mut(&card)
+                .with_context(|| format!("{card} is in {name} and not banned"))?;
+            *said = format!("banned, {group}");
+        }
+    }
+    for row in rows("EUROPEAN_TRIALS")? {
+        let words: Vec<&str> = row
+            .split(['"', ',', '(', ')'])
+            .map(str::trim)
+            .filter(|word| !word.is_empty())
+            .collect();
+        let [card, from, until] = words[..] else {
+            anyhow::bail!("a trial in {SNAPSHOT} is not understood: {row}");
+        };
+        out.insert(card.to_owned(), format!("trial {from} to {until}"));
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use time::Month;
 
-    const PAGE: &str = r#"<div class="euhl-banlist">
-    <strong class="euhl-trial-allowed">allowed</strong> February 15th, 2027.
-    <strong class="euhl-trial-allowed">allowed</strong> February 15th, 2027.
-    <ul><li><a href='https://scryfall.com/card/1' class='mtg-card-link'>Thassa&#8217;s Oracle</a></li>
-    <li><span class="euhl-trial-card">* <a href='https://scryfall.com/card/2' class='mtg-card-link'>Skullclamp</a></span></li>
-    <li><span class="euhl-trial-card">* <a href='https://scryfall.com/card/3' class='mtg-card-link'>Sensei&#8217;s Divining Top</a></span></li></ul>
-    <h3>Category restrictions</h3>
-    <ul><li><a>All ante cards</a></li><li><a>All Conspiracy cards</a></li>
-    <li><a>All cards that introduce stickers or Attractions</a></li></ul></div>"#;
-
-    #[test]
-    fn excludes_the_two_allowed_trials_and_normalizes_punctuation() {
-        assert_eq!(
-            council(PAGE).unwrap(),
-            Names::from(["THASSA_S_ORACLE".into()])
-        );
-        let local = snapshot(include_str!("../../cards/src/formats/highlander.rs")).unwrap();
-        assert!(local.contains("THASSA_S_ORACLE"));
-        assert!(!local.contains("SKULLCLAMP"));
+    fn source() -> &'static str {
+        include_str!("../../cards/src/formats/highlander.rs")
     }
 
     #[test]
-    fn incomplete_changed_or_unexpected_markup_requires_review() {
-        for invalid in [
-            PAGE.replace("</div>", ""),
-            PAGE.replace("allowed", "banned"),
-            PAGE.replace("2027", "2028"),
-            PAGE.replace("scryfall.com", "example.com"),
-            PAGE.replace("Conspiracy", "Something else"),
-            PAGE.replace("<li>", "<li class='new'>"),
+    fn the_checkouts_list_is_read_with_its_groups_and_trials() {
+        let ours = snapshot(source()).unwrap();
+        for (card, said) in [
+            ("THASSA_S_ORACLE", "banned"),
+            ("CHAOS_ORB", "banned, dexterity"),
+            ("CRUSADE", "banned, policy"),
         ] {
-            assert!(council(&invalid).is_err());
+            assert_eq!(ours[card], said);
         }
+        assert!(ours["SKULLCLAMP"].starts_with("trial 20"));
+        assert!(snapshot("pub const EUROPEAN_BANS: &[CardIndex] = &[").is_err());
     }
 
     #[test]
-    fn an_unchanged_source_still_requires_review_when_the_trials_end() {
-        assert!(check_trials(Date::from_calendar_date(2027, Month::February, 14).unwrap()).is_ok());
-        assert!(
-            check_trials(Date::from_calendar_date(2027, Month::February, 15).unwrap()).is_err()
+    fn every_kind_of_difference_is_said() {
+        let of = |rows: &[(&str, &str)]| -> Rulings {
+            rows.iter()
+                .map(|(card, said)| ((*card).to_owned(), (*said).to_owned()))
+                .collect()
+        };
+        let ours = of(&[("A", "banned"), ("B", "banned"), ("C", "trial 1 to 2")]);
+        let theirs = of(&[("A", "banned"), ("C", "banned"), ("D", "banned")]);
+        assert_eq!(
+            differences(&ours, &theirs),
+            [
+                "B: here banned, there nothing",
+                "C: here trial 1 to 2, there banned",
+                "D: here nothing, there banned",
+            ]
         );
+        assert_eq!(differences(&ours, &ours), Vec::<String>::new());
+    }
+
+    #[test]
+    fn an_unchanged_source_still_requires_review_when_a_trial_ends() {
+        let mut list = List::default();
+        let day = |day| Date::from_calendar_date(2027, Month::February, day).unwrap();
+        let trial = Ruling::Trial {
+            from: day(1),
+            until: day(15),
+        };
+        list.put("Skullclamp", trial).unwrap();
+        assert_eq!(
+            rulings(&list).unwrap()["SKULLCLAMP"],
+            "trial 2027-02-01 to 2027-02-15"
+        );
+        assert!(check_trials(&list, day(14)).is_ok());
+        assert!(check_trials(&list, day(15)).is_err());
     }
 }
