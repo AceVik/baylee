@@ -209,6 +209,10 @@ fn grouped_vanguards_require_agreement_from_both_members() -> Result<()> {
     assert_eq!(members.len(), 2);
     let links = relations::links(&view, &pending, &state, &menu);
     assert_eq!(links.len(), 2);
+    let counts = relations::candidate_counts(&links, menu.candidates.len());
+    assert_eq!(counts[casts[0].candidate], Some([2, 0, 2, 0]));
+    assert_eq!(counts[casts[1].candidate], Some([2, 2, 2, 2]));
+    assert_eq!(counts.iter().flatten().count(), 2);
     for (index, cast) in casts.iter().enumerate() {
         assert!(links.contains(&relations::Link {
             candidate: cast.candidate,

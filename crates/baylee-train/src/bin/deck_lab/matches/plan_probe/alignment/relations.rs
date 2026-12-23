@@ -20,6 +20,58 @@ pub(in crate::matches::plan_probe) struct Link {
     pub entry_counter: Option<bool>,
 }
 
+/// Number of described partners, shared creature types (one per matching
+/// permanent), recognized trigger outcomes, and positive trigger matches.
+/// A candidate with no usable links has no vector. An unsupported printed
+/// ability contributes to the first two axes only.
+pub(in crate::matches::plan_probe) fn candidate_counts(
+    links: &[Link],
+    candidates: usize,
+) -> Vec<Option<[usize; 4]>> {
+    let mut rows = vec![None; candidates];
+    for link in links {
+        let row = rows[link.candidate].get_or_insert([0; 4]);
+        row[0] += link.copies;
+        if link.shared_type {
+            row[1] += link.copies;
+        }
+        if let Some(matches) = link.entry_counter {
+            row[2] += link.copies;
+            if matches {
+                row[3] += link.copies;
+            }
+        }
+    }
+    rows
+}
+
+#[test]
+fn counts_keep_known_misses_separate_from_unknowns_and_missing_rows() {
+    let link = |candidate, partner, copies, shared_type, entry_counter| Link {
+        candidate,
+        partner,
+        copies,
+        shared_type,
+        entry_counter,
+    };
+    let links = [
+        link(1, 4, 2, true, Some(true)),
+        link(1, 5, 1, false, Some(false)),
+        link(1, 6, 1, true, None),
+        link(2, 4, 2, false, Some(false)),
+        link(3, 6, 1, true, None),
+    ];
+    assert_eq!(
+        candidate_counts(&links, 4),
+        [
+            None,
+            Some([4, 3, 3, 2]),
+            Some([2, 0, 2, 0]),
+            Some([1, 1, 0, 0])
+        ]
+    );
+}
+
 fn creature_types(held: &HandObject) -> Option<SubtypeSet> {
     let def = card(held.card.index)?;
     let [face] = def.faces else { return None };
