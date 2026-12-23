@@ -322,9 +322,10 @@ impl Tx<'_> {
         {
             return Some(());
         }
-        if self
-            .lane_targets_second_group(&api, &p, spec, chain)
-            .is_some()
+        if self.lane_whole(&api, &p, chain).is_some()
+            || self
+                .lane_targets_second_group(&api, &p, spec, chain)
+                .is_some()
         {
             return Some(());
         }
@@ -383,6 +384,7 @@ impl Tx<'_> {
                 "TargetSpec::AnyPlayer"
                     | "TargetSpec::AnyOpponent"
                     | "TargetSpec::PlayerWhoAttackedThisTurn"
+                    | "TargetSpec::ActiveOpponent"
             )
         }) && chain.target_exact.is_none()
             && !chain.target_is_x
@@ -8349,6 +8351,7 @@ impl Tx<'_> {
                 "TargetSpec::AnyPlayer"
                     | "TargetSpec::AnyOpponent"
                     | "TargetSpec::PlayerWhoAttackedThisTurn"
+                    | "TargetSpec::ActiveOpponent"
             ) || t.starts_with("TargetSpec::Player(")
                 || t.starts_with("TargetSpec::OpponentWithMoreThan")
         });

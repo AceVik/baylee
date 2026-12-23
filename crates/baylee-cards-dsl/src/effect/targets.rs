@@ -349,6 +349,11 @@ pub enum TargetSpec {
     AnyTarget,
     /// A player or a permanent matching the filter, chosen from one union.
     PlayerOrObject(&'static Filter),
+    // Lane "targets", appended to preserve replay identities.
+    /// "Target opponent whose turn it is": the active player, who has to be an
+    /// opponent of the chooser. Nobody on the chooser's own turn or a
+    /// teammate's.
+    ActiveOpponent,
 }
 
 /// The permanent whose colors an instruction changes.
@@ -437,6 +442,10 @@ pub enum TargetRelation {
     DifferentNames,
     /// "… with equal toughness".
     SameToughness,
+    /// "One … of each card type": each target can be given a card type of its
+    /// own that no other target takes. A card with two types stands for
+    /// either, never for both.
+    OneOfEachCardType,
 }
 
 /// Who chooses targets without changing the spell or ability's controller.

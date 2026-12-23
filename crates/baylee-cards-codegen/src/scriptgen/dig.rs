@@ -3018,7 +3018,7 @@ impl Tx<'_> {
     /// where `Remembered` (or `Imprinted` when `use_imprinted`) names the bound
     /// `EventObject` (and its controller/owner is `PlayerRel::EventPlayer`).
     #[allow(clippy::too_many_lines)]
-    fn compile_event_object_step(
+    pub(super) fn compile_event_object_step(
         &mut self,
         api: &str,
         sp: &mut Params,
@@ -5116,6 +5116,7 @@ impl Tx<'_> {
                     "TargetSpec::AnyPlayer"
                         | "TargetSpec::AnyOpponent"
                         | "TargetSpec::PlayerWhoAttackedThisTurn"
+                        | "TargetSpec::ActiveOpponent"
                 )
             );
         }

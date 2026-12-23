@@ -11137,6 +11137,9 @@ impl Tx<'_> {
     }
 
     pub(super) fn amount_or_count_ext(&mut self, raw: &str) -> Option<String> {
+        if self.carried_count.as_deref() == Some(raw.trim()) {
+            return Some("Amount::EventAmount".to_string());
+        }
         if raw.trim() == "AFLifeLost"
             && self.chain_prev_lose_life
             && self.svars.get("AFLifeLost").map(|s| s.trim()) == Some("Number$0")
@@ -19232,6 +19235,7 @@ impl Tx<'_> {
                 "TargetSpec::AnyPlayer"
                     | "TargetSpec::AnyOpponent"
                     | "TargetSpec::PlayerWhoAttackedThisTurn"
+                    | "TargetSpec::ActiveOpponent"
                     | "TargetSpec::Player(PlayerRel::Chosen)"
             )
         });
@@ -19996,6 +20000,7 @@ impl Tx<'_> {
             let next_sub = sp.take("SubAbility");
             if let Some(step_effects) = self
                 .values_after_destroying(&s_api, &mut sp, kind, target)
+                .or_else(|| self.lane_carried_count(&s_api, &mut sp, kind))
                 .or_else(|| self.try_remembered_this_way_counted(&s_api, &mut sp, kind, chain))
             {
                 if let Some(prev) = pending_cond.take() {

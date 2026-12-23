@@ -2185,7 +2185,8 @@ impl HeuristicAgent {
                         | baylee_cards_dsl::TriggerRemember::EachCreatedToken
                         | baylee_cards_dsl::TriggerRemember::SacrificedObject
                         | baylee_cards_dsl::TriggerRemember::EachExiledThisWay
-                        | baylee_cards_dsl::TriggerRemember::TargetController,
+                        | baylee_cards_dsl::TriggerRemember::TargetController
+                        | baylee_cards_dsl::TriggerRemember::Counting(_),
                     ..
                 }
                 | Effect::RegisterDelayedTrigger {
@@ -2201,7 +2202,8 @@ impl HeuristicAgent {
                         | baylee_cards_dsl::TriggerRemember::EachCreatedToken
                         | baylee_cards_dsl::TriggerRemember::SacrificedObject
                         | baylee_cards_dsl::TriggerRemember::EachExiledThisWay
-                        | baylee_cards_dsl::TriggerRemember::TargetController,
+                        | baylee_cards_dsl::TriggerRemember::TargetController
+                        | baylee_cards_dsl::TriggerRemember::Counting(_),
                     ..
                 }
                 | Effect::RegisterDelayedTrigger {
@@ -3418,6 +3420,7 @@ impl HeuristicAgent {
                     TargetSpec::AnyPlayer
                     | TargetSpec::AnyOpponent
                     | TargetSpec::PlayerWhoAttackedThisTurn
+                    | TargetSpec::ActiveOpponent
                     | TargetSpec::OpponentWithMoreThanActivePlayer(_)
                     | TargetSpec::OpponentWithMoreThanPlayer(..) => match aim {
                         Aim::Player(p) => Some(vec![p]),
@@ -3881,6 +3884,7 @@ impl HeuristicAgent {
             | Effect::InsteadOfGraveyard { .. }
             | Effect::LinkRemembered
             | Effect::HoldRemembered(_)
+            | Effect::HoldRememberedWhereFound
             | Effect::NameOf { .. }
             | Effect::ExileChosenFromHandWithSourceAndCast(_) => 0,
             _ => return None,
@@ -4836,7 +4840,10 @@ impl HeuristicAgent {
                 return self
                     .choose_own_hand_worth(view, filter, min, max_n, movement, then, evaluation);
             }
-            ChooseZone::Hand(_) | ChooseZone::Found | ChooseZone::Remembered => return Some(180),
+            ChooseZone::Hand(_)
+            | ChooseZone::Found
+            | ChooseZone::Remembered
+            | ChooseZone::HandOrTargets(_) => return Some(180),
             _ => {}
         }
         let candidates = self.choose_public_candidates(view, zone, filter, origin, aim)?;
@@ -4961,7 +4968,10 @@ impl HeuristicAgent {
                     }
                 }
             }
-            ChooseZone::Hand(_) | ChooseZone::Found | ChooseZone::Remembered => {}
+            ChooseZone::Hand(_)
+            | ChooseZone::Found
+            | ChooseZone::Remembered
+            | ChooseZone::HandOrTargets(_) => {}
         }
         Some(candidates)
     }

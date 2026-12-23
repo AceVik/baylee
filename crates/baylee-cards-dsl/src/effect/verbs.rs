@@ -1548,6 +1548,7 @@ impl Effect {
             | Effect::WishFromOutside { .. }
             | Effect::LinkRemembered
             | Effect::HoldRemembered(_)
+            | Effect::HoldRememberedWhereFound
             | Effect::RevealTwoFromOutside { .. }
             | Effect::NameOf { .. }
             | Effect::ExileNamed { .. }

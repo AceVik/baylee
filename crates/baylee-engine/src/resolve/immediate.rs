@@ -658,6 +658,10 @@ pub(super) fn exec_immediate(
             exiled_with::hold_remembered(state, res, from);
             None
         }
+        Effect::HoldRememberedWhereFound => {
+            exiled_with::hold_remembered_where_found(state, res);
+            None
+        }
         Effect::WishFromOutside {
             filter,
             may,

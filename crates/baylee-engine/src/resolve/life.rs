@@ -1806,6 +1806,7 @@ pub(super) fn recipients(
         TargetSpec::AnyPlayer
         | TargetSpec::AnyOpponent
         | TargetSpec::PlayerWhoAttackedThisTurn
+        | TargetSpec::ActiveOpponent
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
         | TargetSpec::OpponentWithMoreThanPlayer(..) => players(res.target_players).collect(),
         // "This creature": the source, which nothing chose (#147, the rule

@@ -7567,7 +7567,7 @@ impl Tx<'_> {
         ))
     }
 
-    fn effect_phase_delayed_trigger(
+    pub(super) fn effect_phase_delayed_trigger(
         &mut self,
         tp: &mut Params,
         dur_raw: Option<&str>,

@@ -4190,8 +4190,11 @@ creatures controlled by different players", "that share a creature type",
 `.with_constraint(TargetConstraint::Related(TargetRelation::…))`:
 `DifferentControllers`, `SharesCardType` (kindred counts),
 `SharesPermanentType` (kindred doesn't), `SharesCreatureType`,
-`DifferentNames`, `SameToughness`. Permanents and cards
-only, never players. The controller names them one at a time, each step
+`DifferentNames`, `SameToughness`, `OneOfEachCardType` ("up to one target
+nonland card of each card type": every target can be given a card type no other
+target takes, so an artifact creature stands for the artifact or for the
+creature, and `up_to(spec, 8)` is one of each of the eight types a nonland card
+can have). Permanents and cards only, never players. The controller names them one at a time, each step
 offering only what still leads to a complete group; an effect on every target
 of the group acts on all of them, and `Effect::ExchangeControl` takes the first
 two. A relation between two *different* groups is a filter of the second one
@@ -4205,8 +4208,8 @@ offered (a spell's since rules revision 6, a trigger's always).
 255)`, "two target opponents" `exactly(TargetSpec::AnyOpponent, 2)`; the
 effects then name them all as `PlayerRel::Chosen`. `DrawCardsFor`,
 `DiscardHand`, `DiscardForPlayers`, `DiscardAmountForPlayers`, `Mill`,
-`LoseLife`, `GainLifeFor`, `SacrificeFilter`, `SacrificeAmountForPlayers` and
-`ExileGraveyard` act on each of them in turn order. What acts on one player
+`LoseLife`, `GainLifeFor`, `SacrificeFilter`, `SacrificeAmountForPlayers`,
+`ExileGraveyard` and `ExileTop` act on each of them in turn order. What acts on one player
 (`SearchLibraryOf`, `ScryFor`, a coin, `YouAndTargetOpponent`) goes inside
 `ForEachPlayer { players: PlayerRel::Chosen, .. }` with
 `PlayerRel::EventPlayer`, and so does an amount that differs from one player
@@ -5554,6 +5557,11 @@ the resolving source permanent's incarnation remains on the battlefield.
   battlefield". The exile goes into the `first` of a `CaptureAffected` under
   `Condition::SourceInZone(ZoneRef::Battlefield)`, because a source that is
   gone exiles nothing. For permanents use `ExileUntil`.
+- `ChooseZone::HandOrTargets(player)` — one choice over the player's hand and
+  the permanents the ability targets: "you may exile a nonland card from their
+  hand or the chosen creature". The filter is asked of the hand alone. With
+  `Effect::HoldRememberedWhereFound` in the place of `HoldRemembered(from)`,
+  each card goes back to the zone it was exiled from.
 - `Filter::AttachedToBySource` in `ExileAll`, `ReturnAllToHand`,
   `ReturnAllOwnedToHand` and `PutInLibrary` — "exile enchanted creature", said by
   an ability whose cost sacrifices the Aura: the permanent the source is attached
@@ -6304,7 +6312,10 @@ resolves:
 - `remember`: `TriggerRemember` (`None`, `Source`, `FirstTarget`, `EachTarget`,
   `EventObject`, `EventSubject`, `EachCreatedToken`, `SacrificedObject`,
   `EachExiledThisWay`), binding `TargetSpec::EventObject` and LKI power /
-  toughness / mana value / controller onto the reflexive stack object.
+  toughness / mana value / controller onto the reflexive stack object. Or
+  `Counting(&Amount)`: a number only this resolution can count, which the
+  trigger has as its `Amount::EventAmount` ("at the beginning of the next
+  upkeep, create a token for each creature returned to your hand this way").
 
 **Generalized delayed triggers (`CR 603.7`, `CR 603.4`).**
 `Effect::RegisterDelayedTrigger { when, condition, targets, remember, effects }`
@@ -6988,3 +6999,23 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
   deals. "Deals exactly 1 damage to you" is about one player and needs no
   trigger of its own: `Trigger::DealsDamageToPlayer` with a condition on
   `Amount::EventAmount`.
+
+### The opponent whose turn it is, and casts within a total (23.12.2026)
+
+- `TargetSpec::ActiveOpponent` is "target opponent whose turn it is": the
+  active player, if that is an opponent of the chooser. On the chooser's own
+  turn an ability that needs it has no target and can't be activated.
+- A player other than the controller casts mid-resolution with
+  `Effect::Play { source: PlaySource::Zone { zone, owner: PlayerRel::Chosen },
+  controller: PlayerRel::Chosen, .. }`. "If they do, you copy that spell" is
+  `CopySpellOrAbility` with `TargetSpec::EventObject` in an
+  `Effect::ForEachRemembered` behind it, inside the capture described under
+  "if you cast a spell this way".
+- `PlayCostMode::WithoutPayingWithinTotal(n)` is "you may cast any number of
+  spells with total mana value n or less from among them without paying their
+  mana costs", with `PlayCount::All`: each offer lists what still fits, by the
+  mana value of the face being cast with X = 0, and each spell cast takes its
+  mana value from what is left.
+- A −X loyalty ability with `TargetReq::x_targets(spec)` or `up_to_x(spec)`
+  ("[−X]: Untap X target artifacts") asks for X first and then for the targets;
+  `x_targets` offers no greater X than there are targets for.

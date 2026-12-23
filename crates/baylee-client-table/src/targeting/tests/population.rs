@@ -235,6 +235,7 @@ fn the_pools_targets_are_a_population_this_client_can_read() {
                     | TargetSpec::CardInGraveyardBelowValue(f, _, _)
                     | TargetSpec::ObjectOrCardInAnyGraveyard(f) => *f,
                     TargetSpec::PlayerWhoAttackedThisTurn
+                    | TargetSpec::ActiveOpponent
                     | TargetSpec::OpponentWithMoreThanActivePlayer(_)
                     | TargetSpec::OpponentWithMoreThanPlayer(..) => &Filter::Any,
                 };

@@ -997,6 +997,7 @@ impl Tx<'_> {
                             "TargetSpec::AnyPlayer"
                                 | "TargetSpec::AnyOpponent"
                                 | "TargetSpec::PlayerWhoAttackedThisTurn"
+                                | "TargetSpec::ActiveOpponent"
                         )
                     ) =>
             {
@@ -2193,6 +2194,7 @@ impl Tx<'_> {
                     "TargetSpec::AnyPlayer"
                         | "TargetSpec::AnyOpponent"
                         | "TargetSpec::PlayerWhoAttackedThisTurn"
+                        | "TargetSpec::ActiveOpponent"
                 )
                 && !t.starts_with("TargetSpec::Player(")
         });

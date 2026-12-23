@@ -87,6 +87,7 @@ fn modal_target_may_include_permanent(spec: &str) -> bool {
         "TargetSpec::AnyPlayer"
             | "TargetSpec::AnyOpponent"
             | "TargetSpec::PlayerWhoAttackedThisTurn"
+            | "TargetSpec::ActiveOpponent"
     ) && !spec.starts_with("TargetSpec::Player(")
         && !spec.starts_with("TargetSpec::Spell(")
         && !spec.starts_with("TargetSpec::SpellOrAbility(")
@@ -1403,16 +1404,17 @@ impl Tx<'_> {
         if !spec.cost_reduction.is_empty() {
             return self.deny("`ReduceCost$` on a loyalty ability".to_string());
         }
-        if spec.chain.target_is_x
-            || spec.chain.target_up_to_x
-            || spec.chain.has_times_kicked_target()
-        {
-            return self.deny("`TargetMin$/TargetMax$ X` on a loyalty ability".to_string());
-        }
         let Some(raw_cost) = spec.cost.as_deref() else {
             return self.deny("a loyalty ability with no `Cost$`".to_string());
         };
         let delta = self.parse_loyalty_cost(raw_cost)?;
+        // An X in the number of targets is the X of the cost or nobody's.
+        if ((spec.chain.target_is_x || spec.chain.target_up_to_x)
+            && delta != baylee_cards_dsl::AbilityDef::LOYALTY_MINUS_X)
+            || spec.chain.has_times_kicked_target()
+        {
+            return self.deny("`TargetMin$/TargetMax$ X` on a loyalty ability".to_string());
+        }
         let effects = format!("&[{only_if}{}]", spec.chain.effects.join(", "));
         let targets = self.resolve_spec_target_suffix(spec)?;
         let second_targets = Self::second_target_req_expr(&spec.chain)

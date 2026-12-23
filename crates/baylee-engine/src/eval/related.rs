@@ -67,6 +67,10 @@ pub(crate) fn holds(relation: TargetRelation, group: &[&GameObject]) -> bool {
         TargetRelation::SameToughness => {
             every_two(|a, b| a.characteristics().toughness == b.characteristics().toughness)
         }
+        TargetRelation::OneOfEachCardType => {
+            let types: Vec<TypeSet> = group.iter().map(types).collect();
+            each_takes_one(&types, TypeSet::EMPTY)
+        }
         TargetRelation::SharesCardType => !common.is_empty(),
         // CR 110.4a: kindred is a card type and no permanent type.
         TargetRelation::SharesPermanentType => !common.difference(TypeSet::KINDRED).is_empty(),
@@ -77,6 +81,28 @@ pub(crate) fn holds(relation: TargetRelation, group: &[&GameObject]) -> bool {
             })
             .is_empty(),
     }
+}
+
+/// Whether each of `left` can take one of its card types that is neither in
+/// `taken` nor taken by another (CR 205.2a lists the types).
+fn each_takes_one(left: &[TypeSet], taken: TypeSet) -> bool {
+    const KINDS: [TypeSet; 9] = [
+        TypeSet::ARTIFACT,
+        TypeSet::BATTLE,
+        TypeSet::CREATURE,
+        TypeSet::ENCHANTMENT,
+        TypeSet::INSTANT,
+        TypeSet::KINDRED,
+        TypeSet::LAND,
+        TypeSet::PLANESWALKER,
+        TypeSet::SORCERY,
+    ];
+    let Some((next, rest)) = left.split_first() else {
+        return true;
+    };
+    KINDS.into_iter().any(|kind| {
+        next.contains(kind) && !taken.contains(kind) && each_takes_one(rest, taken.union(kind))
+    })
 }
 
 /// The targets of an announced group that its relation leaves legal as the

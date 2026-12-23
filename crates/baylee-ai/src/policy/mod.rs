@@ -17,6 +17,7 @@ use baylee_view::{CardIdentity, PlayerView};
 use crate::HeuristicAgent;
 
 mod full_casts;
+mod hand_or_target;
 mod library_exile;
 mod mana_effects;
 mod x_exact;
@@ -969,6 +970,12 @@ impl HeuristicAgent {
             && min == 1
             && max == 1
             && let Some(answer) = library_exile::choose(self, view, options, context)
+        {
+            return Some(answer);
+        }
+        if prompt == ChoicePrompt::Generic
+            && max > 0
+            && let Some(answer) = hand_or_target::choose(self, view, options, context)
         {
             return Some(answer);
         }
@@ -3045,6 +3052,12 @@ pub(crate) fn removal(effect: &Effect) -> bool {
             | Effect::ExileTargetsWithCounters { .. }
             | Effect::ExileTargetsWithSource
             | Effect::PutTargetOnBottomOfLibrary
+            // "… or the chosen creature": the target is among what goes.
+            | Effect::ChooseCard {
+                zone: baylee_cards_dsl::ChooseZone::HandOrTargets(_),
+                movement: baylee_cards_dsl::ChooseMove::Exile,
+                ..
+            }
     ) || (!matches!(
         effect,
         Effect::WithSecondTarget(..) | Effect::WithThirdTarget(..)

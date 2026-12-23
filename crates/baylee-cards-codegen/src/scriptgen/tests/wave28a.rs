@@ -199,14 +199,14 @@ fn up_to_one_suspect_clone_and_activated_x_targets() {
         magus.abilities[0]
     );
 
-    // Refusals: X-targets on activated without X cost; X-targets on loyalty ability;
+    // Refusals: X-targets on activated without X cost; X-targets on a loyalty cost without X;
     // up-to-one AlterAttribute on non-Suspected (Prepared).
     for bad in [
         "Name:ActivatedXNoCost\nManaCost:2 U\nTypes:Creature\nPT:1/1\n\
          A:AB$ Untap | Cost$ 2 T | ValidTgts$ Land | TargetMin$ X | TargetMax$ X\n\
          SVar:X:Count$xPaid",
         "Name:LoyaltyXTargets\nManaCost:3 U\nTypes:Planeswalker\nLoyalty:4\n\
-         A:AB$ Untap | Cost$ SubCounter<X/LOYALTY> | Planeswalker$ True | ValidTgts$ Land | TargetMin$ X | TargetMax$ X\n\
+         A:AB$ Untap | Cost$ SubCounter<1/LOYALTY> | Planeswalker$ True | ValidTgts$ Land | TargetMin$ X | TargetMax$ X\n\
          SVar:X:Count$xPaid",
         "Name:UpToOnePrepared\nManaCost:1 W\nTypes:Instant\n\
          A:SP$ AlterAttribute | ValidTgts$ Creature | TargetMin$ 0 | TargetMax$ 1 | Attributes$ Prepared | Activate$ True",

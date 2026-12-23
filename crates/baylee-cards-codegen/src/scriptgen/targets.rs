@@ -2087,6 +2087,9 @@ impl Tx<'_> {
         if valid == "Player.attackedWithCreaturesThisTurn" {
             return Some("TargetSpec::PlayerWhoAttackedThisTurn".to_string());
         }
+        if valid == "Player.Opponent+Active" {
+            return Some("TargetSpec::ActiveOpponent".to_string());
+        }
         if matches!(
             valid,
             "Player,Planeswalker"
@@ -2804,6 +2807,7 @@ impl Tx<'_> {
                     | "TargetSpec::AnyPlayer"
                     | "TargetSpec::AnyOpponent"
                     | "TargetSpec::PlayerWhoAttackedThisTurn"
+                    | "TargetSpec::ActiveOpponent"
             )
         );
         let object_target = target.is_some_and(|t| {
