@@ -514,6 +514,10 @@ pub(crate) const OFFERS_A_CHOICE: &[&str] = &[
     "revert_cost: Some(",
     "grant_zone_permission: true",
     "ActivatesAsThoughWithHaste",
+    // The player may keep what the creature attacks (CR 508.7).
+    "ReselectAttacked",
+    // `TriggerModes`: the condition allows more modes and asks for none.
+    "max: IfCondition {",
 ];
 
 /// Whether a target count of the compiled definition runs between two
@@ -579,6 +583,9 @@ pub(crate) fn check_optional_clauses_are_offered(
             || f.escape.is_some()
             || f.impending.is_some()
             || f.gift.is_some()
+            // "You may choose both instead": more modes, as many as wanted.
+            || f.modes_instead
+                .is_some_and(|instead| instead.choose.min < instead.choose.max)
             || f.has_face_down_cast()
     }) {
         return;
@@ -1162,6 +1169,8 @@ pub(crate) fn check_scope_matches_the_text(
                 || built.contains("ControlledCount { who: FirstTargetPlayerOrController")
                 || built.contains("ControlledCount { who: TargetPlayerOrController")))
         || built.contains("OpponentControlCountAtMost(")
+        // The planeswalker an attack was declared at.
+        || built.contains("PlaneswalkerOf(EachOpponent)")
         || built.contains("PayLifeForPtCapWhiteOpponents")
         // These restrict the controller of the effect/spell/ability,
         // rather than the controller of a permanent selected by a filter.
