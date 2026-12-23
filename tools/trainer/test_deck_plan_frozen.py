@@ -11,7 +11,7 @@ import torch
 from torch.nn import functional as F
 
 import model4 as M4
-from cast_relation4 import CastRelationProjection
+from cast_relation4 import CastRelationProjection, ManaCastProjection
 from dataset4 import padded_stack
 from deck_plan4 import DeckPlanProjection
 from model4.candidate import score_candidate_hidden
@@ -84,6 +84,9 @@ class FrozenDeckPlanTests(unittest.TestCase):
         return worst
 
     def test_e11_frozen_policy(self):
+        # This isolated parity test needs no telemetry. On macOS an outstanding
+        # ORT upload can race its logger's teardown after unittest finishes.
+        ort.disable_telemetry_events()
         root = Path(os.environ["BAYLEE_DECK_FROZEN_ROOT"])
         self.assertTrue(root.is_absolute())
         torch.set_num_threads(1)
@@ -106,9 +109,11 @@ class FrozenDeckPlanTests(unittest.TestCase):
                 self._check_cast_margin(net, cases, samples["casts"], samples["elf_casts"])
             self._check_batch(net, session, list(samples.values()))
         margins = self._check_payoff(net, session, cases, samples)
-        self._check_mana_casts(net, session, cases, samples)
+        mana = self._check_mana_casts(net, session, cases, samples)
         if len(samples) == 13 and len(margins) == 4:
             self._check_cast_batch(net, cases, samples, margins)
+        if len(samples) == 13 and len(mana) == 4:
+            self._check_cast_batch(net, cases, samples, mana, ManaCastProjection)
 
     def _cast_indices(self, casts, inputs, known):
         # Rust supplies a fixed spell order independent of the order in hand.
@@ -161,7 +166,7 @@ class FrozenDeckPlanTests(unittest.TestCase):
             self.assertIs(link["entry_counter"], vanguard and candidate == b)
             self.assertIs(link["mana_cast_counter"], None if vanguard else False)
 
-    def _score_casts(self, net, inputs, rows):
+    def _score_casts(self, net, inputs, rows, projection=CastRelationProjection):
         args = tuple(inputs[name] for name in M4.INPUT_NAMES)
         board, pad = net.encode_board(*args[:8], inputs["entity_rules"])
         read = {}
@@ -169,7 +174,7 @@ class FrozenDeckPlanTests(unittest.TestCase):
         hidden = read["candidate_hidden"]
         width = hidden.size(1)
         mask = inputs["cand_mask"][:, :width]
-        x = hidden.new_full((*mask.shape, 4), float("nan"))
+        x = hidden.new_full((*mask.shape, len(projection.axes)), float("nan"))
         # Deliberately mark padding as known. Active casts without links
         # (and pass priority) still need the independent known mask.
         known = ~mask
@@ -178,10 +183,11 @@ class FrozenDeckPlanTests(unittest.TestCase):
             for idx, values in enumerate(counts):
                 self.assertTrue(mask[n, idx].item())
                 if values is not None:
+                    self.assertEqual(len(values), len(projection.axes))
                     known[n, idx] = True
                     x[n, idx] = hidden.new_tensor(values)
         self.assertTrue(torch.isnan(x[~(known & mask)]).all().item())
-        layer = CastRelationProjection(hidden.size(-1))
+        layer = projection(hidden.size(-1))
         projected = layer(hidden, x, known, mask)
         self.assertTrue(torch.equal(projected, hidden))
         # All legal options contribute to pooling, even those without links.
@@ -207,11 +213,12 @@ class FrozenDeckPlanTests(unittest.TestCase):
               f"cast_trigger_grad={grad[:, 3].norm().item():.8g}", flush=True)
         return grad
 
-    def _check_cast_batch(self, net, cases, samples, margins):
+    def _check_cast_batch(self, net, cases, samples, margins, projection=CastRelationProjection):
         rows = [sample[0] for sample in samples.values()]
         inputs = {name: torch.from_numpy(padded_stack([row[name][0].numpy() for row in rows]))
                   for name in M4.INPUT_NAMES}
-        counts = [cases[key]["counts"] for key in samples]
+        field = "mana_counts" if projection is ManaCastProjection else "counts"
+        counts = [cases[key][field] for key in samples]
         missing = ~inputs["cand_mask"]
         self.assertTrue(missing.any().item())
         expected = torch.stack([grad for _, _, grad in margins.values()]).sum(0)
@@ -219,7 +226,7 @@ class FrozenDeckPlanTests(unittest.TestCase):
         for sentinel in (0, -1):
             for name in ("cand_entity_idx", "cand_seat_idx"):
                 inputs[name][missing] = sentinel
-            logits, layer, _, _ = self._score_casts(net, inputs, counts)
+            logits, layer, _, _ = self._score_casts(net, inputs, counts, projection)
             mask = inputs["cand_mask"][:, :logits.size(1)]
             self.assertTrue((logits[~mask] < -1e8).all().item())
             contrasts = []
@@ -235,7 +242,7 @@ class FrozenDeckPlanTests(unittest.TestCase):
             torch.testing.assert_close(grad, expected, rtol=1e-4, atol=1e-7)
             rel = (grad - expected).norm() / expected.norm()
             self.assertLess(rel.item(), 1e-4)
-            print(f"cast_batch={len(rows)} sentinel={sentinel} padded={missing.sum().item()} "
+            print(f"field={field} cast_batch={len(rows)} sentinel={sentinel} padded={missing.sum().item()} "
                   f"relative_gradient_error={rel.item():.8g}", flush=True)
         self.assertTrue(all(p.grad is None for p in net.parameters()))
 
@@ -280,6 +287,7 @@ class FrozenDeckPlanTests(unittest.TestCase):
         return cast_margins
 
     def _check_mana_casts(self, net, session, cases, samples):
+        margins = {}
         hand = None
         for suffix in ("", "_reversed"):
             for name in ("lizards", "mana_willow"):
@@ -303,6 +311,15 @@ class FrozenDeckPlanTests(unittest.TestCase):
                     expected = [None] * inputs["cand_mask"].sum().item()
                     expected[a], expected[b] = [1, 0], [1, int(lizards)]
                     self.assertEqual(fixture["mana_counts"], expected)
+                    logits, layer, projected, x = self._score_casts(
+                        net, inputs, [fixture["mana_counts"]], ManaCastProjection)
+                    grad, signal = torch.autograd.grad(
+                        logits[0, b] - logits[0, a], (layer.weight, projected))
+                    self.assertTrue(torch.isfinite(grad).all().item())
+                    torch.testing.assert_close(grad, signal[0, [a, b]].T @ x[0, [a, b]],
+                                               rtol=1e-5, atol=1e-8)
+                    self.assertEqual(grad[:, 1].count_nonzero().item() > 0, lizards)
+                    margins[key] = (a, b, grad)
                     self.assertEqual(len(fixture["links"]), 2)
                     self.assertEqual({link["candidate"] for link in fixture["links"]}, {a, b})
                     for link in fixture["links"]:
@@ -312,8 +329,9 @@ class FrozenDeckPlanTests(unittest.TestCase):
                         self.assertIs(link["entry_counter"], None if lizards else False)
                         self.assertIs(link["mana_cast_counter"], lizards and link["candidate"] == b)
                     courser, spider = baseline[1][0, [a, b]].tolist()
-                    print(f"case={key} candidates={a},{b} spider_minus_courser={spider-courser:.8g}",
-                          flush=True)
+                    print(f"case={key} candidates={a},{b} spider_minus_courser={spider-courser:.8g} "
+                          f"mana_match_grad={grad[:, 1].norm().item():.8g}", flush=True)
+        return margins
 
     def _check_decision(self, net, session, fixture, case):
         inputs = self._inputs(fixture["tensors"])
