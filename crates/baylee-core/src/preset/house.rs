@@ -324,6 +324,13 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   another one keeps its own place, so Last Light of Durin's Day searches
 ///   for its Dragon once it is sacrificed. Before, the inner one ended the
 ///   outer one and did nothing.
+///   What enters is asked about under the rules on triggering that stand right
+///   after it entered (CR 603.2, 603.6a). Before, the rules that stood as the
+///   triggers were collected decided, also those that came later.
+///   In a game with a card that moves "all cards that were put there this
+///   turn" (Thrilling Encore, Myojin of Grim Betrayal, Supper for Spiders) the
+///   moves of the turn are part of the state's hash. Before, they were read
+///   and not hashed.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

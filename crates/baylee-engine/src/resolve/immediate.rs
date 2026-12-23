@@ -886,8 +886,6 @@ pub(super) fn exec_immediate(
             private_library::hand_on_top(state, res, player, count)
         }
         Effect::ExileTop { who, count } => names::exile_top(state, res, who, count),
-        // Asked as the ability was activated.
-        Effect::ActivateOnlyIf { .. } => None,
         Effect::ExileAllButBottom {
             who,
             keep,
@@ -4573,7 +4571,9 @@ pub(super) fn exec_immediate(
                 eval::players(PlayerRel::EachPlayer, state, state.turn.active).unwrap_or_default();
             any_player_sac_or_damage_advance(state, res, remaining, filter, count, damage, effects)
         }
-        Effect::GrantSubtype { .. } => None, // M2 (continuous effects)
+        Effect::GrantSubtype { .. } // M2 (continuous effects)
+        // Asked as the ability was activated.
+        | Effect::ActivateOnlyIf { .. } => None,
         Effect::SearchLibrary { .. }
         | Effect::SearchLibraryBeforeShuffle { .. }
         | Effect::SearchLibraryEach { .. }

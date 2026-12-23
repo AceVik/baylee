@@ -1056,6 +1056,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .retain(|(id, _)| !gone.contains(id));
         }
         self.state.ceased.clear();
+        self.state.trigger_rules.forget();
         self.state.damage_deaths.clear();
         self.state.ltb_mana_values.clear();
         self.state.ltb_trigger_grants.clear();
@@ -1359,6 +1360,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.trigger_scan_seq = self.state.journal.last_seq();
             crate::resolve::linked_reanimation::prune(&mut self.state);
             self.state.ceased.clear();
+            self.state.trigger_rules.forget();
             self.state.damage_deaths.clear();
             self.state.ltb_mana_values.clear();
             self.state.ltb_trigger_grants.clear();

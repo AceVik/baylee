@@ -889,6 +889,7 @@ impl Interaction {
     }
 
     /// The active seat's decision, after waiting and text entry are resolved.
+    #[allow(clippy::too_many_lines)] // One prompt per question.
     fn pending_prompt(&self) -> Prompt {
         match &self.pending {
             Pending::ChooseManaAbility { .. }
