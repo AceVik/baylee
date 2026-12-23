@@ -11,7 +11,7 @@ use baylee_train::features4::{EncodedCandidates4, EncodedState4};
 use baylee_view::{HandObject, PlayerView, PublicObject};
 use std::collections::BTreeMap;
 
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
 pub(in crate::matches::plan_probe) struct Link {
     pub candidate: usize,
     pub partner: usize,

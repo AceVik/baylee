@@ -143,6 +143,9 @@ fn fixture(net: &mut NetPlayer4, (plan, preset): (Plan, GamePreset)) -> Result<V
     );
     let mut value = payload(row, &frame)?;
     value["casts"] = json!(casts);
+    value["links"] = json!(super::alignment::relations::links(
+        &view, &pending, &state, &menu
+    ));
     Ok(value)
 }
 
@@ -176,7 +179,7 @@ fn comparison(root: &Path, digest: &str) -> Result<Value> {
     let casts = fixture(&mut net, bears)?;
     let elf_casts = fixture(&mut net, elves)?;
     let mut cases = json!({
-        "schema": "deck_plan_frozen_v6", "alone": alone, "paired": paired, "mixed": mixed,
+        "schema": "deck_plan_frozen_v7", "alone": alone, "paired": paired, "mixed": mixed,
         "casts": casts, "elf_casts": elf_casts,
     });
     for (name, _, position) in casts::payoff::positions() {
