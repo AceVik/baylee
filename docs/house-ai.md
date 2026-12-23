@@ -1896,7 +1896,10 @@ asks `profile.plays(...)`. The generations so far:
     worth nothing once it is, so its price is not paid a second time, The Soul
     Stone's creature among it. A filter that asks for a monstrous, renowned,
     saddled or solved permanent is answered. The mana net is still generation
-    36's.
+    36's. `SPLIT_FINDS` shares the number: asked which of the cards another
+    player searched for go where (Intuition, Gifts Ungiven, Truth or Tale), the
+    house leaves that player the least of them; before it the house answered as
+    if they were its own.
 
 Generations 24 to 31 were built on 12.11.2026 as 18 to 25, on a base whose
 newest generation was 17 (`CARD_SKILL`), and renumbered in the same order

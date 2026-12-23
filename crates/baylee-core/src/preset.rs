@@ -787,6 +787,11 @@ impl AIProfile {
     /// filter that asks for a monstrous, renowned, saddled or solved permanent
     /// is answered. Before it the house saw no mark.
     pub const PERMANENT_MARKS: u16 = 38;
+    /// Asked to split the cards another player searched for (Gifts Ungiven,
+    /// Truth or Tale), the house leaves that player the least of them. Before
+    /// it the house took no notice of whose cards they were. It shares the
+    /// generation of [`Self::PERMANENT_MARKS`], which no release had played.
+    pub const SPLIT_FINDS: u16 = Self::PERMANENT_MARKS;
     /// What every level a player is offered plays: the newest generation.
     /// Generations are cumulative, so from [`Self::SOUND_ROOTS`] the named
     /// levels also play the Tower policies 20 to 23, which they skipped while
