@@ -209,7 +209,12 @@ brings a `RareFace` of its own.
   the table knows. The line makes the field, its default and the arm by which
   `face!` sorts it, and it is all: the training catalogue's visitor
   (`baylee-train/build.rs`) writes a field it does not know only where a card
-  prints it, by itself.
+  prints it, by itself. Append the line at the end of the table: the catalogue
+  writes new fields in the order they are declared. **Once a field has shipped in
+  a catalogue, append its name to `FACE_LATER`** in
+  `crates/baylee-train/face_fields.rs`, which fixes its place for good; before
+  that, a field declared above it, or a move between the two structs, changes the
+  tree of every card that prints both.
 - **A flag or a small number** (`bool`, `Option<u8>`, `Option<GiftKind>`): a
   field of `FaceDef` and its line in `FaceDef::DEFAULT`. In `RareFace` it would
   give a face 3.5 KB for one bit.
@@ -225,8 +230,11 @@ afterwards (`face.flashback = …`), only a new `rare`. In `baylee-cards-dsl`
 itself `face!` does not work, since the crate makes one of its macros with a
 macro; its tests of it are in `tests/faces.rs`.
 
-`a_face_stays_small` there holds the size of a `FaceDef` under a ceiling. A cost
-that breaks it belongs in the table; the ceiling is not raised for one.
+An assertion beside `FaceDef` holds its size under a ceiling in every build, the
+browser's included. A cost that breaks it belongs in the table; the ceiling is not
+raised for one. Three tests say the rest: a name in both structs
+(`no_field_of_a_face_hides_a_rare_one`, in the DSL), and a field whose type has no
+obvious nothing or whose place moved (`xtask/src/face_fields.rs`).
 
 Two defaults are the *pessimistic* value rather than the common one, and
 both are load-bearing:

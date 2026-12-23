@@ -132,12 +132,10 @@ Cloudshift. Skycoach Waypoint exercises the corresponding target rule.
   `CountOf(Battlefield | Graveyard)`). Only genuinely non-view-readable filters
   (such as `DealtDamageThisTurn`, `EnteredThisTurn`, unannounced `X`, or stack
   abilities) belong in `EXPECTED_BLIND` with explicit documented reasons.
-- **Keep `baylee-train/build.rs` synced with `FaceDef` fields and stamp commit trailers early**:
-  adding `FaceDef.mayhem` requires registering `"mayhem"` in
-  `baylee-train/build.rs`'s optional `FaceDef` child list so `cardstructure`
-  tests stay aligned; every card/DSL/engine commit must also carry
-  `Card-Author: <model>` and `Review: pending` trailers before opening or
-  updating a PR.
+- **Stamp commit trailers early** (a new face field needs no registration in
+  `baylee-train` any more, `docs/card-dsl.md` §"Where a new face field goes"):
+  every card/DSL/engine commit must carry `Card-Author: <model>` and
+  `Review: pending` trailers before opening or updating a PR.
 
 ## 2026-11-26 — Wave 16 + Codegen Wave 28 pure-paper expansion
 
@@ -6474,9 +6472,10 @@ fixtures must settle characteristics before measuring a no-new-events boundary.
   its file name.
 - Thunderscape Familiar is black and green. A card remembered is a card to open.
 - Adding a field to `FaceDef` adds a child to every face in `cardstructure`'s
-  generated tree, so every card drifts for every older export. `build.rs` now
-  writes the two new fields only where a card prints one. Check that visitor
-  before the next face field.
+  generated tree, so every card drifts for every older export. Since 23.12.2026
+  the visitor writes a new field only where a card prints it, by itself; what is
+  left to do once it has shipped is in `docs/card-dsl.md` §"Where a new face
+  field goes".
 - `kicked` was never cleared on arrival: no pool permanent read it. A reader of
   a spell-shaped field on a permanent has to normalise it where the X is.
 - `Engine` holds its `CastWizard` by value and tests hold arrays of `Engine`: an

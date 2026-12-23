@@ -1021,11 +1021,14 @@ catalog.
 By default a model loads only when this build compiles the same catalog,
 digest for digest. The digest covers the DSL source hash, every operator,
 every node and every root, so an added card, a rules fix or an edited DSL
-comment refuses every older export. `card_structure4 --check-model DIR`
-compares a model's catalog with this build's tree by tree, by tag *name*,
-bytes and ordered children (node and tag ids are traversal positions and
-move whenever anything is added), and prints what changed, what was added,
-the new operators, and which cards drift would withdraw.
+comment refuses every older export. So does the move of the rare face fields
+to `RareFace` (23.12.2026), which changed no tree: a binary from it on refuses
+an older structure export without `--catalog-superset` or `--catalog-drift`.
+`card_structure4 --check-model DIR` compares a model's catalog with this
+build's tree by tree, by tag *name*, bytes and ordered children (node and tag
+ids are traversal positions and move whenever anything is added), and prints
+what changed, what was added, the new operators, and which cards drift would
+withdraw.
 
 **Superset** (`eval4 --catalog-superset`) accepts a newer catalog when every
 root the model knows is in it with an identical tree. References the model
@@ -1216,10 +1219,12 @@ New cards keep arriving; this is the repeatable procedure, as run on
    `card_structure4 --check-model M`. Read `changed`, `new_tags` and
    `withdrawn_under_drift`. A change to nearly every card is an encoding
    change, not cards: on 7 November `FaceDef.madness` was written on every
-   face and all 12,681 face roots drifted; `build.rs` therefore writes every
-   face field but the 41 of `FACE_ALWAYS` only where a card prints it, a new one
-   without being told (`a_plain_face_keeps_its_41_children`). Count how many test decks hold a changed
-   card: if few do, the test split cannot show whether the cards were learnt.
+   face and all 12,681 face roots drifted; `face_fields.rs` therefore lets
+   every face field but the 41 of `FACE_ALWAYS` be written only where a card
+   prints it, a new one without being told
+   (`a_plain_face_keeps_its_41_children`). Count how many test decks hold a
+   changed card: if few do, the test split cannot show whether the cards were
+   learnt.
 4. **Baseline.** The old export on the new runtime with `--catalog-drift`,
    raw (`--raw-policy`) and tactics (`--raw-policy --choice-guard tactical`),
    fixed deals and seeds, through `train_ops pipeline` with the GPU lock.
