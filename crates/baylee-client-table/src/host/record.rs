@@ -1,10 +1,10 @@
-//! The renderer owns its files. The supervisor appends each worker chunk off the UI thread.
+//! The renderer owns its files: whoever runs a game elsewhere hands over the pieces of
+//! its record, off the UI thread.
 use crate::records::LiveRecord;
-use baylee_local_host::RecordSink;
 
 /// Persists new bytes only. The worker echoes a validated resume prefix to the UI,
 /// while that prefix is already present in the kept file.
-pub(super) struct Record {
+pub(crate) struct Record {
     writer: LiveRecord,
     skip: usize,
     opening: Option<Vec<u8>>,
@@ -13,7 +13,7 @@ pub(super) struct Record {
 }
 
 impl Record {
-    pub(super) fn open(name: &str, prefix: Option<usize>) -> Option<RecordSink> {
+    pub(crate) fn open(name: &str, prefix: Option<usize>) -> Option<Self> {
         if !crate::settings::store_is_open() {
             return None;
         }
@@ -21,11 +21,10 @@ impl Record {
             None => LiveRecord::new(name),
             Some(written) => LiveRecord::continuing(name, written),
         };
-        let mut record = Self::with_writer(writer, prefix);
-        Some(Box::new(move |chunk| record.accept(chunk)))
+        Some(Self::with_writer(writer, prefix))
     }
 
-    fn with_writer(writer: LiveRecord, prefix: Option<usize>) -> Self {
+    pub(crate) fn with_writer(writer: LiveRecord, prefix: Option<usize>) -> Self {
         Self {
             writer,
             skip: prefix.unwrap_or_default(),
@@ -35,7 +34,7 @@ impl Record {
         }
     }
 
-    pub(super) fn accept(&mut self, chunk: &[u8]) -> Result<(), String> {
+    pub(crate) fn accept(&mut self, chunk: &[u8]) -> Result<(), String> {
         self.received = self
             .received
             .checked_add(chunk.len())

@@ -132,34 +132,47 @@ what breaks the format, which can name single cards. The deck picker says so.
 
 ## What a guest's client shows
 
+The client has a party from the crate `baylee-party-client`: `Lan::page` is one value to
+draw, `Lan::press` takes every button, `Lan::poll` is called once a frame, and a thread
+of the party's own does the waiting. Where a client cannot take part (a page in a
+browser, a phone) `Lan::joining` and `Lan::hosting` say so.
+
 ```text
-Searching ─▶ Listed ─▶ AskCode ─▶ Proving ─▶ Inside ─▶ Seated ─▶ Playing
-                          ▲          │          │                    │
-                          └─ wrong ──┘          └──── Lost ◀─────────┘
+Knocking ─▶ Answered ─▶ Inside ─▶ Over
+   │  ▲        │  ▲       │  ▲
+   ▼  │        ▼  │       └──┘ calling
+ NoAnswer    refused
 ```
 
-| State | Shown | Leaves when |
+| `Page` | Shown | Leaves when |
 | --- | --- | --- |
-| Searching | "Looking for parties", address entry; after ten seconds the hint about networks that keep devices apart | something is found or typed |
-| Listed | party, host, free chairs; *open*, *locked*, *full*, *other version* | one is picked |
-| AskCode | who hosts, the sentence about the host seeing every hand, name and code | the code is typed |
-| Proving | "Checking the code" | `Admitted`, `Turned` or the code does not fit |
-| Inside | people and tables | a `Bye`, a lost connection, or the player leaves |
-| Seated, Playing | the table | as online |
-| Lost | "Waiting for *host*"; tries again after 1, 2, 4, then every 5 seconds, first at the same address, then by looking for the party's id | `Come`, `Unknown`, or the player gives up |
+| `Knocking` | that the address is asked | somebody answers, or nobody |
+| `NoAnswer` | that it is no address, that nobody answers there, or that it is no party | **Again** |
+| `Answered` | who hosts, the sentence about the host seeing every hand, name and code; or why nobody comes in now: *locked*, *full*, *other version*, seconds to wait, which count down by themselves | the code is right, or **Again** |
+| `Inside` | people, tables, and what the reader may do | a `Bye`, or the player leaves |
+| `Inside`, `calling` | "Waiting for *host*" over what was there last | the host is back, or after two minutes `Over(Lost)` |
+| `Over` | why: ended, removed, lost, or the host's program stopped | the player closes it |
 
-The client has all of this from `baylee-party-client`: `Lan::page` is the state above and the
-host's below as one value to draw, `Lan::press` takes every button, and a thread of its
-own does the waiting. Its rules beside those here: the page says that the party's network
-is gone only after two seconds without one, so a move does not flicker; an unreachable
-host is called for two minutes; and the answer to "Is this Mira?" names both people, so
-that it cannot meet the next question.
+- A lost host is called after 1, 2, 4 and then every 5 seconds, at the same address with
+  the same pass. A client that was closed has no pass any more and comes in with the code.
+- `Inside::refused` is what the last press came to. Any press takes it away.
+- `Lan::take_table` hands out the game once, when it begins: `baylee_client_table::lan::host`
+  makes the table's host of it. The table calls by itself after a cut, on the ordinary
+  schedule, and the page may show anything meanwhile. Once the game or the party is over,
+  or the chair was given away, the seat is *gone* and nothing calls any more.
+- Dropping the `Lan` leaves the party; at the host it ends it.
 
 ## What the host's client does
 
 It starts the program, writes `host::Begin`, and reads `News::Begun` with the
 port, the key and its own pass, or `News::Failed`. Then it connects to its own
 room at `127.0.0.1`.
+
+All of it is in `baylee-party-client` too: `Page::Firewall`, `Opening`, `NotOpen` before
+the party is there, and then `Inside` with a `door`. Two rules are the client's own. The
+page says that the party's network is gone only after two seconds without one, so a move
+does not flicker. And the answer to "Is this *Mira*?" (`Press::Same`) names both people,
+so that it cannot meet the next question.
 
 | `News` | The host sees |
 | --- | --- |
@@ -179,7 +192,9 @@ room at `127.0.0.1`.
 request, with the same `Refusal`s. `Unlock` and `Remove` always make a new code.
 
 `FromParty::Record { table, piece }` is the next piece of that table's record, as
-the engine made it: the client writes it to a file, the program touches no disk.
+the engine made it: the client writes it to a file, the program touches no disk. With
+`baylee_client_table::lan::records` it is one file for each game, in the folder and within
+the bounds of offline games, complete as soon as the game is over.
 
 Whoever loses their pass (a client started again) comes in with the code as a new
 person. When a newcomer has the name of somebody who is away, the host's client
