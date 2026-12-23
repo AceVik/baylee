@@ -284,6 +284,39 @@ fn restricted_means_one_copy_counted_with_the_sideboard() {
     );
 }
 
+/// The feed calls the legends Duel Commander bans as commanders
+/// "restricted": they lead no deck and may be in one.
+#[test]
+fn duel_commanders_restricted_cards_lead_no_deck() {
+    let leader = white_leader();
+    let facts = |format: &str| {
+        table(
+            format,
+            &[("Plains", "legal"), (leader.name(), "restricted")],
+        )
+    };
+    let main = many("Plains", 99);
+    let led = |format: &str| {
+        let facts = facts(format);
+        let deck = DeckCards {
+            main: &main,
+            side: &[],
+            leaders: &[leader.index],
+        };
+        validate(deck, rules(format, &facts)).problems
+    };
+    let card = leader.index.get();
+    assert_eq!(led("duel"), [Problem::ListBannedAsCommander { card }]);
+    assert_eq!(led("commander"), []);
+    // In the deck it is fine: only the missing commander is wrong.
+    let mut inside = main.clone();
+    inside.push(leader.index);
+    assert_eq!(
+        validate(deck(&inside), rules("duel", &facts("duel"))).problems,
+        [Problem::Leaders { have: 0 }]
+    );
+}
+
 #[test]
 fn a_card_the_format_does_not_have_is_named() {
     let mut main = many("Island", 59);

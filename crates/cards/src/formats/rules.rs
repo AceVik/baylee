@@ -83,7 +83,7 @@ fn check_deck(deck: DeckCards<'_>, rules: Rules<'_>, shape: Option<Shape>) -> Re
             list_problems(card, have, deck.leaders, list, &mut report);
         }
         if !free {
-            status_problems(card, have, rules, table, &mut report);
+            status_problems(card, have, deck.leaders, rules, table, &mut report);
         }
         if crate::by_index(card).is_some_and(|def| def.coverage == Coverage::Unimplemented) {
             report.unscripted.push(card.get());
@@ -121,6 +121,13 @@ pub fn validate_loaded(deck: &LoadedDeck, rules: Rules<'_>) -> Report {
         }
     }
     report
+}
+
+/// Whether the feed's "restricted" means a card banned as a commander: so in
+/// Duel Commander, where every card is one copy anyway.
+#[must_use]
+pub fn restricts_leading(format: &str) -> bool {
+    format.eq_ignore_ascii_case("duel")
 }
 
 /// How many copies of each card the deck holds in all, in index order.
@@ -164,12 +171,21 @@ fn list_problems(
 fn status_problems(
     card: CardIndex,
     have: u32,
+    leaders: &[CardIndex],
     rules: Rules<'_>,
     table: Option<&PoolFacts>,
     report: &mut Report,
 ) {
     let card_number = card.get();
     let verdict = card_legality(card, rules.format, table);
+    if verdict == Some(Legality::Restricted) && restricts_leading(rules.format) {
+        if rules.list.is_none() && leaders.contains(&card) {
+            report
+                .problems
+                .push(Problem::ListBannedAsCommander { card: card_number });
+        }
+        return;
+    }
     match verdict {
         Some(Legality::NotLegal) => report
             .problems

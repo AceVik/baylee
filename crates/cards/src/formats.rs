@@ -37,7 +37,7 @@ pub use highlander::{
     EUROPEAN_BANS, EUROPEAN_BANS_SINCE, EUROPEAN_DEXTERITY, EUROPEAN_HIGHLANDER, EUROPEAN_POLICY,
     EUROPEAN_TRIALS, HIGHLANDER, canonical_format, card_legality, catalog_key, highlander_verdict,
 };
-pub use rules::{DeckCards, Rules, validate, validate_loaded};
+pub use rules::{DeckCards, Rules, restricts_leading, validate, validate_loaded};
 pub use two_headed_giant::two_headed_giant;
 pub use words::{english_name, in_english};
 

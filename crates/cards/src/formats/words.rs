@@ -93,7 +93,7 @@ fn one(problem: Problem) -> String {
             card(n)
         ),
         Problem::ListBannedAsCommander { card: n } => {
-            format!("the list bans {} as a commander", card(n))
+            format!("{} is banned as a commander", card(n))
         }
     }
 }

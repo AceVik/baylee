@@ -80,6 +80,8 @@ pub struct Context<'a> {
 pub fn problem(problem: Problem, context: Context<'_>, name: &dyn Fn(u32) -> String) -> String {
     let Context { format, list, lang } = context;
     let format = format_name(format, lang);
+    // A format's own ban on leading a deck, with no list chosen.
+    let list = if list.is_empty() { format } else { list };
     match problem {
         Problem::UnknownCard { card } => Phrase::ProblemUnknownCard.fill(lang, &[&name(card)]),
         Problem::TooFew { have, need } => {
@@ -203,6 +205,14 @@ mod tests {
         assert!(said.contains("Kitchen table"), "{said}");
         let said = problem(Problem::Banned { card: 1 }, context(Lang::En), &named);
         assert!(said.contains("Modern"), "{said}");
+        // Duel Commander's own ban on leading, with no list at the table.
+        let own = Context {
+            format: "duel",
+            list: "",
+            lang: Lang::En,
+        };
+        let said = problem(Problem::ListBannedAsCommander { card: 1 }, own, &named);
+        assert!(said.contains("Duel Commander"), "{said}");
     }
 
     #[test]

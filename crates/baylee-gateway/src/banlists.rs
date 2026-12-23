@@ -15,7 +15,7 @@
 use crate::{ErrorBody, HeaderMap, Json, Path, Shared, State, StatusCode, authed, db_down, err};
 use axum::Router;
 use axum::routing::get;
-use baylee_cards::formats::{EUROPEAN_BANS, HIGHLANDER, canonical_format};
+use baylee_cards::formats::{EUROPEAN_BANS, HIGHLANDER, canonical_format, restricts_leading};
 use baylee_cardtext::{ListBody, ListEntry, ListRow, ListStatus, MAX_LIST_NAME_CHARS};
 use baylee_db::banlists::{self, Banlist, Changed, Created, Edit, Entry};
 use serde::{Deserialize, Serialize};
@@ -71,7 +71,14 @@ async fn write_official(
     };
     let vintage = lists.get("vintage").map_or(&[][..], Vec::as_slice);
     lists.insert(HIGHLANDER.to_owned(), highlander_list(vintage));
-    for (format, cards) in lists {
+    for (format, mut cards) in lists {
+        if restricts_leading(&format) {
+            for (_, status) in &mut cards {
+                if *status == ListStatus::Restricted {
+                    *status = ListStatus::BannedAsCommander;
+                }
+            }
+        }
         let entries: Vec<Entry> = cards
             .into_iter()
             .filter(|(oracle_id, _)| baylee_cards::by_oracle_id(oracle_id).is_some())
