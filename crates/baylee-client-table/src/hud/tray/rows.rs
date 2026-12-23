@@ -41,6 +41,7 @@ pub(super) fn spawn_rows(
                         faces,
                         cards,
                         reach_in(grid.lit, row.id),
+                        row.zone.badge_in(grid.view, grid.interaction),
                     )
                 } else {
                     spawn_row(
@@ -55,6 +56,7 @@ pub(super) fn spawn_rows(
                         faces,
                         cards,
                         reach_in(grid.lit, row.id),
+                        row.zone.badge_in(grid.view, grid.interaction),
                     )
                 };
                 commands.entity(list).add_child(node);
@@ -79,6 +81,7 @@ fn spawn_row(
     faces: &FaceCtx<'_>,
     cards: &mut Option<&mut UiCards<'_>>,
     reach: Option<crate::Reach>,
+    zone: Phrase,
 ) -> Entity {
     let slot = row_slot(commands, row, TRAY_ROW_H, TRAY_ROW_PAD);
 
@@ -157,7 +160,7 @@ fn spawn_row(
     );
     commands.entity(slot).add_child(type_line);
 
-    let badge = spawn_badge(commands, lang, fonts, row);
+    let badge = spawn_badge(commands, lang, fonts, row, zone);
     commands.entity(slot).add_child(badge);
 
     slot
@@ -465,7 +468,13 @@ fn spawn_cost(
 /// merged list is the whole reason the badge exists, and dropping it there
 /// would leave two Kommandozonen ticked and nothing on a row saying which one
 /// a card came out of.
-fn spawn_badge(commands: &mut Commands, lang: Lang, fonts: &UiFonts, row: &BrowseRow) -> Entity {
+fn spawn_badge(
+    commands: &mut Commands,
+    lang: Lang,
+    fonts: &UiFonts,
+    row: &BrowseRow,
+    zone: Phrase,
+) -> Entity {
     let words = if row.token {
         Phrase::IsToken.text(lang).to_string()
     } else if let Some(time) = row.time {
@@ -473,7 +482,7 @@ fn spawn_badge(commands: &mut Commands, lang: Lang, fonts: &UiFonts, row: &Brows
         // it this list has that its tab does not already say.
         Phrase::TraySuspended.fill(lang, &[&time.to_string()])
     } else {
-        row.zone.label().text(lang).to_string()
+        zone.text(lang).to_string()
     };
     let text = dialog_text(
         commands,
@@ -530,6 +539,7 @@ fn spawn_big_row(
     faces: &FaceCtx<'_>,
     cards: &mut Option<&mut UiCards<'_>>,
     reach: Option<crate::Reach>,
+    zone: Phrase,
 ) -> Entity {
     let slot = row_slot(commands, row, TRAY_BIG_ROW_H, TRAY_BIG_ROW_PAD);
 
@@ -600,7 +610,7 @@ fn spawn_big_row(
     let pips = spawn_cost(commands, fonts, row, view, faces);
     commands.entity(title).add_children(&[name, pips]);
 
-    let badge = spawn_badge(commands, lang, fonts, row);
+    let badge = spawn_badge(commands, lang, fonts, row, zone);
     commands.entity(words).add_children(&[title, badge]);
     commands.entity(slot).add_child(words);
 
@@ -624,7 +634,7 @@ pub(super) fn zone_label(
     browser: &Browser,
     interaction: Option<&baylee_client_core::Interaction>,
 ) -> String {
-    let name = zone.label().text(lang).to_string();
+    let name = zone.label_in(view, interaction).text(lang).to_string();
     let named = match zone.seat() {
         None => name,
         Some(seat) if seat == view.seat => name,

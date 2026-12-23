@@ -143,6 +143,28 @@ impl BrowseZone {
             Self::Hand | Self::ShownHand(_) => Phrase::BrowseHand,
         }
     }
+
+    /// [`Self::label`] at this moment of the game: cards shown that no
+    /// question is about are ones from outside the game that the seat may
+    /// play or is casting (The Holodeck, CR 400.11), so their tab says where
+    /// they are and not that something was revealed.
+    #[must_use]
+    pub fn label_in(self, view: &PlayerView, interaction: Option<&Interaction>) -> Phrase {
+        if self == Self::Looking && Browser::asks_nothing_of_the_shown(view, interaction) {
+            Phrase::BrowseOutside
+        } else {
+            self.label()
+        }
+    }
+
+    /// [`Self::label_in`] where only a word fits: the badge on a row.
+    #[must_use]
+    pub fn badge_in(self, view: &PlayerView, interaction: Option<&Interaction>) -> Phrase {
+        match self.label_in(view, interaction) {
+            Phrase::BrowseOutside => Phrase::BrowseOutsideShort,
+            name => name,
+        }
+    }
 }
 
 /// One card in the browser.

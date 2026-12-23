@@ -1622,6 +1622,8 @@ UnsavedChanges
 NoRoomForCopy
 CouldNotReachTable
 BrowseLooking
+BrowseOutside
+BrowseOutsideShort
 BrowseHand
 BrowseBattlefield
 BrowseGraveyard

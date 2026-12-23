@@ -12123,6 +12123,8 @@ priority are therefore an **offer** and no question
 - the permanent that gives the permission is lit while one of them can be
   played (`reach::outside_doors`), and a tap on it that nothing else claims
   opens the sheet at them (`BrowseZone::Looking`);
+- their tab there is called "Outside the game", and a row's badge "Outside",
+  where cards a question is about are "Shown" (`BrowseZone::label_in`);
 - in the sheet they are lit and played like a card of a graveyard;
 - while the seat casts one, that card alone is in `looking_at`, because it is
   on no stack until it is paid for: the client reads its name and its price
