@@ -178,6 +178,48 @@ pub(super) fn note_captured_empty(res: &mut Resolution) {
     }
 }
 
+/// What an [`Effect::CaptureAffected`] around a lone [`Effect::Play`] has
+/// written down: the cards played, and that nothing else counts.
+///
+/// "If you cast a spell this way" asks about the play alone, and between the
+/// offer and the answer lie the costs: a creature sacrificed to pay for the
+/// spell has changed zones too. An offer inside a longer instruction keeps
+/// the journal's answer, as recorded games have it.
+fn play_receipt(res: &mut Resolution) -> Option<(&mut Vec<ObjectId>, &mut bool)> {
+    let frame = res.subject.capture_frames.last_mut()?;
+    let at = res.effects.len().checked_sub(frame.tail_from_end + 1)?;
+    let CapturePhase::RunningFirst {
+        explicit_ids,
+        explicit_empty,
+        ..
+    } = &mut frame.phase
+    else {
+        return None;
+    };
+    matches!(
+        res.effects.get(at),
+        Some(Effect::CaptureAffected {
+            first: [Effect::Play { .. }],
+            ..
+        })
+    )
+    .then_some((explicit_ids, explicit_empty))
+}
+
+/// An offer to play begins: nothing has been played this way yet.
+pub(super) fn open_play_receipt(res: &mut Resolution) {
+    if let Some((_, empty)) = play_receipt(res) {
+        *empty = true;
+    }
+}
+
+/// `card` was played because of the offer that `res` made.
+pub(super) fn note_played(res: &mut Resolution, card: ObjectId) {
+    if let Some((played, _)) = play_receipt(res) {
+        push_unique(played, card);
+    }
+}
+
 fn sync_state_remembered(state: &mut GameState, res: &Resolution) {
     state.resolution_remembered = res
         .subject
@@ -223,6 +265,7 @@ fn harvest_captured(
                     cause,
                     Cause::Effect | Cause::Destroy | Cause::Spell | Cause::Ability
                 )
+                && !state.linked_returns.contains(&entry.seq)
             {
                 push_unique(&mut ids, object);
             }

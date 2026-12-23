@@ -867,6 +867,15 @@ fn sacrifice_blocked_event(
 
 fn start(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pending> {
     let mut assignments = assignments(state, res, op);
+    if matches!(op, Effect::Fight { .. }) {
+        // "A creature that fought this way": both did, whatever their power,
+        // or neither (CR 701.14b).
+        for fought in &assignments {
+            if let DamageTarget::Object(fought) = fought.recipient {
+                res.subject.note_captured_ids(&[fought]);
+            }
+        }
+    }
     if let Some(held) = &mut res.subject.held_damage {
         held.append(&mut assignments);
         return None;
@@ -1950,8 +1959,8 @@ mod tests {
     use baylee_cards_dsl::{Duration, Filter, KeywordSet, Modifier};
     use baylee_core::ids::CardIndex;
     use baylee_core::preset::{
-        AIProfile, DeckEntry, FormatId, GamePreset, HouseRules, PrintInfo, SeatCapabilities,
-        SeatController, SeatSpec,
+        AIProfile, DeckEntry, FormatId, GamePreset, PrintInfo, SeatCapabilities, SeatController,
+        SeatSpec,
     };
     use baylee_core::types::TypeSet;
 
@@ -1994,7 +2003,7 @@ mod tests {
             rules: baylee_core::card_metadata::RulesMetadata::default(),
             format: FormatId::Freeform,
             seed: 4,
-            house_rules: HouseRules::default(),
+            house_rules: crate::engine::testkit::house_rules(),
             modifiers: vec![],
             prints: vec![PrintInfo {
                 scryfall_id: uuid::Uuid::nil(),

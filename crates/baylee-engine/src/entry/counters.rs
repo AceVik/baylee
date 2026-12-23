@@ -11,6 +11,7 @@ pub(super) fn needs_entry(state: &GameState, id: ObjectId) -> bool {
         || state
             .object(id)
             .is_some_and(|object| compleated_minus(object) > 0)
+        || super::scoped::any(state)
         || super::modifiers(state, id).iter().any(|m| {
             matches!(
                 m,
@@ -255,8 +256,15 @@ fn collect_granted_entry_counters(
             _ => {}
         }
     }
+    for (kind, count) in super::scoped::counters_for(state, prospective) {
+        entry.counters.push((None, kind, count));
+    }
 }
 
+#[allow(
+    clippy::too_many_lines,
+    reason = "one pass over everything a permanent can enter with, in rules order"
+)]
 fn prepare(state: &mut GameState, entry: &mut Attempt) {
     let Some(mut prospective) = state.object(entry.object).cloned() else {
         return;

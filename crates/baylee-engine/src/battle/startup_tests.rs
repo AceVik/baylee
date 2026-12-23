@@ -6,7 +6,7 @@ use crate::event::GameEvent;
 use crate::state::CardLookup;
 use baylee_cards_dsl::{AbilityDef, CardDef, CounterKind, FaceDef, Filter, ReplacementRule};
 use baylee_core::ids::{CardIndex, PrintRef};
-use baylee_core::preset::{DeckEntry, FormatId, GamePreset, HouseRules, SeatController, SeatSpec};
+use baylee_core::preset::{DeckEntry, FormatId, GamePreset, SeatController, SeatSpec};
 
 const A: PlayerId = PlayerId::new(0);
 const B: PlayerId = PlayerId::new(1);
@@ -71,7 +71,7 @@ fn preset(seats: usize) -> GamePreset {
         rules: Default::default(),
         format: FormatId::Freeform,
         seed: 4,
-        house_rules: HouseRules::default(),
+        house_rules: crate::engine::testkit::house_rules(),
         modifiers: vec![],
         prints: vec![baylee_core::preset::PrintInfo {
             scryfall_id: uuid::Uuid::nil(),

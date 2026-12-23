@@ -1206,7 +1206,7 @@ fn wave18c_target_power_cmc_commander_and_apnap() {
         seed: 1805,
         house_rules: HouseRules {
             starting_player: Some(1),
-            ..HouseRules::default()
+            ..crate::engine::testkit::house_rules()
         },
         modifiers: vec![],
         prints: vec![PrintInfo {

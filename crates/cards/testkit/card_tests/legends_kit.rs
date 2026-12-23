@@ -609,6 +609,61 @@ pub fn resolve_with(e: &mut Engine<RegistryLookup>, pick: &[ObjectId]) {
     panic!("still asking: {:?}", e.pending());
 }
 
+/// On until `pred` holds, saying yes to every yes/no question and taking the
+/// first cards wherever cards are asked for. Returns how many cards were
+/// discarded at a cleanup step on the way.
+#[track_caller]
+pub fn walk_paying(
+    e: &mut Engine<RegistryLookup>,
+    pred: impl Fn(&Engine<RegistryLookup>) -> bool,
+) -> usize {
+    let asks = |e: &Engine<RegistryLookup>| {
+        matches!(
+            e.pending(),
+            Pending::YesNo { .. } | Pending::ChooseCards { .. } | Pending::DiscardChoice { .. }
+        )
+    };
+    let mut discarded = 0;
+    for _ in 0..60 {
+        pass_until(e, |e| pred(e) || asks(e));
+        if pred(e) {
+            return discarded;
+        }
+        let (player, action) = match e.pending().clone() {
+            Pending::YesNo { player, .. } => (player, PlayerAction::YesNo(true)),
+            Pending::ChooseCards {
+                player,
+                options,
+                min,
+                ..
+            } => {
+                let objects = options.into_iter().take(usize::from(min.max(1))).collect();
+                (player, PlayerAction::ChooseObjects { objects })
+            }
+            Pending::DiscardChoice { player, count } => {
+                if e.state().turn.step == Step::Cleanup {
+                    discarded += usize::from(count);
+                }
+                let hand = e.state().zones.list(ZoneLocation::Hand(player));
+                let objects = hand.iter().copied().take(usize::from(count)).collect();
+                (player, PlayerAction::ChooseObjects { objects })
+            }
+            _ => unreachable!(),
+        };
+        e.apply(player, action).expect("the answer was offered");
+    }
+    panic!("still asking: {:?}", e.pending());
+}
+
+/// Whether `seat` holds priority in their own first main phase with nothing
+/// on the stack.
+pub fn in_own_main(e: &Engine<RegistryLookup>, seat: PlayerId) -> bool {
+    e.state().turn.active == seat
+        && e.state().turn.phase == Phase::FirstMain
+        && stack_is_empty(e)
+        && matches!(e.pending(), Pending::Priority { player, .. } if *player == seat)
+}
+
 /// On to `seat`'s next own first main phase, past the other seat's turn.
 #[track_caller]
 pub fn next_main(e: &mut Engine<RegistryLookup>, seat: PlayerId) {

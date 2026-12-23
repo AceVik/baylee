@@ -139,6 +139,8 @@ pub struct SubjectContext {
     pub(super) inspected_library: Option<Vec<ObjectId>>,
     pub(super) guess: Option<GuessOutcome>,
     pub(super) named: Option<(crate::object::PrintedFace, baylee_core::ids::NameRef)>,
+    /// The name `Effect::NameOf` read during this resolution.
+    pub(super) called: Option<baylee_core::ids::NameRef>,
     pub(super) chosen_subtype: Option<baylee_core::ids::SubtypeId>,
     pub(super) chosen_color: Option<baylee_core::mana::ManaColor>,
     pub(super) sacrificed: Option<crate::object::SacrificedLki>,
@@ -414,6 +416,7 @@ impl SubjectContext {
             inspected_library: None,
             guess: None,
             named: None,
+            called: None,
             chosen_subtype: None,
             chosen_color: None,
             chosen_number: None,
@@ -624,6 +627,14 @@ impl SubjectContext {
                 .wrapping_mul(31)
                 .wrapping_add(crate::state::structural_fingerprint(&(
                     255_u8, 1066_u16, whom,
+                )));
+        }
+        // Lane "zones", 22.12.2026.
+        if let Some(name) = self.called {
+            h = h
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(&(
+                    255_u8, 869_u16, name,
                 )));
         }
         // Only once a creature type was chosen during this resolution, keeping
@@ -947,6 +958,16 @@ pub(crate) fn event(state: &GameState, res: &Resolution) -> Option<DamageSourceR
 /// Only that exact transition is followed: a card which moved on, even back
 /// into the same graveyard, is a different object and cannot be reached.
 pub(super) fn event_in_graveyard(state: &GameState, res: &Resolution) -> Option<DamageSourceRef> {
+    event_departed_to(state, res, &[Zone::Graveyard])
+}
+
+/// The same for a permanent that went to one of `zones`: "when this creature
+/// dies or is put into exile from the battlefield" follows it to either.
+pub(super) fn event_departed_to(
+    state: &GameState,
+    res: &Resolution,
+    zones: &[Zone],
+) -> Option<DamageSourceRef> {
     let object = res
         .subject
         .event_identity
@@ -967,7 +988,7 @@ pub(super) fn event_in_graveyard(state: &GameState, res: &Resolution) -> Option<
     let expected_version = if let Some(snapshot) = state.source_object(before) {
         match snapshot.zone {
             Zone::Battlefield => before.version.wrapping_add(1),
-            Zone::Graveyard => before.version,
+            zone if zones.contains(&zone) => before.version,
             _ => return None,
         }
     } else if let Some(subject) = event_subject(state, res)
@@ -978,7 +999,7 @@ pub(super) fn event_in_graveyard(state: &GameState, res: &Resolution) -> Option<
     } else {
         return None;
     };
-    (current.zone == Zone::Graveyard && current.is_card() && current.version == expected_version)
+    (zones.contains(&current.zone) && current.is_card() && current.version == expected_version)
         .then_some(DamageSourceRef {
             object,
             version: current.version,

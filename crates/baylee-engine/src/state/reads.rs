@@ -985,6 +985,7 @@ fn effect_reads_expend_amount(effect: &baylee_cards_dsl::Effect) -> bool {
         | Effect::AddCounter { amount, .. }
         | Effect::PutCountersDivided { amount, .. }
         | Effect::PutCounterChoice { amount, .. }
+        | Effect::CountersInExile { amount, .. }
         | Effect::AddCounterSource { amount, .. }
         | Effect::CreateTokenN { amount, .. }
         | Effect::NextSpellThisTurnCostsLess(amount)
@@ -1403,22 +1404,14 @@ pub(crate) fn card_reads_has_dealt_damage(def: &CardDef) -> bool {
 /// Whether `def` reads who exiled an exile-zone card (`Filter::ExiledByYou` or
 /// `AltCastZones::ExiledByYou`).
 pub(crate) fn card_reads_exiled_by(def: &CardDef) -> bool {
-    card_reads_filter_or_modifier(
-        def,
-        &|f| matches!(f, baylee_cards_dsl::Filter::ExiledByYou),
-        &|m| {
-            matches!(
-                m,
-                baylee_cards_dsl::Modifier::MayCastWithAltCost {
-                    zones: baylee_cards_dsl::AltCastZones::ExiledByYou,
-                    ..
-                } | baylee_cards_dsl::Modifier::ZonePlayGrant(baylee_cards_dsl::ZonePlayGrant {
-                    zones: baylee_cards_dsl::AltCastZones::ExiledByYou,
-                    ..
-                })
-            )
-        },
-    )
+    use baylee_cards_dsl::parts::{Part, Parts};
+    def.any_part(&mut |part| {
+        matches!(
+            part,
+            Part::Filter(baylee_cards_dsl::Filter::ExiledByYou)
+                | Part::CastZones(baylee_cards_dsl::AltCastZones::ExiledByYou)
+        )
+    })
 }
 
 /// Whether `def` asks for a base power or toughness (CR 208.4b).
@@ -1974,6 +1967,7 @@ fn effects_match(
             | Effect::AddCounterSource { amount, .. }
             | Effect::PutCountersDivided { amount, .. }
             | Effect::PutCounterChoice { amount, .. }
+            | Effect::CountersInExile { amount, .. }
             | Effect::CreateTokenN { amount, .. }
             | Effect::CreateTokensFor { amount, .. }
             | Effect::Mill { amount, .. }
@@ -2035,6 +2029,11 @@ fn effects_match(
             | Effect::AddGlobalTempModifier { modifier, .. } => {
                 modifier_matches(modifier, cond_pred, amt_pred)
             }
+            Effect::PlayRemembered { grant, .. } => modifier_matches(
+                &baylee_cards_dsl::Modifier::ZonePlayGrant(*grant),
+                cond_pred,
+                amt_pred,
+            ),
             Effect::CreateEmblem { abilities } => abilities
                 .iter()
                 .any(|a| ability_matches(a, cond_pred, amt_pred)),
@@ -2113,7 +2112,13 @@ fn effects_match(
                 recipient_filter: filter,
                 ..
             } => filter_matches(filter, cond_pred, amt_pred, 0),
-            Effect::SearchLibraryDistinctNames { filter, count, .. } => {
+            Effect::SearchLibraryDistinctNames { filter, count, .. }
+            | Effect::PlayersSearch { filter, count, .. }
+            | Effect::EntersWith {
+                filter,
+                amount: count,
+                ..
+            } => {
                 filter_matches(filter, cond_pred, amt_pred, 0)
                     || amt_matches(count, cond_pred, amt_pred, 0)
             }

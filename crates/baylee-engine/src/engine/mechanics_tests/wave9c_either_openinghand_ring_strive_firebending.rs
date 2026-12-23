@@ -690,7 +690,7 @@ fn opening_hand_leyline_and_chancellor_reveal_actions_obey_cr_103_6() {
         seed: 7,
         house_rules: HouseRules {
             starting_player: Some(0),
-            ..HouseRules::default()
+            ..crate::engine::testkit::house_rules()
         },
         modifiers: vec![],
         prints: vec![PrintInfo {

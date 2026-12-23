@@ -9,7 +9,7 @@ use crate::state::{CardLookup, ReplacementEntry};
 use crate::zone::{ZoneLocation, ZonePosition};
 use baylee_cards_dsl::{CounterKind, Duration, Filter, Modifier, ReplacementRule};
 use baylee_core::ids::{CardIndex, EffectId};
-use baylee_core::preset::{FormatId, GamePreset, HouseRules, SeatController, SeatSpec};
+use baylee_core::preset::{FormatId, GamePreset, SeatController, SeatSpec};
 
 const A: PlayerId = PlayerId::new(0);
 const B: PlayerId = PlayerId::new(1);
@@ -38,7 +38,7 @@ fn state(seats: usize) -> GameState {
             rules: baylee_core::card_metadata::RulesMetadata::default(),
             format: FormatId::Freeform,
             seed: 4,
-            house_rules: HouseRules::default(),
+            house_rules: crate::engine::testkit::house_rules(),
             modifiers: vec![],
             prints: vec![],
             seats: (0..seats).map(|_| seat()).collect(),
