@@ -338,6 +338,7 @@ pub(crate) fn ability_reads_crime(ability: &baylee_cards_dsl::AbilityDef) -> boo
         } => {
             matches!(trigger, Trigger::CommittedCrime { .. })
                 || condition.as_ref().is_some_and(condition_reads_crime)
+                || ability.chosen_if().is_some_and(condition_reads_crime)
                 || modes.iter().any(|m| effects_read_crime(m.effects))
         }
         AbilityDef::Spell {
@@ -668,6 +669,7 @@ pub(crate) fn ability_reads_expend(ability: &baylee_cards_dsl::AbilityDef) -> bo
         } => {
             matches!(trigger, Trigger::Expended { .. })
                 || condition.as_ref().is_some_and(condition_reads_expend)
+                || ability.chosen_if().is_some_and(condition_reads_expend)
                 || modes.iter().any(|m| effects_read_expend(m.effects))
         }
         AbilityDef::Spell {
@@ -1607,6 +1609,9 @@ fn ability_matches(
             condition
                 .as_ref()
                 .is_some_and(|c| cond_matches(c, cond_pred, amt_pred, 0))
+                || ability
+                    .chosen_if()
+                    .is_some_and(|c| cond_matches(c, cond_pred, amt_pred, 0))
                 || modes
                     .iter()
                     .any(|m| effects_match(m.effects, cond_pred, amt_pred))
@@ -2652,6 +2657,9 @@ fn ability_reads_cast_origin_zone(ability: &baylee_cards_dsl::AbilityDef) -> boo
         } => {
             trigger_reads_cast_origin_zone(trigger)
                 || condition.is_some_and(|c| cond_reads_cast_origin_zone(&c, 0))
+                || ability
+                    .chosen_if()
+                    .is_some_and(|c| cond_reads_cast_origin_zone(c, 0))
                 || modes.iter().any(|m| {
                     req_hit(m.targets)
                         || req_hit(m.second_targets)
@@ -3157,6 +3165,9 @@ fn ability_reads_attacked_players(ability: &baylee_cards_dsl::AbilityDef) -> boo
             condition
                 .as_ref()
                 .is_some_and(|c| condition_reads_attacked_players(c, 0))
+                || ability
+                    .chosen_if()
+                    .is_some_and(|c| condition_reads_attacked_players(c, 0))
                 || modes
                     .iter()
                     .any(|m| effects_read_attacked_players(m.effects))

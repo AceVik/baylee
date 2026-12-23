@@ -213,3 +213,39 @@ fn a_mode_at_random_is_chosen_instead_while_the_condition_holds() {
         assert_eq!(life(&engine, me()), 31);
     }
 }
+
+/// "If you've discarded a card this turn, you choose one instead", as the only
+/// thing in the game that asks about discards: how many there were decides the
+/// game, so two games that differ in it alone are not the same state.
+#[test]
+fn what_a_random_mode_asks_is_part_of_the_state() {
+    static ASKS: &[AbilityDef] = &[modal_triggered!(
+        Trigger::ETB,
+        MODES,
+        restriction = ModalRestriction::AtRandomUnless(Some(&Condition::AmountCompare {
+            left: &Amount::CardsDiscardedThisTurn(PlayerRel::You),
+            op: AmountCmp::AtLeast,
+            right: &Amount::Fixed(1),
+        }))
+    )];
+    let table = |abilities| {
+        let mut cards = bodies();
+        cards.push(permanent("{0}", abilities));
+        let mut engine = bench(7330, cards, [Seat::with(&[SPELL]), Seat::default()]);
+        to_main(&mut engine, me());
+        engine
+    };
+    for (abilities, differ) in [(ASKS, true), (AT_RANDOM, false)] {
+        let engine = table(abilities);
+        let mut after = table(abilities);
+        assert_eq!(
+            engine.state().snapshot_hash(),
+            after.state().snapshot_hash()
+        );
+        after.state.per_turn.note_discard(me());
+        assert_eq!(
+            engine.state().snapshot_hash() != after.state().snapshot_hash(),
+            differ
+        );
+    }
+}
