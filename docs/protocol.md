@@ -477,6 +477,10 @@ not two creatures that give +1/+1; `entry/timestamps.rs`). Below it one arrival
 with a choice was enough, so a tapland beside a plain creature asked for an
 order that changed nothing, and two static abilities alone were never asked
 about.
+From revision 6 a filter that compares with the greatest power or toughness
+among creatures reads a negative one as it is (CR 107.1b,
+`eval::signed_greatest`): Topple can target a lone Char-Rumbler. Below it the
+greatest was never less than 0, so no creature of negative power had it.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

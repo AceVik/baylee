@@ -811,3 +811,31 @@ fn greatest_power_among_reads_battlefield_and_refuses_hidden_or_off_battlefield(
         .build();
     assert_eq!(matches(&empty_view, &small, &GY_FILTER), None);
 }
+
+/// Below zero the answer turns on the rules revision of the game, which the
+/// view does not name (before 6 nobody had the greatest power), so the client
+/// leaves it to the engine and withholds no cast.
+#[test]
+fn a_greatest_power_below_zero_is_left_to_the_engine() {
+    use baylee_cards_dsl::Amount;
+
+    static FILTER: Filter = Filter::And(&[
+        Filter::CREATURE,
+        Filter::PowerEqualsAmount(&Amount::GreatestPowerAmong(&Filter::CREATURE)),
+    ]);
+    let mut husk = printed(1, 1, "Husk", 1);
+    husk.power = Some(-1);
+    let mut bear = printed(2, 0, "Bear", 2);
+    bear.power = Some(2);
+    let alone = ViewBuilder::new(2)
+        .with_battlefield(1, vec![husk.clone()])
+        .build();
+    assert_eq!(matches(&alone, &husk, &FILTER), None);
+    assert_eq!(legal_targets(&alone, &TargetSpec::Object(&FILTER)), None);
+    let with_bear = ViewBuilder::new(2)
+        .with_battlefield(0, vec![bear.clone()])
+        .with_battlefield(1, vec![husk.clone()])
+        .build();
+    assert_eq!(matches(&with_bear, &husk, &FILTER), Some(false));
+    assert_eq!(matches(&with_bear, &bear, &FILTER), Some(true));
+}

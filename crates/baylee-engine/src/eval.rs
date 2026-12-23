@@ -34,7 +34,7 @@ pub(crate) use amounts::{
     highest_life_lost_for_seats, highest_opponent_hand_size, left_zone_this_turn_for_seats,
     life_lost_for_seats, linked_exile_cards, mana_color_spent_on, mana_spent_on,
     object_colors_of_mana_spent, object_convoked_count, object_mana_color_spent,
-    object_snow_mana_spent, permanents_sacrificed_for_seats, snow_mana_spent_on,
+    object_snow_mana_spent, permanents_sacrificed_for_seats, signed_greatest, snow_mana_spent_on,
     spells_cast_matching_for_seats, tokens_created_this_turn_for_seats, total_counters_among,
     treasure_mana_spent_on, turn_history_seats,
 };
@@ -50,6 +50,7 @@ pub use conditions::{
     condition_holds, condition_holds_with_context, controlled_matching,
     controlled_matching_with_context, intervening_if,
 };
+pub(crate) use names::chosen_name;
 pub use protection::{
     permits_enchantment, player_protected_from, protected_from, untargetable_by,
     untargetable_by_source,
@@ -1256,14 +1257,15 @@ pub(crate) fn matches_projected_with_choices(
             let Some(_guard) = DynamicFilterDepthGuard::enter() else {
                 return false;
             };
-            let mag = amounts::amount_with_context(
-                amt,
-                state,
-                you,
-                context,
-                Some(announced_x(state, this)),
-            );
-            match_dynamic_amount_filter(filter, chars, mag, amt.is_negative())
+            let (mag, negative) = signed_greatest(state, amt, |among, object| {
+                matches_with_context(among, state, object, you, context)
+            })
+            .unwrap_or_else(|| {
+                let x = Some(announced_x(state, this));
+                let mag = amounts::amount_with_context(amt, state, you, context, x);
+                (mag, amt.is_negative())
+            });
+            match_dynamic_amount_filter(filter, chars, mag, negative)
         }
         Filter::CmcEqualsChosenNumber
         | Filter::PowerEqualsChosenNumber

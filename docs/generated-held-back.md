@@ -17,6 +17,9 @@ never a reason to edit a card by hand.
 - Bolshack Dragon: its creature type `Armored` is in no Scryfall catalog, so it has no constant. A type of our own would join every "choose a creature type" list and move old replays.
 - Omenpath to Naya: its land type `Omenpath` is in no Scryfall catalog, so it has no constant.
 - Found by the reviews of 22.12.2026: the script says less than the card prints. Blink's token has no colour (printed black), Qala, Ajani's Pridemate leaves out "you control", Vault 12: The Necropolis "creature" in its third chapter, and Soul of Emancipation "other".
+- Card package 1 (22.12.2026):
+  - *Selvala, Heart of the Wilds*: "if its power is greater than each other creature's power" is read as an equality of two counts over the battlefield (the entering creature is among the strongest: 1 or 0; how many are). Once that creature has left, its last known power (CR 608.2h) is in neither count. Played: a 6/4 killed in response draws nothing beside a 2/3, and one that only ties draws.
+  - *Bilbo, Unexpected Adventurer*: a card from another player's graveyard "under its owner's control" is read as entering under yours. The fix (a missing `GainControl$` means the owner) also changes the text read for *Kenrith, the Returned King*, to what its hand-written file already says.
 
 ## Engine gaps
 

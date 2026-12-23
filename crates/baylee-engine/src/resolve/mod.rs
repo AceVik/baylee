@@ -2318,8 +2318,11 @@ pub(super) fn matches_in_resolution_with_chars(
             let Some(_guard) = eval::DynamicFilterDepthGuard::enter() else {
                 return false;
             };
-            let mag = amount2(amt, state, you, res);
-            eval::match_dynamic_amount_filter(filter, chars, mag, amt.is_negative())
+            let (mag, negative) = eval::signed_greatest(state, amt, |among, object| {
+                matches_in_resolution(among, state, object, you, res, None)
+            })
+            .unwrap_or_else(|| (amount2(amt, state, you, res), amt.is_negative()));
+            eval::match_dynamic_amount_filter(filter, chars, mag, negative)
         }
         Filter::IsRemembered
         | Filter::NotRemembered

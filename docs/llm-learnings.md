@@ -52,6 +52,35 @@ cards, readers and review stays valid.
 - **A hold's reason goes stale.** Of the 106 entries that are not Alchemy cards, 93
   were held for a lint, an identity check or a reader rule that had
   since changed, or that a small general fix could teach.
+## 2026-12-22 — The first reader package (57 cards)
+
+- A comparison with "each other" read as an equality of two counts holds only
+  while the creature is on the battlefield. Selvala, Heart of the Wilds, was
+  read in full and denied a draw it owed once the 6/4 had left. Play "if it
+  left in response" for every sentence that compares the event's object with
+  the board (CR 608.2h).
+- A Card-Forge zone change to the battlefield without `GainControl$` puts the
+  card there under its owner's control. The reader takes it as yours, which
+  only shows for a card from another player's graveyard (Bilbo, Unexpected
+  Adventurer).
+- A delayed trigger that names a choice of its source needs that choice after
+  the source has left, so it is made with the choice in it. Medomai's Prophecy
+  drew nothing once the Saga was destroyed after chapter III, or in response to
+  it. Test a Saga's last chapter with the Saga gone.
+- "You may" with nothing to do it to is not asked (CR 608.2d). For "do this
+  only once each turn" the question also spent the turn's go: play the card
+  once with no candidate and again when there is one.
+- A test that asserts "only this one is offered" needs something else in the
+  same zone that must not be.
+- A linked worktree has its own `data/scryfall-cache`. `xtask batch` stopped at
+  a card that has nothing to do with the batch ("no cached printing") until the
+  payloads missing there were copied from the main checkout.
+- `xtask batch` and `validate` do not run the censuses that walk the pool. Run
+  `baylee-ai` (activations), `baylee-engine` (mana of the other permanents) and
+  `baylee-cards` (back faces) before the admission is committed, and give each
+  admission commit its own delta file.
+- `KeywordSet::contains` asks whether any of the keywords is there, not all of
+  them, and is false for `EMPTY`. A test of several keywords asks for each.
 
 ## 2026-12-21 — Jadzia Dax, Living Legacy
 

@@ -387,6 +387,8 @@ pub mod hidden_hideout;
 pub mod high_flying_ace;
 #[path = "ecl/high_perfect_morcant.rs"]
 pub mod high_perfect_morcant;
+#[path = "tmc/high_score.rs"]
+pub mod high_score;
 #[path = "ecl/hovel_hurler.rs"]
 pub mod hovel_hurler;
 #[path = "tmt/ice_cream_kitty.rs"]
@@ -585,6 +587,8 @@ pub mod northampton_farm;
 pub mod null_group_biological_assets;
 #[path = "ecl/oko_lorwyn_liege.rs"]
 pub mod oko_lorwyn_liege;
+#[path = "ecl/omni_changeling.rs"]
+pub mod omni_changeling;
 #[path = "tmt/omni_cheese_pizza.rs"]
 pub mod omni_cheese_pizza;
 #[path = "tmt/ooze_spill.rs"]

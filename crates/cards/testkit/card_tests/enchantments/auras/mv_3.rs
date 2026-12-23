@@ -32,6 +32,7 @@ mod funeral_march;
 mod goblin_caves;
 mod goblin_shrine;
 mod granite_grip;
+mod historian_s_wisdom;
 mod hobble;
 mod infinite_authority;
 mod journey_to_eternity;

@@ -2705,6 +2705,13 @@ fn target_spec_reads_fm(
     }
 }
 
+/// Whether a trigger asks for the name chosen for its source.
+pub(crate) fn trigger_reads_chosen_name(trigger: &baylee_cards_dsl::Trigger) -> bool {
+    trigger_reads_fm(trigger, &|filter| {
+        matches!(filter, baylee_cards_dsl::Filter::NamedBySource)
+    })
+}
+
 fn trigger_reads_fm(
     trigger: &baylee_cards_dsl::Trigger,
     filter_pred: &impl Fn(&baylee_cards_dsl::Filter) -> bool,

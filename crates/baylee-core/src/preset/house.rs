@@ -275,6 +275,10 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   of the player have something to settle, or their timestamps decide
 ///   between two static abilities (CR 613.7m). Before, one arrival with a
 ///   choice was enough, and static abilities alone never were.
+///   A filter that compares a creature with the greatest power or toughness
+///   among creatures (Topple) uses a negative one as it is (CR 107.1b), so a
+///   lone -1/3 has the greatest power. Before, the greatest was never below 0
+///   and no such creature had it.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

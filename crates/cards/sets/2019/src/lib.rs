@@ -1661,6 +1661,8 @@ pub mod settle_beyond_reality;
 pub mod seven_dwarves;
 #[path = "c19/sevinne_s_reclamation.rs"]
 pub mod sevinne_s_reclamation;
+#[path = "c19/sevinne_the_chronoclasm.rs"]
+pub mod sevinne_the_chronoclasm;
 #[path = "eld/shambling_suit.rs"]
 pub mod shambling_suit;
 #[path = "m20/shared_summons.rs"]
@@ -2149,6 +2151,8 @@ pub mod wicked_guardian;
 pub mod wicked_wolf;
 #[path = "rna/wilderness_reclamation.rs"]
 pub mod wilderness_reclamation;
+#[path = "m20/wildfire_elemental.rs"]
+pub mod wildfire_elemental;
 #[path = "eld/wildwood_tracker.rs"]
 pub mod wildwood_tracker;
 #[path = "mh1/windcaller_aven.rs"]

@@ -205,6 +205,8 @@ pub mod chain_reaction;
 pub mod champion_s_drake;
 #[path = "arc/chandra_s_outrage.rs"]
 pub mod chandra_s_outrage;
+#[path = "m11/chandra_s_spitfire.rs"]
+pub mod chandra_s_spitfire;
 #[path = "som/chimeric_mass.rs"]
 pub mod chimeric_mass;
 #[path = "som/chrome_steed.rs"]

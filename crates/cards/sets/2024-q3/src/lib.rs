@@ -349,6 +349,8 @@ pub mod ezio_brash_novice;
 pub mod fear_of_abduction;
 #[path = "dsk/fear_of_being_hunted.rs"]
 pub mod fear_of_being_hunted;
+#[path = "dsk/fear_of_burning_alive.rs"]
+pub mod fear_of_burning_alive;
 #[path = "dsk/fear_of_exposure.rs"]
 pub mod fear_of_exposure;
 #[path = "dsk/fear_of_failed_tests.rs"]

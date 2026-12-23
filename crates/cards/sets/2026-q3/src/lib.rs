@@ -337,6 +337,8 @@ pub mod the_notary_hobbits;
 pub mod the_queen_of_dale;
 #[path = "hob/the_sackville_bagginses.rs"]
 pub mod the_sackville_bagginses;
+#[path = "hoc/thorin_company_s_leader.rs"]
+pub mod thorin_company_s_leader;
 #[path = "hoc/thorin_king_of_durin_s_folk.rs"]
 pub mod thorin_king_of_durin_s_folk;
 #[path = "hob/thorin_oakenshield.rs"]
