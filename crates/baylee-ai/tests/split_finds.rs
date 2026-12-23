@@ -16,9 +16,9 @@ use common::{ME, THEM, first_main, preset};
 const LANDS: [&str; 6] = ["Island"; 6];
 
 /// `ME` casts `spell` at `THEM`, finds the cards of these names in this order,
-/// and everything goes on until the house at `THEM` is asked which of them it
-/// chooses: its answer, by name.
-fn chosen(spell: &str, finds: &[&str]) -> Vec<String> {
+/// and everything goes on until the house at `THEM` has chosen among them: what
+/// it left to the graveyard, by name.
+fn buried(spell: &str, finds: &[&str]) -> Vec<String> {
     let mut preset = preset((&[spell], &LANDS), (&[], &[]), 915);
     preset.house_rules.rules_revision = RULES_REVISION;
     let mut session = Session::new(&preset).expect("a table");
@@ -39,10 +39,19 @@ fn chosen(spell: &str, finds: &[&str]) -> Vec<String> {
         let action = match &pending {
             Pending::ChooseCards { options, .. } if asked == THEM => {
                 assert_eq!(options.len(), finds.len(), "the cards found");
-                let PlayerAction::ChooseObjects { objects } = house(&session, THEM) else {
-                    panic!("a card question is answered with cards");
-                };
-                let mut names: Vec<String> = objects.into_iter().map(named).collect();
+                let found: Vec<(ObjectId, String)> =
+                    options.iter().map(|id| (*id, named(*id))).collect();
+                // The chair itself answers, which is told what is asked of it.
+                assert!(session.release(THEM));
+                session.pump_at_most(1);
+                let mut names: Vec<String> = found
+                    .into_iter()
+                    .filter(|(id, _)| {
+                        let card = session.state().object(*id).expect("a card");
+                        card.zone == baylee_engine::zone::Zone::Graveyard
+                    })
+                    .map(|(_, name)| name)
+                    .collect();
                 names.sort();
                 return names;
             }
@@ -81,7 +90,10 @@ fn intuition_gets_the_least_card() {
         "Plains",
         "Jace, the Mind Sculptor",
     ];
-    assert_eq!(chosen("Intuition", &finds), ["Plains"]);
+    assert_eq!(
+        buried("Intuition", &finds),
+        ["Elesh Norn, Mother of Machines", "Jace, the Mind Sculptor"]
+    );
 }
 
 /// "Target opponent chooses two of those cards. Put the chosen cards into your
@@ -95,7 +107,7 @@ fn gifts_ungiven_loses_the_two_best_cards() {
         "Jace, the Mind Sculptor",
     ];
     assert_eq!(
-        chosen("Gifts Ungiven", &finds),
+        buried("Gifts Ungiven", &finds),
         ["Elesh Norn, Mother of Machines", "Jace, the Mind Sculptor"]
     );
 }

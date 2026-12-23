@@ -13,6 +13,24 @@ const fn kept(place: ChooseMove) -> u8 {
     }
 }
 
+/// Where the chosen of the cards found before go, and the others, if such a
+/// choice is among `effects` or inside one of them.
+fn asked_by(effects: &[Effect]) -> Option<(ChooseMove, ChooseMove)> {
+    effects.iter().find_map(|effect| {
+        if let Effect::ChooseCardEx {
+            zone: ChooseZone::Remembered,
+            movement,
+            not_chosen_movement,
+            ..
+        } = effect
+        {
+            return Some((*movement, *not_chosen_movement));
+        }
+        let (one, other) = effect.branches();
+        asked_by(one).or_else(|| asked_by(other))
+    })
+}
+
 /// The least of the cards where a chosen one is better off than the others,
 /// and the best of them where it is worse off.
 pub(super) fn choose(
@@ -29,15 +47,7 @@ pub(super) fn choose(
         .and_then(|source| view.object(source))
         .map(|object| object.controller)
         .filter(|&searcher| searcher != view.seat)?;
-    let Effect::ChooseCardEx {
-        zone: ChooseZone::Remembered,
-        movement,
-        not_chosen_movement,
-        ..
-    } = context.effects.first()?
-    else {
-        return None;
-    };
+    let (movement, not_chosen_movement) = asked_by(context.effects)?;
     // Cards still in their library are looked at and are no objects of the
     // view.
     let theirs = |id: &ObjectId| {
@@ -49,7 +59,7 @@ pub(super) fn choose(
     }
     let value = HeuristicAgent::card_value_to(view, searcher);
     let mut ranked = options.to_vec();
-    let number = match kept(*movement).cmp(&kept(*not_chosen_movement)) {
+    let number = match kept(movement).cmp(&kept(not_chosen_movement)) {
         std::cmp::Ordering::Equal => return None,
         std::cmp::Ordering::Greater => {
             ranked.sort_by_cached_key(|id| (value(id), *id));
