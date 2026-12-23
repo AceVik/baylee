@@ -5,6 +5,16 @@ use crate::matches::plan_probe::trace::fingerprint;
 use anyhow::{Result, ensure};
 use std::collections::BTreeMap;
 
+/// One observation per linked spell and partner copy. The same partner may
+/// be understood on one trigger axis and unsupported on the other.
+#[derive(Default, serde::Serialize)]
+struct ManaCastCoverage {
+    casts_with_match: u64,
+    unknown_copies: u64,
+    unmatched_copies: u64,
+    matched_copies: u64,
+}
+
 #[derive(Default, serde::Serialize)]
 pub(in crate::matches::plan_probe) struct CastCoverage {
     priority_menus: u64,
@@ -21,10 +31,11 @@ pub(in crate::matches::plan_probe) struct CastCoverage {
     unknown_entry_copies: u64,
     unmatched_entry_copies: u64,
     matched_entry_copies: u64,
+    mana_cast: ManaCastCoverage,
 }
 
 impl CastCoverage {
-    fn note_creature(&mut self, counts: Option<[usize; 4]>) {
+    fn note_creature(&mut self, counts: Option<[usize; 4]>, mana: Option<[usize; 2]>) {
         let Some([copies, shared, known, matches]) = counts else {
             self.unlinked_creatures += 1;
             return;
@@ -37,6 +48,11 @@ impl CastCoverage {
         self.unknown_entry_copies += (copies - known) as u64;
         self.unmatched_entry_copies += (known - matches) as u64;
         self.matched_entry_copies += matches as u64;
+        let [known, matches] = mana.unwrap_or_default();
+        self.mana_cast.casts_with_match += u64::from(matches > 0);
+        self.mana_cast.unknown_copies += (copies - known) as u64;
+        self.mana_cast.unmatched_copies += (known - matches) as u64;
+        self.mana_cast.matched_copies += matches as u64;
     }
 
     /// Compare the ordered projection and running denominators, even when
@@ -78,7 +94,7 @@ impl CastCoverage {
                 anyhow::bail!("duplicate or illegal hand cast");
             };
             if creature_types(held).is_some() {
-                self.note_creature(counts[index]);
+                self.note_creature(counts[index], mana[index]);
             } else {
                 self.unsupported_casts += 1;
             }
@@ -91,9 +107,9 @@ impl CastCoverage {
 #[test]
 fn mixed_groups_count_each_copy_and_each_cast_once() {
     let mut totals = CastCoverage::default();
-    totals.note_creature(None);
-    totals.note_creature(Some([4, 3, 3, 2]));
-    totals.note_creature(Some([2, 0, 0, 0]));
+    totals.note_creature(None, None);
+    totals.note_creature(Some([4, 3, 3, 2]), None);
+    totals.note_creature(Some([2, 0, 0, 0]), Some([2, 2]));
     assert_eq!(totals.unlinked_creatures, 1);
     assert_eq!(totals.linked_creatures, 2);
     assert_eq!(totals.casts_with_entry_match, 1);
@@ -103,4 +119,13 @@ fn mixed_groups_count_each_copy_and_each_cast_once() {
     assert_eq!(totals.unknown_entry_copies, 3);
     assert_eq!(totals.unmatched_entry_copies, 1);
     assert_eq!(totals.matched_entry_copies, 2);
+    assert_eq!(totals.mana_cast.casts_with_match, 1);
+    assert_eq!(totals.mana_cast.matched_copies, 2);
+    assert_eq!(totals.mana_cast.unknown_copies, 4);
+    assert_eq!(totals.mana_cast.unmatched_copies, 0);
+    totals.note_creature(Some([6, 0, 0, 0]), Some([4, 1]));
+    assert_eq!(totals.mana_cast.casts_with_match, 2);
+    assert_eq!(totals.mana_cast.matched_copies, 3);
+    assert_eq!(totals.mana_cast.unknown_copies, 6);
+    assert_eq!(totals.mana_cast.unmatched_copies, 3);
 }

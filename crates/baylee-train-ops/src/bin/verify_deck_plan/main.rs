@@ -29,15 +29,30 @@ struct Args {
     /// Require replay and a binding for each accepted neural input in every game.
     #[arg(long)]
     require_frames: bool,
-    /// Additionally check hand-cast and partner counts for all E11 games.
-    #[arg(long)]
-    require_casts: bool,
+    #[command(flatten)]
+    casts: CastRequirements,
     /// Additionally match all frame receipts to a frozen net.pt and graphs/ directory.
     #[arg(long, requires = "current_catalog")]
     frozen_root: Option<PathBuf>,
     /// Independently generated `card_structure4 --out` file for the current build.
     #[arg(long, requires = "frozen_root")]
     current_catalog: Option<PathBuf>,
+}
+
+#[derive(clap::Args)]
+struct CastRequirements {
+    /// Additionally check hand-cast and partner counts for all E11 games.
+    #[arg(long)]
+    require_casts: bool,
+    /// Require cast coverage including mana-value triggers in every game.
+    #[arg(long)]
+    require_mana_casts: bool,
+}
+
+impl CastRequirements {
+    fn required(&self) -> bool {
+        self.require_casts || self.require_mana_casts
+    }
 }
 
 fn fingerprint(value: &Value) -> Result<String> {
@@ -182,6 +197,22 @@ struct Evidence {
 }
 
 impl Evidence {
+    fn check_casts(&self, args: &Args) -> Result<()> {
+        ensure!(
+            !args.casts.required() || self.casts.is_some(),
+            "missing E11 cast coverage"
+        );
+        ensure!(
+            !args.casts.require_mana_casts
+                || self
+                    .casts
+                    .as_ref()
+                    .is_some_and(casts::Totals::has_mana_cast),
+            "missing E11 mana-cast coverage"
+        );
+        Ok(())
+    }
+
     fn add(&mut self, receipt: &Value, rows: u32, encoder: &Value, require: bool) -> Result<()> {
         let exact = receipt.get("exact_record_sha256");
         let replay = receipt.get("replayed_e11_rows");
@@ -219,6 +250,12 @@ impl Evidence {
                 .and_then(|n| n.checked_add(counts.single_groups));
             ensure!(sum == Some(u64::from(rows)), "E11 replay count differs");
             if let Some(value) = coverage {
+                if let Some(prior) = &self.casts {
+                    ensure!(
+                        prior.has_mana_cast() == value.get("mana_cast").is_some(),
+                        "mixed mana-cast coverage"
+                    );
+                }
                 self.casts
                     .get_or_insert_with(Default::default)
                     .add(value, rows)?;
@@ -344,13 +381,10 @@ fn verify(args: &Args) -> Result<(usize, u64, Evidence)> {
     check_trial(&trial)?;
     let require = args.require_replay
         || args.require_frames
-        || args.require_casts
+        || args.casts.required()
         || args.frozen_root.is_some();
     let (games, decisions, evidence) = verify_rows(&args.trial, &trial, require)?;
-    ensure!(
-        !args.require_casts || evidence.casts.is_some(),
-        "missing E11 cast coverage"
-    );
+    evidence.check_casts(args)?;
     if args.require_frames || args.frozen_root.is_some() {
         ensure!(
             evidence.mode == Some(Mode::Frames),
