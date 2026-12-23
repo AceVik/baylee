@@ -7,3 +7,4 @@ PhyrexianOpen = Símbolo aberto: seu mana, ou clique para 2 de vida
 PayLifeNow = Sua vida: { $before }. Um símbolo phyrexiano também aceita 2 de vida no lugar do mana.
 PayLifeAfter = Sua vida: { $before } agora, { $after } depois de pagar
 PayLifeLast = Isto tira sua última vida: você perde o jogo
+PhyrexianUnclear = O custo mudou ou não está claro: nenhuma vida foi paga.

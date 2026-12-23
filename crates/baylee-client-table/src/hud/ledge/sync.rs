@@ -265,6 +265,10 @@ pub fn sync_ledge(
     // it does over any answer.
     let sentence = match (&pay, sentence) {
         (Some(_), Some((text, true))) => Some((text, true)),
+        // Pay would end the game: in words, for a finger too.
+        (Some(pay), _) if pay.takes_the_last_life() => {
+            Some((Phrase::PayLifeLast.text(lang).to_string(), true))
+        }
         // A Phyrexian symbol nothing pays yet is the player's to settle.
         (Some(pay), _) if pay.asks_for_life() => {
             Some((Phrase::PhyrexianOpen.text(lang).to_string(), false))

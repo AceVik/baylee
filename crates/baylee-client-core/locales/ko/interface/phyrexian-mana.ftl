@@ -7,3 +7,4 @@ PhyrexianOpen = 남은 기호: 마나 또는 클릭해 생명 2점
 PayLifeNow = 현재 생명점: { $before }. 피렉시아 기호는 마나 대신 생명 2점으로도 지불할 수 있습니다.
 PayLifeAfter = 생명점: 현재 { $before }, 지불 후 { $after }
 PayLifeLast = 마지막 생명점을 지불합니다: 게임에서 패배합니다
+PhyrexianUnclear = 비용이 바뀌었거나 확인할 수 없습니다: 생명점은 지불하지 않았습니다.

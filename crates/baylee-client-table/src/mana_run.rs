@@ -307,7 +307,7 @@ pub fn advance_mana_run(duel: &mut Duel) {
                                 && !phyrexian::settle(duel, legal, object, then, settled)
                         }) =>
                     {
-                        abort = Some(Phrase::PhyrexianShort);
+                        abort = Some(Phrase::PhyrexianUnclear);
                     }
                     Some((source, RunEnd::Ability(ability_index))) => {
                         if legal.abilities.contains(&(source, ability_index)) {
@@ -420,7 +420,7 @@ fn advance_cast_first(
         if settled
             .is_some_and(|settled| !phyrexian::settle(duel, legal, card, RunEnd::Cast, settled))
         {
-            duel.last_error = Some(Refusal::Said(Phrase::PhyrexianShort));
+            duel.last_error = Some(Refusal::Said(Phrase::PhyrexianUnclear));
             duel.mana_run = None;
         } else if legal.castable.contains(&card) || legal.payable.contains(&card) {
             if let Some(run) = duel.mana_run.as_mut() {

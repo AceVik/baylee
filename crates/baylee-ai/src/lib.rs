@@ -1488,10 +1488,11 @@ pub fn mana_converters(
 
 /// The life activating mana ability `index` of `id` costs the seat, damage
 /// included (a painland's 1), as the seat's readers weigh it: a source the
-/// seat's life could not survive is no source.
+/// seat's life could not survive is no source. `None` is a basic land's own
+/// tap, which has no index.
 #[must_use]
-pub fn mana_ability_harm(view: &PlayerView, id: ObjectId, index: u32) -> i32 {
-    policy::mana_ability_harm(view, id, Some(index))
+pub fn mana_ability_harm(view: &PlayerView, id: ObjectId, index: impl Into<Option<u32>>) -> i32 {
+    policy::mana_ability_harm(view, id, index.into())
 }
 
 /// Whether `object` on the battlefield may match `filter`, a filter written on

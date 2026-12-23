@@ -28,3 +28,6 @@ PayLifeAfter = Your life total: { $before } now, { $after } after paying
 
 # The same where paying takes the last life
 PayLifeLast = This takes your last life: you lose the game
+
+# A deed with a Phyrexian symbol was not sent: what it costs has changed since it was chosen, or cannot be told
+PhyrexianUnclear = The price has changed or is not clear: no life was paid.

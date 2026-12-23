@@ -613,8 +613,11 @@ fn named_before_the_taps(
 ///
 /// A deed that taps for its mana opens a payment's draft at once: its plan
 /// is the suggestion, lit on the table, and the player corrects it before
-/// saying Pay.
+/// saying Pay. Every arming starts a draft of its own, also of the deed
+/// that was put down a moment ago: life is never still switched on from the
+/// last time.
 pub(super) fn arm(duel: &mut Duel, object: ObjectId, deed: Deed) {
+    duel.forget_draft();
     duel.armed = Some(crate::Armed { object, deed });
     duel.refresh_owed_plan();
 }

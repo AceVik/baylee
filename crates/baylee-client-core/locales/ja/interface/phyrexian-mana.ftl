@@ -7,3 +7,4 @@ PhyrexianOpen = 未払いのシンボル：マナ、またはクリックでラ�
 PayLifeNow = 現在のライフ：{ $before }。ファイレクシア・マナ・シンボルはマナの代わりにライフ2点でも支払えます。
 PayLifeAfter = ライフ：現在{ $before }、支払い後{ $after }
 PayLifeLast = 最後のライフを支払います：ゲームに敗北します
+PhyrexianUnclear = コストが変わったか、確認できません：ライフは支払っていません。

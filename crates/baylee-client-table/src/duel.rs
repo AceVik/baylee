@@ -176,7 +176,7 @@ impl Duel {
     /// one system boundary, which is what lets input handlers stay plain
     /// functions of the board model.
     pub fn submit(&mut self, action: PlayerAction) {
-        if self.link_note.is_some() {
+        if self.link_note.is_some() || self.refuses_unsettled(&action) {
             return;
         }
         if self.trigger_sheet.is_some()

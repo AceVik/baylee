@@ -6,4 +6,5 @@ PhyrexianShort = Nicht bezahlt: Symbol anklicken für 2 Lebenspunkte
 PhyrexianOpen = Offenes Symbol: Mana, oder per Klick 2 Lebenspunkte
 PayLifeNow = Deine Lebenspunkte: { $before }. Ein phyrexianisches Symbol nimmt statt Mana auch 2 Lebenspunkte.
 PayLifeAfter = Deine Lebenspunkte: jetzt { $before }, nach dem Bezahlen { $after }
-PayLifeLast = Das kostet deine letzten Lebenspunkte: du verlierst das Spiel
+PayLifeLast = Deine letzten Lebenspunkte: du verlierst
+PhyrexianUnclear = Der Preis hat sich geändert oder ist unklar: kein Leben bezahlt.
