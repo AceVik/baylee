@@ -5,10 +5,10 @@
 //! readers its bytes reach are TLS and the two fixed forms of
 //! `baylee_party_wire::{door, opening}`.
 
-use crate::metered::Metered;
 use crate::party::{Entry, Event, Trying};
 use crate::queue::Queue;
 use crate::strangers::Stranger;
+use baylee_metered::{Metered, Pace};
 use baylee_party_trust::tls::Line;
 use baylee_party_wire::door::{self, FromGuest, FromHost, Standing, Turned};
 use baylee_party_wire::limits::{
@@ -17,7 +17,7 @@ use baylee_party_wire::limits::{
 use baylee_party_wire::opening::{self, Opening, Reply};
 use baylee_party_wire::room::Request;
 use baylee_party_wire::table::{Message as TableMessage, ToTable};
-use baylee_protocol::seatrate::{Allowance, BURST, RATE};
+use baylee_protocol::seatrate::{Allowance, BURST, KIB_BURST, KIB_RATE, RATE};
 use futures_util::{Sink, SinkExt as _, Stream, StreamExt as _};
 use std::net::IpAddr;
 use std::time::{Duration, Instant};
@@ -32,6 +32,9 @@ use tokio_tungstenite::tungstenite::protocol::{
     CloseFrame, WebSocketConfig, frame::coding::CloseCode,
 };
 use tokio_tungstenite::tungstenite::{Error, Message};
+
+/// Whatever a guest sends, as at a gateway's seat.
+const PACE: Pace = Pace::new(KIB_RATE, KIB_BURST);
 
 /// How long a guest has to take the last words and hang up.
 const PARTING: Duration = Duration::from_secs(1);
@@ -92,10 +95,12 @@ async fn enter(
                 .max_message_size(Some(most))
                 .max_frame_size(Some(most))
                 .read_buffer_size(8 * 1024);
-            let socket =
-                tokio_tungstenite::accept_async_with_config(Metered::new(stream), Some(config))
-                    .await
-                    .ok()?;
+            let socket = tokio_tungstenite::accept_async_with_config(
+                Metered::new(stream, PACE),
+                Some(config),
+            )
+            .await
+            .ok()?;
             Some((socket, entry))
         }
         None => None,

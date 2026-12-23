@@ -2647,6 +2647,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "baylee-metered"
+version = "0.4.4-beta.o1"
+dependencies = [
+ "tokio",
+]
+
+[[package]]
 name = "baylee-monitor"
 version = "0.4.4-beta.o1"
 dependencies = [
@@ -2686,6 +2693,7 @@ dependencies = [
  "baylee-build",
  "baylee-cardtext",
  "baylee-core",
+ "baylee-metered",
  "baylee-party-guest",
  "baylee-party-trust",
  "baylee-party-wire",

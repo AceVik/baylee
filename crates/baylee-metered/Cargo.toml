@@ -1,0 +1,15 @@
+[package]
+name = "baylee-metered"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "A connection that is read at a set pace, measured in bytes"
+
+[lints]
+workspace = true
+
+[dependencies]
+tokio.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }

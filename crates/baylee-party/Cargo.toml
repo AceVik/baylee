@@ -12,6 +12,7 @@ workspace = true
 baylee-build.workspace = true
 baylee-cardtext.workspace = true
 baylee-core.workspace = true
+baylee-metered.workspace = true
 baylee-party-trust = { workspace = true, features = ["host"] }
 baylee-party-wire.workspace = true
 baylee-protocol.workspace = true
@@ -30,4 +31,3 @@ uuid.workspace = true
 
 [dev-dependencies]
 baylee-party-guest.workspace = true
-tokio = { workspace = true, features = ["test-util"] }

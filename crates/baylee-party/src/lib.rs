@@ -16,7 +16,6 @@
 mod engine;
 mod guesses;
 mod guest;
-mod metered;
 mod party;
 mod people;
 mod pipe;
