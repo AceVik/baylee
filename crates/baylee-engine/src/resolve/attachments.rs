@@ -327,12 +327,9 @@ pub(super) fn unattach(state: &mut GameState, res: &Resolution, target: TargetSp
             && obj.zone == Zone::Battlefield
             && obj.is_attached()
         {
-            let was_on = obj.attached_to.take();
+            obj.attached_to = None;
             obj.set_attached_player(None);
             changed = true;
-            if was_on.is_some() {
-                state.note_attachment(reference.object, was_on);
-            }
         }
     }
     if changed {

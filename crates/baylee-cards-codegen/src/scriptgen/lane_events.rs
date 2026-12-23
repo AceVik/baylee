@@ -1,5 +1,5 @@
-//! Triggers about keyword actions, single counters, cards milled, attachments
-//! that come on and off, creatures that crew, spells copied and countered.
+//! Triggers about keyword actions, single counters, cards milled, creatures
+//! that crew, spells copied and countered.
 
 use super::lane_triggers::player_of;
 use super::{Chain, Params, Tx, counter_kind};
@@ -7,7 +7,7 @@ use super::{Chain, Params, Tx, counter_kind};
 /// Whether what `trigger` is about is another permanent than the one that
 /// sets it off, however the clause names that one.
 pub(super) fn is_about_another(trigger: &str) -> bool {
-    trigger.starts_with("Trigger::Crews {") || trigger.starts_with("Trigger::AttachmentChanges {")
+    trigger.starts_with("Trigger::Crews {")
 }
 
 /// The trigger mode whose words mean the same as those of a mode of this
@@ -122,26 +122,6 @@ impl Tx<'_> {
                 ))
             }
             "TokenCreated" | "TokenCreatedOnce" => self.token_created_trigger(mode, p),
-            "Attached" | "Unattached" => {
-                let apart = mode == "Unattached";
-                let (what, host) = if apart {
-                    ("ValidAttachment", "ValidObject")
-                } else {
-                    ("ValidSource", "ValidTarget")
-                };
-                let attachment = self.lane_events_filter(what, p)?;
-                let to = match p.peek(host) {
-                    Some("Permanent") => {
-                        p.take(host);
-                        "&Filter::Any".to_string()
-                    }
-                    _ => self.lane_events_filter(host, p)?,
-                };
-                Some(format!(
-                    "Trigger::AttachmentChanges {{ attachment: {attachment}, to: {to}, \
-                     apart: {apart} }}"
-                ))
-            }
             "Crewed" | "Saddled" => {
                 let crew = self.lane_events_filter("ValidCrew", p)?;
                 let vehicles = mode == "Crewed";
@@ -283,7 +263,12 @@ impl Tx<'_> {
         ))
     }
 
-    pub(super) fn done_by_permanent(&mut self, action: &str, key: &str, p: &mut Params) -> Option<String> {
+    pub(super) fn done_by_permanent(
+        &mut self,
+        action: &str,
+        key: &str,
+        p: &mut Params,
+    ) -> Option<String> {
         let filter = self.lane_events_filter(key, p)?;
         Some(format!(
             "Trigger::Performs {{ action: KeywordAction::{action}, who: PlayerRel::EachPlayer, \

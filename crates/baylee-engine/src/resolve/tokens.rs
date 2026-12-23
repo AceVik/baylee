@@ -996,7 +996,6 @@ fn create_token_entering(
             if let Some(obj) = state.object_mut(id) {
                 obj.attached_to = Some(host.object);
             }
-            state.note_attachment(id, None);
         }
         Some(baylee_core::ids::TargetRef::Player(player)) if !state.has_left(player) => {
             if let Some(obj) = state.object_mut(id) {

@@ -115,12 +115,7 @@ fn for_each_object(event: &mut GameEvent, f: &mut impl FnMut(&mut ObjectId)) {
         GameEvent::Milled { cards, .. } => {
             cards.iter_mut().for_each(|card| f(&mut card.object));
         }
-        GameEvent::AttachmentChanged {
-            attachment: one,
-            host: other,
-            ..
-        }
-        | GameEvent::Crewed {
+        GameEvent::Crewed {
             crew: one,
             vehicle: other,
             ..

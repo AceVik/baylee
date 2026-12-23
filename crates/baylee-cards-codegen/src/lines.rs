@@ -811,7 +811,6 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         },
         T::CounterPut { .. } => &["counter"],
         T::CardsMilled { .. } => &["mill"],
-        T::AttachmentChanges { .. } => &["attached"],
         T::Crews { .. } => &["crews", "saddles"],
         T::CountersPut { .. } => &["put one or more counters", "puts one or more counters"],
         T::DamageAtOnce { .. } => &["deal", "damage"],

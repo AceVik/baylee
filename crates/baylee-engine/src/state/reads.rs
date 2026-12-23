@@ -2309,9 +2309,6 @@ fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
             filter_reads_cast_origin_zone(spell, 0)
                 || target.is_some_and(|tf| filter_reads_cast_origin_zone(tf, 0))
         }
-        Trigger::AttachmentChanges { attachment, to, .. } => {
-            filter_reads_cast_origin_zone(attachment, 0) || filter_reads_cast_origin_zone(to, 0)
-        }
         Trigger::DamagedBySource { source, recipient } => {
             filter_reads_cast_origin_zone(source, 0) || filter_reads_cast_origin_zone(recipient, 0)
         }
@@ -2846,9 +2843,6 @@ fn trigger_reads_fm(
         } => {
             filter_reads_fm(spell, filter_pred, 0)
                 || target.is_some_and(|tf| filter_reads_fm(tf, filter_pred, 0))
-        }
-        Trigger::AttachmentChanges { attachment, to, .. } => {
-            filter_reads_fm(attachment, filter_pred, 0) || filter_reads_fm(to, filter_pred, 0)
         }
         Trigger::DamagedBySource { source, recipient } => {
             filter_reads_fm(source, filter_pred, 0) || filter_reads_fm(recipient, filter_pred, 0)

@@ -54,18 +54,6 @@ pub(super) fn hits(
             }
         }
         (
-            Trigger::AttachmentChanges {
-                attachment,
-                to,
-                apart,
-            },
-            GameEvent::AttachmentChanged {
-                attachment: it,
-                host,
-                apart: left,
-            },
-        ) => u32::from(apart == left && is(attachment, *it) && is(to, *host)),
-        (
             Trigger::Crews {
                 crew,
                 vehicles,
@@ -198,65 +186,6 @@ impl GameState {
             })
             .collect();
         self.journal.record(GameEvent::Milled { player, cards });
-    }
-
-    /// Journals that `attachment`, on the battlefield, is now attached to a
-    /// permanent, or that it was to `host` and no longer is.
-    pub(crate) fn note_attachment(&mut self, attachment: ObjectId, was_on: Option<ObjectId>) {
-        let apart = was_on.is_some();
-        if !self.has_trigger_observer(
-            |t| matches!(t, Trigger::AttachmentChanges { apart: watched, .. } if *watched == apart),
-        ) {
-            return;
-        }
-        let here = |id: ObjectId| {
-            self.object(id)
-                .filter(|o| o.zone == crate::zone::Zone::Battlefield)
-                .map(|o| reference(id, o.version))
-        };
-        let host = was_on.or_else(|| self.object(attachment)?.attached_to);
-        if let Some(attachment) = here(attachment)
-            && let Some(host) = host.and_then(here)
-        {
-            self.journal.record(GameEvent::AttachmentChanged {
-                attachment,
-                host,
-                apart,
-            });
-        }
-    }
-
-    /// Journals what comes apart because `id` is about to leave the
-    /// battlefield: `id` from what it is attached to, and what is attached
-    /// to it.
-    pub(crate) fn note_departing_attachments(&mut self, id: ObjectId) {
-        if !self
-            .has_trigger_observer(|t| matches!(t, Trigger::AttachmentChanges { apart: true, .. }))
-        {
-            return;
-        }
-        let host = self.object(id).and_then(|object| object.attached_to);
-        if host.is_some() {
-            self.note_attachment(id, host);
-        }
-        // phasing: a phased-out attachment comes apart as it phases in.
-        let worn: Vec<ObjectId> = self
-            .zones
-            .list(crate::zone::ZoneLocation::Battlefield)
-            .iter()
-            .copied()
-            .filter(|&worn| {
-                self.object(worn).is_some_and(|attachment| {
-                    attachment.attached_to == Some(id)
-                        && !attachment
-                            .status
-                            .contains(crate::object::Status::PHASED_OUT)
-                })
-            })
-            .collect();
-        for attachment in worn {
-            self.note_attachment(attachment, Some(id));
-        }
     }
 
     /// Journals that `crew` is tapped for an ability of `vehicle`.

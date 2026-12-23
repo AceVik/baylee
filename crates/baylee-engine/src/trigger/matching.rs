@@ -175,7 +175,6 @@ pub(super) const fn trigger_looks_back(trigger: &Trigger) -> bool {
         | Trigger::LeavesBattlefield(_)
         | Trigger::LinkedCreatureLeaves
         | Trigger::Sacrificed { .. }
-        | Trigger::AttachmentChanges { apart: true, .. }
         | Trigger::Exploited { .. } => true,
         Trigger::ChangesZoneAll {
             origin,
@@ -2161,13 +2160,9 @@ fn matches(
             | Trigger::SpellOrAbility { .. },
             _,
         ) => super::lane_triggers::matches(trigger, event, batch, state, you, context),
-        (
-            Trigger::CounterPut { .. }
-            | Trigger::CardsMilled { .. }
-            | Trigger::AttachmentChanges { .. }
-            | Trigger::Crews { .. },
-            _,
-        ) => super::lane_events::hits(trigger, event, batch, state, you, context) > 0,
+        (Trigger::CounterPut { .. } | Trigger::CardsMilled { .. } | Trigger::Crews { .. }, _) => {
+            super::lane_events::hits(trigger, event, batch, state, you, context) > 0
+        }
         (
             Trigger::EntersFrom { .. }
             | Trigger::DamagedBySource { .. }

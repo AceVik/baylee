@@ -587,8 +587,7 @@ pub(super) fn event_object_for(
         (Trigger::Performs { .. }, event) => super::lane_triggers::performed(event, state)?
             .2
             .map(|it| it.object),
-        (Trigger::AttachmentChanges { .. }, GameEvent::AttachmentChanged { host: it, .. })
-        | (Trigger::Crews { .. }, GameEvent::Crewed { vehicle: it, .. }) => Some(it.object),
+        (Trigger::Crews { .. }, GameEvent::Crewed { vehicle: it, .. }) => Some(it.object),
         (
             Trigger::BlocksOrBecomesBlockedBy(_) | Trigger::BlocksOrBecomesBlockedByOneOrMore(_),
             GameEvent::BecameBlocker {

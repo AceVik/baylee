@@ -34,15 +34,6 @@ fn when(event: &str) -> String {
     does(event, "DB$ GainLife | Defined$ You | LifeAmount$ 5")
 }
 
-/// The same on an Equipment.
-fn gear(event: &str, step: &str) -> String {
-    format!(
-        "Name:Ledger Hook\nManaCost:2\nTypes:Artifact Equipment\n\
-         T:Mode$ {event} | TriggerZones$ Battlefield | Execute$ Do\n\
-         K:Equip:2\nSVar:Do:{step}"
-    )
-}
-
 #[test]
 fn what_a_player_does_is_a_keyword_action_of_theirs() {
     for (mode, action) in [
@@ -184,37 +175,6 @@ fn a_token_you_create_is_a_token_that_enters_under_your_control() {
         "TokenCreatedOnce | ValidToken$ Permanent.YouCtrl | OnlyFirst$ True",
     ));
     refused(&when("TokenCreated | ValidPlayer$ Opponent"));
-}
-
-#[test]
-fn an_attachment_acts_on_what_it_comes_to_or_off_from() {
-    says(
-        &gear(
-            "Unattached | ValidAttachment$ Card.Self | ValidObject$ Permanent",
-            "DB$ SacrificeAll | Controller$ You | Defined$ TriggeredObjectLKICopy",
-        ),
-        &[
-            "Trigger::AttachmentChanges { attachment: &Filter::This, to: &Filter::Any, \
-             apart: true }",
-            "Effect::SacrificeEvent",
-            "Filter::ControlledBy(PlayerRel::You)",
-        ],
-    );
-    says(
-        &gear(
-            "Attached | ValidSource$ Card.Self | ValidTarget$ Creature",
-            "DB$ Destroy | Defined$ TriggeredTargetLKICopy",
-        ),
-        &[
-            "apart: false }",
-            "Effect::Destroy { target: TargetSpec::EventObject",
-        ],
-    );
-    // Nothing but its owner's own sacrifice is known here.
-    refused(&gear(
-        "Unattached | ValidAttachment$ Card.Self | ValidObject$ Permanent",
-        "DB$ SacrificeAll | Controller$ Opponent | Defined$ TriggeredObjectLKICopy",
-    ));
 }
 
 #[test]

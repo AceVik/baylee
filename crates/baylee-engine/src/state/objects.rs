@@ -197,7 +197,6 @@ impl GameState {
         if object.attached_to == Some(host) {
             return;
         }
-        let was_on = object.attached_to;
         let on_battlefield = object.zone == Zone::Battlefield;
         if on_battlefield
             && object
@@ -220,12 +219,6 @@ impl GameState {
             self.effects.retimestamp_statics(source, timestamp);
         }
         self.invalidate_projections();
-        if on_battlefield {
-            if was_on.is_some() {
-                self.note_attachment(source, was_on);
-            }
-            self.note_attachment(source, None);
-        }
     }
 
     /// Attach an Aura to a player ("enchant player" / Curses, CR 303.4b). A new
@@ -243,7 +236,6 @@ impl GameState {
         if self.has_left(player) {
             return;
         }
-        let was_on = object.attached_to;
         let on_battlefield = object.zone == Zone::Battlefield;
         let timestamp = on_battlefield.then(|| self.next_timestamp());
         if let Some(object) = self.object_mut(source) {
@@ -256,9 +248,6 @@ impl GameState {
             self.effects.retimestamp_statics(source, timestamp);
         }
         self.invalidate_projections();
-        if on_battlefield && was_on.is_some() {
-            self.note_attachment(source, was_on);
-        }
     }
 
     /// Switches an object to another face of its card (MDFC cast/land

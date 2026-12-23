@@ -1920,18 +1920,6 @@ pub enum Trigger {
         /// How often it triggers.
         once: MilledOnce,
     },
-    /// An Aura, Equipment or Fortification becomes attached to a permanent,
-    /// also one that enters attached, or becomes unattached from it, also as
-    /// it leaves the battlefield (CR 701.3, 603.10a). `EventObject` is that
-    /// permanent.
-    AttachmentChanges {
-        /// What is attached.
-        attachment: &'static Filter,
-        /// The permanent it is attached to.
-        to: &'static Filter,
-        /// It becomes unattached.
-        apart: bool,
-    },
     /// A creature crews a Vehicle or saddles a Mount: it is tapped to pay
     /// for the ability (CR 702.122b, 702.171b). `EventObject` is the Vehicle
     /// or the Mount.

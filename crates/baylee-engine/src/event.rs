@@ -807,23 +807,13 @@ pub enum GameEvent {
         /// The permanent that did it.
         object: Option<baylee_core::ids::DamageSourceRef>,
     },
-    /// A player milled cards (CR 701.17a). Journaled, like the two after it,
+    /// A player milled cards (CR 701.17a). Journaled, like the one after it,
     /// only while something watches for it.
     Milled {
         /// Whose library they came from.
         player: PlayerId,
         /// The cards where they came to a public zone, as they are there.
         cards: Vec<baylee_core::ids::DamageSourceRef>,
-    },
-    /// An attachment became attached to a permanent or unattached from it
-    /// (CR 701.3).
-    AttachmentChanged {
-        /// The Aura, Equipment or Fortification.
-        attachment: baylee_core::ids::DamageSourceRef,
-        /// The permanent.
-        host: baylee_core::ids::DamageSourceRef,
-        /// It became unattached.
-        apart: bool,
     },
     /// A creature was tapped to pay for a crew or saddle ability (CR
     /// 702.122b, 702.171b).

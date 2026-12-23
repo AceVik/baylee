@@ -3601,7 +3601,7 @@ abilities these are. An ability granted by an effect chooses one mode.
 
 ## Events that are journaled only for a listener
 
-`GameEvent::Performed`, `Milled`, `AttachmentChanged` and `Crewed` are
+`GameEvent::Performed`, `Milled` and `Crewed` are
 recorded only while a permanent with a trigger for them exists
 (`GameState::has_trigger_observer`), so the journal of every other game is
 what it was. What an existing event already says is not written twice:

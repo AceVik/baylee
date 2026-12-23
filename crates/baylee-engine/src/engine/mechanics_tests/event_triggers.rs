@@ -1,6 +1,5 @@
 //! Triggers about single counters and counters put on together, cards
-//! milled, attachments that come on and off, creatures that crew and saddle,
-//! spells countered and copied, and what else a player or a permanent does.
+//! milled, creatures that crew and saddle, spells countered and copied, and what else a player or a permanent does.
 
 use super::*;
 use baylee_cards_dsl::{
@@ -12,7 +11,6 @@ use baylee_core::generated::subtypes::{artifact, creature};
 const WATCH: u32 = 99_760;
 const TOOL: u32 = 99_761;
 const BEAR: u32 = 99_762;
-const GEAR: u32 = 99_763;
 const VEHICLE: u32 = 99_764;
 const MOUNT: u32 = 99_765;
 const SPELL: u32 = 99_766;
@@ -264,122 +262,6 @@ fn that_many_is_how_many_were_milled_at_that_time() {
     use_tool(&mut engine, me(), 0);
     settle(&mut engine, me());
     assert_eq!(life(&engine, me()), 20 + 6);
-}
-
-// ----------------------------------------------------------- attachments
-
-static ATTACHMENTS: &[AbilityDef] = &[
-    triggered!(
-        Trigger::AttachmentChanges {
-            attachment: &Filter::ARTIFACT,
-            to: &YOUR_CREATURE,
-            apart: false,
-        },
-        &[],
-    ),
-    triggered!(
-        Trigger::AttachmentChanges {
-            attachment: &Filter::ARTIFACT,
-            to: &YOUR_CREATURE,
-            apart: true,
-        },
-        &[],
-    ),
-];
-static GEAR_ABILITIES: &[AbilityDef] = &[
-    free(
-        &[Effect::AttachSelf {
-            target: TargetSpec::Object(&YOUR_CREATURE),
-        }],
-        Some(TargetReq::one(TargetSpec::Object(&YOUR_CREATURE))),
-    ),
-    triggered!(
-        Trigger::AttachmentChanges {
-            attachment: &Filter::This,
-            to: &Filter::Any,
-            apart: true,
-        },
-        &[Effect::IfEventObjectMatches {
-            filter: &Filter::ControlledBy(PlayerRel::You),
-            then: &[Effect::SacrificeEvent],
-        }],
-    ),
-];
-static DESTROY: &[AbilityDef] = &[free(
-    &[Effect::destroy(TargetSpec::Object(&Filter::Any))],
-    Some(TargetReq::one(TargetSpec::Object(&Filter::Any))),
-)];
-
-fn gear_board(seed: u64) -> Bench {
-    let mut gear = face("Test gear", "{0}", TypeSet::ARTIFACT);
-    gear.subtypes = &[artifact::EQUIPMENT];
-    let mut engine = bench_now(
-        seed,
-        vec![
-            watcher(ATTACHMENTS),
-            tool(DESTROY),
-            card(GEAR, gear, KeywordSet::EMPTY, GEAR_ABILITIES),
-            body(BEAR, 2),
-        ],
-        [
-            Seat::with(&[WATCH, TOOL, GEAR, BEAR, BEAR, BEAR]),
-            Seat::default(),
-        ],
-    );
-    to_main(&mut engine, me());
-    engine
-}
-
-fn put_on(engine: &mut Bench, bear: ObjectId) {
-    let gear = the(engine, ZoneLocation::Battlefield, GEAR);
-    activate(engine, me(), gear, 0);
-    aim(engine, me(), bear);
-    settle(engine, me());
-}
-
-#[test]
-fn an_attachment_that_moves_leaves_one_permanent_and_comes_to_the_other() {
-    let mut engine = gear_board(99_764);
-    let watch = the(&engine, ZoneLocation::Battlefield, WATCH);
-    let gear = the(&engine, ZoneLocation::Battlefield, GEAR);
-    let bears = objects(&engine, ZoneLocation::Battlefield, BEAR);
-    put_on(&mut engine, bears[0]);
-    assert_eq!(fired(&engine, watch), [1, 0]);
-    assert_eq!(fired(&engine, gear), [0, 0]);
-
-    put_on(&mut engine, bears[1]);
-    assert_eq!(fired(&engine, watch), [2, 1]);
-    // It is off the first, which is sacrificed; the second keeps it.
-    assert_eq!(
-        objects(&engine, ZoneLocation::Battlefield, BEAR),
-        bears[1..].to_vec()
-    );
-
-    // Attached to what it is attached to, it does not move (CR 701.3b).
-    put_on(&mut engine, bears[1]);
-    assert_eq!(fired(&engine, watch), [2, 1]);
-}
-
-#[test]
-fn what_leaves_with_an_attachment_on_it_or_attached_comes_apart() {
-    for gear_leaves in [false, true] {
-        let mut engine = gear_board(99_765);
-        let watch = the(&engine, ZoneLocation::Battlefield, WATCH);
-        let gear = the(&engine, ZoneLocation::Battlefield, GEAR);
-        let bears = objects(&engine, ZoneLocation::Battlefield, BEAR);
-        put_on(&mut engine, bears[0]);
-        use_tool(&mut engine, me(), 0);
-        aim(&mut engine, me(), if gear_leaves { gear } else { bears[0] });
-        settle(&mut engine, me());
-        assert_eq!(fired(&engine, watch), [1, 1], "gear leaves: {gear_leaves}");
-        assert_eq!(fired(&engine, gear), [0, 1], "gear leaves: {gear_leaves}");
-        // CR 603.10a: the Equipment's own ability looks back, and the
-        // permanent it was on is sacrificed.
-        assert_eq!(
-            objects(&engine, ZoneLocation::Battlefield, BEAR),
-            bears[1..].to_vec()
-        );
-    }
 }
 
 // ------------------------------------------------------- crew and saddle
@@ -845,7 +727,6 @@ fn a_game_nobody_watches_in_journals_none_of_it() {
         entry.event,
         crate::event::GameEvent::Performed { .. }
             | crate::event::GameEvent::Milled { .. }
-            | crate::event::GameEvent::AttachmentChanged { .. }
             | crate::event::GameEvent::Crewed { .. }
     )));
 }
