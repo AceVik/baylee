@@ -178,9 +178,7 @@ pub fn menu_click(duel: &mut Duel, action: MenuAction, was_armed: bool) {
                 duel.submit(PlayerAction::PassPriority);
             }
         }
-        MenuAction::UnstagePayment => {
-            duel.unstage_all();
-        }
+        MenuAction::UnstagePayment | MenuAction::PayLife(_) => correct_the_draft(duel, action),
         MenuAction::HoldForStack => {
             if duel.can_hold_for_stack()
                 && let Some(action) = duel.hold_action(false)
@@ -192,6 +190,16 @@ pub fn menu_click(duel: &mut Duel, action: MenuAction, was_armed: bool) {
         // drift; `fire_armed` re-resolves against the current `LegalActions`.
         MenuAction::SendArmed => fire_armed(duel),
         MenuAction::CancelArmed => disarm(duel),
+    }
+}
+
+/// The pay row's own corrections of the draft: the reset, and a Phyrexian
+/// symbol's switch. Neither sends anything.
+fn correct_the_draft(duel: &mut Duel, action: MenuAction) {
+    if let MenuAction::PayLife(symbol) = action {
+        duel.switch_life(u32::from(symbol));
+    } else {
+        duel.unstage_all();
     }
 }
 

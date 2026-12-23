@@ -7002,7 +7002,7 @@ shelf's "Don't pay — the spell goes back" and "Cancel cast" are the player's
 ways out. `reachable` still
 decides whether the card is lit; the plan that made it reachable is only the
 promise that the window can be paid. A card already `castable` (mana floating,
-or Phyrexian life alone) takes the old run. The house AI still floats first:
+or Phyrexian life alone, §"Colour or 2 life") takes the old run. The house AI still floats first:
 it casts only from `castable`.
 
 ## A payment window, and the sentence it did not have
@@ -7260,6 +7260,53 @@ armed deed before a window; another payment starts with an empty draft.
 - **`Esc`** puts a corrected draft back first (`Duel::unstage_all`), and
   only then disarms or goes on down the window's rungs.
 
+### Colour or 2 life (22.12.2026)
+
+A Phyrexian symbol is paid with its colour or 2 life (CR 107.4f). The engine
+asks per symbol, but only where both ways are open, and takes the only open
+one in silence: Gut Shot (`{R/P}`) beside an untapped Mountain is `castable`
+for life alone, and a bare `CastSpell` cost 2 life without a word. **Life is
+never paid unless the player chose it.**
+
+- **Every deed with such a symbol is a draft** (`crate::phyrexian`): a spell
+  or an ability the engine offers as it stands is armed as `Deed::Run` like
+  one that waits for mana, with the taps that pay as much of it as the board
+  does. An ability that lacks only a colour is offered too
+  (`abilities::mana_for` plans round the symbol). A price the client does not
+  read (a cast without paying) is armed as it always was.
+- **The symbol is a switch on the pay row** (`payrow::spawn_switch`): on
+  mana it is the plain symbol of that mana on a light plate with a faint
+  `♥ 2` beside it, on life `♥ −2` alone, so the two are told apart by what
+  stands there and not by a colour. Every symbol starts as mana. A press
+  turns it, `Q` (`Action::PayLife`) turns one more from the left and then all
+  back; the suggestion is planned again round it, and the reset and `Esc`
+  take it back with the rest of the draft (`Staging::by_life`). All of the
+  switch is pressed, 24 px tall for a mouse and `tokens::HIT` each way for a
+  finger. Beside the pips stands the life total, `20 → 18` once a symbol
+  takes life, in the warning ink from five down (`phyrexian::Tone`, the seat
+  plate's threshold); a switch whose 2 life are not there says so. The room
+  is the same whatever is switched.
+- **The suggestion pays every symbol the board has mana for.** The Mana-AI
+  asks no mana for a Phyrexian symbol, so its own pick for Dismember beside
+  three lands was one of them. It is given the life the planner needed and no
+  more (`mana_ai::least_life`); a pick that cannot pay with that gives way to
+  the planner's.
+- **A symbol nothing pays keeps Pay shut**: its ring stays open, everything
+  else stays lit (`Duel::suggest_all_but_phyrexian`), and the shelf's
+  sentence says what is missing. Two presses of the confirm key spend
+  nothing. The sentences fit beside the longest such cost at 1280 px in every
+  language (`the_words_about_life_fit_a_1280_shelf_in_every_language`).
+- **The engine's own question is answered from the row** and not asked a
+  second time. Right before the deed goes out, `phyrexian::settle` works out
+  from the mana that floats then which questions will come
+  (`baylee_client_core::phyrexian::answers` is the engine's rule); where a
+  symbol would be taken another way than chosen, nothing is sent.
+  `take_the_chosen_life` answers `YesNoPrompt::PayLife` for that deed only,
+  and lets go at the next priority. Every other "pay 2 life?" (a shockland,
+  Norn's Annex) is asked as before.
+- The mana stream keeps the printed cost; its contract has no event for the
+  switch, so the life is read from the symbols the taps leave unpaid.
+
 Nothing reaches the engine or the wire that did not before: the draft is
 this client's, and what it sends is the actions it always sent. The
 choices a player makes here are in every hosted game's record as the
@@ -7456,7 +7503,9 @@ changing it:
    `LegalActions` before sending it, so a plan that has gone stale stops and
    hands the turn back rather than pushing an action that would bounce.
 2. **It never spends what a player would want to decide.** Phyrexian mana is
-   read as its colour and never as two life; `{X}` is refused
+   read as its colour and never as two life; where no source makes the colour
+   the plan leaves the symbol out and the pay row asks (§"Colour or 2 life");
+   `{X}` is refused
    outright; `{S}` is paid only by a source marked `snow` (CR 107.4h). Restricted mana (Cavern of Souls) is not counted in the generic
    matcher. A payment's plan first tries the unrestricted sources, then adds
    every restricted tap the engine names for that payment

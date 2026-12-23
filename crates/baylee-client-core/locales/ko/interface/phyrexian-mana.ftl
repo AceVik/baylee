@@ -1,0 +1,9 @@
+ActPayLife = 피렉시아 마나: 생명 2점 지불
+PhyrexianToLife = 마나로 지불합니다. 클릭하면 대신 생명 2점을 지불합니다.
+PhyrexianToMana = 생명 2점으로 지불합니다. 클릭하면 대신 마나로 지불합니다.
+PhyrexianNoLife = 생명점이 부족합니다.
+PhyrexianShort = 미지불: 기호를 클릭해 생명 2점 지불
+PhyrexianOpen = 남은 기호: 마나 또는 클릭해 생명 2점
+PayLifeNow = 현재 생명점: { $before }. 피렉시아 기호는 마나 대신 생명 2점으로도 지불할 수 있습니다.
+PayLifeAfter = 생명점: 현재 { $before }, 지불 후 { $after }
+PayLifeLast = 마지막 생명점을 지불합니다: 게임에서 패배합니다

@@ -800,8 +800,8 @@ express at all yet.
   of paying each symbol — its colour or 2 life (CR 107.4f) — covers the
   cost, and the engine asks `YesNoPrompt::PayLife { amount: 2 }` per symbol
   only where both ways pay, after the X and before the targets (CR 601.2b
-  through CR 602.2b). A *spell's* Phyrexian symbol is still paid with its
-  colour only: the cast wizard does not offer the life.
+  through CR 602.2b). A spell's Phyrexian symbols are asked about the same
+  way while it is cast (`Engine::ask_phyrexian`).
 
   **Which counter** is a `CounterKind`, and there are three ways to name one.
   Rules-aware counters have dedicated variants: `Loyalty`, `Lore`, `Time`,

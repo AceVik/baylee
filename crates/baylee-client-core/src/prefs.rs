@@ -162,14 +162,17 @@ pub enum Action {
     /// Undo one gesture inside this question, never a submitted answer.
     UndoDraft,
     /// Take the boards of the free table into the pointer's hands, or give
-    /// them back to play (the owner, 16.12.2026). Last in the enum, so a
-    /// stored keymap's order does not move.
+    /// them back to play (the owner, 16.12.2026).
     ArrangeBoards,
+    /// Pay one more Phyrexian symbol of the payment being drafted with
+    /// 2 life, then none again (CR 107.4f). Last in the enum, so a stored
+    /// keymap's order does not move.
+    PayLife,
 }
 
 impl Action {
     /// Every action, in the order a settings screen should list them.
-    pub const ALL: [Self; 54] = [
+    pub const ALL: [Self; 55] = [
         Self::Primary,
         Self::Confirm,
         Self::ConfirmTargetBatch,
@@ -178,6 +181,7 @@ impl Action {
         Self::ActivateCard,
         Self::GrantedActions,
         Self::ActivateGroup,
+        Self::PayLife,
         Self::FoldDecision,
         Self::CursorUp,
         Self::CursorDown,
@@ -288,6 +292,7 @@ impl Action {
             Self::Friends => Phrase::ActFriends,
             Self::CyclePerspective => Phrase::ActCyclePerspective,
             Self::ArrangeBoards => Phrase::ActArrangeBoards,
+            Self::PayLife => Phrase::ActPayLife,
         }
     }
 
@@ -307,6 +312,7 @@ impl Action {
             | Self::GrantedActions
             | Self::ActivateCard
             | Self::ActivateGroup
+            | Self::PayLife
             | Self::FoldDecision => Phrase::GroupAnswering,
             Self::CursorLeft
             | Self::CursorRight
@@ -615,6 +621,7 @@ impl Keymap {
         bind(Action::ArrangementMenu, vec![Chord::key("KeyP")]);
         bind(Action::NextArrangement, vec![Chord::shift("KeyP")]);
         bind(Action::ArrangeBoards, vec![Chord::key("KeyM")]);
+        bind(Action::PayLife, vec![Chord::key("KeyQ")]);
         bind(Action::HandDrawer, vec![Chord::key("KeyI")]);
         bind(Action::FoldDecision, vec![Chord::key("KeyX")]);
         bind(Action::Report, vec![Chord::key("F8")]);
@@ -690,6 +697,7 @@ impl Keymap {
         map.bindings.remove(&Action::Friends);
         map.bindings.remove(&Action::CyclePerspective);
         map.bindings.remove(&Action::ArrangeBoards);
+        map.bindings.remove(&Action::PayLife);
         map
     }
 
@@ -2240,7 +2248,7 @@ mod tests {
     /// what they are bound to, and that the settings list names them.
     #[test]
     fn the_chat_actions_are_listed_grouped_and_bound_as_the_design_says() {
-        assert_eq!(Action::ALL.len(), 54);
+        assert_eq!(Action::ALL.len(), 55);
         let chat = [
             Action::ChatCommand,
             Action::ChatReply,

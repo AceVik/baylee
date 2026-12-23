@@ -5165,3 +5165,12 @@ OptionSacrificeSelf
 OptionHandToTop
 OptionHandToBottom
 OptionWithCounters
+ActPayLife
+PhyrexianToLife
+PhyrexianToMana
+PhyrexianNoLife
+PhyrexianShort
+PhyrexianOpen
+PayLifeNow
+PayLifeAfter
+PayLifeLast

@@ -64,6 +64,7 @@ impl Duel {
         self.leave_armed = false;
         self.mana_run = None;
         self.cast_answer = None;
+        self.life_answers = None;
         self.cast_menu = None;
         self.ability_menu = None;
         self.ability_tap = None;
