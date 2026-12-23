@@ -27,7 +27,6 @@ struct Words {
     beginners: &'static str,
     pairs: &'static str,
     said: [&'static str; 4],
-    lobby: &'static str,
     concede: &'static str,
     concede_again: &'static str,
 }
@@ -42,7 +41,6 @@ const EN: Words = Words {
         "My deck has only sixty cards. Nobody will notice.",
         "Good evening! I'll take the last chair.",
     ],
-    lobby: "Lobby",
     concede: "Concede",
     concede_again: "Concede? Press again",
 };
@@ -56,7 +54,6 @@ const DE: Words = Words {
         "Mein Deck hat nur sechzig Karten. Das merkt doch keiner.",
         "Guten Abend! Ich nehme den letzten Platz.",
     ],
-    lobby: "Lobby",
     concede: "Aufgeben",
     concede_again: "Aufgeben? Nochmal drücken",
 };
@@ -242,22 +239,6 @@ impl Walk<'_> {
         self.client.click(at(x, y))
     }
 
-    /// The words drawn last, so on top: the chat's own, where the header
-    /// says the same.
-    fn press_the_last(&self, words: &str) -> Result<()> {
-        let screen = self.client.screen()?;
-        let (x, y) = screen
-            .nodes()
-            .iter()
-            .rfind(|node| node.text.as_deref() == Some(words))
-            .with_context(|| format!("nothing says {words}"))?
-            .rect
-            .centre();
-        self.glide((x, y), 1100)?;
-        rest(0.7);
-        self.client.click(at(x, y))
-    }
-
     /// Moves the pointer to a place given in shares of the window.
     fn aside(&self, x: f32, y: f32) -> Result<()> {
         let window = self.client.screen()?.window();
@@ -386,12 +367,20 @@ fn the_waiting_room(walk: &mut Walk<'_>, words: &Words) -> Result<()> {
     walk.stop("room-warning")?;
     let chat = press("Header(Chat)");
     if walk.client.locate(&chat).is_ok() {
-        walk.press(chat)?;
+        walk.press(chat.clone())?;
         rest(1.5);
-        walk.press_the_last(words.lobby)?;
+        walk.press(press("Tab(Global)"))?;
+        rest(0.5);
+        // The first press on a window just opened can go to the window itself.
+        if walk.client.screen()?.at("/chat/tab") != "global" {
+            walk.client.click(press("Tab(Global)"))?;
+        }
+        walk.until("the lobby's conversation", |s| {
+            s.at("/chat/tab") == "global"
+        })?;
         rest(6.0);
         walk.stop("room-chat")?;
-        walk.client.press("Escape")?;
+        walk.press(chat)?;
         rest(1.0);
     }
     let leave = |s: &Screen| {
@@ -450,7 +439,7 @@ fn against_the_house(walk: &mut Walk<'_>, words: &Words) -> Result<()> {
     rest(4.0);
     walk.stop("result")?;
     walk.press(press("End(Leave)"))?;
-    walk.until("the lobby", |s| !s.in_duel())?;
+    walk.until("the lobby", |s| s.at("/phase") == "Closed")?;
     Ok(())
 }
 
@@ -509,7 +498,8 @@ fn two_turns(walk: &Walk<'_>) -> Result<()> {
 /// Back to the painted home from wherever the lobby stands.
 fn back_to_the_home(walk: &Walk<'_>) -> Result<()> {
     for _ in 0..4 {
-        let screen = walk.until("the lobby", |s| !s.in_duel())?;
+        // The view of a game that is over stays; its phase says that it is.
+        let screen = walk.until("the lobby", |s| s.at("/phase") == "Closed")?;
         let step = screen.control("Play(AllTables)").is_some();
         if screen.control(HOME).is_some() && !step {
             return Ok(());
