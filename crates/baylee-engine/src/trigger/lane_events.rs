@@ -8,9 +8,9 @@ use crate::state::GameState;
 use crate::text_changes::RuleContext;
 use crate::zone::Zone;
 use baylee_cards_dsl::{
-    AbilityDef, CostPart, CounterKind, Filter, KeywordAction, MilledOnce, Trigger,
+    AbilityDef, CostPart, Filter, KeywordAction, MilledOnce, Trigger,
 };
-use baylee_core::ids::{AbilityRef, DamageSourceRef, ObjectId, PlayerId};
+use baylee_core::ids::{DamageSourceRef, ObjectId, PlayerId};
 
 /// How often `event` sets off one of this module's triggers.
 pub(super) fn hits(
@@ -211,7 +211,7 @@ impl GameState {
     /// begins to resolve and has been counted among the turn's resolutions.
     pub(crate) fn note_becomes_crewed(
         &mut self,
-        ability: AbilityRef,
+        ability: crate::object::AbilityLoc,
         printed: Option<&AbilityDef>,
     ) {
         let crews = |ability: &AbilityDef| match ability {

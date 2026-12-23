@@ -1563,6 +1563,8 @@ impl HeuristicAgent {
             | PlayerRel::ChosenBySource
             | PlayerRel::SecondChosenBySource
             | PlayerRel::YouAndTargetOpponent
+            | PlayerRel::YouAndEventPlayer
+            | PlayerRel::YouAndActivePlayer
             | PlayerRel::PlayerToYourRight => {
                 return None;
             }

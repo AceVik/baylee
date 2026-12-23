@@ -101,6 +101,8 @@ fn a_continuous_player_relation_is_one_the_state_can_answer() {
                     | PlayerRel::ControllerOfEvent
                     | PlayerRel::DamagedPlayer
                     | PlayerRel::EventPlayer
+                    | PlayerRel::YouAndEventPlayer
+                    | PlayerRel::YouAndActivePlayer
                     | PlayerRel::YouAndTargetOpponent => {
                         !is_printed
                             && matches!(

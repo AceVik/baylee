@@ -5,7 +5,7 @@ use super::*;
 use crate::choice::CastModeKind;
 use baylee_cards_dsl::{
     Amount, CounterKind, Filter, PlayerRel, ReflexiveEvent, ReflexiveWhen, SpellMode, TargetSpec,
-    ThisWay, Trigger, TriggerModes, TriggerRemember, modal_triggered, triggered,
+    ThisWay, Trigger, TriggerModes, TriggerRemember, activated, modal_triggered, triggered,
 };
 
 const TOLL: u32 = 99_810;

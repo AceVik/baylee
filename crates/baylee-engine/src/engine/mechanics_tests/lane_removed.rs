@@ -18,10 +18,11 @@ const WATCH: u32 = 99_793;
 const RING: u32 = 99_794;
 const CARD: u32 = 99_795;
 
+static GAINS: &[Effect] = &[Effect::gain_life(1)];
 const fn loyalty(cost: i8) -> AbilityDef {
     AbilityDef::Loyalty {
         cost,
-        effects: &[Effect::gain_life(1)],
+        effects: GAINS,
         targets: None,
         second_targets: None,
         third_targets: None,
@@ -488,7 +489,7 @@ fn cards_exiled_from_two_zones_at_one_time_are_one_event() {
     // These cards at one time; what triggers is found at the next priority.
     let exile = |engine: &mut Bench, cards: &[ObjectId]| {
         for &id in cards {
-            let to = ZoneLocation::Exile;
+            let to = ZoneLocation::Exile(me());
             engine
                 .state
                 .move_object(

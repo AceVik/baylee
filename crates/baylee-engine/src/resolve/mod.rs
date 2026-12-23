@@ -2433,6 +2433,20 @@ pub(super) fn players_of(
             }
             out
         }
+        PlayerRel::YouAndEventPlayer | PlayerRel::YouAndActivePlayer => {
+            let other = match rel {
+                PlayerRel::YouAndEventPlayer => PlayerRel::EventPlayer,
+                _ => PlayerRel::ActivePlayer,
+            };
+            let mut both = players_of(other, state, you, res);
+            both.retain(|&player| player != you);
+            if !state.has_left(you) {
+                both.push(you);
+            }
+            // The active player first (CR 101.4).
+            both.sort_by_key(|&player| state.trigger_order_group(player));
+            both
+        }
         PlayerRel::Chosen => res
             .chosen_player
             .or_else(|| {

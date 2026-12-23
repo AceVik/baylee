@@ -107,7 +107,7 @@ fn what_enters_from_my_graveyard_is_heard_and_nothing_else() {
         moves(&mut engine, bear, ZoneLocation::Graveyard(owner));
     }
     let wall = the(&engine, ZoneLocation::Battlefield, WALL);
-    moves(&mut engine, wall, ZoneLocation::Exile);
+    moves(&mut engine, wall, ZoneLocation::Exile(me()));
     moves(&mut engine, wall, ZoneLocation::Battlefield);
     use_device(&mut engine, 0);
     assert_eq!(objects(&engine, ZoneLocation::Battlefield, BEAR).len(), 2);

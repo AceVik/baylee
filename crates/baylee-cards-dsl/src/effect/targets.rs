@@ -218,6 +218,12 @@ pub enum PlayerRel {
     /// Living owner(s) of the object(s) remembered by `Effect::CaptureAffected`
     /// (`CR 108.3`, `CR 608.2h`). Appended to preserve replay identities.
     RememberedOwner,
+    // Lane "triggers".
+    /// "You and that player", who is [`Self::EventPlayer`].
+    YouAndEventPlayer,
+    /// "You and that player", who is [`Self::ActivePlayer`]: whose step it
+    /// is, or who attacks.
+    YouAndActivePlayer,
 }
 
 impl PlayerRel {

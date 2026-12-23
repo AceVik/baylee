@@ -235,6 +235,8 @@ pub fn players(rel: PlayerRel, state: &GameState, you: PlayerId) -> Option<Vec<P
         | PlayerRel::OtherOpponents
         | PlayerRel::ChosenBySource
         | PlayerRel::SecondChosenBySource
+        | PlayerRel::YouAndEventPlayer
+        | PlayerRel::YouAndActivePlayer
         | PlayerRel::YouAndTargetOpponent => {
             return None;
         }

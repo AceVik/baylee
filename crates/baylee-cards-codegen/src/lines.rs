@@ -782,6 +782,8 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::DrawRevealed(_) => &["reveal"],
         T::DayNightChanges => &["day", "night"],
         T::LoyaltyAbilityActivated { .. } => &["activate", "loyalty ability"],
+        // A trigger of an effect just carried out, never a line of its own.
+        T::WhenYouDo => &[],
         T::Performs { action, .. } => match action {
             baylee_cards_dsl::KeywordAction::FaceDilemma => &["a dilemma"],
             baylee_cards_dsl::KeywordAction::Connive => &["connives"],

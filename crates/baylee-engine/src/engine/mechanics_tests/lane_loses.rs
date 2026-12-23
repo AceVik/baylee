@@ -69,7 +69,7 @@ fn with_life(engine: &mut Bench, life: [i32; 3]) {
         .into_iter()
         .zip(life)
     {
-        let gain = life - engine.state().player(player).life;
+        let gain = life - engine.state().players[player.get() as usize].life;
         engine.state.players[player.get() as usize].life += gain;
     }
 }
