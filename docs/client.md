@@ -13730,8 +13730,9 @@ not counted.
 without a marker, are refused, and fewer have to be written down with
 `cargo tools platform lower`. A place that swaps an old unmarked one for a new
 unmarked one passes; a review has to see that. A ceiling that has to rise above
-`main`'s says why in its own entry (`raised = "<reason>"`), and the test names the
-old number until it does. After a merge of two branches that both lowered a
+`main`'s says why in its own entry (`raised = "<reason>"`), in words `main` does not have
+yet, and the test names the old number until it does. A crate new to the file rises
+from zero. Without a `main` to compare with, the command says so. After a merge of two branches that both lowered a
 number, take either side and run `lower`.
 
 What the browser still leaves out is in §"In the browser".
