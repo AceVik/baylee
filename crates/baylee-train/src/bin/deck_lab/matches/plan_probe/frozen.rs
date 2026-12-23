@@ -175,10 +175,14 @@ fn comparison(root: &Path, digest: &str) -> Result<Value> {
     let [bears, elves] = casts::paired_presets();
     let casts = fixture(&mut net, bears)?;
     let elf_casts = fixture(&mut net, elves)?;
-    Ok(json!({
-        "schema": "deck_plan_frozen_v5", "alone": alone, "paired": paired, "mixed": mixed,
+    let mut cases = json!({
+        "schema": "deck_plan_frozen_v6", "alone": alone, "paired": paired, "mixed": mixed,
         "casts": casts, "elf_casts": elf_casts,
-    }))
+    });
+    for (name, _, position) in casts::payoff::positions() {
+        cases[name] = fixture(&mut net, position).context(name)?;
+    }
+    Ok(cases)
 }
 
 #[test]
