@@ -2,6 +2,8 @@
 //! All editing and peak normalisation happen offline in art/baylee/foley.
 
 use baylee_client_core::cue::{Beat, Cue};
+use baylee_client_core::lobby::home::step::Kind;
+use baylee_client_core::lobby::home::{Place, Thing};
 use baylee_client_core::social::ChatCue;
 
 macro_rules! recordings {
@@ -134,6 +136,21 @@ pub(super) fn duel(beat: Beat, cycle: usize) -> Voice {
         _ => voice.speed *= 0.92,
     }
     voice
+}
+
+/// The sound of a thing on the lobby's painted tables, as far as what is
+/// recorded has its material: cards, brass, paper, a clock. The Tower's page
+/// has a sound of its own as it opens.
+pub(super) const fn thing(thing: Thing) -> Option<Voice> {
+    Some(match thing {
+        Thing::Place(Place::Play) => Clip::Cards.at(0.13, 1.0),
+        Thing::Place(Place::Ranked) => Clip::Clasp.at(0.12, 1.0),
+        Thing::Place(Place::Adventure | Place::Profile) => Clip::Tab.at(0.12, 0.94),
+        Thing::Place(Place::Tasks) => Clip::Clock.at(0.14, 1.0),
+        Thing::Place(Place::Tower) => return None,
+        Thing::Kind(Kind::House) => Clip::Priority.at(0.16, 1.0),
+        Thing::Kind(Kind::Table | Kind::Draft) => Clip::Tab.at(0.085, 1.04),
+    })
 }
 
 /// When the chat catches up, prefer a mention to an incidental room line.

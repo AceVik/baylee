@@ -18,6 +18,7 @@ mod places;
 pub(super) mod scene;
 mod sheet;
 mod slips;
+mod sounds;
 #[cfg(test)]
 mod tests;
 mod words;
@@ -29,6 +30,7 @@ pub(super) use facts::Rank;
 pub(crate) use facts::Staged;
 pub(super) use light::Heat;
 pub(super) use places::Ways;
+pub(crate) use sounds::opened_from;
 
 use super::play::StepPage;
 use super::{Hub, LobbyState, Screen};
@@ -123,7 +125,7 @@ pub(super) fn under_book(state: &LobbyState) -> bool {
 }
 
 /// Whether one of the paintings is in front, with nothing of the panels'.
-pub(super) fn painted(state: &LobbyState) -> bool {
+pub(crate) fn painted(state: &LobbyState) -> bool {
     in_front(state) || in_step(state) || in_book(state)
 }
 
@@ -153,7 +155,7 @@ pub(super) fn on_the_book(press: BookPress, state: &mut LobbyState) {
 
 /// The painting behind the page: whatever Play's step leads to stays at the
 /// table from close, and what the guest book leads to over the book.
-fn view_of(state: &LobbyState) -> View {
+pub(crate) fn view_of(state: &LobbyState) -> View {
     if state.covered && state.hub == Hub::Tables {
         View::Close
     } else if state.covered && state.book.open {
@@ -242,6 +244,7 @@ pub(super) fn install(app: &mut App) {
             Update,
             (
                 facts::read,
+                sounds::press,
                 paper::paint.run_if(not(resource_exists::<paper::Papers>)),
                 (
                     words::write,

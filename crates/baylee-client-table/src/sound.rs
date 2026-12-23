@@ -16,6 +16,7 @@ use balance::{Pan, Recording};
 use bank::{Clip, Voice};
 use baylee_client_core::audiomix::{AudioMix, Channel};
 use baylee_client_core::cue::{Beat, Cue, Loudness};
+use baylee_client_core::lobby::home::Thing;
 use baylee_client_core::social::ChatCue;
 use bevy::audio::{AudioPlayer, AudioSink, AudioSinkPlayback, PlaybackSettings, Volume};
 use bevy::ecs::system::SystemParam;
@@ -198,6 +199,22 @@ impl Effects<'_, '_> {
         self.play(
             Clip::Homeward.at(0.0557, 1.0),
             Channel::Atmosphere,
+            Pan::default(),
+        );
+    }
+
+    /// Opens a thing on the lobby's painted tables.
+    pub fn open(&mut self, thing: Thing) {
+        if let Some(voice) = bank::thing(thing) {
+            self.play(voice, Channel::Interface, Pan::default());
+        }
+    }
+
+    /// Presses what cannot be entered now.
+    pub fn refuse(&mut self) {
+        self.play(
+            Clip::Refused.at(0.24, 1.0),
+            Channel::Interface,
             Pan::default(),
         );
     }

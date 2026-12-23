@@ -82,6 +82,13 @@ towards the object that was pressed and without its words. Escape leads back
 one step at a time, from a page of Play's to the step, from a page of the
 book's to the book, and from there to the home, and the focus stands again on the thing the page was opened from.
 
+**Sounds.** A thing sounds as it is pressed (`home/sounds.rs`,
+`sound::bank::thing`), from what is recorded already: cards for Play, brass for
+Ranked, paper for the book and the map, the clock for Challenges, the tap of
+"your move" for the bell. The Tower's page brings its own. What cannot be
+entered now refuses. Hovering is silent, and going from page to page sounds as
+it does everywhere (`music::navigation`).
+
 **Without a connection** Play stays, and the book offers to connect; places
 that need the gateway or Baylee Central say so on their slips. The beam names
 no count and says "not connected".
