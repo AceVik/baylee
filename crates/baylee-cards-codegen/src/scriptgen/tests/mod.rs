@@ -36,6 +36,7 @@ mod imprison;
 mod kicker;
 mod lane_entries;
 mod lane_filter;
+mod lane_loses;
 mod lane_own_sacrifice;
 mod lane_reflexive;
 mod lane_triggers;

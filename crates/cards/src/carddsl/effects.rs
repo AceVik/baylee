@@ -440,7 +440,10 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
             ch.counters_add += f32::from(*count);
             ch.tokens_create += 1.0;
         }
-        Effect::TakeExtraTurn | Effect::ExtraTurnWithEndStep { .. } | Effect::WinGame => {
+        Effect::TakeExtraTurn
+        | Effect::ExtraTurnWithEndStep { .. }
+        | Effect::WinGame
+        | Effect::PlayersLoseGame { .. } => {
             ch.extra_turn_or_win += 1.0;
         }
         Effect::DeliverGift(kind) => match kind {

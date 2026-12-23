@@ -6886,6 +6886,16 @@ pub enum Effect {
         /// What the ability keeps from this resolution.
         remember: TriggerRemember,
     },
+    /// "That player loses the game", "each player with exactly 13 life loses
+    /// the game" (CR 104.3e): of the players `who` names, those for whom
+    /// `provided` holds lose at the same time. It reads each of them as
+    /// [`PlayerRel::EventPlayer`].
+    PlayersLoseGame {
+        /// Who may lose.
+        who: PlayerRel,
+        /// What must be true of a player who does.
+        provided: Option<&'static Condition>,
+    },
     // --- end of lane "triggers" ---
 }
 

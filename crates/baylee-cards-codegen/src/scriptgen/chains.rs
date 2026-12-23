@@ -5494,10 +5494,7 @@ impl Tx<'_> {
             }
             "SkipPhase" => self.skip_phase_effect(p, target, targets_a_player)?,
             "LosesGame" => {
-                if targets_here || targets_a_player || p.take("Defined").as_deref() != Some("You") {
-                    return None;
-                }
-                vec!["Effect::LoseGame".to_string()]
+                vec![self.loses_game_effect(p, target, targets_a_player)?]
             }
             "MoveCounter" => {
                 let exact_two = !self.single_object_target

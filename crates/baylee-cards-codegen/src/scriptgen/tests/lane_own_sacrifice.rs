@@ -52,7 +52,7 @@ fn one_instruction_puts_a_counter_on_that_creature_and_one_on_this() {
         &[
             "TargetSpec::EventObject",
             "CounterKind::P1P1",
-            "CounterKind::Plan",
+            "counters::PLAN",
         ],
     );
     refused(&line("Creature.YouCtrl"));

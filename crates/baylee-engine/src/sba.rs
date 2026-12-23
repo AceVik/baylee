@@ -1333,6 +1333,23 @@ pub fn lose_by_effect(state: &mut GameState, player: PlayerId) -> bool {
     true
 }
 
+/// Cause `players` to lose the game at the same time, as
+/// [`lose_by_effect`] does one.
+pub fn lose_together_by_effect(state: &mut GameState, players: &[PlayerId]) {
+    let mut leaving: Vec<PlayerId> = Vec::new();
+    for &player in players {
+        if state.has_left(player) || leaving.contains(&player) || player_cant_lose(state, player) {
+            continue;
+        }
+        if !try_replace_game_loss(state, player) {
+            leaving.extend(state.heads(player));
+        }
+    }
+    for &player in &leaving {
+        leave(state, player, LossReason::Effect, &leaving);
+    }
+}
+
 /// A player leaves the game (CR 800.4a), having lost for `reason`, and
 /// returns what of theirs was exiled.
 ///

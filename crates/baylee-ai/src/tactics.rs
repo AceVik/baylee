@@ -1,7 +1,7 @@
 //! Effect-based choices, shared by targeting, planeswalkers and deck analysis.
 //! Unknown effects retain the general policy; new cards need no name table.
 
-use baylee_cards_dsl::{AbilityDef, Amount, CounterKind, Effect, KeywordSet};
+use baylee_cards_dsl::{AbilityDef, Amount, CounterKind, Effect, KeywordSet, PlayerRel};
 use baylee_core::ids::{CardIndex, ObjectId, PlayerId, SubtypeId};
 use baylee_core::types::TypeSet;
 use baylee_engine::choice::PlayerAction;
@@ -433,6 +433,10 @@ pub(crate) fn meaning(effects: &[Effect], x: u32) -> Meaning {
                 m.value = -10_000;
             }
             Effect::TakeExtraTurn
+            | Effect::PlayersLoseGame {
+                who: PlayerRel::Chosen,
+                provided: None,
+            }
             | Effect::ExtraTurnWithEndStep { .. }
             | Effect::ExileLibraryAndShuffleHand { .. } => m.value = 10_000,
             Effect::SearchLibrary { .. }
@@ -1295,7 +1299,9 @@ impl HeuristicAgent {
 #[cfg(test)]
 mod tests {
     use super::{amount, meaning};
-    use baylee_cards_dsl::{Amount, CounterKind, Duration, Effect, KeywordSet, TargetSpec};
+    use baylee_cards_dsl::{
+        Amount, CounterKind, Duration, Effect, KeywordSet, PlayerRel, TargetSpec,
+    };
 
     /// `Effect::branches` is asked of every effect before the table below is,
     /// so **removal printed inside a clause is still removal**.
@@ -1532,6 +1538,19 @@ mod tests {
         assert_eq!(amount(Amount::Fixed(u32::MAX), 0), i32::MAX);
         assert_eq!(amount(Amount::X, u32::MAX), i32::MAX);
         assert_eq!(amount(Amount::NegXFixed(u32::MAX), 0), -i32::MAX);
+    }
+
+    #[test]
+    fn a_player_made_to_lose_is_worth_as_much_as_a_turn() {
+        let they_lose = |who| {
+            let effect = Effect::PlayersLoseGame {
+                who,
+                provided: None,
+            };
+            meaning(&[effect], 0).value
+        };
+        assert!(they_lose(PlayerRel::Chosen) > 0);
+        assert_eq!(they_lose(PlayerRel::EachPlayer), 0);
     }
 
     #[test]

@@ -328,6 +328,27 @@ fn countable(amount: Amount) -> bool {
     }
 }
 
+/// Whether `player` is one of those who lose (`Effect::PlayersLoseGame`), as
+/// far as the table shows it.
+fn loses_now(
+    view: &PlayerView,
+    player: PlayerId,
+    provided: Option<&baylee_cards_dsl::Condition>,
+) -> bool {
+    use baylee_cards_dsl::{Amount, AmountCmp, Condition};
+    match provided {
+        None => true,
+        Some(Condition::AmountCompare {
+            left: Amount::LifeTotal(PlayerRel::EventPlayer),
+            op: AmountCmp::Equal,
+            right: Amount::Fixed(life),
+        }) => view
+            .seat(player)
+            .is_some_and(|seat| i64::from(seat.life) == i64::from(*life)),
+        Some(_) => false,
+    }
+}
+
 /// What a point of `player`'s life is worth to them: little at twenty, a
 /// great deal at five.
 pub(crate) fn life_price(view: &PlayerView, player: PlayerId) -> i64 {
@@ -3040,6 +3061,11 @@ impl HeuristicAgent {
                 -10_000
             }
             Effect::TakeExtraTurn | Effect::ExtraTurnWithEndStep { .. } => 10_000,
+            Effect::PlayersLoseGame { who, provided } => players_for(*who)?
+                .into_iter()
+                .filter(|&p| loses_now(view, p, *provided))
+                .map(|p| if self.hostile(p, me) { 10_000 } else { -10_000 })
+                .sum(),
             Effect::TakeInitiative(who) => self
                 .players(view, *who, aim)?
                 .iter()

@@ -1210,6 +1210,7 @@ impl Effect {
             | Effect::Radiation
             | Effect::Proliferate
             | Effect::LoseGame
+            | Effect::PlayersLoseGame { .. }
             | Effect::WinGame
             | Effect::DrawGame
             | Effect::ExchangeBlockersOfTargetAttackers

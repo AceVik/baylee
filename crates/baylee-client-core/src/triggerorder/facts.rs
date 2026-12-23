@@ -505,6 +505,16 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
             who: reading.me,
             what: Total::Loses,
         }),
+        Effect::PlayersLoseGame {
+            who,
+            provided: None,
+        } if certain => facts
+            .changes
+            .extend(reading.players(who).into_iter().map(|who| Change {
+                who,
+                what: Total::Loses,
+            })),
+        Effect::PlayersLoseGame { .. } => facts.reads.add(Stuff::LIFE),
         Effect::LoseHalfLife { .. }
         | Effect::SetLifeTotal { .. }
         | Effect::ExchangeLifeTotals { .. } => {

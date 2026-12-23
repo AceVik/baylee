@@ -261,6 +261,10 @@ pub(super) fn exec_immediate(
             let _ = sba::lose_by_effect(state, you);
             None
         }
+        Effect::PlayersLoseGame { who, provided } => {
+            players_lose(state, res, who, provided);
+            None
+        }
         // CR 104.2b: the controller wins, and with them their team; the
         // game ends at once (CR 104.1), which the engine reads before
         // anything else (`Engine::game_result`). The first ending stands.
@@ -5497,6 +5501,25 @@ pub(super) fn any_player_sac_or_damage_advance(
 pub(crate) const REPEAT_CAP: u32 = 4096;
 
 #[allow(clippy::too_many_lines)]
+/// `Effect::PlayersLoseGame`: who loses is found before anybody does.
+fn players_lose(
+    state: &mut GameState,
+    res: &mut Resolution,
+    who: PlayerRel,
+    provided: Option<&'static baylee_cards_dsl::Condition>,
+) {
+    let mut losers = players_of(who, state, res.controller, res);
+    if let Some(condition) = provided {
+        let event = res.subject.event_player();
+        losers.retain(|&player| {
+            res.subject.set_event_player(Some(player));
+            resolution_condition(state, res, *condition)
+        });
+        res.subject.set_event_player(event);
+    }
+    sba::lose_together_by_effect(state, &losers);
+}
+
 pub(super) fn resolution_condition(
     state: &GameState,
     res: &Resolution,
