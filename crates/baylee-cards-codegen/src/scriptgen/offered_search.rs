@@ -84,12 +84,13 @@ fn offer_searches(text: &str, up_to: bool) -> String {
             .and_then(|(_, rel)| rel.split_once(','))
             .map(|(rel, _)| rel)
             .filter(|rel| *rel != "PlayerRel::You" && search.contains("owner_searches: true"));
-        out.push_str(&match searcher {
+        let offered = match searcher {
             Some(player) => {
                 format!("Effect::MayDoFor {{ player: {player}, effects: &[{search}] }}")
             }
             None => format!("Effect::MayDo {{ effects: &[{search}] }}"),
-        });
+        };
+        out.push_str(&offered);
     }
     out.push_str(&text[rest..]);
     out
