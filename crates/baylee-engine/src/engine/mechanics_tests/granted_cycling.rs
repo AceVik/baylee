@@ -55,12 +55,20 @@ fn cards() -> Vec<&'static CardDef> {
     ]
 }
 
-/// The cards the sentence names can be cycled, "when you cycle" hears it, and
-/// neither another card, nor one on the battlefield, nor one in the hand of a
-/// player it is not said of has the ability.
+/// The cards the sentence names can be cycled, and neither another card, nor
+/// one on the battlefield, nor one in the hand of a player it is not said of
+/// has the ability.
 #[test]
 fn the_named_cards_in_the_hand_can_be_cycled() {
-    let mut engine = bench(
+    // COMPAT(rules_revision 6): below it "when you cycle" missed it.
+    for (revision, heard) in [(5, 0), (6, 1)] {
+        cycle_a_pebble(revision, heard);
+    }
+}
+
+fn cycle_a_pebble(revision: u16, heard: i32) {
+    let mut engine = bench_at(
+        revision,
         9_961,
         cards(),
         [
@@ -78,7 +86,7 @@ fn the_named_cards_in_the_hand_can_be_cycled() {
     let hand = engine.state().zones.list(ZoneLocation::Hand(me())).len();
     activate(&mut engine, me(), pebble, slot);
     settle(&mut engine, me());
-    assert_eq!(life(&engine, me()), start + 1);
+    assert_eq!(life(&engine, me()), start + heard, "revision {revision}");
     assert_eq!(
         engine.state().zones.list(ZoneLocation::Hand(me())).len(),
         hand

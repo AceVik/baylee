@@ -258,6 +258,12 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   action that turn (CR 603.2h), and a new controller of the source has
 ///   the action to take. Before, it triggered again, asked for its targets
 ///   and did nothing, for whoever controlled it.
+///   A card in a graveyard that waits for a creature to die (Nether Traitor,
+///   Bridge from Below) has to have been there right before (CR 603.10a).
+///   Before, a card that died together with the creature, and ahead of it,
+///   triggered too.
+///   A card that was given cycling is cycled like one that has it printed: "when
+///   you cycle" triggers for it (CR 702.29c). Before, it did not.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

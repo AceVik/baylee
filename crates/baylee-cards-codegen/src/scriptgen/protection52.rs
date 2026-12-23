@@ -1342,7 +1342,7 @@ impl Tx<'_> {
             );
             return Some(());
         }
-        self.mana_convert_on(player, card, sa, conv.trim(), &cond)
+        self.mana_convert_on(player.as_deref(), card, sa.as_deref(), conv.trim(), &cond)
     }
 
     /// Extended `S: Mode$ CantBeActivated`: `ChosenNameCantActivate`,

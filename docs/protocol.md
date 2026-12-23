@@ -409,6 +409,10 @@ trigger while its source's controller has taken the action this turn (CR
 countered, leaves it triggering, and the source's next controller has a go of
 their own. Below it the ability triggers every time, asks for its targets and
 does nothing once the action was taken.
+A trigger that works in a graveyard looks at the board as it was right before
+the event from revision 6 (CR 603.10a), so a card that went to the graveyard
+together with the creature does not see it die; and a card that was given
+cycling counts as cycled. Neither asks a new question.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

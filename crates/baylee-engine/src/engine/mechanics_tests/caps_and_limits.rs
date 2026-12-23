@@ -94,7 +94,6 @@ fn attacked(mine: &[u32], theirs: &[u32]) -> Bench {
 fn declare(engine: &mut Bench, attackers: Vec<(ObjectId, Defender)>) -> Result<(), String> {
     engine
         .apply(them(), PlayerAction::DeclareAttackers { attackers })
-        .map(|_| ())
         .map_err(|fault| fault.to_string())
 }
 

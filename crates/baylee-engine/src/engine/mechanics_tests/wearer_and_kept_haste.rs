@@ -75,6 +75,9 @@ const fn copy_of_target(this_turn: bool) -> Effect {
 }
 
 fn board(mine: &[u32]) -> Bench {
+    static ELF: &[baylee_core::ids::SubtypeId] = &[subtypes::creature::ELF];
+    static BEAR: &[baylee_core::ids::SubtypeId] = &[subtypes::creature::BEAR];
+    static CONSTRUCT: &[baylee_core::ids::SubtypeId] = &[subtypes::creature::GOLEM];
     let creature = |index, name, colors, kinds| {
         card(
             index,
@@ -87,9 +90,6 @@ fn board(mine: &[u32]) -> Bench {
             &[],
         )
     };
-    static ELF: &[baylee_core::ids::SubtypeId] = &[subtypes::creature::ELF];
-    static BEAR: &[baylee_core::ids::SubtypeId] = &[subtypes::creature::BEAR];
-    static CONSTRUCT: &[baylee_core::ids::SubtypeId] = &[subtypes::creature::GOLEM];
     let red = ColorSet::of(Color::Red);
     let cards = vec![
         card(

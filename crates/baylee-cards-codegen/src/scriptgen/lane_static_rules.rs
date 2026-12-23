@@ -55,7 +55,11 @@ fn is_rule(mode: &str, p: &Params) -> bool {
             Some("Permanent.YouCtrl" | "Card.YouCtrl")
         ),
         "CantAttach" => matches!(p.peek("ValidCard"), Some("Card.Self" | "Card.Equipment")),
-        "CanBlockIfShadow" | "CanBlockIfReach" | "ActivateAbilityAsIfHaste" => true,
+        "CanBlockIfShadow"
+        | "CanBlockIfReach"
+        | "ActivateAbilityAsIfHaste"
+        | "NumLoyaltyAct"
+        | "CantBeCopied" => true,
         // With `ValidSA$` it is said of one card's own grant (`zone_grants`).
         "CantBeBeamedUp" => !p.has("ValidSA"),
         // Without a defender it is the older cap on all attackers together.
@@ -65,7 +69,6 @@ fn is_rule(mode: &str, p: &Params) -> bool {
         "TapPowerValue" => {
             p.peek("Value") == Some("Toughness") || p.peek("ValidSA") == Some(CREWING)
         }
-        "NumLoyaltyAct" | "CantBeCopied" => true,
         "CastWithFlash" => p.peek("ValidSA") == Some("Activated.Equip"),
         // Said of every land and every player it is the older reader's.
         "CantPlayLand" => p.has("Player") || p.has("ValidCard") || p.has("Origin"),
@@ -233,6 +236,7 @@ impl Tx<'_> {
     }
 
     /// Whom the ability is about, as its filter, and the rule it changes.
+    #[allow(clippy::too_many_lines)] // One arm per kind of line.
     fn rule_and_subject(&mut self, mode: &str, p: &mut Params) -> Option<(String, String)> {
         Some(match mode {
             // "The legend rule doesn't apply", of everything when it names nothing.
@@ -572,13 +576,13 @@ impl Tx<'_> {
     /// instructions (CR 702.131a). Also says no to an escalate cost no list of
     /// modes took.
     pub(super) fn lane_ascend_first(&mut self) -> Option<()> {
+        const OPEN: &str = "spell!(&[";
         if self.lane_escalate.is_some() {
             return self.deny("escalate on a spell without modes".to_string());
         }
         if !std::mem::take(&mut self.lane_ascend) {
             return Some(());
         }
-        const OPEN: &str = "spell!(&[";
         let mut spells =
             self.body.abilities.iter_mut().filter(|ability| {
                 ability.contains("spell!(") || ability.contains("AbilityDef::Modal")
@@ -670,14 +674,14 @@ impl Tx<'_> {
     /// (`Modifier::SpendManaOn`, CR 609.4b).
     pub(super) fn mana_convert_on(
         &mut self,
-        player: Option<String>,
+        player: Option<&str>,
         card: Option<String>,
-        sa: Option<String>,
+        sa: Option<&str>,
         conversion: &str,
         cond: &str,
     ) -> Option<()> {
         const WHY: &str = "static ability `S: Mode$ ManaConvert`";
-        let (Some("You"), Some(card), Some(sa)) = (player.as_deref(), card, sa) else {
+        let (Some("You"), Some(card), Some(sa)) = (player, card, sa) else {
             return self.deny(WHY.to_string());
         };
         let mut spells = false;

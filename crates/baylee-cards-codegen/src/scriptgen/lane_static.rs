@@ -195,6 +195,7 @@ impl Tx<'_> {
     ///   spell with the keyword, and `Ripple:N` (CR 702.60a) as the cast
     ///   trigger it is.
     /// - "Prevent all combat damage that would be dealt to / by this".
+    #[allow(clippy::too_many_lines)] // One arm per keyword.
     pub(super) fn lane_keyword_line(&mut self, line: &str) -> bool {
         let line = line.trim();
         if line == "Undaunted" && self.body.cost_reduction.is_none() {
