@@ -466,6 +466,9 @@ Pardic Miner, Path to Redemption, Recycle, Seven of Nine, Solitary Confinement,
 Soulless One, Stabilizer, Thought Devourer, Thought Eater, Thought Nibbler,
 True Believer, Turf Wound, Upwelling, Volcanic Wind, Warped Devotion and Weird
 Harvest.
+With the fourth bundle it goes from revision 6 for Grindstone and Temper, played
+in part below it, and for the stubs Jilt, Longhorn Firebeast, Meddle, Not Dead
+After All, Quicksilver Dragon and Truce.
 From revision 6 a delayed "sacrifice it" is done only by the player who
 controls the delayed ability, and only while they control the permanent (CR
 701.21a): Angrath, the Flame-Chained, Apprentice Necromancer, Arms Race,
