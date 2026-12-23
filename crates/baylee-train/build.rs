@@ -2,88 +2,9 @@
 //! Rust declarations, never the external card-script corpus or Debug strings.
 use sha2::{Digest, Sha256};
 use std::{env, fmt::Write as _, fs, path::Path};
-use syn::{Fields, Item, ItemMacro, ItemStruct, Type, Visibility};
+use syn::{Fields, Item, Visibility};
 
-/// The face fields every frozen catalog writes on every face, in the order it
-/// writes them. Nothing joins this list and nothing in it moves: a child more,
-/// or one in another place, is another tree for every face in the pool, and an
-/// export would drift on all of it (`docs/trained-ai.md`, "Card catalog
-/// compatibility"). The order is this list's and not the DSL's, so where a
-/// field stands there (in `FaceDef` or behind it in `RareFace`) is free.
-const FACE_ALWAYS: [&str; 41] = [
-    "prototype",
-    "disguise",
-    "replicate",
-    "x_mana_color",
-    "x_mana_colors",
-    "extra_target_cost",
-    "name",
-    "mana_cost",
-    "types",
-    "supertypes",
-    "subtypes",
-    "power",
-    "toughness",
-    "loyalty",
-    "defense",
-    "alternative_costs",
-    "additional_costs",
-    "kicked_targets",
-    "mandatory_additional_costs",
-    "enter_modifiers",
-    "color_indicator",
-    "castable_from_hand",
-    "foretell",
-    "miracle",
-    "flashback",
-    "flashback_parts",
-    "beam_me_up",
-    "delve",
-    "convoke",
-    "improvise",
-    "waterbend",
-    "cost_reduction",
-    "disturb",
-    "adventure",
-    "dash",
-    "escape",
-    "freerunning",
-    "behold_or_pay",
-    "morph",
-    "mutate",
-    "entwine",
-];
-
-/// The face fields that came after, written only where a card prints them, in
-/// the order the catalogs have them. A new field needs no line here: what
-/// neither list names is written after these where it is printed, in the
-/// order the DSL declares it.
-const FACE_LATER: [&str; 24] = [
-    "multikicker",
-    "buyback",
-    "blitz",
-    "megamorph",
-    "morph_parts",
-    "bestow",
-    "jump_start",
-    "aftermath",
-    "madness",
-    "bargain",
-    "emerge",
-    "squad",
-    "offspring",
-    "plot",
-    "casualty",
-    "impending",
-    "gift",
-    "warp",
-    "mayhem",
-    "optional_cost",
-    "optional_cost_grants_flash",
-    "flip",
-    "omen",
-    "meld_partner",
-];
+mod face_fields;
 
 #[allow(clippy::too_many_lines)]
 fn fields_code(fields: &Fields, label: &str, target: &str, is_enum: bool) -> (String, String) {
@@ -161,56 +82,21 @@ fn fields_code(fields: &Fields, label: &str, target: &str, is_enum: bool) -> (St
 }
 
 /// The visitor of a face: `FaceDef`'s own fields and those it reads through
-/// `RareFace`, as the one flat list the catalogs know.
+/// `RareFace`, as the one flat list the catalogs know (`face_fields.rs`).
 fn face_code(face: &Fields, rare: &Fields) -> String {
-    let declared: Vec<(String, &Type)> = face
-        .iter()
-        .chain(rare)
-        .filter_map(|f| Some((f.ident.as_ref()?.to_string(), &f.ty)))
-        // Names participate in rules and are retained. Effective abilities and
-        // keywords are supplied by CardDef's face accessors at the root instead.
-        .filter(|(name, _)| !["abilities", "keywords", "rare"].contains(&name.as_str()))
-        .collect();
-    let ty = |name: &str| {
-        declared
-            .iter()
-            .find(|(field, _)| field == name)
-            .unwrap_or_else(|| panic!("a frozen catalog has FaceDef.{name}, the DSL does not"))
-            .1
-    };
-    let mut code = String::from("let mut children = vec![\n");
-    for name in FACE_ALWAYS {
-        writeln!(code, "b.field(\"FaceDef.{name}\", &self.{name}),").unwrap();
-    }
-    code.push_str("];\n");
-    let new = declared
-        .iter()
-        .map(|(name, _)| name.as_str())
-        .filter(|name| !FACE_ALWAYS.contains(name) && !FACE_LATER.contains(name));
-    for name in FACE_LATER.into_iter().chain(new) {
-        let printed = printed(ty(name), name);
-        writeln!(
-            code,
-            "if {printed} {{ children.push(b.field(\"FaceDef.{name}\", &self.{name})); }}"
-        )
+    let written = face_fields::written(face.iter().chain(rare)).unwrap_or_else(|e| panic!("{e}"));
+    let (mut always, mut later) = (String::new(), String::new());
+    for (name, printed) in written {
+        let child = format!("b.field(\"FaceDef.{name}\", &self.{name})");
+        match printed {
+            None => writeln!(always, "{child},"),
+            Some(printed) => writeln!(later, "if {printed} {{ children.push({child}); }}"),
+        }
         .unwrap();
     }
+    let mut code = format!("let mut children = vec![\n{always}];\n{later}");
     code.push_str("b.node(\"FaceDef\", &[], children)");
     code
-}
-
-/// Whether a face prints `field`, by its type.
-fn printed(ty: &Type, field: &str) -> String {
-    match ty {
-        Type::Path(p) if p.path.is_ident("bool") => format!("self.{field}"),
-        Type::Path(p) if p.path.segments.last().is_some_and(|s| s.ident == "Option") => {
-            format!("self.{field}.is_some()")
-        }
-        Type::Reference(r) if matches!(*r.elem, Type::Slice(_)) => {
-            format!("!self.{field}.is_empty()")
-        }
-        _ => panic!("say here when a face prints `{field}`: its type has no obvious nothing"),
-    }
 }
 
 /// Writes one type's `TreeEncode`.
@@ -218,17 +104,9 @@ fn visitor(out: &mut String, path: &str, body: &str) {
     write!(out, "impl TreeEncode for baylee_cards_dsl::{path} {{\n#[allow(clippy::too_many_lines, reason = \"Exhaustive generated typed DSL visitor\")]\nfn tree(&self, b: &mut Forest) -> u32 {{ b.enter(); let result = {{ {body} }}; b.leave(); result }}\n}}\n").unwrap();
 }
 
-/// The struct the DSL's `rare_face!` table declares.
-fn rare_table(item: &ItemMacro) -> Option<ItemStruct> {
-    item.mac.path.is_ident("rare_face").then(|| {
-        item.mac
-            .parse_body()
-            .expect("the rare_face! table is one struct")
-    })
-}
-
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    println!("cargo:rerun-if-changed=face_fields.rs");
     if env::var_os("CARGO_FEATURE_PLAY").is_none() {
         return;
     }
@@ -290,7 +168,7 @@ fn main() {
                     (name.clone(), fields_code(&s.fields, &name, "", false).1)
                 }
                 Item::Macro(m) => {
-                    if let Some(table) = rare_table(&m) {
+                    if let Some(table) = face_fields::rare_table(&m) {
                         rare = Some(table.fields);
                     }
                     continue;

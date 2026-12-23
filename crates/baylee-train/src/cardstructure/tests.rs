@@ -43,12 +43,26 @@ fn a_later_face_field_is_a_child_only_where_it_is_printed() {
     }
 }
 
+/// Two later fields on one face stand in the order `FACE_LATER` has them, not
+/// in the DSL's, where a field of `FaceDef` comes before one of `RareFace`.
+#[test]
+fn two_later_face_fields_stand_in_the_catalogs_order() {
+    use baylee_cards_dsl::{face, mana};
+    let mut f = Forest::new();
+    let id = face!(flip = true, mayhem = Some(mana!("{1}{B}"))).tree(&mut f);
+    let later = f.nodes[id as usize].children[41..].iter();
+    let tags: Vec<&str> = later
+        .map(|&child| f.tags[f.nodes[child as usize].tag as usize].as_str())
+        .collect();
+    assert_eq!(tags, ["FaceDef.mayhem", "FaceDef.flip"]);
+}
+
 /// A face that prints none of the later optional fields has the 41 children
 /// every face had when B-refresh was exported (`v6w-newengine`, catalog
 /// 2989…). A field written for every face changes every card in the pool:
 /// `madness` did, on 7 November, and every export drifted on all 12,681
 /// faces until `build.rs` wrote it only where a card prints it, as it now
-/// writes every field its two lists do not name.
+/// writes every field `FACE_ALWAYS` does not name (`face_fields.rs`).
 #[test]
 fn a_plain_face_keeps_its_41_children() {
     let mut f = Forest::new();

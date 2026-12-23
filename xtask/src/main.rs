@@ -18,6 +18,8 @@ mod cr_check;
 mod cross_read;
 mod dev_table;
 mod explain;
+#[cfg(test)]
+mod face_fields;
 mod files;
 mod hold_back;
 mod hooks;
