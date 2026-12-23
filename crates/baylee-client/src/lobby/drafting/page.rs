@@ -11,7 +11,7 @@ use crate::shellkit::{
     controls::{Kit, Live, Weight},
     glass, header as kit_header, px_fixed,
 };
-use baylee_cards::draft::DraftPhase;
+use baylee_cards::draft::{DraftPhase, DraftTable};
 use baylee_client_core::i18n::{Lang, Phrase};
 use bevy::prelude::*;
 
@@ -41,7 +41,7 @@ pub(in crate::lobby) fn strip(c: &mut Commands, root: Entity, state: &LobbyState
         }
         return;
     }
-    if desk.visible(state) || table.done || !super::Desk::reachable(state) {
+    if !goes_on_elsewhere(state, table) {
         return;
     }
     let lang = kit.lang();
@@ -66,6 +66,23 @@ pub(in crate::lobby) fn strip(c: &mut Commands, root: Entity, state: &LobbyState
     );
     let bar = kit_header::strip(c, kit, &said, &[back]);
     c.entity(root).add_child(bar);
+}
+
+/// Whether the player's draft runs while another page is on the screen.
+fn goes_on_elsewhere(state: &LobbyState, table: &DraftTable) -> bool {
+    !state.draft.visible(state) && !table.done && super::Desk::reachable(state)
+}
+
+/// The same way back for the painted home, whose beam has one place for what
+/// waits and no strip below it.
+pub(in crate::lobby) fn waits(state: &LobbyState) -> Option<(&'static str, Press)> {
+    let table = state.draft.data.current.as_ref()?;
+    (goes_on_elsewhere(state, table) && !build::standing(state)).then(|| {
+        (
+            Phrase::DraftReturn.text(state.lobby.lang()),
+            Press::Draft(Action::Open),
+        )
+    })
 }
 
 /// What the draft says over its deck builder, which has no line of its own

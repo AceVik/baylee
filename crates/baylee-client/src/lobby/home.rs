@@ -28,6 +28,8 @@ pub(super) use book::Seals;
 pub(crate) use book::{BookPress, Opened};
 pub(super) use facts::Rank;
 pub(crate) use facts::Staged;
+#[cfg(test)]
+pub(super) use facts::kinds;
 pub(super) use light::Heat;
 pub(super) use places::Ways;
 pub(crate) use sounds::opened_from;

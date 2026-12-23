@@ -458,3 +458,24 @@ fn choosing_a_gateway_leaves_a_guests_record_behind() {
     assert!(state.select_gateway(1));
     assert_eq!(state.lobby.me(), None);
 }
+
+/// A gateway takes a guest's draft like an account's, and the list of all
+/// tables lets a guest open one, so Play's step says the same.
+#[test]
+fn a_guest_opens_a_draft_from_plays_step() {
+    use baylee_client_core::lobby::home::Stand;
+    let mut app = in_as_a_guest();
+    let state = app.world().resource::<LobbyState>();
+    assert!(state.lobby.guest());
+    assert_eq!(crate::lobby::home::kinds(state), [Stand::Open; 3]);
+    app.world_mut()
+        .resource_mut::<LobbyState>()
+        .lobby
+        .play_offline();
+    let state = app.world().resource::<LobbyState>();
+    assert_ne!(
+        crate::lobby::home::kinds(state)[1],
+        Stand::Open,
+        "but nobody drafts without a gateway"
+    );
+}

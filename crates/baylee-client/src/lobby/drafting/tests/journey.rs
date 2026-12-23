@@ -216,3 +216,28 @@ fn a_card_the_clock_took_is_said_to_be_the_houses() {
         said(&mut app)
     );
 }
+
+/// Seen in a whole draft on 24.12.2026: the painted home has no strips, and a
+/// player who came back to it saw nothing of the draft that ran.
+#[test]
+fn the_painted_home_shows_the_way_back_to_a_running_draft() {
+    let (mut app, _pod) = with_a_gateway();
+    tab_to(&mut app, "sets");
+    enter(&mut app);
+    press(&mut app, Press::Draft(Action::Create));
+    for _ in 0..4 {
+        app.update();
+    }
+    assert!(lobby(&app).draft.data.current.is_some(), "a pod was opened");
+    let waits = |app: &App| crate::lobby::home::beam::waits(lobby(app));
+    let back = Some((
+        baylee_client_core::i18n::Phrase::DraftReturn.text(lobby(&app).lobby.lang()),
+        Press::Draft(Action::Open),
+    ));
+    assert_eq!(waits(&app), None, "the draft's own page is on the screen");
+    lobby_mut(&mut app).draft.open = false;
+    app.update();
+    assert_eq!(waits(&app), back, "the home shows it");
+    press(&mut app, Press::Draft(Action::Open));
+    assert_eq!(waits(&app), None, "and the press opened the page");
+}

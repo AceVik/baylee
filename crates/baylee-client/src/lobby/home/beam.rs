@@ -149,6 +149,9 @@ pub(in crate::lobby) fn waits(state: &LobbyState) -> Option<(&'static str, Press
         Some(Strip::Seated { .. }) => return Some((Phrase::HomeTableWaits.text(lang), back)),
         None => {}
     }
+    if let Some(draft) = super::super::drafting::waits(state) {
+        return Some(draft);
+    }
     // The whole sentence stands in the gateway's own menu.
     let short = match state.version_behind()? {
         Behind::Client => Phrase::HomeUpdate,
