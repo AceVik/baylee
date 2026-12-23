@@ -130,7 +130,7 @@ RankedOpponentsLocal = Local AIs
 RankedOpponentsAny = Humans and all AIs
 RankedOpponentsPeopleHelp = You wait for a person, however long it takes.
 RankedOpponentsLocalHelp = If nobody comes, the house AI or Baylee AI plays you. Your moves stay on Baylee's servers.
-RankedOpponentsAnyHelp = If nobody comes, AIs and language models may play you too. A language model's provider receives this game's moves. If it notices a fault of the program, it reports it, without your name.
+RankedOpponentsAnyHelp = If nobody comes, AIs and language models may play you too. A language model's provider receives this game's moves. If the model notices a fault of the program, it reports it, without your name.
 # Under the choice before a person has made it.
 RankedOpponentsUnset = Choose who may play you. Nothing is chosen until you do.
 # The sheet the first search opens.
