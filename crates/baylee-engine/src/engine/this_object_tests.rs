@@ -576,6 +576,7 @@ const EVENT_OBJECT_READ: &[&str] = &[
     "EventPower }, target: EventObject",
     "OwnerPutsOnTopOrBottom { target: EventObject",
     "Assimilate { target: EventObject }",
+    "SuspendCard { target: EventObject, counters: Fixed(1) }",
 ];
 
 /// The same census for `EventObject`, which is the **second** implicit spec

@@ -286,6 +286,8 @@ fn legal_targets_from(
                 | PlayerRel::RememberedController
                 | PlayerRel::RememberedOwner
                 | PlayerRel::RememberedPlayer
+                | PlayerRel::RememberedOpponent
+                | PlayerRel::UnrememberedPlayer
                 | PlayerRel::ControllerOfEvent
                 | PlayerRel::ControllerOfAttached
                 | PlayerRel::EnchantedPlayer

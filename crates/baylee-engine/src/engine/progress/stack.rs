@@ -1303,6 +1303,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         if let Some((program, targeted, retarget_left)) = spell_fx {
             let obj = &resolution_object;
+            let init_asked = modal_initial.as_ref().map(|step| step.asked);
             let (
                 init_targets,
                 init_players,
@@ -1356,7 +1357,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .with_second_players(init_second_players)
                     .with_third_targets(init_third)
                     .with_third_players(init_third_players)
-                    .with_modal_steps(modal_steps),
+                    .with_modal_steps(modal_steps)
+                    .with_asked(init_asked),
                 text: crate::text_changes::TextChangeMap::IDENTITY,
                 retarget_left,
                 loot: None,
@@ -1409,22 +1411,23 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         Vec<crate::resolve::ModalTargetStep>,
     ) {
         let first_players = eval::first_target_players(obj);
-        let mut clause_stream: Vec<(SmallVec<[ObjectId; 2]>, SeatSet)> =
+        let mut clause_stream: Vec<(SmallVec<[ObjectId; 2]>, SeatSet, Option<TargetReq>)> =
             Vec::with_capacity(2 + obj.extra_target_instances().len());
-        clause_stream.push((obj.targets.clone(), first_players));
+        clause_stream.push((obj.targets.clone(), first_players, obj.target_req));
         clause_stream.push((
             SmallVec::from_slice(obj.second_targets()),
             obj.second_target_players(),
+            obj.second_target_req(),
         ));
         for inst in obj.extra_target_instances() {
-            clause_stream.push((inst.targets.clone(), inst.players));
+            clause_stream.push((inst.targets.clone(), inst.players, inst.req));
         }
         let mut cursor = 0_usize;
         let mut take_clause = || {
             let item = clause_stream
                 .get(cursor)
                 .cloned()
-                .unwrap_or_else(|| (SmallVec::new(), SeatSet::new()));
+                .unwrap_or_else(|| (SmallVec::new(), SeatSet::new(), None));
             cursor += 1;
             item
         };
@@ -1433,15 +1436,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let mut staged = Vec::new();
         for mode in chosen {
             if mode.targets.is_some() || mode.second_targets.is_some() {
-                let (targets, target_players) = if mode.targets.is_some() {
+                let (targets, target_players, asked_first) = if mode.targets.is_some() {
                     take_clause()
                 } else {
-                    (SmallVec::new(), SeatSet::new())
+                    (SmallVec::new(), SeatSet::new(), None)
                 };
-                let (second_objs, second_players) = if mode.second_targets.is_some() {
+                let (second_objs, second_players, asked_second) = if mode.second_targets.is_some() {
                     take_clause()
                 } else {
-                    (SmallVec::new(), SeatSet::new())
+                    (SmallVec::new(), SeatSet::new(), None)
                 };
                 let step = crate::resolve::ModalTargetStep {
                     left_from_end: program.len(),
@@ -1451,6 +1454,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     second_players,
                     third_targets: SmallVec::new(),
                     third_players: SeatSet::new(),
+                    asked: crate::resolve::Asked([asked_first, asked_second, None]),
                 };
                 if initial.is_none() {
                     initial = Some(step);

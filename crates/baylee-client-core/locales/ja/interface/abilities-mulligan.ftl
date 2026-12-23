@@ -68,6 +68,7 @@ ContinueRemovingCounters =
     }を取り除く？「いいえ」で終了。
 UseTheOptionalAbility = この能力は任意です。使う？
 TopOfLibraryOrBottom = あなたのカードをライブラリーに置く。一番上に置く？（「いいえ」なら一番下）
+SecondFromTopOrBottom = あなたのカードをライブラリーに置く。上から2枚目に置く？（「いいえ」なら一番下）
 ClashPutOnBottom = 公開したカードをライブラリーの一番下に置く？（「いいえ」なら一番上に残す）
 TakeOneOfType = { $card_type }カードを最大1枚手札に加える
 SkipTurnToUntap = このターンを飛ばしてこのパーマネントをアンタップする？

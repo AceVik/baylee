@@ -1601,3 +1601,19 @@ fn choices_and_players_effect_bodies_are_visited() {
     assert_eq!(seen, 5 + 12);
     assert_eq!(visited_secret_branches, 12);
 }
+
+#[test]
+fn both_optional_outcomes_are_visited() {
+    static EFFECTS: &[Effect] = &[Effect::MayDoElse {
+        then: &[Effect::draw(1)],
+        otherwise: &[Effect::gain_life(1), Effect::SacrificeEvent],
+    }];
+    let mut seen = 0;
+    let (mut done, mut declined) = (false, false);
+    Effect::walk(EFFECTS, &mut seen, &mut |effect| {
+        done |= matches!(effect, Effect::DrawCards { .. });
+        declined |= matches!(effect, Effect::SacrificeEvent);
+    });
+    assert_eq!(seen, 4);
+    assert!(done && declined);
+}

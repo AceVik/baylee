@@ -1543,6 +1543,8 @@ impl HeuristicAgent {
             | PlayerRel::RememberedController
             | PlayerRel::RememberedOwner
             | PlayerRel::RememberedPlayer
+            | PlayerRel::RememberedOpponent
+            | PlayerRel::UnrememberedPlayer
             | PlayerRel::ControllerOfEvent
             | PlayerRel::DamagedPlayer
             | PlayerRel::EventPlayer
@@ -1599,6 +1601,7 @@ impl HeuristicAgent {
             }
             Effect::DestroyAll { filter, .. }
             | Effect::ExileAll { filter, .. }
+            | Effect::PutAllInLibrary { filter, .. }
             | Effect::TapAll { filter }
             | Effect::ToggleTapAll { filter }
             | Effect::DealDamageEach { filter, .. } => {

@@ -149,6 +149,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         let mut paying = wizard.clone();
         paying.bargained = true;
+        if self.counted_targets_missing(&paying) {
+            return None;
+        }
         self.refresh_target_cost_adjustments(&mut paying);
         if !self.announced_cost_payable(&paying) {
             return None;
@@ -261,6 +264,16 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .wizard_target_options(wizard, &req.spec.refiltered(ordinary))
                 .is_empty();
         }
+        // The same two answers for a number of targets the gift changes.
+        let with_gift = |recipient| {
+            let mut probe = wizard.clone();
+            probe.gift_recipient = recipient;
+            self.counted_targets_missing(&probe)
+        };
+        if with_gift(opponents.first().copied()) {
+            return None;
+        }
+        needs_gift |= with_gift(None);
         if wizard.gift_promised || needs_gift {
             return Some(Pending::ChoosePlayer {
                 player: wizard.player,

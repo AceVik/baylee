@@ -51,6 +51,7 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
             | Effect::Destroy { target, .. }
             | Effect::PutOnBottomOfLibraryFromGraveyard { target, .. }
             | Effect::OwnerPutsOnTopOrBottom { target, .. }
+            | Effect::OwnerPutsSecondFromTopOrBottom { target, .. }
             | Effect::ExileIfDiesThisTurn { target, .. }
             | Effect::CantBeRegeneratedThisTurn { target, .. }
             | Effect::ReturnToBattlefieldTapped { target, .. }
@@ -191,6 +192,12 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
                     },
                 ..
             }
+            // The source is one of the two that move.
+            | Effect::MoveAndModify {
+                subject: baylee_cards_dsl::MoveSubject::SourceAndTargets(_),
+                ..
+            }
+            | Effect::ShuffleSourceAndTargetsIntoOwnersLibraries
             | Effect::DiscardDefined {
                 cards:
                     baylee_cards_dsl::DefinedObjects::AllInZone {

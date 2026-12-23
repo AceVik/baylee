@@ -1035,7 +1035,7 @@ fn whole_hands_graveyards_and_another_players_library_read_whose() {
         "A:SP$ ChangeZoneAll | ChangeType$ Card | Origin$ Hand,Graveyard | \
          Destination$ Library | Shuffle$ True | Random$ True",
         "A:SP$ ChangeZoneAll | ChangeType$ Creature | Origin$ Battlefield | \
-         Destination$ Library | LibraryPosition$ -1",
+         Destination$ Library | LibraryPosition$ -3",
         "A:SP$ RearrangeTopOfLibrary | Defined$ You | NumCards$ X",
     ] {
         assert!(
@@ -5347,7 +5347,7 @@ fn wave22b_effect_static_modes_and_one_shot_spells() {
     for expected in [
         "Modifier::LifeTotalCantChange { who: PlayerRel::EachPlayer }",
         "Modifier::CantLoseLife { who: PlayerRel::EachOpponent }",
-        "Modifier::OpponentsCantSearch",
+        "Modifier::Rule(StaticRule::CantSearchLibraries { who: PlayerRel::EachOpponent })",
         "Modifier::PlayersCantPlay(&Filter::LAND)",
     ] {
         assert!(
@@ -5355,6 +5355,21 @@ fn wave22b_effect_static_modes_and_one_shot_spells() {
             "missing {expected}: {lock_out}"
         );
     }
+
+    // "Players can't search libraries this turn. Draw a card."
+    let doubt = read(
+        "Name:NoSearchTurn\nManaCost:2 U\nTypes:Instant\n\
+         A:SP$ Effect | StaticAbilities$ S | SubAbility$ D\n\
+         SVar:S:Mode$ Continuous | Affected$ Player | AddKeyword$ CantSearchLibrary\n\
+         SVar:D:DB$ Draw",
+    );
+    assert!(
+        doubt.abilities.join("").contains(
+            "Modifier::Rule(StaticRule::CantSearchLibraries { who: PlayerRel::EachPlayer }), Duration::UntilEndOfTurn"
+        ),
+        "{:?}",
+        doubt.abilities
+    );
 
     // One-shot ForgetOnCast$ specials: Improvise and mana-any-type.
     let improvise = read(
@@ -5379,12 +5394,11 @@ fn wave22b_effect_static_modes_and_one_shot_spells() {
     );
 
     // Refusals: per-player CantPlayLand, resolution-pinned CantChangeLife/CantLoseLife,
-    // all-player CantSearchLibrary, non-combat CantPreventDamage, Mode$ MustBlock.
+    // non-combat CantPreventDamage, Mode$ MustBlock.
     for bad in [
         "Name:BadLandLock\nManaCost:1 R\nTypes:Sorcery\nA:SP$ Effect | StaticAbilities$ S\nSVar:S:Mode$ CantPlayLand | Player$ You",
         "Name:BadRemChange\nManaCost:2 W\nTypes:Instant\nA:SP$ Effect | ValidTgts$ Player | RememberObjects$ Targeted | StaticAbilities$ S\nSVar:S:Mode$ CantChangeLife | ValidPlayer$ Player.IsRemembered",
         "Name:BadRemLose\nManaCost:2 W\nTypes:Instant\nA:SP$ Effect | ValidTgts$ Player | RememberObjects$ Targeted | StaticAbilities$ S\nSVar:S:Mode$ CantLoseLife | ValidPlayer$ Player.IsRemembered",
-        "Name:BadAllSearch\nManaCost:2 U\nTypes:Instant\nA:SP$ Effect | StaticAbilities$ S\nSVar:S:Mode$ CantSearchLibrary | ValidPlayer$ Player",
         "Name:BadNoPrev\nManaCost:1 R\nTypes:Instant\nA:SP$ Effect | StaticAbilities$ S\nSVar:S:Mode$ CantPreventDamage | ValidTarget$ Creature",
         "Name:BadMustBlock\nManaCost:1 G\nTypes:Instant\nA:SP$ Effect | ValidTgts$ Creature | RememberObjects$ Targeted | StaticAbilities$ S\nSVar:S:Mode$ MustBlock | ValidCreature$ Creature.IsRemembered",
     ] {
@@ -5624,7 +5638,6 @@ fn wave22b_hand_exile_targetmin_and_zone_all() {
         "Name:BadOppHandEx\nManaCost:B\nTypes:Sorcery\nA:SP$ ChangeZone | Origin$ Hand | Destination$ Exile | DefinedPlayer$ Opponent | ChangeType$ Card | ChangeNum$ 1 | Hidden$ True",
         "Name:BadTwoHandEx\nManaCost:B\nTypes:Sorcery\nA:SP$ ChangeZone | Origin$ Hand | Destination$ Exile | ChangeType$ Card | ChangeNum$ 2 | Hidden$ True",
         "Name:BadFaceDownHandEx\nManaCost:B\nTypes:Sorcery\nA:SP$ ChangeZone | Origin$ Hand | Destination$ Exile | ChangeType$ Card | ChangeNum$ 1 | Hidden$ True | ExileFaceDown$ True",
-        "Name:BadMaxMismatch\nManaCost:B\nTypes:Sorcery\nA:SP$ ChangeZone | ValidTgts$ Creature.YouOwn | TgtZone$ Graveyard | TargetMin$ 0 | TargetMax$ X | Origin$ Graveyard | Destination$ Exile\nSVar:X:Count$ValidGraveyard Artifact.YouOwn",
     ] {
         assert!(refused(bad), "must refuse: {bad}");
     }

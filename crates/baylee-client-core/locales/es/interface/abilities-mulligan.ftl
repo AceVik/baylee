@@ -73,6 +73,7 @@ ContinueRemovingCounters =
     }? No detiene la eliminación.
 UseTheOptionalAbility = Esta habilidad es opcional. ¿Usarla?
 TopOfLibraryOrBottom = Tu carta va a tu biblioteca. ¿Encima? (No la pone debajo).
+SecondFromTopOrBottom = Tu carta va a tu biblioteca. ¿En segundo lugar desde arriba? (No la pone debajo).
 ClashPutOnBottom = ¿Poner la carta mostrada debajo de tu biblioteca? (No la deja encima).
 TakeOneOfType = Pon hasta una carta de { $card_type } en tu mano
 SkipTurnToUntap = ¿Saltar este turno para enderezar este permanente?

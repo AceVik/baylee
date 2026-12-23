@@ -34,6 +34,7 @@ use crate::activate::printed_list;
 use crate::combat::{self, Fighter};
 use crate::tactics::material;
 
+pub(crate) mod ask_players;
 mod landwalk;
 mod linked_exile;
 mod permissions;
@@ -921,7 +922,7 @@ impl HeuristicAgent {
     }
 
     /// The seat's reading of an amount; `None` where the view cannot say.
-    fn count(
+    pub(crate) fn count(
         &self,
         view: &PlayerView,
         origin: Origin<'_>,
@@ -2382,6 +2383,10 @@ impl HeuristicAgent {
                     baylee_cards_dsl::PeekPickDest::StayOnTop
                     | baylee_cards_dsl::PeekPickDest::TopOfLibrary,
                 ) => 120,
+                // As many cards as `LookAtTopExileFaceDown` would take.
+                (k, baylee_cards_dsl::PeekPickDest::ExileFaceDown { .. }) => {
+                    i64::from(k).min(n).min(3) * 150
+                }
                 _ => 150,
             };
             let rest_hand_bonus = if matches!(rest, baylee_cards_dsl::PeekRestDest::Hand)
@@ -2403,6 +2408,18 @@ impl HeuristicAgent {
                 self.effects_worth_in(view, if_picked, &mut sub)?.max(0) / 2
             };
             return Some(base.saturating_add(rest_hand_bonus).saturating_add(bonus));
+        }
+        if let Effect::PickEach { from, picks, .. } = effect {
+            let shown = match from {
+                baylee_cards_dsl::PickFrom::RevealedTop(count)
+                | baylee_cards_dsl::PickFrom::LookedTop { count, .. } => {
+                    self.count(view, origin, *count, aim, x)?.max(0)
+                }
+                baylee_cards_dsl::PickFrom::Zone(_) => i64::try_from(picks.len()).unwrap_or(0),
+            };
+            // A card for some picks, as often as the kinds are common.
+            let kept = i64::try_from(picks.len()).unwrap_or(0).min(shown);
+            return Some(kept * 260);
         }
         if let Effect::ChooseNumberEx {
             chooser,
@@ -2448,6 +2465,10 @@ impl HeuristicAgent {
             return self.choose_card_worth(
                 view, *chooser, *zone, filter, *min, *max, *movement, then, evaluation,
             );
+        }
+        if let Effect::SearchAndReveal { count, .. } = effect {
+            // Where they go is priced by what follows the search.
+            return Some(i64::from(count.most()).min(4) * 90);
         }
         if let Effect::SearchLibraryDistinctNames { count, find, .. } = effect {
             let n = self.count(view, origin, *count, aim, x)?.clamp(0, 4);
@@ -2505,6 +2526,7 @@ impl HeuristicAgent {
                 Effect::Sequence(_) => then,
                 // This seat's own "may": taken when it helps.
                 Effect::MayDo { .. } | Effect::MayDoOnceEachTurn { .. } => then.max(0),
+                Effect::MayDoElse { .. } => then.max(otherwise),
                 Effect::FlipCoins {
                     count,
                     stop_on_loss,
@@ -3123,7 +3145,10 @@ impl HeuristicAgent {
                 }
             }),
             Effect::PutTargetOnBottomOfLibrary => subject.map_or(0, |o| self.removal(view, o)),
-            Effect::ReturnToHand { .. } => subject.map_or(0, |o| self.bounce(view, o)),
+            // The owner draws it again next turn at the soonest.
+            Effect::ReturnToHand { .. } | Effect::OwnerPutsSecondFromTopOrBottom { .. } => {
+                subject.map_or(0, |o| self.bounce(view, o))
+            }
             Effect::PhaseOut { target } => {
                 let target_obj = match target {
                     Some(_) => subject?,
@@ -3186,6 +3211,12 @@ impl HeuristicAgent {
                     }
                 }),
                 (baylee_cards_dsl::MoveSubject::AllInZone { .. }, false) => 450,
+                (baylee_cards_dsl::MoveSubject::SourceAndTargets(_), _) => {
+                    let one = |o: Option<&PublicObject>| {
+                        o.map_or(200, |o| Self::permanent_worth(view, o))
+                    };
+                    one(origin.object) + one(subject)
+                }
             },
             Effect::GraveyardToHand { .. } => {
                 subject.map_or(0, |o| if self.hostile(o.owner, me) { -350 } else { 350 })

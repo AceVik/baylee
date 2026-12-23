@@ -681,10 +681,14 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             None
         }
         Effect::ShuffleTargetsIntoOwnersLibraries => {
-            shuffle_targets_into_libraries(state, res, None)
+            shuffle_targets_into_libraries(state, res, None, None)
+        }
+        Effect::ShuffleSourceAndTargetsIntoOwnersLibraries => {
+            let source = super::subjects::moving_source(state, res).map(|r| r.object);
+            shuffle_targets_into_libraries(state, res, source, None)
         }
         Effect::ShuffleTargetsIntoYourLibrary => {
-            shuffle_targets_into_libraries(state, res, Some(you))
+            shuffle_targets_into_libraries(state, res, None, Some(you))
         }
         Effect::ShuffleGraveyardIntoLibrary => {
             let graveyard: Vec<ObjectId> = state.zones.list(ZoneLocation::Graveyard(you)).clone();
@@ -1075,6 +1079,29 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                 return Some(pending);
             }
             begin_put_targets_in_library(state, res, top, &moves)
+        }
+        // The last answer about a commander re-enters here, so nothing may
+        // move above it.
+        Effect::PutAllInLibrary { filter, top } => {
+            let moves: Vec<(ObjectId, ZoneLocation)> = state
+                .battlefield_seen()
+                .filter_map(|id| {
+                    let object = state.object(id)?;
+                    eval::matches_with_context(filter, state, object, you, res.rule_context())
+                        .then_some((id, ZoneLocation::Library(object.owner)))
+                })
+                .collect();
+            if let Some(pending) = ask_commander_replace(state, res, &moves) {
+                return Some(pending);
+            }
+            // A token ceases to exist there (CR 111.7), so its place among
+            // the cards is no question to anyone.
+            let (tokens, moves): (Vec<_>, Vec<_>) = moves.into_iter().partition(|(id, _)| {
+                state
+                    .object(*id)
+                    .is_some_and(|object| object.card.is_none())
+            });
+            begin_put_in_library(state, res, top, &moves, tokens)
         }
         Effect::RollDiePutTargetIntoLibraryBeneathTop { .. }
         | Effect::PutTargetIntoLibraryBeneathTop { .. } => {
@@ -2173,8 +2200,18 @@ fn begin_put_targets_in_library(
     top: bool,
     moves: &[(ObjectId, ZoneLocation)],
 ) -> Option<Pending> {
+    begin_put_in_library(state, res, top, moves, Vec::new())
+}
+
+/// As [`begin_put_targets_in_library`], with `redirected` moved unasked.
+fn begin_put_in_library(
+    state: &mut GameState,
+    res: &mut Resolution,
+    top: bool,
+    moves: &[(ObjectId, ZoneLocation)],
+    mut redirected: Vec<(ObjectId, ZoneLocation)>,
+) -> Option<Pending> {
     let saved_redirects = core::mem::take(&mut state.commander_redirect);
-    let mut redirected: Vec<(ObjectId, ZoneLocation)> = Vec::new();
     let mut owners: Vec<PlayerId> = Vec::new();
     for &(target, to) in moves {
         if saved_redirects.iter().any(|&(o, home)| o == target && home) {
@@ -2289,11 +2326,12 @@ pub(super) fn put_targets_in_library_advance(
 fn shuffle_targets_into_libraries(
     state: &mut GameState,
     res: &mut Resolution,
+    source: Option<ObjectId>,
     always_shuffle: Option<PlayerId>,
 ) -> Option<Pending> {
-    let moves: Vec<_> = res
-        .targets
+    let moves: Vec<_> = source
         .iter()
+        .chain(res.targets.iter().filter(|&card| Some(*card) != source))
         .filter_map(|&card| {
             state
                 .object(card)

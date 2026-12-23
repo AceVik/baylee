@@ -246,10 +246,6 @@ fn wave28d_discard_tgt_choose_and_refusals() {
 
     // Refusals:
     for bad in [
-        // Optional RevealYouChoose on private "look at" Oracle (Cracked Skull / Oildeep Gearhulk) MUST refuse!
-        "Name:CrackedSkull\nManaCost:2 B\nTypes:Sorcery\n\
-         A:SP$ Discard | ValidTgts$ Player | Mode$ RevealYouChoose | Optional$ True | DiscardValid$ Card.nonLand | DiscardValidDesc$ nonland card\n\
-         Oracle:Look at target player's hand. You may choose a nonland card from it. That player discards that card.",
         // Optional LookYouChoose MUST refuse!
         "Name:OptLook\nManaCost:B\nTypes:Sorcery\n\
          A:SP$ Discard | ValidTgts$ Opponent | Mode$ LookYouChoose | Optional$ True | NumCards$ 1",
@@ -407,17 +403,25 @@ fn wave28d_change_zone_all_and_refusals() {
         rand_bottom.abilities[0]
     );
 
+    // 7. Into the libraries of several owners, each ordering their own (CR 401.4).
+    for (what, position, top) in [("Creature", "-1", false), ("Enchantment", "0", true)] {
+        let all = read_w28d(&format!(
+            "Name:EachToItsOwner\nManaCost:3 W W\nTypes:Sorcery\n\
+             A:SP$ ChangeZoneAll | ChangeType$ {what} | Origin$ Battlefield | Destination$ Library | LibraryPosition$ {position}"
+        ));
+        assert!(
+            all.abilities[0].contains("Effect::PutAllInLibrary {")
+                && all.abilities[0].contains(&format!("top: {top}")),
+            "{}",
+            all.abilities[0]
+        );
+    }
+
     // Refusals:
     for bad in [
         // Face-down exile (Memory Jar / Ghastly Conscription) MUST refuse!
         "Name:FaceDownCza\nManaCost:5\nTypes:Sorcery\n\
          A:SP$ ChangeZoneAll | ChangeType$ Card | Origin$ Hand | Destination$ Exile | ExileFaceDown$ True",
-        // Multi-owner chosen-order library bottom (Hallowed Burial) MUST refuse (CR 401.4)!
-        "Name:HallowedBurial\nManaCost:3 W W\nTypes:Sorcery\n\
-         A:SP$ ChangeZoneAll | ChangeType$ Creature | Origin$ Battlefield | Destination$ Library | LibraryPosition$ -1",
-        // Multi-owner library top (Harmonic Convergence) MUST refuse!
-        "Name:HarmonicConvergence\nManaCost:2 G\nTypes:Instant\n\
-         A:SP$ ChangeZoneAll | ChangeType$ Enchantment | Origin$ Battlefield | Destination$ Library | LibraryPosition$ 0",
         // Duration$ UntilHostLeavesPlay (Banishment) MUST refuse!
         "Name:BanishLike\nManaCost:3 W\nTypes:Enchantment\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ E\n\

@@ -315,6 +315,14 @@ pub enum PeekPickDest {
     Graveyard,
     /// Exile chosen card(s).
     Exile,
+    // Lane zones2 (appended to preserve replay identities).
+    /// Exile chosen card(s) face down (CR 406.3). With `min_pick: u8::MAX`
+    /// and `Filter::Any` every inspected card goes and nothing is asked.
+    ExileFaceDown {
+        /// Who looks at the card(s) and may go on looking for as long as they
+        /// stay exiled; `None`: nobody sees them.
+        seen_by: Option<super::PlayerRel>,
+    },
 }
 
 /// Destination for unchosen inspected cards in [`super::Effect::PeekAndReveal`].
@@ -396,4 +404,65 @@ pub enum RevealUntilRest {
     Graveyard,
     /// Exile the cards.
     Exile,
+}
+
+// Lane "zones", 22.12.2026.
+
+/// The cards [`super::Effect::PickEach`] offers.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum PickFrom {
+    /// The top cards of your library, revealed to every player.
+    RevealedTop(super::Amount),
+    /// The top cards of your library, which you alone look at.
+    LookedTop {
+        /// How many cards.
+        count: super::Amount,
+        /// "You may reveal ...": the picked cards are shown as they move.
+        reveal_picked: bool,
+    },
+    /// The cards of a zone.
+    Zone(ChooseZone),
+}
+
+/// One optional pick of [`super::Effect::PickEach`]: up to one card the
+/// filter matches, and where it goes.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub struct CardPick {
+    /// What may be picked.
+    pub filter: &'static Filter,
+    /// Where the card goes.
+    pub to: ChooseMove,
+}
+
+/// How many cards [`super::Effect::SearchAndReveal`] finds.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum SearchCount {
+    /// "Up to four".
+    UpTo(u8),
+    /// "Three cards": as many as there are, except that cards of a stated
+    /// quality may always be missed (CR 701.23b, 701.23d).
+    Of(u8),
+    /// "Exactly two cards": fewer is none at all.
+    Exactly(u8),
+}
+
+impl SearchCount {
+    /// The most cards found.
+    #[must_use]
+    pub const fn most(self) -> u8 {
+        match self {
+            Self::UpTo(n) | Self::Of(n) | Self::Exactly(n) => n,
+        }
+    }
+}
+
+/// In what the cards of one [`super::Effect::SearchAndReveal`] differ.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum SearchDistinct {
+    /// Nothing is asked of them.
+    Nothing,
+    /// "With different names".
+    Names,
+    /// "With different powers".
+    Powers,
 }

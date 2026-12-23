@@ -1373,17 +1373,19 @@ impl Tx<'_> {
         {
             return self.deny("static ability `S: Mode$ CantSearchLibrary`".to_string());
         }
-        if !matches!(
-            p.take("ValidPlayer").as_deref(),
-            Some("Opponent" | "Player.Opponent")
-        ) {
-            return self.deny("static ability `S: Mode$ CantSearchLibrary`".to_string());
-        }
+        let who = match p.take("ValidPlayer").as_deref() {
+            Some("Opponent" | "Player.Opponent") => "PlayerRel::EachOpponent",
+            Some("Player") => "PlayerRel::EachPlayer",
+            _ => return self.deny("static ability `S: Mode$ CantSearchLibrary`".to_string()),
+        };
         let condition = self.condition(&mut p)?;
         if !p.exhausted() {
             return self.deny("static ability `S: Mode$ CantSearchLibrary`".to_string());
         }
-        let mut expr = Self::static_expr("Filter::Any", "Modifier::OpponentsCantSearch");
+        let mut expr = Self::static_expr(
+            "Filter::Any",
+            &format!("Modifier::Rule(StaticRule::CantSearchLibraries {{ who: {who} }})"),
+        );
         if !condition.is_empty()
             && let Some(open) = expr.strip_suffix(')')
         {

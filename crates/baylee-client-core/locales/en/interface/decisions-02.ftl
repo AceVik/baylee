@@ -6,6 +6,15 @@ NounCardsToHand =
        *[other] cards to put into your hand
     }
 
+# card to put into $player's hand: an opponent chooses what goes to the hand of
+# the player who searched (Intuition)
+# Arguments: player, count
+NounCardsToHandOf =
+    { $count ->
+        [one] card to put into { $player }'s hand
+       *[other] cards to put into { $player }'s hand
+    }
+
 # card to put on the bottom of your library
 # Arguments: count
 NounCardsToBottom =

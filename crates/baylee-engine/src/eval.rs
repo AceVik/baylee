@@ -12,6 +12,7 @@ mod names;
 mod protection;
 mod relations;
 mod stack_filters;
+pub(crate) mod target_count;
 pub(crate) mod target_domain;
 pub(crate) mod target_pair;
 mod targets;
@@ -64,6 +65,7 @@ pub(crate) use targets::{
     DistinctGroupPool, can_complete_target_groups, defenders_target_filter,
     retain_distinct_group_options,
 };
+pub(crate) use targets::{asks_for_one_player, names_only_players};
 pub use targets::{
     choice_options, choice_options_with_context, eligible_same_controller_groups,
     first_target_players, living_players_in_turn_order, one_per_player_satisfied,

@@ -755,8 +755,11 @@ pub enum Modifier {
     /// (`prevention::absorb`). Damage that can't be prevented still takes
     /// the counters and is dealt in full (CR 615.12).
     CountersPreventDamage(crate::CounterKind),
-    /// The effect's opponents can't search libraries (Ashiok, Dream
-    /// Render).
+    /// "Spells and abilities your opponents control can't cause their
+    /// controller to search their library" (Ashiok, Dream Render): each
+    /// opponent's own search of their own library, by an effect of theirs.
+    /// A player whom somebody else's effect has search is not stopped; "can't
+    /// search libraries" is [`crate::StaticRule::CantSearchLibraries`].
     OpponentsCantSearch,
     /// Opponents search only the top N cards of any library they search.
     OpponentsSearchTop(u8),

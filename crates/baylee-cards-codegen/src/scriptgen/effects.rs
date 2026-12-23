@@ -3653,15 +3653,10 @@ impl Tx<'_> {
                 )])
             }
             "CantSearchLibrary" if subject == EffectSubject::Unbound => {
-                if !matches!(
-                    st.take("ValidPlayer").as_deref(),
-                    Some("Opponent" | "Player.Opponent")
-                ) || !st.exhausted()
-                {
-                    return None;
-                }
+                let who = self.effect_static_player(Some(&st.take("ValidPlayer")?), subject)?;
+                st.exhausted().then_some(())?;
                 Some(vec![format!(
-                    "Effect::continuous(&Filter::Any, Modifier::OpponentsCantSearch, {duration})"
+                    "Effect::continuous(&Filter::Any, Modifier::Rule(StaticRule::CantSearchLibraries {{ who: {who} }}), {duration})"
                 )])
             }
             "IgnoreLegendRule" if subject == EffectSubject::Unbound => {
@@ -4383,6 +4378,14 @@ impl Tx<'_> {
             return None;
         }
         let affected = st.take("Affected")?;
+        if st.peek("AddKeyword") == Some("CantSearchLibrary") {
+            st.take("AddKeyword");
+            let who = self.effect_static_player(Some(&affected), subject)?;
+            st.exhausted().then_some(())?;
+            return Some(vec![format!(
+                "Effect::continuous(&Filter::Any, Modifier::Rule(StaticRule::CantSearchLibraries {{ who: {who} }}), {duration})"
+            )]);
+        }
         if let Some(player_who) = match (subject, affected.as_str()) {
             (EffectSubject::Unbound, "You") => Some("PlayerRel::You"),
             (EffectSubject::Player(who), "Player.IsRemembered") => Some(who),
@@ -6442,6 +6445,9 @@ impl Tx<'_> {
                 return self.deny(format!("exile play `MayPlayPlayer$ {other}`"));
             }
         };
+        if self.zones2_looks_at_exile() && sp.peek("MayLookAt") == Some("True") {
+            sp.take("MayLookAt");
+        }
         if let Some(key) = sp.first_key() {
             return self.deny(format!("unclaimed parameter `StaticAbility.{key}`"));
         }
@@ -7489,7 +7495,7 @@ impl Tx<'_> {
                 p.peek("AlternativeDecider"),
                 Some("TargetedOwner" | "ThisTargetedOwner")
             )
-            && matches!(p.peek("LibraryPosition"), None | Some("0"))
+            && matches!(p.peek("LibraryPosition"), None | Some("0" | "1"))
             && !p.has("Shuffle")
         {
             let zone_ok = match origin.as_str() {
@@ -7511,11 +7517,13 @@ impl Tx<'_> {
                 p.take("DestinationAlternative");
                 p.take("LibraryPositionAlternative");
                 p.take("AlternativeDecider");
-                p.take("LibraryPosition");
+                let effect = if p.take("LibraryPosition").as_deref() == Some("1") {
+                    "OwnerPutsSecondFromTopOrBottom"
+                } else {
+                    "OwnerPutsOnTopOrBottom"
+                };
                 p.take("IsCurse");
-                return Some(vec![format!(
-                    "Effect::OwnerPutsOnTopOrBottom {{ target: {target} }}"
-                )]);
+                return Some(vec![format!("Effect::{effect} {{ target: {target} }}")]);
             }
         }
         Some(match (origin.as_str(), destination.as_str(), itself) {
@@ -8514,7 +8522,7 @@ impl Tx<'_> {
         saw_any.then(|| alts.join(","))
     }
 
-    fn is_permanent_card_filter(valid: &str) -> bool {
+    pub(super) fn is_permanent_card_filter(valid: &str) -> bool {
         let mut any = false;
         for alt in valid.split(',').map(str::trim) {
             if alt.is_empty() {
@@ -12877,6 +12885,7 @@ impl Tx<'_> {
         let saved_up_to = chain.target_up_to;
         let saved_exact = chain.target_exact;
         let saved_range = chain.target_range;
+        let saved_constraint = chain.target_constraint;
         let saved_is_x = chain.target_is_x;
         let saved_up_to_x = chain.target_up_to_x;
         let saved_distinct_cmc = chain.target_distinct_mana_values;
@@ -12889,6 +12898,7 @@ impl Tx<'_> {
             c.target_up_to = saved_up_to;
             c.target_exact = saved_exact;
             c.target_range = saved_range;
+            c.target_constraint = saved_constraint;
             c.target_is_x = saved_is_x;
             c.target_up_to_x = saved_up_to_x;
             c.target_distinct_mana_values = saved_distinct_cmc;
@@ -13658,6 +13668,7 @@ impl Tx<'_> {
         let saved_up_to = chain.target_up_to;
         let saved_exact = chain.target_exact;
         let saved_range = chain.target_range;
+        let saved_constraint = chain.target_constraint;
         let saved_is_x = chain.target_is_x;
         let saved_up_to_x = chain.target_up_to_x;
         let saved_distinct_cmc = chain.target_distinct_mana_values;
@@ -13670,6 +13681,7 @@ impl Tx<'_> {
             c.target_up_to = saved_up_to;
             c.target_exact = saved_exact;
             c.target_range = saved_range;
+            c.target_constraint = saved_constraint;
             c.target_is_x = saved_is_x;
             c.target_up_to_x = saved_up_to_x;
             c.target_distinct_mana_values = saved_distinct_cmc;
@@ -13720,6 +13732,7 @@ impl Tx<'_> {
             let step_saved_up_to = chain.target_up_to;
             let step_saved_exact = chain.target_exact;
             let step_saved_range = chain.target_range;
+            let step_saved_constraint = chain.target_constraint;
             let step_saved_is_x = chain.target_is_x;
             let step_saved_up_to_x = chain.target_up_to_x;
             let step_saved_distinct_cmc = chain.target_distinct_mana_values;
@@ -13776,6 +13789,7 @@ impl Tx<'_> {
                 chain.target_up_to = step_saved_up_to;
                 chain.target_exact = step_saved_exact;
                 chain.target_range = step_saved_range;
+                chain.target_constraint = step_saved_constraint;
                 chain.target_is_x = step_saved_is_x;
                 chain.target_up_to_x = step_saved_up_to_x;
                 chain.target_distinct_mana_values = step_saved_distinct_cmc;
@@ -20838,6 +20852,7 @@ impl Tx<'_> {
         let saved_up_to = chain.target_up_to;
         let saved_exact = chain.target_exact;
         let saved_range = chain.target_range;
+        let saved_constraint = chain.target_constraint;
         let saved_is_x = chain.target_is_x;
         sp.claim_label("ValidTgtsDesc", "ValidTgts");
         let targets_here = if let Some(valid) = sp.take("ValidTgts") {
@@ -20846,6 +20861,7 @@ impl Tx<'_> {
                 chain.target_up_to = saved_up_to;
                 chain.target_exact = saved_exact;
                 chain.target_range = saved_range;
+                chain.target_constraint = saved_constraint;
                 chain.target_is_x = saved_is_x;
                 return None;
             }
@@ -20858,6 +20874,7 @@ impl Tx<'_> {
             c.target_up_to = saved_up_to;
             c.target_exact = saved_exact;
             c.target_range = saved_range;
+            c.target_constraint = saved_constraint;
             c.target_is_x = saved_is_x;
         };
         let target = Self::effect_target(chain);
@@ -23898,6 +23915,13 @@ impl Tx<'_> {
                     "Effect::Empower {{ token: &generated_tokens::JACE_PLANESWALKER_BLUE, amount: {amt} }}"
                 )]
             }
+            "Dig"
+                if sp.peek("ChangeNum") != Some("All")
+                    && cond.is_none()
+                    && !require_creature_target =>
+            {
+                return self.zones2_excess_then(excess_var, sub_name, chain);
+            }
             "Dig" => {
                 let raw_dig = sp.take("DigNum")?;
                 if raw_dig.trim() != excess_var
@@ -24288,6 +24312,13 @@ pub(super) struct ExilePermissionSpec {
 impl ExilePermissionSpec {
     pub(super) fn has_extra_filter(&self) -> bool {
         self.extra_filter.is_some()
+    }
+
+    /// The card says "any color" where its script says any type.
+    pub(super) fn any_type_is_any_color(&mut self) {
+        if self.mana == "ExileMana::AnyType" {
+            self.mana = "ExileMana::AnyColor";
+        }
     }
 
     pub(super) fn to_expr(&self) -> String {

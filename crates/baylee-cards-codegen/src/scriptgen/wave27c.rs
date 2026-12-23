@@ -426,7 +426,7 @@ impl Tx<'_> {
 
     /// Derive the [`CaptureScope`] guaranteed by a `first` step.
     #[allow(clippy::too_many_lines)]
-    fn compute_capture_scope(
+    pub(super) fn compute_capture_scope(
         api: &str,
         p: &Params,
         target: Option<&str>,
@@ -1257,7 +1257,7 @@ impl Tx<'_> {
     /// Walk `then` sub-abilities inside an open `CaptureAffected` scope until
     /// `Cleanup | ClearRemembered$ True` (returning `(true, after_cleanup)`) or
     /// end-of-chain (returning `(false, None)`).
-    fn wave27c_walk_capture_then(
+    pub(super) fn wave27c_walk_capture_then(
         &mut self,
         start_svar: &str,
         then_chain: &mut Chain,
@@ -1401,7 +1401,7 @@ impl Tx<'_> {
     /// True if any unvisited `SVar` on this card references `Remembered` or
     /// `IsRemembered` (excluding `AI*` hints and `Remembered$Amount`-only `SVars`
     /// that were read as numeric amounts).
-    fn wave27c_has_unvisited_remembered(&self, visited: &BTreeSet<String>) -> bool {
+    pub(super) fn wave27c_has_unvisited_remembered(&self, visited: &BTreeSet<String>) -> bool {
         self.svars.iter().any(|(name, body)| {
             if visited.contains(name) || name.starts_with("AI") {
                 return false;
@@ -2095,6 +2095,9 @@ impl Tx<'_> {
         range: Option<(u8, u8)>,
         constraint: Option<&'static str>,
     ) -> String {
+        if let Some(counted) = super::target_count::counted_req(spec, constraint) {
+            return counted;
+        }
         let base = if let Some(max) = up_to {
             if max == 1 {
                 format!("TargetReq::up_to_one({spec})")
@@ -2115,7 +2118,7 @@ impl Tx<'_> {
     /// Parse `TargetMin$` / `TargetMax$` / `TargetUnique$` for Slot 2 or Slot 3.
     #[allow(clippy::type_complexity)]
     fn take_slot_bounds_and_unique(
-        &self,
+        &mut self,
         api: &str,
         p: &mut Params,
         valid: &str,
@@ -2138,6 +2141,18 @@ impl Tx<'_> {
             x: super::wave28a::XBoundsPolicy::from_flags(allow_multi && self.has_x, false),
         };
         let bounds = self.wave28a_parse_target_bounds(api, p, valid, spec, policy);
+        if constraint.is_none()
+            && let Some((most, counted)) = self.counted_target_bounds(
+                p,
+                spec,
+                super::target_count::CountPolicy {
+                    many: allow_multi,
+                    up_to_one: true,
+                },
+            )
+        {
+            return Some((false, Some(most), None, Some(counted)));
+        }
         if p.has("TargetMin") || p.has("TargetMax") {
             return None;
         }

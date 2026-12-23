@@ -201,6 +201,12 @@ fn reads_event(effect: &Effect) -> bool {
         }
         Effect::PayManaToPreventDamage { player, amount, .. }
         | Effect::ScryFor { player, amount, .. }
+        | Effect::PlayerScries { player, amount }
+        | Effect::PlayersSearch {
+            players: player,
+            count: amount,
+            ..
+        }
         | Effect::CreateTokensFor { player, amount, .. }
         | Effect::AddManaChoiceFor {
             who: player,
@@ -266,6 +272,12 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::PlayerMayPayManaThen { player, .. }
         | Effect::ExileAttackingForThenMaySearchBasicLands { player }
         | Effect::OptionalBasicLandSearchFor { player, .. }
+        | Effect::SearchAndReveal {
+            library: player, ..
+        }
+        | Effect::ExileUntilManaValue {
+            library: player, ..
+        }
         | Effect::LookHandDiscard { player, .. } => reads_player(*player),
         Effect::PreventNextDamageToAttached { amount }
         | Effect::DealDamageToBothTargetInstances { amount }
@@ -317,6 +329,7 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::Destroy { target, .. }
         | Effect::PutOnBottomOfLibraryFromGraveyard { target, .. }
         | Effect::OwnerPutsOnTopOrBottom { target, .. }
+        | Effect::OwnerPutsSecondFromTopOrBottom { target, .. }
         | Effect::ExileIfDiesThisTurn { target, .. }
         | Effect::CantBeRegeneratedThisTurn { target, .. }
         | Effect::ReturnToBattlefieldTapped { target, .. }
@@ -329,6 +342,7 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::GraveyardToBattlefield { target, .. }
         | Effect::GraveyardToBattlefieldModified { target, .. }
         | Effect::Assimilate { target }
+        | Effect::SuspendCard { target, .. }
         | Effect::AttachSelf { target, .. }
         | Effect::ExileLinked { target, .. }
         | Effect::BecomeCopy {
@@ -375,7 +389,9 @@ fn reads_event(effect: &Effect) -> bool {
             max,
             ..
         } => reads_player(*chooser) || reads_filter(filter) || reads_amount(*max),
-        Effect::AddGlobalTempModifier { filter, .. } => reads_filter(filter),
+        Effect::AddGlobalTempModifier { filter, .. } | Effect::PutAllInLibrary { filter, .. } => {
+            reads_filter(filter)
+        }
         Effect::PreventNextDamageWithThen {
             sources,
             recipients,
@@ -397,6 +413,13 @@ fn reads_event(effect: &Effect) -> bool {
             sub_modifier,
             ..
         } => reads_amount(*count) || reads_amount(*add_modifier) || reads_amount(*sub_modifier),
+        Effect::PickEach { from, picks, .. } => {
+            (match from {
+                baylee_cards_dsl::PickFrom::RevealedTop(count)
+                | baylee_cards_dsl::PickFrom::LookedTop { count, .. } => reads_amount(*count),
+                baylee_cards_dsl::PickFrom::Zone(zone) => reads_choose_zone(*zone),
+            }) || picks.iter().any(|pick| reads_filter(pick.filter))
+        }
         Effect::ChooseCard {
             chooser,
             zone,
@@ -693,7 +716,8 @@ fn reads_event(effect: &Effect) -> bool {
                 || match source {
                     baylee_cards_dsl::PlaySource::Subject(spec) => reads_target(*spec),
                     baylee_cards_dsl::PlaySource::Zone { owner, .. } => reads_player(*owner),
-                    baylee_cards_dsl::PlaySource::LinkedExile => false,
+                    baylee_cards_dsl::PlaySource::LinkedExile
+                    | baylee_cards_dsl::PlaySource::Remembered => false,
                 }
         }
         _ => false,

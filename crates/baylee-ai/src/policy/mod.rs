@@ -19,6 +19,7 @@ use crate::HeuristicAgent;
 mod full_casts;
 mod library_exile;
 mod mana_effects;
+mod split_finds;
 mod x_exact;
 mod x_targets;
 
@@ -950,6 +951,17 @@ impl HeuristicAgent {
         {
             return Some(answer);
         }
+        if prompt == ChoicePrompt::Generic
+            && max > 0
+            && let Some(answer) = library_exile::take_to_play(view, options, min, max, context)
+        {
+            return Some(answer);
+        }
+        if max > 0
+            && let Some(answer) = split_finds::choose(view, options, min, max, context)
+        {
+            return Some(answer);
+        }
         // Ahead of the skill gate as well: neither draw question is a judgement.
         // A private inspection with a nonzero count is a forced discard, not an
         // acknowledgement; take the best cards for that opponent. Pure inspection
@@ -1161,6 +1173,21 @@ impl HeuristicAgent {
             }
             // Not a price: `Effect::PutFromHandOnTop` asks with
             // `min == max`, so `min` is the whole answer.
+            // Looked at, and to be drawn next: the best cards, all of them.
+            ChoicePrompt::PutBackOnTop
+                if context.effects.iter().any(|e| {
+                    matches!(
+                        e,
+                        baylee_cards_dsl::Effect::PeekAndReveal {
+                            picked: baylee_cards_dsl::PeekPickDest::TopOfLibrary,
+                            ..
+                        }
+                    )
+                }) =>
+            {
+                ranked.sort_by_key(|id| (std::cmp::Reverse(value(id)), *id));
+                usize::from(max)
+            }
             ChoicePrompt::PutBackOnTop | ChoicePrompt::PutOnBottom => {
                 ranked.sort_by_key(|id| (value(id), *id));
                 usize::from(min)
@@ -1465,8 +1492,17 @@ impl HeuristicAgent {
     /// already has, a spell by how far its mana value is out of reach. Zero
     /// for a card whose identity this seat cannot see.
     pub(crate) fn card_value(view: &PlayerView) -> impl Fn(&ObjectId) -> i64 + '_ {
+        Self::card_value_to(view, view.seat)
+    }
+
+    /// As [`Self::card_value`], to `player`, whose lands decide what a card
+    /// is worth in their hand.
+    fn card_value_to(
+        view: &PlayerView,
+        player: baylee_core::ids::PlayerId,
+    ) -> impl Fn(&ObjectId) -> i64 + '_ {
         let lands = view
-            .battlefield_of(view.seat)
+            .battlefield_of(player)
             .filter(|o| o.types.contains(TypeSet::LAND))
             .count();
         move |id: &ObjectId| -> i64 {
@@ -1569,6 +1605,7 @@ impl HeuristicAgent {
             matches!(
                 e,
                 Effect::DestroyAll { .. }
+                    | Effect::PutAllInLibrary { .. }
                     | Effect::ReturnAllToHand {
                         opponents_only: false,
                         ..
@@ -2286,7 +2323,9 @@ impl HeuristicAgent {
             }
             let (filter, opponents_only, check_indest, dmg) = match effect {
                 Effect::DestroyAll { filter, .. } => (*filter, false, true, None),
-                Effect::ExileAll { filter, .. } => (*filter, false, false, None),
+                Effect::ExileAll { filter, .. } | Effect::PutAllInLibrary { filter, .. } => {
+                    (*filter, false, false, None)
+                }
                 Effect::ReturnAllToHand {
                     filter,
                     opponents_only,
@@ -3014,6 +3053,7 @@ fn board_sweeper(effect: &Effect) -> bool {
         effect,
         Effect::DestroyAll { .. }
             | Effect::ExileAll { .. }
+            | Effect::PutAllInLibrary { .. }
             | Effect::ReturnAllToHand { .. }
             | Effect::DealDamageEach { .. }
             | Effect::KeepOneOfEachAndSacrificeRest { .. }
@@ -5106,6 +5146,27 @@ fn gift_effects_upside(fx: &[Effect]) -> i64 {
     total
 }
 
+/// What a promised gift adds to the number of targets ("if the gift was
+/// promised, instead return two target cards"), each at the worth of a clause
+/// the gift adds.
+fn gift_targets_upside(reqs: [Option<baylee_cards_dsl::TargetReq>; 3]) -> i64 {
+    use baylee_cards_dsl::{Amount, Condition};
+    let more: i64 = reqs
+        .into_iter()
+        .flatten()
+        .filter_map(baylee_cards_dsl::TargetReq::counted_bounds)
+        .map(|(_, most)| match most {
+            Amount::IfCondition {
+                condition: Condition::GiftWasPromised,
+                then: Amount::Fixed(with),
+                otherwise: Amount::Fixed(without),
+            } => i64::from(*with) - i64::from(*without),
+            _ => 0,
+        })
+        .sum();
+    more.max(0) * 220
+}
+
 fn gift_card_upside(card: CardIdentity, include_spell_fx: bool) -> i64 {
     use baylee_cards_dsl::{Condition, EnterModifier};
     let Some(def) = baylee_cards::by_index(card.index) else {
@@ -5126,6 +5187,15 @@ fn gift_card_upside(card: CardIdentity, include_spell_fx: bool) -> i64 {
         }
     }
     for ab in def.abilities_for_face(usize::from(card.face)) {
+        if let AbilityDef::Spell {
+            targets,
+            second_targets,
+            third_targets,
+            ..
+        } = ab
+        {
+            upside += gift_targets_upside([*targets, *second_targets, *third_targets]);
+        }
         match ab {
             AbilityDef::Spell { effects, .. } if include_spell_fx => {
                 upside += gift_effects_upside(effects);

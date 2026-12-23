@@ -178,6 +178,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 }
                 Ok(options)
             }
+            // `play_cards::start` has read the limit; unread it allows nothing.
+            baylee_cards_dsl::PlayCostMode::WithoutPayingIfManaValueWithin(_) => Ok(Vec::new()),
             baylee_cards_dsl::PlayCostMode::Normal => {
                 self.immediate_paid_options(player, card, None, false, cast_only)
             }
@@ -206,7 +208,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         };
         let (free, override_mana_cost, effect_cast) = match cost_mode {
             baylee_cards_dsl::PlayCostMode::WithoutPayingManaCost
-            | baylee_cards_dsl::PlayCostMode::WithoutPayingIfManaValueAtMost(_) => {
+            | baylee_cards_dsl::PlayCostMode::WithoutPayingIfManaValueAtMost(_)
+            | baylee_cards_dsl::PlayCostMode::WithoutPayingIfManaValueWithin(_) => {
                 (true, None, EffectCast::Plain)
             }
             baylee_cards_dsl::PlayCostMode::Normal => (false, None, EffectCast::Plain),

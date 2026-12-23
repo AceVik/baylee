@@ -19,6 +19,10 @@ fn continuous_player_rel(modifier: Modifier) -> Option<crate::dsl::effect::Playe
         | Modifier::SpellCastLimitPerTurn { who, .. }
         | Modifier::MatchingSpellCastLimitPerTurn { who, .. }
         | Modifier::LifeTotalCantChange { who }
+        | Modifier::Rule(
+            crate::dsl::StaticRule::CantSearchLibraries { who }
+            | crate::dsl::StaticRule::ExtraLandPlays { who, .. },
+        )
         | Modifier::PlayerProtectionFromEverything { who }
         | Modifier::CantLoseLife { who }
         | Modifier::NoLossForZeroLife { who }
@@ -98,6 +102,8 @@ fn a_continuous_player_relation_is_one_the_state_can_answer() {
                     | PlayerRel::RememberedController
                     | PlayerRel::RememberedOwner
                     | PlayerRel::RememberedPlayer
+                    | PlayerRel::RememberedOpponent
+                    | PlayerRel::UnrememberedPlayer
                     | PlayerRel::ControllerOfEvent
                     | PlayerRel::DamagedPlayer
                     | PlayerRel::EventPlayer
@@ -271,6 +277,12 @@ fn a_division_fault_fires_on_each_bad_shape() {
             amount: baylee_cards_dsl::DivisionAmount::Fixed(2),
         },
     ];
+    const LAST_POWER: &[Effect] = &[Effect::DealDamageDivided {
+        amount: baylee_cards_dsl::DivisionAmount::Counted(&baylee_cards_dsl::Amount::SourcePower),
+    }];
+    const TOO_LATE: &[Effect] = &[Effect::DealDamageDivided {
+        amount: baylee_cards_dsl::DivisionAmount::Counted(&baylee_cards_dsl::Amount::TargetPower),
+    }];
     let targets = |max| {
         Some(TargetReq::up_to(
             TargetSpec::Object(&Filter::CREATURE_OR_PLANESWALKER),
@@ -299,7 +311,22 @@ fn a_division_fault_fires_on_each_bad_shape() {
         }),
         None
     );
+    // Players take a share of a trigger's division as permanents do, and a
+    // counted total is one only the game knows.
+    let any = |min| {
+        Some(TargetReq {
+            min,
+            ..TargetReq::up_to(TargetSpec::AnyTarget, 4)
+        })
+    };
+    assert_eq!(division_fault(&trigger(DIVIDE, any(1))), None);
+    assert_eq!(division_fault(&trigger(LAST_POWER, any(0))), None);
     for (shape, ability) in [
+        (
+            "of an amount no target answers yet",
+            trigger(TOO_LATE, any(0)),
+        ),
+        ("of what may be nothing", trigger(LAST_POWER, any(1))),
         ("no targets", trigger(DIVIDE, None)),
         ("more targets than damage", trigger(DIVIDE, targets(5))),
         ("inside a may", trigger(IN_A_MAY, targets(4))),
@@ -485,6 +512,66 @@ fn a_chosen_then_fault_fires_on_each_bad_shape() {
         assert!(
             chosen_then_fault(effects).is_some(),
             "a chosen permanent's {shape} list was not reported"
+        );
+    }
+}
+
+/// Every "each player may …" in the pool, printed or granted, keeps the
+/// answers for the instructions that follow.
+#[test]
+fn every_player_asked_is_remembered() {
+    let mut wrong = Vec::new();
+    let mut read = 0_usize;
+    for def in crate::all() {
+        let faces = def.faces.iter().flat_map(|f| f.abilities.iter());
+        for ability in def.abilities.iter().chain(faces) {
+            for (effects, _, _) in resolving_lists(ability) {
+                read += 1;
+                if let Some(fault) = asked_players_fault(effects) {
+                    wrong.push(format!("{} {fault}", def.name()));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(read > 1000, "only {read} lists read");
+}
+
+/// And the rule refuses what it says it refuses.
+#[test]
+fn an_answer_nobody_keeps_is_reported() {
+    const ASK: Effect = Effect::AskPlayers {
+        players: crate::dsl::effect::PlayerRel::EachPlayer,
+        hand: 0,
+    };
+    const DRAWS: &[Effect] = &[Effect::draw(1)];
+    const KEPT: &[Effect] = &[Effect::CaptureAffected {
+        first: &[ASK],
+        then: DRAWS,
+    }];
+    const ALONE: &[Effect] = &[ASK, Effect::draw(1)];
+    const TOO_LATE: &[Effect] = &[Effect::CaptureAffected {
+        first: DRAWS,
+        then: &[ASK],
+    }];
+    const UNUSED: &[Effect] = &[Effect::CaptureAffected {
+        first: &[ASK],
+        then: &[],
+    }];
+    const NESTED: &[Effect] = &[Effect::IfKicked {
+        then: ALONE,
+        otherwise: &[],
+    }];
+    assert_eq!(asked_players_fault(KEPT), None);
+    for (shape, effects) in [
+        ("alone", ALONE),
+        ("asked too late", TOO_LATE),
+        ("with nothing behind it", UNUSED),
+        ("nested", NESTED),
+    ] {
+        assert!(
+            asked_players_fault(effects).is_some(),
+            "a question {shape} was not reported"
         );
     }
 }

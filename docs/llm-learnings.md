@@ -9544,3 +9544,34 @@ numbers and powers from any amount, without a card admitted.
 - **A creature named for a cost can still be a mana source.** Creatures are
   named before the mana is made (CR 601.2b, 601.2g), so the payment window has
   to leave out the mana abilities that would tap them.
+## 2026-12-22 — Cards off the top of a library, exiled face down
+
+- **Exiled face down is two rights, not one.** Who may look and who may play
+  are printed apart, and in one card they are different people (Vulcan
+  Mind-Meld). The exile names the looker, the permission names the player; a
+  script that grants neither look nor "no one looks" is short and is refused.
+- **A blank card is "noncreature".** "You may cast a Hero or noncreature spell
+  from among cards exiled with it" asked of the face-down object lets every
+  hidden creature through and stops every hidden Hero. The filter has to see
+  the card, and only for a player who may look at it, or the list of offers
+  tells what is hidden.
+- **Script and card disagree on "any color" and "any type".** Colorless is a
+  type and not a color (CR 106.1b); the card's word decides.
+- **"The greatest number a player discarded" is counted per player from what
+  was discarded**, not from hand sizes: a card replaced into exile was
+  discarded, and the count of one player is never the sum.
+- **"If you don't" also follows what could not be done.** The other half of
+  "you may …; if you don't, …" happens on a no and where the option was never
+  possible (CR 608.2d), so the offer is dropped and the rest still runs.
+- **An Aura that was found and has nothing to enchant is still a found card.**
+  "You may put it onto the battlefield. If you don't, put it into your hand"
+  is two moves: the second takes whatever is still in the library.
+- **An opponent splits what you found against you.** The house AI valued the
+  cards with its own lands in play; the lands that count are those of the
+  player who searched.
+- **Two targets that share a creature type are offered together.** A card
+  without a partner is no target at all, and a changeling is everyone's.
+- **A later reader can take over an older card.** A rule that only runs where
+  the chain was refused still changes a card whose trigger-level reader comes
+  after the chain (Herald of Amity). "Nothing lost" is not enough: compare the
+  bodies.

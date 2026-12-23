@@ -45,6 +45,21 @@ impl GameState {
         self.invalidate_projections();
     }
 
+    /// Turns an exiled card face down that no permanent keeps a link to, with
+    /// `seen` as the only players who know it (CR 406.3).
+    pub(crate) fn hide_unlinked_exiled_card(&mut self, card: ObjectId, seen: SeatSet) {
+        self.conceal_exiled_card(card);
+        if let Some(object) = self
+            .object_mut(card)
+            .filter(|o| o.zone == Zone::Exile && o.status.contains(Status::FACE_DOWN))
+        {
+            object.riders.push(Rider::ExileVisibility {
+                seen,
+                follow_source: false,
+            });
+        }
+    }
+
     /// Reveal immediately before announcing a cast or land play (CR 406.3a).
     pub(crate) fn reveal_exiled_card(&mut self, card: ObjectId) -> bool {
         let Some(object) = self.object_mut(card).filter(|o| o.zone == Zone::Exile) else {
@@ -180,7 +195,19 @@ impl GameState {
     /// therefore `snapshot_hash` and simulation RNG seeds) on existing games
     /// that scry with no scry observer in play.
     pub(crate) fn record_player_scried(&mut self, player: PlayerId, count: u8) {
-        if count == 0
+        self.record_scry(player, count, count);
+    }
+
+    /// Records a scry of `asked` cards that found an empty library: it still
+    /// happened (CR 701.22d), and no card was looked at.
+    pub(crate) fn record_scry_of_nothing(&mut self, player: PlayerId, asked: u8) {
+        // COMPAT(rules_revision 6): below it the event carried `asked`.
+        let count = if self.rules_revision < 6 { asked } else { 0 };
+        self.record_scry(player, asked, count);
+    }
+
+    fn record_scry(&mut self, player: PlayerId, asked: u8, count: u8) {
+        if asked == 0
             || !self.has_trigger_observer(|t| matches!(t, baylee_cards_dsl::Trigger::Scried { .. }))
         {
             return;

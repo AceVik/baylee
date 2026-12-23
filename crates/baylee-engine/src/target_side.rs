@@ -283,7 +283,10 @@ fn hurts(effect: &Effect, x: u32) -> bool {
             controller_amount,
             ..
         } => amount(*permanent_amount, x) > 0 || amount(*controller_amount, x) > 0,
-        Effect::DealDamageDivided { amount: n } => n.total(x) > 0,
+        Effect::DealDamageDivided { amount: n } => match n {
+            baylee_cards_dsl::DivisionAmount::Counted(n) => amount(**n, x) > 0,
+            announced => announced.total(x).is_some_and(|total| total > 0),
+        },
         _ => false,
     }
 }

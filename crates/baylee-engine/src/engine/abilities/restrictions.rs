@@ -366,6 +366,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         third: Option<baylee_cards_dsl::TargetReq>,
     ) -> bool {
         let wall_only = eval::target_domain::walls3(first, second, third);
+        let [first, second, third] = [first, second, third].map(|req| {
+            req.map(|req| self.settle_activation_count(player, source, ability_index, req))
+        });
         if !self.ability_has_target_in_domain(player, source, ability_index, first, wall_only)
             || !self.ability_has_target_in_domain(player, source, ability_index, third, wall_only)
         {

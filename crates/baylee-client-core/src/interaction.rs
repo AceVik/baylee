@@ -54,6 +54,8 @@ pub use ending::{
     Outcome, ending_reason, loss_lines, loss_phrases, outcome, table_losses, verdict,
 };
 mod headline;
+mod library_end;
+pub use library_end::{puts_second_from_the_top, second_from_the_top_line};
 mod mulligan;
 pub mod piles;
 mod undo;
@@ -1027,7 +1029,8 @@ impl Interaction {
 
     /// Whose library this question is about, when `view` shows it is
     /// another player's than the one deciding ([`Self::prompt_in`]): an
-    /// arrangement's, or a search's or a put-back's. `None` for the deciding
+    /// arrangement's, or a search's or a put-back's, or the hand the cards
+    /// go to, which is their owner's too (CR 400.3). `None` for the deciding
     /// player's own, for a question about no library, and for cards the view
     /// does not show.
     #[must_use]
@@ -1041,7 +1044,8 @@ impl Interaction {
                     | ChoicePrompt::SearchLibraryOrGraveyard
                     | ChoicePrompt::SearchLibraryTappedAndHand
                     | ChoicePrompt::PutBackOnTop
-                    | ChoicePrompt::PutOnBottom,
+                    | ChoicePrompt::PutOnBottom
+                    | ChoicePrompt::PutIntoHand,
                 ..
             } => {
                 let shown: Vec<ObjectId> = options

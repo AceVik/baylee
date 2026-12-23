@@ -217,6 +217,18 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
     }
 
+    /// `req` of a loyalty ability with its number of targets read, before
+    /// the loyalty cost moves the counters it may count.
+    fn settle_loyalty_count(
+        &self,
+        player: PlayerId,
+        source: ObjectId,
+        ability_index: u32,
+        req: Option<baylee_cards_dsl::TargetReq>,
+    ) -> Option<baylee_cards_dsl::TargetReq> {
+        req.map(|req| self.settle_activation_count(player, source, ability_index, req))
+    }
+
     /// The third instance of "target" on a loyalty ability, if it prints
     /// one; `None` as well for an ability that is not a loyalty ability.
     pub(crate) fn loyalty_third_targets(
@@ -239,6 +251,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     ) -> eval::DistinctGroupPool {
         let ctx = self.ability_rule_context(source, ability_index);
         let wall_only = self.activation_wall_only(source, ability_index);
+        let req = self.settle_activation_count(player, source, ability_index, req);
         eval::DistinctGroupPool {
             needed: usize::from(req.min),
             distinct_from_prior: req.constraint()
@@ -276,7 +289,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         ability_index: u32,
         targets: SmallVec<[ObjectId; 2]>,
     ) -> Result<(), EngineError> {
-        if let Some(req) = self.loyalty_second_targets(source, ability_index) {
+        let second_req = self.settle_loyalty_count(
+            player,
+            source,
+            ability_index,
+            self.loyalty_second_targets(source, ability_index),
+        );
+        if let Some(req) = second_req {
             let (min, max) = req.bounds(self.activation_x.unwrap_or(0));
             let ctx = self.ability_rule_context(source, ability_index);
             let mut options = eval::target_options_in_domain(
@@ -413,7 +432,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         targets: SmallVec<[ObjectId; 2]>,
         second: SmallVec<[ObjectId; 1]>,
     ) -> Result<(), EngineError> {
-        if let Some(req) = self.loyalty_third_targets(source, ability_index) {
+        let third_req = self.settle_loyalty_count(
+            player,
+            source,
+            ability_index,
+            self.loyalty_third_targets(source, ability_index),
+        );
+        if let Some(req) = third_req {
             let (min, max) = req.bounds(self.activation_x.unwrap_or(0));
             let ctx = self.ability_rule_context(source, ability_index);
             let mut options = eval::target_options_in_domain(
@@ -672,6 +697,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if !self.ability_has_targets(player, source, ability_index, wanted, second_req, third_req) {
             return Err(EngineError::IllegalAction("no legal targets"));
         }
+        let wanted = self.settle_loyalty_count(player, source, ability_index, wanted);
         // Choose targets first (CR 602.2b -> CR 601.2c) before paying loyalty
         // counters (CR 601.2h, CR 606.4).
         if !self.activation_targets_answered
@@ -684,13 +710,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .flatten()
                 .map(|r| self.loyalty_distinct_pool(player, source, ability_index, r))
                 .collect();
-            if matches!(
-                req.spec,
-                baylee_cards_dsl::TargetSpec::AnyPlayer
-                    | baylee_cards_dsl::TargetSpec::AnyOpponent
-                    | baylee_cards_dsl::TargetSpec::OpponentWithMoreThanActivePlayer(_)
-                    | baylee_cards_dsl::TargetSpec::OpponentWithMoreThanPlayer(..)
-            ) {
+            if eval::asks_for_one_player(&req.spec, req.bounds(self.activation_x.unwrap_or(0)))
+                || matches!(
+                    req.spec,
+                    baylee_cards_dsl::TargetSpec::OpponentWithMoreThanActivePlayer(_)
+                        | baylee_cards_dsl::TargetSpec::OpponentWithMoreThanPlayer(..)
+                )
+            {
                 let mut options = eval::target_player_options_from(
                     &self.state,
                     &req.spec,

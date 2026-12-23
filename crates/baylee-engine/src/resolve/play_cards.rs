@@ -4,8 +4,9 @@ use super::{
     AwaitingOp, ChoicePrompt, Effect, GameState, ObjectId, Pending, Resolution, ZoneLocation,
     players_of, subjects,
 };
+use crate::object::Status;
 use crate::zone::Zone;
-use baylee_cards_dsl::{PlayCostMode, PlayCount, PlaySource, TargetSpec, ZoneRef};
+use baylee_cards_dsl::{Filter, PlayCostMode, PlayCount, PlaySource, TargetSpec, ZoneRef};
 use baylee_core::ids::{DamageSourceRef, PlayerId};
 
 /// Per-play mode flags carried by [`PlayOffer`].
@@ -61,6 +62,13 @@ pub(super) fn start(state: &GameState, res: &mut Resolution, op: &Effect) -> Opt
     if state.has_left(player) {
         return None;
     }
+    let cost = match cost {
+        PlayCostMode::WithoutPayingIfManaValueWithin(limit) => {
+            let limit = super::amount2(limit, state, res.controller, res);
+            PlayCostMode::WithoutPayingIfManaValueAtMost(u8::try_from(limit).unwrap_or(u8::MAX))
+        }
+        cost => cost,
+    };
     let raw_candidates = gather_candidates(state, res, source);
     let mut cards = Vec::new();
     for candidate in raw_candidates {
@@ -73,6 +81,21 @@ pub(super) fn start(state: &GameState, res: &mut Resolution, op: &Effect) -> Opt
         else {
             continue;
         };
+        if matches!(source, PlaySource::LinkedExile)
+            && obj.status.contains(Status::FACE_DOWN)
+            && !matches!(filter, Filter::Any)
+        {
+            // It is the spell the card would be that has to qualify, not the
+            // blank one lying there (CR 406.3a), and only a player who may
+            // look at it can say so.
+            if obj.may_look_at_exile(player)
+                && let Some(card) = obj.turned_up()
+                && super::matches_in_resolution(filter, state, &card, res.controller, res, None)
+            {
+                cards.push(candidate);
+            }
+            continue;
+        }
         if super::matches_in_resolution(filter, state, obj, res.controller, res, None) {
             cards.push(candidate);
         }
@@ -132,6 +155,14 @@ fn gather_candidates(
 ) -> Vec<DamageSourceRef> {
     match source {
         PlaySource::LinkedExile => super::hidden_exile::linked(state, res),
+        PlaySource::Remembered => res
+            .subject
+            .remembered_objects
+            .iter()
+            .flat_map(|cards| cards.iter())
+            .map(|card| card.reference)
+            .filter(|card| subjects::is_current(state, *card))
+            .collect(),
         PlaySource::Subject(spec) => match spec {
             TargetSpec::ThisObject => subjects::moving_source(state, res).into_iter().collect(),
             TargetSpec::EventObject => subjects::event(state, res)

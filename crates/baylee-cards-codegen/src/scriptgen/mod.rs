@@ -72,6 +72,11 @@ mod lane_filters;
 mod lane_mixed2;
 mod lane_static;
 mod lane_static_rules;
+mod lane_zones;
+mod lane_zones2;
+mod lane_zones2_among;
+mod lane_zones2_finds;
+mod lane_zones2_search;
 mod linked_steps;
 mod mana;
 mod meld;
@@ -86,9 +91,11 @@ mod reveal_top_rest_optional;
 mod riftstone_portal;
 mod saga_ward_convoke;
 mod set_state;
+mod several_players;
 mod song52;
 mod statics;
 mod support;
+mod target_count;
 mod targets;
 mod teamwork;
 mod trace;
@@ -464,7 +471,7 @@ impl Params {
 }
 
 /// A chain of effects and its independently announced target instances.
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 #[allow(clippy::struct_excessive_bools)]
 struct Chain {
     effects: Vec<String>,
@@ -698,6 +705,7 @@ struct Tx<'a> {
     trigger_about_self_attacking: bool,
     /// "That player" while the body of an `ImmediateTrigger` is read.
     lane_filter_reflexive_player: std::cell::Cell<Option<lane_filter::ReflexivePlayer>>,
+    zones2: lane_zones2::State,
     /// Whether the triggered ability being read is a dies / battlefield-to-graveyard
     /// trigger (`Trigger::Dies(...)` / `Trigger::DiesThis`).
     trigger_changes_zone_to_graveyard: bool,
@@ -1019,6 +1027,7 @@ impl<'a> Tx<'a> {
             trigger_is_self: false,
             trigger_about_self_attacking: false,
             lane_filter_reflexive_player: std::cell::Cell::new(None),
+            zones2: lane_zones2::State::default(),
             trigger_changes_zone_to_graveyard: false,
             trigger_changes_zone_to_graveyard_or_exile: false,
             in_alternative_cost: false,

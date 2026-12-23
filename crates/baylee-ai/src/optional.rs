@@ -210,6 +210,7 @@ pub(crate) fn may_branch(effects: &[Effect]) -> Option<Result<&'static [Effect],
     effects.iter().find_map(|effect| match effect {
         Effect::MayDo { effects }
         | Effect::MayDoOnceEachTurn { effects }
+        | Effect::MayDoElse { then: effects, .. }
         | Effect::RepeatProcess {
             effects,
             optional: true,
@@ -226,6 +227,17 @@ pub(crate) fn may_branch(effects: &[Effect]) -> Option<Result<&'static [Effect],
         other => {
             let (then, otherwise) = other.branches();
             may_branch(then).or_else(|| may_branch(otherwise))
+        }
+    })
+}
+
+/// What a no does, where the card says "if you don't".
+fn may_otherwise(effects: &[Effect]) -> Option<&'static [Effect]> {
+    effects.iter().find_map(|effect| match effect {
+        Effect::MayDoElse { otherwise, .. } => Some(*otherwise),
+        other => {
+            let (then, otherwise) = other.branches();
+            may_otherwise(then).or_else(|| may_otherwise(otherwise))
         }
     })
 }
@@ -316,6 +328,11 @@ impl HeuristicAgent {
         if is_draw_skip(source) {
             return skips_draw(view, hostile);
         }
+        if let Some(then) = crate::worth::ask_players::offer(context.effects) {
+            return context
+                .source
+                .is_some_and(|source| self.joins(view, source, then, context.x));
+        }
         let then = match may_branch(context.effects) {
             Some(Ok(then)) => then,
             // A legal decline is safer than valuing another controller's
@@ -377,7 +394,9 @@ impl HeuristicAgent {
             })
             .map_or(Aim::Source, Aim::Object);
         if let Some(worth) = self.effects_worth(view, Origin::of(view, id), then, aim, context.x) {
-            return worth >= 0;
+            let instead = may_otherwise(context.effects)
+                .and_then(|no| self.effects_worth(view, Origin::of(view, id), no, aim, context.x));
+            return worth >= instead.unwrap_or(0);
         }
         if self.aims_by_side()
             && let Aim::Object(target_id) = aim

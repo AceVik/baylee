@@ -146,6 +146,7 @@ fn reads_effects(effects: &'static [Effect]) -> bool {
             Effect::IfCondition { condition, .. } => reads_condition(condition),
             Effect::ToggleTapAll { filter }
             | Effect::ReturnAllToHand { filter, .. }
+            | Effect::PutAllInLibrary { filter, .. }
             | Effect::RemoveAllCountersFilter { filter, .. }
             | Effect::TapAll { filter, .. } => reads_filter(filter),
             Effect::AddCounter { amount, .. } => reads_amount(amount),

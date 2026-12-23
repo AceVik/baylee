@@ -1212,8 +1212,9 @@ macro_rules! eternalize {
 pub mod prelude {
     pub use crate::ability::{
         AbilityDef, ActivationLimit, ActivationTiming, ActivationX, ActivationZone, AmountCmp,
-        AttackedTargetKind, Condition, CopyMod, CounterPlacementSubject, LifeTotalOperand,
-        ModeCount, SpellMode, StepKind, TargetSourceKind, Trigger, TriggerEventKind, TriggerZone,
+        AttackedTargetKind, Condition, CopyMod, CounterPlacementSubject, LandOrigin,
+        LifeTotalOperand, ModeCount, SpellMode, StepKind, TargetSourceKind, Trigger,
+        TriggerEventKind, TriggerZone,
     };
     pub use crate::build::{
         ActivatedParts, EQUIP_TARGET, LoyaltyParts, ModalTriggeredParts, SagaChapterParts,
@@ -1243,6 +1244,8 @@ pub mod prelude {
         TargetReq, TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember, VariablePayKind,
         VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
     };
+    // Lane "zones", 22.12.2026.
+    pub use crate::effect::{CardPick, PickFrom};
     pub use crate::filter::{
         Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind,
     };

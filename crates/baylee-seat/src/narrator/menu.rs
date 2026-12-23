@@ -1750,6 +1750,18 @@ fn yes_no_words(
             "stop removing counters".into(),
         ),
         YesNoPrompt::MayDo => may_do_words(),
+        YesNoPrompt::TopOfLibrary { card }
+            if baylee_client_core::interaction::puts_second_from_the_top(table.view) =>
+        {
+            (
+                format!(
+                    "Put {} into its owner's library second from the top? (No puts it on the bottom.)",
+                    table.named(*card)
+                ),
+                "second from the top".into(),
+                "the bottom".into(),
+            )
+        }
         YesNoPrompt::TopOfLibrary { card } => (
             format!(
                 "Put {} on the top of its owner's library? (No puts it on the bottom.)",

@@ -49,7 +49,9 @@ pub struct DecisionContext<'a> {
     pub life_x: bool,
     /// X already announced for targeting and resolution.
     pub x: u32,
-    /// Available distinct targets when the spell requires exactly X targets.
+    /// The greatest X its targets have a use for: the distinct targets there
+    /// are where the spell wants X of them, and the X that reaches them all
+    /// where it wants a number counted from X ("up to twice X").
     pub x_targets: Option<u32>,
     /// Whether the target question being asked is for the **second**
     /// instance of the word "target" — what an effect names as
@@ -704,9 +706,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .is_some_and(|f| f.mandatory_additional_costs.contains(&CostPart::PayLifeX)),
             x: wizard.x,
             x_targets: self
-                .wizard_target_req(wizard)
-                .filter(|req| req.count_is_x)
-                .map(|req| {
+                .announced_target_req(wizard)
+                .filter(|req| req.count_is_x || req.counted_bounds().is_some())
+                .and_then(|req| {
                     let objects = self.wizard_target_options(wizard, &req.spec).len();
                     let players = crate::eval::target_player_options_from(
                         &self.state,
@@ -715,7 +717,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         crate::eval::live_context(&self.state, wizard.card),
                     )
                     .len();
-                    u32::try_from(objects + players).unwrap_or(u32::MAX)
+                    let offered = u32::try_from(objects + players).unwrap_or(u32::MAX);
+                    if req.count_is_x {
+                        Some(offered)
+                    } else {
+                        self.wizard_x_for_targets(wizard, req, offered)
+                    }
                 }),
             second_instance: second_instance || third_instance,
             first_targets,

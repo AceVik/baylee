@@ -588,6 +588,16 @@ pub(super) fn exec_choice(
             find,
             optional,
         } => each_search::begin(state, res, filters, find, optional),
+        Effect::SearchAndReveal {
+            library,
+            graveyard,
+            filter,
+            count,
+            distinct,
+            reveal,
+        } => search_revealed::begin(
+            state, res, library, graveyard, filter, count, distinct, reveal,
+        ),
         Effect::SearchLibrary {
             filter,
             finds,
@@ -732,31 +742,7 @@ pub(super) fn exec_choice(
         }
         Effect::Scry { amount } => {
             let raw = amount2(&amount, state, you, res);
-            // CR 701.22b: scry 0 is not a scry event.
-            if raw == 0 {
-                return None;
-            }
-            let count = u8::try_from(raw).unwrap_or(u8::MAX);
-            let n = raw as usize;
-            let looked: Vec<ObjectId> = state
-                .zones
-                .list(ZoneLocation::Library(you))
-                .iter()
-                .rev()
-                .take(n)
-                .copied()
-                .collect();
-            if looked.is_empty() {
-                // CR 701.22d: scry triggers fire after the process completes,
-                // even if looking/reordering was impossible on an empty library.
-                state.record_player_scried(you, count);
-                return None;
-            }
-            res.awaiting = Some(AwaitingOp::Scry {
-                player: you,
-                scried_count: Some(count),
-            });
-            Some(look_question(you, looked, ArrangePlace::LibraryBottom))
+            super::ask_players::scry(state, res, you, raw)
         }
         Effect::Surveil { amount } => {
             let raw = eval::amount_with_context(&amount, state, you, res.rule_context(), res.x);
@@ -1451,7 +1437,25 @@ pub(super) fn exec_choice(
                 source: resolving_ability(state, res),
             })
         }
-        Effect::OwnerPutsOnTopOrBottom { target } => {
+        Effect::MayDoElse { then, otherwise } => {
+            let gone = matches!(then, [Effect::AddCounterSource { .. }, ..])
+                && !subjects::source(state, res)
+                    .is_some_and(|source| subjects::on_battlefield(state, source));
+            if gone || !may_clause_possible(state, res, then) {
+                return run_nested(state, res, otherwise);
+            }
+            res.awaiting = Some(AwaitingOp::MayDo {
+                effects: then,
+                once_each_turn: None,
+            });
+            Some(Pending::YesNo {
+                player: you,
+                prompt: YesNoPrompt::MayDo,
+                source: resolving_ability(state, res),
+            })
+        }
+        Effect::OwnerPutsOnTopOrBottom { target }
+        | Effect::OwnerPutsSecondFromTopOrBottom { target } => {
             // The chosen target (or event object inside ForEachRemembered);
             // CR 608.2b has already dropped the ability if a target is gone.
             let card = match target {

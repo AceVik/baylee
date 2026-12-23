@@ -20,6 +20,7 @@ mod mana;
 mod play;
 mod search;
 mod state;
+mod target_count;
 mod targets;
 mod verbs;
 
@@ -149,6 +150,11 @@ pub enum MoveSubject {
         /// Filter each candidate must match in that zone.
         filter: &'static Filter,
     },
+    // Lane "zones", 22.12.2026.
+    /// "Return this card and target land card …": the source, while it is
+    /// still the card the ability came from, and every surviving target,
+    /// moved as one event.
+    SourceAndTargets(TargetSpec),
 }
 
 /// Action taken on the moved permanent if the source permanent of
@@ -6871,6 +6877,128 @@ pub enum Effect {
         condition: crate::Condition,
     },
     // End of lane mixed2.
+    // Lane "zones", 22.12.2026.
+    /// "Look at the top four cards of your library. You may reveal a creature
+    /// card and/or a land card from among them and put them into your hand.
+    /// Put the rest on the bottom": up to one card for each pick, each card
+    /// for one pick only, asked in the order the card names them. All picked
+    /// cards and the rest then change zones as one event, and the permanents
+    /// among them enter together.
+    PickEach {
+        /// The cards on offer.
+        from: PickFrom,
+        /// The optional picks, in printed order.
+        picks: &'static [CardPick],
+        /// Where the cards nobody picked go; [`ChooseMove::None`] leaves them.
+        rest: ChooseMove,
+    },
+    /// "Each player may …": every player named is asked in turn order, and
+    /// nothing happens before the last one has answered (CR 101.4). Written
+    /// as the `first` of an [`Self::CaptureAffected`], whose `then` acts for
+    /// those who said yes ([`PlayerRel::RememberedPlayer`]) and for those who
+    /// did not ([`PlayerRel::UnrememberedPlayer`]) at once; anywhere else the
+    /// answers would be lost, which a lint of the pool refuses.
+    ///
+    /// A later player may know the earlier answers, and is not shown them
+    /// yet: no public event says "chose to" without calling it a vote.
+    AskPlayers {
+        /// Who is asked.
+        players: PlayerRel,
+        /// The cards in hand it takes to say yes: a player with fewer is
+        /// not asked and counts as one who did not.
+        hand: u8,
+    },
+    /// The first player named scries, looking at their own library and
+    /// ordering it (CR 701.22a). [`Self::Scry`] is the controller's.
+    PlayerScries {
+        /// Who scries.
+        player: PlayerRel,
+        /// How many cards.
+        amount: Amount,
+    },
+    /// "Shuffle this creature and target creature into their owners'
+    /// libraries": [`Self::ShuffleTargetsIntoOwnersLibraries`] with the
+    /// source among the cards, all of them moved as one event.
+    ShuffleSourceAndTargetsIntoOwnersLibraries,
+    /// Each player named searches their own library for up to `count` cards,
+    /// in turn order; then every card found moves as one event, and each
+    /// player who searched shuffles (CR 101.4). "May search" asks first,
+    /// with [`Self::AskPlayers`].
+    PlayersSearch {
+        /// Who searches.
+        players: PlayerRel,
+        /// What may be found.
+        filter: &'static Filter,
+        /// The most each may find, read once as the searches begin.
+        count: Amount,
+        /// Where the cards go.
+        find: &'static Find,
+    },
+    // Lane zones2 (appended to preserve replay identities).
+    /// "The owner of target permanent puts it into their library second from
+    /// the top or on the bottom" (Temporal Cleansing):
+    /// [`Self::OwnerPutsOnTopOrBottom`] with one card left above it. In an
+    /// empty library both ends are the same place.
+    OwnerPutsSecondFromTopOrBottom {
+        /// What (a spell or a permanent the ability targeted).
+        target: TargetSpec,
+    },
+    /// "Put two time counters on that card. If it doesn't have suspend, it
+    /// gains suspend" (CR 702.62b): a card in exile, which its owner's
+    /// upkeeps then count down like one suspended from the hand.
+    SuspendCard {
+        /// The card in exile.
+        target: TargetSpec,
+        /// Time counters put on it first.
+        counters: Amount,
+    },
+    /// "You may …. If you don't, …": [`Self::MayDo`] with what happens on a
+    /// no. An option that cannot be carried out is not offered (CR 608.2d),
+    /// so then `otherwise` happens.
+    MayDoElse {
+        /// What happens on a yes.
+        then: &'static [Effect],
+        /// What happens when the player does not.
+        otherwise: &'static [Effect],
+    },
+    /// "Exiles cards from the top of their library until they have exiled
+    /// cards with total mana value 20 or greater". An empty library ends it
+    /// as well.
+    ExileUntilManaValue {
+        /// Whose library.
+        library: PlayerRel,
+        /// The total to reach.
+        at_least: u16,
+    },
+    /// Search a library and leave the cards found where they are: what
+    /// becomes of them is said by the instructions after it, which a
+    /// surrounding [`Self::CaptureAffected`] tells about exactly these cards
+    /// (Intuition, Gifts Ungiven, Threats Undetected). The shuffle is one of
+    /// those instructions too, [`Self::ShuffleLibrary`]. Whoever takes the
+    /// search over (Opposition Agent) exiles what they find, so nothing is
+    /// left in the library to speak of.
+    SearchAndReveal {
+        /// Whose library; the controller searches it.
+        library: PlayerRel,
+        /// Whether that player's graveyard is searched with it.
+        graveyard: bool,
+        /// What may be found.
+        filter: &'static Filter,
+        /// How many.
+        count: SearchCount,
+        /// In what the cards found have to differ.
+        distinct: SearchDistinct,
+        /// Whether everyone is shown what was found.
+        reveal: bool,
+    },
+    /// Put every permanent that matches on one end of its owner's library.
+    /// Each owner orders their own cards (CR 401.4) and tells nobody how.
+    PutAllInLibrary {
+        /// Which permanents.
+        filter: &'static Filter,
+        /// On top, not on the bottom.
+        top: bool,
+    },
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).
