@@ -11,7 +11,8 @@ use baylee_core::ids::SubtypeId;
 use baylee_core::types::{SupertypeSet, TypeSet};
 
 /// A predicate over game objects.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+#[part(Filter)]
 pub enum Filter {
     /// A spell whose kicker cost was paid or has been announced for this cast.
     Kicked,
@@ -857,7 +858,7 @@ pub enum Filter {
 
 /// What a creature is attacking ([`Filter::AttackingDefender`]), or what the
 /// player it attacked is ([`Condition::AttackedPlayerIs`](crate::Condition)).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum DefenderIs {
     /// A player the relation names. `DefendingPlayer` is the player the
     /// source of the ability attacks, so "other creatures attacking that
@@ -879,7 +880,7 @@ pub enum DefenderIs {
 
 /// What kind of source produced mana a spell was cast with
 /// ([`Filter::ManaFromSpentAtLeast`]), fixed as the mana is made.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum SpentManaSource {
     /// A creature (Inga and Esika).
     Creature,
@@ -888,7 +889,7 @@ pub enum SpentManaSource {
 }
 
 /// Zone references for filters (engine zones, DSL view).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ZoneRef {
     /// The battlefield.
     Battlefield,
@@ -914,7 +915,7 @@ pub enum ZoneRef {
 
 /// An expansion referenced by an expansion-symbol / original-printing rule
 /// (CR 206.3a: City in a Bottle, Golgothian Sylex).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum OriginalExpansion {
     /// The *Arabian Nights* expansion (City in a Bottle, CR 206.3a).
     ArabianNights,

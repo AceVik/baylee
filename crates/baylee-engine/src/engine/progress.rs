@@ -662,6 +662,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 continue;
             }
             self.state.capture_entry_history();
+            self.state.note_trigger_rules();
             // 0c. An Aura's return finishes once the card it returned has
             //     entered: its as-it-enters choices made (a Clone's copy) and
             //     its statics registered at 0a, so the attachment asks the

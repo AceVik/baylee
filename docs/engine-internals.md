@@ -926,6 +926,32 @@ they are recorded. The trigger scan uses that controller for filters such as
 Wake Thrasher's and for effects such as Mesmeric Orb's. A controller change
 later in the resolution does not change who observed an earlier tap or untap.
 
+### Which rules about triggering an event is asked about
+
+Triggers are collected once a whole resolution has finished, and several
+instructions can have run by then. *Eureka* puts a creature onto the
+battlefield, and *Torpor Orb* after it: the creature's ability had triggered
+(CR 603.2, 603.6a). `GameState::note_trigger_rules` therefore keeps the rules
+about triggering (`ReplacementRule::EntryTriggerSuppress`, `TriggerSuppress`,
+`TriggerMultiplier`, `TriggerMultiplierMatching`) as they stand between two
+instructions, before the state-based actions included, and an event is asked
+under the ones noted next after it (`trigger/rules_then.rs`). What arrived or
+left in the same instruction counts as it is right after the event. The notes
+are forgotten with the scan. Rules revision 6; below it the rules that stand at
+the scan decide.
+
+### Records kept only for a card that reads them
+
+Some records are kept only in a game with a card that asks for them: base power
+and toughness, who exiled a card, the first spell of a turn. Setup asks every
+definition (`state/reads.rs`), and a place the question misses makes the card
+play as though its condition were never true, without an error. A new question
+goes through `baylee_cards_dsl::parts`: `def.any_part(…)` visits every filter,
+amount, condition, modifier, trigger, effect and ability wherever it stands, by
+a derive (`crate::Parts`) that each type of the DSL carries. A new variant or
+field is searched without a line for it, and a field of a type without the
+derive does not compile. `card_reads_base_pt` is the example.
+
 ### The order of a player's triggers
 
 CR 603.3b is a two-part process: first the triggered abilities whose trigger
