@@ -60,7 +60,7 @@ impl HeuristicAgent {
         } else {
             200
         };
-        let value = 40 * i64::from(seat.energy > 0)
+        let value = 40 * i64::from(seat.energy > 0) + 60 * i64::from(seat.experience > 0)
             - poison * i64::from(seat.poison > 0)
             - 50 * i64::from(seat.rad > 0);
         if self.hostile(player, view.seat) {

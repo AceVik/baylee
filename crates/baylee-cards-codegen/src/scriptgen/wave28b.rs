@@ -140,7 +140,9 @@ impl Tx<'_> {
             }
             if let Some(rest) = def.strip_prefix("Count$ThisTurnCast_")
                 && rest.contains("!CastSaSource")
-                && let Some(expr) = self.wave28b_other_cast_this_turn_amount(rest, false)
+                && let Some(expr) = self
+                    .wave28b_other_cast_this_turn_amount(rest, false)
+                    .or_else(|| self.values_other_spells_cast(rest))
             {
                 return Some(expr);
             }
@@ -533,9 +535,9 @@ impl Tx<'_> {
     /// Lowers unfiltered `Count$ThisTurnCast_Card.YouCtrl+!CastSaSource` (or
     /// `Card.!CastSaSource+YouCtrl`) on a resolving spell or ETB into
     /// `SpellsCastMatchingThisTurn(Any, You)` minus 1 iff `SourceWasCastByYou`.
-    /// Filtered `!CastSaSource` expressions (e.g. `Card.Red+!CastSaSource+YouCtrl`)
-    /// stay refused because cast-time characteristics can differ from resolution-time
-    /// characteristics (and `wave27a` asserts that refusal boundary).
+    /// Filtered ones are `Amount::OtherSpellsCastThisTurn`
+    /// (`values_other_spells_cast`): what a spell was as it was cast can
+    /// differ from what it is now.
     fn wave28b_other_cast_this_turn_amount(
         &self,
         rest: &str,
@@ -572,7 +574,9 @@ impl Tx<'_> {
         let cmp = cmp.trim();
         if let Some(rest) = def.strip_prefix("Count$ThisTurnCast_")
             && rest.contains("!CastSaSource")
-            && let Some(amt) = self.wave28b_other_cast_this_turn_amount(rest, true)
+            && let Some(amt) = self
+                .wave28b_other_cast_this_turn_amount(rest, true)
+                .or_else(|| self.values_other_spells_cast(rest))
         {
             return Self::wave28b_amount_cmp_num(&amt, cmp);
         }
@@ -1152,6 +1156,12 @@ impl Tx<'_> {
                      prompt: NumberChoiceKind::Choice, pay_cost: None, \
                      then: &[Effect::DrawCardsFor {{ amount: Amount::ResolutionChosenNumber, \
                      who: PlayerRel::EventPlayer }}] }}] }}"
+                )]);
+            }
+            if !targets_a_player && defined.as_deref() == Some("Player.Other") {
+                return Some(vec![Self::values_each_may_draw_up_to(
+                    "PlayerRel::EachOtherPlayer",
+                    &max,
                 )]);
             }
             if let Some(who) =

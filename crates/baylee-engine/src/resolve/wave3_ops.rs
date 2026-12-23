@@ -407,17 +407,7 @@ pub(super) fn exec_for_each_player(
             saved_event_player: res.subject.event_player(),
         });
     }
-    // COMPAT(rules_revision 6): below it each player's damage was an event.
-    if state.rules_revision < 6 || !damage_together::only_damage(effects) {
-        return advance_repeat_frame(state, res, effects, op);
-    }
-    damage_together::collect(res);
-    let open = res.subject.repeat_frames.len();
-    let asked = advance_repeat_frame(state, res, effects, op);
-    if res.subject.repeat_frames.len() < open {
-        return damage_together::deal(state, res);
-    }
-    asked
+    damage_together::advance(state, res, effects, op)
 }
 
 /// Start executing ordered `(player, branch_index)` steps for [`Effect::PlayersChooseMode`].

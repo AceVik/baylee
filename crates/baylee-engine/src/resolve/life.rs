@@ -236,6 +236,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             None
         }
         Effect::PreventNextDamage { target, amount }
+        | Effect::PreventNextAmountWithThen { target, amount, .. }
         | Effect::RedirectNextDamage { target, amount, .. } => {
             if matches!(target, TargetSpec::ThisObject)
                 && !super::subjects::source(state, res)
@@ -250,6 +251,15 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             let kind = if let Effect::RedirectNextDamage { to, .. } = op {
                 let to = super::players_of(to, state, you, res).first().copied()?;
                 ShieldKind::RedirectNext { remaining: n, to }
+            } else if let Effect::PreventNextAmountWithThen { then, .. } = op {
+                ShieldKind::NextAmountWithThen {
+                    remaining: n,
+                    then,
+                    origin_source: res.source,
+                    origin_version: super::source_version(state, res)
+                        .or_else(|| state.object(res.source).map(|o| o.version)),
+                    text: res.text,
+                }
             } else {
                 ShieldKind::Next(n)
             };

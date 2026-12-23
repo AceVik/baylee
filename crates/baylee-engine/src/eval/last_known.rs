@@ -58,6 +58,36 @@ fn wore(state: &GameState, obj: &GameObject, subtype: SubtypeId) -> bool {
     })
 }
 
+/// What `source` is to the ability on top of the stack: the incarnation it
+/// comes from, or that as it last existed (CR 113.7a, 608.2h), also when the
+/// card has come back since.
+fn source_of_ability(state: &GameState, source: ObjectId) -> Option<&GameObject> {
+    let top = *state.zones.list(crate::zone::ZoneLocation::Stack).last()?;
+    let ability = state.object(top)?;
+    if ability.ability?.source != source {
+        return None;
+    }
+    let version = ability.riders.iter().find_map(|rider| match *rider {
+        crate::object::Rider::AbilitySourceVersion(version) => Some(version),
+        _ => None,
+    })?;
+    state.damage_source(source, Some(version))
+}
+
+/// The incarnation the ability on top of the stack comes from, once the card
+/// is no longer that one: what a comparison with a number of its source has to
+/// ask then ("mana value X or less, where X is the number of counters on …").
+pub(super) fn departed_source_version(state: &GameState, source: ObjectId) -> Option<u32> {
+    if state.rules_revision < REVISION {
+        return None;
+    }
+    let was = source_of_ability(state, source)?.version;
+    state
+        .object(source)
+        .is_none_or(|now| now.version != was)
+        .then_some(was)
+}
+
 /// The counters of `kind` on `source`, or that were on it as it left the
 /// battlefield.
 pub(super) fn counters(
@@ -65,6 +95,11 @@ pub(super) fn counters(
     source: ObjectId,
     kind: baylee_cards_dsl::CounterKind,
 ) -> Option<u16> {
+    if state.rules_revision >= REVISION
+        && let Some(was) = source_of_ability(state, source)
+    {
+        return Some(was.counters.get(kind));
+    }
     let object = state.object(source)?;
     let was = (state.rules_revision >= REVISION && object.zone != Zone::Battlefield)
         .then(|| state.ltb_counters.iter().find(|(id, _)| *id == source))

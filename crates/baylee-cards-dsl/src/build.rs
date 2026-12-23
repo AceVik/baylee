@@ -1251,9 +1251,10 @@ pub mod prelude {
         PeekRestDest, PlayCostMode, PlayCount, PlaySource, PlayWindow, PlayerFilter, PlayerRel,
         PriceTogether, ReflexiveEvent, ReflexiveWhen, RemoveCounterCount, RemoveCounterSubject,
         RepeatDomain, RevealUntilFound, RevealUntilRest, SearchDest, SecretNumberChoice,
-        SourceLeaveAction, SpendRider, StateSubject, StateTransition, SubtypeKind, TargetChooser,
-        TargetConstraint, TargetReq, TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember,
-        TurnDeed, VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
+        SkippedPart, SourceLeaveAction, SpendRider, StateSubject, StateTransition, SubtypeKind,
+        TargetChooser, TargetConstraint, TargetReq, TargetSlot, TargetSpec, ThisWay, TokenDef,
+        TriggerRemember, TurnDeed, VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome,
+        ZoneSel,
     };
     // Lane "zones", 22.12.2026.
     pub use crate::effect::{

@@ -840,6 +840,12 @@ struct Tx<'a> {
     class_next_level: u8,
     /// Stashed `K:Overload:<mana>` cost for post-rule modal rewriting in `apply_overload`.
     overload_cost: Option<String>,
+    /// The cleave cost and the spell that is cast for it, until the whole
+    /// card is read (`Tx::values_apply_cleave`).
+    values_cleave: Option<(String, String)>,
+    /// Whether the `Attached` trigger being read is about what this permanent
+    /// has attached to it, so that the permanent's controller is "you".
+    values_attached_to_this: bool,
     /// Active Wave 27c `Effect::CaptureAffected::then` scope, if any.
     capture_scope: Option<wave27c::CaptureScope>,
     /// Lane zones: how many time counters the exile just read puts on its
@@ -1120,6 +1126,8 @@ impl<'a> Tx<'a> {
             backup_grants: BTreeMap::new(),
             class_next_level: 2,
             overload_cost: None,
+            values_cleave: None,
+            values_attached_to_this: false,
             capture_scope: None,
             time_counters: None,
             current_single_player_rel: None,
@@ -1516,6 +1524,8 @@ pub fn transcode(
     cats: &SubtypeCatalogs,
     tokens: Option<&TokenLookup>,
 ) -> Option<CardBody> {
+    let printed = lane_values::as_printed(script);
+    let script = printed.as_ref().unwrap_or(script);
     walk::walk_card(script, cats, tokens, &mut walk::Straight).or_else(|| {
         let named = lane_values::said_once(script)?;
         walk::walk_card(&named, cats, tokens, &mut walk::Straight)

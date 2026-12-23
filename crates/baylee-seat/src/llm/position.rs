@@ -67,6 +67,7 @@ pub(crate) fn fingerprint(view: &PlayerView) -> u64 {
             seat.poison,
             seat.energy,
             seat.rad,
+            seat.experience,
             seat.hand_count,
             seat.library_count,
             seat.graveyard_count,

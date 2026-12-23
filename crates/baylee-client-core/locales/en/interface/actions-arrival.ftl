@@ -270,6 +270,7 @@ PlatePoison = { $count } poison
 # Public radiation counter total.
 # Arguments: count
 PlateRad = { $count } radiation
+PlateExperience = { $count } experience
 
 # Proliferate adds every counter kind, including harmful ones.
 # Arguments: player

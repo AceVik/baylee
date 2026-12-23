@@ -37,18 +37,19 @@ pub(crate) use amounts::{
     highest_life_lost_for_seats, highest_opponent_hand_size, left_zone_this_turn_for_seats,
     life_lost_for_seats, linked_exile_cards, mana_color_spent_on, mana_spent_on, mana_symbols_of,
     object_colors_of_mana_spent, object_convoked_count, object_mana_color_spent,
-    object_snow_mana_spent, permanents_sacrificed_for_seats, signed_greatest, snow_mana_spent_on,
-    spells_cast_matching_for_seats, subtypes_of_kind, tokens_created_this_turn_for_seats,
-    total_counters_among, treasure_mana_spent_on, turn_history_seats,
+    object_snow_mana_spent, other_spells_cast_for_seats, permanents_sacrificed_for_seats,
+    signed_greatest, snow_mana_spent_on, spells_cast_matching_for_seats, subtypes_of_kind,
+    tokens_created_this_turn_for_seats, total_counters_among, treasure_mana_spent_on,
+    turn_history_seats,
 };
 pub use amounts::{amount, amount_with_context, public_linked_exile_cards, tapped_power};
 #[cfg(test)]
 pub(crate) use conditions::intervening_if_for_incarnation;
 pub(crate) use conditions::{
     TriggerEventContext, attached_for_ability, condition_reads_attacked_player,
-    condition_reads_event, condition_with_event, condition_with_event_amount,
-    counters_placed_on_source_this_turn, discarded_for_cost, evolve_holds,
-    intervening_if_for_event, sacrificed_for_cost,
+    condition_reads_event, condition_reads_event_amount, condition_with_event,
+    condition_with_event_amount, counters_placed_on_source_this_turn, discarded_for_cost,
+    evolve_holds, intervening_if_for_event, sacrificed_for_cost,
 };
 pub use conditions::{
     condition_holds, condition_holds_with_context, controlled_matching,
@@ -1369,7 +1370,8 @@ pub(crate) fn matches_projected_with_choices(
             })
             .unwrap_or_else(|| {
                 let x = Some(announced_x(state, this));
-                let mag = amounts::amount_with_context(amt, state, you, context, x);
+                let was = last_known::departed_source_version(state, this);
+                let mag = amounts::amount_with_version(amt, state, you, context, x, was);
                 (mag, amt.is_negative())
             });
             match_dynamic_amount_filter(filter, chars, mag, negative)
@@ -1799,6 +1801,7 @@ fn amount_reads_announced_x(amt: &baylee_cards_dsl::Amount, depth: u8) -> bool {
         | A::LeftZoneThisTurn { filter: f, .. }
         | A::PermanentsSacrificedThisTurn { filter: f, .. }
         | A::SpellsCastMatchingThisTurn { filter: f, .. }
+        | A::OtherSpellsCastThisTurn { filter: f, .. }
         | A::CreaturesAttackedThisTurn { filter: f, .. }
         | A::DistinctManaValuesInZone { filter: f, .. }
         | A::DistinctNames { filter: f, .. }

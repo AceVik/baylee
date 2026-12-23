@@ -61,7 +61,11 @@ fn collect_emblem_triggers(
                 obj.controller,
                 context,
                 Some(obj.version),
-                Some(entry),
+                Some(super::AskedOf {
+                    trigger,
+                    entry,
+                    batch: events,
+                }),
             ) {
                 continue;
             }

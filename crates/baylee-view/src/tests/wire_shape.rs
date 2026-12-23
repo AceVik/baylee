@@ -498,7 +498,9 @@ fn the_shape_on_the_wire_and_the_number_that_names_it_move_together() {
     // engine prompt `YesNoPrompt::RevealForMiracle` (rules revision 1).
     // 117: Player and spectator views include the active partner in a
     // shared team turn. The frozen v113 layout omits this field.
-    const RECORDED: (u32, u64) = (117, 14_531_931_575_118_025_717);
+    // 118: A player's experience counters. The frozen v113 layout omits the
+    // field.
+    const RECORDED: (u32, u64) = (118, 7_263_036_151_633_612_912);
 
     let samples = core_samples();
     let sampled: std::collections::BTreeSet<String> =

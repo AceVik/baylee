@@ -1506,6 +1506,26 @@ fn prevent_next_from_chosen_source_with_then_body_is_visited() {
 }
 
 #[test]
+fn a_shields_and_spent_manas_bodies_are_visited() {
+    static LIFE: &[Effect] = &[Effect::GainLife {
+        amount: Amount::ThisWay(crate::ThisWay::DamagePrevented),
+    }];
+    static EFFECTS: &[Effect] = &[
+        Effect::PreventNextAmountWithThen {
+            target: TargetSpec::AnyTarget,
+            amount: Amount::Fixed(3),
+            then: DamageRider::sequence(LIFE),
+        },
+        Effect::mana(ManaColor::Green, 1).when_spent(&Filter::CREATURE, SpendRider::Effects(LIFE)),
+    ];
+    let mut gains = 0;
+    Effect::walk(EFFECTS, &mut 0, &mut |effect| {
+        gains += u32::from(matches!(effect, Effect::GainLife { .. }));
+    });
+    assert_eq!(gains, 2);
+}
+
+#[test]
 fn set_state_if_cant_body_is_visited() {
     static EFFECTS: &[Effect] = &[Effect::SetState {
         subject: StateSubject::Source,

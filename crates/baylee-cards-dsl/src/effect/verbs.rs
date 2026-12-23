@@ -951,6 +951,7 @@ impl Effect {
             }
  => (then, NONE),
             Effect::PreventNextDamageWithThen { then, .. }
+            | Effect::PreventNextAmountWithThen { then, .. }
             | Effect::PreventNextFromChosenSourceWithThen { then, .. } => {
                 (then.instruction(), NONE)
             }
@@ -1127,6 +1128,7 @@ impl Effect {
             | Effect::RemoveAllCountersTarget
             | Effect::RemoveUpToCountersTarget { .. }
             | Effect::Rad { .. }
+            | Effect::PlayerCounters { .. }
             | Effect::MillMayTakeOne { .. }
             | Effect::RevealAndSeparate { .. }
             | Effect::LookAtTopMayPut { .. }
@@ -1566,6 +1568,7 @@ impl Effect {
             | Effect::ExchangeControlOfSourceAndTarget
             | Effect::UnattachAllEquipmentFromTarget
             | Effect::SkipNextCombatPhase { .. }
+            | Effect::SkipNext { .. }
             | Effect::ChoosePhaseToSkipThisTurn
             | Effect::FlipCoinsUntilLossOrStopCumulative
             | Effect::AttachedGainControlBy { .. }
@@ -1615,6 +1618,7 @@ impl Effect {
             | Effect::ChooseAndCreateTokenCopy { .. }
             | Effect::BecomeCopy { .. }
             | Effect::BecomeCopyUntilYourNextTurn { .. }
+            | Effect::BecomeCopyWhile { .. }
             | Effect::CopySpellOrAbility { .. }
             | Effect::RollDice { .. }
             | Effect::RollDiceEx { .. }
@@ -1659,6 +1663,7 @@ impl Effect {
             | Effect::PutCountersDivided { .. }
             | Effect::MoveAndModify { .. }
             | Effect::PutCounterChoice { .. }
+            | Effect::AnotherCounterOfEachKind { .. }
             | Effect::PutEachCounterKindFromSource { .. }
             | Effect::AttachSlot { .. }
             | Effect::SacrificeAnyNumber { .. }
@@ -1744,6 +1749,16 @@ impl Effect {
                 Self::walk(spec.on_not_lowest, seen, visit);
                 Self::walk(spec.on_matched, seen, visit);
                 Self::walk(spec.on_unmatched, seen, visit);
+            } else if let Effect::AddMana {
+                restriction:
+                    Some(super::ManaRestriction {
+                        rider: super::SpendRider::Effects(on_spent),
+                        ..
+                    }),
+                ..
+            } = effect
+            {
+                Self::walk(on_spent, seen, visit);
             }
             let (then, otherwise) = effect.branches();
             Self::walk(then, seen, visit);

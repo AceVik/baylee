@@ -601,6 +601,19 @@ pub(crate) fn amount_with_event_amount(
                     spells_cast_matching_for_seats(state, you, context, filter, &seats)
                 })
         }
+        Amount::OtherSpellsCastThisTurn { filter, caster } => {
+            super::players_for_source(*caster, state, you, Some(context.source))
+                .map_or(0, |seats| {
+                    other_spells_cast_for_seats(
+                        state,
+                        you,
+                        context,
+                        source_version,
+                        filter,
+                        &seats,
+                    )
+                })
+        }
         Amount::DistinctCardTypesCastThisTurn(who) => {
             super::players_for_source(*who, state, you, Some(context.source))
                 .map_or(0, |seats| distinct_card_types_cast_for_seats(state, &seats))
@@ -1689,6 +1702,7 @@ pub(crate) fn player_counter_count(
         baylee_cards_dsl::CounterKind::Poison => u32::from(p.poison),
         baylee_cards_dsl::CounterKind::Energy => u32::from(p.energy),
         baylee_cards_dsl::CounterKind::Rad => u32::from(p.rad),
+        baylee_cards_dsl::counters::EXPERIENCE => u32::from(p.experience),
         _ => 0,
     }
 }
@@ -1791,6 +1805,43 @@ pub(crate) fn spells_cast_matching_for_seats(
         }
     }
     count
+}
+
+/// The spells of [`spells_cast_matching_for_seats`] without the source: the
+/// spell itself while it is on the stack, or the spell this permanent was
+/// (the incarnation before it). A card cast twice this turn was two spells
+/// (CR 400.7), and only the last of them is the source.
+pub(crate) fn other_spells_cast_for_seats(
+    state: &GameState,
+    you: PlayerId,
+    context: RuleContext,
+    source_version: Option<u32>,
+    filter: &Filter,
+    seats: &[PlayerId],
+) -> u32 {
+    let version = source_version.or_else(|| {
+        state
+            .source_identity(context.source)
+            .map(|source| source.version)
+    });
+    let is_source = |spell: baylee_core::ids::DamageSourceRef| {
+        spell.object == context.source
+            && version.is_some_and(|version| {
+                spell.version == version || spell.version.wrapping_add(1) == version
+            })
+    };
+    let others = state
+        .per_turn
+        .spells_cast_log
+        .items
+        .iter()
+        .filter(|record| {
+            seats.contains(&record.caster)
+                && !is_source(record.spell)
+                && matches_with_context(filter, state, &record.snapshot, you, context)
+        })
+        .count();
+    u32::try_from(others).unwrap_or(u32::MAX)
 }
 
 /// Distinct CR 205.2a card types among spells cast this turn by players in `seats`.

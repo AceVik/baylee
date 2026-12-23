@@ -215,6 +215,12 @@ impl Tx<'_> {
         let owner = match raw_owner.as_deref() {
             Some("You") => "PlayerRel::You",
             Some("TriggeredCardController") if self.trigger_is_self => "PlayerRel::You",
+            Some("TriggeredTargetController")
+                if self.values_attached_to_this
+                    && self.trigger_mode.as_deref() == Some("Attached") =>
+            {
+                "PlayerRel::You"
+            }
             other => match self.wave11_player_of_line(other, target, targets_a_player) {
                 Some(rel) => rel,
                 None => {
@@ -6850,6 +6856,7 @@ impl Tx<'_> {
                 return self.deny(format!("a blink delayed return with `Tapped$ {other}`"));
             }
         };
+        let counters = self.take_with_counters_amount(&mut rp).ok()?;
         if let Some(key) = rp.first_key() {
             return self.deny(format!("unclaimed parameter `DelayedReturn.{key}`"));
         }
@@ -6868,6 +6875,13 @@ impl Tx<'_> {
             if let Some(key) = cp.first_key() {
                 return self.deny(format!("unclaimed parameter `Cleanup.{key}`"));
             }
+        }
+        if counters.is_some() {
+            return Some(Self::values_return_with_counters(
+                &blink_target,
+                tapped,
+                counters.as_ref(),
+            ));
         }
         if lands_tapped {
             return Some(vec![
@@ -10891,7 +10905,7 @@ impl Tx<'_> {
             "TriggeredTargetLKICopy" | "TriggeredTarget" => {
                 matches!(
                     self.trigger_mode.as_deref(),
-                    Some("DamageDone" | "DamageDoneOnce")
+                    Some("DamageDone" | "DamageDoneOnce" | "Attached")
                 ) || (self.becomes_target_binds_target
                     && self.trigger_mode.as_deref() == Some("BecomesTarget"))
             }
@@ -12114,10 +12128,13 @@ impl Tx<'_> {
         if !matches!(p.take("CloneZone").as_deref(), None | Some("Battlefield")) {
             return None;
         }
-        let (until_eot, until_your_next_turn) = match p.take("Duration").as_deref() {
+        let duration = p.take("Duration");
+        let tie = duration.as_deref().and_then(Self::values_copy_tie);
+        let (until_eot, until_your_next_turn) = match duration.as_deref() {
             None | Some("Permanent") => (false, false),
             Some("UntilEndOfTurn") => (true, false),
             Some("UntilYourNextTurn") => (false, true),
+            Some(_) if tie.is_some() => (false, false),
             Some(_) => return None,
         };
         let optional = match p.take("Optional").as_deref() {
@@ -12137,10 +12154,22 @@ impl Tx<'_> {
             p.take("AddSVars");
         }
         let obj_target = target.filter(|t| {
-            t.starts_with("TargetSpec::Object(") || t.starts_with("TargetSpec::CardInGraveyard(")
+            t.starts_with("TargetSpec::Object(")
+                || t.starts_with("TargetSpec::CardInGraveyard(")
+                || t.starts_with("TargetSpec::ObjectOrCardInAnyGraveyard(")
         });
         let clone_target = p.take("CloneTarget");
         let defined = p.take("Defined");
+        if let Some(tie) = tie {
+            let mods = mods.join(", ");
+            return self.values_tied_copy(
+                tie,
+                (clone_target.as_deref(), defined.as_deref()),
+                obj_target.filter(|_| !second_target_here),
+                targets_here,
+                (&mods, optional),
+            );
+        }
         let (subject, subject_filter, original, original_is_second) = if second_target_here {
             if let Some(slots) = Self::values_second_becomes_first(
                 clone_target.as_deref(),
@@ -12186,6 +12215,19 @@ impl Tx<'_> {
         {
             (
                 "TargetSlot::First",
+                "None".to_string(),
+                "TargetSpec::ThisObject".to_string(),
+                false,
+            )
+        } else if clone_target
+            .as_deref()
+            .is_some_and(|it| self.is_event_object_defined(it))
+            && defined.as_deref() == Some("Self")
+            && !self.on_a_spell
+            && target.is_none()
+        {
+            (
+                "TargetSlot::EventObject",
                 "None".to_string(),
                 "TargetSpec::ThisObject".to_string(),
                 false,
@@ -18757,6 +18799,20 @@ impl Tx<'_> {
             }
             return None;
         }
+        if let Some(part) = Self::values_skipped_part(p) {
+            let defined = p.take("Defined");
+            let player = if defined.as_deref() == Some("TriggeredCardController")
+                && target.is_none()
+                && self.values_own_death()
+            {
+                "PlayerRel::You"
+            } else {
+                self.wave11_player_of_line(defined.as_deref(), target, targets_a_player)?
+            };
+            return Some(vec![format!(
+                "Effect::SkipNext {{ player: {player}, part: SkippedPart::{part} }}"
+            )]);
+        }
         if p.has("Step") || p.has("Duration") || p.has("NumPhases") {
             return None;
         }
@@ -19911,8 +19967,9 @@ impl Tx<'_> {
                 continue;
             }
             let next_sub = sp.take("SubAbility");
-            if let Some(step_effects) =
-                self.try_remembered_this_way_counted(&s_api, &mut sp, kind, chain)
+            if let Some(step_effects) = self
+                .values_after_destroying(&s_api, &mut sp, kind, target)
+                .or_else(|| self.try_remembered_this_way_counted(&s_api, &mut sp, kind, chain))
             {
                 if let Some(prev) = pending_cond.take() {
                     out.push(format!(
@@ -20900,7 +20957,7 @@ impl Tx<'_> {
         }
     }
 
-    fn remembered_this_way_amount(
+    pub(super) fn remembered_this_way_amount(
         &mut self,
         raw: &str,
         kind: RememberedThisWay,
@@ -24399,7 +24456,7 @@ impl Tx<'_> {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum RememberedThisWay {
+pub(super) enum RememberedThisWay {
     Destroyed,
     Milled,
     Discarded,

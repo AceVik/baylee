@@ -312,6 +312,7 @@ fn close_face(tx: &mut Tx<'_>) -> Option<()> {
     tx.block_halves_paired()?;
     tx.commander_tax_pair_complete()?;
     tx.align_dual_kicker_order();
+    tx.values_apply_cleave()?;
     tx.apply_overload()
 }
 

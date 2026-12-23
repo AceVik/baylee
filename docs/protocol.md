@@ -271,6 +271,16 @@ is active too. A patch sends `ViewField::ActivePartner` when this changes.
 An absent partner keeps the ordinary single active player. The frozen
 view 113 representation stays unchanged.
 
+## Experience counters (view 118)
+
+Every seat in a player or spectator view carries `experience`, the number of
+experience counters that player has (CR 122.1), beside `poison`, `energy` and
+`rad`. The number is public and the same for everybody. On a positional frame
+it is one more field after `rad`, which moves `VIEW_VERSION` to 118;
+`PROTOCOL_VERSION` stays 70. The frozen version-113 layout of a Tower worker
+has no such field: a reader that recognises that layout
+(`seats::with_legacy_mana`) neither reads nor writes it, and it reads as zero.
+
 ## Colorless mana pays generic costs first (view 116)
 
 Where the engine chooses which floating units pay a cost, it pays the colored

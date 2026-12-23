@@ -5614,7 +5614,7 @@ fn wave20a_mana_spend_riders_and_triggers_when_spent() {
         "Name:X\nTypes:Land\nA:AB$ Mana | Cost$ T | Produced$ G | AddsKeywords$ Riot | AddsKeywordsValid$ Spell.Creature",
         "Name:X\nTypes:Land\nA:AB$ Mana | Cost$ T | Produced$ G | RestrictValid$ Spell.Creature | AddsKeywords$ Haste | AddsKeywordsValid$ Spell.Creature",
         "Name:X\nTypes:Land\nA:AB$ Mana | Cost$ T | Produced$ Any | AddsCounters$ Card.Creature_M1M1_1",
-        "Name:X\nTypes:Land\nA:AB$ Mana | Cost$ T | Produced$ G | TriggersWhenSpent$ T\nSVar:T:Mode$ SpellCast | ValidCard$ Creature | Execute$ G\nSVar:G:DB$ GainLife | LifeAmount$ 2",
+        "Name:X\nTypes:Land\nA:AB$ Mana | Cost$ T | Produced$ G | TriggersWhenSpent$ T\nSVar:T:Mode$ SpellCast | ValidCard$ Creature | Execute$ G\nSVar:G:DB$ Mill | NumCards$ 2",
         "Name:X\nTypes:Land\nA:AB$ Mana | Cost$ T | Produced$ U | TriggersWhenSpent$ T\nSVar:T:Mode$ SpellAbilityCast | ValidSA$ Spell,Activated | Execute$ C\nSVar:C:DB$ CopySpellAbility | Defined$ TriggeredSpellAbility | MayChooseTarget$ True",
     ] {
         assert!(refused(bad), "must refuse: {bad}");

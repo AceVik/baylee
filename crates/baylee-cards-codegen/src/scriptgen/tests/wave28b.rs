@@ -557,9 +557,6 @@ fn wave28b_honest_refusal_boundaries() {
         "Name:BadSanctuaryWarden\nManaCost:4 W W\nTypes:Creature\nPT:5/5\n\
          T:Mode$ Attacks | ValidCard$ Card.Self | TriggerZones$ Battlefield | Execute$ TrigDraw\n\
          SVar:TrigDraw:AB$ Draw | Cost$ RemoveAnyCounter<1/Any/Creature.YouCtrl>",
-        // `Defined$ Player.Other` Draw | Upto$ True has no `RepeatDomain::EachOtherPlayer` variant.
-        "Name:BadOtherPlayerUpto\nManaCost:2 U\nTypes:Sorcery\n\
-         A:SP$ Draw | Defined$ Player.Other | NumCards$ 3 | Upto$ True",
         // ChooseNumberEx X payment into ImmediateTrigger (ReflexiveTrigger does not propagate chosen_number).
         "Name:BadReflexiveChosenX\nManaCost:1 G\nTypes:Creature\nPT:2/2\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Creature.Other+YouCtrl | TriggerZones$ Battlefield | Execute$ TrigImmediateTrig\n\
@@ -579,10 +576,6 @@ fn wave28b_honest_refusal_boundaries() {
         "Name:BadNegatedEquipped\nManaCost:2\nTypes:Artifact Equipment\nK:Equip:1\n\
          T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ TrigPut\n\
          SVar:TrigPut:DB$ PutCounter | Defined$ Equipped | ConditionDefined$ Equipped | ConditionPresent$ Creature.Blue | ConditionCompare$ EQ0 | CounterType$ P1P1 | CounterNum$ 1",
-        // Count$ThisTurnCast without YouCtrl (e.g. Storm Entity) must stay refused.
-        "Name:BadStormEntity\nManaCost:1 R\nTypes:Creature\nPT:1/1\n\
-         K:etbCounter:P1P1:X:no Condition:Enters with counters.\n\
-         SVar:X:Count$ThisTurnCast_Card.!CastSaSource",
         // ExileFromGrave targeting TriggeredNewCard is not a generic your-graveyard cost.
         "Name:BadExileTriggeredGrave\nManaCost:3 G\nTypes:Creature\nPT:3/3\n\
          T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self | Execute$ TrigDraw\n\

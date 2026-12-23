@@ -1354,7 +1354,11 @@ impl Tx<'_> {
                     || sp.has("ForgetOnMoved")
                     || body.contains("Remembered"))
             {
-                return None;
+                then_chain
+                    .effects
+                    .extend(self.values_after_damage(&api, &sp)?);
+                cursor = sp.take("SubAbility");
+                continue;
             }
             // If this step itself starts a nested `CaptureAffected` (requires
             // `ForgetOtherRemembered$ True`, or non-battlefield `CopyPermanent`
@@ -1416,7 +1420,18 @@ impl Tx<'_> {
             } else {
                 body
             };
-            self.chain(&step_spec, then_chain)?;
+            let (effects, statics) = (then_chain.effects.len(), self.body.statics.len());
+            let unclaimed = self.unclaimed.borrow().clone();
+            if self.chain(&step_spec, then_chain).is_none() {
+                then_chain.effects.truncate(effects);
+                self.body.statics.truncate(statics);
+                let refused = self.unclaimed.replace(unclaimed);
+                let Some(read) = self.values_after_damage(&api, &sp) else {
+                    *self.unclaimed.borrow_mut() = refused;
+                    return None;
+                };
+                then_chain.effects.extend(read);
+            }
             if matches!(
                 api.as_str(),
                 "Play" | "ChangeZone" | "ChangeZoneAll" | "ChooseCard"

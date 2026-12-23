@@ -3191,6 +3191,15 @@ pub enum PtCount {
     /// of Elf cards in your graveyard" (Abomination of Llanowar). Appended to
     /// preserve replay identities.
     Sum(&'static PtCount, &'static PtCount),
+    // --- lane "values" ---
+    /// The highest life total among players matching the relation who are
+    /// still in the game, zero if there is none (Malignus, Scourge of the
+    /// Skyclaves). Appended to preserve replay identities.
+    HighestLifeTotal(crate::PlayerRel),
+    /// Half of another count, rounded up (CR 107.1a). Appended to preserve
+    /// replay identities.
+    HalfRoundedUp(&'static PtCount),
+    // --- end of lane "values" ---
 }
 
 /// What [`Modifier::MaxHandSize`] does to a maximum hand size.

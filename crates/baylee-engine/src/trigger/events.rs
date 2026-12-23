@@ -597,6 +597,14 @@ pub(super) fn event_object_for(
             },
         ) => *damage_source,
         (Trigger::BlocksCreature(_), GameEvent::BecameBlocker { attacker, .. }) => Some(*attacker),
+        // COMPAT(rules_revision 6): below it "that creature" of an ability
+        // that watches others being turned face up named nothing.
+        (Trigger::TurnedFaceUpMatching(_), GameEvent::TurnedFaceUp { object })
+            if state.rules_revision >= 6 =>
+        {
+            Some(*object)
+        }
+        (Trigger::BecomesAttached { .. }, GameEvent::BecameAttached { host, .. }) => Some(*host),
         (
             Trigger::DamageAtOnce { once, .. },
             GameEvent::DamageDealt {

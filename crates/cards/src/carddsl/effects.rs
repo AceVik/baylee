@@ -345,6 +345,7 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
             ch.pump_pt += 2.0;
         }
         Effect::Proliferate
+        | Effect::AnotherCounterOfEachKind { .. }
         | Effect::AddCountersUpTo { .. }
         | Effect::DoubleCountersFilter { .. }
         | Effect::MoveCounter { .. }
@@ -355,7 +356,8 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::Amass { .. }
         | Effect::Empower { .. }
         | Effect::Energy { .. }
-        | Effect::Poison { .. } => {
+        | Effect::Poison { .. }
+        | Effect::PlayerCounters { .. } => {
             ch.counters_add += 1.5;
         }
         Effect::CreateToken { .. }
@@ -442,6 +444,7 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::BecomeCopyOfTarget { .. }
         | Effect::BecomeCopy { .. }
         | Effect::BecomeCopyUntilYourNextTurn { .. }
+        | Effect::BecomeCopyWhile { .. }
         | Effect::Cipher
         | Effect::CipherCastEncoded
         | Effect::Champion { .. }

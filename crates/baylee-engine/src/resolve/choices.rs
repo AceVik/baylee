@@ -37,7 +37,7 @@ fn offer_life_payment(
     })
 }
 
-fn counter_choice_recipients(
+pub(super) fn counter_choice_recipients(
     state: &GameState,
     res: &Resolution,
     you: PlayerId,
@@ -179,16 +179,22 @@ pub(super) fn exec_choice(
             }
             let own_kinds: Vec<baylee_cards_dsl::CounterKind>;
             let choices = if choices.is_empty() {
-                let [only] = objects.as_slice() else {
-                    return None;
+                own_kinds = match (objects.as_slice(), players.as_slice()) {
+                    ([only], []) => state
+                        .object(only.object)?
+                        .counters
+                        .iter()
+                        .filter(|(_, count)| *count > 0)
+                        .map(|(kind, _)| kind)
+                        .collect(),
+                    ([], [only]) => state.players[usize::from(only.get())]
+                        .counters()
+                        .into_iter()
+                        .filter(|(_, count)| *count > 0)
+                        .map(|(kind, _)| kind)
+                        .collect(),
+                    _ => return None,
                 };
-                own_kinds = state
-                    .object(only.object)?
-                    .counters
-                    .iter()
-                    .filter(|(_, count)| *count > 0)
-                    .map(|(kind, _)| kind)
-                    .collect();
                 if own_kinds.is_empty() {
                     return None;
                 }

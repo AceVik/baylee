@@ -789,7 +789,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
             facts.makes.add(Stuff::BOARD);
             facts.makes.add(Stuff::GRAVEYARD);
         }
-        Effect::Proliferate => {
+        Effect::Proliferate | Effect::AnotherCounterOfEachKind { .. } => {
             facts.reads.add(Stuff::COUNTERS);
             facts.makes.add(Stuff::COUNTERS);
         }

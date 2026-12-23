@@ -817,6 +817,18 @@ pub enum Amount {
     /// later (CR 702.139b, 903.6). A constant of the game.
     StartingDeckSize(super::PlayerRel),
     // End of lane mixed2.
+    // --- lane "values" ---
+    /// Spells matching `filter` as they were cast that players matching
+    /// `caster` cast this turn, other than this spell or the one this
+    /// permanent was: Soul Reap's "if you've cast another black spell this
+    /// turn". Appended to preserve replay identities.
+    OtherSpellsCastThisTurn {
+        /// What the spell was as it became cast.
+        filter: &'static Filter,
+        /// Who cast it, relative to "you".
+        caster: super::PlayerRel,
+    },
+    // --- end of lane "values" ---
 }
 
 /// The kinds of subtype [`Amount::SubtypesAmong`] counts (CR 205.3).
