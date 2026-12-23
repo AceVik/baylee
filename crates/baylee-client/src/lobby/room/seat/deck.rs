@@ -3,7 +3,7 @@
 use super::*;
 use crate::hud::glyph::DICE;
 use crate::lobby::room::aidecks::{self, Press as Pick};
-use client_core::lobby::ListedDeck;
+use client_core::lobby::{ListedDeck, tablerules};
 
 /// Font Awesome's thumbtack: one deck, always the same.
 const PIN: char = '\u{f08d}';
@@ -48,7 +48,7 @@ pub(super) fn local_deck(chair: Chair<'_>) -> Option<&client_core::lobby::DeckSu
     found.next().is_none().then_some(deck)
 }
 
-fn warning(chair: Chair, format: Option<&str>) -> Option<String> {
+fn warning(chair: Chair, game: &GameSummary, format: Option<&str>) -> Option<String> {
     let lang = chair.kit.lang();
     if chair.seat.off_list {
         return Some(Phrase::RoomOffList.text(lang).into());
@@ -57,12 +57,10 @@ fn warning(chair: Chair, format: Option<&str>) -> Option<String> {
     if warned.is_some_and(baylee_cardtext::DeckWarning::against_the_deck) {
         return Some(Phrase::RoomDeckWarnings.text(lang).into());
     }
-    let format = format?;
-    (!client_core::lobby::play::fits(format, &chair.seat.format)).then(|| {
-        Phrase::RoomOtherFormat.fill(
-            lang,
-            &[&client_core::lobby::shelf::format_label(lang, format)],
-        )
+    format?;
+    (!tablerules::admits(game, &chair.seat.format)).then(|| {
+        let theirs = tablerules::table_words(lang, game).unwrap_or_default();
+        Phrase::RoomOtherFormat.fill(lang, &[&theirs])
     })
 }
 
@@ -551,7 +549,7 @@ pub(super) fn summary(
     let format = client_core::lobby::play::table_format(game).filter(|&f| {
         !seat.deck.is_empty() && !seat.format.is_empty() && f != client_core::lobby::play::DUEL
     });
-    let warning = warning(chair, format);
+    let warning = warning(chair, game, format);
     let face = deck_face(commands, chair, mine);
     if warning.is_some() {
         super::reasons::make_room(commands, face, kit);

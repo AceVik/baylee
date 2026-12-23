@@ -41,6 +41,7 @@ const PORTRAITS: &str = "offline-portraits.json";
 mod mcp;
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) mod migrate;
+mod rules;
 mod sets;
 #[cfg(any(test, all(feature = "dev-control", not(target_arch = "wasm32"))))]
 mod showcase;
@@ -236,6 +237,9 @@ struct Room {
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     pairing: Option<mcp::Opening>,
     setup: baylee_core::preset::RoomSetup,
+    /// What the host holds decks to. It names no list: those are a gateway's,
+    /// and a format's own bans are the ones compiled in.
+    rules: baylee_cardtext::RulesPick,
     name: String,
     chairs: Vec<Chair>,
     /// Set by the start button. The lobby watches for it through the game
@@ -545,6 +549,7 @@ impl Offline {
             | LobbyRequest::ChooseRoomList { .. } => {
                 LobbyEvent::Failed(Phrase::ListNeedsGateway.text(lang).to_string())
             }
+            LobbyRequest::ChooseRoomRules { rules, .. } => self.rule(rules, lang),
             LobbyRequest::CreateGame {
                 deck_id,
                 mode,
@@ -845,6 +850,7 @@ impl Offline {
             #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
             pairing: None,
             setup: baylee_core::preset::RoomSetup::default(),
+            rules: baylee_cardtext::RulesPick::default(),
             name,
             chairs: seats,
             playing: false,
@@ -1000,6 +1006,14 @@ impl Offline {
         if room.places.offers.iter().any(|o| o.setup) {
             return LobbyEvent::Failed(Phrase::RoomResolveSeats.text(lang).into());
         }
+        if let Some(at) = self.turned_away(room) {
+            let deck = self.deck_line(room, at, &room.chairs[at]);
+            return LobbyEvent::Failed(format!(
+                "{deck}: {} {}",
+                Phrase::RulesStrictHelp.text(lang),
+                Phrase::RulesRefusedAdvice.text(lang)
+            ));
+        }
         // Drawn here and kept only with the start itself: a start refused
         // below leaves the sets as they were.
         let drawn: Vec<Option<String>> = room.chairs.iter().map(Chair::draw).collect();
@@ -1128,10 +1142,16 @@ impl Offline {
             .get(room.keyboard)
             .filter(|_| room.setup.format.is_host())
             .and_then(|host| self.chair_deck(room, room.keyboard, host));
-        let mut format = host
-            .map(StoredDeck::format)
-            .filter(|f| f != baylee_cards::formats::FREEFORM)
-            .unwrap_or_else(|| deck.format());
+        let declared = deck.format();
+        let admitted = room.admitted(deck, &declared);
+        let mut format = admitted
+            .map(|one| one.format.clone())
+            .or_else(|| {
+                host.map(StoredDeck::format)
+                    .filter(|f| f != baylee_cards::formats::FREEFORM)
+            })
+            .unwrap_or(declared);
+        let bans = admitted.and_then(|one| one.bans).unwrap_or(room.rules.bans);
         if room.setup.two_headed_giant {
             if room.setup.starting_life == 60 {
                 format = "commander".into();
@@ -1139,12 +1159,14 @@ impl Offline {
                 format = "freeform".into();
             }
         }
-        let mut report = client_core::deckcheck::saved_report(
+        let lifted = baylee_cardtext::ListRules::default();
+        let mut report = client_core::deckcheck::saved_report_under(
             &format,
             &deck.cards,
             &deck.sideboard,
             &deck.commanders,
             None,
+            (bans == baylee_cardtext::BansFrom::None).then_some(&lifted),
         );
         for problem in self.team_problems(room, at, deck, &format) {
             if !report.problems.contains(&problem) {
@@ -1160,7 +1182,15 @@ impl Offline {
             places: (!room.playing).then(|| room.places.clone()),
             team_names: Some(room.team_names.clone()),
             local_team_names: None,
-            rules: client_core::lobby::TableRules::default(),
+            rules: client_core::lobby::TableRules {
+                format: None,
+                list: None,
+                terms: Some(client_core::lobby::tablerules::terms_of(
+                    &room.rules,
+                    &[],
+                    None,
+                )),
+            },
             id: ROOM.to_string(),
             name: room.name.clone(),
             host: Some(Phrase::You.text(lang).to_string()),
@@ -1172,7 +1202,8 @@ impl Offline {
                 || baylee_core::preset::two_headed_giant_teams(room.chairs.iter().map(|c| c.team)))
                 && room.chairs.iter().enumerate().all(|(at, c)| {
                     room.ready(at, c) && !self.possible_decks(room, at, c).is_empty()
-                }),
+                })
+                && self.turned_away(room).is_none(),
             rematch: false,
             setup: room.setup.clone(),
             clock: None,
@@ -1188,7 +1219,10 @@ impl Offline {
                     seat: at as u32,
                     guest: false,
                     removable: false,
-                    off_list: false,
+                    off_list: room.rules.strict
+                        && self
+                            .deck_warning(room, at, chair)
+                            .is_some_and(|warning| !warning.problems.is_empty()),
                     deck_warning: self.deck_warning(room, at, chair),
                     kind: chair.kind,
                     ai: (chair.kind == SeatKind::Ai).then(|| chair.ai.clone()),

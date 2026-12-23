@@ -5125,14 +5125,16 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
   "/lobby/games/{id}/list":
     post:
-      summary: Pick a room's list and format
+      summary: Pick a room's formats and lists
       description: |-
-        The host's. With a list, a deck it rejects cannot sit down,
-        and the player is told exactly why; with none, everything may. A change
-        takes back every chair's ready, because it is not the table they said yes
-        to. A deck already seated that the new list rejects stays in its chair and
-        is refused at its next ready. Answers the whole listing as the caller sees
-        it.
+        The host's: which formats the table admits, whose bans hold
+        for each (the format's own, a list's or none), and whether they must be
+        kept. Where they must, a deck that breaks them cannot sit down, and the
+        player is told exactly why; else its chair warns and the game starts all
+        the same. A change takes back every chair's ready, because it is not the
+        table they said yes to. A deck already seated that the new rules reject
+        stays in its chair and is refused at its next ready. Answers the whole
+        listing as the caller sees it.
       operationId: choose_room_list
       tags:
       - Lobby
@@ -5159,7 +5161,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/LobbyListing"
         "400":
-          description: A format that does not read as a key, or that is not the list's
+          description: "A format that does not read as a key or comes twice, more than 8 of them, a list of another format than the one it is for, `bans: list` without a list, or `rules` beside `list_id` or `format`"
           content:
             application/json:
               schema:
@@ -5203,7 +5205,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
     get:
-      summary: The list a table holds decks to
+      summary: A list a table holds decks to
       description: |-
         For those at the table: its list and every card on it, as
         the room holds it. A running game answers the version it froze. Nothing
@@ -5216,6 +5218,14 @@ paths:
         in: path
         required: true
         description: The game's id
+        schema:
+          type: string
+      - name: format
+        in: query
+        required: false
+        description: >-
+          The list for decks of this format, by Scryfall's key; absent, the one that
+          holds for every deck, else the first.
         schema:
           type: string
       security:
@@ -5242,7 +5252,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "404":
-          description: No such game, or the table has no list
+          description: No such game, or the table has no such list
           content:
             application/json:
               schema:
@@ -8674,6 +8684,14 @@ components:
       - two_hosts
       - own_rules
       description: Why an administrator may not follow a game, or not end it.
+    BansFrom:
+      type: string
+      enum:
+      - format
+      - none
+      - list
+      default: format
+      description: "Which bans hold for a deck: `format`, the ones its format has itself; `none`, only the format's size and card pool; `list`, what a list says instead of the format's own bans."
     Batch:
       type: object
       properties:
@@ -11814,6 +11832,45 @@ components:
       - Custom
       default: Commander
       description: Supported game formats.
+    FormatPick:
+      type: object
+      properties:
+        format:
+          type: string
+          description: The format, by Scryfall's key.
+        bans:
+          anyOf:
+          - $ref: "#/components/schemas/BansFrom"
+          - type: "null"
+          description: The bans of this format; absent for the table's.
+        list_id:
+          type:
+          - string
+          - "null"
+          description: "With `bans: list`, the list, which is for this format or for `freeform`."
+      required:
+      - format
+      additionalProperties: false
+      description: A format the table admits, with bans of its own where they are not the table's.
+    FormatTerms:
+      type: object
+      properties:
+        format:
+          type: string
+          description: The format, by Scryfall's key.
+        bans:
+          anyOf:
+          - $ref: "#/components/schemas/BansFrom"
+          - type: "null"
+          description: The bans of this format; absent for the table's.
+        list:
+          anyOf:
+          - $ref: "#/components/schemas/HeldList"
+          - type: "null"
+          description: "The list, with `bans: list`."
+      required:
+      - format
+      description: A format the table admits.
     FriendRequest:
       type: object
       properties:
@@ -12345,6 +12402,35 @@ components:
       allOf:
       - $ref: "#/components/schemas/Build"
       description: "`GET /health`."
+    HeldList:
+      type: object
+      properties:
+        id:
+          type:
+          - string
+          - "null"
+          description: Its id, for the host to send again; left out for everyone else.
+        builtin:
+          type: boolean
+          description: Whether it is an official list.
+        name:
+          type:
+          - string
+          - "null"
+          description: >-
+            Its name; an official list's is its format's key, and an own list's is left out
+            for anyone not at the table.
+        version:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: >-
+            The version a running game froze, or the one a waiting room last read; left out
+            for anyone not at the table.
+      description: >-
+        A list a table has. Anyone who sees the table sees that it has one; what an own
+        list is called only those at the table.
     HiddenViolation:
       type: string
       enum:
@@ -13954,7 +14040,21 @@ components:
           type:
           - string
           - "null"
-          description: Official ban-list title, or `custom` for a host-defined list.
+          description: >-
+            Official ban-list title, or `custom` for a host-defined list. Of several the
+            first, and then every admitted format has its own.
+        admitted_formats:
+          type: array
+          items:
+            type: string
+          description: >-
+            The formats whose decks may play here, by key. Empty, the table goes by
+            `format_policy`.
+        deck_rules_strict:
+          type: boolean
+          description: >-
+            Whether a deck that breaks its format or its ban list is turned away; else its
+            seat is warned and plays.
         seats:
           type: array
           items:
@@ -15660,8 +15760,8 @@ components:
           - string
           - "null"
           description: >-
-            An official list or one of the host's own (`GET /banlists`); `null` for none,
-            and then every deck may sit down.
+            An official list or one of the host's own (`GET /banlists`), which every deck
+            must keep to.
         format:
           type:
           - string
@@ -15670,9 +15770,14 @@ components:
             The format the table plays, by Scryfall's key. With a list it must be the
             list's, unless the list is `freeform`; absent, it is the list's. Without a list this
             selects advisory format checks.
-      description: >-
-        The list a room holds decks to, and the format it plays. Both absent take any
-        list away and leave a table that takes every deck.
+        rules:
+          anyOf:
+          - $ref: "#/components/schemas/RulesPick"
+          - type: "null"
+          description: >-
+            The formats admitted, their bans, and whether they must be kept; not beside
+            `list_id` or `format`.
+      description: "What a room holds decks to. `rules` says all of it. `list_id` and `format` are what a client before 0.5.0 sends: a list that must be kept, or a format that is only warned about, and all of it absent leaves a table that takes every deck."
     RoomSeatSetup:
       type: object
       properties:
@@ -15913,6 +16018,32 @@ components:
       - games
       - relay
       description: One sample, as `GET /admin/metrics` shows it.
+    RulesPick:
+      type: object
+      properties:
+        formats:
+          type: array
+          items:
+            $ref: "#/components/schemas/FormatPick"
+          description: "The formats admitted, by Scryfall's key, at most 8. None leaves the table to its setup: the format of the host's deck, or every deck by its own at a `mixed` table."
+        bans:
+          $ref: "#/components/schemas/BansFrom"
+          description: The bans of every format that names none of its own.
+          default: format
+        list_id:
+          type:
+          - string
+          - "null"
+          description: "With `bans: list`, an official list or one of the host's own (`GET /banlists`), or one this table already has."
+        strict:
+          type: boolean
+          description: >-
+            Whether a deck that breaks them is turned away. Off, the table is told and
+            plays all the same.
+      additionalProperties: false
+      description: >-
+        The formats a table admits, the bans that hold for them and whether they must
+        be kept.
     SearchHit:
       type: object
       properties:
@@ -16650,18 +16781,52 @@ components:
           type:
           - string
           - "null"
-          description: The format the host says the table plays, by Scryfall's key; `null` for none.
+          description: >-
+            The one format the host says the table plays, by Scryfall's key; `null` for
+            none, and for several.
         list:
           anyOf:
           - $ref: "#/components/schemas/TableList"
           - type: "null"
-          description: The list a deck must keep to; `null` for none.
+          description: >-
+            The one list every deck must keep to; `null` for none, for several, and where
+            the table only warns.
+        terms:
+          $ref: "#/components/schemas/TableTerms"
+          description: The formats admitted, the bans that hold for each and whether they must be kept.
       required:
       - format
       - list
+      - terms
       description: >-
-        What a table holds a deck to. A table with a list turns a deck it rejects away;
-        one without takes every deck.
+        What a table holds a deck to. `terms` says all of it; `format` and `list` say
+        it to a client before 0.5.0, as far as one format and one list that must be kept
+        can.
+    TableTerms:
+      type: object
+      properties:
+        formats:
+          type: array
+          items:
+            $ref: "#/components/schemas/FormatTerms"
+          description: "The formats admitted, in the host's order. Empty, the table goes by its setup: the format of the host's deck, or every deck by its own at a `mixed` table."
+        bans:
+          $ref: "#/components/schemas/BansFrom"
+          description: The bans of every format that names none of its own.
+          default: format
+        list:
+          anyOf:
+          - $ref: "#/components/schemas/HeldList"
+          - type: "null"
+          description: "The list, with `bans: list`."
+        strict:
+          type: boolean
+          description: >-
+            Whether a deck that breaks them is turned away; else its chair warns and the
+            game starts.
+      description: >-
+        What a table holds a deck to, in full. A gateway before 0.5.0 leaves it out,
+        and `format` and `list` beside it are then all there is.
     TagBody:
       type: object
       properties:

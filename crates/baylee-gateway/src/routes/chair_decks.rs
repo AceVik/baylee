@@ -9,7 +9,7 @@
 use super::submitted_deck::{SubmittedDeck, chosen};
 use super::{LobbyListing, hydrate_rules, loaded_deck, room_list, tables::owned};
 use crate::lobby::pool::{self, MAX_ROOM_TEXT, Pooled};
-use crate::lobby::{LobbyState, warnings::Terms};
+use crate::lobby::{LobbyState, rules::Terms};
 use crate::{
     Deck, Deserialize, ErrorBody, HeaderMap, Json, Path, Serialize, Shared, State, StatusCode,
     authed, db_down, err, listing, store,
@@ -168,12 +168,10 @@ pub(crate) async fn set(
             .games
             .get_mut(&id)
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such game"))?;
-        // The list can have changed while the decks were read. Its new form
-        // is met at the start in any case; here it is a plain answer.
-        if game.list.as_ref().map(|list| list.id) != guard.as_ref().map(|guard| guard.list.id)
-            && !decks.is_empty()
-        {
-            return Err(err(StatusCode::CONFLICT, "the table's list changed"));
+        // The rules can have changed while the decks were read. Their new
+        // form is met at the start in any case; here it is a plain answer.
+        if !decks.is_empty() {
+            room_list::same_rules(game, guard.as_ref())?;
         }
         holds(game, seat, &decks)?;
         let chair = &mut game.seats[seat];
@@ -190,9 +188,6 @@ pub(crate) async fn set(
         chair.said_ready = false;
         if let Some(delegate) = chair.delegate.as_mut().filter(|delegate| delegate.mcp) {
             delegate.ready = false;
-        }
-        if let Some(guard) = guard.as_ref().filter(|_| taken_back) {
-            guard.mark_alone(chair);
         }
         // Only whoever chose a deck says that its cards may be named.
         let confirmed = (!taken_back || own).then_some(seat);

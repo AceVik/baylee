@@ -11,6 +11,7 @@ mod keep;
 use super::{can_pick_deck, host_game};
 use crate::lobby::{LobbyState, Mailbox, Scrolled, deck_picker, dispatch};
 use baylee_client_core::i18n::{Lang, Phrase};
+use baylee_client_core::lobby::tablerules;
 use baylee_client_core::lobby::{
     DeckSummary, GameSeat, GameSummary, ListedDeck, LobbyEvent, LobbyRequest, SeatKind, Support,
     library::HouseDeck, play,
@@ -320,10 +321,13 @@ pub(in crate::lobby) fn summary(deck: &HouseDeck) -> DeckSummary {
     }
 }
 
-/// The format every deck of this table is held to; `None` where the table
+/// Whether this table names what formats its decks are of; one that does not
 /// takes any.
-pub(super) fn held_to(game: &GameSummary) -> Option<&str> {
-    play::held(play::table_format(game))
+pub(super) fn names_formats(game: &GameSummary) -> bool {
+    !game.rules.all().formats.is_empty()
+        || play::table_format(game).is_some_and(|format| {
+            format != play::DUEL && format != play::MIXED && format != "freeform"
+        })
 }
 
 /// Why an AI cannot have this deck at this table.
@@ -335,9 +339,11 @@ pub(in crate::lobby) fn refusal(
     if let Some(card) = deck.blocked.first() {
         return Some(card.sentence(lang));
     }
-    let format = held_to(game)?;
-    if !play::fits(format, &deck.format) {
-        let label = baylee_client_core::lobby::shelf::format_label(lang, format);
+    if !names_formats(game) {
+        return None;
+    }
+    if !tablerules::admits(game, &deck.format) {
+        let label = tablerules::table_words(lang, game).unwrap_or_default();
         return Some(Phrase::RoomOtherFormat.fill(lang, &[&label]));
     }
     breaks_its_format(deck).then(|| Phrase::DeckTileIllegal.text(lang).to_owned())

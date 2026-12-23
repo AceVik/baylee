@@ -58,7 +58,7 @@ fn running() -> LobbyGame {
     );
     game.host = Some("0190a000-0000-7000-8000-000000000001".into());
     game.name = "Evening".into();
-    game.format = Some("commander".into());
+    game.rules = crate::lobby::rules::RoomRules::of_pair(Some("commander".into()), None);
     game.allow_spectators = false;
     game.password_hash = Some("cc".repeat(32));
     game.next_seq = 2;

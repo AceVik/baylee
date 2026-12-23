@@ -6502,8 +6502,8 @@ POST   /banlists                   {name, format, copy_of?, entries?}: a new lis
 GET    /banlists/{id}              a list and every card on it
 PUT    /banlists/{id}              {name?, format?, entries?}: all of it or none
 DELETE /banlists/{id}              204
-POST   /lobby/games/{id}/list      {list_id?, format?}: the host picks
-GET    /lobby/games/{id}/list      the table's list, for those at the table
+POST   /lobby/games/{id}/list      {rules} or {list_id?, format?}: the host picks
+GET    /lobby/games/{id}/list      the table's list (`?format=` of several), for those at the table
 ```
 
 ```json
@@ -6539,20 +6539,63 @@ name is 1 to 60 characters; a format reads as a key (`freeform` for none).
 `version` counts up with the cards and the format, not with a rename, and an
 ingest that changes nothing moves nothing.
 
-**A table.** `POST …/list` is the host's: a list the host may read, or `null` for
-none, and the format (absent: the list's; with a list it must be the list's unless
-that is `freeform`). A change takes back every chair's ready. The listing says, on
-every row:
+**A table.** `POST …/list` is the host's. It says which formats the table admits,
+whose bans hold for each, and whether they must be kept:
 
 ```json
-"rules": {"format": "commander",
-          "list": {"builtin": false, "name": null, "version": null, "frozen": false}}
+{"rules": {"formats": [{"format": "modern"},
+                       {"format": "commander", "bans": "list", "list_id": "019…"},
+                       {"format": "pauper", "bans": "none"}],
+           "bans": "format", "strict": false}}
 ```
+
+- `formats`: at most 8, each once. None leaves the table to its setup, as it always
+  was: every deck to the format of the host's deck, or at a `mixed` table each to its
+  own.
+- `bans` (`baylee_cardtext::BansFrom`): `format`, the format's own; `none`, only its
+  size and card pool; `list`, what `list_id` says in the place of the format's bans.
+  It stands for every format without a `bans` of its own. A format's own list is for
+  that format or for `freeform`; the one for all may be any.
+- `strict`: a deck that breaks them is turned away. Off, its chair warns and the game
+  starts all the same.
+- A list is one the host may read, or one the table already has: a room handed on
+  with its first host's list stays as it is when the next one changes the rest.
+
+`{list_id?, format?}` is the same from a client before 0.5.0, and never sent beside
+`rules` (`400`): a list is one format, strict (absent, the format is the list's; it
+must be the list's unless that is `freeform`), a format alone only warns, and neither
+takes it all away. A change of any kind takes back every chair's ready. The listing
+says, on every row:
+
+```json
+"rules": {"format": null, "list": null,
+          "terms": {"formats": [{"format": "modern"},
+                                {"format": "commander", "bans": "list",
+                                 "list": {"builtin": false}}],
+                    "bans": "format", "strict": false}}
+```
+
+`terms` (`baylee_cardtext::TableTerms`) is all of it; an absent field is left out. A
+gateway before 0.5.0 has no `terms` and takes no `rules`: it passes over the field
+and takes the table's list away, so a client that finds no `terms` on a row sends the
+two old fields. `format` and `list` stay for the clients that read only those:
+`format` is the one format admitted and `list`
+(`{"builtin": false, "name": null, "version": null, "frozen": false}`) the one list
+every deck must keep to. At a table they cannot describe (several formats, a list
+that only warns) they are `null`, which such a client reads as a table that takes
+every deck, and the gateway tells it at the door where that is not so.
+
+**Which format a deck is held to.** The one its player gave it, where the table admits
+it; any other deck to the first admitted format whose sizes it has (cards, sideboard,
+a commander or none), in the host's order. Its cards and the host's lists decide
+nothing here: a deck that moved to another format as a list is edited would tell the
+host what is in it. Two-Headed Giant reads every deck as Commander with sixty life and
+a Commander deck as `freeform` with thirty.
 
 Anyone who can see the table sees that it has a list and whether it is official,
 because deciding to sit down means knowing that. What an own list is called, its
 `version` and its cards are for those at the table (`GET …/list`, a `403` for
-anyone else). A room holds its own copy, read again before every check while it
+anyone else); its `id` is for the host alone, to send it again. A room holds its own copy, read again before every check while it
 waits: its owner editing the list reaches a waiting room, and deleting the list
 or the account leaves the room the copy it last read.
 
@@ -6560,15 +6603,14 @@ or the account leaves the room the copy it last read.
 format, the gateway's own and the one that counts. It stands at every door a deck
 comes through: `POST …/join` (after the password, so a locked room says nothing to
 a stranger), `POST …/seats/{seat}`, a seat bridge's own deck as it redeems its chair,
-`POST …/ready` and the start. Without a list, format violations are advisory.
+`POST …/ready` and the start. Only a `strict` table turns a deck away there.
 Missing catalog verdicts and an unknown shape do not refuse a casual seat.
 
 **Casual format warnings.** A claimed participant in a waiting room can see
 `seats[].deck_warning` in the HTTP and socket listings. A clean check omits
-the field. The gateway checks the format named for the table or, in a host
-room, the host deck's format. Mixed tables and tables without a named format
-use each deck's own format. A freeform host deck leaves that choice to the
-other seats. Two-Headed Giant supplies its variant's additional checks.
+the field. The gateway checks the format the deck is held to (above). A
+freeform host deck leaves that choice to the other seats. Two-Headed Giant
+supplies its variant's additional checks.
 
 ```json
 {"deck_warning":{"format":"standard","problems":[{"kind":"too_many_copies","card":229,"have":5,"limit":4}],"unchecked":false}}
@@ -6581,8 +6623,9 @@ command zone. `unchecked` signals incomplete catalog or shape coverage
 without sending any unchecked card identities. When the entire format
 column is unavailable, the response also sets `catalog_missing: true`.
 
-The public warning uses the ordinary format, independent of custom list
-overrides. Participants see the offending cards in the deck's declared
+Under a list its host wrote, the public warning holds a deck to the format's
+size and pool alone: that list stands in for the format's bans, and what it
+says of a deck goes to the deck's player only. Participants see the offending cards in the deck's declared
 format or one the player confirmed by selecting a deck or saying ready.
 After a host changes formats, the owner immediately sees the new card
 details. Other participants see size and leader counts, plus the reasons
@@ -6590,7 +6633,8 @@ in `hidden` once per category. Its possible values are `banned`, `restricted`,
 `not_legal`, `too_many_copies`, `outside_identity`, `leader` and `room_list`.
 The array is omitted when empty. A private house list can only add
 `room_list` to other participants' warnings, regardless of which cards or
-how many it affects. This gives no more information than `off_list`.
+how many it affects. `off_list` is `true` only where the table is `strict`
+and would turn the chair's deck away.
 Observers, unclaimed rematch reservations and running games receive none.
 
 A deck turned away is a `409` that says why, to the player whose deck it is:
@@ -6606,10 +6650,10 @@ A deck turned away is a `409` that says why, to the player whose deck it is:
 for one that cannot. A seated deck the list later rejects stays in its chair and is
 refused at its next ready. At the start a deck that no longer passes loses its
 chair's ready and the `409` names the seat and never the cards: the host does not
-read another player's deck.
+read another player's deck. A table that only warns starts.
 
 **Frozen.** `POST …/start` writes the version the decks passed onto the game, and
-nothing reads the list for it again: an edit, a deletion or an ingest cannot reach
+nothing reads its lists for it again: an edit, a deletion or an ingest cannot reach
 a running game, whose row says `"frozen": true` and whose `GET …/list` answers that
 version. A rematch is a new game and reads the list afresh.
 

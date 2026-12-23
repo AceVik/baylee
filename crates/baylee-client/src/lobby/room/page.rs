@@ -235,13 +235,8 @@ pub(in crate::lobby) fn draw(
     crate::lobby::orders::stop(commands, back, &crate::lobby::orders::ROOM, "back");
     commands.entity(title).add_children(&[back, heading]);
     if !phone {
-        if let Some(format) = client_core::lobby::play::table_format(game) {
-            let b = crate::lobby::parts::badge(
-                commands,
-                kit,
-                &client_core::lobby::shelf::format_label(lang, format),
-                tokens::ACCENT,
-            );
+        if let Some(format) = client_core::lobby::tablerules::table_words(lang, game) {
+            let b = crate::lobby::parts::badge(commands, kit, &format, tokens::ACCENT);
             commands.entity(title).add_child(b);
         }
         if game.locked {
@@ -474,10 +469,11 @@ pub(in crate::lobby) fn draw(
     commands.entity(caption).insert(TextColor(tokens::GOLD));
     commands.entity(rail).add_child(caption);
     let chairs = draft.map_or(game.seats.len(), |d| d.chairs);
-    let format = client_core::lobby::play::table_format(game).map_or_else(
-        || Phrase::FormatFreeform.text(lang).to_string(),
-        |f| client_core::lobby::shelf::format_label(lang, f),
-    );
+    let admitted = client_core::lobby::tablerules::formats_words(lang, &game.rules.all())
+        .filter(|_| !setup.two_headed_giant);
+    let format = admitted
+        .or_else(|| client_core::lobby::tablerules::table_words(lang, game))
+        .unwrap_or_else(|| Phrase::FormatFreeform.text(lang).to_string());
     let mut lines = vec![
         (
             '\u{f0c0}',
@@ -708,9 +704,6 @@ pub(in crate::lobby) fn draw(
     }
     // Over the chair's sheet, which opens it too.
     seat::picker::draw(commands, root, state, kit, scroll, index);
-    if state.lists_sheet {
-        rules::chooser(commands, root, state, kit, index);
-    }
     rules::sheet(commands, root, state, kit);
     crate::lobby::play::sheet_over(commands, root, state, m, kit, scroll);
 }

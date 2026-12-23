@@ -15588,9 +15588,13 @@ Legacy gateways omit `places`, so their clients keep the usual roster.
 **The Create-table sheet (owner, 12.12.2026).** Two sections share the
 caption column of `lobby::form`. The table section holds name, chairs and
 access. For new online tables a sliding eye switch at the right of the chair
-count allows spectators by default. Offline there is no switch or password.
+count allows spectators by default. A password turns it off and taking the
+password out turns it on again, until the host has set the switch in this sheet
+(`TableDraft::watchable`). Offline there is no switch or password.
 The game section holds template, starting life, the new online table's
-decision clock, free mulligans and the loop rule with its explanation.
+decision clock, free mulligans, the loop rule with its explanation, and the
+line on formats and ban list with the button that opens their sheet
+(`docs/client-lobby.md`).
 The four template tiles keep their hover hints. The assistant stands above
 the form and marks the fields it filled. Compact frames stack captions
 above their controls and put two tiles in each row.

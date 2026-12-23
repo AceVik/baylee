@@ -88,6 +88,9 @@ pub struct Table {
     pub list: Option<Listed>,
     /// The format of the host's deck, as the listing has it.
     pub played: String,
+    /// The formats the table admits by name; none where it goes by its
+    /// host's deck or takes any.
+    pub admits: Vec<String>,
     /// What the teams are called.
     pub labels: TeamNames,
     /// Which seats are fixed and what is being asked; none where this room
@@ -273,6 +276,9 @@ impl Table {
                 .iter()
                 .find(|seat| seat.host)
                 .map_or_default(|seat| seat.format.clone()),
+            admits: (game.rules.all().formats.iter())
+                .map(|one| one.format.clone())
+                .collect(),
             labels: game.team_name_book().cloned().unwrap_or_default(),
             places: game.places.clone(),
             local,
@@ -323,12 +329,17 @@ impl Table {
             })
     }
 
-    /// The format every deck of this table is held to, if any.
+    /// The formats this table takes decks of; none where it takes any.
     #[must_use]
-    pub fn held(&self) -> Option<&str> {
+    pub fn held(&self) -> Vec<String> {
+        // Two-Headed Giant says itself what its decks are.
+        if !self.admits.is_empty() && !self.setup.two_headed_giant {
+            return self.admits.clone();
+        }
         let host = self.chairs.iter().find(|chair| chair.host);
         let host = host.map(|chair| (self.played.as_str(), chair.deck));
-        held(format_of(&self.setup, self.chairs.len(), host))
+        let one = held(format_of(&self.setup, self.chairs.len(), host));
+        one.map(str::to_owned).into_iter().collect()
     }
 
     fn fixed(&self) -> u8 {

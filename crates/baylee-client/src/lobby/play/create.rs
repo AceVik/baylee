@@ -311,6 +311,31 @@ fn loops(
     overview::row(commands, kit, columns, caption, &[choices, hint])
 }
 
+/// What the table holds a deck to, in the line the room will say of it, and
+/// the way to change it.
+fn table_rules(
+    commands: &mut Commands,
+    kit: Kit,
+    state: &LobbyState,
+    draft: &TableDraft,
+    columns: bool,
+) -> Entity {
+    let caption = form::caption(commands, kit, Phrase::RulesFormats.text(kit.lang()));
+    let open = controls::button(
+        commands,
+        kit,
+        Phrase::RulesOpen.text(kit.lang()),
+        Weight::Secondary,
+        Live::Yes,
+        None,
+        Press::Room(crate::lobby::room::RoomPress::OpenLists),
+    );
+    orders::stop(commands, open, &orders::CREATE, "rules");
+    let said = state.lobby.draft_rules_line(draft);
+    let said = form::status(commands, kit, Tone::Plain, &said);
+    overview::row(commands, kit, columns, &[caption], &[open, said])
+}
+
 /// Keep the table and game settings visually separate.
 fn section(commands: &mut Commands, kit: Kit, rows: &[Entity], accent: Color) -> Entity {
     let compact = stacked(kit) || kit.m.touch();
@@ -455,8 +480,8 @@ pub(super) fn create_sheet(
     }
     let caption = marked(commands, Phrase::SheetPlayers.text(lang), Filled::Players);
     let player_row = if state.can_play_online() && !editing {
-        let locked = !state.lobby.room_password().is_empty();
-        let watch = spectator_toggle(commands, kit, state, draft.watched(locked));
+        let watchable = draft.watchable(lobby.field(Field::RoomPassword));
+        let watch = spectator_toggle(commands, kit, state, watchable);
         if columns || (stacked && kit.m.touch()) {
             overview::row(commands, kit, columns, &caption, &[players, watch])
         } else {
@@ -551,6 +576,7 @@ pub(super) fn create_sheet(
     group.push(inputs::mulligans(commands, kit, metrics, state, draft));
     let caption = marked(commands, Phrase::CreateLoops.text(lang), Filled::Loops);
     group.push(loops(commands, kit, draft.loop_policy, &caption, columns));
+    group.push(table_rules(commands, kit, state, draft, columns));
     let rules = section(commands, kit, &group, tokens::GOLD);
     if columns {
         body.push(

@@ -406,11 +406,13 @@ caller's reads as no list at all on every route, and nothing says whose one is: 
 owner is personal data (`docs/privacy.md` §"Ban lists"). Limits: 50 lists an account,
 2000 cards a list, a name of 60 characters.
 
-**The lobby.** The host picks one list or none, and the format (`POST …/list`). With a
-list, a deck it rejects cannot sit down at any door (join, the chair, ready, start)
-and its player reads why: the refusal is a `409` carrying every `Problem`, which the
-client words in the sheet over whatever screen the deck came from. With none,
-everything may. A room holds its own copy of the list, read again before every check
+**The lobby.** The host picks which formats the table admits, whose bans hold for each
+(the format's own, a list, none) and whether they must be kept or only warn (`POST
+…/list`; owner, 23 December 2026). Where they must, a deck they reject cannot sit down
+at any door (join, the chair, ready, start) and its player reads why: the refusal is a
+`409` carrying every `Problem`, which the client words in the sheet over whatever
+screen the deck came from. Else the chair wears the icon with the same reasons and the
+game starts. Ranked keeps its lists always and has no such choice. A room holds its own copy of the list, read again before every check
 while it waits. A deck already seated stays in its chair when a list is chosen over
 it; the listing marks it `off_list` and the room says so in place of "fits", until
 its next ready refuses it or another deck takes its place. Anyone who can see the table sees that it has a list; its name and

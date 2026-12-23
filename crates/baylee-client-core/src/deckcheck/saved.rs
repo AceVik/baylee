@@ -3,7 +3,7 @@
 use crate::deckbuilder::{MAX_DECK_CARDS, MAX_DECK_LINES};
 use crate::lobby::DeckLegality;
 use baylee_cards::decks::{DeckCard, LoadedDeck};
-use baylee_cards::formats::{self, PoolFacts, Report, Rules, Standing};
+use baylee_cards::formats::{self, ListRules, PoolFacts, Report, Rules, Standing};
 use baylee_core::{deckrow, ids::CardIndex};
 
 /// Recheck the stored rows against the active catalog, where available.
@@ -37,6 +37,20 @@ pub fn saved_report(
     commanders: &[String],
     facts: Option<&PoolFacts>,
 ) -> Report {
+    saved_report_under(format, main, sideboard, commanders, facts, None)
+}
+
+/// [`saved_report`] with a list in the place of the format's bans; an empty
+/// one lifts them.
+#[must_use]
+pub fn saved_report_under(
+    format: &str,
+    main: &[String],
+    sideboard: &[String],
+    commanders: &[String],
+    facts: Option<&PoolFacts>,
+    list: Option<&ListRules>,
+) -> Report {
     saved_overview(
         main,
         sideboard,
@@ -45,7 +59,7 @@ pub fn saved_report(
         Some(Rules {
             format,
             facts,
-            list: None,
+            list,
         }),
     )
     .0

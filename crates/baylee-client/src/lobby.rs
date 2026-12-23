@@ -375,10 +375,12 @@ pub struct LobbyState {
     pub(crate) covered: bool,
     /// The room's chair sheet (a language model, desktop builds), by seat.
     pub(crate) chair_sheet: Option<u32>,
-    /// Whether the host's choice of a list stands open.
+    /// Whether the host's choice of formats and ban lists stands open.
     pub(crate) lists_sheet: bool,
     /// The sheet the page of ban lists stands in for (`bans`).
     pub(crate) bans_under: Option<bans::Under>,
+    /// What it says of a room until it is applied (`room::table_rules`).
+    pub(crate) rules_draft: Option<client_core::lobby::play::TableDraft>,
     /// The chair sheet lists the gateway's hosted models instead.
     pub(crate) hosted_sheet: bool,
     /// The room's seats show their side as a chip that steps on (Set teams).
@@ -846,6 +848,7 @@ impl LobbyState {
             chair_sheet: None,
             lists_sheet: false,
             bans_under: None,
+            rules_draft: None,
             hosted_sheet: false,
             teams_edit: false,
             invite_copied: false,

@@ -89,6 +89,7 @@ fn table_format(state: &LobbyState) -> Option<String> {
     let list = rules.list.as_ref().filter(|list| list.builtin);
     list.and_then(|list| list.name.clone())
         .or_else(|| rules.format.clone())
+        .or_else(|| rules.all().formats.first().map(|one| one.format.clone()))
 }
 
 /// Closes the page and brings back the sheet it stood in for.

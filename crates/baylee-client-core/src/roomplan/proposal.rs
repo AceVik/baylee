@@ -138,7 +138,7 @@ impl Proposal {
                         continue;
                     }
                     let decks =
-                        self.deal(table.held(), own, named, *fitting, &mut dice, &mut dealt);
+                        self.deal(&table.held(), own, named, *fitting, &mut dice, &mut dealt);
                     let first = decks.first().map(|(id, _)| id);
                     let first = self.facts.decks.iter().find(|deck| Some(&deck.id) == first);
                     if own && let Some(deck) = first {
@@ -283,12 +283,12 @@ impl Proposal {
         })
     }
 
-    /// The decks a step names, and as many more that fit a table held to
-    /// `format`, the ones nobody here has yet first. The host's own chair
+    /// The decks a step names, and as many more that fit a table of
+    /// `formats`, the ones nobody here has yet first. The host's own chair
     /// gets one the table goes by already, where there is one.
     fn deal(
         &self,
-        format: Option<&str>,
+        formats: &[String],
         own: bool,
         named: &[u8],
         fitting: u8,
@@ -308,8 +308,8 @@ impl Proposal {
         for _ in 0..fitting {
             let free = |alike: bool| -> Vec<&Offered> {
                 let all = self.facts.decks.iter();
-                all.filter(|deck| deck.fits(own, format) && (deck.own || !old))
-                    .filter(|deck| !alike || deck.fits(false, format))
+                all.filter(|deck| deck.fits(own, formats) && (deck.own || !old))
+                    .filter(|deck| !alike || deck.fits(false, formats))
                     .filter(|deck| !decks.iter().any(|(id, _)| *id == deck.id))
                     .collect()
             };

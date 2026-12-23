@@ -8,7 +8,8 @@
 //! `Playing` ([`LobbyGame::deal`]); the set stays beside it for the rematch,
 //! which draws again.
 
-use super::warnings::{Review, Terms};
+use super::rules::Terms;
+use super::warnings::Review;
 use super::{LobbyGame, LobbySeat, SeatKind};
 use crate::store::Deck;
 use baylee_cards::decks::LoadedDeck;

@@ -15,6 +15,7 @@ mod sign_in;
 mod statements;
 mod status;
 mod table_list;
+mod table_rules;
 mod visibility;
 
 use super::*;

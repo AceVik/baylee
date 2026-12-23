@@ -184,20 +184,29 @@ pub(super) fn table(game: &lobby::LobbyGame) -> Table {
         preset: game.setup.clone(),
         format_policy: game.setup.format,
         mode: Mode::from_seats(&seats),
-        deck_format: game
-            .format
-            .clone()
-            .or_else(|| game.seats.first()?.deck_format().map(str::to_owned)),
+        deck_format: match &game.rules.formats[..] {
+            [] => game.seats.first().and_then(|seat| seat.deck_format()),
+            [one] => Some(one.format.as_str()),
+            _ => None,
+        }
+        .map(str::to_owned),
         engine_format: game.preset.as_ref().map(|preset| preset.format),
         decision_secs: Some(game.house_rules.decision_timeout_secs).filter(|secs| *secs != 0),
         reconnect_secs: Some(game.house_rules.reconnect_window_secs).filter(|secs| *secs != 0),
-        ban_list: game.list.as_ref().map(|list| {
+        ban_list: game.rules.list_for(None).map(|list| {
             if list.body.row.builtin {
                 list.body.row.name.clone()
             } else {
                 "custom".into()
             }
         }),
+        admitted_formats: game
+            .rules
+            .formats
+            .iter()
+            .map(|one| one.format.clone())
+            .collect(),
+        deck_rules_strict: game.rules.strict,
         seats,
     }
 }

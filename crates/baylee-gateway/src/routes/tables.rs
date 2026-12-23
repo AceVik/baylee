@@ -505,7 +505,7 @@ pub(crate) async fn try_start(
         if game.state != LobbyState::Waiting {
             return Ok(false);
         }
-        super::room_list::same_list(game, guard.as_ref())?;
+        super::room_list::same_rules(game, guard.as_ref())?;
         if game.all_ready() {
             super::participation::room(&lobby, id)?;
         }
@@ -553,7 +553,7 @@ pub(crate) async fn try_start(
         if game.state != LobbyState::Waiting || !game.all_ready() {
             return Ok(false);
         }
-        super::room_list::same_list(game, guard.as_ref())?;
+        super::room_list::same_rules(game, guard.as_ref())?;
         // Deck rows, per-copy choices, seats and setup must still match the
         // table that was checked outside this lock.
         if !plan.stands(&state.blocks, game)? {
@@ -563,10 +563,10 @@ pub(crate) async fn try_start(
         game.preset = Some(preset);
         game.state = LobbyState::Playing;
         game.started_at = Some(auth::now_secs());
-        // The version the decks passed, whatever an edit wrote meanwhile: it
-        // stands for this game from here on, and nothing reads it again.
+        // The versions the decks passed, whatever an edit wrote meanwhile:
+        // they stand for this game from here on, and nothing reads them again.
         if let Some(guard) = guard {
-            game.list = Some(guard.list);
+            game.rules = guard.frozen();
         }
     }
     // Outside the lobby lock: it spawns a task rather than doing the work, but

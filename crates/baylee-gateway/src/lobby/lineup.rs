@@ -7,6 +7,7 @@
 //! which copies no card, checks it outside, and asks under the lock again
 //! whether the table is still the one it checked.
 
+use super::rules::Terms;
 use super::{LobbyGame, LobbySeat, SeatKind};
 use crate::store::Deck;
 use crate::{ErrorBody, Json, StatusCode};
@@ -17,14 +18,16 @@ use std::sync::Arc;
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Lineup {
     chairs: Vec<Chair>,
-    /// At a Two-Headed Giant table, whether it plays with sixty life.
-    giant: Option<bool>,
+    /// What the table holds them to.
+    terms: Terms,
 }
 
 /// One chair of a [`Lineup`].
 #[derive(Clone, Debug, PartialEq)]
 struct Chair {
     decks: Vec<Taken>,
+    /// The format each was given by its player.
+    formats: Vec<String>,
     /// Whether somebody chose them; else the house plays its own deck.
     chosen: bool,
     /// Its partner at a Two-Headed Giant table.
@@ -61,18 +64,16 @@ pub(crate) type Decks = Vec<Vec<Arc<LoadedDeck>>>;
 impl Lineup {
     /// The decks at `game` now. Parses none and copies none that was read.
     pub(crate) fn of(game: &LobbyGame) -> Self {
-        let giant = game
-            .setup
-            .two_headed_giant
-            .then_some(game.setup.starting_life == 60);
+        let terms = game.terms();
         let chairs = game.seats.iter().enumerate().map(|(at, seat)| Chair {
             decks: seat.taken(),
+            formats: seat.formats(),
             chosen: seat.assigned(),
-            partner: giant.and_then(|_| game.giant_partner(at)),
+            partner: terms.giant.then(|| game.giant_partner(at)).flatten(),
         });
         Self {
             chairs: chairs.collect(),
-            giant,
+            terms,
         }
     }
 
@@ -92,9 +93,17 @@ impl Lineup {
         self.chairs.get(at)?.partner
     }
 
-    /// At a Two-Headed Giant table, whether it plays with sixty life.
-    pub(crate) fn giant(&self) -> Option<bool> {
-        self.giant
+    /// What the table holds its decks to.
+    pub(crate) const fn terms(&self) -> &Terms {
+        &self.terms
+    }
+
+    /// The format the chair at `at` says its deck number `deck` is for.
+    pub(crate) fn declared(&self, at: usize, deck: usize) -> &str {
+        let chair = self.chairs.get(at);
+        chair
+            .and_then(|chair| chair.formats.get(deck))
+            .map_or("commander", String::as_str)
     }
 
     /// Every deck read, those that were not yet included. One that does not
@@ -124,6 +133,14 @@ impl LobbyGame {
 }
 
 impl LobbySeat {
+    /// The formats of [`Self::taken`], in its order. The house's own deck has
+    /// no row to say one.
+    fn formats(&self) -> Vec<String> {
+        let one = self.deck.iter().filter(|_| self.pool.is_empty());
+        let set = self.pool.iter().map(|one| &*one.deck);
+        one.chain(set).map(|deck| deck.format.clone()).collect()
+    }
+
     /// Every deck the chair may play as things stand, as [`Lineup`] has it.
     fn taken(&self) -> Vec<Taken> {
         let taken = |deck: &Deck, read: Option<&Arc<LoadedDeck>>| {

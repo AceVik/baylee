@@ -58,9 +58,7 @@ impl Summary {
         if game.setup.two_headed_giant {
             details.push(Phrase::TemplateGiant.text(lang).to_owned());
         }
-        if let Some(format) = model::table_format(game) {
-            details.push(shelf::format_label(lang, format));
-        }
+        details.extend(client_core::lobby::tablerules::table_words(lang, game));
         details.push(model::life_label(
             lang,
             game.setup.starting_life,

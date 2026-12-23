@@ -7,7 +7,7 @@ use super::*;
 use crate::lobby::deck_picker::{self, Dialog, LeagueMark, StatusBadge, TileConfig};
 use crate::lobby::form::{self, Tone};
 use crate::lobby::room::aidecks::{self, Group, Press as Pick, Shelf};
-use client_core::lobby::{DeckSummary, Support, shelf};
+use client_core::lobby::{DeckSummary, Support};
 use std::borrow::Cow;
 
 /// Tiles on one page: the house offers some hundred decks.
@@ -137,8 +137,8 @@ pub(in crate::lobby::room) fn draw(
             aidecks::refusal(game, deck, lang).is_none()
         } else {
             deck.blocked.is_empty()
-                && aidecks::held_to(game)
-                    .is_none_or(|format| client_core::lobby::play::fits(format, &deck.format))
+                && (!aidecks::names_formats(game)
+                    || client_core::lobby::tablerules::admits(game, &deck.format))
         }
     };
     let found = sifted(chair, &all, fitting);
@@ -159,7 +159,7 @@ pub(in crate::lobby::room) fn draw(
     let page = state.deck_picker.page.min(pages.saturating_sub(1));
     let body = page_of(commands, chair, &shown, page);
 
-    let filter = aidecks::held_to(game).map(|_| {
+    let filter = aidecks::names_formats(game).then(|| {
         deck_picker::filter_button(
             commands,
             kit,
@@ -463,7 +463,7 @@ fn tile(
         }),
         _ => client_core::lobby::play::table_format(game)
             .filter(|&theirs| theirs != client_core::lobby::play::DUEL)
-            .and_then(|theirs| fit(theirs, deck, lang)),
+            .and_then(|_| fit(game, deck, lang)),
     };
     let press = if unmanned && (entry.shelf == Shelf::Shared || state.ai_decks.several()) {
         RoomPress::AiDecks(Pick::Pick(entry.shelf, entry.at))
@@ -500,11 +500,16 @@ fn tile(
 /// Whether a deck is of the table's format. Matching format names do not
 /// override the deck's verdict. A mismatch, on the other hand, is useful
 /// even for a draft.
-fn fit(theirs: &str, deck: &DeckSummary, lang: client_core::i18n::Lang) -> Option<StatusBadge> {
-    if !client_core::lobby::play::fits(theirs, &deck.format) {
+fn fit(
+    game: &GameSummary,
+    deck: &DeckSummary,
+    lang: client_core::i18n::Lang,
+) -> Option<StatusBadge> {
+    if !client_core::lobby::tablerules::admits(game, &deck.format) {
+        let theirs = client_core::lobby::tablerules::table_words(lang, game).unwrap_or_default();
         return Some(StatusBadge {
             icon: Some(parts::WARNING),
-            text: Phrase::RoomOtherFormat.fill(lang, &[&shelf::format_label(lang, theirs)]),
+            text: Phrase::RoomOtherFormat.fill(lang, &[&theirs]),
             color: tokens::GOLD,
         });
     }

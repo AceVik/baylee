@@ -206,7 +206,7 @@ fn create_values_replace_on_focus_and_reject_invalid_submissions() {
     enter(&mut app, Field::TableMulligans, "6");
     let state = app.world().resource::<LobbyState>();
     let (draft, _) = state.play.sheet.as_ref().unwrap();
-    assert!(draft.watched(false));
+    assert_eq!(draft.spectators, None);
     assert_eq!((draft.life, draft.mulligans), (37, 6));
     assert_eq!(draft.clock.seconds(&state.lobby.clocks()), Some(90));
     assert_eq!(state.lobby.field(Field::TableTime), "1:30");
@@ -1235,6 +1235,12 @@ fn a_format_change_retains_public_reasons_and_removes_private_names() {
         let seat = &mut games[0].seats[1];
         seat.deck = "Visitor".into();
         seat.deck_warning = Some(warning);
+        // A table that keeps to its rules; one that only warns calls no
+        // deck illegal.
+        games[0].rules.terms = Some(baylee_cardtext::TableTerms {
+            strict: true,
+            ..baylee_cardtext::TableTerms::default()
+        });
         state.lobby.apply(LobbyEvent::Games(GameListing::of(games)));
         app.update();
         app.update();
@@ -1275,8 +1281,8 @@ fn a_format_change_retains_public_reasons_and_removes_private_names() {
 }
 
 /// A press keeps a deck's reasons in view, another one or `Esc` puts them
-/// away, and a press elsewhere lets them go. Without a ban list they say that
-/// the deck may be played.
+/// away, and a press elsewhere lets them go. At a table that only warns
+/// they say that the deck may be played.
 #[test]
 fn a_decks_reasons_stay_on_a_press_and_go_on_the_next_or_on_escape() {
     use crate::shellkit::controls::TooltipHold;
@@ -1296,7 +1302,7 @@ fn a_decks_reasons_stay_on_a_press_and_go_on_the_next_or_on_escape() {
         app.update();
         labels(app)
     };
-    let plays = Phrase::RoomDeckStillPlays.text(Lang::En).to_string();
+    let plays = Phrase::RulesLenientHelp.text(Lang::En).to_string();
     assert!(warn(&mut app, None).contains(&plays));
     let listed = client_core::lobby::TableList {
         builtin: true,
@@ -1370,32 +1376,87 @@ fn a_deck_off_the_list_is_not_said_to_fit() {
     assert!(!drawn.iter().any(|l| l == "fits"), "{drawn:?}");
 }
 
+/// What the Create-table sheet says of formats and bans is what the room it
+/// opens says of itself, also where no other rule of the table goes out first.
+#[test]
+fn a_new_table_keeps_the_rules_its_sheet_was_given() {
+    use crate::lobby::room::table_rules::RulesTap;
+
+    let mut app = headless();
+    app.insert_resource(crate::settings::ClientSettings::default());
+    app.world_mut().resource_mut::<LobbyState>().offline =
+        Some(super::offline::Offline::without_a_file());
+    tap_control(&mut app, "play offline", |p| {
+        *p == Press::Front(FrontPress::PlayOffline)
+    });
+    press(&mut app, Press::Play(PlayPress::CreateTable));
+    app.update();
+    press(&mut app, Press::Room(RoomPress::OpenLists));
+    app.update();
+    let modern = {
+        let lobby = &app.world().resource::<LobbyState>().lobby;
+        let formats = lobby.admittable_formats();
+        formats.iter().position(|format| format == "modern")
+    };
+    for tap in [
+        RulesTap::Format(modern.expect("Modern is offered")),
+        RulesTap::Strict(true),
+    ] {
+        press(&mut app, Press::Room(RoomPress::Rules(tap)));
+        app.update();
+    }
+    press(&mut app, Press::Room(RoomPress::CloseLists));
+    app.update();
+    let drawn = labels(&mut app);
+    let line = "Modern \u{b7} Ban list: Official \u{b7} Must be kept";
+    assert!(drawn.iter().any(|l| l == line), "{drawn:?}");
+    press(&mut app, Press::Play(PlayPress::Open));
+    for _ in 0..6 {
+        app.update();
+    }
+    let lobby = &app.world().resource::<LobbyState>().lobby;
+    let rules = lobby.games()[0].rules.all();
+    assert!(rules.strict);
+    assert_eq!(rules.formats.len(), 1);
+    assert_eq!(rules.formats[0].format, "modern");
+}
+
 /// A room says what it holds a deck to, its host may choose where a gateway
 /// holds lists, and those at the table read the list.
 #[test]
 fn a_room_says_what_it_holds_a_deck_to() {
+    use crate::lobby::room::table_rules::RulesTap;
+    use client_core::lobby::tablerules::BansChoice;
+
     let mut app = seated_in_a_room();
     let drawn = labels(&mut app);
     assert!(
-        drawn.iter().any(|l| l.contains("every deck may sit down")),
+        drawn
+            .iter()
+            .any(|l| l == "Ban list: Official \u{b7} Only a warning"),
         "{drawn:?}"
     );
-    assert!(
-        !presses(&mut app).contains(&Press::Room(RoomPress::OpenLists)),
-        "lists live on a gateway"
-    );
+    assert!(presses(&mut app).contains(&Press::Room(RoomPress::OpenLists)));
 
     // The same room as a gateway's.
     app.world_mut().resource_mut::<LobbyState>().offline = None;
     app.update();
     app.update();
-    assert!(presses(&mut app).contains(&Press::Room(RoomPress::OpenLists)));
-    app.world_mut().resource_mut::<LobbyState>().lists_sheet = true;
+    press(&mut app, Press::Room(RoomPress::OpenLists));
     app.update();
     app.update();
+    let state = app.world().resource::<LobbyState>();
+    assert!(state.lists_sheet && state.rules_draft.is_some());
+    assert!(state.lobby.room_draft().is_some(), "the host's own room");
     let found = presses(&mut app);
-    assert!(found.contains(&Press::Room(RoomPress::ChooseList(0, None))));
-    assert!(found.contains(&Press::Room(RoomPress::CloseLists)));
+    for wanted in [
+        Press::Room(RoomPress::Rules(RulesTap::Strict(true))),
+        Press::Room(RoomPress::Rules(RulesTap::Bans(None, BansChoice::None))),
+        Press::Room(RoomPress::CloseLists),
+        Press::Room(RoomPress::ApplyRules),
+    ] {
+        assert!(found.contains(&wanted), "{wanted:?} in {found:?}");
+    }
     // The page of ban lists stands in for the choice, and gives it back.
     let page = |press| Press::Shared(SharedPress::Bans(press));
     press(&mut app, page(crate::lobby::bans::BansPress::Open));
@@ -1403,7 +1464,7 @@ fn a_room_says_what_it_holds_a_deck_to() {
     assert!(state.lobby.bans_open() && !state.lists_sheet);
     press(&mut app, page(crate::lobby::bans::BansPress::Close));
     let state = app.world().resource::<LobbyState>();
-    assert!(!state.lobby.bans_open() && state.lists_sheet);
+    assert!(!state.lobby.bans_open() && state.lists_sheet && state.rules_draft.is_some());
     // Twenty-odd lists stand taller than a window: the sheet has to scroll,
     // or the last of them, a player's own, are out of reach.
     let scrolls = app
@@ -1414,6 +1475,10 @@ fn a_room_says_what_it_holds_a_deck_to() {
     assert!(scrolls, "the lists do not scroll");
     press(&mut app, Press::Room(RoomPress::CloseLists));
     assert!(!app.world().resource::<LobbyState>().lists_sheet);
+    assert!(
+        app.world().resource::<LobbyState>().rules_draft.is_none(),
+        "what was not applied is gone"
+    );
 
     // Those at the table read the cards.
     app.world_mut()

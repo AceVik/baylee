@@ -4,7 +4,7 @@
 use crate::assistant::TableLoops;
 use crate::assistant::steps::{Cannot, GameKind};
 use crate::i18n::Lang;
-use crate::lobby::play::fits;
+use baylee_cards::formats::{FREEFORM, same_format};
 use std::collections::BTreeMap;
 
 /// A deck the host may give.
@@ -27,16 +27,21 @@ pub struct Offered {
 }
 
 impl Offered {
-    /// Whether whoever has the chair may be given it, at a table held to
-    /// `format`. The host's own chair takes a deck of any format, as it does
-    /// in the picker.
-    pub(super) fn fits(&self, own_chair: bool, format: Option<&str>) -> bool {
+    /// Whether whoever has the chair may be given it, at a table that takes
+    /// decks of `formats` alone, or of any where it names none. The host's own
+    /// chair takes a deck of any format, as it does in the picker.
+    pub(super) fn fits(&self, own_chair: bool, formats: &[String]) -> bool {
         !self.blocked
             && if own_chair {
                 self.own
             } else {
-                format.is_none_or(|format| fits(format, &self.format) && !self.illegal)
+                formats.is_empty()
+                    || !self.illegal && formats.iter().any(|format| self.is_of(format))
             }
+    }
+
+    fn is_of(&self, format: &str) -> bool {
+        format == FREEFORM || same_format(format, &self.format)
     }
 }
 

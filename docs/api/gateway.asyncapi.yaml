@@ -50706,6 +50706,14 @@ components:
       - building
       - house
       description: "What a client says it is doing, which the gateway cannot see itself: `building` (in the deck builder) or `house` (playing the house AI in a local game)."
+    BansFrom:
+      type: string
+      enum:
+      - format
+      - none
+      - list
+      default: format
+      description: "Which bans hold for a deck: `format`, the ones its format has itself; `none`, only the format's size and card pool; `list`, what a list says instead of the format's own bans."
     ControlAction:
       type: string
       enum:
@@ -51236,6 +51244,25 @@ components:
           type: string
         description: Profiles' ids, in the order they take over.
       description: One profile's id, or a list of them in the order they take over.
+    FormatTerms:
+      type: object
+      properties:
+        format:
+          type: string
+          description: The format, by Scryfall's key.
+        bans:
+          anyOf:
+          - $ref: "#/components/schemas/BansFrom"
+          - type: "null"
+          description: The bans of this format; absent for the table's.
+        list:
+          anyOf:
+          - $ref: "#/components/schemas/HeldList"
+          - type: "null"
+          description: "The list, with `bans: list`."
+      required:
+      - format
+      description: A format the table admits.
     Frame:
       type: object
       oneOf:
@@ -51651,6 +51678,35 @@ components:
       - inviter
       - at
       description: An invite to a group, as the invitee sees it.
+    HeldList:
+      type: object
+      properties:
+        id:
+          type:
+          - string
+          - "null"
+          description: Its id, for the host to send again; left out for everyone else.
+        builtin:
+          type: boolean
+          description: Whether it is an official list.
+        name:
+          type:
+          - string
+          - "null"
+          description: >-
+            Its name; an official list's is its format's key, and an own list's is left out
+            for anyone not at the table.
+        version:
+          type:
+          - integer
+          - "null"
+          format: int64
+          description: >-
+            The version a running game froze, or the one a waiting room last read; left out
+            for anyone not at the table.
+      description: >-
+        A list a table has. Anyone who sees the table sees that it has one; what an own
+        list is called only those at the table.
     HiddenViolation:
       type: string
       enum:
@@ -53250,18 +53306,52 @@ components:
           type:
           - string
           - "null"
-          description: The format the host says the table plays, by Scryfall's key; `null` for none.
+          description: >-
+            The one format the host says the table plays, by Scryfall's key; `null` for
+            none, and for several.
         list:
           anyOf:
           - $ref: "#/components/schemas/TableList"
           - type: "null"
-          description: The list a deck must keep to; `null` for none.
+          description: >-
+            The one list every deck must keep to; `null` for none, for several, and where
+            the table only warns.
+        terms:
+          $ref: "#/components/schemas/TableTerms"
+          description: The formats admitted, the bans that hold for each and whether they must be kept.
       required:
       - format
       - list
+      - terms
       description: >-
-        What a table holds a deck to. A table with a list turns a deck it rejects away;
-        one without takes every deck.
+        What a table holds a deck to. `terms` says all of it; `format` and `list` say
+        it to a client before 0.5.0, as far as one format and one list that must be kept
+        can.
+    TableTerms:
+      type: object
+      properties:
+        formats:
+          type: array
+          items:
+            $ref: "#/components/schemas/FormatTerms"
+          description: "The formats admitted, in the host's order. Empty, the table goes by its setup: the format of the host's deck, or every deck by its own at a `mixed` table."
+        bans:
+          $ref: "#/components/schemas/BansFrom"
+          description: The bans of every format that names none of its own.
+          default: format
+        list:
+          anyOf:
+          - $ref: "#/components/schemas/HeldList"
+          - type: "null"
+          description: "The list, with `bans: list`."
+        strict:
+          type: boolean
+          description: >-
+            Whether a deck that breaks them is turned away; else its chair warns and the
+            game starts.
+      description: >-
+        What a table holds a deck to, in full. A gateway before 0.5.0 leaves it out,
+        and `format` and `list` beside it are then all there is.
     TeamNames:
       type: object
       properties:

@@ -27,6 +27,7 @@ pub(super) mod places;
 pub(super) mod presets;
 mod rules;
 mod seat;
+pub(super) mod table_rules;
 pub(super) use seat::fit_set_faces;
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) use seat::install_deck_frames;
@@ -371,14 +372,20 @@ pub(crate) enum RoomPress {
     RoomDeck(usize, u32, usize),
     #[cfg(not(target_arch = "wasm32"))]
     PreviewSeat(u32),
-    /// Open the host's choice of a list.
+    /// Open the host's choice of formats and ban lists.
     OpenLists,
     /// Put it away.
     CloseLists,
-    /// Hold the room at this place to the list at that one, or to none.
+    /// A press on it.
+    Rules(table_rules::RulesTap),
+    /// Send what it says of this room.
+    ApplyRules,
+    /// Hold the room at this place, which this player hosts, to the list at
+    /// that one, or to none.
     ChooseList(usize, Option<usize>),
-    /// Read the table's list.
-    ReadList(usize),
+    /// Read the list of the table at this place, for the admitted format at
+    /// that one.
+    ReadList(usize, Option<usize>),
     /// Put the table's list away.
     CloseList,
     /// Toggle the deck choices for a seat.
@@ -803,31 +810,32 @@ impl RoomPress {
                 }
             }
             RoomPress::OpenLists => {
-                state.lists_sheet = true;
-                dispatch(state, mailbox, Some(LobbyRequest::ListBanlists));
+                scrolled.set(List::Check, 0.);
+                table_rules::open(state, mailbox);
             }
-            RoomPress::CloseLists => state.lists_sheet = false,
+            RoomPress::CloseLists => table_rules::close(state),
+            RoomPress::Rules(tap) => table_rules::press(state, tap),
+            RoomPress::ApplyRules => table_rules::apply(state, mailbox),
             RoomPress::ChooseList(index, at) => {
-                state.lists_sheet = false;
-                let id = at.and_then(|at| {
-                    state
-                        .lobby
-                        .builder()
-                        .lists()
-                        .get(at)
-                        .map(|row| row.id.clone())
+                let ours = state.lobby.games().get(index).is_some_and(|g| g.yours);
+                let draft = state.lobby.room_as_draft().filter(|_| ours);
+                let request = draft.and_then(|mut draft| {
+                    let list = at.and_then(|at| state.lobby.builder().lists().get(at));
+                    draft.hold_to(list);
+                    state.lobby.apply_rules(&draft)
                 });
-                let game = state.lobby.games().get(index).map(|g| g.id.clone());
-                let request = game.and_then(|game| state.lobby.choose_room_list(&game, id));
                 dispatch(state, mailbox, request);
             }
-            RoomPress::ReadList(index) => {
-                let game = state.lobby.games().get(index).map(|g| g.id.clone());
-                dispatch(
-                    state,
-                    mailbox,
-                    game.map(|game_id| LobbyRequest::LoadRoomList { game_id }),
-                );
+            RoomPress::ReadList(index, at) => {
+                let request = state.lobby.games().get(index).map(|game| {
+                    let rules = game.rules.all();
+                    let one = at.and_then(|at| rules.formats.get(at));
+                    LobbyRequest::LoadRoomList {
+                        game_id: game.id.clone(),
+                        format: one.map(|one| one.format.clone()),
+                    }
+                });
+                dispatch(state, mailbox, request);
             }
             RoomPress::CloseList => state.lobby.close_room_list(),
             RoomPress::CloseChair => state.close_chair(),

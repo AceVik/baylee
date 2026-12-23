@@ -317,6 +317,7 @@ impl Lobby {
         self.recent.clear();
         self.observations.clear();
         self.pending_setup = None;
+        self.pending_rules = None;
         self.performer = Performer::Nobody;
         self.decks.clear();
         self.games.clear();

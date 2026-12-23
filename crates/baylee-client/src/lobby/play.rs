@@ -407,11 +407,7 @@ fn sheets(
         picker(commands, root, state, kit, scrolled);
     }
     protected(commands, root, state, metrics, kit);
-    if let Some((draft, editing)) = &state.play.sheet {
-        create_sheet(
-            commands, root, state, metrics, kit, draft, *editing, scrolled,
-        );
-    }
+    sheet_over(commands, root, state, metrics, kit, scrolled);
 }
 
 /// Whether the tables stand over the lane: a window too narrow for one
@@ -802,6 +798,7 @@ pub(super) fn sheet_over(
             commands, root, state, metrics, kit, draft, *editing, scrolled,
         );
     }
+    super::room::table_rules::sheet(commands, root, state, kit, scrolled);
 }
 
 /// Opens the Create-table sheet: the name prefilled "<handle>'s table",
@@ -954,9 +951,9 @@ impl PlayPress {
                 }
             }
             PlayPress::Spectators => {
-                let locked = !state.lobby.room_password().is_empty();
+                let password = state.lobby.field(Field::RoomPassword).to_string();
                 if let Some((draft, _)) = state.play.sheet.as_mut() {
-                    draft.spectators = Some(!draft.watched(locked));
+                    draft.spectators = Some(!draft.watchable(&password));
                 }
             }
             PlayPress::LoopPolicy(policy) => {

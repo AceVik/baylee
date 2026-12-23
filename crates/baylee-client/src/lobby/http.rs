@@ -363,8 +363,18 @@ fn build_with_deck(
             ),
             Expect::Moved,
         ),
-        LobbyRequest::LoadRoomList { game_id } => (
-            ehttp::Request::get(format!("{base}/lobby/games/{game_id}/list")),
+        LobbyRequest::ChooseRoomRules { game_id, rules } => (
+            json_post(
+                &format!("{base}/lobby/games/{game_id}/list"),
+                &serde_json::json!({"rules": rules}),
+            ),
+            Expect::Moved,
+        ),
+        LobbyRequest::LoadRoomList { game_id, format } => (
+            ehttp::Request::get(match format {
+                Some(format) => format!("{base}/lobby/games/{game_id}/list?format={format}"),
+                None => format!("{base}/lobby/games/{game_id}/list"),
+            }),
             Expect::RoomList,
         ),
         LobbyRequest::LoadChairDecks { game_id } => (

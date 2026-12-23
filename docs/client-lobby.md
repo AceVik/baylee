@@ -1143,21 +1143,30 @@ replace the working version. House decks come from the selected host or the
 bundled catalog when playing without a gateway. Local gateway accounts,
 guests and offline players use their existing collection.
 
-A room says what it holds a deck to in its rules rail (`lobby/room/rules.rs`): the
-list, or that every deck may sit down; a running game adds the version it froze. The
-host's *Ban list…* opens a sheet of the official lists and their own, and a press
-picks one (`POST …/list`); those at the table read its cards through *Read the list*.
-To anyone not at the table an own list has no name, because a list is its owner's
+A room says what it holds a deck to in one line of its rules rail
+(`lobby/room/rules.rs`): the formats admitted, whose bans hold and whether they must
+be kept or only warn (`lobby::tablerules`); a running game adds the version it froze.
+The host's *Formats & ban list…* opens the sheet that sets them
+(`lobby/room/table_rules.rs`), and the Create-table sheet opens the same one: chips
+for the formats, chips for the ban list, one switch between *Only a warning* and
+*Must be kept*, and a row of its own for each format's list once several are
+admitted. Over a room it holds a draft until *Apply* (`POST …/list` with `rules`);
+over the Create-table sheet it writes into that sheet's draft, which goes out once the
+room is open. At a gateway before 0.5.0 a choice it cannot hold is said and not sent.
+Those at the table read a list's cards through *Read the list*, one button a list. To
+anyone not at the table an own list has no name, because a list is its owner's
 until a table uses it. A deck a table's list turns away is told why in a sheet over
 whatever screen it came from (`confirm::draw_refusal`, `Lobby::refusal_lines`), a
-sentence a reason, in the same words the deck builder uses. Offline there are no
-lists: they live on a gateway. The rules are `docs/banlists-and-formats.md`.
+sentence a reason, in the same words the deck builder uses, and what to do about it.
+Own lists live on a gateway: an offline room (`lobby/offline/rules.rs`) has the same
+formats and the same switch, with the bans compiled into the client or none. The
+rules are `docs/banlists-and-formats.md`.
 
 In casual rooms, a deck with format warnings carries a gold tab with the warning
 triangle on the leading edge of its field (`seat/reasons.rs`), and the deck list
 marks an unfit deck with the same plate. Its tooltip names the deck, the checked
 format and every reported problem in the reader's language, a line each; at a
-table without a ban list it adds that the deck may be played all the same. It
+table that only warns it adds that the deck may still play. It
 stands under its own seat and ends with it at the window's right edge. A missing
 card catalog alone raises no tab, because it is missing for every deck of the
 format: the rules panel says it once for the table, and a tooltip names it

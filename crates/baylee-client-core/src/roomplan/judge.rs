@@ -312,7 +312,7 @@ impl Proposal {
         } else {
             Reason::NoSeat
         })?;
-        let held = table.held().map(str::to_owned);
+        let held = table.held();
         let chair = &mut table.chairs[usize::from(seat)];
         if chair.kind == Kind::Person && !chair.you {
             return Err(Reason::Asked(Cannot::PlayerDeck));
@@ -320,7 +320,7 @@ impl Proposal {
         for (id, name) in decks {
             let deck = self.facts.decks.iter().find(|deck| deck.id == *id);
             let deck = deck.ok_or(Reason::NoDeck)?;
-            if !deck.fits(chair.you, held.as_deref()) {
+            if !deck.fits(chair.you, &held) {
                 return Err(Reason::DeckRefused(name.clone()));
             }
             if chair.you {
