@@ -11,10 +11,24 @@ many frames as the display offered.
 Android, iOS and the browser track interactive lobby and table frames
 separately. A 2.5 s sample below 43 fps enables relief. At least 12 s of
 successive samples at 56 fps or above restores the initial choice. Paused
-scenes, targets under 60 Hz and stalls above 250 ms cannot trigger relief.
-Explicit graphics settings take precedence. At the table this can replace
-multisampling with FXAA. In the lobby it can skip the film's extra detail
-pass. Text and controls keep their normal resolution.
+scenes, targets under 60 Hz and one or two frames above 250 ms cannot trigger
+relief; from the third in a row such frames count, or a table at three pictures
+a second would never get it. Explicit graphics settings take precedence. At the
+table this can replace multisampling with FXAA. In the lobby it can skip the
+film's extra detail pass. Text and controls keep their normal resolution.
+
+WebKit (Safari, every browser on an iPhone) starts with FXAA (23.12.2026): it
+computes a multisampled pixel once per sample, not at the edges alone. A bare
+page with one heavy shader at 3840 × 2160 on the M1 Max, median of seven:
+
+| | One sample | Four samples |
+|---|---|---|
+| WebKit | 15 ms | 58 ms |
+| Chrome | 16 ms | 17 ms |
+
+The two-seat table at that size in WebKit ran at 5 pictures a second with four
+samples and at 60 with FXAA (load average 40). WebGPU has no two samples: a page
+does not offer them, and draws FXAA where they were chosen before.
 
 The small-device card image budget is 96 MiB. Six speculative loads can
 run at a time, reduced to two from 72 MiB onward. Visible requests do not

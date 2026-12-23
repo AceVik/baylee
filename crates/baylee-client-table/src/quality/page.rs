@@ -47,6 +47,26 @@ fn read_name() -> Option<String> {
     Some(name)
 }
 
+/// Whether multisampling costs its number of samples here.
+///
+// PLATFORM(browser): WebKit computes every pixel of a multisampled picture
+// once per sample, over the whole picture and not at its edges alone: four
+// samples took 58 ms where one took 15, and 17 against 16 in Chrome on the
+// same graphics card (23.12.2026). The table ran at 5 pictures a second with
+// them and at 60 with FXAA. WebKit is Safari and every browser on an iPhone or
+// iPad, and says so only by its vendor.
+pub(super) fn shades_every_sample() -> bool {
+    thread_local!(static DEAR: OnceCell<bool> = const { OnceCell::new() });
+    // `web-sys` leaves this field out.
+    let vendor = || {
+        let of = web_sys::window()?.navigator();
+        web_sys::js_sys::Reflect::get(&of, &"vendor".into())
+            .ok()?
+            .as_string()
+    };
+    DEAR.with(|dear| *dear.get_or_init(|| vendor().is_some_and(|name| name.starts_with("Apple"))))
+}
+
 /// Refreshes watched for one measurement, a fifth of a second at 120 Hz.
 const BEATS: usize = 24;
 

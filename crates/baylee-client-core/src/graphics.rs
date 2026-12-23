@@ -108,6 +108,26 @@ impl AntiAliasing {
     /// Every choice, in the order a picker offers them.
     pub const ALL: [Self; 4] = [Self::Off, Self::Fxaa, Self::Msaa2, Self::Msaa4];
 
+    /// What a build can draw, in the settings' order. WebGPU has four samples
+    /// or one: a page asked for two never got its table past the curtain.
+    #[must_use]
+    pub const fn offered(web: bool) -> &'static [Self] {
+        if web {
+            &[Self::Off, Self::Fxaa, Self::Msaa4]
+        } else {
+            &Self::ALL
+        }
+    }
+
+    /// This choice where the build offers it, else the next cheaper one.
+    #[must_use]
+    pub const fn on(self, web: bool) -> Self {
+        match self {
+            Self::Msaa2 if web => Self::Fxaa,
+            other => other,
+        }
+    }
+
     /// Samples per pixel the main pass renders with.
     #[must_use]
     pub const fn samples(self) -> u32 {
@@ -1345,6 +1365,12 @@ mod tests {
     fn anti_aliasing_names_its_samples() {
         let samples: Vec<u32> = AntiAliasing::ALL.iter().map(|a| a.samples()).collect();
         assert_eq!(samples, [1, 1, 2, 4]);
+        // WebGPU knows one sample and four.
+        for asked in AntiAliasing::ALL {
+            assert!(AntiAliasing::offered(true).contains(&asked.on(true)));
+            assert_ne!(asked.on(true).samples(), 2);
+            assert_eq!(asked.on(false), asked);
+        }
         assert!(!Effects::Low.ambient_motion());
         assert!(Effects::Medium.ambient_motion() && Effects::High.ambient_motion());
     }

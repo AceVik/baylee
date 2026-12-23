@@ -33,10 +33,15 @@ pub(super) fn labels(lang: Lang, phrases: &[Phrase]) -> Vec<&'static str> {
     phrases.iter().map(|p| p.text(lang)).collect()
 }
 
-/// The anti-aliasing row's segments, in [`AntiAliasing::ALL`]'s order: the
-/// first is a word and so a [`Phrase`], the rest are names of methods.
-fn anti_aliasing_names(lang: Lang) -> [&'static str; 4] {
-    [Phrase::SwitchOff.text(lang), "FXAA", "2\u{d7}", "4\u{d7}"]
+/// An anti-aliasing segment: the first is a word and so a [`Phrase`], the rest
+/// are names of methods.
+fn anti_aliasing_name(smoothing: AntiAliasing, lang: Lang) -> &'static str {
+    match smoothing {
+        AntiAliasing::Off => Phrase::SwitchOff.text(lang),
+        AntiAliasing::Fxaa => "FXAA",
+        AntiAliasing::Msaa2 => "2\u{d7}",
+        AntiAliasing::Msaa4 => "4\u{d7}",
+    }
 }
 
 /// Segment labels for the built arrangements.
@@ -134,12 +139,17 @@ pub(crate) fn graphics(out: &mut Out, view: &View) {
     let control = if view.builds.phone {
         out.words(Phrase::AntiAliasingLocked.text(lang), true)
     } else {
-        let names = anti_aliasing_names(lang);
+        let web = view.builds.web;
+        let offered = AntiAliasing::offered(web);
+        let names: Vec<_> = offered
+            .iter()
+            .map(|one| anti_aliasing_name(*one, lang))
+            .collect();
         out.seg(
             "anti-aliasing",
             &names,
-            index(&AntiAliasing::ALL, &g.anti_aliasing),
-            |i| Press::Settings(SettingsPress::AntiAliasing(AntiAliasing::ALL[i])),
+            index(offered, &g.anti_aliasing.on(web)),
+            |i| Press::Settings(SettingsPress::AntiAliasing(offered[i])),
         )
     };
     out.row(Row::AntiAliasing, control);
@@ -734,11 +744,10 @@ mod tests {
     fn the_anti_aliasing_segments_speak_the_interface_language() {
         for lang in [Lang::En, Lang::De] {
             assert_eq!(
-                anti_aliasing_names(lang)[0],
+                anti_aliasing_name(AntiAliasing::Off, lang),
                 Phrase::SwitchOff.text(lang),
                 "{lang:?}"
             );
         }
-        assert_eq!(anti_aliasing_names(Lang::De).len(), AntiAliasing::ALL.len());
     }
 }

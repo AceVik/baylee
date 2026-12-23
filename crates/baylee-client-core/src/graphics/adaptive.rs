@@ -11,19 +11,38 @@ pub struct LoadWindow {
     frames: u32,
     relief: bool,
     good_seconds: f32,
+    /// Frames longer than [`STALL`], one after another.
+    long: u8,
 }
+
+/// Longer than this is a stall, unless the next frames are as long.
+const STALL: f32 = 0.25;
+
+/// Longer than this and the app was suspended.
+const ASLEEP: f32 = 2.0;
 
 impl LoadWindow {
     /// Suspended apps, 30 Hz film playback and loading stalls are not samples
     /// of the cost of interactive rendering. Probe only while targeting 60+.
+    /// One long frame is a stall and is passed over; the third in a row is how
+    /// this machine draws, and the slowest machines need the relief most.
     pub fn observe(&mut self, dt: f32, pace: Pace, interactive: bool) {
         if !interactive
             || matches!(pace, Pace::Paused | Pace::Fps(0..=59))
-            || !(0.000_1..=0.25).contains(&dt)
+            || !(0.000_1..=ASLEEP).contains(&dt)
         {
             self.seconds = 0.;
             self.frames = 0;
             self.good_seconds = 0.;
+            self.long = 0;
+            return;
+        }
+        self.long = if dt > STALL {
+            self.long.saturating_add(1)
+        } else {
+            0
+        };
+        if (1..3).contains(&self.long) {
             return;
         }
         self.seconds += dt;
@@ -70,6 +89,28 @@ mod tests {
         }
         sample.observe(8., Pace::Fps(60), true);
         assert!(!sample.constrained());
+    }
+
+    /// A table at three or four pictures a second kept its dearest setting for
+    /// good: every one of its frames was taken for a stall.
+    #[test]
+    fn the_slowest_machine_is_seen_and_a_lone_stall_is_not() {
+        let mut slow = LoadWindow::default();
+        for _ in 0..14 {
+            slow.observe(0.3, Pace::Fps(60), true);
+        }
+        assert!(slow.constrained());
+        let mut uneven = LoadWindow::default();
+        for frame in 0..30 {
+            uneven.observe(if frame % 2 == 0 { 0.2 } else { 0.3 }, Pace::Fps(60), true);
+        }
+        assert!(uneven.constrained());
+        let mut quick = LoadWindow::default();
+        for frame in 0..900 {
+            let dt = if frame % 60 < 2 { 0.6 } else { 1. / 60. };
+            quick.observe(dt, Pace::Fps(60), true);
+        }
+        assert!(!quick.constrained());
     }
 
     #[test]

@@ -554,11 +554,28 @@ fn resolve(
             auto && watch.as_ref().is_some_and(|w| w.lobby_load.constrained()),
         ));
     }
-    if auto && watch.is_some_and(|w| w.table_load.constrained()) && want.anti_aliasing.samples() > 1
-    {
-        want.anti_aliasing = AntiAliasing::Fxaa;
-    }
+    // PLATFORM(browser): only WebKit has to be known by name for this.
+    #[cfg(target_arch = "wasm32")]
+    let dear = page::shades_every_sample();
+    #[cfg(not(target_arch = "wasm32"))]
+    let dear = false;
+    want.anti_aliasing = smoothing(
+        want.anti_aliasing,
+        auto && (dear || watch.is_some_and(|w| w.table_load.constrained())),
+        cfg!(target_arch = "wasm32"),
+    );
     in_use.set_if_neq(InUse(want));
+}
+
+/// The edge smoothing drawn for `asked`: samples only where they are to be had
+/// (`web` has no two), and none where the client chose them itself and they
+/// are too `dear`.
+fn smoothing(asked: AntiAliasing, dear: bool, web: bool) -> AntiAliasing {
+    if dear && asked.samples() > 1 {
+        AntiAliasing::Fxaa
+    } else {
+        asked.on(web)
+    }
 }
 
 /// The present mode `vsync` asks for. Each falls back by itself where the
@@ -882,6 +899,16 @@ mod tests {
         assert!(!in_front_of(true, Some(false)));
         assert!(in_front_of(true, None));
         assert!(!in_front_of(false, None));
+    }
+
+    #[test]
+    fn dear_samples_give_way_and_a_page_never_asks_for_two() {
+        use AntiAliasing::{Fxaa, Msaa2, Msaa4, Off};
+        assert_eq!(smoothing(Msaa4, true, true), Fxaa);
+        assert_eq!(smoothing(Off, true, true), Off);
+        assert_eq!(smoothing(Msaa4, false, true), Msaa4);
+        assert_eq!(smoothing(Msaa2, false, true), Fxaa);
+        assert_eq!(smoothing(Msaa2, false, false), Msaa2);
     }
 
     /// Sixty pictures a second on a page: each is asked for in the middle of
