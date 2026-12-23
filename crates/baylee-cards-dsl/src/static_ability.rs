@@ -14,7 +14,7 @@ use baylee_core::mana::ManaColor;
 use baylee_core::types::TypeSet;
 
 /// The characteristic layers (CR 613.1), in application order.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, crate::Parts)]
 pub enum Layer {
     /// 1: copy effects.
     Copy,
@@ -60,7 +60,7 @@ pub const LAYERS: [Layer; 11] = [
 ];
 
 /// How a continuous replacement changes a damage amount.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum DamageAmountReplacement {
     /// Limit the damage to at most this amount.
     Cap(u32),
@@ -89,7 +89,7 @@ pub enum DamageAmountReplacement {
 /// How [`ReplacementRule::ReplaceMultiDraw`] transforms a multi-card draw
 /// instruction before it breaks into individual card draws (`CR 121.2`,
 /// `CR 614.11`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum MultiDrawReplacementKind {
     /// "Instead you and that player each draw a card" (*Alms Collector*;
     /// draws are queued in APNAP order per `CR 121.2c`).
@@ -100,7 +100,7 @@ pub enum MultiDrawReplacementKind {
 
 /// One-shot next-draw replacement created by a resolving spell or ability
 /// (`CR 614.1a`, `CR 616.1`; *Words of Worship*, *Words of Wilding*).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum NextDrawReplacement {
     /// "You gain `N` life instead" (*Words of Worship*).
     GainLife(u16),
@@ -110,7 +110,7 @@ pub enum NextDrawReplacement {
 
 /// Alternate destination when [`Modifier::ReplaceBattlefieldEntry`] replaces an
 /// object entering the battlefield (`CR 614.1c`, `CR 614.6`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum EntryInsteadZone {
     /// Exile the object instead of putting it onto the battlefield
     /// (*Containment Priest*, *Primeval Spawn*, *Hallowed Moonlight*, *Mistcaller*).
@@ -121,7 +121,7 @@ pub enum EntryInsteadZone {
 
 /// Provenance condition tested by [`Modifier::ReplaceBattlefieldEntry`] before
 /// an object reaches the battlefield.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum EntryPredicate {
     /// The entering permanent was not cast (*Containment Priest*, *Hallowed
     /// Moonlight*, *Mistcaller*).
@@ -136,7 +136,7 @@ pub enum EntryPredicate {
 
 /// Non-exile destination for [`ReplacementRule::RedirectGraveyard`]
 /// (`CR 614.1a`, `CR 614.6`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum GraveyardRedirectDest {
     /// Return to its owner's hand instead (*Necromancer's Magemark*).
     Hand,
@@ -151,7 +151,7 @@ pub enum GraveyardRedirectDest {
 
 /// Additional immediate action performed when a graveyard-exile replacement
 /// exiles a card or creature (`CR 614.6`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum GraveyardExileRider {
     /// Put `count` counters of `kind` on the exiled card (*Darigaaz
     /// Reincarnated*: 3 egg counters; *Ravenloft Adventurer*: 1 hit counter).
@@ -185,7 +185,7 @@ pub enum GraveyardExileRider {
 /// Granularity at which [`Modifier::ReplaceOrPreventDamageScopedWithThen`]
 /// groups simultaneous damage parts into prevention/replacement candidates and
 /// rider executions (`CR 615.5`, `CR 616.1`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum DamageRiderScope {
     /// One application per recipient across the damage batch (same as
     /// [`Modifier::ReplaceOrPreventDamageWithThen`]).
@@ -203,7 +203,7 @@ pub enum DamageRiderScope {
 /// How a [`Modifier::ModifyLifeGain`] changes the amount of a life gain
 /// (CR 614.1a: "you gain twice that much life instead", "that much life
 /// plus 1 instead").
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum LifeGainOp {
     /// Multiply the gain (*Boon Reflection*, *Rhox Faithmender*,
     /// *Alhammarret's Archive*: "twice that much").
@@ -239,7 +239,7 @@ impl LifeGainOp {
 
 /// Which damage recipients a [`Modifier::MultiplyDamageFrom`] or
 /// [`Modifier::AddDamageFrom`] replacement applies to (CR 614.1a).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum DamageRecipients {
     /// Any permanent or player ("to any target", "to a permanent or player",
     /// Furnace of Rath, Fiery Emancipation, Mechanized Warfare).
@@ -255,7 +255,8 @@ pub enum DamageRecipients {
 }
 
 /// What a continuous effect changes.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+#[part(Modifier)]
 pub enum Modifier {
     /// Replace the affected incarnation's next destruction by clearing its damage.
     /// The enclosing continuous effect supplies the lifetime and exact recipient.
@@ -2656,7 +2657,7 @@ pub enum Modifier {
 
 /// What happens to a permanent instead of being destroyed
 /// ([`Modifier::InsteadOfDestruction`]).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum DestructionInstead {
     /// All its counters of a kind are removed, and all damage dealt to it is
     /// healed (`Dr. McCoy`).
@@ -2667,7 +2668,7 @@ pub enum DestructionInstead {
 }
 
 /// Which defenders an attack-tax static ability protects (`CR 508.1h`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum AttackTaxTarget {
     /// Only the ability's controller (*Propaganda*, *Ghostly Prison*,
     /// *Collective Restraint*, *Elephant Grass*).
@@ -2683,7 +2684,7 @@ pub enum AttackTaxTarget {
 }
 
 /// Keyword ability family matched by [`Modifier::ActivatedAbilitiesWithKeywordCostLess`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ActivatedAbilityKind {
     /// Boast abilities (`CR 702.142a`).
     Boast,
@@ -2761,7 +2762,7 @@ impl ActivatedAbilityKind {
 }
 
 /// Target characteristic read by [`Modifier::EquipCostsLessByTargetAmount`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum EquipTargetMetric {
     /// Target creature's power, floored at 0 (*Belt of Giant Strength*).
     Power,
@@ -2772,7 +2773,7 @@ pub enum EquipTargetMetric {
 }
 
 /// Target-dependent condition read by [`Modifier::ReduceCostIfTargetsCheck`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum TargetCostCheck {
     /// At least one chosen target's controller has at least `u32` cards in
     /// their graveyard (*Lullmage's Domination*).
@@ -2784,7 +2785,7 @@ pub enum TargetCostCheck {
 
 /// Keyword alternative-cost modes opened from a graveyard by
 /// [`Modifier::MayCastFromGraveyardUsingAlt`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum GraveyardAltKind {
     /// Mutate (`CR 702.140a`; *Brokkos, Apex of Forever*).
     Mutate,
@@ -2797,7 +2798,7 @@ pub enum GraveyardAltKind {
 }
 
 /// Miracle cost specification granted by [`Modifier::GrantMiracle`] (`CR 702.94a`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum MiracleGrant {
     /// Fixed miracle mana cost (*Lorehold, the Historian*: `{2}`, *Molecule Man*: `{0}`).
     Fixed(baylee_core::mana::ManaCost),
@@ -2808,7 +2809,7 @@ pub enum MiracleGrant {
 }
 
 /// Mana-spending color-washing mode attached to [`ZonePlayGrant`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ZonePlayManaSpending {
     /// No extra mana-spending permission beyond normal board rules.
     Exact,
@@ -2824,7 +2825,7 @@ pub enum ZonePlayManaSpending {
 }
 
 /// Extra rider attached to spells cast (or lands played) via [`ZonePlayGrant`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ZonePlayCastRider {
     /// No extra rider.
     None,
@@ -2847,7 +2848,7 @@ pub enum ZonePlayCastRider {
 }
 
 /// Extended zone-scoped cast/play permission (`CR 118.9`, `CR 601.3e`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 #[allow(clippy::struct_excessive_bools)]
 pub struct ZonePlayGrant {
     /// Which players may use this permission/alternative cost.
@@ -2880,7 +2881,8 @@ pub struct ZonePlayGrant {
 
 /// Quantity evaluated during CR 601.2f spell cost determination by
 /// [`Modifier::AdjustSpellCostByCast`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+#[part(Metric)]
 pub enum SpellCastMetric {
     /// Number of distinct targets chosen for the spell (objects and players
     /// deduplicated across all target clauses; *Hinata, Dawn-Crowned*, CR 601.2c,
@@ -2919,7 +2921,7 @@ pub enum SpellCastMetric {
 }
 
 /// Donor zone(s) scanned by [`Modifier::GainActivatedAbilitiesOf`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum AbilityDonorZone {
     /// Permanents on the battlefield (*Experiment Kraj*, *Manascape Refractor*, *Marvin*).
     Battlefield,
@@ -2936,7 +2938,8 @@ pub enum AbilityDonorZone {
 }
 
 /// Candidate origin zones for [`Modifier::MayCastWithAltCost`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+#[part(CastZones)]
 pub enum AltCastZones {
     /// Any zone (`Hand`, `Graveyard`, `Library`, `Exile`, `Command`) — commonly
     /// paired with `grant_zone_permission: false` (*As Foretold*, *Fires of
@@ -2956,7 +2959,7 @@ pub enum AltCastZones {
 
 /// Alternative price paid rather than a spell's mana cost under
 /// [`Modifier::MayCastWithAltCost`] (`CR 118.9`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum AltCastPrice {
     /// Pay `ManaCost` rather than the spell's mana cost (`ManaCost::ZERO`
     /// for *As Foretold* / *Fires of Invention* / *Aluren* / *Omniscience*;
@@ -2980,7 +2983,7 @@ pub enum AltCastPrice {
 }
 
 /// What a [`Modifier::CharacteristicPT`] counts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, crate::Parts)]
 pub enum PtCount {
     /// A fixed constant (People of the Woods' power `1` in `1/*`).
     Fixed(u16),
@@ -3116,7 +3119,7 @@ pub enum PtCount {
 }
 
 /// What [`Modifier::MaxHandSize`] does to a maximum hand size.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum HandSizeChange {
     /// "Players have no maximum hand size."
     Unlimited,
@@ -3560,7 +3563,7 @@ impl Modifier {
 
 /// A static ability on a card: `modifier` applies to objects matching
 /// `filter` starting on `layer`, while the source is in its declared zone.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub struct StaticAbility {
     /// Zone in which this source's ability functions; independent of recipient filters.
     pub source_zone: crate::ZoneRef,
@@ -3614,7 +3617,7 @@ impl StaticAbility {
 }
 
 /// How long a created continuous effect lasts.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum Duration {
     /// While the source permanent is on the battlefield.
     WhileSourceOnBattlefield,
@@ -3699,7 +3702,7 @@ impl Duration {
 /// Arithmetic modification applied by a counter-placement replacement effect
 /// (CR 614.1a, CR 616.1; Hardened Scales, Winding Constrictor, Vorinclex,
 /// Monstrous Raider, Pir, Imaginative Rascal).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum CounterReplaceOp {
     /// Add `n` additional counters of each placed kind ("that many plus N").
     Add(u16),
@@ -3713,7 +3716,7 @@ pub enum CounterReplaceOp {
 
 /// Replacement rules and trigger modification (CR 614; Doubling Season,
 /// Panharmonicon, Elesh Norn, Roaming Throne).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ReplacementRule {
     /// Reveal your would-be draw; matching cards go to the graveyard instead.
     RevealDrawPutMatchingInGraveyard(&'static Filter),
@@ -4266,7 +4269,7 @@ pub enum ReplacementRule {
 }
 
 /// What [`ReplacementRule::DrawInstead`] does with one draw.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum DrawInstead {
     /// "Put a study counter on this."
     Counter(crate::CounterKind),
@@ -4288,7 +4291,7 @@ pub enum DrawInstead {
 /// Event-cause predicate for [`ReplacementRule::TriggerMultiplierMatching`]
 /// (`CR 603.2d`, `CR 603.10a`). Evaluated with the replacement rule's controller
 /// as `you` and replacement source as `this`.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum TriggerCause {
     /// Any triggering event (used when `TriggerMultiplierMatching` carries a
     /// `condition` without restricting the causing event: *Sanctum of All*).
@@ -4342,7 +4345,7 @@ pub enum TriggerCause {
 
 /// Which turn-local damage history [`ReplacementRule::ExileInsteadOfGraveyard`]
 /// requires on the departing permanent (`CR 614.6`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum DamagedByScope {
     /// No damage requirement.
     Any,

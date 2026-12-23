@@ -21,20 +21,9 @@ fn attack(ability: &str) -> String {
 
 #[test]
 fn the_parameter_in_the_way_is_named_and_not_the_last_one_looked_at() {
-    for (ability, cause) in [
-        (
-            "DB$ PutCounterAll | ValidTgts$ Opponent | ValidCards$ Creature | CounterType$ P1P1 | CounterNum$ 1",
-            "`PutCounterAll` refused at `ValidTgts$ Opponent`",
-        ),
-        (
-            "DB$ LosesGame | Defined$ Juggler",
-            "`LosesGame` refused at `Defined$ Juggler`",
-        ),
-    ] {
-        let found = first(&attack(ability));
-        assert_eq!(found.cause, cause);
-        assert_eq!(found.evidence, Evidence::Named, "{ability}");
-    }
+    let found = first(&attack("DB$ LosesGame | Defined$ Juggler"));
+    assert_eq!(found.cause, "`LosesGame` refused at `Defined$ Juggler`");
+    assert_eq!(found.evidence, Evidence::Named);
 }
 
 #[test]

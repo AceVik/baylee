@@ -127,6 +127,10 @@ impl Tx<'_> {
         if !Self::same_target_domain(&spec1, &spec2) {
             return None;
         }
+        // Of two spells, each has a requirement of its own (`target_count`).
+        if gift && !spec1.starts_with("TargetSpec::Object(") {
+            return None;
+        }
         if gift || paid {
             chain.target = Some(self.lane_mixed2_either_target(&spec1, &spec2, gift)?);
         } else {

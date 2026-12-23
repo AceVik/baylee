@@ -624,7 +624,7 @@ fn four_more_rules() {
         assert_eq!(ability(line), says);
     }
     assert!(refused(&creature(
-        "S:Mode$ TapPowerValue | ValidSA$ Activated.Station | ValidCard$ Card.Self \
+        "S:Mode$ TapPowerValue | ValidSA$ Activated.Equip | ValidCard$ Card.Self \
          | Value$ Toughness"
     )));
     assert!(

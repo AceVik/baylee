@@ -157,7 +157,7 @@ pub(super) fn repeat_each(
     effects: &'static [Effect],
     op: Effect,
 ) -> Option<Pending> {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     let resuming = res
         .subject
         .repeat_frames
@@ -358,7 +358,7 @@ pub(super) fn exec_for_each_player(
     effects: &'static [Effect],
     op: Effect,
 ) -> Option<Pending> {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     let resuming = res
         .subject
         .repeat_frames
@@ -409,7 +409,7 @@ pub(super) fn exec_players_choose_branches(
     if steps.is_empty() {
         return None;
     }
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     steps.reverse();
     res.subject.repeat_frames.push(RepeatFrame {
         tail_from_end: after_len,
@@ -743,7 +743,7 @@ fn schedule_chosen_then(
         domain: RepeatDomain::Times(Amount::Fixed(0)),
         effects: then,
     };
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     let mut steps: Vec<RepeatStep> = chosen
         .iter()
         .filter_map(|&(id, controller)| {

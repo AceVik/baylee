@@ -497,6 +497,31 @@ fn drive_watching(
 /// the next card by accident.
 const REACHES_FURTHER: &[(&str, &str)] = &[
     (
+        "Echoing Decay",
+        "\"Target creature and all other creatures with the same name as that creature get \
+         -2/-2\": the target is a Llanowar Elves, and so are the sweep's bystanders",
+    ),
+    (
+        "Bile Blight",
+        "\"Target creature and all other creatures with the same name as that creature get \
+         -3/-3\": the target is a Llanowar Elves, and so are the sweep's bystanders",
+    ),
+    (
+        "Homing Lightning",
+        "\"4 damage to target creature and each other creature with the same name as that \
+         creature\": the target is a Llanowar Elves, and so are the sweep's bystanders",
+    ),
+    (
+        "Explosive Getaway",
+        "\"deals 4 damage to each creature\": its second sentence, beside the one target it \
+         exiles",
+    ),
+    (
+        "Valley Rally",
+        "\"Creatures you control get +2/+0 until end of turn\": its first sentence, beside \
+         the one creature a promised gift lets it target",
+    ),
+    (
         "Maelstrom Pulse",
         "\"and all other permanents with the same name as that permanent\": the sweep's \
          bystanders are Llanowar Elves, and so is the target",

@@ -67,12 +67,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .riders
                     .push(crate::object::Rider::AbilitySourceVersion(version));
             }
-            object.target_req = match granted.definition {
+            object.set_target_req(match granted.definition {
                 AbilityDef::Activated { targets, .. }
                 | AbilityDef::ActivatedConditional { targets, .. }
                 | AbilityDef::Loyalty { targets, .. } => targets,
                 _ => None,
-            };
+            });
         }
         self.synthetic_fx.insert(id, granted.effects);
         self.state

@@ -3779,7 +3779,6 @@ impl HeuristicAgent {
             Effect::PutSourceOnTopOfLibrary => {
                 -(origin.object.map_or(0, |o| i64::from(o.mana_value)) * 60 + 60)
             }
-            Effect::ActivateOnlyIf { .. } => 0,
             // An opponent with that few cards left has as many draws to live.
             Effect::ExileAllButBottom { who, keep, .. } => self
                 .players(view, *who, aim)?
@@ -3818,6 +3817,7 @@ impl HeuristicAgent {
             // The card that just died is spent either way; what the exile
             // buys ("if you do, …") carries the worth.
             Effect::AddMana { .. }
+            | Effect::ActivateOnlyIf { .. }
             | Effect::ExileEventCardFromGraveyard
             | Effect::ChooseColor
             | Effect::NoteActivationMana

@@ -29,8 +29,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 obj.mode_index = Some(mode);
             }
             if let (Some(abilities), Some(loc)) = (&obj.own_abilities, obj.ability) {
-                obj.target_req =
-                    crate::object::ability_target_req(abilities, loc.index, Some(mode));
+                obj.set_target_req(crate::object::ability_target_req(
+                    abilities,
+                    loc.index,
+                    Some(mode),
+                ));
             }
         }
     }
@@ -384,7 +387,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     .riders
                     .push(crate::object::Rider::SyntheticCondition(condition));
             }
-            object.target_req = bound;
+            object.set_target_req(bound);
         }
     }
 
@@ -1053,6 +1056,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .retain(|(id, _)| !gone.contains(id));
         }
         self.state.ceased.clear();
+        self.state.trigger_rules.forget();
         self.state.damage_deaths.clear();
         self.state.ltb_mana_values.clear();
         self.state.ltb_trigger_grants.clear();
@@ -1356,6 +1360,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             self.trigger_scan_seq = self.state.journal.last_seq();
             crate::resolve::linked_reanimation::prune(&mut self.state);
             self.state.ceased.clear();
+            self.state.trigger_rules.forget();
             self.state.damage_deaths.clear();
             self.state.ltb_mana_values.clear();
             self.state.ltb_trigger_grants.clear();
@@ -1749,6 +1754,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             req.spec,
                             opponents,
                             t.controller,
+                            self.state.rules_revision,
                         );
                         let (source, ability_index, mode) =
                             (t.source, t.ability_index, t.chosen_mode);
@@ -1819,6 +1825,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         self.bound_trigger_target(&t, spec),
                         self.opponents_in_turn_order(t.controller),
                         t.controller,
+                        self.state.rules_revision,
                     );
                     let plan_t = t.clone();
                     let gathered = self.ask_next_opponent_with_context(

@@ -5,7 +5,17 @@ use super::{ColorSet, KeywordSet, SubtypeId, SupertypeSet, TypeSet};
 /// Counter kinds (objects and players). Lives here so card definitions can
 /// reference counters without engine dependencies.
 #[derive(
-    Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, serde::Serialize, serde::Deserialize,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    Debug,
+    serde::Serialize,
+    serde::Deserialize,
+    crate::Parts,
 )]
 pub enum CounterKind {
     /// A +X/+Y counter (CR 122.1a): it adds X to power and Y to toughness.
@@ -210,7 +220,7 @@ impl CounterKind {
 /// the same [`crate::AbilityDef`] slice a card face carries, so a Treasure's
 /// "{T}, Sacrifice this artifact: Add one mana of any color" is written and
 /// executed exactly like the identical ability printed on a real card.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, crate::Parts)]
 pub struct TokenDef {
     /// Token name.
     pub name: &'static str,

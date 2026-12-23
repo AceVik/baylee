@@ -16,11 +16,13 @@ pub mod filter;
 mod lane_filters;
 pub mod mana_rule;
 pub mod manaread;
+pub mod parts;
 mod per_player;
 pub mod special;
 pub mod static_ability;
 pub mod static_rule;
 pub mod text;
+pub use parts::Parts;
 pub use special::{SpecialActionCost, SpecialActionEffect, SpecialActionTiming};
 pub use text::TextWordKind;
 
@@ -195,7 +197,7 @@ pub use static_rule::{
 };
 
 /// A compiled card definition: zero-cost, `'static`, registry-resident.
-#[derive(Debug)]
+#[derive(Debug, crate::Parts)]
 pub struct CardDef {
     /// Rules identity, assigned once over the whole card corpus and never
     /// reused (`docs/card-identity.md`). Not a position: most indices name a
@@ -643,7 +645,7 @@ pub enum UseBeyondMana {
 }
 
 /// Prototype's alternative characteristics (CR 702.160, CR 719.3).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, crate::Parts)]
 pub struct Prototype {
     /// Mana cost, which also determines color and mana value.
     pub cost: ManaCost,
@@ -669,7 +671,7 @@ impl Prototype {
 /// a permanent matching `from` rather than paying the printed mana cost,
 /// reducing the spell's total generic mana cost by the sacrificed permanent's
 /// mana value.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, crate::Parts)]
 pub struct Emerge {
     /// Base emerge mana cost.
     pub cost: ManaCost,
@@ -697,7 +699,7 @@ impl Emerge {
 
 /// Escape's cost (CR 702.138a): "Escape—[mana], Exile [N] other cards from
 /// your graveyard." Every printed escape cost is that shape.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, crate::Parts)]
 pub struct Escape {
     /// The mana part, paid rather than the mana cost.
     pub cost: ManaCost,
@@ -708,7 +710,7 @@ pub struct Escape {
 /// "As an additional cost to cast this spell, behold a [filter] or pay [cost]"
 /// (CR 701.60a): choose a permanent you control matching `filter` or reveal a
 /// card in your hand matching `filter`, or pay `cost`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, crate::Parts)]
 pub struct BeholdOrPay {
     /// What permanent or hand card satisfies the behold option.
     pub filter: &'static Filter,
@@ -717,7 +719,7 @@ pub struct BeholdOrPay {
 }
 
 /// One face of a card.
-#[derive(Debug)]
+#[derive(Debug, crate::Parts)]
 #[allow(clippy::struct_excessive_bools)] // card faces accumulate boolean rule markers
 pub struct FaceDef {
     /// Secondary copiable cost and size when cast prototyped (CR 719).
@@ -1120,7 +1122,9 @@ pub const fn casualty_creature_filter(min_power: u8) -> &'static Filter {
 
 /// Gift promised to a chosen opponent as an optional additional spell cost
 /// (`CR 702.174a–i`).
-#[derive(Copy, Clone, PartialEq, Eq, Hash, Debug, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Copy, Clone, PartialEq, Eq, Hash, Debug, serde::Serialize, serde::Deserialize, crate::Parts,
+)]
 pub enum GiftKind {
     /// "Gift a card" — the chosen player draws a card (`CR 702.174e`).
     Card,
@@ -1140,7 +1144,7 @@ pub enum GiftKind {
 }
 
 /// As-it-enters-the-battlefield modifiers (CR 614.1c/d).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum EnterModifier {
     /// Choose and remember an inclusive bounded number before entry.
     ChooseNumber {
@@ -1585,7 +1589,7 @@ impl EnterModifier {
 /// Parameterized keywords (equip {2}, crew N, kicker, ward {2}, …) are NOT
 /// bits — their costs remain typed data. Presence markers may mirror those
 /// definitions when another rule asks whether an object has that ability.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Default, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Default, Debug, crate::Parts)]
 pub struct KeywordSet(u128);
 
 macro_rules! keywords {
@@ -1929,7 +1933,7 @@ mod printed_keyword_tests {
 }
 
 /// Commander eligibility, derived from oracle data at codegen time.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum CommanderRule {
     /// Cannot be a commander.
     NotEligible,
@@ -1945,7 +1949,7 @@ pub enum CommanderRule {
 /// stands alone. A card that prints a number of its own is asked first, in
 /// every format, because a card's text overrides the rule it contradicts
 /// (CR 101.1).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum CopyLimit {
     /// The card says nothing, so the format's own number stands.
     Format,
@@ -1956,7 +1960,7 @@ pub enum CopyLimit {
 }
 
 /// Partner-family membership (CR 702.124).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum PartnerKind {
     /// No partner ability.
     None,
@@ -1994,7 +1998,7 @@ pub enum PartnerKind {
 }
 
 /// Implementation coverage of a card (shown in the deckbuilder).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum Coverage {
     /// Rules-complete, tested: every printed sentence is said and the card
     /// is played in its own card test.

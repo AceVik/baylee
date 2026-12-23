@@ -139,6 +139,7 @@ impl GameState {
             ltb_combat: Vec::new(),
             ltb_attachments: Vec::new(),
             ceased: Vec::new(),
+            trigger_rules: crate::trigger::rules_then::TriggerRules::default(),
             reflexive: Vec::new(),
             resolution_chosen_color: None,
             resolution_chosen_number: None,
@@ -520,6 +521,7 @@ impl GameState {
             self.per_turn.counter_placement_facts.tracked |=
                 super::reads::card_reads_counter_placement_facts(def);
             self.game_facts.ask_for(def);
+            self.per_turn.track_base_pt.0 |= super::reads::card_reads_base_pt(def);
             for face in 0..def.faces.len() {
                 for ability in def.abilities_for_face(face) {
                     if let baylee_cards_dsl::AbilityDef::Prepared { card, .. } = ability
@@ -550,7 +552,8 @@ impl GameState {
         self.per_turn.cards_discarded.tracked |= super::reads::card_reads_discard_count(def);
         self.per_turn.sacrificed_permanents.tracked |=
             super::reads::card_reads_sacrificed_permanents(def);
-        self.per_turn.zone_changes.tracked |= super::reads::card_reads_zone_changes(def);
+        self.per_turn.zone_changes.tracked |=
+            super::reads::card_reads_zone_changes(def, self.rules_revision);
         self.per_turn.combat_phases.tracked |= super::reads::card_reads_first_combat_phase(def);
         self.per_turn.spells_cast_log.tracked |= super::reads::card_reads_spells_cast_log(def);
         self.per_turn.counter_placers.tracked |= super::reads::card_reads_counter_placers(def);
@@ -705,7 +708,8 @@ impl GameState {
         self.per_turn.cards_discarded.tracked |= super::reads::card_reads_discard_count(def);
         self.per_turn.sacrificed_permanents.tracked |=
             super::reads::card_reads_sacrificed_permanents(def);
-        self.per_turn.zone_changes.tracked |= super::reads::card_reads_zone_changes(def);
+        self.per_turn.zone_changes.tracked |=
+            super::reads::card_reads_zone_changes(def, self.rules_revision);
         self.per_turn.combat_phases.tracked |= super::reads::card_reads_first_combat_phase(def);
         self.per_turn.spells_cast_log.tracked |= super::reads::card_reads_spells_cast_log(def);
         self.per_turn.counter_placers.tracked |= super::reads::card_reads_counter_placers(def);

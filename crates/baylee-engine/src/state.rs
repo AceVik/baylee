@@ -882,6 +882,9 @@ pub struct GameState {
     /// never survives a priority grant, so hashing it would make a game state
     /// depend on when it was asked.
     pub ceased: Vec<GameObject>,
+    /// The rules about triggering as they stood after each instruction since
+    /// the last scan for triggers.
+    pub(crate) trigger_rules: crate::trigger::rules_then::TriggerRules,
     /// Reflexive triggered abilities (CR 603.12) created by the resolution
     /// in progress, waiting for the next time a player would receive
     /// priority (CR 603.3).
@@ -1217,6 +1220,7 @@ impl GameState {
             ltb_characteristics,
             ltb_combat,
             ceased,
+            trigger_rules,
             reflexive,
             resolution_chosen_color: _,
             resolution_chosen_number: _,
@@ -1372,6 +1376,7 @@ impl GameState {
             ),
             ("state.ltb_combat", format!("{ltb_combat:?}")),
             ("state.ceased", format!("{ceased:?}")),
+            ("state.trigger_rules", format!("{trigger_rules:?}")),
             ("state.reflexive", format!("{reflexive:?}")),
             ("state.discovered", format!("{discovered:?}")),
             ("state.ending", format!("{ending:?}")),

@@ -81,7 +81,10 @@ impl Tx<'_> {
     }
 
     pub(super) fn take_life_total_line_condition(&self, params: &mut Params) -> Option<String> {
-        if params.peek("ConditionLifeTotal") != Some("You") {
+        // An opponent who is ahead in life is `zones_opponent_ahead`.
+        if params.peek("ConditionLifeTotal") != Some("You")
+            || self.zones_prints(&["if an opponent has more life than you"])
+        {
             return None;
         }
         let condition = self

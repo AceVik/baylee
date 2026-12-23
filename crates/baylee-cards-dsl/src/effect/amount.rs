@@ -3,7 +3,8 @@
 use super::{CounterKind, Filter, ZoneSel};
 
 /// A computed number (CR 107.1).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+#[part(Amount)]
 pub enum Amount {
     /// A fixed value.
     Fixed(u32),
@@ -831,7 +832,7 @@ pub enum Amount {
 }
 
 /// The kinds of subtype [`Amount::SubtypesAmong`] counts (CR 205.3).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, crate::Parts)]
 pub enum SubtypeKind {
     /// Creature types (CR 205.3m).
     Creature,
@@ -841,7 +842,7 @@ pub enum SubtypeKind {
 
 /// What a player does that a later sentence of the turn asks about
 /// ([`Amount::TimesDoneThisTurn`]).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum TurnDeed {
     /// Scries (CR 701.22), however many cards but at least one.
     Scry,
@@ -858,7 +859,7 @@ pub enum TurnDeed {
 }
 
 /// The recipient [`Amount::DamageThisTurn`] counts.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum DamageTo {
     /// The ability's controller.
     You,
@@ -871,7 +872,7 @@ pub enum DamageTo {
 }
 
 /// What a resolution has done, as [`Amount::ThisWay`] counts it.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ThisWay {
     /// Damage the resolving spell's or ability's source dealt, after
     /// prevention (damage prevented was never dealt, CR 615.1): Syphon

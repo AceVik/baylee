@@ -1073,7 +1073,7 @@ impl GameState {
         if object.kind != ObjectKind::AbilityOnStack {
             return false;
         }
-        if foreign(object.target_req) || foreign(object.second_target_req()) {
+        if foreign(object.target_req()) || foreign(object.second_target_req()) {
             return true;
         }
         let Some(loc) = object.ability else {

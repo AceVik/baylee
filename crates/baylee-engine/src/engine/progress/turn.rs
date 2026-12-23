@@ -678,7 +678,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
             // What the targets were chosen against. CR 608.2b re-checks
             // them against it at resolution, as it does a spell's.
-            obj.target_req = t.synthetic_target;
+            obj.set_target_req(t.synthetic_target);
             obj
         });
         self.synthetic_fx.insert(id, synthetic);

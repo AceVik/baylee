@@ -259,6 +259,7 @@ pub(super) fn walk_face<W: Walk>(
         tx.body.abilities.extend(abilities);
     }
     tx.lane_mixed2_find_switch(&script.rules);
+    tx.lane_mixed2_find_elsewhere(&script.rules);
     if !tx.wave29_effects_try_idle_last_turn_rules(&script.rules) {
         for (idx, rule) in script.rules.iter().enumerate() {
             if !optional_cost(&rule) {

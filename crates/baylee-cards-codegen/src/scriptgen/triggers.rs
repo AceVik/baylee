@@ -4604,6 +4604,10 @@ impl Tx<'_> {
         starts_whenever: bool,
     ) -> Option<String> {
         let counted = if self.values_counted.is_some() {
+            // "Whenever you put a counter this way" is one for each of them.
+            if starts_whenever {
+                return self.deny("a trigger for each thing done this way".to_string());
+            }
             Some(self.values_when_you_do(p)?)
         } else {
             None

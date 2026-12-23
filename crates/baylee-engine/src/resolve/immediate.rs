@@ -914,8 +914,6 @@ pub(super) fn exec_immediate(
             private_library::hand_on_top(state, res, player, count)
         }
         Effect::ExileTop { who, count } => names::exile_top(state, res, who, count),
-        // Asked as the ability was activated.
-        Effect::ActivateOnlyIf { .. } => None,
         Effect::ExileAllButBottom {
             who,
             keep,
@@ -4615,7 +4613,9 @@ pub(super) fn exec_immediate(
                 eval::players(PlayerRel::EachPlayer, state, state.turn.active).unwrap_or_default();
             any_player_sac_or_damage_advance(state, res, remaining, filter, count, damage, effects)
         }
-        Effect::GrantSubtype { .. } => None, // M2 (continuous effects)
+        Effect::GrantSubtype { .. } // M2 (continuous effects)
+        // Asked as the ability was activated.
+        | Effect::ActivateOnlyIf { .. } => None,
         Effect::SearchLibrary { .. }
         | Effect::SearchLibraryBeforeShuffle { .. }
         | Effect::SearchLibraryEach { .. }
@@ -5405,7 +5405,7 @@ fn with_target_group(
     effects: &'static [Effect],
     group: super::subjects::ActiveTargetGroup,
 ) {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     if let Some(frame) = res
         .subject
         .target_restore_frames
@@ -6123,7 +6123,7 @@ fn repeat_process(
     optional_before_first: bool,
     per_pass_this_way: bool,
 ) -> Option<Pending> {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     let resuming = res
         .subject
         .repeat_processes

@@ -42,7 +42,7 @@ pub(super) fn asked_for(state: &GameState, res: &Resolution) -> bool {
     let [first, second, third] = res.subject.asked().map_or_else(
         || {
             [
-                object.target_req,
+                object.target_req(),
                 object.second_target_req(),
                 object.third_target_req(),
             ]
