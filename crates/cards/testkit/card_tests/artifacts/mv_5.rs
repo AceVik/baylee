@@ -29,6 +29,7 @@ mod forethought_amulet;
 mod gauntlets_of_chaos;
 mod gilded_lotus;
 mod lifeline;
+mod luxurious_locomotive;
 mod mercadian_atlas;
 mod meteorite;
 mod mind_s_eye;

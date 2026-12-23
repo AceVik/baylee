@@ -266,6 +266,7 @@ mod talruum_piper;
 mod taniwha;
 mod tatyova_benthic_druid;
 mod telim_tor;
+mod the_gitrog_ravenous_ride;
 mod the_wretched;
 mod thicket_basilisk;
 mod thragtusk;

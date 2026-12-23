@@ -53,6 +53,7 @@ mod gnarled_effigy;
 mod goblin_boom_keg;
 mod goblin_cannon;
 mod goblin_charbelcher;
+mod golden_argosy;
 mod grafted_skullcap;
 mod gruul_war_plow;
 mod hearthhull_the_worldseed;

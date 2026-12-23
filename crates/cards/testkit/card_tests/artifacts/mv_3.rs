@@ -4,6 +4,7 @@
 use super::*;
 
 mod abzan_banner;
+mod adrestia;
 mod aegis_of_the_meek;
 mod arcane_encyclopedia;
 mod archaeomancer_s_map;

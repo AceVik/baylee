@@ -70,6 +70,7 @@ mod nylea_s_intervention;
 mod painful_memories;
 mod paradigm_shift;
 mod pegasus_stampede;
+mod premature_burial;
 mod primitive_justice;
 mod rampant_growth;
 mod recoup;
