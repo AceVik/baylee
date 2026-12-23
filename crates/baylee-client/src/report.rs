@@ -58,14 +58,14 @@ pub(crate) use field::{DeskBox, DeskCaret, DeskSuggest, DeskSuggestMeta, DeskTex
 /// The form's buttons: `devctl`'s `desk_controls` row, and the pointer's
 /// shape over them (`shellkit::pointer`).
 pub(crate) use form::DeskPress;
-#[cfg(any(test, all(feature = "dev-control", not(target_arch = "wasm32"))))]
+#[cfg(any(test, feature = "dev-control"))]
 pub(crate) use form::DeskRoot;
-#[cfg(any(test, all(feature = "dev-control", not(target_arch = "wasm32"))))]
+#[cfg(any(test, feature = "dev-control"))]
 pub(crate) use form::ReportAnchor;
 #[cfg(test)]
 pub(crate) use form::{DeskScroll, SendSpinner};
 pub(crate) use form::{REPORT, REPORT_CONFIRM};
-#[cfg(any(test, all(feature = "dev-control", not(target_arch = "wasm32"))))]
+#[cfg(any(test, feature = "dev-control"))]
 pub(crate) use refs::ReportPreview;
 /// The compiled pool as `#` candidates, which the chat offers away from a
 /// table too.
@@ -192,7 +192,7 @@ impl ReportDesk {
 /// What `/state.report` says of the sheet (window B): open or confirming,
 /// the text, the suggestions standing (name and second column) and the row
 /// the keys are on, and what the text names.
-#[cfg(any(test, all(feature = "dev-control", not(target_arch = "wasm32"))))]
+#[cfg(any(test, feature = "dev-control"))]
 impl ReportDesk {
     pub(crate) fn state_json(&self, lang: Lang) -> serde_json::Value {
         let suggestions = self.form.suggestions(&self.gathered.refs);

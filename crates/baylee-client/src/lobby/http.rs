@@ -1317,6 +1317,13 @@ pub(super) fn read_side<T: serde::de::DeserializeOwned>(
     }
 }
 
+/// Whether a question [`read_side`] had nothing to say to may be asked again:
+/// everything but the `404` of a gateway that does not know it, the `429` of
+/// one that is asked too much included.
+fn went_unanswered(answer: &Result<ehttp::Response, String>) -> bool {
+    answer.as_ref().map_or(true, |said| said.status != 404)
+}
+
 /// Asks `GET {gateway}{path}` with the session, off the lobby's one-request
 /// chain (WP0b-3: `/me`, `/lobby/stats`): nothing waits for it, and an
 /// answer for a gateway since left is dropped by its epoch.
@@ -1380,6 +1387,21 @@ pub(super) fn ask_aside<T: serde::de::DeserializeOwned + Send + 'static>(
     mailbox: &Mailbox,
     reply: impl FnOnce(T) -> Reply + Send + 'static,
 ) {
+    ask_aside_or(gateway, path, token, epoch, mailbox, reply, None);
+}
+
+/// [`ask_aside`] for a question somebody waits on: `missed` is said when no
+/// answer came, or none that can be read. An older gateway's `404` stays
+/// unsaid, as there.
+pub(super) fn ask_aside_or<T: serde::de::DeserializeOwned + Send + 'static>(
+    gateway: &str,
+    path: &str,
+    token: &str,
+    epoch: u64,
+    mailbox: &Mailbox,
+    reply: impl FnOnce(T) -> Reply + Send + 'static,
+    missed: Option<Reply>,
+) {
     let url = format!("{}{path}", gateway.trim_end_matches('/'));
     let request = bearer(
         ehttp::Request::get(url).with_timeout(Some(PROBE_TIMEOUT)),
@@ -1387,13 +1409,41 @@ pub(super) fn ask_aside<T: serde::de::DeserializeOwned + Send + 'static>(
     );
     let box_ = Arc::clone(&mailbox.0);
     crate::transport::fetch(request, move |answer| {
-        let said = match read_side::<T>(&answer) {
-            Side::Said(body) => reply(body),
-            Side::Expired => Reply::Expired,
-            Side::Nothing => return,
+        let failed = went_unanswered(&answer);
+        let said = match (read_side::<T>(&answer), missed) {
+            (Side::Said(body), _) => reply(body),
+            (Side::Expired, _) => Reply::Expired,
+            (Side::Nothing, Some(missed)) if failed => missed,
+            (Side::Nothing, _) => return,
         };
         if let Ok(mut box_) = box_.lock() {
             box_.push(Reply::Remote(epoch, Box::new(said)));
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::went_unanswered;
+
+    /// A page the gateway was too busy for (`429`) counted as one it does not
+    /// know: nothing was said, and "older games" stayed grey for the visit.
+    #[test]
+    fn only_an_unknown_question_is_left_unsaid() {
+        let said = |status: u16| {
+            went_unanswered(&Ok(ehttp::Response {
+                url: String::new(),
+                ok: (200..300).contains(&status),
+                status,
+                status_text: String::new(),
+                headers: ehttp::Headers::default(),
+                bytes: Vec::new(),
+            }))
+        };
+        assert!(!said(404), "an older gateway");
+        for status in [200, 403, 429, 500, 503] {
+            assert!(said(status), "{status}");
+        }
+        assert!(went_unanswered(&Err("timed out".to_owned())));
+    }
 }

@@ -10,15 +10,8 @@ use bevy::prelude::*;
 
 /// Whether this build takes a picture of its window at all: the form says
 /// so at the screenshot box where it does not.
+// PLATFORM-TODO(browser): a page has no PNG encoder linked, so its report carries no picture.
 pub(super) const TAKES_PICTURES: bool = cfg!(not(target_arch = "wasm32"));
-
-/// The most the encoded picture may weigh, before base64.
-#[cfg(not(target_arch = "wasm32"))]
-const BUDGET: usize = 900_000;
-
-/// The widths tried, widest first.
-#[cfg(not(target_arch = "wasm32"))]
-const WIDTHS: [u32; 3] = [1280, 960, 640];
 
 /// The renderer's request and a bounded wait for its readback.
 pub(super) struct Capture {
@@ -55,6 +48,7 @@ pub(super) fn awaiting_frame(commands: &mut Commands, desk: &mut super::ReportDe
 
 /// Asks for the current frame. Encoding can continue while the form is up;
 /// only the GPU readback must precede drawing it.
+// PLATFORM-TODO(browser): as `TAKES_PICTURES`.
 #[cfg(not(target_arch = "wasm32"))]
 #[allow(clippy::unnecessary_wraps)] // the browser implementation returns None
 pub(super) fn take(commands: &mut Commands, opening: u64) -> Option<Capture> {
@@ -90,9 +84,14 @@ pub(super) fn take(_commands: &mut Commands, _opening: u64) -> Option<Capture> {
     None
 }
 
-/// The frame as a PNG under [`BUDGET`], or `None`.
+/// The frame as a PNG light enough to send, or `None`.
+// PLATFORM-TODO(browser): as `TAKES_PICTURES`.
 #[cfg(not(target_arch = "wasm32"))]
 fn encode(image: Image) -> Option<baylee_client_core::bugreport::Screenshot> {
+    /// The most the encoded picture may weigh, before base64.
+    const BUDGET: usize = 900_000;
+    /// The widths tried, widest first.
+    const WIDTHS: [u32; 3] = [1280, 960, 640];
     let frame = image.try_into_dynamic().ok()?.to_rgb8();
     for width in WIDTHS {
         let small = if frame.width() > width {

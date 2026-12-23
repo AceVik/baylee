@@ -98,9 +98,18 @@ enum Player {
     Silent,
 }
 
-/// Runs a pairing to its end, quickly: what the worker said, and what it
-/// asked of Central.
+/// Runs a pairing to its end: what the worker said, and what it asked of
+/// Central. It has time enough on the busiest machine, so none runs out here.
 fn pair(script: Script, player: Player) -> (Vec<String>, Vec<&'static str>) {
+    pair_within(script, player, Duration::from_secs(60))
+}
+
+/// As [`pair`], for one that is meant to run out.
+fn run_out(script: Script, player: Player) -> (Vec<String>, Vec<&'static str>) {
+    pair_within(script, player, Duration::from_millis(500))
+}
+
+fn pair_within(script: Script, player: Player, wait: Duration) -> (Vec<String>, Vec<&'static str>) {
     let asked = script.asked.clone();
     let (answers, heard) = mpsc::sync_channel(1);
     let said = Mutex::new(Vec::new());
@@ -116,13 +125,7 @@ fn pair(script: Script, player: Player) -> (Vec<String>, Vec<&'static str>) {
         }
         said.lock().unwrap().push(named(&news));
     };
-    run(
-        script,
-        &heard,
-        &tell,
-        Duration::from_millis(60),
-        Duration::from_millis(1),
-    );
+    run(script, &heard, &tell, wait, Duration::from_millis(1));
     let said = said.into_inner().unwrap();
     let asked = asked.lock().unwrap().clone();
     (said, asked)
@@ -159,7 +162,7 @@ fn no_to_the_account_signs_the_session_out() {
 
 #[test]
 fn a_question_nobody_answers_runs_out_and_signs_the_session_out() {
-    let (said, asked) = pair(Script::new(), Player::Silent);
+    let (said, asked) = run_out(Script::new(), Player::Silent);
     assert_eq!(said.last().unwrap(), "ended Expired");
     assert_eq!(asked.last().unwrap(), &"decline");
 }
@@ -247,13 +250,13 @@ fn central_out_of_reach_is_asked_again_until_the_pairing_runs_out() {
 
     let mut script = Script::new();
     script.then = Err(Error::Unavailable);
-    let (said, asked) = pair(script, Player::Answers(Answer::Yes));
+    let (said, asked) = run_out(script, Player::Answers(Answer::Yes));
     assert_eq!(said.last().unwrap(), "ended Unavailable");
     assert_eq!(asked.last().unwrap(), &"decline");
 
     let mut script = Script::new();
     script.then = Ok(false);
-    let (said, _) = pair(script, Player::Answers(Answer::Yes));
+    let (said, _) = run_out(script, Player::Answers(Answer::Yes));
     assert_eq!(said.last().unwrap(), "ended Expired");
 }
 

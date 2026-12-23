@@ -171,13 +171,8 @@ pub fn menu_click(duel: &mut Duel, action: MenuAction, was_armed: bool) {
         // started, since the shelf was drawn turns this press into a promise
         // to do nothing or into a cancellation, and neither is what the cap
         // says.
-        // Declining a payment: the window's own pass, sent without a tap.
         MenuAction::CancelCast => duel.cancel_cast(),
-        MenuAction::DeclinePayment => {
-            if duel.paying() && duel.mana_run.is_none() {
-                duel.submit(PlayerAction::PassPriority);
-            }
-        }
+        MenuAction::DeclinePayment => decline_payment(duel),
         MenuAction::UnstagePayment => {
             duel.unstage_all();
         }
@@ -192,6 +187,14 @@ pub fn menu_click(duel: &mut Duel, action: MenuAction, was_armed: bool) {
         // drift; `fire_armed` re-resolves against the current `LegalActions`.
         MenuAction::SendArmed => fire_armed(duel),
         MenuAction::CancelArmed => disarm(duel),
+    }
+}
+
+/// Declining a payment: the window's own pass, sent without a tap. The pay
+/// row's button and the "no" key share it.
+pub(super) fn decline_payment(duel: &mut Duel) {
+    if duel.paying() && duel.mana_run.is_none() {
+        duel.submit(PlayerAction::PassPriority);
     }
 }
 

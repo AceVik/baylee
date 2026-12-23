@@ -895,3 +895,73 @@ fn a_restricted_mana_ability_says_what_it_makes() {
         "and the second button sends the second ability"
     );
 }
+
+/// A permanent whose own tap makes what a Lantern's grant makes, but for a
+/// price or with something riding on the mana: the pips are the free tap,
+/// and its own keeps the row that says what it costs. In whichever order the
+/// engine lists the two (it lists the printed one first), and so does a
+/// payment that taps the land by itself.
+#[test]
+fn a_tap_with_a_price_keeps_its_row_beside_the_free_pips() {
+    let colors = [
+        ManaColor::White,
+        ManaColor::Blue,
+        ManaColor::Black,
+        ManaColor::Red,
+        ManaColor::Green,
+    ];
+    for card in ["Mana Confluence", "Gemstone Mine", "Biophagus"] {
+        let mut permanent = crate::registry_printed(1, 0, card);
+        let id = permanent.id;
+        permanent.granted_mana = Some(baylee_view::GrantedMana {
+            slot: 0,
+            colors: colors.to_vec(),
+            amount: 1,
+        });
+        let view = ViewBuilder::new(2).with_battlefield(0, [permanent]).build();
+        let (own, free) = ((id, 0), (id, GRANTED_ABILITY));
+        for order in [vec![own, free], vec![free, own]] {
+            let interaction = offering(order.clone(), vec![id]);
+            let out = options(Lang::En, &view, &interaction, id);
+            assert_eq!(
+                Split::of(&out),
+                Split { pips: 5, rows: 1 },
+                "{card} {order:?}: {out:?}"
+            );
+            assert!(
+                out.iter()
+                    .filter_map(|option| option.pour)
+                    .all(|pour| pour.step.tap == Tap::Ability(GRANTED_ABILITY)),
+                "{card} {order:?}: {out:?}"
+            );
+            let row = out.last().expect("the written row");
+            assert_eq!(row.printed_index(), Some(0), "{card}");
+            assert!(row.mana && row.pour.is_none(), "{card}: {row:?}");
+            assert_eq!(row.tap_only, card == "Biophagus", "{card}: {row:?}");
+            assert_eq!(row.cost, cost_key(&view, id, 0), "{card} names its price");
+
+            let legal = interaction.legal_actions().expect("priority");
+            let sources = crate::manasources::sources(&view, legal);
+            assert_eq!(sources.len(), 1, "{card} taps once");
+            assert!(!sources[0].priced, "{card} {order:?}: {sources:?}");
+            if card != "Biophagus" {
+                assert_eq!(sources[0].tap, Tap::Ability(GRANTED_ABILITY), "{card}");
+            }
+        }
+    }
+}
+
+/// Havenwood Battleground: `{T}: Add {G}` and `{T}, Sacrifice this land: Add
+/// {G}{G}`. The disc is the tap that keeps the land.
+#[test]
+fn the_pip_of_a_land_never_sacrifices_it_for_more() {
+    let land = crate::registry_printed(1, 0, "Havenwood Battleground");
+    let id = land.id;
+    let view = ViewBuilder::new(2).with_battlefield(0, [land]).build();
+    for order in [vec![(id, 0), (id, 1)], vec![(id, 1), (id, 0)]] {
+        let out = options(Lang::En, &view, &offering(order, vec![id]), id);
+        assert_eq!(Split::of(&out), Split { pips: 1, rows: 1 }, "{out:?}");
+        assert_eq!(out[0].pour.expect("a pip").step.tap, Tap::Ability(0));
+        assert_eq!(out[1].printed_index(), Some(1), "the sacrifice is written");
+    }
+}

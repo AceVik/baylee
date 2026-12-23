@@ -190,6 +190,21 @@ fn a_confirmed_duel_uses_only_registered_copies_and_can_be_reclaimed_once_per_ac
     assert!(pod.confirm(1, 1, 502).is_err());
 }
 
+/// The rematch room copies each player's saved deck, and a drafted deck is
+/// none: both players would wait at a table with nothing to play.
+#[test]
+fn a_draft_match_leads_on_to_the_next_round_and_never_to_a_rematch() {
+    let pod = complete(2);
+    for opponent in [Opponent::Human, Opponent::House] {
+        let mut game = ok(pod.game(&Blocks::default(), 0, opponent, HouseRules::new_table(), 12));
+        game.state = LobbyState::Over;
+        let (status, body) = crate::routes::rematch::may_rematch(&game, "private-Ada")
+            .expect_err("no rematch of a draft match");
+        assert_eq!(status, crate::StatusCode::CONFLICT);
+        assert!(body.error.contains("draft"), "{}", body.error);
+    }
+}
+
 #[test]
 fn after_timeout_the_house_plays_without_claiming_the_absent_account() {
     let mut pod = complete(4);

@@ -300,11 +300,6 @@ pub(crate) fn free_space(dir: &Path) -> Option<u64> {
         };
         (ok != 0).then_some(free)
     }
-    #[cfg(not(any(unix, windows)))]
-    {
-        let _ = dir;
-        None
-    }
 }
 
 /// Refuses when the volume holding `dir` has less than `need` and the

@@ -13,19 +13,6 @@ use baylee_protocol::v1::Envelope;
 use std::collections::BTreeMap;
 mod external;
 
-/// How long one house search at a table of this program may take before it
-/// is given up and the level's own answer stands: as long as an engine
-/// server gives one by default (`baylee_engine_server::foresight::WALL_MS`).
-#[cfg(not(target_arch = "wasm32"))]
-const LOCAL_WALL: std::time::Duration = std::time::Duration::from_secs(3);
-
-/// The wall guard's clock: the time since this program first asked.
-#[cfg(not(target_arch = "wasm32"))]
-fn monotonic() -> std::time::Duration {
-    static ORIGIN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-    ORIGIN.get_or_init(std::time::Instant::now).elapsed()
-}
-
 /// A duel hosted inside this process.
 ///
 /// Used for solo play against the house AI, for the open world's embedded
@@ -58,12 +45,23 @@ impl<D: LoopDetection> LocalGame<D> {
     /// This table with the house trying its options in copies of the game
     /// before it answers, within each level's own bound (`docs/house-ai.md`
     /// §"Foresight at a host"): no search past `expert`'s bound, one search
-    /// at a time in this program, given up after [`LOCAL_WALL`] of wall time
+    /// at a time in this program, given up after `LOCAL_WALL` of wall time
     /// for the level's own answer, and one searched answer per slice so the
     /// table moves while the house thinks. A table built for a test plays
     /// without it unless it asks.
+    // PLATFORM(browser): `Instant` has no clock there, and a page's house does not search.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn enable_search(&mut self) {
+        /// How long one house search at a table of this program may take
+        /// before it is given up and the level's own answer stands: as long
+        /// as an engine server gives one by default
+        /// (`baylee_engine_server::foresight::WALL_MS`).
+        const LOCAL_WALL: std::time::Duration = std::time::Duration::from_secs(3);
+        /// The wall guard's clock: the time since this program first asked.
+        fn monotonic() -> std::time::Duration {
+            static ORIGIN: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+            ORIGIN.get_or_init(std::time::Instant::now).elapsed()
+        }
         static SEARCHES: std::sync::OnceLock<std::sync::Arc<baylee_gamehost::Searches>> =
             std::sync::OnceLock::new();
         let permits =

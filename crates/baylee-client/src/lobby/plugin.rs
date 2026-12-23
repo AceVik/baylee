@@ -34,6 +34,12 @@ impl Plugin for LobbyPlugin {
         #[cfg(not(target_arch = "wasm32"))]
         app.add_systems(Update, central::sync_gateways);
         app.add_systems(Update, lend_the_pool.after(poll));
+        // `poll` also takes seats and opens duels, so it rests while a table
+        // is open; what became of the end sheet's consent is heard there.
+        app.add_systems(
+            Update,
+            replays::hear_share.run_if(not(in_state(DuelPhase::Closed))),
+        );
         app.add_systems(
             Update,
             drafting::update
@@ -312,7 +318,9 @@ impl Plugin for LobbyPlugin {
                 Update,
                 (
                     leave_clicks,
-                    leave_keys.after(crate::hud::log_search::finished_keys),
+                    leave_keys
+                        .after(crate::hud::log_search::finished_keys)
+                        .after(crate::outside::TellTheTable),
                 )
                     .run_if(in_state(DuelPhase::Finished)),
             )

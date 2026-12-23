@@ -218,8 +218,11 @@ with house drafters.
 
 Each pick displays the current pack, pass direction, countdown and private
 pool. After the last pack, edit the suggested deck, adding basic lands as
-needed, then submit at least 40 cards. The registered deck stays fixed for
-the round robin. Accept the current pairing to enter each duel. Reopen
+needed, then submit at least 40 cards. Changes stay while you look into the
+library or close the panel. If the time runs out while the panel is open, a
+changed deck of at least 40 cards is submitted as it stands five seconds
+before, and the page says so. Otherwise the suggested deck is played. The
+registered deck stays fixed for the round robin. Accept the current pairing to enter each duel. Reopen
 Draft on the same account to return to a pod. Closing the panel preserves
 the seat and timers. Confirming Leave gives up the seat. A gateway restart
 discards pods. See [draft lifetime and privacy](privacy.md) and
