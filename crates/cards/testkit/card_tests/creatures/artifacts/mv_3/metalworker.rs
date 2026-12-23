@@ -51,7 +51,7 @@ fn a_second_worker_counts_its_own_cards() {
             .object(id)
             .is_some_and(|o| o.card.is_some_and(|c| c.index == card()))
     };
-    let board = e.state().zones.list(ZoneLocation::Battlefield).to_vec();
+    let board = e.state().zones.list(ZoneLocation::Battlefield).clone();
     let workers: Vec<_> = board.into_iter().filter(|&id| is_worker(&e, id)).collect();
     let [first, second] = workers[..] else {
         panic!("two workers, got {workers:?}");

@@ -370,7 +370,7 @@ fn flash_of_insight_takes_one_of_x() {
         assert_eq!(lk::zone_of(e, below), Zone::Library);
         let next = lk::top_of(e, P0, 1)[0];
         assert_eq!(next == below, looked == 2, "the rest is on the bottom");
-        assert!(next != laid[1]);
+        assert_ne!(next, laid[1]);
     };
 
     let hand = [&[flash][..], &top].concat();

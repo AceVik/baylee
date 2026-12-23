@@ -121,7 +121,7 @@ fn the_tutor_waits_in_the_graveyard() {
 fn an_empty_library_still_costs_the_life() {
     let mut e = kit::game_now(SEED, &[], &[], &[HELA], &[]);
     let tutor = kit::into_graveyard(&mut e, P0, HELA);
-    let library = e.state().zones.list(ZoneLocation::Library(P0)).to_vec();
+    let library = e.state().zones.list(ZoneLocation::Library(P0)).clone();
     for card in library {
         let to = ZoneLocation::Exile(P0);
         let (top, setup) = (

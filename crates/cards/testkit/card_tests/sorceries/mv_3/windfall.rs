@@ -15,7 +15,7 @@ fn cards_drawn(mine: &[CardIndex], theirs: &[CardIndex]) -> [usize; 2] {
     let hand: Vec<CardIndex> = [card()].iter().chain(mine).copied().collect();
     let mut e = kit::game_now(SEED, &[], &[], &hand, theirs);
     let held = |e: &Engine<RegistryLookup>, seat: PlayerId| -> Vec<ObjectId> {
-        e.state().zones.list(ZoneLocation::Hand(seat)).to_vec()
+        e.state().zones.list(ZoneLocation::Hand(seat)).clone()
     };
     let windfall = in_hand(&e, P0, card()).unwrap();
     let old: Vec<ObjectId> = held(&e, P0).into_iter().chain(held(&e, P1)).collect();
