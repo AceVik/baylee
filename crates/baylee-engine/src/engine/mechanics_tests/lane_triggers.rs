@@ -612,6 +612,74 @@ fn counters_an_opponent_puts_or_puts_on_theirs_are_not_heard() {
     assert_eq!(heard(&engine), 0, "a counter taken off is not put on");
 }
 
+static THE_FIRST_COUNTERS: &[AbilityDef] = &[triggered!(
+    Trigger::FirstCountersPut(&Filter::YOUR_CREATURE),
+    &[
+        Effect::GainLife {
+            amount: Amount::EventAmount,
+        },
+        Effect::AddCounterFilter {
+            filter: &Filter::Reference,
+            kind: CounterKind::P1P1,
+            amount: Amount::Fixed(1),
+        },
+    ],
+)];
+
+/// Its own counter is not the first any more, nor is one of another kind;
+/// another creature and the next turn have their own first.
+#[test]
+fn only_the_first_counters_of_a_turn_are_heard_for_each_creature() {
+    static ONE_KIND_EACH: &[AbilityDef] = &[
+        free(
+            &[
+                Effect::AddCounter {
+                    kind: CounterKind::P1P1,
+                    amount: Amount::Fixed(3),
+                },
+                Effect::AddCounter {
+                    kind: CounterKind::Charge,
+                    amount: Amount::Fixed(2),
+                },
+            ],
+            Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE))),
+        ),
+        free(
+            &[Effect::AddCounter {
+                kind: CounterKind::Time,
+                amount: Amount::Fixed(1),
+            }],
+            Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE))),
+        ),
+    ];
+    let mut engine = bench_now(
+        99_722,
+        vec![
+            enchantment(WATCH, THE_FIRST_COUNTERS),
+            device(DEVICE, ONE_KIND_EACH),
+            body(BEAR, 2, 2),
+            body(OGRE, 4, 4),
+        ],
+        [Seat::with(&[WATCH, DEVICE, BEAR, OGRE]), Seat::default()],
+    );
+    to_main(&mut engine, me());
+    let on = |engine: &Bench, index: u32| the(engine, ZoneLocation::Battlefield, index);
+    let (device, bear, ogre) = (on(&engine, DEVICE), on(&engine, BEAR), on(&engine, OGRE));
+    let mut put = |engine: &mut Bench, index: u32, target: ObjectId| {
+        activate(engine, me(), device, index);
+        aim(engine, me(), target);
+        settle(engine, me());
+        (heard(engine), life(engine, me()))
+    };
+    assert_eq!(put(&mut engine, 0, bear), (1, 25), "two kinds at once");
+    assert_eq!(counters(&engine, bear, CounterKind::P1P1), 4);
+    assert_eq!(put(&mut engine, 1, bear), (1, 25), "the first of its kind");
+    assert_eq!(put(&mut engine, 1, ogre), (2, 26), "another creature");
+    to_main(&mut engine, them());
+    to_main(&mut engine, me());
+    assert_eq!(put(&mut engine, 1, bear), (3, 27), "another turn");
+}
+
 // ----------------------------------------------------------------- damage
 
 /// "That much" life for the damage `DamageAtOnce` groups, on three

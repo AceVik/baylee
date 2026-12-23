@@ -2155,6 +2155,7 @@ fn matches(
         (
             Trigger::Performs { .. }
             | Trigger::CountersPut { .. }
+            | Trigger::FirstCountersPut(_)
             | Trigger::DamageAtOnce { .. }
             | Trigger::AttackersNumber { .. }
             | Trigger::SpellCastAt { .. }

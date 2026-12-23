@@ -139,6 +139,7 @@ impl Tx<'_> {
                 ))
             }
             "CounterPlayerAddedAll" => self.counters_put_trigger(p),
+            "CounterTypeAddedAll" => self.first_counters_trigger(p),
             "SpellAbilityCast" => self.spell_or_ability_trigger(p),
             // "One or more" of both sides: once for all the damage of a time.
             "DamageAll" => {
@@ -629,6 +630,32 @@ impl Tx<'_> {
         let Some(by) = player_of(&by) else {
             return self.deny(format!("counters put by `{by}`"));
         };
+        let filter = self.counters_put_on(&valid)?;
+        Some(format!(
+            "Trigger::CountersPut {{ by: {by}, filter: {filter} }}"
+        ))
+    }
+
+    /// "Whenever one or more counters are put on a creature you control for
+    /// the first time each turn". Without the first time it is another
+    /// trigger, and no printed card has it.
+    fn first_counters_trigger(&mut self, p: &mut Params) -> Option<String> {
+        if p.take("FirstTime").as_deref() != Some("True") {
+            return self.deny("counters of any kind, not the first ones of a turn".to_string());
+        }
+        let Some(valid) = p.take("ValidObject") else {
+            return self.deny("the first counters put on anything at all".to_string());
+        };
+        let filter = if valid == "Card.Self" && p.peek("TriggerZones") == Some("Battlefield") {
+            "&Filter::This".to_string()
+        } else {
+            self.counters_put_on(&valid)?
+        };
+        Some(format!("Trigger::FirstCountersPut({filter})"))
+    }
+
+    /// What receives the counters, which must be a permanent.
+    fn counters_put_on(&mut self, valid: &str) -> Option<String> {
         let mut alternatives = Vec::new();
         for alternative in valid.split(',') {
             let (base, atoms) = alternative.split_once('.').unwrap_or((alternative, ""));
@@ -653,10 +680,7 @@ impl Tx<'_> {
                 format!("{}.{}", base.trim(), kept.join("+"))
             });
         }
-        let filter = self.lane_triggers_filter(&alternatives.join(","))?;
-        Some(format!(
-            "Trigger::CountersPut {{ by: {by}, filter: {filter} }}"
-        ))
+        self.lane_triggers_filter(&alternatives.join(","))
     }
 
     fn lane_triggers_combat(p: &mut Params) -> Option<&'static str> {

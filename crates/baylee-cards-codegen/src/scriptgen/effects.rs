@@ -4179,7 +4179,12 @@ impl Tx<'_> {
             Some("TriggeredAttackingPlayer" | "TriggeredPlayer")
                 if matches!(
                     self.trigger_mode.as_deref(),
-                    Some("Attacked" | "AttackersDeclared" | "AttackersDeclaredOneTarget")
+                    Some(
+                        "Attacked"
+                            | "AttackersDeclared"
+                            | "AttackersDeclaredOneTarget"
+                            | "AttackersDeclaredAtTarget"
+                    )
                 ) =>
             {
                 EffectSubject::Player(self.attacking_player())
@@ -11155,7 +11160,12 @@ impl Tx<'_> {
             if valid == "Card.OwnedBy TriggeredAttackingPlayer"
                 && matches!(
                     self.trigger_mode.as_deref(),
-                    Some("Attacked" | "AttackersDeclared" | "AttackersDeclaredOneTarget")
+                    Some(
+                        "Attacked"
+                            | "AttackersDeclared"
+                            | "AttackersDeclaredOneTarget"
+                            | "AttackersDeclaredAtTarget"
+                    )
                 )
             {
                 return Some(format!("Amount::HandSize({})", self.attacking_player()));

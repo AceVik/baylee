@@ -102,6 +102,32 @@ fn counters_put_on_a_permanent_say_who_puts_them() {
 }
 
 #[test]
+fn the_first_counters_of_a_turn_are_an_event_of_their_own() {
+    says(
+        &when(
+            "CounterTypeAddedAll | ValidObject$ Creature.YouCtrl+inZoneBattlefield | FirstTime$ True",
+        ),
+        &["Trigger::FirstCountersPut(&Filter::YOUR_CREATURE)"],
+    );
+    says(
+        &when("CounterTypeAddedAll | ValidObject$ Card.Self | FirstTime$ True"),
+        &["Trigger::FirstCountersPut(&Filter::This)"],
+    );
+    says(
+        "Name:Ledger Keeper\nManaCost:2 G\nTypes:Creature Goblin\nPT:2/2\n\
+         T:Mode$ CounterTypeAddedAll | ValidObject$ Creature.YouCtrl+inZoneBattlefield | \
+         FirstTime$ True | TriggerZones$ Battlefield | Execute$ Put\n\
+         SVar:Put:DB$ PutCounter | Defined$ TriggeredObjectLKICopy | CounterType$ P1P1 | \
+         CounterNum$ 1",
+        &["Effect::AddCounterFilter { filter: &Filter::Reference, kind: CounterKind::P1P1"],
+    );
+    refused(&when(
+        "CounterTypeAddedAll | ValidObject$ Creature.YouCtrl+inZoneBattlefield",
+    ));
+    refused(&when("CounterTypeAddedAll | FirstTime$ True"));
+}
+
+#[test]
 fn damage_dealt_at_once_is_heard_for_each_player_or_for_all_of_them() {
     says(
         &when("DamageDoneOnce | ValidSource$ Goblin.YouCtrl | ValidTarget$ Player"),

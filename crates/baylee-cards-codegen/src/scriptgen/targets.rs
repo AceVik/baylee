@@ -2571,7 +2571,11 @@ impl Tx<'_> {
             "TriggeredAttackingPlayer"
                 if matches!(
                     trigger,
-                    Some("AttackersDeclared" | "AttackersDeclaredOneTarget")
+                    Some(
+                        "AttackersDeclared"
+                            | "AttackersDeclaredOneTarget"
+                            | "AttackersDeclaredAtTarget"
+                    )
                 ) =>
             {
                 self.attacking_player()

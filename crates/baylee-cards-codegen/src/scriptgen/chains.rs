@@ -10010,7 +10010,12 @@ impl Tx<'_> {
             "TriggeredAttackingPlayer" | "TriggeredPlayer"
                 if matches!(
                     trigger,
-                    Some("Attacked" | "AttackersDeclared" | "AttackersDeclaredOneTarget")
+                    Some(
+                        "Attacked"
+                            | "AttackersDeclared"
+                            | "AttackersDeclaredOneTarget"
+                            | "AttackersDeclaredAtTarget"
+                    )
                 ) =>
             {
                 Some(self.attacking_player())
@@ -10083,6 +10088,10 @@ impl Tx<'_> {
             return None;
         };
         let other_rel = self.wave11_player_of_line(Some(other_raw), target, false)?;
+        // You and the attacking player do it at one time.
+        if self.attacker_is_active && other_rel == "PlayerRel::ActivePlayer" {
+            return None;
+        }
         (other_rel != "PlayerRel::You").then_some(other_rel)
     }
 

@@ -2021,6 +2021,11 @@ pub enum Trigger {
     /// whether or not it was attached then. `EventObject` is the one that
     /// died.
     DiesAfterDamageByAttached(&'static Filter),
+    /// "Whenever one or more counters are put on a [filter] for the first
+    /// time each turn": of any kind and by anyone, once for the permanent
+    /// each turn. It stays the first time when the trigger resolves.
+    /// `EventObject` is the permanent, `EventAmount` the number of counters.
+    FirstCountersPut(&'static Filter),
 }
 
 /// How often [`Trigger::CardsMilled`] triggers for cards milled at once.

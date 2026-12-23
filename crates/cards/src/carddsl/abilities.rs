@@ -389,7 +389,9 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
             dst[0] = 1.0;
         }
         Trigger::PhasesIn(_) => dst[0] = 0.5,
-        Trigger::Dies(_) | Trigger::DiesNotSacrificed(_) | Trigger::DiesAfterDamageByThis(_)
+        Trigger::Dies(_)
+        | Trigger::DiesNotSacrificed(_)
+        | Trigger::DiesAfterDamageByThis(_)
         | Trigger::DiesAfterDamageByAttached(_) => {
             dst[1] = 1.0;
         }
@@ -491,6 +493,7 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::CycledThis
         | Trigger::Performs { .. }
         | Trigger::CountersPut { .. }
+        | Trigger::FirstCountersPut(_)
         | Trigger::CounterPut { .. }
         | Trigger::CardsMilled { .. }
         | Trigger::Crews { .. }

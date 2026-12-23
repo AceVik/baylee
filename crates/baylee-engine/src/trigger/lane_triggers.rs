@@ -65,6 +65,22 @@ pub(super) fn matches(
                         crate::eval::matches_with_context(filter, state, o, you, context)
                     })
         }
+        (
+            Trigger::FirstCountersPut(filter),
+            GameEvent::CounterChanged {
+                object, version, ..
+            },
+        ) => {
+            let permanent = DamageSourceRef {
+                object: *object,
+                version: *version,
+            };
+            counters_put(event, batch).is_some()
+                && first_counters(permanent, event, batch, state)
+                && state.source_object(permanent).is_some_and(|o| {
+                    crate::eval::matches_with_context(filter, state, o, you, context)
+                })
+        }
         (Trigger::DamageAtOnce { .. }, GameEvent::DamageDealt { .. }) => {
             damage_at_once(trigger, event, batch, state, you, context).is_some()
         }
@@ -190,7 +206,7 @@ pub(super) fn amount(
     context: RuleContext,
 ) -> Option<u32> {
     match trigger {
-        Trigger::CountersPut { .. } => counters_put(event, batch),
+        Trigger::CountersPut { .. } | Trigger::FirstCountersPut(_) => counters_put(event, batch),
         Trigger::DamageAtOnce { .. } => {
             damage_at_once(trigger, event, batch, state, you, context).map(|(sum, _)| sum)
         }
@@ -240,6 +256,32 @@ pub(super) fn names(
 ) -> bool {
     crate::eval::players_for_source(who, state, you, Some(context.source))
         .is_some_and(|seats| seats.contains(&player))
+}
+
+/// Whether nothing had put a counter on `permanent` this turn before `event`:
+/// every kind it was given this turn came with this row or a later one.
+fn first_counters(
+    permanent: DamageSourceRef,
+    event: &GameEvent,
+    batch: &[JournalEntry],
+    state: &GameState,
+) -> bool {
+    let Some(at) = super::event_groups::index_of_event(event, batch) else {
+        return false;
+    };
+    let given = state.per_turn.counter_placements.iter();
+    given
+        .filter(|(reference, _)| *reference == permanent)
+        .all(|(_, given)| {
+            batch[at..].iter().any(|entry| {
+                matches!(
+                    entry.event,
+                    GameEvent::CounterChanged { object, version, kind, first_this_turn: true, .. }
+                        if (object, version, kind)
+                            == (permanent.object, permanent.version, *given)
+                )
+            })
+        })
 }
 
 /// How many counters the placement `event` begins puts on its permanent, or

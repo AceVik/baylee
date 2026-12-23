@@ -141,7 +141,23 @@ impl Tx<'_> {
             "TriggeredCardLKICopy" | "TriggeredCard"
                 if matches!(
                     self.trigger_mode.as_deref(),
-                    Some("Exerted" | "Enlisted" | "Taps" | "Untaps" | "TurnFaceUp" | "Transformed")
+                    Some(
+                        "Exerted"
+                            | "Enlisted"
+                            | "Taps"
+                            | "Untaps"
+                            | "TurnFaceUp"
+                            | "Transformed"
+                            | "Connives"
+                    )
+                ) =>
+            {
+                Some("&Filter::Reference")
+            }
+            "TriggeredObjectLKICopy" | "TriggeredObject"
+                if matches!(
+                    self.trigger_mode.as_deref(),
+                    Some("CounterPlayerAddedAll" | "CounterTypeAddedAll")
                 ) =>
             {
                 Some("&Filter::Reference")

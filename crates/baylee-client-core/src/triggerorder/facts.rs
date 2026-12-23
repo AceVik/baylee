@@ -192,6 +192,7 @@ pub fn follower(ability: &AbilityDef, reading: &Reading<'_>) -> Option<Follower>
         Trigger::GainsLife(PlayerRel::You) => Stuff::LIFE,
         Trigger::CountersPlaced { .. }
         | Trigger::CountersPut { .. }
+        | Trigger::FirstCountersPut(_)
         | Trigger::CounterPut { .. }
         | Trigger::PlayerGetsCounters { .. } => Stuff::COUNTERS,
         Trigger::CardsMilled { .. } => Stuff::GRAVEYARD,

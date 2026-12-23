@@ -50,8 +50,7 @@ fn one_instruction_puts_a_counter_on_that_creature_and_one_on_this() {
     says(
         &line("Card.Self"),
         &[
-            "TargetSpec::EventObject",
-            "CounterKind::P1P1",
+            "Effect::AddCounterFilter { filter: &Filter::Reference, kind: CounterKind::P1P1",
             "counters::PLAN",
         ],
     );
