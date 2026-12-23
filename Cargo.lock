@@ -2656,6 +2656,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "baylee-party-wire"
+version = "0.4.4-beta.o1"
+dependencies = [
+ "baylee-cardtext",
+ "baylee-core",
+ "baylee-protocol",
+ "rand_chacha 0.10.1",
+ "rand_core 0.10.1",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "uuid",
+]
+
+[[package]]
 name = "baylee-perf"
 version = "0.4.4-beta.o1"
 dependencies = [
@@ -3094,6 +3109,10 @@ dependencies = [
 [[package]]
 name = "baylee-worker"
 version = "0.4.4-beta.o1"
+dependencies = [
+ "sysinfo",
+ "tokio",
+]
 
 [[package]]
 name = "baylee-world-client-core"

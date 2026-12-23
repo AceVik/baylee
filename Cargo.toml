@@ -111,6 +111,7 @@ baylee-seat = { path = "crates/baylee-seat" }
 baylee-seathost = { path = "crates/baylee-seathost" }
 baylee-seal = { path = "crates/baylee-seal" }
 baylee-party-trust = { path = "crates/baylee-party-trust" }
+baylee-party-wire = { path = "crates/baylee-party-wire" }
 # Without `play` by default: its one dependent, xtask, reads only the card rule.
 baylee-train = { path = "crates/baylee-train", default-features = false }
 

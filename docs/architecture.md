@@ -71,11 +71,13 @@ information is unrepresentable in a view, and the gateway runs no rules.
   the opponent when restoring display names, and requires renewed client readiness.
   A terminal committed prefix can proceed straight to sealing and verification.
 - `baylee-protocol`: protobuf `Envelope`; `Pending`/`PlayerAction` ride as `serde_json`; shared by `LocalHost` and both servers.
+- `baylee-engine-runner` (gamehost → engine-server, engine-table): the hosted game as frames in and frames out, `EngineRunner`; no socket, no clock and no process of its own.
+- `baylee-party-wire` (core, protocol → client, party program, engine-table): every message of a LAN party with its limits, and its hostile-input tests; no I/O (`docs/lan-party.md`).
 - `baylee-party-trust` (central-crypto, rustls → client, party program): how a LAN party's guest and host come to trust each other without an account. A fresh Ed25519 host key as a bare public key under TLS 1.3, and OPAQUE over the six digits on the host's screen with that key's digest as the server's identity, so a machine in the middle fails even when the guest types the right code. No I/O; the host's half is the feature `host`.
 - `baylee-avif` (→ client): reads AVIF pictures and image sequences. The container reader is safe Rust with strict bounds (`Bounds`: bytes, dimensions, frames, duration) and is fuzzed; the AV1 frames are decoded by `rav1d` 1.1.0 behind one small `unsafe` wrapper (`dav1d.rs`). `Player` is opened only on files the client ships: rav1d aborts the process on some damaged streams, so no file from outside reaches it until that is decided (`docs/legal.md` §"The vista loops as AVIF, and their decoder").
 - `baylee-deckio` (core → deckio → client-core): deck documents in four formats (Baylee text, JSON, YAML, Moxfield text), auto-detect, and a registry of deck-link sources that answer an instruction or a fetch plan; pure, never fetches (Moxfield is its text export only). `docs/deck-format.md`.
 - `baylee-cardtext` sits under core, links only serde: `/catalog/text` wire shape and sentence pairing (`pick`, `align`, `verify`, `split_cost`) for catalog and client.
-- Must build for `wasm32-unknown-unknown`: `baylee-cardtext`, `-core`, `-deckio`, `-protocol`, `-seal`, `-view`, `-client-core`, `-client-kit`, `-client-table`, `-client`.
+- Must build for `wasm32-unknown-unknown`: `baylee-cardtext`, `-core`, `-deckio`, `-party-wire`, `-protocol`, `-seal`, `-view`, `-client-core`, `-client-kit`, `-client-table`, `-client`.
 
 ## Engine
 

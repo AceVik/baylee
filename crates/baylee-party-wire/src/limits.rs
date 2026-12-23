@@ -1,0 +1,60 @@
+//! How much a party takes from one person, and from all of them.
+
+use std::time::Duration;
+
+/// The most people at a party, the host included.
+pub const PEOPLE: usize = 16;
+
+/// The most chairs at one table.
+pub const CHAIRS: usize = 8;
+
+/// The most tables at once: the host opens each.
+pub const TABLES: usize = 8;
+
+/// Connections that have proven nothing yet, from one address.
+pub const STRANGERS_PER_ADDRESS: usize = 4;
+
+/// Connections that have proven nothing yet, in all.
+pub const STRANGERS: usize = 16;
+
+/// How long a connection may take to prove itself, handshake included.
+pub const STRANGER_TIME: Duration = Duration::from_secs(10);
+
+/// The longest message of the code exchange.
+pub const DOOR_BYTES: usize = 512;
+
+/// The most one side sends in the whole code exchange, heads included.
+pub const DOOR_TOTAL_BYTES: usize = 4096;
+
+/// Wrong codes from one address before it has to wait.
+pub const WRONG_PER_ADDRESS: u32 = 5;
+
+/// How long an address waits after them.
+pub const WRONG_WAIT: Duration = Duration::from_secs(60);
+
+/// Codes tried in a minute, right or wrong, from everybody together.
+pub const TRIES_PER_MINUTE: u32 = 10;
+
+/// Wrong codes in all before the party locks until the host unlocks it.
+pub const WRONG_IN_ALL: u32 = 20;
+
+/// The longest request a person sends: a deck of the largest size
+/// ([`baylee_core::decklimits::MAX_TEXT_BYTES`]) with every byte of it escaped
+/// once, and room for the rest.
+pub const ASK_BYTES: usize = 300 * 1024;
+
+/// How many requests a person sends in [`ASKS_IN`].
+pub const ASKS: u32 = 60;
+
+/// The time [`ASKS`] counts over.
+pub const ASKS_IN: Duration = Duration::from_secs(10);
+
+/// The longest message the party sends about itself. A full table with every
+/// starting position filled to its limit stays below it.
+pub const TELL_BYTES: usize = 2 * 1024 * 1024;
+
+/// The longest frame a seated player sends the engine, as at a gateway.
+pub const SEAT_FRAME_BYTES: usize = 64 * 1024;
+
+/// The longest frame a table sends a player, as a client reads from a gateway.
+pub const TABLE_FRAME_BYTES: usize = 4 * 1024 * 1024;

@@ -1,0 +1,259 @@
+//! What the host's client and the party program say over the private pipe
+//! between them. This is where the host's rights are: nothing here has a form
+//! on the network, so no guest can ask for it, whatever they send.
+//!
+//! The client starts the program with no argument that says anything, writes
+//! one [`Begin`], and reads one [`News::Begun`] or [`News::Failed`]. After that
+//! it sends [`Order`]s with numbers and reads [`News`]. When the pipe closes,
+//! the party ends: the program never outlives its client.
+//!
+//! The host plays like everybody else: their client connects to its own party
+//! over loopback with the pass from [`News::Begun`], and sits down, picks a
+//! deck and gets ready with [`crate::room::Ask`].
+
+use crate::door::Pass;
+use crate::room::{Refusal, SentDeck};
+use crate::{Broken, Versions};
+use baylee_core::preset::RoomSetup;
+use baylee_protocol::seating::{SeatCommand, TeamNameCommand};
+use serde::{Deserialize, Serialize};
+use std::net::SocketAddr;
+use uuid::Uuid;
+
+/// The longest message in either direction: the pipe is private, so this only
+/// stops a broken program.
+pub const MESSAGE_BYTES: usize = 8 * 1024 * 1024;
+
+/// How far the party is heard.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Reach {
+    /// This computer only.
+    Computer,
+    /// The networks this computer is on, and private addresses.
+    Network,
+}
+
+/// The client's first message.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Begin {
+    /// The client's build. The program ends itself if it is another.
+    pub versions: Versions,
+    /// What the party is called.
+    pub name: String,
+    /// What the host is called.
+    pub host: String,
+    /// How far it is heard.
+    pub reach: Reach,
+    /// The TCP port; zero for any free one, which only a test asks for.
+    pub port: u16,
+}
+
+/// One order with its number.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Ordered {
+    /// The client's own count, given back in the answer.
+    pub id: u32,
+    /// What.
+    pub order: Order,
+}
+
+/// What only the host may do.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum Order {
+    /// Let nobody else in. The code disappears.
+    Lock,
+    /// Take guests again, with a new code.
+    Unlock,
+    /// Another code. Whoever is in stays in.
+    NewCode,
+    /// Send somebody away: their pass is void, their chair is empty or, in a
+    /// running game, the house's. A new code follows, because they know the old.
+    Remove {
+        /// Who, by their number.
+        person: u32,
+    },
+    /// End the party for everybody.
+    End,
+    /// Set up another table.
+    OpenTable {
+        /// How many chairs, two to eight. All are empty.
+        chairs: u8,
+    },
+    /// Take a table away that is not being played.
+    CloseTable {
+        /// Which.
+        table: Uuid,
+    },
+    /// Change the chairs' number and the shared rules.
+    Configure {
+        /// Which table.
+        table: Uuid,
+        /// How many chairs. One somebody sits in is not taken away.
+        chairs: u8,
+        /// The rules and starting positions.
+        setup: Box<RoomSetup>,
+    },
+    /// Give a chair to the house, or change its level.
+    House {
+        /// Which table.
+        table: Uuid,
+        /// Which chair: an empty one or the house's.
+        chair: u8,
+        /// The level (`AIProfile::NAMED`).
+        level: String,
+        /// Its deck; absent keeps the one it has.
+        deck: Option<Box<SentDeck>>,
+    },
+    /// Make the house's chair a person's again, or ask somebody to stand up.
+    Free {
+        /// Which table.
+        table: Uuid,
+        /// Which chair.
+        chair: u8,
+    },
+    /// Put a chair on a team.
+    Team {
+        /// Which table.
+        table: Uuid,
+        /// Which chair.
+        chair: u8,
+        /// The team from one; `None` for a chair on its own.
+        team: Option<u8>,
+    },
+    /// Call a team something.
+    NameTeam {
+        /// Which table.
+        table: Uuid,
+        /// The name, against the names last seen.
+        command: TeamNameCommand,
+    },
+    /// Change places with the host's say.
+    Places {
+        /// Which table.
+        table: Uuid,
+        /// The choice, against the arrangement last seen.
+        command: SeatCommand,
+    },
+    /// Begin the game.
+    Start {
+        /// Which table.
+        table: Uuid,
+    },
+    /// Let the house play on for somebody who is not here.
+    LetHousePlay {
+        /// Which table.
+        table: Uuid,
+        /// Which chair.
+        chair: u8,
+    },
+    /// Open a table again whose game is over, with everybody in their chair.
+    Again {
+        /// Which table.
+        table: Uuid,
+    },
+}
+
+/// The six digits as they are read out, "482 913".
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct ShownCode(pub String);
+
+impl std::fmt::Debug for ShownCode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ShownCode(…)")
+    }
+}
+
+/// What the program tells the host's client.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum News {
+    /// The party is open. The first message, unless it is [`News::Failed`].
+    Begun {
+        /// Its id.
+        party: Uuid,
+        /// The TCP port it listens on.
+        port: u16,
+        /// The digest of its key: whom the host's client expects on loopback.
+        key: [u8; 32],
+        /// The host's own number.
+        person: u32,
+        /// The host's own pass.
+        pass: Pass,
+    },
+    /// The door, at the beginning and whenever it changes.
+    Door(Door),
+    /// The order with this number is done.
+    Done {
+        /// The order's number.
+        id: u32,
+    },
+    /// The order with this number changed nothing.
+    Refused {
+        /// The order's number.
+        id: u32,
+        /// Why.
+        why: Refusal,
+    },
+    /// The program cannot go on and ends.
+    Failed(Failure),
+}
+
+/// How newcomers get in just now.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Door {
+    /// The code to read out; `None` while the party is locked, and for the
+    /// moment a new one takes to make.
+    pub code: Option<ShownCode>,
+    /// Whether it is locked.
+    pub locked: bool,
+    /// Whether it locked itself because somebody was guessing the code.
+    pub guessed: bool,
+    /// Where a guest can reach it, one address a network, cable first; empty
+    /// while it is heard on this computer only.
+    pub addresses: Vec<SocketAddr>,
+}
+
+/// Why there is no party.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Failure {
+    /// The client is another build than the program.
+    Versions,
+    /// The party's or the host's name is none.
+    Name,
+    /// Another program has the port.
+    Port,
+    /// This computer is on no network a party can use.
+    NoNetwork,
+    /// Anything else.
+    Internal,
+}
+
+/// Reads one JSON message of the pipe.
+///
+/// # Errors
+/// [`Broken`] for anything else than one whole message.
+pub fn read<T: serde::de::DeserializeOwned>(message: &[u8]) -> Result<T, Broken> {
+    if message.len() > MESSAGE_BYTES {
+        return Err(Broken);
+    }
+    serde_json::from_slice(message).map_err(|_| Broken)
+}
+
+/// One JSON message for the pipe.
+///
+/// # Errors
+/// [`Broken`] for one past [`MESSAGE_BYTES`].
+pub fn write<T: Serialize>(message: &T) -> Result<Vec<u8>, Broken> {
+    let bytes = serde_json::to_vec(message).map_err(|_| Broken)?;
+    if bytes.len() > MESSAGE_BYTES {
+        return Err(Broken);
+    }
+    Ok(bytes)
+}

@@ -170,7 +170,8 @@ pub fn group_name(typed: &str) -> Result<String, GroupNameFault> {
 
 /// A control character, or a format character that draws nothing or turns
 /// the direction of what follows it (Unicode's `Cf` that a name could hide).
-fn invisible(c: char) -> bool {
+#[must_use]
+pub fn invisible(c: char) -> bool {
     c.is_control()
         || matches!(
             c,

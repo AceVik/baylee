@@ -1,0 +1,174 @@
+# LAN party
+
+People on one network play together without an account, without a server and
+without the internet. One of them hosts: the game runs on their computer.
+
+This document is normative for what the programs say to each other and for
+the states a client shows. The types are `crates/baylee-party-wire`; where the
+two differ, the types are right and this text is a fault.
+
+**State on 23.12.2026.** Built: the trust (`baylee-party-trust`), the messages
+(`baylee-party-wire`), the table's engine (`baylee-engine-table`). Not built:
+the party program, the client's side, discovery. Nothing listens anywhere yet.
+
+## Who runs what
+
+```text
+guest's client ──TLS──▶ party program ◀──pipe── host's client
+                             │
+                             └──pipe── baylee-engine-local table   (one per table)
+```
+
+- The **party program** sits beside the host's client and is the only part that
+  listens. It knows who is connected, who sits where, and nothing about cards
+  or rules. It ends when its client ends.
+- A **table's engine** is `baylee-engine-local` with the argument `table`. It is
+  the only part that knows cards. It never sees the network.
+- The **host plays as a guest**: their client connects to its own party over
+  loopback like everybody else's.
+- What only the host may do goes over the pipe (`host::Order`). It has no form
+  on the network, so no guest can ask for it.
+- Playing alone does not use any of this.
+
+## Getting in
+
+Each connection is TLS 1.3 with the host's bare public key and one of two ALPN
+names. A client uses `baylee_party_trust::tls` and configures nothing itself.
+
+### First time: `baylee-door/1`
+
+`tls::to_the_door()`: any host may answer. Messages: `door::FromHost`,
+`door::FromGuest`.
+
+1. Host: `Hello` with its build, the party, the round, the names, and whether it
+   takes anybody.
+2. The client compares `Versions::same`. If it differs, it hangs up and says who
+   has to update. If the party is locked, full or asks to wait, it says that and
+   hangs up.
+3. The player types the code. The client starts `Knock::start(code, host, door)`
+   with `host` from `tls::presented` of **this** connection and `door` from the
+   `Hello`, and sends `Knock`.
+4. Host: `Answer`. `Knock::finish` takes about a second of one core: not on the
+   frame thread. **It fails when the code is wrong or when this is not the host;
+   the client cannot tell which, says "The code does not fit", and hangs up.**
+5. Client: `Proof` with the typed name.
+6. Host: `Admitted { person, pass }`, or `Turned`.
+
+A connection has ten seconds from its first byte to `Admitted`. So the client
+asks for the code **before** it connects, or connects twice: once to show the
+`Hello`, once with the code in hand.
+
+The client keeps for this party, in memory only: the host's key digest, the
+pass, the address, the party's id and its own number.
+
+### Every time after: `baylee-party/1`
+
+`tls::to_the_party(host)`: that key or no connection. The client sends one
+`opening::Opening` of 49 bytes and reads one byte:
+
+| Answer | Meaning | The client |
+| --- | --- | --- |
+| `Come` | a WebSocket begins | goes on |
+| `Unknown` | the pass is void: removed, or the host started over | forgets the pass, asks for the code |
+| `NoSeat` | no chair of this person at such a table, or it is not played | goes back to the room |
+
+Two places: `Place::Room` (JSON text frames, below) and `Place::Seat(table)`
+(the frames of a gateway's seat socket, unchanged: `Hello`, `SeatReady`,
+`Resume`, views, questions). A second connection to the same place replaces the
+first. The WebSocket's address is `ws://party.invalid/`; nobody reads it.
+
+## The room
+
+The client sends `room::Request { id, ask }`, the host answers `Done { id }` or
+`Refused { id, why }`. After every change everybody gets the whole party again
+(`Tell::Party`), so a client keeps the last one and computes nothing itself. The
+first message is always a `Tell::Party`.
+
+| `Ask` | When | Afterwards |
+| --- | --- | --- |
+| `Sit { table, chair }` | the chair is `Nobody`, the reader sits nowhere at this table | the chair is theirs |
+| `Stand { table }` | the table is `Gathering` or `Over` | the chair is `Nobody` |
+| `Deck { table, deck }` | `Gathering` | the chair shows `Checking`, then `Chosen`; on `Refused` the deck it had before |
+| `Ready { table, ready }` | `Gathering`, with a deck | |
+| `Places { table, command }` | `Gathering` | the shared seating rules, as online |
+
+- **The client strips notes** from the rows and calls `SentDeck::measured` before
+  it sends. A deck past the limits is the client's own message, not the host's.
+- `Refusal::DeckCard(n)` counts rows from zero: main deck, then sideboard, then
+  commanders. The client knows the text and names the card.
+- A `warning` is advice. A deck that breaks its format still plays.
+- Any change of deck, chairs or settings takes back everybody's ready that it
+  concerns.
+
+`Tell::Bye` is the last message. After `Ended` or `Removed` the client forgets
+the pass and does not come back by itself. A connection that ends **without** a
+`Bye` is a lost one: come back.
+
+### A table's states
+
+| `TableState` | What a seated guest does |
+| --- | --- |
+| `Gathering` | picks a deck, gets ready |
+| `Starting` | waits a moment |
+| `Playing` | connects to `Place::Seat(table)` and shows the table |
+| `Over` | reads the result; the host may open the table again |
+| `Broken` | reads that the table's engine stopped; the host may open it again |
+
+## What a guest's client shows
+
+```text
+Searching ─▶ Listed ─▶ AskCode ─▶ Proving ─▶ Inside ─▶ Seated ─▶ Playing
+                          ▲          │          │                    │
+                          └─ wrong ──┘          └──── Lost ◀─────────┘
+```
+
+| State | Shown | Leaves when |
+| --- | --- | --- |
+| Searching | "Looking for parties", address entry; after ten seconds the hint about networks that keep devices apart | something is found or typed |
+| Listed | party, host, free chairs; *open*, *locked*, *full*, *other version* | one is picked |
+| AskCode | who hosts, the sentence about the host seeing every hand, name and code | the code is typed |
+| Proving | "Checking the code" | `Admitted`, `Turned` or the code does not fit |
+| Inside | people and tables | a `Bye`, a lost connection, or the player leaves |
+| Seated, Playing | the table | as online |
+| Lost | "Waiting for *host*"; tries again after 1, 2, 4, then every 5 seconds, first at the same address, then by looking for the party's id | `Come`, `Unknown`, or the player gives up |
+
+## What the host's client does
+
+It starts the program, writes `host::Begin`, and reads `News::Begun` with the
+port, the key and its own pass, or `News::Failed`. Then it connects to its own
+room at `127.0.0.1`.
+
+| `News` | The host sees |
+| --- | --- |
+| `Door { code, addresses, .. }` | the code, large, and one address a network |
+| `Door { code: None, locked: false }` | "New code…" for a moment |
+| `Door { locked: true, guessed: false }` | "Nobody else can come in" and **Unlock** |
+| `Door { locked: true, guessed: true }` | "Somebody is guessing the code" and **Unlock with a new code** |
+| `Failed(why)` | why there is no party |
+
+`Order`s: `Lock`, `Unlock`, `NewCode`, `Remove`, `End`, `OpenTable`,
+`CloseTable`, `Configure`, `House`, `Free`, `Team`, `NameTeam`, `Places`, `Start`,
+`LetHousePlay`, `Again`. Each is answered with its number like a guest's
+request, with the same `Refusal`s. `Unlock` and `Remove` always make a new code.
+
+A chair whose person is away waits: no clock runs at a LAN table. The host's
+client offers "Let the house play" (`LetHousePlay`) for it, which is final for
+this game.
+
+## Limits
+
+`baylee_party_wire::limits` has the numbers, with a reason each. What a client
+notices: one message of the exchange is at most 512 bytes, a request 300 KiB, a
+player's frame 64 KiB; 60 requests in ten seconds; 16 people, 8 chairs a table,
+8 tables.
+
+Guessing: five wrong codes and an address waits a minute, ten tries a minute
+from everybody together, twenty wrong ones and the party locks until the host
+unlocks it. A guest with the wrong code hangs up without a word, so the host
+counts every `Answer` it gave that no proof followed.
+
+## Finding a party
+
+Not built. One question and one answer of 320 bytes each over UDP
+(`baylee_party_wire::find`). An answer is a hint for the list; only the code
+proves the host. One party that answers on two networks is one row, by its id.
