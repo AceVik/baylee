@@ -140,7 +140,7 @@ impl Plugin for LobbyPlugin {
                 thumbnails::palette::take
                     .after(bevy::asset::AssetEventSystems)
                     .before(crate::pixels::HandOver)
-                    .run_if(resource_exists::<Assets<Image>>),
+                    .run_if(resource_exists::<Messages<AssetEvent<Image>>>),
             )
             .init_resource::<Mailbox>()
             .init_resource::<feed::Feed>()

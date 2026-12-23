@@ -52,10 +52,9 @@ pub(in crate::lobby) struct Taken(BTreeMap<String, Option<Tones>>);
 pub(in crate::lobby) fn take(
     mut events: MessageReader<AssetEvent<Image>>,
     art: Res<ArtCache>,
-    images: Option<Res<Assets<Image>>>,
+    images: Res<Assets<Image>>,
     mut taken: ResMut<Taken>,
 ) {
-    let Some(images) = images else { return };
     for event in events.read() {
         let AssetEvent::Added { id } = event else {
             continue;
