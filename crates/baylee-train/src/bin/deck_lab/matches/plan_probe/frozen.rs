@@ -22,7 +22,6 @@ fn fixture(root: &Path, digest: &str) -> Result<Value> {
     game.set_fair_scouting(true);
     game.discard_frames();
     ensure!(game.take_over(seat), "opening seat unavailable");
-    ensure!(!game.needs_pump(), "opening seat does not have priority");
     let drift = std::env::var("BAYLEE_TEST_CATALOG_DRIFT").as_deref() == Ok("1");
     let Pilot::Net(mut net) = neural::load(&root.join("graphs"), drift)? else {
         anyhow::bail!("expected a neural pilot");
@@ -32,6 +31,16 @@ fn fixture(root: &Path, digest: &str) -> Result<Value> {
     ensure!(identity.source_checkpoint_sha256.as_deref() == Some(digest));
     ensure!(identity.depth_graph_sha256.get(&2) == Some(&identity.onnx_sha256));
     net.init_game(&preset);
+    // Both seats can be asked at the opening. As in the match loop, feed
+    // each passive view before advancing the other seat's pending answer.
+    let mut observations = super::Observations::new(&[], None);
+    for _ in 0..16 {
+        if !game.needs_pump() {
+            break;
+        }
+        neural::step(&mut net, &mut game, seat.get(), &mut observations)?;
+    }
+    ensure!(!game.needs_pump(), "other seat still has pending answers");
     net.observe(&game.observe_view_with_announcement_context(seat))?;
     let (pending, view) = game
         .view_for_with_announcement_context(seat)
