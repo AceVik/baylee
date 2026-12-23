@@ -49,6 +49,16 @@ pub(crate) enum Answered {
     Later,
 }
 
+/// Whether the engine is being asked about the decks. One question at a time,
+/// however fast people change their minds: each costs it more than it costs them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Judging {
+    No,
+    Yes,
+    /// And the table has changed since: the answer is out of date.
+    Again,
+}
+
 pub(crate) struct Table {
     id: Uuid,
     state: TableState,
@@ -58,8 +68,9 @@ pub(crate) struct Table {
     team_names: TeamNames,
     /// Numbers for the engine's decks, never used twice at one table.
     last_deck: u32,
-    /// The last question about the decks; an older answer is out of date.
+    /// The last question about the decks.
     judged: u32,
+    judging: Judging,
     /// Who asked for the game that is being dealt.
     starting: Option<Asker>,
 }
@@ -340,7 +351,12 @@ impl Table {
                 }
             }
             FromTable::Judged { round, warnings } => {
-                if round == self.judged {
+                if round != self.judged {
+                    return;
+                }
+                if std::mem::replace(&mut self.judging, Judging::No) == Judging::Again {
+                    self.judge(lead, out);
+                } else {
                     for (chair, warning) in self.chairs.iter_mut().zip(warnings) {
                         chair.warn(warning);
                     }
@@ -397,6 +413,11 @@ impl Table {
         if self.state != TableState::Gathering {
             return;
         }
+        if self.judging != Judging::No {
+            self.judging = Judging::Again;
+            return;
+        }
+        self.judging = Judging::Yes;
         self.judged = self.judged.wrapping_add(1);
         out.push(Effect::Say(
             self.id,

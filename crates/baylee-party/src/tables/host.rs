@@ -1,7 +1,7 @@
 //! What only the host may do with a table.
 
 use super::chairs::Chair;
-use super::{Answered, Asker, Effect, Table, Tables};
+use super::{Answered, Asker, Effect, Judging, Table, Tables};
 use baylee_core::preset::{AIProfile, RoomSetup};
 use baylee_party_wire::limits::CHAIRS;
 use baylee_party_wire::room::{Refusal, SentDeck, TableState};
@@ -28,6 +28,7 @@ impl Tables {
             team_names: TeamNames::default(),
             last_deck: 0,
             judged: 0,
+            judging: Judging::No,
             starting: None,
         });
         out.push(Effect::Engine(id));
@@ -260,6 +261,8 @@ impl Tables {
         let before = std::mem::replace(&mut table.id, Uuid::now_v7());
         out.push(Effect::NoEngine(before));
         out.push(Effect::Engine(table.id));
+        // The one before took its answer along.
+        table.judging = Judging::No;
         table.places.changed();
         for at in 0..table.chairs.len() {
             let chair = &mut table.chairs[at];

@@ -17,10 +17,10 @@ const MINUTE: Duration = Duration::from_secs(60);
 /// as it likes.
 pub(crate) fn neighbour(address: IpAddr) -> IpAddr {
     match address.to_canonical() {
-        IpAddr::V4(address) => IpAddr::V4(address),
-        IpAddr::V6(address) => {
+        IpAddr::V6(address) if !address.is_loopback() => {
             IpAddr::V6(Ipv6Addr::from_bits(address.to_bits() & (u128::MAX << 64)))
         }
+        address => address,
     }
 }
 
@@ -162,5 +162,6 @@ mod tests {
         assert_eq!(neighbour(one), neighbour(two));
         let mapped: IpAddr = "::ffff:192.168.0.1".parse().unwrap();
         assert_eq!(neighbour(mapped), address(1));
+        assert!(neighbour("::1".parse().unwrap()).is_loopback());
     }
 }

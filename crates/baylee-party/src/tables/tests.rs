@@ -66,14 +66,24 @@ impl Room {
         self.tables.heard(self.table, said, HOST, &mut self.wanted);
     }
 
-    /// Reads what is waiting and forgets what else was wanted.
+    /// Does what an engine does, until nothing is left to do.
     fn read_all(&mut self) {
-        for effect in std::mem::take(&mut self.wanted) {
-            if let Effect::Say(_, ToTable::Read { deck, .. }) = effect {
-                self.hear(FromTable::Read { deck, cards: 60 });
+        while !self.wanted.is_empty() {
+            for effect in std::mem::take(&mut self.wanted) {
+                match effect {
+                    Effect::Say(_, ToTable::Read { deck, .. }) => {
+                        self.hear(FromTable::Read { deck, cards: 60 });
+                    }
+                    Effect::Say(_, ToTable::Judge { round, chairs, .. }) => {
+                        self.hear(FromTable::Judged {
+                            round,
+                            warnings: vec![None; chairs.len()],
+                        });
+                    }
+                    _ => {}
+                }
             }
         }
-        self.wanted.clear();
     }
 
     fn start(&mut self) -> Result<(), Refusal> {
@@ -340,24 +350,43 @@ fn a_broken_engine_answers_whoever_waits_and_the_table_opens_again_with_its_deck
 }
 
 #[test]
-fn only_the_newest_judgement_counts() {
+fn one_judgement_at_a_time_and_only_one_that_still_holds_is_shown() {
     let mut room = Room::settled();
-    let warning = baylee_cardtext::DeckWarning::default();
-    room.hear(FromTable::Judged {
-        round: 0,
-        warnings: vec![Some(warning.clone()), None],
-    });
+    let judge = |room: &mut Room| {
+        let asked = std::mem::take(&mut room.wanted);
+        asked.into_iter().find_map(|effect| match effect {
+            Effect::Say(_, ToTable::Judge { round, .. }) => Some(round),
+            _ => None,
+        })
+    };
+    let team = |room: &mut Room, team| {
+        room.tables
+            .team((room.table, 0), Some(team), HOST, &mut room.wanted)
+            .unwrap();
+    };
     let warned = |room: &Room| match &room.view().chairs[0].deck {
         DeckState::Chosen { warning, .. } => warning.is_some(),
         _ => false,
     };
-    assert!(!warned(&room));
-    let round = room.tables.0[0].judged;
-    room.hear(FromTable::Judged {
+    let answer = |round| FromTable::Judged {
         round,
-        warnings: vec![Some(warning), None],
-    });
+        warnings: vec![Some(baylee_cardtext::DeckWarning::default()), None],
+    };
+    team(&mut room, 1);
+    let first = judge(&mut room).unwrap();
+    for change in 2..8 {
+        team(&mut room, change);
+        assert_eq!(judge(&mut room), None);
+    }
+    // It is about a table that is not there any more: asked again, once.
+    room.hear(answer(first));
+    assert!(!warned(&room));
+    let second = judge(&mut room).unwrap();
+    room.hear(answer(first));
+    assert!(!warned(&room));
+    room.hear(answer(second));
     assert!(warned(&room));
+    assert_eq!(judge(&mut room), None);
 }
 
 #[test]
