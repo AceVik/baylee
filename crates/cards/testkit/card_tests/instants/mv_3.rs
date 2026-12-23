@@ -68,6 +68,7 @@ mod grim_reminder;
 mod harrow;
 mod hero_s_downfall;
 mod hibernation;
+mod hinder;
 mod hold_the_line;
 mod holy_light;
 mod incite_war;

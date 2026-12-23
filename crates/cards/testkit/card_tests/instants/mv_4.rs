@@ -63,6 +63,7 @@ mod rewind;
 mod scour;
 mod settle_the_wreckage;
 mod sewers_of_estark;
+mod shifting_borders;
 mod shriveling_rot;
 mod silence_the_believers;
 mod sivvi_s_ruse;

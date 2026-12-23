@@ -3,6 +3,7 @@
 #[allow(clippy::wildcard_imports)] // the parent's vocabulary and helpers
 use super::*;
 
+mod bathe_in_light;
 mod chain_of_plasma;
 mod chemister_s_trick;
 mod crush_underfoot;

@@ -63,6 +63,7 @@ mod elvish_mystic;
 mod elvish_pioneer;
 mod elvish_scout;
 mod elvish_scrapper;
+mod empty_shrine_kannushi;
 mod faerie_squadron;
 mod fire_bowman;
 mod flailing_soldier;
