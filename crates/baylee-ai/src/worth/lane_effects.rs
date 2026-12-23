@@ -3,7 +3,8 @@
 
 use super::{Aim, Evaluation, HeuristicAgent, Phase, PlayerView, PublicObject, ZoneRef, hurt};
 use baylee_cards_dsl::{
-    Amount, AnyPlayerCost, Effect, MoveSubject, PlayerRel, ReselectedAttackers, TargetSpec,
+    Amount, AnyPlayerCost, Effect, HiddenCards, MoveSubject, PlayerRel, ReselectedAttackers,
+    TargetSpec,
 };
 use baylee_core::ids::{Defender, ObjectId};
 use baylee_view::AttackerView;
@@ -34,8 +35,9 @@ impl HeuristicAgent {
     ) -> ControlFlow<Option<i64>> {
         ControlFlow::Break(match effect {
             Effect::EndTheTurn => Some(self.end_worth(view, evaluation, true)),
-            // What turns over at night is not something the view says.
-            Effect::BecomeDayOrNight(_) => Some(0),
+            // What turns over at night is not something the view says, and
+            // cards put back on top are the ones that were there or at hand.
+            Effect::BecomeDayOrNight(_) | Effect::PutOnTopInAnyOrder { .. } => Some(0),
             Effect::Conjure(what) => self.conjure_worth(view, what, evaluation),
             // The best of what is on offer is what this seat will take.
             Effect::ChooseCardType { choices, .. } => choices
@@ -67,6 +69,13 @@ impl HeuristicAgent {
                 .unwrap_or(0),
             ),
             Effect::EndCombatPhase => Some(self.end_worth(view, evaluation, false)),
+            // Cards laid aside for later, or put back where they came from.
+            Effect::ExileFaceDown { cards, .. } => Some(match cards {
+                HiddenCards::Top { .. } => 60,
+                HiddenCards::Hand(_) | HiddenCards::Defined(_) => 0,
+            }),
+            // The card is there to be cast once more.
+            Effect::PermitDeadCard(_) => Some(200),
             Effect::AsPlayer { who, effects } => {
                 self.as_player_worth(view, *who, effects, evaluation)
             }

@@ -2125,6 +2125,32 @@ pub enum Trigger {
         amount: u32,
     },
     // --- end of lane "values" ---
+    // League cards (appended to preserve replay identities).
+    /// "Whenever one or more [filter] …": what becomes of several objects at
+    /// one time, heard once for all of them (CR 603.2c). `EventAmount` is how
+    /// many match and the found objects are those, as they are then; there is
+    /// no `EventObject`. `EventPlayer` is who attacks with them.
+    AtOnce {
+        /// What becomes of them.
+        what: AtOnce,
+        /// Which of them count.
+        filter: &'static Filter,
+    },
+    /// "Whenever a mana ability of [filter] resolves" (*Tyvar the
+    /// Bellicose*): `EventAmount` is the mana it produced.
+    ManaAbilityResolves(&'static Filter),
+}
+
+/// What [`Trigger::AtOnce`] hears of several objects at one time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, crate::Parts)]
+pub enum AtOnce {
+    /// Creatures attack such a player or permanent and no creature is
+    /// declared to block them (CR 509.1h); once for each player who attacks
+    /// with them.
+    AttackUnblocked(AttackedTargetKind),
+    /// Creatures are declared as attackers of such players or permanents
+    /// (CR 508.1): once for the whole declaration, whatever each attacks.
+    Attack(AttackedTargetKind),
 }
 
 /// The activated abilities [`Trigger::SpellOrAbility`] is about.

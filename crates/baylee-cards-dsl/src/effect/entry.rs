@@ -27,6 +27,11 @@ pub enum DefinedObjects {
         /// Filter each candidate must match there.
         filter: &'static Filter,
     },
+    // League cards (appended to preserve replay identities).
+    /// Every object remembered by the innermost enclosing
+    /// [`super::Effect::CaptureAffected`] that is still where it left it
+    /// (CR 400.7).
+    Remembered,
 }
 
 /// What an Aura, Equipment or Fortification entering the battlefield

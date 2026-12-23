@@ -4482,6 +4482,16 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u8(255);
             h.u16(1061);
         }
+        // League cards: 905 and up.
+        F::ExertedThisTurn => {
+            h.u8(255);
+            h.u16(905);
+        }
+        F::ControllerIs(what) => {
+            h.u8(255);
+            h.u16(906);
+            std::hash::Hash::hash(what, h);
+        }
         F::NthMatchingSpellThisTurn(n, inner) => {
             h.u8(255);
             h.u16(1062);

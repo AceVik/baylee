@@ -20,6 +20,7 @@ pub(crate) mod target_domain;
 pub(crate) mod target_pair;
 pub(crate) mod target_total;
 mod targets;
+mod this_turn;
 mod upkeep_history;
 
 use crate::object::{GameObject, ObjectKind, Status};
@@ -1198,6 +1199,10 @@ pub(crate) fn matches_projected_with_choices(
         }
         Filter::Modified => object_is_modified(state, obj, chars),
         Filter::AttackingDefender(what) => defender_is::attacks(*what, state, obj.id, you, context),
+        Filter::ExertedThisTurn => this_turn::exerted(state, obj),
+        Filter::ControllerIs(what) => {
+            defender_is::player_is(*what, state, obj.controller, you, context)
+        }
         Filter::Prepared => obj.riders.contains(&crate::object::Rider::Prepared),
         Filter::ControlledBy(rel) => {
             if let Some(seats) = players_for_source(*rel, state, you, Some(this)) {

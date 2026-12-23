@@ -1719,10 +1719,15 @@ pub(crate) fn applies_to_snapshot(
         && !matches!(
             (&fx.modifier, obj.zone),
             (
-                Modifier::GrantActivatedDefinition(baylee_cards_dsl::AbilityDef::Activated {
-                    zone: baylee_cards_dsl::ActivationZone::Hand,
-                    ..
-                }),
+                Modifier::GrantActivatedDefinition(
+                    baylee_cards_dsl::AbilityDef::Activated {
+                        zone: baylee_cards_dsl::ActivationZone::Hand,
+                        ..
+                    } | baylee_cards_dsl::AbilityDef::ActivatedConditional {
+                        zone: baylee_cards_dsl::ActivationZone::Hand,
+                        ..
+                    }
+                ),
                 crate::zone::Zone::Hand
             ) | (
                 Modifier::GrantActivatedDefinition(baylee_cards_dsl::AbilityDef::Activated {

@@ -183,6 +183,7 @@ mod private_library;
 #[cfg(test)]
 mod private_library_tests;
 pub mod proliferate;
+mod put_blocking;
 mod repeated_graveyard_choice;
 #[cfg(test)]
 mod repeated_graveyard_tests;

@@ -2963,6 +2963,24 @@ pub(super) fn exec_immediate(
             });
             None
         }
+        Effect::JoinBlock {
+            creatures,
+            attacker,
+        } => {
+            super::put_blocking::join(state, res, creatures, attacker);
+            None
+        }
+        Effect::ExileFaceDown { cards, seen_by } => {
+            super::hidden_exile::exile_face_down(state, res, cards, seen_by);
+            None
+        }
+        Effect::PutOnTopInAnyOrder { cards } => {
+            super::graveyard_top::any_order(state, res, cards)
+        }
+        Effect::PermitDeadCard(permission) => {
+            super::permissions::permit_dead_card(state, res, permission);
+            None
+        }
         Effect::JoinAttack(who) => {
             let creatures = super::wave15b::resolve_defined_objects(state, res, who)
                 .into_iter()

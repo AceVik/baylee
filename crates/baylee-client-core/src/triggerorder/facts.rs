@@ -704,7 +704,8 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::DiscardAnyThenDraw
         | Effect::Connive { .. }
         | Effect::ConniveObject { .. }
-        | Effect::Explore { .. } => facts.deeds.add(Deeds::ASKS),
+        | Effect::Explore { .. }
+        | Effect::PutOnTopInAnyOrder { .. } => facts.deeds.add(Deeds::ASKS),
         Effect::DiscardForPlayers { who, .. }
         | Effect::DiscardAmountForPlayers { who, .. }
         | Effect::SacrificeAmountForPlayers { who, .. }
@@ -982,7 +983,12 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::GraveyardToBattlefieldModified { .. }
         | Effect::YourGraveyardToBattlefield { .. }
         | Effect::PutOntoBattlefieldAttacking { .. }
-        | Effect::JoinAttack(_) => facts.makes.add(Stuff::BOARD),
+        | Effect::JoinAttack(_)
+        | Effect::JoinBlock { .. } => facts.makes.add(Stuff::BOARD),
+        Effect::ExileFaceDown {
+            cards: baylee_cards::dsl::HiddenCards::Hand(_),
+            ..
+        } => facts.reads.add(Stuff::HAND),
         Effect::DeliverGift(kind) => match kind {
             baylee_cards::dsl::GiftKind::Card => facts.makes.add(Stuff::HAND),
             baylee_cards::dsl::GiftKind::Food

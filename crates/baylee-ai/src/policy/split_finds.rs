@@ -22,7 +22,13 @@ pub(super) fn choose(
     max: u8,
     context: &DecisionContext<'_>,
 ) -> Option<Vec<ObjectId>> {
-    let searcher = context.actor.filter(|actor| *actor != view.seat)?;
+    // The resolving spell or ability is still on the stack, and who controls
+    // it searched.
+    let searcher = context
+        .source
+        .and_then(|source| view.object(source))
+        .map(|object| object.controller)
+        .filter(|&searcher| searcher != view.seat)?;
     let Effect::ChooseCardEx {
         zone: ChooseZone::Remembered,
         movement,
@@ -32,9 +38,11 @@ pub(super) fn choose(
     else {
         return None;
     };
+    // Cards still in their library are looked at and are no objects of the
+    // view.
     let theirs = |id: &ObjectId| {
         view.object(*id)
-            .is_some_and(|object| object.owner == searcher)
+            .is_none_or(|object| object.owner == searcher)
     };
     if !options.iter().all(theirs) {
         return None;

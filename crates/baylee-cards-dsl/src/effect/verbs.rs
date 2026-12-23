@@ -1424,6 +1424,10 @@ impl Effect {
             | Effect::BecomePrepared
             | Effect::AttacksWhom { .. }
             | Effect::JoinAttack(_)
+            | Effect::JoinBlock { .. }
+            | Effect::ExileFaceDown { .. }
+            | Effect::PutOnTopInAnyOrder { .. }
+            | Effect::PermitDeadCard(_)
             | Effect::ReturnExiledGroupLandsTapped
             | Effect::GainLifeDoubleX
             | Effect::SearchLibrary { .. }

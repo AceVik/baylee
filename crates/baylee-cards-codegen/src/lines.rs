@@ -758,7 +758,11 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         | T::FirstAttackWithTotalPower(_)
         | T::AttackersDeclaredAtTarget { .. }
         | T::AttackersDeclaredAgainst { .. }
-        | T::AttackersNumber { .. } => &["attack"],
+        | T::AttackersNumber { .. }
+        | T::AtOnce { .. } => &["attack"],
+        // Tyvar the Bellicose, "Whenever a mana ability of this creature
+        // resolves".
+        T::ManaAbilityResolves(_) => &["mana ability"],
         T::AttacksAlone(_) => &["exalted", "attacks alone"],
         // Cockatrice, "Whenever this creature blocks or becomes blocked by
         // a non-Wall creature". Its filter is the *other* creature, so it

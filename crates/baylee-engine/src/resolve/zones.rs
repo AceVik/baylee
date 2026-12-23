@@ -2246,6 +2246,7 @@ pub(super) fn counter_ability(state: &mut GameState, res: &mut Resolution, targe
         object.zone == crate::zone::Zone::Stack
             && object.kind == ObjectKind::AbilityOnStack
             && object.can_be_countered()
+            && crate::static_rules::abilities_can_be_countered(state)
     }) else {
         return;
     };

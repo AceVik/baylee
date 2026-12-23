@@ -7202,3 +7202,38 @@ player": Auras and Curses on a player, whoever controls them (CR 303.4b).
   are what the second part says. "For each graveyard with seven or more cards
   in it" is `PlayersWho(EachPlayer, PlayerWithGraveyardOf(7))`, every player
   having one graveyard; tokens on their way out are not cards and not counted.
+
+### Words of the league decks' cards (23.12.2026)
+
+- `Trigger::AtOnce { what: AtOnce, filter }` is "whenever one or more …" for
+  what becomes of several objects at one time (CR 603.2c): one trigger for the
+  event, `Amount::EventAmount` the number that match, the found objects those.
+  `AtOnce::Attack(target)` is a declaration of attackers,
+  `AtOnce::AttackUnblocked(target)` the declaration of blockers that blocks none
+  of them, once for each player who attacks with them. There is no
+  `EventObject`; `PlayerRel::EventPlayer` is the attacking player.
+- `Trigger::ManaAbilityResolves(filter)` is "whenever a mana ability of [filter]
+  resolves"; `EventAmount` is the mana it produced.
+- `Effect::JoinBlock { creatures, attacker }` is "… that's blocking that
+  creature" of tokens or cards put onto the battlefield just before (CR 509.4).
+  They never "blocked", so no "whenever this creature blocks" hears it.
+- `Effect::ExileFaceDown { cards: HiddenCards, seen_by: HiddenSight }` is "exile
+  … face down" (CR 406.3). The cards have no characteristics there (CR 406.3a)
+  and are found again as `ExiledWithSource`; inside `CaptureAffected` they are
+  the remembered ones. Who may look is `seen_by`, and nobody else's view names
+  them.
+- `Effect::PutOnTopInAnyOrder { cards }` puts your cards on top of your library
+  in an order you choose (one `Pending::Arrange`).
+- `DefinedObjects::Remembered` is what the innermost `CaptureAffected`
+  remembers, as far as it is still where that left it (CR 400.7).
+- `Effect::PermitDeadCard(ExilePermission)` permits casting the card a creature
+  became as it died, from that graveyard (CR 400.7). The types of the permission
+  pick the face: "as an Adventure" of a creature with a sorcery Adventure is
+  `with_spell_types(TypeSet::SORCERY)`.
+- `StaticRule::AbilitiesCantBeCountered` is "abilities can't be countered", of
+  everybody's. Spells have `Modifier::SpellsCantBeCountered`.
+- `Filter::ExertedThisTurn` is "if this creature hasn't been exerted this turn"
+  under `Not` (CR 701.43a). `Filter::ControllerIs(DefenderIs)` says a clause about
+  a player of an object's controller, and
+  `DefenderIs::DealtCombatDamageBySourceThisTurn` is such a clause: "whose
+  controller was dealt combat damage by this creature this turn".

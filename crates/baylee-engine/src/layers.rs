@@ -1067,6 +1067,8 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::FirstMatchingSpellThisTurn(_)
         | Filter::NthMatchingSpellThisTurn(..)
         | Filter::AttackingDefender(_)
+        | Filter::ExertedThisTurn
+        | Filter::ControllerIs(_)
         | Filter::Prepared
         | Filter::BlockingReference
         | Filter::BlockedByReferenceThisTurn

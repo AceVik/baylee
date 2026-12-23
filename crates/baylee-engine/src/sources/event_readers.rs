@@ -56,7 +56,9 @@ fn reads_target(value: TargetSpec) -> bool {
 fn reads_defined_objects(value: baylee_cards_dsl::DefinedObjects) -> bool {
     match value {
         baylee_cards_dsl::DefinedObjects::Spec(spec) => reads_target(spec),
-        baylee_cards_dsl::DefinedObjects::Found => false,
+        baylee_cards_dsl::DefinedObjects::Found | baylee_cards_dsl::DefinedObjects::Remembered => {
+            false
+        }
         baylee_cards_dsl::DefinedObjects::AllInZone { zone, filter } => {
             reads_filter(filter)
                 || matches!(
@@ -525,6 +527,18 @@ fn reads_event(effect: &Effect) -> bool {
             reads_amount(*amount) || reads_attach_host(*host)
         }
         Effect::AttacksWhom { whom, .. } => reads_player(*whom),
+        Effect::JoinBlock {
+            creatures,
+            attacker,
+        } => reads_defined_objects(*creatures) || reads_target(*attacker),
+        Effect::ExileFaceDown { cards, .. } => match *cards {
+            baylee_cards_dsl::HiddenCards::Top { library, count } => {
+                reads_player(library) || reads_amount(count)
+            }
+            baylee_cards_dsl::HiddenCards::Hand(who) => reads_player(who),
+            baylee_cards_dsl::HiddenCards::Defined(named) => reads_defined_objects(named),
+        },
+        Effect::PutOnTopInAnyOrder { cards } => reads_defined_objects(*cards),
         Effect::PutOntoBattlefieldAttacking {
             subject: defined, ..
         }

@@ -62,3 +62,33 @@ pub(super) fn place(
     }
     None
 }
+
+/// `Effect::PutOnTopInAnyOrder`: those of the cards that are the player's own
+/// go on top of their library, in the order they say (CR 401.4).
+pub(super) fn any_order(
+    state: &mut GameState,
+    res: &mut Resolution,
+    cards: baylee_cards_dsl::DefinedObjects,
+) -> Option<Pending> {
+    let player = res.controller;
+    let cards: Vec<ObjectId> = super::wave15b::resolve_defined_objects(state, res, cards)
+        .into_iter()
+        .map(|card| card.object)
+        .filter(|&card| {
+            state
+                .object(card)
+                .is_some_and(|object| object.owner == player)
+        })
+        .collect();
+    if cards.len() <= 1 {
+        return place(state, res, player, cards);
+    }
+    let count = u32::try_from(cards.len()).unwrap_or(u32::MAX);
+    res.awaiting = Some(AwaitingOp::GraveyardToTopOrder { player });
+    Some(Pending::Arrange {
+        player,
+        cards,
+        piles: vec![ArrangePile::all_of(ArrangePlace::LibraryTop, count)],
+        prompt: ArrangePrompt::Order,
+    })
+}
