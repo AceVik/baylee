@@ -99,6 +99,8 @@ pub mod arlinn_voice_of_the_pack;
 pub mod arrester_s_admonition;
 #[path = "rna/arrester_s_zeal.rs"]
 pub mod arrester_s_zeal;
+#[path = "sld/arvinox_the_mind_flail.rs"]
+pub mod arvinox_the_mind_flail;
 #[path = "pwar/ashiok_dream_render.rs"]
 pub mod ashiok_dream_render;
 #[path = "war/ashiok_s_skulker.rs"]
@@ -859,6 +861,8 @@ pub mod graveshifter;
 pub mod gregor_shrewd_magistrate;
 #[path = "c19/greven_predator_captain.rs"]
 pub mod greven_predator_captain;
+#[path = "sld/greymond_avacyn_s_stalwart.rs"]
+pub mod greymond_avacyn_s_stalwart;
 #[path = "war/grim_initiate.rs"]
 pub mod grim_initiate;
 #[path = "c19/grismold_the_dreadsower.rs"]
@@ -965,6 +969,8 @@ pub mod ignite_the_beacon;
 pub mod ignite_the_future;
 #[path = "rna/ill_gotten_inheritance.rs"]
 pub mod ill_gotten_inheritance;
+#[path = "sld/immard_the_stormcleaver.rs"]
+pub mod immard_the_stormcleaver;
 #[path = "prna/immolation_shaman.rs"]
 pub mod immolation_shaman;
 #[path = "rna/impassioned_orator.rs"]
@@ -1031,6 +1037,8 @@ pub mod joust;
 pub mod jousting_dummy;
 #[path = "prna/judith_the_scourge_diva.rs"]
 pub mod judith_the_scourge_diva;
+#[path = "sld/jurin_leading_the_charge.rs"]
+pub mod jurin_leading_the_charge;
 #[path = "rna/justiciar_s_portal.rs"]
 pub mod justiciar_s_portal;
 #[path = "c19/kadena_s_silencer.rs"]
@@ -1147,6 +1155,8 @@ pub mod lovestruck_beast;
 pub mod loxodon_sergeant;
 #[path = "eld/lucky_clover.rs"]
 pub mod lucky_clover;
+#[path = "sld/maarika_brutal_gladiator.rs"]
+pub mod maarika_brutal_gladiator;
 #[path = "eld/mace_of_the_valiant.rs"]
 pub mod mace_of_the_valiant;
 #[path = "eld/mad_ratter.rs"]
@@ -1157,6 +1167,8 @@ pub mod magmatic_sinkhole;
 pub mod makeshift_battalion;
 #[path = "eld/malevolent_noble.rs"]
 pub mod malevolent_noble;
+#[path = "sld/malik_grim_manipulator.rs"]
+pub mod malik_grim_manipulator;
 #[path = "war/mana_geode.rs"]
 pub mod mana_geode;
 #[path = "m20/manifold_key.rs"]
@@ -1843,6 +1855,8 @@ pub mod syr_elenora_the_discerning;
 pub mod syr_faren_the_hengehammer;
 #[path = "eld/syr_gwyn_hero_of_ashvale.rs"]
 pub mod syr_gwyn_hero_of_ashvale;
+#[path = "sld/tadeas_juniper_ascendant.rs"]
+pub mod tadeas_juniper_ascendant;
 #[path = "mh1/talisman_of_conviction.rs"]
 pub mod talisman_of_conviction;
 #[path = "mh1/talisman_of_creativity.rs"]

@@ -9547,3 +9547,33 @@ their Oracle text, and what they needed from the engine.
   cards were assigned under the names of their first preview. `ledger
   --corpus` with a two-line list renames the rows; index and constant stay,
   so `THE_IGNOBLE_SERPENT` is The Noble Serpent for good.
+
+## 2026-12-23 — Seven Universes Within cards from their Oracle text
+
+Greymond, Tadeas, Jurin, Maarika, Arvinox, Immard and Malik.
+
+- **Two of three is one of three pairs.** "Choose two abilities from among
+  first strike, vigilance, and lifelink" is `EnterModifier::ChooseMode` with
+  the pairs as its labels, and a static ability per keyword that asks for
+  either pair. The client named such choices "Mode 1", "Mode 2" for every card
+  without a row in `MODES_PRINTED_INLINE`; it now falls back to the labels in
+  the card (`lines::inline_mode_words`), which also gives ten older cards
+  their words back.
+- **A held choice is a public choice.** A choice that several players make for
+  one simultaneous outcome is shown to the others while they decide, because
+  CR 101.4 has it so. "Secretly choose" is the exception, and it is the
+  suspended operation that has to leave the list: a test compares the whole
+  question and the whole journal between two games that differ only in what the
+  first player chose.
+- **"When you do, choose one" is not "if you do, choose one".** The mode
+  belongs to a second ability, chosen as that is put on the stack (CR 603.3c),
+  so it can be answered and its target is chosen after everything the first
+  one did. The waiting trigger already carried an ability list for granted
+  abilities; giving it a modal one was all it took.
+- **Put or remove: ask only when both are possible.** With no counter there is
+  nothing to remove and no question (CR 608.2d); "pay a counter, or else put
+  one" says exactly that.
+- **"Nobody blocks it who is stronger" compares with the attacker, not with
+  who said so.** `CantBeBlockedBy` with a power filter reads the source of the
+  effect. For a keyword-like restriction handed to another creature the pair
+  itself has to be compared.

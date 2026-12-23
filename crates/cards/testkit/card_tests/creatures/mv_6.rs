@@ -70,6 +70,7 @@ mod jareth_leonine_titan;
 mod jedit_s_dragoons;
 mod jhovall_queen;
 mod johtull_wurm;
+mod jurin_leading_the_charge;
 mod kamahl_fist_of_krosa;
 mod kamahl_pit_fighter;
 mod karona_false_god;
