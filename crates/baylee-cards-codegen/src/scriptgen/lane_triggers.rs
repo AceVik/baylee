@@ -1003,4 +1003,117 @@ impl Tx<'_> {
         };
         Some(format!(", choose = {choose}"))
     }
+
+    /// Whether the two modes of a trigger are cumulative upkeep with a price
+    /// that is something done (CR 702.24a): each puts the age counter on, and
+    /// the second sacrifices the permanent.
+    pub(super) fn is_cumulative_upkeep_in_modes(&self, choices: &str) -> bool {
+        let ages = |name: &str| {
+            let line = self.svars.get(name)?;
+            let (api, p) = Params::parse(line)?;
+            (api == "PutCounter"
+                && p.peek("CounterType") == Some("AGE")
+                && p.peek("CounterNum") == Some("1")
+                && p.peek("Defined") == Some("Self"))
+            .then(|| p.peek("SubAbility").map(str::to_string))
+            .flatten()
+        };
+        let sacrifices = |name: &str| {
+            self.svars.get(name).is_some_and(|line| {
+                Params::parse(line).is_some_and(|(api, mut p)| {
+                    api == "Sacrifice"
+                        && matches!(p.take("Defined").as_deref(), None | Some("Self"))
+                        && p.exhausted()
+                })
+            })
+        };
+        let Some((pay, not)) = choices.split_once(',') else {
+            return false;
+        };
+        ages(pay.trim()).is_some() && ages(not.trim()).is_some_and(|rest| sacrifices(rest.trim()))
+    }
+
+    /// That ability as the keyword has it: it goes on the stack without a
+    /// choice, and whether the price is paid is asked as it resolves, after
+    /// the age counter was put on (CR 702.24a).
+    pub(super) fn cumulative_upkeep_in_modes(
+        &mut self,
+        trigger: &str,
+        choices: &str,
+    ) -> Option<()> {
+        if trigger != "Trigger::StepBegin { step: StepKind::Upkeep, whose: PlayerRel::You }" {
+            return self.deny("cumulative upkeep in somebody else's upkeep".to_string());
+        }
+        let modes = self.read_charm_modes(choices)?;
+        let age = "Effect::AddCounter { kind: counters::AGE, amount: Amount::Fixed(1) }, ";
+        let price = modes.first().and_then(|(mode, target, _, _)| {
+            let effects = mode.strip_prefix("mode!(&[")?.strip_suffix("])")?;
+            let price = effects.strip_prefix(age)?;
+            (target.is_none() && modes.len() == 2).then(|| price.to_string())
+        });
+        let Some(price) = price else {
+            return self.deny("cumulative upkeep with a price of this form".to_string());
+        };
+        // One question for the whole price, so one instruction for it.
+        if Self::split_top_level_items(&price).len() != 1 {
+            return self.deny("cumulative upkeep with a price in several parts".to_string());
+        }
+        let price = as_often_as_age_counters(&price);
+        self.body.abilities.push(format!(
+            "triggered!({trigger}, &[{age}Effect::ChooseOne {{ choices: &[{price}, \
+             Effect::SacrificeSelf] }}], \
+             condition = Some(Condition::SourceMatches(&Filter::InZone(ZoneRef::Battlefield))))"
+        ));
+        Some(())
+    }
+}
+
+/// "For each age counter on it" as a plain repetition, the form every finished
+/// card with such a price has.
+fn as_often_as_age_counters(price: &str) -> String {
+    price
+        .strip_prefix("Effect::RepeatProcess { effects: &[")
+        .and_then(|rest| {
+            rest.strip_suffix(
+                "], max_times: Some(Amount::CountersOnSource(counters::AGE)), \
+                 pre_condition: None, post_condition: None, optional: false, \
+                 optional_before_first: false, per_pass_this_way: false }",
+            )
+        })
+        .map_or_else(
+            || price.to_string(),
+            |once| {
+                format!(
+                    "Effect::Repeat {{ times: Amount::CountersOnSource(counters::AGE), \
+                     effects: &[{once}] }}"
+                )
+            },
+        )
+}
+
+/// "This creature or another creature is returned to **your** hand": when one
+/// alternative of the `ValidCard$` says whose card it is, the source's own
+/// alternative has to say it too, since a card goes to its owner's hand and
+/// somebody else may control the source.
+pub(super) fn to_your_hand(valid: &str) -> String {
+    let alternatives: Vec<&str> = valid.split(',').map(str::trim).collect();
+    let owned = |alternative: &&str| {
+        alternative
+            .split_once('.')
+            .is_some_and(|(_, atoms)| atoms.split('+').any(|atom| atom == "YouOwn"))
+    };
+    if !alternatives.iter().any(owned) {
+        return valid.to_string();
+    }
+    let said: Vec<&str> = alternatives
+        .into_iter()
+        .map(|it| {
+            if it == "Card.Self" {
+                "Card.Self+YouOwn"
+            } else {
+                it
+            }
+        })
+        .collect();
+    said.join(",")
 }

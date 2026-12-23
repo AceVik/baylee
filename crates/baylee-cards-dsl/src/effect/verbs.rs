@@ -1740,6 +1740,21 @@ impl Effect {
                 | Effect::PlayerMayPayManaEachThenElse { paid, unpaid, .. } => {
                     paid.is_empty() && sacrifice(unpaid)
                 }
+                // A price that is something done, asked first where it may be
+                // impossible to pay in full.
+                Effect::ChooseOne {
+                    choices: [_, Effect::SacrificeSelf],
+                } => true,
+                Effect::IfCondition {
+                    then:
+                        [
+                            Effect::ChooseOne {
+                                choices: [_, Effect::SacrificeSelf],
+                            },
+                        ],
+                    otherwise,
+                    ..
+                } => sacrifice(otherwise),
                 _ => false,
             }
         )

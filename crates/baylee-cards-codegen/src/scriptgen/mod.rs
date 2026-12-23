@@ -734,6 +734,10 @@ struct Tx<'a> {
     /// Whether the triggered ability being read is `Trigger::BlocksCreature`,
     /// whose `EventObject` is the blocked attacker (`TriggeredAttacker`).
     trigger_blocks_creature: bool,
+    /// Set while reading "whenever this creature becomes blocked", whose
+    /// `EventObject` is a creature that blocks it: `TriggeredAttacker` is the
+    /// source there.
+    trigger_becomes_blocked: bool,
     /// Set by `changes_zone_trigger` when `ValidCard$` is `Card.Self+kicked`,
     /// so `triggered()` still sets `trigger_is_self = true` even though the
     /// filter was hoisted into a static.
@@ -1038,6 +1042,7 @@ impl<'a> Tx<'a> {
             has_evoke: false,
             is_etb_self_trigger: false,
             trigger_blocks_creature: false,
+            trigger_becomes_blocked: false,
             trigger_self_etb_kicked: false,
             trigger_self_etb_kicked_with: None,
             trigger_self_spell_cond: None,

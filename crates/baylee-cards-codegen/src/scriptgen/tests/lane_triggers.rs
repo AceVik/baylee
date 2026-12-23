@@ -415,3 +415,82 @@ fn instead_is_one_decision() {
         ],
     );
 }
+
+#[test]
+fn an_upkeep_written_as_two_modes_is_cumulative_upkeep() {
+    let upkeep = |price: &str, not: &str| {
+        format!(
+            "Name:Test Toll\nManaCost:1 R\nTypes:Creature Human\nPT:3/4\n\
+             T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | \
+             Execute$ Toll\n\
+             SVar:Toll:DB$ Charm | Choices$ Pay,Not\n\
+             SVar:Pay:DB$ PutCounter | Defined$ Self | CounterType$ AGE | CounterNum$ 1 | \
+             SubAbility$ Price\n\
+             SVar:Price:{price}\n\
+             SVar:Once:DB$ GainLife | Defined$ You | LifeAmount$ 1\n\
+             SVar:Not:DB$ PutCounter | Defined$ Self | CounterType$ AGE | CounterNum$ 1 | \
+             SubAbility$ Gone\n\
+             SVar:Gone:{not}\n\
+             SVar:Ages:Count$CardCounters.AGE"
+        )
+    };
+    let sacrifice = "DB$ Sacrifice | Defined$ Self";
+    says(
+        &upkeep(
+            "DB$ Repeat | RepeatSubAbility$ Once | MaxRepeat$ Ages",
+            sacrifice,
+        ),
+        &[
+            "triggered!(Trigger::StepBegin { step: StepKind::Upkeep, whose: PlayerRel::You }, \
+             &[Effect::AddCounter { kind: counters::AGE, amount: Amount::Fixed(1) }, \
+             Effect::ChooseOne { choices: &[\
+             Effect::Repeat { times: Amount::CountersOnSource(counters::AGE), effects: &[",
+            "Effect::SacrificeSelf] }], condition = Some(",
+        ],
+    );
+    // Any other pair of modes is chosen as the trigger goes on the stack.
+    says(
+        &upkeep("DB$ Draw | NumCards$ 1", "DB$ Draw | NumCards$ 2"),
+        &["modal_triggered!("],
+    );
+}
+
+#[test]
+fn a_creature_that_becomes_blocked_is_not_the_one_that_blocks_it() {
+    let script = |valid: &str| {
+        format!(
+            "Name:Test Recruit\nManaCost:2 W\nTypes:Creature Human\nPT:3/1\n\
+             T:Mode$ AttackerBlocked | ValidCard$ {valid} | Execute$ Spare\n\
+             SVar:Spare:DB$ Effect | ReplacementEffects$ None | \
+             RememberObjects$ TriggeredAttackerLKICopy | ExileOnMoved$ Battlefield\n\
+             SVar:None:Event$ DamageDone | Prevent$ True | IsCombat$ True | \
+             ValidSource$ Card.IsRemembered"
+        )
+    };
+    says(
+        &script("Card.Self"),
+        &[
+            "Trigger::BecomesBlocked, &[Effect::ModifySource { modifier: Modifier::PreventDamageFromIt",
+        ],
+    );
+    says(
+        &script("Creature.YouCtrl"),
+        &[
+            "Trigger::ControlledBecomesBlocked(",
+            "&[Effect::ModifyEvent { modifier: ",
+        ],
+    );
+}
+
+#[test]
+fn a_card_returned_to_your_hand_is_yours() {
+    let yours = super::super::lane_triggers::to_your_hand;
+    assert_eq!(
+        yours("Card.Self,Creature.YouOwn+Other"),
+        "Card.Self+YouOwn,Creature.YouOwn+Other"
+    );
+    assert_eq!(
+        yours("Card.Self,Creature.Other"),
+        "Card.Self,Creature.Other"
+    );
+}

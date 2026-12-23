@@ -4205,6 +4205,11 @@ impl Tx<'_> {
                 EffectSubject::Event
             }
             Some("TriggeredAttacker" | "TriggeredAttackerLKICopy")
+                if self.trigger_becomes_blocked && !self.on_a_spell =>
+            {
+                EffectSubject::Source
+            }
+            Some("TriggeredAttacker" | "TriggeredAttackerLKICopy")
                 if matches!(
                     self.trigger_mode.as_deref(),
                     Some("Attacks" | "AttackerUnblocked" | "AttackerBlocked")
@@ -10782,6 +10787,9 @@ impl Tx<'_> {
             }
             "TriggeredExploitedLKICopy" | "TriggeredExploited" => {
                 self.trigger_mode.as_deref() == Some("Exploited")
+            }
+            "TriggeredAttackerLKICopy" | "TriggeredAttacker" if self.trigger_becomes_blocked => {
+                false
             }
             "TriggeredAttackerLKICopy" | "TriggeredAttacker" => {
                 matches!(
@@ -19828,7 +19836,7 @@ impl Tx<'_> {
         false
     }
 
-    fn split_top_level_items(s: &str) -> Vec<&str> {
+    pub(super) fn split_top_level_items(s: &str) -> Vec<&str> {
         let mut out = Vec::new();
         let mut depth = 0usize;
         let mut start = 0usize;

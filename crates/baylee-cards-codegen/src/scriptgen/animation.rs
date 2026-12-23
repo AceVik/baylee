@@ -345,6 +345,9 @@ impl Tx<'_> {
             "TriggeredNewCardLKICopy" | "TriggeredNewCard" => {
                 self.trigger_mode.as_deref() == Some("ChangesZone")
             }
+            "TriggeredAttackerLKICopy" | "TriggeredAttacker" if self.trigger_becomes_blocked => {
+                false
+            }
             "TriggeredAttackerLKICopy" | "TriggeredAttacker" => {
                 matches!(
                     self.trigger_mode.as_deref(),

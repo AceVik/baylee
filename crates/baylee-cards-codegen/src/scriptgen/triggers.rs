@@ -1921,6 +1921,11 @@ impl Tx<'_> {
         let (Some(origin), Some(dest), Some(valid)) = (origin, dest, valid) else {
             return self.deny("a `ChangesZone` trigger missing one of its three keys".to_string());
         };
+        let valid = if dest == "Hand" {
+            super::lane_triggers::to_your_hand(&valid)
+        } else {
+            valid
+        };
         if origin == "Battlefield" && dest == "Graveyard" && valid == "Creature.DamagedBy" {
             return Some("Trigger::DiesAfterDamageByThis(&Filter::CREATURE)".to_string());
         }
@@ -3479,6 +3484,9 @@ impl Tx<'_> {
             let Some(choices) = cp.take("Choices") else {
                 return self.deny("a modal trigger with no `Choices$`".to_string());
             };
+            if self.is_cumulative_upkeep_in_modes(&choices) {
+                return self.cumulative_upkeep_in_modes(&trigger, &choices);
+            }
             let several = self.several_trigger_modes(&mut cp, &choices, &trigger)?;
             if let Some(key) = cp.first_key() {
                 return self.deny(format!("unclaimed parameter `Charm.{key}`"));
@@ -3530,6 +3538,7 @@ impl Tx<'_> {
         self.trigger_changes_zone_to_graveyard_or_exile =
             trigger.starts_with("Trigger::DiesOrExiled(");
         self.trigger_blocks_creature = trigger.starts_with("Trigger::BlocksCreature(");
+        self.trigger_becomes_blocked = trigger == "Trigger::BecomesBlocked";
         self.damage_trigger_binds_source = Self::wave28b_trigger_binds_damage_source(&trigger)
             || super::lane_triggers::binds_damage_source(&trigger);
         self.damage_trigger_binds_single_source =
@@ -3713,6 +3722,7 @@ impl Tx<'_> {
                 self.trigger_changes_zone_to_graveyard = false;
                 self.trigger_changes_zone_to_graveyard_or_exile = false;
                 self.trigger_blocks_creature = false;
+                self.trigger_becomes_blocked = false;
                 self.damage_trigger_binds_source = false;
                 self.damage_trigger_binds_single_source = false;
                 self.damaged_by_a_source = false;
@@ -3743,6 +3753,7 @@ impl Tx<'_> {
         self.trigger_changes_zone_to_graveyard = false;
         self.trigger_changes_zone_to_graveyard_or_exile = false;
         self.trigger_blocks_creature = false;
+        self.trigger_becomes_blocked = false;
         self.damage_trigger_binds_source = false;
         self.damage_trigger_binds_single_source = false;
         self.damaged_by_a_source = false;

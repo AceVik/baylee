@@ -72,6 +72,7 @@ mod lane_entries;
 mod lane_loses;
 mod lane_removed;
 mod lane_triggers;
+mod lane_upkeep;
 mod library_top;
 mod life_gain;
 mod mana;
