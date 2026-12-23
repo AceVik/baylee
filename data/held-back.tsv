@@ -14,7 +14,6 @@ c8714939-aaf9-4ede-a04f-61f0df5ea4d4	Bolshack Dragon	identity-gap: the creature 
 f5fba11b-7669-40a0-97c7-6cb7c13acedd	Blink	reader-gap: the token script names no colour, so the Alien Angel comes out colorless where the card prints black
 1fc1b0d7-7f15-4d00-bc8f-e06489afd425	Qala, Ajani's Pridemate	reader-gap: the script leaves out "you control", so a teammate's attackers grow too
 bc9d75e7-1f64-4376-8e19-f6622ffbeb28	Vault 12: The Necropolis	reader-gap: the script leaves out "creature", so chapter III also counts a noncreature Zombie or Mutant (Kindred)
-e9666fd2-3ebf-4f57-a51d-a80e625f39fa	Soul of Emancipation	reader-gap: the script leaves out the printed "other"
 
 # Identity clashes (Alchemy A-* path collisions)
 40b04ae2-b0b0-48ea-9005-394c59afa8fa	A-Sepulcher Ghoul	identity-clash: Alchemy A-* card collides on paper card path
@@ -53,7 +52,6 @@ a26288bc-3bb2-483d-80a1-fb99961be971	A-Mightstone's Animation	identity-clash: Al
 c428cbe2-17fd-4bd2-9810-de2561519f14	Hydra Trainer	engine-gap: the reader puts optional exert on a resolving attack trigger. Exert is chosen as an attack cost before the linked targeted trigger is stacked (CR 508.1g, 607.2h, 701.43d)
 9216c2e5-4cfe-4945-b45f-20a1e0d308a0	Durkwood Tracker	engine-gap: no resolution condition asks whether the source is still the same permanent on the battlefield; SourceInZone ignores its version and ObjectMatches reads its last known information (CR 400.7, 608.2h)
 06607cba-76ba-4145-a5b5-24d3428142ac	Rhuk, Hexgold Nabber	engine-gap: Filter::Equipped reads live attachments only, so an equipped creature that died no longer matches Trigger::Dies (CR 603.10a)
-5a5d426b-e5eb-44f0-b5fe-c258bec6d59e	Verdant Command	engine-gap: ActivatedAbilityFrom(PLANESWALKER) takes every activated ability of a planeswalker, not only loyalty abilities
 9f84fc91-8647-4cc8-9b57-d23a83f85ab1	Chandra's Flame Wave	engine-gap: "that player and each creature they control" is dealt as two damage events instead of one
 1cdba3c1-19e1-43c3-a0d8-5fb2b88060d8	Chandra, Bold Pyromancer	engine-gap: "that player and each creature and planeswalker they control" is dealt as two damage events instead of one
 408966d2-08c0-4531-a3b4-e666840ee95c	Chandra, Flame's Fury	engine-gap: damage to a creature and its controller, and to a player and each creature they control, is dealt as two damage events instead of one
@@ -102,11 +100,9 @@ f4da7a43-e9d5-47ea-b2f0-3cf55a156f4a	Chandra Nalaar	engine-gap: the damage of it
 e421d2bd-740a-40dd-8a10-205edd4991ee	Deicide	engine-gap: a token copy of a God counts as a God card, though a token is no card (CR 111.6)
 dade5835-ccaf-45e3-b9a3-46017e0384b3	Ensnaring Bridge	engine-gap: "can't attack" is decided from the power before counters and pumps are added (CR 613.1f, 613.4)
 c6921cfe-48f9-4378-b145-d9b430c2aaf6	Gamekeeper	engine-gap: "if you do" is not asked back: exiled in response, it still brings a creature from the library
-9660b7c4-7b04-4ec3-b867-299c141f77e6	Garza's Assassin	engine-gap: recover asks which of two deaths at the same time is written down first, where the ability looks back (CR 603.10a)
 8b59cacb-46ff-4400-a7f6-b258c81a9b14	Giant Albatross	engine-gap: brought back in response, its filter reads the new permanent (CR 400.7)
 ee3dfdb2-07ef-4ce2-9806-0a5b7f19aa67	Hercules, Olympian Hero	engine-gap: damage from two sources at once counts the first one only
 52a61983-53e2-440f-af03-cebe57b102f2	Ignoble Soldier	reader-gap: the prevention acts on the creature that blocks it, not on the Soldier
-65ea3638-1766-4096-88a8-662a0d6faf0c	Jo Grant	engine-gap: cycling a card through the ability it grants records no cycling, so its counter is missed
 afacc200-16ff-40f3-9d43-268438131d24	Kellan, the Kid	engine-gap: "permanent spell with mana value equal or lesser" is asked of the card's front only, so an Adventure or a dear back face may be cast (CR 601.3e)
 8aa1bbc9-b047-4d68-93f4-728e40dafc5e	Kitesail Freebooter	engine-gap: blinked with its trigger waiting, the new permanent holds the card (CR 610.3b)
 a7ebe748-c3de-402f-8a6e-236a6413c0f8	Lobotomy	engine-gap: with nothing to name in the hand the library is not shuffled (CR 701.23c)
@@ -136,5 +132,4 @@ cce643fb-cd88-457c-8f13-c203554df675	Twenty-Toed Toad	engine-gap: once it has le
 c7a50ece-4fe4-4e54-9319-b92a4144445d	Vampiric Embrace	reader-gap: the Aura's own trigger is given to the creature, which can lose it and may be another player's
 258921f2-df26-4d8a-ad34-8f44d0158ae7	Varchild's War-Riders	reader-gap: the cumulative upkeep is chosen as it goes on the stack and not as it resolves (CR 702.24a)
 86851bdb-9b2f-4407-97a1-a6a9f2e0ef66	Vronos, Masked Inquisitor	engine-gap: the phasing of the two targets is two delayed abilities, one after another
-2c3e6377-d09c-46b6-8a83-ada4a2930b14	Will of the Jeskai	engine-gap: each player acts before the next has chosen (CR 101.4)
 3aeb28ac-8ed2-4a90-a631-d84361ac6acc	Zirilan of the Claw	reader-gap: "permanent card" is dropped, so a Dragon instant is offered
