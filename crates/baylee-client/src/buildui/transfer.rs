@@ -323,12 +323,9 @@ pub(crate) fn act(
     for drop in drops.read() {
         if let bevy::window::FileDragAndDrop::DroppedFile { path_buf, .. } = drop
             && matches!(state.lobby.builder().transfer(), Some(Transfer::Import(_)))
-            && let Ok(read) = baylee_client_core::deckbuilder::transfer::read_deck_file(path_buf)
         {
-            state.lobby.builder_mut().import_file(read.as_deref());
-            for list in [List::Transfer, List::ImportRows, List::ImportFound] {
-                scrolled.set(list, 0.0);
-            }
+            let answer = crate::filepick::read(path_buf, Kind::Deck.most());
+            chosen(&mut state, &mut scrolled, answer);
         }
     }
     if state.files.answered(Kind::Deck)

@@ -68,8 +68,6 @@ pub(crate) enum Answer {
     /// It is larger than [`Kind::most`].
     TooLarge,
     /// It could not be read.
-    // PLATFORM(browser): the page is handed the bytes, or nothing.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     Unreadable,
     /// The system has no dialog to show.
     NoDialog,
@@ -108,9 +106,8 @@ impl Desk {
     }
 }
 
-/// Reads a file, never past `most` bytes.
-// PLATFORM(browser): a page is handed the bytes, never a path.
-#[cfg(not(target_arch = "wasm32"))]
+/// Reads a file, never past `most` bytes: one that was chosen, and one that
+/// was dropped.
 pub(crate) fn read(path: &std::path::Path, most: u64) -> Answer {
     use std::io::Read as _;
     // Opening a pipe or a device could wait forever.
