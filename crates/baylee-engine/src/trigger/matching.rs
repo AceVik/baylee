@@ -2253,7 +2253,7 @@ fn spell_cast_targeting_matches(
                 .flat_map(|inst| inst.players.iter()),
         )
         .collect();
-    if (spell_obj.target_req.is_some() || spell_obj.second_target_req().is_some())
+    if (spell_obj.target_req().is_some() || spell_obj.second_target_req().is_some())
         && let Some(p) = spell_obj.chosen_player
     {
         player_targets.push(p);

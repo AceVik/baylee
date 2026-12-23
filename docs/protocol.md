@@ -421,6 +421,15 @@ it, play all of their printed text, and Pack Hunt, Corpse Harvester, Hunter
 Sliver, Mischievous Quanar and Temporary Insanity, stubs below it, play. Their
 old definitions are in `crates/cards/src/legacy`, and all of them ask with
 questions that exist.
+The same goes from revision 6 for Agonizing Memories, Discordant Dirge, Gaea's
+Blessing, Heartwood Dryad, Painful Memories, Recantation, Rumbling Crescendo,
+Serra's Liturgy, Volrath's Dungeon and Wall of Diffusion, played in part below
+it, and for the stubs Cabal Conditioning, Charmed Griffin, Clear the Land,
+Compost, Dark Supplicant, Energy Field, Enslaved Horror, Exhume, Falling
+Timber, Hunted Wumpus, Information Dealer, Insidious Dreams, Overburden,
+Pedantic Learning, Planar Void, Port Inspector, Reviving Vapors, Reward the
+Faithful, Scouting Trek, Serra Avatar, Show and Tell, Soothsaying, Storm
+Cauldron, Teferi's Puzzle Box, Tempting Wurm, Vile Requiem and Wheel and Deal.
 From revision 6 a delayed "sacrifice it" is done only by the player who
 controls the delayed ability, and only while they control the permanent (CR
 701.21a): Angrath, the Flame-Chained, Apprentice Necromancer, Arms Race,
@@ -436,11 +445,11 @@ that Minion Reflector, Chandra, Flameshaper and Electroduplicate make has
 it sacrifices it, and Heat Shimmer's has "exile this token"; a copy of such a
 token has the ability too (CR 707.9a). Below it a delayed ability of whoever
 made the token did it, and only to that token. Six more cards follow their
-printed words from revision 6: Skyclave Apparition takes no token, Supernatural Rescue enchants and
-Totentanz, Swarm Piper strengthens only your own creature, Carrion Cruiser must
-return a card if there is one, Sigarda, Champion of Light puts the rest on the
-bottom in a random order, and Author of Shadows lets you cast the exiled card
-and not play its land face.
+printed words from revision 6: Skyclave Apparition takes no token, Supernatural
+Rescue enchants and Totentanz, Swarm Piper strengthens only your own creature,
+Carrion Cruiser must return a card if there is one, Sigarda, Champion of Light
+puts the rest on the bottom in a random order, and Author of Shadows lets you
+cast the exiled card and not play its land face.
 From revision 6 the "you may" of a triggered ability is one question (CR 603.5)
 on 24 cards that put it twice below it, one question inside the other: Academy
 Wall, Cryptoplasm, Powerbalance, Priest of the Wakening Sun, Sage of the Falls,
@@ -463,18 +472,22 @@ Below it one question ran over the permanents of all opponents and took
 several of one opponent's.
 From revision 6 an instruction that moves every matching card of a zone
 (`MoveSubject::AllInZone`, such as Synod Sanctum, Pyrrhic Revival and Storm of
-Souls) or several targets (such as Ever After and Relive the Past, or with
-`Effect::GraveyardToBattlefield` Return to the Ranks) moves them as one event.
+Souls) or several targets (such as Ever After and Relive the Past, with
+`Effect::GraveyardToBattlefield` Return to the Ranks, or with
+`Effect::GraveyardToBattlefieldModified` Brought Back) moves them as one event.
 What they ask as they enter is asked in APNAP order while all of them still
 wait (CR 101.4), and an Aura can't be put on a permanent that enters with it
 (CR 303.4f). Below it each card entered on its own, and the Aura could. The
 questions are the existing ones.
-Also from revision 6, `ChoicePrompt::EntryOrder` is left out where the order of
-a player's arrivals can't matter: at most one of them has a choice, a
-replacement or any other reason to wait, and at most one brings a static
-ability, whose timestamp the order decides (CR 613.7). Below it one arrival with
-a choice was enough, so a tapland beside a plain creature asked for an order
-that changed nothing.
+Also from revision 6, `ChoicePrompt::EntryOrder` is asked where the order of a
+player's arrivals can matter and nowhere else: at least two of them have a
+choice, a replacement or another reason to wait, or the timestamps of two of
+them decide between their static abilities (CR 613.7m). They decide where both
+apply in one layer and one of them does more than add (Humility and Opalescence,
+not two creatures that give +1/+1; `entry/timestamps.rs`). Below it one arrival
+with a choice was enough, so a tapland beside a plain creature asked for an
+order that changed nothing, and two static abilities alone were never asked
+about.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

@@ -91,18 +91,18 @@ fn a_card_this_game_has_is_named() {
     ));
 }
 
-/// Return to Dust is one of the cards with no script: it exists, so "not a
-/// card" would be false, and the model is told what it can do instead.
+/// Shahrazad has no script, for it plays a game inside the game: it exists, so
+/// "not a card" would be false, and the model is told what it can do instead.
 #[test]
 fn a_real_card_without_a_script_is_told_apart_from_a_name_that_is_no_card() {
     assert!(
-        baylee_cards::decks::by_name("Return to Dust").is_none(),
+        baylee_cards::decks::by_name("Shahrazad").is_none(),
         "pick another unscripted card for this test"
     );
-    let refused = naming(&therapy(), "Return to Dust").expect_err("no script, no name");
+    let refused = naming(&therapy(), "Shahrazad").expect_err("no script, no name");
     assert_eq!(
         refused,
-        "«Return to Dust» exists, but it isn't in this game's pool: name any card this game \
+        "«Shahrazad» exists, but it isn't in this game's pool: name any card this game \
          has, as in its deckbuilder (naming one nobody can hold simply misses)"
     );
     let refused = naming(&therapy(), "Nowhere Card").expect_err("no such card");

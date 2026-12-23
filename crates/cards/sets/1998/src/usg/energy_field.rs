@@ -15,7 +15,7 @@ card!(
     oracle_id = "fbf7a7f4-9915-4a53-84b3-e55e9f487323",
     scryfall_id = "81ff5770-b207-41e1-97b7-b9347c72b407",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Energy Field",
         mana_cost = mana!("{1}{U}"),

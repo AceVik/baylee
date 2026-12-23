@@ -519,6 +519,7 @@ pub(crate) const OFFERS_A_CHOICE: &[&str] = &[
 /// different amounts, so that the player decides how many to name. "Exactly N"
 /// is written with the same amount twice and offers nothing.
 fn a_target_count_has_room(compiled: &str) -> bool {
+    const BETWEEN: &str = ", max: ";
     let flat = compiled.split_whitespace().collect::<Vec<_>>().join(" ");
     flat.split("CountBetween { min: ").skip(1).any(|rest| {
         let mut depth = 0_i32;
@@ -530,9 +531,8 @@ fn a_target_count_has_room(compiled: &str) -> bool {
         let bounds = rest[..end.unwrap_or(rest.len())]
             .trim_end()
             .trim_end_matches(',');
-        // The two amounts are equal exactly when ", max: " stands in the
+        // The two amounts are equal exactly when `BETWEEN` stands in the
         // middle between two equal halves.
-        const BETWEEN: &str = ", max: ";
         let half = bounds.len().saturating_sub(BETWEEN.len()) / 2;
         !(bounds.is_char_boundary(half)
             && bounds[half..].strip_prefix(BETWEEN) == Some(&bounds[..half]))

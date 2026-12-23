@@ -445,7 +445,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             };
             if let Some(obj) = self.state.object_mut(ability) {
                 obj.mode_index = mode_index;
-                obj.target_req = first;
+                obj.set_target_req(first);
             }
             if granted.is_some() && mode_index.is_some() {
                 self.synthetic_fx.insert(ability, effects);

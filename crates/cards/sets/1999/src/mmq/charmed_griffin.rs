@@ -13,7 +13,7 @@ card!(
     scryfall_id = "66d36960-3c78-4032-9325-8002b2a48503",
     color_identity = ColorSet::from_slice(&[Color::White]),
     keywords = KeywordSet::FLYING,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Charmed Griffin",
         mana_cost = mana!("{3}{W}"),

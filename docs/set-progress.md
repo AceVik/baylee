@@ -12,6 +12,27 @@ The earlier feedback handoff's "seven Alpha Partials" tracked only seven cards
 whose cast-only tests were backfilled, not the entire set. Its subsequent "one
 remaining" claim was incorrect. This complete inventory supersedes those counts.
 
+## The second bundle of the reader lanes — 2026-12-23
+
+- **276 cards enter**, read by the lanes for zones, statics, values and tools,
+  four of them `Implemented` with their tests of the day before. A review
+  compared each definition with its Oracle text clause by clause, and `xtask
+  oracle-check` asked once more for every printed word no part of a definition
+  answers.
+- **27 cards that read in full are held back** by the reviews and by that
+  check, with their cause (`docs/generated-held-back.md`). Disembowel, Molder,
+  Repeal and Reroute, held back the day before, are in: the client previews
+  the targets of an X now.
+- **27 stubs and 10 cards played in part are complete** from rules revision 6
+  (`docs/protocol.md` names them). Each is played in its own test.
+- Cards that one instruction moves enter together from rules revision 6, all
+  of a zone and several targets alike. Eleven of the new cards and Michelangelo,
+  Improviser needed it.
+- The reader takes 28,377 of 34,484 scripts in full, 28,027 before.
+- `xtask validate`: 28,227 of 28,641 cards finished, 2,751 of them hand-owned
+  and 25,476 machine-owned; 414 stubs.
+- 38 more precons are offered (439), six more of them in training.
+
 ## Finished cards that played wrong — 2026-12-22
 
 - **63 cards play as printed from rules revision 6** and keep their old
@@ -32,10 +53,11 @@ remaining" claim was incorrect. This complete inventory supersedes those counts.
 - *Sigarda, Champion of Light*, *Carrion Cruiser*, *Totentanz, Swarm Piper* and
   *Supernatural Rescue* are hand-owned now, because their scripts leave the
   word out.
-- *Sarkhan's Dragonfire* joins the pool, hand-owned for the same reason.
-- `xtask validate`, with the 277 cards the reader lanes added on the same day:
-  28,230 of 28,643 cards finished, 2,756 of them hand-owned and 25,474
-  machine-owned; 413 stubs.
+- *Sarkhan's Dragonfire* joins the pool, hand-owned for the same
+  reason. The precon *M19/sarkhan* is complete with it and is offered.
+- `xtask validate`, with the 276 cards of the second bundle: 28,229 of 28,642
+  cards finished, 2,756 of them hand-owned and 25,473 machine-owned; 413
+  stubs.
 
 ## Held-back cards and three reader lanes — 2026-12-22
 

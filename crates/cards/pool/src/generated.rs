@@ -105392,10 +105392,6 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2016::dread_defiler::CARD,
     ),
     (
-        "ebdd29c0-2c33-4410-a05c-80ced58c7b81",
-        &baylee_cards_2004::reciprocate::CARD,
-    ),
-    (
         "ebdd2ac6-5159-4e71-9a12-3005c843686b",
         &baylee_cards_2016::hazardous_conditions::CARD,
     ),
@@ -121763,7 +121759,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2004::rag_dealer::CARD),
     Some(&baylee_cards_2004::ragged_veins::CARD),
     Some(&baylee_cards_2004::reach_through_mists::CARD),
-    Some(&baylee_cards_2004::reciprocate::CARD),
+    None,
     Some(&baylee_cards_2004::reito_lantern::CARD),
     Some(&baylee_cards_2004::rend_flesh::CARD),
     Some(&baylee_cards_2004::rend_spirit::CARD),
@@ -148827,7 +148823,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
 ];
 
 /// FNV-1a hash over the registry content.
-pub const POOL_HASH: u64 = 0x2620bf5de220857d;
+pub const POOL_HASH: u64 = 0x97118627d22a9bfb;
 
 pub fn by_oracle_id(oracle_id: &str) -> Option<&'static CardDef> {
     ALL.binary_search_by(|(id, _)| (*id).cmp(oracle_id))

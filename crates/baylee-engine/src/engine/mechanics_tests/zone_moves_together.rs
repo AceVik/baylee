@@ -1,7 +1,7 @@
 //! `Effect::MoveAndModify` moves its cards as one event, all of a zone and
 //! several targets alike: of one player or of several, onto the battlefield,
-//! and off it and back. `Effect::GraveyardToBattlefield` does it with several
-//! targets.
+//! and off it and back. `Effect::GraveyardToBattlefield` and
+//! `Effect::GraveyardToBattlefieldModified` do it with several targets.
 
 use super::*;
 use crate::choice::{ChoicePrompt, TargetPrompt};
@@ -9,9 +9,9 @@ use crate::event::Cause;
 use crate::object::Status;
 use crate::zone::{Zone, ZonePosition};
 use baylee_cards_dsl::{
-    Amount, ChooseMove, ChooseZone, Duration, EnterModifier, Filter, Modifier, MoveSubject,
-    PlayerRel, ReplacementRule, TargetSpec, Trigger, ZoneRef, ZoneSel, spell, static_ability,
-    triggered,
+    Amount, ChooseMove, ChooseZone, CounterKind, Duration, EnterModifier, Filter, Modifier,
+    MoveSubject, PlayerRel, ReplacementRule, TargetSpec, Trigger, ZoneRef, ZoneSel, spell,
+    static_ability, triggered,
 };
 use baylee_core::generated::subtypes::enchantment::AURA;
 use baylee_core::preset::RULES_REVISION;
@@ -31,6 +31,7 @@ const OMEN: u32 = 99_881;
 const DEVOURER: u32 = 99_882;
 const SHRINK: u32 = 99_883;
 const SWELL: u32 = 99_884;
+const PROUD: u32 = 99_885;
 
 const fn all_of(zone: ZoneSel, filter: &'static Filter, from: ZoneRef, blink: bool) -> Effect {
     moved(MoveSubject::AllInZone { zone, filter }, from, blink)
@@ -58,6 +59,15 @@ const REVIVE: Effect = Effect::GraveyardToBattlefield {
     counters: None,
 };
 
+/// The same return, tapped and with something to keep.
+const ALTER: Effect = Effect::GraveyardToBattlefieldModified {
+    target: BURIED,
+    owner_control: false,
+    tapped: true,
+    counters: Some((CounterKind::P1P1, 1)),
+    modifiers: &[Modifier::AddKeyword(KeywordSet::FLYING)],
+};
+
 /// The driver's abilities, by index.
 const FROM_HANDS: u32 = 0;
 const BLINK: u32 = 1;
@@ -67,6 +77,8 @@ const RETURN_TWO: u32 = 4;
 const BLINK_TWO: u32 = 5;
 const REVIVE_TWO: u32 = 6;
 const COUNT_TWO: u32 = 7;
+const ALTER_TWO: u32 = 8;
+const COUNT_ALTERED: u32 = 9;
 const BURIED: TargetSpec = TargetSpec::CardInGraveyard(&Filter::Any, PlayerRel::You);
 const STANDING: TargetSpec = TargetSpec::Object(&Filter::Any);
 static DRIVE: &[AbilityDef] = &[
@@ -163,6 +175,19 @@ static DRIVE: &[AbilityDef] = &[
         }],
         Some(TargetReq::up_to(BURIED, 2)),
     ),
+    // "Return up to two target cards from your graveyard to the battlefield
+    // tapped with a +1/+1 counter on them. They gain flying."
+    free(&[ALTER], Some(TargetReq::up_to(BURIED, 2))),
+    // The same, counted.
+    free(
+        &[Effect::CaptureAffected {
+            first: &[ALTER],
+            then: &[Effect::GainLife {
+                amount: Amount::RememberedCount,
+            }],
+        }],
+        Some(TargetReq::up_to(BURIED, 2)),
+    ),
 ];
 static UNTAPPED_LANDS: &[AbilityDef] = &[AbilityDef::Replacement(ReplacementRule::EnterUntapped(
     &Filter::YOUR_LAND,
@@ -194,6 +219,7 @@ static LEADS: &[AbilityDef] = &[static_ability!(
 )];
 static SHRINKS: &[AbilityDef] = &[static_ability!(Filter::CREATURE, Modifier::SetPT(1, 1))];
 static SWELLS: &[AbilityDef] = &[static_ability!(Filter::CREATURE, Modifier::SetPT(7, 7))];
+static BOASTS: &[AbilityDef] = &[static_ability!(Filter::This, Modifier::SetPT(5, 5))];
 static PARTS: &[AbilityDef] = &[triggered!(
     Trigger::LeavesBattlefield(&Filter::This),
     &[Effect::GainLife {
@@ -201,9 +227,13 @@ static PARTS: &[AbilityDef] = &[triggered!(
     }]
 )];
 
-/// A table of two at this revision in `active`'s main phase, the driver on
-/// its side.
-fn board(revision: u16, active: PlayerId, fields: [&[u32]; 2], hands: [&[u32]; 2]) -> Bench {
+/// A table at this revision in `active`'s main phase, the driver on its side.
+fn board<const N: usize>(
+    revision: u16,
+    active: PlayerId,
+    fields: [&[u32]; N],
+    hands: [&[u32]; N],
+) -> Bench {
     let creature = |index, name, abilities| {
         card(
             index,
@@ -254,6 +284,7 @@ fn board(revision: u16, active: PlayerId, fields: [&[u32]; 2], hands: [&[u32]; 2
         aura(GRIEF, "Grief", GRIEVES),
         creature(CAPTAIN, "Captain", LEADS),
         creature(PARTING, "Parting Guest", PARTS),
+        creature(PROUD, "Proud Bear", BOASTS),
         card(
             OMEN,
             face("Omen", "{U}", TypeSet::INSTANT),
@@ -268,7 +299,12 @@ fn board(revision: u16, active: PlayerId, fields: [&[u32]; 2], hands: [&[u32]; 2
         }
         Seat::with(&field).holding(hands[at])
     };
-    let mut engine = bench_at(revision, 99_870, cards, [seat(0), seat(1)]);
+    let mut engine = bench_at(
+        revision,
+        99_870,
+        cards,
+        std::array::from_fn::<_, N, _>(seat),
+    );
     to_main(&mut engine, active);
     engine
 }
@@ -510,7 +546,13 @@ fn entry_choices_are_made_in_turn_order_before_anything_enters() {
 /// A game with these cards in the first seat's graveyard.
 fn with_graveyard(revision: u16, field: &[u32], cards: &[u32]) -> Bench {
     let mut engine = board(revision, me(), [field, &[]], [cards, &[]]);
-    let held = engine.state().zones.list(ZoneLocation::Hand(me())).clone();
+    bury(&mut engine, me(), cards);
+    engine
+}
+
+/// Puts these cards of a hand into its player's graveyard.
+fn bury(engine: &mut Bench, seat: PlayerId, cards: &[u32]) {
+    let held = engine.state().zones.list(ZoneLocation::Hand(seat)).clone();
     for id in held {
         if engine
             .state()
@@ -522,14 +564,13 @@ fn with_graveyard(revision: u16, field: &[u32], cards: &[u32]) -> Bench {
                 .state
                 .move_object(
                     id,
-                    ZoneLocation::Graveyard(me()),
+                    ZoneLocation::Graveyard(seat),
                     ZonePosition::Top,
                     Cause::Effect,
                 )
                 .expect("a card of the hand");
         }
     }
-    engine
 }
 
 /// The life gained for each card put onto the battlefield this way.
@@ -667,6 +708,8 @@ fn two_returned_targets_see_each_other_enter() {
         (RULES_REVISION, RETURN_TWO),
         (5, REVIVE_TWO),
         (RULES_REVISION, REVIVE_TWO),
+        (5, ALTER_TWO),
+        (RULES_REVISION, ALTER_TWO),
     ] {
         let mut engine = with_graveyard(revision, &[], &[WARDEN, BEAR]);
         let warden = the(&engine, ZoneLocation::Graveyard(me()), WARDEN);
@@ -703,6 +746,8 @@ fn a_returned_aura_cannot_enchant_the_other_target() {
         (RULES_REVISION, RETURN_TWO, false),
         (5, REVIVE_TWO, true),
         (RULES_REVISION, REVIVE_TWO, false),
+        (5, ALTER_TWO, true),
+        (RULES_REVISION, ALTER_TWO, false),
     ] {
         let mut engine = with_graveyard(revision, &[OLD], &[VEST, BEAR]);
         let old = the(&engine, ZoneLocation::Battlefield, OLD);
@@ -722,11 +767,16 @@ fn a_returned_aura_cannot_enchant_the_other_target() {
 #[test]
 fn both_returned_targets_are_counted() {
     for revision in [5, RULES_REVISION] {
-        for (cards, entered) in [([BEAR, MIMIC], 2), ([VEST, GRIEF], 0)] {
+        for (ability, cards, entered) in [
+            (COUNT_TWO, [BEAR, MIMIC], 2),
+            (COUNT_TWO, [VEST, GRIEF], 0),
+            (COUNT_ALTERED, [BEAR, MIMIC], 2),
+            (COUNT_ALTERED, [VEST, GRIEF], 0),
+        ] {
             let mut engine = with_graveyard(revision, &[], &cards);
             let targets = cards.map(|card| the(&engine, ZoneLocation::Graveyard(me()), card));
             let before = life(&engine, me());
-            drive_at(&mut engine, me(), COUNT_TWO, targets.to_vec());
+            drive_at(&mut engine, me(), ability, targets.to_vec());
             in_any_order(&mut engine);
             if matches!(engine.pending(), Pending::ChooseTargets { .. }) {
                 copy_nothing(&mut engine, me());
@@ -735,10 +785,99 @@ fn both_returned_targets_are_counted() {
             assert_eq!(
                 life(&engine, me()) - before,
                 entered,
-                "revision {revision}: {cards:?}"
+                "revision {revision}: {ability} with {cards:?}"
             );
             assert_eq!(engine.state.entries.staged(), 0);
         }
+    }
+}
+
+/// Both cards keep what the return says of them (CR 611.2e), the one that had
+/// to choose first too, and a card that could not enter keeps nothing.
+#[test]
+fn both_returned_targets_are_altered() {
+    for revision in [5, RULES_REVISION] {
+        for (cards, asks) in [([BEAR, CAPTAIN], false), ([BEAR, MIMIC], true)] {
+            let mut engine = with_graveyard(revision, &[OLD], &cards);
+            let targets = cards.map(|card| the(&engine, ZoneLocation::Graveyard(me()), card));
+            drive_at(&mut engine, me(), ALTER_TWO, targets.to_vec());
+            in_any_order(&mut engine);
+            assert_eq!(
+                matches!(engine.pending(), Pending::ChooseTargets { .. }),
+                asks,
+                "revision {revision}: {:?}",
+                engine.pending()
+            );
+            if asks {
+                copy_nothing(&mut engine, me());
+            }
+            settle(&mut engine, me());
+            for id in targets {
+                let object = engine.state().object(id).expect("a card");
+                assert_eq!(object.zone, Zone::Battlefield, "revision {revision}");
+                assert!(object.status.contains(Status::TAPPED), "{cards:?}");
+                let keywords = object.characteristics().keywords;
+                assert!(keywords.contains(KeywordSet::FLYING), "{cards:?}");
+                assert_eq!(object.counters.get(CounterKind::P1P1), 1);
+            }
+        }
+    }
+    // Neither Aura finds a creature that was there before.
+    let mut engine = with_graveyard(RULES_REVISION, &[], &[VEST, GRIEF]);
+    let auras = [VEST, GRIEF].map(|card| the(&engine, ZoneLocation::Graveyard(me()), card));
+    drive_at(&mut engine, me(), ALTER_TWO, auras.to_vec());
+    settle(&mut engine, me());
+    for id in auras {
+        let left = engine.state().object(id).expect("a card");
+        assert_eq!(left.zone, Zone::Graveyard);
+        assert!(!left.status.contains(Status::TAPPED));
+    }
+    assert_eq!(engine.state.entries.staged(), 0);
+}
+
+/// An Aura waits for its host beside a creature when its player leaves. The
+/// next Aura, of another player, is asked about on its own and enters: the
+/// place the first one had in its event is forgotten.
+#[test]
+fn an_aura_enters_after_one_whose_player_left_while_asked() {
+    for revision in [5, RULES_REVISION] {
+        let mut engine = board(
+            revision,
+            me(),
+            [&[OLD], &[DRIVER, CAPTAIN], &[]],
+            [&[BEAR, VEST], &[GRIEF], &[]],
+        );
+        bury(&mut engine, me(), &[BEAR, VEST]);
+        bury(&mut engine, them(), &[GRIEF]);
+        let driver = objects(&engine, ZoneLocation::Battlefield, DRIVER)
+            .into_iter()
+            .find(|&id| engine.state().object(id).is_some_and(|o| o.owner == me()))
+            .expect("the first player's driver");
+        activate(&mut engine, me(), driver, REPLENISH);
+        walk_until(&mut engine, |e| {
+            matches!(e.pending(), Pending::ChooseCards { .. })
+        });
+        assert!(engine.state.entries.choosing_aura_host().is_some());
+        engine
+            .apply(me(), PlayerAction::Concede)
+            .expect("a player may leave");
+        to_main(&mut engine, them());
+        let grief = the(&engine, ZoneLocation::Graveyard(them()), GRIEF);
+        let captain = the(&engine, ZoneLocation::Battlefield, CAPTAIN);
+        drive_at(&mut engine, them(), REVIVE_TWO, vec![grief]);
+        assert!(engine.state.entries.choosing_aura_host().is_some());
+        engine
+            .apply(
+                them(),
+                PlayerAction::ChooseObjects {
+                    objects: vec![captain],
+                },
+            )
+            .expect("its host");
+        settle(&mut engine, them());
+        let grief = engine.state().object(grief).expect("the Aura");
+        assert_eq!(grief.zone, Zone::Battlefield, "revision {revision}");
+        assert_eq!(grief.attached_to, Some(captain));
     }
 }
 
@@ -775,24 +914,34 @@ fn asks_for_the_order(engine: &Bench) -> bool {
     )
 }
 
-/// The order of entry is left out only where it can't matter: one arrival has
-/// something to settle, and at most one brings a static ability. An Aura that
-/// chooses its host counts beside a card that wants a sacrifice, and so do
-/// two static abilities beside a tapland.
-/// `COMPAT(rules_revision 6)`: below it one arrival with a choice was enough.
+/// The order of entry is asked where it can matter and nowhere else: two
+/// arrivals have something to settle, or timestamps decide between the static
+/// abilities of two. An Aura that chooses its host counts beside a card that
+/// wants a sacrifice, and a copier beside any static ability of layers 1 to 7.
+/// "Enters tapped" settles nothing, and two effects that only add can be
+/// exchanged.
+/// `COMPAT(rules_revision 6)`: below it one arrival with a choice was enough,
+/// and two static abilities alone never were.
 #[test]
 fn the_order_of_entry_is_asked_wherever_it_can_matter() {
-    let cases: [(&[u32], bool); 6] = [
-        (&[MIMIC, BEAR], false),
-        (&[TAPLAND, CAPTAIN], false),
-        (&[MIMIC, TAPLAND], true),
-        (&[MIMIC, CAPTAIN], true),
-        (&[VEST, DEVOURER], true),
-        (&[SHRINK, SWELL, TAPLAND], true),
+    let cases: [(&[u32], bool, bool); 13] = [
+        (&[MIMIC, BEAR], false, true),
+        (&[TAPLAND, CAPTAIN], false, true),
+        (&[TAPLAND, TAPLAND], false, true),
+        (&[MIMIC, TAPLAND], false, true),
+        (&[MIMIC, CAPTAIN], true, true),
+        (&[MIMIC, MINSTREL], false, true),
+        (&[VEST, DEVOURER], true, true),
+        (&[SHRINK, SWELL, TAPLAND], true, true),
+        (&[SHRINK, SWELL], true, false),
+        (&[SHRINK, CAPTAIN], false, false),
+        (&[CAPTAIN, CAPTAIN], false, false),
+        (&[PROUD, SWELL], true, false),
+        (&[PROUD, PROUD], false, false),
     ];
     let mut wrong = Vec::new();
-    for (cards, asked) in cases {
-        for (revision, asked) in [(RULES_REVISION, asked), (5, true)] {
+    for (cards, asked, before) in cases {
+        for (revision, asked) in [(RULES_REVISION, asked), (5, before)] {
             let mut engine = with_graveyard(revision, &[OLD], cards);
             drive(&mut engine, me(), REPLENISH);
             if asks_for_the_order(&engine) != asked {
@@ -803,12 +952,16 @@ fn the_order_of_entry_is_asked_wherever_it_can_matter() {
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
-/// The answer is the order of the timestamps (CR 613.7): the static ability
-/// that enters last decides.
+/// The answer is the order of the timestamps (CR 613.7m): the static ability
+/// that enters last decides. The two need nothing else beside them.
 #[test]
 fn the_chosen_order_decides_between_two_static_abilities() {
-    for (first, power) in [(SHRINK, 7), (SWELL, 1)] {
-        let mut engine = with_graveyard(RULES_REVISION, &[OLD], &[SHRINK, SWELL, TAPLAND]);
+    let boards: [&[u32]; 2] = [&[SHRINK, SWELL], &[SHRINK, SWELL, TAPLAND]];
+    for (cards, (first, power)) in boards
+        .into_iter()
+        .flat_map(|cards| [(SHRINK, 7), (SWELL, 1)].map(|case| (cards, case)))
+    {
+        let mut engine = with_graveyard(RULES_REVISION, &[OLD], cards);
         let old = the(&engine, ZoneLocation::Battlefield, OLD);
         let first = the(&engine, ZoneLocation::Graveyard(me()), first);
         drive(&mut engine, me(), REPLENISH);

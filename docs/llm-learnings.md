@@ -9622,3 +9622,27 @@ damage to you this turn" and "exile that card", without a card admitted.
 - **A name twice is not two abilities.** A script lists a granted trigger's
   body under `AddAbility$` too so that it can reach it (Decaying Soil). Read
   literally that is a second, activated ability no one printed.
+
+## 2026-12-23 — The second bundle: entering together, and what a check can't see
+
+- **"Together" has more than one door.** `MoveAndModify` with a whole zone,
+  the same with several targets and `GraveyardToBattlefield` each moved their
+  cards in a loop of their own. After fixing one, search every `move_object`
+  onto the battlefield for a loop around it.
+- **A question that seems idle may decide a timestamp.** The order of entry
+  was left out where no arrival had a choice, and that was wrong for two
+  static abilities (CR 613.7) and for an Aura that has to choose its host.
+  Name every case that can matter before a question goes, each with a test.
+- **A third card hid the missing question.** The test for the order of two
+  static abilities had a tapland beside them, and only the tapland made the
+  engine ask. Test a rule with nothing on the board that it does not need.
+- **An expectation about old behaviour is a claim too.** "Below revision 6 a
+  copy could take the other card" was written into the protocol from reading
+  the code. The test at revision 5 said no: earlier arrivals of an event were
+  left out for copies already, and only an Aura could take one.
+- **"Another" needs an answer even after the first card has moved.** Blood for
+  Bones reads as two returns, and the first card has left the graveyard by
+  then, unless it could not enter the battlefield (Grafdigger's Cage).
+- **A new way to say a count has to be taught to `validate`.** It compares
+  "up to X target" with the source and knew no `up_to_amount`, so 14 right
+  cards came out as wrong ones.

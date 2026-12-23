@@ -648,7 +648,7 @@ impl GameState {
             self.source_memory.event_readers.insert(holder);
         }
         if let Some(obj) = self.object(holder)
-            && subject_readers::refers_to_subject(effects, obj.target_req.is_none())
+            && subject_readers::refers_to_subject(effects, obj.target_req().is_none())
             && let Some(subject) = obj.paid.as_ref().and_then(|p| p.source_after_cost)
             && let Some(holder) = self.source_identity(holder)
         {

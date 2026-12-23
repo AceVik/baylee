@@ -11,7 +11,7 @@ card!(
     oracle_id = "25450b06-3065-4b4f-975e-586d045e5815",
     scryfall_id = "ef25d969-68d9-4580-bb29-f72bd5646a3d",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Port Inspector",
         mana_cost = mana!("{1}{U}"),

@@ -46,6 +46,7 @@ never a reason to edit a card by hand.
   - The scry event carries the number asked for, not the number of cards looked at: Elrond, Master of Healing, Elvish Mariner.
   - "Each other" in a static power count is asked about the source: Heroes' Podium. `SharesAColorWith` and `SharesCreatureTypeWith` skip the candidate itself: Konda's Banner.
   - Myrkul, Lord of Bones keeps the subtypes of types its copy no longer has. Decaying Soil's granted trigger sees the creature that switched it on (the stub says so, so a full run leaves it alone). Wildfire Howl's gift deals its damage as two events. Inferno Hellion's intervening "if" also asks that it is still on the battlefield. A "when you do" inside Shaun & Rebecca, Agents' mana ability never triggers. Worlds Within Worlds also counts what came back while it exiled. Cadric, Soul Kindler's token loses haste at end of turn.
+  - The client can't preview the targets of Reciprocate: no view says which creature dealt damage to you this turn.
 
 ## Identity clashes
 

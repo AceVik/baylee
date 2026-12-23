@@ -49,8 +49,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     /// have all been settled and the object is where they were settled.
     pub(super) fn stack_target_req(&self, on_stack: ObjectId) -> Option<TargetReq> {
         let obj = self.state.object(on_stack)?;
-        if obj.target_req.is_some() || obj.kind != ObjectKind::AbilityOnStack {
-            return obj.target_req;
+        if obj.target_req().is_some() || obj.kind != ObjectKind::AbilityOnStack {
+            return obj.target_req();
         }
         let loc = obj.ability?;
         if loc.index == AbilityRef::SYNTHETIC || crate::choice::granted_slot(loc.index).is_some() {
@@ -61,7 +61,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             // for all of them meant CR 608.2b never re-checked a synthetic
             // target. Eden's reflexive ability returned a card that had been
             // exiled in response, from exile to hand.
-            return obj.target_req;
+            return obj.target_req();
         }
         let abilities = obj.own_abilities.as_ref().map_or_else(
             || {
@@ -830,11 +830,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         .riders
                         .retain(|r| *r != crate::object::Rider::Mutating);
                     resolution_object.targets.clear();
-                    resolution_object.target_req = None;
+                    resolution_object.set_target_req(None);
                     if let Some(obj) = self.state.object_mut(top) {
                         obj.riders.retain(|r| *r != crate::object::Rider::Mutating);
                         obj.targets.clear();
-                        obj.target_req = None;
+                        obj.set_target_req(None);
                     }
                 } else if resolution_object
                     .riders
@@ -848,11 +848,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         .riders
                         .retain(|r| *r != crate::object::Rider::Bestowed);
                     resolution_object.targets.clear();
-                    resolution_object.target_req = None;
+                    resolution_object.set_target_req(None);
                     if let Some(obj) = self.state.object_mut(top) {
                         obj.riders.retain(|r| *r != crate::object::Rider::Bestowed);
                         obj.targets.clear();
-                        obj.target_req = None;
+                        obj.set_target_req(None);
                         obj.cache.clear();
                     }
                     self.state.invalidate_projections();

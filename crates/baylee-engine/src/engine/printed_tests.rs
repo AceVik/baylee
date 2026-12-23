@@ -474,6 +474,9 @@ struct Tally {
     /// Creatures that print a toughness of 0 and left, which is CR 704.5f;
     /// counted for the same reason. See [`prints_zero_toughness`].
     zero_toughness: usize,
+    /// Planeswalkers that print no loyalty of their own and left, which is
+    /// CR 704.5i. See [`prints_zero_loyalty`].
+    zero_loyalty: usize,
 }
 
 impl Tally {
@@ -484,6 +487,7 @@ impl Tally {
         self.left.append(&mut other.left);
         self.auras += other.auras;
         self.zero_toughness += other.zero_toughness;
+        self.zero_loyalty += other.zero_loyalty;
     }
 }
 
@@ -575,6 +579,17 @@ fn prints_zero_toughness(def: &CardDef, face: &FaceDef) -> bool {
     })
 }
 
+/// Whether the face is a planeswalker whose loyalty is 0 until its own text
+/// says otherwise.
+///
+/// Dakkon, Shadow Slayer enters with a loyalty counter for each land you
+/// control, and this board has none. CR 704.5i puts a planeswalker with
+/// loyalty 0 into its owner's graveyard, so it is named by that rule as the
+/// zero-toughness creatures are by theirs.
+fn prints_zero_loyalty(face: &FaceDef) -> bool {
+    face.types.contains(TypeSet::PLANESWALKER) && face.loyalty == Some(0)
+}
+
 /// Whether the face prints `Aura`.
 ///
 /// CR 704.5m: an Aura attached to nothing goes to its owner's graveyard, and
@@ -611,6 +626,8 @@ fn walk(slice: &[&'static CardDef]) -> (Vec<String>, Tally) {
                 tally.auras += 1;
             } else if prints_zero_toughness(def, face) {
                 tally.zero_toughness += 1;
+            } else if prints_zero_loyalty(face) {
+                tally.zero_loyalty += 1;
             } else {
                 tally.left.push(face.name);
             }
@@ -672,12 +689,13 @@ fn every_permanent_in_the_pool_projects_what_its_own_face_prints() {
     println!(
         "{} permanents read, {} characteristics compared, {} shielded by the card's own text, \
          {} Auras gone to CR 704.5m, {} zero-toughness creatures gone to CR 704.5f, \
-         {} otherwise gone before priority: {:?}",
+         {} planeswalkers without loyalty gone to CR 704.5i, {} otherwise gone before priority: {:?}",
         tally.cards,
         tally.checked,
         tally.shielded,
         tally.auras,
         tally.zero_toughness,
+        tally.zero_loyalty,
         tally.left.len(),
         tally.left
     );
@@ -700,7 +718,8 @@ fn every_permanent_in_the_pool_projects_what_its_own_face_prints() {
     assert!(
         tally.left.is_empty(),
         "{} permanents were gone before anyone held priority for no rule this sweep \
-         names (an Aura, CR 704.5m; a zero-toughness creature, CR 704.5f): {:?}",
+         names (an Aura, CR 704.5m; a zero-toughness creature, CR 704.5f; a planeswalker \
+         without loyalty, CR 704.5i): {:?}",
         tally.left.len(),
         tally.left
     );

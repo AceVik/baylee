@@ -11,7 +11,7 @@ card!(
     oracle_id = "a7c6f07c-3cc3-4271-bbc7-9f7d5bbed3e8",
     scryfall_id = "61f50a1a-f3d0-4fcf-bd32-0e173b0d3247",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Wheel and Deal",
         mana_cost = mana!("{3}{U}"),

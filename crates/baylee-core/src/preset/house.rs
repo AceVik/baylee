@@ -258,9 +258,9 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   action that turn (CR 603.2h), and a new controller of the source has
 ///   the action to take. Before, it triggered again, asked for its targets
 ///   and did nothing, for whoever controlled it.
-///   36 cards played in part and Pack Hunt take the reader's full version
-///   (`docs/set-progress.md`, 22.12.2026); earlier games keep their old
-///   definitions.
+///   48 cards played in part and 32 stubs take the reader's full version
+///   (`docs/set-progress.md`, 22. and 23.12.2026); earlier games keep their
+///   old definitions.
 ///   A delayed "sacrifice it" on 27 cards is done only by the player who
 ///   controls the ability, and only while they control the permanent (CR
 ///   701.21a); before, whoever controlled it by then sacrificed it. The
@@ -270,12 +270,17 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   Timeless Witness is complete (`docs/protocol.md` §"Rules revision").
 ///   Each keeps its old definition.
 ///   The cards that one instruction moves, all of a zone (Synod Sanctum) or
-///   several targets (Ever After, Return to the Ranks), enter together, so an
-///   Aura among them can't enchant another (CR 303.4f), and "this way" counts
-///   a card that had to choose first. Before, each entered on its own. The
-///   order of entry is left out where it can't matter: at most one arrival of
-///   the player has anything to settle, and at most one brings a static
-///   ability.
+///   several targets (Ever After, Return to the Ranks, Brought Back), enter
+///   together, so an Aura among them can't enchant another (CR 303.4f), and
+///   "this way" counts a card that had to choose first. Before, each entered
+///   on its own. The order of entry is asked where it can matter: two arrivals
+///   of the player have something to settle, or their timestamps decide
+///   between two static abilities (CR 613.7m). Before, one arrival with a
+///   choice was enough, and static abilities alone never were.
+///   A capture, a repetition or a change of target group inside a branch of
+///   another one keeps its own place, so Last Light of Durin's Day searches
+///   for its Dragon once it is sacrificed. Before, the inner one ended the
+///   outer one and did nothing.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

@@ -13,7 +13,7 @@ card!(
     oracle_id = "b1f2b26c-91b2-4f3c-9f48-6429ec3fde48",
     scryfall_id = "265b80cd-2e9c-4e4b-a065-eafb29b3e07a",
     color_identity = ColorSet::from_slice(&[Color::Blue]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Repeal",
         mana_cost = mana!("{X}{U}"),
