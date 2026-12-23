@@ -585,3 +585,34 @@ fn the_next_match_stands_at_the_head_of_the_table() {
     let legend = bench.words("W won · L lost · D drawn")[0];
     assert!(legend.min.y - bench.words("AI 2")[0].max.y < 40.);
 }
+
+/// A set's cards come over the network: more than there is room for, one twice
+/// and one this client has never heard of draw a smaller fan or none.
+#[test]
+fn a_fan_draws_only_cards_this_client_knows() {
+    let mut bench = Bench::new(WINDOWS[0], Lang::En);
+    let mut sets = baylee_draft::draft_sets(|_| true);
+    let unknown = baylee_core::ids::CardIndex::new(u32::MAX - 1);
+    let dark = sets.sets.iter_mut().find(|set| set.code == "DRK").unwrap();
+    let real = dark.faces[0];
+    for (named, drawn) in [
+        (vec![unknown; 5], 0),
+        (vec![real, unknown, real, unknown], 0),
+        (vec![real, unknown, real, real], 3),
+    ] {
+        let dark = sets.sets.iter_mut().find(|set| set.code == "DRK").unwrap();
+        dark.faces = named;
+        let bytes = serde_json::to_vec(&sets).unwrap();
+        assert!(bench.state.draft.shelf.answered(&bytes));
+        bench.state.draft.newest = SetCode::of("DRK");
+        bench.draw();
+        assert_eq!(bench.at("fan").len(), drawn);
+    }
+    let dark = sets.sets.iter_mut().find(|set| set.code == "DRK").unwrap();
+    dark.faces = vec![real; 6];
+    let bytes = serde_json::to_vec(&sets).unwrap();
+    assert!(
+        !bench.state.draft.shelf.answered(&bytes),
+        "too many at once"
+    );
+}

@@ -13,8 +13,13 @@ use std::time::Duration;
 
 const PACK: &str = "Draft(Choose(";
 const HAND_IN: &str = "Build(SaveDeck)";
+/// The basic lands stand first in the builder's list and never run out.
+const LAND: &str = "Build(AddFromPool(0, false))";
 /// The house answers at once; an engine that has to start takes longer.
-const SOON: Duration = Duration::from_secs(60);
+const SOON: Duration = Duration::from_mins(1);
+/// What an answer of the gateway may take. The house takes a card for whoever
+/// let a minute go by, so a press that did nothing has to be seen before that.
+const AT_ONCE: Duration = Duration::from_secs(10);
 
 /// The cards of the pack on the table, by their controls: the round, the pick
 /// and the card.
@@ -87,19 +92,21 @@ fn draft(
             client.press("Enter")?;
             client.press("Enter")?;
         }
-        last = Some(now);
         picks += 1;
+        let pool = format!("Pool · {picks}");
+        client
+            .wait_for("the card in the pool", AT_ONCE, |s| {
+                s.control(HAND_IN).is_some() || s.texts().any(|text| text == pool)
+            })
+            .with_context(|| format!("pick {now}"))?;
+        client.screen()?.expect_not_shown("Picked for you")?;
+        last = Some(now);
         ensure!(picks < 100, "the draft goes on after {picks} picks");
     }
 }
 
-/// Puts a card in, has the lands counted out and hands the deck in.
-fn build(client: &mut Client) -> Result<()> {
-    client.settled()?;
-    client.screenshot("builder")?;
-    client.click(press("Draft(SuggestLands)"))?;
-    client.settled()?;
-    client.screenshot("builder-lands")?;
+/// Hands the deck in, which asks once.
+fn hand_in(client: &mut Client) -> Result<()> {
     client.click(press(HAND_IN))?;
     client.wait_until("it asks once", |s| {
         s.control("Shared(ConfirmDestructive)").is_some()
@@ -168,7 +175,15 @@ fn a_booster_draft_is_played_from_the_door_to_the_final_table() {
             Ok(())
         })?;
         eprintln!("{picks} picks");
-        build(client)?;
+        client.settled()?;
+        client.screenshot("builder")?;
+        // One of the lands goes in, and the count of the lands follows.
+        client.click(press(LAND))?;
+        client.wait_for("one card more", AT_ONCE, |s| s.shows("= 41 / 40"))?;
+        client.click(press("Draft(SuggestLands)"))?;
+        client.settled()?;
+        client.screenshot("builder-lands")?;
+        hand_in(client)?;
         matches(client, 7, true)
     });
 }
@@ -215,18 +230,16 @@ fn a_reopened_client_finds_its_booster_draft_again() {
             Ok(())
         })?;
         client.settled()?;
-        client.click(press("Draft(SuggestLands)"))?;
-        let before = client.settled()?;
+        // The house suggests forty; two lands more make the deck the player's.
+        for cards in [41, 42] {
+            client.click(press(LAND))?;
+            let count = format!("= {cards} / 40");
+            client.wait_for("one card more", AT_ONCE, |s| s.shows(&count))?;
+        }
         client.screenshot("building")?;
-        let deck = |s: &Screen| -> Vec<String> {
-            let names = s.controls().iter().map(|c| c.press.clone());
-            names.filter(|name| name.starts_with("Build(")).collect()
-        };
-        let had = deck(&before);
         come_back(client, "reopened-builder")?;
-        let has = deck(&client.screen()?);
-        ensure!(had == has, "before: {had:?}\nafter: {has:?}");
-        build(client)?;
+        client.screen()?.expect_shows("= 42 / 40")?;
+        hand_in(client)?;
         matches(client, 3, false)
     });
 }

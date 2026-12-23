@@ -244,7 +244,7 @@ not in the deck is the sideboard; the basic lands stand first and never run
 out. *Suggest lands* fills the deck up to 40 and can be undone for five
 seconds. *Suggest* brings the suggested deck back and asks first if you
 changed it. *Ready* asks once and is final. Changes stay while you look into
-the library or close the page. If the time runs out, a changed deck of at
+the library, close the page or start the client again. If the time runs out, a changed deck of at
 least 40 cards is registered as it stands five seconds before, and the lobby
 says so. This also happens with the page closed or in another game, as long as
 the client runs and you stay signed in; the table of that game says nothing.

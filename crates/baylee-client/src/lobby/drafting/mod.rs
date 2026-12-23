@@ -14,6 +14,7 @@ mod fan;
 #[cfg(any(test, feature = "dev-control"))]
 pub(crate) mod fixture;
 mod http;
+mod kept;
 mod keys;
 mod live;
 mod pack;

@@ -2,6 +2,7 @@
 use super::act::{enter, send};
 use super::desk::{Desk, SetCode, Side, Tab, What};
 use super::http::{self, Fault};
+use super::kept;
 use crate::DuelPhase;
 use crate::hud::palette;
 use crate::lobby::{Hub, LobbyState, Mailbox, Screen};
@@ -379,10 +380,12 @@ fn arrived(state: &mut ResMut<LobbyState>, mut data: DraftLobby, what: &What, ma
                 && raw.draft.open
                 && (*what != What::Read || room(&raw.draft.data) == room(&data))
         });
-        let known = (room(&raw.draft.data) != room(&data))
-            .then(kept::known)
-            .flatten();
+        let first = room(&raw.draft.data) != room(&data);
+        let known = first.then(kept::known).flatten();
         state.draft.apply(data, known);
+        if first {
+            super::build::take_up(state);
+        }
         if *what == What::Leave {
             // Who left knows why it is gone.
             state.draft.vanished = None;
@@ -557,25 +560,4 @@ fn board(bytes: &[u8]) -> Option<DraftStandings> {
                 && row.matches.iter().all(|played| played.opponent < 8)
         });
     fits.then_some(board)
-}
-
-/// How much of a draft's pool this player has seen, kept beside the client's
-/// settings: a client started again can say what the house took meanwhile.
-mod kept {
-    use crate::settings::store;
-
-    const FILE: &str = "draft-seen.json";
-
-    pub(super) fn known() -> Option<(String, usize)> {
-        serde_json::from_str(&store::read_named(FILE)?).ok()
-    }
-
-    pub(super) fn keep(id: &str, seen: usize) {
-        if known().is_some_and(|(kept, n)| kept == id && n == seen) {
-            return;
-        }
-        if let Ok(text) = serde_json::to_string(&(id, seen)) {
-            store::write_named(FILE, &text);
-        }
-    }
 }

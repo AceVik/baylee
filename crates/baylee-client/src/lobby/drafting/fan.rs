@@ -37,7 +37,9 @@ fn width(page: Page, count: usize) -> f32 {
 }
 
 pub(super) fn draw(c: &mut Commands, parent: Entity, page: Page, cards: &[CardIndex]) {
-    let cards = &cards[..cards.len().min(FACES)];
+    // A newer gateway may name a card this client does not know yet.
+    let known = |card: &CardIndex| pack::data(page.state, *card).is_some();
+    let cards: Vec<_> = cards.iter().copied().filter(known).take(FACES).collect();
     let window = page.state.draft.window;
     if cards.len() < LEAST || page.phone() || window.y < LOW {
         return;
@@ -61,7 +63,7 @@ pub(super) fn draw(c: &mut Commands, parent: Entity, page: Page, cards: &[CardIn
         ))
         .id();
     c.entity(parent).add_child(held);
-    for (at, &card) in cards.iter().enumerate() {
+    for (at, card) in cards.into_iter().enumerate() {
         #[allow(clippy::cast_precision_loss)] // five cards at most
         let from_middle = at as f32 - last / 2.;
         let spot = Spot::Fan(at);
