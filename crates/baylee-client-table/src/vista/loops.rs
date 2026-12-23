@@ -53,9 +53,11 @@ use super::{FrontScene, Vista, VistaClock, VistaMaterial};
 
 mod delivery;
 mod download;
+// PLATFORM(browser): the reel is the browser's decoder; everything about a film but that is here.
 #[cfg(target_arch = "wasm32")]
 #[path = "loops/browser.rs"]
 mod reel;
+// PLATFORM(browser): the other half of the line above.
 #[cfg(not(target_arch = "wasm32"))]
 #[path = "loops/native.rs"]
 mod reel;

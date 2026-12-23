@@ -49,8 +49,14 @@ use std::time::Duration;
 
 use crate::settings::ClientSettings;
 
+// PLATFORM(browser): a page finds out from its browser what a window is told.
 #[cfg(target_arch = "wasm32")]
-mod page;
+#[path = "quality/page.rs"]
+mod around;
+// PLATFORM(browser): the other half of the line above.
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "quality/window.rs"]
+mod around;
 
 /// The graphics settings in force this frame: the device's choice, or the
 /// preset its GPU picked when it never chose.
@@ -379,16 +385,12 @@ pub fn ambient_detail(in_use: Option<&InUse>) -> f32 {
 /// sound, what counts as read), never `Window::focused` itself.
 #[must_use]
 pub fn in_front(window: &Window) -> bool {
-    // PLATFORM(browser): winit knows only whether the canvas has the
-    // keyboard, and while the player types it is the page's own text field
-    // (`softkeys`) that has it. The page knows whether it is the one in
-    // front. `Window::focused` stays as winit left it: writing it would take
-    // the keyboard back from the field.
-    #[cfg(target_arch = "wasm32")]
-    let page = page::has_focus();
-    #[cfg(not(target_arch = "wasm32"))]
-    let page = None;
-    in_front_of(window.focused, page)
+    // In a page winit knows only whether the canvas has the keyboard, and
+    // while the player types it is the page's own text field (`softkeys`)
+    // that has it. The page knows whether it is the one in front.
+    // `Window::focused` stays as winit left it: writing it would take the
+    // keyboard back from the field.
+    in_front_of(window.focused, around::has_focus())
 }
 
 /// The window's focus, unless the page it stands in says otherwise.
@@ -491,19 +493,7 @@ fn window_minimised(entity: Entity, window: &Window) -> bool {
     if window.resolution.physical_width() == 0 || window.resolution.physical_height() == 0 {
         return true;
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        bevy::winit::WINIT_WINDOWS.with_borrow(|ww| {
-            ww.get_window(entity)
-                .and_then(|win| win.is_minimized())
-                .unwrap_or(false)
-        })
-    }
-    #[cfg(target_arch = "wasm32")]
-    {
-        let _ = entity;
-        false
-    }
+    around::minimised(entity)
 }
 
 fn note_hidden(mut watch: ResMut<Watch>, mut occluded: MessageReader<WindowOccluded>) {
@@ -537,32 +527,20 @@ fn resolve(
 ) {
     let chosen = settings.as_deref().and_then(|s| s.graphics);
     let mut want = chosen.unwrap_or_else(|| {
-        #[cfg(not(target_arch = "wasm32"))]
-        let name = adapter.as_deref().map_or("", |info| info.name.as_str());
-        // PLATFORM(browser): WebGPU keeps the name to itself.
-        #[cfg(target_arch = "wasm32")]
-        let name = &if adapter.is_some() {
-            page::gpu_name()
-        } else {
-            String::new()
-        };
-        Graphics::of(Graphics::auto_preset(name, MOBILE))
+        let name = adapter.as_deref().map_or_default(around::gpu_name);
+        Graphics::of(Graphics::auto_preset(&name, MOBILE))
     });
-    let auto = chosen.is_none() && (MOBILE || cfg!(target_arch = "wasm32"));
+    let auto = chosen.is_none() && (MOBILE || around::WEB);
     if let Some(mut film) = film {
         film.set_if_neq(FilmOnly(
             auto && watch.as_ref().is_some_and(|w| w.lobby_load.constrained()),
         ));
     }
-    // PLATFORM(browser): only WebKit has to be known by name for this.
-    #[cfg(target_arch = "wasm32")]
-    let dear = page::shades_every_sample();
-    #[cfg(not(target_arch = "wasm32"))]
-    let dear = false;
+    let dear = around::shades_every_sample();
     want.anti_aliasing = smoothing(
         want.anti_aliasing,
         auto && (dear || watch.is_some_and(|w| w.table_load.constrained())),
-        cfg!(target_arch = "wasm32"),
+        around::WEB,
     );
     in_use.set_if_neq(InUse(want));
 }
@@ -740,7 +718,7 @@ fn monitor_refresh_mhz(monitor: &Monitor) -> Option<u32> {
 /// meant would miss it, and a film at 60 on a 120 Hz display would run at 40.
 /// It ends half a refresh before.
 fn until_asked(wait: Duration, monitor_mhz: Option<u32>) -> Duration {
-    if cfg!(target_arch = "wasm32") {
+    if around::WEB {
         half_a_refresh_less(wait, monitor_mhz)
     } else {
         wait
@@ -757,6 +735,7 @@ fn half_a_refresh_less(wait: Duration, monitor_mhz: Option<u32>) -> Duration {
 /// A display's refresh rate in millihertz from when its refreshes were seen,
 /// in milliseconds. The quicker half counts: a slow picture hides refreshes,
 /// and none comes early. Slower than any display is no answer.
+// PLATFORM(browser): a window is told the rate (`current_monitor_mhz`).
 #[cfg(any(test, target_arch = "wasm32"))]
 fn refresh_of(seen: &[f64]) -> Option<u32> {
     let mut apart: Vec<f64> = seen.windows(2).map(|two| two[1] - two[0]).collect();
@@ -817,9 +796,7 @@ fn pace(
         ),
         Err(_) => (true, true, false, current_monitor_mhz(None, &monitors)),
     };
-    // PLATFORM(browser): no page is told its monitor's refresh rate.
-    #[cfg(target_arch = "wasm32")]
-    let monitor_mhz = monitor_mhz.or_else(|| page::refresh_mhz(time.elapsed_secs_f64()));
+    let monitor_mhz = monitor_mhz.or_else(|| around::refresh_mhz(time.elapsed_secs_f64()));
     // A window not shown yet is drawing the frames it will be shown with
     // (`standalone::opening`), whatever the system said about it
     // meanwhile. Windows sends a hidden window no event at all, not even the
@@ -857,7 +834,7 @@ fn pace(
     } else {
         (pace, waking)
     };
-    if MOBILE || cfg!(target_arch = "wasm32") {
+    if MOBILE || around::WEB {
         let interactive =
             !hidden && !passive && is_focused && monitor_mhz.is_none_or(|hz| hz >= 55_000);
         let dt = time.delta_secs();

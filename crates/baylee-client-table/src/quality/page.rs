@@ -3,9 +3,15 @@
 // PLATFORM(browser): a browser hands the canvas no monitor and WebGPU no
 // graphics card's name, and winit cannot see the page around its canvas.
 
+use std::borrow::Cow;
 use std::cell::{OnceCell, RefCell};
 
+use bevy::prelude::Entity;
+use bevy::render::renderer::RenderAdapterInfo;
 use wasm_bindgen::prelude::*;
+
+/// Whether the client stands in a page.
+pub(super) const WEB: bool = true;
 
 /// Whether the player is at this page, in whichever of its elements.
 pub(super) fn has_focus() -> Option<bool> {
@@ -14,9 +20,14 @@ pub(super) fn has_focus() -> Option<bool> {
 
 /// The graphics card's name as WebGL gives it, empty where it is kept back.
 /// It is compared here and goes nowhere.
-pub(super) fn gpu_name() -> String {
+pub(super) fn gpu_name(_kept_back: &RenderAdapterInfo) -> Cow<'static, str> {
     thread_local!(static NAME: OnceCell<String> = const { OnceCell::new() });
-    NAME.with(|name| name.get_or_init(|| read_name().unwrap_or_default()).clone())
+    NAME.with(|name| Cow::Owned(name.get_or_init(|| read_name().unwrap_or_default()).clone()))
+}
+
+/// A page put away is not drawn at all, so nobody has to ask.
+pub(super) const fn minimised(_canvas: Entity) -> bool {
+    false
 }
 
 fn read_name() -> Option<String> {

@@ -8,6 +8,9 @@
 //! Who does want to read a loaded picture's pixels does it as the picture
 //! arrives, in a system before [`HandOver`] that reads the same event.
 
+// PLATFORM-TODO(browser): the letters' atlases and the pictures the decks page paints itself come
+// from no file and still lie on both sides; a page's memory never shrinks again.
+
 use bevy::asset::{AssetEventSystems, RenderAssetUsages};
 use bevy::prelude::*;
 

@@ -28,6 +28,7 @@ impl<T: Send + 'static> Beside<T> {
         Self::run(work(Breath::new()))
     }
 
+    // PLATFORM(browser): the other half of the one below.
     #[cfg(not(target_arch = "wasm32"))]
     fn run(work: impl Future<Output = T> + Send + 'static) -> Self {
         // An app's TaskPoolPlugin has made the pool already. A system run
@@ -59,6 +60,7 @@ impl Breath {
     fn new() -> Self {
         Self {
             since: Instant::now(),
+            // PLATFORM(browser): only there does the work stand in the frames' way.
             slice: if cfg!(target_arch = "wasm32") {
                 SLICE
             } else {

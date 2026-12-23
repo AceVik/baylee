@@ -10,6 +10,7 @@ pub(crate) use native::{network_allowed, publish, scene_url};
 #[cfg(target_arch = "wasm32")]
 pub(crate) use page::{digest, fetch};
 
+// PLATFORM(browser): a page asks the gateway it came from, under the page's own rules.
 #[cfg(target_arch = "wasm32")]
 mod page;
 
@@ -38,7 +39,6 @@ pub(crate) fn held() -> Vec<&'static baylee_media::Catalog> {
 
 /// The revision of the approvals in force: a picture refused under one may be
 /// approved under the next.
-#[cfg(not(target_arch = "wasm32"))]
 #[must_use]
 pub fn revision() -> u64 {
     catalog().revision
@@ -46,6 +46,9 @@ pub fn revision() -> u64 {
 
 /// Check for new signed approvals once per launch. Call on a worker only.
 pub fn refresh() {
+    // PLATFORM-TODO(browser): a page plays the films it was published with. A newer signed
+    // revision reaches it with the next release; its rules allow it no other origin, so the
+    // gateway would have to hand the revision on.
     #[cfg(not(target_arch = "wasm32"))]
     native::refresh();
 }

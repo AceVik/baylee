@@ -315,6 +315,9 @@ fn draw_four_pixels(device: &Device) -> Result<(), JsValue> {
 }
 
 /// What the visitor's browser or system says against a film.
+///
+// PLATFORM-TODO(browser): the still that stands then is the desktop's painting of 9 MB. A small
+// picture file would do for whoever saves data, and make every first visit shorter.
 fn asked_not_to() -> Option<Still> {
     if matches_media("(prefers-reduced-motion: reduce)") {
         return Some(Still::LessMotion);

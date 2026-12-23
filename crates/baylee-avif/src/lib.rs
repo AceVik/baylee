@@ -45,6 +45,7 @@ mod android_video;
 mod apple;
 mod backend;
 mod boxes;
+// PLATFORM(browser): the browser's own decoder, off the page's one thread.
 #[cfg(target_arch = "wasm32")]
 pub mod browser;
 mod cosmetics;

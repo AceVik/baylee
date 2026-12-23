@@ -5,8 +5,10 @@
 use baylee_avif::{Backend, Bounds};
 use baylee_media::{Catalog, Scene};
 
+// PLATFORM(browser): files on this device, or the browser's own cache.
 #[cfg(not(target_arch = "wasm32"))]
 mod files;
+// PLATFORM(browser): the other half of the line above.
 #[cfg(target_arch = "wasm32")]
 mod page;
 
