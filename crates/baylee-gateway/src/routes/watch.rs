@@ -6,6 +6,8 @@
 //! engine: a spectator has nothing to say to a game. The gateway's count of
 //! open watch sockets is the number the listing and the seats are told.
 
+pub(crate) mod unseen;
+
 use super::seat_socket::{MAX_SEAT_FRAME, engine_ready, refuse_seat, table_protocol};
 use crate::{
     ErrorBody, Json, LobbyState, Message, Path, Query, RecvError, Shared, State, StatusCode,
@@ -86,15 +88,15 @@ pub(crate) async fn watch_ws(
         .ticket
         .as_deref()
         .ok_or_else(|| err(StatusCode::UNAUTHORIZED, "missing ticket"))?;
-    let wsticket::Grant::Watch { session, world, .. } = spend_ticket(
-        &state,
-        ticket,
-        &wsticket::Door::Watch {
-            game_id: id.clone(),
-        },
-    )?
-    else {
-        return Err(err(StatusCode::UNAUTHORIZED, TICKET_REFUSED));
+    let door = wsticket::Door::Watch {
+        game_id: id.clone(),
+    };
+    let (session, world) = match spend_ticket(&state, ticket, &door)? {
+        wsticket::Grant::Watch { session, world, .. } => (session, world),
+        wsticket::Grant::Unseen { session, .. } => {
+            return unseen::open(state, id, params.protocol, &session, ws).await;
+        }
+        _ => return Err(err(StatusCode::UNAUTHORIZED, TICKET_REFUSED)),
     };
     {
         let lobby = state.lobby.lock();
@@ -141,6 +143,24 @@ pub(crate) async fn watch_ws(
         }))
 }
 
+/// Tells the engine who watches `game`: the spectators everybody is told of
+/// and the unseen. `joined` asks for the whole public table for all of them,
+/// `unseen_joined` for the unseen alone.
+fn tell_engine(game: &lobby::LobbyGame, joined: bool, unseen_joined: bool) {
+    let Some(link) = &game.engine else {
+        return;
+    };
+    let changed = v1::SpectatorsChanged {
+        count: game.watching,
+        joined,
+        unseen: u32::try_from(game.unseen.len()).unwrap_or(u32::MAX),
+        unseen_joined,
+    };
+    let _ = link.send(v1::Envelope {
+        msg: Some(v1::envelope::Msg::SpectatorsChanged(changed)),
+    });
+}
+
 /// Moves the game's spectator count by `by` and tells its engine; `joined`
 /// asks the engine for a whole snapshot. Returns the engine's link.
 fn recount(state: &Shared, game_id: &str, joined: bool) -> Option<lobby::EngineLink> {
@@ -152,16 +172,8 @@ fn recount(state: &Shared, game_id: &str, joined: bool) -> Option<lobby::EngineL
         } else {
             game.watching = game.watching.saturating_sub(1);
         }
-        let changed = v1::envelope::Msg::SpectatorsChanged(v1::SpectatorsChanged {
-            count: game.watching,
-            joined,
-            ..v1::SpectatorsChanged::default()
-        });
-        let link = game.engine.clone();
-        if let Some(link) = &link {
-            let _ = link.send(v1::Envelope { msg: Some(changed) });
-        }
-        link
+        tell_engine(game, joined, false);
+        game.engine.clone()
     };
     state.lobby_moved();
     link
@@ -234,18 +246,8 @@ pub(crate) async fn run_watch_socket(
                 // shares the stream, so they all get it; it is idempotent.
                 if lagged {
                     let lobby = state.lobby.lock();
-                    if let Some(game) = lobby.games.get(&game_id)
-                        && let Some(link) = &game.engine
-                    {
-                        let _ = link.send(v1::Envelope {
-                            msg: Some(v1::envelope::Msg::SpectatorsChanged(
-                                v1::SpectatorsChanged {
-                                    count: game.watching,
-                                    joined: true,
-                                    ..v1::SpectatorsChanged::default()
-                                },
-                            )),
-                        });
+                    if let Some(game) = lobby.games.get(&game_id) {
+                        tell_engine(game, true, false);
                     }
                 }
             },

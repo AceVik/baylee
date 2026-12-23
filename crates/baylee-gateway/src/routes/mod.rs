@@ -30,7 +30,7 @@ mod table_view;
 mod tables;
 mod terms;
 mod tickets;
-mod watch;
+pub(crate) mod watch;
 
 pub(crate) use catalog::*;
 pub(crate) use deck_lines::*;

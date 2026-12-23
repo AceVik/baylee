@@ -223,6 +223,7 @@ pub(super) async fn run() {
         hellos: auth::Gauge::new(engine::HELLOS_PER_ADDRESS),
         sockets: auth::Gauge::new(presence::SOCKETS_PER_HOLDER),
         bodies: auth::Gauge::new(LARGE_BODIES_PER_ADDRESS),
+        manage: crate::manage::Limits::default(),
         watch_tickets: auth::RateLimiter::new(std::time::Duration::from_mins(1), 30),
         deck_shelves: auth::Gauge::new(2),
         shelf_turns: tokio::sync::Semaphore::new(4),

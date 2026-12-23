@@ -29,7 +29,7 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
 use crate::admin::{Actor, Admin, Refusal, iso};
-use crate::{auth, db_down, err, err_saying, store};
+use crate::{Shared, auth, db_down, err, err_saying, store};
 
 /// The longest ban reason, in characters.
 pub(crate) const MAX_BAN_REASON: usize = 500;
@@ -157,7 +157,7 @@ pub(crate) struct AccountBanned {
 }
 
 /// A ban's reason or a game's, trimmed, or why not.
-fn reason_of(text: &str, max: usize) -> Result<String, Refusal> {
+pub(crate) fn reason_of(text: &str, max: usize) -> Result<String, Refusal> {
     let text = text.trim();
     if text.is_empty() {
         return Err(err(StatusCode::BAD_REQUEST, "a reason is needed"));
@@ -392,15 +392,46 @@ async fn close_game(
     let order: CloseOrder = serde_json::from_slice(&body)
         .map_err(|_| err(StatusCode::BAD_REQUEST, "send {\"reason\": \"…\"}"))?;
     let reason = reason_of(&order.reason, MAX_CLOSE_REASON)?;
-    let app = &console.app;
+    close(&console.app, &game_id, &reason)?;
+    tracing::info!(
+        target: "baylee_gateway::audit",
+        admin = %actor,
+        action = "game.close",
+        game = %game_id,
+        "admin console: a game ended"
+    );
+    Ok(StatusCode::ACCEPTED)
+}
+
+/// Whether `game` is a ranked match two hosts run together.
+pub(crate) fn two_hosts(game: &crate::lobby::LobbyGame) -> bool {
+    game.ranked.is_some_and(|binding| binding.replica.is_some())
+}
+
+/// Ends the running game `game_id` through its engine, telling the players
+/// `reason`. An engine that has not ended it after [`CLOSE_WAIT`] is let go and
+/// the game marked over, as a lost engine's is. Both doors of the
+/// administration end games here and nowhere else.
+///
+/// A ranked match ended here has no result: Central voids it, and nobody's
+/// rating moves.
+pub(crate) fn close(app: &Shared, game_id: &str, reason: &str) -> Result<(), Refusal> {
     let engine = {
         let lobby = app.lobby.lock();
         let game = lobby
             .games
-            .get(&game_id)
+            .get(game_id)
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such table"))?;
         if game.state != crate::lobby::LobbyState::Playing {
             return Err(err(StatusCode::CONFLICT, "that table is not being played"));
+        }
+        // Its two hosts agree on every step, so neither can end it alone: the
+        // other would only take the match over.
+        if two_hosts(game) {
+            return Err(err(
+                StatusCode::CONFLICT,
+                "that match runs on two hosts and only Baylee Central can end it",
+            ));
         }
         game.engine.clone()
     };
@@ -408,8 +439,8 @@ async fn close_game(
         link.send(baylee_protocol::v1::Envelope {
             msg: Some(baylee_protocol::v1::envelope::Msg::CloseGame(
                 baylee_protocol::v1::CloseGame {
-                    game_id: game_id.clone(),
-                    reason: reason.clone(),
+                    game_id: game_id.to_owned(),
+                    reason: reason.to_owned(),
                 },
             )),
         })
@@ -417,7 +448,7 @@ async fn close_game(
     });
     if told {
         let app = app.clone();
-        let game_id = game_id.clone();
+        let game_id = game_id.to_owned();
         tokio::spawn(async move {
             tokio::time::sleep(CLOSE_WAIT).await;
             let playing = app
@@ -433,16 +464,9 @@ async fn close_game(
         });
     } else {
         // No engine to tell: nothing is running the game.
-        crate::engine::end_game(app, &game_id);
+        crate::engine::end_game(app, game_id);
     }
-    tracing::info!(
-        target: "baylee_gateway::audit",
-        admin = %actor,
-        action = "game.close",
-        game = %game_id,
-        "admin console: a game ended"
-    );
-    Ok(StatusCode::ACCEPTED)
+    Ok(())
 }
 
 #[cfg(test)]

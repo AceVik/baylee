@@ -1,0 +1,276 @@
+//! An administrator follows a running game unseen (`docs/protocol.md`
+//! §"Watching as an administrator").
+//!
+//! They are sent what a spectator is sent, the engine's public stream, and no
+//! more: no hand, no face-down card, no question, no chat. Nobody is told:
+//! the count in the listing and at the table, the friends' list, presence and
+//! the log say what they would say without them, and the engine is told apart
+//! from the spectators so that no frame to anybody else changes
+//! (`SpectatorsChanged.unseen`).
+//!
+//! The right is asked for twice, when the ticket is bought and at the
+//! socket's door, and the socket ends with it: at once when Central revokes
+//! the session, and at the latest [`crate::manage::PROOF_LASTS`] after Central
+//! last vouched for it.
+
+use super::{engine_ready, tell_engine};
+use crate::routes::seat_socket::{MAX_SEAT_FRAME, refuse_seat, table_protocol};
+use crate::{
+    ErrorBody, Json, LobbyState, Message, RecvError, Shared, StatusCode, TICKET_REFUSED, WebSocket,
+    WebSocketUpgrade, err, lobby,
+};
+use std::sync::Arc;
+
+/// How many games one administrator may follow at once.
+const PER_ADMINISTRATOR: usize = 2;
+/// How many administrators may follow one game at once.
+const PER_GAME: usize = 2;
+/// How many such sockets the gateway serves at once. The engine sends each
+/// the public table of a game it might otherwise tell to nobody.
+const PER_GATEWAY: usize = 8;
+
+/// The engine link from which a game keeps the unseen apart
+/// (`baylee_protocol::ENGINE_LINK`).
+const LINK: u32 = 2;
+
+/// Why an administrator may not follow a game, or not end it.
+/// @openapi enum: [not_playing, starting, before_update, seated, two_hosts, own_rules]
+#[expect(clippy::doc_markdown, reason = "OpenAPI literal wire values")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum Barred {
+    /// It is not being played.
+    NotPlaying,
+    /// Its engine has not come yet.
+    Starting,
+    /// It began before the update that lets an engine keep the unseen apart.
+    BeforeUpdate,
+    /// The administrator plays in it, or a seat of it plays for them.
+    Seated,
+    /// A ranked match on two hosts.
+    TwoHosts,
+    /// An Adventure encounter, a Tower run or a challenge, whose watching has
+    /// rules of its own.
+    OwnRules,
+}
+
+impl Barred {
+    /// The sentence an answer says it with.
+    pub(crate) const fn saying(self) -> &'static str {
+        match self {
+            Self::NotPlaying => "that table is not being played",
+            Self::Starting => "that game is still starting",
+            Self::BeforeUpdate => "that game started before the update and cannot be followed",
+            Self::Seated => "you sit at that table",
+            Self::TwoHosts => "that match runs on two hosts",
+            Self::OwnRules => "a game of that kind is not followed from here",
+        }
+    }
+}
+
+/// Whether `account` has a seat in `game`, or a seat plays for them. A seat
+/// keeps counting after its player lost: they are still at the table.
+pub(crate) fn seated(game: &lobby::LobbyGame, account: &str) -> bool {
+    game.seats.iter().any(|seat| {
+        seat.account_id.as_deref() == Some(account)
+            || seat.delegate.as_ref().is_some_and(|d| d.by == account)
+    })
+}
+
+/// Why the administrator `account` may not follow `game`; `None` when they may.
+pub(crate) fn barred(game: &lobby::LobbyGame, account: &str) -> Option<Barred> {
+    if game.state != LobbyState::Playing {
+        Some(Barred::NotPlaying)
+    } else if seated(game, account) {
+        Some(Barred::Seated)
+    } else if crate::moderation::two_hosts(game) {
+        Some(Barred::TwoHosts)
+    } else if game.world.is_some() || game.is_tower() || game.challenge.is_some() {
+        Some(Barred::OwnRules)
+    } else if game.engine.is_none() {
+        Some(Barred::Starting)
+    } else if game.engine_link < LINK {
+        Some(Barred::BeforeUpdate)
+    } else {
+        None
+    }
+}
+
+/// A place among a game's unseen watchers. Dropping it, however its socket
+/// ended, takes the watcher out and tells the engine.
+struct Place {
+    state: Shared,
+    game_id: String,
+    account: String,
+}
+
+impl Place {
+    /// Takes one, or says why there is none.
+    fn take(
+        state: &Shared,
+        game_id: &str,
+        account: &str,
+    ) -> Result<Self, (StatusCode, Json<ErrorBody>)> {
+        let mut lobby = state.lobby.lock();
+        room(&lobby, game_id, account)?;
+        let game = lobby
+            .games
+            .get_mut(game_id)
+            .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such game"))?;
+        game.unseen.push(account.to_owned());
+        Ok(Self {
+            state: state.clone(),
+            game_id: game_id.to_owned(),
+            account: account.to_owned(),
+        })
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        let mut lobby = self.state.lobby.lock();
+        if let Some(game) = lobby.games.get_mut(&self.game_id)
+            && let Some(at) = game.unseen.iter().position(|id| *id == self.account)
+        {
+            game.unseen.swap_remove(at);
+            tell_engine(game, false, false);
+        }
+    }
+}
+
+/// Whether `account` may follow `game_id` now and there is a place for it.
+pub(crate) fn room(
+    lobby: &lobby::Lobby,
+    game_id: &str,
+    account: &str,
+) -> Result<(), (StatusCode, Json<ErrorBody>)> {
+    let game = lobby
+        .games
+        .get(game_id)
+        .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such game"))?;
+    if let Some(why) = barred(game, account) {
+        return Err(err(StatusCode::CONFLICT, why.saying()));
+    }
+    let (mut all, mut own) = (0, 0);
+    for watcher in lobby.games.values().flat_map(|game| &game.unseen) {
+        all += 1;
+        own += usize::from(watcher == account);
+    }
+    if game.unseen.len() >= PER_GAME || own >= PER_ADMINISTRATOR || all >= PER_GATEWAY {
+        return Err(err(
+            StatusCode::TOO_MANY_REQUESTS,
+            "too many games are being followed",
+        ));
+    }
+    Ok(())
+}
+
+/// The door of `/games/{id}/watch` for a ticket bought at `/manage`: the
+/// session behind it is asked for again, as it stands now.
+pub(super) async fn open(
+    state: Shared,
+    game_id: String,
+    protocol: u32,
+    session: &[u8],
+    ws: WebSocketUpgrade,
+) -> Result<axum::response::Response, (StatusCode, Json<ErrorBody>)> {
+    let live = state
+        .sessions
+        .get(session, crate::sessions::now())
+        .ok_or_else(|| err(StatusCode::UNAUTHORIZED, TICKET_REFUSED))?;
+    let admin = crate::central::administrator(&state, live)
+        .await
+        .map_err(|status| err(status, TICKET_REFUSED))?
+        .filter(crate::manage::vouched)
+        .ok_or_else(|| err(StatusCode::UNAUTHORIZED, TICKET_REFUSED))?;
+    let table = table_protocol(&state, &game_id);
+    if let Some(why) = baylee_protocol::table_refusal("This client", protocol, table) {
+        return Ok(ws.on_upgrade(move |socket| refuse_seat(socket, why, protocol, table)));
+    }
+    let place = Place::take(&state, &game_id, admin.live.account())?;
+    Ok(ws
+        .max_message_size(MAX_SEAT_FRAME)
+        .max_frame_size(MAX_SEAT_FRAME)
+        .on_upgrade(move |socket| run(place, admin, socket)))
+}
+
+/// One unseen watcher's socket: the public stream out, nothing in.
+async fn run(place: Place, admin: crate::central::Administrator, mut socket: WebSocket) {
+    let live = Arc::clone(&admin.live);
+    let subscribed = {
+        let lobby = place.state.lobby.lock();
+        lobby
+            .games
+            .get(&place.game_id)
+            .map(|game| (game.unseen_outbox.subscribe(), game.ready.subscribe()))
+    };
+    let Some((mut rx, mut ready)) = subscribed else {
+        return;
+    };
+    if !engine_ready(&mut ready).await {
+        return;
+    }
+    // Subscribed before the engine hears of us, so the table it answers with
+    // is not missed.
+    let catch_up = || {
+        if let Some(game) = place.state.lobby.lock().games.get(&place.game_id) {
+            tell_engine(game, false, true);
+        }
+    };
+    catch_up();
+    let mut recheck = tokio::time::interval(std::time::Duration::from_secs(5));
+    loop {
+        tokio::select! {
+            biased;
+            _ = live.ended() => break,
+            _ = recheck.tick() => {
+                // A model may have been given a seat to play for them since.
+                let sits = place.state.lobby.lock().games.get(&place.game_id)
+                    .is_none_or(|game| seated(game, live.account()));
+                if sits || !crate::manage::vouched(&admin) { break; }
+            },
+            frame = socket.recv() => match frame {
+                // Nothing they send reaches the game.
+                Some(Ok(_)) => {}
+                Some(Err(_)) | None => break,
+            },
+            update = rx.recv() => {
+                let behind = match update {
+                    Ok(bytes) => {
+                        if !live.stands(crate::sessions::now()) { break; }
+                        let Ok(behind) = crate::routes::seat_socket::send_broadcast_batch(
+                            &mut socket, bytes, &mut rx,
+                        )
+                        .await
+                        else {
+                            break;
+                        };
+                        behind.is_some()
+                    }
+                    Err(RecvError::Lagged(_)) => true,
+                    Err(RecvError::Closed) => break,
+                };
+                if behind { catch_up(); }
+            },
+            over = ready.changed() => if over.is_err() || !*ready.borrow() { break; }
+        }
+    }
+    // Out of the game before the farewell, which a peer may let wait.
+    drop(place);
+    let farewell = if crate::manage::vouched(&admin) {
+        None
+    } else {
+        Some(axum::extract::ws::CloseFrame {
+            code: baylee_protocol::refusal::REFUSAL_CLOSE,
+            reason: live.refusal_code().into(),
+        })
+    };
+    let _ = tokio::time::timeout(
+        std::time::Duration::from_secs(1),
+        socket.send(Message::Close(farewell)),
+    )
+    .await;
+}
+
+#[cfg(test)]
+mod tests;

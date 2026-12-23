@@ -135,6 +135,8 @@ pub enum Columns {
     All,
     /// One game's.
     One(String),
+    /// None.
+    None,
 }
 
 /// The sampler's state: the ring and the request counter.
@@ -225,6 +227,7 @@ impl Metrics {
                 .filter(|game| match &span.games {
                     Columns::All => true,
                     Columns::One(id) => game.game_id == *id,
+                    Columns::None => false,
                 })
                 .map(|game| {
                     fn same<'a>(s: &'a Sample, game: &GameSample) -> Option<&'a GameSample> {
@@ -716,7 +719,7 @@ mod tests {
             now["games"],
             serde_json::json!([{"game_id": "far", "pid": 77, "cpu": 0.5, "rss": 9}])
         );
-        // An open page asks for what it lacks, and for one game.
+        // An open page asks for what it lacks, and for one game or none.
         let ask = |since, games| {
             let span = Span { since, games };
             serde_json::to_value(m.snapshot("now", 0, &span)).unwrap()
@@ -725,6 +728,7 @@ mod tests {
         assert_eq!(later["history"]["at"], serde_json::json!([105]));
         assert_eq!(later["games"][0]["rss"], serde_json::json!([9]));
         assert_eq!(later["now"], *now);
+        assert_eq!(ask(None, Columns::None)["games"], serde_json::json!([]));
         assert_eq!(
             ask(None, Columns::One("g2".into()))["games"],
             serde_json::json!([])

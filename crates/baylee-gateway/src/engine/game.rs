@@ -2,7 +2,7 @@
 use super::{
     Envelope, Incoming, LobbyState, Shared, Uuid, WebSocket, as_current_view, auth, end_game,
     execution, hello_of, mpsc, next_envelope, outbox_of, refusal, run_job_socket, send,
-    send_queued, spectator_outbox_of, stop_engine, tower, v1,
+    send_queued, stop_engine, tower, v1, watchers_of,
 };
 
 #[allow(clippy::too_many_lines)] // the attach, in the order it happens
@@ -113,6 +113,7 @@ pub(super) async fn run_engine_socket(
                 crate::routes::to_engine(&tx, retired);
             }
             game.engine = Some(tx);
+            game.engine_link = hello.link;
             game.engine_pid = Some(hello.pid).filter(|pid| *pid != 0 && game.engine_local);
             // From here it is an ordinary running game: a link that closes
             // ends it, as before.
@@ -290,7 +291,7 @@ async fn pump_engine(
     // the lobby lock once and kept: a frame the engine sends then takes no
     // lock at all on its way out.
     let mut outboxes = Vec::new();
-    let mut spectator_outbox = None;
+    let mut watchers = None;
     let traffic = crate::metrics::traffic_of(state, game_id);
     loop {
         tokio::select! {
@@ -315,8 +316,14 @@ async fn pump_engine(
                     // (`docs/protocol.md` §"Spectators").
                     Incoming::Msg(v1::envelope::Msg::SpectatorFrame(frame)) => {
                         traffic.watchers_told(&frame.envelope);
-                        if let Some(outbox) = spectator_outbox_of(state, game_id, &mut spectator_outbox) {
-                            let _ = outbox.send(as_current_view(frame.envelope));
+                        if let Some((outbox, unseen)) = watchers_of(state, game_id, &mut watchers) {
+                            let bytes = as_current_view(frame.envelope);
+                            // What brings one of the unseen up to the stream
+                            // is nothing a spectator lacks.
+                            if !frame.unseen {
+                                let _ = outbox.send(bytes.clone());
+                            }
+                            let _ = unseen.send(bytes);
                         }
                     }
                     // Never forwarded: the record is omniscient (#315).

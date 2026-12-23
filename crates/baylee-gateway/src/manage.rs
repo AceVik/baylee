@@ -1,0 +1,515 @@
+//! Administration from the game client (`docs/protocol.md` §"Administration
+//! from the client"): the internet's door to what this gateway's
+//! administrators may see and do.
+//!
+//! It is a door of its own and smaller than the console's (`admin.rs`), which
+//! stays on its loopback listener as it was: `/admin/…` on the public port
+//! names nothing. Here are the counts, who is here and at which table, the
+//! last hour's measurements, ending a running game and following one unseen.
+//! Accounts, bans, card blocks, who may come in, the link to Central, model
+//! keys and terms are not here, and nothing here reads a hand, a chat line or
+//! an address.
+//!
+//! Every request goes through [`guard`], in this order:
+//!
+//! 1. a browser's marks, `Origin` or a `Sec-Fetch-*` header, are refused
+//!    (`403`), and no answer carries a CORS header: the client is a program,
+//!    and no page may drive this door with what a browser holds;
+//! 2. an address with [`MAX_FAILURES`] refused bearers in [`FAILURE_WINDOW`]
+//!    is `429` until the window passes. Its own count and nobody else's: a
+//!    stranger cannot lock an administrator out;
+//! 3. the bearer must be a live `admin` session (`401`), which Baylee Central
+//!    gave to somebody who administers this gateway: on the official gateway
+//!    Central's administrators, on any other the list its owner keeps at
+//!    Central. A player's session is not one, nor is `BAYLEE_ADMIN_TOKEN`.
+//!    Central must have vouched for it within [`PROOF_LASTS`]; the client
+//!    renews that while its page is open, so a stolen bearer is worth minutes;
+//! 4. past [`MAX_REQUESTS`] a minute that session is `429`.
+//!
+//! Following a game and ending one ask for more: a token Central signed for
+//! this very session within [`FRESH_SECS`] seconds ([`proven`]). Central looks
+//! at the account, its session and its right when it signs, so an
+//! administrator who was disabled or signed out everywhere gets no such token
+//! from that moment on, and one signed just before is worth nothing half a
+//! minute later, should Central's message to this gateway be lost.
+//!
+//! Reading is not logged (owner, 18.12.2026), nor is following a game. Ending
+//! one is, with the administrator's account at Central.
+
+use std::net::SocketAddr;
+use std::time::Duration;
+
+use axum::Router;
+use axum::body::Bytes;
+use axum::extract::{ConnectInfo, DefaultBodyLimit, Path, Query, Request, State};
+use axum::http::{HeaderValue, StatusCode, header};
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Json, Response};
+use axum::routing::{get, post};
+use serde::{Deserialize, Serialize};
+use zeroize::Zeroizing;
+
+use crate::admin::{ConsoleLive, ConsoleStats, MetricsAsked, Refusal};
+use crate::central::Administrator;
+use crate::routes::watch::unseen::{self, Barred, barred};
+use crate::{Shared, auth, err, wsticket};
+
+/// How long refused bearers count against an address.
+const FAILURE_WINDOW: Duration = Duration::from_secs(300);
+/// Refused bearers from one address in [`FAILURE_WINDOW`].
+const MAX_FAILURES: usize = 10;
+/// Requests a minute of one session: an open page asks about thirty times.
+const MAX_REQUESTS: usize = 240;
+/// Games one session may end, and games it may begin to follow, a minute.
+const MAX_ACTS: usize = 10;
+/// The largest body: a reason and a token.
+const MAX_BODY_BYTES: usize = 4 * 1024;
+
+/// How long Central's last word on a session is taken here, in seconds. The
+/// client brings a new one well before.
+pub(crate) const PROOF_LASTS: i64 = 15 * 60;
+
+/// How old a token may be that following or ending a game is asked with.
+const FRESH_SECS: i64 = 30;
+
+/// This door's limits.
+pub(crate) struct Limits {
+    failures: auth::RateLimiter,
+    requests: auth::RateLimiter,
+    acts: auth::RateLimiter,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        let minute = Duration::from_secs(60);
+        Self {
+            failures: auth::RateLimiter::new(FAILURE_WINDOW, MAX_FAILURES),
+            requests: auth::RateLimiter::new(minute, MAX_REQUESTS),
+            acts: auth::RateLimiter::new(minute, MAX_ACTS),
+        }
+    }
+}
+
+/// The door's routes, guarded. Merged beside the public router's layers, so
+/// that no CORS header is added to an answer.
+pub(crate) fn routes(state: &Shared) -> Router {
+    Router::new()
+        .route("/manage/overview", get(overview))
+        .route("/manage/live", get(live))
+        .route("/manage/metrics", get(metrics))
+        .route("/manage/games/{id}/close", post(close))
+        .route("/manage/games/{id}/watch", post(watch))
+        .route_layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
+        .route_layer(axum::middleware::from_fn_with_state(state.clone(), guard))
+        .route_layer(axum::middleware::map_response(sealed))
+        .with_state(state.clone())
+}
+
+/// Nothing here is kept by a cache or shown in a page.
+async fn sealed(mut response: Response) -> Response {
+    let headers = response.headers_mut();
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        header::CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static("default-src 'none'; frame-ancestors 'none'; sandbox"),
+    );
+    response
+}
+
+/// Whether Central's last word on `admin`'s session is recent enough, and the
+/// session stands.
+pub(crate) fn vouched(admin: &Administrator) -> bool {
+    let now = crate::sessions::now();
+    admin.live.stands(now)
+        && admin
+            .live
+            .signed()
+            .is_some_and(|signed| now.saturating_sub(signed.vouched_at()) <= PROOF_LASTS)
+}
+
+fn too_many(seconds: u64) -> Response {
+    let mut refusal = err(StatusCode::TOO_MANY_REQUESTS, "too many attempts").into_response();
+    refusal
+        .headers_mut()
+        .insert(header::RETRY_AFTER, HeaderValue::from(seconds));
+    refusal
+}
+
+/// See the module's documentation for the order.
+async fn guard(
+    State(state): State<Shared>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    mut request: Request,
+    next: Next,
+) -> Response {
+    let headers = request.headers();
+    if [
+        header::ORIGIN.as_str(),
+        "sec-fetch-site",
+        "sec-fetch-mode",
+        "sec-fetch-dest",
+    ]
+    .iter()
+    .any(|mark| headers.contains_key(*mark))
+    {
+        return err(
+            StatusCode::FORBIDDEN,
+            "the administration takes no request from a browser",
+        )
+        .into_response();
+    }
+    let address = crate::rate_limit_ip(&state.trusted_proxies, peer.ip(), headers);
+    if state.manage.failures.spent(&address) {
+        return too_many(FAILURE_WINDOW.as_secs());
+    }
+    let known = match crate::bearer_token(headers) {
+        Some(bearer) => {
+            let digest = auth::token_digest(bearer);
+            state.sessions.by_bearer(&digest, crate::sessions::now())
+        }
+        None => None,
+    };
+    let admin = match known {
+        Some(live) => match crate::central::administrator(&state, live).await {
+            Ok(admin) => admin.filter(vouched),
+            Err(status) => {
+                return err(status, "the gateway's database is unavailable").into_response();
+            }
+        },
+        None => None,
+    };
+    let Some(admin) = admin else {
+        state.manage.failures.allow(&address);
+        return err(StatusCode::UNAUTHORIZED, "not an administrator's session").into_response();
+    };
+    if !state.manage.requests.allow(&key_of(&admin)) {
+        return too_many(60);
+    }
+    request.extensions_mut().insert(admin);
+    next.run(request).await
+}
+
+/// What a session's requests are counted under.
+fn key_of(admin: &Administrator) -> String {
+    auth::hex_lower(admin.live.key())
+}
+
+/// Counts one act of `admin` and asks for Central's word of this moment on
+/// their session (the module's documentation).
+async fn proven(state: &Shared, admin: &Administrator, token: &str) -> Result<(), Refusal> {
+    if !state.manage.acts.allow(&key_of(admin)) {
+        return Err(err(StatusCode::TOO_MANY_REQUESTS, "too many attempts"));
+    }
+    match crate::central::proves(state, &admin.live, token, FRESH_SECS).await {
+        Ok(true) => Ok(()),
+        Ok(false) | Err(StatusCode::UNAUTHORIZED) => Err(err(
+            StatusCode::FORBIDDEN,
+            "Baylee Central did not confirm your right just now",
+        )),
+        Err(status) => Err(err(status, "Baylee Central's keys are not here yet")),
+    }
+}
+
+/// `GET /manage/overview`.
+/// @openapi
+#[derive(Serialize)]
+pub(crate) struct ManageOverview {
+    /// @description As what the caller administers this gateway: `central` for
+    /// Baylee Central's administrators on the official gateway, `gateway` for
+    /// an account its owner appointed at Central.
+    /// @openapi enum: [central, gateway]
+    role: &'static str,
+    /// @description The gateway's counts, as `GET /admin/stats` gives them.
+    stats: ConsoleStats,
+}
+
+/// `GET /manage/overview`: this gateway's counts, for an administrator's
+/// client.
+///
+/// @route GET /manage/overview
+/// @scope public
+/// @summary A gateway's counts, for its administrator
+/// @description What this gateway holds now and the days before, in counts:
+/// `GET /admin/stats`, asked for from the game client. The bearer is an
+/// `admin` session (`POST /auth/central/admin`) Central vouched for within 15
+/// minutes. A read is not logged.
+/// @tag Administration
+/// @security bearer
+/// @return 401: `$ErrorBody` "The bearer is no administrator's session, or Central's last word on it is older than 15 minutes"
+/// @return 403: `$ErrorBody` "A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is read"
+/// @return 429: `$ErrorBody` "Ten refused bearers from this address in five minutes, or 240 requests of this session in a minute"
+/// @return-header 429 Retry-After: u64 "Seconds to wait"
+/// @return 503: `$ErrorBody` "The gateway's database is unavailable"
+async fn overview(State(state): State<Shared>) -> Result<Json<ManageOverview>, Refusal> {
+    let official = state.central.get().is_some_and(|bridge| bridge.official());
+    Ok(Json(ManageOverview {
+        role: if official { "central" } else { "gateway" },
+        stats: crate::admin::stats_now(&state).await?,
+    }))
+}
+
+/// `GET /manage/live`.
+/// @openapi
+#[derive(Serialize)]
+pub(crate) struct ManageLive {
+    #[serde(flatten)]
+    live: ConsoleLive,
+    /// @description What the caller may do at each table, in the order of
+    /// `tables`.
+    acts: Vec<TableActs>,
+}
+
+/// What an administrator may do at one table.
+/// @openapi
+#[derive(Serialize)]
+pub(crate) struct TableActs {
+    /// @description The game's id.
+    id: String,
+    /// @description Why the caller may not follow it unseen; `null` when they
+    /// may. `before_update`: it started before the update that allows it.
+    watch: Option<Barred>,
+    /// @description Why the caller may not end it; `null` when they may.
+    close: Option<Barred>,
+}
+
+/// Why the administrator `account` may not end `game`; `None` when they may.
+fn close_barred(game: &crate::lobby::LobbyGame, account: &str) -> Option<Barred> {
+    if game.state != crate::lobby::LobbyState::Playing {
+        Some(Barred::NotPlaying)
+    } else if unseen::seated(game, account) {
+        Some(Barred::Seated)
+    } else if crate::moderation::two_hosts(game) {
+        Some(Barred::TwoHosts)
+    } else {
+        None
+    }
+}
+
+/// `GET /manage/live`: who is here now and at which table.
+///
+/// @route GET /manage/live
+/// @scope public
+/// @summary Who is here now, and at which table, for an administrator
+/// @description `GET /admin/live`, asked for from the game client: the
+/// accounts here, since when and where, the tables with their chairs, and the
+/// engine agents; and for each table what the caller may do at it. No address,
+/// no hand and no chat. An administrator who follows a game unseen is in no
+/// list here either. A read is not logged.
+/// @tag Administration
+/// @security bearer
+/// @return 401: `$ErrorBody` "The bearer is no administrator's session, or Central's last word on it is older than 15 minutes"
+/// @return 403: `$ErrorBody` "A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is read"
+/// @return 429: `$ErrorBody` "Ten refused bearers from this address in five minutes, or 240 requests of this session in a minute"
+/// @return-header 429 Retry-After: u64 "Seconds to wait"
+/// @return 503: `$ErrorBody` "The gateway's database is unavailable"
+async fn live(
+    State(state): State<Shared>,
+    axum::Extension(admin): axum::Extension<Administrator>,
+) -> Result<Json<ManageLive>, Refusal> {
+    let live = crate::admin::live_now(&state).await?;
+    let account = admin.live.account();
+    let acts = {
+        let lobby = state.lobby.lock();
+        live.tables
+            .iter()
+            .map(|table| {
+                let game = lobby.games.get(&table.id);
+                let gone = Some(Barred::NotPlaying);
+                TableActs {
+                    id: table.id.clone(),
+                    watch: game.map_or(gone, |game| barred(game, account)),
+                    close: game.map_or(gone, |game| close_barred(game, account)),
+                }
+            })
+            .collect()
+    };
+    Ok(Json(ManageLive { live, acts }))
+}
+
+/// `GET /manage/metrics`: the last hour of measurements, or what is new of it.
+///
+/// @route GET /manage/metrics
+/// @scope public
+/// @summary A gateway's measurements, for its administrator
+/// @description `GET /admin/metrics`, asked for from the game client: what the
+/// machine, the gateway, its database and its games use, sampled every 5
+/// seconds into an hour of memory. `since` leaves out what the page has. The
+/// columns of one game come with `game`, never those of all of them. A read is
+/// not logged.
+/// @tag Administration
+/// @security bearer
+/// @query-params `$MetricsAsked`
+/// @return 400: "Not a moment, or a game's id over 64 characters"
+/// @return 401: `$ErrorBody` "The bearer is no administrator's session, or Central's last word on it is older than 15 minutes"
+/// @return 403: `$ErrorBody` "A browser's request (`Origin` or `Sec-Fetch-*`), refused before the bearer is read"
+/// @return 429: `$ErrorBody` "Ten refused bearers from this address in five minutes, or 240 requests of this session in a minute"
+/// @return-header 429 Retry-After: u64 "Seconds to wait"
+async fn metrics(
+    State(state): State<Shared>,
+    Query(asked): Query<MetricsAsked>,
+) -> Result<Json<crate::metrics::MetricsSnapshot>, Refusal> {
+    use crate::metrics::Columns;
+    if asked.game.as_ref().is_some_and(|id| id.len() > 64) {
+        return Err(err(StatusCode::BAD_REQUEST, "not a game's id"));
+    }
+    let games = asked.game.map_or(Columns::None, Columns::One);
+    Ok(Json(crate::admin::metrics_now(&state, asked.since, games)))
+}
+
+/// Reads a token into memory that is wiped when it is dropped.
+fn secret<'de, D: serde::Deserializer<'de>>(body: D) -> Result<Zeroizing<String>, D::Error> {
+    String::deserialize(body).map(Zeroizing::new)
+}
+
+/// What `POST /manage/games/{id}/close` takes.
+/// @openapi
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ManageClose {
+    /// @description Why, in the administrator's words, which the players are
+    /// shown: 1 to 200 characters after trimming, one line.
+    reason: String,
+    /// @description An `admin` gateway token Baylee Central signed for this
+    /// session within the last 30 seconds.
+    /// @openapi type: string
+    #[serde(deserialize_with = "secret")]
+    token: Zeroizing<String>,
+}
+
+/// `POST /manage/games/{id}/close {"reason","token"}`: ends a running game.
+///
+/// @route POST /manage/games/{id}/close
+/// @scope public
+/// @summary End a running game, as its gateway's administrator
+/// @description Ends a running game the way `POST /admin/games/{id}/close`
+/// does: through its engine, every seat told why, nobody winning or losing. A
+/// ranked match ended so has no result and moves no rating. Asked for with a
+/// token Central signed at that moment, so an administrator whose account was
+/// disabled or signed out everywhere cannot. Whoever sits at the table cannot
+/// end it from here, nor can anybody a match two hosts run together. Logged
+/// with the administrator's account at Central.
+/// @tag Administration
+/// @security bearer
+/// @path-param id: String "The game's id"
+/// @body `$ManageClose`
+/// @return 202: "The engine was told, or the game ended"
+/// @return 400: `$ErrorBody` "Not an order to close (an unknown field included), or no reason, one over 200 characters or of two lines"
+/// @return 401: `$ErrorBody` "The bearer is no administrator's session, or Central's last word on it is older than 15 minutes"
+/// @return 403: `$ErrorBody` "A browser's request, or the token is not this session's, is older than 30 seconds, or was refused"
+/// @return 404: `$ErrorBody` "No such table"
+/// @return 409: `$ErrorBody` "The table is not being played, the caller sits at it, or two hosts run it"
+/// @return 413: "The body is over 4 KiB"
+/// @return 429: `$ErrorBody` "As for a read, or more than ten games followed or ended in a minute"
+/// @return 503: `$ErrorBody` "The gateway's database or Central's keys are unavailable"
+async fn close(
+    State(state): State<Shared>,
+    axum::Extension(admin): axum::Extension<Administrator>,
+    Path(game_id): Path<String>,
+    body: Bytes,
+) -> Result<StatusCode, Refusal> {
+    let order: ManageClose = serde_json::from_slice(&body).map_err(|_| {
+        err(
+            StatusCode::BAD_REQUEST,
+            "send {\"reason\": \"…\", \"token\": \"…\"}",
+        )
+    })?;
+    let reason = crate::moderation::reason_of(&order.reason, crate::moderation::MAX_CLOSE_REASON)?;
+    proven(&state, &admin, &order.token).await?;
+    let why = {
+        let lobby = state.lobby.lock();
+        let game = lobby
+            .games
+            .get(&game_id)
+            .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such table"))?;
+        close_barred(game, admin.live.account())
+    };
+    if let Some(why) = why {
+        return Err(err(StatusCode::CONFLICT, why.saying()));
+    }
+    crate::moderation::close(&state, &game_id, &reason)?;
+    tracing::info!(
+        target: "baylee_gateway::audit",
+        admin = %admin.central,
+        action = "game.close",
+        game = %game_id,
+        "administration from the client: a game ended"
+    );
+    Ok(StatusCode::ACCEPTED)
+}
+
+/// What `POST /manage/games/{id}/watch` takes.
+/// @openapi
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WatchOrder {
+    /// @description An `admin` gateway token Baylee Central signed for this
+    /// session within the last 30 seconds.
+    /// @openapi type: string
+    #[serde(deserialize_with = "secret")]
+    token: Zeroizing<String>,
+}
+
+/// What `POST /manage/games/{id}/watch` answers.
+/// @openapi
+#[derive(Serialize)]
+struct WatchGrant {
+    /// @description A single-use ticket for `/games/{id}/watch`.
+    ticket: String,
+    /// @description How many seconds it may wait to be used.
+    expires_in: u64,
+}
+
+/// `POST /manage/games/{id}/watch {"token"}`: a ticket for an unseen
+/// spectator's socket.
+///
+/// @route POST /manage/games/{id}/watch
+/// @scope public
+/// @summary Follow a running game unseen, as its gateway's administrator
+/// @description A single-use ticket for `GET /games/{id}/watch`, whose socket
+/// then carries the public table as a spectator sees it: no hand, no
+/// face-down card, no chat. Nobody is told of it, the count of spectators
+/// included, and a table closed to spectators can be followed too. Asked for
+/// with a token Central signed at that moment. At most two games for an
+/// administrator, two administrators for a game and eight sockets for a
+/// gateway. The socket closes when the right ends: at once when Central
+/// revokes the session, and 15 minutes after Central last vouched for it. Not
+/// logged.
+/// @tag Administration
+/// @security bearer
+/// @path-param id: String "The game's id"
+/// @body `$WatchOrder`
+/// @return 400: `$ErrorBody` "Not `{\"token\"}`"
+/// @return 401: `$ErrorBody` "The bearer is no administrator's session, or Central's last word on it is older than 15 minutes"
+/// @return 403: `$ErrorBody` "A browser's request, or the token is not this session's, is older than 30 seconds, or was refused"
+/// @return 404: `$ErrorBody` "No such game"
+/// @return 409: `$ErrorBody` "It is not being played or still starting, it started before the update that allows this, the caller sits at it, two hosts run it, or it is an Adventure encounter, a Tower run or a challenge"
+/// @return 413: "The body is over 4 KiB"
+/// @return 429: `$ErrorBody` "As for a read, more than ten games followed or ended in a minute, or no place left"
+/// @return 503: `$ErrorBody` "The gateway's database or Central's keys are unavailable, or no ticket is left"
+async fn watch(
+    State(state): State<Shared>,
+    axum::Extension(admin): axum::Extension<Administrator>,
+    Path(game_id): Path<String>,
+    body: Bytes,
+) -> Result<Json<WatchGrant>, Refusal> {
+    let order: WatchOrder = serde_json::from_slice(&body)
+        .map_err(|_| err(StatusCode::BAD_REQUEST, "send {\"token\": \"…\"}"))?;
+    proven(&state, &admin, &order.token).await?;
+    unseen::room(&state.lobby.lock(), &game_id, admin.live.account())?;
+    let grant = wsticket::Grant::Unseen {
+        game_id,
+        session: admin.live.key().to_vec(),
+    };
+    let ticket = state
+        .tickets
+        .issue(grant, std::time::Instant::now())
+        .map_err(|wsticket::Full| err(StatusCode::SERVICE_UNAVAILABLE, "too many open tickets"))?;
+    Ok(Json(WatchGrant {
+        ticket,
+        expires_in: state.tickets.ttl().as_secs(),
+    }))
+}

@@ -147,6 +147,7 @@ pub(crate) async fn game_ws(
                 wsticket::Grant::Lobby { .. }
                 | wsticket::Grant::Chair { .. }
                 | wsticket::Grant::Watch { .. }
+                | wsticket::Grant::Unseen { .. }
                 | wsticket::Grant::Social { .. },
             ) => {
                 return Err(err(StatusCode::UNAUTHORIZED, TICKET_REFUSED));

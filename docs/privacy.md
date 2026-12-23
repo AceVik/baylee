@@ -201,7 +201,7 @@ from sync and normal history pruning and remain until removed locally.
 | Friends, friend requests, groups (name, members, invites) from before Central | were Postgres `friendship`, `friend_request`, `chat_group`, `group_member`, `group_invite`; the tables stay, empty | deleted by migration 35 (`m20261125_000035_drop_old_friends`, owner 25.11.2026), with the groups' undelivered messages | — (contacts and groups are Central's) |
 | Undelivered messages (encrypted; the gateway can't read them) and who they're for | Postgres `chat_message`, `chat_delivery` | until delivered, at most `BAYLEE_SOCIAL_KEEP_DAYS` (14 unless set, 1 to 30; 1 day to a guest) | delivery, the sweep, the sender's or recipient's deletion |
 | Whisper and request settings, "show my table to friends" | Postgres `account` (`whispers_from`, `requests_open`, `share_table`) | until changed | the account's deletion |
-| Presence (status, where, which social sockets are open), table invites, chat rate limits | gateway memory | while connected, 10 minutes for an invite | disconnecting, a restart |
+| Presence (status, where, which social sockets are open, since when somebody has been here), table invites, chat rate limits | gateway memory | while connected, 10 minutes for an invite | disconnecting, a restart |
 | Chat keys | registered native accounts: password-encrypted `vault/<scope>/password.vault` beside settings; guests/browser tabs: memory only ([design and recovery](password-vault.md)) | encrypted envelope until the player removes it; device revocation archives it; memory until sign-out/process or tab exit | the player; explicit legacy imports preserve their source key file/OS entry |
 | Chat history and state (encrypted) | registered native accounts: `vault/<scope>/chat/` beside settings; guests/browser tabs: memory only; legacy `chat/` sources remain after import | 30 days by default (the player chooses off, 7, 30 or 365), bounded by memory-session lifetime for guests/browser tabs | the client's pruning, or the player; legacy import sources require explicit removal |
 | A reported chat message (its text, whether its signature checked and, when it checked, the sender's public tag) | leaves the device for the gateway (`POST /social/reports`), then the feedback service | as other reports | as other reports |
@@ -680,6 +680,30 @@ service's UI).
 - **Seen by:** the feedback service's signed-in admins only. The
   gateway's e2e test holds the answers free of password hashes, tokens
   and addresses.
+
+## What an administrator sees from the game client
+
+`/manage/…` on the gateway's public port (owner, 22.12.2026; `docs/protocol.md`
+§"Administration from the client"), for the accounts that administer this
+gateway: Baylee Central's administrators on the official one, the owner's list
+at Central on any other.
+
+- **What it reveals:** the numbers of `/admin/stats`, and who is online: the
+  handle, whether it is a guest, since when they have been here, and where (the
+  lobby, a table, or which game they watch); the running and waiting tables with
+  who sits at them; what the machine, the gateway and each game's process use.
+  Not the client's version or platform, which the gateway does not know, and no
+  address.
+- **Watching a game:** an administrator can follow a running game, also one
+  whose host allows no spectators. They see what a spectator sees: the open
+  table, no hand and no face-down card, no chat. Nobody at the table is shown
+  that they do.
+- **Kept:** nothing. "Since when" is a moment in memory that goes when the
+  person does; the measurements are one hour in memory and name games, not
+  people.
+- **Logs:** ending a game, with the administrator's account at Central and the
+  game's id, never the reason. Reading and watching are not logged (owner,
+  18.12.2026).
 
 ## What an admin may do to an account (beta.8)
 

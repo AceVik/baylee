@@ -26,7 +26,17 @@ fn lobby_tables() -> Router<Shared> {
         )
 }
 
+/// Everything the public port answers.
+///
+/// The administration stands beside the CORS layer, not under it: no page may
+/// read an answer of it or be told that it could ask (`manage.rs`). The public
+/// router is merged into it, not the other way round, because axum then keeps
+/// the public router's answer to a path nobody has.
 pub(super) fn build(state: &Shared) -> Router {
+    manage_routes(state).merge(public(state))
+}
+
+fn public(state: &Shared) -> Router {
     discovery()
         .merge(account_routes())
         .merge(deck_routes())
@@ -150,6 +160,21 @@ pub(super) fn build(state: &Shared) -> Router {
         ))
         .layer(axum::middleware::from_fn(cors))
         .with_state(state.clone())
+}
+
+/// The administration's door, with the two layers above that are no
+/// browser's business: a body is read whole, a request is counted. Layers of
+/// its routes alone: an unknown path is the public router's to answer.
+fn manage_routes(state: &Shared) -> Router {
+    crate::manage::routes(state)
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            whole_body,
+        ))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            metrics::count,
+        ))
 }
 
 fn chair_routes() -> Router<Shared> {

@@ -440,6 +440,8 @@ pub struct LobbyGame {
     pub engine_local: bool,
     /// The engine process, once it has dialled in.
     pub engine: Option<EngineLink>,
+    /// The engine link that process speaks (`EngineHello.link`).
+    pub engine_link: u32,
     /// That process's id, from its hello, kept only when the engine runs on
     /// this machine (`engine_local`): the server metrics read its CPU and
     /// memory off `/proc` for the admin console (`metrics.rs`). A pid on
@@ -512,6 +514,12 @@ pub struct LobbyGame {
     /// How many spectator sockets are open: the listing's count and the
     /// number the seats are told.
     pub watching: u32,
+    /// The accounts of the administrators who follow this game unseen, one
+    /// entry per socket (`manage.rs`). In no listing, count, log or record.
+    pub(crate) unseen: Vec<String>,
+    /// What the engine sends those: the spectators' stream, and what brings
+    /// one of them up to it.
+    pub(crate) unseen_outbox: broadcast::Sender<Bytes>,
 }
 
 impl LobbyGame {
@@ -796,6 +804,7 @@ impl LobbyGame {
             agent_id: None,
             engine_local: false,
             engine: None,
+            engine_link: 0,
             engine_pid: None,
             traffic: std::sync::Arc::default(),
             ready: watch::channel(false).0,
@@ -810,6 +819,8 @@ impl LobbyGame {
             allow_spectators: true,
             spectator_outbox: broadcast::channel(OUTBOX_DEPTH).0,
             watching: 0,
+            unseen: Vec::new(),
+            unseen_outbox: broadcast::channel(OUTBOX_DEPTH).0,
         }
     }
 

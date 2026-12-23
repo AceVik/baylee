@@ -199,6 +199,12 @@ impl Stub {
         }
     }
 
+    /// The account session `key` is of.
+    #[must_use]
+    pub fn account(&self, key: u8) -> uuid::Uuid {
+        self.shared.accounts.lock().expect("the map")[&key]
+    }
+
     /// `key` names a new account.
     pub fn knows(&self, key: u8) {
         self.shared
@@ -220,6 +226,37 @@ impl Stub {
     /// What a token for session `key` says.
     fn claims(&self, port: u16, key: u8) -> GatewayClaims {
         self.shared.claims(origin_of(port), key)
+    }
+
+    /// The administrator's session that goes with session `key`: another
+    /// one, as at Central, where every purpose has its own.
+    #[must_use]
+    pub const fn administers(key: u8) -> u8 {
+        key | 0x80
+    }
+
+    /// An `admin` token for the account of session `key` at the gateway on
+    /// `port`, signed `age` seconds ago.
+    #[must_use]
+    pub fn admin_token(&self, port: u16, key: u8, age: i64) -> Zeroizing<String> {
+        let mut claims = self.claims(port, key);
+        claims.purpose = Purpose::Admin;
+        claims.sid = sid_of(Self::administers(key));
+        claims.iat -= age;
+        claims.nbf -= age;
+        claims.exp -= age;
+        self.shared.key.sign(&claims).expect("signed")
+    }
+
+    /// `POST /auth/central/admin` for the account of session `key`, with a
+    /// token signed `age` seconds ago. Answers the bearer.
+    #[must_use]
+    pub fn sign_in_admin(&self, port: u16, key: u8, age: i64) -> String {
+        let token = self.admin_token(port, key, age);
+        let body = serde_json::json!({ "token": token.as_str() }).to_string();
+        let (status, answer) = common::http(port, "POST", "/auth/central/admin", None, &body);
+        assert_eq!(status, 200, "{answer}");
+        common::json_field(&answer, "token").to_owned()
     }
 
     /// `POST /auth/central/login` for session `key`, whose move from the

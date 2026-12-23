@@ -31,19 +31,23 @@ pub(super) fn outbox_of<'a>(
     cache[seat].as_ref()
 }
 
-/// The public spectator channel in `game_id`, from `cache` or the lobby.
-pub(super) fn spectator_outbox_of<'a>(
+/// The two channels a game's public stream goes out on.
+pub(super) type Watchers = (broadcast::Sender<Bytes>, broadcast::Sender<Bytes>);
+
+/// The spectators' channel in `game_id` and that of the watchers nobody is
+/// told of, from `cache` or the lobby.
+pub(super) fn watchers_of<'a>(
     state: &Shared,
     game_id: &str,
-    cache: &'a mut Option<broadcast::Sender<Bytes>>,
-) -> Option<&'a broadcast::Sender<Bytes>> {
+    cache: &'a mut Option<Watchers>,
+) -> Option<&'a Watchers> {
     if cache.is_none() {
         *cache = state
             .lobby
             .lock()
             .games
             .get(game_id)
-            .map(|g| g.spectator_outbox.clone());
+            .map(|g| (g.spectator_outbox.clone(), g.unseen_outbox.clone()));
     }
     cache.as_ref()
 }

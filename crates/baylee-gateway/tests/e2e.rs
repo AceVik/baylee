@@ -60,6 +60,7 @@ mod e2e_lobby_stats;
 mod e2e_local_agents;
 mod e2e_lost_connection;
 mod e2e_mana_compare;
+mod e2e_manage;
 mod e2e_moderation;
 mod e2e_participation;
 mod e2e_play;

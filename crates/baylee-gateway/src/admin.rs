@@ -52,7 +52,7 @@ use time::OffsetDateTime;
 use crate::{ErrorBody, Shared, auth, err, err_saying};
 
 mod live;
-pub(crate) use live::live;
+pub(crate) use live::{ConsoleLive, live, live_now};
 
 /// The shortest `BAYLEE_ADMIN_TOKEN` the gateway starts with.
 pub(crate) const MIN_TOKEN_CHARS: usize = 32;

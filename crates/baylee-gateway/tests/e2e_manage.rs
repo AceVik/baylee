@@ -1,0 +1,692 @@
+//! Administration from the client (`docs/protocol.md` §"Administration from
+//! the client" and §"Watching as an administrator"): who comes in at
+//! `/manage`, what they are told and may do, and that nobody notices when they
+//! follow a game. Against a stub Central on loopback, which signs what Central
+//! signs.
+
+#![allow(clippy::missing_docs_in_private_items)]
+
+use crate::common;
+use crate::stub_central;
+
+use baylee_protocol::v1;
+use baylee_view::{LogEvent, LogTail, PlayerView, ViewFrame};
+use common::{Gateway, Socket, http, json_field};
+use futures_util::StreamExt as _;
+use serde_json::Value;
+use std::io::{Read as _, Write as _};
+use std::time::Duration;
+use stub_central::{Settings, Stub, linked};
+use tokio_tungstenite::tungstenite::Message;
+
+/// Whose administration a test is about; they play too, as key 1.
+const ADMIN: u8 = 1;
+const PLAYER: u8 = 2;
+const SPECTATOR: u8 = 3;
+const COLLEAGUE: u8 = 4;
+
+const CONSOLE_TOKEN: &str = "fixture-console-token-0123456789abcdef";
+
+struct House {
+    gw: Gateway,
+    stub: Stub,
+    _settings: Settings,
+}
+
+impl House {
+    fn new(label: &str) -> Self {
+        Self::with(label, &[])
+    }
+
+    fn with(label: &str, env: &[(&str, String)]) -> Self {
+        let stub = Stub::serve(Duration::ZERO);
+        for key in [ADMIN, PLAYER, SPECTATOR, COLLEAGUE] {
+            stub.knows(key);
+        }
+        let mut all = vec![("RUST_LOG", "baylee_gateway::audit=info,warn".to_owned())];
+        all.extend(env.iter().cloned());
+        let (gw, settings) = stub_central::gateway_with(&stub, label, &all);
+        Self {
+            gw,
+            stub,
+            _settings: settings,
+        }
+    }
+
+    fn port(&self) -> u16 {
+        self.gw.port
+    }
+
+    fn admin(&self) -> String {
+        self.stub.sign_in_admin(self.port(), ADMIN, 0)
+    }
+
+    fn get(&self, bearer: Option<&str>, path: &str) -> (u16, String) {
+        http(self.port(), "GET", path, bearer, "")
+    }
+
+    /// A read that must be answered, as JSON.
+    fn read(&self, bearer: &str, path: &str) -> Value {
+        let (status, body) = self.get(Some(bearer), path);
+        assert_eq!(status, 200, "{path}: {body}");
+        serde_json::from_str(&body).expect("json")
+    }
+
+    /// `POST /manage/games/{game}/watch` with a token of `key` signed `age`
+    /// seconds ago.
+    fn follow(&self, bearer: &str, game: &str, key: u8, age: i64) -> (u16, String) {
+        let token = self.stub.admin_token(self.port(), key, age);
+        let body = serde_json::json!({ "token": token.as_str() }).to_string();
+        let path = format!("/manage/games/{game}/watch");
+        http(self.port(), "POST", &path, Some(bearer), &body)
+    }
+
+    fn end(&self, bearer: &str, game: &str, key: u8, reason: &str) -> (u16, String) {
+        let token = self.stub.admin_token(self.port(), key, 0);
+        let body = serde_json::json!({ "token": token.as_str(), "reason": reason }).to_string();
+        let path = format!("/manage/games/{game}/close");
+        http(self.port(), "POST", &path, Some(bearer), &body)
+    }
+
+    /// A game of `player`'s against the house: its id and the seat's token.
+    fn game(&self, player: &str, extra: &str) -> (String, String) {
+        let deck = r#"{"name":"d","cards":["40 Forest","20 Swamp"]}"#;
+        let (status, body) = http(self.port(), "POST", "/decks", Some(player), deck);
+        assert_eq!(status, 200, "create deck: {body}");
+        let create = format!(
+            "{{\"deck_id\":\"{}\",\"mode\":\"ai\"{extra}}}",
+            json_field(&body, "deck_id")
+        );
+        let (status, body) = http(self.port(), "POST", "/lobby/games", Some(player), &create);
+        assert_eq!(status, 200, "a game against the house: {body}");
+        (
+            json_field(&body, "game_id").to_owned(),
+            json_field(&body, "seat_token").to_owned(),
+        )
+    }
+
+    /// The unseen socket of `key`'s administrator at `game`.
+    async fn unseen(&self, bearer: &str, key: u8, game: &str) -> Socket {
+        let (status, body) = self.follow(bearer, game, key, 0);
+        assert_eq!(status, 200, "a ticket: {body}");
+        let url = format!(
+            "ws://127.0.0.1:{}{}",
+            self.port(),
+            baylee_protocol::watch_socket_path(game, json_field(&body, "ticket"))
+        );
+        common::dial(&url).await.expect("the unseen socket opens")
+    }
+
+    async fn spectator(&self, session: &str, game: &str) -> Socket {
+        let asked = format!("{{\"socket\":\"watch\",\"game\":\"{game}\"}}");
+        let (status, body) = common::ask_ticket(self.port(), session, &asked);
+        assert_eq!(status, 200, "{body}");
+        let url = format!(
+            "ws://127.0.0.1:{}{}",
+            self.port(),
+            baylee_protocol::watch_socket_path(game, json_field(&body, "ticket"))
+        );
+        common::dial(&url).await.expect("the spectator's socket")
+    }
+}
+
+/// Everything a watcher is sent up to the curtain of one whole table, which
+/// must hold no hidden card and no question.
+async fn public_table(ws: &mut Socket) -> PlayerView {
+    tokio::time::timeout(common::WAIT_BUDGET, async {
+        let mut view = None;
+        loop {
+            match common::next_msg(ws).await.expect("the socket stays open") {
+                v1::envelope::Msg::StateDelta(delta) => {
+                    view = ViewFrame::whole(&delta.view_frame).or(view);
+                }
+                v1::envelope::Msg::Curtain(_) => return view.expect("a view first"),
+                v1::envelope::Msg::ChoiceRequest(_) => panic!("a watcher was asked"),
+                _ => {}
+            }
+        }
+    })
+    .await
+    .expect("a watcher is shown the table")
+}
+
+/// Reads the public stream until the house has kept its opening hand. From
+/// there on the game waits for the player alone and says nothing by itself,
+/// however slow the machine is.
+async fn waits_for_the_player(ws: &mut Socket) {
+    let kept = |delta: &v1::StateDelta| {
+        let tail: Option<LogTail> = baylee_core::wire::decode(&delta.log).ok();
+        tail.is_some_and(|tail| {
+            tail.entries
+                .iter()
+                .any(|entry| matches!(entry.event, LogEvent::Kept { .. }))
+        })
+    };
+    tokio::time::timeout(common::WAIT_BUDGET, async {
+        loop {
+            let message = common::next_msg(ws).await.expect("the socket stays open");
+            if matches!(message, v1::envelope::Msg::StateDelta(ref delta) if kept(delta)) {
+                return;
+            }
+        }
+    })
+    .await
+    .expect("the house keeps its hand");
+    drained(ws).await;
+}
+
+/// The status the gateway refuses a socket at `url` with, asked once:
+/// `common::dial` would ask for half a minute.
+async fn refused(url: &str) -> u16 {
+    match tokio_tungstenite::connect_async_with_config(url, None, true).await {
+        Err(tokio_tungstenite::tungstenite::Error::Http(answer)) => answer.status().as_u16(),
+        other => panic!("not refused: {:?}", other.map(|_| "it opened")),
+    }
+}
+
+/// How the socket ended: the code it closed with, if it said one.
+async fn closed(ws: &mut Socket) -> Option<u16> {
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            match ws.next().await {
+                Some(Ok(Message::Close(frame))) => return frame.map(|f| u16::from(f.code)),
+                Some(Err(_)) | None => return None,
+                Some(Ok(_)) => {}
+            }
+        }
+    })
+    .await
+    .expect("the socket closes")
+}
+
+/// Reads until nothing has come for a while.
+async fn drained(ws: &mut Socket) {
+    while let Ok(next) = tokio::time::timeout(Duration::from_millis(700), ws.next()).await {
+        assert!(matches!(next, Some(Ok(_))), "the socket closed: {next:?}");
+    }
+}
+
+/// Whether a data frame comes within `wait`.
+async fn hears(ws: &mut Socket, wait: Duration) -> Option<Message> {
+    tokio::time::timeout(wait, async {
+        loop {
+            match ws.next().await {
+                Some(Ok(Message::Ping(_) | Message::Pong(_))) => {}
+                Some(Ok(message)) => return message,
+                other => panic!("the socket closed: {other:?}"),
+            }
+        }
+    })
+    .await
+    .ok()
+}
+
+/// One request as its head and body, with `extra` header lines.
+fn raw(port: u16, method: &str, path: &str, extra: &str) -> String {
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connected");
+    write!(
+        stream,
+        "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n{extra}Connection: close\r\n\r\n"
+    )
+    .expect("written");
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).expect("read");
+    answer
+}
+
+fn status_of(answer: &str) -> u16 {
+    answer
+        .split_whitespace()
+        .nth(1)
+        .and_then(|status| status.parse().ok())
+        .expect("a status")
+}
+
+const READS: [&str; 3] = ["/manage/overview", "/manage/live", "/manage/metrics"];
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_an_administrators_session_opens_the_door() {
+    let house = House::with(
+        "manage_who",
+        &[
+            ("BAYLEE_ADMIN_TOKEN", CONSOLE_TOKEN.to_owned()),
+            ("BAYLEE_ADMIN_BIND", "127.0.0.1:0".to_owned()),
+        ],
+    );
+    let player = linked(&house.gw, &house.stub, PLAYER);
+    let admin = house.admin();
+    for path in READS {
+        assert_eq!(house.get(None, path).0, 401, "{path} without a session");
+    }
+    // An address has ten wrong tries in five minutes, so one route stands for
+    // the three from here: one guard is in front of all of them.
+    let door = READS[0];
+    assert_eq!(house.get(Some(&player), door).0, 401, "a player's session");
+    assert_eq!(
+        house.get(Some(CONSOLE_TOKEN), door).0,
+        401,
+        "the console's token belongs to the console"
+    );
+    for path in ["close", "watch"] {
+        let path = format!("/manage/games/none/{path}");
+        assert_eq!(
+            http(house.port(), "POST", &path, Some(&player), "{}").0,
+            401
+        );
+    }
+    for path in READS {
+        assert_eq!(house.get(Some(&admin), path).0, 200, "{path}");
+    }
+    assert_eq!(house.read(&admin, door)["role"], "central");
+    // The bearer is good for nothing else, and the console is not here.
+    assert_eq!(house.get(Some(&admin), "/me").0, 401);
+    assert_eq!(house.get(Some(&admin), "/lobby/games").0, 401);
+    assert_eq!(house.get(Some(&admin), "/admin/stats").0, 404);
+    assert_eq!(house.get(Some(CONSOLE_TOKEN), "/admin/stats").0, 404);
+}
+
+/// The administration's layers are its routes' alone. A path nobody has is
+/// the public port's to answer, as it was: `404`, readable for a page, and no
+/// wrong try counted against anybody.
+#[test]
+fn a_path_nobody_has_stays_the_public_port_s_to_answer() {
+    let house = House::new("manage_nowhere");
+    let admin = house.admin();
+    for path in ["/nothing", "/manage", "/manage/nothing", "/admin/stats"] {
+        for method in ["GET", "POST", "DELETE"] {
+            for bearer in [None, Some("wrong"), Some(admin.as_str())] {
+                let (status, body) = http(house.port(), method, path, bearer, "");
+                assert_eq!(status, 404, "{method} {path} as {bearer:?}: {body}");
+            }
+        }
+        let answer = raw(house.port(), "GET", path, "Origin: http://127.0.0.1\r\n");
+        assert_eq!(status_of(&answer), 404, "{path} for a page");
+        assert!(
+            answer.to_lowercase().contains("access-control"),
+            "{path}: {answer}"
+        );
+    }
+    // Two dozen of those were asked with nothing or a wrong bearer: the door
+    // took none of them for a try at it.
+    assert_eq!(house.get(Some(&admin), READS[0]).0, 200);
+}
+
+/// No page may drive this door, and none is told it could.
+#[test]
+fn a_browser_is_refused_before_its_bearer_is_read() {
+    let house = House::new("manage_browser");
+    let admin = house.admin();
+    let bearer = format!("Authorization: Bearer {admin}\r\n");
+    for mark in [
+        "Origin: http://127.0.0.1\r\n",
+        "Sec-Fetch-Site: same-origin\r\n",
+        "Sec-Fetch-Mode: cors\r\n",
+        "Sec-Fetch-Dest: empty\r\n",
+    ] {
+        let answer = raw(house.port(), "GET", READS[0], &format!("{bearer}{mark}"));
+        assert_eq!(status_of(&answer), 403, "{mark}");
+    }
+    let preflight = raw(
+        house.port(),
+        "OPTIONS",
+        READS[0],
+        "Origin: http://evil.example\r\n",
+    );
+    assert_ne!(status_of(&preflight), 204);
+    let good = raw(house.port(), "GET", READS[0], &bearer);
+    assert_eq!(status_of(&good), 200);
+    for answer in [&preflight, &good] {
+        let head = answer.to_lowercase();
+        let head = head.split("\r\n\r\n").next().unwrap();
+        assert!(!head.contains("access-control"), "{head}");
+        assert!(head.contains("cache-control: no-store"), "{head}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_right_that_ended_opens_nothing() {
+    let house = House::new("manage_ended");
+    let (port, door) = (house.port(), READS[0]);
+    // Another gateway's administrator: Central signed it for that one.
+    let foreign = house.stub.admin_token(port + 1, ADMIN, 0);
+    let body = serde_json::json!({ "token": foreign.as_str() }).to_string();
+    assert_eq!(
+        http(port, "POST", "/auth/central/admin", None, &body).0,
+        401
+    );
+    // A player's token opens no administrator's session.
+    let admission = house.stub.token(port, ADMIN);
+    let body = serde_json::json!({ "token": admission.as_str() }).to_string();
+    assert_eq!(
+        http(port, "POST", "/auth/central/admin", None, &body).0,
+        401
+    );
+
+    // Central last looked at this one sixteen minutes ago. The session is
+    // good for an hour; the door asks for more.
+    let old = house.stub.sign_in_admin(port, ADMIN, 16 * 60);
+    assert_eq!(house.get(Some(&old), door).0, 401, "a right gone stale");
+    // Showing the same old token again proves nothing new, a new one does.
+    let renew = |age| {
+        let token = house.stub.admin_token(port, ADMIN, age);
+        let body = serde_json::json!({ "token": token.as_str() }).to_string();
+        let (status, answer) = http(port, "POST", "/auth/central/refresh", None, &body);
+        assert_eq!(status, 200, "{answer}");
+        json_field(&answer, "token").to_owned()
+    };
+    let stale = renew(16 * 60);
+    assert_eq!(house.get(Some(&stale), door).0, 401);
+    let fresh = renew(0);
+    assert_eq!(house.get(Some(&fresh), door).0, 200);
+
+    // Taken off the list: Central ends the session, and everything goes.
+    house.stub.revoke(Stub::administers(ADMIN));
+    house.stub.push(port);
+    assert_eq!(house.get(Some(&fresh), door).0, 401, "a removed member");
+    let token = house.stub.admin_token(port, ADMIN, 0);
+    let body = serde_json::json!({ "token": token.as_str() }).to_string();
+    for path in ["/auth/central/admin", "/auth/central/refresh"] {
+        assert_eq!(http(port, "POST", path, None, &body).0, 401, "{path}");
+    }
+}
+
+#[test]
+fn wrong_bearers_shut_out_their_own_address_and_a_session_has_a_budget() {
+    let house = House::with(
+        "manage_limits",
+        &[("BAYLEE_TRUSTED_PROXIES", "127.0.0.1".into())],
+    );
+    let admin = house.admin();
+    let ask = |from: &str, bearer: &str| {
+        let head = format!("X-Forwarded-For: {from}\r\nAuthorization: Bearer {bearer}\r\n");
+        raw(house.port(), "GET", READS[2], &head)
+    };
+    for _ in 0..10 {
+        assert_eq!(status_of(&ask("203.0.113.9", "wrong")), 401);
+    }
+    let shut = ask("203.0.113.9", "wrong");
+    assert_eq!(status_of(&shut), 429);
+    assert!(shut.to_lowercase().contains("retry-after: 300"));
+    // The stranger's failures are the stranger's.
+    let mut answered = 0;
+    let refused = loop {
+        let answer = ask("198.51.100.7", &admin);
+        match status_of(&answer) {
+            200 => answered += 1,
+            status => break status,
+        }
+        assert!(answered <= 240, "a session has a budget");
+    };
+    assert_eq!((answered, refused), (240, 429));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ending_a_game_takes_centrals_word_of_this_moment() {
+    let house = House::new("manage_close");
+    let port = house.port();
+    let _agent = common::attach_agent(&house.gw).await;
+    let player = linked(&house.gw, &house.stub, PLAYER);
+    let (game, seat) = house.game(&player, "");
+    let mut seat = common::dial_seat(port, &game, &seat).await;
+    let admin = house.admin();
+    let path = format!("/manage/games/{game}/close");
+    let send = |token: &str, reason: &str| {
+        let body = serde_json::json!({ "token": token, "reason": reason }).to_string();
+        http(port, "POST", &path, Some(&admin), &body).0
+    };
+    let token = |key, age| house.stub.admin_token(port, key, age);
+
+    let bare = http(port, "POST", &path, Some(&admin), r#"{"reason":"x"}"#).0;
+    assert_eq!(bare, 400, "no token");
+    assert_eq!(send(&token(ADMIN, 0), "  "), 400, "no reason");
+    assert_eq!(send(&token(ADMIN, 0), &"x".repeat(201)), 400);
+    assert_eq!(send(&token(ADMIN, 40), "x"), 403, "a token of a while ago");
+    assert_eq!(send(&token(COLLEAGUE, 0), "x"), 403, "somebody else's");
+    assert_eq!(send(&house.stub.token(port, ADMIN), "x"), 403, "a player's");
+    assert_eq!(send("not.a.token", "x"), 403);
+    assert_eq!(house.end(&admin, "nowhere", ADMIN, "x").0, 404);
+    assert_eq!(send(&token(ADMIN, 0), "maintenance"), 202);
+
+    // The players are told why.
+    let told = tokio::time::timeout(common::WAIT_BUDGET, async {
+        let mut said = false;
+        while let Some(message) = seat.next().await {
+            let Ok(message) = message else { break };
+            said |= message
+                .into_data()
+                .windows(11)
+                .any(|window| window == b"maintenance");
+            if said {
+                break;
+            }
+        }
+        said
+    })
+    .await;
+    assert_eq!(told, Ok(true), "the reason reaches the table");
+    let line = tokio::time::timeout(common::WAIT_BUDGET, async {
+        loop {
+            let logs = house.gw.logs();
+            if let Some(line) = logs.lines().find(|line| line.contains("game.close")) {
+                break line.to_owned();
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .expect("an audit line");
+    let account = house.stub.account(ADMIN).to_string();
+    assert!(line.contains(&account), "who ended it: {line}");
+    assert!(line.contains(&game), "which game: {line}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn whoever_sits_at_the_table_neither_follows_nor_ends_it() {
+    let house = House::new("manage_seated");
+    let _agent = common::attach_agent(&house.gw).await;
+    let playing = linked(&house.gw, &house.stub, ADMIN);
+    let (game, seat) = house.game(&playing, "");
+    let _seat = common::dial_seat(house.port(), &game, &seat).await;
+    let admin = house.admin();
+    let live = house.read(&admin, "/manage/live");
+    assert_eq!(live["acts"][0]["id"], game);
+    assert_eq!(live["acts"][0]["watch"], "seated");
+    assert_eq!(live["acts"][0]["close"], "seated");
+    assert_eq!(house.follow(&admin, &game, ADMIN, 0).0, 409);
+    assert_eq!(house.end(&admin, &game, ADMIN, "mine").0, 409);
+    // A colleague who does not play can.
+    let other = house.stub.sign_in_admin(house.port(), COLLEAGUE, 0);
+    let live = house.read(&other, "/manage/live");
+    assert_eq!(live["acts"][0]["watch"], Value::Null);
+    assert_eq!(live["acts"][0]["close"], Value::Null);
+    assert_eq!(house.end(&other, &game, COLLEAGUE, "theirs").0, 202);
+}
+
+/// `body` without the seconds the game has run, the one thing in it that moves
+/// by itself.
+fn without_the_clock(body: &str) -> String {
+    let clock = "\"running_secs\":";
+    let mut parts = body.split(clock);
+    let mut still = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        still += clock;
+        still += part.trim_start_matches(|digit: char| digit.is_ascii_digit());
+    }
+    still
+}
+
+/// What anybody else can ask this gateway about the table and the people here.
+fn told(house: &House, player: &str, admin: &str, game: &str) -> Vec<String> {
+    let mut answers: Vec<String> = [
+        "/lobby/games",
+        "/lobby/games?all=true",
+        "/lobby/stats",
+        "/lobby/seats",
+    ]
+    .iter()
+    .map(|path| {
+        let (status, body) = house.get(Some(player), path);
+        format!("{path} {status} {}", without_the_clock(&body))
+    })
+    .collect();
+    // An administrator's own list: whom presence and the friends' list hold.
+    let live = house.read(admin, "/manage/live");
+    answers.push(live["players"].to_string());
+    let table = live["tables"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|table| table["id"] == game)
+        .expect("the table");
+    answers.push(table["spectators"].to_string());
+    answers
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn nobody_notices_an_administrator_who_follows_a_game() {
+    let house = House::new("manage_unseen");
+    let port = house.port();
+    let _agent = common::attach_agent(&house.gw).await;
+    let player = linked(&house.gw, &house.stub, PLAYER);
+    let (game, seat) = house.game(&player, "");
+    let mut seat = common::dial_seat(port, &game, &seat).await;
+    let friend = linked(&house.gw, &house.stub, SPECTATOR);
+    let mut public = house.spectator(&friend, &game).await;
+    waits_for_the_player(&mut public).await;
+    drained(&mut seat).await;
+    let admin = house.admin();
+    let before = told(&house, &player, &admin, &game);
+    let lines = house.gw.logs().lines().count();
+
+    let mut unseen = house.unseen(&admin, ADMIN, &game).await;
+    let view = public_table(&mut unseen).await;
+    // What a spectator may see: a hand is a number, a library is a number.
+    let sat = view.seats.first().expect("the first seat");
+    assert_eq!(sat.hand_count, 7);
+    assert!(view.hand.is_empty(), "no hand reaches a watcher");
+
+    let quiet = Duration::from_millis(1500);
+    assert_eq!(hears(&mut seat, quiet).await, None, "the seat hears of it");
+    assert_eq!(
+        hears(&mut public, quiet).await,
+        None,
+        "the spectator hears of it"
+    );
+    assert_eq!(told(&house, &player, &admin, &game), before);
+
+    // From here both watchers get the same bytes.
+    drop(unseen);
+    let mut unseen = house.unseen(&admin, ADMIN, &game).await;
+    public_table(&mut unseen).await;
+    drained(&mut unseen).await;
+    common::send(
+        &mut seat,
+        &v1::Envelope {
+            msg: Some(v1::envelope::Msg::SeatReady(v1::SeatReady {})),
+        },
+    )
+    .await;
+    let wait = Duration::from_secs(3);
+    let (to_public, to_unseen) = (
+        hears(&mut public, wait).await,
+        hears(&mut unseen, wait).await,
+    );
+    assert_eq!(to_public, to_unseen, "one stream for both");
+    assert_eq!(house.gw.logs().lines().count(), lines, "no line in the log");
+
+    drop(unseen);
+    drained(&mut seat).await;
+    assert_eq!(told(&house, &player, &admin, &game), before);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn following_is_bounded_and_ends_with_the_right() {
+    let house = House::new("manage_follow");
+    let port = house.port();
+    let _agent = common::attach_agent(&house.gw).await;
+    let player = linked(&house.gw, &house.stub, PLAYER);
+    // A table closed to spectators: an administrator may still look.
+    let (game, seat) = house.game(&player, ",\"allow_spectators\":false");
+    let _seat = common::dial_seat(port, &game, &seat).await;
+    let admin = house.admin();
+    let colleague = house.stub.sign_in_admin(port, COLLEAGUE, 0);
+
+    assert_eq!(house.follow(&admin, "nowhere", ADMIN, 0).0, 404);
+    assert_eq!(
+        house.follow(&admin, &game, ADMIN, 40).0,
+        403,
+        "an old token"
+    );
+    assert_eq!(house.follow(&admin, &game, COLLEAGUE, 0).0, 403);
+    // The ordinary door still refuses a player.
+    let asked = format!("{{\"socket\":\"watch\",\"game\":\"{game}\"}}");
+    assert_eq!(common::ask_ticket(port, &player, &asked).0, 403);
+
+    let mut mine = house.unseen(&admin, ADMIN, &game).await;
+    public_table(&mut mine).await;
+    let mut theirs = house.unseen(&colleague, COLLEAGUE, &game).await;
+    public_table(&mut theirs).await;
+    assert_eq!(
+        house.follow(&admin, &game, ADMIN, 0).0,
+        429,
+        "two for a game"
+    );
+    // A ticket is for one game and one use.
+    drop(theirs);
+    let (status, body) = tokio::time::timeout(common::WAIT_BUDGET, async {
+        loop {
+            let answer = house.follow(&colleague, &game, COLLEAGUE, 0);
+            if answer.0 != 429 {
+                break answer;
+            }
+            tokio::time::sleep(Duration::from_millis(1000)).await;
+        }
+    })
+    .await
+    .expect("a place comes free");
+    assert_eq!(status, 200, "{body}");
+    let ticket = json_field(&body, "ticket");
+    let other = format!(
+        "ws://127.0.0.1:{port}{}",
+        baylee_protocol::watch_socket_path("another", ticket)
+    );
+    assert_eq!(refused(&other).await, 401, "for another game");
+    let same = format!(
+        "ws://127.0.0.1:{port}{}",
+        baylee_protocol::watch_socket_path(&game, ticket)
+    );
+    assert_eq!(refused(&same).await, 401, "spent");
+
+    // A ticket bought before the right ended opens nothing after it.
+    let (_, body) = house.follow(&admin, &game, ADMIN, 0);
+    let bought = format!(
+        "ws://127.0.0.1:{port}{}",
+        baylee_protocol::watch_socket_path(&game, json_field(&body, "ticket"))
+    );
+    house.stub.revoke(Stub::administers(ADMIN));
+    house.stub.push(port);
+    assert_eq!(
+        closed(&mut mine).await,
+        Some(baylee_protocol::refusal::REFUSAL_CLOSE),
+        "the socket ends with the right"
+    );
+    assert_eq!(
+        refused(&bought).await,
+        401,
+        "bought under a right that is over"
+    );
+}
+
+#[test]
+fn the_reads_say_since_when_and_only_what_is_new() {
+    let house = House::new("manage_reads");
+    let admin = house.admin();
+    let metrics = house.read(&admin, "/manage/metrics");
+    assert!(metrics["now"].is_object(), "{metrics}");
+    let later = house.read(&admin, "/manage/metrics?since=99999999999");
+    assert_eq!(later["history"]["at"], serde_json::json!([]), "{later}");
+    let long = format!("/manage/metrics?game={}", "x".repeat(65));
+    assert_eq!(house.get(Some(&admin), &long).0, 400);
+    let overview = house.read(&admin, "/manage/overview");
+    assert!(overview["stats"]["games"].is_object(), "{overview}");
+}

@@ -72,7 +72,8 @@ pub(crate) struct Live {
 pub(crate) struct Signed {
     /// The account at Central.
     pub(crate) central: [u8; 16],
-    /// An `admin` session, which works on the admin listener and nowhere else.
+    /// An `admin` session, which works on the admin listener and at
+    /// `/manage` and nowhere else.
     pub(crate) admin: bool,
     /// Present only for a signed game-host admission. Such a bearer is
     /// invisible to every ordinary gateway and admin auth lookup.
@@ -83,6 +84,9 @@ pub(crate) struct Signed {
     terms: Mutex<Option<central_crypto::jwt::TermsClaim>>,
     /// When this session last had a token from Central, Unix seconds.
     token_at: AtomicI64,
+    /// When Central signed the newest of its tokens, Unix seconds: the moment
+    /// it last looked at the account, its session and its right.
+    vouched_at: AtomicI64,
 }
 
 impl Signed {
@@ -98,12 +102,24 @@ impl Signed {
             ranked_generation: None,
             terms: Mutex::new(terms),
             token_at: AtomicI64::new(now()),
+            vouched_at: AtomicI64::new(0),
         }
     }
 
     /// When this session last had a token from Central, Unix seconds.
     pub(crate) fn token_at(&self) -> i64 {
         self.token_at.load(Ordering::Acquire)
+    }
+
+    /// When Central signed the newest token of this session, Unix seconds.
+    pub(crate) fn vouched_at(&self) -> i64 {
+        self.vouched_at.load(Ordering::Acquire)
+    }
+
+    /// Takes the moment a token of this session was signed. An older one
+    /// changes nothing: showing it again proves nothing new.
+    pub(crate) fn vouch(&self, signed_at: i64) {
+        self.vouched_at.fetch_max(signed_at, Ordering::AcqRel);
     }
 
     /// Whether the account accepted exactly these terms.
