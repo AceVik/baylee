@@ -368,14 +368,10 @@ fn finish_tables(
             (Phrase::PageBack.text(lang), false, lobby.offset() > 0),
             (Phrase::PageMore.text(lang), true, lobby.more()),
         ] {
-            let b = controls::button_with_icon(
+            // The word carries its own arrow, on the side it points to.
+            let b = controls::button(
                 commands,
                 kit,
-                if forwards {
-                    crate::hud::glyph::ARROW_RIGHT
-                } else {
-                    crate::hud::glyph::ARROW_LEFT
-                },
                 label,
                 Weight::Ghost,
                 if lobby.busy() {
