@@ -507,6 +507,12 @@ fn mana_fits(effects: &[baylee_cards_dsl::Effect], line: &str) -> bool {
     let Some((_, body)) = line.split_once(':') else {
         return true;
     };
+    // What the mana may be spent on is no mana: Troyan's restriction names
+    // spells "with {X} in their mana costs".
+    let body = body
+        .to_lowercase()
+        .find("spend this mana")
+        .map_or(body, |at| body.get(..at).unwrap_or(body));
     let mut printed: Vec<String> = braced(body);
     if printed.is_empty() {
         return true;
