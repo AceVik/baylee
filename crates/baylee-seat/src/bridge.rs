@@ -99,6 +99,20 @@ pub struct PlayOptions {
     /// it ends ([`crate::reports`]); they are written to the mind's
     /// reports file either way (`join --no-send-reports` turns it off).
     pub send_reports: bool,
+    /// Told of every report as its model files it, in the middle of the
+    /// game: a ranked seat's way to Central. The reports then go no other
+    /// way.
+    pub on_report: Option<OnReport>,
+}
+
+/// What hears a seat's reports while it plays; it must not block.
+#[derive(Clone)]
+pub struct OnReport(pub Arc<dyn Fn(&crate::reports::Filed) + Send + Sync>);
+
+impl std::fmt::Debug for OnReport {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("OnReport")
+    }
 }
 
 impl Default for PlayOptions {
@@ -108,6 +122,7 @@ impl Default for PlayOptions {
             mind_poll: Duration::from_secs(5),
             room_check: Duration::from_secs(20),
             send_reports: true,
+            on_report: None,
         }
     }
 }
@@ -164,7 +179,8 @@ pub struct Filing {
     /// `"direct"` for a ranked seat whose runner sends its reports straight
     /// to the official gateway (`POST /client/reports`, all in one, queued
     /// in the runner's outbox: `sent` stays false and `why` says where it
-    /// goes), or `"none"` for a ranked seat whose runner was given nowhere
+    /// goes), `"central"` for a ranked seat that told Central of each as it
+    /// came ([`PlayOptions::on_report`]), or `"none"` for a ranked seat whose runner was given nowhere
     /// to send them (they stay in the reports file).
     pub route: &'static str,
 }
@@ -596,6 +612,9 @@ impl Bridge {
     fn gather(&mut self) {
         if let Some((game, seat)) = &self.game_seat {
             let filed = self.mind.reports(game, *seat);
+            if let Some(told) = &self.options.on_report {
+                filed.iter().for_each(|report| told.0(report));
+            }
             self.reports.extend(filed);
         }
     }
@@ -638,6 +657,19 @@ impl Bridge {
         self.gather();
         if self.reports.is_empty() {
             return None;
+        }
+        if self.options.on_report.is_some() {
+            let filing = Filing {
+                count: crate::reports::count(&self.reports),
+                bug_reports: self.reports.len(),
+                sent: false,
+                report_id: None,
+                report_ids: Vec::new(),
+                why: Some("handed to Central's queue as they came".to_string()),
+                route: "central",
+            };
+            transcript.write_value(&serde_json::json!({ "llm_reports": filing }));
+            return Some(filing);
         }
         let Some(reporter) = link.reporter() else {
             // A ranked seat has no session at its host, and its relay no

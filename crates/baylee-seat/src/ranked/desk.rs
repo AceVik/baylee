@@ -13,7 +13,7 @@ use super::{Frozen, Player};
 use crate::deckbuild::facts::Facts;
 use baylee_account::Error;
 use baylee_account::ranked::ai::setup::{DeckList, Problem, Setup};
-use baylee_account::ranked::ai::{Request, Response};
+use baylee_account::ranked::ai::{Request, Response, league::PathReport};
 use baylee_account::ranked::{Format, ai::setup};
 use std::sync::Arc;
 use std::time::Duration;
@@ -23,6 +23,9 @@ use tokio::time::Instant;
 const OLDER_ASKED_AGAIN: Duration = Duration::from_hours(1);
 /// How often the minds are announced: the page says when one was last seen.
 const ANNOUNCE_EVERY: Duration = Duration::from_hours(6);
+/// How often Central hears how the ways to a league AI's model stand, though
+/// nothing changed: the page says when it was last told.
+const WAYS_EVERY: Duration = Duration::from_mins(10);
 
 /// What Central says it holds for the account.
 enum Held {
@@ -50,6 +53,7 @@ pub(super) struct Desk {
     pub(super) rack: Rack,
     told: Told,
     announced: Option<Instant>,
+    ways: Option<(Vec<PathReport>, Instant)>,
 }
 
 /// Where the account's decks are.
@@ -71,6 +75,7 @@ impl Desk {
             rack: Rack::default(),
             told: Told::Nothing,
             announced: None,
+            ways: None,
         }
     }
 
@@ -276,6 +281,28 @@ impl Desk {
             .await
         {
             tracing::info!(error = %e, "the runner's minds were not announced");
+        }
+    }
+
+    /// Tells Central how the ways to the account's own model stand, when that
+    /// changed and every ten minutes.
+    pub(super) async fn ways(&mut self, player: &Player, ways: Vec<PathReport>) {
+        if ways.is_empty()
+            || self.setup().is_none_or(|setup| setup.seat.is_none())
+            || self
+                .ways
+                .as_ref()
+                .is_some_and(|(told, at)| *told == ways && at.elapsed() < WAYS_EVERY)
+        {
+            return;
+        }
+        let sent = ways.clone();
+        match player
+            .call(move |account| account.ai(Request::Paths { paths: sent }))
+            .await
+        {
+            Ok(_) => self.ways = Some((ways, Instant::now())),
+            Err(e) => tracing::info!(error = %e, "the ways to the model were not told"),
         }
     }
 

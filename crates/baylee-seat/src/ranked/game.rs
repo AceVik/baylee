@@ -3,10 +3,12 @@
 //! [`Pilot`] (and by the house fallback, where the pilot hands it over),
 //! then the account's standing read back.
 
+use super::courier::Courier;
+use super::league::fault;
 use super::{
     DirectFiling, DirectReports, Frozen, LinkOptions, Pilot, Piloted, Player, RankedLink, Seat,
 };
-use crate::bridge::{PlayOptions, Played};
+use crate::bridge::{OnReport, PlayOptions, Played};
 use crate::transcript::Transcript;
 use anyhow::{Context as _, bail};
 use baylee_account::ranked::{
@@ -27,7 +29,14 @@ pub struct Match {
     /// What the account's administrator asked of its language model when
     /// the match began.
     pub guidance: Option<Arc<str>>,
+    /// Whether Central takes what the seat of a language model has to say
+    /// while it plays ([`Courier`]): its setup says so.
+    pub tells: bool,
 }
+
+/// How long a match that is over waits for what its seat still has to tell
+/// Central.
+const TELL_AT_THE_END: Duration = Duration::from_mins(1);
 
 /// How a match is played.
 #[derive(Clone, Debug)]
@@ -164,9 +173,20 @@ pub async fn play_match(
         .as_ref()
         .map(|badge| badge.label.clone());
     let before = standing(player, format).await;
+    let courier = (game.tells && pilot.kind() == ai::AiKind::Model)
+        .then(|| Courier::new(player, match_id));
+    let mut play = options.play.clone();
+    if let Some(courier) = &courier {
+        let courier = courier.clone();
+        play.on_report = Some(OnReport(Arc::new(move |filed| {
+            courier.fault(fault::of_report(match_id, filed));
+        })));
+    }
+    // What goes to Central goes nowhere else.
     let filing = options
         .reports
         .as_ref()
+        .filter(|_| courier.is_none())
         .map(|reports| filed_straight(reports, player, &game.assignment, pilot));
     let mut link = RankedLink::new(
         player.clone(),
@@ -194,8 +214,9 @@ pub async fn play_match(
             link: &mut link,
             deck: &game.deck,
             transcript: &mut transcript,
-            play: &options.play,
+            play: &play,
             guidance: game.guidance.clone(),
+            courier: courier.clone(),
         })
         .await?;
     let played = match flown {
@@ -206,13 +227,17 @@ pub async fn play_match(
                 "handed_over": { "why": why, "to": fallback.profile() }
             }));
             handed_over = Some(why);
+            if let Some(courier) = &courier {
+                courier.house_took(&fallback.profile());
+            }
             let flown = fallback
                 .fly(Seat {
                     link: &mut link,
                     deck: &game.deck,
                     transcript: &mut transcript,
-                    play: &options.play,
+                    play: &play,
                     guidance: None,
+                    courier: None,
                 })
                 .await?;
             match flown {
@@ -223,6 +248,12 @@ pub async fn play_match(
     };
     transcript.write_value(&serde_json::json!({ "summary": played.stats }));
     transcript.flush();
+    if let Some(courier) = courier {
+        let waiting = courier.close(TELL_AT_THE_END).await;
+        if waiting > 0 {
+            tracing::warn!(waiting, "Central has not taken all of a match's messages yet");
+        }
+    }
     let receipt = settled(player, &link, before, options.settle).await;
     if let Some(r) = &receipt {
         // Where the result was inferred, the record says so.

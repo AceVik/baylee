@@ -1,7 +1,7 @@
 //! `baylee-mcp-codex ask`: one question outside a game, answered by the
 //! client with no server and no tool at all: a change of a deck, a name.
 
-use super::{Client, Config, argv, session, signals};
+use super::{Client, Config, argv, play::Stopped, session, signals};
 use serde::Deserialize;
 use std::{
     io::{BufRead, Read as _, Write as _},
@@ -25,20 +25,19 @@ struct Question {
 }
 
 /// Answers the question on `input`.
-pub(crate) fn run(config_path: &Path, input: &mut impl BufRead) -> anyhow::Result<String> {
+pub(crate) fn run(config_path: &Path, input: &mut impl BufRead) -> Result<String, Stopped> {
     let config = Config::load(config_path)?;
     let mut line = Vec::new();
     std::io::Read::take(&mut *input, MAX + 1).read_until(b'\n', &mut line)?;
-    anyhow::ensure!(
-        u64::try_from(line.len())? <= MAX,
-        "The question is too long."
-    );
+    if u64::try_from(line.len()).unwrap_or(u64::MAX) > MAX {
+        return Err(anyhow::anyhow!("The question is too long.").into());
+    }
     let question: Question = serde_json::from_slice(&line)
         .map_err(|_| anyhow::anyhow!("The question is not the expected JSON."))?;
     answer(&config, &question, PATIENCE)
 }
 
-fn answer(config: &Config, question: &Question, patience: Duration) -> anyhow::Result<String> {
+fn answer(config: &Config, question: &Question, patience: Duration) -> Result<String, Stopped> {
     session::private_dir(&config.state_dir)?;
     let dir = config
         .state_dir
@@ -54,7 +53,7 @@ fn within(
     question: &Question,
     dir: &Path,
     patience: Duration,
-) -> anyhow::Result<String> {
+) -> Result<String, Stopped> {
     let (work, instructions, servers, answer) = (
         dir.join("work"),
         dir.join("instructions.md"),
@@ -105,7 +104,7 @@ fn within(
         if Instant::now() >= until {
             let _ = child.kill();
             let _ = child.wait();
-            anyhow::bail!("The client gave no answer in time.");
+            return Err(anyhow::anyhow!("The client gave no answer in time.").into());
         }
         std::thread::sleep(Duration::from_millis(100));
     };
@@ -113,20 +112,23 @@ fn within(
         .join()
         .map_err(|_| anyhow::anyhow!("The client's output was not read."))?;
     let name = config.client.name();
-    if let Some(signals::Signal::Stop { cause, .. }) =
+    if let Some(signals::Signal::Stop { cause, until }) =
         printed.lines().find_map(|line| signals::hear(name, line))
     {
-        anyhow::bail!("The client cannot answer: {}.", cause.as_str());
+        return Err(Stopped::for_all(cause, until));
     }
-    anyhow::ensure!(status.success(), "The client ended with {status}.");
-    match config.client {
+    if !status.success() {
+        return Err(anyhow::anyhow!("The client ended with {status}.").into());
+    }
+    let answer = match config.client {
         Client::Codex { .. } => std::fs::read_to_string(&answer)
             .map_err(|_| anyhow::anyhow!("The client wrote no answer.")),
         Client::Claude { .. } => serde_json::from_str::<serde_json::Value>(&printed)
             .ok()
             .and_then(|result| result["result"].as_str().map(str::to_owned))
             .ok_or_else(|| anyhow::anyhow!("The client printed no answer.")),
-    }
+    }?;
+    Ok(answer)
 }
 
 #[cfg(test)]

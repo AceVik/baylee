@@ -34,11 +34,14 @@
 pub mod chain;
 pub mod change;
 pub mod cli;
+pub mod courier;
 mod deck;
 mod desk;
 mod game;
+pub mod league;
 mod link;
 pub mod mcp;
+mod names;
 mod offers;
 mod pilot;
 mod player;
@@ -52,7 +55,10 @@ mod token;
 pub use deck::{Frozen, Shelf};
 pub use game::{Match, MatchOptions, MatchReport, Receipt, play_match};
 pub use link::{DeckRefused, LinkOptions, RankedLink, open_ranked_socket, socket_url};
-pub use pilot::{DeckJob, DeckWork, Flight, HousePilot, Pilot, Piloted, Seat, fly_bridge};
+pub use courier::Courier;
+pub use pilot::{
+    Asking, DeckJob, DeckWork, Flight, HousePilot, Pilot, Piloted, Question, Seat, fly_bridge,
+};
 pub use player::{Player, ROLL_OVER, Session, resolve};
 pub use rack::Rack;
 pub use reports::{DirectFiling, DirectReports};
@@ -153,12 +159,12 @@ impl Default for Settings {
 }
 
 /// Whether `pilot` may play the account Central's administrator set up as
-/// `settings`: its kind and its key, exactly.
+/// `settings` ([`Pilot::flies`]).
 ///
 /// # Errors
 /// Why not, in a sentence for the operator.
 pub fn fits(pilot: &dyn Pilot, settings: &ai::Settings) -> Result<(), String> {
-    if pilot.kind() != settings.badge.kind || pilot.profile() != settings.profile {
+    if !pilot.flies(settings) {
         return Err(format!(
             "Central has this account as {:?} `{}`, and this runner flies {:?} `{}`: \
              no offers until they agree",
@@ -225,6 +231,7 @@ pub async fn run(
         desk: Desk::new(),
         ready: names_decks.then(ready::Ready::default),
         changes: change::Changes::default(),
+        names: names::Names::default(),
         facts: None,
         offered: None,
         reread: None,
@@ -292,6 +299,8 @@ struct Rounds<'a> {
     ready: Option<ready::Ready>,
     /// The model's look at its own decks.
     changes: change::Changes,
+    /// The model's names for itself.
+    names: names::Names,
     /// The host's legality facts, as last read.
     facts: Option<facts::Facts>,
     /// The offers last made, and when.
@@ -338,7 +347,11 @@ impl Rounds<'_> {
                 self.desk
                     .refresh(self.player, self.facts.as_ref(), self.settings.reread_setup)
                     .await;
+                self.pilot
+                    .follow(self.desk.setup().and_then(|setup| setup.seat.as_deref()));
                 self.desk.announce(self.player, self.pilot.minds()).await;
+                self.desk.ways(self.player, self.pilot.paths()).await;
+                self.names.round(self.player, &*self.pilot, &mut self.desk).await;
                 if let (Some(ready), Some(facts), Some(_)) =
                     (&mut self.ready, &self.facts, self.desk.setup())
                 {
@@ -372,15 +385,16 @@ impl Rounds<'_> {
     /// matches and where the administrator allows it, and sends what came
     /// of the last look.
     async fn change_decks(&mut self, stopping: Stop, enabled: bool) {
-        self.changes.finish(self.player, &mut self.desk).await;
+        self.changes
+            .finish(self.player, &mut self.desk, self.facts.as_ref())
+            .await;
         if let (Stop::Run, true, true, Some(dir), Some(facts)) = (
             stopping,
             enabled,
             self.playing.is_empty(),
             self.shelf.dir(),
             &self.facts,
-        ) && self.pilot.ready().is_ok()
-        {
+        ) {
             self.changes
                 .start(self.player, &*self.pilot, &self.desk, dir, facts)
                 .await;
@@ -463,12 +477,13 @@ impl Rounds<'_> {
         tracing::info!(r#match = %id, format = assignment.format.as_str(), "playing a match");
         let count = self.started.entry(assignment.format).or_insert(0);
         *count = count.saturating_add(1);
-        let (player, pilot, fallback, options, guidance) = (
+        let (player, pilot, fallback, options, guidance, tells) = (
             self.player.clone(),
             Arc::clone(&self.pilot),
             Arc::clone(&self.fallback),
             self.settings.play.clone(),
             self.desk.guidance(),
+            self.desk.setup().is_some(),
         );
         self.playing.spawn(async move {
             play_match(
@@ -477,6 +492,7 @@ impl Rounds<'_> {
                     assignment,
                     deck,
                     guidance,
+                    tells,
                 },
                 &*pilot,
                 &*fallback,
@@ -508,15 +524,15 @@ impl Rounds<'_> {
                 "Central has this AI switched off: no offers",
                 None,
             ))
-        } else if let Err(why) = self.pilot.ready() {
-            Some(WhyNot::new(
-                format!("the pilot cannot take a game: {why}"),
-                Problem::MindNotReady,
-            ))
         } else if running >= usize::from(settings.max_games) {
             Some(WhyNot::new(
                 format!("playing {running} of {} at once", settings.max_games),
                 None,
+            ))
+        } else if let Err(why) = self.pilot.ready() {
+            Some(WhyNot::new(
+                format!("the pilot cannot take a game: {why}"),
+                Problem::MindNotReady,
             ))
         } else if !self.offers().is_empty() {
             None

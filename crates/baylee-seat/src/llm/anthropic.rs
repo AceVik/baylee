@@ -41,7 +41,11 @@ pub fn long_cache() -> Value {
 /// The request body for `messages`.
 #[must_use]
 pub fn body(settings: &Settings, messages: &[Value]) -> Value {
-    let rules = system_with(settings.extras(), settings.guidance.as_deref());
+    let rules = system_with(
+        settings.extras(),
+        settings.guidance.as_deref(),
+        settings.before.as_deref(),
+    );
     let mut body = json!({
         "model": settings.model,
         "max_tokens": settings.max_tokens,

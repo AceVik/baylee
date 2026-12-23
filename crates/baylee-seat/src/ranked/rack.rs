@@ -197,6 +197,22 @@ impl Rack {
         self.held.get(&version).map(|held| &held.list)
     }
 
+    /// Whether the host's check refused `version` as it was last held to it.
+    pub fn is_refused(&self, version: Version) -> bool {
+        self.held
+            .get(&version)
+            .and_then(|held| held.checked.as_ref())
+            .is_some_and(|(_, found)| found.is_err())
+    }
+
+    /// Whether Central was told that a host refuses `version`: only then does
+    /// it take a repair of it.
+    pub fn told_refused(&self, version: Version) -> bool {
+        self.held
+            .get(&version)
+            .is_some_and(|held| matches!(held.told, Some(Verdict::Refused { .. })))
+    }
+
     /// The decks in the draw.
     pub fn in_draw(&self) -> &[SetupDeck] {
         &self.draw

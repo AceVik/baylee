@@ -3,6 +3,8 @@ mod binding;
 mod report;
 pub(super) mod setup;
 pub(super) use report::Destination as ReportDestination;
+#[cfg(feature = "hosted-http")]
+pub(super) use report::Runner;
 
 use super::{Call, Read, Ready, Submit, ipc};
 use baylee_core::{
@@ -780,6 +782,12 @@ impl Hub {
             let Some(binding) = state.bindings.get_mut(&id.seat).filter(|b| b.id == id) else {
                 return status("expired");
             };
+            #[cfg(feature = "hosted-http")]
+            if let (Some(ReportDestination::Runner(runner)), Some(note), Some(offer)) =
+                (&self.report_destination, &submit.note, &binding.offer)
+            {
+                runner.note(offer.request.view.turn, note);
+            }
             match binding.prepare(&submit) {
                 Ok(Some((worker_request, action))) => state.commands.push_back(Command::Submit {
                     seat: PlayerId::new(id.seat),

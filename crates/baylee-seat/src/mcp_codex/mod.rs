@@ -47,8 +47,6 @@ mod stamp;
 
 #[cfg(unix)]
 pub(crate) use config::{Client, Config};
-#[cfg(unix)]
-pub use quota::Quota;
 
 #[cfg(unix)]
 pub use cli::main;

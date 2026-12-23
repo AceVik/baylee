@@ -60,6 +60,14 @@ impl From<std::io::Error> for Stopped {
 }
 
 impl Stopped {
+    /// The client cannot go on with anything, because of `cause`.
+    pub(crate) fn for_all(cause: Cause, until: Option<i64>) -> Self {
+        Self {
+            why: format!("The client cannot go on: {}.", cause.as_str()),
+            cause: Some((cause, until)),
+        }
+    }
+
     fn because(why: impl Into<String>) -> Self {
         Self {
             why: why.into(),
@@ -328,10 +336,12 @@ fn serve(
         .err()
         .unwrap_or_else(|| Stopped::because("The controller ended."));
     if full.load(Ordering::Acquire) {
-        return Stopped {
-            why: "The plan's quota is used up.".to_owned(),
-            cause: Some((Cause::Quota, None)),
-        };
+        let until = config
+            .quota_file
+            .as_deref()
+            .and_then(quota::kept)
+            .and_then(|quota| quota.until);
+        return Stopped::for_all(Cause::Quota, until);
     }
     stopped
 }
@@ -355,10 +365,7 @@ fn answers(
         if let Some(cause) = stopped(&line) {
             log.line(&format!("the client cannot go on: {}", cause.0.as_str()));
             writer.write_all(b"stop\n")?;
-            return Err(Stopped {
-                why: format!("The client cannot go on: {}.", cause.0.as_str()),
-                cause: Some(cause),
-            });
+            return Err(Stopped::for_all(cause.0, cause.1));
         }
         let code = line
             .strip_prefix("exit ")

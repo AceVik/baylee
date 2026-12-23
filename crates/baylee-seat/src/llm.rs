@@ -242,6 +242,9 @@ pub struct Settings {
     /// the seat's own rules, and replacing none of them
     /// ([`prompt::system_with`]).
     pub guidance: Option<Arc<str>>,
+    /// The notes of the models that played the seat before this one took it
+    /// over in the middle of a match ([`prompt::handed_over`]).
+    pub before: Option<Arc<str>>,
 }
 
 impl Settings {
@@ -269,6 +272,7 @@ impl Settings {
             profile: None,
             lookup: None,
             guidance: None,
+            before: None,
         }
     }
 
@@ -1501,6 +1505,7 @@ impl SeatState {
                     settings.answer,
                     settings.extras(),
                     settings.guidance.as_deref(),
+                    settings.before.as_deref(),
                 )],
             };
             (start, Vec::new())

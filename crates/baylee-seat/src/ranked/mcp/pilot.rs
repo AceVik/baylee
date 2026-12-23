@@ -3,14 +3,14 @@ use super::{Bootstrap, Declared, Event};
 use crate::{
     Stats,
     bridge::Played,
-    ranked::{Flight, Pilot, Piloted, RankedLink, Seat},
+    ranked::{Flight, Pilot, Piloted, RankedLink, Seat, league::fault},
     seat::Outcome,
 };
 use anyhow::{anyhow, bail};
 use baylee_account::ranked::ai::AiKind;
 use baylee_core::ids::PlayerId;
 use baylee_protocol::v1::{SeatMind, seat_mind};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 use std::{
     fmt::Write as _,
@@ -27,7 +27,10 @@ use zeroize::Zeroizing;
 
 const START: Duration = Duration::from_secs(8);
 const END: Duration = Duration::from_secs(5);
-const MAX_EVENT: u64 = 4096;
+/// A claim is the longest thing a worker says ([`super::CLAIM_CHARS`]).
+const MAX_EVENT: u64 = 64 * 1024;
+/// The most of the controller's output that is read.
+const MAX_SAID: u64 = 4096;
 const GAME_LIFETIME: Duration = Duration::from_hours(4);
 /// The first hold-back after a game the controller did not carry to its end.
 const HOLD_BACK: Duration = Duration::from_mins(10);
@@ -68,6 +71,45 @@ impl Failures {
         ))
     }
 }
+
+/// Why a controller could not play a match to its end.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GaveUp {
+    /// In a sentence.
+    pub why: String,
+    /// What keeps its client from any other match too, where it said so.
+    pub cause: Option<Cause>,
+    /// The UNIX second from which that is over, where it said so.
+    pub until: Option<i64>,
+}
+
+/// What keeps a client from playing at all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Cause {
+    /// The plan it is signed in to is used up.
+    Quota,
+    /// Its sign-in was refused.
+    SignIn,
+}
+
+/// The one line a controller prints when it knows why it stops.
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct Last {
+    /// What keeps its client from playing.
+    pub stopped: Cause,
+    /// The UNIX second from which that is over, where the client said so.
+    #[serde(default)]
+    pub until: Option<i64>,
+}
+
+/// Why no match is left to play: the link's word when Central gave it to
+/// nobody any more.
+pub const ENDED: &str = "The Ranked assignment has ended.";
+
+/// What hears the worker's events that are not about the match's running:
+/// [`Event::Playing`], [`Event::Note`] and [`Event::Fault`].
+pub type Ear<'a> = &'a mut (dyn FnMut(Event) + Send);
 
 /// A Model pilot whose approved controller answers through an MCP worker.
 pub struct McpPilot {
@@ -147,13 +189,41 @@ impl McpPilot {
         }
     }
 
-    async fn play(&self, link: &mut RankedLink, guidance: Option<&str>) -> anyhow::Result<Played> {
+    /// Plays the match over `link` to its end, `extra` said to the model
+    /// after the controller's own instructions, `ear` told what the worker
+    /// says besides.
+    ///
+    /// # Errors
+    /// Why it was not played to its end, and whether that holds for others.
+    pub async fn attempt(
+        &self,
+        link: &mut RankedLink,
+        extra: Option<String>,
+        ear: Ear<'_>,
+    ) -> Result<Played, GaveUp> {
+        let mut said = None;
+        self.play(link, extra, ear, &mut said)
+            .await
+            .map_err(|error| GaveUp {
+                why: error.to_string(),
+                cause: said.as_ref().map(|last: &Last| last.stopped),
+                until: said.and_then(|last| last.until),
+            })
+    }
+
+    async fn play(
+        &self,
+        link: &mut RankedLink,
+        extra: Option<String>,
+        ear: Ear<'_>,
+        said: &mut Option<Last>,
+    ) -> anyhow::Result<Played> {
         // Spawn the trusted worker before asking Central for the 15-second ticket.
         let mut worker = Worker::spawn(&self.worker)?;
         let first = link
             .model_handoff()
             .await?
-            .ok_or_else(|| anyhow!("The Ranked assignment has ended."))?;
+            .ok_or_else(|| anyhow!(ENDED))?;
         let seat = first.handoff.seat;
         let code = enrollment_token()?;
         let digest = hex(Sha256::digest(code.as_bytes()).as_slice());
@@ -179,13 +249,23 @@ impl McpPilot {
             &self.controller_args,
             port,
             &code,
-            guidance,
+            extra,
         )
         .await?;
         drop(code);
-        let played = supervise(link, &mut worker, &mut controller, seat).await;
+        let output = controller.stdout.take();
+        let played = supervise(link, &mut worker, &mut controller, seat, ear).await;
         if played.is_ok() {
             let _ = tokio::time::timeout(END, controller.wait()).await;
+        } else if let Some(output) = output {
+            // It says so before it ends; one that still runs says nothing.
+            let mut text = String::new();
+            let _ = tokio::time::timeout(
+                Duration::from_secs(1),
+                output.take(MAX_SAID).read_to_string(&mut text),
+            )
+            .await;
+            *said = text.lines().find_map(|line| serde_json::from_str(line).ok());
         }
         let _ = controller.kill().await;
         worker.stop().await;
@@ -225,7 +305,18 @@ impl Pilot for McpPilot {
 
     fn fly<'a>(&'a self, seat: Seat<'a>) -> Flight<'a> {
         Box::pin(async move {
-            Ok(match self.play(seat.link, seat.guidance.as_deref()).await {
+            let extra = seat.guidance.as_deref().map(crate::llm::prompt::guided);
+            let courier = seat.courier.clone();
+            let model = self
+                .declared
+                .as_ref()
+                .map_or_else(|| self.profile.clone(), |declared| declared.model.clone());
+            let mut ear = |event: Event| {
+                if let (Event::Fault { claim }, Some(courier)) = (event, &courier) {
+                    courier.fault(fault::of_claim(courier.match_id(), &claim, &model));
+                }
+            };
+            Ok(match self.attempt(seat.link, extra, &mut ear).await {
                 Ok(played) => {
                     seat.transcript.write_value(&serde_json::json!({
                         "event": "over",
@@ -236,7 +327,7 @@ impl Pilot for McpPilot {
                 }
                 Err(error) => {
                     self.settle(false);
-                    Piloted::HandOver(error.to_string())
+                    Piloted::HandOver(error.why)
                 }
             })
         })
@@ -248,6 +339,7 @@ async fn supervise(
     worker: &mut Worker,
     controller: &mut Child,
     seat: u8,
+    ear: Ear<'_>,
 ) -> anyhow::Result<Played> {
     loop {
         let event = tokio::select! {
@@ -264,7 +356,7 @@ async fn supervise(
                 let refresh = link
                     .model_handoff()
                     .await?
-                    .ok_or_else(|| anyhow!("The Ranked assignment has ended."))?;
+                    .ok_or_else(|| anyhow!(ENDED))?;
                 worker.write(&refresh.handoff).await?;
             }
             Event::Ended {
@@ -294,6 +386,9 @@ async fn supervise(
                 });
             }
             Event::Ready { .. } => bail!("The Ranked MCP worker repeated its startup message."),
+            event @ (Event::Playing { .. } | Event::Note { .. } | Event::Fault { .. }) => {
+                ear(event);
+            }
         }
     }
 }
@@ -363,9 +458,9 @@ struct Invitation<'a> {
     mcp_url: String,
     enrollment_url: String,
     enrollment_token: &'a str,
-    /// What the account's administrator asks of its model, where they do:
-    /// text to add after the controller's own instructions, never in their
-    /// place.
+    /// What the account's administrator asks of its model, where they do, and
+    /// the notes of a model that played before it: text to add after the
+    /// controller's own instructions, never in their place.
     #[serde(skip_serializing_if = "Option::is_none")]
     guidance: Option<String>,
 }
@@ -375,10 +470,11 @@ async fn invite(
     args: &[String],
     port: u16,
     code: &str,
-    guidance: Option<&str>,
+    guidance: Option<String>,
 ) -> anyhow::Result<Child> {
     let mut child = process(program)
         .args(args)
+        .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .map_err(|_| anyhow!("Could not start the Ranked MCP controller."))?;
@@ -394,7 +490,7 @@ async fn invite(
             mcp_url,
             enrollment_url,
             enrollment_token: code,
-            guidance: guidance.map(crate::llm::prompt::guided),
+            guidance,
         },
     )
     .await?;

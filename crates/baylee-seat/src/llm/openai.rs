@@ -28,10 +28,16 @@ pub fn models_url(base: &str) -> String {
 }
 
 /// The conversation's first message: the system prompt for a seat with
-/// `extras`, and its administrator's `guidance`.
+/// `extras`, its administrator's `guidance` and the notes of the models
+/// `before` it.
 #[must_use]
-pub fn system(mode: AnswerMode, extras: Extras, guidance: Option<&str>) -> Value {
-    let mut text = super::prompt::system_with(extras, guidance);
+pub fn system(
+    mode: AnswerMode,
+    extras: Extras,
+    guidance: Option<&str>,
+    before: Option<&str>,
+) -> Value {
+    let mut text = super::prompt::system_with(extras, guidance, before);
     if mode.is_json() {
         text.push_str(JSON_MODE);
     }

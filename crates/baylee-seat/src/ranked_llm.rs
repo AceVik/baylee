@@ -102,7 +102,7 @@ struct Check {
 }
 
 /// What a free check's future is.
-type CheckRun = Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
+pub(super) type CheckRun = Pin<Box<dyn Future<Output = Result<(), String>> + Send>>;
 
 /// A path's free check, run apart from any game (a model's entry:
 /// `Mind::check`, no game's call), from its settings line
@@ -111,7 +111,7 @@ type Checker = Arc<dyn Fn(Join, Arc<dyn KeyStore>) -> CheckRun + Send + Sync>;
 
 /// The free check of the path `join` plays: its mind built as for a game,
 /// nothing reserved, and asked [`Mind::check`].
-fn free_check(join: Join, keys: Arc<dyn KeyStore>) -> CheckRun {
+pub(super) fn free_check(join: Join, keys: Arc<dyn KeyStore>) -> CheckRun {
     Box::pin(async move {
         let Reachable {
             plan, credentials, ..
@@ -155,13 +155,13 @@ impl std::fmt::Debug for LlmPilot {
 }
 
 /// The environment the paths read their keys from.
-fn env(name: &str) -> Option<String> {
+pub(super) fn env(name: &str) -> Option<String> {
     std::env::var(name).ok()
 }
 
 /// `join`'s command line, as `baylee-seat join` would parse it: the paths
 /// play exactly what that command plays, through the same code.
-fn join_line(args: &[OsString]) -> anyhow::Result<Join> {
+pub(super) fn join_line(args: &[OsString]) -> anyhow::Result<Join> {
     #[derive(clap::Parser)]
     struct Line {
         #[command(flatten)]
@@ -324,7 +324,15 @@ impl LlmPilot {
             .filter(|&at| fresh(at))
             .chain((0..live.len()).filter(|&at| passed[at].is_some() && !fresh(at)));
         for at in order {
-            match start(live[at], &*self.keys, guidance) {
+            let path = live[at];
+            match start(
+                &path.profile,
+                &path.join,
+                path.unbudgeted,
+                &*self.keys,
+                guidance,
+                None,
+            ) {
                 Ok(started) => return Some((started, &live[at + 1..])),
                 Err(why) => self.failed(&live[at].profile, &why),
             }
@@ -458,7 +466,7 @@ fn plan_of(join: &Join) -> anyhow::Result<Option<baylee_seat::config::Plan>> {
 /// game. That budget is never reserved ([`unbudgeted`]). A model without a
 /// price takes no dollar budget, so that one is tried, and dropped where
 /// the plan refuses it.
-fn unlimited(join: Join, own: &baylee_client_core::llmseat::Profile) -> Join {
+pub(super) fn unlimited(join: Join, own: &baylee_client_core::llmseat::Profile) -> Join {
     let open = Join {
         spend_tokens: join
             .spend_tokens
@@ -495,31 +503,40 @@ fn minds_of(file: &baylee_client_core::llmseat::SeatSettings) -> Vec<String> {
 /// counted in the spend book and never reserved against a budget it does
 /// not have (a reservation counts in full until it settles, so a lifted
 /// budget would sit in the book as spent after a kill).
-fn unbudgeted(own: &baylee_client_core::llmseat::Profile) -> bool {
+pub(super) fn unbudgeted(own: &baylee_client_core::llmseat::Profile) -> bool {
     own.game_usd.is_none() && own.game_tokens.is_none()
 }
 
 /// A path's game, started: its mind, reservation and declaration.
-struct Started {
+pub(super) struct Started {
     profile: String,
-    mind: Arc<dyn Mind>,
-    booked: Option<spend::Booked>,
-    declared: SeatMind,
-    think: Duration,
+    pub(super) mind: Arc<dyn Mind>,
+    pub(super) booked: Option<spend::Booked>,
+    pub(super) declared: SeatMind,
+    pub(super) think: Duration,
 }
 
-/// Reaches `path` and reserves its game in its book, its model told what
-/// the account's administrator asks of it.
-fn start(path: &Path, keys: &dyn KeyStore, guidance: Option<&Arc<str>>) -> Result<Started, String> {
+/// Reaches the profile `join` names and reserves its game in its book, its
+/// model told what the account's administrator asks of it and what the
+/// models `before` it noted.
+pub(super) fn start(
+    profile: &str,
+    join: &Join,
+    unbudgeted: bool,
+    keys: &dyn KeyStore,
+    guidance: Option<&Arc<str>>,
+    before: Option<Arc<str>>,
+) -> Result<Started, String> {
     let Reachable {
         mut plan,
         credentials,
         book,
         caps,
-    } = reach(&path.join, None, &[], &env, keys)
+    } = reach(join, None, &[], &env, keys)
         .map_err(|e| format!("{e:#}"))?
-        .ok_or_else(|| format!("the settings file names no profile «{}»", path.profile))?;
+        .ok_or_else(|| format!("the settings file names no profile «{profile}»"))?;
     plan.settings.guidance = guidance.cloned();
+    plan.settings.before = before;
     let mut booked = book
         .map(|book| {
             spend::reserve_or_count(
@@ -528,7 +545,7 @@ fn start(path: &Path, keys: &dyn KeyStore, guidance: Option<&Arc<str>>) -> Resul
                 &mut plan.settings,
                 plan.profile.as_deref(),
                 spend::now(),
-                path.unbudgeted,
+                unbudgeted,
             )
         })
         .transpose()?;
@@ -541,7 +558,7 @@ fn start(path: &Path, keys: &dyn KeyStore, guidance: Option<&Arc<str>>) -> Resul
         booked.watch(Arc::clone(&built.tally));
     }
     Ok(Started {
-        profile: path.profile.clone(),
+        profile: profile.to_owned(),
         mind: built.mind,
         booked,
         declared,
@@ -636,7 +653,13 @@ impl Pilot for LlmPilot {
                     Ok(Some(mut reached)) => {
                         reached.plan.settings.guidance.clone_from(&seat.guidance);
                         chain.push(holding(
-                            standing_by(&path.profile, reached, &fallen, path.unbudgeted),
+                            standing_by(
+                                &path.profile,
+                                reached,
+                                &fallen,
+                                path.unbudgeted,
+                                || None,
+                            ),
                             first.clone(),
                             Arc::clone(&self.held),
                         ));

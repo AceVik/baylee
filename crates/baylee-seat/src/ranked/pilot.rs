@@ -14,6 +14,7 @@
 //! fallback on the same link, which declares itself to the table, so the
 //! game's record names the house from there on.
 
+use super::courier::Courier;
 use super::{Frozen, RankedLink};
 use crate::bridge::{self, PlayOptions, Played};
 use crate::deckbuild::facts::Facts;
@@ -23,8 +24,8 @@ use crate::mind::Mind;
 use crate::seat::{BridgeConfig, Labelled, SeatCore};
 use crate::transcript::Transcript;
 use anyhow::anyhow;
-use baylee_account::ranked::ai::AiKind;
 use baylee_account::ranked::ai::setup::DeckChanges;
+use baylee_account::ranked::ai::{AiKind, Settings, league};
 use baylee_account::ranked::{Format, League};
 use baylee_ai::AIProfile;
 use baylee_protocol::v1::SeatMind;
@@ -47,7 +48,23 @@ pub struct Seat<'a> {
     /// own rules, never in their place. A pilot without a language model
     /// has no use for it.
     pub guidance: Option<Arc<str>>,
+    /// The way to Central for what the seat has to say while it plays;
+    /// `None` where this Central takes nothing of the kind.
+    pub courier: Option<Courier>,
 }
+
+/// One question to an account's language model outside a match, answered
+/// with a text ([`super::league::words`]).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Question {
+    /// The model's instructions for it.
+    pub system: String,
+    /// The question.
+    pub text: String,
+}
+
+/// A model's answer to a [`Question`].
+pub type Asking = Pin<Box<dyn Future<Output = anyhow::Result<String>> + Send>>;
 
 /// How a pilot's flight ended.
 #[derive(Debug)]
@@ -72,7 +89,7 @@ pub struct DeckJob {
     pub league: League,
     /// The deck as it is, and what its games said.
     pub base: Base,
-    /// The cards it may still swap today.
+    /// The cards it may exchange now.
     pub most: u8,
     /// What the account's administrator lets it change.
     pub rules: DeckChanges,
@@ -109,6 +126,37 @@ pub trait Pilot: Send + Sync {
     /// Why it cannot.
     fn ready(&self) -> Result<(), String> {
         Ok(())
+    }
+
+    /// Whether it flies the account Central's administrator set up as
+    /// `settings`: by default its own kind and its own key, exactly.
+    fn flies(&self, settings: &Settings) -> bool {
+        self.kind() == settings.badge.kind && self.profile() == settings.profile
+    }
+
+    /// Hears which model Central gives the account and by which ways, as
+    /// often as the setup is read; `None` where it gives none.
+    fn follow(&self, seat: Option<&league::Seat>) {
+        let _ = seat;
+    }
+
+    /// How the ways to the account's own model stand, for a pilot that
+    /// follows Central ([`Self::follow`]).
+    fn paths(&self) -> Vec<league::PathReport> {
+        Vec::new()
+    }
+
+    /// Whether the account's model could be asked something outside a match
+    /// now ([`Self::ask`]).
+    fn asks(&self) -> bool {
+        false
+    }
+
+    /// Asks the account's model something outside a match; `None` where it
+    /// cannot be asked now, or this pilot has no model to ask.
+    fn ask(&self, question: Question) -> Option<Asking> {
+        let _ = question;
+        None
     }
 
     /// The minds this program could fly on this machine, by profile: what

@@ -682,7 +682,7 @@ fn standby(
     let reachable = reach(&fallback, None, args, env, keys)
         .map_err(|e| format!("{e:#}"))?
         .ok_or_else(|| format!("the settings file names no profile «{profile}»"))?;
-    Ok(standing_by(profile, reachable, fallen, false))
+    Ok(standing_by(profile, reachable, fallen, false, || None))
 }
 
 /// The fallback `profile`, reached as `reachable`, ready to take over: its
@@ -693,6 +693,7 @@ fn standing_by(
     reachable: Reachable,
     fallen: &Fallen,
     unbudgeted: bool,
+    before: impl FnOnce() -> Option<Arc<str>> + Send + 'static,
 ) -> bridge::Standby {
     let Reachable {
         mut plan,
@@ -708,6 +709,7 @@ fn standing_by(
         // `bridge::LIMITED` of the primary, `bridge::fallback_limited` of a
         // fallback that played; a failure never does).
         let cause = scrub(&limit.said(), None);
+        plan.settings.before = before();
         let mut booked = match book
             .map(|book| {
                 spend::reserve_or_count(

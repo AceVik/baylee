@@ -3,7 +3,7 @@
 //! The client answers from its own sign-in; nothing of it is read here.
 
 use super::{Client, Config, session};
-use serde::{Deserialize, Serialize};
+use crate::ranked::league::purse::Quota;
 use serde_json::{Value, json};
 use std::{
     io::{BufRead as _, BufReader, Write as _},
@@ -15,18 +15,6 @@ use std::{
 
 /// How long the client may take to say it.
 const PATIENCE: Duration = Duration::from_secs(20);
-
-/// The used share of a plan, as the file holds it.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Quota {
-    /// In percent, of whichever of the plan's windows is fullest.
-    pub used_percent: f64,
-    /// When that window is empty again, UNIX seconds.
-    pub until: Option<i64>,
-    /// When it was read, UNIX seconds.
-    pub at: i64,
-}
 
 fn now() -> i64 {
     SystemTime::now()
@@ -48,6 +36,11 @@ pub(crate) fn note(file: Option<&Path>, percent: f64, until: Option<i64>) {
     if let Ok(text) = serde_json::to_vec(&quota) {
         let _ = crate::deckbuild::facts::write_whole(file, &text);
     }
+}
+
+/// What `file` holds.
+pub(crate) fn kept(file: &Path) -> Option<Quota> {
+    serde_json::from_slice(&std::fs::read(file).ok()?).ok()
 }
 
 /// Asks the client and keeps the answer; `None` where it cannot say (Claude
@@ -153,9 +146,7 @@ mod tests {
         config.quota_file = Some(dir.join("quota.json"));
         let quota = read(&config).unwrap();
         assert_eq!((quota.used_percent, quota.until), (40.0, Some(9)));
-        let kept: Quota =
-            serde_json::from_slice(&std::fs::read(dir.join("quota.json")).unwrap()).unwrap();
-        assert_eq!(kept.used_percent, 40.0);
+        assert_eq!(kept(&dir.join("quota.json")), Some(quota));
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

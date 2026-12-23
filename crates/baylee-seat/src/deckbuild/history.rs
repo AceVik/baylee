@@ -349,23 +349,16 @@ pub fn games(dir: &Path, format: Format) -> Vec<Game> {
     })
 }
 
-/// The prefixes an AI's public label starts with: Central's for AI
-/// accounts, and a mind's own on a table (`crate::Disclosure::prefix`).
-const AI_LABELS: [&str; 5] = ["KI-", "LLM-", "NET-", "HOUSE-", "TEST-"];
-
 impl Game {
-    /// The game as a model is told it: one line, the opponent named only
-    /// when it is an AI by its label. No player is named to a model
-    /// (`docs/llm-seat.md`), so a person is "a person".
+    /// The game as a model is told it: one line. [`Self::opponent`] is an
+    /// AI's public label or nothing, so no person is named to a model
+    /// (`docs/llm-seat.md`).
     #[must_use]
     pub fn told(&self) -> String {
-        let against = self.opponent.as_deref().map_or_default(|o| {
-            if AI_LABELS.iter().any(|prefix| o.starts_with(prefix)) {
-                format!(" · against {o}")
-            } else {
-                " · against a person".to_string()
-            }
-        });
+        let against = self
+            .opponent
+            .as_deref()
+            .map_or_default(|o| format!(" · against {o}"));
         format!(
             "{} · version {} · {}{}{}{against}{}",
             self.at,
