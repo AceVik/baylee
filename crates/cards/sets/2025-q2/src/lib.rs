@@ -175,6 +175,8 @@ pub mod chocobo_knights;
 pub mod chocobo_racetrack;
 #[path = "fic/cid_freeflier_pilot.rs"]
 pub mod cid_freeflier_pilot;
+#[path = "fin/cid_timeless_artificer.rs"]
+pub mod cid_timeless_artificer;
 #[path = "fin/circle_of_power.rs"]
 pub mod circle_of_power;
 #[path = "ptdm/clarion_conqueror.rs"]
@@ -721,6 +723,8 @@ pub mod reputable_merchant;
 pub mod rescue_leopard;
 #[path = "fin/resentful_revelation.rs"]
 pub mod resentful_revelation;
+#[path = "fin/retrieve_the_esper.rs"]
+pub mod retrieve_the_esper;
 #[path = "tdm/reverberating_summons.rs"]
 pub mod reverberating_summons;
 #[path = "ptdm/revival_of_the_ancestors.rs"]
@@ -869,6 +873,8 @@ pub mod starting_town;
 pub mod static_snare;
 #[path = "tdc/steward_of_the_harvest.rs"]
 pub mod steward_of_the_harvest;
+#[path = "ptdm/stillness_in_motion.rs"]
+pub mod stillness_in_motion;
 #[path = "tdm/stormbeacon_blade.rs"]
 pub mod stormbeacon_blade;
 #[path = "tdm/stormplain_detainment.rs"]
@@ -893,6 +899,8 @@ pub mod summon_bahamut;
 pub mod summon_choco_mog;
 #[path = "fin/summon_esper_ramuh.rs"]
 pub mod summon_esper_ramuh;
+#[path = "fic/summon_esper_valigarmanda.rs"]
+pub mod summon_esper_valigarmanda;
 #[path = "fin/summon_fat_chocobo.rs"]
 pub mod summon_fat_chocobo;
 #[path = "fin/summon_fenrir.rs"]
@@ -933,6 +941,8 @@ pub mod swallowed_by_leviathan;
 pub mod teeming_dragonstorm;
 #[path = "fin/tellah_great_sage.rs"]
 pub mod tellah_great_sage;
+#[path = "tdm/tempest_hawk.rs"]
+pub mod tempest_hawk;
 #[path = "tdc/tempest_technique.rs"]
 pub mod tempest_technique;
 #[path = "ptdm/temur_battlecrier.rs"]
@@ -1085,6 +1095,8 @@ pub mod whirlwing_stormbrood;
 pub mod white_auracite;
 #[path = "fin/white_mage_s_staff.rs"]
 pub mod white_mage_s_staff;
+#[path = "ptdm/windcrag_siege.rs"]
+pub mod windcrag_siege;
 #[path = "fin/windurst_federation_center.rs"]
 pub mod windurst_federation_center;
 #[path = "tdm/wingblade_disciple.rs"]

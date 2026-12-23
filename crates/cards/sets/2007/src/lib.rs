@@ -221,6 +221,8 @@ pub mod dolmen_gate;
 pub mod doran_the_siege_tower;
 #[path = "plc/dormant_sliver.rs"]
 pub mod dormant_sliver;
+#[path = "lrw/dread.rs"]
+pub mod dread;
 #[path = "plc/dreamscape_artist.rs"]
 pub mod dreamscape_artist;
 #[path = "lrw/dreamspoiler_witches.rs"]
@@ -229,8 +231,12 @@ pub mod dreamspoiler_witches;
 pub mod drowner_of_secrets;
 #[path = "fut/dryad_arbor.rs"]
 pub mod dryad_arbor;
+#[path = "plc/dunerider_outlaw.rs"]
+pub mod dunerider_outlaw;
 #[path = "plc/dust_corona.rs"]
 pub mod dust_corona;
+#[path = "plc/dust_elemental.rs"]
+pub mod dust_elemental;
 #[path = "fut/edge_of_autumn.rs"]
 pub mod edge_of_autumn;
 #[path = "lrw/elvish_branchbender.rs"]
@@ -315,6 +321,8 @@ pub mod force_of_savagery;
 pub mod forced_fruition;
 #[path = "fut/foresee.rs"]
 pub mod foresee;
+#[path = "plc/frenetic_sliver.rs"]
+pub mod frenetic_sliver;
 #[path = "fut/frenzy_sliver.rs"]
 pub mod frenzy_sliver;
 #[path = "plc/frozen_aether.rs"]
@@ -411,6 +419,8 @@ pub mod horde_of_notions;
 pub mod horizon_canopy;
 #[path = "lrw/hornet_harasser.rs"]
 pub mod hornet_harasser;
+#[path = "lrw/hostility.rs"]
+pub mod hostility;
 #[path = "lrw/howltooth_hollow.rs"]
 pub mod howltooth_hollow;
 #[path = "lrw/hunt_down.rs"]
@@ -521,6 +531,8 @@ pub mod lowland_oaf;
 pub mod lucent_liminid;
 #[path = "fut/lumithread_field.rs"]
 pub mod lumithread_field;
+#[path = "fut/lymph_sliver.rs"]
+pub mod lymph_sliver;
 #[path = "lrw/lys_alana_huntmaster.rs"]
 pub mod lys_alana_huntmaster;
 #[path = "lrw/lys_alana_scarblade.rs"]
@@ -605,6 +617,8 @@ pub mod mulldrifter;
 pub mod mycologist;
 #[path = "fut/mystic_speculation.rs"]
 pub mod mystic_speculation;
+#[path = "fut/narcomoeba.rs"]
+pub mod narcomoeba;
 #[path = "lrw/nath_of_the_gilt_leaf.rs"]
 pub mod nath_of_the_gilt_leaf;
 #[path = "lrw/nath_s_buffoon.rs"]
@@ -691,6 +705,8 @@ pub mod protective_bubble;
 pub mod prowess_of_the_fair;
 #[path = "plc/psychotrope_thallid.rs"]
 pub mod psychotrope_thallid;
+#[path = "lrw/purity.rs"]
+pub mod purity;
 #[path = "fut/putrid_cyclops.rs"]
 pub mod putrid_cyclops;
 #[path = "plc/pyrohemia.rs"]
@@ -735,6 +751,8 @@ pub mod rings_of_brighthearth;
 pub mod ringskipper;
 #[path = "plc/riptide_pilferer.rs"]
 pub mod riptide_pilferer;
+#[path = "fut/rites_of_flourishing.rs"]
+pub mod rites_of_flourishing;
 #[path = "fut/river_of_tears.rs"]
 pub mod river_of_tears;
 #[path = "lrw/rootgrapple.rs"]
@@ -775,6 +793,8 @@ pub mod serra_s_boon;
 pub mod serra_sphinx;
 #[path = "plc/shade_of_trokair.rs"]
 pub mod shade_of_trokair;
+#[path = "plc/shaper_parasite.rs"]
+pub mod shaper_parasite;
 #[path = "lrw/shelldock_isle.rs"]
 pub mod shelldock_isle;
 #[path = "lrw/shields_of_velis_vel.rs"]
@@ -907,6 +927,8 @@ pub mod thornweald_archer;
 pub mod thoughtseize;
 #[path = "lrw/thoughtweft_trio.rs"]
 pub mod thoughtweft_trio;
+#[path = "lrw/thousand_year_elixir.rs"]
+pub mod thousand_year_elixir;
 #[path = "fut/thunderblade_charge.rs"]
 pub mod thunderblade_charge;
 #[path = "lrw/thundercloud_shaman.rs"]
@@ -923,6 +945,8 @@ pub mod timbermare;
 pub mod tolaria_west;
 #[path = "fut/tombstalker.rs"]
 pub mod tombstalker;
+#[path = "plc/treacherous_urge.rs"]
+pub mod treacherous_urge;
 #[path = "lrw/treefolk_harbinger.rs"]
 pub mod treefolk_harbinger;
 #[path = "lrw/triclopean_sight.rs"]
@@ -953,6 +977,8 @@ pub mod venarian_glimmer;
 pub mod venser_shaper_savant;
 #[path = "lrw/veteran_of_the_depths.rs"]
 pub mod veteran_of_the_depths;
+#[path = "lrw/vigor.rs"]
+pub mod vigor;
 #[path = "fut/virulent_sliver.rs"]
 pub mod virulent_sliver;
 #[path = "plc/vitaspore_thallid.rs"]

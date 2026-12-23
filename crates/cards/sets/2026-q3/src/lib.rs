@@ -59,6 +59,8 @@ pub mod bolg_erebor_s_reckoning;
 pub mod bolg_of_the_north;
 #[path = "hob/bolg_s_company.rs"]
 pub mod bolg_s_company;
+#[path = "hob/bombur_gentle_dreamer.rs"]
+pub mod bombur_gentle_dreamer;
 #[path = "hob/bothersome_noisemaker.rs"]
 pub mod bothersome_noisemaker;
 #[path = "hob/boughside_wanderers.rs"]
@@ -161,6 +163,8 @@ pub mod giant_s_boulder;
 pub mod gigantic_big_bear;
 #[path = "hob/glamdring_foe_hammer.rs"]
 pub mod glamdring_foe_hammer;
+#[path = "hob/gleaming_splendor.rs"]
+pub mod gleaming_splendor;
 #[path = "hob/gloin_the_mighty.rs"]
 pub mod gloin_the_mighty;
 #[path = "hob/gnashing_of_teeth.rs"]

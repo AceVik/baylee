@@ -25,6 +25,8 @@ pub mod aftermath_analyst;
 pub mod agency_coroner;
 #[path = "pip/agent_frank_horrigan.rs"]
 pub mod agent_frank_horrigan;
+#[path = "pip/agility_bobblehead.rs"]
+pub mod agility_bobblehead;
 #[path = "mkm/agrus_kos_spirit_of_justice.rs"]
 pub mod agrus_kos_spirit_of_justice;
 #[path = "mkm/alley_assailant.rs"]
@@ -249,6 +251,8 @@ pub mod elegant_parlor;
 pub mod eliminate_the_impossible;
 #[path = "clu/emissary_green.rs"]
 pub mod emissary_green;
+#[path = "pip/endurance_bobblehead.rs"]
+pub mod endurance_bobblehead;
 #[path = "mkm/escape_tunnel.rs"]
 pub mod escape_tunnel;
 #[path = "mkm/essence_of_antiquity.rs"]
@@ -349,6 +353,8 @@ pub mod hunted_bonebrute;
 pub mod ian_the_reckless;
 #[path = "pip/idolized.rs"]
 pub mod idolized;
+#[path = "mkm/illicit_masquerade.rs"]
+pub mod illicit_masquerade;
 #[path = "clu/incriminating_impetus.rs"]
 pub mod incriminating_impetus;
 #[path = "mkm/inside_source.rs"]
@@ -487,6 +493,8 @@ pub mod oltec_matterweaver;
 pub mod on_the_job;
 #[path = "mkc/on_the_trail.rs"]
 pub mod on_the_trail;
+#[path = "mkc/otherworldly_escort.rs"]
+pub mod otherworldly_escort;
 #[path = "mkm/out_cold.rs"]
 pub mod out_cold;
 #[path = "pip/overflowing_basin.rs"]
@@ -617,6 +625,8 @@ pub mod sierra_nuka_s_biggest_fan;
 pub mod silver_shroud_costume;
 #[path = "mkm/slice_from_the_shadows.rs"]
 pub mod slice_from_the_shadows;
+#[path = "mkm/slime_against_humanity.rs"]
+pub mod slime_against_humanity;
 #[path = "mkm/slimy_dualleech.rs"]
 pub mod slimy_dualleech;
 #[path = "clu/sludge_titan.rs"]
@@ -705,6 +715,8 @@ pub mod unruly_krasis;
 pub mod unscrupulous_agent;
 #[path = "mkc/unshakable_tail.rs"]
 pub mod unshakable_tail;
+#[path = "mkm/unyielding_gatekeeper.rs"]
+pub mod unyielding_gatekeeper;
 #[path = "pip/vault_112_sadistic_simulation.rs"]
 pub mod vault_112_sadistic_simulation;
 #[path = "pip/vault_11_voter_s_dilemma.rs"]

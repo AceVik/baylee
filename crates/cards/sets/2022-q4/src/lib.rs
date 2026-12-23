@@ -57,6 +57,8 @@ pub mod argothian_sprite;
 pub mod arms_race;
 #[path = "bro/artificer_s_dragon.rs"]
 pub mod artificer_s_dragon;
+#[path = "j22/ashcoat_of_the_shadow_swarm.rs"]
+pub mod ashcoat_of_the_shadow_swarm;
 #[path = "bro/ashnod_flesh_mechanist.rs"]
 pub mod ashnod_flesh_mechanist;
 #[path = "bro/ashnod_s_harvester.rs"]
@@ -203,6 +205,8 @@ pub mod doctor_strange_master_of_magic;
 pub mod draconic_destiny;
 #[path = "bro/drafna_founder_of_lat_nam.rs"]
 pub mod drafna_founder_of_lat_nam;
+#[path = "bro/dreams_of_steel_and_oil.rs"]
+pub mod dreams_of_steel_and_oil;
 #[path = "j22/dutiful_replicator.rs"]
 pub mod dutiful_replicator;
 #[path = "bro/dwarven_forge_chanter.rs"]
@@ -223,6 +227,8 @@ pub mod excavation_explosion;
 pub mod exocrine;
 #[path = "40k/exterminatus.rs"]
 pub mod exterminatus;
+#[path = "bro/fallaji_archaeologist.rs"]
+pub mod fallaji_archaeologist;
 #[path = "bro/fallaji_chaindancer.rs"]
 pub mod fallaji_chaindancer;
 #[path = "bro/fallaji_dragon_engine.rs"]
@@ -263,6 +269,8 @@ pub mod giant_cindermaw;
 pub mod giant_ladybug;
 #[path = "bro/gix_s_caress.rs"]
 pub mod gix_s_caress;
+#[path = "bro/gix_yawgmoth_praetor.rs"]
+pub mod gix_yawgmoth_praetor;
 #[path = "bro/gixian_infiltrator.rs"]
 pub mod gixian_infiltrator;
 #[path = "bro/gixian_puppeteer.rs"]
@@ -473,6 +481,8 @@ pub mod nurgle_s_conscription;
 pub mod nurgle_s_rot;
 #[path = "bro/obliterating_bolt.rs"]
 pub mod obliterating_bolt;
+#[path = "40k/old_one_eye.rs"]
+pub mod old_one_eye;
 #[path = "unf/one_clown_band.rs"]
 pub mod one_clown_band;
 #[path = "j22/ossuary_rats.rs"]
@@ -531,12 +541,16 @@ pub mod pyrrhic_blast;
 pub mod rampaging_growth;
 #[path = "40k/ravener.rs"]
 pub mod ravener;
+#[path = "bro/ravenous_gigamole.rs"]
+pub mod ravenous_gigamole;
 #[path = "bro/raze_to_the_ground.rs"]
 pub mod raze_to_the_ground;
 #[path = "bro/razorlash_transmogrant.rs"]
 pub mod razorlash_transmogrant;
 #[path = "40k/reaver_titan.rs"]
 pub mod reaver_titan;
+#[path = "bro/recommission.rs"]
+pub mod recommission;
 #[path = "bro/reconstructed_thopter.rs"]
 pub mod reconstructed_thopter;
 #[path = "bro/repair_and_recharge.rs"]

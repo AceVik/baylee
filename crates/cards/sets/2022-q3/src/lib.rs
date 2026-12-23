@@ -39,6 +39,8 @@ pub mod astor_bearer_of_blades;
 pub mod automatic_librarian;
 #[path = "dmc/ayesha_tanaka_armorer.rs"]
 pub mod ayesha_tanaka_armorer;
+#[path = "dmu/balduvian_atrocity.rs"]
+pub mod balduvian_atrocity;
 #[path = "dmu/balduvian_berserker.rs"]
 pub mod balduvian_berserker;
 #[path = "dmu/balmor_battlemage_captain.rs"]

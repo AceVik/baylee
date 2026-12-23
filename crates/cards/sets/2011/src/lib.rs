@@ -185,6 +185,8 @@ pub mod chancellor_of_the_spires;
 pub mod chandra_s_phoenix;
 #[path = "m12/chandra_the_firebrand.rs"]
 pub mod chandra_the_firebrand;
+#[path = "cmd/chaos_warp.rs"]
+pub mod chaos_warp;
 #[path = "isd/chapel_geist.rs"]
 pub mod chapel_geist;
 #[path = "isd/charmbreaker_devils.rs"]
@@ -449,6 +451,8 @@ pub mod goblin_bangchuckers;
 pub mod goblin_fireslinger;
 #[path = "mbs/goblin_wardriver.rs"]
 pub mod goblin_wardriver;
+#[path = "mbs/gore_vassal.rs"]
+pub mod gore_vassal;
 #[path = "m12/gorehorn_minotaurs.rs"]
 pub mod gorehorn_minotaurs;
 #[path = "m12/grand_abolisher.rs"]
@@ -559,6 +563,8 @@ pub mod invisible_stalker;
 pub mod isolated_chapel;
 #[path = "nph/isolation_cell.rs"]
 pub mod isolation_cell;
+#[path = "m12/jace_memory_adept.rs"]
+pub mod jace_memory_adept;
 #[path = "m12/jade_mage.rs"]
 pub mod jade_mage;
 #[path = "nph/jor_kadeen_the_prevailer.rs"]
@@ -1085,6 +1091,8 @@ pub mod syphon_flesh;
 pub mod tangle_hulk;
 #[path = "mbs/tangle_mantis.rs"]
 pub mod tangle_mantis;
+#[path = "cmd/tariel_reckoner_of_souls.rs"]
+pub mod tariel_reckoner_of_souls;
 #[path = "m12/taste_of_blood.rs"]
 pub mod taste_of_blood;
 #[path = "m12/tectonic_rift.rs"]
@@ -1151,6 +1159,8 @@ pub mod ulvenwald_mystics;
 pub mod unbreathing_horde;
 #[path = "isd/unburial_rites.rs"]
 pub mod unburial_rites;
+#[path = "isd/undead_alchemist.rs"]
+pub mod undead_alchemist;
 #[path = "mbs/unnatural_predation.rs"]
 pub mod unnatural_predation;
 #[path = "isd/unruly_mob.rs"]

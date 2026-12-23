@@ -341,6 +341,8 @@ pub mod crafty_cutpurse;
 pub mod crash_of_rhino_beetles;
 #[path = "rix/crashing_tide.rs"]
 pub mod crashing_tide;
+#[path = "grn/creeping_chill.rs"]
+pub mod creeping_chill;
 #[path = "rix/crested_herdcaller.rs"]
 pub mod crested_herdcaller;
 #[path = "grn/crush_contraband.rs"]
@@ -397,6 +399,8 @@ pub mod demon_of_catastrophes;
 pub mod demonic_vigor;
 #[path = "grn/demotion.rs"]
 pub mod demotion;
+#[path = "m19/departed_deckhand.rs"]
+pub mod departed_deckhand;
 #[path = "m19/desecrated_tomb.rs"]
 pub mod desecrated_tomb;
 #[path = "m19/detection_tower.rs"]
@@ -517,6 +521,8 @@ pub mod exclusion_mage;
 pub mod expansion;
 #[path = "rix/exultant_skymarcher.rs"]
 pub mod exultant_skymarcher;
+#[path = "dom/fall_of_the_thran.rs"]
+pub mod fall_of_the_thran;
 #[path = "rix/famished_paladin.rs"]
 pub mod famished_paladin;
 #[path = "bbd/fan_favorite.rs"]
@@ -687,6 +693,8 @@ pub mod graveyard_marshal;
 pub mod gravitic_punch;
 #[path = "m19/greenwood_sentinel.rs"]
 pub mod greenwood_sentinel;
+#[path = "dom/grow_from_the_ashes.rs"]
+pub mod grow_from_the_ashes;
 #[path = "rix/gruesome_fate.rs"]
 pub mod gruesome_fate;
 #[path = "dom/grunn_the_lonely_king.rs"]
@@ -749,6 +757,8 @@ pub mod house_guildmage;
 pub mod howling_golem;
 #[path = "prix/huatli_radiant_champion.rs"]
 pub mod huatli_radiant_champion;
+#[path = "bbd/huddle_up.rs"]
+pub mod huddle_up;
 #[path = "m19/hungering_hydra.rs"]
 pub mod hungering_hydra;
 #[path = "grn/hunted_witness.rs"]
@@ -1063,6 +1073,8 @@ pub mod necrotic_wound;
 pub mod needletooth_raptor;
 #[path = "c18/nesting_dragon.rs"]
 pub mod nesting_dragon;
+#[path = "grn/never_happened.rs"]
+pub mod never_happened;
 #[path = "m19/nexus_of_fate.rs"]
 pub mod nexus_of_fate;
 #[path = "prix/nezahal_primal_tide.rs"]
@@ -1227,6 +1239,8 @@ pub mod rampaging_brontodon;
 pub mod rampaging_cyclops;
 #[path = "grn/rampaging_monument.rs"]
 pub mod rampaging_monument;
+#[path = "dom/rat_colony.rs"]
+pub mod rat_colony;
 #[path = "rix/ravenous_chupacabra.rs"]
 pub mod ravenous_chupacabra;
 #[path = "m19/ravenous_harpy.rs"]
@@ -1289,6 +1303,8 @@ pub mod roc_charger;
 pub mod root_snare;
 #[path = "grn/rosemane_centaur.rs"]
 pub mod rosemane_centaur;
+#[path = "gnt/rot_hulk.rs"]
+pub mod rot_hulk;
 #[path = "grn/rubblebelt_boar.rs"]
 pub mod rubblebelt_boar;
 #[path = "dom/run_amok.rs"]
@@ -1713,6 +1729,8 @@ pub mod vernadi_shieldmate;
 pub mod viashino_pyromancer;
 #[path = "dom/vicious_offering.rs"]
 pub mod vicious_offering;
+#[path = "grn/vicious_rumors.rs"]
+pub mod vicious_rumors;
 #[path = "bbd/victory_chimes.rs"]
 pub mod victory_chimes;
 #[path = "m19/vigilant_baloth.rs"]

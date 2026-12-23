@@ -785,6 +785,8 @@ pub mod mighty_emergence;
 pub mod mind_shatter;
 #[path = "mor/mind_spring.rs"]
 pub mod mind_spring;
+#[path = "ala/mindlock_orb.rs"]
+pub mod mindlock_orb;
 #[path = "eve/mindwrack_liege.rs"]
 pub mod mindwrack_liege;
 #[path = "shm/mine_excavation.rs"]
@@ -847,6 +849,8 @@ pub mod negate;
 pub mod nettle_sentinel;
 #[path = "mor/nevermaker.rs"]
 pub mod nevermaker;
+#[path = "eve/nightmare_incursion.rs"]
+pub mod nightmare_incursion;
 #[path = "mor/nightshade_schemers.rs"]
 pub mod nightshade_schemers;
 #[path = "eve/nightsky_mimic.rs"]
@@ -1395,6 +1399,8 @@ pub mod traitor_s_roar;
 pub mod trapjaw_kelpie;
 #[path = "shm/trip_noose.rs"]
 pub mod trip_noose;
+#[path = "shm/turn_to_mist.rs"]
+pub mod turn_to_mist;
 #[path = "eve/twilight_mire.rs"]
 pub mod twilight_mire;
 #[path = "shm/twilight_shepherd.rs"]

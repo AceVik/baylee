@@ -187,6 +187,8 @@ pub mod corrupted_conviction;
 pub mod corsairs_of_umbar;
 #[path = "mom/cosmic_hunger.rs"]
 pub mod cosmic_hunger;
+#[path = "mat/cosmic_rebirth.rs"]
+pub mod cosmic_rebirth;
 #[path = "ltr/council_s_deliberation.rs"]
 pub mod council_s_deliberation;
 #[path = "ltc/courageous_resolve.rs"]
@@ -511,6 +513,8 @@ pub mod inherited_envelope;
 pub mod injector_crocodile;
 #[path = "mom/interdisciplinary_mascot.rs"]
 pub mod interdisciplinary_mascot;
+#[path = "mom/into_the_fire.rs"]
+pub mod into_the_fire;
 #[path = "mom/invasion_of_amonkhet.rs"]
 pub mod invasion_of_amonkhet;
 #[path = "mom/invasion_of_azgol.rs"]
@@ -719,6 +723,8 @@ pub mod mushroom_watchdogs;
 pub mod narset_enlightened_exile;
 #[path = "ltr/nasty_end.rs"]
 pub mod nasty_end;
+#[path = "ltr/nazgul.rs"]
+pub mod nazgul;
 #[path = "ltc/nazgul_battle_mace.rs"]
 pub mod nazgul_battle_mace;
 #[path = "moc/nesting_dovehawk.rs"]
@@ -893,6 +899,8 @@ pub mod samut_vizier_of_naktamun;
 pub mod samwise_gamgee;
 #[path = "ltr/samwise_the_stouthearted.rs"]
 pub mod samwise_the_stouthearted;
+#[path = "mom/sandstalker_moloch.rs"]
+pub mod sandstalker_moloch;
 #[path = "moc/sandsteppe_war_riders.rs"]
 pub mod sandsteppe_war_riders;
 #[path = "ltr/saradoc_master_of_buckland.rs"]
@@ -971,6 +979,8 @@ pub mod sidar_jabari_of_zhalfir;
 pub mod sigarda_font_of_blessings;
 #[path = "mom/sigiled_sentinel.rs"]
 pub mod sigiled_sentinel;
+#[path = "mom/skyclave_aerialist.rs"]
+pub mod skyclave_aerialist;
 #[path = "ltr/slip_on_the_ring.rs"]
 pub mod slip_on_the_ring;
 #[path = "ltr/smeagol_helpful_guide.rs"]
@@ -1079,6 +1089,8 @@ pub mod theoden_king_of_rohan;
 pub mod there_and_back_again;
 #[path = "mom/thunderhead_squadron.rs"]
 pub mod thunderhead_squadron;
+#[path = "mom/tidal_terror.rs"]
+pub mod tidal_terror;
 #[path = "mom/tiller_of_flesh.rs"]
 pub mod tiller_of_flesh;
 #[path = "mom/timberland_ancient.rs"]
