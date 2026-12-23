@@ -77,17 +77,10 @@ fn at_five_life_you_and_all_you_control_are_protected() {
     cast_with_floating(&mut e, P0, card());
     kit::aim(&mut e, &[target], &[]);
     pass_until(&mut e, |e| {
-        matches!(e.pending(), Pending::ChooseCastMode { .. })
+        matches!(e.pending(), Pending::ChooseColor { .. })
     });
-    let Pending::ChooseCastMode {
-        player, options, ..
-    } = e.pending().clone()
-    else {
-        unreachable!()
-    };
-    assert_eq!((player, options.len()), (P0, 5), "one of the five colors");
-    let red = usize::try_from(options[3].index).unwrap();
-    e.apply(P0, PlayerAction::ChooseMode(red)).unwrap();
+    e.apply(P0, PlayerAction::ChooseColor(ManaColor::Red))
+        .unwrap();
     kit::settle(&mut e);
     let (objects, players) = bolt_options(&mut e);
     assert_eq!((objects, players), (vec![theirs], vec![P1]));

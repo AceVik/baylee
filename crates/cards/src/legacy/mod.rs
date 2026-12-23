@@ -150,6 +150,7 @@ mod r5_author_of_shadows;
 mod r5_avengers_disassembled;
 mod r5_avengers_quinjet;
 mod r5_avenging_druid;
+mod r5_ayesha_tanaka_armorer;
 mod r5_bestial_fury;
 mod r5_blastoneuron;
 mod r5_boldwyr_heavyweights;
@@ -347,6 +348,7 @@ mod r5_wall_of_diffusion;
 mod r5_wan_shi_tong_librarian;
 mod r5_wheel_and_deal;
 mod r5_white_orchid_phantom;
+mod r5_white_plume_adventurer;
 mod r5_yavimaya_granger;
 mod r5_zuberi_golden_feather;
 
@@ -444,6 +446,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::AWE_FOR_THE_GUILDS,
         fixed_in: 3,
         old: &r2_awe_for_the_guilds::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::AYESHA_TANAKA_ARMORER,
+        fixed_in: 6,
+        old: &r5_ayesha_tanaka_armorer::CARD,
     },
     Row {
         card: baylee_core::generated::index::BALDUVIAN_DEAD,
@@ -1989,6 +1996,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::WHITE_ORCHID_PHANTOM,
         fixed_in: 6,
         old: &r5_white_orchid_phantom::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::WHITE_PLUME_ADVENTURER,
+        fixed_in: 6,
+        old: &r5_white_plume_adventurer::CARD,
     },
     Row {
         card: baylee_core::generated::index::YAVIMAYA_GRANGER,

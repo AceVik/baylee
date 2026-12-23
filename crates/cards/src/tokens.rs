@@ -867,6 +867,40 @@ pub fn ability_text(id: u16, index: u32) -> Option<&'static str> {
     sentences.get(usize::try_from(index).ok()?).copied()
 }
 
+/// */* blue and black Zombie with menace (Corpse Cobble).
+pub static ZOMBIE_X_X_BLUE_BLACK_MENACE: TokenDef = TokenDef {
+    name: "Zombie",
+    colors: ColorSet::from_slice(&[Color::Blue, Color::Black]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::ZOMBIE],
+    keywords: KeywordSet::MENACE,
+    scryfall_id: "eb5fb489-6e46-4359-9c3c-ef1702526e5a", // TMID 15
+    ..TokenDef::DEFAULT
+};
+
+/// 2/3 black Vampire with flying and lifelink (Sorin the Mirthless).
+pub static VAMPIRE_2_3_BLACK_FLYING_LIFELINK: TokenDef = TokenDef {
+    name: "Vampire",
+    colors: ColorSet::from_slice(&[Color::Black]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::VAMPIRE],
+    power: Some(2),
+    toughness: Some(3),
+    keywords: KeywordSet::FLYING.union(KeywordSet::LIFELINK),
+    scryfall_id: "ebd12ac1-d1b2-4e22-9a17-8f3964294e35", // TVOW 7
+    ..TokenDef::DEFAULT
+};
+
+/// */* black Zombie Horror (Corpseweft).
+pub static ZOMBIE_HORROR_X_X_BLACK: TokenDef = TokenDef {
+    name: "Zombie Horror",
+    colors: ColorSet::from_slice(&[Color::Black]),
+    types: TypeSet::CREATURE,
+    subtypes: &[creature::ZOMBIE, creature::HORROR],
+    scryfall_id: "533c41ab-d9ee-4817-a982-41d4da6fa9ad", // TDTK 4
+    ..TokenDef::DEFAULT
+};
+
 #[cfg(test)]
 // Explicit: this file is compiled by `baylee-cards-base` through a `#[path]`,
 // which would otherwise look for its children beside it, in `src/tests/`.

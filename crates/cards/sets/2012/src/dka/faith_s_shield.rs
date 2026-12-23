@@ -6,95 +6,6 @@
 
 use baylee_cards_dsl::prelude::*;
 
-static WHITE: Filter = Filter::HasColor(ColorSet::from_slice(&[Color::White]));
-static BLUE: Filter = Filter::HasColor(ColorSet::from_slice(&[Color::Blue]));
-static BLACK: Filter = Filter::HasColor(ColorSet::from_slice(&[Color::Black]));
-static RED: Filter = Filter::HasColor(ColorSet::from_slice(&[Color::Red]));
-static GREEN: Filter = Filter::HasColor(ColorSet::from_slice(&[Color::Green]));
-
-// "You and each permanent you control gain protection from" that color "until end
-// of turn", one list for each color.
-const FROM_WHITE: &[Effect] = &[
-    Effect::ModifyFilter {
-        filter: &Filter::ControlledByYou,
-        controlled_by: None,
-        modifier: Modifier::ProtectionFrom(&WHITE),
-        duration: Duration::UntilEndOfTurn,
-    },
-    Effect::continuous(
-        &Filter::Any,
-        Modifier::PlayerProtectionFrom {
-            who: PlayerRel::You,
-            from: &WHITE,
-        },
-        Duration::UntilEndOfTurn,
-    ),
-];
-const FROM_BLUE: &[Effect] = &[
-    Effect::ModifyFilter {
-        filter: &Filter::ControlledByYou,
-        controlled_by: None,
-        modifier: Modifier::ProtectionFrom(&BLUE),
-        duration: Duration::UntilEndOfTurn,
-    },
-    Effect::continuous(
-        &Filter::Any,
-        Modifier::PlayerProtectionFrom {
-            who: PlayerRel::You,
-            from: &BLUE,
-        },
-        Duration::UntilEndOfTurn,
-    ),
-];
-const FROM_BLACK: &[Effect] = &[
-    Effect::ModifyFilter {
-        filter: &Filter::ControlledByYou,
-        controlled_by: None,
-        modifier: Modifier::ProtectionFrom(&BLACK),
-        duration: Duration::UntilEndOfTurn,
-    },
-    Effect::continuous(
-        &Filter::Any,
-        Modifier::PlayerProtectionFrom {
-            who: PlayerRel::You,
-            from: &BLACK,
-        },
-        Duration::UntilEndOfTurn,
-    ),
-];
-const FROM_RED: &[Effect] = &[
-    Effect::ModifyFilter {
-        filter: &Filter::ControlledByYou,
-        controlled_by: None,
-        modifier: Modifier::ProtectionFrom(&RED),
-        duration: Duration::UntilEndOfTurn,
-    },
-    Effect::continuous(
-        &Filter::Any,
-        Modifier::PlayerProtectionFrom {
-            who: PlayerRel::You,
-            from: &RED,
-        },
-        Duration::UntilEndOfTurn,
-    ),
-];
-const FROM_GREEN: &[Effect] = &[
-    Effect::ModifyFilter {
-        filter: &Filter::ControlledByYou,
-        controlled_by: None,
-        modifier: Modifier::ProtectionFrom(&GREEN),
-        duration: Duration::UntilEndOfTurn,
-    },
-    Effect::continuous(
-        &Filter::Any,
-        Modifier::PlayerProtectionFrom {
-            who: PlayerRel::You,
-            from: &GREEN,
-        },
-        Duration::UntilEndOfTurn,
-    ),
-];
-
 card!(
     index = index::FAITH_S_SHIELD,
     oracle_id = "dd3cc9e5-b99a-429c-baeb-663a7af70081",
@@ -109,15 +20,20 @@ card!(
     abilities = &[spell!(
         &[Effect::IfCondition {
             condition: Condition::LifeAtMost(5),
-            then: &[Effect::ChooseOne {
-                choices: &[
-                    Effect::Sequence(FROM_WHITE),
-                    Effect::Sequence(FROM_BLUE),
-                    Effect::Sequence(FROM_BLACK),
-                    Effect::Sequence(FROM_RED),
-                    Effect::Sequence(FROM_GREEN)
-                ]
-            }],
+            then: &[
+                Effect::ChooseColor,
+                Effect::GrantProtectionFromChosenColorUntilEot {
+                    filter: &Filter::ControlledByYou
+                },
+                Effect::continuous(
+                    &Filter::Any,
+                    Modifier::PlayerProtectionFrom {
+                        who: PlayerRel::You,
+                        from: &Filter::ChosenColor
+                    },
+                    Duration::UntilEndOfTurn
+                )
+            ],
             otherwise: &[Effect::ProtectionFromChosenColor {
                 duration: Duration::UntilEndOfTurn
             }]
