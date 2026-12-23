@@ -1493,6 +1493,16 @@ pub(super) fn exec_immediate(
             super::graveyard_top::name_it(state, res, owner, filter, only_the_top);
             None
         }
+        Effect::ExileFaceDown { cards, seen_by } => {
+            super::hidden_exile::exile_face_down(state, res, cards, seen_by);
+            None
+        }
+        Effect::MoveLinkedExile { filter, to } => {
+            super::hidden_exile::move_linked(state, res, filter, to)
+        }
+        Effect::PutOnTopInAnyOrder { cards } => {
+            super::graveyard_top::any_order(state, res, cards)
+        }
         // As `WhenTargetDiesThisTurn`, about the source.
         Effect::WhenSourceDiesThisTurn { effects } => {
             let source = subjects::source(state, res)

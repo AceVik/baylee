@@ -97,6 +97,23 @@ fn is_linked_to_source(state: &GameState, effect: &ContinuousEffect, obj: &GameO
     obj.riders.contains(&link) || obj.riders.contains(&with)
 }
 
+/// Whether an ability of the permanent that exiled this card says `player`
+/// may play it from there ("you may play lands and cast spells from among
+/// cards exiled with this creature"). Asked of a card that lies face down, so
+/// before anything reads what it is (CR 406.3b).
+pub(crate) fn linked_exile_opened(state: &GameState, player: PlayerId, raw: &GameObject) -> bool {
+    state.effects.may_grant_graveyard_or_top_play()
+        && state.effects.iter().any(|effect| {
+            as_zone_play_grant(&effect.modifier).is_some_and(|grant| {
+                grant.zones == AltCastZones::LinkedExile
+                    && grant.grant_zone_permission
+                    && (!grant.your_turn_only || state.is_active_player(player))
+                    && effect_allows_player(state, effect, player, grant.who, grant.once_per_turn)
+                    && is_linked_to_source(state, effect, raw)
+            })
+        })
+}
+
 fn zone_matches_grant(
     state: &GameState,
     player: PlayerId,

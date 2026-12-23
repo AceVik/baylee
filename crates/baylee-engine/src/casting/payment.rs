@@ -253,7 +253,8 @@ pub(crate) fn playable_exile_projection<'a>(
         && object.status.contains(crate::object::Status::FACE_DOWN)
         && object.original_base.is_some()
         && object.may_look_at_exile(player)
-        && super::play_permission(state, player, object.id).is_some()
+        && (super::play_permission(state, player, object.id).is_some()
+            || super::alt_grants::linked_exile_opened(state, player, object))
     {
         std::borrow::Cow::Owned(face_up_projection(object))
     } else {

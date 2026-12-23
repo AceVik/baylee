@@ -2,7 +2,7 @@
 //! an instruction, and to have a named permanent connive.
 
 use super::{Aim, Evaluation, HeuristicAgent, Phase, PlayerView, PublicObject, ZoneRef, hurt};
-use baylee_cards_dsl::{Amount, Effect, PlayerRel, ReselectedAttackers, TargetSpec};
+use baylee_cards_dsl::{Amount, Effect, HiddenCards, PlayerRel, ReselectedAttackers, TargetSpec};
 use baylee_core::ids::{Defender, ObjectId};
 use baylee_view::AttackerView;
 use std::ops::ControlFlow;
@@ -64,6 +64,16 @@ impl HeuristicAgent {
             Effect::TopOfGraveyard { .. } => Some(0),
             Effect::ReturnSourceAttachedAs { .. } => Some(400),
             Effect::JoinBlock { .. } => Some(120),
+            // Cards laid aside to be played later, and back in the hand.
+            Effect::ExileFaceDown { cards, .. } => Some(match cards {
+                HiddenCards::Top { .. } => 60,
+                HiddenCards::Hand(_) | HiddenCards::Defined(_) => 0,
+            }),
+            Effect::MoveLinkedExile { to, .. } => Some(match to {
+                ZoneRef::Hand => 150,
+                _ => 0,
+            }),
+            Effect::PutOnTopInAnyOrder { .. } => Some(0),
             _ => return ControlFlow::Continue(()),
         })
     }

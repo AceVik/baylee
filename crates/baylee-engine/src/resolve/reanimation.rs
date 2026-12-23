@@ -200,9 +200,23 @@ pub(super) fn zone_sel_candidates(
     let you = res.controller;
     let ctx = res.rule_context();
     if matches!(zone, ZoneSel::LinkedExile) {
-        return eval::linked_exile_cards(state, you, ctx, source_version(state, res), filter)
-            .into_iter()
-            .collect();
+        let mut cards: SmallVec<[ObjectId; 4]> =
+            eval::linked_exile_cards(state, you, ctx, source_version(state, res), filter)
+                .into_iter()
+                .collect();
+        // What was exiled face down is linked by the acquisition alone.
+        // COMPAT(rules_revision 6): below it those cards were left out.
+        if state.rules_revision >= 6 {
+            for hidden in super::hidden_exile::linked(state, res) {
+                let matches = state
+                    .object(hidden.object)
+                    .is_some_and(|o| eval::matches_with_context(filter, state, o, you, ctx));
+                if matches && !cards.contains(&hidden.object) {
+                    cards.push(hidden.object);
+                }
+            }
+        }
+        return cards;
     }
     let raw: Vec<ObjectId> = match zone {
         ZoneSel::Battlefield => state.battlefield_seen().collect(),

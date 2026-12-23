@@ -496,6 +496,15 @@ fn reads_event(effect: &Effect) -> bool {
             ..
         } => reads_target(*of) || reads_filter(filter) || controlled_by.is_some_and(reads_player),
         Effect::TopOfGraveyard { of, filter, .. } => reads_player(*of) || reads_filter(filter),
+        Effect::ExileFaceDown { cards, .. } => match *cards {
+            baylee_cards_dsl::HiddenCards::Top { library, count } => {
+                reads_player(library) || reads_amount(count)
+            }
+            baylee_cards_dsl::HiddenCards::Hand(who) => reads_player(who),
+            baylee_cards_dsl::HiddenCards::Defined(named) => reads_defined_objects(named),
+        },
+        Effect::MoveLinkedExile { filter, .. } => reads_filter(filter),
+        Effect::PutOnTopInAnyOrder { cards } => reads_defined_objects(*cards),
         Effect::PutOntoBattlefieldAttacking {
             subject: defined, ..
         }

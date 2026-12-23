@@ -1498,6 +1498,9 @@ impl Effect {
             | Effect::ChangeTextWordThisTurn { .. }
             | Effect::TopOfYourGraveyard { .. }
             | Effect::TopOfGraveyard { .. }
+            | Effect::ExileFaceDown { .. }
+            | Effect::MoveLinkedExile { .. }
+            | Effect::PutOnTopInAnyOrder { .. }
             | Effect::CopyThisSpell { .. }
             | Effect::RemoveAllCountersSelf { .. }
             | Effect::AttachSelf { .. }

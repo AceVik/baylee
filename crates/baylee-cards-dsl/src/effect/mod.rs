@@ -16,6 +16,7 @@ mod amount;
 mod counters;
 mod division;
 mod entry;
+mod hidden;
 mod mana;
 mod play;
 mod search;
@@ -28,6 +29,7 @@ pub use amount::*;
 pub use counters::*;
 pub use division::*;
 pub use entry::*;
+pub use hidden::*;
 pub use mana::*;
 pub use play::*;
 pub use search::*;
@@ -7178,6 +7180,33 @@ pub enum Effect {
         /// Whether only the very top card is asked: with another card on
         /// top, there is none.
         only_the_top: bool,
+    },
+    /// "Exile … face down" (CR 406.3): the cards have no characteristics
+    /// there (CR 406.3a) and are exiled with the ability's source, so that
+    /// its other abilities find them (CR 406.6, 607.2a). In a
+    /// [`Self::CaptureAffected`] they are the cards remembered.
+    ExileFaceDown {
+        /// Which cards.
+        cards: HiddenCards,
+        /// Who may look at them there.
+        seen_by: HiddenSight,
+    },
+    /// "Return all cards you own exiled with this artifact to your hand",
+    /// "put all cards exiled with this enchantment into their owner's
+    /// graveyard": every card exiled with the source that matches moves to
+    /// its owner's zone. A face-down card has no characteristics, so `filter`
+    /// asks about owners and about what was remembered.
+    MoveLinkedExile {
+        /// Which of the cards.
+        filter: &'static Filter,
+        /// Hand, graveyard or, on top, library of each owner.
+        to: crate::ZoneRef,
+    },
+    /// "Look at the exiled cards and put them on top of your library in any
+    /// order" (*Scroll Rack*): these cards of yours, from wherever they are.
+    PutOnTopInAnyOrder {
+        /// The cards; one that somebody else owns stays where it is.
+        cards: DefinedObjects,
     },
 }
 

@@ -880,6 +880,19 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::JoinBlock { .. }
         | Effect::ReturnSourceAttachedAs { .. } => facts.makes.add(Stuff::BOARD),
         Effect::TopOfGraveyard { .. } => facts.reads.add(Stuff::GRAVEYARD),
+        Effect::ExileFaceDown {
+            cards: baylee_cards::dsl::HiddenCards::Hand(_),
+            ..
+        } => facts.reads.add(Stuff::HAND),
+        Effect::MoveLinkedExile {
+            to: baylee_cards::dsl::ZoneRef::Hand,
+            ..
+        } => facts.makes.add(Stuff::HAND),
+        Effect::MoveLinkedExile {
+            to: baylee_cards::dsl::ZoneRef::Graveyard,
+            ..
+        } => facts.makes.add(Stuff::GRAVEYARD),
+        Effect::PutOnTopInAnyOrder { .. } => facts.deeds.add(Deeds::ASKS),
         Effect::CaptureAttachments { .. } => facts.reads.add(Stuff::BOARD),
         Effect::DeliverGift(kind) => match kind {
             baylee_cards::dsl::GiftKind::Card => facts.makes.add(Stuff::HAND),
