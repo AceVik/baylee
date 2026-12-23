@@ -147,11 +147,6 @@ impl State {
         self.sending.is_some()
     }
 
-    /// Whether what is on its way was nobody's press.
-    pub(super) fn quiet(&self) -> bool {
-        self.sending.as_ref().is_some_and(|sent| sent.quiet)
-    }
-
     /// Whether the table took these decks for a chair.
     pub(super) fn took(&self, game: &str, seat: u32, decks: &[String]) -> bool {
         self.chair(game, seat)

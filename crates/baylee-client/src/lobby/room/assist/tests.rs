@@ -8,9 +8,10 @@ use super::*;
 use baylee_client_core::assistant::steps::{Cannot, GameKind};
 use baylee_client_core::assistant::{Answer, Offer, Tier, TierOffer};
 use baylee_client_core::lobby::{
-    ChairDecks, GameListing, ListedDeck, LobbyEvent, Reading, SeatHandover, TableDecks,
+    ChairDecks, GameListing, GameSeat, ListedDeck, LobbyEvent, Reading, SeatHandover, TableDecks,
 };
 use baylee_client_core::roomplan::{BanList, Group, Line, Listed, State as Standing, What};
+use baylee_core::preset::RoomSetup;
 use baylee_protocol::seating::{Occupant, Outcome, SeatLayout, Seating, TeamNames};
 use std::sync::{Arc, Mutex};
 
@@ -241,7 +242,7 @@ fn offer(steps: bool) -> Offer {
             vec![Task::Room]
         },
         tiers: vec![TierOffer {
-            tier: Tier::Fast,
+            tier: Tier::Low,
             within_secs: 20,
         }],
         left: 30,
@@ -339,7 +340,7 @@ fn say(app: &mut App, words: &str, steps: Vec<Step>) {
         assert!(presets::pending(&state), "{:?}", state.starts.problem);
         state.assist.core.started([7; 16], 20);
         let answer = Answer::RoomSteps(Steps { steps });
-        crate::lobby::assistant::io::finish(&mut state, [7; 16], answer, 29);
+        crate::lobby::assistant::finish(&mut state, [7; 16], answer, 29);
         assert_eq!(state.assist.core.said(Task::RoomSteps), None);
     }
     wait(app);
@@ -737,7 +738,7 @@ fn a_name_that_gives_orders_reaches_neither_the_model_nor_the_room() {
         // Even a model that obeyed would only have written lines.
         let steps = vec![Step::Host { seat: 2 }, Step::Begin {}];
         let answer = Answer::RoomSteps(Steps { steps });
-        crate::lobby::assistant::io::finish(&mut state, [7; 16], answer, 29);
+        crate::lobby::assistant::finish(&mut state, [7; 16], answer, 29);
         // Nobody asked for a start, so an answer with one is none at all.
         assert_eq!(
             state.assist.core.said(Task::RoomSteps),

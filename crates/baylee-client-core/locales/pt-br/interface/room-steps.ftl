@@ -111,6 +111,7 @@ RoomStepsNothing = O assistente não encontrou nada para mudar.
 RoomStepsDraft = Salve ou descarte primeiro as suas próprias alterações.
 RoomStepsAsking = O assistente ainda está pensando.
 RoomStepsNoLine = Nenhuma alteração possível está selecionada.
+RoomStepsNoEffect = Juntas, estas alterações deixam a sala como está.
 # Arguments: done, count
 RoomStepsRunning = Passo { $done } de { $count }
 RoomStepsStopping = Para depois desta alteração

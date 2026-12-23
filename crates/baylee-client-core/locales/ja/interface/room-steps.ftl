@@ -107,6 +107,7 @@ RoomStepsNothing = 変更する点は見つかりませんでした。
 RoomStepsDraft = 先に自分の変更を保存または破棄してください。
 RoomStepsAsking = アシスタントが考えています。
 RoomStepsNoLine = 実行できる変更が選ばれていません。
+RoomStepsNoEffect = これらの変更を合わせると、部屋は今のままです。
 # Arguments: done, count
 RoomStepsRunning = 手順 { $done } / { $count }
 RoomStepsStopping = この変更のあとで止めます

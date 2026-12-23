@@ -107,6 +107,7 @@ RoomStepsNothing = 바꿀 것을 찾지 못했습니다.
 RoomStepsDraft = 먼저 내 변경 사항을 저장하거나 취소하세요.
 RoomStepsAsking = 도우미가 아직 생각 중입니다.
 RoomStepsNoLine = 가능한 변경이 선택되지 않았습니다.
+RoomStepsNoEffect = 이 변경을 모두 합치면 방은 지금 그대로입니다.
 # Arguments: done, count
 RoomStepsRunning = { $count }단계 중 { $done }단계
 RoomStepsStopping = 이 변경 뒤에 멈춥니다

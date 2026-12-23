@@ -329,7 +329,13 @@ fn hold(state: &LobbyState) -> Option<Phrase> {
     } else if presets::pending(state) {
         Some(Phrase::RoomStepsAsking)
     } else if !proposal.ready() {
-        Some(Phrase::RoomStepsNoLine)
+        // Two of them may take each other back.
+        let any = proposal.lines.iter().any(roomplan::Line::counts);
+        Some(if any {
+            Phrase::RoomStepsNoEffect
+        } else {
+            Phrase::RoomStepsNoLine
+        })
     } else if state.team_batch.is_some() {
         Some(Phrase::ArrangingTable)
     } else {

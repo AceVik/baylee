@@ -23,6 +23,9 @@ pub(crate) mod public_file;
 pub(crate) mod search;
 pub(crate) mod table;
 
+#[cfg(all(test, not(target_arch = "wasm32")))]
+pub(in crate::lobby) use io::finish;
+
 use baylee_client_core::assistant::{Assistant, Task, Tier, TierOffer};
 use baylee_client_core::deckbuilder::BuildField;
 

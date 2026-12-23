@@ -169,6 +169,17 @@ pub(in crate::lobby::room) fn editor(
     review(commands, panel, state, kit);
 }
 
+/// What the empty field says.
+fn example(state: &LobbyState) -> Phrase {
+    match state.starts.mode {
+        Mode::Host if super::task(state) == Task::RoomSteps => assist::hint(state),
+        Mode::Host => Phrase::HostPrompt,
+        Mode::Rules => Phrase::StartExample,
+        Mode::Cards => Phrase::StartCardsExample,
+        Mode::Find => Phrase::StartFindExample,
+    }
+}
+
 pub(in crate::lobby::room) fn prompt(
     commands: &mut Commands,
     panel: Entity,
@@ -181,13 +192,7 @@ pub(in crate::lobby::room) fn prompt(
     let assist = &state.assist;
     let running = pending(state);
     let task = super::task(state);
-    let hint = match mode {
-        Mode::Host if task == Task::RoomSteps => assist::hint(state),
-        Mode::Host => Phrase::HostPrompt,
-        Mode::Rules => Phrase::StartExample,
-        Mode::Cards => Phrase::StartCardsExample,
-        Mode::Find => Phrase::StartFindExample,
-    };
+    let hint = example(state);
     let buffer = state.lobby.buffer(Field::RoomAssist);
     let edit = text_field(
         commands,

@@ -113,6 +113,7 @@ RoomStepsNothing = The assistant found nothing to change.
 RoomStepsDraft = Save or discard your own changes first.
 RoomStepsAsking = The assistant is still thinking.
 RoomStepsNoLine = No possible change is selected.
+RoomStepsNoEffect = Together these changes leave the room as it is.
 # Arguments: done, count
 RoomStepsRunning = Step { $done } of { $count }
 RoomStepsStopping = Stopping after this change

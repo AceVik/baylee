@@ -107,6 +107,7 @@ RoomStepsNothing = 助理沒有找到要變更的內容。
 RoomStepsDraft = 請先儲存或捨棄你自己的變更。
 RoomStepsAsking = 助理還在思考。
 RoomStepsNoLine = 沒有選取可行的變更。
+RoomStepsNoEffect = 這些變更合在一起，房間不會有任何變化。
 # Arguments: done, count
 RoomStepsRunning = 第 { $done } 步，共 { $count } 步
 RoomStepsStopping = 此項變更後停止

@@ -113,6 +113,7 @@ RoomStepsNothing = Помощник не нашёл, что изменить.
 RoomStepsDraft = Сначала сохраните или отмените свои изменения.
 RoomStepsAsking = Помощник ещё думает.
 RoomStepsNoLine = Не выбрано ни одного возможного изменения.
+RoomStepsNoEffect = Вместе эти изменения оставляют комнату такой, как есть.
 # Arguments: done, count
 RoomStepsRunning = Шаг { $done } из { $count }
 RoomStepsStopping = Остановка после этого изменения

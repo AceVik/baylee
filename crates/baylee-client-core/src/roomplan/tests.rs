@@ -1396,10 +1396,14 @@ fn what_a_line_promises_the_presses_keep_in_any_room() {
                     it.base()
                 );
             }
-            assert_eq!(
-                it.lines.iter().any(Line::counts),
-                it.ready(),
-                "{round}/{turn}"
+            let counts = it.lines.iter().any(Line::counts);
+            assert!(counts || !it.ready(), "{round}/{turn}");
+            // Lines without a press take each other back.
+            assert!(
+                !counts || it.ready() || it.base().agrees(it.after()),
+                "{round}/{turn}: {:#?} in {:?}",
+                it.lines,
+                it.base()
             );
             assert!(it.presses().len() <= 60, "{round}: {}", it.presses().len());
             let after = walked(&it);
