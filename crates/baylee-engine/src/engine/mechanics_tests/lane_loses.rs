@@ -108,3 +108,71 @@ fn everybody_it_is_true_of_loses_at_once_the_controller_too() {
     let left = [0, 1, 2].map(|p| engine.state().has_left(PlayerId::new(p)));
     assert_eq!(left, [true, false, true]);
 }
+
+const COURT: u32 = 99_832;
+static COURTS: &[AbilityDef] = &[
+    // "At the beginning of each player's upkeep, you and that player each
+    // gain 1 life."
+    triggered!(
+        Trigger::StepBegin {
+            step: baylee_cards_dsl::StepKind::Upkeep,
+            whose: PlayerRel::EachPlayer,
+        },
+        &[Effect::GainLifeFor {
+            amount: Amount::Fixed(1),
+            who: PlayerRel::YouAndActivePlayer,
+        }]
+    ),
+    // "Whenever a creature deals combat damage to a player, you and that
+    // player each gain 10 life."
+    triggered!(
+        Trigger::DealsCombatDamageToPlayer(&Filter::CREATURE),
+        &[Effect::GainLifeFor {
+            amount: Amount::Fixed(10),
+            who: PlayerRel::YouAndEventPlayer,
+        }]
+    ),
+];
+
+#[test]
+fn you_and_that_player_are_two_players_or_one() {
+    let mut engine = bench_now(
+        99_832,
+        vec![
+            card(
+                COURT,
+                face("Test court", "{0}", TypeSet::ENCHANTMENT),
+                KeywordSet::EMPTY,
+                COURTS,
+            ),
+            card(
+                FIEND,
+                creature_face("Test fiend", "{0}", 1, 1),
+                KeywordSet::EMPTY,
+                &[],
+            ),
+        ],
+        [
+            Seat::with(&[COURT, FIEND]),
+            Seat::with(&[]),
+            Seat::with(&[]),
+        ],
+    );
+    let lives = |engine: &Bench| [0, 1, 2].map(|p| life(engine, PlayerId::new(p)));
+    to_main(&mut engine, me());
+    assert_eq!(lives(&engine), [21, 20, 20], "I am one player, not two");
+    let fiend = the(&engine, ZoneLocation::Battlefield, FIEND);
+    walk_until(&mut engine, |e| {
+        matches!(e.pending(), Pending::ChooseAttackers { .. })
+    });
+    engine
+        .apply(
+            me(),
+            PlayerAction::DeclareAttackers {
+                attackers: vec![(fiend, Defender::Player(PlayerId::new(2)))],
+            },
+        )
+        .expect("it can attack");
+    to_main(&mut engine, them());
+    assert_eq!(lives(&engine), [21 + 10 + 1, 20 + 1, 20 - 1 + 10]);
+}
