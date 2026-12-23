@@ -1,7 +1,7 @@
 //! The decks of a table while people gather.
 
 use baylee_cards::decks::{self, LoadedDeck};
-use baylee_cardtext::DeckWarning;
+use baylee_cardtext::{DeckWarning, RulesPick};
 use baylee_client_core::lobby::local_table::{self, Chair, Rows, Seated};
 use baylee_core::deckrow;
 use baylee_core::preset::{AIProfile, GamePreset, RoomSetup, SeatController};
@@ -77,8 +77,10 @@ impl Decks {
                 team: chair.team,
             })
             .collect();
+        // A party has no table rules of its own yet: its setup decides alone.
+        let rules = RulesPick::default();
         (0..chairs.len())
-            .map(|at| local_table::deck_warning(setup, &chairs, lead.map(usize::from), at))
+            .map(|at| local_table::deck_warning(setup, &rules, &chairs, lead.map(usize::from), at))
             .collect()
     }
 

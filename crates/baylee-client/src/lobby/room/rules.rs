@@ -86,7 +86,8 @@ pub(super) fn draw(
         commands.entity(rail).add_child(said);
     }
     let waiting = game.state == "waiting";
-    if game.yours && waiting {
+    // A party's wire carries no table rules: its decks are read by the setup.
+    if game.yours && waiting && !super::super::lan::at_a_party(state) {
         let choose = controls::button(
             commands,
             kit,

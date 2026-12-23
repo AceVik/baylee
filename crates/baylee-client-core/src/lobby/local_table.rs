@@ -4,10 +4,10 @@
 //! does, beside the host, for everybody. Neither has a gateway's catalog, so a
 //! format's verdict stays visibly unchecked where one would be needed.
 
-use crate::deckcheck::{saved_deck, saved_report};
+use crate::deckcheck::{saved_deck, saved_report_under};
 use baylee_cards::decks::LoadedDeck;
-use baylee_cards::formats::{FREEFORM, two_headed_giant};
-use baylee_cardtext::{DeckWarning, Problem};
+use baylee_cards::formats::{DeckSize, FREEFORM, admitted, two_headed_giant};
+use baylee_cardtext::{BansFrom, DeckWarning, FormatPick, ListRules, Problem, RulesPick};
 use baylee_core::preset::{GamePreset, HouseRules, RoomSetup, SeatController};
 
 /// A deck by its rows, as its owner keeps it.
@@ -26,6 +26,23 @@ pub struct Rows<'a> {
 impl Rows<'_> {
     fn deck(self) -> Option<LoadedDeck> {
         saved_deck(self.cards, self.sideboard, self.commanders)
+    }
+
+    /// The format it is held to, where the host named the admitted ones.
+    fn admitted(self, rules: &RulesPick) -> Option<&FormatPick> {
+        let count = |rows: &[String]| -> usize {
+            rows.iter()
+                .filter_map(|row| baylee_core::deckrow::parse(row).ok())
+                .map(|row| row.count as usize)
+                .sum()
+        };
+        let size = DeckSize {
+            main: count(self.cards),
+            side: count(self.sideboard),
+            leaders: self.commanders.len(),
+        };
+        let formats = rules.formats.iter().map(|one| one.format.as_str());
+        rules.formats.get(admitted(formats, self.format, size)?)
     }
 }
 
@@ -53,18 +70,21 @@ impl<'a> Chair<'a> {
 /// for a chair of several, with any of them, as far as they are held to one
 /// format.
 ///
-/// A table whose settings name no format plays that of the deck in the `lead`
-/// chair, unless that is freeform; then each deck is held to its own.
+/// `rules` go first: the format they admit the deck in, and whether its bans
+/// hold. Without one, a table whose settings name no format plays that of the
+/// deck in the `lead` chair, unless that is freeform; then each deck is held
+/// to its own. The bans are the ones compiled in.
 #[must_use]
 pub fn deck_warning(
     setup: &RoomSetup,
+    rules: &RulesPick,
     chairs: &[Chair<'_>],
     lead: Option<usize>,
     at: usize,
 ) -> Option<DeckWarning> {
     let mut whole: Option<DeckWarning> = None;
     for deck in &chairs.get(at)?.decks {
-        let Some(one) = warning_of(setup, chairs, lead, at, *deck) else {
+        let Some(one) = warning_of(setup, rules, chairs, lead, at, *deck) else {
             continue;
         };
         match &mut whole {
@@ -91,16 +111,22 @@ fn add(problems: &mut Vec<Problem>, more: Vec<Problem>) {
 
 fn warning_of(
     setup: &RoomSetup,
+    rules: &RulesPick,
     chairs: &[Chair<'_>],
     lead: Option<usize>,
     at: usize,
     deck: Rows<'_>,
 ) -> Option<DeckWarning> {
-    let mut format = lead
-        .filter(|_| setup.format.is_host())
-        .and_then(|lead| chairs.get(lead)?.deck())
-        .map(|deck| deck.format)
-        .filter(|format| *format != FREEFORM)
+    let admitted = deck.admitted(rules);
+    let bans = admitted.and_then(|one| one.bans).unwrap_or(rules.bans);
+    let mut format = admitted
+        .map(|one| one.format.as_str())
+        .or_else(|| {
+            lead.filter(|_| setup.format.is_host())
+                .and_then(|lead| chairs.get(lead)?.deck())
+                .map(|deck| deck.format)
+                .filter(|format| *format != FREEFORM)
+        })
         .unwrap_or(deck.format);
     if setup.two_headed_giant {
         if setup.starting_life == 60 {
@@ -109,7 +135,15 @@ fn warning_of(
             format = "freeform";
         }
     }
-    let mut report = saved_report(format, deck.cards, deck.sideboard, deck.commanders, None);
+    let lifted = ListRules::default();
+    let mut report = saved_report_under(
+        format,
+        deck.cards,
+        deck.sideboard,
+        deck.commanders,
+        None,
+        (bans == BansFrom::None).then_some(&lifted),
+    );
     add(
         &mut report.problems,
         team_problems(setup, chairs, at, deck, format),

@@ -360,6 +360,12 @@ impl Offline {
             LobbyRequest::CreateGame { .. } => {
                 return Some(LobbyEvent::Failed(Phrase::LanLeaveFirst.text(lang).into()));
             }
+            // Whoever asks all the same, as the table's assistant may: not here.
+            LobbyRequest::ChooseRoomRules { .. } => {
+                return Some(LobbyEvent::Failed(
+                    Phrase::ListNeedsGateway.text(lang).into(),
+                ));
+            }
             LobbyRequest::ConfigureRoom { game_id, .. }
             | LobbyRequest::Seating { game_id, .. }
             | LobbyRequest::RenameTeam { game_id, .. }

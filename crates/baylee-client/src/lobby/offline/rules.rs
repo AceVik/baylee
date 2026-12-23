@@ -2,30 +2,10 @@
 //! their bans hold, and whether a deck that breaks them may still play. The
 //! bans are the ones compiled in; a list of one's own lives on a gateway.
 
-use super::{Offline, Room, StoredDeck};
-use baylee_cards::formats::{DeckSize, admitted};
-use baylee_cardtext::{BansFrom, FormatPick, MAX_ADMITTED_FORMATS, RulesPick};
+use super::{Offline, Room};
+use baylee_cardtext::{BansFrom, MAX_ADMITTED_FORMATS, RulesPick};
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::lobby::LobbyEvent;
-
-impl Room {
-    /// The admitted format this deck is held to, where the host named any.
-    pub(super) fn admitted(&self, deck: &StoredDeck, declared: &str) -> Option<&FormatPick> {
-        let count = |rows: &[String]| -> usize {
-            rows.iter()
-                .filter_map(|row| baylee_core::deckrow::parse(row).ok())
-                .map(|row| row.count as usize)
-                .sum()
-        };
-        let size = DeckSize {
-            main: count(&deck.cards),
-            side: count(&deck.sideboard),
-            leaders: deck.commanders.len(),
-        };
-        let formats = self.rules.formats.iter().map(|one| one.format.as_str());
-        self.rules.formats.get(admitted(formats, declared, size)?)
-    }
-}
 
 impl Offline {
     /// The host's choice. Whoever was ready says so again.
@@ -54,8 +34,8 @@ impl Offline {
         if !room.rules.strict {
             return None;
         }
-        room.chairs.iter().enumerate().position(|(at, chair)| {
-            self.deck_warning(room, at, chair)
+        (0..room.chairs.len()).find(|at| {
+            self.deck_warning(room, *at)
                 .is_some_and(|warning| !warning.problems.is_empty())
         })
     }
