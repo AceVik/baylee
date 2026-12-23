@@ -139,6 +139,7 @@ mod everquill_phoenix;
 mod extravagant_spirit;
 mod faceless_butcher;
 mod false_prophet;
+mod fanatic_of_the_harrowing;
 mod fetid_horror;
 mod fighting_drake;
 mod filth;

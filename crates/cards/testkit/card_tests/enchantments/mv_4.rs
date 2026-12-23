@@ -142,6 +142,7 @@ mod embargo;
 mod emrakul_s_influence;
 mod enduring_renewal;
 mod epic_struggle;
+mod experimental_lab;
 mod fervent_charge;
 mod field_of_souls;
 mod flooded_woodlands;

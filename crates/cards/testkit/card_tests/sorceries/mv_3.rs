@@ -47,6 +47,7 @@ mod forced_retreat;
 mod gaea_s_bounty;
 mod game_of_chaos;
 mod ghostly_visit;
+mod glimpse_the_impossible;
 mod goblin_offensive;
 mod grim_tutor;
 mod hammer_of_bogardan;

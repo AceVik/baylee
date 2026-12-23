@@ -75,6 +75,7 @@ mod replenish;
 mod reprocess;
 mod resurrection;
 mod reverent_silence;
+mod rite_of_renewal;
 mod ritual_of_the_machine;
 mod saproling_symbiosis;
 mod scorching_missile;

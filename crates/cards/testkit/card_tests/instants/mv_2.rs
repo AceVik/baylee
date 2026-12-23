@@ -8,6 +8,8 @@ mod disturbed_slumber;
 mod elemental_uprising;
 mod final_fortune;
 mod jaded_response;
+mod kozilek_s_command;
+mod parting_gust;
 mod reroute;
 mod unexpectedly_absent;
 
