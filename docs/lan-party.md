@@ -201,3 +201,42 @@ does not read is cut off and comes back; nobody waits for them.
 - **What a stranger's bytes reach**: the TLS reader and the two fixed forms.
   `tests/party/siege.rs` attacks the running program, `tests/hostile.rs` in the wire
   crate its readers, `crates/baylee-party-wire/fuzz` the same with coverage.
+
+## Letting guests through on each system
+
+**Windows.** Its firewall asks when a program listens, and answers wrongly for
+many: a player without administrator rights gets a rule that *blocks*, whatever
+they click, and so does everybody who closes the question. So the client asks
+first (`baylee_party_firewall`):
+
+1. `rule()` before the first party that others should reach. `Missing`: the
+   screen explains in our words that Windows will ask for an administrator's yes,
+   once, and what for.
+2. **Allow** calls `allow()`. Windows asks; `netsh` out of the system folder adds
+   one inbound rule: TCP, our port, private networks, own subnet. `Refused` or
+   `Failed`: the party does not open to the network, and the text says that
+   somebody else can host and this player can join them.
+3. **Not now**: the same text, nothing changed.
+4. The settings have **Remove the firewall rule** (`forget()`), shown while
+   `rule()` is `Present`.
+
+All three wait for a program or for the player: not on the frame thread. The
+crate that links it adds it to the workspace's dependencies and to `check-client` in
+`.cargo/config.toml`, which a test in `baylee-tools` asks for. A
+network that Windows counts as public stays closed; the screen names the setting.
+
+To try by hand on a clean Windows, as administrator and as standard user: whether
+the rule keeps Windows' own question away, and whether "own subnet" takes in IPv6
+link-local addresses. No automated test can answer either.
+
+**macOS.** Joining, and later finding parties, asks for the local network once;
+the sentence is in the bundle's `Info.plist`. The first attempt may fail before
+the player has answered, so the client tries again. The app has no paid Apple
+identity (decided on 23.12.2026), so macOS may ask again after an update, and so
+may its own firewall when it is switched on. The host's screen says this where a
+guest does not get in: "macOS may ask again after an update whether Baylee may use
+your network. If nobody can join, look in System Settings, Privacy & Security,
+Local Network."
+
+**Linux.** Nothing to ask. Where a distribution brings a firewall, the screen names
+the port: TCP 28799.

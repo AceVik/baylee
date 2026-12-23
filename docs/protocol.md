@@ -775,6 +775,16 @@ It must not automatically answer this optional payment. Protocol 7 refuses
 older clients, which cannot decode this enum; deploy the engine, gateway,
 agent and clients together in the next release. No view fields changed.
 
+## LAN party (no gateway)
+
+People on one network play without a gateway. Its messages are not this
+protocol's: `docs/lan-party.md` is normative for them and
+`crates/baylee-party-wire` holds the types. What is the same is a seat: a table
+of a LAN party speaks to a seated client in the `Envelope`s of a gateway's seat
+socket, views and questions included, and holds it to the same frame limits
+(`baylee_protocol::seatrate`). A change of those messages reaches it by itself.
+The releases of host and guest must be the same (`Versions`).
+
 ## Is it up? (`GET /health`)
 
 Unauthenticated, and it has to be: a monitor that needs a token is a monitor

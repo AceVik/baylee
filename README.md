@@ -869,7 +869,11 @@ flowchart LR
   engine --> gamehost[baylee-gamehost]
   view[baylee-view] --> gamehost
   ai[baylee-ai] --> gamehost
-  gamehost --> engineserver[baylee-engine-server]
+  gamehost --> runner[baylee-engine-runner]
+  runner --> engineserver[baylee-engine-server]
+  runner --> enginelocal[baylee-engine-local]
+  partywire[baylee-party-wire] --> party[baylee-party]
+  partywire --> enginelocal
   core --> clientcore[baylee-client-core]
   view --> clientcore
   protocol[baylee-protocol] --> clientcore

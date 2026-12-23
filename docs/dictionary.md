@@ -20,6 +20,18 @@ appended to.
 These are the ones that have actually caused a misunderstanding, or are one
 sentence away from causing one.
 
+### party
+
+A **LAN party** (`docs/lan-party.md`), and nothing else: the people in one
+evening's room and their tables. The **party program** is `baylee-party`, the
+server beside the host's client. A Two-Headed Giant pair is a **team**, a friends'
+chat is a **group**, and D&D's party (CR 700.8) is a rule and is written with its
+number.
+
+**Host** means two things there. At a party it is the *person* whose computer
+runs it. Everywhere else it is the *program* that runs a game (`LocalHost`,
+`baylee-local-host`, a hosted seat).
+
 ### index
 
 Three of them, and none is a row number.
