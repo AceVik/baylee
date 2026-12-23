@@ -882,12 +882,11 @@ fn the_stack_can_be_let_go_of_only_while_there_is_one() {
 }
 
 #[test]
-fn resolving_mutate_and_dungeon_choices_stand_in_the_drawer_without_a_card_anchor() {
+fn a_mutate_choice_stands_in_the_drawer_and_a_dungeons_on_its_map() {
     use baylee_core::dungeon::Dungeon;
     use baylee_engine::choice::{CastModeDesc, CastModeKind};
-    // A dungeon's rooms are answered on its map: each on the drawing and in
-    // the words under it, and in no list of rows besides.
-    let asked_rooms = vec![(0, false), (0, false), (1, false), (1, false)];
+    // A dungeon's question has a sheet of its own (`dungeonmap::sheet`), so
+    // neither the drawer nor the shelf says it a second time.
     let rows = vec![(0, false), (1, false)];
     for kinds in [
         [
@@ -930,29 +929,15 @@ fn resolving_mutate_and_dungeon_choices_stand_in_the_drawer_without_a_card_ancho
         let mut app = bar_of(duel);
         let mut answers = choice_rows(&mut app);
         answers.sort_unstable();
-        let on_a_map = matches!(kinds[0], CastModeKind::DungeonRoom { .. });
-        assert_eq!(
-            answers,
-            if on_a_map {
-                asked_rooms.clone()
-            } else {
-                rows.clone()
-            }
-        );
-        let maps = app
-            .world_mut()
-            .query::<&crate::hud::dungeonmap::MapRoom>()
-            .iter(app.world())
-            .count();
         let map = !matches!(kinds[0], CastModeKind::MutatePosition(_));
-        assert_eq!(
-            maps,
-            if map {
-                Dungeon::LostMine.rooms().len()
-            } else {
-                0
-            }
-        );
-        assert_eq!(drawer_panels(&mut app), 1);
+        assert_eq!(answers, if map { Vec::new() } else { rows.clone() });
+        assert_eq!(drawer_panels(&mut app), usize::from(!map));
+        let enters = app
+            .world_mut()
+            .query::<&crate::hud::PromptButton>()
+            .iter(app.world())
+            .filter(|button| button.action == baylee_client_core::ledge::PromptAction::Confirm)
+            .count();
+        assert!(!map || enters == 0);
     }
 }

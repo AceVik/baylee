@@ -786,6 +786,16 @@ fn the_glow_flags_are_the_same_number_on_both_sides() {
         taken |= ours;
     }
     assert_eq!(glow::LOG_REFERENCE & glow::OFFERS, 0);
+    // The Ring's level is the one entry of three bits, and free of the rest.
+    assert_eq!(glow::BEARER & (taken | glow::OFFERS), 0);
+    for level in 0..=4 {
+        let bits = glow::bearer(level);
+        assert_eq!(bits & !glow::BEARER, 0);
+        let kept = crate::floormat::FloorMaterial::new(bits | glow::SHROUD, 1.0);
+        assert_eq!(kept.params.glow, bits, "level {level} reaches the felt");
+    }
+    let shift = wgsl_const(common, "GLOW_BEARER_SHIFT");
+    assert!((shift - glow::BEARER_SHIFT as f32).abs() < f32::EPSILON);
     assert!(
         (wgsl_const(common, "GLOW_LOG_REFERENCE") - glow::LOG_REFERENCE as f32).abs()
             < f32::EPSILON
@@ -1898,6 +1908,7 @@ fn the_identity_papers_are_the_same_in_both_languages() {
         ("PAPER_COMMANDER", crest::PAPER[crest::GLYPH_COMMANDER]),
         ("PAPER_RING", crest::PAPER[crest::GLYPH_RING]),
         ("CREST_INK", crest::CREST_INK),
+        ("INK_RING", crest::INKS[crest::GLYPH_RING]),
     ] {
         let theirs = wgsl_vec3(src, name);
         for c in 0..3 {

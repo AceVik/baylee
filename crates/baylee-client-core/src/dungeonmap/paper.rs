@@ -21,6 +21,8 @@ const LINE: f32 = 1.1;
 const NEAR: f32 = 14.0;
 /// What a finger presses, in the window's own pixels.
 const FINGER: f32 = 44.0;
+/// Under this height a finger's map is a phone's.
+const LOW: f32 = 560.0;
 
 /// The measures one window asks for, before the dungeon is laid into them.
 struct Plan {
@@ -33,9 +35,10 @@ struct Plan {
     /// Between two rooms of a column; the most between two columns.
     gap: f32,
     apart: f32,
-    /// From the sheet's sides to its rooms, from its top to them, and to the
-    /// words.
+    /// From the sheet's sides to its rooms and to the words, and from its
+    /// top to either.
     pad: f32,
+    words: f32,
     top: f32,
     strip: f32,
     hall: f32,
@@ -79,6 +82,8 @@ pub struct Paper {
     pub strip: Bounds,
     /// The compass rose, where there is paper for one.
     pub compass: Option<Bounds>,
+    /// Whether it is a phone's: larger than the glass, with small rooms.
+    pub small: bool,
     /// One pixel of the glass in the layout's: more than one where a table is
     /// squeezed into a phone's window.
     pub unit: f32,
@@ -86,20 +91,19 @@ pub struct Paper {
 
 impl Paper {
     /// Lays `dungeon` out for `window`. `finger` is how tall a finger's
-    /// target is in the layout's pixels, where a finger answers: a phone's
-    /// map.
+    /// target is in the layout's pixels, where a finger answers. `entering`
+    /// is whether the dungeon itself is asked for: the words under the map
+    /// are two rows then, the read room's and the dungeons'.
     #[must_use]
     #[allow(clippy::cast_precision_loss)] // a handful of columns and rows
-    pub fn of(dungeon: Dungeon, window: Vec2, finger: Option<f32>) -> Self {
+    pub fn of(dungeon: Dungeon, window: Vec2, finger: Option<f32>, entering: bool) -> Self {
         let columns = columns(dungeon);
         let across = columns.len() as f32;
         let rows = columns.iter().map(Vec::len).max().unwrap_or(1) as f32;
         let unit = finger.map_or(1.0, |finger| (finger / FINGER).max(1.0));
-        let plan = if finger.is_some() {
-            Plan::phone(window / unit, rows > 2.0)
-        } else {
-            Plan::table(window)
-        };
+        let window = window / unit;
+        let small = finger.is_some() && window.y < LOW;
+        let plan = Plan::of(window, small, rows > 2.0, entering);
         let size = plan.sheet.max - plan.sheet.min;
         let under = NAME_GAP + plan.name * LINE * plan.lines;
         let inner = 2.0f32.mul_add(-plan.pad, size.x);
@@ -140,20 +144,13 @@ impl Paper {
                 ways.push(Way { from, to, points });
             }
         }
-        let tags = if finger.is_some() {
-            Vec2::new(88.0, 34.0)
+        let tags = if small {
+            // Beside the table's own two controls in the glass's corners.
+            Vec2::new(180.0, 34.0)
         } else {
             Vec2::new(size.x * 0.205, plan.top - 44.0)
         };
-        let close = Vec2::new(
-            size.x
-                - if finger.is_some() {
-                    88.0
-                } else {
-                    size.x * 0.088
-                },
-            tags.y,
-        );
+        let close = Vec2::new(size.x - if small { 112.0 } else { size.x * 0.088 }, tags.y);
         let half = plan.cartouche * 0.5;
         Self {
             sheet: plan.sheet,
@@ -176,10 +173,10 @@ impl Paper {
             tags,
             close,
             strip: Bounds {
-                min: Vec2::new(plan.pad, plan.strip),
+                min: Vec2::new(plan.words, plan.strip),
                 max: Vec2::new(
-                    size.x - plan.pad,
-                    if finger.is_some() {
+                    size.x - plan.words,
+                    if small {
                         // To the glass's lower edge, which is over the sheet's.
                         size.y - 38.0 - 6.0
                     } else {
@@ -187,13 +184,14 @@ impl Paper {
                     },
                 ),
             },
-            compass: finger.is_none().then(|| {
+            compass: (!small).then(|| {
                 let min = Vec2::new(size.x * 0.09, plan.strip - 84.0);
                 Bounds {
                     min,
                     max: min + 78.0,
                 }
             }),
+            small,
             unit: 1.0,
         }
         .times(unit)
@@ -271,6 +269,22 @@ impl Paper {
 const CARTOUCHE: f32 = 386.0 / 1024.0;
 
 impl Plan {
+    fn of(window: Vec2, small: bool, three: bool, entering: bool) -> Self {
+        if !small {
+            let mut plan = Self::table(window);
+            if entering {
+                plan.strip -= 16.0;
+            }
+            return plan;
+        }
+        let mut plan = Self::phone(window, three);
+        if entering {
+            // The same for every dungeon, whose names stand still.
+            plan.strip = plan.sheet.max.y - plan.sheet.min.y - 136.0;
+        }
+        plan
+    }
+
     /// At a table: the whole sheet stands in the window.
     fn table(window: Vec2) -> Self {
         let low = window.y < 800.0;
@@ -285,9 +299,10 @@ impl Plan {
             scene: pick(96.0, 104.0),
             name: 14.0,
             lines: 2.0,
-            gap: pick(4.0, 6.0),
+            gap: pick(7.0, 8.0),
             apart: 150.0,
             pad: size.x * 0.097,
+            words: size.x * 0.097,
             top: pick(98.0, 110.0),
             strip: size.y - pick(156.0, 164.0),
             hall: 22.0,
@@ -311,9 +326,11 @@ impl Plan {
             scene: pick(60.0, 46.0),
             name: 11.5,
             lines: pick(2.0, 1.0),
-            gap: pick(4.0, 10.0),
+            gap: pick(8.0, 10.0),
             apart: pick(70.0, 130.0),
             pad: pick(108.0, 150.0),
+            // Clear of the tray's two buttons, which stand over any sheet.
+            words: 150.0,
             top: pick(112.0, 106.0),
             strip: size.y - pick(144.0, 136.0),
             hall: pick(13.0, 11.0),

@@ -56,6 +56,8 @@ pub(super) fn show(
         ))
         .id();
     head(commands, block, fonts, ring, bearer, lang, scale);
+    let row = crate::hud::ringmark::row(commands, ring.level(), scale);
+    commands.entity(block).add_child(row);
     for (index, ability) in (0_u8..).zip(baylee_core::ring::ABILITIES) {
         let in_force = index < ring.level();
         let line = commands
@@ -63,34 +65,12 @@ pub(super) fn show(
                 RingAbility { index, in_force },
                 Node {
                     width: percent(100),
-                    column_gap: px(8. * scale),
                     ..default()
                 },
                 Pickable::IGNORE,
                 ChildOf(block),
             ))
             .id();
-        let dot = 8. * scale;
-        commands.spawn((
-            Node {
-                width: px(dot),
-                height: px(dot),
-                flex_shrink: 0.0,
-                // Beside the middle of the sentence's first line.
-                margin: UiRect::top(px(5. * scale)),
-                border: UiRect::all(px(scale)),
-                border_radius: BorderRadius::MAX,
-                ..default()
-            },
-            BorderColor::all(palette::BRASS),
-            BackgroundColor(if in_force {
-                palette::BRASS
-            } else {
-                Color::NONE
-            }),
-            Pickable::IGNORE,
-            ChildOf(line),
-        ));
         // The sentence wraps in a box that takes the rest of the line: a text
         // that may shrink in a row shrinks to nothing.
         let words = commands
@@ -141,8 +121,6 @@ fn head(
             ChildOf(block),
         ))
         .id();
-    let mark = crate::hud::ringmark::plain(commands, 12. * scale);
-    commands.entity(line).add_child(mark);
     commands.spawn((
         Text::new(Phrase::RingTitle.fill(lang, &[&ring.level().to_string()])),
         tf_bold(fonts, 12. * scale),
@@ -176,7 +154,8 @@ mod tests {
     use baylee_core::ids::ObjectId;
 
     /// The sheet's last block over a view, as (ability, in force) and every
-    /// line it writes.
+    /// line it writes. Its row shows as many lit emblems as there are
+    /// abilities in force.
     fn written(temptations: u8, bearer: bool, completed: u8) -> (Vec<(u8, bool)>, Vec<String>) {
         let mut view = ViewBuilder::new(2)
             .with_battlefield(1, vec![token(7, 1, "Grizzly Bears", 2, 2)])
@@ -199,6 +178,13 @@ mod tests {
             .map(|line| (line.index, line.in_force))
             .collect();
         abilities.sort_unstable();
+        let lit = app
+            .world_mut()
+            .query::<&crate::hud::ringmark::Emblem>()
+            .iter(app.world())
+            .filter(|emblem| emblem.0 > 0)
+            .count();
+        assert_eq!(lit, abilities.iter().filter(|(_, on)| *on).count());
         let lines = app
             .world_mut()
             .query::<&Text>()
@@ -264,7 +250,7 @@ mod tests {
             let tall = app.world().get::<ComputedNode>(root).unwrap();
             let tall = tall.size().y * tall.inverse_scale_factor();
             assert!(
-                tall < 330.0 * scale,
+                tall < 380.0 * scale,
                 "the block is {tall} px tall at {width}"
             );
         }

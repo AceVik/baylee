@@ -2,7 +2,7 @@
 //! one, and the map a player opens to look at sends nothing at all.
 use super::press;
 use crate::Duel;
-use crate::input::dungeon::{keys, press_answer, press_card};
+use crate::input::dungeon::{keys, press_answer, press_card, show};
 use baylee_client_core::prefs::Keymap;
 use baylee_client_core::test_support::{ViewBuilder, token};
 use baylee_core::dungeon::Dungeon;
@@ -133,6 +133,53 @@ fn a_map_opened_to_look_takes_no_key_from_what_stands_before_it() {
     assert!(!key(duel, KeyCode::KeyD), "the granted actions have them");
     duel.granted_menu.open = false;
     assert!(key(duel, KeyCode::KeyD));
+}
+
+/// A question that comes while the graveyard's filter is typed into: the rest
+/// of the word goes on into the filter, its space included, and no room is
+/// taken, let alone entered.
+#[test]
+fn a_map_that_comes_up_mid_word_is_not_answered_by_the_word() {
+    use super::dialog_keys::{a_key, under_the_keyboard};
+    use bevy::input::keyboard::Key;
+    let mut duel = asking(&rooms());
+    duel.browser.open();
+    duel.browser.start_typing();
+    let (mut app, window) = under_the_keyboard(duel);
+    a_key(
+        &mut app,
+        window,
+        KeyCode::KeyD,
+        Key::Character("d".into()),
+        Some("d"),
+    );
+    a_key(&mut app, window, KeyCode::Space, Key::Space, Some(" "));
+    let mut duel = app.world_mut().resource_mut::<Duel>();
+    assert_eq!((chosen(&duel), duel.outbox().len()), (None, 0));
+    assert!(duel.browser.filter().starts_with('d'));
+    duel.browser.stop_typing();
+    a_key(
+        &mut app,
+        window,
+        KeyCode::KeyD,
+        Key::Character("d".into()),
+        Some("d"),
+    );
+    assert_eq!(chosen(app.world().resource::<Duel>()), Some(0));
+}
+
+/// A room's badge pressed while a question stands opens no map behind it,
+/// which would come up once the question is answered; folded away, the
+/// question's own comes back.
+#[test]
+fn no_map_opens_behind_a_question() {
+    let mut duel = asking(&rooms());
+    let folded = |duel: &Duel| duel.decision_fold.is_folded(duel.decision_seq());
+    show(&mut duel, Some(PlayerId::new(2)));
+    assert_eq!((duel.dungeons.open, folded(&duel)), (None, false));
+    duel.fold_decision();
+    show(&mut duel, Some(PlayerId::new(2)));
+    assert_eq!((duel.dungeons.open, folded(&duel)), (None, false));
 }
 
 /// Both digits of a hurried "2, 2" reach a map folded to its pill: the first

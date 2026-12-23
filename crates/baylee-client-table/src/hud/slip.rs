@@ -186,6 +186,8 @@ pub(super) struct Slip {
     pub kind: Option<String>,
     /// Whose it is.
     pub seat: String,
+    /// The level of the Ring it bears, shown as a row of emblems.
+    pub ring: Option<u8>,
     /// The sentence, or the whole printed body — **by paragraph**.
     ///
     /// Two levels and not one, because a card prints paragraphs and
@@ -238,6 +240,7 @@ pub(super) fn says(
                 |o| Phrase::StackAbility.fill(lang, &[&crate::face::name_of(o, view, faces.texts)]),
             );
             Some(Slip {
+                ring: None,
                 says: id,
                 kind: Some(kind),
                 // An ability on the stack is one sentence, which is one
@@ -271,6 +274,7 @@ pub(super) fn says(
                 return None;
             }
             Some(Slip {
+                ring: None,
                 says: id,
                 kind: None,
                 seat,
@@ -299,12 +303,14 @@ fn bearing_the_ring(
     };
     let mut slip = granted.or_else(|| {
         Some(Slip {
+            ring: None,
             says: id,
             kind: None,
             seat: statics.seat_name(view.object(id)?.controller).to_string(),
             blocks: Vec::new(),
         })
     })?;
+    slip.ring = Some(level);
     slip.kind = Some(Phrase::RingBearerLevel.fill(lang, &[&level.to_string()]));
     slip.blocks.splice(
         0..0,
@@ -351,6 +357,7 @@ fn granted(
         return None;
     }
     Some(Slip {
+        ring: None,
         says: id,
         kind: Some(Phrase::GrantedAbilities.text(lang).to_string()),
         seat: statics.seat_name(object.controller).to_string(),
@@ -442,22 +449,29 @@ fn across(lines: usize) -> f32 {
     (lines as f32 * WIPE_PER_LINE).clamp(WIPE_MIN, WIPE_MAX)
 }
 
+/// How large the Ring's stages are drawn on a sheet `width` wide.
+fn ring_scale(width: f32) -> f32 {
+    super::ringmark::row_scale(2.0f32.mul_add(-SLIP_PAD, width))
+}
+
 /// How tall the sheet will be, for the placement arithmetic that has to know
 /// before anything is laid out.
 ///
 /// An estimate, and it is allowed to be: [`super::hand::preview_place`] uses
 /// it to decide which side of the pointer the bubble opens on, and the node
 /// itself is laid out by `bevy_ui` from the text that is actually in it.
-pub(super) fn height(runs: &[Vec<Piece>], width: f32, heading: bool) -> f32 {
+pub(super) fn height(runs: &[Vec<Piece>], width: f32, slip: &Slip) -> f32 {
     #[allow(clippy::cast_precision_loss)]
     let body = lines(runs, width) as f32 * SLIP_LINE
         + (runs.len().saturating_sub(1)) as f32 * SLIP_PARA_GAP;
-    let head = if heading {
-        SLIP_HEAD_LINE + SLIP_ROW_GAP
-    } else {
-        0.0
-    };
-    SLIP_GAP + 2.0 * SLIP_PAD + head + body
+    let head = slip
+        .kind
+        .as_ref()
+        .map_or(0.0, |_| SLIP_HEAD_LINE + SLIP_ROW_GAP);
+    let row = slip.ring.map_or(0.0, |_| {
+        super::ringmark::ROW * ring_scale(width) + SLIP_ROW_GAP
+    });
+    SLIP_GAP + 2.0 * SLIP_PAD + head + row + body
 }
 
 /// Which part of the slip a node is, and therefore what the wash writes to
@@ -710,6 +724,10 @@ pub(super) fn spawn(
     }
     let heading = heading(commands, slip, pen, fonts);
     commands.entity(root).add_child(heading);
+    if let Some(level) = slip.ring {
+        let row = super::ringmark::row(commands, level, ring_scale(width));
+        commands.entity(root).add_child(row);
+    }
     let page = page(commands, runs, pen, fonts);
     commands.entity(root).add_child(page);
     root
@@ -1412,6 +1430,7 @@ mod tests {
         view.seats[0].ring_bearer = Some(bearer);
         let slip = slip_of(&view).expect("the Ring-bearer gets a slip");
         assert_eq!(slip.kind.as_deref(), Some("Ring-bearer · level 2"));
+        assert_eq!(slip.ring, Some(2));
         assert_eq!(paragraphs(&slip), baylee_core::ring::ABILITIES[..2]);
         view.seats[0].ring_bearer = None;
         assert!(slip_of(&view).is_none());
@@ -1483,23 +1502,36 @@ mod tests {
     /// makes it taller still. Both halves are what the placement reads.
     #[test]
     fn the_sheet_grows_with_what_is_on_it() {
+        let sheet = |kind: Option<&str>, ring| Slip {
+            says: ObjectId::new(31, 0),
+            kind: kind.map(str::to_owned),
+            seat: "Du".to_owned(),
+            ring,
+            blocks: Vec::new(),
+        };
+        let plain = sheet(None, None);
         let one = [para("Draw a card.")];
-        let bare = height(&one, 308.0, false);
-        let headed = height(&one, 308.0, true);
+        let bare = height(&one, 308.0, &plain);
+        let headed = height(&one, 308.0, &sheet(Some("Instant"), None));
         assert!(
             headed > bare,
             "a heading costs a row: {headed} against {bare}"
         );
+        let ringed = height(&one, 308.0, &sheet(Some("Instant"), Some(2)));
+        assert!(ringed >= headed + super::super::ringmark::ROW);
+        // A card held up small has a small sheet, and the four stages fit it.
+        let narrow = |ring| height(&one, 98.0, &sheet(Some("Instant"), ring));
+        assert!(narrow(Some(2)) - narrow(None) < super::super::ringmark::ROW);
         let long = [para(&"x".repeat(113))];
         assert!(
-            height(&long, 308.0, false) > bare,
+            height(&long, 308.0, &plain) > bare,
             "three lines are taller than one"
         );
         // And a second paragraph costs its own line *and* the gap between
         // them, which is the arithmetic the placement above the sheet
         // leaves room for.
         let two = [para("Draw a card."), para("Draw a card.")];
-        let apart = height(&two, 308.0, false);
+        let apart = height(&two, 308.0, &plain);
         assert!(
             (apart - bare - SLIP_LINE - SLIP_PARA_GAP).abs() < 0.01,
             "{apart} is {bare} plus a line and a gap"
@@ -1525,6 +1557,7 @@ mod tests {
             mana: Handle::default(),
         };
         let slip = Slip {
+            ring: None,
             says: ObjectId::new(31, 0),
             kind: None,
             seat: "Du".to_string(),

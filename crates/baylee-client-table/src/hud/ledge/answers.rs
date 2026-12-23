@@ -351,7 +351,8 @@ pub(super) fn confirmation_row(duel: &Duel, lang: Lang) -> Vec<(Says, String)> {
         Phrase::ConfirmOk
     };
     let mut answers = vec![say(PromptAction::Confirm, confirm)];
-    // On a dungeon's map the button says where it leads.
+    // Under a dungeon's map folded away the button says where it leads; the
+    // open map has it on its paper.
     if let Some((_, question)) =
         baylee_client_core::dungeonmap::Question::asked(interaction.pending())
         && let Some(place) = interaction.chosen_index().and_then(|at| question.place(at))

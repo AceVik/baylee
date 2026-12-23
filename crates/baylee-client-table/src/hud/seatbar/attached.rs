@@ -1468,7 +1468,7 @@ fn plate_icon(
 
 /// The glyph a detail is drawn with: the audited zone set for the four
 /// zones (`client_core::tableicons`), and the counters' own. `None` for the
-/// Ring, whose mark is a circle of ours ([`ringmark`](crate::hud::ringmark)).
+/// Ring, whose mark is a picture of ours ([`ringmark`](crate::hud::ringmark)).
 pub const fn detail_glyph(detail: Detail) -> Option<char> {
     use baylee_client_core::tableicons::{ENERGY, POISON, ZONES};
     Some(match detail {
@@ -1494,6 +1494,7 @@ fn plate_details(
     ink: Color,
     soft: Color,
 ) -> Entity {
+    let details = plate.on_the_line();
     let line = commands
         .spawn((
             Node {
@@ -1502,7 +1503,7 @@ fn plate_details(
                 flex_direction: FlexDirection::Row,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::SpaceEvenly,
-                column_gap: px(match plate.details.len() {
+                column_gap: px(match details.len() {
                     0..=5 => 6,
                     6 | 7 => 2,
                     _ => 1,
@@ -1514,7 +1515,7 @@ fn plate_details(
             Pickable::IGNORE,
         ))
         .id();
-    for detail in &plate.details {
+    for detail in &details {
         let loud = if detail.dangerous() {
             palette::DANGER
         } else {
@@ -1525,30 +1526,35 @@ fn plate_details(
                 Node {
                     flex_shrink: 0.0,
                     align_items: AlignItems::Center,
-                    column_gap: px(if plate.details.len() > 5 { 1 } else { 3 }),
+                    column_gap: px(if details.len() > 5 { 1 } else { 3 }),
                     ..default()
                 },
                 Pickable::IGNORE,
             ))
             .id();
-        let size = if plate.details.len() > 5 { 8.0 } else { 10.0 };
+        let size = if details.len() > 5 { 8.0 } else { 10.0 };
         let icon = if let Some(mark) = detail_glyph(*detail) {
             let ink = if detail.dangerous() { loud } else { soft };
             plate_icon(commands, fonts, mark, size, ink, ())
         } else {
-            commands
-                .entity(group)
-                .insert(crate::hud::ringmark::item(plate.player));
-            crate::hud::ringmark::outline(commands, plate.player, size * 1.2, 0.0)
+            let level = plate
+                .ring
+                .map_or(0, baylee_client_core::seatplate::Ring::level);
+            crate::hud::ringmark::mark(commands, plate.player, level, size * 1.6, None)
         };
         let number = commands
             .spawn((
                 Text::new(detail.number()),
-                tf(fonts, if plate.details.len() > 5 { 9.0 } else { 11.5 }),
+                tf(fonts, if details.len() > 5 { 9.0 } else { 11.5 }),
                 TextColor(loud),
                 Pickable::IGNORE,
             ))
             .id();
+        if matches!(detail, Detail::Ring(_)) {
+            commands
+                .entity(number)
+                .insert(crate::hud::ringmark::RingNumber(plate.player));
+        }
         if let Some(kind) = BaseDetail::from_detail(*detail) {
             commands.entity(number).insert(SeatDetailText {
                 player: plate.player,

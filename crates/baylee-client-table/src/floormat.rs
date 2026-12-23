@@ -32,7 +32,7 @@ pub const REACH: f32 = 0.10;
 /// block under the GL backend is rounded up to a multiple of sixteen.
 #[derive(Clone, Copy, Debug, Default, PartialEq, ShaderType)]
 pub struct FloorParams {
-    /// The offers, [`glow::OFFERS`] of the card's glow word.
+    /// What lights the felt, [`glow::FLOOR`] of the card's glow word.
     pub glow: u32,
     /// The clock: [`MOVING`](crate::cardmat::MOVING) or
     /// [`STILL`](crate::cardmat::STILL).
@@ -50,14 +50,13 @@ pub struct FloorMaterial {
 }
 
 impl FloorMaterial {
-    /// The light for the offers in `glow`, on the clock `motion`. Anything
-    /// in `glow` that is not an offer is left out: protection is not light
-    /// on the felt.
+    /// The light for `glow` on the clock `motion`. What does not lie on the
+    /// felt, a card's protection, is left out.
     #[must_use]
     pub fn new(glow: u32, motion: f32) -> Self {
         Self {
             params: FloorParams {
-                glow: glow & glow::OFFERS,
+                glow: glow & glow::FLOOR,
                 motion,
                 pad: UVec2::ZERO,
             },

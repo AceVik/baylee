@@ -85,7 +85,8 @@ fn upright(client: &Client, zone: &str, name: &str) -> Result<Target> {
     Ok(at(x, y))
 }
 
-/// How the map draws `room`: `Here`, `Ahead`, `Closed`, `Offered`, `Chosen`.
+/// How the map draws `room`: `Here`, `Walked`, `Next`, `Ahead`, `Closed`,
+/// `Offered`, `Chosen`.
 fn state_of(s: &Screen, room: usize) -> &str {
     s.at(&format!("/journeys/map/rooms/{room}/state"))
         .as_str()
@@ -119,7 +120,8 @@ fn launch(board: &str, hand: &str) -> Launch {
 fn the_ring_tempts_four_times_and_the_table_says_so() {
     let hand = "Birthday Escape; Birthday Escape; Birthday Escape; Birthday Escape";
     let board = "Island; Island; Island; Island; Grizzly Bears; Hill Giant; 1:Plains";
-    e2e::run_with(launch(board, hand), |client| {
+    let small = launch(board, hand).viewport(Viewport::DESKTOP_FLOOR);
+    e2e::run_with(small, |client| {
         client.play_the_house()?;
         client.press("K")?;
         let before = to_my_main_phase(client)?;
@@ -140,7 +142,21 @@ fn the_ring_tempts_four_times_and_the_table_says_so() {
                     .is_some_and(|stack| !stack.is_empty())
                     && s.at("/view/awaiting") == s.at("/view/seat")
             })?;
+            // The last of the four is watched at a tenth of its speed: the
+            // Ring tempts before it asks who bears it, and stands large over
+            // its player's plate while the question is already there.
+            if level == 4 {
+                client.timescale(0.1)?;
+            }
             client.press("Space")?;
+            if level == 4 {
+                client.wait_for("the Ring growing", Duration::from_secs(60), |s| {
+                    s.at("/journeys/ring/growing").as_u64() > Some(0)
+                })?;
+                std::thread::sleep(Duration::from_millis(3500));
+                client.screenshot("the-ring-tempts")?;
+                client.timescale(1.0)?;
+            }
             client.wait_until("the question for a Ring-bearer", |s| {
                 s.shows("Choose your Ring-bearer")
             })?;
@@ -194,8 +210,9 @@ fn hit(client: &Client, finger: bool, target: Target) -> Result<()> {
     }
 }
 
-/// Turns one Dungeon Map: its second ability, paid with the lands.
-fn venture(client: &Client, finger: bool) -> Result<Screen> {
+/// Turns one Dungeon Map: its second ability, paid with the lands, until it
+/// resolves.
+fn turn_a_map(client: &Client, finger: bool) -> Result<()> {
     to_my_main_phase(client)?;
     hit(client, finger, upright(client, "table", "Dungeon Map")?)?;
     let menu = client.wait_until("the map's abilities", |s| {
@@ -217,8 +234,40 @@ fn venture(client: &Client, finger: bool) -> Result<Screen> {
             && s.at("/view/awaiting") == s.at("/view/seat")
     })?;
     client.press("Space")?;
+    Ok(())
+}
+
+/// Turns one Dungeon Map and waits for the question on its map.
+fn venture(client: &Client, finger: bool) -> Result<Screen> {
+    turn_a_map(client, finger)?;
     client.wait_until("the map", |s| !s.at("/journeys/map").is_null())?;
     client.settled()
+}
+
+/// Until a map has come down and stands.
+const OPEN: Duration = Duration::from_millis(700);
+
+/// Goes to the last room, which asks nothing and whose effect completes the
+/// dungeon: a seal where its name stood, looked at a fifth as fast.
+fn complete_the_mine(client: &mut Client, finger: bool) -> Result<()> {
+    turn_a_map(client, finger)?;
+    client.wait_until("the last room's effect", |s| {
+        s.shows("4/4 Temple of Dumathoin")
+            && s.at("/view/awaiting") == s.at("/view/seat")
+            && s.at("/view/stack")
+                .as_array()
+                .is_some_and(|stack| !stack.is_empty())
+    })?;
+    client.timescale(0.2)?;
+    client.press("Space")?;
+    client.wait_for("the seal", Duration::from_secs(60), |s| {
+        s.at("/journeys/seals/0") == 0
+    })?;
+    std::thread::sleep(Duration::from_secs(3));
+    client.screenshot("completed")?;
+    client.timescale(1.0)?;
+    client.wait_until("the seal gone", |s| s.at("/journeys/seals/0").is_null())?;
+    Ok(())
 }
 
 fn walk_the_lost_mine(launch: Launch, finger: bool) {
@@ -234,15 +283,28 @@ fn walk_the_lost_mine(launch: Launch, finger: bool) {
 
         // Which dungeon: a chip each. The mouse, and then the button.
         let screen = venture(client, finger)?;
-        ensure!(state_of(&screen, 0) == "Ahead", "nobody is in it yet");
-        hit(client, finger, text("Tomb of Annihilation · 5 rooms"))?;
+        ensure!(state_of(&screen, 0) == "Next", "nobody is in it yet");
+        // A digit stands before each where there are keys.
+        let answer = |digit: usize, said: &str| {
+            text(if finger {
+                said.to_owned()
+            } else {
+                format!("{digit} · {said}")
+            })
+        };
+        hit(client, finger, answer(3, "Tomb of Annihilation · 5 rooms"))?;
         client.wait_until("the Tomb's own map", |s| {
             s.at("/journeys/map/rooms")
                 .as_array()
                 .is_some_and(|rooms| rooms.len() == 5)
         })?;
+        std::thread::sleep(OPEN);
         client.screenshot("which-dungeon")?;
-        hit(client, finger, text("Lost Mine of Phandelver · 7 rooms"))?;
+        hit(
+            client,
+            finger,
+            answer(1, "Lost Mine of Phandelver · 7 rooms"),
+        )?;
         client.wait_until("the Mine's map", |s| {
             s.shows("Enter Lost Mine of Phandelver")
         })?;
@@ -258,6 +320,7 @@ fn walk_the_lost_mine(launch: Launch, finger: bool) {
             "the fork: {}",
             screen.at("/journeys/map/rooms")
         );
+        std::thread::sleep(OPEN);
         client.screenshot("the-fork")?;
         client.press("D")?;
         client.wait_until("the first room taken", |s| state_of(s, 1) == "Chosen")?;
@@ -291,18 +354,29 @@ fn walk_the_lost_mine(launch: Launch, finger: bool) {
         })?;
 
         // The map to look at, from the dungeon's own card. On a phone the
-        // players' chips stand over the command zone and take the tap.
+        // players' chips stand over the command zone: there it is the room's
+        // name beside them, as tall as a finger.
         to_my_main_phase(client)?;
         if finger {
-            return Ok(());
+            let screen = client.wait_until("the room's name on the table", |s| {
+                s.at("/journeys/badges/0/player") == 0
+            })?;
+            let tall = screen.at("/journeys/badges/0/rect/3").as_f64();
+            ensure!(
+                tall.is_some_and(|tall| tall >= 44.0),
+                "the room's name is {tall:?} px tall"
+            );
+            client.tap(middle(screen.at("/journeys/badges/0/rect"))?)?;
+        } else {
+            client.click(card("Lost Mine of Phandelver — Dark Pool"))?;
         }
-        client.click(card("Lost Mine of Phandelver — Dark Pool"))?;
         let look = client.wait_until("the map to look at", |s| state_of(s, 4) == "Here")?;
         ensure!(look.at("/journeys/map/marker/room") == 4);
+        std::thread::sleep(OPEN);
         client.screenshot("a-look")?;
         client.press("Escape")?;
         client.wait_until("the map put away", |s| s.at("/journeys/map").is_null())?;
-        Ok(())
+        complete_the_mine(client, finger)
     });
 }
 

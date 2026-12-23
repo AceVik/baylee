@@ -24,9 +24,11 @@ use baylee_engine::choice::{CastModeDesc, CastModeKind, Pending};
 use baylee_view::PlayerView;
 use glam::Vec2;
 
+mod figures;
 mod kind;
 mod paper;
 
+pub use figures::{colour, signs};
 pub use kind::{ATLAS, Kind};
 pub use paper::Paper;
 
@@ -104,6 +106,18 @@ pub fn certain(dungeon: Dungeon, from: u8, to: u8) -> Vec<u8> {
                 || (reaches(dungeon, from, room) && !around(dungeon, from, to, room))
         })
         .collect()
+}
+
+/// How far through `dungeon` its `room` is: the column it stands in, and how
+/// many there are. The room's index says nothing of the sort, because no route
+/// passes them all.
+#[must_use]
+pub fn progress(dungeon: Dungeon, room: u8) -> (usize, usize) {
+    let columns = columns(dungeon);
+    let at = columns
+        .iter()
+        .position(|cells| cells.contains(&Cell::Room(room)));
+    (at.map_or(1, |at| at + 1), columns.len())
 }
 
 /// A player in a dungeon.
@@ -444,6 +458,30 @@ impl Walk {
         let t = (self.age / WALK).clamp(0.0, 1.0);
         t * t * (3.0 - 2.0 * t)
     }
+
+    /// A light that swells and goes once on the way, 0 to 1 and back.
+    #[must_use]
+    pub fn pulse(&self) -> f32 {
+        ((self.age / WALK).clamp(0.0, 1.0) * std::f32::consts::PI)
+            .sin()
+            .max(0.0)
+    }
+
+    /// Seconds since the marker stood in its new room, below zero while it is
+    /// on its way.
+    #[must_use]
+    pub fn since_arrival(&self) -> f32 {
+        self.age - WALK
+    }
+}
+
+/// What one view moved through the dungeons.
+#[derive(Clone, Default, PartialEq, Eq, Debug)]
+pub struct Steps {
+    /// Who went on to another room.
+    pub walked: Vec<PlayerId>,
+    /// Who completed a dungeon.
+    pub completed: Vec<PlayerId>,
 }
 
 /// The room last seen of every player in a dungeon, and the markers moving.
@@ -453,38 +491,60 @@ impl Walk {
 #[derive(Clone, Default, Debug)]
 pub struct Walks {
     last: Vec<Traveller>,
-    walks: Vec<Walk>,
+    /// How many dungeons every player had completed.
+    completed: Vec<(PlayerId, u8)>,
+    /// The markers moving.
+    moving: Vec<Walk>,
     /// Every route watched, by the dungeon it leads through.
     routes: Vec<(ObjectId, Vec<u8>)>,
 }
 
 impl Walks {
     /// Takes a new view. A player seen in a dungeon for the first time has
-    /// walked nowhere, and neither has one who entered another dungeon.
-    pub fn read(&mut self, view: &PlayerView) {
+    /// walked nowhere, and neither has one who entered another dungeon. Says
+    /// who went on and who completed one.
+    pub fn read(&mut self, view: &PlayerView) -> Steps {
+        let mut steps = Steps::default();
+        for seat in &view.seats {
+            let count = seat.dungeons_completed;
+            match self
+                .completed
+                .iter_mut()
+                .find(|(who, _)| *who == seat.player)
+            {
+                Some((_, last)) => {
+                    if count > std::mem::replace(last, count) {
+                        steps.completed.push(seat.player);
+                    }
+                }
+                None => self.completed.push((seat.player, count)),
+            }
+        }
         let now = travellers(view);
         self.routes
             .retain(|(dungeon, _)| now.iter().any(|at| at.object == *dungeon));
         for at in &now {
-            self.follow(at);
+            self.follow(*at);
             let Some(was) = self.last.iter().find(|was| was.player == at.player) else {
                 continue;
             };
             if was.object == at.object && reaches(at.dungeon, was.room, at.room) {
-                self.walks.retain(|walk| walk.player != at.player);
-                self.walks.push(Walk {
+                self.moving.retain(|walk| walk.player != at.player);
+                self.moving.push(Walk {
                     player: at.player,
                     from: was.room,
                     age: 0.0,
                 });
+                steps.walked.push(at.player);
             }
         }
         self.last = now;
+        steps
     }
 
     /// Writes `at`'s step into the route it is on. A route that does not lead
     /// here (a first view, a replay turned back) is told afresh.
-    fn follow(&mut self, at: &Traveller) {
+    fn follow(&mut self, at: Traveller) {
         let known = self.routes.iter_mut().find(|(of, _)| *of == at.object);
         let Some((_, route)) = known else {
             self.routes
@@ -514,22 +574,22 @@ impl Walks {
 
     /// Moves every marker `dt` seconds on and drops the ones long arrived.
     pub fn tick(&mut self, dt: f32) {
-        for walk in &mut self.walks {
+        for walk in &mut self.moving {
             walk.age += dt;
         }
-        self.walks.retain(|walk| walk.age < LIT);
+        self.moving.retain(|walk| walk.age < LIT);
     }
 
     /// Whether every marker stands.
     #[must_use]
     pub const fn is_empty(&self) -> bool {
-        self.walks.is_empty()
+        self.moving.is_empty()
     }
 
     /// `player`'s, if it has just moved.
     #[must_use]
     pub fn of(&self, player: PlayerId) -> Option<&Walk> {
-        self.walks.iter().find(|walk| walk.player == player)
+        self.moving.iter().find(|walk| walk.player == player)
     }
 }
 

@@ -828,7 +828,13 @@ fn spawn_bar(
                     // The smallest bar has no items: the bare ring stands
                     // round its swatch, and the sheet says the level.
                     if density == Density::Mark && seat.ring_level() > 0 {
-                        let ring = crate::hud::ringmark::on_a_mark(commands, player, width, height);
+                        let ring = crate::hud::ringmark::on_a_mark(
+                            commands,
+                            player,
+                            seat.ring_level(),
+                            width,
+                            height,
+                        );
                         commands.entity(node).add_child(ring);
                     }
                     node
