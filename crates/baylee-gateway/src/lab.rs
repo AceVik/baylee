@@ -541,6 +541,7 @@ pub(crate) async fn create(
         game.seats = seats;
         game.house_rules = rules(free_mulligans, body.decision_timeout_secs);
         game.allow_spectators = false;
+        game.spectators_said = Some(false);
         // A password nobody holds: the room is joined only through its
         // chairs' tickets.
         game.password_hash = Some(auth::token_hash(&auth::new_token()));

@@ -59,6 +59,7 @@ pub(crate) fn leave_waiting_rooms(state: &Shared, account_id: &str) -> usize {
         .lock()
         .leave_waiting_rooms(account_id, auth::now_secs());
     for id in &left {
+        state.social.close_invites_of(id, account_id);
         chair::revoke(state, id, account_id);
     }
     if !left.is_empty() {

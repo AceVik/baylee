@@ -68,8 +68,8 @@ pub(crate) struct CreateGameBody {
     /// What the table is called in the list.
     #[serde(default)]
     name: String,
-    /// @description A password for the room; empty or absent leaves it
-    /// open. Not read for `mode: ai`.
+    /// @description A password for the room, of at most 128 bytes; empty or
+    /// absent leaves it open. Not read for `mode: ai`.
     /// @internal
     /// A password for the room. Empty or absent leaves it open.
     #[serde(default)]
@@ -103,10 +103,10 @@ pub(crate) struct CreateGameBody {
     #[serde(default)]
     ai: Option<String>,
     /// @description Whether signed-in players who hold no chair may watch
-    /// the game; on when absent.
+    /// the game. When absent, they may unless the room has a password.
     /// @internal
     /// Whether players who hold no chair may watch (`docs/protocol.md`
-    /// §"Spectators"). On when absent.
+    /// §"Spectators"). When absent, on unless the room has a password.
     #[serde(default)]
     allow_spectators: Option<bool>,
 }
@@ -122,7 +122,7 @@ pub(crate) struct CreateGameBody {
 /// @tag Lobby
 /// @security bearer
 /// @insert `SessionRefusals`
-/// @return 400: `$ErrorBody` "No deck for `mode: ai` (`pick a deck first`), an unknown difficulty or clock, a clock out of bounds, a chair count outside 2 to 8, or a deck that does not load"
+/// @return 400: `$ErrorBody` "No deck for `mode: ai` (`pick a deck first`), an unknown difficulty or clock, a clock out of bounds, a chair count outside 2 to 8, a password over 128 bytes, or a deck that does not load"
 /// @return 403: `$ErrorBody` "The account is banned (`ban`) or must accept the terms first (`terms_required`), or the deck is someone else's (`not your deck`)"
 /// @return 404: `$ErrorBody` "No such deck"
 /// @return 409: `$ErrorBody` "The deck holds a card blocked on this gateway, or the caller is still playing a running game"
@@ -210,6 +210,7 @@ pub(crate) async fn create_game(
             "a table seats between two and eight",
         ));
     }
+    let lock = crate::door::lock(&body.password)?;
     let facts = state.pool_table().await;
     {
         let mut lobby = state.lobby.lock();
@@ -231,8 +232,9 @@ pub(crate) async fn create_game(
         game.seats[0].central_session = central_session;
         game.review_decks(facts.as_ref(), Some(0));
         game.house_rules = house_rules;
-        game.allow_spectators = body.allow_spectators.unwrap_or(true);
-        game.password_hash = crate::door::lock(&body.password);
+        game.password_hash = lock;
+        game.spectators_said = body.allow_spectators;
+        game.settle_spectators();
         lobby.games.insert(game_id.clone(), game);
     }
     state.lobby_moved();
@@ -1062,8 +1064,7 @@ pub(crate) async fn leave_game(
         return Err(err(StatusCode::NOT_FOUND, "you are not at this table"));
     }
     drop(lobby);
-    let tell = state.social.invites.lock().close_left(&id, &account_id);
-    state.social.tell(tell);
+    state.social.close_invites_of(&id, &account_id);
     chair::revoke(&state, &id, &account_id);
     crate::seathost::stop_unseated(&state);
     state.lobby_moved();

@@ -1,6 +1,6 @@
 //! Host-only, atomic edits of a waiting room.
 use crate::{
-    ErrorBody, Shared, auth, authed, err, err_saying, listing, lobby, routes::LobbyListing,
+    ErrorBody, Shared, authed, door, err, err_saying, listing, lobby, routes::LobbyListing,
 };
 use axum::{
     Json,
@@ -48,13 +48,10 @@ pub(crate) async fn configure(
             .name
             .chars()
             .any(|c| c.is_control() || crate::is_bidi_control(c))
-        || body.password.as_ref().is_some_and(|p| p.len() > 128)
     {
-        return Err(err(
-            StatusCode::BAD_REQUEST,
-            "room name or password is too long",
-        ));
+        return Err(err(StatusCode::BAD_REQUEST, "room name is too long"));
     }
+    let lock = body.password.as_deref().map(door::lock).transpose()?;
     // Another setup reads every deck by other rules: worked out here, so that
     // the change below only looks it up.
     let table = {
@@ -115,8 +112,9 @@ pub(crate) async fn configure(
         game.name = body.name;
         game.setup = body.setup;
         game.review_decks(facts.as_ref(), None);
-        if let Some(password) = body.password {
-            game.password_hash = (!password.is_empty()).then(|| auth::token_hash(&password));
+        if let Some(lock) = lock {
+            game.password_hash = lock;
+            game.settle_spectators();
         }
         if rules_changed {
             for seat in &mut game.seats {

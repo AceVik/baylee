@@ -3628,7 +3628,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/DraftLobby"
         "400":
-          description: Invalid source or request
+          description: Invalid source or request, or a password over 128 bytes
           content:
             application/json:
               schema:
@@ -4039,7 +4039,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/SeatGrant"
         "400":
-          description: "No deck for `mode: ai` (`pick a deck first`), an unknown difficulty or clock, a clock out of bounds, a chair count outside 2 to 8, or a deck that does not load"
+          description: "No deck for `mode: ai` (`pick a deck first`), an unknown difficulty or clock, a clock out of bounds, a chair count outside 2 to 8, a password over 128 bytes, or a deck that does not load"
           content:
             application/json:
               schema:
@@ -8893,7 +8893,7 @@ components:
           description: "What the room is called in the list; the first 60 characters are kept, and an empty name lists it under its host's. Not read for `mode: ai`."
         password:
           type: string
-          description: "A password for the room; empty or absent leaves it open. Not read for `mode: ai`."
+          description: "A password for the room, of at most 128 bytes; empty or absent leaves it open. Not read for `mode: ai`."
         clock:
           type:
           - string
@@ -8937,7 +8937,9 @@ components:
           type:
           - boolean
           - "null"
-          description: Whether signed-in players who hold no chair may watch the game; on when absent.
+          description: >-
+            Whether signed-in players who hold no chair may watch the game. When absent,
+            they may unless the room has a password.
       description: "A game against the house AI (`mode: ai`), or a room the caller hosts."
     CreateLab:
       type: object

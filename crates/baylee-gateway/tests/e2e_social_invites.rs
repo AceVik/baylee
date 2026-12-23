@@ -573,6 +573,30 @@ async fn an_invite_ends_when_its_inviter_leaves_and_another_players_stands() {
     assert_eq!(with(&by_bob), 200);
 }
 
+#[tokio::test]
+async fn a_player_who_quits_takes_their_invites_and_leaves_the_room_to_the_others() {
+    let gw = spawn_gateway("social_invites_depart");
+    let port = gw.port;
+    let ann = account(port, "ann");
+    let bob = account(port, "bob");
+    let cat = account(port, "cat");
+    befriend(port, &ann, &cat);
+    befriend(port, &bob, &cat);
+    let cat_device = device(port, &cat, 3);
+    let (mut cat_ws, _) = open(port, &cat, &cat_device).await;
+    let kitchen = room(port, &ann, 4, "other");
+    let word = serde_json::json!({ "password": "other" });
+    assert_eq!(join(port, &kitchen, &bob, &word).0, 200);
+    let by_ann = created(invite(port, &ann, &cat, &kitchen));
+    let by_bob = created(invite(port, &bob, &cat, &kitchen));
+    let quit = http(port, "POST", "/lobby/depart", Some(&ann.session), "");
+    assert_eq!(quit.0, 204, "{}", quit.1);
+    assert_eq!(invite_gone(&mut cat_ws, &by_ann).await, None);
+    let with = |id: &str| join(port, &kitchen, &cat, &serde_json::json!({ "invite": id })).0;
+    assert_eq!(with(&by_ann), 403);
+    assert_eq!(with(&by_bob), 200);
+}
+
 /// Whichever comes first, no invite is left to a draft its inviter is not in.
 #[tokio::test]
 async fn an_invite_sent_while_its_inviter_leaves_does_not_stay() {
