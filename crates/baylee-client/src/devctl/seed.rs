@@ -69,7 +69,7 @@ struct Seed {
 /// "tables":2,"tasks":"new","tower":"closed","news":"draft"}`. Every place is
 /// open unless it is said to be `closed`, `sign-in`, `unreachable` or
 /// `missing`. `"sheet":[["The long table","Commander · 2 of 4"]]` are the
-/// lines on Play's step.
+/// lines on Play's step, and `"book"` the guest book's pages.
 #[derive(serde::Deserialize, Default)]
 #[serde(default)]
 struct SeededHome {
@@ -87,6 +87,65 @@ struct SeededHome {
     news: String,
     /// Lines of the sheet of open tables: a name and what is said of it.
     sheet: Option<Vec<(String, String)>>,
+    /// The pages of the opened guest book.
+    book: Option<SeededBook>,
+}
+
+/// The guest book's pages for `/seed`, beside what the home says already:
+/// `{"tag":"#0042","deck":["Elves of the Glade","Commander"],
+/// "record":[48,27,6],"seals":[12,3,2],"portrait":true}`. The three seals are
+/// for daily and weekly challenges and for the Tower; `"offline":true` is the
+/// book of somebody who is not connected.
+#[derive(serde::Deserialize, Default)]
+#[serde(default)]
+struct SeededBook {
+    offline: bool,
+    tag: Option<String>,
+    deck: Option<(String, String)>,
+    record: Option<(u32, u32, u32)>,
+    seals: Option<(u64, u64, u64)>,
+    portrait: bool,
+}
+
+impl SeededBook {
+    fn book(
+        self,
+        page: Option<&baylee_client_core::lobby::home::Page>,
+    ) -> baylee_client_core::lobby::home::book::Book {
+        use baylee_client_core::challenges::api::Tier;
+        use baylee_client_core::lobby::home::News;
+        use baylee_client_core::lobby::home::book::{Book, Deck, Honour, Line, Record, Seal};
+        let news = page.and_then(|page| page.news.clone());
+        let seal = |of, tier, count| Seal { of, tier, count };
+        Book {
+            connected: !self.offline,
+            name: page.map(|page| page.name.clone()).unwrap_or_default(),
+            tag: self.tag,
+            rank: page.and_then(|page| page.rank.clone()),
+            waits: news
+                .clone()
+                .filter(|news| matches!(news, News::Game | News::Table | News::Draft)),
+            deck: self.deck.map(|(name, format)| Deck { name, format }),
+            news: news
+                .filter(|news| matches!(news, News::Version(_)))
+                .map(|news| news.text(baylee_client_core::i18n::Lang::En)),
+            seals: self.seals.map_or_else(Vec::new, |(day, week, tower)| {
+                vec![
+                    seal(Honour::Daily, Tier::Gold, day),
+                    seal(Honour::Weekly, Tier::Silver, week),
+                    seal(Honour::Tower, Tier::Obsidian, tower),
+                ]
+            }),
+            record: self
+                .record
+                .map(|(games, won, streak)| Record { games, won, streak }),
+            ways: if self.offline {
+                vec![Line::Decks, Line::Connect]
+            } else {
+                vec![Line::Profile, Line::Games, Line::Decks, Line::Customize]
+            },
+        }
+    }
 }
 
 impl SeededHome {
@@ -99,9 +158,16 @@ impl SeededHome {
             locked: false,
         };
         let sheet = self.sheet.take();
+        let book = self.book.take();
+        let says = self.says();
         crate::lobby::home::Staged {
             sheet: sheet.map(|lines| lines.into_iter().enumerate().map(line).collect()),
-            says: self.says(),
+            face: book
+                .as_ref()
+                .is_some_and(|book| book.portrait)
+                .then_some("scenes/baylee-guardian.png"),
+            book: book.map(|book| book.book(says.page.as_ref())),
+            says,
         }
     }
 

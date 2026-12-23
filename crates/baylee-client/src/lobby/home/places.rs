@@ -24,6 +24,7 @@ const fn order_of(view: View) -> &'static str {
     match view {
         View::Home => orders::HOME.name,
         View::Close => orders::STEP.name,
+        View::Book => orders::BOOK.name,
     }
 }
 
@@ -53,6 +54,7 @@ pub(in crate::lobby) struct Ways {
     pub(in crate::lobby) ranked: Option<Way>,
     pub(in crate::lobby) adventure: Option<Way>,
     pub(in crate::lobby) profile: Option<Way>,
+    pub(in crate::lobby) customize: Option<Way>,
 }
 
 /// What a press on this thing does now.
@@ -76,13 +78,11 @@ pub(super) fn press_of(place: Place, state: &LobbyState, ways: &Ways) -> Option<
         Place::Play => Some(Press::Hub(HubPress::Tab(Hub::Tables))),
         Place::Ranked => way(ways.ranked),
         Place::Adventure => way(ways.adventure),
-        Place::Profile => {
-            if state.lobby.offline() || state.lobby.guest() {
-                Some(Press::Hub(HubPress::SignOut))
-            } else {
-                way(ways.profile)
-            }
+        // A guest has nothing to read there, and signs in instead.
+        Place::Profile if state.lobby.guest() && !state.lobby.offline() => {
+            Some(Press::Hub(HubPress::SignOut))
         }
+        Place::Profile => Some(Press::Hub(HubPress::Book(super::BookPress::Open))),
         Place::Tower => Some(Press::Echoes(crate::lobby::echoes::Action::Open)),
         Place::Tasks => Some(Press::Hub(HubPress::Tab(Hub::Challenges))),
     }
@@ -263,6 +263,32 @@ pub(super) fn on_the_step(
     }
 }
 
+/// Where an arrow leads from this stop of the book: along its lines, along the
+/// beam, and from one to the other.
+fn in_the_book(
+    book: &baylee_client_core::lobby::home::book::Book,
+    at: &'static str,
+    step: Step,
+    has: impl Fn(&str) -> bool,
+) -> Option<&'static str> {
+    use baylee_client_core::lobby::home::book::Line;
+    if let Some(line) = Line::ALL.into_iter().find(|line| line.id() == at) {
+        return match (book.leads(line, step), step) {
+            (Some(next), _) => Some(next.id()),
+            (None, Step::Up) => Some("back"),
+            (None, _) => None,
+        };
+    }
+    let beam = super::beam::STEP_ORDER;
+    let i = beam.iter().position(|id| *id == at)?;
+    match step {
+        Step::Left => beam[..i].iter().rev().copied().find(|id| has(id)),
+        Step::Right => beam[i + 1..].iter().copied().find(|id| has(id)),
+        Step::Up => None,
+        Step::Down => Some(book.first().id()),
+    }
+}
+
 /// The arrows go from object to object, as they lie on the table, and up
 /// onto the beam over it.
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
@@ -272,11 +298,12 @@ pub(super) fn arrows(
     (home, state, said): (Res<Home>, Res<LobbyState>, Res<Said>),
     stops: Query<(Entity, &Stop, &On)>,
     others: Query<(Entity, &Stop), Without<On>>,
-    seen: Query<&InheritedVisibility>,
+    (seen, pages): (Query<&InheritedVisibility>, Query<&super::book::Pages>),
     mut focus: ResMut<InputFocus>,
     mut visible: ResMut<InputFocusVisible>,
 ) {
-    if stops.is_empty() || state.header_menu.is_some() || state.menu.is_some() {
+    let book = pages.iter().next().filter(|_| home.book);
+    if stops.is_empty() && book.is_none() || state.header_menu.is_some() || state.menu.is_some() {
         keys.clear();
         return;
     }
@@ -303,6 +330,24 @@ pub(super) fn arrows(
             Key::ArrowDown => Step::Down,
             _ => continue,
         };
+        if let Some(book) = book {
+            let all = || {
+                others
+                    .iter()
+                    .filter(|(at, stop)| stop.table == orders::BOOK.name && shown(*at))
+            };
+            let here = all().find(|(entity, _)| focus.get() == Some(*entity));
+            let Some((_, here)) = here else {
+                continue;
+            };
+            let has = |id: &str| all().any(|(_, stop)| stop.id == id);
+            let next = in_the_book(book.says(), here.id, step, has);
+            if let Some((entity, _)) = next.and_then(|id| all().find(|(_, stop)| stop.id == id)) {
+                focus.set(entity, FocusCause::Navigated);
+            }
+            visible.0 = true;
+            continue;
+        }
         if home.step {
             let all = || {
                 stops

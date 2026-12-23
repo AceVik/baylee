@@ -2,6 +2,7 @@
 //! never grants access to an account's Tower or Daily/Weekly records.
 use crate::insignia::Motif;
 use baylee_client_core::i18n::Phrase;
+use baylee_client_core::lobby::home::book::{Honour, Seal};
 use baylee_client_core::{
     challenges::api as challenge, echoes::awards_api as echoes, tower::api as tower,
 };
@@ -135,6 +136,28 @@ impl Collection {
         let groups = [challenge, tower, echoes];
         let failed = groups.iter().any(Option::is_none);
         Self { groups, failed }
+    }
+
+    /// The three of them the guest book shows as seals.
+    pub fn seals(&self) -> Vec<Seal> {
+        [
+            (Honour::Daily, Motif::Challenge(challenge::BadgeKind::Daily)),
+            (
+                Honour::Weekly,
+                Motif::Challenge(challenge::BadgeKind::Weekly),
+            ),
+            (Honour::Tower, Motif::Echoes(echoes::BadgeKind::Ascents)),
+        ]
+        .into_iter()
+        .filter_map(|(of, kind)| {
+            let mut medals = self.groups.iter().flatten().flatten();
+            medals.find(|m| m.kind == kind).map(|m| Seal {
+                of,
+                tier: m.tier,
+                count: m.count,
+            })
+        })
+        .collect()
     }
 
     pub fn merge(&mut self, latest: Self) {

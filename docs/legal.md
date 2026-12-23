@@ -2050,6 +2050,7 @@ cards on the table lie with their backs up; the back is an invented grey
 ornament and not Magic's. The plates and labels are painted empty, and the
 client writes on them with its own fonts. The view of the same table from close
 behind Play, with a deck box, wrapped packs without a mark and a bell, was made
-the same way from that picture. Terms and limits are those of the
+the same way from that picture, and so was the open guest book seen from above,
+whose pages are painted blank. Terms and limits are those of the
 section above: material of uncertain copyright status that may be used here,
 no exclusive right claimed, and none of it trains a model.

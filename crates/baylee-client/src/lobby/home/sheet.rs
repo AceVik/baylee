@@ -18,6 +18,7 @@ use baylee_client_core::lobby::home::{Area, Fit};
 use baylee_client_kit::elide::ElideText;
 use baylee_client_kit::scroll::WheelScrolls;
 use bevy::input_focus::{InputFocus, InputFocusVisible};
+use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 
 /// The room of the sentence for no table: two lines, in type sizes.
@@ -25,7 +26,7 @@ const NOBODY: f32 = 2.7;
 /// How far it lies from straight, in degrees.
 const TURN: f32 = -0.4;
 /// A line under the pointer.
-const TOUCHED: Color = Color::srgba(0.36, 0.22, 0.06, 0.14);
+pub(super) const TOUCHED: Color = Color::srgba(0.36, 0.22, 0.06, 0.14);
 /// Between two lines.
 const RULE: Color = Color::srgba(0.36, 0.22, 0.06, 0.22);
 /// The small plate at a line's end.
@@ -180,7 +181,7 @@ pub(super) fn write(
     draw(&mut commands, &fonts, sheet, papers.as_deref(), at);
 }
 
-fn words(fonts: &UiFonts, face: Face, text: &str, size: f32, ink: Color) -> impl Bundle {
+pub(super) fn words(fonts: &UiFonts, face: Face, text: &str, size: f32, ink: Color) -> impl Bundle {
     (
         Text::new(text),
         font_of(fonts, face, text, size),
@@ -290,7 +291,7 @@ fn draw(
     commands.entity(all).insert((
         Press::Play(PlayPress::AllTables),
         Stop::new(orders::STEP.name, "all"),
-        Inked,
+        Inked(BorderColor::DEFAULT),
         BorderColor::DEFAULT,
         Pickable::default(),
         BackgroundColor(Color::NONE),
@@ -381,7 +382,10 @@ fn row(
                 u8::try_from(at).unwrap_or(u8::MAX),
             ),
             OwnArrows,
-            Inked,
+            Inked(BorderColor {
+                top: RULE,
+                ..BorderColor::DEFAULT
+            }),
             Node {
                 height: px(m.pitch),
                 flex_shrink: 0.0,
@@ -502,16 +506,18 @@ pub(super) fn count_below(
 }
 
 /// A stop on the paper: where the keys are is drawn round it in ink, never as
-/// the kit's bright ring.
+/// the kit's bright ring. It holds the lines that stand there at rest.
 #[derive(Component, Clone, Copy)]
-pub(super) struct Inked;
+pub(super) struct Inked(pub(super) BorderColor);
 
-/// Draws the ink where the keys are, and the hairline over every other line.
+/// Draws the ink where the keys are, and darkens a line's own hairline under
+/// the pointer.
+#[allow(clippy::type_complexity)] // one query, and what is new to it
 pub(super) fn ink(
     focus: Option<Res<InputFocus>>,
     visible: Option<Res<InputFocusVisible>>,
-    mut stops: Query<(Entity, &Stop, &mut BorderColor), With<Inked>>,
-    new: Query<(), Added<Inked>>,
+    mut stops: Query<(Entity, &Inked, Option<&Hovered>, &mut BorderColor)>,
+    new: Query<(), (With<Inked>, Or<(Added<Inked>, Changed<Hovered>)>)>,
 ) {
     let (Some(focus), Some(visible)) = (focus, visible) else {
         return;
@@ -519,17 +525,23 @@ pub(super) fn ink(
     if !(focus.is_changed() || visible.is_changed() || !new.is_empty()) {
         return;
     }
-    for (entity, stop, mut edge) in &mut stops {
-        edge.set_if_neq(if visible.0 && focus.get() == Some(entity) {
-            BorderColor::all(INK)
-        } else if stop.id == "open" {
-            BorderColor {
-                top: RULE,
-                ..BorderColor::DEFAULT
+    for (entity, rest, hovered, mut edge) in &mut stops {
+        let mut next = rest.0;
+        if visible.0 && focus.get() == Some(entity) {
+            next = BorderColor::all(INK);
+        } else if hovered.is_some_and(Hovered::get) {
+            for side in [
+                &mut next.top,
+                &mut next.right,
+                &mut next.bottom,
+                &mut next.left,
+            ] {
+                if side.alpha() > 0.0 {
+                    *side = INK;
+                }
             }
-        } else {
-            BorderColor::DEFAULT
-        });
+        }
+        edge.set_if_neq(next);
     }
 }
 

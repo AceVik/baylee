@@ -8,6 +8,7 @@ use crate::shellkit::header::Reach;
 use crate::update::{Shown, UpdateNotice};
 use baylee_client_core::challenges::api;
 use baylee_client_core::i18n::Phrase;
+use baylee_client_core::lobby::home::book::Book;
 use baylee_client_core::lobby::home::step::{self, Waiting};
 use baylee_client_core::lobby::home::{Left, News, Page, Place, Says, Stand, Tasks, Why};
 use baylee_client_core::lobby::strips::{self, Strip};
@@ -68,6 +69,10 @@ pub(crate) struct Staged {
     pub(crate) says: Says,
     /// The lines of the sheet on Play's step; `None` leaves them the lobby's.
     pub(crate) sheet: Option<Vec<Waiting>>,
+    /// The guest book's pages, opened; `None` leaves them the lobby's.
+    pub(crate) book: Option<Book>,
+    /// The picture in the book's oval, by its place among the client's own.
+    pub(crate) face: Option<&'static str>,
 }
 
 fn now() -> i64 {

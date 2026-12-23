@@ -13,7 +13,7 @@ only place that does.
 | The deck box | Play | Play's step (below) |
 | The shield | Ranked | the Ranked page |
 | The map | Adventure | the world, or asks a silent one again |
-| The guest book | Profile | the player's page; for a guest the way to sign in |
+| The guest book | Profile | the opened book (below); for a guest the way to sign in |
 | The tower | Tower Echoes | the Tower |
 | The hourglass | Challenges | Daily and Weekly |
 
@@ -41,6 +41,19 @@ watching. `lobby::home::step` in the core says what lies where and what the
 lines are, `home/sheet.rs` draws them. Smaller windows have no step: there
 `Hub::Tables` is the page of all tables.
 
+**The guest book.** It opens on the table (`LobbyState::book`, `View::Book`):
+the same book from straight above, with a few lines of ink on its two pages. It
+is a front page and no second profile: it says whose book it is (portrait,
+name, rank), what waits for the player, the chosen deck, what another version
+brings, the medals for Daily, Weekly and the Tower as wax seals, and the
+numbers of the profile's own card. Every line that leads somewhere leads to a
+page that exists: records, games and replays, decks, the profile's look. Those
+pages come up over the open book, and the way back from them is the book.
+Without a connection it keeps the deck and the way to connect, and says where
+the rest is. `lobby::home::book` in the core says what lies where and which
+line the arrows find, `home/book.rs` writes it. Smaller windows have no book:
+there Profile opens the player's page.
+
 **Its parts.** `baylee_client_core::lobby::home` decides what lies where, which
 windows are covered, what the words are and how the light moves, and is tested
 without a renderer; `lobby/home/` in the client draws it. The picture, its lit
@@ -66,8 +79,8 @@ the beam needs no platform test.
 
 **Pages.** A page comes up over the home, which stays behind it, moved in
 towards the object that was pressed and without its words. Escape leads back
-one step at a time, from a page of Play's to the step and from there to the
-home, and the focus stands again on the thing the page was opened from.
+one step at a time, from a page of Play's to the step, from a page of the
+book's to the book, and from there to the home, and the focus stands again on the thing the page was opened from.
 
 **Without a connection** Play stays, and the book offers to connect; places
 that need the gateway or Baylee Central say so on their slips. The beam names

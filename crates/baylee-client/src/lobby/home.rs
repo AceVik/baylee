@@ -10,6 +10,7 @@
 
 pub(super) mod again;
 pub(super) mod beam;
+mod book;
 mod facts;
 mod light;
 mod paper;
@@ -22,6 +23,8 @@ mod tests;
 mod words;
 
 pub(super) use baylee_client_core::lobby::home::{Stand, Why};
+pub(super) use book::Seals;
+pub(crate) use book::{BookPress, Opened};
 pub(super) use facts::Rank;
 pub(crate) use facts::Staged;
 pub(super) use light::Heat;
@@ -44,8 +47,10 @@ pub(crate) struct Home {
     pub(super) front: bool,
     /// Whether Play's step is, the table from close.
     pub(super) step: bool,
-    /// Which of the two paintings lies behind the page.
+    /// Which of the paintings lies behind the page.
     pub(super) view: View,
+    /// Whether the opened guest book is in front.
+    pub(super) book: bool,
 }
 
 impl Home {
@@ -54,6 +59,8 @@ impl Home {
         match thing.view() {
             View::Home => self.front,
             View::Close => self.step,
+            // Its lines are no things.
+            View::Book => false,
         }
     }
 
@@ -79,15 +86,7 @@ pub(super) fn fit_of(window: &Window, ui: Option<&UiScale>) -> Option<Fit> {
 /// it does not cover: the one question the lobby's tree, the rectangles, the
 /// keys and the camera all ask.
 pub(super) fn in_front(state: &LobbyState) -> bool {
-    state.covered
-        && matches!(state.lobby.screen(), Screen::Table)
-        && state.hub != Hub::Tables
-        && state.showing_play()
-        && (state.room_away || !strips::in_the_room(&state.lobby, false))
-        && !state.settings_open()
-        && !state.library_open()
-        && state.planes.is_none()
-        && !state.draft.visible(state)
+    state.hub != Hub::Tables && state.showing_play() && !state.book.open && at_the_table(state)
 }
 
 /// Whether Play's step is in front: the page of the tables, which in a window
@@ -98,9 +97,14 @@ pub(super) fn in_step(state: &LobbyState) -> bool {
 
 /// Whether Play's step or one of the two pages that hang on it is in front.
 pub(super) fn under_play(state: &LobbyState) -> bool {
+    state.hub == Hub::Tables && at_the_table(state)
+}
+
+/// Whether the lobby's own pages are what is seen: no room, no settings, no
+/// deck's cards and no draft over them.
+fn at_the_table(state: &LobbyState) -> bool {
     state.covered
         && matches!(state.lobby.screen(), Screen::Table)
-        && state.hub == Hub::Tables
         && (state.room_away || !strips::in_the_room(&state.lobby, false))
         && !state.settings_open()
         && !state.library_open()
@@ -108,11 +112,52 @@ pub(super) fn under_play(state: &LobbyState) -> bool {
         && !state.draft.visible(state)
 }
 
+/// Whether the opened guest book is in front.
+pub(super) fn in_book(state: &LobbyState) -> bool {
+    state.book.open && state.hub == Hub::Play && at_the_table(state)
+}
+
+/// Whether a page that was opened from the guest book is in front.
+pub(super) fn under_book(state: &LobbyState) -> bool {
+    state.book.open && matches!(state.hub, Hub::Decks | Hub::Replays) && at_the_table(state)
+}
+
+/// Whether one of the paintings is in front, with nothing of the panels'.
+pub(super) fn painted(state: &LobbyState) -> bool {
+    in_front(state) || in_step(state) || in_book(state)
+}
+
+/// Whether the guest book stays open behind what is in front now.
+fn keeps_the_book(state: &LobbyState) -> bool {
+    state.covered
+        && matches!(state.lobby.screen(), Screen::Table | Screen::Build)
+        && matches!(state.hub, Hub::Play | Hub::Decks | Hub::Replays)
+        && (state.room_away || !strips::in_the_room(&state.lobby, false))
+}
+
+/// What a press that belongs to the book does.
+pub(super) fn on_the_book(press: BookPress, state: &mut LobbyState) {
+    match press {
+        BookPress::Open => {
+            state.planes = None;
+            state.hub = Hub::Play;
+            state.book.open = true;
+        }
+        BookPress::News => super::table_settings::open_at(
+            state,
+            baylee_client_core::settings_map::Section::Updates,
+        ),
+        BookPress::Customize => state.book.customize = true,
+    }
+}
+
 /// The painting behind the page: whatever Play's step leads to stays at the
-/// table from close.
+/// table from close, and what the guest book leads to over the book.
 fn view_of(state: &LobbyState) -> View {
     if state.covered && state.hub == Hub::Tables {
         View::Close
+    } else if state.covered && state.book.open {
+        View::Book
     } else {
         View::Home
     }
@@ -125,7 +170,7 @@ pub(super) fn escapes(state: &LobbyState) -> bool {
     state.covered
         && !in_front(state)
         && matches!(state.lobby.screen(), Screen::Table)
-        && matches!(state.hub, Hub::Tables | Hub::Decks)
+        && (matches!(state.hub, Hub::Tables | Hub::Decks | Hub::Replays) || in_book(state))
         && (state.room_away || !strips::in_the_room(&state.lobby, false))
         && !state.settings_open()
         && !state.library_open()
@@ -135,10 +180,12 @@ pub(super) fn escapes(state: &LobbyState) -> bool {
 }
 
 /// Back to the home from a page that is one of its places, and to Play's
-/// step from one that hangs on it.
+/// step or the guest book from one that hangs on it.
 pub(super) fn come_back(state: &mut LobbyState) {
     state.planes = None;
-    if state.hub == Hub::Tables && state.play.page != StepPage::Step {
+    if state.hub == Hub::Play {
+        state.book.open = false;
+    } else if state.hub == Hub::Tables && state.play.page != StepPage::Step {
         state.play.page = StepPage::Step;
     } else {
         state.hub = Hub::Play;
@@ -160,7 +207,11 @@ fn measure(
     if state.play.page != StepPage::Step && !(state.covered && state.hub == Hub::Tables) {
         state.play.page = StepPage::Step;
     }
+    if state.book.open && !keeps_the_book(&state) {
+        state.book.open = false;
+    }
     home.set_if_neq(Home {
+        book: in_book(&state),
         fit,
         front: in_front(&state),
         step: in_step(&state),
@@ -174,6 +225,7 @@ pub(super) fn install(app: &mut App) {
         .init_resource::<Rank>()
         .init_resource::<Ways>()
         .init_resource::<light::Heat>()
+        .init_resource::<Seals>()
         .add_systems(
             Update,
             // After every press of this frame: a page opened by one is drawn in
@@ -195,6 +247,7 @@ pub(super) fn install(app: &mut App) {
                     words::write,
                     slips::write,
                     sheet::write,
+                    book::write,
                     places::lay,
                     places::draw_marks,
                 ),
@@ -207,11 +260,18 @@ pub(super) fn install(app: &mut App) {
                 )
                     .chain(),
                 light::feel,
-                (light::move_in, light::colour, slips::lift, places::mark),
+                (
+                    light::move_in,
+                    light::colour,
+                    slips::lift,
+                    places::mark,
+                    book::point,
+                ),
             )
                 .chain()
                 .after(measure)
                 .run_if(in_state(super::destination::LobbyShown)),
         );
     scene::install(app);
+    book::install(app);
 }

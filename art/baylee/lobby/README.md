@@ -13,6 +13,7 @@ ways into the game. Made on 23.12.2026.
 | `close.webp` (2720 x 1536, q88) | `close.png` | Job 99c2e9e9: the same table from close, for Play's step |
 | `close-lit.webp` (2720 x 500, q86) | `close-lit.png` | Rows 330 to 829 of job 309740a0 |
 | `close-wing-left.webp`, `close-wing-right.webp` (572 x 1536 each, q86) | `close-wing-left.png`, `close-wing-right.png` | The outer strips of job ad338866, blended over the close view's outer 140 px |
+| `book.webp` (2720 x 1536) | `book.png` | Job 0765e479: the guest book from above, open. It has no lit copy and no wings; in a wider window its outer 6 % end in the dark |
 
 `figure-mask.svg` holds every figure of the painting as polygons in master
 percent, and `places.json` the six places, their plates and their light. Both
@@ -57,6 +58,18 @@ upper third of the picture shows the tavern room behind the table in soft focus
 anywhere." 309740a0 changes "only the light on the three things", and ad338866
 continues the table and the room at both sides on a 21:9 canvas, "no people and
 no faces in the new parts".
+
+The open guest book took two steps. b2ac5da8 is an edit of 3fb37991: "the
+viewer has stepped up to the table and bends over the open guest book. … its
+two wide cream pages flat, level and completely blank … a small empty oval
+portrait frame drawn in ink … No text, no letters, no numbers, no symbols, no
+writing on the pages." 0765e479 is an edit of that: "The same book, the same
+oak table … but now seen from directly above … its two cream pages are two
+upright rectangles side by side … Around the book only the warm worn oak planks
+of the table; at the left edge a quill in a small brass inkwell seen from
+above, at the right edge the small brass lantern … No room, no people." The
+client writes on its pages in upright lines, at the places in
+`lobby/home/book.rs` of `baylee-client-core`.
 
 The still inside the finished master was compared with the original: identical
 inside the feather.

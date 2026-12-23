@@ -277,7 +277,7 @@ pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press
     let sheet = hub_sheet_open(state);
     let play = hub
         && (state.hub == Hub::Tables
-            || super::home::in_front(state)
+            || super::home::painted(state)
             || (state.hub == Hub::Play && !state.can_enter_challenges()))
         && !sheet;
     let decks = hub && state.hub == Hub::Decks && !sheet;
@@ -289,7 +289,9 @@ pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press
     match action {
         // The screens a key goes to: through the header's nav, which steps
         // away from a room and keeps the seat (M-7).
-        ShellAction::GoPlay if table && (in_room || state.hub != Hub::Play) => {
+        ShellAction::GoPlay
+            if table && (in_room || state.hub != Hub::Play || super::home::in_book(state)) =>
+        {
             Some(Press::Header(super::header::HeaderPress::Nav(0)))
         }
         ShellAction::GoDecks if table && (in_room || state.hub != Hub::Decks) => {
@@ -331,9 +333,7 @@ pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press
             Some(Press::Hub(HubPress::Refresh))
         }
         // From the painted tables the list is a page away.
-        ShellAction::Search
-            if play && (super::home::in_front(state) || super::home::in_step(state)) =>
-        {
+        ShellAction::Search if play && super::home::painted(state) => {
             Some(Press::Play(super::play::PlayPress::FindTable))
         }
         ShellAction::Search if play && state.can_play_online() => {

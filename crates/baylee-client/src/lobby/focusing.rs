@@ -353,6 +353,13 @@ pub(super) fn initial_focus(
             .and_then(|heat| heat.left)
             .and_then(|thing| first("step", thing.id()))
             .or_else(|| first("step", "table")),
+        // Back on the line whose page was open, and on the first way on at
+        // first.
+        Some("book") => was
+            .and_then(line_of_the_book)
+            .into_iter()
+            .chain(["waits", "records", "games", "your-decks", "choose"])
+            .find_map(|id| first("book", id)),
         Some("play") => first("play", "tables")
             .or_else(|| first("play", "minis"))
             .or_else(|| first("play", "create")),
@@ -397,6 +404,19 @@ pub(super) fn initial_focus(
         // Remembered now: the tree may be rebuilt before the frame ends.
         kept.0 = stops.get(entity).ok().map(|(_, s)| *s);
     }
+}
+
+/// The line of the opened guest book that leads to the screen with this tab
+/// order.
+fn line_of_the_book(table: &'static str) -> Option<&'static str> {
+    Some(match table {
+        "picker" => "choose",
+        "ranked-profile" => "records",
+        "decks" => "your-decks",
+        // The Replays page is walked by the order of the tables' page.
+        "play" => "games",
+        _ => return None,
+    })
 }
 
 /// `Delete` (`⌫` on macOS) and `⇧F10` / the context-menu key on a focused

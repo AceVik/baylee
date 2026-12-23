@@ -135,3 +135,45 @@ StepAll = All tables
 
 # Play's step, on a thing's slip: it cannot be had without a server.
 StepOffline = Needs a connection
+
+# The opened guest book, the player's own front page: its name on the top line.
+BookTitle = Guest book
+
+# The guest book: the small head over what waits for the player, a game of
+# theirs or a table.
+BookLeftOff = Where you left off
+
+# The guest book: the head over the deck of the next game.
+BookDeck = Chosen deck
+
+# The guest book: the head over the seals for solved challenges and climbed
+# towers.
+BookHonours = Honours
+
+# The guest book: the head over three numbers, the games played, those won and
+# the most won in a row.
+BookGames = Your games
+
+# The guest book: under the number of games won. Short.
+BookWon = Won
+
+# The guest book: the head over the ways to the player's own pages.
+BookMore = More of you
+
+# The guest book: the way to the profile page.
+BookRecords = Profile and records
+
+# The guest book: the way to the list of games played.
+BookReplays = Games and replays
+
+# The guest book: the way to the list of decks.
+BookDecks = Your decks
+
+# The guest book without a connection: why the page has no numbers.
+BookAway = Your rank, records and honours are kept with your account. They are back when you connect.
+
+# The guest book without a connection: the head over the two ways on.
+BookHere = From here
+
+# The guest book without a connection: what can be played all the same.
+BookOffline = You are not connected. Games against the house work as always.

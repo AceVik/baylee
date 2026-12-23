@@ -46,6 +46,33 @@ pub(crate) const STEP: TabOrder = TabOrder {
     modal: false,
 };
 
+/// The opened guest book (§1.3 "Guest book"): the left page, the right one, then
+/// the top line from left to right.
+pub(crate) const BOOK: TabOrder = TabOrder {
+    name: "book",
+    stops: &[
+        "return",
+        "waits",
+        "choose",
+        "news",
+        "records",
+        "games",
+        "your-decks",
+        "customize",
+        "connect",
+        "baylee",
+        "back",
+        "advent",
+        "gateway",
+        "chat",
+        "friends",
+        "bell",
+        "settings",
+        "quit",
+    ],
+    modal: false,
+};
+
 /// Play (§1.3 "Play"), in the order its lane and its tables are read: what
 /// the lane is there for first (the offline start, or finding and opening a
 /// table), then the other ways to play, then the tables beside or under it.
@@ -308,9 +335,10 @@ pub(crate) const MENU: TabOrder = TabOrder {
 };
 
 /// Every table this module holds ([`register`] adds them to the walker's).
-pub(crate) const ALL: [&TabOrder; 13] = [
+pub(crate) const ALL: [&TabOrder; 14] = [
     &HOME,
     &STEP,
+    &BOOK,
     &PLAY,
     &DECKS,
     &CHALLENGES,

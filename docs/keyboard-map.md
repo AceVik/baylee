@@ -40,6 +40,12 @@ between the three things, `↓` into the list and along it, `↑` back and up on
 the beam, and `Home` `End` to the ends of the list. `Enter` or `Space` opens a thing or sits down at a table, `/`
 goes to the search on the page of all tables, and `Esc` steps back to the home.
 
+In the opened guest book the focus starts on what waits, or else on the first
+way on. `Tab` walks the left page, the right one and then the beam; `↑` `↓` go
+along a page's lines, `←` `→` to the other page, and `↑` from a page's first
+line up onto the beam. `Esc` leaves a page that was opened from the book for the
+book, and the book for the home.
+
 | Action | Default | Status |
 |---|---|---|
 | The click (a sheet holding the question → card under cursor → phase toggle → pass) | `Enter` | implemented |

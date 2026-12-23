@@ -7,7 +7,7 @@ use super::step::Kind;
 use super::{Area, Place};
 use crate::i18n::Lang;
 
-/// One of the two paintings.
+/// One of the three paintings.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum View {
     /// The tavern with the round table before it.
@@ -15,6 +15,8 @@ pub enum View {
     Home,
     /// The table from close: Play's step.
     Close,
+    /// The guest book from above, open.
+    Book,
 }
 
 /// A thing on a table.

@@ -33,6 +33,8 @@ const OVER: GlobalZIndex = GlobalZIndex(1);
 /// Where the camera moves in for a page that lies on the table nowhere: the
 /// middle of the table, per cent of the master.
 const ELSEWHERE: (f32, f32) = (50.0, 84.0);
+/// The same for a page out of the open book.
+const MIDDLE: (f32, f32) = (50.0, 50.0);
 /// How much larger the picture is once the camera has moved in.
 const CLOSER: f32 = 0.075;
 /// How much wider a light is under a press.
@@ -84,9 +86,10 @@ pub(in crate::lobby) struct Heat {
     words: Tween,
     /// The same for the words of Play's step.
     close_words: Tween,
-    /// How much of the table from close still lies over the home that comes
-    /// back.
+    /// How much of the painting one came back from still lies over the home,
+    /// and which that is.
     back: Tween,
+    over: View,
     /// The painting the stage itself shows.
     drawn: View,
     /// The renderer's clock when the last place went cold.
@@ -118,6 +121,7 @@ impl Default for Heat {
             words: Tween::at(0.0),
             close_words: Tween::at(0.0),
             back: Tween::at(0.0),
+            over: View::Close,
             drawn: View::Home,
             cold: 0.0,
             was_table: false,
@@ -154,12 +158,14 @@ impl Heat {
         match view {
             View::Home => self.words.now(),
             View::Close => self.close_words.now(),
+            // Its ink is a page's, not set on the picture.
+            View::Book => 0.0,
         }
     }
 
-    /// How much of the table from close still lies over the home.
-    pub(super) fn step_over_home(&self) -> Option<f32> {
-        Some(self.back.now()).filter(|over| *over > 0.0)
+    /// Which painting still lies over the home, and how much of it.
+    pub(super) fn over_the_home(&self) -> Option<(View, f32)> {
+        Some((self.over, self.back.now())).filter(|(_, much)| *much > 0.0)
     }
 
     /// The lights on this table as the shader reads them: where each falls,
@@ -173,7 +179,7 @@ impl Heat {
             shapes[at] = shape(thing.light().grown(1.0 + WIDER * self.wide[i].now()));
             powers[at] = Vec4::X * self.light[i].now();
         }
-        if view == View::Close {
+        if view != View::Home {
             // Nothing is lit there at rest: the step has no chosen kind.
             return (shapes, powers);
         }
@@ -242,6 +248,9 @@ fn came_from_the_step(state: &LobbyState) -> Thing {
 
 /// Which thing on the home's table the page in front came out of.
 fn came_from(state: &LobbyState) -> Option<Place> {
+    if state.book.open {
+        return Some(Place::Profile);
+    }
     if state.lobby.awaiting().is_some() && !state.room_away {
         return Some(Place::Play);
     }
@@ -353,38 +362,46 @@ impl Heat {
                 Screen::SignIn { .. } => state.central_ready() && !state.showing_gateway_hub(),
                 _ => false,
             };
-        if self.drawn == View::Close && home.view == View::Home {
-            // Back from the close table: it goes from over the home.
+        if self.drawn != View::Home && home.view == View::Home {
+            // Back from the close table or the book: it goes from over the
+            // home.
+            self.over = self.drawn;
             self.drawn = View::Home;
             self.back = Tween::at(1.0);
             self.back.send(0.0, took(STEP_BACK), Curve::Out);
         }
         // Play's step comes up out of the home's table like a page, and a page
         // of its own comes up out of it.
+        let stands = home.step || home.book;
         let closer = home.view != self.drawn;
-        let opened = closer || (self.was_table && !home.step);
+        let opened = closer || (self.was_table && !stands);
         self.page = match self.page {
             Some(age) if paged && !still && age < PAGE_WAIT + PAGE_IN => Some(age + seconds),
             None if paged && !still && opened => Some(0.0),
             _ => None,
         };
-        self.was_table = home.table();
+        self.was_table = home.table() || home.book;
         if self.page.is_none() && closer {
             self.drawn = home.view;
             // Its picture was drawn without the camera all along.
             self.camera = Tween::at(0.0);
         }
-        let moved_in = paged && !(home.step && self.page.is_none());
+        let moved_in = paged && !(stands && self.page.is_none());
         if moved_in && self.camera.goal() < 0.5 {
-            self.left = if closer || home.view == View::Home {
+            self.left = if closer || home.view != View::Close {
                 came_from(state).map(Thing::Place)
             } else {
                 Some(came_from_the_step(state))
             };
-            self.about = self.left.map_or(ELSEWHERE, |thing| {
-                let light = thing.light();
-                (light.x, light.y)
-            });
+            self.about = match self.left {
+                // A page out of the open book.
+                Some(_) if home.view == View::Book && !closer => MIDDLE,
+                Some(thing) => {
+                    let light = thing.light();
+                    (light.x, light.y)
+                }
+                None => ELSEWHERE,
+            };
         }
         if moved_in {
             // Without motion there is no camera at all.

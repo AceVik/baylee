@@ -1,5 +1,5 @@
-// The lobby's two paintings: the tavern with a round table in front of it,
-// and the same table from close.
+// The lobby's three paintings: the tavern with a round table in front of it,
+// the same table from close, and the guest book from above.
 //
 // One quad over the whole window: the master picture, more of the room at
 // either side where the window is wider than the picture, and a second
@@ -18,8 +18,9 @@ struct HomeParams {
     // share of the node's own size.
     master: vec4<f32>,
     // The scene's presence, whether anything may move by itself (0 or 1),
-    // whether the wings show (0 or 1), and how many of the master's pixels
-    // one of the screen covers.
+    // what lies beside the picture (0: nothing is seen there, 1: its wings,
+    // 2: the dark), and how many of the master's pixels one of the screen
+    // covers.
     look: vec4<f32>,
     // An ellipse of light each: its middle and its two radii, as shares of
     // the master.
@@ -58,6 +59,8 @@ const WING_WIDTH: f32 = 572.0;
 // not reach they end in the dark over this width.
 const WING_GIVES: f32 = 60.0;
 const WING_ENDS: f32 = 170.0;
+// The width over which a painting without wings ends in the dark.
+const EDGE_ENDS: f32 = 163.0;
 // #0d0907 in linear light: what stands beyond the wings.
 const BEYOND: vec3<f32> = vec3<f32>(0.004025, 0.002732, 0.002125);
 
@@ -89,7 +92,10 @@ fn room(at: vec2<f32>) -> vec3<f32> {
     let half_texel = vec2<f32>(0.5);
     let inner = clamp(at, half_texel, MASTER - half_texel);
     var rgb = picture(master_picture, inner / MASTER).rgb;
-    if params.look.z > 0.5 {
+    if params.look.z > 1.5 {
+        let from_the_edge = min(at.x, MASTER.x - at.x);
+        rgb = mix(BEYOND, rgb, smoothstep(0.0, EDGE_ENDS, from_the_edge));
+    } else if params.look.z > 0.5 {
         let y = inner.y / MASTER.y;
         // How far the window reaches out on either side, and how much of
         // that the wings take.

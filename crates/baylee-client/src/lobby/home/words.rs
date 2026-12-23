@@ -42,6 +42,8 @@ pub(super) enum Face {
     Plain,
     /// Slanted ink.
     Slant,
+    /// A small head, and a number on wax.
+    Head,
     /// A drawn sign.
     Sign,
 }
@@ -146,7 +148,7 @@ pub(super) fn font_of(fonts: &UiFonts, face: Face, text: &str, size: f32) -> Tex
     // The book's face has no Cyrillic; the interface's own one has.
     let bare = text.chars().any(|c| ('\u{400}'..='\u{52f}').contains(&c));
     let (font, weight) = match (face, bare) {
-        (Face::Brass, _) | (Face::Name, true) => (&fonts.bold, 400),
+        (Face::Brass | Face::Head, _) | (Face::Name, true) => (&fonts.bold, 400),
         (Face::Name, false) => (&fonts.serif, 700),
         (Face::Plain, false) => (&fonts.serif, 400),
         (Face::Plain, true) => (&fonts.text, 400),
@@ -179,13 +181,13 @@ pub(super) const EDGE: Color = Color::srgba(0.078, 0.039, 0.0, 0.9);
 /// The light on their upper edge.
 const SHINE: Color = Color::srgba(1.0, 1.0, 1.0, 0.3);
 /// The small shield before the rank.
-const SHIELD: &str = "\u{f132}";
+pub(super) const SHIELD: &str = "\u{f132}";
 /// Ink.
 pub(super) const INK: Color = Color::srgb(0.102, 0.055, 0.012);
 /// The faded ink of the drawing on the book's left page.
-const SEPIA: Color = Color::srgba(0.29, 0.19, 0.10, 0.78);
+pub(super) const SEPIA: Color = Color::srgba(0.29, 0.19, 0.10, 0.78);
 /// The ink of a line that asks for something.
-const RED: Color = Color::srgb(0.478, 0.078, 0.047);
+pub(super) const RED: Color = Color::srgb(0.478, 0.078, 0.047);
 
 /// A carrier's node, and what it was set from.
 #[derive(Component, PartialEq, Clone, Debug)]

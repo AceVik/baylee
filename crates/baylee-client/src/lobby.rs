@@ -323,6 +323,8 @@ pub struct LobbyState {
     deck_import: decks::migration::Ui,
     /// The Play screen's own choices and sheets (WP2).
     pub(crate) play: play::PlayUi,
+    /// The guest book on the painted home.
+    pub(crate) book: home::Opened,
     draft: drafting::Desk,
     planes: Option<planes::Practice>,
     /// The Replays tab, and a replay being opened.
@@ -775,6 +777,7 @@ impl LobbyState {
             #[cfg(not(target_arch = "wasm32"))]
             deck_import: decks::migration::Ui::default(),
             play: play::PlayUi::default(),
+            book: home::Opened::default(),
             draft: drafting::Desk::default(),
             planes: None,
             replays: replays::ReplaysUi::default(),

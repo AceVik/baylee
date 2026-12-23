@@ -4,7 +4,7 @@ use super::{
     Activated, Book, Clicks, Format, Id, Inbox, LobbyState, Page, Profile, Track, central,
     delivered, model,
 };
-use crate::lobby::{advent, ranked::native::RankedSocket, replays};
+use crate::lobby::{Mailbox, advent, ranked::native::RankedSocket, replays};
 use baylee_account::ranked::{Award, Rank};
 use bevy::prelude::*;
 use std::sync::{Mutex, mpsc};
@@ -159,6 +159,14 @@ impl Journal {
         }
     }
 
+    /// Turns to the profile's look, which lists the player's decks.
+    pub(super) fn open_the_look(&mut self, state: &mut LobbyState, mailbox: &Mailbox) {
+        self.panel = Panel::Showcase;
+        self.page = 0;
+        self.revision = self.revision.wrapping_add(1);
+        read_the_decks(state, mailbox);
+    }
+
     fn choose(&mut self, choice: Choice, p: &Profile, state: &LobbyState) {
         match choice {
             Choice::Panel(panel) => {
@@ -219,7 +227,7 @@ pub(super) fn poll(
     page: Res<Page>,
     mut state: ResMut<LobbyState>,
     socket: Option<Res<RankedSocket>>,
-    mailbox: Res<crate::lobby::Mailbox>,
+    mailbox: Res<Mailbox>,
 ) {
     let book = book.bypass_change_detection();
     let Some(owner) = book
@@ -267,7 +275,7 @@ pub(super) fn act(
     mut state: ResMut<LobbyState>,
     inventory: Option<Res<advent::Book>>,
     mut show: MessageWriter<crate::reward::ShowReward>,
-    mailbox: Res<crate::lobby::Mailbox>,
+    mailbox: Res<Mailbox>,
 ) {
     let actions = clicks.read();
     let keyed = keys
@@ -341,17 +349,18 @@ pub(super) fn act(
             if matches!(action, Choice::Panel(Panel::Journey)) && !journal.data.games.is_empty() {
                 replays::refresh_for_ranked(&mut state, &mailbox);
             }
-            if matches!(action, Choice::Panel(Panel::Showcase))
-                && state.lobby.decks().is_empty()
-                && !state.lobby.busy()
-            {
-                crate::lobby::dispatch(
-                    &mut state,
-                    &mailbox,
-                    Some(crate::lobby::LobbyRequest::ListDecks),
-                );
+            if matches!(action, Choice::Panel(Panel::Showcase)) {
+                read_the_decks(&mut state, &mailbox);
             }
             journal.choose(action, profile, &state);
         }
+    }
+}
+
+/// The list the look's favourite deck is chosen from, unless it stands or is
+/// being read.
+fn read_the_decks(state: &mut LobbyState, mailbox: &Mailbox) {
+    if state.lobby.decks().is_empty() && !state.lobby.busy() {
+        crate::lobby::dispatch(state, mailbox, Some(crate::lobby::LobbyRequest::ListDecks));
     }
 }

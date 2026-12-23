@@ -48,7 +48,7 @@ pub(super) struct Part;
 #[derive(Component)]
 pub(super) struct Below;
 
-/// The close table over the home that comes back.
+/// What one came back from, over the home.
 #[derive(Component)]
 pub(super) struct Over;
 
@@ -63,7 +63,7 @@ pub(super) fn lay_below(
     let next = Again {
         shown: 1.0,
         view: Some(home.view),
-        still: home.step,
+        still: home.step || home.book,
     };
     for (_, mut again) in &mut standing {
         again.set_if_neq(next);
@@ -84,15 +84,15 @@ pub(super) fn lay_below(
     }
 }
 
-/// Lets the close table go from over the home. It lies over the home's words
-/// too, which come up with it.
+/// Lets the painting one came back from go from over the home. It lies over the
+/// home's words too, which come up with it.
 pub(super) fn lay_over(
     mut commands: Commands,
     home: Res<Home>,
     heat: Res<Heat>,
     mut standing: Query<(Entity, &mut Again), With<Over>>,
 ) {
-    let Some(shown) = heat.step_over_home().filter(|_| home.fit.is_some()) else {
+    let Some((view, shown)) = heat.over_the_home().filter(|_| home.fit.is_some()) else {
         for (entity, _) in &standing {
             commands.entity(entity).try_despawn();
         }
@@ -100,7 +100,7 @@ pub(super) fn lay_over(
     };
     let next = Again {
         shown,
-        view: Some(View::Close),
+        view: Some(view),
         still: false,
     };
     if standing.is_empty() {

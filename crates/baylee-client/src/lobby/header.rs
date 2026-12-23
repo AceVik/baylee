@@ -340,6 +340,9 @@ fn brand_table(state: &LobbyState) -> &'static str {
     if super::home::in_step(state) {
         return super::orders::STEP.name;
     }
+    if super::home::in_book(state) {
+        return super::orders::BOOK.name;
+    }
     if state.settings_open()
         || matches!(state.lobby.screen(), Screen::SignIn { .. })
         || state.showing_gateway_hub()

@@ -197,8 +197,9 @@ pub(super) fn draw(
         super::planes::draw(commands, root, practice, kit, scrolled, parent_scrolls);
     } else if state.draft.visible(state) {
         super::drafting::draw(commands, root, state, kit, scrolled, parent_scrolls);
-    } else if super::home::in_step(state) {
-        // The step is painted (`home`); what opens over it is the page's.
+    } else if super::home::in_step(state) || super::home::in_book(state) {
+        // The step and the book are painted (`home`); what opens over them is
+        // the page's.
         sheets(
             commands,
             root,

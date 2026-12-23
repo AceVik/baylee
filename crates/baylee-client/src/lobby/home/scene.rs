@@ -10,9 +10,12 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
 
+/// The paintings, in the order they are wanted.
+const VIEWS: [View; 3] = [View::Home, View::Close, View::Book];
+
 /// The pictures of each painting, under the client's `assets`
 /// (`art/baylee/lobby/README.md`).
-const PICTURES: [[&str; 4]; 2] = [
+const PICTURES: [[&str; 4]; 3] = [
     [
         "scenes/lobby/master.webp",
         "scenes/lobby/lit.webp",
@@ -25,6 +28,9 @@ const PICTURES: [[&str; 4]; 2] = [
         "scenes/lobby/close-wing-left.webp",
         "scenes/lobby/close-wing-right.webp",
     ],
+    // The book is one picture: nothing of it is lit by the pointer, and
+    // beside it lies the dark.
+    ["scenes/lobby/book.webp"; 4],
 ];
 
 /// Where a painting's lit twin lies in it: its first row and its height in
@@ -35,6 +41,18 @@ const fn band(view: View) -> Vec4 {
     match view {
         View::Home => Vec4::new(1074.0, 462.0, 1.0, 0.0),
         View::Close => Vec4::new(330.0, 500.0, 0.0, 415.0),
+        // Under the picture's last row: nowhere.
+        View::Book => Vec4::new(MASTER.1, 1.0, 0.0, 0.0),
+    }
+}
+
+/// What lies beside a painting in a window wider than it: nothing is seen
+/// there, its wings, or the dark it ends in.
+fn beside(fit: &Fit, view: View) -> f32 {
+    match (fit.wide(), view) {
+        (false, _) => 0.0,
+        (true, View::Home | View::Close) => 1.0,
+        (true, View::Book) => 2.0,
     }
 }
 
@@ -101,7 +119,7 @@ impl UiMaterial for HomeMaterial {
     }
 }
 
-/// Both paintings, the film and the words: what the camera moves.
+/// The paintings, the film and the words: what the camera moves.
 #[derive(Component)]
 pub(in crate::lobby) struct Stage;
 
@@ -120,12 +138,12 @@ pub(super) struct Picture(pub(super) View);
 #[derive(Component)]
 pub(super) struct Reel;
 
-/// The pictures of both paintings, once they were asked for, and how far
+/// The pictures of the paintings, once they were asked for, and how far
 /// they are.
 #[derive(Resource, Default)]
 struct Pictures {
-    asked: [Option<[Handle<Image>; 4]>; 2],
-    settled: [u8; 2],
+    asked: [Option<[Handle<Image>; 4]>; 3],
+    settled: [u8; 3],
 }
 
 /// The home's root, for the lobby's camera to spawn: it holds the tavern's
@@ -180,8 +198,8 @@ pub(super) fn install(app: &mut App) {
         );
 }
 
-/// Reads the pictures once the front door has its own, the home's before the
-/// close table's, and stands each painting's node up under the film.
+/// Reads the pictures once the front door has its own, one painting after
+/// the other, and stands each painting's node up under the film.
 fn ask(
     mut commands: Commands,
     server: Res<AssetServer>,
@@ -195,9 +213,9 @@ fn ask(
         return;
     }
     let Pictures { asked, settled } = &mut *pictures;
-    for view in [View::Home, View::Close] {
+    for view in VIEWS {
         let i = view as usize;
-        if view == View::Close && settled[View::Home as usize] < SETTLE {
+        if i > 0 && settled[i - 1] < SETTLE {
             break;
         }
         let handles = asked[i].get_or_insert_with(|| PICTURES[i].map(|path| server.load(path)));
@@ -209,7 +227,7 @@ fn ask(
         return;
     };
     for (stage, children) in &stages {
-        for (view, handles) in [View::Home, View::Close].into_iter().zip(&*asked) {
+        for (view, handles) in VIEWS.into_iter().zip(&*asked) {
             let Some(handles) = handles else {
                 continue;
             };
@@ -331,7 +349,7 @@ fn paint(
             look: Vec4::new(
                 heat.over_the_page().unwrap_or(1.0),
                 moves,
-                f32::from(fit.wide()),
+                beside(&fit, picture.0),
                 MASTER.1 / high,
             ),
             shapes,

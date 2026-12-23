@@ -122,7 +122,7 @@ pub(super) fn table(
     // the account and its decks go when its session lapses, about thirty
     // days after its last visit (the expiry slides on every request, not
     // only on a game), or at once when it signs out.
-    if lobby.guest() && !super::home::in_front(state) {
+    if lobby.guest() && !super::home::painted(state) {
         let banner = commands
             .spawn((
                 Node {
@@ -209,6 +209,8 @@ pub(crate) enum HubPress {
     RetryAdventure,
     /// Show one of the hub's two screens.
     Tab(Hub),
+    /// The opened guest book, and what a line of it asks for.
+    Book(super::home::BookPress),
     /// Forget the account.
     SignOut,
     /// Re-read decks and tables (F5, the shell's Refresh).
@@ -273,6 +275,7 @@ impl HubPress {
                     }
                 }
             }
+            HubPress::Book(press) => super::home::on_the_book(press, state),
             // A guest is asked first: signed out, it is gone (#269).
             HubPress::SignOut if state.lobby.guest() => {
                 state.confirmation =

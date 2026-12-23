@@ -65,7 +65,7 @@ pub(super) const ORDER: [&str; 12] = [
     "baylee", "lobby", "decks", "replays", "return", "advent", "gateway", "chat", "friends",
     "bell", "settings", "quit",
 ];
-/// The same on Play's step, where the way back stands in the pages' place.
+/// The same on Play's step and over the book, where the way back stands in the pages' place.
 pub(super) const STEP_ORDER: [&str; 10] = [
     "baylee", "back", "return", "advent", "gateway", "chat", "friends", "bell", "settings", "quit",
 ];
@@ -103,9 +103,24 @@ impl Size {
     }
 }
 
-/// Where a page under Play leads back to, in the place of the lobby's three
+/// Where a page under Play or the guest book leads back to, in the place of the lobby's three
 /// pages: what the plate says, what the page is called, and the press.
 pub(in crate::lobby) fn upward(state: &LobbyState) -> Option<(Phrase, Phrase, Press)> {
+    if super::in_book(state) {
+        return Some((
+            Phrase::ShellPlay,
+            Phrase::BookTitle,
+            Press::Header(HeaderPress::Nav(0)),
+        ));
+    }
+    if super::under_book(state) {
+        let name = match state.hub {
+            crate::lobby::Hub::Decks => Phrase::BookDecks,
+            _ => Phrase::BookReplays,
+        };
+        let press = Press::Hub(crate::lobby::HubPress::Book(super::BookPress::Open));
+        return Some((Phrase::BookTitle, name, press));
+    }
     if !super::under_play(state) {
         return None;
     }
@@ -690,8 +705,10 @@ pub(super) fn stops(
 ) {
     let table = if home.front {
         Some(orders::HOME.name)
+    } else if home.step {
+        Some(orders::STEP.name)
     } else {
-        home.step.then_some(orders::STEP.name)
+        home.book.then_some(orders::BOOK.name)
     };
     for (entity, along, stop) in &along {
         if stop.map(|stop| stop.table) == table {

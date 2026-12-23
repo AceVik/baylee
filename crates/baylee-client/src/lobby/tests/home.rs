@@ -32,7 +32,10 @@ fn lobby(size: (f32, f32), says: Says) -> App {
     let mut window = Window::default();
     window.resolution.set(size.0, size.1);
     app.world_mut().spawn((window, PrimaryWindow));
-    app.insert_resource(home::Staged { says, sheet: None });
+    app.insert_resource(home::Staged {
+        says,
+        ..home::Staged::default()
+    });
     let film = app.world_mut().spawn(Node::default()).id();
     home::scene::stage(&mut app.world_mut().commands(), film);
     app.world_mut().flush();
@@ -422,4 +425,150 @@ fn a_line_with_the_keys_on_it_is_framed_in_ink() {
         app.update();
         assert_eq!(framed(&mut app), [to]);
     }
+}
+
+fn in_book(app: &App) -> bool {
+    home::in_book(app.world().resource::<LobbyState>())
+}
+
+/// The table with the guest book opened on it, as a player has it who is
+/// signed in at a gateway.
+fn opened() -> App {
+    let mut app = lobby((1280.0, 720.0), everything());
+    assert_eq!(
+        press_on(&mut app, Place::Profile),
+        Some(Press::Hub(HubPress::Book(home::BookPress::Open)))
+    );
+    press(&mut app, Press::Hub(HubPress::Book(home::BookPress::Open)));
+    app.update();
+    app.update();
+    assert!(in_book(&app) && !in_front(&app));
+    app
+}
+
+/// What the book's stop of this name does.
+fn line_of(app: &mut App, id: &str) -> Option<Press> {
+    let mut query = app.world_mut().query::<(&Stop, &Press)>();
+    query
+        .iter(app.world())
+        .find(|(stop, _)| stop.table == orders::BOOK.name && stop.id == id)
+        .map(|(_, press)| *press)
+}
+
+/// The book opens from the table and goes back to it, by the plate on the
+/// beam and by Escape.
+#[test]
+fn the_book_opens_and_closes() {
+    for by_key in [true, false] {
+        let mut app = opened();
+        assert!(stops(&mut app).is_empty(), "the table's stops stayed");
+        let there = stops_of(&mut app, &orders::BOOK);
+        for id in ["choose", "games", "your-decks", "back", "bell"] {
+            assert!(there.contains(&id), "{id} is missing: {there:?}");
+        }
+        if by_key {
+            press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
+        } else {
+            let back = line_of(&mut app, "back").expect("the way back");
+            press(&mut app, back);
+        }
+        app.update();
+        app.update();
+        assert!(in_front(&app), "by the keys: {by_key}");
+        assert!(stops_of(&mut app, &orders::BOOK).is_empty());
+        assert_eq!(focused_id(&app), Some("profile"));
+    }
+}
+
+/// A page opened from the book leads back to the book, and from there to the
+/// table; the pages Play leads to do not.
+#[test]
+fn a_page_out_of_the_book_leads_back_to_it() {
+    let mut app = opened();
+    let decks = line_of(&mut app, "your-decks").expect("the decks");
+    press(&mut app, decks);
+    app.update();
+    app.update();
+    assert_eq!(hub(&app), Hub::Decks);
+    assert!(!in_book(&app));
+    let back = Press::Hub(HubPress::Book(home::BookPress::Open));
+    assert!(presses(&mut app).contains(&back), "the plate on the beam");
+    press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
+    app.update();
+    assert!(in_book(&app), "Escape goes back one page");
+    press(&mut app, Press::Hub(HubPress::Tab(Hub::Tables)));
+    app.update();
+    press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
+    app.update();
+    assert!(in_front(&app), "Play leads back to the table");
+}
+
+/// The deck is chosen over the open book, which is there again afterwards.
+#[test]
+fn another_deck_is_chosen_over_the_book() {
+    let mut app = opened();
+    assert_eq!(
+        line_of(&mut app, "choose"),
+        Some(Press::Play(PlayPress::ChangeDeck))
+    );
+    press(&mut app, Press::Play(PlayPress::ChangeDeck));
+    app.update();
+    app.update();
+    assert!(presses(&mut app).contains(&Press::Play(PlayPress::PickDeck(0))));
+    press(&mut app, Press::Play(PlayPress::PickDeck(0)));
+    app.update();
+    app.update();
+    assert!(in_book(&app));
+    assert!(!presses(&mut app).contains(&Press::Play(PlayPress::PickDeck(0))));
+}
+
+/// Tab and the arrows find the same lines, and the beam above them.
+#[test]
+fn the_keys_walk_the_book() {
+    let mut app = opened();
+    let there = stops_of(&mut app, &orders::BOOK);
+    let first = focused_id(&app).expect("a line");
+    assert_eq!(first, "games", "the first way on");
+    let mut walked = vec![first];
+    for _ in 1..there.len() {
+        tab(&mut app, false);
+        walked.push(focused_id(&app).expect("a stop"));
+    }
+    walked.sort_by_key(|id| there.iter().position(|at| at == id));
+    assert_eq!(walked, there, "Tab reaches every stop once");
+    tab(&mut app, false);
+    assert_eq!(focused_id(&app), Some(first));
+    for (code, key, to) in [
+        (KeyCode::ArrowDown, Key::ArrowDown, "your-decks"),
+        (KeyCode::ArrowDown, Key::ArrowDown, "your-decks"),
+        (KeyCode::ArrowLeft, Key::ArrowLeft, "choose"),
+        (KeyCode::ArrowRight, Key::ArrowRight, "games"),
+        (KeyCode::ArrowUp, Key::ArrowUp, "back"),
+        (KeyCode::ArrowDown, Key::ArrowDown, "games"),
+    ] {
+        press_key(&mut app, code, key, &[]);
+        assert_eq!(focused_id(&app), Some(to), "{code:?}");
+    }
+}
+
+/// Without a connection the book says so, and leads to the decks and to a
+/// gateway; a guest at a gateway signs in instead of reading.
+#[test]
+fn the_book_without_an_account() {
+    let mut app = lobby((1280.0, 720.0), everything());
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        let _ = state.lobby.play_offline();
+    }
+    app.update();
+    press(&mut app, Press::Hub(HubPress::Book(home::BookPress::Open)));
+    app.update();
+    app.update();
+    assert!(in_book(&app));
+    assert_eq!(
+        line_of(&mut app, "connect"),
+        Some(Press::Hub(HubPress::SignOut))
+    );
+    assert!(line_of(&mut app, "your-decks").is_some());
+    assert!(line_of(&mut app, "games").is_none());
 }
