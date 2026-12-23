@@ -1252,9 +1252,6 @@ fn wave28d_p2_refusals() {
         "Name:Tunnel Vision\nManaCost:5 U\nTypes:Sorcery\n\
          A:SP$ NameCard | Defined$ You | SubAbility$ Find\n\
          SVar:Find:DB$ DigUntil | ValidTgts$ Player | Valid$ Card.NamedCard | NoMoveFound$ True | FoundDestination$ Library | FoundLibraryPosition$ 0 | RevealedDestination$ Graveyard | NoneFoundDestination$ Library | NoneFoundLibraryPosition$ 0 | Shuffle$ True | ShuffleCondition$ NoneFound",
-        // Rivals' Duel: TargetsWithoutSameCreatureType$ -> MUST refuse!
-        "Name:RivalsDuel\nManaCost:3 R\nTypes:Sorcery\n\
-         A:SP$ Fight | ValidTgts$ Creature | TargetMin$ 2 | TargetMax$ 2 | TargetsWithoutSameCreatureType$ True",
         // GainControl with unsupported LoseControl$ Never -> MUST refuse!
         "Name:TreasureNabberLike\nManaCost:2 R\nTypes:Sorcery\n\
          A:SP$ GainControl | ValidTgts$ Artifact | LoseControl$ Never",

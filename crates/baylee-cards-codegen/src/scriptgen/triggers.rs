@@ -3471,7 +3471,7 @@ impl Tx<'_> {
                 *self.unclaimed.borrow_mut() = after_first_unclaimed;
             }
         }
-        if chain_ok.is_none() && !may && price.is_none() && !mandatory_sac_self {
+        if chain_ok.is_none() && Self::lane_shield_behind(price.as_ref()) && !mandatory_sac_self {
             let mut div_chain = Chain::default();
             let after_prev_statics = self.body.statics.len();
             let after_prev_unclaimed = self.unclaimed.borrow().clone();

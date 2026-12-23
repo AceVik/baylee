@@ -1286,6 +1286,7 @@ impl Effect {
             | Effect::MoveTargetAuraToAnother { .. }
             | Effect::ExchangeLifeTotals { .. }
             | Effect::TargetPlayersExchangeLifeTotals
+            | Effect::PreventDamageDivided { .. }
             | Effect::GainControlAll { .. }
             | Effect::DestroyAurasOnTargets
             | Effect::ReturnPerBlockedDeath { .. }

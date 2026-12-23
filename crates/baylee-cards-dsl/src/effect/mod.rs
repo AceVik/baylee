@@ -6847,6 +6847,15 @@ pub enum Effect {
     /// 701.12a), so with one of them gone nothing happens. Its requirement
     /// is `TargetReq::exactly(TargetSpec::AnyPlayer, 2)`.
     TargetPlayersExchangeLifeTotals,
+    /// "Prevent the next 5 damage that would be dealt this turn to any number
+    /// of targets, divided as you choose" (Remedy): a shield on each target of
+    /// the share it was given as the targets were announced (CR 601.2d, 615.7).
+    /// The total is known then, as [`Self::DealDamageDivided`]'s is, and an
+    /// illegal target takes its share with it (CR 608.2b).
+    PreventDamageDivided {
+        /// What is divided.
+        amount: DivisionAmount,
+    },
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).

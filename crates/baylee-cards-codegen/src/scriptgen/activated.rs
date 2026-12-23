@@ -601,6 +601,9 @@ impl Tx<'_> {
     }
 
     pub(super) fn activated_or_spell(&mut self, spec: &str) -> Option<()> {
+        if let Some(damage) = super::lane_shield::as_divided_damage(spec) {
+            return self.lane_shield_ability(&damage);
+        }
         let is_activated = spec.starts_with("AB$");
         if !is_activated
             && let Some((api, p)) = Params::parse(spec)

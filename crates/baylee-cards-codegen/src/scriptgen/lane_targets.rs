@@ -135,7 +135,10 @@ impl Tx<'_> {
         }
         let later = self.svars.get(p.peek("SubAbility")?.trim())?.clone();
         let (kicked_api, mut kicked) = Params::parse(&later)?;
-        if self.exact_kicked_count(&kicked) != Some((1, 0)) || kicked.has("SubAbility") {
+        let divides = kicked.has("DividedAsYouChoose");
+        if (!divides && self.exact_kicked_count(&kicked) != Some((1, 0)))
+            || kicked.has("SubAbility")
+        {
             return None;
         }
         if kicked.peek("Condition") == Some("Kicked") {
@@ -146,17 +149,23 @@ impl Tx<'_> {
         ordinary.take("SubAbility");
         let statics = self.body.statics.len();
         let unclaimed = self.unclaimed.borrow().clone();
-        let read = self
-            .one_target_line(api, ordinary)
-            .and_then(|first| Some((first, self.one_target_line(&kicked_api, kicked)?)));
-        let Some(((target, otherwise), (kicked_target, then))) = read else {
+        let read = self.one_target_line(api, ordinary).and_then(|first| {
+            let second = if divides && kicked_api == "DealDamage" {
+                self.lane_shield_kicked_division(&kicked)?
+            } else {
+                let (target, effects) = self.one_target_line(&kicked_api, kicked)?;
+                (format!("TargetReq::one({target})"), effects)
+            };
+            Some((first, second))
+        });
+        let Some(((target, otherwise), (kicked_req, then))) = read else {
             self.body.statics.truncate(statics);
             self.body.kicked_targets = None;
             *self.unclaimed.borrow_mut() = unclaimed;
             return None;
         };
         chain.target = Some(target);
-        self.body.kicked_targets = Some(format!("Some(TargetReq::one({kicked_target}))"));
+        self.body.kicked_targets = Some(format!("Some({kicked_req})"));
         chain.effects.push(format!(
             "Effect::IfKicked {{ then: &[{then}], otherwise: &[{otherwise}] }}"
         ));

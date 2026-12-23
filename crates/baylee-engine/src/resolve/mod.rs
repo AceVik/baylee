@@ -2326,6 +2326,13 @@ pub(super) fn matches_in_resolution_with_chars(
         | Filter::SharesNameWithRemembered => {
             matches_remembered_filter(filter, state, obj, chars, res.subject.remembered())
         }
+        Filter::PowerAtMostReference => target_chars(res, state)
+            .or_else(|| {
+                res.event_object
+                    .and_then(|id| state.object(id))
+                    .map(GameObject::characteristics)
+            })
+            .is_some_and(|reference| eval::at_most_power(chars, reference)),
         Filter::SharesCardTypeWithReference => target_chars(res, state)
             .or_else(|| {
                 res.event_object

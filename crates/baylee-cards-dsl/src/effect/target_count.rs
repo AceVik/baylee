@@ -147,6 +147,9 @@ impl Effect {
         match self {
             Self::DealDamageDivided {
                 amount: DivisionAmount::Counted(total),
+            }
+            | Self::PreventDamageDivided {
+                amount: DivisionAmount::Counted(total),
             } => test(total),
             Self::ReflexiveTrigger { targets, .. }
             | Self::RegisterDelayedTrigger { targets, .. }

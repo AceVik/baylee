@@ -1843,7 +1843,6 @@ impl Tx<'_> {
             || p.peek("TargetMin") != Some("2")
             || p.peek("TargetMax") != Some("2")
             || p.has("TargetUnique")
-            || p.has("TargetsWithoutSameCreatureType")
             || p.has("TargetsWithSameController")
             || p.has("TargetsForEachPlayer")
         {

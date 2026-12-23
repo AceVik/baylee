@@ -74,6 +74,7 @@ pub mod deckcheck;
 pub mod deeplink;
 pub mod depart;
 pub mod dial;
+pub mod division;
 pub mod echoes;
 pub mod feltveins;
 pub mod feltwarp;

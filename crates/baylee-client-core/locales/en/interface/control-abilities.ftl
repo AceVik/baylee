@@ -317,6 +317,10 @@ NameChosenHint = “{ $name }” is chosen: press Enter, or click it, to name it
 # Arguments: position, total, remaining, min, max
 DamageShare = Damage to target { $position } of { $total }, { $remaining } left to divide ({ $min }–{ $max })
 
+# One target's share of prevented damage divided as the player chooses (Remedy).
+# Arguments: position, total, remaining, min, max
+DividedShieldShare = Damage prevented for target { $position } of { $total }, { $remaining } left to divide ({ $min }–{ $max })
+
 # Replicate $cost: pay it how many times? ($min–$max)
 # Arguments: cost, min, max
 ReplicateHowOften = Replicate { $cost }: pay it how many times? ({ $min }–{ $max })

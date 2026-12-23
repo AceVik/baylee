@@ -12,6 +12,7 @@ mod attached_shield;
 pub(super) mod batch57;
 #[cfg(test)]
 mod damage_pair_tests;
+mod divided;
 pub(super) mod ice_combat;
 
 /// CR 810.9d: setting both heads' life totals affects just one head,
@@ -71,6 +72,10 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
         | Effect::DealDamageEach { .. }
         | Effect::DealDamageToEachOpponentAndPlaneswalkerDamagedThisGame { .. }
         | Effect::DealDamageToEventSourceOrController { .. } => start(state, res, op),
+        Effect::PreventDamageDivided { .. } => {
+            divided::shield(state, res);
+            None
+        }
         Effect::PreventNextDamageToAttached { amount } => {
             attached_shield::add(state, res, amount);
             None
@@ -1296,33 +1301,10 @@ fn assignments(state: &GameState, res: &Resolution, op: Effect) -> Vec<Assignmen
                 })
                 .collect()
         }
-        Effect::DealDamageDivided { .. } => {
-            let shares = state
-                .divided
-                .iter()
-                .find(|(id, _)| *id == res.on_stack)
-                .map_or(&[][..], |(_, shares)| shares.as_slice());
-            shares
-                .iter()
-                .filter_map(|(target, n)| {
-                    let target = match *target {
-                        crate::choice::TargetRef::Object(reference)
-                            if res.targets.contains(&reference.object)
-                                && state.source_identity(reference.object) == Some(reference) =>
-                        {
-                            DamageTarget::Object(reference.object)
-                        }
-                        crate::choice::TargetRef::Player(player)
-                            if res.target_players.contains(player) =>
-                        {
-                            DamageTarget::Player(player)
-                        }
-                        _ => return None,
-                    };
-                    Some(assignment(state, res, res.source, target, *n))
-                })
-                .collect()
-        }
+        Effect::DealDamageDivided { .. } => divided::shares(state, res)
+            .into_iter()
+            .map(|(target, n)| assignment(state, res, res.source, target, n))
+            .collect(),
         Effect::Fight { fighter, foe } => {
             let (Some(a), Some(b)) = (
                 fighting(state, slot_object(res, fighter)),

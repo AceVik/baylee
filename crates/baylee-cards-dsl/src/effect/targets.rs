@@ -387,6 +387,33 @@ pub enum TargetConstraint {
         /// The most targets.
         max: u32,
     },
+    /// The chosen targets stand in a relation to one another. The engine
+    /// asks for them one at a time and offers the ones that leave a way to
+    /// the whole group; a card's words say which relation it is.
+    /// Appended to preserve replay identities (lane "targets").
+    Related(TargetRelation),
+}
+
+/// What [`TargetConstraint::Related`] holds the targets of one group to.
+///
+/// Each of these holds for every part of a group it holds for.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum TargetRelation {
+    /// "… controlled by different players": no two targets have the same
+    /// controller. A card outside the battlefield and the stack has its owner.
+    DifferentControllers,
+    /// "… that share a card type": one card type all of them have.
+    SharesCardType,
+    /// "… that share a permanent type": one permanent type all of them have
+    /// (CR 110.4), which kindred is not.
+    SharesPermanentType,
+    /// "… that share a creature type": one creature type all of them have.
+    SharesCreatureType,
+    /// "… with different names": no two targets have a name in common, and
+    /// none is without one (CR 201.2b).
+    DifferentNames,
+    /// "… with equal toughness".
+    SameToughness,
 }
 
 /// Who chooses targets without changing the spell or ability's controller.

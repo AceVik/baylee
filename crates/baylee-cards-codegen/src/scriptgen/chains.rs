@@ -2936,7 +2936,8 @@ impl Tx<'_> {
                         "Fight" => {
                             let same_line_pair = chain.second_target_constraint
                                 == Some("TargetConstraint::DistinctFromPriorTargetGroups")
-                                && chain.target == chain.second_target
+                                && (chain.target == chain.second_target
+                                    || Self::lane_related_takes_rivals(&mut p))
                                 && p.peek("Defined").is_none();
                             self.fight_effect(&mut p, true, same_line_pair)
                         }
@@ -3048,7 +3049,8 @@ impl Tx<'_> {
                             if same_line_pair
                                 || p.take("Defined").as_deref() == Some("ParentTarget")
                             {
-                                Some(vec!["Effect::ExchangeControl".to_string()])
+                                Self::lane_related_may_exchange(&mut p)
+                                    .map(|exchange| vec![exchange])
                             } else {
                                 None
                             }
@@ -4242,6 +4244,8 @@ impl Tx<'_> {
                         && p.peek("TargetUnique") == Some("True")
                     {
                         self.exchange_shared_type_target(valid, p)
+                    } else if Self::lane_related_partner_words(p, chain).is_some() {
+                        self.lane_related_partner(valid, p, chain)
                     } else if chain.target.is_some()
                         && (chain.target_unique
                             || matches!(api, "Fight" | "DealDamage" | "Clone" | "Tap" | "Untap"))
@@ -4787,9 +4791,10 @@ impl Tx<'_> {
                     p.take("TargetMax");
                     spec = format!("TargetSpec::ObjectOfEachOpponent(&{filter_name})");
                     chain.target_up_to = Some(u8::MAX);
-                } else if multi_target_ok
+                } else if (multi_target_ok
                     && p.peek("TargetsForEachPlayer") == Some("True")
-                    && self.try_one_per_player_target(p, valid, &mut spec, chain)?
+                    && self.try_one_per_player_target(p, valid, &mut spec, chain)?)
+                    || self.lane_related_targets(api, p, (valid, &spec), multi_target_ok, chain)?
                 {
                 } else if api == "ExchangeControl"
                     && chain.effects.is_empty()
@@ -4815,6 +4820,7 @@ impl Tx<'_> {
                     }
                     return None;
                 } else if api == "Fight" && Self::two_distinct_object_targets(p, &spec, chain) {
+                    self.lane_related_rivals(valid, p, chain)?;
                     return Some(());
                 } else if self.several_target_players(p, &spec, chain) {
                 } else {
@@ -5487,7 +5493,9 @@ impl Tx<'_> {
             "Suspect" => self.suspect_api_effect(p, target, targets_here)?,
             "Radiation" => self.radiation_effect(p, target, targets_a_player)?,
             "ExchangeControl" => {
-                self.exchange_control_single_effect(p, target, targets_here, single_target)?
+                Self::lane_related_exchange(p, target, targets_here, single_target).or_else(
+                    || self.exchange_control_single_effect(p, target, targets_here, single_target),
+                )?
             }
             "SkipPhase" => self.skip_phase_effect(p, target, targets_a_player)?,
             "LosesGame" => {

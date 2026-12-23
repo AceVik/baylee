@@ -3981,6 +3981,7 @@ fn is_pure_pump_effects(effects: &[Effect]) -> bool {
                 kind: CounterKind::P1P1,
                 ..
             }
+            | Effect::PreventDamageDivided { .. }
             | Effect::UntapTarget => true,
             _ => false,
         })

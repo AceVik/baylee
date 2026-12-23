@@ -687,6 +687,13 @@ pub enum Filter {
         /// With a promise.
         promised: &'static Filter,
     },
+    // Lane "targets", December 2026.
+    /// Power no greater than the reference object's, which is the first target
+    /// where a second one is measured against it ("target creature with power
+    /// less than or equal to that creature's power", Spawnbroker). Compared as
+    /// printed numbers are, so a negative power is less than 0. Appended to
+    /// preserve replay identities.
+    PowerAtMostReference,
 }
 
 /// What kind of source produced mana a spell was cast with

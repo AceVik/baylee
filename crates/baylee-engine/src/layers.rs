@@ -855,6 +855,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::SharesTypeWithReference(_)
         | Filter::SharesCardTypeWithRemembered
         | Filter::SharesCardTypeWithReference
+        | Filter::PowerAtMostReference
         | Filter::SharesSubtypeWithCommander => {
             matches!(
                 modifier,

@@ -85,6 +85,10 @@ impl Noted {
             copying: self.copying,
             optional_mana_offer: None,
             event_object: None,
+            kicked: matches!(
+                note.cast_mode,
+                Some(baylee_engine::choice::CastModeKind::Kicked)
+            ),
         }
     }
 }

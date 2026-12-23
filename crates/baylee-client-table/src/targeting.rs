@@ -827,6 +827,7 @@ fn matches_at(
         // Reference card type, blitz origin, and turn cast counts are
         // engine/resolution context not readable from PlayerView alone.
         | Filter::SharesCardTypeWithReference
+        | Filter::PowerAtMostReference
         | Filter::CastForBlitz
         | Filter::FirstMatchingSpellThisTurn(_)
         | Filter::EnteredCurrentZoneThisTurn(_)

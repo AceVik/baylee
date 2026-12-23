@@ -38,6 +38,7 @@ mod proliferate;
 mod redirect;
 mod restricted;
 pub mod search;
+mod shielding;
 mod sides;
 pub mod spend;
 mod stall;
@@ -977,6 +978,17 @@ impl HeuristicAgent {
                 // A share of a division: what the target needs to die, if it
                 // is an opponent's, within what the question allows; the
                 // least for anything else.
+                baylee_engine::choice::NumberPrompt::DivideDamage { target, .. }
+                    if matches!(
+                        baylee_cards_dsl::Effect::announced_division(
+                            context.effects,
+                            context.kicked
+                        ),
+                        Some(baylee_cards_dsl::Effect::PreventDamageDivided { .. })
+                    ) =>
+                {
+                    Self::prevention_share(view, target, min, max)
+                }
                 baylee_engine::choice::NumberPrompt::DivideDamage { target, .. } => match target {
                     baylee_core::ids::TargetRef::Object(reference) => {
                         self.damage_share(view, reference.object, min, max)

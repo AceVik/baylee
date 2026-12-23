@@ -48,6 +48,7 @@ mod dependent;
 mod paired;
 #[cfg(test)]
 mod player_tests;
+mod related;
 
 pub use crate::choice::TargetRef as Aim;
 
@@ -443,13 +444,7 @@ fn bind_retarget_references(
     }
     state.bind_target_references(retarget.spell, &targets);
 
-    // Only a group that may name several targets shares anything: the first
-    // one, except where it is a single target and the second one is not.
-    let second_targets_share = state.object(retarget.spell).is_some_and(|obj| {
-        obj.target_req
-            .is_some_and(|req| req.max <= 1 && !req.count_is_x && !req.count_is_times_kicked)
-            && obj.second_target_req().is_some_and(|req| req.max > 1)
-    });
+    let second_targets_share = crate::engine::division::second_targets_share(state, retarget.spell);
     if let Some((_, shares)) = state
         .divided
         .iter_mut()
@@ -533,6 +528,7 @@ fn can_finish(state: &GameState, retarget: &Retarget, candidate: Aim) -> bool {
     };
     if !dependent::can_finish(state, obj, retarget, candidate)
         || !paired::can_finish(state, obj, retarget, candidate)
+        || !related::can_finish(state, obj, retarget, candidate)
         || !distinct_groups_can_finish(state, obj, retarget, candidate)
     {
         return false;

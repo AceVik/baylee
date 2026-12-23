@@ -357,6 +357,16 @@ pub enum Prompt {
     },
     /// The game is over.
     GameOver,
+    /// Choose one target's share of damage that is prevented, which the
+    /// engine asks as it asks for a share of damage ([`Self::ChooseNumber`]).
+    PreventionShare {
+        /// Lowest legal value.
+        min: u32,
+        /// Highest legal value.
+        max: u32,
+        /// The engine's question.
+        reason: NumberPrompt,
+    },
 }
 
 /// Whose turn it is, for the one line that has to know.
@@ -963,6 +973,17 @@ impl Interaction {
                 *library = self.library_in(view);
             }
             Prompt::YesNo { whose, .. } => *whose = self.permanent_in(view),
+            Prompt::ChooseNumber { min, max, reason }
+                if matches!(reason, NumberPrompt::DivideDamage { .. })
+                    && crate::division::asked(view)
+                        == Some(crate::division::Divided::Prevention) =>
+            {
+                prompt = Prompt::PreventionShare {
+                    min: *min,
+                    max: *max,
+                    reason: *reason,
+                };
+            }
             _ => {}
         }
         prompt

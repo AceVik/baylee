@@ -41,6 +41,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             return;
         }
         let asked = self.pending.asked();
+        // Targets named one at a time are asked for again as a group: what
+        // was named may have left with its owner.
+        let relation = self.whole_related();
         // A pass the leaver made earlier in the round is not a pass by a
         // player still in the game (CR 117.4), as in #275's path. The round
         // is only paused under this question: a refused draw offer hands it
@@ -91,7 +94,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         if asked == Some(player) {
             self.drop_the_leavers_question(player);
-        } else if !self.refresh_attack_sacrifice() && !self.forget_the_departed(&exiled) {
+        } else if !self.refresh_attack_sacrifice()
+            && (!self.forget_the_departed(&exiled)
+                || relation.is_some_and(|relation| !self.relate_again(relation)))
+        {
             self.cannot_comply();
         }
     }

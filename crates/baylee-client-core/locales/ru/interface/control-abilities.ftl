@@ -112,6 +112,7 @@ KeepTargetsForAllCopies = Оставить для всех копий
 NameChooserHint = Введите название, затем нажмите на него или нажмите Enter.
 NameChosenHint = Выбрано «{ $name }»: нажмите Enter или нажмите на название, чтобы назвать его.
 DamageShare = Повреждения цели { $position } из { $total }, осталось распределить { $remaining } ({ $min }–{ $max })
+DividedShieldShare = Предотвращаемые повреждения цели { $position } из { $total }, осталось распределить { $remaining } ({ $min }–{ $max })
 ReplicateHowOften = Репликация { $cost }: сколько раз оплатить? ({ $min }–{ $max })
 MultikickerHowOften = Мультиусилитель { $cost }: сколько раз оплатить? ({ $min }–{ $max })
 SquadHowOften = Отряд { $price }: сколько раз оплатить? ({ $min }–{ $max })

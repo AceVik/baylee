@@ -2612,6 +2612,15 @@ impl HeuristicAgent {
                     .collect();
                 self.best_life_exchange(view, &playing)?.0
             }
+            Effect::PreventDamageDivided { amount } => {
+                let total = match amount {
+                    baylee_cards_dsl::DivisionAmount::Counted(amount) => {
+                        u32::try_from(count(**amount)?).unwrap_or(0)
+                    }
+                    announced => announced.total(x).unwrap_or(0),
+                };
+                self.divided_prevention_worth(view, total)
+            }
             Effect::GainLife { amount } => count(*amount)? * life_price(view, me),
             Effect::GainLifeFor { amount, who } => {
                 let n = count(*amount)?;

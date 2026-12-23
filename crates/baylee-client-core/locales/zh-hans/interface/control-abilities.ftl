@@ -97,6 +97,7 @@ KeepTargetsForAllCopies = 为所有复制品保留
 NameChooserHint = 输入名称，然后点击它或按 Enter。
 NameChosenHint = 已选择“{ $name }”：按 Enter 或点击以指定它。
 DamageShare = 分配给目标 { $position } / { $total } 的伤害，还剩 { $remaining } 点可分配（{ $min }–{ $max }）
+DividedShieldShare = 为目标 { $position } / { $total } 防止的伤害，还剩 { $remaining } 点可分配（{ $min }–{ $max }）
 ReplicateHowOften = 复制 { $cost }：支付多少次？（{ $min }–{ $max }）
 MultikickerHowOften = 多重增幅 { $cost }：支付多少次？（{ $min }–{ $max }）
 SquadHowOften = 小队 { $price }：支付多少次？（{ $min }–{ $max }）

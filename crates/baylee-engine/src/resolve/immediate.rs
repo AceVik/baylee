@@ -502,6 +502,7 @@ pub(super) fn exec_immediate(
         | Effect::DealDamageToTargetController { .. }
         | Effect::DealDamageToAttached { .. }
         | Effect::DealDamageDivided { .. }
+        | Effect::PreventDamageDivided { .. }
         | Effect::DealDamageEach { .. }
         | Effect::GrantSpecialActionUntilEndOfTurn { .. }
         | Effect::RedirectNextDamage { .. }
@@ -785,7 +786,9 @@ pub(super) fn exec_immediate(
         }
         Effect::ExchangeControl => {
             // Both legs use the same pre-exchange board; neither is applied on failure.
-            if let (Some(&a), Some(&b)) = (res.targets.first(), res.second_targets.first()) {
+            // "Two target …" in a relation is one group of two.
+            let second = res.second_targets.first().or_else(|| res.targets.get(1));
+            if let (Some(&a), Some(&b)) = (res.targets.first(), second) {
                 control::exchange(state, a, b);
             }
             None

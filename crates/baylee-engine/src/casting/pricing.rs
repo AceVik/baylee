@@ -2029,7 +2029,7 @@ fn clause_preview_targets(
     req: baylee_cards_dsl::TargetReq,
     wall_only: bool,
 ) -> ClauseTargets {
-    let objs = crate::eval::spell_target_options_for(
+    let mut objs = crate::eval::spell_target_options_for(
         &req.spec,
         state,
         player,
@@ -2038,6 +2038,7 @@ fn clause_preview_targets(
         None,
         wall_only,
     );
+    crate::eval::related::retain(state, req, u32::from(req.min), &mut objs);
     let pls = crate::eval::target_player_options_from(
         state,
         &req.spec,
@@ -2092,7 +2093,8 @@ fn clause_preview_targets(
         | Some(
             baylee_cards_dsl::TargetConstraint::DistinctFromPriorTargetGroups
             | baylee_cards_dsl::TargetConstraint::CountBetween { .. }
-            | baylee_cards_dsl::TargetConstraint::CountSettled { .. },
+            | baylee_cards_dsl::TargetConstraint::CountSettled { .. }
+            | baylee_cards_dsl::TargetConstraint::Related(_),
         ) => {
             let avail = u32::try_from(objs.len() + pls.len()).unwrap_or(u32::MAX);
             if req.counted_bounds().is_some() {

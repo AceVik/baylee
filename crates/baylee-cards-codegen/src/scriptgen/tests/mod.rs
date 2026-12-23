@@ -29,6 +29,8 @@ mod hand_and_draw;
 mod hand_written_sentences;
 mod imprison;
 mod kicker;
+mod lane_related;
+mod lane_shield;
 mod lane_targets;
 mod linked_steps;
 mod mana_from_spent;
