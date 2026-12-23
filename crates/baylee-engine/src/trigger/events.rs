@@ -52,7 +52,9 @@ pub(super) fn event_damage_of(
         {
             Some(damage_events::amount_to(event, batch, *target).unwrap_or(*amount))
         }
-        GameEvent::DamageDealt { amount, .. } => Some(*amount),
+        GameEvent::DamageDealt { amount, .. } | GameEvent::LifeLostTo { amount, .. } => {
+            Some(*amount)
+        }
         GameEvent::LifeChanged { old, new, .. } => Some(new.abs_diff(*old)),
         GameEvent::DiceRolled { result, .. } => Some(*result),
         GameEvent::DiceBatchRolled {
@@ -302,6 +304,7 @@ pub(super) fn event_player_of(event: &GameEvent) -> Option<PlayerId> {
         | GameEvent::Discarded { player, .. }
         | GameEvent::MadnessExiled { owner: player, .. }
         | GameEvent::LifeChanged { player, .. }
+        | GameEvent::LifeLostTo { player, .. }
         | GameEvent::ManaProduced { player, .. }
         | GameEvent::LibrarySearched { player }
         | GameEvent::OtherLibrarySearched { player }
@@ -606,7 +609,8 @@ pub(super) fn event_object_for(
             | Trigger::DealsCombatDamageToPlayerOrPlaneswalker(_)
             | Trigger::DealsNoncombatDamageToPlayer { .. }
             | Trigger::DealsCombatDamageToPlayerOrBattle(_)
-            | Trigger::DealsDamageOfExactly { .. },
+            | Trigger::DealsDamageOfExactly { .. }
+            | Trigger::DealsExactDamageToPlayer { .. },
             GameEvent::DamageDealt {
                 source: damage_source,
                 ..

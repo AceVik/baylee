@@ -730,6 +730,8 @@ impl GameLog {
             | GameEvent::Cycled { .. }
             // The board shows what an Aura or Equipment is on.
             | GameEvent::BecameAttached { .. }
+            // The life lost is a line of its own.
+            | GameEvent::LifeLostTo { .. }
             // Madness's discard and hand-to-exile move already have their own
             // public lines; this internal marker only arms the exact trigger.
             | GameEvent::MadnessExiled { .. }

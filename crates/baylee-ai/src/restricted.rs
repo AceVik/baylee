@@ -27,7 +27,7 @@
 
 use std::borrow::Cow;
 
-use baylee_cards_dsl::{Effect, KeywordSet, ManaRestriction, ManaUse, ZoneRef};
+use baylee_cards_dsl::{Effect, KeywordSet, ManaRestriction, ManaUse, PaymentKind, ZoneRef};
 use baylee_core::ids::ObjectId;
 use baylee_core::types::SubtypeSet;
 use baylee_view::{ObjectStatus, PlayerView, PublicObject};
@@ -58,6 +58,13 @@ impl HeuristicAgent {
         spell: ObjectId,
     ) -> bool {
         if restriction.uses == ManaUse::LastLinkedExile && !linked_exile(view, source, spell) {
+            return false;
+        }
+        // Of a list of payments the view names one: casting a spell the filter
+        // matches. The rest is a no, as with any filter it cannot read.
+        if let ManaUse::Only(kinds) = restriction.uses
+            && !kinds.contains(&PaymentKind::MatchingSpell)
+        {
             return false;
         }
         !matches!(
@@ -91,7 +98,10 @@ impl HeuristicAgent {
         let filter = match restriction.uses {
             // Powerstone's: any payment but a nonartifact spell's.
             ManaUse::NonSpellPaymentsOrMatchingSpells => return true,
-            ManaUse::Spells | ManaUse::CumulativeUpkeep | ManaUse::LastLinkedExile => {
+            ManaUse::Spells
+            | ManaUse::CumulativeUpkeep
+            | ManaUse::LastLinkedExile
+            | ManaUse::Only(_) => {
                 return false;
             }
             ManaUse::Abilities | ManaUse::SpellsOrAbilities | ManaUse::CostsFromMatchingSource => {

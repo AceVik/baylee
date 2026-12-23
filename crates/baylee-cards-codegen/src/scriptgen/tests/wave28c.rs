@@ -547,7 +547,7 @@ fn wave28c_refusal_guards() {
     // Unmodeled Mana.RestrictValid forms stay refused.
     assert!(refused_w28c(
         "Name:Equip Mana\nManaCost:R\nTypes:Creature\nPT:1/1\n\
-         A:AB$ Mana | Cost$ T | Produced$ R | RestrictValid$ Activated.Equip"
+         A:AB$ Mana | Cost$ T | Produced$ R | RestrictValid$ Activated.NoSuchKind"
     ));
     assert!(refused_w28c(
         "Name:X Cost Mana\nManaCost:2 G\nTypes:Creature\nPT:2/2\n\

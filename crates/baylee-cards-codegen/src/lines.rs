@@ -684,6 +684,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         | T::BecomesTargetEx { .. } => &["becomes the target", "become the target"],
         T::TurnedFaceUp | T::TurnedFaceUpMatching(_) => &["turned face up"],
         T::BecomesAttached { .. } => &["becomes attached"],
+        T::LosesExactLifeTo { .. } => &["lose exactly"],
         T::TransformsIntoThis => &["transforms into"],
         T::Mutates => &["mutates"],
         T::UnlockThisDoor(_) => &["unlock this door"],
@@ -714,6 +715,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         | T::DealsDamageToOpponent(_)
         | T::DealsDamage(_)
         | T::DealsDamageOfExactly { .. }
+        | T::DealsExactDamageToPlayer { .. }
         | T::DealtDamage(_)
         | T::DealtCombatDamage(_) => &["damage"],
         // Living Artifact and Lich, "Whenever you're dealt damage".
@@ -907,6 +909,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::SearchesOwnLibrary(rel)
         | Trigger::GainsLife(rel)
         | Trigger::LosesLife(rel)
+        | Trigger::LosesExactLifeTo { who: rel, .. }
         | Trigger::LifeFirstTimeEachTurn { who: rel, .. }
         | Trigger::PlaysLand(rel)
         | Trigger::PlaysLandFrom { who: rel, .. }
@@ -981,6 +984,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::DealsDamageToOpponent(filter)
         | Trigger::DealsDamage(filter)
         | Trigger::DealsDamageOfExactly { source: filter, .. }
+        | Trigger::DealsExactDamageToPlayer { source: filter, .. }
         | Trigger::DealtDamage(filter)
         | Trigger::DealtCombatDamage(filter)
         | Trigger::Performs { filter, .. }

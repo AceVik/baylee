@@ -47,6 +47,14 @@ impl Tx<'_> {
         if let Some(effects) = self.wave30a_imprint_effect_trigger(p, target) {
             return Some(effects);
         }
+        // "All damage … is dealt to the chosen creature instead" of a target.
+        if let Some(onto) = target.filter(|t| t.starts_with("TargetSpec::Object(")) {
+            let mut probe = p.clone();
+            if let Some(redirect) = self.redirect_damage_onto(&mut probe, "Targeted", onto) {
+                *p = probe;
+                return Some(vec![redirect]);
+            }
+        }
         None
     }
 

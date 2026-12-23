@@ -2261,7 +2261,7 @@ fn wave6_filter_atoms_and_mana_restrictions() {
     );
     assert!(refused(
         "Name:BadPair\nTypes:Artifact\n\
-         A:AB$ Mana | Cost$ T | Produced$ G | RestrictValid$ Spell.Creature,Activated.Equip"
+         A:AB$ Mana | Cost$ T | Produced$ G | RestrictValid$ Spell.Creature,Activated.NoSuchKind"
     ));
 }
 

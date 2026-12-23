@@ -674,10 +674,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             {
                 if self.can_pay_mana(
                     player,
-                    casting::SpendFor::OtherFrom(baylee_core::ids::DamageSourceRef {
-                        object: id,
-                        version: obj.version,
-                    }),
+                    casting::SpendFor::Special(
+                        baylee_core::ids::DamageSourceRef {
+                            object: id,
+                            version: obj.version,
+                        },
+                        casting::PaidAction::TurnFaceUp,
+                    ),
                     &cost.with_x(0),
                 ) {
                     legal.abilities.push((id, crate::choice::TURN_FACE_UP));
@@ -696,10 +699,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     };
                     if self.can_pay_mana(
                         player,
-                        casting::SpendFor::OtherFrom(baylee_core::ids::DamageSourceRef {
-                            object: id,
-                            version: obj.version,
-                        }),
+                        casting::SpendFor::Special(
+                            baylee_core::ids::DamageSourceRef {
+                                object: id,
+                                version: obj.version,
+                            },
+                            casting::PaidAction::UnlockDoor,
+                        ),
                         &cost,
                     ) {
                         legal.abilities.push((id, crate::choice::unlock_door(half)));
