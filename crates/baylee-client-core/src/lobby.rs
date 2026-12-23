@@ -20,6 +20,7 @@ pub mod draft;
 pub mod gateway_info;
 pub mod gateway_list;
 pub mod gateway_use;
+pub mod home;
 pub mod hosted;
 pub mod library;
 pub mod observations;

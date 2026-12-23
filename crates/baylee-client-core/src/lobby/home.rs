@@ -1,0 +1,25 @@
+//! The lobby's home: a painted table whose objects are the lobby.
+//!
+//! Everything about it that is not a pixel: which windows it covers, where
+//! the picture lies in them, where the six places and their words are, which
+//! light falls on them, and where a key goes from one to the next. The
+//! numbers are per cent of the master picture (`art/baylee/lobby/places.json`
+//! holds the same ones, and a test keeps the two equal).
+
+mod fit;
+mod motion;
+mod places;
+mod plane;
+mod says;
+
+pub use fit::{Area, FILM, Fit, MASTER, WING};
+pub use motion::{Curve, Tween, flicker};
+pub use places::{
+    CARDS_BREATH, Carrier, Ellipse, FLAME, LANTERN, Leads, Material, PORTRAIT, Place, SAND, Step,
+    TOWER_LIGHT, What,
+};
+pub use plane::{Plane, Tilt, size_that_fits};
+pub use says::{Left, News, Page, Says, Stand, Tasks, Why};
+
+#[cfg(test)]
+mod tests;
