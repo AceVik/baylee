@@ -2016,6 +2016,16 @@ four deals. These checks cover setup only. Before scoring, independently
 track the runtime settings, rejected actions and substitutions throughout
 play. A rejected simulation branch does not count as a rejected game action.
 
+Under `baylee-gamehost/simulation`, read `Session::foresight_enabled` to
+check the table switch. Also check the house profile's effective tier.
+An opening question may require no search. Sample `Session::house_refusals`
+on the original session before dropping it. This counts rejected house
+proposals before recovery, excluding stand-ins and search forks. Collect
+the agent's own `fallbacks()` separately. Keep both counts with the
+private record because accepted replay actions alone cannot recover them.
+Check network actions at their call site. A change of controller invalidates
+the game.
+
 Play both Sharp and Expert in each of Standard, Highlander and Commander
 under current ranked rules with fair scouting and foresight enabled. A
 table fixes the decks in seat order, shuffle, house seeds and starting seat.

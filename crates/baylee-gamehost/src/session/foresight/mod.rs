@@ -406,6 +406,14 @@ impl<D: baylee_engine::engine::LoopDetection, R: crate::session::SessionRegistry
         self.foresight.on = on;
     }
 
+    /// The current table switch. A search also requires an eligible profile
+    /// and question. Actual searches are counted in [`Self::foresight_stats`].
+    #[cfg(feature = "simulation")]
+    #[must_use]
+    pub const fn foresight_enabled(&self) -> bool {
+        self.foresight.on
+    }
+
     /// What this table's searches have cost so far.
     #[must_use]
     pub const fn foresight_stats(&self) -> &ForesightStats {
