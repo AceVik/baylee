@@ -1,10 +1,12 @@
 //! Account-owned draft pods. Packs never enter the public lobby. Only the
 //! two frozen decks of a confirmed pairing cross into an ordinary game.
 
-use std::{collections::BTreeSet, time::Duration};
+use std::{collections::BTreeSet, sync::Arc, time::Duration};
 
-use axum::{body::Bytes, http::header, response::IntoResponse};
-use baylee_cards::draft::{Draft, DraftLobby, DraftRequest, DraftSource};
+use axum::{body::Bytes, extract::Path, http::header, response::IntoResponse};
+use baylee_cards::draft::{
+    Draft, DraftLobby, DraftProduct, DraftRequest, DraftSets, DraftSource, draft_sets,
+};
 use parking_lot::Mutex;
 
 use crate::{ErrorBody, HeaderMap, Json, Shared, State, StatusCode, auth, authed, err, err_saying};
@@ -12,6 +14,7 @@ use pod::{Player, Pod};
 
 mod matches;
 mod pod;
+mod standings;
 #[cfg(test)]
 mod tests;
 
@@ -24,6 +27,8 @@ static DEALS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
 /// No network, database access or pack generation while holding either.
 pub(crate) struct Host {
     pods: Mutex<Vec<Pod>>,
+    /// The list of sets, with the blocked cards it was made under.
+    sets: Mutex<Option<(BTreeSet<u32>, Arc<DraftSets>)>>,
     requests: auth::RateLimiter,
 }
 
@@ -31,6 +36,7 @@ impl Default for Host {
     fn default() -> Self {
         Self {
             pods: Mutex::default(),
+            sets: Mutex::default(),
             requests: auth::RateLimiter::new(Duration::from_secs(10), 60),
         }
     }
@@ -50,6 +56,16 @@ impl Host {
             }
             !pod.empty()
         });
+    }
+
+    /// The engine named the winners of a game. Call without the lobby lock.
+    pub(crate) fn ended(&self, game: &str, winners: &[u32]) {
+        let mut pods = self.pods.lock();
+        for pod in pods.iter_mut() {
+            if pod.ended(game, winners) {
+                return;
+            }
+        }
     }
 
     fn admit(&self, account: &str) -> Result<(), Failure> {
@@ -102,6 +118,75 @@ pub(crate) async fn list_drafts(
     Ok((PRIVATE, Json(state.drafts.snapshot(&state, &account))))
 }
 
+/// @route GET /lobby/draft/sets
+/// @scope public
+/// @summary List every set a draft can open and what its packs hold
+/// @description Returns `DraftSets`, newest set first. A set without missing
+/// cards is opened with its real boosters, the others as Baylee packs. A card
+/// blocked on this gateway counts as missing. Gateways up to 0.4.4 have no
+/// such route and answer 404.
+/// @tag Lobby
+/// @security bearer
+/// @insert `SessionRefusals`
+/// @return 200: `$DraftSets` "The sets and their packs"
+/// @return 429: `$ErrorBody` "Too many draft requests"
+/// @return 503: `$ErrorBody` "The list could not be made"
+pub(crate) async fn list_sets(
+    State(state): State<Shared>,
+    headers: HeaderMap,
+) -> Result<impl IntoResponse, Failure> {
+    let account = authed(&state, &headers).await?;
+    state.drafts.admit(&account)?;
+    let blocked = blocked(&state);
+    let known = state.drafts.sets.lock().clone();
+    let sets = match known {
+        Some((with, sets)) if with == blocked => sets,
+        _ => {
+            let made = tokio::task::spawn_blocking(move || {
+                let mut sets = draft_sets(|card| !blocked.contains(&card.get()));
+                sets.pick_seconds = pod::PICK as u32;
+                sets.build_seconds = pod::BUILD as u32;
+                (blocked, Arc::new(sets))
+            })
+            .await
+            .map_err(|_| err(StatusCode::SERVICE_UNAVAILABLE, "draft sets unavailable"))?;
+            let sets = Arc::clone(&made.1);
+            *state.drafts.sets.lock() = Some(made);
+            sets
+        }
+    };
+    Ok((PRIVATE, Json(sets)))
+}
+
+/// @route GET /lobby/draft/{id}/standings
+/// @scope public
+/// @summary Read the round robin of the caller's own draft
+/// @description Returns `DraftStandings` with every chair's match in every
+/// round, best chair first. Gateways up to 0.4.4 have no such route.
+/// @tag Lobby
+/// @security bearer
+/// @insert `SessionRefusals`
+/// @return 200: `$DraftStandings` "The standings so far"
+/// @return 404: `$ErrorBody` "Draft unavailable to this player"
+/// @return 429: `$ErrorBody` "Too many draft requests"
+pub(crate) async fn standings(
+    State(state): State<Shared>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<impl IntoResponse, Failure> {
+    let account = authed(&state, &headers).await?;
+    state.drafts.admit(&account)?;
+    let now = auth::now_secs();
+    let mut pods = state.drafts.pods.lock();
+    let pod = pods
+        .iter_mut()
+        .find(|pod| pod.id == id && !pod.expired(now) && pod.seat(&account).is_some())
+        .ok_or_else(missing)?;
+    pod.tick(now);
+    pod.advance(&state.lobby.lock(), now);
+    Ok((PRIVATE, Json(pod.standings())))
+}
+
 /// @route POST /lobby/draft
 /// @scope public
 /// @summary Create, join, start or leave a draft, answer a pack or play a round
@@ -136,6 +221,7 @@ pub(crate) async fn change_draft(
         } => {
             super::rooms::may_make_a_game(&state, &account)?;
             check_space(&state.drafts.pods.lock(), &account)?;
+            let product = DraftProduct::from(&source);
             let draft = deal(&state, source, seats).await?;
             let host = player(&state, &account).await?;
             let mut pods = state.drafts.pods.lock();
@@ -144,6 +230,7 @@ pub(crate) async fn change_draft(
             pods.push(Pod::new(
                 host,
                 super::rooms::listed_name(&name),
+                product,
                 seats,
                 draft,
                 auth::now_secs(),
@@ -164,6 +251,16 @@ pub(crate) async fn change_draft(
         request => apply(&state, &account, request)?,
     }
     Ok((PRIVATE, Json(state.drafts.snapshot(&state, &account))))
+}
+
+/// Cards this gateway keeps out of play now.
+fn blocked(state: &Shared) -> BTreeSet<u32> {
+    state
+        .blocks
+        .now_in_force(time::OffsetDateTime::now_utc())
+        .into_iter()
+        .map(|block| block.index)
+        .collect()
 }
 
 fn missing() -> Failure {
@@ -211,12 +308,7 @@ async fn deal(state: &Shared, source: DraftSource, seats: usize) -> Result<Draft
     let slot = DEALS
         .try_acquire()
         .map_err(|_| err(StatusCode::TOO_MANY_REQUESTS, "all dealers busy"))?;
-    let blocked: BTreeSet<_> = state
-        .blocks
-        .now_in_force(time::OffsetDateTime::now_utc())
-        .into_iter()
-        .map(|block| block.index)
-        .collect();
+    let blocked = blocked(state);
     tokio::task::spawn_blocking(move || {
         let _slot = slot;
         Draft::new_filtered(&source, vec![false; seats], auth::new_game_seed(), |card| {

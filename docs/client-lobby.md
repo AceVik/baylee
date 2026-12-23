@@ -209,8 +209,10 @@ the separate network path through Central and the assigned game host.
 ## Booster draft
 
 Open Draft in online play to join an open pod or host one for two, four,
-six or eight seats. The host chooses the Baylee pool (optionally filtered
-by set), an edition with supported booster collation, or a cube. To build
+six or eight seats. The host chooses a complete set with the boosters it was
+sold in, Baylee packs (every card, or an unfinished set, which says how many
+cards are missing) or a cube. The gateway lists the sets, because its build
+deals them; an older one without the list offers Baylee packs and cubes. To build
 a cube, paste deck rows or select a saved deck. Starting fills empty seats
 with house drafters.
 

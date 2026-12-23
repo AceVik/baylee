@@ -3,12 +3,14 @@
 pub mod grid;
 pub mod journey;
 pub mod pool;
+mod shelf;
 
 use super::{Lobby, LobbyRequest};
 use baylee_cards::draft::{
     DraftAction, DraftLobby, DraftPhase, DraftRequest, DraftView, MAX_MAIN, MIN_MAIN,
 };
 use baylee_core::ids::CardIndex;
+pub use shelf::SetShelf;
 
 /// Private desk for the latest seated player. The shell resets it when a
 /// session ends, and feeds it the snapshot returned by each draft request.

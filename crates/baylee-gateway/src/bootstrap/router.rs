@@ -24,6 +24,8 @@ fn lobby_tables() -> Router<Shared> {
                 .post(routes::draft::change_draft)
                 .layer(axum::extract::DefaultBodyLimit::max(64 * 1024)),
         )
+        .route("/lobby/draft/sets", get(routes::draft::list_sets))
+        .route("/lobby/draft/{id}/standings", get(routes::draft::standings))
 }
 
 pub(super) fn build(state: &Shared) -> Router {
