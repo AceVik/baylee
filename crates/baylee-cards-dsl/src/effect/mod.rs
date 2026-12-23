@@ -7489,6 +7489,32 @@ pub enum Effect {
     /// about, as far as each is still that object and its controller's
     /// (CR 603.7c, 701.21a), at once. Only the engine writes it. Lane "faults".
     SacrificeDelayedObjects,
+    // Lane "zones", 23.12.2026.
+    /// The cards the enclosing [`Self::CaptureAffected`] remembers change
+    /// zones as one event: "each opponent exiles a card from their
+    /// graveyard", chosen in turn order and moved at once (CR 101.4). What
+    /// moved stays remembered.
+    MoveRemembered(ChooseMove),
+    /// "That creature gains '[an ability about the exiled card]'": what
+    /// `target` names gains `ability` for good, and that ability's
+    /// [`PlaySource::OfGrant`] is the card the enclosing
+    /// [`Self::CaptureAffected`] remembers, for this one instance of it
+    /// (CR 607.2). Without such a card nothing is gained.
+    GrantAboutRemembered {
+        /// What gains the ability.
+        target: TargetSpec,
+        /// The triggered ability.
+        ability: &'static crate::ability::AbilityDef,
+    },
+    /// What `target` names on the battlefield is linked to the source: a later
+    /// ability of the source finds it as [`ZoneSel::LinkedPermanents`], for as
+    /// long as it stays the same object ("the Borg assimilated with this
+    /// Saga", CR 701.72c). Every permanent linked this way is found.
+    LinkPermanent {
+        /// The permanent.
+        target: TargetSpec,
+    },
+    // End of lane "zones", 23.12.2026.
 }
 
 /// What [`Effect::Conjure`] brings into the game.

@@ -311,6 +311,7 @@ mod manic_vandal;
 mod mari_the_killing_quill;
 mod marker_beetles;
 mod martha_jones;
+mod massimo_the_magician;
 mod master_of_arms;
 mod megatherium;
 mod mercenary_informer;

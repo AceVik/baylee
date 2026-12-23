@@ -195,6 +195,15 @@ pub(super) fn exec_immediate(
             super::proliferate::targets(state, res, target)
         }
         Effect::TimeTravel => super::time_travel::start(state, res),
+        Effect::MoveRemembered(to) => super::move_remembered::start(state, res, to, op),
+        Effect::GrantAboutRemembered { target, ability } => {
+            super::grant_about::grant(state, res, target, ability);
+            None
+        }
+        Effect::LinkPermanent { target } => {
+            super::linked_permanents::link(state, res, target);
+            None
+        }
         Effect::EarthbendAmount(amount) => {
             let n = u16::try_from(super::amount2(&amount, state, you, res)).unwrap_or(u16::MAX);
             exec_immediate(state, res, Effect::Earthbend(n))

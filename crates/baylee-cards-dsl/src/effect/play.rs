@@ -222,6 +222,10 @@ pub enum PlaySource {
     /// ([`crate::CostPart::ExileForSymbols`]), and no others its source ever
     /// exiled ("those exiled cards"). Appended to preserve replay identities.
     ExiledForCost,
+    // Lane mixed2 (appended to preserve replay identities).
+    /// The exiled card this ability was granted about
+    /// ([`super::Effect::GrantAboutRemembered`]), while it stays in exile.
+    OfGrant,
 }
 
 /// How many candidate cards [`super::Effect::Play`] offers to play/cast.

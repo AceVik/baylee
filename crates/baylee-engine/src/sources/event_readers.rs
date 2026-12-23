@@ -770,6 +770,9 @@ fn reads_event(effect: &Effect) -> bool {
             };
             s_reads || c_reads
         }
+        Effect::GrantAboutRemembered { target, .. } | Effect::LinkPermanent { target } => {
+            reads_target(*target)
+        }
         Effect::Play {
             source, controller, ..
         } => {
@@ -778,7 +781,8 @@ fn reads_event(effect: &Effect) -> bool {
                     baylee_cards_dsl::PlaySource::Subject(spec) => reads_target(*spec),
                     baylee_cards_dsl::PlaySource::Zone { owner, .. } => reads_player(*owner),
                     baylee_cards_dsl::PlaySource::LinkedExile
-                    | baylee_cards_dsl::PlaySource::ExiledForCost => false,
+                    | baylee_cards_dsl::PlaySource::ExiledForCost
+                    | baylee_cards_dsl::PlaySource::OfGrant => false,
                 }
         }
         _ => false,

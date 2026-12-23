@@ -59,6 +59,8 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
             | Effect::RedirectNextFromChosenSource { target, .. }
             | Effect::Destroy { target, .. }
             | Effect::PutOnBottomOfLibraryFromGraveyard { target, .. }
+            | Effect::GrantAboutRemembered { target, .. }
+            | Effect::LinkPermanent { target }
             | Effect::PutInLibrary { card: target, .. }
             | Effect::OwnerPutsOnTopOrBottom { target, .. }
             | Effect::ExileIfDiesThisTurn { target, .. }

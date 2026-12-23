@@ -1554,6 +1554,9 @@ impl Effect {
             | Effect::ExileNamed { .. }
             | Effect::RemoveCountersFromChosenExile { .. }
             | Effect::MoveSourceToOwnerGraveyard
+            | Effect::MoveRemembered(_)
+            | Effect::GrantAboutRemembered { .. }
+            | Effect::LinkPermanent { .. }
             | Effect::EachPlayerGraveyardToBattlefield { .. }
             | Effect::EachPlayerMayPutFromHandOntoBattlefieldRepeatUntilNone { .. }
             | Effect::TawnossCoffinExile

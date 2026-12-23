@@ -143,6 +143,7 @@ fn gather_candidates(
             .object(res.on_stack)
             .and_then(|ability| ability.paid.as_ref())
             .map_or_else(Vec::new, |paid| paid.exiled.clone()),
+        PlaySource::OfGrant => super::grant_about::card(state, res).into_iter().collect(),
         PlaySource::Subject(spec) => match spec {
             TargetSpec::ThisObject => subjects::moving_source(state, res).into_iter().collect(),
             TargetSpec::EventObject => subjects::event(state, res)

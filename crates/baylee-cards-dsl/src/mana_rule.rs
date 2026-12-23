@@ -330,6 +330,7 @@ fn moves_library(effect: &Effect) -> bool {
             ..
         } => choose_move_touches_library(*zone, *movement) || then.iter().any(moves_library),
         Effect::ChooseDistinctPowersOnBattlefield { then, .. } => then.iter().any(moves_library),
+        Effect::MoveRemembered(to) => choose_move_touches_library(crate::ChooseZone::Found, *to),
         Effect::PutOntoBattlefieldAttached { subject, .. }
         | Effect::PutOntoBattlefieldAttacking { subject, .. } => matches!(
             subject,

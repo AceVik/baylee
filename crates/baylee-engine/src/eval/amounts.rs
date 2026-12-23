@@ -1539,6 +1539,18 @@ fn visit_zone(
             }
             return;
         }
+        ZoneSel::LinkedPermanents => {
+            let source = state.source_identity(context.source);
+            for id in state.battlefield_seen() {
+                let link = source.map(crate::object::Rider::LinkedPermanent);
+                if link
+                    .is_some_and(|link| state.object(id).is_some_and(|o| o.riders.contains(&link)))
+                {
+                    visit(id);
+                }
+            }
+            return;
+        }
         ZoneSel::ExileAll => {
             for player in &state.players {
                 for &id in state.zones.list(ZoneLocation::Exile(player.id)) {
