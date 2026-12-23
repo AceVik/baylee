@@ -21,6 +21,9 @@ struct Args {
     /// what drift would withdraw is printed either way).
     #[arg(long, conflicts_with_all = ["out", "labels"])]
     check_model: Option<PathBuf>,
+    /// Include current root and owner counts per new operator in the comparison.
+    #[arg(long, requires = "check_model")]
+    operator_coverage: bool,
     /// With `--check-model`: write the name of every card this build has
     /// that the model does not read as it was trained, one a line, sorted:
     /// those drift withdraws and those appended since the export
@@ -84,27 +87,28 @@ fn main() -> anyhow::Result<()> {
         compiled,
         report,
     } = &compared;
-    println!(
-        "{}",
-        serde_json::to_string_pretty(&serde_json::json!({
-            "model_structure_sha256": digest(model)?,
-            "catalog_sha256": digest(compiled)?,
-            "model_dsl_source_sha256": model.dsl_source_sha256,
-            "catalog_dsl_source_sha256": compiled.dsl_source_sha256,
-            "model_roots": report.model_roots,
-            "catalog_roots": report.catalog_roots,
-            "new_roots": report.new_roots.len(),
-            "new_tags": report.new_tags,
-            "appended": compat::appended(report, model).len(),
-            "withdrawn_under_drift": compat::withdrawn(report, model)
-                .iter()
-                .map(|owner| format!("{owner} {}", compat::owner_name(owner).unwrap_or_default()))
-                .collect::<Vec<_>>(),
-            "changed": report.changed,
-            "missing": report.missing,
-            "superset": report.holds(),
-        }))?
-    );
+    let mut comparison = serde_json::json!({
+        "model_structure_sha256": digest(model)?,
+        "catalog_sha256": digest(compiled)?,
+        "model_dsl_source_sha256": model.dsl_source_sha256,
+        "catalog_dsl_source_sha256": compiled.dsl_source_sha256,
+        "model_roots": report.model_roots,
+        "catalog_roots": report.catalog_roots,
+        "new_roots": report.new_roots.len(),
+        "new_tags": report.new_tags,
+        "appended": compat::appended(report, model).len(),
+        "withdrawn_under_drift": compat::withdrawn(report, model)
+            .iter()
+            .map(|owner| format!("{owner} {}", compat::owner_name(owner).unwrap_or_default()))
+            .collect::<Vec<_>>(),
+        "changed": report.changed,
+        "missing": report.missing,
+        "superset": report.holds(),
+    });
+    if args.operator_coverage {
+        comparison["operator_coverage"] = serde_json::to_value(compared.operator_coverage())?;
+    }
+    println!("{}", serde_json::to_string_pretty(&comparison)?);
     if let Some(out) = &args.unread_cards {
         let unread = compat::Unread::of(&compared);
         let mut text = unread.names().join("\n");

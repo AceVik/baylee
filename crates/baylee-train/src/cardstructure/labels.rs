@@ -289,7 +289,7 @@ pub struct Labels {
 }
 
 /// Tag names under `root`, each once.
-fn tags_under(forest: &Forest, root: u32) -> BTreeSet<&str> {
+pub(super) fn tags_under(forest: &Forest, root: u32) -> BTreeSet<&str> {
     let mut seen = BTreeSet::new();
     let mut tags = BTreeSet::new();
     let mut stack = vec![root];

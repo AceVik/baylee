@@ -1034,6 +1034,15 @@ bytes and ordered children (node and tag ids are traversal positions and
 move whenever anything is added), and prints what changed, what was added,
 the new operators, and which cards drift would withdraw.
 
+Add `--operator-coverage` to `--check-model DIR` to measure the reach of
+new operators in this build's catalog. The `by_tag` counts include zero
+for an operator no root uses. Each root counts once per tag, even for
+repeated subtrees. Several faces or abilities on one card count as one
+card. `any_new_tag` counts the union across operators, separating cards,
+tokens and reserved abilities. This says nothing about how often a
+training game encounters a rule. The strict comparison still fails when
+a known rule changed or disappeared.
+
 **Superset** (`eval4 --catalog-superset`) accepts a newer catalog when every
 root the model knows is in it with an identical tree. References the model
 knows read the same row of its own table as in training, bit for bit.
