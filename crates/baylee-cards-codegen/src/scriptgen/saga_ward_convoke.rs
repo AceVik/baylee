@@ -4908,7 +4908,9 @@ impl Tx<'_> {
         let Some(amt) = self.take_token_replace_amount(&mut body) else {
             return self.deny("replacement `R: Event$ CreateToken`".to_string());
         };
-        let match_count = amt == TokenReplaceAmt::MatchCount;
+        // An amount that is left out is that of the tokens replaced ("plus
+        // that many"), here as in a substitution.
+        let match_count = amt != TokenReplaceAmt::One;
         let owner_ok =
             Self::token_owner_matches_scope(body.take("TokenOwner").as_deref(), controller_filter);
         if stem.contains(',') || !p.exhausted() || !owner_ok || !body.exhausted() {
