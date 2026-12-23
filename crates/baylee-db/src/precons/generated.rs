@@ -335,6 +335,7 @@ pub static OFFERED: &[Precon] = &[
     Precon { key: "MMQ/disrupter", text: include_str!("../../../../data/decks/precon/MMQ/disrupter.txt") },
     Precon { key: "MMQ/rebel-s-call-enhanced-deck", text: include_str!("../../../../data/decks/precon/MMQ/rebel-s-call-enhanced-deck.txt") },
     Precon { key: "MMQ/rebel-s-call", text: include_str!("../../../../data/decks/precon/MMQ/rebel-s-call.txt") },
+    Precon { key: "MOM/flashy-fliers", text: include_str!("../../../../data/decks/precon/MOM/flashy-fliers.txt") },
     Precon { key: "MOR/battalion", text: include_str!("../../../../data/decks/precon/MOR/battalion.txt") },
     Precon { key: "MOR/shamanism", text: include_str!("../../../../data/decks/precon/MOR/shamanism.txt") },
     Precon { key: "MOR/warrior-s-code", text: include_str!("../../../../data/decks/precon/MOR/warrior-s-code.txt") },

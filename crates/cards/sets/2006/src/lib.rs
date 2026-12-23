@@ -1215,6 +1215,8 @@ pub mod urborg_syphon_mage;
 pub mod ursine_fylgja;
 #[path = "tsp/urza_s_factory.rs"]
 pub mod urza_s_factory;
+#[path = "dis/utopia_sprawl.rs"]
+pub mod utopia_sprawl;
 #[path = "dis/utvara_scalper.rs"]
 pub mod utvara_scalper;
 #[path = "dis/valor_made_real.rs"]

@@ -185,7 +185,8 @@ Its version replaced them from rules revision 6 (Card-Forge d5ae75d13e3).
 - Each plays the clause that was missing in its own test, and all 37 are
   `Implemented`.
 - **Two were taken back** after their tests failed: Foreshadow and
-  Metalworker (`docs/generated-held-back.md`).
+  Metalworker (`docs/generated-held-back.md`; Metalworker is finished since
+  23.12.2026).
 - `xtask validate`, before and after: 27,590 and 27,591 of 28,036 finished,
   2,796 and 2,760 of them hand-owned, 24,794 and 24,831 machine-owned; 446
   and 445 stubs.
@@ -1386,3 +1387,8 @@ finished. Written by hand, each with its played test:
 *Intuition* were stubs or partly played before and stay so in a game below
 rules revision 6 (`crates/cards/src/legacy/`). The words they brought are in
 `docs/card-dsl.md` §"Words of the league decks' cards".
+
+Eight more were written with new words: *Drown in the Loch*, *Kaito, Bane of
+Nightmares*, *Utopia Sprawl*, *Skrelv, Defector Mite*, *Necromancy*, *Lim-Dûl's
+Vault*, *Siren Stormtamer* and *Metalworker*. *Metalworker* and *Sacellum
+Godspeaker* make mana for the cards revealed from rules revision 6 on.

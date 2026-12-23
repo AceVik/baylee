@@ -1389,6 +1389,8 @@ pub mod sinuous_striker;
 pub mod siren_lookout;
 #[path = "xln/siren_s_ruse.rs"]
 pub mod siren_s_ruse;
+#[path = "xln/siren_stormtamer.rs"]
+pub mod siren_stormtamer;
 #[path = "akh/sixth_sense.rs"]
 pub mod sixth_sense;
 #[path = "xln/skittering_heartstopper.rs"]

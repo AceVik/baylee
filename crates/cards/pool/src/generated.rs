@@ -424,6 +424,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2009::guul_draz_vampire::CARD,
     ),
     (
+        "00d8efa6-a2d9-4249-8da7-b45173675329",
+        &baylee_cards_2006::utopia_sprawl::CARD,
+    ),
+    (
         "00de57d2-7cb6-4337-9bc6-f6711e4dfabf",
         &baylee_cards_2016::game_trail::CARD,
     ),
@@ -14966,6 +14970,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "2002dd67-2347-4869-98de-299074206684",
         &baylee_cards_2014::hour_of_need::CARD,
+    ),
+    (
+        "20053847-6623-493c-8cdb-a69cda3b1577",
+        &baylee_cards_2023_q1::skrelv_defector_mite::CARD,
     ),
     (
         "200bbf1d-835d-4d61-a6ab-a0b2abfbed79",
@@ -41534,6 +41542,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
     (
         "59c620fb-a58d-4038-a7e2-0185324b5123",
         &baylee_cards_2016::morbid_curiosity::CARD,
+    ),
+    (
+        "59c7496b-19a2-478b-b28f-6f153c2458ae",
+        &baylee_cards_2017::siren_stormtamer::CARD,
     ),
     (
         "59c898d8-14f0-4645-84e7-aeedb2ee6c5e",
@@ -116372,6 +116384,10 @@ pub static ALL: &[(&str, &CardDef)] = &[
         &baylee_cards_2025_q2::fortress_kin_guard::CARD,
     ),
     (
+        "fa43077b-5d8b-4fb1-8dda-2a9185e6715e",
+        &baylee_cards_2024_q3::kaito_bane_of_nightmares::CARD,
+    ),
+    (
         "fa43793d-a215-4a64-a09c-ed9799f745a4",
         &baylee_cards_2016::abandon_reason::CARD,
     ),
@@ -127455,7 +127471,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2006::trygon_predator::CARD),
     Some(&baylee_cards_2006::twinstrike::CARD),
     Some(&baylee_cards_2006::unliving_psychopath::CARD),
-    None,
+    Some(&baylee_cards_2006::utopia_sprawl::CARD),
     Some(&baylee_cards_2006::utvara_scalper::CARD),
     Some(&baylee_cards_2006::valor_made_real::CARD),
     Some(&baylee_cards_2006::verdant_eidolon::CARD),
@@ -136532,7 +136548,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2017::shipwreck_looter::CARD),
     Some(&baylee_cards_2017::shore_keeper::CARD),
     Some(&baylee_cards_2017::siren_lookout::CARD),
-    None,
+    Some(&baylee_cards_2017::siren_stormtamer::CARD),
     Some(&baylee_cards_2017::siren_s_ruse::CARD),
     Some(&baylee_cards_2017::skittering_heartstopper::CARD),
     Some(&baylee_cards_2017::skulduggery::CARD),
@@ -144549,7 +144565,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2023_q1::shrapnel_slinger::CARD),
     Some(&baylee_cards_2023_q1::sinew_dancer::CARD),
     Some(&baylee_cards_2023_q1::skrelv_s_hive::CARD),
-    None,
+    Some(&baylee_cards_2023_q1::skrelv_defector_mite::CARD),
     Some(&baylee_cards_2023_q1::skyhunter_strike_force::CARD),
     Some(&baylee_cards_2023_q1::skyscythe_engulfer::CARD),
     Some(&baylee_cards_2023_q1::slaughter_singer::CARD),
@@ -148388,7 +148404,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
     Some(&baylee_cards_2024_q3::intruding_soulrager::CARD),
     None,
     Some(&baylee_cards_2024_q3::jump_scare::CARD),
-    None,
+    Some(&baylee_cards_2024_q3::kaito_bane_of_nightmares::CARD),
     None,
     None,
     Some(&baylee_cards_2024_q3::killer_s_mask::CARD),
@@ -153483,7 +153499,7 @@ pub static BY_INDEX: &[Option<&CardDef>] = &[
 ];
 
 /// FNV-1a hash over the registry content.
-pub const POOL_HASH: u64 = 0xa38733e991323535;
+pub const POOL_HASH: u64 = 0x9436b3d73e15baa7;
 
 pub fn by_oracle_id(oracle_id: &str) -> Option<&'static CardDef> {
     ALL.binary_search_by(|(id, _)| (*id).cmp(oracle_id))

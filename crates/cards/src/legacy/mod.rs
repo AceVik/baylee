@@ -223,6 +223,7 @@ mod r5_dominion_infiltration;
 mod r5_domri_s_nodorog;
 mod r5_draco;
 mod r5_dream_cache;
+mod r5_drown_in_the_loch;
 mod r5_dusk_legion_sergeant;
 mod r5_dwarven_shrine;
 mod r5_earth_king_s_lieutenant;
@@ -321,6 +322,7 @@ mod r5_krovikan_vampire;
 mod r5_ledev_champion;
 mod r5_leeching_licid;
 mod r5_lightning_reflexes;
+mod r5_lim_dul_s_vault;
 mod r5_living_wish;
 mod r5_longhorn_firebeast;
 mod r5_lowland_oaf;
@@ -329,6 +331,7 @@ mod r5_mach_1_swooping_scoundrel;
 mod r5_marshaling_the_troops;
 mod r5_martha_jones;
 mod r5_meddle;
+mod r5_metalworker;
 mod r5_millikin;
 mod r5_minas_tirith_garrison;
 mod r5_mind_maggots;
@@ -344,6 +347,7 @@ mod r5_murderous_betrayal;
 mod r5_mwonvuli_ooze;
 mod r5_mystic_veil;
 mod r5_nantuko_shrine;
+mod r5_necromancy;
 mod r5_new_frontiers;
 mod r5_niambi_faithful_healer;
 mod r5_nightshade_seer;
@@ -926,6 +930,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::CUNNING_WISH,
         fixed_in: 6,
         old: &r5_cunning_wish::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::DROWN_IN_THE_LOCH,
+        fixed_in: 6,
+        old: &r5_drown_in_the_loch::CARD,
     },
     Row {
         card: baylee_core::generated::index::D_7_BATTLE_CRUISER,
@@ -1628,6 +1637,11 @@ static ROWS: &[Row] = &[
         old: &r5_krovikan_vampire::CARD,
     },
     Row {
+        card: baylee_core::generated::index::LIM_DUL_S_VAULT,
+        fixed_in: 6,
+        old: &r5_lim_dul_s_vault::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::L_RELL_FIERCE_VISIONARY,
         fixed_in: 1,
         old: &r0_l_rell_fierce_visionary::CARD,
@@ -1733,6 +1747,11 @@ static ROWS: &[Row] = &[
         old: &r2_mesmeric_fiend::CARD,
     },
     Row {
+        card: baylee_core::generated::index::METALWORKER,
+        fixed_in: 6,
+        old: &r5_metalworker::CARD,
+    },
+    Row {
         card: baylee_core::generated::index::MILLIKIN,
         fixed_in: 6,
         old: &r5_millikin::CARD,
@@ -1826,6 +1845,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::NANTUKO_SHRINE,
         fixed_in: 6,
         old: &r5_nantuko_shrine::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::NECROMANCY,
+        fixed_in: 6,
+        old: &r5_necromancy::CARD,
     },
     Row {
         card: baylee_core::generated::index::NEW_FRONTIERS,

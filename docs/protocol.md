@@ -651,6 +651,11 @@ White Plume Adventurer, Tangle Wire, Scroll Rack, Windfall and Intuition play in
 full from revision 6 as well (`legacy/r5_*`); below it they are the plain or
 partial cards they were. The questions are the existing ones.
 
+Drown in the Loch, Necromancy, Lim-Dûl's Vault and Metalworker play in full from
+revision 6 too. From it a mana ability counts what it did "this way" (Metalworker,
+Sacellum Godspeaker made no mana before), and a permanent put onto the
+battlefield attacking may be a creature only by its own static ability.
+
 A trigger that works in a graveyard looks at the board as it was right before
 the event from revision 6 (CR 603.10a), so a card that went to the graveyard
 together with the creature does not see it die; and a card that was given
