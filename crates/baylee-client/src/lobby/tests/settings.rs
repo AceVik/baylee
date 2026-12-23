@@ -1235,7 +1235,8 @@ fn a_segmented_choice_wraps_inside_its_row() {
 /// On a phone an Audio volume stands beside its row's words, not on a line
 /// of its own: with the rows at their real height (D6), a slider under
 /// every label left two whole rows in view at 844 × 390, where M4-6 wants
-/// three (beta.6 QA, `baylee-tools shell settings`). Wider, it keeps its line.
+/// three (beta.6 QA, `baylee-tools shell settings`). On a wide window every one
+/// stands there too, as wide as the next (`the_sound_page_fits_a_full_hd_window`).
 #[test]
 fn on_a_phone_a_volume_stands_beside_its_words() {
     use baylee_client_core::settings_map::Section;
@@ -1255,7 +1256,8 @@ fn on_a_phone_a_volume_stands_beside_its_words() {
     };
     let wide = sliders(&mut app);
     assert_eq!(wide.len(), 6, "overall, music and four groups");
-    assert!(wide.iter().all(|n| n.width == Val::Percent(100.0)));
+    assert!(matches!(wide[0].width, Val::Px(_)), "{:?}", wide[0].width);
+    assert!(wide.iter().all(|n| n.width == wide[0].width));
     {
         let mut windows = app.world_mut().query::<&mut Window>();
         let mut window = windows.iter_mut(app.world_mut()).next().unwrap();
@@ -1272,6 +1274,124 @@ fn on_a_phone_a_volume_stands_beside_its_words() {
             "{node:?}"
         );
     }
+}
+
+/// The whole sound page stands in a 1920 × 1080 window without scrolling, under
+/// the lobby's header too: a slider under its words took a line of its own
+/// for each of six volumes.
+#[test]
+fn the_sound_page_fits_a_full_hd_window() {
+    use crate::settingsui::rows::{RowMark, Volume};
+    use crate::shellkit::header::testing::{bounds, layout_app};
+    use crate::shellkit::{ShellMetrics, TextSize, Viewport, controls::Kit};
+    use baylee_client_core::settings_map::{Builds, Section};
+    for lang in [Lang::En, Lang::De, Lang::Fr] {
+        let (mut app, fonts) = layout_app();
+        let mut state = LobbyState::default();
+        state.lobby.set_lang(lang);
+        crate::settingsui::show(&mut state, Section::Audio);
+        let settings = crate::settings::ClientSettings::default();
+        let kit = Kit {
+            fonts: &fonts,
+            m: ShellMetrics::of(Viewport::desktop(1920.0, 1080.0), TextSize::M),
+            language: lang,
+        };
+        let mut commands = app.world_mut().commands();
+        let root = commands
+            .spawn(Node {
+                width: Val::Px(1920.0),
+                height: Val::Px(1080.0 - kit.m.header),
+                flex_direction: FlexDirection::Column,
+                ..default()
+            })
+            .id();
+        let view = crate::settingsui::View {
+            state: &state,
+            prefs: &baylee_client_core::prefs::Preferences::default(),
+            settings: Some(&settings),
+            graphics: crate::settingsui::keys::shown_graphics(Some(&settings), None),
+            trial: None,
+            builds: Builds::DESKTOP,
+            metrics: Metrics::of(1920.0),
+            scroll: 0.0,
+            sheet_scroll: 0.0,
+            nav_scroll: 0.0,
+        };
+        crate::settingsui::screen(&mut commands, root, &view, kit);
+        app.world_mut().flush();
+        for _ in 0..5 {
+            app.update();
+        }
+        let world = app.world_mut();
+        let page = world
+            .query::<(&Scrollable, &ComputedNode)>()
+            .iter(world)
+            .find_map(|(list, node)| (list.0 == List::Settings).then_some(*node))
+            .expect("the page scrolls");
+        assert!(
+            page.content_size.y <= page.size.y + 0.5,
+            "{lang:?}: {} in {}",
+            page.content_size.y,
+            page.size.y
+        );
+        let sliders: Vec<Entity> = world
+            .query_filtered::<Entity, With<Volume>>()
+            .iter(world)
+            .collect();
+        assert_eq!(sliders.len(), 6);
+        for slider in sliders {
+            let mut up = slider;
+            while world.get::<RowMark>(up).is_none() {
+                up = world.get::<ChildOf>(up).expect("stands in a row").parent();
+            }
+            let (track, row) = (bounds(world, slider), bounds(world, up));
+            assert!(track.min.x > row.center().x, "{lang:?}: {track:?} {row:?}");
+        }
+    }
+}
+
+/// Where a setting is kept is said once, in the panel's head; a row says it
+/// only where it is kept elsewhere.
+#[test]
+fn a_row_is_tagged_only_where_it_differs_from_its_section() {
+    use crate::settingsui::rows::RowMark;
+    use crate::shellkit::role::Role;
+    use baylee_client_core::settings_map::{self, Section};
+    let mut tagged = 0;
+    for section in [
+        Section::Display,
+        Section::Graphics,
+        Section::Audio,
+        Section::Controls,
+        Section::Gameplay,
+    ] {
+        let mut app = settings_at(section);
+        let world = app.world_mut();
+        let rows: Vec<_> = world
+            .query::<(Entity, &RowMark)>()
+            .iter(world)
+            .map(|(entity, mark)| (entity, mark.0))
+            .collect();
+        assert!(!rows.is_empty(), "{section:?}");
+        let tags: Vec<Entity> = world
+            .query::<(Entity, &Role)>()
+            .iter(world)
+            .filter_map(|(entity, role)| (*role == Role::Tag).then_some(entity))
+            .collect();
+        for (row, which) in rows {
+            let has = tags.iter().any(|tag| {
+                let mut up = Some(*tag);
+                while let Some(at) = up.filter(|at| *at != row) {
+                    up = world.get::<ChildOf>(at).map(ChildOf::parent);
+                }
+                up.is_some()
+            });
+            let differs = settings_map::of(which).scope != section.scope();
+            assert_eq!(has, differs, "{section:?} {which:?}");
+            tagged += usize::from(has);
+        }
+    }
+    assert!(tagged > 0, "the account's sounds on the device's page");
 }
 
 #[test]

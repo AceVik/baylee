@@ -517,6 +517,7 @@ fn section_panel(
         commands,
         kit,
         lang,
+        said: section.scope(),
         signed_in,
         column: rows,
     };

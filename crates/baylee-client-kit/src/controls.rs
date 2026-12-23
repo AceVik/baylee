@@ -1782,7 +1782,8 @@ pub fn slider_with_readout(
         .spawn((
             Node {
                 align_items: AlignItems::Center,
-                column_gap: kit.m.px(12.0),
+                // The knob stands half over the track's end.
+                column_gap: kit.m.px(20.0),
                 ..width
             },
             Pickable::IGNORE,
@@ -1796,7 +1797,7 @@ pub fn slider_with_readout(
                 border_radius: BorderRadius::all(px_fixed(RADIUS_PILL)),
                 ..default()
             },
-            BackgroundColor(tokens::CONTROL),
+            BackgroundColor(tokens::DISABLED.with_alpha(0.25)),
             Pickable::IGNORE,
         ))
         .id();

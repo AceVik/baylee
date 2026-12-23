@@ -11439,11 +11439,11 @@ answered that there is no store.
 `.claude/ux-b6/DESIGN-v5.md` §12 is the design; this is how it stands.
 What decides is pure and tested in client-core: `settings_map` names the
 ten sections, every row with its section, its storage (`Scope`: this
-device, your account, this machine — the tag drawn beside it) and the
+device, your account, this machine; the panel's head says it once, and a row
+has a tag only where it is kept elsewhere) and the
 builds it is drawn on (`Builds`: no Updates in a browser or on a phone,
 no VSync, frame limits or display mode in a browser), and the search over the rows' words in either language
-(umlauts folded). A row without a mechanism is not drawn (principle 5):
-there is no Interface slider, because no lobby cue exists.
+(umlauts folded). A row without a mechanism is not drawn (principle 5).
 
 The screen is a sidebar (Wide, Vast; 180 px on a phone, which keeps the
 list and three rows in view at 844 × 390) or a chip row (Narrow, Compact)
@@ -11457,6 +11457,9 @@ walked with the arrows, letters typed there are type-ahead; focus
 walking onto a section shows it. `settingsui/keys.rs` holds its
 `TabOrder` and the systems that read controls back (the search field,
 the sliders, the display trial, the copies).
+A slider stands beside its row's words, 440 px wide in every row, and has a
+line of its own only under 760 px of width; the sound page stands in
+1920 × 1080 without scrolling (`the_sound_page_fits_a_full_hd_window`).
 
 Graphics and Audio bind to `client-core::graphics` and `audiomix` in
 `ClientSettings` — the one model `quality.rs` applies, never a copy. A
