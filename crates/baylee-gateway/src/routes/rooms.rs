@@ -1028,10 +1028,13 @@ pub(crate) async fn hand_over(
         game.places.changed();
         game.hand_to(new_host);
     }
-    crate::lobby::warnings::catch_up(state.clone()).await;
     // The chairs it handed out and nobody took yet were the host's to give.
     chair::revoke(&state, &id, &account_id);
     state.lobby_moved();
+    // Of its own, for a caller that hangs up; waited for, so that the answer
+    // has the warnings.
+    let judged = tokio::spawn(crate::lobby::warnings::catch_up(state.clone()));
+    let _ = judged.await;
     Ok(Json(listing(&state, &account_id).await))
 }
 

@@ -804,3 +804,65 @@ async fn a_player_who_lost_their_client_is_given_their_seat_back() {
         assert_eq!(status, 401, "a ticket that was replaced: {body}");
     }
 }
+
+/// A room that goes by its host's deck is read by another format's rules as
+/// soon as it has another host, whichever way it got one: handed over,
+/// left, or its account deleted. Each shows in the warning of the last
+/// player's deck, which is too small for any of them.
+#[tokio::test(flavor = "multi_thread")]
+async fn every_change_of_the_host_judges_the_decks_again() {
+    let gw = spawn_gateway("rooms_judged");
+    let port = gw.port;
+    let formats = ["standard", "legacy", "vintage", "pauper"];
+    let players = formats.map(|format| {
+        let token = login(port, &format!("j-{format}"), format);
+        let body = serde_json::json!({ "name": "d", "cards": ["40 Forest"], "format": format });
+        let (status, body) = http(port, "POST", "/decks", Some(&token), &body.to_string());
+        assert_eq!(status, 200, "create deck: {body}");
+        (token, json_field(&body, "deck_id").to_string())
+    });
+    let create = format!("{{\"deck_id\":\"{}\",\"seats\":4}}", players[0].1);
+    let (_, body) = http(port, "POST", "/lobby/games", Some(&players[0].0), &create);
+    let game = json_field(&body, "game_id").to_string();
+    for (token, deck) in &players[1..] {
+        let path = format!("/lobby/games/{game}/join");
+        let body = format!("{{\"deck_id\":\"{deck}\"}}");
+        let (status, body) = http(port, "POST", &path, Some(token), &body);
+        assert_eq!(status, 200, "{body}");
+    }
+    let last = &players[3].0;
+    let warned = |body: &str| {
+        let page: serde_json::Value = serde_json::from_str(body).expect("a listing");
+        let games = page["games"].as_array().expect("games").clone();
+        let row = games.into_iter().find(|row| row["id"] == *game);
+        row.expect("listed")["seats"][3]["deck_warning"]["format"].clone()
+    };
+    let listed = || warned(&http(port, "GET", "/lobby/games", Some(last), "").1);
+    let soon = async |format: &str| {
+        for _ in 0..100 {
+            if listed() == format {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        panic!("{format}: {}", listed());
+    };
+    assert_eq!(listed(), "standard");
+
+    let path = format!("/lobby/games/{game}/host");
+    let (status, body) = http(port, "POST", &path, Some(&players[0].0), "{\"seat\":1}");
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(listed(), "legacy", "the answer waits for it");
+
+    // The one who joined first of those still there is the first host.
+    let path = format!("/lobby/games/{game}/leave");
+    let (status, body) = http(port, "POST", &path, Some(&players[0].0), "");
+    assert_eq!(status, 204, "{body}");
+    let (status, body) = http(port, "POST", &path, Some(&players[1].0), "");
+    assert_eq!(status, 204, "{body}");
+    soon("vintage").await;
+
+    let (status, body) = http(port, "DELETE", "/account", Some(&players[2].0), "{}");
+    assert!(status == 200 || status == 204, "{status}: {body}");
+    soon("pauper").await;
+}

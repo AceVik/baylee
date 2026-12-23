@@ -93,6 +93,9 @@ pub(crate) async fn restore(state: &Shared) {
             lobby.forget_account(&account.to_string(), now);
         }
     }
+    if !gone.is_empty() {
+        tokio::spawn(crate::lobby::warnings::catch_up(state.clone()));
+    }
     for id in &ids {
         wait_for_engine(state.clone(), id.clone());
     }
