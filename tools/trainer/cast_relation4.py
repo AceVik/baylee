@@ -44,3 +44,9 @@ class ManaCastProjection(_CandidateCountsProjection):
     """Use mana_cast_counts and its own mask for spells with known outcomes."""
 
     axes = ("mana_cast_counter_known", "mana_cast_counter_match")
+
+
+class SubtypeBonusProjection(_CandidateCountsProjection):
+    """Project lord_counts independently of shared types and triggered counters."""
+
+    axes = ("subtype_bonus_known", "subtype_bonus_match")

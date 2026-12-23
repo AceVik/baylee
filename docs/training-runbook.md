@@ -1770,6 +1770,11 @@ and check that the gradient of the four summed margins matches the sum of
 their individual gradients.
 Run `uv run --frozen python -m unittest -v test_cast_relation4` from
 `tools/trainer` for direct CPU checks without a checkpoint.
+These also test `SubtypeBonusProjection` with synthetic counts. Its two
+columns represent recognized sources and matches. Reversing the cast
+order must preserve the signed Elf advantage from the match column.
+The control with no positive matches must have zero response on that
+column. This isolates the projection before testing a frozen player.
 
 The PyTorch test also batches its first five decisions. The training reader
 pads candidate references with zero and Rust inference pads them with −1.
