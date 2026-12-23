@@ -313,42 +313,57 @@ does not read is cut off and comes back; nobody waits for them.
 **Windows.** Its firewall asks when a program listens, and answers wrongly for
 many: a player without administrator rights gets a rule that *blocks*, whatever
 they click, and so does everybody who closes the question. So the client asks
-first (`baylee_party_firewall`, with the path of `baylee-party.exe`):
+first (`baylee_party_firewall::Firewall`, with the path of `baylee-party.exe`), before
+the party's program is even started. `Page::Firewall` is that step:
 
-1. `rule(program)` before every party that others should reach. `Missing`: the
-   screen explains in our words that Windows will ask for an administrator's yes,
-   once, and what for.
-2. **Allow** calls `allow(program)`. Windows asks; `netsh` out of the system folder
-   adds one inbound rule: TCP, our port, private networks, own subnet. `Present`
-   means that this very rule is there and on, not only its name. The rule names no
-   program: each update is a new folder, and Windows would ask again every time.
-   `Refused` or `Failed`: the party does not open to the network, and the text says
-   that somebody else can host and this player can join them.
-3. `Blocked`: another rule keeps guests from this program, and it wins. Mostly
-   Windows made it when somebody closed its question. The screen says that, and that
-   Windows asks **twice** now: `allow(program)` takes that rule away and then adds
-   ours. Each change is one question, so it is one more when our own rule is there
-   and was changed by hand.
-   `Barred`: a rule keeps everybody from our port, whatever the program. A person
-   made it, so nothing is asked and nothing changed: "A firewall rule on this
-   computer blocks port 28799. Whoever set it up can remove it."
-4. **Not now**: the text of 2, nothing changed.
-5. The settings have a switch "Let others on this network join my parties". Turning
-   it off calls `forget()`, so that no rule outlives the wish for it. It is on
-   while `rule(program)` is `Present`.
+| `rule`, `question` | The host reads |
+| --- | --- |
+| `Missing`, `NotYet` | "So that others can join, Windows has to let them through. When you press **Allow**, Windows asks whether the *Network Command Shell* by *Microsoft Windows* may make changes to this computer. Answer **Yes**. This is needed only once." And below: "It opens TCP port 28799 to your own network, for whatever program on this computer listens there." **Allow**, **Not now** |
+| `Blocked`, `NotYet` | "Windows keeps guests away from Baylee, mostly because its own question was closed once. When you press **Allow**, Windows asks **twice**. Answer **Yes** both times." |
+| either, `Asking` | "Windows is asking now. Its question may be behind this window." |
+| either, `No` | "Windows did not allow it, so there is no party. Try again, or let somebody else host and join them." **Allow**, **Not now** |
+| `Barred` | "A firewall rule on this computer blocks port 28799. Whoever set it up can remove it." **Look again** |
+| `Shut` | "Windows is set to block all incoming connections. Turn that off under Windows Security, Firewall & network protection, Private network." **Look again** |
+| `NotPrivate` | "Windows lets guests in only on a private network, and does not count this one as private. If it is your own, change it: Settings, Network & internet, the network's properties, *Private network*." **Look again** |
+| `Unknown` | "Windows does not say whether guests can come in, so there is no party." **Look again** |
 
-All of them wait for a program or for the player: not on the frame thread. The
+- **Allow** calls `allow()`. Windows asks; `netsh` out of the system folder adds one
+  inbound rule: TCP, our port, private networks, own subnet. The rule names no program:
+  each update is a new folder, and Windows would ask again every time. Each change is one
+  question: a rule against the program is deleted first, and our own is made anew when
+  somebody changed it by hand.
+- **A party opens only when the rules, read again, let guests in.** What `netsh` or the
+  question said does not count, and neither does what cannot be read. `Present` means that
+  this very rule is there and on, not only its name.
+- A person made what is `Barred` or `Shut`, so nothing is asked and nothing changed.
+- **While the party is open** the client looks again every five seconds, and at once when
+  the party moves to another network. The code is not shown before the first look. What
+  keeps guests out is `Door::wall`, and it goes first on the page:
+
+| `Door::wall` | The host reads, above everything else |
+| --- | --- |
+| `Missing`, `Blocked` | "Nobody else can join: Windows does not let guests through any more. End the party and open it again, and Windows will ask you." |
+| the others | "Nobody else can join:" and the sentence from above without its button; it goes by itself |
+
+- The settings have a switch "Let others on this network join my parties" (`Permission` in
+  `baylee-party-client`), only on Windows. It is on while our rule is there, and turning it
+  off takes the rule away, with one question of Windows'. So no rule outlives the wish for
+  it. Turned on it is by opening a party.
+
+All of it waits for a program or for the player: not on the frame thread. The
 crate that links it adds it to the workspace's dependencies and to `check-client` in
-`.cargo/config.toml`, which a test in `baylee-tools` asks for. A
-network that Windows counts as public stays closed; the screen names the setting.
+`.cargo/config.toml`, which a test in `baylee-tools` asks for.
+
+What nobody but the player can see: a firewall by another maker, and what a company's
+policy adds. So while nobody has joined, the page also says: "If nobody can join, another
+firewall may be in the way. Baylee needs TCP port 28799."
 
 What the rule allows is a **port**, not a program: any program on this computer that
 listens on TCP 28799 can be reached through it, by computers of the own subnet and
 while Windows counts the network as private. While no party is open, and no other
-program listens there, nothing answers. The screen of step 1 says this in one
-sentence.
+program listens there, nothing answers.
 
-To remove it: the switch of step 5. Without Baylee: "Windows Defender Firewall with
+To remove it: the switch in the settings. Without Baylee: "Windows Defender Firewall with
 Advanced Security", Inbound Rules, `Baylee LAN party (TCP 28799)`, Delete; or as an
 administrator
 
@@ -370,32 +385,45 @@ the port: TCP 28799.
 
 ### To try on Windows
 
-No automated test can answer Windows' own questions, so this is done once, and until
-then no party is opened to a network on Windows. Joining one works there already: a
-guest only connects outwards, which Windows asks nothing about, and nothing on that
-way looks at `HEARD_ON_NETWORKS`.
+Until this has been done once, no party is opened to a network on Windows. Joining one
+works there already: a guest only connects outwards, which Windows asks nothing about, and
+nothing on that way looks at `HEARD_ON_NETWORKS`.
 
-**Part A** needs nobody at the screen. In PowerShell over SSH as an administrator, in
-**a checkout made for this and used by nothing else**, with its own `target` folder:
-for a few steps it opens what a release must keep closed. Such a session has an administrator's rights already,
-so Windows asks nothing here. The network must be `Private`:
+**What somebody answers** is tested on every system, with a Windows whose rules and
+answers the test plays (`baylee_party_firewall::played`; `tests.rs` there and
+`worker/tests/wall.rs` in `baylee-party-client`): no, yes, yes twice, a rule that is there
+already, a `netsh` that does not start, fails, hangs or changes nothing, Windows' own
+question closed, a public network, a list that cannot be read. Unless a yes worked, the host reads
+one of the sentences above and the party's program is not started.
+
+**What Windows does with it** is tried over SSH by an administrator, and nobody sits at
+the screen: such a session has the rights already, so Windows asks nothing. No setting of
+Windows is changed for it but the firewall rules named here, and they go at the end. It
+needs a second computer in the same network. Use **a checkout made for this and used by
+nothing else**, with its own `target` folder: for a few steps it opens what a release must
+keep closed.
 
 ```powershell
 Get-NetConnectionProfile
-ipconfig
-cargo test -p baylee-party -p baylee-party-guest -p baylee-party-firewall
+(Get-Item $env:windir\System32\netsh.exe).VersionInfo.FileDescription
+cargo test -p baylee-party -p baylee-party-guest -p baylee-party-firewall -p baylee-party-client
 cargo test -p baylee-party what_this_computer_is_on -- --ignored --nocapture
-cargo build --release -p baylee-party -p baylee-party-firewall --bins --examples
+cargo test -p baylee-party-firewall the_system_s_own -- --nocapture
+cargo build --release -p baylee-party-firewall --examples
 $t = "$PWD\target\release\examples\by_hand.exe"
-$p = "$PWD\target\release\examples\party_by_hand.exe"
 ```
 
-Every test passes. Two of them are about Windows: `a_child_holds_no_connection_open`
-(it must fail once `set_no_inherit(true)` in `reach.rs` is `false`, so try that too)
-and `windows_joins_a_party_but_does_not_host_one_yet`. The list of networks has the
-room's with the address `ipconfig` shows and `Ordinary`; a VPN is `Tunnel` or
-`Doubtful`. If it is `Ordinary`, the host is asked: no failure, but note its name and
-`getmac /v`.
+- Every test passes. Two are about Windows: `a_child_holds_no_connection_open` (it must
+  fail once `set_no_inherit(true)` in `reach.rs` is `false`, so try that too) and
+  `windows_joins_a_party_but_does_not_host_one_yet`.
+- The list of networks has the room's with the address `ipconfig` shows and `Ordinary`; a
+  VPN is `Tunnel` or `Doubtful`. If it is `Ordinary`, the host is asked: no failure, but
+  note its name and `getmac /v`.
+- The last test prints each address with `true` for a private network. That has to be what
+  `Get-NetConnectionProfile` says. If the room's network is `Public`, steps 1 to 7 say
+  `NotPrivate` instead, and nobody can go on before the computer's owner has made it private.
+- The second line is what Windows' question calls `netsh`, in the language of this Windows.
+  The page has to call it the same.
 
 The rule:
 
@@ -404,76 +432,57 @@ The rule:
 | 1 | `& $t rule` | `Missing` |
 | 2 | `& $t allow; & $t rule` | `Ok(())`, `Present` |
 | 3 | `& $t lines` | one line with `Profile=Private` and `LocalSubnet`. **Keep it.** If 2 said `Missing`, it shows why |
-| 4 | `netsh advfirewall firewall set rule name="Baylee LAN party (TCP 28799)" new enable=no; & $t rule` | `Missing` |
-| 5 | `& $t allow; & $t rule` | `Ok(())`, `Present` |
-| 6 | `netsh advfirewall firewall add rule name="try" dir=in action=block program="$t"; & $t rule` | `Blocked` |
-| 7 | `& $t allow; & $t rule` | `Ok(())`, `Present` |
-| 8 | `netsh advfirewall firewall add rule name="try" dir=in action=block protocol=TCP localport=28799; & $t rule; & $t allow` | `Barred`, `Err(Failed)` |
-| 9 | `netsh advfirewall firewall delete rule name="try"; & $t rule` | `Present` |
+| 4 | `netsh advfirewall firewall set rule name="Baylee LAN party (TCP 28799)" new enable=no; & $t rule; & $t allow; & $t rule` | `Missing`, `Ok(())`, `Present` |
+| 5 | `netsh advfirewall firewall add rule name="try" dir=in action=block program="$t"; & $t rule; & $t allow; & $t rule` | `Blocked`, `Ok(())`, `Present` |
+| 6 | `netsh advfirewall firewall add rule name="try" dir=in action=block protocol=TCP localport=28799; & $t rule; & $t allow` | `Barred`, `Err(Failed)` |
+| 7 | `netsh advfirewall firewall delete rule name="try"; & $t rule; & $t forget; & $t rule` | `Present`, `Ok(())`, `Missing` |
+| 8 | `(Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules).PSObject.Properties.Value \| Select-String "Defer=User" \| Select-Object -First 4` | what Windows' own question wrote on this computer when it was answered for other programs. **Keep one with `Action=Block`**, if there is one |
 
-A guest from another computer, with that rule. `party_by_hand` starts the real
-`baylee-party.exe`, so the constant is opened, in this checkout only and until step 12:
+A party, with the constant opened in this checkout only and until step 14.
+`host_by_hand` is the client's own way without its screen: it says each page as a line and
+takes a line for a press.
 
 ```powershell
 (Get-Content crates\baylee-party-wire\src\host.rs) -replace '= !cfg!\(windows\);', '= true;' | Set-Content crates\baylee-party-wire\src\host.rs
-cargo build --release -p baylee-party --bins --examples
-& $p host
+cargo build --release -p baylee-party -p baylee-party-client --bins --examples
+copy target\release\baylee-party.exe target\release\examples\
+$h = "$PWD\target\release\examples\host_by_hand.exe"
+$t = "$PWD\target\release\examples\by_hand.exe"
+$program = "$PWD\target\release\examples\baylee-party.exe"
 ```
 
-It says `heard: Network` with the address and a code. If it says `heard: Choose`, stop
-it and start `& $p host <address>`. On the other computer, in a checkout of the same
-commit:
+`join` is, on the other computer and in a checkout of the same commit,
 
 ```text
 cargo run -p baylee-party --example party_by_hand -- join <address>
 ```
 
-It asks for the code and says `in: 2 people are here`; the Windows side says
-`somebody came from` with the guest's address. Then stop it with Ctrl+C, and:
-
-| | Type | Must say |
+| | Do | Must happen |
 | --- | --- | --- |
-| 10 | `& $t forget; & $t rule` | `Ok(())`, `Missing` |
-| 11 | `& $p host`, and `join` again on the other computer | `nobody answers at this address`: without the rule nobody comes in |
-| 12 | stop it; `git checkout crates/baylee-party-wire/src/host.rs`; `cargo build --release -p baylee-party --bins --examples` | |
-| 13 | `git status --short; Select-String "HEARD_ON_NETWORKS: bool" crates\baylee-party-wire\src\host.rs; & $p host` | nothing changed; `= !cfg!(windows);`; `no party: System`. **The constant is closed again**, in the source and in the program |
+| 9 | `& $h` | `no party: Missing, NotYet`, and nothing else |
+| 10 | type `allow` | `guests come in; Network at <address>, code …, 1 here`. If it says `Choose`: `network <address>` |
+| 11 | `join`, with that code | there `in: 2 people are here`; here `2 here` and `1 here` again |
+| 12 | leave it open; in a second session `& $t forget $program` | within seconds here `NOBODY COMES IN: Missing`; `join` says `nobody answers at this address`. **The guest is refused, and the host reads why** |
+| 13 | type `end`; `& $h` again, then Ctrl+C | `Over(Ended)`; then `no party: Missing, NotYet`: without the rule none opens |
+| 14 | `git checkout crates/baylee-party-wire/src/host.rs`; build and copy as above; `git status --short; Select-String "HEARD_ON_NETWORKS: bool" crates\baylee-party-wire\src\host.rs; & $h` | nothing changed; `= !cfg!(windows);`; `no party: System`. **The constant is closed again**, in the source and in the program |
+| 15 | `& $t lines $program` | nothing. Rules that Windows made by itself in 9 to 13 are shown here: keep them, then `netsh advfirewall firewall delete rule name=all dir=in program="$program"` |
 
 A guest on Windows, while hosting is refused: `party_by_hand host` on a macOS or Linux
-computer, then `& $p join <address>` here says `in: 2 people are here`.
+computer, then `target\release\examples\party_by_hand.exe join <address>` here says
+`in: 2 people are here`. Then delete the checkout.
 
-At the end the program for part B goes to the desktop:
+**Not proven this way**, because it takes somebody at the screen: that Windows asks nothing
+of its own while our rule is there, and what it writes when its question is closed. If it
+does ask and somebody closes it, the rule it makes is found within five seconds and the
+host reads that nobody can join. A standard user's account is not tried either: for them
+the same question wants an administrator's password, and without one it is a no.
 
-```powershell
-& $t lines
-copy target\release\examples\windows_trial.exe "C:\Users\Public\Desktop\Baylee LAN-Test.exe"
-```
-
-`lines` may show rules that Windows made for `baylee-party.exe` in step 11; remove
-them with `netsh advfirewall firewall delete rule name=all dir=in program="<path>"`.
-
-**Part B** needs a person at the screen, signed in as usual, for a few minutes: start
-`Baylee LAN-Test` on the desktop and do what it says. It asks in German for one X, one
-No and three times Yes, and shows what only a desktop can: that Windows' own question
-closed with X ends in `Blocked`, that a No is a `Refused`, that two Yes repair it, and
-that a party with our rule is asked nothing. It removes its rule at the end. Over SSH
-afterwards:
-
-```powershell
-type C:\Users\Public\Documents\baylee-lan-test.txt
-del C:\Users\Public\Documents\baylee-lan-test.txt, "C:\Users\Public\Desktop\Baylee LAN-Test.exe"
-```
-
-Then delete the checkout.
-
-A standard user's own account is not tried before 0.5.0. For them the same question
-wants an administrator's password, and without one it is the No of part B.
-
-**Passed** when part A says what it must and every line in the file begins with `gut`.
-Then, in one commit: `HEARD_ON_NETWORKS` in `crates/baylee-party-wire/src/host.rs`
-becomes `true`, the first half of `windows_joins_a_party_but_does_not_host_one_yet` goes, and
-the line of step 3 and the one with `Action=Block` in the file replace `OURS` and
-`DECLINED` in the tests of `crates/baylee-party-firewall/src/list.rs`, which were
-written from memory. Otherwise the constant stays, and the file goes to whoever works
+**Passed** when every line says what it must. Then, in one commit: `HEARD_ON_NETWORKS` in
+`crates/baylee-party-wire/src/host.rs` becomes `true`, the first half of
+`windows_joins_a_party_but_does_not_host_one_yet` goes, and the lines of steps 3 and 8
+replace `OURS` and `DECLINED` in `crates/baylee-party-firewall/src/list.rs`, which were
+written from memory; the path in the second becomes the test's own, because it is
+somebody's folder. Otherwise the constant stays, and what was said goes to whoever works
 on `baylee-party-firewall`.
 
 ## What the tests reach

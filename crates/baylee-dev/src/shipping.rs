@@ -93,6 +93,7 @@ fn hook_mentions(graph: &[u8]) -> usize {
                 || l.contains("baylee-client-table feature \"test-support\"")
                 || l.contains("baylee-party-client feature \"test-support\"")
                 || l.contains("baylee-party-client feature \"dev-control\"")
+                || l.contains("baylee-party-firewall feature \"test-support\"")
         })
         .count()
 }

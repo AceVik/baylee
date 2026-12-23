@@ -2744,6 +2744,7 @@ version = "0.4.4-beta.o1"
 dependencies = [
  "baylee-party-wire",
  "thiserror 2.0.21",
+ "windows",
  "windows-sys 0.101.0",
 ]
 

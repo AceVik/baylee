@@ -24,6 +24,7 @@ uuid.workspace = true
 [dev-dependencies]
 baylee-party-client = { path = ".", features = ["test-support"] }
 baylee-party.workspace = true
+baylee-party-firewall = { workspace = true, features = ["test-support"] }
 futures-util.workspace = true
 tokio.workspace = true
 

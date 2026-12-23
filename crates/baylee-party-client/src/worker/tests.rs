@@ -1,9 +1,12 @@
 //! Whole evenings: a host's page and guests' pages against the real party, whose
 //! engines only send every frame back.
 
+mod wall;
+
 use crate::page::{NoAnswer, NotIn, Over, Page, Standing, Way};
 use crate::{Code, Hosted, Lan, LanTable, Press, SeatEvent, SeatLine};
 use baylee_party::{Engines, Started};
+use baylee_party_firewall::Firewall;
 use baylee_party_wire::host::{Heard, Order};
 use baylee_party_wire::room::{Ask, DeckState, Refusal, SentDeck, TableState};
 use baylee_party_wire::table::{FromTable, Message, ToTable};
@@ -71,6 +74,8 @@ type Kept = Arc<Mutex<Vec<(Uuid, Vec<u8>)>>>;
 
 struct Evening {
     host: Lan,
+    told: mpsc::Receiver<SocketAddr>,
+    /// Where it is, once it is open.
     address: SocketAddr,
     records: Kept,
     program: JoinHandle<Result<(), baylee_party::Stopped>>,
@@ -78,8 +83,15 @@ struct Evening {
     pipes: JoinHandle<()>,
 }
 
-/// A party on this computer, with its host's page.
+/// A party on this computer, with its host's page. It is open and shows its code.
 async fn evening() -> Evening {
+    let mut evening = behind(None);
+    evening.opens().await;
+    evening
+}
+
+/// A party that opens when this firewall lets it.
+fn behind(firewall: Option<Firewall>) -> Evening {
     let (orders, mut ordered) = duplex(1 << 20);
     let (mut input, heard) = duplex(1 << 20);
     let (output, mut told_us) = duplex(1 << 20);
@@ -104,17 +116,16 @@ async fn evening() -> Evening {
         host: "Alva".into(),
         records: Box::new(move |table, piece| kept.lock().unwrap().push((table, piece.to_vec()))),
     };
-    let (host, address) = Lan::rehearsal(party, orders, news);
-    let address = tokio::task::spawn_blocking(move || address.recv_timeout(PATIENCE));
-    let mut evening = Evening {
-        host,
-        address: address.await.unwrap().unwrap(),
+    let (sent, told) = mpsc::channel();
+    let line = super::rehearse_behind(party, orders, news, sent, firewall);
+    Evening {
+        host: Lan::new(line),
+        told,
+        address: SocketAddr::from(([0, 0, 0, 0], 0)),
         records,
         program,
         pipes,
-    };
-    until(&mut evening.host, "the code", |page| code(page).is_some()).await;
-    evening
+    }
 }
 
 /// Polls like a screen does until the page is so.
@@ -158,6 +169,12 @@ fn come_in(name: &str, code: &str) -> Press {
 }
 
 impl Evening {
+    /// Until its host sees the code.
+    async fn opens(&mut self) {
+        until(&mut self.host, "the code", |page| code(page).is_some()).await;
+        self.address = self.told.try_recv().unwrap();
+    }
+
     /// The program stops by itself, and without a complaint.
     async fn ends(self) {
         drop(self.host);

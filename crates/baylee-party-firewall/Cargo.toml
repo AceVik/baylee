@@ -8,11 +8,24 @@ description = "Lets a LAN party's guests through the Windows firewall, and takes
 [lints]
 workspace = true
 
+[features]
+# A Windows whose answers a test plays. Never in a build that ships.
+test-support = []
+
 [dependencies]
+baylee-party-wire.workspace = true
 thiserror.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-baylee-party-wire.workspace = true
+# The list of networks is behind COM, which `windows-sys` has no calls for. The client's
+# renderer brings the same version.
+windows = { version = "0.62", features = [
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_Networking_NetworkListManager",
+    "Win32_Networking_WinSock",
+    "Win32_System_Com",
+] }
 windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_System_Com",
@@ -22,7 +35,3 @@ windows-sys = { version = "0.101", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
-
-[dev-dependencies]
-# The port, for the program that tries the rule by hand.
-baylee-party-wire.workspace = true

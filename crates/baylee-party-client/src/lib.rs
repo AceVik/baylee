@@ -8,6 +8,7 @@
 #![forbid(unsafe_code)]
 
 mod page;
+mod permission;
 #[cfg(any(test, feature = "test-support"))]
 pub mod samples;
 // PLATFORM-TODO(browser, mobile): a page has no sockets of its own; a phone could join.
@@ -22,6 +23,7 @@ pub use page::{
     Answered, Door, Firewall, InTheWay, Inside, NoAnswer, NotIn, NotOpen, Over, Page, Question,
     Same, Standing, Way,
 };
+pub use permission::{Permission, Permitted};
 
 use baylee_party_wire::host::Order;
 use baylee_party_wire::room::Ask;
@@ -43,7 +45,7 @@ pub enum Hosting {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Press {
     /// At [`Page::NoAnswer`], [`Page::Answered`] and [`Page::NotOpen`]: once more. At
-    /// [`Page::Firewall`] with [`InTheWay::Barred`]: look whether the rule is gone.
+    /// [`Page::Firewall`] with nothing to allow: look whether it is still so.
     Again,
     /// At [`Page::Answered`]: come in.
     ComeIn {
@@ -52,7 +54,8 @@ pub enum Press {
         /// The code as typed, with or without a space.
         code: Code,
     },
-    /// At [`Page::Firewall`]: let Windows ask. "Not now" is dropping the [`Lan`].
+    /// At [`Page::Firewall`] with [`InTheWay::Missing`] or [`InTheWay::Blocked`]: let
+    /// Windows ask. "Not now" is dropping the [`Lan`].
     Allow,
     /// Inside: anybody's own chair, deck and place.
     Ask(Ask),

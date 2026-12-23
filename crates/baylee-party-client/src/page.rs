@@ -102,8 +102,15 @@ pub enum InTheWay {
     /// A rule against this program, mostly from a question that was closed. Windows
     /// asks twice.
     Blocked,
-    /// A rule against the port that somebody made. Nothing to press.
+    /// A rule against the port that somebody made. Nothing for Windows to ask, here and
+    /// below: the player changes it, and [`Press::Again`](crate::Press::Again) looks again.
     Barred,
+    /// Windows is set to let nobody in at all ("Block all incoming connections").
+    Shut,
+    /// Windows does not count the network as private, and our rule is for no other.
+    NotPrivate,
+    /// Windows does not say how it stands.
+    Unknown,
 }
 
 /// Windows' question to the player.
@@ -170,6 +177,11 @@ pub struct Inside {
 pub struct Door {
     /// Who can come in.
     pub way: Way,
+    /// What keeps new guests out whatever `way` says: this goes first on the page. Looked
+    /// at every few seconds, so it goes by itself once the player has changed it. For
+    /// [`InTheWay::Missing`] and [`InTheWay::Blocked`] the party has to be opened anew:
+    /// Windows is asked before one opens. Always `None` but on Windows.
+    pub wall: Option<InTheWay>,
     /// Whether more people knock than it opens for.
     pub crowded: bool,
     /// Where the party is heard. [`Heard::Waiting`]: its network is gone; while it only

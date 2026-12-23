@@ -41,7 +41,7 @@ pub(super) fn program() -> io::Result<PathBuf> {
 }
 
 /// A driven client keeps its party on this computer.
-const REACH: Reach = if cfg!(feature = "dev-control") {
+pub(super) const REACH: Reach = if cfg!(feature = "dev-control") {
     Reach::Computer
 } else {
     Reach::Network

@@ -9,10 +9,14 @@ mod inside;
 mod seat;
 #[cfg(test)]
 mod tests;
+mod wall;
 
 use crate::page::{NotOpen, Over, Page};
-use crate::{Hosted, LanTable, Press, Screen};
+use crate::{Hosted, Hosting, Lan, LanTable, Press, Screen};
+use baylee_party_firewall::Firewall;
 use baylee_party_wire::Versions;
+use baylee_party_wire::host::Reach;
+use helm::Helm;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use tokio::sync::mpsc;
@@ -158,26 +162,68 @@ pub(crate) fn rehearse<P: Pipe>(
     news: P,
     told: std::sync::mpsc::Sender<std::net::SocketAddr>,
 ) -> (Page, Option<Line>) {
-    begin(Page::Opening, |desk| async move {
-        let begin = baylee_party_wire::host::Begin {
-            reach: baylee_party_wire::host::Reach::Computer,
-            port: 0,
-            ..helm::begin(&party.party, &party.host)
-        };
-        match helm::Helm::over(&begin, orders, news, None).await {
-            Ok((helm, address, me)) => {
-                let _ = told.send(address);
-                let host = inside::Host::new(helm, party.records);
-                inside::stay(desk, address, me, Some(host)).await
-            }
-            Err(why) => {
-                desk.show(Page::NotOpen(why));
-                Ok(())
-            }
-        }
+    rehearse_behind(party, orders, news, told, None)
+}
+
+#[cfg(any(test, feature = "test-support"))]
+fn rehearse_behind<P: Pipe>(
+    party: Hosted,
+    orders: P,
+    news: P,
+    told: std::sync::mpsc::Sender<std::net::SocketAddr>,
+    firewall: Option<Firewall>,
+) -> (Page, Option<Line>) {
+    let mut pipes = Some((orders, news));
+    begin(Page::Opening, |desk| {
+        host::host(desk, party, firewall, async move |begin| {
+            let (orders, news) = pipes.take().ok_or(NotOpen::Program)?;
+            let begin = baylee_party_wire::host::Begin {
+                reach: Reach::Computer,
+                port: 0,
+                ..begin.clone()
+            };
+            let opened = Helm::over(&begin, orders, news, None).await?;
+            let _ = told.send(opened.1);
+            Ok(opened)
+        })
     })
 }
 
+/// Whether our rule is in this system's firewall, after taking it away if that is `forget`.
+/// `None` where a party needs none.
+pub(crate) fn rule(forget: bool) -> Option<JoinHandle<bool>> {
+    rule_of(Firewall::of(helm::program().ok()?), forget)
+}
+
+pub(crate) fn rule_of(firewall: Firewall, forget: bool) -> Option<JoinHandle<bool>> {
+    if !firewall.asks() {
+        return None;
+    }
+    let look = move || {
+        if forget {
+            // Whether it is gone is looked at, not believed.
+            let _ = firewall.forget();
+        }
+        firewall.allowed()
+    };
+    let thread = std::thread::Builder::new().name("lan-rule".into());
+    thread.spawn(look).ok()
+}
+
 pub(crate) fn host(party: Hosted) -> (Page, Option<Line>) {
-    begin(Page::Opening, |desk| host::host(desk, party))
+    let hosting = Lan::hosting() == Hosting::Yes;
+    // A driven client's guests are on this computer, where no firewall stands. Without its
+    // program there is no party either, and that is what the page says then.
+    let guarded = hosting && helm::REACH == Reach::Network;
+    let program = helm::program().ok().filter(|_| guarded);
+    let firewall = program.map(Firewall::of);
+    begin(Page::Opening, move |desk| {
+        host::host(desk, party, firewall, async move |begin| {
+            if hosting {
+                Helm::start(begin).await
+            } else {
+                Err(NotOpen::System)
+            }
+        })
+    })
 }

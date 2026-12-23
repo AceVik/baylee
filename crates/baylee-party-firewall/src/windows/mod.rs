@@ -1,20 +1,22 @@
-//! Windows: the firewall's list to look at, and `netsh`, elevated, to change it.
+//! Windows: the firewall's list, the networks, and `netsh`, elevated, to change it.
 
-use crate::list::{self, Found, Ours};
-use crate::{Rule, Unchanged};
-use baylee_party_wire::limits::PORT;
+mod networks;
+
+use crate::{Ran, System};
 use std::ffi::OsString;
 use std::os::windows::ffi::{OsStrExt as _, OsStringExt as _};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
+use std::sync::Arc;
 use windows_sys::Win32::Foundation::{
-    CloseHandle, ERROR_CANCELLED, ERROR_MORE_DATA, ERROR_SUCCESS, GetLastError, WAIT_OBJECT_0,
+    CloseHandle, ERROR_CANCELLED, ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_SUCCESS,
+    GetLastError, WAIT_OBJECT_0,
 };
 use windows_sys::Win32::System::Com::{
     COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
 };
 use windows_sys::Win32::System::Registry::{
-    HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_64KEY, REG_SZ, RegCloseKey, RegEnumValueW,
-    RegOpenKeyExW,
+    HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_64KEY, REG_SZ, RRF_RT_REG_DWORD, RegCloseKey,
+    RegEnumValueW, RegGetValueW, RegOpenKeyExW,
 };
 use windows_sys::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows_sys::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
@@ -101,93 +103,74 @@ fn rules() -> Option<Vec<String>> {
     Some(all)
 }
 
-fn look(program: &str) -> Found {
-    let rules = rules().unwrap_or_default();
-    list::read(rules.iter().map(String::as_str), program)
+/// Where Windows keeps "Block all incoming connections" for private networks, which it
+/// calls standard there.
+const PRIVATE: &str =
+    r"SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\StandardProfile";
+const SHUT: &str = "DoNotAllowExceptions";
+
+/// A number out of the registry, or `None` where there is none.
+fn number(path: &str, name: &str) -> Option<u32> {
+    let path: Vec<u16> = path.encode_utf16().chain([0]).collect();
+    let name: Vec<u16> = name.encode_utf16().chain([0]).collect();
+    let mut value = 0_u32;
+    let mut length = size_of::<u32>() as u32;
+    // SAFETY: both strings end in a zero. `value` has the four bytes that `length` says
+    // and that the one allowed kind has. Everything outlives the call.
+    let read = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            path.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_REG_DWORD,
+            std::ptr::null_mut(),
+            (&raw mut value).cast(),
+            &raw mut length,
+        )
+    };
+    (read == ERROR_SUCCESS).then_some(value)
 }
 
-/// The path as it stands in a rule, and fit to stand between two quotes.
-fn named(program: &Path) -> Option<&str> {
-    program
-        .to_str()
-        .filter(|path| program.is_absolute() && list::quotable(path))
+const _: () = assert!(crate::CANCELLED == ERROR_CANCELLED);
+
+#[derive(Debug)]
+struct Windows;
+
+#[allow(clippy::unnecessary_wraps)] // the same shape as elsewhere
+pub(crate) fn system() -> Option<Arc<dyn System>> {
+    Some(Arc::new(Windows))
 }
 
-pub(crate) fn rule(program: &Path) -> Rule {
-    let found = look(named(program).unwrap_or_default());
-    if found.barred {
-        Rule::Barred
-    } else if found.blocked {
-        Rule::Blocked
-    } else if found.ours == Ours::Right {
-        Rule::Present
-    } else {
-        Rule::Missing
+impl System for Windows {
+    fn rules(&self) -> Option<Vec<String>> {
+        rules()
     }
-}
 
-pub(crate) fn allow(program: &Path) -> Result<(), Unchanged> {
-    let program = named(program).ok_or(Unchanged::Failed)?;
-    let found = look(program);
-    if found.barred {
-        return Err(Unchanged::Failed);
+    fn shut(&self) -> bool {
+        number(PRIVATE, SHUT).is_some_and(|value| value != 0)
     }
-    if found.blocked {
-        elevated(format!(
-            "advfirewall firewall delete rule name=all dir=in program=\"{program}\""
-        ))?;
-    }
-    if found.ours == Ours::Changed {
-        forget()?;
-    }
-    if found.ours != Ours::Right {
-        elevated(format!(
-            "advfirewall firewall add rule name=\"{}\" dir=in action=allow protocol=TCP \
-             localport={PORT} remoteip=localsubnet profile=private",
-            list::name()
-        ))?;
-    }
-    let found = look(program);
-    confirmed(found.ours == Ours::Right && !found.blocked && !found.barred)
-}
 
-/// Every rule that names our port or this program, as Windows keeps it.
-pub(crate) fn lines(program: &Path) -> Vec<String> {
-    let program = program.to_string_lossy().to_lowercase();
-    let port = format!("={PORT}|");
-    let ours = |line: &String| line.contains(&port) || line.to_lowercase().contains(&program);
-    rules()
-        .unwrap_or_default()
-        .into_iter()
-        .filter(ours)
-        .collect()
-}
-
-pub(crate) fn forget() -> Result<(), Unchanged> {
-    if look("").ours == Ours::Missing {
-        return Ok(());
+    fn networks(&self) -> Option<Vec<(std::net::Ipv4Addr, bool)>> {
+        networks::all()
     }
-    elevated(format!(
-        "advfirewall firewall delete rule name=\"{}\"",
-        list::name()
-    ))?;
-    confirmed(look("").ours == Ours::Missing)
-}
 
-fn confirmed(done: bool) -> Result<(), Unchanged> {
-    if done { Ok(()) } else { Err(Unchanged::Failed) }
+    fn netsh(&self, words: &str) -> Ran {
+        elevated(words.to_owned())
+    }
 }
 
 /// Runs `netsh` as an administrator, on a thread of its own: the shell needs COM,
 /// and how the caller's thread uses COM is the caller's business.
-fn elevated(words: String) -> Result<(), Unchanged> {
-    let netsh = netsh().ok_or(Unchanged::Failed)?;
+fn elevated(words: String) -> Ran {
+    let Some(netsh) = netsh() else {
+        return Ran::Never(ERROR_FILE_NOT_FOUND);
+    };
     std::thread::spawn(move || run(netsh.as_os_str().encode_wide().collect(), &words))
         .join()
-        .unwrap_or(Err(Unchanged::Failed))
+        .unwrap_or(Ran::Late)
 }
 
-fn run(mut program: Vec<u16>, words: &str) -> Result<(), Unchanged> {
+fn run(mut program: Vec<u16>, words: &str) -> Ran {
     program.push(0);
     let words: Vec<u16> = words.encode_utf16().chain([0]).collect();
     let verb: Vec<u16> = "runas".encode_utf16().chain([0]).collect();
@@ -220,17 +203,14 @@ fn run(mut program: Vec<u16>, words: &str) -> Result<(), Unchanged> {
             let ended = WaitForSingleObject(asked.hProcess, PATIENCE) == WAIT_OBJECT_0
                 && GetExitCodeProcess(asked.hProcess, &raw mut code) != 0;
             CloseHandle(asked.hProcess);
-            if ended && code == 0 {
-                Ok(())
-            } else {
-                Err(Unchanged::Failed)
-            }
+            if ended { Ran::Ended(code) } else { Ran::Late }
         }
-    // SAFETY: reads this thread's last error, right after the call that set it.
-    } else if !started && unsafe { GetLastError() } == ERROR_CANCELLED {
-        Err(Unchanged::Refused)
+    } else if started {
+        // No handle to wait for, so nobody knows what came of it.
+        Ran::Late
     } else {
-        Err(Unchanged::Failed)
+        // SAFETY: reads this thread's last error, right after the call that set it.
+        Ran::Never(unsafe { GetLastError() })
     };
     if com >= 0 {
         // SAFETY: pairs the successful initialisation above.
@@ -242,16 +222,23 @@ fn run(mut program: Vec<u16>, words: &str) -> Result<(), Unchanged> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Firewall, Rule};
 
-    /// Looking changes nothing and asks nobody. Changing does, so that is tried
-    /// by hand (`docs/lan-party.md`).
+    /// Looking changes nothing and asks nobody. Changing does, so what comes of a
+    /// question is tested with played answers (`tests.rs`) and once by hand
+    /// (`docs/lan-party.md`).
     #[test]
     fn the_system_s_own_program_and_the_firewall_s_list_are_found() {
         assert!(netsh().unwrap().is_file());
         // Every Windows has some hundred, all for one direction or the other.
         let rules = rules().unwrap();
         assert!(rules.iter().any(|rule| rule.contains("|Dir=In|")));
-        let program = std::env::current_exe().unwrap();
-        assert_eq!(rule(&program), Rule::Missing);
+        // It is there on every Windows, on or off.
+        assert!(number(PRIVATE, "EnableFirewall").is_some());
+        let firewall = Firewall::of(std::env::current_exe().unwrap());
+        assert!(!firewall.allowed());
+        let rule = firewall.rule(None);
+        assert!(!matches!(rule, Rule::NotNeeded | Rule::Present));
+        println!("{:?}: {rule:?}", networks::all());
     }
 }

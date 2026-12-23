@@ -23,6 +23,10 @@ pub(crate) fn knock(_: String) -> (Page, Option<Line>) {
     (Page::NoAnswer(NoAnswer::Nobody), None)
 }
 
+pub(crate) fn rule(_: bool) -> Option<std::thread::JoinHandle<bool>> {
+    None
+}
+
 pub(crate) fn host(_: Hosted) -> (Page, Option<Line>) {
     (Page::NotOpen(NotOpen::System), None)
 }

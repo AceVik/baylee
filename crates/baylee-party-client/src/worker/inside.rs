@@ -2,9 +2,11 @@
 
 use super::helm::Helm;
 use super::seat::SeatCall;
+use super::wall::Watch;
 use super::{Desk, Left};
 use crate::page::{self, Door, Over, Page, Same, Way};
 use crate::{LanTable, Press, Records};
+use baylee_party_firewall::Firewall;
 use baylee_party_guest::{Connection, Inside, Outside, enter};
 use baylee_party_wire::host::{self, FromParty, Heard, News, Order};
 use baylee_party_wire::opening::Place;
@@ -42,6 +44,7 @@ type Call = Pin<Box<dyn Future<Output = Result<Box<Connection>, Outside>> + Send
 /// What a host has beside a guest's side.
 pub(super) struct Host {
     helm: Helm,
+    watch: Watch,
     records: Records,
     door: Option<Door>,
     /// The door as it was last shown.
@@ -94,7 +97,7 @@ enum Happened {
     Pressed(Box<Press>),
     News(Option<FromParty>),
     Room(FromRoom),
-    /// Time has passed that changes the page.
+    /// Something else changes the page: time has passed, or the firewall was looked at.
     Due,
 }
 
@@ -145,10 +148,14 @@ impl Room {
     }
 }
 
-async fn hear(host: &mut Option<Host>) -> Option<FromParty> {
-    match host {
-        Some(host) => host.helm.hear().await,
-        None => pending().await,
+/// What a host's side has beside a guest's.
+async fn hear(host: &mut Option<Host>) -> Happened {
+    let Some(host) = host else {
+        return pending().await;
+    };
+    tokio::select! {
+        news = host.helm.hear() => Happened::News(news),
+        () = host.watch.next() => Happened::Due,
     }
 }
 
@@ -158,7 +165,7 @@ impl Stay {
             let due = self.host.as_ref().and_then(Host::due);
             let happened = tokio::select! {
                 press = desk.press() => Happened::Pressed(Box::new(press?)),
-                news = hear(&mut self.host) => Happened::News(news),
+                happened = hear(&mut self.host) => happened,
                 room = self.room.next() => Happened::Room(room),
                 () = sleep_until(due.unwrap_or_else(Instant::now)), if due.is_some() => Happened::Due
             };
@@ -401,9 +408,10 @@ impl Stay {
 }
 
 impl Host {
-    pub fn new(helm: Helm, records: Records) -> Self {
+    pub fn new(helm: Helm, records: Records, firewall: Option<Firewall>) -> Self {
         Self {
             helm,
+            watch: Watch::new(firewall),
             records,
             door: None,
             shown: None,
@@ -426,6 +434,8 @@ impl Host {
         for network in &mut networks {
             network.name = text::line(&network.name, text::PARTY);
         }
+        let here = networks.iter().find(|network| network.open);
+        self.watch.at(here.map(|network| network.address));
         self.between = (heard == Heard::Waiting).then(|| self.between.unwrap_or_else(Instant::now));
         self.door = Some(Door {
             way: match code {
@@ -435,6 +445,7 @@ impl Host {
                 None => Way::NewCode,
             },
             crowded,
+            wall: None,
             heard,
             networks,
         });
@@ -453,9 +464,11 @@ impl Host {
         (at > Instant::now()).then_some(at)
     }
 
-    /// The door to show. While the party moves it stays where it was.
+    /// The door to show, once it is known whether guests get to it. While the party moves
+    /// it stays where it was.
     fn door(&mut self) -> Option<Door> {
-        let mut door = self.door.clone()?;
+        let mut door = self.door.clone().filter(|_| self.watch.knows())?;
+        door.wall = self.watch.wall();
         if self.settles().is_some() {
             let before = self.shown.as_ref()?;
             door.heard = before.heard;

@@ -64,6 +64,7 @@ pub fn door() -> Door {
     let [vpn, _] = vpns();
     Door {
         way: Way::Open(ShownCode("482913".into())),
+        wall: None,
         crowded: false,
         heard: Heard::Network,
         networks: vec![home(true), vpn],
@@ -297,6 +298,15 @@ fn before() -> Vec<(&'static str, Page)> {
             wall(InTheWay::Blocked, Question::NotYet),
         ),
         ("firewall, barred", wall(InTheWay::Barred, Question::NotYet)),
+        ("firewall, shut", wall(InTheWay::Shut, Question::NotYet)),
+        (
+            "firewall, not private",
+            wall(InTheWay::NotPrivate, Question::NotYet),
+        ),
+        (
+            "firewall, Windows says nothing",
+            wall(InTheWay::Unknown, Question::NotYet),
+        ),
         ("opening", Page::Opening),
         ("not open, name", Page::NotOpen(NotOpen::Name)),
         ("not open, port", Page::NotOpen(NotOpen::Port)),
@@ -336,8 +346,20 @@ fn hosts() -> Vec<(&'static str, Page)> {
         }),
         ..host(small(1), door())
     };
+    let walled = |wall| {
+        at(Door {
+            wall: Some(wall),
+            ..door()
+        })
+    };
     vec![
         ("host", at(door())),
+        ("host, rule gone", walled(InTheWay::Missing)),
+        ("host, blocked", walled(InTheWay::Blocked)),
+        ("host, barred", walled(InTheWay::Barred)),
+        ("host, shut", walled(InTheWay::Shut)),
+        ("host, not private", walled(InTheWay::NotPrivate)),
+        ("host, Windows says nothing", walled(InTheWay::Unknown)),
         ("host, choose a network", at(choose())),
         ("host, only VPNs", at(choose_among_vpns())),
         ("host, network gone", at(gone)),
