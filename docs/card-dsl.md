@@ -6770,6 +6770,19 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
   `Effect::DelayedManaAmountAtNextMain { color, amount }` (*Mana Sculpt*); the
   amount is counted as the effect resolves. `DelayedManaAtNextMain` stays the one
   for the first target's mana value.
+- "Spells and abilities can't be countered" is `SpellsCantBeCountered` for every
+  player and `StaticRule::AbilitiesCantBeCountered` (*Spider-Punk*): the counter
+  resolves and does nothing.
+- "Choose a card type other than creature" as it enters is
+  `EnterModifier::ChooseCardTypeExcept(TypeSet::CREATURE)` (*Arachne, Psionic
+  Weaver*), read by `Filter::OfSourceChosenCardType`.
+- "Until the end of your next turn, target creature attacks that player each
+  combat if able" is `Effect::ModifyTargets` with
+  `Modifier::MustAttackPlayer(PlayerRel::EventPlayer)` and that duration (*Silver
+  Surfer, Galactus's Herald*).
+- "A card that shares a card type with that permanent" in `RevealUntilThen` is
+  `Filter::SharesCardTypeWithReference` alone, not inside another filter: only
+  then the target is read as it last was (*Reality Scramble*).
 
 ## Effects, modes and choices (lane "effects", 22.12.2026)
 

@@ -503,6 +503,25 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         self.cleanup_ends_the_turns_effects();
     }
 
+    /// "Until the end of your next turn, [it] attacks that player each combat if
+    /// able": the turn it lasts through has begun, and it ends with it.
+    pub(crate) fn begin_last_turn_of_attack_requirements(&mut self, active: PlayerId) {
+        use crate::object::Rider;
+        let ends = |rider: &Rider| matches!(rider, Rider::MustAttackPlayerThroughNextTurnOf { whose, .. } if *whose == active);
+        self.state.arena.update_where(
+            |obj| obj.riders.iter().any(ends),
+            |obj| {
+                for rider in &mut obj.riders {
+                    if let Rider::MustAttackPlayerThroughNextTurnOf { attacked, whose } = *rider
+                        && whose == active
+                    {
+                        *rider = Rider::MustAttackPlayerThisTurn(attacked);
+                    }
+                }
+            },
+        );
+    }
+
     /// CR 514.2: all damage is removed and every "until end of turn" and
     /// "this turn" effect ends, simultaneously. What follows is the step's
     /// first check, which is the machine's own next pass (`Cleanup::Checking`).

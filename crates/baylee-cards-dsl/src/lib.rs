@@ -1525,6 +1525,11 @@ pub enum EnterModifier {
         /// Number of faces on each die (`4`, `6`, `20`, etc.).
         sides: u8,
     },
+    // --- lane hand (22.12.2026) ---
+    /// "As [this] enters, choose a card type other than [these]": one of the
+    /// others is kept as [`Self::ChooseCardType`] keeps it (*Arachne, Psionic
+    /// Weaver*). Appended to preserve replay identities.
+    ChooseCardTypeExcept(baylee_core::types::TypeSet),
 }
 
 impl EnterModifier {

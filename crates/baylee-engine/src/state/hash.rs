@@ -2629,6 +2629,12 @@ fn hash_cast_keyword_rider(h: &mut Hasher, rider: &crate::object::Rider) {
             h.u8(255);
             h.u16(1103);
         }
+        crate::object::Rider::MustAttackPlayerThroughNextTurnOf { attacked, whose } => {
+            h.u8(255);
+            h.u16(1108);
+            attacked.hash(h);
+            whose.hash(h);
+        }
         crate::object::Rider::UnearthAbility => {
             h.u8(255);
             h.u16(490);
@@ -3706,6 +3712,12 @@ fn hash_object(h: &mut Hasher, obj: &GameObject) {
             Rider::HasDealtDamage => {
                 h.u8(255);
                 h.u16(1103);
+            }
+            Rider::MustAttackPlayerThroughNextTurnOf { attacked, whose } => {
+                h.u8(255);
+                h.u16(1108);
+                h.u8(attacked.get());
+                h.u8(whose.get());
             }
             Rider::UnearthAbility => {
                 h.u8(255);

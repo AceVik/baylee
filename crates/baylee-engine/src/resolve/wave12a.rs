@@ -85,6 +85,14 @@ fn turn_over_until(
     let you = res.controller;
     let context = res.rule_context();
     let x = res.x;
+    // "A card that shares a card type with that permanent" compares with the
+    // target as it last was, which the resolution alone remembers (CR 608.2h).
+    let fits = |state: &GameState, card: &GameObject| match filter {
+        Filter::SharesCardTypeWithReference => {
+            matches_in_resolution(filter, state, card, you, res, None)
+        }
+        _ => eval::matches_for_x(filter, state, card, you, context, x),
+    };
     let mut turned_over = Vec::new();
     let mut hits = Vec::new();
     if exile_while_revealing {
@@ -103,7 +111,7 @@ fn turn_over_until(
                 break;
             };
             turned_over.push(top);
-            if eval::matches_for_x(filter, state, obj, you, context, x) {
+            if fits(state, obj) {
                 hits.push(top);
                 if hits.len() == target_hits {
                     break;
@@ -122,10 +130,7 @@ fn turn_over_until(
         .collect();
     for card in snapshot {
         turned_over.push(card);
-        if state
-            .object(card)
-            .is_some_and(|o| eval::matches_for_x(filter, state, o, you, context, x))
-        {
+        if state.object(card).is_some_and(|o| fits(state, o)) {
             hits.push(card);
             if hits.len() == target_hits {
                 break;

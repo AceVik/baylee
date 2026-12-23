@@ -1109,6 +1109,7 @@ impl GameState {
                             | crate::object::Rider::MayhemPaid
                             | crate::object::Rider::Emerged
                             | crate::object::Rider::HasDealtDamage
+                            | crate::object::Rider::MustAttackPlayerThroughNextTurnOf { .. }
                             | crate::object::Rider::UnearthAbility
                             | crate::object::Rider::EvokedGrant
                             | crate::object::Rider::GrantDeathExileAndGainLife(_)

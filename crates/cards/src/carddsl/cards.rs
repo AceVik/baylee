@@ -122,6 +122,7 @@ pub fn encode_card_face(def: &CardDef, face_idx: usize) -> CardDslFeatures {
             EnterModifier::ChooseCardName
             | EnterModifier::ChooseCardNameExcept(_)
             | EnterModifier::ChooseCardType
+            | EnterModifier::ChooseCardTypeExcept(_)
             | EnterModifier::ChooseOpponent
             | EnterModifier::ChooseAnyPlayer
             | EnterModifier::LookAtOpponentHand => s[86] = 1.0,

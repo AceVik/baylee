@@ -542,6 +542,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     | EnterModifier::ChooseCardName
                     | EnterModifier::ChooseCardNameExcept(_)
                     | EnterModifier::ChooseCardType
+                    | EnterModifier::ChooseCardTypeExcept(_)
                     | EnterModifier::ChooseColor
                     | EnterModifier::ChooseOpponent
                     | EnterModifier::ChooseAnyPlayer
@@ -800,11 +801,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             | EnterModifier::ChooseBasicLandType => {
                 self.ask_entry_subtype(id, controller, modifier)
             }
-            EnterModifier::ChooseCardType => {
+            m @ (EnterModifier::ChooseCardType | EnterModifier::ChooseCardTypeExcept(_)) => {
+                let mut options = baylee_core::types::TypeSet::CARD_TYPES.to_vec();
+                if let EnterModifier::ChooseCardTypeExcept(except) = m {
+                    options.retain(|card_type| !except.intersects(*card_type));
+                }
                 self.pending_plan = Some(PlanKind::ChooseCardType { object: id });
                 self.pending = Pending::ChooseCardType {
                     player: controller,
-                    options: baylee_core::types::TypeSet::CARD_TYPES.to_vec(),
+                    options,
                 };
                 self.awaiting_answer = true;
                 true

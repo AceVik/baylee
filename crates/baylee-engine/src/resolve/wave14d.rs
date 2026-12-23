@@ -167,7 +167,7 @@ pub(super) fn exec_add_temp_modifier(
     None
 }
 
-/// Records a per-turn or per-combat `MustAttackPlayer` rider when `who` is
+/// Records a per-turn, per-combat or next-turn `MustAttackPlayer` rider when `who` is
 /// resolution-bound (`Chosen`, `EventPlayer`, etc.) and cannot be recovered
 /// later through `eval::players_for_source`.
 fn apply_must_attack_player_rider(
@@ -183,7 +183,7 @@ fn apply_must_attack_player_rider(
     };
     if !matches!(
         duration,
-        Duration::UntilEndOfTurn | Duration::UntilEndOfCombat
+        Duration::UntilEndOfTurn | Duration::UntilEndOfCombat | Duration::UntilEndOfYourNextTurn
     ) || crate::eval::players_for_source(who, state, you, Some(res.source)).is_some()
     {
         return false;
@@ -198,10 +198,17 @@ fn apply_must_attack_player_rider(
             && obj.version == version
         {
             for &attacked in &attacked_players {
-                let rider = if duration == Duration::UntilEndOfCombat {
-                    crate::object::Rider::MustAttackPlayerThisCombat(attacked)
-                } else {
-                    crate::object::Rider::MustAttackPlayerThisTurn(attacked)
+                let rider = match duration {
+                    Duration::UntilEndOfCombat => {
+                        crate::object::Rider::MustAttackPlayerThisCombat(attacked)
+                    }
+                    Duration::UntilEndOfYourNextTurn => {
+                        crate::object::Rider::MustAttackPlayerThroughNextTurnOf {
+                            attacked,
+                            whose: you,
+                        }
+                    }
+                    _ => crate::object::Rider::MustAttackPlayerThisTurn(attacked),
                 };
                 obj.riders.push(rider);
             }
