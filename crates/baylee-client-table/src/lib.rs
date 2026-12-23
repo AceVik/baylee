@@ -58,6 +58,7 @@ pub mod arrowmat;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod artreader;
 pub mod badgemat;
+pub mod beside;
 pub mod cachefill;
 pub mod card_loading;
 pub mod cardart;

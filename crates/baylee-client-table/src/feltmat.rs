@@ -336,41 +336,27 @@ pub fn no_warp() -> Image {
     })
 }
 
-/// The slow fields of a cut being baked off the main thread, on the slab
-/// they are for: the texture and the rect it covers.
+/// The slow fields of a cut being baked beside the frames, on the slab they
+/// are for: the texture and the rect it covers. Until it is there the shader
+/// works them out for every pixel.
 #[derive(Component)]
-pub struct BakeWarp(bevy::tasks::Task<(Image, Vec4)>);
+pub struct BakeWarp(crate::beside::Beside<(Image, Vec4)>);
 
 impl BakeWarp {
     /// Starts baking the fields for a slab `span` across under `pattern`.
     #[must_use]
     pub fn start(span: Vec2, pattern: Vec4) -> Self {
         let (span, pattern) = (span.to_array(), pattern.to_array());
-        // An app's TaskPoolPlugin has made the pool already. A system run
-        // alone in a test may need to initialise it here.
-        let pool = bevy::tasks::AsyncComputeTaskPool::get_or_init(bevy::tasks::TaskPool::new);
-        Self(pool.spawn(async move {
-            let field = baylee_client_core::feltwarp::WarpField::for_table(span, pattern);
+        Self(crate::beside::Beside::start(|mut breath| async move {
+            let mut bake = baylee_client_core::feltwarp::Bake::for_table(span, pattern);
+            while bake.row() {
+                breath.take().await;
+            }
+            let field = bake.field();
             (warp_image(&field), Vec4::from_array(field.rect()))
         }))
     }
 }
-
-/// Starts baking the slow fields of `slab`'s cut, where there is a thread to
-/// bake them on.
-///
-/// Not in a browser: a wasm build has one thread, and the task pool runs a
-/// future on it whole between two frames, so a six-seat grid there would be
-/// a stall of several hundred milliseconds at every cut. The shader works
-/// the fields out per pixel instead, as it always did there.
-pub fn bake_the_warp(commands: &mut Commands, slab: Entity, span: Vec2, pattern: Vec4) {
-    if BAKES {
-        commands.entity(slab).insert(BakeWarp::start(span, pattern));
-    }
-}
-
-/// Whether this build bakes the slow fields (`bake_the_warp`).
-pub const BAKES: bool = !cfg!(target_arch = "wasm32");
 
 /// Puts a finished bake on its slab's material: the shader reads the grid
 /// from the next frame on. A slab cut again meanwhile has a new bake on it,
@@ -382,9 +368,7 @@ pub fn install_the_warp(
     mut images: ResMut<Assets<Image>>,
 ) {
     for (entity, mut bake, material) in &mut bakes {
-        let Some((image, rect)) =
-            bevy::tasks::block_on(bevy::tasks::futures_lite::future::poll_once(&mut bake.0))
-        else {
+        let Some((image, rect)) = bake.0.arrived() else {
             continue;
         };
         commands.entity(entity).remove::<BakeWarp>();

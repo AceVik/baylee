@@ -13742,6 +13742,11 @@ has no route under `/play` and a test keeps it so
   early, because a page's timer can only ask for the next one. The graphics
   card: WebGPU keeps its name back and WebGL tells it, so a new player's
   machine starts at the same level as in the desktop client.
+- **Work beside the frames** (23.12.2026, `beside.rs`). A page has one thread, so
+  what the desktop hands to its thread pool would stand in the way of the next
+  frame. `Beside` runs the same work in slices of 2 ms between the frames of a page.
+  The table cloth's slow fields are baked that way: until then a page worked them
+  out for every pixel of every frame, for as long as the table stood.
 - **The keys.** winit keeps every key the canvas hears from the browser.
   `boot.js` gives some back: F5, F11, F12, and Ctrl or Cmd with R and L. With
   Ctrl or Cmd+V the browser goes first, so that pasting needs no permission for
