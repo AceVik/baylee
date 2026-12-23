@@ -554,7 +554,7 @@ fn a_library_kicker_taps_only_the_remaining_mana() {
 /// casts it. A land there is offered from outside the game as well.
 #[test]
 fn a_card_from_outside_the_game_is_offered_and_cast() {
-    use crate::narrator::{Decision, Narrator};
+    use crate::narrator::{Act, Decision, Narrator};
 
     let mut preset: GamePreset =
         baylee_cards::decks::probe_preset(41, entry("Plains").card).unwrap();
@@ -574,7 +574,6 @@ fn a_card_from_outside_the_game_is_offered_and_cast() {
     let reach = reachable(&view, &legal);
     let bears = reach_of(&reach, "Grizzly Bears").expect("two Forests pay for it");
     assert_eq!(bears.from, super::super::ReachFrom::OutsideGame);
-    let bears = bears.object;
 
     let pending = Pending::Priority {
         player: ME,
@@ -600,15 +599,20 @@ fn a_card_from_outside_the_game_is_offered_and_cast() {
             .clone()
     };
     let _island = named("Island");
-    let resolved = wake.menu.resolve(&Decision {
-        ask: Some("q12".into()),
-        pick: vec![named("Grizzly Bears")],
-        ..Default::default()
-    });
-    assert!(resolved.is_ok(), "the menu's own option");
-    session
-        .act_slice(ME, PlayerAction::CastSpell { card: bears }, 0)
-        .unwrap();
+    let resolved = wake
+        .menu
+        .resolve(&Decision {
+            ask: Some("q12".into()),
+            pick: vec![named("Grizzly Bears")],
+            ..Default::default()
+        })
+        .expect("the menu's own option");
+    // The option taps the Forests and then casts; here the cast comes first.
+    let Act::Taps { steps, then } = resolved.act else {
+        panic!("the Forests pay for it: {:?}", resolved.act);
+    };
+    assert_eq!(steps.len(), 2);
+    session.act_slice(ME, then, 0).unwrap();
 
     // The card lies nowhere on the table until it is paid for.
     let (pending, view) = session.view_for_with_context(ME).expect("it is paid for");

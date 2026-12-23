@@ -202,3 +202,70 @@ fn in_commander_only_the_graveyard_is_open() {
             .is_err()
     );
 }
+
+/// A card that needs a target waits until there is one (CR 601.2c): neither
+/// castable nor payable with no creature anywhere, both with one.
+#[test]
+fn a_card_without_a_target_is_not_offered() {
+    let pacifism = index::PACIFISM;
+    let offered = |e: &Engine<RegistryLookup>, id: ObjectId| {
+        let Pending::Priority { legal, .. } = e.pending() else {
+            panic!("priority was expected, got {:?}", e.pending());
+        };
+        (legal.castable.contains(&id), legal.payable.contains(&id))
+    };
+    let plains = [index::PLAINS; 2];
+    let [bare, bears] = [None, Some(BEARS)].map(|creature| {
+        let mut board = vec![HOLODECK];
+        board.extend(plains);
+        board.extend(creature);
+        let mut e = table_with(&board, &[pacifism], &[pacifism]);
+        let buried = kit::into_graveyard(&mut e, P0, pacifism);
+        let cards = [outside(&e, P0, pacifism), buried];
+        let unpaid = cards.map(|id| offered(&e, id));
+        kit::float(&mut e, P0, &[(ManaColor::White, 2)]);
+        (unpaid, cards.map(|id| offered(&e, id)))
+    });
+    assert_eq!(bare.0[0], (false, false), "nothing to put it on");
+    assert_eq!(bare.1, [(false, false); 2]);
+    assert_eq!(bears, ([(false, true); 2], [(true, false); 2]));
+}
+
+/// "play a permanent card": a land out of the graveyard is the card of the
+/// turn too.
+#[test]
+fn a_land_from_the_graveyard_is_the_card_of_the_turn() {
+    let mut e = table(&[ORNITHOPTER], &[ISLAND]);
+    let island = kit::into_graveyard(&mut e, P0, ISLAND);
+    let ornithopter = outside(&e, P0, ORNITHOPTER);
+    assert!(may_play(&e, island) && may_play(&e, ornithopter));
+    e.apply(P0, PlayerAction::PlayLand { card: island })
+        .unwrap();
+    assert_eq!(kit::zone_of(&e, island), Zone::Battlefield);
+    assert!(!may_play(&e, ornithopter));
+}
+
+/// Two Holodecks, which a Mirror Gallery lets stand, are two permissions: one
+/// card a turn for each.
+#[test]
+fn two_of_them_are_two_cards_a_turn() {
+    let board = [HOLODECK, HOLODECK, index::MIRROR_GALLERY];
+    let mut e = table_with(&board, &[BEARS, ORNITHOPTER], &[VIPER]);
+    fund(&mut e);
+    let viper = kit::into_graveyard(&mut e, P0, VIPER);
+    let [bears, ornithopter] = [BEARS, ORNITHOPTER].map(|card| outside(&e, P0, card));
+    for (card, open) in [(bears, 2), (viper, 1)] {
+        assert!(may_play(&e, card));
+        e.apply(P0, PlayerAction::CastSpell { card }).unwrap();
+        // By the permission of which of them, as long as both have one.
+        if let Pending::ChooseCastMode { options, .. } = e.pending() {
+            assert_eq!(options.len(), open);
+            e.apply(P0, PlayerAction::ChooseMode(1)).unwrap();
+        } else {
+            assert_eq!(open, 1);
+        }
+        kit::settle(&mut e);
+        assert_eq!(kit::zone_of(&e, card), Zone::Battlefield);
+    }
+    assert!(!may_play(&e, ornithopter), "and no third");
+}
