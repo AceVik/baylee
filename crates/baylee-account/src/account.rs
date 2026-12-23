@@ -365,6 +365,46 @@ impl Account {
         self.gateway_token_for(gateway, GatewayPurpose::Admit)
     }
 
+    /// Whether Central lets this account administer `gateway`, by asking it for
+    /// the token that says so and throwing the token away: no session begins
+    /// anywhere. `None` while Central does not say, as during a ranked match.
+    #[must_use]
+    pub fn administers(&self, gateway: &str) -> Option<bool> {
+        match self.administrator_token(gateway) {
+            Ok(_) => Some(true),
+            Err(Error::Rejected) => Some(false),
+            Err(_) => None,
+        }
+    }
+
+    /// Opens an administrator's session at `gateway`.
+    ///
+    /// # Errors
+    /// `Rejected` for an account that does not administer it, `Conflict` while
+    /// the account plays a ranked match, and as [`Account::admit_saying`].
+    pub fn administer(&self, gateway: &str) -> Result<crate::Administration, crate::Turned> {
+        let (source, token) = self.gateway_token_for(gateway, GatewayPurpose::Admin)?;
+        source.administer(&token)
+    }
+
+    /// Central's word of this moment that this account administers `gateway`,
+    /// for what a gateway asks that of.
+    ///
+    /// # Errors
+    /// As [`Account::administer`].
+    pub fn administrator_token(&self, gateway: &str) -> Result<crate::SignedToken, Error> {
+        self.gateway_token_for(gateway, GatewayPurpose::Admin)
+            .map(|(_, token)| token)
+    }
+
+    /// The gateways Baylee Central lists, with their own counts.
+    ///
+    /// # Errors
+    /// Failed network calls.
+    pub fn listed_gateways(&self) -> Result<Vec<crate::ListedGateway>, Error> {
+        crate::admission::listed(&self.http)
+    }
+
     fn gateway_token_for(
         &self,
         gateway: &str,
