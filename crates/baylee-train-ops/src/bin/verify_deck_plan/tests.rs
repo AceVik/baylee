@@ -1,6 +1,35 @@
 use super::*;
 use std::io::Cursor;
 
+#[test]
+fn replay_receipts_cover_every_row_with_one_consistent_mode() -> Result<()> {
+    let mut report = Evidence::default();
+    let encoder = json!(11);
+    let mut receipt = json!({"exact_record_sha256":"a".repeat(64)});
+    assert!(report.add(&receipt, 3, &encoder, true).is_err());
+    receipt["replayed_e11_rows"] = json!({"converted":1,"trigger_orders":1,"single_groups":1});
+    assert!(report.add(&receipt, 2, &encoder, true).is_err());
+    assert!(report.add(&receipt, 3, &json!(10), true).is_err());
+    report.add(&receipt, 3, &encoder, true)?;
+    assert_eq!(report.totals.trigger_orders, 1);
+    assert!(report.add(&json!({}), 3, &encoder, false).is_err());
+    receipt["replayed_e11_rows"]["converted"] = json!(u64::MAX);
+    assert!(report.add(&receipt, 1, &encoder, true).is_err());
+    receipt["replayed_e11_rows"]["converted"] = json!(1);
+    receipt["exact_record_sha256"] = json!("torn");
+    assert!(report.add(&receipt, 3, &encoder, true).is_err());
+    receipt
+        .as_object_mut()
+        .unwrap()
+        .remove("exact_record_sha256");
+    assert!(
+        Evidence::default()
+            .add(&receipt, 3, &encoder, true)
+            .is_err()
+    );
+    Ok(())
+}
+
 fn fixture() -> (Vec<String>, Value, Value) {
     let header = json!({"schema":"deck_plan_trace_v1", "game":{"seat":0}});
     let frame = json!({"turn":1,"entities":[null,[0.0,0.0,0.0,0.0]]});
