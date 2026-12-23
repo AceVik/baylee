@@ -1,8 +1,9 @@
 //! What a new line does, by kind, mute, ignore, do-not-disturb, focus, mention and the table's state (§10.6).
 
+use crate::notices::{Kind, Level, Levels};
+use crate::social::ChatPrefs;
 use crate::social::convs::ConvKind;
-use crate::social::notify::{ChatCue, Notify, NotifyContext, on_line};
-use crate::social::{ChatPrefs, ChatSounds};
+use crate::social::notify::{ChatCue, Notify, NotifyContext, notice_of, on_line};
 
 const KINDS: [ConvKind; 4] = [
     ConvKind::Whisper,
@@ -11,33 +12,35 @@ const KINDS: [ConvKind; 4] = [
     ConvKind::Team,
 ];
 
-fn prefs() -> ChatPrefs {
-    ChatPrefs {
-        sounds: ChatSounds {
-            whisper: true,
-            mention: true,
-            group: true,
-            table: true,
-            friend_online: false,
-        },
-        ..ChatPrefs::default()
+/// Every kind shown and heard.
+fn loud() -> Levels {
+    let mut levels = Levels::default();
+    for kind in Kind::ALL {
+        levels.set(kind, Level::Sound);
     }
+    levels
 }
 
-/// An unfocused window, away from the panel and the table.
+/// The same, but for `kind`.
+fn with(kind: Kind, level: Level) -> Levels {
+    let mut levels = loud();
+    levels.set(kind, level);
+    levels
+}
+
+/// An unfocused window, away from the panel.
 fn ctx() -> NotifyContext {
     NotifyContext::default()
 }
 
 fn line(kind: ConvKind, ctx: NotifyContext) -> Notify {
-    on_line(kind, false, false, &prefs(), ctx)
+    on_line(kind, false, false, &loud(), ctx)
 }
 
 const NOTHING: Notify = Notify {
     badge: false,
     toast: false,
     sound: None,
-    peek: false,
 };
 
 #[test]
@@ -49,7 +52,6 @@ fn a_whisper_gets_a_toast_a_sound_and_a_badge() {
             badge: true,
             toast: true,
             sound: Some(ChatCue::Whisper),
-            peek: false,
         }
     );
     // The same with the window focused but the panel on another tab.
@@ -89,7 +91,6 @@ fn a_group_line_badges_and_sounds_only_while_the_window_has_no_focus() {
             badge: true,
             toast: true,
             sound: Some(ChatCue::GroupLine),
-            ..NOTHING
         }
     );
     let focused = line(
@@ -110,79 +111,81 @@ fn a_group_line_badges_and_sounds_only_while_the_window_has_no_focus() {
 }
 
 #[test]
-fn a_table_or_team_line_badges_and_peeks_at_a_table_and_never_toasts() {
+fn a_table_or_team_line_is_shown_and_makes_no_sound_until_the_player_asks_for_one() {
     for kind in [ConvKind::Table, ConvKind::Team] {
-        let n = line(
-            kind,
-            NotifyContext {
-                at_table: true,
-                focused: true,
-                ..ctx()
+        let n = on_line(kind, false, false, &Levels::default(), ctx());
+        assert_eq!(
+            n,
+            Notify {
+                badge: true,
+                toast: true,
+                sound: None,
             },
+            "{kind:?}"
         );
-        assert!(n.badge && n.peek, "{kind:?}");
-        assert!(!n.toast, "{kind:?}");
+        assert_eq!(line(kind, ctx()).sound, Some(ChatCue::GroupLine));
     }
 }
 
 #[test]
-fn a_table_line_away_from_the_table_has_no_peek() {
-    for kind in [ConvKind::Table, ConvKind::Team] {
-        let n = line(kind, ctx());
-        assert!(n.badge, "{kind:?}");
-        assert!(!n.peek, "{kind:?}");
-        assert!(!n.toast, "{kind:?}");
-    }
-}
-
-#[test]
-fn table_sound_follows_its_preference_and_is_off_by_default() {
-    let on = prefs();
-    let off = ChatPrefs {
-        sounds: ChatSounds {
-            table: false,
-            ..on.sounds
-        },
-        ..on.clone()
-    };
-    for kind in [ConvKind::Table, ConvKind::Team] {
-        let loud = on_line(kind, false, false, &on, ctx());
-        assert_eq!(loud.sound, Some(ChatCue::GroupLine), "{kind:?}");
-        let quiet = on_line(kind, false, false, &off, ctx());
-        assert_eq!(quiet.sound, None, "{kind:?}");
-        let default = on_line(kind, false, false, &ChatPrefs::default(), ctx());
-        assert_eq!(default.sound, None, "default prefs, {kind:?}");
-    }
-}
-
-#[test]
-fn at_a_table_a_toast_becomes_a_peek_and_the_rest_stays() {
-    let n = line(
-        ConvKind::Whisper,
-        NotifyContext {
-            at_table: true,
-            ..ctx()
-        },
-    );
-    assert_eq!(
-        n,
-        Notify {
+fn a_kind_switched_off_only_counts_and_leaves_the_others() {
+    for (kind, notice) in [
+        (ConvKind::Whisper, Kind::Personal),
+        (ConvKind::Group, Kind::Groups),
+        (ConvKind::Table, Kind::TableChat),
+    ] {
+        let only = Notify {
             badge: true,
-            toast: false,
-            sound: Some(ChatCue::Whisper),
-            peek: true,
+            ..NOTHING
+        };
+        let off = with(notice, Level::Off);
+        assert_eq!(on_line(kind, false, false, &off, ctx()), only, "{kind:?}");
+        let silent = with(notice, Level::Silent);
+        let n = on_line(kind, false, false, &silent, ctx());
+        assert!(n.toast && n.sound.is_none(), "{kind:?}");
+        for other in KINDS {
+            if notice_of(other, false) != notice {
+                let n = on_line(other, false, false, &off, ctx());
+                assert!(n.toast && n.sound.is_some(), "{other:?} by {kind:?}");
+            }
         }
+    }
+}
+
+#[test]
+fn a_line_that_names_the_player_is_personal_wherever_it_is_said() {
+    let named = NotifyContext {
+        mention: true,
+        ..ctx()
+    };
+    for kind in KINDS {
+        let mut levels = with(Kind::Groups, Level::Off);
+        levels.set(Kind::TableChat, Level::Off);
+        let n = on_line(kind, false, false, &levels, named);
+        assert_eq!(n.sound, Some(ChatCue::Mention), "{kind:?}");
+        let n = on_line(kind, false, false, &with(Kind::Personal, Level::Off), named);
+        assert!(n.badge && !n.toast && n.sound.is_none(), "{kind:?}");
+    }
+}
+
+#[test]
+fn the_older_sound_switches_become_levels() {
+    let was = r#"{"history_days":7,"sounds":{"whisper":false,"mention":false,
+        "group":true,"table":true,"friend_online":true}}"#;
+    let read: ChatPrefs = serde_json::from_str(was).expect("reads");
+    assert_eq!(read.history_days, 7);
+    assert_eq!(read.notices.of(Kind::Personal), Level::Silent);
+    assert_eq!(read.notices.of(Kind::Groups), Level::Sound);
+    assert_eq!(read.notices.of(Kind::TableChat), Level::Sound);
+    assert_eq!(read.notices.of(Kind::FriendOnline), Level::Sound);
+    // And once stored as levels they stay what they are.
+    let mut now = read;
+    now.notices.set(Kind::TableChat, Level::Off);
+    let stored = serde_json::to_string(&now).expect("writes");
+    assert_eq!(
+        serde_json::from_str::<ChatPrefs>(&stored).expect("reads"),
+        now
     );
-    let n = line(
-        ConvKind::Group,
-        NotifyContext {
-            at_table: true,
-            mention: true,
-            ..ctx()
-        },
-    );
-    assert!(n.badge && n.peek && !n.toast);
-    assert_eq!(n.sound, Some(ChatCue::Mention));
 }
 
 #[test]
@@ -209,78 +212,19 @@ fn do_not_disturb_leaves_only_the_badge() {
     }
 }
 
-/// §10.6: "DND: badges only". `on_line` returns `peek: ctx.at_table` in its
-/// `ctx.dnd` branch for every kind, so this fails today: a whisper or group
-/// line at a table under DND still draws a peek line, while the same line in
-/// a muted conversation does not.
 #[test]
-fn do_not_disturb_at_a_table_leaves_only_the_badge() {
-    for kind in KINDS {
-        let n = line(
-            kind,
-            NotifyContext {
-                dnd: true,
-                at_table: true,
-                ..ctx()
-            },
-        );
-        assert_eq!(
-            n,
-            Notify {
-                badge: true,
-                ..NOTHING
-            },
-            "{kind:?}"
-        );
-    }
-}
-
-#[test]
-fn a_muted_conversation_does_nothing_but_peek_at_a_table() {
+fn a_muted_conversation_does_nothing() {
     for kind in KINDS {
         for mention in [false, true] {
             let n = on_line(
                 kind,
                 true,
                 false,
-                &prefs(),
+                &loud(),
                 NotifyContext { mention, ..ctx() },
             );
             assert_eq!(n, NOTHING, "{kind:?} mention={mention}");
         }
-    }
-    for kind in [ConvKind::Table, ConvKind::Team] {
-        let n = on_line(
-            kind,
-            true,
-            false,
-            &prefs(),
-            NotifyContext {
-                at_table: true,
-                ..ctx()
-            },
-        );
-        assert_eq!(
-            n,
-            Notify {
-                peek: true,
-                ..NOTHING
-            },
-            "{kind:?}"
-        );
-    }
-    for kind in [ConvKind::Whisper, ConvKind::Group] {
-        let n = on_line(
-            kind,
-            true,
-            false,
-            &prefs(),
-            NotifyContext {
-                at_table: true,
-                ..ctx()
-            },
-        );
-        assert_eq!(n, NOTHING, "a muted {kind:?} does not peek");
     }
 }
 
@@ -291,10 +235,9 @@ fn an_ignored_sender_does_nothing_at_all() {
             kind,
             false,
             true,
-            &prefs(),
+            &loud(),
             NotifyContext {
                 mention: true,
-                at_table: true,
                 ..ctx()
             },
         );
@@ -311,7 +254,6 @@ fn reading_the_conversation_with_the_focus_does_nothing() {
                 reading: true,
                 focused: true,
                 mention: true,
-                at_table: true,
                 ..ctx()
             },
         );
@@ -337,14 +279,12 @@ fn reading_without_the_focus_still_notifies() {
 fn a_question_at_the_table_silences_everything_but_a_whisper_or_a_mention() {
     let up = NotifyContext {
         question_up: true,
-        at_table: true,
         ..ctx()
     };
     for kind in [ConvKind::Group, ConvKind::Table, ConvKind::Team] {
         let n = line(kind, up);
         assert!(n.badge, "{kind:?} still badges");
         assert_eq!(n.sound, None, "{kind:?}");
-        assert!(!n.toast, "{kind:?}");
     }
     let whisper = line(ConvKind::Whisper, up);
     assert_eq!(whisper.sound, Some(ChatCue::Whisper));
@@ -373,60 +313,9 @@ fn a_question_up_does_not_touch_the_toast_or_the_badge_of_a_whisper() {
 }
 
 #[test]
-fn each_sound_preference_switches_its_own_cue_off_and_leaves_the_rest() {
-    let off = |f: fn(&mut ChatSounds)| {
-        let mut p = prefs();
-        f(&mut p.sounds);
-        p
-    };
-    let n = on_line(
-        ConvKind::Whisper,
-        false,
-        false,
-        &off(|s| s.whisper = false),
-        ctx(),
-    );
-    assert!(n.badge && n.toast, "a quiet whisper still toasts");
-    assert_eq!(n.sound, None);
-
-    let mention = NotifyContext {
-        mention: true,
-        ..ctx()
-    };
-    let n = on_line(
-        ConvKind::Group,
-        false,
-        false,
-        &off(|s| s.mention = false),
-        mention,
-    );
-    assert!(n.badge && n.toast, "a quiet mention still toasts");
-    assert_eq!(n.sound, None);
-    // The whisper switch does not touch a mention in a whisper.
-    let n = on_line(
-        ConvKind::Whisper,
-        false,
-        false,
-        &off(|s| s.whisper = false),
-        mention,
-    );
-    assert_eq!(n.sound, Some(ChatCue::Mention));
-
-    let n = on_line(
-        ConvKind::Group,
-        false,
-        false,
-        &off(|s| s.group = false),
-        ctx(),
-    );
-    assert!(n.badge);
-    assert_eq!(n.sound, None);
-}
-
-#[test]
 fn the_matrix_obeys_the_rules_of_every_combination() {
     for kind in KINDS {
-        for bits in 0_u16..256 {
+        for bits in 0_u16..128 {
             let bit = |i: u16| bits & (1 << i) != 0;
             let (muted, ignored) = (bit(0), bit(1));
             let c = NotifyContext {
@@ -435,9 +324,8 @@ fn the_matrix_obeys_the_rules_of_every_combination() {
                 focused: bit(4),
                 question_up: bit(5),
                 mention: bit(6),
-                at_table: bit(7),
             };
-            let n = on_line(kind, muted, ignored, &prefs(), c);
+            let n = on_line(kind, muted, ignored, &loud(), c);
             let what = format!("{kind:?} muted={muted} ignored={ignored} {c:?}");
             check(kind, muted, ignored, c, n, &what);
         }
@@ -445,25 +333,13 @@ fn the_matrix_obeys_the_rules_of_every_combination() {
 }
 
 fn check(kind: ConvKind, muted: bool, ignored: bool, c: NotifyContext, n: Notify, what: &str) {
-    let table_kind = matches!(kind, ConvKind::Table | ConvKind::Team);
-    if ignored || (c.reading && c.focused) {
+    if ignored || muted || (c.reading && c.focused) {
         assert_eq!(n, NOTHING, "{what}");
-        return;
-    }
-    if muted {
-        assert_eq!(
-            n,
-            Notify {
-                peek: c.at_table && table_kind,
-                ..NOTHING
-            },
-            "{what}"
-        );
         return;
     }
     assert!(n.badge, "{what}: an unmuted line badges");
     if c.dnd {
-        // §10.6: "DND: badges only" (see `do_not_disturb_at_a_table_leaves_only_the_badge`).
+        // §10.6: "DND: badges only".
         assert_eq!(
             n,
             Notify {
@@ -474,20 +350,8 @@ fn check(kind: ConvKind, muted: bool, ignored: bool, c: NotifyContext, n: Notify
         );
         return;
     }
-    assert_eq!(n.peek, c.at_table, "{what}");
+    assert!(n.toast, "{what}: and goes into the lane");
     let urgent = c.mention || kind == ConvKind::Whisper;
-    if n.toast {
-        assert!(
-            (urgent || kind == ConvKind::Group) && !c.at_table,
-            "{what}: toast"
-        );
-    }
-    if kind == ConvKind::Group && !c.at_table {
-        assert!(n.toast, "{what}: a group line away from a table toasts");
-    }
-    if urgent && !c.at_table {
-        assert!(n.toast, "{what}: an urgent line away from a table toasts");
-    }
     if c.question_up && !urgent {
         assert_eq!(n.sound, None, "{what}: a question silences it");
     }

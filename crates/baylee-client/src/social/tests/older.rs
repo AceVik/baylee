@@ -2,7 +2,7 @@
 //! the list opens from it, one table's chat is read there, and deleting
 //! asks once.
 
-use baylee_client_core::social::{ChatTab, RosterSeat, TableContext};
+use baylee_client_core::social::{ChatTab, Effect, RosterSeat, TableContext};
 use baylee_protocol::social::{Conv, Person};
 use bevy::prelude::*;
 
@@ -66,7 +66,7 @@ pub(super) fn hear(rig: &mut Rig, game: &str, text: &str) {
     };
     let mut host = rig.app.world_mut().resource_mut::<SocialHost>();
     let conv = Conv::Table { game: game.into() };
-    let _ = host.machine.as_mut().unwrap().file_seeded_line(
+    let effects = host.machine.as_mut().unwrap().file_seeded_line(
         &conv,
         &bob,
         text,
@@ -74,6 +74,11 @@ pub(super) fn hear(rig: &mut Rig, game: &str, text: &str) {
         1_800_000_000_000,
         text,
     );
+    for effect in effects {
+        if let Effect::Toast(toast) = effect {
+            host.toasts.push_back(toast);
+        }
+    }
 }
 
 fn press(rig: &mut Rig, press: OlderPress) {

@@ -1,9 +1,10 @@
-//! What a new line does (§10.6): a badge, a toast, a sound, a peek line at
-//! the table, given the player's settings, do not disturb, focus, mute and
-//! ignore.
+//! What a new line does (§10.6): it counts, shows itself, sounds, given the
+//! player's settings, do not disturb, focus, mute and ignore.
 
-use super::ChatPrefs;
+use serde::{Deserialize, Deserializer};
+
 use super::convs::ConvKind;
+use crate::notices::{Kind, Level, Levels};
 
 /// A chat sound cue (§11.11).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,13 +31,12 @@ pub struct NotifyContext {
     pub dnd: bool,
     /// The window has the focus.
     pub focused: bool,
-    /// A question is up at the table (a line still shows, without a sound
-    /// unless it is a whisper or a mention).
+    /// The player owes the table a decision: nothing sounds but a whisper
+    /// or a mention, and the lane shows nothing until they are done
+    /// ([`crate::notices::Lane`]).
     pub question_up: bool,
     /// The line mentions this player.
     pub mention: bool,
-    /// The player is at a table (a peek line can be shown).
-    pub at_table: bool,
 }
 
 /// What a line does.
@@ -44,65 +44,103 @@ pub struct NotifyContext {
 pub struct Notify {
     /// Counts on the tab, panel, pill and door.
     pub badge: bool,
-    /// Shows a toast.
+    /// Goes into the lane of notices.
     pub toast: bool,
     /// Plays a cue.
     pub sound: Option<ChatCue>,
-    /// Shows in the table's peek.
-    pub peek: bool,
 }
 
-/// What a line of `kind` does. An ignored sender's line does nothing (it is
-/// hidden); a muted conversation counts only dimly (no badge, toast or
-/// sound); do not disturb leaves only the badge (no peek either); a conversation the player
-/// is reading does nothing at all.
+/// Which kind of notice a line is. A line that names the player is personal
+/// wherever it is said.
+#[must_use]
+pub const fn notice_of(kind: ConvKind, mention: bool) -> Kind {
+    if mention {
+        return Kind::Personal;
+    }
+    match kind {
+        ConvKind::Whisper | ConvKind::Global => Kind::Personal,
+        ConvKind::Group => Kind::Groups,
+        ConvKind::Table | ConvKind::Team => Kind::TableChat,
+    }
+}
+
+/// What a line of `kind` does. An ignored sender's line (it is hidden), a
+/// muted conversation's and one the player is reading do nothing at all; do
+/// not disturb leaves the count alone; the rest is as loud as the player
+/// set its kind. The global chat only ever speaks up to name somebody.
 #[must_use]
 pub fn on_line(
     kind: ConvKind,
     muted: bool,
     ignored: bool,
-    prefs: &ChatPrefs,
+    levels: &Levels,
     ctx: NotifyContext,
 ) -> Notify {
-    if ignored || (ctx.reading && ctx.focused) {
+    if ignored || muted || (ctx.reading && ctx.focused) {
         return Notify::default();
     }
-    if muted {
-        return Notify {
-            peek: ctx.at_table && matches!(kind, ConvKind::Table | ConvKind::Team),
-            ..Notify::default()
-        };
-    }
-    let peek = ctx.at_table;
-    if ctx.dnd {
-        // Do not disturb: badges only (§10.6), not even a peek line.
+    if ctx.dnd || (kind == ConvKind::Global && !ctx.mention) {
         return Notify {
             badge: true,
             ..Notify::default()
         };
     }
-    let urgent = ctx.mention || kind == ConvKind::Whisper;
-    let quiet = ctx.question_up && !urgent;
-    let (toast, sound) = if ctx.mention {
-        (true, prefs.sounds.mention.then_some(ChatCue::Mention))
+    let level = levels.of(notice_of(kind, ctx.mention));
+    let (cue, quiet) = if ctx.mention {
+        (ChatCue::Mention, false)
     } else {
         match kind {
-            ConvKind::Global => (false, None),
-            ConvKind::Whisper => (true, prefs.sounds.whisper.then_some(ChatCue::Whisper)),
-            ConvKind::Group => (
-                true,
-                (prefs.sounds.group && !ctx.focused).then_some(ChatCue::GroupLine),
-            ),
-            ConvKind::Table | ConvKind::Team => {
-                (false, prefs.sounds.table.then_some(ChatCue::GroupLine))
-            }
+            ConvKind::Whisper | ConvKind::Global => (ChatCue::Whisper, false),
+            // A group chatters: with the window in front it is seen.
+            ConvKind::Group => (ChatCue::GroupLine, ctx.question_up || ctx.focused),
+            ConvKind::Table | ConvKind::Team => (ChatCue::GroupLine, ctx.question_up),
         }
     };
     Notify {
         badge: true,
-        // At a table the toast lane isn't drawn: a toast becomes a peek line.
-        toast: toast && !ctx.at_table,
-        sound: if quiet { None } else { sound },
-        peek,
+        toast: level.shows(),
+        sound: (level.sounds() && !quiet).then_some(cue),
     }
+}
+
+/// The sound switches a blob from before the levels holds: always all five.
+#[allow(clippy::struct_excessive_bools)] // a stored shape
+#[derive(Deserialize)]
+struct Sounds {
+    whisper: bool,
+    mention: bool,
+    group: bool,
+    table: bool,
+    friend_online: bool,
+}
+
+impl From<Sounds> for Levels {
+    fn from(was: Sounds) -> Self {
+        let heard = |on: bool| if on { Level::Sound } else { Level::Silent };
+        Self {
+            personal: heard(was.whisper || was.mention),
+            groups: heard(was.group),
+            table_chat: heard(was.table),
+            friend_online: if was.friend_online {
+                Level::Sound
+            } else {
+                Level::Off
+            },
+            ..Self::default()
+        }
+    }
+}
+
+/// Reads the levels, or what the older sound switches come to.
+pub(super) fn read_levels<'de, D: Deserializer<'de>>(from: D) -> Result<Levels, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Stored {
+        Before(Sounds),
+        Now(Levels),
+    }
+    Ok(match Stored::deserialize(from)? {
+        Stored::Before(was) => was.into(),
+        Stored::Now(levels) => levels,
+    })
 }

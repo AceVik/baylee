@@ -42,7 +42,6 @@ pub(crate) use list::{ARRIVE_SECS, Arrive, UnreadDivider};
 use list::{arrive, fill_list, note_the_marker};
 pub(crate) use older::{Older, OlderPress, older_view};
 use paint::fill;
-use peek::peek;
 use place::{LobbyChatPlacing, lobby_panel_place, lobby_room};
 use presses::presses;
 pub(crate) use presses::save_prefs;
@@ -370,7 +369,6 @@ pub(crate) fn install(app: &mut App) {
                 lobby_card_links
                     .run_if(not(in_state(DuelPhase::Playing)))
                     .run_if(not(in_state(DuelPhase::Finished))),
-                peek,
                 filter_dialog,
             )
                 .chain()
@@ -559,7 +557,6 @@ mod head;
 pub(crate) mod list;
 mod older;
 mod paint;
-mod peek;
 mod place;
 mod presses;
 pub(crate) mod preview;

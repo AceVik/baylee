@@ -271,6 +271,12 @@ pub struct LobbyState {
     /// messages, friend requests, table and group invitations), each with
     /// its mark.
     pub(crate) social_notices: Vec<header::Notice>,
+    /// The bell's line about a newer version, once there is something to do
+    /// about it.
+    pub(crate) update_notice: Option<header::Notice>,
+    /// The match the ranked search found while the player sat elsewhere, for
+    /// the lane of notices; `None` again once it is over or called off.
+    pub(crate) ranked_found: Option<uuid::Uuid>,
     /// Asks a header press made of systems it cannot reach (the overlay,
     /// the report form), carried out by `header::carry_out`.
     pub(crate) shell_asks: Vec<header::ShellAsk>,
@@ -743,6 +749,8 @@ impl LobbyState {
             bell: client_core::lobby::strips::Bell::default(),
             social_unread: 0,
             social_notices: Vec::new(),
+            update_notice: None,
+            ranked_found: None,
             shell_asks: Vec::new(),
             chat_header: None,
             #[cfg(feature = "dev-control")]
@@ -1394,13 +1402,13 @@ use systems::{
 // `crate::lobby::button`.
 
 pub(crate) use build_press::BuildPress;
+pub(crate) use decks::DecksPress;
 pub(crate) use end_screen::EndPress;
 pub(crate) use field::{FieldLook, FieldStops, FieldTail, Masked, text_field, text_field_with};
 pub(crate) use form::{table_controls, table_sheet};
 pub(crate) use front::FrontPress;
-/// The shell's notice lane: the chat keeps it clear of the friends list and
-/// the chat window (`social::drawer::clear_the_lane`).
-pub(crate) use header::ToastLane;
+#[cfg(test)]
+pub(crate) use header::HeaderMenu;
 pub(crate) use header::{HeaderPress, ShellAsk, handle, tools};
 pub(crate) use hint::HoverHint;
 pub(crate) use hub::HubPress;

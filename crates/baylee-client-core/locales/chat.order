@@ -256,10 +256,6 @@ ShareTable
 KeepHistory
 HistoryOff
 HistoryDays
-SoundsLabel
-SoundMention
-SoundFriendOnline
-ToastTextLabel
 YourDevices
 ThisDevice
 ForgetDevice

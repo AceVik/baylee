@@ -106,11 +106,6 @@ impl SocialHost {
                     self.toasts.pop_front();
                 }
             }
-            Effect::Withdraw(about) => {
-                self.toasts
-                    .retain(|toast| toast.about.as_ref() != Some(&about));
-                self.withdrawn.push(about);
-            }
             Effect::Sound(cue) => self.sounds.push(cue),
             Effect::OpenConversation(conv) => self.asks.push(UiAsk::Open(conv)),
             Effect::JoinTable { game, invite } => self.asks.push(UiAsk::Join { game, invite }),

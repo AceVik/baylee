@@ -54,8 +54,6 @@ pub(crate) enum HeaderPress {
     Chat,
     /// Click outside an open header popover to close it.
     CloseMenu,
-    /// A toast's cross: the toast it stands on.
-    DismissToast(ToastId),
     /// The seated strip's Return, and the Phone header's Return pill.
     Return,
     /// The seated strip's Leave (waiting tables only).
@@ -100,8 +98,6 @@ pub(crate) enum ShellAsk {
     Friends,
     /// The chat's privacy sheet.
     ChatPrivacy,
-    /// Dismiss a toast in `Toasts`.
-    DismissToast(ToastId),
     /// Quit the client application.
     Quit,
 }
@@ -1117,15 +1113,7 @@ pub(super) fn kit_metrics(
 
 mod actions;
 mod bell;
-mod toasts;
 pub(crate) use bell::Notice;
-#[cfg(test)]
-pub(super) use toasts::LaneRest;
-#[cfg(not(target_arch = "wasm32"))]
-pub(super) use toasts::ModalProbe;
-pub(crate) use toasts::{ToastId, ToastLane};
-pub(super) use toasts::{Toasts, stand_over_the_update_card, toast_lane};
-use toasts::{animate_toasts, put_the_toasts_away};
 
 impl LobbyState {
     /// The chosen gateway's own name, as `GET /info` gave it.
@@ -1455,12 +1443,36 @@ pub(super) fn renew_when_a_seat_is_refused(
     *seen = refused;
 }
 
+/// The bell's line about a newer version: ready, waiting to be fetched by
+/// hand, or failed. A download under way is no news.
+fn tell_the_update(state: &mut ResMut<LobbyState>, update: Option<&crate::update::UpdateNotice>) {
+    use crate::update::Shown;
+    use client_core::settings_map::Section;
+    let lang = state.lobby.lang();
+    let line = update
+        .and_then(|notice| notice.shown.as_ref())
+        .filter(|shown| !matches!(shown, Shown::Fetching { .. }))
+        // On a phone the lobby's card is the one place for it.
+        .filter(|_| Section::Updates.offered(crate::settingsui::builds()))
+        .map(|shown| Notice {
+            glyph: crate::hud::glyph::DOWNLOAD,
+            text: shown.headline(lang),
+            detail: None,
+            about: client_core::notices::About::Update,
+        });
+    if state.update_notice != line {
+        state.update_notice = line;
+    }
+}
+
 /// Rings the bell for what changed at the player's waiting table between
 /// two listings.
 pub(super) fn ring_the_bell(
     mut state: ResMut<LobbyState>,
+    update: Option<Res<crate::update::UpdateNotice>>,
     mut was: Local<Option<client_core::lobby::GameSummary>>,
 ) {
+    tell_the_update(&mut state, update.as_deref());
     if !state.is_changed() {
         return;
     }
@@ -1482,11 +1494,9 @@ type HeaderSocial<'w> = (
 );
 
 /// Carries out what header presses asked of systems they cannot reach: the
-/// `?` overlay (through the shell keymap's own message), the report form,
-/// and toast dismissal.
+/// `?` overlay (through the shell keymap's own message) and the report form.
 pub(super) fn carry_out(
     mut state: ResMut<LobbyState>,
-    mut toasts: ResMut<Toasts>,
     mut fired: MessageWriter<crate::shellkit::keys::ShellFired>,
     mut exit: MessageWriter<bevy::app::AppExit>,
     desk: Option<ResMut<crate::report::ReportDesk>>,
@@ -1520,10 +1530,6 @@ pub(super) fn carry_out(
             ShellAsk::Quit => {
                 exit.write(bevy::app::AppExit::Success);
             }
-            ShellAsk::DismissToast(ToastId::Shown(gone)) => {
-                toasts.shown.retain(|(n, _, _, _)| *n != gone);
-            }
-            ShellAsk::DismissToast(ToastId::Undo) => state.undo = None,
             ShellAsk::Chat | ShellAsk::Friends | ShellAsk::ChatPrivacy => {
                 if state.can_use_contacts()
                     && let (Some(ui), Some(host)) = (chat.as_deref_mut(), host.as_deref_mut())
@@ -1555,11 +1561,20 @@ pub(super) fn carry_out(
     }
 }
 
-/// The header's systems: its side questions, the bell, the toasts, what its
+/// The header's systems: its side questions, the bell, what its
 /// presses ask of others, and the feed's reconnecting flag.
 pub(super) fn install(app: &mut App) {
-    app.init_resource::<Toasts>()
-        .init_resource::<PopoverMotion>()
+    crate::notices::install(app);
+    app.init_resource::<PopoverMotion>()
+        .configure_sets(
+            Update,
+            (
+                crate::notices::LaneSystems::Hears.before(super::shell::ui),
+                crate::notices::LaneSystems::Shows
+                    .after(ring_the_bell)
+                    .after(super::shell::ui),
+            ),
+        )
         .init_resource::<super::front::faces::StatusBannerMemory>()
         // In every phase: a game is where a session sits longest.
         .add_systems(
@@ -1578,9 +1593,6 @@ pub(super) fn install(app: &mut App) {
                     follow_the_account.after(super::systems::poll),
                     activity::refresh.after(super::shell::ui),
                     ring_the_bell,
-                    toast_lane.after(ring_the_bell).after(super::shell::ui),
-                    stand_over_the_update_card.after(toast_lane),
-                    animate_toasts.after(toast_lane),
                     super::front::faces::animate_status_banners,
                     super::feed::follow_the_feed.after(super::feed::feed),
                 )
@@ -1591,13 +1603,11 @@ pub(super) fn install(app: &mut App) {
                 carry_out.run_if(super::table_settings::lobby_or_over_table),
             ),
         )
-        .add_systems(OnExit(super::destination::LobbyShown), put_the_toasts_away)
         .add_systems(
             PostUpdate,
             (
                 discard_detached,
                 place_header_popovers.before(bevy::ui::UiSystems::PostLayout),
-                stand_over_the_update_card.before(bevy::ui::UiSystems::PostLayout),
             )
                 .after(bevy::ui::UiSystems::Layout)
                 .run_if(in_state(super::destination::LobbyShown)),

@@ -38,6 +38,7 @@ mod table;
 #[cfg(test)]
 mod tests;
 
+pub use crate::notices::About;
 pub use attachment::{Attachment, Reaction};
 pub use baylee_seal::Entropy;
 /// Baylee Central's status types: what a person chose, what the client is
@@ -88,9 +89,11 @@ pub struct ChatPrefs {
     pub history_days: u16,
     /// Timestamps on lines.
     pub timestamps: bool,
-    /// Which kinds play a sound.
-    pub sounds: ChatSounds,
-    /// Toasts show the message's text.
+    /// How loud each kind of notice is. Read from the older per-kind sound
+    /// switches (`sounds`) where a blob still has those.
+    #[serde(alias = "sounds", deserialize_with = "notify::read_levels")]
+    pub notices: crate::notices::Levels,
+    /// Notices show the message's text.
     pub toast_text: bool,
     /// The encryption notice was shown and answered "Got it".
     pub notice_seen: bool,
@@ -106,7 +109,7 @@ impl Default for ChatPrefs {
         Self {
             history_days: 30,
             timestamps: true,
-            sounds: ChatSounds::default(),
+            notices: crate::notices::Levels::default(),
             toast_text: true,
             notice_seen: false,
             tabs: TabFilter::standard_set(),
@@ -134,35 +137,6 @@ impl ChatPrefs {
             self.tabs.push(TabFilter::standard(next));
         }
         self.tabs[tab.index()] = filter;
-    }
-}
-
-/// Which kinds of line play a sound.
-#[allow(clippy::struct_excessive_bools)]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct ChatSounds {
-    /// A whisper.
-    pub whisper: bool,
-    /// A mention of me.
-    pub mention: bool,
-    /// A group line while the window has no focus.
-    pub group: bool,
-    /// A table or team line.
-    pub table: bool,
-    /// A friend coming online.
-    pub friend_online: bool,
-}
-
-impl Default for ChatSounds {
-    fn default() -> Self {
-        Self {
-            whisper: true,
-            mention: true,
-            group: true,
-            table: false,
-            friend_online: false,
-        }
     }
 }
 
@@ -308,11 +282,8 @@ pub enum Effect {
     },
     /// Remove the chat folder: the device was removed, or the guest left.
     DeleteAllLocal,
-    /// Show a toast.
+    /// Show a notice.
     Toast(ChatToast),
-    /// Take away a toast that asked about this: it was answered (in the
-    /// drawer, on another device) or taken back.
-    Withdraw(ToastAbout),
     /// Play a cue.
     Sound(ChatCue),
     /// Show this conversation's tab.
@@ -335,39 +306,25 @@ pub enum Effect {
     Copy(String),
 }
 
-/// A toast (§11.11).
+/// A notice of the chat's ([`crate::notices`]). It goes once what it is
+/// about is read, answered or taken back ([`Social::settled`]), here or on
+/// another device.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChatToast {
     /// What it says.
     pub phrase: ChatPhrase,
     /// Its values.
     pub args: Vec<String>,
-    /// The conversation it opens, when pressed.
-    pub conv: Option<ConvId>,
+    /// What it is about: its group in the lane, and where a press leads.
+    pub about: About,
     /// Its buttons, each an intent.
     pub actions: Vec<(ToastButton, Intent)>,
-    /// Stays until answered (requests, invites) rather than 6 s.
+    /// Stays until answered (requests, invites).
     pub until_answered: bool,
-    /// What it asks about, for a toast that waits for an answer the player
-    /// can also give elsewhere (the drawer, another device) or that the
-    /// asker can take back: it goes once that is no longer open
-    /// ([`Social::still_asks`]).
-    pub about: Option<ToastAbout>,
     /// The message that raised it (a whisper, a mention): the one line it
-    /// shows, never whatever is newest in `conv` when it is drawn
+    /// shows, never whatever is newest in the conversation when it is drawn
     /// ([`Social::toast_line`]).
     pub line: Option<LineKey>,
-}
-
-/// What a toast that waits for an answer asks about.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ToastAbout {
-    /// A friend request from this tag.
-    FriendRequest(String),
-    /// An invite to the group with this id.
-    GroupInvite(String),
-    /// The table invite with this id.
-    TableInvite(String),
 }
 
 /// A toast's button.

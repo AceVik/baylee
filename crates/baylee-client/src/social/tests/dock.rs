@@ -8,8 +8,8 @@ use bevy::prelude::*;
 use super::older::{FIRST, SECOND, hear, rig, sit};
 use super::pane::Rig;
 use crate::settings::ClientSettings;
-use crate::social::ChatUi;
 use crate::social::window::{ChatPress, Part};
+use crate::social::{ChatUi, SocialHost};
 use crate::ui_button::testing;
 use crate::{ChatDoor, Duel, DuelPhase};
 
@@ -102,7 +102,10 @@ fn a_table_opens_with_its_chat_at_the_foot_and_the_keys_stay_the_games() {
     assert_eq!(unread(&rig), 0);
     // Room for the words: no time, and no account tag behind the name.
     assert_eq!(said(&mut rig), "Bob: hello");
-    assert!(ui(&rig).peek.is_empty(), "no second copy over the board");
+    assert!(
+        rig.app.world().resource::<SocialHost>().toasts.is_empty(),
+        "no second copy over the board"
+    );
 
     press(&mut rig, &ChatPress::Field);
     assert!(ui(&rig).typing, "a press into the field is asking");
@@ -202,7 +205,6 @@ fn the_button_leads_to_a_whisper_before_it_folds_the_table() {
             .0,
         1
     );
-    assert_eq!(ui(&rig).peek.len(), 1, "a whisper still shows itself");
     door(&mut rig);
     assert!(ui(&rig).open);
     assert_eq!(ui(&rig).tab, ChatTab::Private);

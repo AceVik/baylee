@@ -29,8 +29,9 @@ use super::vault::{self, KeyHome, SecretSlot};
 use super::words::ChatPhrase;
 use super::{
     ChatPrefs, ChatToast, DeviceRow, Effect, HttpTag, Intent, Me, Method, NoteState, SafetyView,
-    SecretValue, SocialLink, ToastAbout, ToastButton, device_label,
+    SecretValue, SocialLink, ToastButton, device_label,
 };
+use crate::notices::{About, Kind};
 
 /// Idle time after which an online player is shown away (§6).
 pub const AWAY_AFTER_MS: u64 = 10 * 60 * 1000;
@@ -249,6 +250,8 @@ pub struct Social {
     panel_open: bool,
     history_obscured: bool,
     focused: bool,
+    /// The player owes the table a decision.
+    deciding: bool,
     revision: u64,
     own_devices: Vec<DeviceRow>,
     sent_invites: BTreeMap<String, Person>,
@@ -377,6 +380,7 @@ impl Social {
             panel_open: false,
             history_obscured: false,
             focused: true,
+            deciding: false,
             revision: 1,
             own_devices: Vec::new(),
             sent_invites: BTreeMap::new(),
@@ -396,14 +400,7 @@ impl Social {
             game_stale: BTreeSet::new(),
             this_run: ThisRun::default(),
         };
-        for conv in social.state.convs.clone() {
-            if let Ok(id) = conv.id.parse::<Conv>() {
-                let muted = social.state.muted.contains(&conv.id);
-                let c = social.conv_entry(&id, now_ms);
-                c.muted = muted;
-                c.open = false;
-            }
-        }
+        social.list_kept_convs(now_ms);
         social.prune_seen(now_ms);
         if social.state.registered {
             out.push(Effect::Dial);
@@ -412,6 +409,18 @@ impl Social {
         }
         social.flush_into(&mut out, rng);
         (social, out)
+    }
+
+    /// Lists the conversations the state knows, shut and without their lines.
+    fn list_kept_convs(&mut self, now_ms: u64) {
+        for conv in self.state.convs.clone() {
+            if let Ok(id) = conv.id.parse::<Conv>() {
+                let muted = self.state.muted.contains(&conv.id);
+                let c = self.conv_entry(&id, now_ms);
+                c.muted = muted;
+                c.open = false;
+            }
+        }
     }
 
     /// Loads the history logs of the conversations the state knows (the
@@ -580,6 +589,49 @@ impl Social {
             self.choice = choice;
             self.state.choice = Some(choice);
             self.dirty = true;
+        }
+    }
+
+    /// Whether the player owes the table a decision (§10.6): what arrives
+    /// meanwhile stays quiet.
+    pub fn set_deciding(&mut self, deciding: bool) {
+        self.deciding = deciding;
+    }
+
+    /// Whether what a notice is about is done with: read, answered or taken
+    /// back, here or on another device. The one place that says so, for the
+    /// lane and everything else that lists notices.
+    #[must_use]
+    pub fn settled(&self, about: &About) -> bool {
+        match about {
+            About::Chat(conv) => !self.waiting().any(|c| c.id == *conv),
+            About::FriendRequest(tag) => !self.contacts.incoming.iter().any(|p| p.tag == *tag),
+            About::GroupInvite(id) => !self
+                .contacts
+                .group_invites
+                .iter()
+                .any(|invite| invite.group == *id),
+            About::TableInvite(id) => !self.contacts.invites.iter().any(|i| i.invite.id == *id),
+            About::People
+            | About::Devices
+            | About::MyTable
+            | About::Ranked
+            | About::Update
+            | About::Answer
+            | About::Trouble => false,
+        }
+    }
+
+    /// Raises a notice of `kind`, as loud as the player set it. Do not
+    /// disturb leaves it to the list and the counts.
+    fn raise(&self, kind: Kind, notice: ChatToast, out: &mut Vec<Effect>) {
+        let level = self.prefs.notices.of(kind);
+        if self.quiet || !level.shows() {
+            return;
+        }
+        out.push(Effect::Toast(notice));
+        if level.sounds() {
+            out.push(Effect::Sound(ChatCue::FriendRequest));
         }
     }
 
@@ -889,13 +941,10 @@ impl Social {
                 let was = self.contacts.friend(&tag).map(|f| f.presence.status);
                 let online = presence.status != Shown::Offline;
                 self.contacts.set_presence(&tag, presence);
-                if was == Some(Shown::Offline) && online && self.prefs.sounds.friend_online {
-                    let person = self.person_of(&tag);
-                    out.push(toast(
-                        ChatPhrase::ToastOnline,
-                        vec![self.shown_name(&person)],
-                    ));
-                    out.push(Effect::Sound(ChatCue::FriendRequest));
+                if was == Some(Shown::Offline) && online {
+                    let name = self.shown_name(&self.person_of(&tag));
+                    let news = notice(About::People, ChatPhrase::ToastOnline, vec![name]);
+                    self.raise(Kind::FriendOnline, news, &mut out);
                 }
             }
             Down::Friend {
@@ -905,36 +954,28 @@ impl Social {
             } => {
                 let was_outgoing = self.contacts.outgoing.iter().any(|p| p.tag == person.tag);
                 self.contacts.friend_event(event, &person, presence, now_ms);
-                if matches!(
-                    event,
-                    FriendEvent::Accepted | FriendEvent::RequestGone | FriendEvent::Blocked
-                ) {
-                    out.push(Effect::Withdraw(ToastAbout::FriendRequest(
-                        person.tag.clone(),
-                    )));
-                }
                 let name = self.shown_name(&person);
                 match event {
                     FriendEvent::RequestIn => {
                         let tag = person.tag.clone();
-                        out.push(Effect::Toast(ChatToast {
-                            phrase: ChatPhrase::ToastFriendRequest,
-                            args: vec![name],
-                            conv: None,
+                        let asks = ChatToast {
                             actions: vec![
                                 (ToastButton::Accept, Intent::Accept { tag: tag.clone() }),
                                 (ToastButton::Decline, Intent::Decline { tag: tag.clone() }),
                             ],
                             until_answered: true,
-                            about: Some(ToastAbout::FriendRequest(tag)),
-                            line: None,
-                        }));
-                        if !self.quiet {
-                            out.push(Effect::Sound(ChatCue::FriendRequest));
-                        }
+                            ..notice(
+                                About::FriendRequest(tag),
+                                ChatPhrase::ToastFriendRequest,
+                                vec![name],
+                            )
+                        };
+                        self.raise(Kind::FriendRequests, asks, &mut out);
                     }
                     FriendEvent::Accepted if was_outgoing => {
-                        out.push(toast(ChatPhrase::ToastFriendAccepted, vec![name]));
+                        let news =
+                            notice(About::People, ChatPhrase::ToastFriendAccepted, vec![name]);
+                        self.raise(Kind::FriendRequests, news, &mut out);
                     }
                     _ => {}
                 }
@@ -948,15 +989,6 @@ impl Social {
                 let invited = event == GroupEvent::Invited;
                 self.contacts
                     .group_event(event, &group, inviter.as_ref(), now_ms);
-                if matches!(
-                    event,
-                    GroupEvent::Joined
-                        | GroupEvent::InviteGone
-                        | GroupEvent::Left
-                        | GroupEvent::Deleted
-                ) {
-                    out.push(Effect::Withdraw(ToastAbout::GroupInvite(group.id.clone())));
-                }
                 if let Ok(id) = format!("grp:{}", group.id).parse::<Conv>() {
                     match event {
                         GroupEvent::Joined | GroupEvent::Updated => {
@@ -976,10 +1008,7 @@ impl Social {
                 }
                 if invited {
                     let id = group.id.clone();
-                    out.push(Effect::Toast(ChatToast {
-                        phrase: ChatPhrase::ToastGroupInvited,
-                        args: vec![super::text::clean_name(&group.name)],
-                        conv: None,
+                    let asks = ChatToast {
                         actions: vec![
                             (ToastButton::Accept, Intent::JoinGroup { id: id.clone() }),
                             (
@@ -988,9 +1017,13 @@ impl Social {
                             ),
                         ],
                         until_answered: true,
-                        about: Some(ToastAbout::GroupInvite(id)),
-                        line: None,
-                    }));
+                        ..notice(
+                            About::GroupInvite(id),
+                            ChatPhrase::ToastGroupInvited,
+                            vec![super::text::clean_name(&group.name)],
+                        )
+                    };
+                    self.raise(Kind::Invitations, asks, &mut out);
                 }
                 self.refresh_candidates();
             }
@@ -1008,7 +1041,6 @@ impl Social {
             Down::Invite(invite) => self.invite(invite, now_ms, &mut out),
             Down::InviteGone { id, answer } => {
                 self.contacts.invites.retain(|i| i.invite.id != id);
-                out.push(Effect::Withdraw(ToastAbout::TableInvite(id.clone())));
                 if let Some(person) = self.sent_invites.remove(&id)
                     && answer == Some(baylee_protocol::social::InviteAnswer::Declined)
                     && let Some(conv) = self.table.as_ref().and_then(TableContext::table_conv)
@@ -1166,11 +1198,7 @@ impl Social {
             self.retry_register_at = None;
             self.register(&mut out);
         }
-        let expired = self.contacts.expire_invites(now_ms);
-        if !expired.is_empty() {
-            for id in expired {
-                out.push(Effect::Withdraw(ToastAbout::TableInvite(id)));
-            }
+        if !self.contacts.expire_invites(now_ms).is_empty() {
             self.bump();
         }
         let due = self
@@ -1411,16 +1439,20 @@ impl Social {
     pub fn unread_where(&self, filter: &super::TabFilter) -> (u32, bool) {
         let mut count = 0;
         let mut urgent = false;
-        let shown = |c: &&Conversation| filter.admits_conv(&c.id) && self.is_current(&c.id);
-        for conv in self.convs.iter().filter(shown) {
-            if conv.muted || conv.unread == 0 {
-                continue;
-            }
+        for conv in self.waiting().filter(|c| filter.admits_conv(&c.id)) {
             count += conv.unread;
             urgent |=
                 matches!(conv.id, Conv::Dm { .. }) || conv.unread_lines().any(|l| l.mentions_me);
         }
         (count, urgent)
+    }
+
+    /// The conversations with something unread that counts: not the muted
+    /// ones, and of the tables only the current one.
+    pub fn waiting(&self) -> impl Iterator<Item = &Conversation> {
+        self.convs
+            .iter()
+            .filter(|c| c.unread > 0 && !c.muted && self.is_current(&c.id))
     }
 
     /// The last player who whispered this one (`/r`'s partner), by tag.
@@ -2060,16 +2092,27 @@ pub(super) fn kept_choice(
     }
 }
 
-fn toast(phrase: ChatPhrase, args: Vec<String>) -> Effect {
-    Effect::Toast(ChatToast {
+/// A plain notice: a sentence, nothing to answer.
+fn notice(about: About, phrase: ChatPhrase, args: Vec<String>) -> ChatToast {
+    ChatToast {
         phrase,
         args,
-        conv: None,
+        about,
         actions: Vec::new(),
         until_answered: false,
-        about: None,
         line: None,
-    })
+    }
+}
+
+/// The answer to something the player just did, shown whatever they set:
+/// why it did not work, or that a report went out.
+fn toast(phrase: ChatPhrase, args: Vec<String>) -> Effect {
+    let about = if phrase == ChatPhrase::ToastReported {
+        About::Answer
+    } else {
+        About::Trouble
+    };
+    Effect::Toast(notice(about, phrase, args))
 }
 
 fn refusal_toast(status: u16) -> Effect {

@@ -63,6 +63,7 @@ mod log_assistant;
 pub(crate) mod mana_compare_sender;
 pub(crate) mod mana_sender;
 pub mod music;
+pub(crate) mod notices;
 // Profile pictures from Baylee Central, where `baylee-avif` builds.
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 pub mod portraits;

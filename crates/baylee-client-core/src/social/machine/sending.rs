@@ -397,12 +397,12 @@ impl Social {
         };
         // A send receipt confirms service acceptance, not delivery to a
         // reader. Neither an archive restore nor a self-echo plays this.
-        let sound = match conv.kind() {
-            ConvKind::Whisper => self.prefs.sounds.whisper,
-            ConvKind::Group => self.prefs.sounds.group,
-            ConvKind::Table | ConvKind::Team => self.prefs.sounds.table,
-            ConvKind::Global => true,
-        };
+        let sound = conv.kind() == ConvKind::Global
+            || self
+                .prefs
+                .notices
+                .of(notify::notice_of(conv.kind(), false))
+                .sounds();
         if line.state == LineState::Pending && sound && !conv.muted && !self.quiet {
             out.push(Effect::Sound(ChatCue::Sent));
         }

@@ -11,7 +11,7 @@
 //!   chat folder for the lobby's signed-in session. Personal chat uses its
 //!   Central account, or a chat-enabled gateway for legacy sessions. The host
 //!   persists across the lobby and the table.
-//! - [`ChatUi`]: what the window shows (open, which tab, typing, the peek,
+//! - [`ChatUi`]: what the window shows (open, which tab, typing,
 //!   the drawer, the sheets), per device.
 //! - `window`: the one chat window, at the table in the log's place and in
 //!   the lobby docked bottom-right; `drawer` the friends list; `toasts`;
@@ -25,11 +25,12 @@ use std::collections::VecDeque;
 
 use baylee_client_core::social::{
     self, ChatCue, ChatTab, ChatToast, ConvId, Effect, Entropy, Intent, Me, Social, SocialLink,
-    TableContext, ToastAbout,
+    TableContext,
 };
 use bevy::prelude::*;
 
 use crate::lobby::LobbyState;
+use baylee_client_core::notices::About;
 
 pub(crate) mod card;
 #[cfg(not(target_arch = "wasm32"))]
@@ -46,7 +47,6 @@ pub(crate) mod menu;
 pub(crate) mod rows;
 mod share;
 pub(crate) mod sheet;
-pub(crate) mod toasts;
 mod transport;
 pub(crate) mod vault_access;
 #[cfg(not(target_arch = "wasm32"))]
@@ -155,11 +155,8 @@ pub struct SocialHost {
     /// outer `Option`: told at all; the inner: at a table or not).
     #[allow(clippy::option_option)] // "never told" and "told: no table" are two states
     table: Option<Option<TableContext>>,
-    /// Toasts to show, newest last.
+    /// Notices to file, newest last (`crate::notices`).
     pub(crate) toasts: VecDeque<ChatToast>,
-    /// What standing toasts asked about and is answered or gone since
-    /// (`Effect::Withdraw`), for `toasts::take` to take away.
-    pub(crate) withdrawn: Vec<ToastAbout>,
     /// Cues to play.
     pub(crate) sounds: Vec<ChatCue>,
     /// What the machine asked of the shell.
@@ -389,8 +386,6 @@ pub struct ChatUi {
     pub group_menu: bool,
     /// The target chip's menu is open.
     pub chip_menu: bool,
-    /// Peek lines at the table: the line's text and when it arrived.
-    pub peek: Vec<(String, f32)>,
     /// A line's row menu, by its key.
     pub row_menu: Option<social::LineKey>,
     /// The drawer's open `⋯` menu: a friend's tag, or `grp:<id>`.
@@ -446,7 +441,6 @@ impl Default for ChatUi {
             filters: None,
             group_menu: false,
             chip_menu: false,
-            peek: Vec::new(),
             row_menu: None,
             drawer_menu: None,
             forget_armed: false,
@@ -601,7 +595,7 @@ pub(crate) fn header_ask(host: &mut SocialHost, ui: &mut ChatUi, ask: crate::lob
         ShellAsk::ChatPrivacy => ui.sheet = Some(sheet::Sheet::Privacy),
         #[cfg(not(target_arch = "wasm32"))]
         ShellAsk::PlayerProfile => {}
-        ShellAsk::Shortcuts | ShellAsk::Report | ShellAsk::DismissToast(_) | ShellAsk::Quit => {}
+        ShellAsk::Shortcuts | ShellAsk::Report | ShellAsk::Quit => {}
     }
 }
 
@@ -694,50 +688,12 @@ fn lobby_side(
     };
     let lang = lobby.lobby.lang();
     let (unread, _) = machine.unread_where(&social::TabFilter::standard(ChatTab::All));
-    let view = machine.friends();
-    let req_count = view.incoming.len() + view.invites.len() + view.group_invites.len();
-    let total_social_unread = (unread as usize) + req_count;
-    let mut notices = Vec::new();
-    if unread > 0 {
-        notices.push(crate::lobby::Notice::new(
-            crate::hud::glyph::CHAT,
-            baylee_client_core::i18n::ChatPhrase::NoticeUnread.fill_count(
-                lang,
-                unread as usize,
-                &[],
-            ),
-        ));
-    }
-    for person in view.incoming {
-        notices.push(crate::lobby::Notice::new(
-            crate::hud::glyph::FRIENDS,
-            baylee_client_core::i18n::ChatPhrase::NoticeFriendRequest.fill(lang, &[&person.handle]),
-        ));
-    }
-    for held in view.invites {
-        let invite = &held.invite;
-        let (mark, phrase) = match invite.kind {
-            baylee_protocol::social::InviteKind::Join => (
-                crate::hud::glyph::PLAY,
-                baylee_client_core::i18n::ChatPhrase::ToastJoinInvite,
-            ),
-            baylee_protocol::social::InviteKind::Watch => (
-                crate::hud::glyph::EYE,
-                baylee_client_core::i18n::ChatPhrase::ToastWatchInvite,
-            ),
-        };
-        notices.push(crate::lobby::Notice::new(
-            mark,
-            phrase.fill(lang, &[&invite.from.handle, &invite.table.name]),
-        ));
-    }
-    for invite in view.group_invites {
-        notices.push(crate::lobby::Notice::new(
-            crate::hud::glyph::FRIENDS,
-            baylee_client_core::i18n::ChatPhrase::GroupInviteFrom
-                .fill(lang, &[&invite.name, &invite.inviter.handle]),
-        ));
-    }
+    let notices = waiting(machine, lang);
+    let total_social_unread = unread as usize
+        + notices
+            .iter()
+            .filter(|n| !matches!(n.about, About::Chat(_)))
+            .count();
     if lobby.social_unread != total_social_unread || lobby.social_notices != notices {
         lobby.social_unread = total_social_unread;
         lobby.social_notices = notices;
@@ -784,6 +740,55 @@ fn lobby_side(
             *shown = unread as usize;
         }
     }
+}
+
+/// What waits for the player, for the bell's list: the conversations with
+/// something unread, the requests, the invitations.
+pub(crate) fn waiting(
+    machine: &Social,
+    lang: baylee_client_core::i18n::Lang,
+) -> Vec<crate::lobby::Notice> {
+    use crate::hud::glyph;
+    use crate::lobby::Notice;
+    use baylee_client_core::i18n::ChatPhrase;
+    let view = machine.friends();
+    let mut notices: Vec<Notice> = machine
+        .waiting()
+        .map(|c| Notice {
+            glyph: glyph::CHAT,
+            text: crate::notices::conversation(Some(machine), &c.id, lang),
+            detail: Some(ChatPhrase::NoticeUnread.fill_count(lang, c.unread as usize, &[])),
+            about: About::Chat(c.id.clone()),
+        })
+        .collect();
+    notices.extend(view.incoming.iter().map(|person| Notice {
+        glyph: glyph::USER_PLUS,
+        text: ChatPhrase::NoticeFriendRequest.fill(lang, &[&person.handle]),
+        detail: None,
+        about: About::FriendRequest(person.tag.clone()),
+    }));
+    notices.extend(view.invites.iter().map(|held| {
+        let invite = &held.invite;
+        let (glyph, phrase) = match invite.kind {
+            baylee_protocol::social::InviteKind::Join => (glyph::PLAY, ChatPhrase::ToastJoinInvite),
+            baylee_protocol::social::InviteKind::Watch => {
+                (glyph::EYE, ChatPhrase::ToastWatchInvite)
+            }
+        };
+        Notice {
+            glyph,
+            text: phrase.fill(lang, &[&invite.from.handle, &invite.table.name]),
+            detail: None,
+            about: About::TableInvite(invite.id.clone()),
+        }
+    }));
+    notices.extend(view.group_invites.iter().map(|invite| Notice {
+        glyph: glyph::FRIENDS,
+        text: ChatPhrase::GroupInviteFrom.fill(lang, &[&invite.name, &invite.inviter.handle]),
+        detail: None,
+        about: About::GroupInvite(invite.group.clone()),
+    }));
+    notices
 }
 
 /// The order things arrived in, for the All tab's merge (§5): never sorted
@@ -880,7 +885,7 @@ pub(crate) fn install(app: &mut App) {
     menu::install(app);
     drawer::install(app);
     card::install(app);
-    toasts::install(app);
+    crate::notices::install(app);
     sheet::install(app);
     #[cfg(not(target_arch = "wasm32"))]
     vault_ui::install(app);
@@ -920,7 +925,6 @@ fn follow_the_zoom(
             With<window::LobbyChat>,
             With<drawer::Drawer>,
             With<drawer::FriendsDoor>,
-            With<toasts::ToastColumn>,
             With<sheet::SheetRoot>,
             With<menu::RowMenu>,
             With<window::FilterDialog>,
@@ -1131,7 +1135,6 @@ pub(crate) fn state_json(host: &SocialHost, ui: &ChatUi) -> serde_json::Value {
             "cards": composer.candidates().cards.len(),
             "players": composer.candidates().players.len(),
         },
-        "peek": ui.peek.iter().map(|(t, _)| t.clone()).collect::<Vec<_>>(),
         "friends": friends.online.iter().chain(friends.offline.iter()).map(|f| serde_json::json!({
             "handle": f.person.handle,
             "status": format!("{:?}", f.presence.status),

@@ -86,20 +86,19 @@ impl Social {
                 reading,
                 dnd: self.quiet,
                 focused: self.focused,
-                question_up: false,
+                question_up: self.deciding,
                 mention: mentions_me,
-                at_table: self.table.is_some(),
             };
-            let notify = notify::on_line(ConvKind::Global, muted, ignored, &self.prefs, ctx);
+            let notify =
+                notify::on_line(ConvKind::Global, muted, ignored, &self.prefs.notices, ctx);
             if notify.toast {
                 let name = self.shown_name(&from);
                 out.push(Effect::Toast(ChatToast {
                     phrase: ChatPhrase::ToastMention,
                     args: vec![name],
-                    conv: Some(conv),
+                    about: About::Chat(conv),
                     actions: Vec::new(),
                     until_answered: false,
-                    about: None,
                     line: Some(key),
                 }));
             }
@@ -380,11 +379,10 @@ impl Social {
                 reading,
                 dnd: self.quiet,
                 focused: self.focused,
-                question_up: false,
+                question_up: self.deciding,
                 mention: mentions_me,
-                at_table: self.table.is_some(),
             };
-            let notify = notify::on_line(kind, muted, ignored, &self.prefs, ctx);
+            let notify = notify::on_line(kind, muted, ignored, &self.prefs.notices, ctx);
             if notify.toast {
                 out.push(Effect::Toast(self.line_toast(
                     &conv,
@@ -429,10 +427,9 @@ impl Social {
         ChatToast {
             phrase,
             args,
-            conv: Some(conv.clone()),
+            about: About::Chat(conv.clone()),
             actions: Vec::new(),
             until_answered: false,
-            about: None,
             line: Some(key),
         }
     }
@@ -487,11 +484,10 @@ impl Social {
             reading,
             dnd: self.quiet,
             focused,
-            question_up: false,
+            question_up: self.deciding,
             mention: mentions_me,
-            at_table: self.table.is_some(),
         };
-        let notify = notify::on_line(kind, muted, false, &self.prefs, ctx);
+        let notify = notify::on_line(kind, muted, false, &self.prefs.notices, ctx);
         let mut out = Vec::new();
         if notify.toast {
             out.push(Effect::Toast(self.line_toast(
@@ -538,14 +534,14 @@ impl Social {
             expires_at: now_ms + u64::from(invite.expires_in) * 1000,
             invite,
         });
-        out.push(Effect::Toast(ChatToast {
+        let asks = ChatToast {
             phrase: if watch {
                 ChatPhrase::ToastWatchInvite
             } else {
                 ChatPhrase::ToastJoinInvite
             },
             args: vec![name, table],
-            conv: None,
+            about: About::TableInvite(id.clone()),
             actions: vec![
                 (
                     if watch {
@@ -567,12 +563,9 @@ impl Social {
                 ),
             ],
             until_answered: true,
-            about: Some(ToastAbout::TableInvite(id)),
             line: None,
-        }));
-        if !self.quiet {
-            out.push(Effect::Sound(ChatCue::FriendRequest));
-        }
+        };
+        self.raise(Kind::Invitations, asks, out);
     }
 
     pub(super) fn forget_device(&mut self, out: &mut Vec<Effect>) {
