@@ -947,3 +947,31 @@ fn one_prism_token_pays_for_one_kaleidoscope_mana() {
         "one Prism cannot pay {{W}}{{W}}"
     );
 }
+
+/// Parity of the mana value and suspension are in the view; goaded, renowned
+/// and transformed are not, and the house AI says it does not know.
+#[test]
+fn parity_and_suspension_are_known_and_unmarked_states_are_not() {
+    use baylee_cards_dsl::{Filter, ZoneRef};
+    let a = agent();
+    let mut card = permanent(obj(1), PlayerId::new(0), 2);
+    card.mana_value = 4;
+    let v = view(0, &[20, 20], vec![card.clone()]);
+    let read =
+        |f: &Filter, card: &PublicObject| a.filter_matches(f, &v, card, ZoneRef::Battlefield, None);
+    assert_eq!(
+        read(&Filter::ManaValueParity { odd: false }, &card),
+        Some(true)
+    );
+    assert_eq!(read(&Filter::Suspended, &card), Some(false));
+    card.mana_value = 5;
+    card.suspended = true;
+    assert_eq!(
+        read(&Filter::ManaValueParity { odd: false }, &card),
+        Some(false)
+    );
+    assert_eq!(read(&Filter::Suspended, &card), Some(true));
+    for filter in [Filter::Goaded, Filter::Renowned, Filter::Transformed] {
+        assert_eq!(read(&filter, &card), None, "{filter:?}");
+    }
+}

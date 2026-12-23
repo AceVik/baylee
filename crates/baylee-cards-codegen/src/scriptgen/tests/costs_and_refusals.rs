@@ -800,7 +800,7 @@ fn a_static_ability_refuses_what_it_cannot_say() {
     assert!(refused(
         "Name:X\nTypes:Creature\n\
          S:Mode$ Continuous | Affected$ Creature.YouCtrl | AddPower$ 1 | \
-         IsPresent$ Island.YouCtrl | PresentCompare$ EQ2\n"
+         IsPresent$ Island.YouCtrl | PresentCompare$ NE2\n"
     ));
     // A mode that is not Continuous is not this rule.
     assert!(refused(
@@ -1184,7 +1184,7 @@ fn flashback_reads_its_complete_supported_cost() {
     for script in [
         "Name:X\nTypes:Instant\nK:Flashback:",
         "Name:X\nTypes:Instant\nK:Flashback:T",
-        "Name:X\nTypes:Instant\nK:Flashback:Discard<1/Card>",
+        "Name:X\nTypes:Instant\nK:Flashback:Reveal<1/Card>",
         "Name:X\nTypes:Instant\nK:Flashback:Return<1/CARDNAME>",
         "Name:X\nTypes:Instant\nK:Flashback:1 R:Unexpected",
     ] {
@@ -4151,7 +4151,6 @@ fn wave14a_modular_soulbond_renown_and_refusals() {
     );
 
     for bad in [
-        "Name:ModSun\nManaCost:3\nTypes:Artifact Creature\nPT:0/0\nK:Modular:Sunburst",
         "Name:ModBare\nManaCost:1\nTypes:Artifact Creature\nPT:0/0\nK:Modular",
         "Name:ModSpell\nManaCost:1\nTypes:Instant\nK:Modular:1\nA:SP$ Draw | NumCards$ 1",
         "Name:RenZero\nManaCost:W\nTypes:Creature\nPT:1/1\nK:Renown:0",
@@ -5038,7 +5037,8 @@ fn wave18a_planeswalker_loyalty_modifier_refusals() {
         ),
         (
             "Name:BadCond\nTypes:Legendary Planeswalker\nLoyalty:3\n\
-             A:AB$ Draw | Cost$ AddCounter<1/LOYALTY> | Planeswalker$ True | Condition$ Threshold | NumCards$ 1",
+             A:AB$ Draw | Cost$ AddCounter<1/LOYALTY> | Planeswalker$ True | CheckSVar$ X | SVarCompare$ GE3 | NumCards$ 1\n\
+             SVar:X:Count$LifeYouLostThisTurn",
             "an activation condition on a loyalty ability",
         ),
         (

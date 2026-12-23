@@ -4,7 +4,7 @@ use super::{Amount, Effect};
 
 /// A divided total must be settled before paying costs, not re-evaluated
 /// from the battlefield when the spell resolves.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum DivisionAmount {
     /// A printed number of damage.
     Fixed(u32),

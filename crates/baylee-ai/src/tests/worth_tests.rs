@@ -25,6 +25,7 @@ use baylee_core::types::SupertypeSet;
 use baylee_engine::choice::TargetPrompt;
 use baylee_engine::engine::DecisionContext;
 
+mod kept_haste;
 mod wishlist;
 
 const ME: PlayerId = PlayerId::new(0);
@@ -997,6 +998,7 @@ fn modal_activation_value_is_unknown_until_a_mode_is_bound() {
             second_targets: None,
             cost_override: None,
             additional_cost: None,
+            escalate: false,
         }]
     );
     assert_eq!(

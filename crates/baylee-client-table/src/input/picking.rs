@@ -345,6 +345,18 @@ fn pick_block_choice(duel: &mut Duel, index: usize) -> bool {
     true
 }
 
+/// Where the way `old` named stands in a list of ways built again.
+fn same_way(
+    modes: &[crate::castmodes::ReachableMode],
+    old: &crate::castmodes::ReachableMode,
+) -> Option<usize> {
+    crate::castmodes::way_at_price(
+        modes.iter().map(|mode| (mode.kind, mode.cost)),
+        old.kind,
+        Some(old.cost),
+    )
+}
+
 /// Takes one row of the cast chooser: the way is remembered, the deed is
 /// armed, the chooser closes.
 ///
@@ -376,10 +388,10 @@ pub fn take_cast_row(duel: &mut Duel, at: usize) {
     }
     // A stale row must still name the same play even when another row has
     // appeared or disappeared in front of it.
-    let Some(mode) = menu
-        .mode(at)
-        .and_then(|old| fresh.modes.into_iter().find(|mode| mode.kind == old.kind))
-    else {
+    let Some(mode) = menu.mode(at).and_then(|old| {
+        let at = same_way(&fresh.modes, old)?;
+        fresh.modes.into_iter().nth(at)
+    }) else {
         duel.last_error = Some(Refusal::Said(Phrase::DeedWithdrawn));
         return;
     };
@@ -406,6 +418,7 @@ pub fn take_cast_row(duel: &mut Duel, at: usize) {
         return;
     }
     duel.cast_answer = Some((card, mode.kind));
+    duel.cast_price = Some(mode.cost);
     arm(
         duel,
         card,
@@ -457,11 +470,7 @@ pub fn cast_menu_keys(fired: Fired, duel: &mut Duel) -> bool {
     };
     let len = fresh.row_count();
     fresh.pick = if let Some(old) = menu.mode(menu.pick) {
-        fresh
-            .modes
-            .iter()
-            .position(|mode| mode.kind == old.kind)
-            .unwrap_or(0)
+        same_way(&fresh.modes, old).unwrap_or(0)
     } else if menu.suspend_cost.is_some() && fresh.suspend_cost.is_some() {
         fresh.modes.len()
     } else {

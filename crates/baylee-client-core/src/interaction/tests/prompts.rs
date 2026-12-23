@@ -1546,6 +1546,77 @@ fn crew_question_names_the_total_power() {
     }
 }
 
+/// Teamwork N asks with the plain reason for a tapped permanent, so the line
+/// takes the total from the question, in every language; a tap without one
+/// keeps its ordinary line.
+#[test]
+fn a_tap_with_a_total_power_names_the_power() {
+    let ask = |total| {
+        interaction(Pending::ChooseCards {
+            player: me(),
+            options: vec![obj(1), obj(2), obj(3)],
+            min: 1,
+            max: 3,
+            prompt: ChoicePrompt::CostTap,
+            total,
+        })
+    };
+    let teamwork = ask(Some(baylee_engine::choice::CardTotal {
+        of: baylee_engine::choice::Measure::Power,
+        weights: vec![2, 2, 1],
+        at_least: Some(4),
+        at_most: None,
+    }));
+    let plain = ask(None);
+    for lang in Lang::ALL {
+        let headline = |i: &Interaction| i.prompt().headline(lang, Turn::Mine, None, false);
+        let text = headline(&teamwork);
+        assert!(text.contains('4'), "{lang:?}: {text}");
+        assert_ne!(text, headline(&plain), "{lang:?}");
+    }
+    let text = teamwork
+        .prompt()
+        .headline(Lang::En, Turn::Mine, None, false);
+    assert!(text.contains("total power 4 or more"), "{text}");
+}
+
+/// While creatures are chosen for a total power the client says how much is
+/// reached: by the question's own weights, not by the number of creatures.
+#[test]
+fn a_total_power_is_counted_while_choosing() {
+    let ask = |of| {
+        interaction(Pending::ChooseCards {
+            player: me(),
+            options: vec![obj(1), obj(2), obj(3)],
+            min: 1,
+            max: 3,
+            prompt: ChoicePrompt::CostTap,
+            total: Some(baylee_engine::choice::CardTotal {
+                of,
+                weights: vec![5, 2, -1],
+                at_least: Some(6),
+                at_most: None,
+            }),
+        })
+    };
+    let mut i = ask(baylee_engine::choice::Measure::Power);
+    assert_eq!(i.power_tally(), Some((0, 6)));
+    i.toggle(obj(1));
+    i.toggle(obj(3));
+    assert_eq!(i.power_tally(), Some((4, 6)));
+    assert!(!i.can_confirm());
+    i.toggle(obj(2));
+    assert_eq!(i.power_tally(), Some((6, 6)));
+    let say = |lang| Phrase::PowerTally.fill(lang, &["4", "6"]);
+    assert_eq!(say(Lang::En), "Total power chosen: 4 of 6");
+    for lang in Lang::ALL {
+        let text = say(lang);
+        assert!(text.contains('4') && text.contains('6'), "{lang:?}: {text}");
+    }
+    let values = ask(baylee_engine::choice::Measure::ManaValue);
+    assert_eq!(values.power_tally(), None);
+}
+
 #[test]
 fn cast_paying_question_says_the_mana_is_made_first() {
     let i = interaction(Pending::YesNo {

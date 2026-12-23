@@ -645,7 +645,11 @@ fn main() -> anyhow::Result<()> {
                     }
                 }
 
-                let copy_limit: u32 = if can_adapt_commander { 1 } else { 4 };
+                let adapted_shape = if can_adapt_commander {
+                    Shape::Commander
+                } else {
+                    Shape::Constructed
+                };
                 let mut counts = compute_multiset(&adapted_main, &cmd_ok);
                 let mut adaptations: Vec<CardAdaptation> = Vec::new();
                 let mut ok_all = true;
@@ -657,7 +661,7 @@ fn main() -> anyhow::Result<()> {
                         if let Some((rep_cid, rep_name)) = find_functional_replacement(
                             orig_name,
                             deck_colors,
-                            copy_limit,
+                            adapted_shape,
                             &counts,
                             &train_safe_working,
                         ) {
@@ -680,13 +684,13 @@ fn main() -> anyhow::Result<()> {
                     if !ok_all {
                         break;
                     }
-                    // Try replacing all copies with one card if copy_limit allows, or 1 by 1
+                    // All copies become one card if its limit allows, or as many as it does.
                     let mut remaining = *fail_cnt;
                     while remaining > 0 {
                         let Some((rep_cid, rep_name)) = find_functional_replacement(
                             fail_name,
                             deck_colors,
-                            copy_limit,
+                            adapted_shape,
                             &counts,
                             &train_safe_working,
                         ) else {
@@ -694,12 +698,13 @@ fn main() -> anyhow::Result<()> {
                             break;
                         };
                         let cur = counts.get(&rep_cid).copied().unwrap_or(0);
-                        let is_basic = formats::is_basic_land(rep_cid);
-                        let add_n = if is_basic {
-                            remaining
-                        } else {
-                            remaining.min(copy_limit.saturating_sub(cur)).max(1)
-                        };
+                        let add_n = formats::copy_limit(adapted_shape, rep_cid).map_or(
+                            remaining,
+                            |limit| {
+                                let room = (limit as u32).saturating_sub(cur);
+                                remaining.min(room).max(1)
+                            },
+                        );
                         for _ in 0..add_n {
                             adapted_main.push(rep_cid);
                         }

@@ -17,16 +17,29 @@ card!(
         types = TypeSet::SORCERY,
     ),],
     abilities = &[spell!(
-        &[Effect::CreateTokenCopy {
-            target: TargetSpec::Object(&Filter::OPPONENT_CREATURE),
-            controller: PlayerRel::You,
-            amount: Amount::Fixed(1),
-            mods: &[CopyMod::AddKeyword(KeywordSet::CHANGELING)],
-            tapped: false,
-            attacking: false,
-            haste_until_eot: true,
-            cleanup: CopyCleanup::ExileAtNextEndStep
-        }],
+        &[Effect::Sequence(&[
+            Effect::CreateTokenCopy {
+                target: TargetSpec::Object(&Filter::OPPONENT_CREATURE),
+                controller: PlayerRel::You,
+                amount: Amount::Fixed(1),
+                mods: &[CopyMod::AddKeyword(KeywordSet::CHANGELING)],
+                tapped: false,
+                attacking: false,
+                haste_until_eot: false,
+                cleanup: CopyCleanup::ExileAtNextEndStep
+            },
+            Effect::RepeatEachObject {
+                zone: ZoneSel::Battlefield,
+                filter: &Filter::Any,
+                only_found: true,
+                then: &[Effect::PumpEventObject {
+                    power: Amount::Fixed(0),
+                    toughness: Amount::Fixed(0),
+                    keywords: KeywordSet::HASTE,
+                    duration: Duration::Indefinitely
+                }]
+            }
+        ])],
         targets = Some(TargetReq::x_targets(TargetSpec::Object(
             &Filter::OPPONENT_CREATURE
         )))

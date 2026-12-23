@@ -30,11 +30,20 @@ card!(
                 target: TargetSpec::EventObject,
                 controller: PlayerRel::You,
                 amount: Amount::Fixed(1),
-                mods: &[CopyMod::AddKeyword(KeywordSet::HASTE)],
+                mods: &[
+                    CopyMod::AddKeyword(KeywordSet::HASTE),
+                    CopyMod::GrantAbility(&triggered!(
+                        Trigger::StepBegin {
+                            step: StepKind::End,
+                            whose: PlayerRel::EachPlayer
+                        },
+                        &[Effect::SacrificeSelf]
+                    ))
+                ],
                 tapped: false,
                 attacking: false,
                 haste_until_eot: false,
-                cleanup: CopyCleanup::SacrificeAtNextEndStep
+                cleanup: CopyCleanup::None
             }]
         }]
     ),],

@@ -4,3 +4,4 @@
 use super::*;
 
 mod kraven_s_last_hunt;
+mod revival_of_the_ancestors;

@@ -19,7 +19,8 @@ fn come_back_wrong_burn_from_within_and_cloudform_lower_cleanly() {
         cbw.abilities[0].contains("Effect::CaptureAffected")
             && cbw.abilities[0].contains("Effect::MoveAndModify")
             && cbw.abilities[0].contains("Effect::RegisterDelayedTrigger")
-            && cbw.abilities[0].contains("Effect::SacrificeEvent")
+            && cbw.abilities[0]
+                .contains("Effect::SacrificeObject { target: TargetSpec::EventObject }")
             && (cbw.abilities[0].contains("Filter::NONTOKEN_CREATURE")
                 || cbw.statics.contains("Filter::NONTOKEN_CREATURE")),
         "Come Back Wrong: {:?}\nstatics: {}",

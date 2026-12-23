@@ -10,7 +10,7 @@ card!(
     oracle_id = "de1ca6ed-b275-4f62-ba05-f31b3659b352",
     scryfall_id = "f1f6efcf-6ac3-4bf9-9bd2-d5c78a5defb3",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Windgrace's Judgment",
         mana_cost = mana!("{3}{B}{G}"),

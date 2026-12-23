@@ -6,8 +6,10 @@
 mod amounts;
 mod conditions;
 mod defender_conditions;
+mod defender_is;
 #[cfg(test)]
 mod ice_condition_tests;
+mod last_known;
 mod names;
 mod protection;
 pub(crate) mod related;
@@ -26,6 +28,7 @@ use crate::zone::Zone;
 use baylee_cards_dsl::{Filter, TargetSpec};
 use baylee_core::ids::{ObjectId, PlayerId};
 
+pub(crate) use amounts::amount_with_event_amount;
 pub(crate) use amounts::{
     GreatestMetric, beheld_or_revealed_mana_value, beheld_or_revealed_power,
     cards_discarded_for_seats, colors_among, colors_in_zone, colors_of_mana_spent_on,
@@ -33,24 +36,27 @@ pub(crate) use amounts::{
     distinct_card_types_cast_for_seats, distinct_sacrificed_card_types_for_seats,
     energy_removed_for_seats, entered_this_turn_for_seats, entry_sacrifices_on, greatest_among,
     highest_life_lost_for_seats, highest_opponent_hand_size, left_zone_this_turn_for_seats,
-    life_lost_for_seats, linked_exile_cards, mana_color_spent_on, mana_spent_on,
+    life_lost_for_seats, linked_exile_cards, mana_color_spent_on, mana_spent_on, mana_symbols_of,
     object_colors_of_mana_spent, object_convoked_count, object_mana_color_spent,
-    object_snow_mana_spent, permanents_sacrificed_for_seats, snow_mana_spent_on,
-    spells_cast_matching_for_seats, tokens_created_this_turn_for_seats, total_counters_among,
-    treasure_mana_spent_on, turn_history_seats,
+    object_snow_mana_spent, permanents_sacrificed_for_seats, signed_greatest, snow_mana_spent_on,
+    spells_cast_matching_for_seats, subtypes_of_kind, tokens_created_this_turn_for_seats,
+    total_counters_among, treasure_mana_spent_on, turn_history_seats,
 };
 pub use amounts::{amount, amount_with_context, public_linked_exile_cards, tapped_power};
 #[cfg(test)]
 pub(crate) use conditions::intervening_if_for_incarnation;
 pub(crate) use conditions::{
-    TriggerEventContext, attached_for_ability, condition_reads_event, condition_with_event,
-    condition_with_event_amount, counters_placed_on_source_this_turn, discarded_for_cost,
-    evolve_holds, intervening_if_for_event, sacrificed_for_cost,
+    TriggerEventContext, attached_for_ability, condition_reads_attacked_player,
+    condition_reads_event, condition_with_event, condition_with_event_amount,
+    counters_placed_on_source_this_turn, discarded_for_cost, evolve_holds,
+    intervening_if_for_event, sacrificed_for_cost,
 };
 pub use conditions::{
     condition_holds, condition_holds_with_context, controlled_matching,
     controlled_matching_with_context, intervening_if,
 };
+pub(crate) use defender_is::defender_fits_effect;
+pub(crate) use names::chosen_name;
 pub use protection::{
     permits_enchantment, player_protected_from, protected_from, untargetable_by,
     untargetable_by_source,
@@ -68,9 +74,9 @@ pub(crate) use targets::{
 };
 pub(crate) use targets::{asks_for_one_player, names_only_players};
 pub use targets::{
-    choice_options, choice_options_with_context, eligible_same_controller_groups,
-    first_target_players, living_players_in_turn_order, one_per_player_satisfied,
-    one_per_player_seats, same_controller_group, stack_target_options,
+    asks_player_by_player, choice_options, choice_options_with_context,
+    eligible_same_controller_groups, first_target_players, living_players_in_turn_order,
+    one_per_player_satisfied, one_per_player_seats, same_controller_group, stack_target_options,
     stack_target_options_relative, target_options, target_options_with_context,
     target_player_options, target_player_options_from, targeted_players,
 };
@@ -217,6 +223,22 @@ pub(crate) fn matches_damage_source_with_choices(
     )
 }
 
+/// The colour of a kind of mana; colourless is no colour (CR 105.1).
+pub(crate) const fn color_of_mana(
+    mana: baylee_core::mana::ManaColor,
+) -> Option<baylee_core::color::Color> {
+    use baylee_core::color::Color;
+    use baylee_core::mana::ManaColor;
+    match mana {
+        ManaColor::White => Some(Color::White),
+        ManaColor::Blue => Some(Color::Blue),
+        ManaColor::Black => Some(Color::Black),
+        ManaColor::Red => Some(Color::Red),
+        ManaColor::Green => Some(Color::Green),
+        ManaColor::Colorless => None,
+    }
+}
+
 /// Whether `filter` directly or recursively reads [`Filter::OfSourceChosenColor`]
 /// or [`Filter::ChosenColor`].
 #[must_use]
@@ -356,6 +378,12 @@ pub(crate) fn matches_projected_with_choices(
         Filter::ActivatedAbilityFrom(filter) => {
             stack_filters::activated_source_matches(filter, state, obj, you, context)
         }
+        Filter::AbilityFrom(filter) => {
+            stack_filters::ability_source_matches(filter, state, obj, you, context)
+        }
+        Filter::TriggeredAbilityFrom(filter) => {
+            stack_filters::triggered_source_matches(filter, state, obj, you, context)
+        }
         Filter::TargetsPermanentYouControl => {
             let pre_stack_projection = state
                 .object(obj.id)
@@ -468,6 +496,26 @@ pub(crate) fn matches_projected_with_choices(
                     .was_attacking_on_departure(obj.id, obj.version)
             }
         }
+        // CR 506.5: it attacks and no other creature does, now.
+        Filter::AttackingAlone => {
+            state.combat.is_attacking(obj.id)
+                && state
+                    .object(obj.id)
+                    .is_some_and(|live| live.version == obj.version)
+                && state
+                    .combat
+                    .attackers()
+                    .iter()
+                    .all(|attacker| attacker.creature == obj.id)
+        }
+        Filter::HasDealtCombatDamage => {
+            state
+                .game_facts
+                .has_dealt_combat_damage(baylee_core::ids::DamageSourceRef {
+                    object: obj.id,
+                    version: obj.version,
+                })
+        }
         Filter::AttackingYou => state.combat.attackers().iter().any(|attacker| {
             attacker.creature == obj.id
                 && attacker.defending == baylee_core::ids::Defender::Player(you)
@@ -502,7 +550,13 @@ pub(crate) fn matches_projected_with_choices(
                     .band_of(this)
                     .is_some_and(|band| state.combat.band_of(obj.id) == Some(band))
         }
-        Filter::Blocking => state.combat.blockers.iter().any(|b| b.blocker == obj.id),
+        Filter::Blocking => {
+            state.combat.blockers.iter().any(|b| b.blocker == obj.id)
+                || (state
+                    .object(obj.id)
+                    .is_none_or(|live| live.version != obj.version)
+                    && state.journal.was_blocking_on_departure(obj.id, obj.version))
+        }
         Filter::Blocked => {
             state.object(obj.id).is_some_and(|current| {
                 current.version == obj.version && current.zone == Zone::Battlefield
@@ -568,6 +622,14 @@ pub(crate) fn matches_projected_with_choices(
                     },
                     you,
                 ))
+        }
+        Filter::YouPutCounterOnThisTurn(kind) => {
+            state.per_turn.counter_placers.items.iter().any(|record| {
+                record.by == you
+                    && record.target.object == obj.id
+                    && record.target.version == obj.version
+                    && kind.is_none_or(|kind| kind == record.kind)
+            })
         }
         Filter::EnteredCurrentZoneThisTurn(from) => {
             state.per_turn.zone_changes.items.iter().any(|record| {
@@ -695,27 +757,18 @@ pub(crate) fn matches_projected_with_choices(
                 })
         }
         Filter::HasAnyCounter => obj.counters.iter().any(|(_, n)| n > 0),
-        Filter::Enchanted => state.battlefield_seen().any(|id| {
-            state.object(id).is_some_and(|aura| {
-                aura.attached_to == Some(obj.id)
-                    && aura
-                        .characteristics()
-                        .subtypes
-                        .contains(baylee_core::generated::subtypes::enchantment::AURA)
-            })
-        }),
-        Filter::Equipped => state.battlefield_seen().any(|id| {
-            state.object(id).is_some_and(|equip| {
-                equip.attached_to == Some(obj.id)
-                    && equip
-                        .characteristics()
-                        .subtypes
-                        .contains(baylee_core::generated::subtypes::artifact::EQUIPMENT)
-            })
-        }),
-        Filter::CmcEqualsCountersOnSource(kind) => state
-            .object(this)
-            .is_some_and(|src| chars.mana_value() == u32::from(src.counters.get(*kind))),
+        Filter::Enchanted => last_known::wears(
+            state,
+            obj,
+            baylee_core::generated::subtypes::enchantment::AURA,
+        ),
+        Filter::Equipped => last_known::wears(
+            state,
+            obj,
+            baylee_core::generated::subtypes::artifact::EQUIPMENT,
+        ),
+        Filter::CmcEqualsCountersOnSource(kind) => last_known::counters(state, this, *kind)
+            .is_some_and(|counters| chars.mana_value() == u32::from(counters)),
         Filter::NotControlledByReferenceController => context
             .reference
             .and_then(|reference| state.object_or_departed(reference))
@@ -748,11 +801,27 @@ pub(crate) fn matches_projected_with_choices(
                         })
                 })
         }
+        Filter::SharesNameWithPermanent(filter) => {
+            chars.name != crate::state::NAMELESS
+                && state.battlefield_seen().any(|id| {
+                    state.object(id).is_some_and(|other| {
+                        other.kind == ObjectKind::Permanent
+                            && other.characteristics().name == chars.name
+                            && matches_with_context(filter, state, other, you, context)
+                    })
+                })
+        }
         Filter::SharesColorWithExiledWithSource => {
             linked_exile_cards(state, you, context, None, &Filter::Any)
                 .into_iter()
                 .filter_map(|id| state.object(id))
                 .any(|exiled| exiled.characteristics().colors.intersects(chars.colors))
+        }
+        Filter::SameNameAsSource => {
+            chars.name != crate::state::NAMELESS
+                && state
+                    .object_or_departed(this)
+                    .is_some_and(|source| source.characteristics().name == chars.name)
         }
         Filter::SharesColorWithSource => {
             !chars.colors.is_empty()
@@ -804,6 +873,12 @@ pub(crate) fn matches_projected_with_choices(
             .attached_to
             .and_then(|host| state.object(host))
             .is_some_and(|host| matches_with_context(inner, state, host, you, context)),
+        Filter::HasAttached(inner) => state.battlefield_seen().any(|id| {
+            state.object(id).is_some_and(|attached| {
+                attached.attached_to == Some(obj.id)
+                    && matches_with_context(inner, state, attached, you, context)
+            })
+        }),
         Filter::SharesTypeWithReference(types) => context
             .reference
             .and_then(|reference| state.object(reference))
@@ -824,18 +899,19 @@ pub(crate) fn matches_projected_with_choices(
         Filter::CastForBlitz => obj.riders.contains(&crate::object::Rider::Blitzed),
         Filter::CastForFlashback => obj.riders.contains(&crate::object::Rider::Flashback),
         Filter::CastForDash => obj.riders.contains(&crate::object::Rider::Dashed),
+        Filter::Emerged => obj.riders.contains(&crate::object::Rider::Emerged),
+        Filter::HasDealtDamage => obj.riders.contains(&crate::object::Rider::HasDealtDamage),
         Filter::FirstMatchingSpellThisTurn(inner) => {
-            let items = &state.per_turn.cast_spells_this_turn.items;
-            let limit = items
-                .iter()
-                .position(|rec| rec.source.object == obj.id && rec.source.version == obj.version)
-                .unwrap_or(items.len());
-            let mut caster_seats = [obj.controller];
-            let _ = &mut caster_seats;
-            !items[..limit].iter().any(|rec| {
-                rec.controller == obj.controller
-                    && matches_with_context(inner, state, &rec.snapshot, you, context)
-            })
+            earlier_matching_spells(inner, state, obj, you, context)
+                .next()
+                .is_none()
+        }
+        Filter::NthMatchingSpellThisTurn(n, inner) => {
+            earlier_matching_spells(inner, state, obj, you, context)
+                .take(usize::from(*n))
+                .count()
+                + 1
+                == usize::from(*n)
         }
         Filter::SharesCreatureTypeWithOtherTarget => context.reference.is_none_or(|reference| {
             reference != obj.id
@@ -858,6 +934,45 @@ pub(crate) fn matches_projected_with_choices(
         Filter::DealtDamageThisTurn => state.per_turn.damage_log.iter().any(|e| {
             e.to == crate::event::DamageTarget::Object(obj.id) && e.to_version == Some(obj.version)
         }),
+        // The object that dealt it (CR 400.7), and players who were dealt it,
+        // one who has left since included (CR 800.4a).
+        Filter::DealtDamageToPlayerThisTurn(who) => {
+            amounts::turn_history_seats(*who, state, you, Some(this)).is_some_and(|players| {
+                state.per_turn.damage_log.iter().any(|entry| {
+                    entry.source.object == obj.id
+                        && entry.source.version == obj.version
+                        && matches!(
+                            entry.to,
+                            crate::event::DamageTarget::Player(player) if players.contains(&player)
+                        )
+                })
+            })
+        }
+        Filter::HauntedBySource => state.object(this).is_some_and(|card| {
+            card.riders.contains(&crate::object::Rider::Haunting(
+                baylee_core::ids::DamageSourceRef {
+                    object: obj.id,
+                    version: obj.version,
+                },
+            ))
+        }),
+        Filter::LastResolved => state.last_resolved(obj.id),
+        Filter::HasToxic => {
+            chars.abilities_lost.is_none()
+                && !chars.rules_text_lost
+                && obj
+                    .printed_abilities(state.bases.as_ref())
+                    .iter()
+                    .any(|ability| matches!(ability, baylee_cards_dsl::AbilityDef::Toxic { .. }))
+        }
+        Filter::Goaded => crate::combat::goad::is_goaded(state, obj),
+        Filter::Renowned => {
+            obj.zone == Zone::Battlefield
+                && !obj.status.contains(crate::object::Status::PHASED_OUT)
+                && obj.riders.contains(&crate::object::Rider::Renowned)
+        }
+        Filter::Suspended => state.is_suspended(obj),
+        Filter::Transformed => state.is_transformed_permanent(obj),
         Filter::BlockedThisTurn => state
             .per_turn
             .blocks
@@ -897,9 +1012,7 @@ pub(crate) fn matches_projected_with_choices(
             .and_then(crate::object::GameObject::chosen_card_type)
             .is_some_and(|chosen| chars.types.intersects(chosen)),
         Filter::OfSourceChosenColor | Filter::ChosenColor => {
-            use baylee_core::color::Color;
-            use baylee_core::mana::ManaColor;
-            let chosen = match chosen_color
+            let chosen = chosen_color
                 .or_else(|| {
                     state
                         .resolution_chosen_color
@@ -907,25 +1020,17 @@ pub(crate) fn matches_projected_with_choices(
                         .map(|(_, c)| c)
                 })
                 .or_else(|| state.object(this).and_then(|src| src.chosen_color))
-            {
-                Some(ManaColor::White) => Some(Color::White),
-                Some(ManaColor::Blue) => Some(Color::Blue),
-                Some(ManaColor::Black) => Some(Color::Black),
-                Some(ManaColor::Red) => Some(Color::Red),
-                Some(ManaColor::Green) => Some(Color::Green),
-                Some(ManaColor::Colorless) | None => None,
-            };
+                .and_then(color_of_mana);
             chosen.is_some_and(|c| chars.colors.contains(c))
         }
         // CR 105.2c: a colourless object shares a colour with nothing.
         Filter::SharesAColorWith(inner) => {
             !chars.colors.is_empty()
                 && state.battlefield_seen().any(|id| {
-                    id != obj.id
-                        && state.object(id).is_some_and(|other| {
-                            other.characteristics().colors.intersects(chars.colors)
-                                && matches_with_context(inner, state, other, you, context)
-                        })
+                    state.object(id).is_some_and(|other| {
+                        other.characteristics().colors.intersects(chars.colors)
+                            && matches_with_context(inner, state, other, you, context)
+                    })
                 })
         }
         Filter::FaceDown => obj.status.contains(crate::object::Status::FACE_DOWN),
@@ -936,11 +1041,10 @@ pub(crate) fn matches_projected_with_choices(
                     .is_some_and(|src| target_pair::shares(chars, src.characteristics()))
             } else {
                 state.battlefield_seen().any(|id| {
-                    id != obj.id
-                        && state.object(id).is_some_and(|other| {
-                            target_pair::shares(chars, other.characteristics())
-                                && matches_with_context(inner, state, other, you, context)
-                        })
+                    state.object(id).is_some_and(|other| {
+                        target_pair::shares(chars, other.characteristics())
+                            && matches_with_context(inner, state, other, you, context)
+                    })
                 })
             }
         }
@@ -1051,6 +1155,8 @@ pub(crate) fn matches_projected_with_choices(
             }
         }
         Filter::Modified => object_is_modified(state, obj, chars),
+        Filter::AttackingDefender(what) => defender_is::attacks(*what, state, obj.id, you, context),
+        Filter::Prepared => obj.riders.contains(&crate::object::Rider::Prepared),
         Filter::ControlledBy(rel) => {
             if let Some(seats) = players_for_source(*rel, state, you, Some(this)) {
                 return seats.contains(&obj.controller);
@@ -1137,6 +1243,20 @@ pub(crate) fn matches_projected_with_choices(
                 .any(|commander| obj_subs.intersects(commander.characteristics().subtypes))
         }
         Filter::HasKeyword(k) => chars.keywords.contains(*k),
+        Filter::ByOptionalCost { ordinary, paid } => {
+            // As with a gift: either while it is offered, one once it is cast.
+            match state.object(this).filter(|o| o.zone == Zone::Stack) {
+                Some(spell)
+                    if spell
+                        .riders
+                        .contains(&crate::object::Rider::OptionalCostPaid) =>
+                {
+                    matches(paid)
+                }
+                Some(_) => matches(ordinary),
+                None => matches(ordinary) || matches(paid),
+            }
+        }
         Filter::ByGift { ordinary, promised } => {
             // Offers see either possible announcement. On the stack the choice is fixed.
             if let Some(spell) = state.object(this).filter(|o| o.zone == Zone::Stack) {
@@ -1156,12 +1276,19 @@ pub(crate) fn matches_projected_with_choices(
             }
         }
         Filter::Kicked => obj.kicked(),
+        Filter::CastUsingTeamwork => obj
+            .riders
+            .contains(&crate::object::Rider::CastUsingTeamwork),
         Filter::CastFromHand => obj.cast_history.was_from_hand(),
         Filter::WasCast => obj.cast_history.caster().is_some(),
         Filter::WasCastByYou => obj.cast_history.caster() == Some(you),
         Filter::CastFromZone(zone) => object_was_cast_from_zone(obj, *zone),
         Filter::CmcAtMost(n) => chars.mana_value() <= *n,
+        Filter::ManaValueParity { odd } => (chars.mana_value() % 2 == 1) == *odd,
         Filter::ManaCostIs(cost) => chars.mana_cost == **cost,
+        Filter::ColorInManaCost(color) => {
+            mana_symbols_of(obj, baylee_core::color::ColorSet::from_slice(&[*color])) > 0
+        }
         // Off the spell's own payment (CR 601.2h), which it gives up at its
         // next zone change: what a cast trigger asks as the spell becomes cast.
         Filter::ManaFromSpentAtLeast(kind, n) => obj.paid.as_ref().is_some_and(|paid| {
@@ -1194,6 +1321,16 @@ pub(crate) fn matches_projected_with_choices(
         // greater" by default. The three neighbours above answer the same
         // way and for the same reason.
         Filter::PowerAtLeast(n) => chars.power.is_some_and(|p| p >= *n),
+        Filter::BasePower(cmp, n) => chars
+            .base_power()
+            .is_some_and(|p| cmp.holds_ordering(p.cmp(n))),
+        Filter::BaseToughness(cmp, n) => chars
+            .base_toughness()
+            .is_some_and(|t| cmp.holds_ordering(t.cmp(n))),
+        Filter::PowerAgainstBase(cmp) => chars
+            .power
+            .zip(chars.base_power())
+            .is_some_and(|(power, base)| cmp.holds_ordering(power.cmp(&base))),
         Filter::PowerAtMost(n) => chars.power.is_some_and(|p| p <= *n),
         Filter::PowerAtMostSourcePower => chars
             .power
@@ -1204,16 +1341,7 @@ pub(crate) fn matches_projected_with_choices(
         Filter::ControllerControls(inner) => state.battlefield_seen().any(|id| {
             state.object(id).is_some_and(|other| {
                 other.controller == obj.controller
-                    && matches_with_context(
-                        inner,
-                        state,
-                        other,
-                        obj.controller,
-                        RuleContext {
-                            source: id,
-                            ..context
-                        },
-                    )
+                    && matches_with_context(inner, state, other, obj.controller, context)
             })
         }),
         Filter::TappedToPayForSourceThisTurn => {
@@ -1235,18 +1363,21 @@ pub(crate) fn matches_projected_with_choices(
         | Filter::PowerAtMostAmount(amt)
         | Filter::PowerAtLeastAmount(amt)
         | Filter::PowerEqualsAmount(amt)
-        | Filter::ToughnessEqualsAmount(amt) => {
+        | Filter::ToughnessEqualsAmount(amt)
+        | Filter::ToughnessAtMostAmount(amt)
+        | Filter::ToughnessAtLeastAmount(amt) => {
             let Some(_guard) = DynamicFilterDepthGuard::enter() else {
                 return false;
             };
-            let mag = amounts::amount_with_context(
-                amt,
-                state,
-                you,
-                context,
-                Some(announced_x(state, this)),
-            );
-            match_dynamic_amount_filter(filter, chars, mag, amt.is_negative())
+            let (mag, negative) = signed_greatest(state, amt, |among, object| {
+                matches_with_context(among, state, object, you, context)
+            })
+            .unwrap_or_else(|| {
+                let x = Some(announced_x(state, this));
+                let mag = amounts::amount_with_context(amt, state, you, context, x);
+                (mag, amt.is_negative())
+            });
+            match_dynamic_amount_filter(filter, chars, mag, negative)
         }
         Filter::CmcEqualsChosenNumber
         | Filter::PowerEqualsChosenNumber
@@ -1337,6 +1468,8 @@ pub(crate) fn match_dynamic_amount_filter(
         Filter::PowerAtLeastAmount(_) => chars.power.is_some_and(|p| i64::from(p) >= bound),
         Filter::PowerEqualsAmount(_) => chars.power.is_some_and(|p| i64::from(p) == bound),
         Filter::ToughnessEqualsAmount(_) => chars.toughness.is_some_and(|t| i64::from(t) == bound),
+        Filter::ToughnessAtMostAmount(_) => chars.toughness.is_some_and(|t| i64::from(t) <= bound),
+        Filter::ToughnessAtLeastAmount(_) => chars.toughness.is_some_and(|t| i64::from(t) >= bound),
         _ => unreachable!("only dynamic amount filters"),
     }
 }
@@ -1430,6 +1563,27 @@ fn damaged_incarnation(state: &GameState, source: ObjectId) -> Option<u32> {
     // last one damaged: a creature damaged, blinked and then destroyed by
     // something else took no damage as the object that died (CR 400.7).
     last_battlefield_version(state, source)
+}
+
+/// The earlier spells of this turn by the same player that match `inner`: for
+/// a spell of this turn those cast before it, for anything else (a card about
+/// to be cast) all of them.
+fn earlier_matching_spells<'a>(
+    inner: &'a Filter,
+    state: &'a GameState,
+    obj: &'a GameObject,
+    you: PlayerId,
+    context: RuleContext,
+) -> impl Iterator<Item = &'a crate::state::CastSpellRecord> {
+    let items = &state.per_turn.cast_spells_this_turn.items;
+    let limit = items
+        .iter()
+        .position(|rec| rec.source.object == obj.id && rec.source.version == obj.version)
+        .unwrap_or(items.len());
+    items[..limit].iter().filter(move |rec| {
+        rec.controller == obj.controller
+            && matches_with_context(inner, state, &rec.snapshot, you, context)
+    })
 }
 
 /// Brine Hag's "creatures that dealt damage to it this turn": `obj`, as the
@@ -1607,7 +1761,9 @@ fn reads_announced_x_at(filter: &Filter, depth: u8) -> bool {
         | Filter::PowerAtMostAmount(amt)
         | Filter::PowerAtLeastAmount(amt)
         | Filter::PowerEqualsAmount(amt)
-        | Filter::ToughnessEqualsAmount(amt) => amount_reads_announced_x(amt, depth + 1),
+        | Filter::ToughnessEqualsAmount(amt)
+        | Filter::ToughnessAtMostAmount(amt)
+        | Filter::ToughnessAtLeastAmount(amt) => amount_reads_announced_x(amt, depth + 1),
         Filter::And(parts) | Filter::Or(parts) => {
             parts.iter().any(|f| reads_announced_x_at(f, depth))
         }
@@ -1643,6 +1799,7 @@ fn amount_reads_announced_x(amt: &baylee_cards_dsl::Amount, depth: u8) -> bool {
         }
         A::DistinctColorsAmong(f)
         | A::BasicLandTypesAmong(f)
+        | A::SubtypesAmong { filter: f, .. }
         | A::CountOf { filter: f, .. }
         | A::ControlledCount { filter: f, .. }
         | A::DamageThisTurn { by: f, .. }
@@ -1710,6 +1867,8 @@ pub(crate) fn matches_for_x(
         | Filter::PowerAtLeastAmount(amt)
         | Filter::PowerEqualsAmount(amt)
         | Filter::ToughnessEqualsAmount(amt)
+        | Filter::ToughnessAtMostAmount(amt)
+        | Filter::ToughnessAtLeastAmount(amt)
             if amount_reads_announced_x(amt, 0) =>
         {
             let chars = obj.characteristics();
@@ -1718,7 +1877,9 @@ pub(crate) fn matches_for_x(
                     Filter::PowerAtMostAmount(_)
                     | Filter::PowerAtLeastAmount(_)
                     | Filter::PowerEqualsAmount(_) => chars.power.is_some(),
-                    Filter::ToughnessEqualsAmount(_) => chars.toughness.is_some(),
+                    Filter::ToughnessEqualsAmount(_)
+                    | Filter::ToughnessAtMostAmount(_)
+                    | Filter::ToughnessAtLeastAmount(_) => chars.toughness.is_some(),
                     _ => true,
                 };
             };

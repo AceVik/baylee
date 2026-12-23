@@ -23,7 +23,7 @@ fn mixed_target_replacement_updates_the_scalar_player_alias() {
             let spell =
                 state.create_bare(you, ObjectKind::AbilityOnStack, name, ZoneLocation::Stack);
             let obj = state.object_mut(spell).unwrap();
-            obj.target_req = Some(TargetReq::one(spec));
+            obj.set_target_req(Some(TargetReq::one(spec)));
             obj.target_players.insert(them);
             obj.chosen_player = Some(them);
             let next = if to_object {

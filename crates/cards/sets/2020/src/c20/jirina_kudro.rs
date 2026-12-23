@@ -14,7 +14,7 @@ card!(
     scryfall_id = "6e660d42-f5d3-452a-9662-74e18a1ae9e4",
     color_identity = ColorSet::from_slice(&[Color::Black, Color::Red, Color::White]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Jirina Kudro",
         mana_cost = mana!("{1}{R}{W}{B}"),
@@ -28,7 +28,7 @@ card!(
         triggered!(
             Trigger::ETB,
             &[Effect::CreateTokenN {
-                token: &generated_tokens::HUMAN_1_1_WHITE,
+                token: &generated_tokens::HUMAN_SOLDIER_1_1_WHITE,
                 amount: Amount::CommanderCasts(PlayerRel::You)
             }]
         ),

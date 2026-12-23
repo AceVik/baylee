@@ -44,7 +44,11 @@ fn noble_benefactor_lets_each_player_search_for_a_card_or_decline_on_death() {
         unreachable!()
     };
     assert_eq!(player, lk::P0);
-    assert_eq!((min, max), (0, 1));
+    assert_eq!(
+        (min, max),
+        (1, 1),
+        "a yes to \"a card\" finds one (CR 701.23d)"
+    );
     let p0_pick = options[0];
     e.apply(
         lk::P0,
@@ -54,17 +58,11 @@ fn noble_benefactor_lets_each_player_search_for_a_card_or_decline_on_death() {
     )
     .unwrap();
 
-    // Then P1 is offered a search and declines.
-    let Pending::ChooseCards {
-        player, min, max, ..
-    } = e.pending().clone()
-    else {
-        panic!("expected P1 search prompt, got {:?}", e.pending());
-    };
-    assert_eq!(player, lk::P1);
-    assert_eq!((min, max), (0, 1));
-    e.apply(lk::P1, PlayerAction::ChooseObjects { objects: vec![] })
-        .unwrap();
+    // Then P1 is asked, declines, and has not searched: that library is not
+    // shuffled.
+    let p1_order = e.state().zones.list(ZoneLocation::Library(lk::P1)).clone();
+    assert_eq!(lk::until_asked(&mut e), lk::P1);
+    lk::yes_no(&mut e, false);
     lk::settle(&mut e);
 
     assert!(in_graveyard(&e, lk::P0, noble_benefactor()).is_some());
@@ -72,5 +70,9 @@ fn noble_benefactor_lets_each_player_search_for_a_card_or_decline_on_death() {
     assert_eq!(library_size(&e, lk::P0), p0_lib_before - 1);
     assert_eq!(hand_size(&e, lk::P0), 1);
     assert_eq!(library_size(&e, lk::P1), p1_lib_before);
+    assert_eq!(
+        *e.state().zones.list(ZoneLocation::Library(lk::P1)),
+        p1_order
+    );
     assert_eq!(hand_size(&e, lk::P1), 0);
 }

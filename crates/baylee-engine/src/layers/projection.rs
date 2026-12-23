@@ -2,11 +2,11 @@
 
 use super::{
     LayerPlan, applies, apply, apply_pt_counters, next_type_effect, prohibited_keywords, pt_count,
-    update_intrinsic_mana_summary,
+    restrictions, update_intrinsic_mana_summary,
 };
 use crate::{
     eval,
-    object::{Characteristics, GameObject},
+    object::{BasePt, Characteristics, GameObject},
     state::GameState,
 };
 use baylee_cards_dsl::{KeywordSet, LAYERS, Layer, Modifier};
@@ -51,6 +51,17 @@ pub(crate) fn recompute_cow<'a>(
     plan: &LayerPlan,
 ) -> (std::borrow::Cow<'a, Characteristics>, PlayerId, bool) {
     recompute_observing(state, obj, plan, |_, _, _| {})
+}
+
+/// Keeps the base power and toughness beside the projection from the first
+/// effect on that moves them, so the filter of a later one can ask.
+fn keep_base_pt(c: &mut std::borrow::Cow<'_, Characteristics>, set_pt: Option<BasePt>) {
+    if let Some(base) = set_pt
+        && c.base_pt.is_none()
+        && (base.power != c.power || base.toughness != c.toughness)
+    {
+        c.to_mut().base_pt = Some(base);
+    }
 }
 
 #[allow(clippy::too_many_lines)]
@@ -120,7 +131,19 @@ pub(super) fn recompute_observing<'a>(
     let all = state.effects.as_slice();
     let mut prohibited = KeywordSet::EMPTY;
     let mut max_ability_ts = 0_u64;
+    let mut stated = KeywordSet::EMPTY;
+    // CR 208.4b: what layers 7a and 7b made of power and toughness.
+    let mut set_pt: Option<BasePt> = None;
     for layer in LAYERS {
+        if layer == Layer::PtModify && state.per_turn.track_base_pt.0 {
+            if c.base_pt.is_some() {
+                c.to_mut().base_pt = None;
+            }
+            set_pt = Some(BasePt {
+                power: c.power,
+                toughness: c.toughness,
+            });
+        }
         if layer == Layer::Text {
             // Text changes affect the type line and printed/copied keywords
             // here, before type-setting effects and later ability grants.
@@ -221,6 +244,7 @@ pub(super) fn recompute_observing<'a>(
                 };
                 if applies_now {
                     prohibited = prohibited.union(prohibited_keywords(&fx.modifier));
+                    stated = stated.union(restrictions::stated(state, fx, obj, layer));
                     if carried && layer == Layer::Type {
                         animations.push(idx);
                     }
@@ -256,9 +280,16 @@ pub(super) fn recompute_observing<'a>(
                     }
                     // A prohibited grant must not be visible to later filters either.
                     c_mut.keywords = c_mut.keywords.difference(prohibited);
+                    keep_base_pt(&mut c, set_pt);
+                    let c_mut = c.to_mut();
                     applied(layer, fx, c_mut);
                 }
             }
+        }
+        // CR 613.11: a rule another object states about this one is applied
+        // after its characteristics are settled, whatever took its abilities.
+        if layer == Layer::Ability && !stated.difference(c.keywords).is_empty() {
+            c.to_mut().keywords = c.keywords.union(stated);
         }
         // CR 702.98a: "This permanent can't block as long as it has a +1/+1
         // counter on it." Evaluated after layer-6 effects so losing Unleash
@@ -320,7 +351,13 @@ pub(super) fn recompute_observing<'a>(
         }
         if layer == Layer::PtCounters && !obj.counters.is_empty() {
             apply_pt_counters(&mut c, obj, state);
+            keep_base_pt(&mut c, set_pt);
         }
+    }
+    if c.base_pt
+        .is_some_and(|base| base.power == c.power && base.toughness == c.toughness)
+    {
+        c.to_mut().base_pt = None;
     }
     // Changeling (CR 702.73): every creature type, in eight word ORs.
     if c.keywords.contains(KeywordSet::CHANGELING)

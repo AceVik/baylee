@@ -5,7 +5,7 @@ use crate::effect::{Effect, TargetSpec};
 use crate::filter::Filter;
 
 /// When an activated ability may be played.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ActivationTiming {
     /// Any time you have priority.
     InstantSpeed,
@@ -16,7 +16,7 @@ pub enum ActivationTiming {
 }
 
 /// A printed constraint on an activated ability's X (CR 107.3a).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ActivationX {
     /// The controller may announce any nonnegative payable value.
     Any,
@@ -39,7 +39,7 @@ pub enum ActivationX {
 /// whenever its controller has priority, so a Wall of Roots used on its
 /// own turn is available again on the opponent's.
 ///
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ActivationLimit {
     /// No printed limit — as often as its cost can be paid (CR 602.2).
     Unlimited,
@@ -60,7 +60,7 @@ pub enum ActivationLimit {
 }
 
 /// Where an activated ability may be activated from.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ActivationZone {
     /// On the battlefield (default).
     Battlefield,
@@ -89,7 +89,7 @@ pub enum ActivationZone {
 }
 
 /// Where a printed triggered ability functions (CR 113.6).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum TriggerZone {
     /// The normal zone; leaves-the-battlefield triggers also look back here.
     Battlefield,
@@ -122,7 +122,7 @@ impl TriggerZone {
 ///
 /// Listed in turn order, which is the order [`Condition::BeforeStep`]
 /// compares in.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum StepKind {
     /// Upkeep step.
     Upkeep,
@@ -155,7 +155,7 @@ pub enum StepKind {
 
 /// Which kind of attacked defender [`Trigger::AttackersDeclaredAtTarget`] listens
 /// for (`CR 508.3`, `AttackersDeclaredOneTarget`).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum AttackedTargetKind {
     /// Any attacked player, planeswalker, or battle.
     Any,
@@ -178,7 +178,7 @@ pub enum AttackedTargetKind {
 }
 
 /// Relational comparison operator between two [`crate::Amount`] expressions.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum AmountCmp {
     /// `left >= right`.
     AtLeast,
@@ -224,16 +224,19 @@ impl AmountCmp {
 }
 
 /// A signed life total read when a condition is checked (CR 107.1b).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum LifeTotalOperand {
     /// The ability or spell controller's life total.
     You,
     /// The lowest life total among that controller's opponents still in the game.
     LowestOpponent,
+    /// The highest life total among those opponents: "if an opponent has more
+    /// life than you". Appended to preserve replay identities.
+    HighestOpponent,
 }
 
 /// A recipient of a historical counter placement (CR 122.6).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum CounterPlacementSubject {
     /// The exact incarnation of the ability's source.
     Source,
@@ -260,7 +263,8 @@ pub enum CounterPlacementSubject {
 /// ability that's prohibited from being activated"), and an intervening
 /// `if` is checked twice — once when the ability would trigger and again
 /// as it resolves.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+#[part(Condition)]
 pub enum Condition {
     /// This source incarnation was cast by the ability controller.
     SourceWasCastByYou,
@@ -943,10 +947,44 @@ pub enum Condition {
     FirstCombatPhaseOfTurn,
     /// A card bound to this delayed ability is still in exile (CR 603.4).
     RelatedCardStillExiled,
+    // Lane "triggers", appended to preserve replay identities.
+    /// A player the relation names has faced a dilemma this turn (CR 700.17):
+    /// chosen one or more modes for a spell or ability.
+    FacedDilemmaThisTurn(crate::PlayerRel),
+    // Lane "triggers2", appended to preserve replay identities.
+    /// The player the triggering creature attacked is what the
+    /// [`DefenderIs`](crate::DefenderIs) says: "whenever a creature attacks one
+    /// of your opponents, if that player is the monarch". The player is the one
+    /// it was declared attacking, also once it has left combat (CR 508.5).
+    AttackedPlayerIs(crate::DefenderIs),
+    /// The player is what the other half says: "while you have the most life or
+    /// are tied for most life". False when the relation names nobody, true when
+    /// any player it names is.
+    PlayerIs(crate::PlayerRel, crate::DefenderIs),
+    /// "If this spell is the first spell you've cast this game": asked of a
+    /// spell on the stack it is about that casting, and of a card about to be
+    /// cast whether you have cast nothing yet. A copy that was not cast is no
+    /// such spell (CR 707.10).
+    FirstSpellOfGame,
+    // --- lane "statics": append only at the end of this block ---
+    /// Increment's intervening `if` (CR 702.191a): this permanent is a creature
+    /// and more mana was spent to cast the triggering spell than its power or
+    /// more than its toughness. Appended to preserve replay identities.
+    EventManaSpentAboveStats,
+    // --- end of the block of lane "statics" ---
+    // Lane "effects", from here on.
+    /// "If you've been attacked this step": during the combat phase now under
+    /// way a creature was declared as an attacker attacking you (CR 508.6),
+    /// not a planeswalker or a battle of yours. It stays true once that
+    /// creature has left combat or the battlefield. A creature put onto the
+    /// battlefield attacking was never declared (CR 508.4) and does not
+    /// count.
+    YouWereAttackedThisCombat,
 }
 
 /// Trigger conditions for triggered abilities.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+#[part(Trigger)]
 pub enum Trigger {
     /// A player discards a matching card with defined characteristics.
     Discarded {
@@ -1737,10 +1775,216 @@ pub enum Trigger {
     /// [`Self::DealsCombatDamageToPlayerOrPlaneswalker`]. Appended to
     /// preserve replay identities.
     DealsCombatDamageToPlayerOrBattle(&'static Filter),
+    /// "Whenever a [filter] card is put into a graveyard from anywhere"
+    /// (`origin: None`; *Vulturous Zombie*, *Compost*) or from one zone, once
+    /// for each card. A token is not a card and is not seen, unless the
+    /// filter is [`Filter::This`]: a token that is a copy of the card has the
+    /// ability itself and triggers before it ceases to exist (CR 111.7).
+    ///
+    /// Never a leaves-the-battlefield ability, "even if an object is put into
+    /// that zone from the battlefield" (CR 603.6c): the card is read as it is
+    /// in the graveyard, and the source is asked as it is right after the
+    /// event (CR 603.10). A permanent destroyed together with the card does
+    /// not see it, and a card whose ability works in the graveyard sees the
+    /// cards put there together with it. "When this is put into a graveyard
+    /// from anywhere" (*Serra Avatar*) is
+    /// `PutIntoGraveyard { origin: None, filter: &Filter::This }` with
+    /// `zone = TriggerZone::Graveyard` (CR 113.6k).
+    ///
+    /// Whose graveyard it is says the filter: a card is always in its owner's
+    /// (CR 400.3). `EventObject` is the card in the graveyard. Appended to
+    /// preserve replay identities.
+    PutIntoGraveyard {
+        /// The zone it comes from, any when `None`.
+        origin: Option<crate::ZoneRef>,
+        /// What the card in the graveyard must match.
+        filter: &'static Filter,
+    },
+    // Lane filters.
+    /// "Whenever [it] becomes tapped to pay a teamwork cost"
+    /// (`CostPart::Teamwork`): once for each creature tapped that way that
+    /// matches.
+    TappedForTeamwork(&'static Filter),
+    /// "Whenever you attack with exactly N creatures": once for the
+    /// declaration (CR 508.1a), with those creatures as its found objects.
+    AttackWithExactly(u8),
+    // --- lane "values" ---
+    /// [`Self::OneOrMoreDealCombatDamageToPlayer`] for an ability that goes
+    /// on about "each of those creatures" or "one of them" (Heroes in a Half
+    /// Shell): the same event, with every matching source that dealt that
+    /// player combat damage in it bound as the found objects
+    /// (`Effect::RepeatEachObject { only_found: true, .. }`), each as the
+    /// incarnation it was. `EventObject` is the first of them, `EventPlayer`
+    /// the player. Appended to preserve replay identities.
+    GroupDealsCombatDamageToPlayer(&'static Filter),
+    /// [`Self::DealtDamage`], "for the first time each turn" (Hercules,
+    /// Olympian Hero): not when that permanent was already dealt damage this
+    /// turn, whether or not this ability existed then (CR 603.2). Damage
+    /// dealt to it at once is one time. Appended to preserve replay
+    /// identities.
+    DealtDamageFirstTimeEachTurn(&'static Filter),
+    /// [`Self::GainsLife`] or [`Self::LosesLife`], "for the first time each
+    /// turn" (Deathless Knight): not when that player already did this turn,
+    /// whether or not this ability existed then (CR 603.2). Each source of
+    /// lifelink is an event of its own (CR 119.9), so of two at once only one
+    /// is the first. Appended to preserve replay identities.
+    LifeFirstTimeEachTurn {
+        /// Whose life it is.
+        who: crate::effect::PlayerRel,
+        /// Lost instead of gained.
+        loses: bool,
+    },
+    // --- end of lane "values" ---
+    // Lane "triggers", appended to preserve replay identities.
+    /// A player or permanent does what a [`KeywordAction`] names: "whenever
+    /// you face a dilemma", "whenever a creature you control connives".
+    /// `who` is the player who does it, for a permanent its controller at
+    /// that time, and `filter` what the permanent must be; an action of a
+    /// player alone has [`Filter::Any`]. `EventPlayer` is the player,
+    /// `EventObject` the permanent.
+    Performs {
+        /// What is done.
+        action: KeywordAction,
+        /// Whose doing counts.
+        who: crate::PlayerRel,
+        /// What the permanent that does it must match.
+        filter: &'static Filter,
+    },
+    /// "Whenever [by] puts one or more counters on a [filter]": once for
+    /// each such permanent, however many counters of however many kinds one
+    /// instruction puts on it. Counters a permanent enters with are put on it
+    /// (CR 122.6). `EventObject` is the permanent, `EventAmount` the number of
+    /// counters.
+    CountersPut {
+        /// Who puts them.
+        by: crate::PlayerRel,
+        /// What receives them.
+        filter: &'static Filter,
+    },
+    /// Damage that sources matching `source` deal at one time: all combat
+    /// damage of a step (CR 510.2), or all the damage one instruction deals
+    /// (CR 120.3). [`OncePer`] says how often it triggers for it: "whenever
+    /// one or more Heroes you control deal damage to a player" once for each
+    /// player, "whenever one or more opponents are dealt noncombat damage"
+    /// once however many are, "whenever a source you control deals noncombat
+    /// damage to one or more opponents" once for each source.
+    ///
+    /// `EventAmount` is all the damage the trigger is about, the sources are
+    /// the found objects, `EventPlayer` is the player dealt it, and
+    /// `EventObject` the permanent dealt it, or with [`OncePer::Source`] the
+    /// source.
+    DamageAtOnce {
+        /// What has to deal it.
+        source: &'static Filter,
+        /// Who or what has to be dealt it.
+        to: DealtTo,
+        /// Only combat damage, only noncombat damage, or either.
+        combat: Option<bool>,
+        /// How often it triggers for damage dealt at one time.
+        once: OncePer,
+    },
+    // Lane "triggers2", appended to preserve replay identities.
+    /// One ability with more than one trigger event: "whenever you scry or
+    /// surveil". It triggers for each of them, and what the ability says of
+    /// itself ("this ability triggers only once each turn") counts them
+    /// together. An alternative that looks back in time (CR 603.10a) or
+    /// triggers from the stack has no place here: such a sentence is two
+    /// abilities unless something counts both.
+    AnyOf(&'static [Trigger]),
+    /// "This ability triggers only once": never again for this permanent,
+    /// whatever became of the ability (CR 400.7 starts a new one).
+    OnlyOnce(&'static Trigger),
+    /// "When you discard this card", whoever made you: the sibling of
+    /// [`Self::DiscardedThisByOpponent`] that asks for no cause.
+    DiscardedThis,
+    /// A permanent matching the filter goes from the battlefield to one of
+    /// these zones: "is returned to its owner's hand" (`&[Hand]`), "leaves
+    /// the battlefield without dying" (every zone but a graveyard). It looks
+    /// back in time (CR 603.10a) and triggers once for each permanent.
+    LeavesBattlefieldTo {
+        /// Where it goes.
+        to: &'static [crate::ZoneRef],
+        /// What the permanent was.
+        filter: &'static Filter,
+    },
+    /// "Whenever one or more [filter] become tapped": once for permanents
+    /// tapped at one time, as attackers are declared, a cost is paid or one
+    /// instruction taps them (CR 603.2c, 603.2e). A permanent that enters
+    /// tapped does not become tapped.
+    OneOrMoreBecomeTapped(&'static Filter),
+    /// "Whenever you put one or more +1/+1 counters on one or more other
+    /// Heroes you control": once for all the counters of the kind that one
+    /// instruction puts on such permanents, those they enter with included
+    /// (CR 122.6). `EventAmount` is how many they are together.
+    CountersPutTogether {
+        /// Which counters.
+        kind: crate::CounterKind,
+        /// Who puts them.
+        by: crate::PlayerRel,
+        /// What receives them.
+        filter: &'static Filter,
+    },
+    // Lane mixed2.
+    /// "Whenever you attack with creatures with total power [n] or greater for
+    /// the first time each turn" (*Desert Were-Worm*): once for the declaration
+    /// of attackers (CR 508.3a) whose creatures of this controller have that
+    /// total power as they attack, when none earlier this turn had.
+    FirstAttackWithTotalPower(u32),
+    /// "When you cast that spell, if another player spent mana to cast it"
+    /// (assist, CR 702.132a; *Yume, Chronicler of Valor*): a matching spell was
+    /// cast that another player than its caster spent mana on. That player is
+    /// the trigger's event player.
+    SpellCastWithHelp(&'static Filter),
+    // End of lane mixed2.
+}
+
+/// Who or what is dealt the damage of [`Trigger::DamageAtOnce`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, crate::Parts)]
+pub enum DealtTo {
+    /// Any player or permanent.
+    Anything,
+    /// A player the relation names.
+    Player(crate::PlayerRel),
+    /// A permanent that matches.
+    Permanent(&'static Filter),
+}
+
+/// How often [`Trigger::DamageAtOnce`] triggers for damage dealt at one time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, crate::Parts)]
+pub enum OncePer {
+    /// Once, however many sources and recipients there are.
+    Time,
+    /// Once for each player or permanent dealt damage.
+    Recipient,
+    /// Once for each source that deals damage.
+    Source,
+}
+
+/// What a player or permanent does to set off [`Trigger::Performs`].
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize, crate::Parts,
+)]
+pub enum KeywordAction {
+    /// A player faces a dilemma (CR 700.17): chooses one or more modes for a
+    /// spell as they cast it, for an activated ability as they activate it,
+    /// or for a triggered ability as it goes on the stack, once for each of
+    /// them, however many modes are chosen.
+    FaceDilemma,
+    /// A permanent connives (CR 701.50): once it has drawn, discarded and got
+    /// its counters, and also when it has left the battlefield in the
+    /// meantime, as it was last there (CR 701.50c).
+    Connive,
+    // Lane "triggers2", appended to preserve replay identities.
+    /// A player leaves something to chance: discards one or more cards at
+    /// random, selects one or more targets or modes at random, flips one or
+    /// more coins or rolls one or more dice, once for each time and however
+    /// many they are. No keyword action of the rules, only what one sentence
+    /// lists.
+    LeaveToChance,
 }
 
 /// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, crate::Parts)]
 pub enum TargetSourceKind {
     /// Any spell or ability on the stack.
     SpellOrAbility,
@@ -1768,6 +2012,18 @@ impl Trigger {
     /// variant with its filter, which is the whole reason this is a
     /// constant and not a macro — there is nothing to parameterise.
     pub const ETB: Self = Self::EntersBattlefield(&Filter::This);
+
+    /// The events it triggers on: the alternatives of [`Self::AnyOf`], what
+    /// [`Self::OnlyOnce`] is about, and otherwise itself. What looks for
+    /// abilities of one event asks this.
+    #[must_use]
+    pub const fn events(&self) -> &[Self] {
+        match self {
+            Self::AnyOf(events) => events,
+            Self::OnlyOnce(event) => event.events(),
+            _ => core::slice::from_ref(self),
+        }
+    }
 
     /// "Whenever this permanent phases in…" (CR 702.26c).
     pub const PHASES_IN: Self = Self::PhasesIn(&Filter::This);
@@ -1811,7 +2067,8 @@ impl Trigger {
 }
 
 /// An ability definition on a [`crate::CardDef`].
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, crate::Parts)]
+#[part(Ability)]
 pub enum AbilityDef {
     /// Placeholder for unimplemented stubs.
     Unimplemented,
@@ -2099,6 +2356,8 @@ pub enum AbilityDef {
         /// `trigger.rs` that could not carry a condition is exactly how
         /// the omission would be found again, one card at a time.
         condition: Option<Condition>,
+        /// How many of the modes are chosen.
+        choose: &'static TriggerModes,
     },
     /// Unearth (CR 702.84a): `[cost]: Return this card from your graveyard to
     /// the battlefield. It gains haste. Exile it at the beginning of the next
@@ -2351,6 +2610,7 @@ impl core::hash::Hash for AbilityDef {
                 restriction,
                 once_per_turn,
                 condition,
+                choose,
             } => {
                 trigger.hash(state);
                 zone.hash(state);
@@ -2359,6 +2619,9 @@ impl core::hash::Hash for AbilityDef {
                 condition.hash(state);
                 if *restriction != crate::ModalRestriction::None {
                     restriction.hash(state);
+                }
+                if **choose != TriggerModes::ONE {
+                    choose.hash(state);
                 }
             }
             Self::Unearth { cost } | Self::Encore { cost } => cost.hash(state),
@@ -2740,10 +3003,23 @@ impl AbilityDef {
             _ => None,
         }
     }
+
+    /// The modes of a triggered ability that chooses several of them, or
+    /// none: its choice is a set of modes and not one mode's index. A
+    /// triggered ability that simply chooses one is no such ability.
+    #[must_use]
+    pub fn several_trigger_modes(&self) -> Option<(&'static [SpellMode], &'static TriggerModes)> {
+        match *self {
+            Self::ModalTriggered { modes, choose, .. } if *choose != TriggerModes::ONE => {
+                Some((modes, choose))
+            }
+            _ => None,
+        }
+    }
 }
 
 /// A modification applied after a clone copies its target.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum CopyMod {
     /// Adds types ("except it's an artifact").
     AddType(baylee_core::types::TypeSet),
@@ -2876,6 +3152,19 @@ pub enum CopyMod {
     SetTypes(baylee_core::types::TypeSet),
     /// Adds color(s) to the copy's copiable colors ("in addition to its other colors", CR 707.9b).
     AddColor(baylee_core::color::ColorSet),
+    // --- lane "values" ---
+    /// It has these subtypes and no others: "and he's a legendary Human
+    /// Mercenary Villain creature" (Taskmaster), beside [`Self::SetTypes`]
+    /// (CR 205.1a). Appended to preserve replay identities.
+    SetSubtypes(&'static [baylee_core::ids::SubtypeId]),
+    // --- end of lane "values" ---
+    // Lane mixed2.
+    /// "It enters with additional counters on it equal to the same number and
+    /// kinds of counters the copied permanent has on it" (*Dominion
+    /// Saboteur*). An entry action of the permanent that becomes the copy, so
+    /// no copiable value; a copied token takes none.
+    AddCountersOfCopied,
+    // End of lane mixed2.
 }
 
 /// How many modes a modal spell's caster chooses (CR 700.2): the count
@@ -2884,7 +3173,7 @@ pub enum CopyMod {
 /// A choice of more than one is announced as one set (CR 700.2a), no mode
 /// twice (CR 700.2d), and the chosen modes are carried out in the order
 /// they are printed, whatever order they were picked in (CR 608.2c).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub struct ModeCount {
     /// The fewest modes that may be chosen.
     pub min: u8,
@@ -2918,8 +3207,78 @@ impl ModeCount {
     }
 }
 
+/// "Choose one. If [condition] as you cast this spell, you may choose both
+/// instead" (*Akroma's Will*), "choose one or more instead" (*Wail of the
+/// Forgotten*). Lane "effects".
+#[derive(Clone, Copy, PartialEq, Debug, crate::Parts)]
+pub struct ModesInstead {
+    /// What has to be true as the modes are chosen (CR 601.2b).
+    pub condition: Condition,
+    /// How many modes are chosen then, the printed count included where the
+    /// card says "may".
+    pub choose: ModeCount,
+}
+
+/// How many modes the controller of a [`crate::AbilityDef::ModalTriggered`]
+/// chooses as the ability is put on the stack (CR 603.3c, 700.2b). The same
+/// mode is never chosen twice (CR 700.2d), and an ability no mode is chosen
+/// for is removed from the stack.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub struct TriggerModes {
+    /// The fewest modes that may be chosen: 0 for "choose up to", `None`
+    /// where exactly `max` are.
+    pub min: Option<u8>,
+    /// The most, counted as the modes are chosen; never more than are
+    /// printed.
+    pub max: crate::Amount,
+    /// "You may choose two": that many, or none.
+    pub optional: bool,
+    /// "Each mode must target a different player."
+    pub different_players: bool,
+}
+
+impl TriggerModes {
+    /// "Choose one —".
+    pub const ONE: Self = Self {
+        min: Some(1),
+        max: crate::Amount::Fixed(1),
+        optional: false,
+        different_players: false,
+    };
+
+    /// "Choose up to `max` —".
+    #[must_use]
+    pub const fn up_to(max: crate::Amount) -> Self {
+        Self {
+            min: Some(0),
+            max,
+            ..Self::ONE
+        }
+    }
+
+    /// "Choose one or more —", and "choose one or both —".
+    #[must_use]
+    pub const fn one_to(max: crate::Amount) -> Self {
+        Self {
+            min: Some(1),
+            max,
+            ..Self::ONE
+        }
+    }
+
+    /// "Choose two —".
+    #[must_use]
+    pub const fn exactly(max: crate::Amount) -> Self {
+        Self {
+            min: None,
+            max,
+            ..Self::ONE
+        }
+    }
+}
+
 /// One mode of a [`crate::AbilityDef::ModalSpell`].
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, crate::Parts)]
 pub struct SpellMode {
     /// Effect operations of this mode.
     pub effects: &'static [crate::effect::Effect],
@@ -2944,10 +3303,29 @@ pub struct SpellMode {
     /// alternative cost: a spell cast for one — without paying its mana
     /// cost, say — still has these added to it (CR 118.9d, 601.2f).
     pub additional_cost: Option<baylee_core::mana::ManaCost>,
+    /// Escalate (CR 702.120a): [`Self::additional_cost`] is owed for each mode
+    /// chosen beyond the first, so the first of a set pays none. Every mode of
+    /// such a spell says so, with the same cost.
+    pub escalate: bool,
+}
+
+// `escalate` is hashed only when set, so that the definitions written before
+// it keep theirs.
+impl core::hash::Hash for SpellMode {
+    fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
+        self.effects.hash(state);
+        self.targets.hash(state);
+        self.second_targets.hash(state);
+        self.cost_override.hash(state);
+        self.additional_cost.hash(state);
+        if self.escalate {
+            self.escalate.hash(state);
+        }
+    }
 }
 
 /// Which event a trigger-modifying rule cares about.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum TriggerEventKind {
     /// A permanent entering the battlefield.
     EntersBattlefield,
@@ -3195,6 +3573,7 @@ mod tests {
                 zone: TriggerZone::Battlefield,
                 once_per_turn: false,
                 condition: None,
+                choose: &TriggerModes::ONE,
             },
             AbilityDef::Unearth {
                 cost: crate::cost::Cost::FREE,

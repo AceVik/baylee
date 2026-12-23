@@ -926,6 +926,32 @@ they are recorded. The trigger scan uses that controller for filters such as
 Wake Thrasher's and for effects such as Mesmeric Orb's. A controller change
 later in the resolution does not change who observed an earlier tap or untap.
 
+### Which rules about triggering an event is asked about
+
+Triggers are collected once a whole resolution has finished, and several
+instructions can have run by then. *Eureka* puts a creature onto the
+battlefield, and *Torpor Orb* after it: the creature's ability had triggered
+(CR 603.2, 603.6a). `GameState::note_trigger_rules` therefore keeps the rules
+about triggering (`ReplacementRule::EntryTriggerSuppress`, `TriggerSuppress`,
+`TriggerMultiplier`, `TriggerMultiplierMatching`) as they stand between two
+instructions, before the state-based actions included, and an event is asked
+under the ones noted next after it (`trigger/rules_then.rs`). What arrived or
+left in the same instruction counts as it is right after the event. The notes
+are forgotten with the scan. Rules revision 6; below it the rules that stand at
+the scan decide.
+
+### Records kept only for a card that reads them
+
+Some records are kept only in a game with a card that asks for them: base power
+and toughness, who exiled a card, the first spell of a turn. Setup asks every
+definition (`state/reads.rs`), and a place the question misses makes the card
+play as though its condition were never true, without an error. A new question
+goes through `baylee_cards_dsl::parts`: `def.any_part(…)` visits every filter,
+amount, condition, modifier, trigger, effect and ability wherever it stands, by
+a derive (`crate::Parts`) that each type of the DSL carries. A new variant or
+field is searched without a line for it, and a field of a type without the
+derive does not compile. `card_reads_base_pt` is the example.
+
 ### The order of a player's triggers
 
 CR 603.3b is a two-part process: first the triggered abilities whose trigger
@@ -2084,6 +2110,17 @@ suspends and resumes like any other, and `this_way_from` being set is how the
 op tells its check from its first entry. A died or returned permanent is
 matched on `ltb_characteristics` (CR 608.2h); damage is the source's own,
 after prevention.
+
+An effect that comes back to itself (a capture, a repetition, a change of
+target group, two piles) runs its instructions spliced into the program with
+itself behind them, and keeps a frame until it is reached again. It knows the
+frame by `Resolution::instructions_left`: how many instructions follow, those
+of the programs around a branch included. A branch (`run_nested_with`) runs as
+a program of its own, so counting from its own end alone gave the inner of two
+such effects the outer one's frame. Games below rules revision 6 still count that
+way until a branch has taken a frame once in the resolution (`frame_taken`),
+which is as far as any recorded game went; without that end the outer effect
+would begin again for ever.
 
 Each-player instructions (`DealDamage` to players, `LoseLife`, `GainLifeFor`,
 `DrawCardsFor`) read their amount once per player through
@@ -3557,6 +3594,18 @@ multipliers do not apply. The source's zone-change version travels through
 the pending trigger and stack rider; both the intervening condition and a
 `ThisObject` return reject a different incarnation, even at the same object id.
 
+A graveyard source is asked as it was at the event's journal row, except for
+`Trigger::PutIntoGraveyard`: cards milled, discarded or destroyed by one
+instruction are one event with a row each, and what exists right after the
+event is asked (CR 603.10), so the source is read at the last row of that move
+(`event_groups::last_seq_of_move`: the rows out of the same zone for the same
+cause with nothing in between). A card with "whenever a land card is put into a
+graveyard from anywhere" that is milled with a land sees it, whichever row
+comes first. Every older graveyard trigger keeps its own row, because reading
+them this way would change recorded games. A token in a graveyard, or one that
+ceased to exist since, is asked for its own `PutIntoGraveyard` of
+`Filter::This` alone (CR 111.7).
+
 Graveyard vectors store bottom first. `GraveyardCardsAbove` counts matching
 cards after the source; tokens and spell copies are not cards. When a
 participating card definition can read this order, `graveyard_order::capture`
@@ -3614,3 +3663,29 @@ faces, subject to ordinary timing and land limits. Waiving the mana cost does
 not waive cost increases or additional costs. Restricted mana and spend riders
 also inspect the prospective spell face during both the offer and payment;
 creature-only mana cannot pay the tax on a noncreature Adventure.
+
+## Damage dealt at one time
+
+The journal has one `DamageDealt` row for each source and recipient. For
+`Trigger::DamageAtOnce` the rows that are one event have to be known: combat
+damage is one event for a step, and for the rest `JournalEntry::same_damage`
+marks a row dealt together with the damage row before it. The damage of one
+sentence is dealt together (`resolve::damage_together`), so "deals 2 damage to
+each creature and each player" (one event, CR 120.3) stays one event where it
+is written as two instructions, and damage a later instruction deals is
+another. The mark is in no state hash.
+
+## Several modes of a triggered ability
+
+An ability with `TriggerModes` other than `ONE` keeps a set of modes, bit `i`
+for mode `i`, where the others keep one mode's index: in
+`PendingTrigger::chosen_mode` while it waits, and on the stack in
+`GameObject::modes` with `mode_index` empty, as a modal spell keeps its set.
+`GameObject::announced_modes` hands on whichever there is, and
+`trigger_modes::clause` finds the n-th instance of "target" among the chosen
+modes, in printed order (CR 700.2c); `ability_target_req` and its two
+companions ask it, so nothing else has to know. `engine/several_modes.rs`
+offers the sets and carries the modes out, each with its own targets
+(`Resolution::subject` modal steps, CR 608.2b for a mode whose target is
+gone). `AbilityDef::several_trigger_modes` is the one place that says which
+abilities these are. An ability granted by an effect chooses one mode.

@@ -11,7 +11,7 @@ use baylee_core::{
 };
 
 use super::{
-    Pending, Resolution, flatten, matches_in_resolution, matches_in_resolution_with_chars, subjects,
+    Pending, Resolution, matches_in_resolution, matches_in_resolution_with_chars, program, subjects,
 };
 use crate::{
     event::{Cause, DamageTarget, Departure, GameEvent},
@@ -282,8 +282,25 @@ fn harvest_captured(
             }
         }
     } else {
+        let awaited: Vec<ObjectId> = res
+            .subject
+            .awaited_entries
+            .extract_if(.., |id| explicit_ids.contains(id))
+            .collect();
         for &id in explicit_ids {
-            push_unique(&mut ids, id);
+            let entered = || {
+                state.journal.entries().iter().any(|e| {
+                    e.seq > since_seq
+                        && matches!(
+                            e.event,
+                            GameEvent::ZoneChanged { object, to: Zone::Battlefield, .. }
+                                if object == id
+                        )
+                })
+            };
+            if !awaited.contains(&id) || entered() {
+                push_unique(&mut ids, id);
+            }
         }
     }
 
@@ -361,7 +378,7 @@ pub(super) fn exec_capture_affected(
     then: &'static [Effect],
     op: Effect,
 ) -> Option<Pending> {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     let top_matches = res
         .subject
         .capture_frames
@@ -412,7 +429,7 @@ pub(super) fn exec_capture_affected(
                 saved_remembered_players,
                 phase: CapturePhase::RunningThen,
             });
-            let mut body = flatten(then);
+            let mut body = program(state, then);
             body.push(op);
             let next = res.pc + 1;
             res.effects.splice(next..next, body);
@@ -428,7 +445,7 @@ pub(super) fn exec_capture_affected(
     if then.is_empty() {
         if !first.is_empty() {
             let next = res.pc + 1;
-            res.effects.splice(next..next, flatten(first));
+            res.effects.splice(next..next, program(state, first));
         }
         return None;
     }
@@ -444,7 +461,7 @@ pub(super) fn exec_capture_affected(
             saved_remembered_players,
             phase: CapturePhase::RunningThen,
         });
-        let mut body = flatten(then);
+        let mut body = program(state, then);
         body.push(op);
         let next = res.pc + 1;
         res.effects.splice(next..next, body);
@@ -469,7 +486,7 @@ pub(super) fn exec_capture_affected(
             saved_found,
         },
     });
-    let mut body = flatten(first);
+    let mut body = program(state, first);
     body.push(op);
     let next = res.pc + 1;
     res.effects.splice(next..next, body);
@@ -484,7 +501,7 @@ pub(super) fn exec_capture_matching(
     then: &'static [Effect],
     op: Effect,
 ) -> Option<Pending> {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     let top_matches = res
         .subject
         .capture_frames
@@ -525,7 +542,7 @@ pub(super) fn exec_capture_matching(
         saved_remembered_players,
         phase: CapturePhase::RunningThen,
     });
-    let mut body = flatten(then);
+    let mut body = program(state, then);
     body.push(op);
     let next = res.pc + 1;
     res.effects.splice(next..next, body);
@@ -539,7 +556,7 @@ pub(super) fn exec_remember_targets_then(
     then: &'static [Effect],
     op: Effect,
 ) -> Option<Pending> {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     let top_matches = res
         .subject
         .capture_frames
@@ -583,7 +600,7 @@ pub(super) fn exec_remember_targets_then(
         saved_remembered_players,
         phase: CapturePhase::RunningThen,
     });
-    let mut body = flatten(then);
+    let mut body = program(state, then);
     body.push(op);
     let next = res.pc + 1;
     res.effects.splice(next..next, body);
@@ -631,7 +648,7 @@ pub(super) fn exec_for_each_remembered(
     effects: &'static [Effect],
     op: Effect,
 ) -> Option<Pending> {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     let resuming = res
         .subject
         .repeat_frames
@@ -771,6 +788,27 @@ pub(crate) fn remembered_owners(
         }
     }
     out
+}
+
+/// The remembered players who are opponents of `you`.
+pub(crate) fn remembered_opponents(
+    state: &GameState,
+    players: &[PlayerId],
+    you: PlayerId,
+) -> Vec<PlayerId> {
+    let mut out = remembered_players_live(state, players);
+    out.retain(|&p| state.is_opponent(p, you));
+    out
+}
+
+/// The players still in the game whom the memory does not name.
+pub(crate) fn unremembered_players(state: &GameState, players: &[PlayerId]) -> Vec<PlayerId> {
+    state
+        .players
+        .iter()
+        .map(|p| p.id)
+        .filter(|&p| !state.has_left(p) && !players.contains(&p))
+        .collect()
 }
 
 /// Deduplicated living seats of [`baylee_cards_dsl::PlayerRel::RememberedPlayer`]

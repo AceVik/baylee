@@ -42,6 +42,7 @@ card!(
         ),
         static_ability!(
             Filter::And(&[
+                Filter::CREATURE,
                 Filter::HasSubtype(subtypes::creature::SLIVER),
                 Filter::ControlledByYou,
                 Filter::Another
@@ -50,6 +51,7 @@ card!(
         ),
         static_ability!(
             Filter::And(&[
+                Filter::CREATURE,
                 Filter::HasSubtype(subtypes::creature::SLIVER),
                 Filter::ControlledByYou,
                 Filter::Another

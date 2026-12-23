@@ -1,4 +1,4 @@
-CostChoiceHeading = 选择额外费用
+CostChoiceHeading = 选择支付方式
 CostChoiceMana = 支付{ $mana }
 CostChoiceCreature = 牺牲一个生物
 CostChoiceArtifact = 牺牲一个神器
@@ -10,3 +10,4 @@ CostChoiceReveal = 展示手上一张{ $subtype }牌
 CostChoiceExileTwo = 从你的坟墓场放逐两张牌
 CostChoiceForage = 觅食
 CostChoiceBlight = 在己方生物上放{ $amount }个−1/−1指示物
+CostChoiceLoyalty = 从己方鹏洛客上移去1个忠诚指示物

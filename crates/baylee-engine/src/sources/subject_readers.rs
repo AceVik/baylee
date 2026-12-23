@@ -28,6 +28,12 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
                     || matches!(original, TargetSpec::ThisObject)
                     || subject_filter.is_some_and(|f| implicit_source && matches!(f, Filter::This))
             }
+            Effect::BecomeCopyUntilYourNextTurn {
+                subject, original, ..
+            } => {
+                matches!(subject, baylee_cards_dsl::TargetSlot::This)
+                    || matches!(original, TargetSpec::ThisObject)
+            }
             Effect::RedirectTargetSourceDamageThisTurn { source, to, .. } => {
                 matches!(source, TargetSpec::ThisObject)
                     || matches!(to, baylee_cards_dsl::DamageRedirectTo::ThisObject)
@@ -84,6 +90,7 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
                 subject: baylee_cards_dsl::DefinedObjects::Spec(target),
                 ..
             }
+            | Effect::JoinAttack(baylee_cards_dsl::DefinedObjects::Spec(target))
             | Effect::DiscardDefined {
                 cards: baylee_cards_dsl::DefinedObjects::Spec(target),
             }
@@ -104,6 +111,8 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
             | Effect::Goad { target }
             | Effect::Suspect { target }
             | Effect::Unsuspect { target }
+            | Effect::ConniveObject { target, .. }
+            | Effect::BecomeUnprepared { target }
             | Effect::AddTempModifier { target, .. }
             | Effect::GainControlEx { target, .. }
             | Effect::PutEachCounterKindFromSource { target }
@@ -191,6 +200,12 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
                     },
                 ..
             }
+            // The source is one of the two that move.
+            | Effect::MoveAndModify {
+                subject: baylee_cards_dsl::MoveSubject::SourceAndTargets(_),
+                ..
+            }
+            | Effect::ShuffleSourceAndTargetsIntoOwnersLibraries
             | Effect::DiscardDefined {
                 cards:
                     baylee_cards_dsl::DefinedObjects::AllInZone {
@@ -247,6 +262,7 @@ pub(super) fn refers_to_subject(effects: &'static [Effect], implicit_source: boo
             | Effect::ReflectNextChosenSourceDamage
             | Effect::MustBlockSourceIfAbleThisCombat
             | Effect::ExileSource
+            | Effect::ExileSourceHaunting
             | Effect::ExileSourceWithCounters { .. }
             | Effect::ExileSourceThenCastTransformed { .. }
             | Effect::TakklemaggotDeath
@@ -352,6 +368,7 @@ pub(super) fn moves_subject(effects: &'static [Effect]) -> bool {
             effect,
             Effect::TakklemaggotDeath
                 | Effect::ExileSource
+                | Effect::ExileSourceHaunting
                 | Effect::ExileSourceWithCounters { .. }
                 | Effect::MeldWithNamed { .. }
                 | Effect::MeldPair { .. }

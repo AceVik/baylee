@@ -204,6 +204,23 @@ fn wave23b_put_counters_divided_refusals() {
     }
 }
 
+/// A chapter that divides is written as the triggered ability it is, which
+/// the engine asks for the division; the chapters beside it keep their form.
+#[test]
+fn a_dividing_chapter_is_a_triggered_ability() {
+    let saga = read(
+        "Name:Saga Fixture\nManaCost:1 G\nTypes:Enchantment Saga\n\
+         K:Chapter:2:TrigCounters,TrigDraw\n\
+         SVar:TrigCounters:DB$ PutCounter | ValidTgts$ Creature.YouCtrl | CounterType$ P1P1 | CounterNum$ 3 | TargetMin$ 1 | TargetMax$ 3 | DividedAsYouChoose$ 3\n\
+         SVar:TrigDraw:DB$ Draw | NumCards$ 1",
+    );
+    assert!(
+        saga.abilities[0].starts_with("chapters!(&[1], &[Effect::PutCountersDivided {"),
+        "{saga:?}"
+    );
+    assert_eq!(saga.abilities[1], "chapter!(2, &[Effect::draw(1)])");
+}
+
 /// A trigger divides among whatever "any target" may be.
 #[test]
 fn a_trigger_divides_among_players_too() {

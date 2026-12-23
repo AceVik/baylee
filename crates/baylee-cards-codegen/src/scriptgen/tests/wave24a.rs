@@ -894,7 +894,7 @@ fn w20_divided_counters_and_modal_refusals() {
         revival.abilities
     );
 
-    // Clusters 1-3 & divided-counter hazards remain honestly refused:
+    // Cluster 1 & divided-counter hazards remain honestly refused:
     for bad in [
         // Cluster 1: dynamic Count$Compare modal count
         "Name:DynamicCharmCount\nManaCost:1 W\nTypes:Instant\n\
@@ -903,24 +903,28 @@ fn w20_divided_counters_and_modal_refusals() {
          SVar:DBDraw:DB$ Draw | Defined$ You | NumCards$ 1\n\
          SVar:X:Count$Compare Y GE1.2.1\n\
          SVar:Y:Count$Valid Creature.YouCtrl",
-        // Cluster 2: modal trigger choosing 2 modes
-        "Name:ModalTriggerTwo\nManaCost:3 R\nTypes:Creature\nPT:3/3\n\
-         T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigCharm\n\
-         SVar:TrigCharm:DB$ Charm | CharmNum$ 2 | Choices$ DBDmg,DBDraw\n\
-         SVar:DBDmg:DB$ DealDamage | Defined$ Opponent | NumDmg$ 2\n\
-         SVar:DBDraw:DB$ Draw | Defined$ You | NumCards$ 1",
-        // Cluster 3: modal trigger with MinCharmNum$ 0
-        "Name:ModalTriggerMinZero\nManaCost:2 U\nTypes:Creature\nPT:2/2\n\
-         T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigCharm\n\
-         SVar:TrigCharm:DB$ Charm | CharmNum$ 1 | MinCharmNum$ 0 | Choices$ DBDraw,DBGain\n\
-         SVar:DBDraw:DB$ Draw | Defined$ You | NumCards$ 1\n\
-         SVar:DBGain:DB$ GainLife | Defined$ You | LifeAmount$ 2",
         // Shambling Swarm RemovePhase$
         "Name:Shambling Swarm\nManaCost:1 B B B\nTypes:Creature Horror\nPT:3/3\n\
          T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self | Execute$ SwarmSpread\n\
          SVar:SwarmSpread:DB$ PutCounter | ValidTgts$ Creature | IsCurse$ True | CounterType$ M1M1 | CounterNum$ 3 | TargetMin$ 1 | TargetMax$ 3 | DividedAsYouChoose$ 3 | RemovePhase$ End of Turn",
     ] {
         assert!(refused_w24(bad), "must refuse:\n{bad}");
+    }
+
+    // A triggered ability chooses as many modes as it says.
+    for (chosen, says) in [
+        ("CharmNum$ 2", "TriggerModes::exactly(Amount::Fixed(2))"),
+        // One mode or none: none is a mode of its own.
+        ("CharmNum$ 1 | MinCharmNum$ 0", "mode!(&[])])"),
+    ] {
+        let read = read_w24(&format!(
+            "Name:ModalTrigger\nManaCost:3 R\nTypes:Creature\nPT:3/3\n\
+             T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigCharm\n\
+             SVar:TrigCharm:DB$ Charm | {chosen} | Choices$ DBGain,DBDraw\n\
+             SVar:DBGain:DB$ GainLife | Defined$ You | LifeAmount$ 2\n\
+             SVar:DBDraw:DB$ Draw | Defined$ You | NumCards$ 1"
+        ));
+        assert!(read.abilities[0].contains(says), "{:?}", read.abilities);
     }
 }
 

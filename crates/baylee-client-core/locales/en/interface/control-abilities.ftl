@@ -266,6 +266,14 @@ CrewWithPower = Crew { $power }: tap any number of your other untapped creatures
 # Arguments: power
 SaddleWithPower = Saddle { $power }: tap any number of your other untapped creatures with total power { $power } or more
 
+# A cost paid by tapping creatures with total power $power or more (teamwork N).
+# Arguments: power
+TapWithPower = Tap any number of your untapped creatures with total power { $power } or more
+
+# Beside that question: the total power of the creatures chosen so far, and the total they have to reach.
+# Arguments: have, need
+PowerTally = Total power chosen: { $have } of { $need }
+
 # Collect evidence N (CR 701.59a): exile cards from your graveyard with total mana value $mv or greater.
 # Arguments: mv
 CollectEvidenceWithManaValue = Collect evidence { $mv }: exile any number of cards with total mana value { $mv } or greater from your graveyard
@@ -273,6 +281,13 @@ CollectEvidenceWithManaValue = Collect evidence { $mv }: exile any number of car
 # Identifies the current target before asking whether to change it.
 # Arguments: position, total, target, question
 RetargetContext = Target { $position } of { $total }: { $target }. { $question }
+
+# A target question that comes once for each player or opponent ("for each
+# opponent, up to one target creature that player controls") and the one it is
+# about now: only what this player has may be chosen. Not to be read like
+# `ForPlayer`, which says for whom you decide.
+# Arguments: player, question
+TargetForPlayer = { $question } (only { $player }'s)
 
 # Identifies the original target without repeating selection instructions.
 # Arguments: position, total, target

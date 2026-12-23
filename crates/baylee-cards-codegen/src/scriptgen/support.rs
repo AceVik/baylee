@@ -46,6 +46,9 @@ pub fn refusal_reason(
     {
         return Some(unknown_line_reason(line));
     }
+    if super::lane_values::form_that_reads(script, cats, tokens).is_some() {
+        return None;
+    }
     let mut walk = FirstReason::default();
     walk_card(script, cats, tokens, &mut walk);
     walk.0
@@ -109,6 +112,7 @@ pub const SUPPORTED_APIS: &[&str] = &[
     "Counter",
     "PutCounter",
     "PutCounterAll",
+    "AddOrRemoveCounter",
     "RemoveCounter",
     "RemoveCounterAll",
     "Proliferate",
@@ -221,6 +225,7 @@ pub(super) fn asks_for_an_object(part: &str) -> bool {
         "ExilePermanent(",
         "PutCounterOnOther {",
         "RevealFromHand(",
+        "MoveCard(",
     ]
     .iter()
     .any(|kind| part.starts_with(kind))

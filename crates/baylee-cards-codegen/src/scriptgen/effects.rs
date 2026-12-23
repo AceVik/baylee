@@ -1,6 +1,7 @@
 //! Reading the effects that are more than one line: tokens, animation,
 //! pumps, zone changes and library searches.
 
+use super::copy_haste::CopyHaste;
 use super::{
     CLUE_TOKEN_SCRIPT, Chain, Params, Tx, card_type_const, color_word, keyword_const, pump_amount,
 };
@@ -69,7 +70,7 @@ impl Tx<'_> {
                 Some("DelayTriggerRemembered" | "DelayTriggerRememberedLKI")
                     if self.in_delayed && target.is_none() =>
                 {
-                    "Effect::SacrificeEvent"
+                    self.values_delayed_sacrifice()
                 }
                 Some(_) => return self.deny("a sacrifice naming `Defined`".to_string()),
             };
@@ -236,6 +237,9 @@ impl Tx<'_> {
             Some("True") => true,
             Some(other) => return self.deny(format!("token `TokenAttacking$ {other}`")),
         };
+        // "A token that's attacking", not tapped: the one effect that says how
+        // each token enters takes its size as well.
+        let has_sized_pt = has_sized_pt || (attacking && !tapped);
         let haste = if p.peek("PumpKeywords") == Some("Haste")
             && matches!(p.peek("PumpDuration"), Some("EOT" | "EndOfTurn"))
         {
@@ -414,7 +418,7 @@ impl Tx<'_> {
     /// three readers. The keys are read by the caller, because the corpus
     /// spells them differently (`TokenAmount$` against `Num$`) and that is
     /// the only difference between the two.
-    fn resolve_fixed_token_list(&self, stem: &str) -> Option<Vec<String>> {
+    pub(super) fn resolve_fixed_token_list(&self, stem: &str) -> Option<Vec<String>> {
         let Some(tokens) = self.tokens else {
             return self.deny("`Token` with no token scripts to read it against".to_string());
         };
@@ -918,6 +922,7 @@ impl Tx<'_> {
             && p.peek("KW").is_some_and(|kw| {
                 let t = kw.trim();
                 t == "Hexproof"
+                    || (t == "Shroud" && p.peek("Defined") == Some("You"))
                     || (!t.is_empty()
                         && t.split(" & ").all(|part| {
                             let part = part.trim();
@@ -936,6 +941,13 @@ impl Tx<'_> {
             let def = p.take("Defined")?;
             let kw = p.take("KW")?;
             p.take("IsCurse");
+            if kw.trim() == "Shroud" {
+                return (def == "You").then(|| {
+                    vec![format!(
+                        "Effect::continuous(&Filter::Any, Modifier::PlayerShroud {{ who: PlayerRel::You }}, {duration})"
+                    )]
+                });
+            }
             if kw.trim() == "Hexproof" {
                 return if def == "You" {
                     Some(vec![format!(
@@ -2478,6 +2490,9 @@ impl Tx<'_> {
             if let Some(effects) = self.wave29_effects_effect_api(p, target) {
                 return Some(effects);
             }
+            if let Some(effects) = self.lane_triggers2_cant_attack_yours(p, target) {
+                return Some(effects);
+            }
             *p = snap;
             *self.unclaimed.borrow_mut() = saved_unclaimed;
             self.body.statics.truncate(saved_statics_len);
@@ -3559,6 +3574,7 @@ impl Tx<'_> {
             return Some(fx);
         }
         match mode {
+            "Panharmonicon" => self.lane_mixed2_triggers_again(st, subject, duration),
             "CantBlockBy" => self.effect_cant_block_by(st, subject, duration),
             "MustAttack" => {
                 if let Some(az) = st.peek("AffectedZone")
@@ -3644,15 +3660,10 @@ impl Tx<'_> {
                 )])
             }
             "CantSearchLibrary" if subject == EffectSubject::Unbound => {
-                if !matches!(
-                    st.take("ValidPlayer").as_deref(),
-                    Some("Opponent" | "Player.Opponent")
-                ) || !st.exhausted()
-                {
-                    return None;
-                }
+                let who = self.effect_static_player(Some(&st.take("ValidPlayer")?), subject)?;
+                st.exhausted().then_some(())?;
                 Some(vec![format!(
-                    "Effect::continuous(&Filter::Any, Modifier::OpponentsCantSearch, {duration})"
+                    "Effect::continuous(&Filter::Any, Modifier::Rule(StaticRule::CantSearchLibraries {{ who: {who} }}), {duration})"
                 )])
             }
             "IgnoreLegendRule" if subject == EffectSubject::Unbound => {
@@ -3688,6 +3699,21 @@ impl Tx<'_> {
                 }
                 Some(vec![format!(
                     "Effect::continuous(&Filter::Any, Modifier::PlayersCantPlay(&Filter::LAND), {duration})"
+                )])
+            }
+            "CantPlayLand"
+                if matches!(subject, EffectSubject::Player(_))
+                    && st.peek("Player") == Some("Player.IsRemembered") =>
+            {
+                st.take("Player");
+                let EffectSubject::Player(who) = subject else {
+                    return None;
+                };
+                let whole_hand = !st.has("ValidCard") && !st.has("Origin");
+                (whole_hand && st.exhausted()).then_some(())?;
+                Some(vec![format!(
+                    "Effect::continuous(&Filter::Any, Modifier::Rule(StaticRule::CantPlayLands {{ \
+                     who: {who}, cards: &Filter::Any }}), {duration})"
                 )])
             }
             "CanAttackDefender" => {
@@ -3790,6 +3816,12 @@ impl Tx<'_> {
                 ) =>
             {
                 self.wave11_effect_cant_be_cast(st, subject, duration)
+            }
+            "CastWithFlash"
+                if subject == EffectSubject::Unbound
+                    && st.peek("ValidSA") == Some("Activated.Loyalty") =>
+            {
+                self.lane_effects_loyalty_any_time(st, duration)
             }
             "CastWithFlash" if subject == EffectSubject::Unbound => {
                 Self::wave3_cast_with_flash(st, duration)
@@ -4374,6 +4406,14 @@ impl Tx<'_> {
             return None;
         }
         let affected = st.take("Affected")?;
+        if st.peek("AddKeyword") == Some("CantSearchLibrary") {
+            st.take("AddKeyword");
+            let who = self.effect_static_player(Some(&affected), subject)?;
+            st.exhausted().then_some(())?;
+            return Some(vec![format!(
+                "Effect::continuous(&Filter::Any, Modifier::Rule(StaticRule::CantSearchLibraries {{ who: {who} }}), {duration})"
+            )]);
+        }
         if let Some(player_who) = match (subject, affected.as_str()) {
             (EffectSubject::Unbound, "You") => Some("PlayerRel::You"),
             (EffectSubject::Player(who), "Player.IsRemembered") => Some(who),
@@ -4388,6 +4428,10 @@ impl Tx<'_> {
                 {
                     st.take("SetMaxHandSize");
                     "Modifier::NoMaxHandSize".to_string()
+                } else if st.has("RaiseMaxHandSize") {
+                    let raise = st.take("RaiseMaxHandSize")?;
+                    let change = self.lane_filters_hand_size(None, Some(&raise))?;
+                    format!("Modifier::MaxHandSize {{ who: {player_who}, change: {change} }}")
                 } else if st.peek("AddKeyword") == Some("Hexproof") {
                     st.take("AddKeyword");
                     format!("Modifier::PlayerHexproof {{ who: {player_who} }}")
@@ -4494,7 +4538,8 @@ impl Tx<'_> {
         }
         match st.take("RemoveAllAbilities").as_deref() {
             None => {}
-            Some("True") => mods.push("Modifier::LoseAllAbilities".to_string()),
+            // First, or it takes away what the same line gives (CR 613.7).
+            Some("True") => mods.insert(0, "Modifier::LoseAllAbilities".to_string()),
             Some(_) => return None,
         }
         match st.take("Goad").as_deref() {
@@ -4502,9 +4547,24 @@ impl Tx<'_> {
             Some("True") => mods.push("Modifier::Goaded".to_string()),
             Some(_) => return None,
         }
+        // "It's a green Dinosaur": its creature types are gone (CR 205.1b).
+        let mut replaces_types = match st.take("RemoveCreatureTypes").as_deref() {
+            None => false,
+            Some("True") if st.has("AddType") => true,
+            Some(_) => return None,
+        };
         if let Some(types) = st.take("AddType") {
             for word in types.split('&').map(str::trim).filter(|s| !s.is_empty()) {
-                if word == "AllBasicLandType" {
+                if replaces_types
+                    && self
+                        .cats
+                        .const_path_of(SubtypeKind::Creature, word)
+                        .is_some()
+                {
+                    let path = self.cats.const_path(word)?;
+                    mods.push(format!("Modifier::ReplaceCreatureTypes({path})"));
+                    replaces_types = false;
+                } else if word == "AllBasicLandType" {
                     mods.push("Modifier::AllBasicLandTypes".to_string());
                 } else if let Some(tc) = super::card_type_const(word) {
                     mods.push(format!("Modifier::AddType({tc})"));
@@ -4519,6 +4579,9 @@ impl Tx<'_> {
                     return None;
                 }
             }
+        }
+        if replaces_types {
+            return None;
         }
         if let Some(raw_colors) = st.take("SetColor") {
             let cs = Self::parse_copy_colors(&raw_colors)?;
@@ -6377,13 +6440,22 @@ impl Tx<'_> {
             }
         };
         let affected = sp.take("Affected")?;
-        let Some((cast_only, spell_types, extra_filter)) =
+        let Some((mut cast_only, spell_types, extra_filter)) =
             self.parse_exile_affected(&affected, marker, allow_you_own)
         else {
             return self.deny(format!(
                 "exile play static ability with unsupported `Affected$ {affected}`"
             ));
         };
+        // `MayPlay$` is the script's word for both; the printed sentence says
+        // whether a land face may be played too (CR 305.1).
+        if !cast_only
+            && spell_types.is_none()
+            && desc_lower.contains("may cast")
+            && !desc_lower.contains("may play")
+        {
+            cast_only = true;
+        }
         let free = match sp.take("MayPlayWithoutManaCost").as_deref() {
             None | Some("False") => false,
             Some("True") => true,
@@ -6752,6 +6824,7 @@ impl Tx<'_> {
             return self.deny("a blink return ability with no `$` in it".into());
         };
         rp.drop_prose();
+        let (ret_api, mut rp, lands_tapped) = self.lane_triggers2_lands_tapped(ret_api, rp);
         if ret_api != "ChangeZone"
             || !matches!(
                 rp.take("Defined").as_deref(),
@@ -6791,6 +6864,14 @@ impl Tx<'_> {
                 return self.deny(format!("unclaimed parameter `Cleanup.{key}`"));
             }
         }
+        if lands_tapped {
+            return Some(vec![
+                format!("Effect::exile({blink_target})"),
+                "Effect::AtNextEndStepIfStillExiled { effects: \
+                 &[Effect::ReturnExiledGroupLandsTapped] }"
+                    .to_string(),
+            ]);
+        }
         Some(vec![if tapped {
             "Effect::ExileAndReturnTappedAtEndStep".to_string()
         } else {
@@ -6819,11 +6900,13 @@ impl Tx<'_> {
     }
 
     pub(super) fn has_linked_exile_reader(&self) -> bool {
-        self.svars.values().any(|s| {
-            s.contains("Defined$ ExiledWith")
-                || s.contains(".ExiledWithSource")
-                || s.contains("+ExiledWithSource")
-        }) || self.oracle.to_ascii_lowercase().contains("exiled with ")
+        self.static_reads_exiled_with
+            || self.svars.values().any(|s| {
+                s.contains("Defined$ ExiledWith")
+                    || s.contains(".ExiledWithSource")
+                    || s.contains("+ExiledWithSource")
+            })
+            || self.oracle.to_ascii_lowercase().contains("exiled with ")
     }
 
     /// Whether every line that reads this card's linked exile is the plain
@@ -7863,13 +7946,16 @@ impl Tx<'_> {
             // "Return target creature card from your graveyard to the
             // battlefield" (Resurrection): it enters under the control of
             // the player whose effect put it there (CR 110.2a), which is
-            // `owner_control: false`. A line that says otherwise carries a
-            // key (`GainControl$`, `WithCountersType$`) this does not claim.
+            // `owner_control: false`. Out of another player's graveyard the
+            // sentence has to name the controller: `GainControl$ True` is
+            // "under your control", and its absence "under its owner's
+            // control" (Bilbo, Unexpected Adventurer).
             ("Graveyard", "Battlefield", false)
                 if target.starts_with("TargetSpec::CardInGraveyard") =>
             {
                 let owner_control = match p.take("GainControl").as_deref() {
-                    None | Some("True") => false,
+                    None => !target.ends_with("PlayerRel::You)"),
+                    Some("True") => false,
                     Some("False") => true,
                     Some(gain) => {
                         return self.deny(format!("`ChangeZone` with `GainControl$ {gain}`"));
@@ -8499,7 +8585,7 @@ impl Tx<'_> {
         saw_any.then(|| alts.join(","))
     }
 
-    fn is_permanent_card_filter(valid: &str) -> bool {
+    pub(super) fn is_permanent_card_filter(valid: &str) -> bool {
         let mut any = false;
         for alt in valid.split(',').map(str::trim) {
             if alt.is_empty() {
@@ -9799,8 +9885,9 @@ impl Tx<'_> {
         } else {
             base_find.clone()
         };
-        // "You may search" and "search for up to two" are both this flag:
-        // the player may end up with fewer cards than `finds` allows.
+        // "You may search" and "search for up to two" are both this flag: the
+        // player may end up with fewer cards than `finds` allows. The question
+        // a "may" asks first is put around the search in `offered_search`.
         let optional = match p.take("Optional").as_deref() {
             None => false,
             Some("True") => true,
@@ -10422,7 +10509,7 @@ impl Tx<'_> {
         up_to: bool,
     ) -> Option<bool> {
         if count <= 1 {
-            return Some(optional);
+            return Some(optional || (!mandatory && self.offers_its_one_search_later()));
         }
         let branch_opt = optional || (!mandatory && up_to);
         if branch_opt || (mandatory && filter == "Filter::Any") {
@@ -11069,6 +11156,15 @@ impl Tx<'_> {
         if let Some(expr) = self.wave30_top_amount_ext(trimmed, &resolved) {
             return Some(expr);
         }
+        if let Some(expr) = self.lane_filter_amount(&resolved) {
+            return Some(expr);
+        }
+        if let Some(expr) = self.values_amount_last(&resolved) {
+            return Some(expr);
+        }
+        if let Some(expr) = self.lane_filters_amount(&resolved) {
+            return Some(expr);
+        }
         *self.unclaimed.borrow_mut() = after_unclaimed;
         None
     }
@@ -11100,6 +11196,9 @@ impl Tx<'_> {
             .wave6_count_expr_depth(&resolved, 0)
             .or_else(|| self.wave28b_amount_ext(body, &resolved))
             .or_else(|| self.wave29b_amount_ext(body, &resolved))
+            // Asked first: it counts this card's own counters as it last was.
+            .or_else(|| self.values_amount_last(&resolved))
+            .or_else(|| self.wave28_damage_draw_amount_ext(body, &resolved))
         {
             return Some(if neg {
                 format!("Amount::Negated(&{expr})")
@@ -11336,6 +11435,7 @@ impl Tx<'_> {
                             | "BecomeMonstrous"
                             | "BecomesMonstrous"
                             | "Scry"
+                            | "CounterAddedAll"
                     )
                 ) =>
             {
@@ -11441,7 +11541,10 @@ impl Tx<'_> {
                 self.wave6_count_expr_depth(&inner, depth + 1)
                     .or_else(|| self.amount_or_count(svar_name.trim()))?
             }
-        } else if let Some(expr) = self.wave6_count_base(base_raw) {
+        } else if let Some(expr) = self
+            .wave6_count_base(base_raw)
+            .or_else(|| self.values_amount(base_raw))
+        {
             expr
         } else if op_raw.is_some() {
             self.amount_or_count(base_raw)?
@@ -11518,6 +11621,7 @@ impl Tx<'_> {
         None
     }
 
+    #[allow(clippy::too_many_lines)]
     pub(super) fn copy_mods(
         &mut self,
         p: &mut Params,
@@ -11526,9 +11630,15 @@ impl Tx<'_> {
         let mut mods = Vec::new();
         let remove_card_types = match p.take("RemoveCardTypes").as_deref() {
             None | Some("False") => false,
-            Some("True") if !p.has("RemoveSubTypes") => true,
+            Some("True") => true,
             Some(_) => return None,
         };
+        // "And he's a [subtypes] creature", with no word of his other types.
+        let remove_subtypes = match p.peek("RemoveSubTypes") {
+            Some("True") if remove_card_types => p.take("RemoveSubTypes").is_some(),
+            _ => false,
+        };
+        let mut only_subtypes = Vec::new();
         if let Some(types) = p.take("AddTypes") {
             let mut card_types = Vec::new();
             for word in types
@@ -11542,7 +11652,11 @@ impl Tx<'_> {
                     mods.push(format!("CopyMod::AddSupertype({st})"));
                 } else {
                     let path = self.cats.const_path(word)?;
-                    mods.push(format!("CopyMod::AddSubtype({path})"));
+                    if remove_subtypes {
+                        only_subtypes.push(path);
+                    } else {
+                        mods.push(format!("CopyMod::AddSubtype({path})"));
+                    }
                 }
             }
             if remove_card_types {
@@ -11551,6 +11665,12 @@ impl Tx<'_> {
                     .map(str::to_string)
                     .reduce(|acc, t| format!("{acc}.union({t})"))?;
                 mods.push(format!("CopyMod::SetTypes({mask})"));
+                if remove_subtypes {
+                    mods.push(format!(
+                        "CopyMod::SetSubtypes(&[{}])",
+                        only_subtypes.join(", ")
+                    ));
+                }
             } else {
                 for ct in card_types {
                     mods.push(format!("CopyMod::AddType({ct})"));
@@ -11731,7 +11851,7 @@ impl Tx<'_> {
         Some(mana)
     }
 
-    fn take_copy_permanent_riders(p: &mut Params) -> Option<(bool, bool, bool, &'static str)> {
+    fn take_copy_permanent_riders(p: &mut Params) -> Option<(bool, bool, CopyHaste, &'static str)> {
         let tapped = match p
             .take("TokenTapped")
             .or_else(|| p.take("Tapped"))
@@ -11746,14 +11866,7 @@ impl Tx<'_> {
             Some("True") => true,
             Some(_) => return None,
         };
-        let haste_until_eot = match (
-            p.take("PumpKeywords").as_deref(),
-            p.take("PumpDuration").as_deref(),
-        ) {
-            (None, None) => false,
-            (Some("Haste"), None | Some("EOT" | "UntilEndOfTurn")) => true,
-            _ => return None,
-        };
+        let haste_until_eot = CopyHaste::take(p)?;
         let cleanup = match p.take("AtEOT").or_else(|| p.take("AtEOTTrig")).as_deref() {
             None => "CopyCleanup::None",
             Some("Sacrifice") => "CopyCleanup::SacrificeAtNextEndStep",
@@ -11807,13 +11920,32 @@ impl Tx<'_> {
                 Some(raw) => self.amount_or_count_ext(&raw)?,
             }
         };
+        // `AtEOTTrig$` is an ability of the copy itself ("except it has […]
+        // \"At the beginning of the end step, sacrifice this token\""):
+        // whoever controls the token by then has the trigger, and a copy of the
+        // token has the ability too (CR 707.9a). `AtEOT$` is the delayed
+        // ability of whoever made the token.
+        let own_ending = match (p.peek("AtEOT"), p.peek("AtEOTTrig")) {
+            (None, Some("Sacrifice")) => Some("Effect::SacrificeSelf"),
+            (None, Some("Exile")) => Some("Effect::exile(TargetSpec::ThisObject)"),
+            _ => None,
+        };
+        if own_ending.is_some() {
+            p.take("AtEOTTrig");
+        }
         let (tapped, attacking, haste_until_eot, cleanup) = Self::take_copy_permanent_riders(p)?;
         let optional = match p.take("Optional").as_deref() {
             None | Some("False") => false,
             Some("True") => true,
             Some(_) => return None,
         };
-        let mods = self.copy_mods(p, false)?;
+        let mut mods = self.copy_mods(p, false)?;
+        if let Some(ending) = own_ending {
+            mods.push(format!(
+                "CopyMod::GrantAbility(&triggered!(Trigger::StepBegin {{ step: StepKind::End, \
+                 whose: PlayerRel::EachPlayer }}, &[{ending}]))"
+            ));
+        }
         let mods_list = mods.join(", ");
         let populate = match p.take("Populate").as_deref() {
             None | Some("False") => false,
@@ -11873,11 +12005,11 @@ impl Tx<'_> {
         };
         if let Some(filter) = choose_filter {
             return Some(wrap(&|amt| {
-                format!(
+                haste_until_eot.on(&format!(
                     "Effect::ChooseAndCreateTokenCopy {{ filter: &{filter}, amount: {amt}, \
                      mods: &[{mods_list}], tapped: {tapped}, attacking: {attacking}, \
                      haste_until_eot: {haste_until_eot}, cleanup: {cleanup} }}"
-                )
+                ))
             }));
         }
         let controller = match p.take("Controller").as_deref() {
@@ -11921,6 +12053,17 @@ impl Tx<'_> {
             {
                 "TargetSpec::Object(&Filter::AttachedToBySource)".to_string()
             }
+            // "A copy of that card", exiled a line before.
+            Some("Remembered") if target.is_none() && self.exiled_the_event_card == Some(true) => {
+                "TargetSpec::EventObject".to_string()
+            }
+            // "A copy of that creature" is the creature as it died, and the
+            // exile moved the event's object on.
+            Some(def)
+                if self.exiled_the_event_card.is_some() && self.is_event_object_defined(def) =>
+            {
+                return self.deny("a copy of what died after its card was exiled".to_string());
+            }
             Some(def)
                 if (target.is_none() || targets_a_player) && self.is_event_object_defined(def) =>
             {
@@ -11945,14 +12088,15 @@ impl Tx<'_> {
             return None;
         }
         Some(wrap(&|amt| {
-            format!(
+            haste_until_eot.on(&format!(
                 "Effect::CreateTokenCopy {{ target: {copy_target}, controller: {controller}, \
                  amount: {amt}, mods: &[{mods_list}], tapped: {tapped}, attacking: {attacking}, \
                  haste_until_eot: {haste_until_eot}, cleanup: {cleanup} }}"
-            )
+            ))
         }))
     }
 
+    #[allow(clippy::too_many_lines)]
     pub(super) fn become_copy_effect(
         &mut self,
         p: &mut Params,
@@ -11966,9 +12110,10 @@ impl Tx<'_> {
         if !matches!(p.take("CloneZone").as_deref(), None | Some("Battlefield")) {
             return None;
         }
-        let until_eot = match p.take("Duration").as_deref() {
-            None | Some("Permanent") => false,
-            Some("UntilEndOfTurn") => true,
+        let (until_eot, until_your_next_turn) = match p.take("Duration").as_deref() {
+            None | Some("Permanent") => (false, false),
+            Some("UntilEndOfTurn") => (true, false),
+            Some("UntilYourNextTurn") => (false, true),
             Some(_) => return None,
         };
         let optional = match p.take("Optional").as_deref() {
@@ -11993,6 +12138,19 @@ impl Tx<'_> {
         let clone_target = p.take("CloneTarget");
         let defined = p.take("Defined");
         let (subject, subject_filter, original, original_is_second) = if second_target_here {
+            if let Some(slots) = Self::values_second_becomes_first(
+                clone_target.as_deref(),
+                defined.as_deref(),
+                target,
+                until_your_next_turn,
+            ) {
+                let mods = mods.join(", ");
+                return (!optional).then(|| {
+                    vec![format!(
+                        "Effect::BecomeCopyUntilYourNextTurn {{ {slots}, mods: &[{mods}] }}"
+                    )]
+                });
+            }
             if clone_target.as_deref() != Some("ParentTarget") || defined.is_some() {
                 return None;
             }
@@ -12041,12 +12199,22 @@ impl Tx<'_> {
         } else {
             return None;
         };
-        let effect = format!(
-            "Effect::BecomeCopy {{ subject: {subject}, subject_filter: {subject_filter}, \
-             original: {original}, original_is_second_target: {original_is_second}, \
-             until_eot: {until_eot}, mods: &[{}] }}",
-            mods.join(", ")
-        );
+        let mods = mods.join(", ");
+        let effect = if until_your_next_turn {
+            if subject_filter != "None" {
+                return None;
+            }
+            format!(
+                "Effect::BecomeCopyUntilYourNextTurn {{ subject: {subject}, original: {original}, \
+                 original_is_second_target: {original_is_second}, mods: &[{mods}] }}"
+            )
+        } else {
+            format!(
+                "Effect::BecomeCopy {{ subject: {subject}, subject_filter: {subject_filter}, \
+                 original: {original}, original_is_second_target: {original_is_second}, \
+                 until_eot: {until_eot}, mods: &[{mods}] }}"
+            )
+        };
         Some(vec![if optional {
             format!("Effect::MayDo {{ effects: &[{effect}] }}")
         } else {
@@ -12482,9 +12650,6 @@ impl Tx<'_> {
     ) -> Option<Vec<String>> {
         let who =
             self.wave11_player_of_line(p.take("Defined").as_deref(), target, targets_a_player)?;
-        if who != "PlayerRel::You" {
-            return self.deny("`Amass` for somebody other than you".to_string());
-        }
         let raw_type = p.take("Type")?;
         let subtype = self
             .cats
@@ -12498,10 +12663,17 @@ impl Tx<'_> {
         };
         let raw_num = p.take("Num")?;
         let amount = self.amount_or_count_ext(&raw_num)?;
-        Some(vec![format!(
+        let amass = format!(
             "Effect::Amass {{ token: &generated_tokens::{}, subtype: {subtype}, amount: {amount} }}",
             body.constant
-        )])
+        );
+        if who == "PlayerRel::You" {
+            return Some(vec![amass]);
+        }
+        let Some(effect) = Self::lane_effects_as_player(who, &amount, &amass) else {
+            return self.deny("`Amass` for somebody other than you".to_string());
+        };
+        Some(vec![effect])
     }
 
     /// `DB$/AB$/SP$ BecomeMonarch` (CR 724.1): one player becomes the monarch.
@@ -12583,6 +12755,17 @@ impl Tx<'_> {
             } else {
                 effect
             }]);
+        }
+        if attr == "Prepared" && activate.as_deref() == Some("False") && !optional {
+            let named = self.resolve_suspect_target(
+                defined.as_deref(),
+                target.filter(|_| single_target),
+                targets_here,
+                object_target,
+            )?;
+            return Some(vec![format!(
+                "Effect::BecomeUnprepared {{ target: {named} }}"
+            )]);
         }
         if activate.is_some_and(|v| v != "True") {
             return None;
@@ -13937,7 +14120,7 @@ impl Tx<'_> {
             *p = probe;
             *sub = trailing;
             return Some(vec![format!(
-                "Effect::CaptureAffected {{                  first: &[Effect::RepeatEach {{ domain: RepeatDomain::EachPlayer,                  effects: &[Effect::SacrificeFilter {{ who: PlayerRel::EventPlayer,                  filter: &{sac_name} }}] }}],                  then: &[Effect::IfCondition {{ condition: Condition::AmountCompare {{                  left: &Amount::ThisWayBy {{ what: ThisWay::SacrificedCount, who: PlayerRel::You }},                  op: AmountCmp::AtLeast, right: &Amount::Fixed(1) }},                  then: &[Effect::create_token(&generated_tokens::{}, 1)],                  otherwise: &[] }}] }}",
+                "Effect::CaptureAffected {{                  first: &[Effect::RepeatEach {{ domain: RepeatDomain::EachPlayer,                  effects: &[Effect::SacrificeFilter {{ who: PlayerRel::EventPlayer,                  filter: &{sac_name} }}] }}],                  then: &[Effect::IfCondition {{ condition: Condition::AmountCompare {{                  left: &Amount::ThisWayBy {{ what: ThisWay::SacrificedCount, who: PlayerRel::You }},                  op: AmountCmp::AtLeast, right: &Amount::Fixed(1) }},                  then: &[Effect::CreateToken {{ token: &generated_tokens::{} }}],                  otherwise: &[] }}] }}",
                 tok_body.constant
             )]);
         }
@@ -15011,6 +15194,10 @@ impl Tx<'_> {
     ) -> Option<()> {
         let saved_unclaimed = self.unclaimed.borrow().clone();
         let saved_statics_len = self.body.statics.len();
+        if let Some(effects) = self.lane_filters_each_loses_and_you_gain(&p) {
+            chain.effects.extend(effects);
+            return self.chain_sub_ability(sub.map(str::to_string), chain);
+        }
         if let Some(effects) = self.repeat_each_effect(p.clone(), sub, chain) {
             chain.effects.extend(effects);
             return Some(());
@@ -15180,9 +15367,9 @@ impl Tx<'_> {
         }
         let body_effects = self.compile_wave8_scoped_chain(&repeat_sub, scope, None, false)?;
         if change_zone_table
-            && !body_effects
-                .iter()
-                .all(|e| e.starts_with("Effect::CreateToken"))
+            && !body_effects.iter().all(|e| {
+                e.starts_with("Effect::CreateToken") || e.starts_with("Effect::AttacksWhom")
+            })
         {
             return self.deny("`RepeatEach` with `ChangeZoneTable$ True`".to_string());
         }
@@ -15577,6 +15764,10 @@ impl Tx<'_> {
                     )
                 {
                     *v = "TriggeredPlayer".to_string();
+                } else if matches!(k.as_str(), "TokenAttacking" | "Attacking") {
+                    *v = v
+                        .replace("RememberedPlayer", "Remembered")
+                        .replace("Remembered", "TriggeredPlayer");
                 } else if api == "ChooseCard" && k == "Choices" {
                     if v.contains("RememberedPlayerCtrl") {
                         *v = v.replace("RememberedPlayerCtrl", "TriggeredPlayerCtrl");
@@ -16298,7 +16489,9 @@ impl Tx<'_> {
                 .filter(|a| !a.is_empty())
             {
                 let rel = match atom {
-                    "TargetedPlayerCtrl" if targets_a_player => Some("PlayerRel::Chosen"),
+                    "TargetedPlayerCtrl" | "ControlledBy Targeted" if targets_a_player => {
+                        Some("PlayerRel::Chosen")
+                    }
                     "TriggeredPlayerCtrl" if self.trigger_mode.is_some() => {
                         Some("PlayerRel::EventPlayer")
                     }
@@ -17289,6 +17482,7 @@ impl Tx<'_> {
                     )
                 }
                 "Mana" => self.parley_mana_step(&mut sp, reveal_who)?,
+                "PumpAll" => self.values_parley_pump(&mut sp, reveal_who)?,
                 "GainLife" => {
                     let who = self.player_rel(sp.take("Defined").as_deref())?;
                     let amt = self.parley_valid_amount(&sp.take("LifeAmount")?, reveal_who)?;
@@ -19806,7 +20000,7 @@ impl Tx<'_> {
         false
     }
 
-    fn split_top_level_items(s: &str) -> Vec<&str> {
+    pub(super) fn split_top_level_items(s: &str) -> Vec<&str> {
         let mut out = Vec::new();
         let mut depth = 0usize;
         let mut start = 0usize;
@@ -20011,12 +20205,12 @@ impl Tx<'_> {
                 *sub = Some(aname);
             }
         }
-        let copy_fx = format!(
+        let copy_fx = haste_until_eot.on(&format!(
             "Effect::CreateTokenCopy {{ target: {tgt}, controller: {controller}, amount: {amount}, \
              mods: &[{}], tapped: {tapped}, attacking: {attacking}, \
              haste_until_eot: {haste_until_eot}, cleanup: {cleanup} }}",
             mods.join(", ")
-        );
+        ));
         Some(vec![
             format!("Effect::exile({tgt})"),
             format!(
@@ -20122,7 +20316,8 @@ impl Tx<'_> {
             if let Some(eot) = at_eot.as_deref() {
                 let delayed_fx = match eot {
                     "Hand" => "Effect::ReturnToHand { target: TargetSpec::EventObject }",
-                    "Sacrifice" | "SacrificeCtrl" => "Effect::SacrificeEvent",
+                    "Sacrifice" => super::lane_values::SACRIFICE_IT,
+                    "SacrificeCtrl" => "Effect::SacrificeEvent",
                     "Exile" => "Effect::exile(TargetSpec::EventObject)",
                     _ => return None,
                 };

@@ -10,9 +10,14 @@ fn trigger_limits_require_the_right_event_or_resolution_history() {
     assert!(ability.contains("Trigger::GainsLife(PlayerRel::You)"));
     assert!(ability.contains("once_per_turn = true"));
 
-    let script = life_gain.replace(" | Execute$", " | FirstTime$ True | Execute$");
-    let reason = refusal_reason(&parse(&script), &cats(), None);
-    assert!(reason.is_some_and(|reason| reason.contains("LifeGained.FirstTime")));
+    // "For the first time each turn" is part of the event and no limit on the
+    // ability, which another copy of it would have for itself.
+    let first = life_gain.replace(" | Execute$", " | FirstTime$ True | Execute$");
+    let ability = &read(&first).abilities[0];
+    assert!(
+        ability.contains("Trigger::LifeFirstTimeEachTurn { who: PlayerRel::You, loses: false }")
+    );
+    assert!(!ability.contains("once_per_turn"));
 }
 
 const DO_IT_ONCE: &str = "Name:Patient Observer\nTypes:Enchantment\n\

@@ -33,22 +33,27 @@ card!(
         static_ability!(
             Filter::Or(&[
                 Filter::And(&[
+                    Filter::CREATURE,
                     Filter::HasSubtype(subtypes::creature::BEAST),
                     Filter::ControlledByYou
                 ]),
                 Filter::And(&[
+                    Filter::CREATURE,
                     Filter::HasSubtype(subtypes::creature::CAMEL),
                     Filter::ControlledByYou
                 ]),
                 Filter::And(&[
+                    Filter::CREATURE,
                     Filter::HasSubtype(subtypes::creature::HORSE),
                     Filter::ControlledByYou
                 ]),
                 Filter::And(&[
+                    Filter::CREATURE,
                     Filter::HasSubtype(subtypes::creature::ELEPHANT),
                     Filter::ControlledByYou
                 ]),
                 Filter::And(&[
+                    Filter::CREATURE,
                     Filter::HasSubtype(subtypes::creature::WOLF),
                     Filter::ControlledByYou
                 ])
@@ -58,22 +63,27 @@ card!(
         static_ability!(
             Filter::Or(&[
                 Filter::And(&[
+                    Filter::CREATURE,
                     Filter::HasSubtype(subtypes::creature::BEAST),
                     Filter::ControlledByYou
                 ]),
                 Filter::And(&[
+                    Filter::CREATURE,
                     Filter::HasSubtype(subtypes::creature::CAMEL),
                     Filter::ControlledByYou
                 ]),
                 Filter::And(&[
+                    Filter::CREATURE,
                     Filter::HasSubtype(subtypes::creature::HORSE),
                     Filter::ControlledByYou
                 ]),
                 Filter::And(&[
+                    Filter::CREATURE,
                     Filter::HasSubtype(subtypes::creature::ELEPHANT),
                     Filter::ControlledByYou
                 ]),
                 Filter::And(&[
+                    Filter::CREATURE,
                     Filter::HasSubtype(subtypes::creature::WOLF),
                     Filter::ControlledByYou
                 ])

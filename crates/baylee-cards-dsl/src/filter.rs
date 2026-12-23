@@ -11,7 +11,8 @@ use baylee_core::ids::SubtypeId;
 use baylee_core::types::{SupertypeSet, TypeSet};
 
 /// A predicate over game objects.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+#[part(Filter)]
 pub enum Filter {
     /// A spell whose kicker cost was paid or has been announced for this cast.
     Kicked,
@@ -218,7 +219,10 @@ pub enum Filter {
     /// inner filter matches, read with the same "you" (Invoke Prejudice:
     /// "a creature spell that doesn't share a color with a creature you
     /// control" is `Not(SharesAColorWith(&YOUR_CREATURE))`). A colourless
-    /// object shares a colour with nothing (CR 105.2c).
+    /// object shares a colour with nothing (CR 105.2c). The object itself is
+    /// one of the permanents compared, where the inner filter takes it in:
+    /// "creatures that share a color with equipped creature" include the
+    /// equipped one (Konda's Banner).
     SharesAColorWith(&'static Filter),
     /// Shares at least one creature subtype with your commander (Path of
     /// Ancestry's scry rider).
@@ -377,6 +381,7 @@ pub enum Filter {
     CouldHaveAttackedThisTurn,
     /// Its controller controls a permanent matching the inner filter
     /// (Seasinger: "target creature whose controller controls an Island").
+    /// [`Self::This`] and [`Self::Another`] inside it speak of the source.
     ControllerControls(&'static Filter),
     /// Was tapped this turn to pay an activation cost of the source permanent
     /// (Vodalian War Machine: "each Merfolk tapped this turn to pay its cost").
@@ -408,7 +413,7 @@ pub enum Filter {
     /// Shares at least one creature type with an object matching the inner
     /// filter (`&Filter::This` for Mistform Warchief's "creature spells you
     /// cast that share a creature type with this creature", or a battlefield
-    /// filter for Coat of Arms).
+    /// filter), the object itself among them as in [`Self::SharesAColorWith`].
     SharesCreatureTypeWith(&'static Filter),
     /// Has the color chosen earlier in the current resolution (`Effect::ChooseColor`,
     /// CR 608.2d), falling back to the source permanent's persistent chosen color
@@ -687,6 +692,168 @@ pub enum Filter {
         /// With a promise.
         promised: &'static Filter,
     },
+    /// Dealt damage this turn to a player the relation names, as the object
+    /// it is now (CR 400.7), in combat or not: "target creature that dealt
+    /// damage to you this turn" (*Reciprocate*) and, about the source itself,
+    /// "if this creature dealt damage to an opponent this turn" (*Dunerider
+    /// Outlaw*). An opponent who has left the game was dealt the damage all
+    /// the same (CR 800.4a). Appended to preserve replay identities.
+    DealtDamageToPlayerThisTurn(crate::effect::PlayerRel),
+    /// Has toxic, whatever the number (CR 702.164a): "creature you control
+    /// with toxic" (*Necrogen Rotpriest*). Read off the abilities the object
+    /// has now, so one that lost them has none. Appended to preserve replay
+    /// identities.
+    HasToxic,
+    // Lane filters.
+    /// Goaded (CR 701.15b): "a goaded creature". The designation a spell or
+    /// ability gave this incarnation, or a static ability that says it is
+    /// goaded; a permanent that left the battlefield answers as it last was
+    /// there. Appended to preserve replay identities.
+    Goaded,
+    /// Renowned (CR 702.112b): "a renowned creature you control". Appended to
+    /// preserve replay identities.
+    Renowned,
+    /// A suspended card (CR 702.62b): in exile, with suspend and with a time
+    /// counter on it. Appended to preserve replay identities.
+    Suspended,
+    /// A "transformed permanent" (CR 701.27g): a double-faced permanent with
+    /// its back face up, however it got there and whichever kind of
+    /// double-faced card it is. Never a permanent that is several cards
+    /// (melded, merged), nor a copy that is represented by a single-faced
+    /// card. Appended to preserve replay identities.
+    Transformed,
+    /// A spell cast using teamwork: its teamwork cost was paid as it was cast
+    /// (`CostPart::Teamwork`). Asked of a spell on the stack.
+    CastUsingTeamwork,
+    /// Attacking alone (CR 506.5): attacking while no other creature is,
+    /// however many were declared. Appended to preserve replay identities.
+    AttackingAlone,
+    /// A permanent another matching permanent is attached to: "a creature
+    /// with a Communicator attached to it". The other way round is
+    /// [`Self::AttachedTo`]. Appended to preserve replay identities.
+    HasAttached(&'static Filter),
+    /// One or more mana symbols of this color in the mana cost (CR 107.4),
+    /// a hybrid symbol among them. Appended to preserve replay identities.
+    ColorInManaCost(baylee_core::color::Color),
+    /// Dealt combat damage since it became this permanent: "as long as they
+    /// haven't dealt combat damage yet" is its negation. Appended to preserve
+    /// replay identities.
+    HasDealtCombatDamage,
+    /// Has the same name (`CR 201.2`) as a permanent on the battlefield that
+    /// matches the inner filter, which is read for the same player: "a card
+    /// with the same name as a legendary permanent you control" (Key to the
+    /// Side-Door). A nameless object shares a name with nothing (CR 201.2a).
+    /// Lane "faults", appended to preserve replay identities.
+    SharesNameWithPermanent(&'static Filter),
+    // Lane "triggers2", appended to preserve replay identities.
+    /// Attacking what [`DefenderIs`] describes (CR 508.1b), and nothing else:
+    /// a creature attacking a planeswalker or a battle does not attack its
+    /// controller or protector. As the filter of
+    /// [`Trigger::Attacks`](crate::Trigger::Attacks) it is "whenever a creature
+    /// attacks one of your opponents" and "whenever equipped creature attacks
+    /// the monarch" (CR 508.3a), asked as the creature is declared.
+    AttackingDefender(DefenderIs),
+    /// Has the prepared designation (CR 723.3a).
+    Prepared,
+    /// A spell that matches, cast when its caster had already cast exactly
+    /// `n - 1` matching spells this turn: "your fourth noncreature spell each
+    /// turn". [`Self::FirstMatchingSpellThisTurn`] for any number, with the
+    /// same memory of the spells cast before it.
+    NthMatchingSpellThisTurn(u8, &'static Filter),
+    // Lane mixed2.
+    /// Has toughness at most an amount: "all creatures with toughness less than
+    /// or equal to the number of Islands you control" (*Engulf the Shore*). An
+    /// object without a toughness never matches. Appended to preserve replay
+    /// identities.
+    ToughnessAtMostAmount(&'static crate::Amount),
+    /// Has toughness at least an amount; under [`Self::Not`] "with toughness less
+    /// than this creature's toughness" (*Thunderkin Awakener*). An object without
+    /// a toughness never matches. Appended to preserve replay identities.
+    ToughnessAtLeastAmount(&'static crate::Amount),
+    /// An activated or a triggered ability on the stack whose exact source
+    /// matches this filter: "target activated or triggered ability you control
+    /// from an artifact source" (*Scientist Supreme of A.I.M.*). The source is
+    /// read as it is, or as it last existed (CR 113.7a). Appended to preserve
+    /// replay identities.
+    AbilityFrom(&'static Filter),
+    /// A triggered ability on the stack whose exact source matches this filter:
+    /// "target triggered ability you control" (*Strionic Resonator*). Under
+    /// [`Self::Any`] the source is not asked for, so an ability without one, as
+    /// an emblem's or the game's own, is matched too. Appended to preserve replay
+    /// identities.
+    TriggeredAbilityFrom(&'static Filter),
+    /// An object "you've put" a counter of this kind on this turn, or any
+    /// counter for `None` (*Kid Loki*, *La Forge, Thoughtful as Ever*): the
+    /// player who put it is "you" (CR 122.6, counters it entered with
+    /// included), and the object is still the one that got it (CR 400.7). It
+    /// need not have the counter any more. Appended to preserve replay
+    /// identities.
+    YouPutCounterOnThisTurn(Option<crate::CounterKind>),
+    /// Has a base power that compares so with a number: "with base power 1"
+    /// (*Zinnia, Valley's Voice*). Base power is the power before anything that
+    /// changes it without setting it: +X/+Y effects, counters and a switch
+    /// (CR 208.4b, layers 7c and 7d). An object without a power never matches.
+    /// Appended to preserve replay identities.
+    BasePower(crate::AmountCmp, i16),
+    /// Has a base toughness that compares so with a number; see
+    /// [`Self::BasePower`]. Appended to preserve replay identities.
+    BaseToughness(crate::AmountCmp, i16),
+    /// Has a power that compares so with its own base power: "with power
+    /// greater than its base power" (*Kutzil, Malamet Exemplar*). Appended to
+    /// preserve replay identities.
+    PowerAgainstBase(crate::AmountCmp),
+    /// One restriction or the other by whether the spell's own optional cost was
+    /// paid (`FaceDef::optional_cost`, CR 118.8b): "exile target creature with
+    /// mana value 3 or less. If this spell was cast using teamwork, instead
+    /// exile target creature" (*Cruel Alliance*). The cost is announced before
+    /// the target (CR 601.2b, 601.2c). Appended to preserve replay identities.
+    ByOptionalCost {
+        /// Without paying.
+        ordinary: &'static Filter,
+        /// With the cost paid.
+        paid: &'static Filter,
+    },
+    // --- lane "statics": append only at the end of this block ---
+    /// The creature the source haunts from exile (CR 702.55b), as the object
+    /// haunt's ability targeted, creature or not by now (CR 400.7). Appended to
+    /// preserve replay identities.
+    HauntedBySource,
+    /// A card its own resolution put where it is: the last that happened to it
+    /// on the stack was resolving, not being countered or losing its targets
+    /// (CR 608.2n; haunt on a spell, CR 702.55a). Appended to preserve replay
+    /// identities.
+    LastResolved,
+    /// "With the same name as this creature" (CR 201.2a): shares the source's
+    /// name, as it is or last was; the source itself does too, so "another" is
+    /// said beside it. Appended to preserve replay identities.
+    SameNameAsSource,
+    // --- end of the block of lane "statics" ---
+    // Lane "effects", from here on.
+    /// Mana value odd, or even; zero is even (CR 107.1). "Each other
+    /// creature with mana value of the chosen quality" is one of the two per
+    /// branch of the choice.
+    ManaValueParity {
+        /// `true` for odd.
+        odd: bool,
+    },
+    // --- lane hand (22.12.2026) ---
+    /// Emerged: the spell was cast for its emerge cost (CR 702.119a), or the
+    /// permanent is what such a spell became (CR 400.7d), whether the card
+    /// prints emerge or was given it: "whenever a creature you control
+    /// enters, if it emerged" (*Xeketh, Revenist Faithful*). A creature put
+    /// onto the battlefield, blinked or cast for any other cost did not
+    /// emerge. It is a fact of the past, so a condition that read it once
+    /// reads the same on resolution (CR 603.4). Recorded only while a card in
+    /// the game asks. Appended to preserve replay identities.
+    Emerged,
+    /// Has dealt damage since it became the permanent it is: "as long as it
+    /// hasn't dealt damage yet" (*Palladia-Mors, the Ruiner*) is its
+    /// negation. Combat damage and any other counts, to a player or a
+    /// permanent, whatever the permanent was a copy of then; damage that was
+    /// prevented was not dealt (CR 615.1). One that left and came back is a
+    /// new object (CR 400.7). Recorded only while a card in the game asks.
+    /// Appended to preserve replay identities.
+    HasDealtDamage,
     // Lane "targets", December 2026.
     /// Power no greater than the reference object's, which is the first target
     /// where a second one is measured against it ("target creature with power
@@ -696,9 +863,31 @@ pub enum Filter {
     PowerAtMostReference,
 }
 
+/// What a creature is attacking ([`Filter::AttackingDefender`]), or what the
+/// player it attacked is ([`Condition::AttackedPlayerIs`](crate::Condition)).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum DefenderIs {
+    /// A player the relation names. `DefendingPlayer` is the player the
+    /// source of the ability attacks, so "other creatures attacking that
+    /// player".
+    Player(crate::effect::PlayerRel),
+    /// The player who is the monarch.
+    Monarch,
+    /// A player who has more life than you.
+    PlayerWithMoreLifeThanYou,
+    /// A player no opponent of yours has more life than.
+    PlayerNoOpponentTops,
+    /// A player who controls at least this many permanents that match.
+    PlayerControlling(&'static Filter, u8),
+    /// A planeswalker a player the relation names controls.
+    PlaneswalkerOf(crate::effect::PlayerRel),
+    /// A battle.
+    Battle,
+}
+
 /// What kind of source produced mana a spell was cast with
 /// ([`Filter::ManaFromSpentAtLeast`]), fixed as the mana is made.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum SpentManaSource {
     /// A creature (Inga and Esika).
     Creature,
@@ -707,7 +896,7 @@ pub enum SpentManaSource {
 }
 
 /// Zone references for filters (engine zones, DSL view).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum ZoneRef {
     /// The battlefield.
     Battlefield,
@@ -733,7 +922,7 @@ pub enum ZoneRef {
 
 /// An expansion referenced by an expansion-symbol / original-printing rule
 /// (CR 206.3a: City in a Bottle, Golgothian Sylex).
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
 pub enum OriginalExpansion {
     /// The *Arabian Nights* expansion (City in a Bottle, CR 206.3a).
     ArabianNights,
@@ -931,6 +1120,17 @@ impl Filter {
     // differently-named `static` in twenty-six card files, which is
     // twenty-six chances to write `LacksType` by accident and no way to
     // grep for the ones that did.
+
+    /// `Some(true)` for a filter that asks for an odd mana value, on its own
+    /// or beside other clauses, `Some(false)` for an even one.
+    #[must_use]
+    pub fn mana_value_parity(&self) -> Option<bool> {
+        match self {
+            Self::ManaValueParity { odd } => Some(*odd),
+            Self::And(clauses) => clauses.iter().find_map(Self::mana_value_parity),
+            _ => None,
+        }
+    }
 
     /// A creature.
     pub const CREATURE: Self = Self::HasType(TypeSet::CREATURE);

@@ -90,6 +90,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         {
             return Err(EngineError::IllegalAction("too many attackers declared"));
         }
+        if !rules.within_defender_caps(attackers) {
+            return Err(EngineError::IllegalAction(
+                "too many creatures attack that player or planeswalker",
+            ));
+        }
         if attackers.len() > 1
             && attackers
                 .iter()
@@ -440,6 +445,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // (CR 508.1f) already took Giant Tortoise's untapped-only +0/+3, and
         // the band question showed it at 1/4 (CR 611.3a).
         self.state.refresh_characteristics();
+        self.state.record_attack_power();
         self.ask_band(player, None);
         Ok(())
     }

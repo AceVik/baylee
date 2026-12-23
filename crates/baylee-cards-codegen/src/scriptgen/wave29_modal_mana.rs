@@ -404,6 +404,11 @@ impl Tx<'_> {
     }
 
     fn svar_chain_mentions_triggered_source(&self, start: &str) -> bool {
+        self.svar_chain_mentions(start, "TriggeredSource")
+    }
+
+    /// Whether the ability in this svar, or one it leads to, names `word`.
+    pub(super) fn svar_chain_mentions(&self, start: &str, word: &str) -> bool {
         let mut visited = HashSet::new();
         let mut stack = vec![start.trim().to_string()];
         while let Some(name) = stack.pop() {
@@ -413,7 +418,7 @@ impl Tx<'_> {
             let Some(body) = self.svars.get(&name) else {
                 continue;
             };
-            if body.contains("TriggeredSource") {
+            if body.contains(word) {
                 return true;
             }
             if let Some((_, params)) = Params::parse(body) {
@@ -738,10 +743,14 @@ impl Tx<'_> {
             Price::RepeatedMana { each, times } => Some(format!(
                 "Effect::PlayerMayPayManaEachThenElse {{ player: {payer}, each: mana!(\"{each}\"), times: {times}, paid: &[{paid_list}], unpaid: &[{unpaid_list}] }}"
             )),
-            Price::Part(_) => self.deny(format!(
-                "`UnlessResolveSubs$ {}`",
-                if switched { "WhenNotPaid" } else { "WhenPaid" }
-            )),
+            Price::Together(price) => Some(price.effect(payer, &paid_list, &unpaid_list)),
+            Price::Part(part) => match super::lane_faults::Together::of_one(&part) {
+                Some(price) => Some(price.effect(payer, &paid_list, &unpaid_list)),
+                None => self.deny(format!(
+                    "`UnlessResolveSubs$ {}`",
+                    if switched { "WhenNotPaid" } else { "WhenPaid" }
+                )),
+            },
         }
     }
 }

@@ -41,6 +41,54 @@ fn detonate_chooses_a_payable_artifact_value_instead_of_repeating_max_x() {
     assert_eq!(agent.spell_or_mana(&v, &legal), None);
 }
 
+/// Molder's X stands inside both halves of "artifact or enchantment with mana
+/// value X", and the planner read a conjunction only: it announced the most
+/// it could pay, which no permanent on the table answered.
+#[test]
+fn molder_reads_its_exact_value_through_both_halves_of_an_alternative() {
+    let mut v = view(0, &[20, 20], vec![]);
+    v.phase = baylee_view::Phase::FirstMain;
+    v.hand = vec![hand_card(1, "Molder")];
+    v.seats[0].mana_pool.green = 7;
+    let of = |slot, types, mana_value| {
+        let mut o = permanent(obj(slot), PlayerId::new(1), 2);
+        o.types = types;
+        o.mana_value = mana_value;
+        o
+    };
+    let legal = baylee_engine::choice::LegalActions {
+        castable: vec![obj(1)],
+        can_pass: true,
+        ..Default::default()
+    };
+    let agent = HeuristicAgent::new(AIProfile::SHARP);
+    let context = baylee_engine::engine::DecisionContext {
+        source: Some(obj(1)),
+        printed: baylee_engine::object::PrintedFace::new(v.hand[0].card.index, 0),
+        whole_spell: true,
+        cost: Some(baylee_core::mana::ManaCost::parse("{X}{G}")),
+        ..Default::default()
+    };
+    for types in [
+        baylee_core::types::TypeSet::ARTIFACT,
+        baylee_core::types::TypeSet::ENCHANTMENT,
+    ] {
+        v.battlefield = vec![of(2, types, 3)];
+        assert_eq!(
+            agent.spell_or_mana(&v, &legal),
+            Some(PlayerAction::CastSpell { card: obj(1) }),
+            "{types:?}"
+        );
+        assert_eq!(agent.number(&v, 0, 6, &context), 3, "{types:?}");
+    }
+    // A creature of the payable value is in neither half.
+    v.battlefield = vec![of(2, baylee_core::types::TypeSet::CREATURE, 3)];
+    assert_eq!(agent.spell_or_mana(&v, &legal), None);
+    // And an artifact worth more than the mana pays for is no target either.
+    v.battlefield = vec![of(2, baylee_core::types::TypeSet::ARTIFACT, 8)];
+    assert_eq!(agent.spell_or_mana(&v, &legal), None);
+}
+
 /// Six-seat selfplay seed 891015 repeatedly announced Stir the Grave with
 /// X=1 although every creature in its graveyard cost more. The engine rolls
 /// back such a cast, so the same offer is not evidence that it can finish.

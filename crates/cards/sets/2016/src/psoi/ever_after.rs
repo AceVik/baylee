@@ -11,7 +11,7 @@ card!(
     oracle_id = "86be501c-6f05-4ce0-adb0-7adb135bfb93",
     scryfall_id = "a4e6a08b-e0d6-4d41-b143-e09ac53b6249",
     color_identity = ColorSet::from_slice(&[Color::Black]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ever After",
         mana_cost = mana!("{4}{B}{B}"),

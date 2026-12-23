@@ -27,7 +27,10 @@ card!(
             cost: &CostPart::Sacrifice(&Filter::YOUR_CREATURE),
             effect: &Effect::continuous(
                 &Filter::This,
-                Modifier::AddKeyword(KeywordSet::UNBLOCKABLE),
+                Modifier::GrantStatic {
+                    filter: &Filter::This,
+                    modifier: &Modifier::AddKeyword(KeywordSet::UNBLOCKABLE)
+                },
                 Duration::UntilEndOfTurn
             )
         }]

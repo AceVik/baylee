@@ -348,6 +348,26 @@ pub(super) fn chosen_then_fault(effects: &'static [Effect]) -> Option<&'static s
     fault
 }
 
+/// Why the answers to an effect list's "each player may …" could be lost, or
+/// [`None`] when they cannot.
+///
+/// `Effect::AskPlayers` hands who said yes to the `Effect::CaptureAffected`
+/// around it. Outside one nobody is remembered, and the yes of every player
+/// does nothing.
+pub(super) fn asked_players_fault(effects: &'static [Effect]) -> Option<&'static str> {
+    let asks = |effect: &Effect| matches!(effect, Effect::AskPlayers { .. });
+    let (mut asked, mut kept, mut seen) = (0_usize, 0_usize, 0_usize);
+    Effect::walk(effects, &mut seen, &mut |effect| {
+        asked += usize::from(asks(effect));
+        if let Effect::CaptureAffected { first, then } = effect
+            && !then.is_empty()
+        {
+            kept += first.iter().filter(|effect| asks(effect)).count();
+        }
+    });
+    (asked != kept).then_some("asks each player and forgets who said yes")
+}
+
 /// How many reflexive triggers an effect list writes, at any depth.
 pub(super) fn reflexives_in(effects: &'static [Effect]) -> usize {
     let (mut found, mut seen) = (0_usize, 0_usize);

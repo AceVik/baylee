@@ -77,6 +77,7 @@ pub(super) fn modes_with_base<L: CardLookup>(
         let Some((modes, choose, can_repeat)) = ability.modal_spell() else {
             continue;
         };
+        let choose = casting::modes_now(state, player, card, &def.faces[0], choose);
         if can_repeat {
             for packed in casting::repeated_mode_sets(modes, choose) {
                 let cost = front_spell_price(

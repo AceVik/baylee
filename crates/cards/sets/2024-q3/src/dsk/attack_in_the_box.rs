@@ -10,7 +10,7 @@ card!(
     index = index::ATTACK_IN_THE_BOX,
     oracle_id = "f0fd78bb-cb83-4dfa-a910-0334d225f87c",
     scryfall_id = "a477dc3e-0fa1-4ce4-b3de-8cae0d1a0763",
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Attack-in-the-Box",
         mana_cost = mana!("{3}"),
@@ -32,7 +32,9 @@ card!(
                     duration: Duration::UntilEndOfTurn
                 },
                 Effect::AtNextEndStep {
-                    effects: &[Effect::SacrificeEvent]
+                    effects: &[Effect::SacrificeObject {
+                        target: TargetSpec::EventObject
+                    }]
                 }
             ]
         }]

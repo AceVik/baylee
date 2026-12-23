@@ -9,6 +9,8 @@ mod restore;
 
 #[allow(clippy::wildcard_imports)] // the builder's own vocabulary
 use super::*;
+use baylee_cards::formats::{self, Shape};
+use baylee_core::ids::CardIndex;
 
 impl DeckBuilder {
     /// An empty builder with no pool yet.
@@ -1302,6 +1304,19 @@ impl DeckBuilder {
         [pair.first(), pair.second()]
             .iter()
             .all(|color| allowed.contains(color.symbol()))
+            || baylee_cards::formats::takes_any_identity(
+                &self.leader_indices(),
+                baylee_core::generated::index::CRYPTIC_SPIRES,
+            )
+    }
+
+    /// The deck's leaders as the registry knows them.
+    pub(super) fn leader_indices(&self) -> Vec<baylee_core::ids::CardIndex> {
+        self.commanders
+            .iter()
+            .filter_map(|slot| self.pool.get(*slot))
+            .map(|card| baylee_core::ids::CardIndex::new(card.index))
+            .collect()
     }
 
     /// Fixes the two circles before adding or restyling a Cryptic Spires copy.
@@ -1459,7 +1474,11 @@ impl DeckBuilder {
             Zone::Main => counts.main,
             Zone::Side => counts.side,
         };
-        filled < MAX_DECK_CARDS && (card.basic_land || self.count_of(slot, zone) < MAX_COPIES)
+        // The largest number any format takes, whatever format the deck is
+        // held to: a deck over its own format's is told so and kept.
+        let room = formats::copy_limit(Shape::Constructed, CardIndex::new(card.index))
+            .is_none_or(|limit| usize::from(self.count_of(slot, zone)) < limit);
+        filled < MAX_DECK_CARDS && (card.basic_land || room)
     }
 
     /// Adds one copy, up to what the format allows.

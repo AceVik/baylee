@@ -89,6 +89,19 @@ pub static URZA_S_TOWER: Filter = Filter::And(&[
     Filter::HasSubtype(land::TOWER),
 ]);
 
+// --- lane hand (22.12.2026) ---
+/// "Sea monster": Krakens, Leviathans, Octopuses, Serpents, and Whales are
+/// sea monsters (the reminder text of Nauctis Commander's The Noble Serpent
+/// and Xeketh, Revenist Faithful). A creature type each, so a Kindred spell
+/// of one of them is a sea monster spell too, and a changeling is all five.
+pub static SEA_MONSTER: Filter = Filter::Or(&[
+    Filter::HasSubtype(creature::KRAKEN),
+    Filter::HasSubtype(creature::LEVIATHAN),
+    Filter::HasSubtype(creature::OCTOPUS),
+    Filter::HasSubtype(creature::SERPENT),
+    Filter::HasSubtype(creature::WHALE),
+]);
+
 #[cfg(test)]
 mod tests {
     use super::{ANOTHER_ALLY, YOUR_ALLIES, YOUR_ALLY};

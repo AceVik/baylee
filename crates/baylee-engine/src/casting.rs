@@ -24,12 +24,15 @@ mod escape;
 mod face_options;
 mod intrinsic;
 mod lands;
+mod lane_mixed2;
 mod library_top;
+mod modes_instead;
 pub(crate) use additional::{
     additional_card_enters_graveyard, additional_payment_capacity, additional_payment_capacity_for,
     additional_payment_capacity_for_x, additional_spell_costs, distinct_answers_exist,
     extend_sacrifices_per_mana_symbol, pitch_costs_payable, remaining_spell_card_costs,
 };
+pub(crate) use modes_instead::modes_now;
 mod payment;
 mod permissions;
 pub(crate) mod player_locks;
@@ -55,6 +58,7 @@ pub(crate) use escape::{
 pub(crate) use face_options::{optional_flash_cost_options, ordinary_face_kind};
 pub use intrinsic::*;
 pub use lands::*;
+pub(crate) use lane_mixed2::{announced_targets_reachable, by_optional_cost};
 pub use library_top::library_top_visible_to;
 pub(crate) use library_top::{
     library_top_life_open, library_top_life_options, library_top_life_value, library_top_spell_open,
@@ -84,12 +88,14 @@ pub use pricing::{
     ability_mana_spending, commander_tax, convoke_sources, delve_sources,
     effective_beam_me_up_cost, effective_blitz_cost, effective_foretell_cost,
     effective_madness_cost, effective_mayhem_cost, effective_miracle_cost, effective_warp_cost,
-    granted_foretell_reduce, granted_stack_alternatives, has_convoke, has_delve,
+    granted_foretell_reduce, granted_stack_alternatives, has_assist, has_convoke, has_delve,
     has_granted_madness, has_improvise, has_improvise_for, keyword_priced, keyword_priced_for,
     keyword_reduction, mana_cost_reduction, mana_is_wild, mana_spending, printed_reduction,
     reduction_amount, tap_colors, tap_colors_for, tap_to_pay_sources, tap_to_pay_sources_for,
     waterbend_sources,
 };
+// --- lane hand (22.12.2026) ---
+pub use pricing::effective_emerge_costs;
 
 /// Whether `player` can pay all non-mana flashback parts and mandatory
 /// additional costs on `face` to cast `card_id` from the graveyard.
@@ -666,10 +672,22 @@ pub fn mode_set_cost(
     modes: &'static [baylee_cards_dsl::SpellMode],
     set: u8,
 ) -> ManaCost {
-    chosen_modes(modes, set).fold(base, |cost, (_, mode)| {
-        mode.additional_cost
-            .map_or(cost, |extra| cost.combine(&extra))
-    })
+    with_mode_costs(base, chosen_modes(modes, set))
+}
+
+/// `base` and what each of `chosen` adds: escalate's cost only from the second
+/// mode on (CR 702.120a).
+fn with_mode_costs(
+    base: ManaCost,
+    chosen: impl Iterator<Item = (usize, &'static baylee_cards_dsl::SpellMode)>,
+) -> ManaCost {
+    chosen
+        .enumerate()
+        .filter(|(nth, (_, mode))| *nth > 0 || !mode.escalate)
+        .fold(base, |cost, (_, (_, mode))| {
+            mode.additional_cost
+                .map_or(cost, |extra| cost.combine(&extra))
+        })
 }
 
 /// Multiplicity (`0..=15`) of mode `mode_index` (`< 8`) inside a packed
@@ -757,10 +775,7 @@ pub fn repeated_mode_set_cost(
     modes: &'static [baylee_cards_dsl::SpellMode],
     packed: u32,
 ) -> ManaCost {
-    chosen_repeated_modes(modes, packed).fold(base, |cost, (_, mode)| {
-        mode.additional_cost
-            .map_or(cost, |extra| cost.combine(&extra))
-    })
+    with_mode_costs(base, chosen_repeated_modes(modes, packed))
 }
 
 /// Every target clause across the chosen modes of `abilities` in printed order
@@ -1140,6 +1155,12 @@ pub(crate) fn requirement_is_reachable_for(
     {
         return true;
     }
+    if let Some(halves) = by_optional_cost(req.spec) {
+        return lane_mixed2::either_is_reachable(halves, state, player, card, face, |spec| {
+            let asked = baylee_cards_dsl::TargetReq { spec, ..req };
+            requirement_is_reachable_for(Some(asked), state, player, card, face, wall_only)
+        });
+    }
     // **Both** readers, because the question a target menu asks is one
     // question over two lists. `Pending::ChooseTargets` carries `options` and
     // `player_options` and a target is picked out of their union (CR 115.4),
@@ -1181,7 +1202,7 @@ pub(crate) fn requirement_is_reachable_for(
         )
         .is_empty();
     }
-    if req.constraint() == Some(baylee_cards_dsl::TargetConstraint::OnePerPlayer) {
+    if crate::eval::asks_player_by_player(state, &req) {
         return crate::eval::one_per_player_satisfied(
             state,
             &req.spec,
@@ -3206,11 +3227,12 @@ pub(crate) fn can_cast_form_paying(
                 },
             );
         // Emerge (CR 702.119a), the offer's `CastModeKind::Emerge`.
+        let emerges = || effective_emerge_costs(state, player, card, face, 0);
         let any_emerge = front_now
             && front_target_ok
             && !flashback_only
             && !gy_alt_only
-            && face.emerge.is_some_and(|emerge| {
+            && emerges().iter().any(|&emerge| {
                 emerge_candidates(state, player, card, face, emerge)
                     .into_iter()
                     .any(|(_, mv)| {
@@ -3566,7 +3588,9 @@ fn alternative_parts_payable(
     parts: &[baylee_cards_dsl::CostPart],
 ) -> bool {
     use baylee_cards_dsl::CostPart;
-    if !pitch_costs_payable(state, player, card, parts, &[]) {
+    if !pitch_costs_payable(state, player, card, parts, &[])
+        || !crate::engine::cost_deeds::payable(state, player, card, parts)
+    {
         return false;
     }
     parts.iter().all(|part| match part {
@@ -3640,9 +3664,12 @@ fn alternative_parts_payable(
         | CostPart::Saddle(_)
         | CostPart::ReturnToHand(_)
         | CostPart::ExileFromGraveyard(_)
+        | CostPart::Do(_)
+        | CostPart::MoveCard(_)
         | CostPart::DiscardSelf
         | CostPart::RevealSelfFromHand
         | CostPart::ExileSelf
+        | CostPart::PutSelfOnLibraryBottom
         | CostPart::ReturnSelfToHand
         | CostPart::RemoveCounterSelfX { .. }
         | CostPart::RemoveAnyCounterX { .. }
@@ -3658,6 +3685,13 @@ fn alternative_parts_payable(
         CostPart::PutCounterOnOther { .. } | CostPart::RevealFromHand(_) => {
             !crate::engine::cost_wizard::options(state, player, card, part).is_empty()
         }
+        CostPart::Teamwork(total) => crate::engine::cast_wizard::teamwork_reachable(
+            state,
+            player,
+            card,
+            u32::from(*total),
+            &[],
+        ),
         CostPart::CollectEvidence(mv) => {
             if *mv == 0 {
                 true

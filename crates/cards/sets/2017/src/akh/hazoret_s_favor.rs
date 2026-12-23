@@ -10,7 +10,7 @@ card!(
     oracle_id = "2071b712-2539-4797-8359-f9adb31889ae",
     scryfall_id = "8b467412-c06b-4cd9-a877-7722051fb758",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Hazoret's Favor",
         mana_cost = mana!("{2}{R}"),
@@ -30,7 +30,9 @@ card!(
                     duration: Duration::UntilEndOfTurn
                 },
                 Effect::AtNextEndStep {
-                    effects: &[Effect::SacrificeEvent]
+                    effects: &[Effect::SacrificeObject {
+                        target: TargetSpec::EventObject
+                    }]
                 }
             ]
         }],

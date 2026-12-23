@@ -102,7 +102,12 @@ const CACHE_BUDGET: usize = 8;
 /// Raised 296 → 304 on 2026-11-04 by `GameObject::times_kicked`: one byte,
 /// rounded up by the object's alignment. Lowered back to 296 on 2026-11-05 by
 /// deriving `kicked` from that count instead of storing a redundant boolean.
-const OBJECT_BUDGET: usize = 296;
+///
+/// Lowered 296 → 280 on 2026-12-23 by boxing `GameObject::target_req`, null
+/// on everything that is not a spell or ability with a target on the stack.
+/// A number of targets that is a count (`TargetConstraint::CountBetween`)
+/// carries two references, which inline had taken the object to 312.
+const OBJECT_BUDGET: usize = 280;
 
 #[test]
 fn game_object_stays_within_its_budget() {

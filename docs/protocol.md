@@ -403,6 +403,112 @@ searching one's own for Archivist of Oghma and Wan Shi Tong, Librarian.
 A general search trigger still matches both. Earlier games keep their original
 search event and Wan Shi Tong trigger. All choices use existing questions.
 The six new pool admissions have no previous definitions.
+From revision 6 an ability that ends in "Do this only once each turn" does not
+trigger while its source's controller has taken the action this turn (CR
+603.2h, `GameState::once_each_turn_taken`): declining, or having the ability
+countered, leaves it triggering, and the source's next controller has a go of
+their own. Below it the ability triggers every time, asks for its targets and
+does nothing once the action was taken.
+Also from revision 6, Abeyance, Avenging Druid, Bestial Fury, Bone Harvest,
+Brine Seer, Broken Visage, Cinder Seer, Coral Fighters, Corrupting Licid,
+Dream Cache, Enraging Licid, Ensnare, Ferocity, Fugitive Druid, Gliding Licid,
+Haunting Misery, Ivy Seer, Jasmine Seer, Leeching Licid, Mind Maggots,
+Nightshade Seer, Nurturing Licid, Prophecy, Rapid Decay, Repopulate,
+Reprocess, Rootwater Thief, Sacred Guide, Scalding Salamander, Shadow
+Guildmage, Soldevi Sage, Stinging Licid, Tempting Licid, Thwart, Tidal Bore,
+Transmogrifying Licid, Hakim, Loreweaver and Mwonvuli Ooze, played in part below
+it, play all of their printed text, and Pack Hunt, Corpse Harvester, Hunter
+Sliver, Mischievous Quanar and Temporary Insanity, stubs below it, play. Their
+old definitions are in `crates/cards/src/legacy`, and all of them ask with
+questions that exist.
+The same goes from revision 6 for Agonizing Memories, Discordant Dirge, Gaea's
+Blessing, Heartwood Dryad, Painful Memories, Recantation, Rumbling Crescendo,
+Serra's Liturgy, Volrath's Dungeon and Wall of Diffusion, played in part below
+it, and for the stubs Cabal Conditioning, Charmed Griffin, Clear the Land,
+Compost, Dark Supplicant, Energy Field, Enslaved Horror, Exhume, Falling
+Timber, Hunted Wumpus, Information Dealer, Insidious Dreams, Overburden,
+Pedantic Learning, Planar Void, Port Inspector, Reviving Vapors, Reward the
+Faithful, Scouting Trek, Serra Avatar, Show and Tell, Soothsaying, Storm
+Cauldron, Teferi's Puzzle Box, Tempting Wurm, Vile Requiem and Wheel and Deal.
+From revision 6 a delayed "sacrifice it" is done only by the player who
+controls the delayed ability, and only while they control the permanent (CR
+701.21a): Angrath, the Flame-Chained, Apprentice Necromancer, Arms Race,
+Ashling, the Limitless, Attack-in-the-Box, Brackwater Elemental, Chimeric
+Coils, Come Back Wrong, Deathknell Kami, Fatal Frenzy, Footsteps of the Goryo,
+Hazoret's Favor, Impromptu Raid, Incandescent Soulstoke, Junkyo Bell, Kami of
+Industry, Killer Instinct, Krovikan Elementalist, Krovikan Vampire, Momo's
+Heist, Planebound Accomplice, Purphoros, Bronze-Blooded, Skirk Alarmist, Slave
+of Bolas, Sneak Attack, Soulshriek and Through the Breach. Below it whoever
+controlled the permanent by then sacrificed it. The other way round, the token
+that Minion Reflector, Chandra, Flameshaper and Electroduplicate make has
+"sacrifice this token" as its own ability from revision 6, so whoever controls
+it sacrifices it, and Heat Shimmer's has "exile this token"; a copy of such a
+token has the ability too (CR 707.9a). Below it a delayed ability of whoever
+made the token did it, and only to that token. Six more cards follow their printed words from revision
+6: Skyclave Apparition takes no token, Supernatural Rescue enchants and
+Totentanz, Swarm Piper strengthens only your own creature, Carrion Cruiser must
+return a card if there is one, Sigarda, Champion of Light puts the rest on the
+bottom in a random order, and Author of Shadows lets you cast the exiled card
+and not play its land face. All 37 keep their old definitions in
+`crates/cards/src/legacy`.
+From revision 6 a spell, an activated or a loyalty ability that prints "for
+each opponent, … up to one target … that player controls"
+(`TargetSpec::ObjectOfEachOpponent`: Mass Mutiny, Tempted by the Oriq, Mega
+Flare, Dismantling Wave, Windgrace's Judgment, Bilbo's Burglaring, Elminster's
+Simulacrum, The Theorist, Jace Beleren and Venser, Visionary Traveler) asks
+opponent by opponent, as a trigger with those words always has (CR 601.2c).
+Below it one question ran over the permanents of all opponents and took
+several of one opponent's. From revision 6 the target of such a trigger stays
+the target chosen for that opponent: it is illegal once another player
+controls it (CR 608.2b), and a copy of the trigger that chooses new targets
+takes one of the same opponent's (CR 115.7d). Below it any opponent's would
+do.
+From revision 6 "that many" of a trigger on counters being put is the number
+put (none was known below it), "you may remove a time counter from this card"
+is asked for a card in exile (below it the question was skipped), and a
+blocking creature that dies is remembered as blocking (CR 603.10a). A view
+shows a card as suspended where it has suspend, is in exile and has a time
+counter (CR 702.62b), whatever put it there; the views of a game below
+revision 6 show only what its own suspend action exiled.
+From revision 6 an instruction that moves every matching card of a zone
+(`MoveSubject::AllInZone`, such as Synod Sanctum, Pyrrhic Revival and Storm of
+Souls) or several targets (such as Ever After and Relive the Past, with
+`Effect::GraveyardToBattlefield` Return to the Ranks, or with
+`Effect::GraveyardToBattlefieldModified` Brought Back) moves them as one event.
+What they ask as they enter is asked in APNAP order while all of them still
+wait (CR 101.4), and an Aura can't be put on a permanent that enters with it
+(CR 303.4f). Below it each card entered on its own, and the Aura could. The
+questions are the existing ones.
+Also from revision 6, `ChoicePrompt::EntryOrder` is asked where the order of a
+player's arrivals can matter and nowhere else: at least two of them have a
+choice, a replacement or another reason to wait, or the timestamps of two of
+them decide between their static abilities (CR 613.7m). They decide where both
+apply in one layer and one of them does more than add (Humility and Opalescence,
+not two creatures that give +1/+1; `entry/timestamps.rs`). Below it one arrival
+with a choice was enough, so a tapland beside a plain creature asked for an
+order that changed nothing, and two static abilities alone were never asked
+about.
+From revision 6 a filter that compares with the greatest power or toughness
+among creatures reads a negative one as it is (CR 107.1b,
+`eval::signed_greatest`): Topple can target a lone Char-Rumbler. Below it the
+greatest was never less than 0, so no creature of negative power had it.
+A restriction an effect states on a creature ("can't attack or block", "can't
+be blocked") applies after every ability is gained or lost (CR 613.11,
+`layers::restrictions`), so losing all abilities no longer lifts it; a
+creature's own printed restriction still goes with its abilities. Below it both
+went. The damage one sentence deals is one event (CR 120.4,
+`resolve::damage_together`): adjacent damage instructions of one list, and an
+iteration that only deals damage, count every part first and deal them
+together. Damage dealt together outside combat, by one instruction or by
+several, is also one event to "deals damage" and "is dealt damage"
+(CR 603.2c, `trigger::damage_events`), as a step's combat damage was before.
+Below it each part was dealt, and seen by triggers and prevention, on its own.
+"If its prowl cost was paid" and evoke's sacrifice ask for the card's own
+alternative cost (CR 118.9); below it one another card offers (Omniscience,
+Fist of Suns) counted as well. An ability that asks about its source after it
+left ("if it has a counter on it") and "an equipped or enchanted creature dies"
+read the permanent as it left the battlefield (CR 603.10a, 608.2h,
+`eval::last_known`); below it they read the card where it went.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,

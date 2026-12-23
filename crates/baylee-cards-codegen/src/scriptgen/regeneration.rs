@@ -209,7 +209,7 @@ impl Tx<'_> {
                     );
                 }
                 Some(vec![Self::animate_expr(
-                    "Modifier::AddKeyword(KeywordSet::UNBLOCKABLE)",
+                    &super::lane_faults::granted_rule("UNBLOCKABLE", duration),
                     duration,
                 )])
             }
@@ -223,7 +223,7 @@ impl Tx<'_> {
                     );
                 }
                 Some(vec![Self::animate_expr(
-                    "Modifier::AddKeyword(KeywordSet::CANT_BLOCK)",
+                    &super::lane_faults::granted_rule("CANT_BLOCK", duration),
                     duration,
                 )])
             }
@@ -1611,12 +1611,14 @@ impl Tx<'_> {
                 "Effect::AtNextEndStep { effects: &[Effect::destroy(TargetSpec::EventObject)] }"
                     .to_string(),
             ),
-            ("Pump", "Sacrifice") if self_subject || aimed_you_ctrl => {
-                Some("Effect::AtNextEndStep { effects: &[Effect::SacrificeEvent] }".to_string())
-            }
-            ("Animate", "Sacrifice") if aimed || self_subject => {
-                Some("Effect::AtNextEndStep { effects: &[Effect::SacrificeEvent] }".to_string())
-            }
+            ("Pump", "Sacrifice") if self_subject || aimed_you_ctrl => Some(format!(
+                "Effect::AtNextEndStep {{ effects: &[{}] }}",
+                super::lane_values::SACRIFICE_IT
+            )),
+            ("Animate", "Sacrifice") if aimed || self_subject => Some(format!(
+                "Effect::AtNextEndStep {{ effects: &[{}] }}",
+                super::lane_values::SACRIFICE_IT
+            )),
             ("Pump" | "Animate", "Exile") if aimed || self_subject => Some(
                 "Effect::AtNextEndStep { effects: &[Effect::exile(TargetSpec::EventObject)] }"
                     .to_string(),
@@ -1638,7 +1640,8 @@ impl Tx<'_> {
                     "TriggerRemember::Source"
                 };
                 Some(format!(
-                    "Effect::RegisterDelayedTrigger {{ when: DelayedTriggerWhen::AtStep {{ step: DelayedStep::EndStep, whose: Some(PlayerRel::You), this_turn_only: false, recurring: false }}, condition: None, targets: None, remember: {remember}, effects: &[Effect::SacrificeEvent] }}"
+                    "Effect::RegisterDelayedTrigger {{ when: DelayedTriggerWhen::AtStep {{ step: DelayedStep::EndStep, whose: Some(PlayerRel::You), this_turn_only: false, recurring: false }}, condition: None, targets: None, remember: {remember}, effects: &[{}] }}",
+                    super::lane_values::SACRIFICE_IT
                 ))
             }
             _ => self.deny(format!("`AtEOT$ {what}` on `{api}`")),

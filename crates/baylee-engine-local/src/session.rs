@@ -366,7 +366,11 @@ mod tests {
         assert!(host.busy());
         let messages = host.poll();
         assert!(!host.busy());
-        assert!(messages.iter().any(|m| matches!(m, HostMessage::Choice(_))));
+        assert!(
+            messages
+                .iter()
+                .any(|m| matches!(m, HostMessage::Choice(_, _)))
+        );
         assert!(messages.iter().any(|m| matches!(m, HostMessage::View(..))));
     }
 }

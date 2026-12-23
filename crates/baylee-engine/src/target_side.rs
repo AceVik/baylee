@@ -190,6 +190,7 @@ pub fn effect_benefit(effect: &Effect, x: u32) -> Option<i32> {
         | Effect::DealDamage { .. }
         | Effect::TargetDealsDamageToController { .. }
         | Effect::DamagePermanentAndController { .. }
+        | Effect::DealDamageExcessToController { .. }
         | Effect::DealDamageEvenly { .. }
         | Effect::DealDamageWithCappedLifeGain { .. }
         | Effect::DealDamageWithLimitedLifeGain { .. }
@@ -228,6 +229,7 @@ pub fn effect_benefit(effect: &Effect, x: u32) -> Option<i32> {
         | Effect::AttachLtbAttachments { .. }
         | Effect::PutOntoBattlefieldAttached { .. }
         | Effect::PutOntoBattlefieldAttacking { .. }
+        | Effect::JoinAttack(_)
         | Effect::CreateTokenAttached { .. }
         | Effect::CreateTokenCopy { .. }
         | Effect::GrantFlashback
@@ -265,7 +267,10 @@ fn modifier_benefit(modifier: &Modifier) -> i32 {
         Modifier::ModifyPT(p, t) => (i32::from(*p) + i32::from(*t)).signum(),
         Modifier::AddKeyword(_) | Modifier::SpellsCantBeCountered { .. } => 1,
         Modifier::PlayerCantCast { .. } | Modifier::PlayerCantActivateNonMana { .. } => -1,
-        Modifier::Goaded | Modifier::MustBlock | Modifier::MustAttackPlayer(_) => -2,
+        Modifier::Goaded
+        | Modifier::MustBlock
+        | Modifier::MustAttackPlayer(_)
+        | Modifier::MustAttackDefender(_) => -2,
         _ => 0,
     }
 }
@@ -294,6 +299,7 @@ fn hurts(effect: &Effect, x: u32) -> bool {
         | Effect::PhaseOutUntilSourceLeaves { .. } => true,
         Effect::DealDamage { amount: n, .. }
         | Effect::DealDamageEvenly { amount: n, .. }
+        | Effect::DealDamageExcessToController { amount: n, .. }
         | Effect::DealDamageWithCappedLifeGain { amount: n }
         | Effect::DealDamageWithLimitedLifeGain { amount: n, .. } => amount(*n, x) > 0,
         Effect::DamagePermanentAndController {
@@ -554,6 +560,9 @@ pub fn aura_side(abilities: &[AbilityDef]) -> Option<TargetSide> {
                 | Modifier::PlayersCantGainLife(PlayerRel::EnchantedPlayer)
                 | Modifier::PlayersCantWin(PlayerRel::EnchantedPlayer) => sign -= 1,
                 Modifier::PlayerHexproof {
+                    who: PlayerRel::EnchantedPlayer,
+                }
+                | Modifier::PlayerShroud {
                     who: PlayerRel::EnchantedPlayer,
                 }
                 | Modifier::PlayerProtectionFrom {

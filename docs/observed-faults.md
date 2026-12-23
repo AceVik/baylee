@@ -4275,3 +4275,55 @@ number (0–2)" without being told it counts cards to draw
 (`ChoicePrompt::Choice`). Both answer correctly; a prompt that names the
 draw is the engine's to add, as a new `ChoicePrompt` at the end, and the
 seats read it like `Choice`.
+
+## Found while playing the cards that were held back, 2026-12-22
+
+### 88. "Whenever an equipped (enchanted) creature dies" never triggers — KNOWN
+
+`Filter::Equipped` and `Filter::Enchanted` (`crates/baylee-engine/src/eval.rs`)
+read what is attached now. State-based actions unattach the Equipment and bury
+the Aura before the triggers of the death are collected, so a dead creature is
+never "equipped" (CR 603.10a). Played with *Stone Haven Outfitter*: a creature
+wearing Bonesplitter dies and no card is drawn. *Koll, the Forgemaster* and
+*Gunner Conscript* print the same question on their dies trigger, and *Rhuk,
+Hexgold Nabber* is held back for it. `Filter::AttachedToBySource` in the same
+file looks back into `ltb_attachments`; these two need the same fallback. It
+changes how recorded games play, so it belongs to a rules revision.
+
+### 89. Sigarda, Champion of Light orders cards that go down at random — FIXED
+
+Her coven trigger puts the rest "on the bottom of your library in a random
+order", and her definition had `LookAtTopFind { …, random: false }`: the
+player ordered them. The reference script leaves the words out, so the card
+is written by hand now, for games from rules revision 6 on, and so is
+*Sarkhan's Dragonfire*, which prints the same words.
+
+### 90. A legacy copy shows the sentences of the current definition — KNOWN
+
+In a game below the revision that changed the order of a card's abilities, an
+ability can be shown with another one's sentence (Shadow Guildmage's {R} ping
+reads as its {U} ability below revision 6), because `ability_line` looks a
+sentence up by card and index and knows no revision; only the display is
+wrong.
+
+## Found while building "exile that card", 2026-12-22
+
+### 91. A creature that died as a copy is copied as its own card — KNOWN
+
+"Create a token that's a copy of that creature" about a creature that died is a
+copy of it as it last existed (CR 603.10a, 707.2). Measured with made-up cards:
+a 3/3 Mimic that `Effect::BecomeCopy` had made a 2/2 Bear died, and "whenever a
+creature you control dies, create a token that's a copy of it" made a 3/3
+Mimic. The likely cause, read and not proven: the copy effect ends with the
+permanent, its snapshot of copiable values is dropped in the same sweep
+(`sources.rs`, `copy_snapshots.retain`), and `copiable_abilities::copy_snapshot`
+then finds only the departed object's own base. It should touch every card that
+copies the event's object after a death (`Effect::CreateTokenCopy` of
+`TargetSpec::EventObject`; Chronozoa, Genestealer Patriarch, Ratadrabik,
+Vaultborn Tyrant among them) and only when the creature was a copy.
+
+Nightmare Shepherd and Brenard, Ginger Sculptor need one thing more: they exile
+the card first, and the event's object is the card in exile from there on. The
+reader refuses both for it. The fix keeps the copiable values and the ability
+list with the departed incarnation and gives the DSL a way to name it after a
+move; it changes how existing cards play, so it belongs to a rules revision.

@@ -1042,8 +1042,8 @@ fn the_scans_for_what_a_card_reads_see_every_counted_requirement() {
     assert!(!card_reads_opponents_attacked(of(PLAIN)));
     assert!(card_reads_cast_origin_zone(of(ORIGIN)));
     assert!(!card_reads_cast_origin_zone(of(PLAIN)));
-    assert!(card_reads_zone_changes(of(DIVIDED)));
-    assert!(!card_reads_zone_changes(of(PLAIN)));
+    assert!(card_reads_zone_changes(of(DIVIDED), 0));
+    assert!(!card_reads_zone_changes(of(PLAIN), 0));
     let kicked = card(
         SOURCE,
         baylee_cards_dsl::FaceDef {

@@ -56,6 +56,7 @@ impl GameState {
             discard_answers,
             discards_on_top,
             extra_turns,
+            game_facts,
             turn_controls,
             resume_after,
             skip_followups,
@@ -77,6 +78,7 @@ impl GameState {
             ltb_combat,
             // Empty again before any question is out; the field says why.
             ceased: _,
+            trigger_rules,
             // Empty whenever a question is out, by a rule the build
             // enforces; the field says which.
             reflexive: _,
@@ -87,6 +89,7 @@ impl GameState {
             resolution_remembered_players: _,
             active_exiler: _,
             discovered,
+            ending,
             divided,
             synthetic_copies,
             commanders,
@@ -97,6 +100,7 @@ impl GameState {
             day_night,
             previous_turn,
             last_turn_attacked_players,
+            first_spells,
             starting_player,
             ability_fires,
             modal_modes_used,
@@ -118,6 +122,7 @@ impl GameState {
             effect_text_overrides,
             copy_snapshots,
             temporary_copy_origins,
+            lasting_copies,
             face_down_copied_bases,
             numeric_failure,
             constrained_payments,
@@ -130,6 +135,8 @@ impl GameState {
             damage_sources,
             source_memory,
             characteristics_generation,
+            // Derived from the pools, which the players hash.
+            projected_mana: _,
             // Scratch, always left empty.
             projection_ids: _,
             // A cache flag, derived from the effects hashed below.
@@ -175,6 +182,20 @@ impl GameState {
             identity.hash(&mut h);
             hash_object(&mut h, object);
         }
+        if !lasting_copies.is_empty() {
+            h.u8(255);
+            h.u16(940);
+            h.usize(lasting_copies.len());
+            for lasting in lasting_copies {
+                lasting.of.hash(&mut h);
+                hash_object(&mut h, &lasting.before);
+                h.usize(lasting.copies.len());
+                for (effect, itself) in &lasting.copies {
+                    effect.hash(&mut h);
+                    hash_object(&mut h, itself);
+                }
+            }
+        }
         h.usize(copy_snapshots.len());
         for (id, characteristics) in copy_snapshots {
             id.hash(&mut h);
@@ -204,6 +225,10 @@ impl GameState {
         day_night.hash(&mut h);
         previous_turn.hash(&mut h);
         last_turn_attacked_players.hash(&mut h);
+        if first_spells.tracked && !first_spells.items.is_empty() {
+            h.u16(1063);
+            first_spells.hash(&mut h);
+        }
         monarch.hash(&mut h);
         if let Some(initiative) = initiative {
             h.u8(251);
@@ -258,6 +283,7 @@ impl GameState {
         discard_answers.hash(&mut h);
         discards_on_top.hash(&mut h);
         extra_turns.hash(&mut h);
+        game_facts.hash(&mut h);
         turn_controls.hash(&mut h);
         resume_after.hash(&mut h);
         skip_followups.hash(&mut h);
@@ -298,6 +324,10 @@ impl GameState {
         pending_copied_faces.hash(&mut h);
         // A discovered card waiting for the resolution that found it to end.
         discovered.hash(&mut h);
+        // Lane "effects": only while the turn or the combat phase is ended.
+        if let Some(ending) = ending {
+            (782_u16, ending).hash(&mut h);
+        }
         // How an ability on the stack divides its damage.
         divided.hash(&mut h);
         // The look-back lists are not scan bookkeeping that a priority
@@ -313,6 +343,9 @@ impl GameState {
         ltb_attachments.hash(&mut h);
         ltb_counters.hash(&mut h);
         ltb_mana_values.hash(&mut h);
+        if let Some(then) = trigger_rules.hashed(replacement_rules) {
+            (691_u16, then).hash(&mut h);
+        }
         if !ltb_trigger_grants.is_empty() {
             h.usize(ltb_trigger_grants.len());
             for fx in ltb_trigger_grants {
@@ -361,6 +394,12 @@ impl GameState {
                 identity.hash(&mut h);
                 hash_characteristics(&mut h, base);
             }
+        }
+        // Lane "effects": who was attacked, once that is not who is.
+        if combat.was_reselected() {
+            h.u8(255);
+            h.u16(784);
+            combat.declared_against_players.hash(&mut h);
         }
         if per_turn.track_last_combat_attacked.0 {
             if !combat.declared_against_players.is_empty() {
@@ -537,6 +576,21 @@ impl GameState {
                 hash_object_situation(h, original, self, position);
             }
         }
+        for lasting in &self.lasting_copies {
+            if self
+                .object(lasting.of.object)
+                .is_none_or(|object| object.version != lasting.of.version)
+            {
+                continue;
+            }
+            h.u8(255);
+            h.u16(941);
+            h.u32(position(lasting.of.object));
+            hash_object_situation(h, &lasting.before, self, position);
+            for (_, itself) in &lasting.copies {
+                hash_object_situation(h, itself, self, position);
+            }
+        }
         if !self.face_down_copied_bases.is_empty() {
             let mut live: Vec<_> = self
                 .face_down_copied_bases
@@ -609,7 +663,7 @@ impl GameState {
             h.u32(position(b.blocker));
             h.u32(position(b.attacker));
         }
-        if self.per_turn.track_last_combat_attacked.0
+        if (self.per_turn.track_last_combat_attacked.0 || self.combat.was_reselected())
             && !self.combat.declared_against_players.is_empty()
         {
             let mut pairs: Vec<_> = self
@@ -845,6 +899,7 @@ impl GameState {
         placements.hash(h);
         self.hash_must_block_pairs(h, position);
         self.hash_extra_turn_tallies(h, position);
+        self.game_facts.hash_by_place(h, position);
     }
 
     fn hash_extra_turn_tallies(&self, h: &mut Hasher, position: &impl Fn(ObjectId) -> u32) {
@@ -1060,6 +1115,11 @@ impl GameState {
                 h.u8(record.defender.get());
             }
         }
+        // Lane mixed2: 680 to 699.
+        if self.per_turn.attack_powers.tracked && !self.per_turn.attack_powers.items.is_empty() {
+            h.u16(688);
+            self.per_turn.attack_powers.items.hash(h);
+        }
         if self.per_turn.activated_abilities_this_turn.tracked
             && !self.per_turn.activated_abilities_this_turn.items.is_empty()
         {
@@ -1078,6 +1138,17 @@ impl GameState {
                     h.u32(position(snap.id));
                     hash_object_situation(h, snap, self, position);
                 }
+            }
+        }
+        if self.per_turn.keyword_activations.tracked
+            && !self.per_turn.keyword_activations.items.is_empty()
+        {
+            let records = &self.per_turn.keyword_activations.items;
+            h.u16(980);
+            h.usize(records.len());
+            for record in records {
+                h.u8(record.player.get());
+                h.u8(record.kind as u8);
             }
         }
         if self.last_turn_attacked_players.tracked
@@ -1105,6 +1176,31 @@ impl GameState {
                 ));
                 h.u8(record.source_controller.get());
                 h.boolean(record.by_spell);
+            }
+        }
+        let dilemmas = &self.per_turn.dilemmas_faced.0;
+        if dilemmas.tracked && !dilemmas.items.is_empty() {
+            h.u16(1020);
+            h.usize(dilemmas.items.len());
+            for player in &dilemmas.items {
+                h.u8(player.get());
+            }
+        }
+        // Lane "triggers2".
+        if self.per_turn.deeds.tracked && !self.per_turn.deeds.items.is_empty() {
+            h.u16(1064);
+            self.per_turn.deeds.items.as_slice().hash(h);
+        }
+        if self.first_spells.tracked && !self.first_spells.items.is_empty() {
+            h.u16(1065);
+            h.usize(self.first_spells.items.len());
+            for (player, cast) in &self.first_spells.items {
+                h.u8(player.get());
+                h.u32(position(cast.object));
+                h.u8(moves_since(
+                    self.object_or_departed(cast.object),
+                    cast.version,
+                ));
             }
         }
     }
@@ -1554,6 +1650,9 @@ fn hash_spell_source_decisions(h: &mut Hasher, source: &crate::object::GameObjec
             h.u8(255);
             h.u16(468);
             h.u8(*zone as u8);
+        } else if matches!(rider, crate::object::Rider::Emerged) {
+            h.u8(255);
+            h.u16(1101);
         }
     }
     source.replicated.hash(h);
@@ -1972,6 +2071,11 @@ fn hash_object_situation(
         mana::riders(h, state, paid, position);
         paid.fixed_mana_cost.hash(h);
         paid.mana_spending.hash(h);
+        // Lane mixed2.
+        if let Some(helper) = paid.helped_by {
+            h.u16(690);
+            h.u8(helper.get());
+        }
     }
     // And which creature station tapped: its power is what the counters
     // will be.
@@ -2416,6 +2520,22 @@ fn hash_cast_keyword_rider(h: &mut Hasher, rider: &crate::object::Rider) {
             host.hash(h);
             version.hash(h);
         }
+        crate::object::Rider::Haunting(creature) => {
+            h.u8(255);
+            h.u16(981);
+            creature.hash(h);
+        }
+        crate::object::Rider::CompleatedWithLife(symbols) => {
+            h.u8(255);
+            h.u16(986);
+            h.u8(*symbols);
+        }
+        crate::object::Rider::Paradigm(card, face) => {
+            h.u8(255);
+            h.u16(988);
+            h.u32(card.index.get());
+            h.u8(*face);
+        }
         crate::object::Rider::ChampionedBy { host, version } => {
             h.u8(255);
             h.u16(265);
@@ -2434,6 +2554,10 @@ fn hash_cast_keyword_rider(h: &mut Hasher, rider: &crate::object::Rider) {
         crate::object::Rider::OptionalCostPaid => {
             h.u8(255);
             h.u16(307);
+        }
+        crate::object::Rider::CastUsingTeamwork => {
+            h.u8(255);
+            h.u16(626);
         }
         crate::object::Rider::OncePerPermanentUsedMask { word, mask } => {
             h.u8(255);
@@ -2485,6 +2609,15 @@ fn hash_cast_keyword_rider(h: &mut Hasher, rider: &crate::object::Rider) {
         crate::object::Rider::MayhemPaid => {
             h.u8(255);
             h.u16(475);
+        }
+        // --- lane hand (22.12.2026) ---
+        crate::object::Rider::Emerged => {
+            h.u8(255);
+            h.u16(1101);
+        }
+        crate::object::Rider::HasDealtDamage => {
+            h.u8(255);
+            h.u16(1103);
         }
         crate::object::Rider::UnearthAbility => {
             h.u8(255);
@@ -2695,6 +2828,7 @@ fn hash_player(h: &mut Hasher, player: &Player) {
         life,
         // Preset-constant, like team: it cannot distinguish two game states.
         starting_life: _,
+        starting_deck: _,
         poison,
         energy,
         speed,
@@ -2807,6 +2941,7 @@ fn hash_characteristics(h: &mut Hasher, characteristics: &Characteristics) {
         abilities_lost,
         front_mana_value,
         x_on_stack,
+        base_pt,
     } = characteristics;
     name.hash(h);
     hash_mana_cost(h, mana_cost);
@@ -2830,6 +2965,10 @@ fn hash_characteristics(h: &mut Hasher, characteristics: &Characteristics) {
     abilities_lost.hash(h);
     front_mana_value.hash(h);
     x_on_stack.hash(h);
+    // Only where layers 7c and 7d moved them and a card asks.
+    if let Some(base) = base_pt {
+        (680_u16, base).hash(h);
+    }
 }
 
 /// What [`GameState::snapshot_hash`] last digested of each arena chunk: the
@@ -3449,6 +3588,22 @@ fn hash_object(h: &mut Hasher, obj: &GameObject) {
                 host.hash(h);
                 version.hash(h);
             }
+            Rider::Haunting(creature) => {
+                h.u8(255);
+                h.u16(981);
+                creature.hash(h);
+            }
+            Rider::CompleatedWithLife(symbols) => {
+                h.u8(255);
+                h.u16(986);
+                h.u8(*symbols);
+            }
+            Rider::Paradigm(card, face) => {
+                h.u8(255);
+                h.u16(988);
+                h.u32(card.index.get());
+                h.u8(*face);
+            }
             Rider::ChampionedBy { host, version } => {
                 h.u8(255);
                 h.u16(265);
@@ -3472,6 +3627,10 @@ fn hash_object(h: &mut Hasher, obj: &GameObject) {
             Rider::OptionalCostPaid => {
                 h.u8(255);
                 h.u16(307);
+            }
+            Rider::CastUsingTeamwork => {
+                h.u8(255);
+                h.u16(626);
             }
             Rider::OncePerPermanentUsedMask { word, mask } => {
                 h.u8(255);
@@ -3528,6 +3687,15 @@ fn hash_object(h: &mut Hasher, obj: &GameObject) {
             Rider::MayhemPaid => {
                 h.u8(255);
                 h.u16(475);
+            }
+            // --- lane hand (22.12.2026) ---
+            Rider::Emerged => {
+                h.u8(255);
+                h.u16(1101);
+            }
+            Rider::HasDealtDamage => {
+                h.u8(255);
+                h.u16(1103);
             }
             Rider::UnearthAbility => {
                 h.u8(255);
@@ -4054,6 +4222,151 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             kind.hash(h);
             h.u8(*count);
         }
+        F::DealtDamageToPlayerThisTurn(who) => {
+            h.u8(255);
+            h.u16(616);
+            who.hash(h);
+        }
+        F::HasToxic => {
+            h.u8(255);
+            h.u16(617);
+        }
+        // Lane filters: 620 and up.
+        F::Goaded => {
+            h.u8(255);
+            h.u16(620);
+        }
+        F::Renowned => {
+            h.u8(255);
+            h.u16(621);
+        }
+        F::Suspended => {
+            h.u8(255);
+            h.u16(622);
+        }
+        F::Transformed => {
+            h.u8(255);
+            h.u16(623);
+        }
+        F::CastUsingTeamwork => {
+            h.u8(255);
+            h.u16(625);
+        }
+        F::AttackingAlone => {
+            h.u8(255);
+            h.u16(627);
+        }
+        F::HasAttached(inner) => {
+            h.u8(255);
+            h.u16(628);
+            filter_hash(h, inner);
+        }
+        F::ColorInManaCost(color) => {
+            h.u8(255);
+            h.u16(629);
+            color.hash(h);
+        }
+        F::HasDealtCombatDamage => {
+            h.u8(255);
+            h.u16(630);
+        }
+        F::SharesNameWithPermanent(inner) => {
+            h.u8(255);
+            h.u16(741);
+            filter_hash(h, inner);
+        }
+        // Lane "triggers2".
+        F::AttackingDefender(what) => {
+            h.u8(255);
+            h.u16(1060);
+            std::hash::Hash::hash(what, h);
+        }
+        F::Prepared => {
+            h.u8(255);
+            h.u16(1061);
+        }
+        F::NthMatchingSpellThisTurn(n, inner) => {
+            h.u8(255);
+            h.u16(1062);
+            h.u8(*n);
+            filter_hash(h, inner);
+        }
+        // Lane mixed2: 680 to 699.
+        F::ToughnessAtMostAmount(amt) => {
+            h.u8(255);
+            h.u16(680);
+            hash_filter_amount(h, amt);
+        }
+        F::ToughnessAtLeastAmount(amt) => {
+            h.u8(255);
+            h.u16(681);
+            hash_filter_amount(h, amt);
+        }
+        F::AbilityFrom(filter) => {
+            h.u8(255);
+            h.u16(682);
+            filter_hash(h, filter);
+        }
+        F::TriggeredAbilityFrom(filter) => {
+            h.u8(255);
+            h.u16(683);
+            filter_hash(h, filter);
+        }
+        F::YouPutCounterOnThisTurn(kind) => {
+            h.u8(255);
+            h.u16(684);
+            kind.hash(h);
+        }
+        F::BasePower(cmp, n) => {
+            h.u8(255);
+            h.u16(685);
+            cmp.hash(h);
+            n.hash(h);
+        }
+        F::BaseToughness(cmp, n) => {
+            h.u8(255);
+            h.u16(686);
+            cmp.hash(h);
+            n.hash(h);
+        }
+        F::PowerAgainstBase(cmp) => {
+            h.u8(255);
+            h.u16(687);
+            cmp.hash(h);
+        }
+        F::ByOptionalCost { ordinary, paid } => {
+            h.u8(255);
+            h.u16(689);
+            filter_hash(h, ordinary);
+            filter_hash(h, paid);
+        }
+        F::HauntedBySource => {
+            h.u8(255);
+            h.u16(982);
+        }
+        F::LastResolved => {
+            h.u8(255);
+            h.u16(983);
+        }
+        F::SameNameAsSource => {
+            h.u8(255);
+            h.u16(985);
+        }
+        // Lane "effects": tags 780 to 819.
+        F::ManaValueParity { odd } => {
+            h.u8(255);
+            h.u16(780);
+            h.u8(u8::from(*odd));
+        }
+        // --- lane hand (22.12.2026) ---
+        F::Emerged => {
+            h.u8(255);
+            h.u16(1100);
+        }
+        F::HasDealtDamage => {
+            h.u8(255);
+            h.u16(1102);
+        }
     }
 }
 
@@ -4076,25 +4389,35 @@ fn filter_amount_depth_exceeds(filter: &baylee_cards_dsl::Filter, depth: u8) -> 
         | F::PowerAtMostAmount(amt)
         | F::PowerAtLeastAmount(amt)
         | F::PowerEqualsAmount(amt)
-        | F::ToughnessEqualsAmount(amt) => amount_filter_depth_exceeds(amt, depth + 1),
+        | F::ToughnessEqualsAmount(amt)
+        | F::ToughnessAtMostAmount(amt)
+        | F::ToughnessAtLeastAmount(amt) => amount_filter_depth_exceeds(amt, depth + 1),
         F::ByGift { ordinary, promised } => {
             filter_amount_depth_exceeds(ordinary, depth)
                 || filter_amount_depth_exceeds(promised, depth)
+        }
+        F::ByOptionalCost { ordinary, paid } => {
+            filter_amount_depth_exceeds(ordinary, depth) || filter_amount_depth_exceeds(paid, depth)
         }
         F::And(parts) | F::Or(parts) => parts
             .iter()
             .any(|inner| filter_amount_depth_exceeds(inner, depth)),
         F::Not(inner)
         | F::AttachedTo(inner)
+        | F::HasAttached(inner)
         | F::BlockedThisTurnBy(inner)
         | F::LowestManaValueOnBattlefield(inner)
         | F::SharesAColorWith(inner)
         | F::SharesColorWithMostCommon(inner)
         | F::SharesCreatureTypeWith(inner)
         | F::ControllerControls(inner)
+        | F::SharesNameWithPermanent(inner)
         | F::TargetsYouControl(inner)
         | F::FirstMatchingSpellThisTurn(inner)
-        | F::ActivatedAbilityFrom(inner) => filter_amount_depth_exceeds(inner, depth),
+        | F::NthMatchingSpellThisTurn(_, inner)
+        | F::ActivatedAbilityFrom(inner)
+        | F::AbilityFrom(inner)
+        | F::TriggeredAbilityFrom(inner) => filter_amount_depth_exceeds(inner, depth),
         _ => false,
     }
 }
@@ -4107,6 +4430,7 @@ fn amount_filter_depth_exceeds(amt: &baylee_cards_dsl::Amount, depth: u8) -> boo
     match amt {
         A::DistinctColorsAmong(f)
         | A::BasicLandTypesAmong(f)
+        | A::SubtypesAmong { filter: f, .. }
         | A::CountOf { filter: f, .. }
         | A::ControlledCount { filter: f, .. }
         | A::DamageThisTurn { by: f, .. }

@@ -25,3 +25,7 @@ pub mod salinae_the_ocean_mother;
 pub mod shimmering_citadel;
 #[path = "nau/tecton_malignant_ruin.rs"]
 pub mod tecton_malignant_ruin;
+#[path = "nac/the_noble_serpent.rs"]
+pub mod the_noble_serpent;
+#[path = "nac/xeketh_revenist_faithful.rs"]
+pub mod xeketh_revenist_faithful;

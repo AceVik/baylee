@@ -581,6 +581,8 @@ pub mod illuminated_wings;
 pub mod impatience;
 #[path = "ulg/impending_disaster.rs"]
 pub mod impending_disaster;
+#[path = "ptk/imperial_edict.rs"]
+pub mod imperial_edict;
 #[path = "ptk/imperial_recruiter.rs"]
 pub mod imperial_recruiter;
 #[path = "ptk/imperial_seal.rs"]
@@ -1401,6 +1403,8 @@ pub mod war_cadence;
 pub mod war_tax;
 #[path = "mmq/warpath.rs"]
 pub mod warpath;
+#[path = "ptk/warrior_s_oath.rs"]
+pub mod warrior_s_oath;
 #[path = "mmq/waterfront_bouncer.rs"]
 pub mod waterfront_bouncer;
 #[path = "mmq/wave_of_reckoning.rs"]
@@ -1413,6 +1417,8 @@ pub mod weatherseed_faeries;
 pub mod weatherseed_treefolk;
 #[path = "ptk/wei_ambush_force.rs"]
 pub mod wei_ambush_force;
+#[path = "ptk/wei_assassins.rs"]
+pub mod wei_assassins;
 #[path = "ptk/wei_elite_companions.rs"]
 pub mod wei_elite_companions;
 #[path = "ptk/wei_infantry.rs"]

@@ -569,7 +569,14 @@ express at all yet.
   Cast as `CastModeKind::Emerge`: chooses a matching controlled permanent at
   announcement (CR 702.119c), reduces the spell's total generic mana cost by
   that permanent's mana value (CR 601.2f), and sacrifices that permanent when
-  paying the total cost (CR 601.2h).
+  paying the total cost (CR 601.2h). An effect gives a spell emerge at its own
+  mana cost with `Modifier::GrantEmergeCardManaCost` on a continuous effect
+  whose filter names the spells and `Filter::InZone(ZoneRef::Stack)`, the way
+  the other modifiers of a spell being cast are written. It is a way of its
+  own beside a printed emerge, so such a spell has two (`CastModeKind::Emerge`
+  twice, told apart by their cost), and a card without a mana cost gets none
+  (CR 118.6). Printed or given, the way is offered for a card's front face
+  only. The reader writes it for `Emerge:CardManaCost`.
 - `FaceDef.prototype: Option<Prototype>` (`Prototype::new(cost, power, toughness)`) —
   "Prototype [cost] — [P]/[T]" (CR 702.160, CR 719.3). Cast as
   `CastModeKind::Prototype` (`SpellForm::Prototype`), replacing the spell's and
@@ -627,6 +634,109 @@ express at all yet.
   stack (CR 702.102b, CR 709.4d), choosing targets for the left half then the
   right half, and resolving the left half's instructions followed by the right
   half's instructions (CR 702.102d).
+- `CardDef.copies: CopyLimit`: how many copies one deck can have, where the
+  card prints it. `CopyLimit::Any` is "A deck can have any number of cards
+  named …", `CopyLimit::UpTo(7)` is "up to seven", and the default
+  `CopyLimit::Format` leaves it to the format. It is a fact for deck
+  construction (`baylee_cards::formats::copy_limit`), not an ability: a game
+  never reads it.
+- `StaticRule::AlternativeActivationCost { kind, cost, first_each_turn }`: "you
+  may pay {0} rather than pay the equip cost of the first equip ability you
+  activate each turn" (CR 118.9). `kind` is the keyword (`Equip`, `Crew`,
+  `Cycling`, `PowerUp`), `cost` the whole cost paid instead. With `Filter::Any`
+  it is said of every such ability its controller activates, with `Filter::This`
+  of the card's own. A printed cost of mana alone is replaced without a question;
+  one that sacrifices, discards or pays life is offered beside the other.
+- `StaticRule::PowerUpOnceMore`: "each power-up ability of permanents you control
+  can be activated an additional time". Two of them add up.
+- `StaticRule::AttackedByAtMost(n)` is said of the planeswalker or battle that is
+  attacked, `StaticRule::YouAreAttackedByAtMost(n)` with `Filter::Any` of the
+  player who controls the ability (CR 508.1c). `Modifier::MaxAttackersPerCombat`
+  stays the cap on all attackers together.
+- `Modifier::GrantReplicate(cost)`: "artifact spells you cast have replicate
+  {2}{U}", with a filter that names the stack. `GrantReplicateCardManaCost` is
+  the form whose cost is the spell's own.
+- `CardDef.deck_rules: &[DeckRule]`: what a deck led by this card can hold that
+  its format would refuse ("Rulebreaker"). `DeckRule::AnyIdentity` and
+  `OneMoreColor` name cards by `CardPhrase` (types, a subtype, basic lands, a
+  least mana value), `NoMaximumSize` stands alone. For deck construction only,
+  as `copies` is (`baylee_cards::formats`, `docs/banlists-and-formats.md`).
+- `Modifier::Rule(StaticRule)` is a static ability that changes one rule of the
+  game for what it names and no characteristic (CR 604.1, 613.11): the legend
+  rule off, blocking despite shadow or as though with reach against some
+  attackers, what an Equipment can't be attached to, more lands or no search
+  for the players named, abilities as though with haste, "can't be beamed up".
+  The static ability's filter says which permanents, `Filter::Any` stands
+  where the rule names players itself. `StaticRule` holds the list and
+  `baylee-engine/src/static_rules.rs` one question per rule, asked by the code
+  that applies the ordinary rule. A new one is a variant at the end with a bit
+  of its own, its question, and its arm in `scriptgen/lane_static_rules.rs`.
+- `StaticRule::SacrificedAfterFlash` beside a `GrantFlash` for the card itself:
+  "You may cast this spell as though it had flash. If you cast it any time a
+  sorcery couldn't have been cast, the controller of the permanent it becomes
+  sacrifices it at the beginning of the next cleanup step."
+- `Modifier::Harmonize(cost)`: "Harmonize {cost}" (CR 702.180a), said by the
+  card with `zone = ZoneRef::Graveyard(PlayerRel::You)`. `GrantsHarmonizeManaCost`
+  is the form whose cost is the mana cost.
+- `Condition::EventManaSpentAboveStats`: "if the amount of mana spent to cast that
+  spell is greater than this creature's power or this creature's toughness" (Increment,
+  CR 702.191a), under `Trigger::YouCast`.
+- `Effect::ExileSourceHaunting` with `Filter::HauntedBySource` and
+  `Filter::LastResolved`: haunt (CR 702.55). The effect exiles the source, or
+  the card of the resolving spell, haunting the target; the trigger "when the
+  creature it haunts dies" watches `HauntedBySource` from exile.
+- `SpellMode.escalate: bool`: `additional_cost` is an escalate cost
+  (CR 702.120a), paid for each chosen mode beyond the first.
+- `Effect::Ascend`: ascend on an instant or sorcery (CR 702.131a), the first of
+  its effects, so that `Condition::CitysBlessing` later in the spell sees it.
+- `Filter::SameNameAsSource`: objects with the source's own name, the source
+  among them (CR 201.2a). Compose with `Filter::Not(&Filter::This)` for "other".
+- `Modifier::SetColorToChosen`: "this is the chosen color", with
+  `EnterModifier::ChooseColor` on the same card.
+- `Modifier::SpendManaOn { filter, spells, abilities, from, any_type }`: "you
+  may spend mana as though it were mana of any color to cast planeswalker
+  spells" or "to activate abilities of creatures you control" (CR 609.4b).
+  `from` is the one color said to be spent so, `any_type` pays colorless too.
+  `SpendManaAsAnyColor` is the form said of everything.
+- `Modifier::LoseAllOtherAbilities`: "has [ability] and loses all other
+  abilities". What the same source grants stands (CR 613.7).
+  `Modifier::BecomeOnly { types, subtypes }`: "is a colorless land and loses all
+  other card types" (CR 205.1a): subtypes of a card type it still has stay.
+  `Modifier::LoseLandTypes`: "loses all land types and abilities", its first half.
+- `StaticRule::LoyaltyTwice`: "the loyalty abilities of planeswalkers you control
+  twice each turn rather than only once" (CR 606.3); two of them are still twice.
+- `StaticRule::CantBeCopied` with `zone = ZoneRef::Stack`: "This spell can't be
+  copied." The copying effect does nothing and the spell stays.
+- `StaticRule::EquipsAsAnInstant` with `Filter::Any`: "you may activate equip
+  abilities any time you could cast an instant".
+- `StaticRule::CantPlayLands { who, cards }`: "you can't play lands from your
+  hand" with `cards: &Filter::InZone(ZoneRef::Hand)`; with `PlayerRel::Chosen` it
+  is what an effect says of its target. `Modifier::PlayersCantPlay` is the form
+  said of every player.
+- `StaticRule::CantActivate { who, sources, which }`: "players can't cycle cards",
+  "players can't activate planeswalkers' loyalty abilities". `Activations` says
+  which abilities, `sources` whose, in every zone unless it names one.
+  `Modifier::CantActivate` is the form said of permanents.
+- `StaticRule::CantCrew`: "can't crew Vehicles". It can still saddle.
+- `StaticRule::Compleated`: compleated (CR 702.150a), said by a planeswalker of
+  itself. Two loyalty counters fewer as it enters for each Phyrexian mana symbol
+  of its cost that was paid with life. Where other effects change the number too,
+  the engine takes the order that costs its controller least: after what adds and
+  doubles, before what halves (CR 616.1).
+- `Effect::Paradigm`: paradigm (CR 702.192a), behind the spell's other
+  instructions and followed by `Effect::ExileSource`. The first time a spell of
+  that name resolves for a player, they get to cast a copy of it at the beginning
+  of each of their first main phases for the rest of the game, whatever becomes
+  of the card. `Effect::CastParadigmCopy` is what that ability does; no card
+  prints it.
+- Gravestorm (CR 702.69a) is a `Trigger::SpellCast(&Filter::This)` that copies the
+  spell `Amount::EnteredThisTurn` times, counted from the battlefield to any
+  graveyard.
+- `PlayerRel::NonactivePlayers`: each player whose turn it is not. "Players can
+  cast spells only during their own turns" is `PlayersCantCast` of them.
+- `FaceDef.beam_me_up: Option<ManaCost>` is a printed "Beam me up {cost}": the
+  card may be cast from its owner's graveyard for that mana and a creature
+  returned to hand, and the spell is exiled when it leaves the stack.
 - `AbilityDef::Unearth { cost }` (`unearth!`), `AbilityDef::Encore { cost }`
   (`encore!`), `embalm!`, and `eternalize!` — sorcery-speed graveyard activated
   abilities (CR 702.84a, CR 702.141a, CR 702.128a, CR 702.129a).
@@ -724,6 +834,16 @@ express at all yet.
   graveyard, binding `Amount::X`),
   `Forage` (CR 701.61a: "Exile three cards from your graveyard or sacrifice a
   Food"),
+  `PutSelfOnLibraryBottom` ("Put this card from your graveyard on the bottom of
+  your library"),
+  `MoveCard(&MoveCost { from, to, filter })` (one card of your choice from one
+  zone into another: "Put a card an opponent owns from exile into that player's
+  graveyard" is `CostFrom::Exile` to `CostTo::Graveyard`, "Put a card from your
+  hand on top of your library" `CostFrom::YourHand` to `CostTo::LibraryTop`; a
+  price of several cards is several parts),
+  `Do(CostDeed)` (what a cost does without asking anything: `CostDeed::Mill(n)`,
+  `UnattachSelf` and `UnattachGrantor` for "Unattach this Equipment" on the
+  Equipment's own and on a granted ability, `OthersGainLife(n)`),
   `CraftMaterials { filter, min, max }` (craft's "Exile [materials] from among
   other permanents you control and/or cards from your graveyard", CR 702.167a–c:
   records exiled card materials on the stack ability for
@@ -976,8 +1096,8 @@ permission to automatic mana planning; missing data defaults to exact colors.
   the copy's and is not copiable, so a second clone of it does not inherit
   it
 - `AbilityDef::ModalSpell { modes: &[SpellMode] }` — overload & friends
-- `AbilityDef::ModalTriggered { trigger, zone, modes, once_per_turn, condition }` — "choose
-  one/up to one" ETB triggers (decline = an empty mode)
+- `AbilityDef::ModalTriggered { trigger, zone, modes, choose, once_per_turn, condition }` — "choose
+  one" of a triggered ability, or as many modes as `choose` says (`TriggerModes`)
 - `AbilityDef::Ward { mana }` — engine-level synthetic trigger (like
   prowess), supports generic mana ward from {0} through {10}. For a
   variable life payment, use `Trigger::Ward` with `PlayerMayPayLifeOr`,
@@ -1501,7 +1621,8 @@ actually entering its owner's graveyard. Both histories reset at turn start;
 neither inspects the current graveyard to reconstruct past events.
 
 
-`EntersBattlefield(filter)`, `LeavesBattlefield(filter)`, `LeavesGraveyard(filter)`, `Dies(filter)`,
+`EntersBattlefield(filter)`, `LeavesBattlefield(filter)`, `LeavesGraveyard(filter)`,
+`PutIntoGraveyard { origin, filter }`, `Dies(filter)`,
 `SpellCast(filter)`, `Draws(rel)`, `DrawsExceptFirst(rel)`,
 `FirstNoncreatureSpellCast(rel)`, `Attacks(filter)`, `BecomesTarget`,
 `EntersBattlefieldEvoked`, `StepBegin { step, whose }`,
@@ -1514,6 +1635,22 @@ neither inspects the current graveyard to reconstruct past events.
 so a spell whose delve exiles the cards does not see them. The codegen reader
 lowers `T:Mode$ ChangesZone | Origin$ Graveyard | Destination$ Any` on a card
 valid-string (`Card.Self` leaving the graveyard is refused).
+
+`PutIntoGraveyard { origin, filter }` is "whenever a [filter] card is put into
+a graveyard from anywhere" (`origin: None`) or from one zone
+(`Some(ZoneRef::Library)`), once per card; whose graveyard is ownership, said
+in the filter (CR 400.3). It is never a leaves-the-battlefield ability, even
+for a card that comes from there (CR 603.6c): the card is read as it is in the
+graveyard, and the sources asked are those that exist right after the event
+(CR 603.10), so a permanent destroyed together with the card does not see it,
+and a card with `zone = TriggerZone::Graveyard` sees the cards put there
+together with it. "When this is put into a graveyard from anywhere" is
+`filter: &Filter::This` with that zone (CR 113.6k). A token is no card and is
+seen by its own `Filter::This` alone (CR 111.7). The reader lowers `Mode$
+ChangesZone | Origin$ Any` or `Library` `| Destination$ Graveyard` and refuses
+a valid-string from anywhere without `!token`, which would mean permanents,
+and `TriggeredCardController`, which names somebody else than the owner for a
+permanent another player controlled.
 
 Delve and "exiled with it" (CR 607.2q): the cards delve exiles to pay a spell's
 cost are marked `Rider::ExiledWith` the spell on the stack and carried by
@@ -1933,6 +2070,15 @@ The printed recipient determines the damage effect:
   It deals both amounts in one event (CR 120.4b, CR 614.9). If a condition
   changes the instruction, branch before the damage, as Kamahl's Sledge
   does for threshold.
+- **"… to the player or planeswalker it's attacking"** is
+  `DealDamageToAttackedBy { attacker, by_attacker, amount }`: the attacker is
+  a `TargetSlot` (`This`, or `EventObject` for "whenever a creature you
+  control attacks"), and `by_attacker` says whether that creature deals the
+  damage or the ability's source does. What was attacked is read as it was
+  declared; a battle, or a planeswalker that is gone, takes nothing.
+- **"Excess damage is dealt to that creature's controller instead"** is
+  `DealDamageExcessToController { dealer, to, amount, only_with_trample }`:
+  one event, split at what is lethal before it (CR 120.10).
 
 A sentence naming both halves — "to you and each creature you control",
 "to each creature and each player" — is both effects in one list. Spell the
@@ -1947,7 +2093,9 @@ none of them" (Path of Mettle).
 
 `Fight { fighter, foe }` (CR 701.14a) and `DamageEqualToPower { dealer, to }`
 name their creatures by `TargetSlot` — `This` (the source, not a target),
-`First` (the first instance of "target") and `Second` (the second) — because
+`First` (the first instance of "target"), `Second` (the second), `Attached`
+("enchanted creature fights …") and `EventObject` ("that creature fights …",
+the one the trigger's event named) — because
 a fight is the one sentence whose two creatures are two *different* instances
 of "target": Khalni Ambush's "target creature you control fights target
 creature you don't control" is two requirements, not one requirement for two
@@ -2014,12 +2162,16 @@ the printed sentence is: "you may return …" is the same effect wrapped in
 siblings, identical but for where the permanent ends up.
 Zones: `SearchLibrary`, `SearchLibraryOf` (the search `SearchLibrary`
 cannot say: another player's library — `library: ControllerOfTarget` with
-`owner_searches: true` is "that player may search their library", `library:
+`owner_searches: true`, inside a `MayDoFor` of the same player, is "that
+player may search their library", `library:
 Chosen` with `owner_searches: false` is Bribery's "search target opponent's
 library … under your control" — or a `mana_value: Some(ManaValueBound { cmp,
 amount })` the resolution computes, such as `Amount::Plus { base:
 &Amount::SacrificedManaValue, offset: 2 }` for Eldritch Evolution; the
-library searched is the one shuffled), `SearchLibraryUpTo { filter, count,
+library searched is the one shuffled; a search begins whatever its player
+wants, so a printed "may search" is a `MayDo` or `MayDoFor` around it, with
+`optional: false` inside: who declines has not searched, sees nothing and
+shuffles nothing), `SearchLibraryUpTo { filter, count,
 find }` ("search your library for up to X … cards": the count an `Amount`
 read as the search begins, every card found going where `&Find` says; X = 0
 shuffles and asks nobody — Nylea's Intervention), `SearchOpponentSplits {
@@ -2042,7 +2194,9 @@ as its bound; not a cast and no land drop), `OptionalBasicLandSearchFor`,
 `GraveyardToHand`, `GraveyardToBattlefield`, `YourGraveyardToBattlefield {
 filter, tapped }` (every matching card in your graveyard, untargeted, read
 before any moves and tapped as it arrives: World Shaper's and Lumra's
-"return all land cards from your graveyard to the battlefield tapped"),
+"return all land cards from your graveyard to the battlefield tapped"; from
+rules revision 6 `GraveyardToBattlefield` with several targets moves them as one
+event too),
 `Earthbend(n)` (CR 701.66a, on the ability's first
 target, `TargetReq::one(TargetSpec::Object(&Filter::YOUR_LAND))`: the land
 becomes a 0/0 land creature with haste, gets `n` +1/+1 counters, and a
@@ -2125,7 +2279,9 @@ on resolution, never a target, Nesting Dovehawk).
 "For each opponent, … up to one target [filter] that player controls" is
 `TargetReq::up_to(TargetSpec::ObjectOfEachOpponent(&FILTER), u8::MAX)` (The
 True Scriptures I): the controller is asked once per opponent, in turn order,
-each question offering only that player's permanents. Triggers only for now.
+each question offering only that player's permanents. A spell, an activated
+and a loyalty ability ask so from rules revision 6 on (`eval::asks_player_by_player`,
+`docs/protocol.md` §"Rules revision"); a trigger always has.
 A spell "with a single target" is `TargetSpec::Spell(&Filter::WithSingleTarget)`
 (CR 115.9a: every instance of "target" and every player counted, Misdirection).
 A spell or ability "that targets a [matching] permanent you control" uses
@@ -2370,7 +2526,10 @@ Modal/sequence: `Sequence(&[..])`.
 `PlayersCantLose`,
 `CantLoseLife`, `PreventDamageToIt`, `PreventDamageFromIt`, `RedirectDamageToYou(&from)`,
 `CountersPreventDamage(kind)`,
-`OpponentsCantSearch`, `NoMaxHandSize`, `GainControl`, `DoesNotUntap`,
+`OpponentsCantSearch` (Ashiok: only an opponent's own search of their own
+library; "players can't search libraries" is
+`Rule(StaticRule::CantSearchLibraries { who })`),
+`NoMaxHandSize`, `GainControl`, `DoesNotUntap`,
 `MayChooseNotToUntap`, `SkipUntapStep { who }`, `UntapAtMost { who, of, count }`,
 `AttacksDespiteDefender`, `AttacksAsThoughHaste`,
 `PlayLandsFromGraveyard`, `ExtraLandDrops`,
@@ -2404,7 +2563,9 @@ supertypes; `SupertypeSet::BASIC` expresses "other than a basic land card
 name" without excluding nonbasic lands. Without a local choice, the filter
 reads names remembered by the source's current rules acquisition. `remember`
 controls persistence for later abilities, not whether this resolution can use
-its choice.
+its choice. A delayed trigger that asks for the name is made with it, the
+source's own if none was chosen in this resolution, so it still hears the name
+after the source has left (Medomai's Prophecy).
 
 `ChosenNameCantActivate` is Pithing Needle's "activated abilities of sources
 with the chosen name can't be activated unless they're mana abilities",
@@ -2997,7 +3158,9 @@ Effects:
   one question per card type among the revealed cards (CR 205.2a).
 - **`Effect::MayDoOnceEachTurn { effects }`** is "You may …. Do this only
   once each turn." (The Reaper, King No More). Only a yes uses the turn's
-  go.
+  go, and once it is used the ability doesn't trigger again that turn under
+  the same controller (CR 603.2h, from rules revision 6). Write it as an
+  instruction of the ability itself, never inside another one.
 - **`Effect::NthResolutionThisTurn { effects }`** runs the nth effect on
   the ability's nth resolution this turn (Omnath, Locus of Creation).
 - **`Effect::IfTargetMatches { filter, then }`** is "… target … if it's
@@ -3028,6 +3191,23 @@ Effects:
 
 Triggers, reflexive events and amounts:
 
+- **`Effect::BecomeCopyUntilYourNextTurn { subject, original, .. }`** is
+  `Effect::BecomeCopy` with the other length cards print. It ends as the next
+  turn of the ability's controller begins, whoever controls the permanent. A
+  copy "until end of turn" over it uncovers it again; a copy for good ends it.
+  `CopyMod::SetSubtypes` is for "and he's a legendary Human creature", which
+  leaves no other subtype (CR 205.1a).
+- **`Trigger::LifeFirstTimeEachTurn { who, loses }`** is "whenever you gain
+  life for the first time each turn", or lose some. It asks the turn's own
+  record, so a permanent that came later does not take the second gain for the
+  first; of two gains at once, one is the first.
+- **`ThisWay::GreatestRevealedManaValue`** is the greatest mana value among
+  the cards this resolution revealed, whoever revealed them, and zero if none
+  was ("X is the greatest mana value among cards revealed this way").
+- **`Amount::EventCounters(kind)`** counts the counters of one kind on the
+  event's object, which inside `Effect::ForEachTarget` is that target: "target
+  planeswalker you control deals damage equal to its loyalty to …".
+  One that has left is read as it last was (CR 608.2h).
 - **`Amount::EventLastToughness`** reads a departed permanent's last battlefield
   toughness from the triggering event, clamped at zero. Creature Bond pairs it
   with `Trigger::Dies(&Filter::AttachedToBySource)` and untargeted
@@ -3066,6 +3246,16 @@ Triggers, reflexive events and amounts:
   `TargetSpec::EventObject` is the damaged permanent's event incarnation;
   `Amount::EventAmount` is the damage it received, summed across sources
   for simultaneous combat damage and retained even when that damage kills it.
+- **`Trigger::DealtDamageFirstTimeEachTurn(filter)`** is `DealtDamage` "for
+  the first time each turn" (Hercules, Olympian Hero): not when that permanent
+  was dealt damage earlier in the turn, whether or not this ability was there
+  to see it.
+- **`Trigger::GroupDealsCombatDamageToPlayer(filter)`** is
+  `OneOrMoreDealCombatDamageToPlayer` for an ability that goes on about "each
+  of those creatures" (Heroes in a Half Shell): the matching creatures that
+  dealt that player damage in the event are the found objects, read with
+  `RepeatEachObject { zone: ZoneSel::Battlefield, filter: &Filter::Any,
+  only_found: true, then }`.
 - **`Trigger::DealtCombatDamage(filter)`** is the combat-only form of
   `DealtDamage` (Pious Warrior). It fires once per damaged permanent for a
   step's combat damage, with the same event object and summed
@@ -4510,6 +4700,12 @@ is 0.
 | `Discarded` | cards discarded | Recall |
 | `Milled(&Filter)` | cards milled (CR 701.17a) that match the filter in the graveyard | Grist, the Hunger Tide |
 | `PutIntoLibraryFromHand` | cards put from a hand into a library | Winds of Change, Valakut Awakening |
+| `Drawn` | cards really drawn: a dredge drew nothing, a doubled draw counts twice | Rise of the Deathbringer |
+| `CountersPut(CounterKind)` | counters of that kind put on permanents and players, after replacements | Guinan, Ancient Advisor |
+
+"Put a counter on it. When you do, …" is `ReflexiveTrigger { when:
+ReflexiveWhen::ThisWay(ThisWay::CountersPut(kind)), once: true, .. }`: no
+counter put, no trigger; several put, still one (CR 603.12).
 
 ```rust
 // Hellfire: "Destroy all nonblack creatures. Hellfire deals X plus 3 damage
@@ -4638,6 +4834,35 @@ The verbs that go with it:
   cards … you may put a creature card and/or a land card from among them onto
   the battlefield. Put the rest on the bottom in a random order" (Ojer
   Kaslem: `count: Amount::EventAmount`, `picks: &[&Filter::CREATURE, &Filter::LAND]`).
+- `Effect::PickEach { from, picks, rest }` — the same for any cards and any
+  destination: "look at the top four cards of your library. You may reveal a
+  creature card and/or a land card from among them and put them into your
+  hand. Put the rest on the bottom in any order" is
+  `from: PickFrom::LookedTop { count, reveal_picked: true }`, one
+  `CardPick { filter, to }` for each kind in printed order, and
+  `rest: ChooseMove::BottomOfLibraryChosenOrder`. `PickFrom::RevealedTop`
+  shows the cards to everybody, `PickFrom::Zone(ChooseZone)` takes the cards
+  of a zone ("you may put a creature card and/or a land card from your hand
+  onto the battlefield", `rest: ChooseMove::None`). A card is taken for one
+  pick only, and everything moves as one event: never write two choices one
+  after another for a sentence that names both cards.
+- `Effect::AskPlayers { players, hand }` — "each player may …": the players
+  are asked one after another in turn order, and only then does anything
+  happen (CR 101.4). It stands as the `first` of a `CaptureAffected`; what
+  follows acts on `PlayerRel::RememberedPlayer` (who said yes),
+  `RememberedOpponent` (those of them who are your opponents) or
+  `UnrememberedPlayer` (everybody else, also those who were not asked). A
+  player with fewer than `hand` cards in hand cannot do it and is not asked.
+- `Effect::PlayerScries { player, amount }` — each player named scries in
+  their own library.
+- `Effect::PlayersSearch { players, filter, count, find }` — each player named
+  searches their own library for up to `count` cards; everything found moves
+  as one event, then each of them shuffles. "May search" is an `AskPlayers`
+  in front of it.
+- `MoveSubject::SourceAndTargets(targets)` and
+  `Effect::ShuffleSourceAndTargetsIntoOwnersLibraries` — "this card and target
+  card": both move in one event, and the one that is still there moves alone
+  when the other is gone.
 - `ReflexiveEvent::Sacrificed(&Filter)` — "you may sacrifice a creature.
   When you do, …": `Effect::MayDo { effects: &[Effect::SacrificeFilter { who: PlayerRel::You, filter: &Filter::CREATURE }] }`
   directly followed by `Effect::Reflexive { when: ReflexiveEvent::Sacrificed(&Filter::CREATURE), effects, target }`
@@ -4697,6 +4922,99 @@ Filters:
   recipient are the exact incarnations recorded by the damage event; a
   returned permanent is a new object. Damage history is engine state, so
   public-view readers answer unknown rather than infer it from marked damage.
+- `Filter::DealtDamageToPlayerThisTurn(who)` — dealt damage this turn to a
+  player `who` names, combat damage or not, as the object it is now
+  (CR 400.7): "target creature that dealt damage to you this turn"
+  (*Reciprocate*, `PlayerRel::You`), "if this creature dealt damage to an
+  opponent this turn" (`Condition::SourceMatches` of
+  `PlayerRel::EachOpponent`), an opponent who has left since included
+  (CR 800.4a). The reader writes it for `dealtDamageToYouThisTurn` and
+  `dealtDamageToOppThisTurn`; the history is in no view, so the client and the
+  house AI answer unknown.
+- `Filter::HasToxic` — has toxic, whatever the number (CR 702.164a), read off
+  the abilities it has now: a creature that lost its abilities has none. The
+  reader writes it for `withToxic`.
+- `Filter::AttackingDefender(DefenderIs)` — attacking what the `DefenderIs`
+  describes. Inside `Trigger::Attacks` it is "whenever a creature attacks [a
+  player who …]": `Player(rel)` ("one of your opponents", "enchanted player",
+  "the player with the most life or tied for most life"), `Monarch`,
+  `PlayerWithMoreLifeThanYou`, `PlayerNoOpponentTops`,
+  `PlayerControlling(filter, n)`, `PlaneswalkerOf(rel)` and `Battle`. An attack
+  on a planeswalker or a battle is none on a player (CR 508.3a). "Creatures
+  attacking that player" is `Player(PlayerRel::DefendingPlayer)`. The same words
+  ask "if that player is the monarch" as `Condition::AttackedPlayerIs`, of the
+  player the triggering creature was declared attacking, and "while you have
+  the most life" as `Condition::PlayerIs(who, what)`. The reader writes them for
+  `Attacked$`; no card targets by them, so the client and the house AI answer
+  unknown.
+- `Amount::TimesDoneThisTurn(who, &[TurnDeed])` — how often a player has done
+  any of these things this turn, added up: scry and surveil (with at least one
+  card), a loyalty ability, a cycling ability, an ability of a card in a
+  graveyard, a spell cast from one. "If you've scried or surveilled this turn"
+  is `Condition::AmountAtLeast(…, 1)`. Kept and hashed only in a game with a
+  card that asks (`state/deeds.rs`).
+- `Condition::FirstSpellOfGame` — "if this spell is the first spell you've cast
+  this game". Of a spell on the stack it asks for that very casting, so another
+  spell cast in answer changes nothing; of a card that is about to be cast,
+  whether you have cast none.
+- `Modifier::MustAttackDefender(DefenderIs)` — the attack requirement of
+  `Modifier::MustAttackPlayer` for a player who is described, read as attackers
+  are declared: "attacks an opponent with the most life among your opponents
+  each combat if able" is `DefenderIs::PlayerNoOpponentTops`. "Can't attack
+  Jaces you control" needs no modifier of its own: it is
+  `Modifier::CantBeAttackedBy` on those planeswalkers.
+- `Effect::AttacksWhom { whom, or_planeswalker }` — "… that's tapped and
+  attacking that player [or a planeswalker they control]": said before
+  `CreateTokenAttacking`, `PutOntoBattlefieldAttacking` or `JoinAttack`, and
+  holds for the rest of the resolution. The choice of CR 508.4 is then between
+  what the sentence allows and is not asked when that is one thing; a player who
+  has left is not attacked (CR 508.4a).
+- `Effect::JoinAttack(DefinedObjects)` — the rest of "put it onto the
+  battlefield tapped and attacking" for an effect that has put the card there by
+  itself, as `PeekAndReveal` does: `if_picked: &[Effect::JoinAttack(
+  DefinedObjects::Spec(TargetSpec::EventObject))]`. It never "attacked"
+  (CR 508.3a).
+- `Effect::ReturnExiledGroupLandsTapped` — inside
+  `Effect::AtNextEndStepIfStillExiled`: every card of the group comes back under
+  its owner's control, a land tapped.
+- `Filter::Prepared` — is prepared (CR 723.3a). The client and the house AI read
+  it off the prepared spell a view shows.
+- `Filter::NthMatchingSpellThisTurn(n, filter)` — the `n`th spell matching
+  `filter` its caster cast this turn, "your fourth noncreature spell each turn";
+  the spell itself must match `filter` too, which the reader writes beside it.
+- `Trigger::LeavesBattlefieldTo { to, filter }` — goes from the battlefield to
+  one of these zones: "is returned to its owner's hand", "leaves the battlefield
+  without dying". It looks back (CR 603.10a) and triggers for each permanent.
+- `Trigger::OneOrMoreBecomeTapped(filter)` — once for permanents tapped at one
+  time (CR 603.2c); entering tapped is not becoming tapped (CR 603.2e).
+- `Trigger::CountersPutTogether { kind, by, filter }` — "whenever you put one or
+  more +1/+1 counters on one or more other Heroes you control": once for all the
+  counters of the kind that one instruction puts on such permanents, and
+  `Amount::EventAmount` is how many they are together. `Trigger::CountersPut`
+  and `Trigger::CountersPlaced` trigger for each permanent. A permanent that
+  enters with counters is a time of its own.
+- `Trigger::Performs` with `KeywordAction::LeaveToChance` — "whenever you discard
+  one or more cards at random, select targets or choose modes at random, flip one
+  or more coins, or roll one or more dice": once for each time. Whatever makes a
+  player select at random calls `GameState::note_chance`.
+- `Trigger::AnyOf(&[…])` — one ability with several trigger events, "whenever you
+  scry or surveil", so that "only once each turn" counts them together.
+- `Trigger::OnlyOnce(&…)` — "this ability triggers only once", marked on the
+  permanent and gone with it (CR 400.7).
+- `Trigger::DiscardedThis` — "when you discard this card", whoever made you.
+- `Filter::Emerged` — cast for an emerge cost, and since then the same object
+  (CR 400.7d): true of the spell, of its copies and of the permanent it
+  became, false once that left and came back. The fact (`Rider::Emerged`) is
+  written only in a game that holds a card asking for it. The client and the
+  house AI answer unknown.
+- `Filter::HasDealtDamage` — has dealt damage since it became the permanent it
+  is, in combat or not, to a player or a permanent; its negation is "as long
+  as it hasn't dealt damage yet" (Palladia-Mors, the Ruiner). It outlasts the
+  turn, unlike `DealtDamageToPlayerThisTurn`, and is false again for a
+  permanent that left and came back (CR 400.7). Kept as
+  `Rider::HasDealtDamage`, only in a game that holds a card asking for it. The
+  reader writes it for `dealtDamagetoAny`; the client and the house AI answer
+  unknown.
 - `Filter::BlockingSource` / `BlockedBySource` now also answer for a source
   that has left the battlefield, as it last existed (Abu Ja'far:
   `Trigger::Dies(&Filter::This)` →
@@ -5653,6 +5971,12 @@ non-targeting choice among cards in exile with the required owner relation and
 at least `n` such counters, then removes exactly `n`. Candidates follow seat
 and stable zone order, and the choice is validated again before removal.
 `counters::HIT` is the shared hit-counter id [Mari, the Killing Quill].
+`Effect::ExileEventCardFromGraveyard` is the first of them without counters:
+"exile that card" about the card the trigger's event put into a graveyard, from
+the battlefield or from anywhere [Planar Void, Wight]. At the head of a
+`MayDo` it is what "if you do" asks: with the card gone nobody is asked. After
+it `TargetSpec::EventObject` is the card in exile, so a copy is "a copy of that
+card" [Myrkul, Lord of Bones] and not "of that creature" as it died.
 
 These are rules modifiers, not layer effects with a locked object set. Spell
 costs are evaluated against the projected stack object and activation costs
@@ -6186,7 +6510,7 @@ Each triggers once per keyword instance (`layers::keyword_instances`):
   - `AbilityDef::Modal { modes, choose, can_repeat_modes }` and `ModeCount::{THREE, FOUR, FIVE}` (`CR 700.2d`, `CR 608.2c`, `CR 707.10`): when `can_repeat_modes: true` (*Mystic Confluence*, *Fiery Confluence*, *Sublime Epiphany*/Confluence-style multi-picks), offers `CastModeKind::RepeatedModes(u32)` (4 bits per mode `0..8`) and stores `Rider::RepeatedModes(u32)` on the stack object, asking target clauses once per chosen mode occurrence in printed order (allowing repeated occurrences of a targeted mode to name either the same or different legal targets), preserving multiplicities and per-occurrence targets across spell copies, and resolving each chosen occurrence in printed order.
 
 - **Modified Reanimation/Blink, Donor Activated Abilities, Continuous Alt-Cost Permissions, Same-Controller Targets, and Excess Damage (`CR 115.1`, `CR 118.9`, `CR 120.10`, `CR 601.3e`, `CR 611.2e`, `CR 613.1f`):**
-  - `Effect::MoveAndModify { subject, expected_origin, blink, owner_control, tapped, face, counters, modifiers, duration, attach_source, when_source_leaves }` (`MoveSubject::{Target, AllInZone}`, `SourceLeaveAction::{Sacrifice, Exile}`) moves or blinks object(s) onto the battlefield with `modifiers` bound to the entering incarnation before ETB replacement/trigger checks (`CR 611.2e`), optional entry `counters`, optional source Aura attachment (`attach_source`), and optional source-LTB cleanup (`when_source_leaves`, e.g. *Animate Dead*, *Necromancy*, *Enduring Curiosity*, *Abuelo's Awakening*).
+  - `Effect::MoveAndModify { subject, expected_origin, blink, owner_control, tapped, face, counters, modifiers, duration, attach_source, when_source_leaves }` (`MoveSubject::{Target, AllInZone}`, `SourceLeaveAction::{Sacrifice, Exile}`) moves or blinks object(s) onto the battlefield with `modifiers` bound to the entering incarnation before ETB replacement/trigger checks (`CR 611.2e`), optional entry `counters`, optional source Aura attachment (`attach_source`), and optional source-LTB cleanup (`when_source_leaves`, e.g. *Animate Dead*, *Necromancy*, *Enduring Curiosity*, *Abuelo's Awakening*). From rules revision 6 the cards of one instruction, every card of `AllInZone` or several targets of one `Target`, move as one event: they leave together, their entry choices are made before any of them enters, and an Aura can't enchant another arrival (`CR 101.4`, `CR 303.4f`).
   - `Modifier::GainActivatedAbilitiesOf { filter, zone }` (`AbilityDonorZone::{Battlefield, Graveyard(PlayerRel), LinkedExile, Exile(PlayerRel), TopOfYourLibrary}`, `Layer::Ability`, `CR 613.1f`) grants affected permanents all activated abilities (including loyalty and intrinsic basic-land mana abilities) of donor objects matching `filter` in `zone`, with cycle-safe transitive battlefield resolution (*Experiment Kraj*, *Necrotic Ooze*, *Dark Impostor*, *Manascape Refractor*, *Mirran Safehouse*, *Conspicuous Snoop*).
   - `Modifier::MayCastWithAltCost { who, zones, grant_zone_permission, allow_lands, with_flash, max_mana_value, once_per_turn, price }` (`static_ability!(card_filter, Modifier::MayCastWithAltCost { .. })`, `AltCastZones::{AnyPermitted, Zones(&[ZoneRef]), TopOfLibrary, LinkedExile}`, `AltCastPrice::{Mana(ManaCost), PayLifeEqualToManaValue}`, `CR 118.9`, `CR 601.3e`) offers alternative-cost casting (`CastModeKind::Permission` or `CastModeKind::LibraryTopLife`) for cards/faces matching `card_filter` (`Filter::Any`, `Filter::CREATURE`, or `Filter::This`), granting zone access (and optional land plays) only when `grant_zone_permission: true` (*Bolas's Citadel*, *Valgavoth*) and strictly piggybacking on existing non-alternative zone permissions when `grant_zone_permission: false` (*As Foretold*, *Fires of Invention*, *Aluren*, *Fist of Suns*).
   - `TargetConstraint::SameController` (`TargetReq::with_constraint(TargetConstraint::SameController)`, `TargetChooser::ConstrainedController`) restricts multi-object target groups to permanents sharing one controller or non-battlefield cards in one player's zone across spells, activations, triggers, `CR 115.7` retargeting, and `CR 608.2b` resolution re-checks; `ThisWay::ExcessDamage` (`CR 120.10`) sums excess damage dealt to creatures, planeswalkers, and battles earlier in the current resolution.
@@ -6207,13 +6531,13 @@ Each triggers once per keyword instance (`layers::keyword_instances`):
 
 - **Non-Kicker Optional Additional Costs (`FaceDef::optional_cost`) and Choice of Counter Kind (`Effect::PutCounterChoice`) (`CR 118.8b`, `CR 118.9d`, `CR 122.1`, `CR 122.1b`, `CR 614.16`, `CR 701.4a`, `CR 701.59a`, `CR 707.10`):**
   - `FaceDef::optional_cost: Option<Cost>` (`CR 118.8b`, including `CostPart::Behold(&Filter)` per `CR 701.4a` and `CostPart::CollectEvidence(u8)` per `CR 701.59a` with `ChoicePrompt::CollectEvidence { mana_value }`): offers `CastModeKind::OptionalCost` alongside `Normal` and composes with alternative costs (`CR 118.9d`), stamping `Rider::OptionalCostPaid` (preserved on spell copies per `CR 707.10`) without triggering any Kicker checks (`Filter::Kicked`, `Effect::IfKicked`, `Condition::KickedWith`, `Amount::TimesKicked`), and queried by `Condition::OptionalCostPaid` across spell resolution (`Effect::IfCondition`, `Amount::IfCondition { condition, then, otherwise }`) and permanent `Trigger::ETB` triggers (*Voltage Surge*, *Piercing Exhale*, *Vitu-Ghazi Inspector*).
-  - `Effect::PutCounterChoice { target, choices, amount }` (`CR 122.1`, `CR 122.1b`, `Pending::ChooseCounterKind`, `PlayerAction::ChooseCounterKind`): prompts the resolving controller to pick one `CounterKind` from `choices` (including all standard `CR 122.1b` keyword counters `FirstStrike`, `DoubleStrike`, `Haste`, `Hexproof`, `Menace`, `Reach`, `Trample`, `Vigilance` alongside `P1P1` and other counter kinds) and places `amount` counters of that kind onto `target` through counter-placement replacement effects (`CR 614.16`, *Doubling Season*, *Hardened Scales*, *Solemnity*) and `Trigger::CounterPlaced` (*Elspeth Resplendent*, *Kayla's Command*, *Boon of Boseiju*).
+  - `Effect::PutCounterChoice { target, choices, amount }` (`CR 122.1`, `CR 122.1b`, `Pending::ChooseCounterKind`, `PlayerAction::ChooseCounterKind`): prompts the resolving controller to pick one `CounterKind` from `choices` (including all standard `CR 122.1b` keyword counters `FirstStrike`, `DoubleStrike`, `Haste`, `Hexproof`, `Menace`, `Reach`, `Trample`, `Vigilance` alongside `P1P1` and other counter kinds) and places `amount` counters of that kind onto `target` through counter-placement replacement effects (`CR 614.16`, *Doubling Season*, *Hardened Scales*, *Solemnity*) and `Trigger::CounterPlaced` (*Elspeth Resplendent*, *Kayla's Command*, *Boon of Boseiju*). With `choices: &[]` the kinds offered are the ones on the one object `target` names ("choose a counter on target enchantment, put another counter of that kind on it", *Dathon, His Heart Open*).
 
 - **Zone-Aware Normal-Cost Play Permissions, Private Top-of-Library Look, Generalized Flash Grants, and Dynamic Filter Comparisons (`CR 101.2`, `CR 107.1b`, `CR 107.3b`, `CR 118.6`, `CR 118.8`, `CR 208.3`, `CR 400.7d`, `CR 601.3b`, `CR 601.3e`, `CR 608.2h`):**
   - `AltCastPrice::Normal` and `AltCastPrice::NormalPlus(Cost)` on `Modifier::MayCastWithAltCost` (`CR 118.6`, `CR 118.8`, `CR 601.3e`): enable casting spells from `TopOfLibrary` (*Elven Chorus*, *Conspicuous Snoop*, *Elsha of the Infinite*, *Assemble the Players*, *Crystal Skull, Isu Spyglass*, *Eladamri, Korvecdal*, *Benjamin Sisko*) or `Zones(&[ZoneRef::Graveyard])` (*Lurrus of the Dream-Den*, *Danitha, New Benalia's Light*, *Abandoned Sarcophagus*, *Arcade Gannon*, *Banon*, and self-statics such as *Demonic Embrace* / *Alien Symbiosis*) for their normal mana cost (plus an additional `Cost` under `NormalPlus`), keeping `{X}` selectable (`CR 107.3b`), refusing unpayable costless faces (`CR 118.6`), leaving `alt_cast == false`, and supporting `allow_lands: true` (including `once_per_turn` consumption on land plays). `Modifier::PlayLandsFromGraveyard` also honors its static ability's `filter` for subtype/supertype-restricted graveyard land drops.
   - `Modifier::MayLookAtTopOfLibrary { who }` (alongside unit `Modifier::LookAtLibraryTop`, `Layer::Text`): grants players matching `who` private continuous visibility of their own library's top card (`casting::library_top_visible_to` and simulation `fork_for`) without revealing that card to opponents or spectators (`library_top_revealed` remains `false`).
   - `Modifier::GrantFlash { who, filter }` (`Layer::Text`, `CR 601.3b`, `CR 101.2`): grants players matching `who` permission to cast spells matching `filter` as though they had flash (*Raff Capashen, Ship's Mage*, *Shimmer Myr*, *Liberator, Urza's Battlethopter*, *Yeva, Nature's Herald*, *High Fae Trickster*, *Gandalf, Friend of the Shire*), evaluated against the prospective spell face/form (Adventure, MDFC, Prototype, Disguise) and overridden by restrictions such as `Modifier::OpponentsCastAsSorcery`.
-  - `Filter::CmcAtMostAmount(&Amount)`, `Filter::CmcEqualsAmount(&Amount)`, `Filter::PowerAtMostAmount(&Amount)`, and `Filter::PowerAtLeastAmount(&Amount)` (with a cycle-safe re-entrancy depth cap, `CR 208.3` power presence check, and LKI support on `Amount::SourcePower` and `Amount::ManaSpentToCast` across `Stack -> Battlefield` ETB triggers), plus `Amount::GreatestPowerAmong(&Filter)` and `Amount::GreatestManaValueAmong(&Filter)` (`CR 107.1b`, `0` when none match or greatest power is negative; *Alesha, Who Laughs at Fate*, *Abaddon the Despoiler*, *Anticausal Vestige*, *Arcane Proxy*, *Astelli Reclaimer*, *Beseech the Queen*, *Bortuk Bonerattle*, *Broodcaller Scourge*, *Buster Sword*, *Expel the Interlopers*, *Bouncer's Beatdown*).
+  - `Filter::CmcAtMostAmount(&Amount)`, `Filter::CmcEqualsAmount(&Amount)`, `Filter::PowerAtMostAmount(&Amount)`, and `Filter::PowerAtLeastAmount(&Amount)` (with a cycle-safe re-entrancy depth cap, `CR 208.3` power presence check, and LKI support on `Amount::SourcePower` and `Amount::ManaSpentToCast` across `Stack -> Battlefield` ETB triggers), plus `Amount::GreatestPowerAmong(&Filter)` and `Amount::GreatestManaValueAmong(&Filter)` (`CR 107.1b`, as an effect's result `0` when none match or greatest power is negative, while a filter that compares with it uses the negative number from rules revision 6; *Alesha, Who Laughs at Fate*, *Abaddon the Despoiler*, *Anticausal Vestige*, *Arcane Proxy*, *Astelli Reclaimer*, *Beseech the Queen*, *Bortuk Bonerattle*, *Broodcaller Scourge*, *Buster Sword*, *Expel the Interlopers*, *Bouncer's Beatdown*).
   - `Amount::TotalCountersAmong { filter, controller, kind, exclude_source }`
     adds the counters on each matching unphased permanent once. `kind: None`
     counts every kind of counter on those permanents. `controller` can name a
@@ -6313,3 +6637,126 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
   delayed action. `RelatedCardStillExiled` checks the same incarnations at
   triggering and resolution. `ReturnDelayedExileToGraveyard` returns the
   survivors to their owners. A subsequent `ExileSource` is outside the group.
+- States of a permanent as filters: `Filter::Goaded` (CR 701.15),
+  `Filter::Renowned` (CR 702.112b), `Filter::Transformed` (a double-faced
+  permanent with its back face up, CR 701.27g) and, for a card in exile,
+  `Filter::Suspended` (CR 702.62b). `Filter::ManaValueParity { odd }` counts
+  zero as even. A ban on casting by parity is not expressible with it: X is chosen after the ban is asked (CR 601.3a).
+- `Filter::Blocking` also knows a creature that left while it was blocking,
+  as `Filter::Attacking` does (from rules revision 6 on).
+- `Modifier::PlayerShroud { who }` is a player with shroud (CR 702.18):
+  nobody can target them, their controller included.
+- `Modifier::MaxHandSize { who, change }` with
+  `HandSizeChange::{Unlimited, Set, Plus, Minus}` applies in timestamp order
+  (CR 613.11), never below zero. `Set` takes a `PtCount`, counted when it is
+  asked.
+- `PtCount::Of(&Amount)` and `PtCount::Sum(&, &)` make any amount that needs
+  no resolution a power, a toughness or a hand size.
+- `Amount::YourSpeed` is zero without speed (CR 702.179f);
+  `LifeTotalOperand::HighestOpponent` is the most life among opponents still
+  in the game.
+- "Each opponent sacrifices … Each opponent who can't discards a card" is two
+  instructions on every opponent, the second with
+  `ConstantMinus { constant: 1, subtract: ThisWayBy { SacrificedCount,
+  Recipient } }`. A `RepeatEach` would let one opponent see the other's
+  creature leave first (CR 101.4).
+- Teamwork N is the cost part `Teamwork(n)` as
+  `optional_cost = Some(cost!(Teamwork(n)))`: any number of
+  untapped creatures you control with total power N or more, summoning-sick
+  ones too (no {T} symbol, CR 302.6), and without the crew bonus of
+  `CrewSaddlePowerBonus`. "If this spell was cast using teamwork" is
+  `Condition::OptionalCostPaid`; "choose one; both instead if …" is
+  `entwine = Some(cost!(Teamwork(n)))`. The question is `ChoicePrompt::CostTap`
+  with the power in `Pending::ChooseCards.total`; every reader takes N from
+  there.
+- `Filter::CastUsingTeamwork` is asked of a spell ("whenever you cast a spell
+  using teamwork"); a copy of one was not cast and does not match, though its
+  condition is true (CR 707.10). `Trigger::TappedForTeamwork(&Filter)` is
+  "becomes tapped to pay a teamwork cost", once for each creature, beside its
+  ordinary "becomes tapped".
+- `Amount::SubtypesAmong { kind, filter }` counts the different creature types
+  or planeswalker types among permanents. A changeling has every creature
+  type; a land type on a creature is not one.
+- `Filter::AttackingAlone` is CR 506.5: no other creature attacks now, however
+  many were declared. `Filter::HasAttached(&Filter)` is a permanent with a
+  matching one attached to it, the other way round from `AttachedTo`.
+  `Filter::ColorInManaCost(Color)` asks for a mana symbol and not for a color
+  of the object; a hybrid symbol is both of its colors.
+- `Filter::HasDealtCombatDamage` and `Amount::ExtraTurnsBegun` ask the whole
+  game. `GameState::game_facts` writes them down only while a card in the game
+  asks, so other games keep their replay hashes. No view carries the first
+  one: client and AI treat it as unknown.
+- `Amount::EventColors` and `Amount::EventManaSymbols(Color)` read the event's
+  object as the trigger saw it (CR 608.2h). `Amount::EventAmount` of a
+  `Trigger::CountersPlaced` is the number of counters put, from rules
+  revision 6 on; below it there was none.
+- `Trigger::AttackWithExactly(n)` counts the creatures of the whole
+  declaration, whomever each attacks, and has them as its found objects
+  (`RepeatEachObject { only_found: true, .. }`).
+- "Whenever a [thing] enters, if you control at least five other [things]" is
+  `Condition::ControlCountExceptEvent(&Filter, 5)`.
+
+## Things done at once (22.12.2026)
+
+- `Trigger::Performs { action, who, filter }`: a player, or a permanent of theirs, does what a `KeywordAction` names. `FaceDilemma` (`CR 700.17`) is "whenever you face a dilemma": one or more modes are chosen for a spell as it is cast, for an activated ability as it is activated or for a triggered ability as it goes on the stack, once for each however many modes. A copy has its modes already, a choice made while something resolves (`Effect::ChooseOne`) chooses no mode, and overload, which the pool writes as a second mode with its own cost, is none either. `Connive` (`CR 701.50`) is "whenever a creature you control connives", also for one that has left, as it was last on the battlefield (`CR 701.50c`). `PlayerRel::EventPlayer` is the player, `TargetSpec::EventObject` the permanent.
+- `Condition::FacedDilemmaThisTurn(rel)`: "if you faced a dilemma this turn". `PerTurn::dilemmas_faced` is kept, and hashed, only in a game where a card asks.
+- `Trigger::CountersPut { by, filter }`: "whenever you put one or more counters on a Goblin you control", once for each permanent, whatever the kinds and the number (`Amount::EventAmount`). Counters a permanent enters with are put on it (`CR 122.6`). `Trigger::CountersPlaced` is the older form for one kind.
+- `Trigger::DamageAtOnce { source, to, combat, once }`: damage dealt at one time, which is all combat damage of a step (`CR 510.2`) or all that one instruction deals (`CR 120.3`). `to` is `DealtTo::{Anything, Player(rel), Permanent(filter)}`, `combat` is `Some(true)`, `Some(false)` ("noncombat damage") or `None`, and `once` is how often it triggers: `OncePer::Recipient` ("one or more Heroes you control deal damage to a player"), `OncePer::Time` ("one or more opponents are dealt noncombat damage") or `OncePer::Source` ("a source you control deals noncombat damage to one or more opponents"). `Amount::EventAmount` is all of that damage, the found objects are its sources ("tap those creatures": `RepeatEachObject { only_found: true, .. }`), `EventPlayer` is the player and `EventObject` the permanent dealt it, or with `OncePer::Source` the source.
+- `Trigger::PutIntoGraveyard { origin: Some(ZoneRef::NotBattlefield), .. }` is "from anywhere other than the battlefield"; the reader writes it for `Origin$ Library,Hand,Exile,Command,Stack`.
+- `modal_triggered!(TRIGGER, MODES, choose = &TriggerModes::exactly(Amount::Fixed(2)))`: a triggered ability that chooses several of its modes. The constructors are `exactly(n)` ("choose two"), `up_to(n)` ("choose up to one"; choosing none removes the ability from the stack, `CR 603.3c`) and `one_to(n)` ("choose one or more"); `optional: true` is "you may choose two". `max` is an `Amount` counted as the modes are chosen, so "choose one; if you have no cards in hand, one or more instead" is an `Amount::IfCondition`, and `Amount::X` the X of the spell that became the permanent (`CR 107.3m`). `different_players: true` is "each mode must target a different player". Only sets the ability can choose are offered: a mode without a legal target is in none, and where "choose two" finds one legal mode the ability is removed. Each mode asks for its own target, three in all at most; one dilemma is faced however many modes. The question is the one a modal spell asks (`Pending::ChooseCastMode` with `CastModeKind::Modes`; `Modes(0)` chooses none).
+- Filters about size: `ToughnessAtMostAmount` and `ToughnessAtLeastAmount`
+  compare with an amount, `BasePower(cmp, n)`, `BaseToughness(cmp, n)` and
+  `PowerAgainstBase(cmp)` with the base value (CR 208.4b: before +X/+Y effects,
+  counters and a switch). An object without the characteristic matches none of
+  them, so "with toughness less than" is `Not(ToughnessAtLeastAmount)` beside a
+  creature filter.
+- `Filter::AbilityFrom(&source)` is an activated or triggered ability on the
+  stack by its source, `Filter::TriggeredAbilityFrom(&source)` a triggered one
+  only. The source is read as it last existed (CR 113.7a); under `Filter::Any`
+  an ability without a source matches too.
+- `Filter::YouPutCounterOnThisTurn(kind)` is "that you've put a counter on this
+  turn": who put it counts, counters it entered with count, and the counter
+  need not be there any more.
+- `ReplacementRule::EntryTriggerSuppress(&entering)` is "[these] entering don't cause
+  abilities to trigger" (*Torpor Orb*): what entered decides, not whose
+  ability it is. A "one or more" trigger leaves those members out. Dying is not
+  covered (*Hushbringer* needs the look back of CR 603.10a).
+- `StaticRule::TapsWithPower { uses, value }` is what a creature is worth when it
+  is tapped for its power: to crew, saddle or station, by its toughness, with N
+  more, or times N. `StaysWithoutLoyalty`, `NegativePowerDealsDamage` and
+  `TriggersAgain` are one rule of the game each.
+- `Effect::ActivateOnlyIf { condition }` stands first in a loyalty ability that
+  says "activate only if …" and does nothing as it resolves. Every other
+  activated ability has a field for its condition.
+- `Trigger::FirstAttackWithTotalPower(n)` counts every attack of the turn, also
+  those before its permanent was there: an earlier one with that power uses the
+  "first time" up.
+- `Trigger::SpellCastWithHelp(&spell)` is "if another player spent mana to cast
+  it" (assist); its event player is who helped. Assist itself may be granted
+  with `Modifier::AddKeyword` to a spell on the stack.
+- A target that an announced cost replaces is one filter with both
+  restrictions: `Filter::ByGift { ordinary, promised }` or
+  `Filter::ByOptionalCost { ordinary, paid }`, in `TargetSpec::Object`, `Spell`
+  or `CardInGraveyard`. The optional cost must have no mana part. Kicker uses
+  `FaceDef::kicked_targets` instead.
+- `Amount::StartingDeckSize(who)` counts the commander and not the sideboard.
+  `Effect::ExileAllButBottom { who, keep, face_down }` counts each library
+  alone. `CopyMod::AddCountersOfCopied` is an entry action, no copiable value.
+- An inset "Vengeance" spell on a creature card is a second face with
+  `aftermath = true` and `castable_from_hand = false`.
+
+## Effects, modes and choices (lane "effects", 22.12.2026)
+
+- "Cast this spell only … if you've been attacked this step" is `Condition::YouWereAttackedThisCombat`: a creature was declared as an attacker attacking *you* in this combat (`CR 508.6`), so it stays true when that attacker has left combat, and an attack on a planeswalker or a battle you protect does not count.
+- "Choose up to one —" on a trigger is the printed modes and one more, `mode!(&[])`, which a player picks to decline. No mode chosen, no ability on the stack (`CR 603.3c`, from rules revision 6 on; before it the ability went there and did nothing, *Ertai Resurrected*).
+- `Announce$ X` on a modal spell is the X of its mana cost (`CR 601.2b`); nothing else may be announced there.
+- "End the turn" is `Effect::EndTheTurn` and "end the combat phase" `Effect::EndCombatPhase` (`CR 725`). The rest of the same resolution still happens; then the stack is exiled, the spell itself included, and what had triggered is dropped. What triggers on the way goes on the stack in the cleanup step. Outside a combat phase the second does nothing, so a card needs no condition of its own for that.
+- An instruction to another player ("its controller amasses Goblins X", *Azog, Moria's Ruin*) is `Effect::AsPlayer { who, effects }`: inside it "you" is that one player. Put no amount in it that asks about the ability's controller; the reader takes a number, X and the target's power and refuses the rest.
+- "It connives" of the permanent a trigger is about, or of the enchanted creature, is `Effect::ConniveObject { target, amount }`; `Effect::Connive` stays the target's or the source's. "It becomes unprepared" is `Effect::BecomeUnprepared { target }`.
+- "Choose odd or even. Destroy each … of the chosen quality" is `Effect::ChooseOne` between the two sentences, each with `Filter::ManaValueParity { odd }`. Its options say "odd" and "even" by themselves (`cards::lines::inline_mode_words`). A quality chosen as a permanent enters is not this.
+- "Each player gains control of all [permanents] they own" is `Effect::PermanentsToOwners { filter }`, and `Effect::AllCreaturesToOwner` for all creatures.
+- "If you've scried or surveilled this turn" is `Amount::TimesDoneThisTurn` of both, at least one; scry 0 and surveil 0 are neither.
+- "Surveil 1. If you put a [filter] card into your graveyard this way, put that card into your hand" is `CaptureAffected` around the surveil with `GraveyardAllToHand { filter: &Filter::And(&[Filter::IsRemembered, …]) }` after it.
+- "You may reselect which player or permanent that creature is attacking" is `Effect::ReselectAttacked { creatures, players_only }` (`CR 508.7`). Write no `MayDo` around it for the "may": what the creature attacks now is among the answers. What it was declared against stays what it attacked.
+- "Until end of turn, you may activate loyalty abilities of [these] any time you could cast an instant" is `Effect::continuous` with `Modifier::MayActivateLoyaltyAsInstant`; a planeswalker that arrives later counts too.
+- "Choose one. If you control a commander as you cast this spell, you may choose both instead" is `ModeCount::ONE` in the ability and the higher count in the face: `modes_instead = Some(ModesInstead { condition, choose: ModeCount { min: 1, max: 2 } })`. The condition is asked as the modes are chosen and never again. "Choose both instead" without a "may" is not this.

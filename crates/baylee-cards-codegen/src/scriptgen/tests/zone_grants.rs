@@ -152,11 +152,7 @@ fn hand_zone_and_offboard_madness_grants() {
         gorger.abilities
     );
 
-    // Hand Cycling/Ninjutsu and bare `withoutForetell` remain honestly refused.
-    assert!(refused(
-        "Name:BadHandCycling\nManaCost:1 R\nTypes:Enchantment\n\
-         S:Mode$ Continuous | Affected$ Land.YouOwn | AffectedZone$ Hand | AddKeyword$ Cycling:R"
-    ));
+    // Hand Ninjutsu and bare `withoutForetell` remain honestly refused.
     assert!(refused(
         "Name:BadWithoutForetell\nManaCost:1 B\nTypes:Enchantment\n\
          S:Mode$ Continuous | Affected$ Card.nonLand+YouOwn+withoutForetell | AddKeyword$ Flying"

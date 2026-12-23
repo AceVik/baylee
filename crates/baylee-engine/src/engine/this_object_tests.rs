@@ -416,9 +416,15 @@ const THIS_OBJECT_READ: &[&str] = &[
     // `resolve::zones::moving_objects` -> `subjects::moving_source`.
     "MoveAndModify { subject: Target(ThisObject),",
     "PutEachCounterKindFromSource { target: ThisObject }",
+    // Reluctant Role Model's "put a flying, lifelink, or +1/+1 counter on
+    // it": `resolve::choices::counter_choice_recipients` finds the source.
+    "PutCounterChoice { target: ThisObject,",
     "PutAllCountersFrom { donor: Event, target: ThisObject }",
     "PutAllCountersFrom { donor: Source, target: ThisObject }",
     "GainControlEx { target: ThisObject,",
+    // `resolve::permissions::exile_with_permission` goes through
+    // `resolve::zones::moving_objects`, which finds the source.
+    "ExileWithPermission { target: ThisObject,",
     "MoveAttachment { attachment: ThisObject,",
     "AddTempModifier { target: ThisObject,",
     "subject: Spec(ThisObject),",
@@ -552,7 +558,24 @@ const EVENT_OBJECT_READ: &[&str] = &[
     "remember: EventObject,",
     "CreateTokenCopy { target: EventObject,",
     "CopySpellOrAbility { target: EventObject,",
-    "BecomeCopy { subject: This, subject_filter: None, original: EventObject, original_is_second_target: false,",
+    // `resolve::copying::resolve_copy_original` reads the copied object before
+    // it looks at who becomes the copy, so the subject and its filter (which
+    // stand in front of it) do not decide whether this is read. Only
+    // `BecomeCopy` has the field after it.
+    "original: EventObject, original_is_second_target: false,",
+    // `resolve::set_state::collect_candidates`: the creature that entered.
+    "SetState { subject: EventObject,",
+    // `resolve::attachments::attach_ltb_attachments`: what the attacking or
+    // the dead creature wears (`GameState::ltb_attachments`).
+    "AttachLtbAttachments { of: EventObject,",
+    // `resolve::attachments::resolve_spec_attachments`, from a delayed
+    // trigger that remembers the Equipment.
+    "Unattach { target: EventObject }",
+    // `resolve::zones::moving_objects`, then `GameState::plot_card_into_exile`:
+    // the card just exiled.
+    "Plot { target: EventObject }",
+    // `resolve::wave15b::resolve_defined_objects`: the remembered card.
+    "DiscardDefined { cards: Spec(EventObject) }",
     "Explore { target: EventObject }",
     "ExileWithPermission { target: EventObject,",
     "PhaseOut { target: Some(EventObject) }",
@@ -576,7 +599,95 @@ const EVENT_OBJECT_READ: &[&str] = &[
     "EventPower }, target: EventObject",
     "OwnerPutsOnTopOrBottom { target: EventObject",
     "Assimilate { target: EventObject }",
+    // Lane "values": `resolve::subjects::slot`, `mechanics_tests::lane_values_damage`.
+    "Fight { fighter: EventObject,",
+    "DealDamageToAttackedBy { attacker: EventObject,",
+    // Invoke the Ancients's "for each of them, put your choice of ... on it":
+    // `resolve::choices::counter_choice_recipients` reads the pass's token.
+    "PutCounterChoice { target: EventObject,",
+    // Jet, Rebel Leader's picked card: `resolve::wave15b::resolve_defined_objects`
+    // reads what `bind_remembered_object` bound.
+    "PutOntoBattlefieldAttacking { subject: Spec(EventObject),",
 ];
+
+/// How many of a definition's `EventObject`s stand where the engine reads
+/// them.
+fn event_objects_read(text: &str) -> usize {
+    EVENT_OBJECT_READ
+        .iter()
+        .map(|shape| text.matches(shape).count())
+        .sum::<usize>()
+        + landwalk_targets_read(text, "EventObject")
+        + must_block_attackers_read(text, "EventObject")
+}
+
+/// The census knows every place below by its reader in `resolve`, and counts
+/// each one exactly once: a second count would hide an unread one beside it.
+#[test]
+fn the_census_counts_each_implicit_object_the_resolver_reads_once() {
+    use baylee_cards_dsl::effect::{StateSubject, StateTransition};
+    use baylee_cards_dsl::{CounterKind, DefinedObjects, ExilePermission, PlayWindow, TargetSlot};
+
+    let copies = |subject, subject_filter| Effect::BecomeCopy {
+        subject,
+        subject_filter,
+        original: TargetSpec::EventObject,
+        original_is_second_target: false,
+        until_eot: true,
+        mods: &[],
+    };
+    for effect in [
+        copies(TargetSlot::This, None),
+        copies(TargetSlot::First, None),
+        copies(TargetSlot::This, Some(&Filter::CREATURE)),
+        Effect::SetState {
+            subject: StateSubject::EventObject,
+            transition: StateTransition::Transform,
+            if_cant: &[],
+        },
+        Effect::AttachLtbAttachments {
+            of: TargetSpec::EventObject,
+            filter: &Filter::Any,
+            to: TargetSpec::ThisObject,
+            optional: false,
+        },
+        Effect::Unattach {
+            target: TargetSpec::EventObject,
+        },
+        Effect::Plot {
+            target: TargetSpec::EventObject,
+        },
+        Effect::DiscardDefined {
+            cards: DefinedObjects::Spec(TargetSpec::EventObject),
+        },
+        Effect::PutCounterChoice {
+            target: TargetSpec::EventObject,
+            choices: &[CounterKind::Reach],
+            amount: baylee_cards_dsl::Amount::Fixed(1),
+        },
+        Effect::PutOntoBattlefieldAttacking {
+            subject: DefinedObjects::Spec(TargetSpec::EventObject),
+            owner_control: false,
+            tapped: true,
+        },
+    ] {
+        assert_eq!(event_objects_read(&format!("{effect:?}")), 1, "{effect:?}");
+    }
+
+    let exiles_itself = format!(
+        "{:?}",
+        Effect::ExileWithPermission {
+            target: TargetSpec::ThisObject,
+            until: None,
+            permission: ExilePermission::play(PlayWindow::ThisTurn),
+        }
+    );
+    let read: usize = THIS_OBJECT_READ
+        .iter()
+        .map(|shape| exiles_itself.matches(shape).count())
+        .sum();
+    assert_eq!(read, 1, "{exiles_itself}");
+}
 
 /// The same census for `EventObject`, which is the **second** implicit spec
 /// and was found the same way.
@@ -605,12 +716,7 @@ fn every_event_object_in_the_pool_is_one_the_engine_reads() {
         if total == 0 {
             continue;
         }
-        let read: usize = EVENT_OBJECT_READ
-            .iter()
-            .map(|shape| text.matches(shape).count())
-            .sum::<usize>()
-            + landwalk_targets_read(&text, "EventObject")
-            + must_block_attackers_read(&text, "EventObject");
+        let read = event_objects_read(&text);
         seen += total;
         if read < total {
             unread.push(format!(

@@ -681,10 +681,14 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             None
         }
         Effect::ShuffleTargetsIntoOwnersLibraries => {
-            shuffle_targets_into_libraries(state, res, None)
+            shuffle_targets_into_libraries(state, res, None, None)
+        }
+        Effect::ShuffleSourceAndTargetsIntoOwnersLibraries => {
+            let source = super::subjects::moving_source(state, res).map(|r| r.object);
+            shuffle_targets_into_libraries(state, res, source, None)
         }
         Effect::ShuffleTargetsIntoYourLibrary => {
-            shuffle_targets_into_libraries(state, res, Some(you))
+            shuffle_targets_into_libraries(state, res, None, Some(you))
         }
         Effect::ShuffleGraveyardIntoLibrary => {
             let graveyard: Vec<ObjectId> = state.zones.list(ZoneLocation::Graveyard(you)).clone();
@@ -1150,6 +1154,27 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             );
             None
         }
+        Effect::ExileSourceHaunting => {
+            let creature = state.source_identity(*res.targets.first()?)?;
+            let source = super::subjects::moving_source(state, res)?;
+            let owner = state
+                .object(source.object)
+                .filter(|o| o.is_card() && o.zone == crate::zone::Zone::Graveyard)?
+                .owner;
+            let _ = state.move_object(
+                source.object,
+                ZoneLocation::Exile(owner),
+                ZonePosition::Top,
+                Cause::Effect,
+            );
+            if let Some(card) = state
+                .object_mut(source.object)
+                .filter(|o| o.zone == crate::zone::Zone::Exile)
+            {
+                card.riders.push(crate::object::Rider::Haunting(creature));
+            }
+            None
+        }
         Effect::ExileSourceWithCounters { kind, n } => {
             let source = super::subjects::moving_source(state, res)?;
             let owner = state.object(source.object).map_or(you, |o| o.owner);
@@ -1387,7 +1412,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             None
         }
         Effect::ReturnExiledGroupToOwners { tapped } => {
-            super::delayed_returns::return_exiled(state, res, tapped);
+            super::delayed_returns::return_exiled(state, res, |_| tapped);
             None
         }
         Effect::ExileLibraryAndShuffleHand { player } => {
@@ -1761,6 +1786,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                 state.rng.shuffle(&mut matching);
                 discards.extend(matching.into_iter().take(count).map(|card| (card, player)));
             }
+            state.note_random_discards(&discards);
             super::discard_or_ask(state, res, &discards)
         }
         Effect::DiscardHand { who } => {
@@ -1855,6 +1881,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                 state.rng.shuffle(&mut hand);
                 discards.extend(hand.into_iter().take(count).map(|card| (card, player)));
             }
+            state.note_random_discards(&discards);
             super::discard_or_ask(state, res, &discards)
         }
         Effect::AllGraveyardCreaturesToBattlefield => {
@@ -2301,11 +2328,12 @@ pub(super) fn put_targets_in_library_advance(
 fn shuffle_targets_into_libraries(
     state: &mut GameState,
     res: &mut Resolution,
+    source: Option<ObjectId>,
     always_shuffle: Option<PlayerId>,
 ) -> Option<Pending> {
-    let moves: Vec<_> = res
-        .targets
+    let moves: Vec<_> = source
         .iter()
+        .chain(res.targets.iter().filter(|&card| Some(*card) != source))
         .filter_map(|&card| {
             state
                 .object(card)

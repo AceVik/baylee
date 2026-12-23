@@ -36,4 +36,16 @@ impl crate::state::GameState {
         }
         !earned.is_empty()
     }
+
+    /// Ascend on a resolving spell (CR 702.131a): `player` gets the city's
+    /// blessing now if they control ten or more permanents.
+    pub(crate) fn ascend(&mut self, player: baylee_core::ids::PlayerId) {
+        let permanents = self
+            .battlefield_seen()
+            .filter(|id| self.object(*id).is_some_and(|o| o.controller == player))
+            .count();
+        if permanents >= 10 {
+            self.players[usize::from(player.get())].citys_blessing = true;
+        }
+    }
 }

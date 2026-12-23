@@ -24,7 +24,7 @@ card!(
         Color::White
     ]),
     commander = CommanderRule::Legendary,
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Ashling, the Limitless",
         mana_cost = mana!("{2}{R}"),
@@ -79,7 +79,9 @@ card!(
                     effects: &[Effect::PlayerMayPayManaOr {
                         player: PlayerRel::You,
                         cost: mana!("{W}{U}{B}{R}{G}"),
-                        effect: &Effect::SacrificeEvent
+                        effect: &Effect::SacrificeObject {
+                            target: TargetSpec::EventObject
+                        }
                     }]
                 }
             ]

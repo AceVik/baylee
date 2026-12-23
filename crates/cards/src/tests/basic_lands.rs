@@ -76,7 +76,9 @@ fn prints_basic_land_types(source: &str) -> bool {
         .join(" ")
         .to_uppercase();
     SUBTYPES.iter().all(|subtype| printed.contains(subtype))
-        || printed.contains("WITH A BASIC LAND TYPE")
+        || ["WITH A BASIC LAND TYPE", "HAVE A BASIC LAND TYPE"]
+            .iter()
+            .any(|phrase| printed.contains(phrase))
 }
 
 fn misstates_basic_land_filter(source: &str) -> bool {
@@ -85,8 +87,8 @@ fn misstates_basic_land_filter(source: &str) -> bool {
 
 /// "Basic land card" is the Basic supertype, not a union of the five basic
 /// land types. The latter also accepts nonbasic lands with those types.
-/// Printed lists of the five types and "with a basic land type" legitimately
-/// use that union. Independent type checks elsewhere in the same card do not
+/// Printed lists of the five types and "with a basic land type" (or cards
+/// "that each have" one) legitimately use that union. Independent type checks elsewhere in the same card do not
 /// replace its basic-land filter and must not be combined into one.
 #[test]
 fn no_card_spells_basic_land_as_the_five_basic_subtypes() {
@@ -137,6 +139,7 @@ fn legitimate_printed_five_types_allow_the_same_union() {
     for printed in [
         "Search for a Plains, Island, Swamp, Mountain, or Forest card.",
         "Search for a land card with a basic land type.",
+        "Search for up to two land cards that each have a basic land type.",
     ] {
         let source = format!("//! Oracle: {printed}\n{FIVE_TYPE_UNION}");
         assert!(has_five_type_union(&source));

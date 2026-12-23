@@ -12,16 +12,20 @@ pub(crate) mod battles;
 mod becomes_target;
 pub(crate) mod bird_entry;
 mod combat_keywords;
+mod compound;
+mod damage_events;
 mod discarded;
 mod emblems;
 mod entry_keywords;
 mod event_groups;
 mod events;
 mod flanking;
+mod lane_triggers;
 mod matching;
 mod provoke;
 mod radiation;
 mod return_keywords;
+pub(crate) mod rules_then;
 mod sagas;
 pub(crate) mod shared_step;
 mod soulbond;
@@ -29,6 +33,7 @@ mod speed;
 mod watches;
 
 pub(crate) use becomes_target::record_targeted_this_turn;
+pub(crate) use compound::{had_its_go, only_once, take_its_go};
 pub(crate) use return_keywords::return_keyword_counts;
 
 use crate::eval;
@@ -224,6 +229,11 @@ fn condition_matches(
                 object
             }
             GameEvent::BecameBlocker { attacker, .. } => attacker,
+            GameEvent::BecameAttacker { object, .. }
+                if eval::condition_reads_attacked_player(condition) =>
+            {
+                object
+            }
             _ => return None,
         };
         state
@@ -289,7 +299,10 @@ const fn triggered_parts(ability: &'static AbilityDef) -> Option<Firing<'static>
             condition,
             ..
         } => Some(Firing {
-            trigger,
+            trigger: match trigger {
+                Trigger::OnlyOnce(event) => event,
+                event => event,
+            },
             zone: *zone,
             once_per_turn: *once_per_turn
                 || matches!(
@@ -297,7 +310,7 @@ const fn triggered_parts(ability: &'static AbilityDef) -> Option<Firing<'static>
                     Trigger::CommittedCrime {
                         once_per_turn: true,
                         ..
-                    }
+                    } | Trigger::OnlyOnce(_)
                 ),
             condition: *condition,
         }),
@@ -475,7 +488,15 @@ fn graveyard_triggers(
                 {
                     continue;
                 }
-                let at_event = source_at_event_with_moves(state, current, &moves, entry.seq, false);
+                // The cards put into graveyards by one instruction are one
+                // event, and what exists right after it is asked (CR 603.10):
+                // a card milled first sees the one milled with it.
+                let asked_at = if matches!(firing.trigger, Trigger::PutIntoGraveyard { .. }) {
+                    event_groups::last_seq_of_move(events, at)
+                } else {
+                    entry.seq
+                };
+                let at_event = source_at_event_with_moves(state, current, &moves, asked_at, false);
                 if at_event.zone != expected_zone
                     || (matches!(expected_zone, Zone::Exile | Zone::Command)
                         && at_event.status.contains(crate::object::Status::FACE_DOWN))
@@ -572,6 +593,27 @@ fn has_off_battlefield_trigger(
     })
 }
 
+/// Whether this has a "when this is put into a graveyard from anywhere"
+/// trigger, the one ability a token has any use for in a graveyard: it
+/// triggers before the token ceases to exist (CR 111.7, CR 603.6c).
+fn triggers_on_its_own_burial(
+    object: &crate::object::GameObject,
+    lookup: &impl CardLookup,
+) -> bool {
+    object.abilities(lookup).iter().any(|ability| {
+        triggered_parts(ability).is_some_and(|firing| {
+            firing.zone == TriggerZone::Graveyard
+                && matches!(
+                    firing.trigger,
+                    Trigger::PutIntoGraveyard {
+                        filter: baylee_cards_dsl::Filter::This,
+                        ..
+                    }
+                )
+        })
+    })
+}
+
 /// Include graveyard, exile, and command-zone incarnations which left later in this mutation batch.
 /// A card moved into the zone after an event must not observe that earlier event.
 fn graveyard_observers<'a>(
@@ -580,46 +622,57 @@ fn graveyard_observers<'a>(
     events: &[crate::event::JournalEntry],
     batch_has_zone_changes: bool,
 ) -> smallvec::SmallVec<[&'a crate::object::GameObject; 4]> {
-    let mut objects: smallvec::SmallVec<[&'a crate::object::GameObject; 4]> = (0..state
-        .players
-        .len())
-        .flat_map(|seat| {
-            let p = PlayerId::new(seat as u8);
-            state
-                .zones
-                .list(ZoneLocation::Graveyard(p))
-                .iter()
-                .filter_map(|id| state.object(*id))
-                .filter(|object| {
-                    object.is_card() && has_off_battlefield_trigger(object, Zone::Graveyard, lookup)
-                })
-                .chain(
-                    state
-                        .zones
-                        .list(ZoneLocation::Exile(p))
-                        .iter()
-                        .filter_map(|id| state.object(*id))
-                        .filter(|object| {
-                            object.is_card()
-                                && !object.status.contains(crate::object::Status::FACE_DOWN)
-                                && has_off_battlefield_trigger(object, Zone::Exile, lookup)
-                        }),
-                )
-                .chain(
-                    state
-                        .zones
-                        .list(ZoneLocation::Command(p))
-                        .iter()
-                        .filter_map(|id| state.object(*id))
-                        .filter(|object| {
-                            object.is_card()
-                                && !object.status.contains(crate::object::Status::FACE_DOWN)
-                                && has_off_battlefield_trigger(object, Zone::Command, lookup)
-                        }),
-                )
-        })
-        .collect();
+    let mut objects: smallvec::SmallVec<[&'a crate::object::GameObject; 4]> =
+        (0..state.players.len())
+            .flat_map(|seat| {
+                let p = PlayerId::new(seat as u8);
+                state
+                    .zones
+                    .list(ZoneLocation::Graveyard(p))
+                    .iter()
+                    .filter_map(|id| state.object(*id))
+                    .filter(|object| {
+                        if object.is_card() {
+                            has_off_battlefield_trigger(object, Zone::Graveyard, lookup)
+                        } else {
+                            triggers_on_its_own_burial(object, lookup)
+                        }
+                    })
+                    .chain(
+                        state
+                            .zones
+                            .list(ZoneLocation::Exile(p))
+                            .iter()
+                            .filter_map(|id| state.object(*id))
+                            .filter(|object| {
+                                object.is_card()
+                                    && !object.status.contains(crate::object::Status::FACE_DOWN)
+                                    && has_off_battlefield_trigger(object, Zone::Exile, lookup)
+                            }),
+                    )
+                    .chain(
+                        state
+                            .zones
+                            .list(ZoneLocation::Command(p))
+                            .iter()
+                            .filter_map(|id| state.object(*id))
+                            .filter(|object| {
+                                object.is_card()
+                                    && !object.status.contains(crate::object::Status::FACE_DOWN)
+                                    && has_off_battlefield_trigger(object, Zone::Command, lookup)
+                            }),
+                    )
+            })
+            .collect();
     if batch_has_zone_changes {
+        // A token that ceased to exist since has left every zone list.
+        objects.extend(
+            state
+                .ceased
+                .iter()
+                .filter(|token| token.zone == Zone::Graveyard)
+                .filter(|token| triggers_on_its_own_burial(token, lookup)),
+        );
         for entry in events {
             let GameEvent::ZoneChanged {
                 object,
@@ -1325,7 +1378,10 @@ fn collect_for_objects(
             let trigger = firing.trigger;
             let observes_tap = matches!(
                 trigger,
-                Trigger::BecomesTapped(_) | Trigger::BecomesUntapped(_)
+                Trigger::BecomesTapped(_)
+                    | Trigger::BecomesUntapped(_)
+                    | Trigger::TappedForTeamwork(_)
+                    | Trigger::OneOrMoreBecomeTapped(_)
             );
             let text = state.effect_text(fx);
             let context = RuleContext {
@@ -1809,7 +1865,10 @@ fn collect_for_objects(
             let trigger = firing.trigger;
             let observes_tap = matches!(
                 trigger,
-                Trigger::BecomesTapped(_) | Trigger::BecomesUntapped(_)
+                Trigger::BecomesTapped(_)
+                    | Trigger::BecomesUntapped(_)
+                    | Trigger::TappedForTeamwork(_)
+                    | Trigger::OneOrMoreBecomeTapped(_)
             );
             let is_phase_out_trigger = matches!(
                 trigger,
@@ -1968,6 +2027,16 @@ fn collect_for_objects(
                     }
                     continue;
                 }
+                let Some(trigger) = compound::alternative(
+                    trigger,
+                    &entry.event,
+                    events,
+                    state,
+                    context,
+                    controller,
+                ) else {
+                    continue;
+                };
                 let linked_hit = (*trigger == Trigger::LinkedCreatureLeaves).then(|| {
                     crate::resolve::linked_reanimation::departure(source, list.acquisition, entry)
                 });

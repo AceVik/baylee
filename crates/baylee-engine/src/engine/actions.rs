@@ -406,11 +406,22 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 }) else {
                     return Err(EngineError::IllegalAction("no such cast mode"));
                 };
+                if let Some(PlanKind::SkipDraw { source }) = self.pending_plan {
+                    self.pending_plan = None;
+                    let defer_miracle = self.defer_miracle_reveal();
+                    if let Some((next_player, next)) =
+                        self.state.draw_mode_answered(source, index, defer_miracle)
+                    {
+                        self.ask_draw_skip(next_player, next);
+                    }
+                    return Ok(());
+                }
                 if self.resolution.as_ref().is_some_and(|res| {
                     matches!(
                         res.awaiting,
                         Some(
                             resolve::AwaitingOp::Dungeon { .. }
+                                | resolve::AwaitingOp::SkipDraw { .. }
                                 | resolve::AwaitingOp::MutatePosition
                                 | resolve::AwaitingOp::ChooseEffect { .. }
                                 | resolve::AwaitingOp::ChooseEffectRestricted { .. }
@@ -509,15 +520,24 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     }) => {
                         // Refused with the plan back in its slot, for the
                         // reason the position is checked above.
-                        let CastModeKind::Mode(mode) = kind else {
-                            self.pending_plan = Some(PlanKind::ModalTrigger {
-                                source,
-                                ability_index,
-                            });
-                            return Err(EngineError::IllegalAction(
-                                "no trigger awaiting this mode",
-                            ));
+                        let mode = match kind {
+                            CastModeKind::Mode(mode) => mode,
+                            // Several modes, or none of them.
+                            CastModeKind::Modes(set) => usize::from(set),
+                            _ => {
+                                self.pending_plan = Some(PlanKind::ModalTrigger {
+                                    source,
+                                    ability_index,
+                                });
+                                return Err(EngineError::IllegalAction(
+                                    "no trigger awaiting this mode",
+                                ));
+                            }
                         };
+                        if kind == CastModeKind::Modes(0) {
+                            self.no_mode_chosen();
+                            return Ok(());
+                        }
                         // A broken loop empties the queue (`on_loop_detected`),
                         // this trigger with it, and the question then asks
                         // about nothing. Refusing the answer would leave it
@@ -530,7 +550,19 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             "the modal plan and the queue's front are the same trigger",
                         );
                         front.chosen_mode = Some(mode as u8);
-                        self.record_modal_trigger_mode(mode);
+                        let chooser = front.controller;
+                        if let CastModeKind::Modes(set) = kind {
+                            for mode in (0..8).filter(|mode| set & (1 << mode) != 0) {
+                                self.record_modal_trigger_mode(mode);
+                            }
+                            self.state.note_dilemma(chooser);
+                        } else {
+                            self.record_modal_trigger_mode(mode);
+                            // Declining is no mode chosen (CR 700.17).
+                            if !self.drop_trigger_without_a_mode(mode) {
+                                self.state.note_dilemma(chooser);
+                            }
+                        }
                         return Ok(());
                     }
                     // Its controller said which "instead" applies (CR 616.1e).
@@ -1090,6 +1122,25 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     }
                     return Ok(());
                 }
+                // Which player a creature attacks from now on (CR 508.7).
+                if self.resolution.as_ref().is_some_and(|r| {
+                    matches!(r.awaiting, Some(resolve::AwaitingOp::ReselectAttacked(_)))
+                }) {
+                    let mut res = self.resolution.take().expect("reselection suspended");
+                    match resolve::resume_reselected_player(&mut self.state, &mut res, chosen) {
+                        resolve::Flow::Enter => {
+                            self.resolution = Some(res);
+                            self.awaiting_answer = false;
+                        }
+                        resolve::Flow::Wait(pending) => {
+                            self.resolution = Some(res);
+                            self.pending = pending;
+                            self.awaiting_answer = true;
+                        }
+                        resolve::Flow::Complete => self.finish_resolution(&res),
+                    }
+                    return Ok(());
+                }
                 // Which player a token put onto the battlefield attacking
                 // attacks (CR 508.4).
                 if self.resolution.as_ref().is_some_and(|r| {
@@ -1319,6 +1370,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 // wizard back at `Kicker`, which asked the kicker question
                 // again, over an unchanged board, forever: a self-play game
                 // stalled on turn 34 casting one Spirit Water Revival.
+                if let Some(wizard) = self.cast_wizard.as_deref()
+                    && wizard.stage == cast_wizard::WizardStage::Convoke
+                    && !self.convoke_leaves_teamwork(wizard, &objects)
+                {
+                    return Err(EngineError::IllegalAction(
+                        "the teamwork cost needs some of these creatures",
+                    ));
+                }
                 if let Some(mut wizard) = self.cast_wizard.take() {
                     if wizard.stage == cast_wizard::WizardStage::Convoke {
                         wizard.convoke_taps = objects.into_iter().collect();

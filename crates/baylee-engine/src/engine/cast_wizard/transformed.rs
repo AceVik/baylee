@@ -97,6 +97,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             let Some((modes, choose, can_repeat)) = ability.modal_spell() else {
                 continue;
             };
+            let choose = casting::modes_now(&self.state, player, object, &def.faces[1], choose);
             if can_repeat {
                 for packed in casting::repeated_mode_sets(modes, choose) {
                     let cost = casting::repeated_mode_set_cost(base, modes, packed);

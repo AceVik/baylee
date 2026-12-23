@@ -1572,13 +1572,14 @@ impl Tx<'_> {
                 "None",
                 "Effect::ReturnToHand { target: TargetSpec::EventObject }",
             ),
-            "Sacrifice" | "SacrificeCtrl" => ("None", "Effect::SacrificeEvent"),
+            "Sacrifice" => ("None", super::lane_values::SACRIFICE_IT),
+            "SacrificeCtrl" => ("None", "Effect::SacrificeEvent"),
             "Exile" => ("None", "Effect::exile(TargetSpec::EventObject)"),
             "YourHand" => (
                 "Some(PlayerRel::You)",
                 "Effect::ReturnToHand { target: TargetSpec::EventObject }",
             ),
-            "YourSacrifice" => ("Some(PlayerRel::You)", "Effect::SacrificeEvent"),
+            "YourSacrifice" => ("Some(PlayerRel::You)", super::lane_values::SACRIFICE_IT),
             "YourExile" => (
                 "Some(PlayerRel::You)",
                 "Effect::exile(TargetSpec::EventObject)",

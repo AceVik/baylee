@@ -85,7 +85,8 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         Effect::DungeonDrawThree => ch.draw += 3.0,
         Effect::DiscardAnyThenDraw
         | Effect::DiscardUpToThenDraw { .. }
-        | Effect::Connive { .. } => {
+        | Effect::Connive { .. }
+        | Effect::ConniveObject { .. } => {
             ch.draw += 1.0;
             ch.discard += 1.0;
         }
@@ -113,7 +114,10 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::Play { .. } => {
             ch.draw += 1.0;
         }
-        Effect::Scry { amount } | Effect::Surveil { amount } | Effect::ScryFor { amount, .. } => {
+        Effect::Scry { amount }
+        | Effect::Surveil { amount }
+        | Effect::PlayerScries { amount, .. }
+        | Effect::ScryFor { amount, .. } => {
             ch.scry_surveil += amount_scalar(amount).max(1.0);
         }
         Effect::Explore { .. }
@@ -131,6 +135,7 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::SearchLibraryAndGraveyard { .. }
         | Effect::SearchLibraryOf { .. }
         | Effect::SearchLibraryUpTo { .. }
+        | Effect::PlayersSearch { .. }
         | Effect::SearchLibraryDistinctNames { .. }
         | Effect::OptionalBasicLandSearchFor { .. }
         | Effect::ExileAttackingForThenMaySearchBasicLands { .. }
@@ -178,6 +183,8 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::TargetDealsDamageToController { amount }
         | Effect::DealDamageToTargetController { amount }
         | Effect::DealDamageToAttached { amount }
+        | Effect::DealDamageToAttackedBy { amount, .. }
+        | Effect::DealDamageExcessToController { amount, .. }
         | Effect::DealDamageWithCappedLifeGain { amount, .. }
         | Effect::DealDamageWithLimitedLifeGain { amount, .. }
         | Effect::EventObjectDealsDamage { amount, .. } => {
@@ -238,6 +245,7 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         }
         Effect::ExileAll { .. }
         | Effect::ExileGraveyard { .. }
+        | Effect::ExileEventCardFromGraveyard
         | Effect::ExileLibraryAndShuffleHand { .. } => {
             ch.exile_all_or_gy += 1.0;
         }
@@ -429,10 +437,12 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::ExchangeControlOfSourceAndTarget
         | Effect::BecomeCopyOfTarget { .. }
         | Effect::BecomeCopy { .. }
+        | Effect::BecomeCopyUntilYourNextTurn { .. }
         | Effect::Cipher
         | Effect::CipherCastEncoded
         | Effect::Champion { .. }
         | Effect::ReturnChampioned
+        | Effect::ExileSourceHaunting
         | Effect::MoveAndModify { blink: true, .. } => {
             ch.blink_copy_control += 1.0;
         }
@@ -471,6 +481,12 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         }
         Effect::ChooseCardConstrained { movement, .. } => {
             accumulate_choose_move(*movement, ch);
+        }
+        Effect::PickEach { picks, rest, .. } => {
+            for pick in *picks {
+                accumulate_choose_move(pick.to, ch);
+            }
+            accumulate_choose_move(*rest, ch);
         }
         Effect::SeparateIntoTwoPiles { .. } => {
             ch.draw += 0.5;

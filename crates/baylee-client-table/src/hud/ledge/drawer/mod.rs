@@ -1106,6 +1106,19 @@ fn reading(
         });
     }
 
+    if let Some((have, need)) = duel
+        .interaction
+        .as_ref()
+        .filter(|_| !waiting && !elsewhere)
+        .and_then(baylee_client_core::Interaction::power_tally)
+    {
+        lines.push(Line {
+            text: Phrase::PowerTally.fill(lang, &[&have.to_string(), &need.to_string()]),
+            size: LINE_PT,
+            ink: palette::DOCK_INK,
+        });
+    }
+
     if !waiting && !elsewhere {
         resolving_lines(duel, lang, texts, &mut lines);
     }
