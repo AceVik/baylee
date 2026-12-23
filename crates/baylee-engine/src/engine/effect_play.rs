@@ -593,8 +593,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .object(attempt.target.object)
                 .is_none_or(|o| o.version != attempt.target.version);
             offer.cards.retain(|r| *r != attempt.original);
-            if played && let Some(rem) = offer.remaining_plays.as_mut() {
-                *rem = rem.saturating_sub(1);
+            if played {
+                crate::resolve::play_cards::played(&mut parent.resolution, attempt.target.object);
+                if let Some(rem) = offer.remaining_plays.as_mut() {
+                    *rem = rem.saturating_sub(1);
+                }
             }
         }
         if let Some(question) =

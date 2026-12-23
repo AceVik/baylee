@@ -284,7 +284,7 @@ fn a_trigger_aimed_at_one_of_each(
     });
     aim(&mut engine, &[left[0]]);
     aim(&mut engine, &[right[0]]);
-    let on_stack: Vec<ObjectId> = engine.state().zones.list(ZoneLocation::Stack).to_vec();
+    let on_stack = engine.state().zones.list(ZoneLocation::Stack).clone();
     assert_eq!(on_stack.len(), 1, "{by}: the trigger alone");
     (engine, left, right, on_stack[0])
 }

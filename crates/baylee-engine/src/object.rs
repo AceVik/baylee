@@ -1506,6 +1506,9 @@ pub enum Rider {
     /// ([`baylee_cards_dsl::Filter::HasDealtDamage`]). Written only while
     /// `PerTurn::track_has_dealt_damage` says a card in the game asks.
     HasDealtDamage,
+    /// [`Self::ExileInsteadOfGraveyard`] with the bottom of its owner's
+    /// library (Kylox's Voltstrider).
+    BottomInsteadOfGraveyard,
 }
 
 /// What ends an "exile … until …" (CR 610.3), as [`Rider::Linked`] carries
@@ -1519,6 +1522,10 @@ pub enum Rider {
 pub enum LinkUntil {
     /// "until this creature leaves the battlefield": the host.
     HostLeaves,
+    /// The same event, for a card exiled from a hand: it goes back there.
+    HostLeavesToHand,
+    /// The same event, for a card exiled from a graveyard.
+    HostLeavesToGraveyard,
     /// "until an opponent becomes the monarch": an opponent of `of`, the
     /// player who controlled the exiling ability.
     OpponentBecomesMonarch {
@@ -1612,6 +1619,7 @@ impl Rider {
             | Self::PlayerChosenMode(_, _)
             | Self::Flashback
             | Self::ExileInsteadOfGraveyard
+            | Self::BottomInsteadOfGraveyard
             | Self::Buyback
             | Self::Uncounterable
             | Self::Saddled

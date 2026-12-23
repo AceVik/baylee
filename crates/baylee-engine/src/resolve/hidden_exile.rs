@@ -234,6 +234,31 @@ pub(super) fn exile_found(
     exile(state, res, card, false, std::iter::once(player).collect());
 }
 
+/// Turns a card this resolution has just exiled face down, for `player` alone
+/// to look at (CR 406.3). A source that is not recorded hides it all the same.
+pub(super) fn turn_down_for(
+    state: &mut GameState,
+    res: &Resolution,
+    card: ObjectId,
+    player: PlayerId,
+) {
+    let (source, acquisition) = match link(state, res) {
+        Some(Rider::LinkedExile {
+            source,
+            acquisition,
+        }) => (source, acquisition),
+        _ => (
+            DamageSourceRef {
+                object: res.source,
+                version: source_version(state, res).unwrap_or(0),
+            },
+            super::subjects::acquisition(state, res),
+        ),
+    };
+    let seen = std::iter::once(player).collect();
+    state.hide_exiled_card(card, source, acquisition, seen, false);
+}
+
 fn exile(state: &mut GameState, res: &Resolution, card: ObjectId, hideaway: bool, seen: SeatSet) {
     let Some(Rider::LinkedExile {
         source,

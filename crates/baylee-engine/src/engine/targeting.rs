@@ -271,6 +271,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let controller = obj.controller;
         let chooser = match req.chooser {
             baylee_cards_dsl::TargetChooser::Controller
+            | baylee_cards_dsl::TargetChooser::AtRandom
             | baylee_cards_dsl::TargetChooser::ConstrainedController(_) => controller,
             baylee_cards_dsl::TargetChooser::EventPlayer => {
                 event_player.expect("event-player target chooser requires a captured event player")
@@ -502,6 +503,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let controller = obj.controller;
         let chooser = match req.chooser {
             baylee_cards_dsl::TargetChooser::Controller
+            | baylee_cards_dsl::TargetChooser::AtRandom
             | baylee_cards_dsl::TargetChooser::ConstrainedController(_) => controller,
             baylee_cards_dsl::TargetChooser::EventPlayer => {
                 event_player.expect("event-player target chooser requires a captured event player")
@@ -1025,6 +1027,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     ) -> Result<Option<PlayerId>, EngineError> {
         match req.chooser {
             baylee_cards_dsl::TargetChooser::Controller
+            | baylee_cards_dsl::TargetChooser::AtRandom
             | baylee_cards_dsl::TargetChooser::ConstrainedController(_) => {
                 return Ok(Some(controller));
             }

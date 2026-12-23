@@ -2676,6 +2676,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         work.graveyard_batch.finish_pending(&mut self.state);
         if let Some(before) = subject_before {
             self.note_mana_activation(before);
+            self.link_exiled_costs(before, subject_seq);
             paid.source_after_cost = crate::resolve::subjects::public_successor(
                 &self.state,
                 before,

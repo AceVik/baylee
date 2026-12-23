@@ -156,6 +156,31 @@ fn a_plain_target_requirement_keeps_its_6_children() {
     assert_eq!(f.tags[tag as usize], "TargetReq.count_is_times_kicked");
 }
 
+/// The mode of a spell without escalate keeps the five children every frozen
+/// catalog wrote.
+#[test]
+fn a_plain_spell_mode_keeps_its_5_children() {
+    use baylee_cards_dsl::SpellMode;
+    let mut f = Forest::new();
+    let plain = SpellMode {
+        effects: &[],
+        targets: None,
+        second_targets: None,
+        cost_override: None,
+        additional_cost: None,
+        escalate: false,
+    };
+    let escalating = SpellMode {
+        escalate: true,
+        ..plain
+    };
+    let (plain, escalating) = (plain.tree(&mut f), escalating.tree(&mut f));
+    let children = |id: u32| f.nodes[id as usize].children.clone();
+    assert_eq!(children(plain).len(), 5);
+    assert_eq!(children(escalating)[..5], children(plain)[..]);
+    assert_eq!(children(escalating).len(), 6);
+}
+
 #[test]
 fn negation_logic_order_and_large_constants_are_distinct() {
     let mut f = Forest::new();

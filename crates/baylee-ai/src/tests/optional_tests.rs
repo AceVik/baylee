@@ -575,7 +575,7 @@ fn graft_never_buffs_opponent_and_endure_favors_evasive_attackers_over_vanilla()
 fn an_offer_to_every_player_is_taken_for_this_seats_own_gain() {
     const ASK: &[Effect] = &[Effect::AskPlayers {
         players: PlayerRel::EachPlayer,
-        hand: 0,
+        needs: baylee_cards_dsl::AskNeeds::Nothing,
     }];
     static WHEEL: [Effect; 1] = [Effect::CaptureAffected {
         first: ASK,
@@ -621,6 +621,7 @@ fn an_offer_to_every_player_is_taken_for_this_seats_own_gain() {
             filter: &baylee_cards_dsl::Filter::LAND,
             count: Amount::Fixed(1),
             find: &baylee_cards_dsl::Find::BATTLEFIELD,
+            shuffle: baylee_cards_dsl::SearchShuffle::Searched,
         }],
     }];
     let ask = |effects: &'static [Effect], lives: &[i32], hand: u32, library: u32| {

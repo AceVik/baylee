@@ -420,6 +420,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .state
                 .object(source)
                 .is_some_and(|o| o.zone == Zone::Graveyard && o.zone_owner == Some(player)),
+            ActivationZone::Exile => self.works_from_exile(player, source),
+            ActivationZone::GraveyardOrExile => {
+                self.works_from_exile(player, source)
+                    || self
+                        .state
+                        .object(source)
+                        .is_some_and(|o| o.zone == Zone::Graveyard && o.zone_owner == Some(player))
+            }
         };
         if !in_right_zone {
             return Err(EngineError::IllegalAction(

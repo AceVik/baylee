@@ -441,6 +441,11 @@ pub enum TargetChooser {
     /// The spell or ability's controller chooses, constrained across the group.
     /// Appended to preserve replay identities and `TargetReq` struct literals.
     ConstrainedController(TargetConstraint),
+    // ----- lane zones -----
+    /// Nobody chooses: "target creature chosen at random" (Scab-Clan Giant).
+    /// What may be targeted is what the ability's controller could have
+    /// chosen among.
+    AtRandom,
 }
 
 /// How many targets an ability/spell requires.
@@ -507,6 +512,13 @@ impl TargetReq {
         self
     }
 
+    /// Have chance choose these targets among the legal ones.
+    #[must_use]
+    pub const fn chosen_at_random(mut self) -> Self {
+        self.chooser = TargetChooser::AtRandom;
+        self
+    }
+
     /// Require all chosen target objects in this instance to satisfy `constraint`.
     #[must_use]
     pub const fn with_constraint(mut self, constraint: TargetConstraint) -> Self {
@@ -523,11 +535,12 @@ impl TargetReq {
         match self.chooser {
             TargetChooser::ConstrainedController(
                 TargetConstraint::CountBetween { .. } | TargetConstraint::CountSettled { .. },
-            ) => None,
+            )
+            | TargetChooser::Controller
+            | TargetChooser::Opponent
+            | TargetChooser::EventPlayer
+            | TargetChooser::AtRandom => None,
             TargetChooser::ConstrainedController(constraint) => Some(constraint),
-            TargetChooser::Controller | TargetChooser::Opponent | TargetChooser::EventPlayer => {
-                None
-            }
         }
     }
 
