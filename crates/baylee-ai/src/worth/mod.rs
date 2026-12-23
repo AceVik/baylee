@@ -2493,6 +2493,10 @@ impl HeuristicAgent {
                 view, *chooser, *zone, filter, *min, *max, *movement, then, evaluation,
             );
         }
+        if let Effect::SearchAndReveal { count, .. } = effect {
+            // Where they go is priced by what follows the search.
+            return Some(i64::from(count.most()).min(4) * 90);
+        }
         if let Effect::SearchLibraryDistinctNames { count, find, .. } = effect {
             let n = self.count(view, origin, *count, aim, x)?.clamp(0, 4);
             let per_card = match find.dest {

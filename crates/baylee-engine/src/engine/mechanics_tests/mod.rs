@@ -126,6 +126,7 @@ mod lane_triggers2_counters;
 mod lane_triggers2_events;
 mod lane_triggers2_history;
 mod lane_triggers2_that_player;
+mod lane_zones2_search;
 mod last_known;
 mod library_costs;
 mod library_place;

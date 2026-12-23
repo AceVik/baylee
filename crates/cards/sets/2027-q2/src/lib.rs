@@ -15,6 +15,8 @@ pub use baylee_cards_base::{filters, generated_tokens, tokens};
 
 #[path = "mdc/gargantos_the_endbringer.rs"]
 pub mod gargantos_the_endbringer;
+#[path = "mdd/hela_mistress_of_darkness.rs"]
+pub mod hela_mistress_of_darkness;
 #[path = "mdd/hela_s_arcanum.rs"]
 pub mod hela_s_arcanum;
 #[path = "mdd/penance_stare.rs"]

@@ -4747,6 +4747,7 @@ pub(super) fn exec_immediate(
         | Effect::ActivateOnlyIf { .. } => None,
         Effect::SearchLibrary { .. }
         | Effect::SearchLibraryBeforeShuffle { .. }
+        | Effect::SearchAndReveal { .. }
         | Effect::SearchLibraryEach { .. }
         | Effect::SearchSharedLandType
         | Effect::SearchWithManaDifference { .. }

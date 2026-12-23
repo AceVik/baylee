@@ -7461,6 +7461,27 @@ pub enum Effect {
         /// `UntilEndOfYourNextTurn` holds during that turn only.
         duration: crate::Duration,
     },
+    /// Search a library and leave the cards found where they are: what
+    /// becomes of them is said by the instructions after it, which a
+    /// surrounding [`Self::CaptureAffected`] tells about exactly these cards
+    /// (Intuition, Gifts Ungiven, Threats Undetected). The shuffle is one of
+    /// those instructions too, [`Self::ShuffleLibrary`]. Whoever takes the
+    /// search over (Opposition Agent) exiles what they find, so nothing is
+    /// left in the library to speak of.
+    SearchAndReveal {
+        /// Whose library; the controller searches it.
+        library: PlayerRel,
+        /// Whether that player's graveyard is searched with it.
+        graveyard: bool,
+        /// What may be found.
+        filter: &'static Filter,
+        /// How many.
+        count: SearchCount,
+        /// In what the cards found have to differ.
+        distinct: SearchDistinct,
+        /// Whether everyone is shown what was found.
+        reveal: bool,
+    },
 }
 
 /// What [`Effect::Conjure`] brings into the game.

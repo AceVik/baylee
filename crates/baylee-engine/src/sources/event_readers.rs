@@ -302,6 +302,9 @@ fn reads_event(effect: &Effect) -> bool {
         | Effect::ExileAttackingForThenMaySearchBasicLands { player }
         | Effect::OptionalBasicLandSearchFor { player, .. }
         | Effect::ExileNamed { whose: player, .. }
+        | Effect::SearchAndReveal {
+            library: player, ..
+        }
         | Effect::LookHandDiscard { player, .. } => reads_player(*player),
         Effect::PreventNextDamageToAttached { amount }
         | Effect::DealDamageToBothTargetInstances { amount }

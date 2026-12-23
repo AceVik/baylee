@@ -108382,7 +108382,11 @@ pub static ORACLE: &[&[&str]] = &[
     &[
         "Choose up to five {P} worth of modes. You may choose the same mode more than once.\n{P} — Target creature gets +1/+0 and gains deathtouch until end of turn.\n{P}{P} — Until end of turn, target creature gains \"When this creature dies, return it to the battlefield tapped under its owner's control.\"\n{P}{P}{P} — Destroy each non-Zombie creature with power 3 or less.",
     ],
-    &[],
+    // Hela, Mistress of Darkness
+    &[
+        "Whenever a player loses life during your turn, you may create that many tapped 2/2 black Zombie creature tokens. Do this only once each turn.",
+        "(Cast only from your graveyard. Then exile it.)\nSearch your library for a card, put it into your hand or graveyard, then shuffle. You lose 3 life.",
+    ],
     &[],
     // Penance Stare
     &["Destroy target attacking creature with mana value 3 or less."],

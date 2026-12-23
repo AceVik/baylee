@@ -567,6 +567,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
         | Effect::SearchLibraryAndGraveyard { .. }
         | Effect::SearchSharedLandType
         | Effect::SearchWithManaDifference { .. }
+        | Effect::SearchAndReveal { .. }
         | Effect::RevealLibrarySearch { .. }
         | Effect::OptionalBasicLandSearchFor { .. }
         | Effect::SearchLibraryEach { .. } => {

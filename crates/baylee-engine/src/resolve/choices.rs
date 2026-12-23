@@ -622,6 +622,16 @@ pub(super) fn exec_choice(
             find,
             optional,
         } => each_search::begin(state, res, filters, find, optional),
+        Effect::SearchAndReveal {
+            library,
+            graveyard,
+            filter,
+            count,
+            distinct,
+            reveal,
+        } => search_revealed::begin(
+            state, res, library, graveyard, filter, count, distinct, reveal,
+        ),
         Effect::SearchLibrary {
             filter,
             finds,

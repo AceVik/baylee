@@ -191,6 +191,7 @@ mod resume;
 mod search;
 pub(crate) use search::forbidden as search_forbidden;
 mod search_group;
+mod search_revealed;
 mod settle;
 mod several_players;
 mod shared_land;
@@ -3232,6 +3233,7 @@ fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pendi
     let pending = match op {
         Effect::SearchLibrary { .. }
         | Effect::SearchLibraryBeforeShuffle { .. }
+        | Effect::SearchAndReveal { .. }
         | Effect::SearchLibraryEach { .. }
         | Effect::SearchSharedLandType
         | Effect::SearchWithManaDifference { .. }

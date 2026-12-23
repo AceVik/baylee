@@ -216,6 +216,15 @@ pub(super) fn resume_inner(
         AwaitingOp::SearchLibraryEach(selection) => {
             return each_search::resume(state, res, *selection, chosen);
         }
+        AwaitingOp::SearchRevealed(selection) => {
+            match search_revealed::resume(state, res, *selection, chosen) {
+                search_revealed::Step::Ask(question) => {
+                    return next_choice(state, res, since, question);
+                }
+                search_revealed::Step::TakenOver(flow) => return flow,
+                search_revealed::Step::Found => {}
+            }
+        }
         AwaitingOp::SearchGroup(selection) => {
             if let Some(question) = search_group::resume(state, res, *selection, chosen) {
                 return next_choice(state, res, since, question);
