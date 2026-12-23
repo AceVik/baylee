@@ -4,7 +4,7 @@ import unittest
 
 import torch
 
-from cast_relation4 import CastRelationProjection
+from cast_relation4 import CastRelationProjection, ManaCastProjection
 
 
 class CastRelationTests(unittest.TestCase):
@@ -39,15 +39,54 @@ class CastRelationTests(unittest.TestCase):
             single = layer(hidden[row], counts[row], known[row], mask[row])
             self.assertTrue(torch.equal(out[row], single))
 
+    def test_mana_known_misses_matches_and_unknowns(self):
+        rng = torch.get_rng_state()
+        layer = ManaCastProjection(3)
+        self.assertTrue(torch.equal(rng, torch.get_rng_state()))
+        self.assertEqual(layer.axes, ("mana_cast_counter_known", "mana_cast_counter_match"))
+        self.assertEqual(layer.weight.shape, (3, 2))
+        hidden = torch.arange(24, dtype=torch.float32).reshape(2, 4, 3)
+        # A known miss, an unknown cast, mixed groups, and padding marked
+        # known. The other menu has no usable mana observations.
+        known = torch.tensor([[True, False, True, True], [False, False, False, False]])
+        mask = torch.tensor([[True, True, True, False], [True, True, False, False]])
+        counts = torch.full((2, 4, 2), float("nan"))
+        counts[0, 0] = torch.tensor([3., 0.])
+        counts[0, 2] = torch.tensor([5., 2.])
+        out = layer(hidden, counts, known, mask)
+        self.assertTrue(torch.equal(out, hidden))
+        upstream = hidden + 1
+        grad, = torch.autograd.grad(out, layer.weight, upstream)
+        self.assertTrue(torch.isfinite(grad).all().item())
+        miss, mixed = upstream[0, 0], upstream[0, 2]
+        self.assertTrue(torch.equal(grad[:, 0], 3 * miss + 5 * mixed))
+        self.assertTrue(torch.equal(grad[:, 1], 2 * mixed))
+
+        with torch.no_grad():
+            layer.weight.copy_(torch.eye(3, 2))
+        counts.requires_grad_()
+        out = layer(hidden, counts, known, mask)
+        expected = hidden.clone()
+        expected[0, 0, 0] += 3
+        expected[0, 2, :2] += torch.tensor([5., 2.])
+        self.assertTrue(torch.equal(out, expected))
+        dx, = torch.autograd.grad(out, counts, upstream)
+        self.assertTrue(torch.equal(dx, upstream[..., :2] * (known & mask).unsqueeze(-1)))
+
     def test_rejects_broadcasting_trimming_and_numeric_masks(self):
-        layer = CastRelationProjection(5)
+        for layer in (CastRelationProjection(5), ManaCastProjection(5)):
+            with self.subTest(layer=type(layer).__name__):
+                self._check_bad_inputs(layer)
+
+    def _check_bad_inputs(self, layer):
         hidden = torch.zeros(2, 3, 5)
-        counts = torch.zeros(2, 3, 4)
+        width = len(layer.axes)
+        counts = torch.zeros(2, 3, width)
         mask = torch.ones(2, 3, dtype=torch.bool)
         for index, bad in (
             (0, hidden[0]), (0, hidden[..., :4]),
-            (1, counts[:1]), (1, counts[:, :1]), (1, counts[..., :3]),
-            (1, torch.zeros(2, 4, 4)),
+            (1, counts[:1]), (1, counts[:, :1]), (1, counts[..., :-1]),
+            (1, torch.zeros(2, 4, width)), (1, torch.zeros(2, 3, width + 1)),
             (2, mask[:1]), (2, mask.float()), (3, mask[:, :1]), (3, mask.long()),
         ):
             args = [hidden, counts, mask, mask]
