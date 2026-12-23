@@ -104,7 +104,8 @@ first minute (`docs/client.md` §"Serving it at /play/").
 `cargo tools web drive <dist> --gateway 127.0.0.1:PORT` opens the same build in
 the same browser and obeys one order per line on standard input, for looking at
 it and for measuring it: `go`, `drawn`, `click x y`, `drag`, `wheel`, `key`,
-`type`, `shot NAME`, `size W H`, `eval JS`, `log`, `complaints`, `files`, `quit`.
+`type`, `shot NAME`, `size W H`, `eval JS`, `cdp METHOD JSON` (the browser's own
+protocol: reduced motion, a slow network), `log`, `complaints`, `files`, `quit`.
 `watch SECONDS` says what the pictures drawn meanwhile cost: how many a second
 beside the display's own refreshes, the time between them, the main thread's and
 the GPU's time for each (median, 95th, 99th percentile, most) and the long tasks.

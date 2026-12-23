@@ -44,9 +44,18 @@ pub(super) struct Cost {
     /// The page's JavaScript objects, and the client's own memory.
     heap_mb: f64,
     wasm_mb: f64,
-    /// What the page's process and the browser's GPU process hold.
-    page_mb: f64,
-    gpu_mb: f64,
+    /// What the page's process and the browser's GPU process hold, now and at
+    /// their highest: their footprint, without what the browser has given back
+    /// and the system has not yet taken.
+    page_mb: Held,
+    gpu_mb: Held,
+}
+
+/// A process's memory in megabytes; 0 where the system does not say.
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize)]
+struct Held {
+    now: f64,
+    peak: f64,
 }
 
 /// Median, 95th and 99th percentile and the most.
@@ -156,6 +165,13 @@ impl Drive {
                 Ok(String::new())
             }
             "eval" => Ok(self.browser.evaluate(&self.tab, rest)?.to_string()),
+            // One of the browser's own, `Emulation.setEmulatedMedia {…}`.
+            "cdp" => {
+                let (method, params) = rest.split_once(' ').unwrap_or((rest, "{}"));
+                let params = serde_json::from_str(params)?;
+                let said = self.browser.call(Some(&self.tab), method, &params)?;
+                Ok(said.to_string())
+            }
             "watch" => {
                 let seconds: f64 = rest.parse()?;
                 Ok(serde_json::to_string(&self.cost(seconds)?)?)
@@ -350,11 +366,11 @@ impl Drive {
     }
 
     /// Megabytes in memory: the largest page process, and the GPU's.
-    fn held(&mut self) -> Result<[f64; 2]> {
+    fn held(&mut self) -> Result<[Held; 2]> {
         let list = self
             .browser
             .call(None, "SystemInfo.getProcessInfo", &json!({}))?;
-        let mut held = [0.0_f64; 2];
+        let mut held = [Held::default(); 2];
         for process in list["processInfo"].as_array().into_iter().flatten() {
             let slot = match process["type"].as_str() {
                 Some("renderer") => 0,
@@ -364,17 +380,48 @@ impl Drive {
             let Some(id) = process["id"].as_u64() else {
                 continue;
             };
-            let said = Command::new("ps")
-                .args(["-o", "rss=", "-p", &id.to_string()])
-                .output()?;
-            let kilobytes: f64 = String::from_utf8_lossy(&said.stdout)
-                .trim()
-                .parse()
-                .unwrap_or(0.0);
-            held[slot] = held[slot].max((kilobytes / 1000.0).round());
+            let footprint = footprint(id);
+            if footprint.now > held[slot].now {
+                held[slot] = footprint;
+            }
         }
         Ok(held)
     }
+}
+
+/// The resident size counts pages the browser gave back and misses most of the
+/// graphics' own, so each system is asked for the figure that means "held".
+fn footprint(process: u64) -> Held {
+    if cfg!(target_os = "macos") {
+        let said = Command::new("footprint").arg(process.to_string()).output();
+        let said = said.map_or_default(|said| said.stdout);
+        let said = String::from_utf8_lossy(&said);
+        return Held {
+            now: figure(&said, "phys_footprint:"),
+            peak: figure(&said, "phys_footprint_peak:"),
+        };
+    }
+    let read =
+        |file: &str| std::fs::read_to_string(format!("/proc/{process}/{file}")).unwrap_or_default();
+    Held {
+        now: figure(&read("smaps_rollup"), "Pss:"),
+        peak: figure(&read("status"), "VmHWM:"),
+    }
+}
+
+/// The megabytes on the line that begins with `name`, `123 MB`.
+fn figure(said: &str, name: &str) -> f64 {
+    let line = said
+        .lines()
+        .find_map(|line| line.trim_start().strip_prefix(name));
+    let mut words = line.unwrap_or_default().split_ascii_whitespace();
+    let number: f64 = words.next().and_then(|n| n.parse().ok()).unwrap_or(0.0);
+    let megabytes = match words.next() {
+        Some("KB" | "kB") => number / 1000.0,
+        Some("GB") => number * 1000.0,
+        _ => number,
+    };
+    megabytes.round()
 }
 
 /// The first `N` numbers among `words`.
@@ -458,6 +505,16 @@ fn key(name: &str) -> Result<(String, String, u32, Option<String>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn both_systems_figures_are_read_in_megabytes() {
+        let mac =
+            "Auxiliary data:\n    phys_footprint: 1193 MB\n    phys_footprint_peak: 2719 MB\n";
+        assert!((figure(mac, "phys_footprint:") - 1193.0).abs() < 0.5);
+        assert!((figure(mac, "phys_footprint_peak:") - 2719.0).abs() < 0.5);
+        assert!((figure("Rss: 9 kB\nPss:   2048000 kB\n", "Pss:") - 2048.0).abs() < 0.5);
+        assert!(figure("", "Pss:").abs() < 0.5);
+    }
 
     #[test]
     fn a_spread_names_the_middle_the_slow_and_the_slowest() {

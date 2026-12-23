@@ -3,7 +3,7 @@
 //! were made of. A build that keeps its names says which functions
 //! (`docs/dev-tools.md`).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt::Write as _;
 
 use anyhow::{Context, Result};
@@ -94,6 +94,32 @@ impl Tree {
         of
     }
 
+    /// Milliseconds in each function with all it calls, the most first; a
+    /// function that calls itself counts once.
+    fn whole_costs(&self) -> Vec<(&str, f64)> {
+        let mut at: HashMap<usize, f64> = HashMap::new();
+        for &(node, ms) in &self.samples {
+            if !self.rests(node) {
+                *at.entry(node).or_default() += ms;
+            }
+        }
+        let mut of: HashMap<&str, f64> = HashMap::new();
+        for (node, ms) in at {
+            let names: HashSet<&str> = self
+                .path(node)
+                .into_iter()
+                .filter(|&node| self.parent[node].is_some())
+                .map(|node| self.name[node].as_str())
+                .collect();
+            for name in names {
+                *of.entry(name).or_default() += ms;
+            }
+        }
+        let mut of: Vec<_> = of.into_iter().collect();
+        of.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(b.0)));
+        of
+    }
+
     /// The stretches of work without a rest, the longest first.
     fn stretches(&self) -> Vec<Stretch> {
         let (mut found, mut at, mut open) = (Vec::<Stretch>::new(), 0.0, false);
@@ -155,7 +181,8 @@ impl Tree {
     }
 }
 
-/// A Rust path without its hash and without the crates' long prefixes.
+/// A Rust path without its hashes, and a system by its own name instead of
+/// the parameters it takes.
 fn short(name: &str) -> String {
     if name.is_empty() {
         return "(no name)".into();
@@ -164,7 +191,44 @@ fn short(name: &str) -> String {
         .rsplit_once("::h")
         .filter(|(_, hash)| hash.len() == 16)
         .map_or(name, |(name, _)| name);
+    // `bevy_ecs[be309934b75085fa]::…`
+    let mut plain = String::with_capacity(name.len());
+    let mut rest = name;
+    while let Some((before, after)) = rest.split_once('[') {
+        plain.push_str(before);
+        match after.split_once(']') {
+            Some((hash, after))
+                if hash.len() >= 12 && hash.bytes().all(|b| b.is_ascii_hexdigit()) =>
+            {
+                rest = after;
+            }
+            _ => {
+                plain.push('[');
+                rest = after;
+            }
+        }
+    }
+    plain.push_str(rest);
+    let name = system(&plain).unwrap_or(&plain);
     name.chars().take(160).collect()
+}
+
+/// The function a `FunctionSystem<its signature, in, out, function>` runs.
+fn system(name: &str) -> Option<&str> {
+    let (_, types) = name.split_once("FunctionSystem<")?;
+    let (mut depth, mut last, mut before) = (0_u32, 0, ' ');
+    for (at, c) in types.char_indices() {
+        match c {
+            '<' | '(' | '[' => depth += 1,
+            '>' if before == '-' => {}
+            '>' if depth == 0 => return Some(types[last..at].trim()),
+            '>' | ')' | ']' => depth = depth.saturating_sub(1),
+            ',' if depth == 0 => last = at + 1,
+            _ => {}
+        }
+        before = c;
+    }
+    None
 }
 
 /// The profile in words.
@@ -175,6 +239,10 @@ pub(super) fn read(profile: &Value) -> Result<String> {
     let all: f64 = tree.samples.iter().map(|(_, ms)| ms).sum();
     let mut said = format!("busy {busy:.0} of {all:.0} ms\n");
     for (name, ms) in costs.iter().take(FUNCTIONS) {
+        let _ = writeln!(said, "{ms:8.1} {name}");
+    }
+    said.push_str("with all they call\n");
+    for (name, ms) in tree.whole_costs().iter().take(FUNCTIONS * 2) {
         let _ = writeln!(said, "{ms:8.1} {name}");
     }
     for stretch in tree.stretches().iter().take(STRETCHES) {
@@ -194,6 +262,18 @@ mod tests {
     }
 
     #[test]
+    fn a_system_goes_by_its_own_name() {
+        let name = "<bevy_ecs[be309934b75085fa]::system::function_system::FunctionSystem<\
+                    fn(bevy_ecs[be309934b75085fa]::Res<app[0123456789abcdef]::A>, [u8; 4]) -> (), (), (), \
+                    app[0123456789abcdef]::draw> as bevy_ecs[be309934b75085fa]::System>::run";
+        assert_eq!(short(name), "app::draw");
+        assert_eq!(
+            short("app[0123456789abcdef]::<[u8; 4]>::f"),
+            "app::<[u8; 4]>::f"
+        );
+    }
+
+    #[test]
     fn a_profile_says_what_the_longest_stretch_was_made_of() {
         let profile = json!({
             "nodes": [
@@ -209,6 +289,11 @@ mod tests {
         });
         let tree = Tree::read(&profile).unwrap();
         assert_eq!(tree.costs(), [("decode", 27.0), ("app::draw", 6.0)]);
+        let whole = tree.whole_costs();
+        assert_eq!(
+            whole,
+            [("frame", 33.0), ("decode", 27.0), ("app::draw", 6.0)]
+        );
         let stretches = tree.stretches();
         assert_eq!(stretches.len(), 2);
         assert!((stretches[0].ms - 30.0).abs() < 1e-9);
