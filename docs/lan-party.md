@@ -264,7 +264,8 @@ The page always says where the party stands, `Door::heard`:
 Beside a `tunnel` in the list, and before the host opens it: "This looks like a VPN.
 People at its other end could reach your party."
 
-`Failed(System)` comes from one constant, `HEARD_ON_NETWORKS` in `reach.rs`: Windows
+`Failed(System)` comes from one constant, `HEARD_ON_NETWORKS` in
+`baylee-party-wire`, which the client asks too: Windows
 is refused until the steps under "To try on Windows" have been done once. A party for
 this computer only (`Reach::Computer`) opens there as everywhere, and so does
 joining somebody else's.
@@ -353,7 +354,8 @@ guest only connects outwards, which Windows asks nothing about, and nothing on t
 way looks at `HEARD_ON_NETWORKS`.
 
 **Part A** needs nobody at the screen. In PowerShell over SSH as an administrator, in
-a checkout of this repository. Such a session has an administrator's rights already,
+**a checkout made for this and used by nothing else**, with its own `target` folder:
+for a few steps it opens what a release must keep closed. Such a session has an administrator's rights already,
 so Windows asks nothing here. The network must be `Private`:
 
 ```powershell
@@ -388,10 +390,10 @@ The rule:
 | 9 | `netsh advfirewall firewall delete rule name="try"; & $t rule` | `Present` |
 
 A guest from another computer, with that rule. `party_by_hand` starts the real
-`baylee-party.exe`, so the constant is opened for this build only:
+`baylee-party.exe`, so the constant is opened, in this checkout only and until step 12:
 
 ```powershell
-(Get-Content crates\baylee-party\src\reach.rs) -replace '= !cfg!\(windows\);', '= true;' | Set-Content crates\baylee-party\src\reach.rs
+(Get-Content crates\baylee-party-wire\src\host.rs) -replace '= !cfg!\(windows\);', '= true;' | Set-Content crates\baylee-party-wire\src\host.rs
 cargo build --release -p baylee-party --bins --examples
 & $p host
 ```
@@ -411,7 +413,8 @@ It asks for the code and says `in: 2 people are here`; the Windows side says
 | --- | --- | --- |
 | 10 | `& $t forget; & $t rule` | `Ok(())`, `Missing` |
 | 11 | `& $p host`, and `join` again on the other computer | `nobody answers at this address`: without the rule nobody comes in |
-| 12 | stop it; `git checkout crates/baylee-party/src/reach.rs`; `cargo build --release -p baylee-party --bins --examples`; `& $p host` | `no party: System` |
+| 12 | stop it; `git checkout crates/baylee-party-wire/src/host.rs`; `cargo build --release -p baylee-party --bins --examples` | |
+| 13 | `git status --short; Select-String "HEARD_ON_NETWORKS: bool" crates\baylee-party-wire\src\host.rs; & $p host` | nothing changed; `= !cfg!(windows);`; `no party: System`. **The constant is closed again**, in the source and in the program |
 
 A guest on Windows, while hosting is refused: `party_by_hand host` on a macOS or Linux
 computer, then `& $p join <address>` here says `in: 2 people are here`.
@@ -438,12 +441,14 @@ type C:\Users\Public\Documents\baylee-lan-test.txt
 del C:\Users\Public\Documents\baylee-lan-test.txt, "C:\Users\Public\Desktop\Baylee LAN-Test.exe"
 ```
 
+Then delete the checkout.
+
 A standard user's own account is not tried before 0.5.0. For them the same question
 wants an administrator's password, and without one it is the No of part B.
 
 **Passed** when part A says what it must and every line in the file begins with `gut`.
-Then, in one commit: `HEARD_ON_NETWORKS` in `crates/baylee-party/src/reach.rs` becomes
-`true`, the first half of `windows_joins_a_party_but_does_not_host_one_yet` goes, and
+Then, in one commit: `HEARD_ON_NETWORKS` in `crates/baylee-party-wire/src/host.rs`
+becomes `true`, the first half of `windows_joins_a_party_but_does_not_host_one_yet` goes, and
 the line of step 3 and the one with `Action=Block` in the file replace `OURS` and
 `DECLINED` in the tests of `crates/baylee-party-firewall/src/list.rs`, which were
 written from memory. Otherwise the constant stays, and the file goes to whoever works

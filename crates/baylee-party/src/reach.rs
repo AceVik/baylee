@@ -6,17 +6,12 @@
 //! second network on the same machine is not the party's, unless the host says
 //! so. Guests type an IPv4 address, so there is no IPv6.
 
-use baylee_party_wire::host::{Failure, Heard, NetworkView, Reach};
+use baylee_party_wire::host::{Failure, HEARD_ON_NETWORKS, Heard, NetworkView, Reach};
 use baylee_party_wire::limits::PEOPLE;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
 use sysinfo::MacAddr;
 use tokio::net::{TcpListener, TcpStream};
-
-/// Whether a party may be heard on a network on this system. **Windows waits for its
-/// trial by hand**: `docs/lan-party.md` §"To try on Windows". When that has passed,
-/// this becomes `true` and nothing else changes.
-const HEARD_ON_NETWORKS: bool = !cfg!(windows);
 
 /// Whether a party may be opened for `reach` here.
 pub(crate) fn allowed(reach: Reach) -> Result<(), Failure> {
