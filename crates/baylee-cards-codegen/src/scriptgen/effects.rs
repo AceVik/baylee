@@ -11828,13 +11828,32 @@ impl Tx<'_> {
                 Some(raw) => self.amount_or_count_ext(&raw)?,
             }
         };
+        // `AtEOTTrig$` is an ability of the copy itself ("except it has […]
+        // \"At the beginning of the end step, sacrifice this token\""):
+        // whoever controls the token by then has the trigger, and a copy of the
+        // token has the ability too (CR 707.9a). `AtEOT$` is the delayed
+        // ability of whoever made the token.
+        let own_ending = match (p.peek("AtEOT"), p.peek("AtEOTTrig")) {
+            (None, Some("Sacrifice")) => Some("Effect::SacrificeSelf"),
+            (None, Some("Exile")) => Some("Effect::ExileSelf"),
+            _ => None,
+        };
+        if own_ending.is_some() {
+            p.take("AtEOTTrig");
+        }
         let (tapped, attacking, haste_until_eot, cleanup) = Self::take_copy_permanent_riders(p)?;
         let optional = match p.take("Optional").as_deref() {
             None | Some("False") => false,
             Some("True") => true,
             Some(_) => return None,
         };
-        let mods = self.copy_mods(p, false)?;
+        let mut mods = self.copy_mods(p, false)?;
+        if let Some(ending) = own_ending {
+            mods.push(format!(
+                "CopyMod::GrantAbility(&triggered!(Trigger::StepBegin {{ step: StepKind::End, \
+                 whose: PlayerRel::EachPlayer }}, &[{ending}]))"
+            ));
+        }
         let mods_list = mods.join(", ");
         let populate = match p.take("Populate").as_deref() {
             None | Some("False") => false,

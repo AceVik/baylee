@@ -158,6 +158,40 @@ fn the_printed_word_decides_between_casting_and_playing_an_exiled_card() {
     }
 }
 
+/// "Except it has 'At the beginning of the end step, sacrifice (exile) this
+/// token'" is the token's own ability; "sacrifice (exile) it at the beginning of
+/// the next end step" is a delayed one of whoever made the token.
+#[test]
+fn a_copy_that_says_to_end_itself_has_that_ability() {
+    let read = |parameter: &str, deed: &str| {
+        let script = format!(
+            "Name:Copy Probe\nManaCost:2 R\nTypes:Sorcery\n\
+             A:SP$ CopyPermanent | ValidTgts$ Creature.YouCtrl | AddKeywords$ Haste | {parameter}$ {deed}"
+        );
+        read_w26e(&script).abilities[0].clone()
+    };
+    for (deed, effect, cleanup) in [
+        (
+            "Sacrifice",
+            "&[Effect::SacrificeSelf]",
+            "CopyCleanup::SacrificeAtNextEndStep",
+        ),
+        (
+            "Exile",
+            "&[Effect::ExileSelf]",
+            "CopyCleanup::ExileAtNextEndStep",
+        ),
+    ] {
+        let own = read("AtEOTTrig", deed);
+        assert!(own.contains("CopyMod::GrantAbility(&triggered!("), "{own}");
+        assert!(own.contains(effect), "{own}");
+        assert!(own.contains("CopyCleanup::None"), "{own}");
+        let delayed = read("AtEOT", deed);
+        assert!(!delayed.contains("GrantAbility"), "{delayed}");
+        assert!(delayed.contains(cleanup), "{delayed}");
+    }
+}
+
 #[test]
 fn permanent_exile_permission_outlives_the_trigger_source() {
     let script = "Name:Theft Probe\nManaCost:2 B\nTypes:Enchantment\n\
