@@ -216,7 +216,8 @@ fn reads_event(effect: &Effect) -> bool {
             reads_player(*chooser)
                 || match filter {
                     baylee_cards_dsl::PlayerFilter::Among(rel)
-                    | baylee_cards_dsl::PlayerFilter::NotYetRemembered(rel) => reads_player(*rel),
+                    | baylee_cards_dsl::PlayerFilter::NotYetRemembered(rel)
+                    | baylee_cards_dsl::PlayerFilter::Remembered(rel) => reads_player(*rel),
                     baylee_cards_dsl::PlayerFilter::OpponentControlsMoreThanYou(_)
                     | baylee_cards_dsl::PlayerFilter::OpponentWithGreatestLife
                     | baylee_cards_dsl::PlayerFilter::OpponentNotAttackedBySourceLastCombat => {
@@ -506,6 +507,18 @@ fn reads_event(effect: &Effect) -> bool {
                         | baylee_cards_dsl::ZoneSel::LibraryOf(who)
                         if reads_player(*who)
                 )
+        }
+        Effect::SeparateFaceDownAndFaceUp {
+            separator,
+            pile_chooser,
+            library,
+            count,
+            ..
+        } => {
+            [*separator, *pile_chooser, *library]
+                .into_iter()
+                .any(reads_player)
+                || reads_amount(*count)
         }
         Effect::PeekAndReveal {
             library: player,

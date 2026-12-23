@@ -194,6 +194,7 @@ const fn always_moves_library(effect: &Effect) -> bool {
             | Effect::LookAtTopPick { .. }
             | Effect::LookAtTopKeepBottomPlay { .. }
             | Effect::RevealAndSeparate { .. }
+            | Effect::SeparateFaceDownAndFaceUp { .. }
             | Effect::MillMayTakeOne { .. }
             | Effect::Cascade
             | Effect::Discover { .. }

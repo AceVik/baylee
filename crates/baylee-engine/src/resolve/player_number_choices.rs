@@ -62,6 +62,10 @@ fn evaluate_player_filter(
             .into_iter()
             .filter(|p| !res.subject.remembered_players.contains(p))
             .collect(),
+        PlayerFilter::Remembered(rel) => players_of(rel, state, you, res)
+            .into_iter()
+            .filter(|p| res.subject.remembered_players.contains(p))
+            .collect(),
         PlayerFilter::OpponentNotAttackedBySourceLastCombat => {
             let src_ref = source_version(state, res)
                 .map(|version| baylee_core::ids::DamageSourceRef {

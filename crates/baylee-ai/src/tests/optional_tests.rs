@@ -272,6 +272,38 @@ fn raging_river_labels_the_side_that_stops_the_attacker_least() {
     );
 }
 
+/// A pile that lies face down is weighed by its number of cards and nothing
+/// else: it names no card this seat could read. The better pile is taken for
+/// the seat's own hand and the worse one given to an opponent's.
+#[test]
+fn a_face_down_pile_counts_its_cards() {
+    let hidden = |n: u32| (0..n).map(ObjectId::face_down_in_pile).collect::<Vec<_>>();
+    let ask = |mine: bool, down: u32, up: Vec<ObjectId>| {
+        let mut v = view(0, &[20, 20], vec![]);
+        v.looking_at = [20, 21]
+            .map(|slot| {
+                let card = permanent(obj(slot), ME, 2);
+                carded(card, "Grizzly Bears", TypeSet::CREATURE)
+            })
+            .to_vec();
+        v.stack = vec![permanent(obj(9), if mine { ME } else { THEM }, 0)];
+        agent().act(
+            &v,
+            &Pending::ChoosePile {
+                player: ME,
+                piles: vec![hidden(down), up],
+                label: None,
+            },
+        )
+    };
+    let (down, up) = (PlayerAction::ChooseMode(0), PlayerAction::ChooseMode(1));
+    assert_eq!(ask(true, 3, vec![obj(20)]), down);
+    assert_eq!(ask(true, 1, vec![obj(20), obj(21)]), up);
+    assert_eq!(ask(true, 0, vec![obj(20)]), up);
+    assert_eq!(ask(false, 3, vec![obj(20)]), up);
+    assert_eq!(ask(false, 0, vec![obj(20)]), down);
+}
+
 #[test]
 fn raging_river_keeps_the_best_blockers_on_different_sides() {
     let v = view(

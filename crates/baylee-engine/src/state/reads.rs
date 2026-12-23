@@ -3660,6 +3660,7 @@ fn effects_read_fm(
             }
             Effect::PreventNextDamageToAttached { amount }
             | Effect::DrawThenDiscardDrawn { draw: amount, .. }
+            | Effect::SeparateFaceDownAndFaceUp { count: amount, .. }
             | Effect::DealDamageToBothTargetInstances { amount }
             | Effect::Energy { amount, .. }
             | Effect::CreateTokensFor { amount, .. }

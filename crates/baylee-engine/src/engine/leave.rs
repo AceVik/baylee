@@ -238,8 +238,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
             Pending::ChoosePlayer { options, .. } => options.retain(playing),
             Pending::ChoosePile { piles, .. } => {
+                // A face-down card is named by no object. One leaves with
+                // its owner, and with them the effect that separated it.
                 for pile in piles {
-                    pile.retain(here);
+                    pile.retain(|id| id.is_face_down_in_pile() || here(id));
                 }
             }
             Pending::Arrange { cards, .. } => cards.retain(here),

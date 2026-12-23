@@ -69,6 +69,7 @@ mod imprison;
 mod keywords;
 mod kicker;
 mod lane_filter;
+mod lane_newsets;
 mod lane_static;
 mod lane_static_rules;
 mod lane_values;

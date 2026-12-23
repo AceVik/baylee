@@ -9613,3 +9613,26 @@ damage to you this turn" and "exile that card", without a card admitted.
 - **A new way to say a count has to be taught to `validate`.** It compares
   "up to X target" with the source and knew no `up_to_amount`, so 14 right
   cards came out as wrong ones.
+
+## 2026-12-23 — The newest sets: piles, exact damage and cards written by hand
+
+- **Face down is an id, not a flag.** A pile the chooser may not see has to
+  reach them without a name, an order or an index that gives a card away. Ids
+  that name no object do this for the client, a seat and the house AI at once;
+  a flag beside the real ids would have to be honoured in three places.
+- **An AI that counts a hidden pile needs a price for a card it cannot see.**
+  With none it took every face-up card over three hidden ones. The price is a
+  constant of the unseen, not a look at the card.
+- **"Was dealt exactly 2 of that damage" counts events, not rows.** The journal
+  has a row for each recipient. One instruction may write several with counters,
+  life and speed between them, and a combat step is one event for all sources
+  together (CR 510.2).
+- **Damage is not "a spell or ability causes you to lose life".** CR 120.3a
+  makes the loss a result of the damage and CR 119.3 names spells and abilities
+  apart from it. Read both before a card with either sentence is written.
+- **The batch command admits only what the reader reads.** A card written by
+  hand is a file in its place and a name in `data/card-pool.txt`, then
+  `codegen --registry` and `codegen --tables`.
+- **A remembered player outlives the question.** "An opponent with the highest
+  number" is a choice among those the comparison recorded, and "that much
+  damage" is the number they share: added up over the tied players it doubles.
