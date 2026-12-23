@@ -445,6 +445,11 @@ async fn an_ended_game_tells_every_seat_why_and_is_over() {
     let game = json_field(&body, "game_id").to_owned();
     let seat_token = json_field(&body, "seat_token").to_owned();
     let mut seat = common::dial_seat(port, &game, &seat_token).await;
+    // Only an attached seat is told, and the socket opens before it is one.
+    assert!(
+        common::next_msg(&mut seat).await.is_some(),
+        "the seat is there"
+    );
     assert_eq!(running(port), 1);
 
     for (order, why) in [
