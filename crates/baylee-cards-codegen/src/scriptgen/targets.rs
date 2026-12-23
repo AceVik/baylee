@@ -1308,6 +1308,12 @@ impl Tx<'_> {
             "attacking" => "Filter::Attacking".to_string(),
             "!attacking" => "Filter::Not(&Filter::Attacking)".to_string(),
             "attackingYou" => "Filter::AttackingYou".to_string(),
+            _ if let Some(whom) = Self::lane_triggers2_attacking_atom(atom) => whom,
+            // "Attacking that player", of the player this creature attacks.
+            "attacking TriggeredDefender" if self.trigger_about_self_attacking => {
+                "Filter::AttackingDefender(DefenderIs::Player(PlayerRel::DefendingPlayer))"
+                    .to_string()
+            }
             "attackersBandedWith" => "Filter::BandedWithSource".to_string(),
             "blocking" => "Filter::Blocking".to_string(),
             "!blocking" => "Filter::Not(&Filter::Blocking)".to_string(),
@@ -1885,6 +1891,7 @@ impl Tx<'_> {
                 || alt.contains("SharesCreatureTypeWith Valid ")
                 || alt.contains("ControlledBy Player.")
                 || alt.contains("sharesNameWith Remembered.")
+                || alt.contains("attacking Valid ")
             {
                 let Some((base, tail)) = alt.split_once('.') else {
                     return self.deny(format!("filter base `{}`", alt.trim()));
@@ -1909,6 +1916,7 @@ impl Tx<'_> {
                         || t.starts_with("!sharesCreatureTypeWith Valid ")
                         || t.starts_with("SharesCreatureTypeWith Valid ")
                         || t.starts_with("!SharesCreatureTypeWith Valid ")
+                        || t.starts_with("attacking Valid ")
                     {
                         saw_embedded = true;
                     }

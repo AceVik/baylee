@@ -95,6 +95,7 @@ fn reads_amount(value: Amount) -> bool {
         | Amount::DistinctCardTypesCastThisTurn(who)
         | Amount::DistinctSacrificedCardTypesThisTurn(who)
         | Amount::EnergyRemovedThisTurn(who)
+        | Amount::TimesDoneThisTurn(who, _)
         | Amount::CountOf {
             zone:
                 baylee_cards_dsl::ZoneSel::GraveyardOf(who)
@@ -472,9 +473,11 @@ fn reads_event(effect: &Effect) -> bool {
         Effect::CreateTokenAttached { amount, host, .. } => {
             reads_amount(*amount) || reads_attach_host(*host)
         }
+        Effect::AttacksWhom { whom, .. } => reads_player(*whom),
         Effect::PutOntoBattlefieldAttacking {
             subject: defined, ..
         }
+        | Effect::JoinAttack(defined)
         | Effect::DiscardDefined { cards: defined } => reads_defined_objects(*defined),
         Effect::SearchLibraryDistinctNames { filter, count, .. } => {
             reads_filter(filter) || reads_amount(*count)

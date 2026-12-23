@@ -6,6 +6,7 @@
 mod amounts;
 mod conditions;
 mod defender_conditions;
+mod defender_is;
 #[cfg(test)]
 mod ice_condition_tests;
 mod last_known;
@@ -44,14 +45,16 @@ pub use amounts::{amount, amount_with_context, public_linked_exile_cards, tapped
 #[cfg(test)]
 pub(crate) use conditions::intervening_if_for_incarnation;
 pub(crate) use conditions::{
-    TriggerEventContext, attached_for_ability, condition_reads_event, condition_with_event,
-    condition_with_event_amount, counters_placed_on_source_this_turn, discarded_for_cost,
-    evolve_holds, intervening_if_for_event, sacrificed_for_cost,
+    TriggerEventContext, attached_for_ability, condition_reads_attacked_player,
+    condition_reads_event, condition_with_event, condition_with_event_amount,
+    counters_placed_on_source_this_turn, discarded_for_cost, evolve_holds,
+    intervening_if_for_event, sacrificed_for_cost,
 };
 pub use conditions::{
     condition_holds, condition_holds_with_context, controlled_matching,
     controlled_matching_with_context, intervening_if,
 };
+pub(crate) use defender_is::defender_fits_effect;
 pub(crate) use names::chosen_name;
 pub use protection::{
     permits_enchantment, player_protected_from, protected_from, untargetable_by,
@@ -856,17 +859,16 @@ pub(crate) fn matches_projected_with_choices(
         Filter::CastForFlashback => obj.riders.contains(&crate::object::Rider::Flashback),
         Filter::CastForDash => obj.riders.contains(&crate::object::Rider::Dashed),
         Filter::FirstMatchingSpellThisTurn(inner) => {
-            let items = &state.per_turn.cast_spells_this_turn.items;
-            let limit = items
-                .iter()
-                .position(|rec| rec.source.object == obj.id && rec.source.version == obj.version)
-                .unwrap_or(items.len());
-            let mut caster_seats = [obj.controller];
-            let _ = &mut caster_seats;
-            !items[..limit].iter().any(|rec| {
-                rec.controller == obj.controller
-                    && matches_with_context(inner, state, &rec.snapshot, you, context)
-            })
+            earlier_matching_spells(inner, state, obj, you, context)
+                .next()
+                .is_none()
+        }
+        Filter::NthMatchingSpellThisTurn(n, inner) => {
+            earlier_matching_spells(inner, state, obj, you, context)
+                .take(usize::from(*n))
+                .count()
+                + 1
+                == usize::from(*n)
         }
         Filter::SharesCreatureTypeWithOtherTarget => context.reference.is_none_or(|reference| {
             reference != obj.id
@@ -1113,6 +1115,8 @@ pub(crate) fn matches_projected_with_choices(
             }
         }
         Filter::Modified => object_is_modified(state, obj, chars),
+        Filter::AttackingDefender(what) => defender_is::attacks(*what, state, obj.id, you, context),
+        Filter::Prepared => obj.riders.contains(&crate::object::Rider::Prepared),
         Filter::ControlledBy(rel) => {
             if let Some(seats) = players_for_source(*rel, state, you, Some(this)) {
                 return seats.contains(&obj.controller);
@@ -1482,6 +1486,27 @@ fn damaged_incarnation(state: &GameState, source: ObjectId) -> Option<u32> {
     // last one damaged: a creature damaged, blinked and then destroyed by
     // something else took no damage as the object that died (CR 400.7).
     last_battlefield_version(state, source)
+}
+
+/// The earlier spells of this turn by the same player that match `inner`: for
+/// a spell of this turn those cast before it, for anything else (a card about
+/// to be cast) all of them.
+fn earlier_matching_spells<'a>(
+    inner: &'a Filter,
+    state: &'a GameState,
+    obj: &'a GameObject,
+    you: PlayerId,
+    context: RuleContext,
+) -> impl Iterator<Item = &'a crate::state::CastSpellRecord> {
+    let items = &state.per_turn.cast_spells_this_turn.items;
+    let limit = items
+        .iter()
+        .position(|rec| rec.source.object == obj.id && rec.source.version == obj.version)
+        .unwrap_or(items.len());
+    items[..limit].iter().filter(move |rec| {
+        rec.controller == obj.controller
+            && matches_with_context(inner, state, &rec.snapshot, you, context)
+    })
 }
 
 /// Brine Hag's "creatures that dealt damage to it this turn": `obj`, as the

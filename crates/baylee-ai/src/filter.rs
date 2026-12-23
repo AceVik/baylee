@@ -537,6 +537,7 @@ impl HeuristicAgent {
             Filter::PowerAtMost(n) => Some(object.power.is_some_and(|p| p <= *n)),
             Filter::IsCommander => Some(object.commander),
             Filter::WarpedInExile => Some(zone == ZoneRef::Exile && object.warped),
+            Filter::Prepared => Some(object.prepared_spell.is_some()),
             Filter::InZone(want) => Some(match *want {
                 ZoneRef::BattlefieldOrCommand => {
                     matches!(zone, ZoneRef::Battlefield | ZoneRef::Command | ZoneRef::BattlefieldOrCommand)
@@ -691,6 +692,9 @@ impl HeuristicAgent {
         | Filter::SharesCardTypeWithReference
         | Filter::CastForBlitz
         | Filter::FirstMatchingSpellThisTurn(_)
+        | Filter::NthMatchingSpellThisTurn(..)
+        // Asked of an attack as it is declared, never of a target.
+        | Filter::AttackingDefender(_)
         | Filter::EnteredCurrentZoneThisTurn(_)
         | Filter::ExiledByYou => None,
         }

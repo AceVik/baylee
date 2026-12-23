@@ -97,6 +97,11 @@ pub(super) fn event_amount_for(
     if let Some(amount) = super::lane_triggers::amount(trigger, event, batch, state, you, context) {
         return Some(amount);
     }
+    if let Some(amount) =
+        super::compound::counters_put_together(trigger, event, batch, state, context, you)
+    {
+        return Some(amount);
+    }
     if let Trigger::ChangesZoneAll {
         origin,
         destination,

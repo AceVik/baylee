@@ -1036,6 +1036,9 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::NotRemembered
         | Filter::CastForBlitz
         | Filter::FirstMatchingSpellThisTurn(_)
+        | Filter::NthMatchingSpellThisTurn(..)
+        | Filter::AttackingDefender(_)
+        | Filter::Prepared
         | Filter::BlockingReference
         | Filter::BlockedByReferenceThisTurn
         | Filter::BlockedReferenceThisTurn
@@ -1518,6 +1521,7 @@ fn apply(
         | Modifier::CantBecomeUntapped
         | Modifier::InsteadOfDestruction(_)
         | Modifier::DrawBeforeConniving
+        | Modifier::MustAttackDefender(_)
         | Modifier::CantActivate
         | Modifier::ChosenNameCantActivate
         | Modifier::OpponentsCastAsSorcery

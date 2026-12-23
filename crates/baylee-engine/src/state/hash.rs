@@ -98,6 +98,7 @@ impl GameState {
             day_night,
             previous_turn,
             last_turn_attacked_players,
+            first_spells,
             starting_player,
             ability_fires,
             modal_modes_used,
@@ -222,6 +223,10 @@ impl GameState {
         day_night.hash(&mut h);
         previous_turn.hash(&mut h);
         last_turn_attacked_players.hash(&mut h);
+        if first_spells.tracked && !first_spells.items.is_empty() {
+            h.u16(1063);
+            first_spells.hash(&mut h);
+        }
         monarch.hash(&mut h);
         if let Some(initiative) = initiative {
             h.u8(251);
@@ -1148,6 +1153,23 @@ impl GameState {
             h.usize(dilemmas.items.len());
             for player in &dilemmas.items {
                 h.u8(player.get());
+            }
+        }
+        // Lane "triggers2".
+        if self.per_turn.deeds.tracked && !self.per_turn.deeds.items.is_empty() {
+            h.u16(1064);
+            self.per_turn.deeds.items.as_slice().hash(h);
+        }
+        if self.first_spells.tracked && !self.first_spells.items.is_empty() {
+            h.u16(1065);
+            h.usize(self.first_spells.items.len());
+            for (player, cast) in &self.first_spells.items {
+                h.u8(player.get());
+                h.u32(position(cast.object));
+                h.u8(moves_since(
+                    self.object_or_departed(cast.object),
+                    cast.version,
+                ));
             }
         }
     }
@@ -4156,6 +4178,21 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
         F::SharesNameWithPermanent(inner) => {
             h.u8(255);
             h.u16(741);
+        }
+        // Lane "triggers2".
+        F::AttackingDefender(what) => {
+            h.u8(255);
+            h.u16(1060);
+            std::hash::Hash::hash(what, h);
+        }
+        F::Prepared => {
+            h.u8(255);
+            h.u16(1061);
+        }
+        F::NthMatchingSpellThisTurn(n, inner) => {
+            h.u8(255);
+            h.u16(1062);
+            h.u8(*n);
             filter_hash(h, inner);
         }
     }
@@ -4200,6 +4237,7 @@ fn filter_amount_depth_exceeds(filter: &baylee_cards_dsl::Filter, depth: u8) -> 
         | F::SharesNameWithPermanent(inner)
         | F::TargetsYouControl(inner)
         | F::FirstMatchingSpellThisTurn(inner)
+        | F::NthMatchingSpellThisTurn(_, inner)
         | F::ActivatedAbilityFrom(inner) => filter_amount_depth_exceeds(inner, depth),
         _ => false,
     }

@@ -107,7 +107,23 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 ),
                 1,
             );
+            if self.triggers_only_once(t)
+                && let Some(source) = self
+                    .state
+                    .object_mut(t.source)
+                    .filter(|source| source.version == version)
+            {
+                crate::trigger::take_its_go(source, t.fire_key());
+            }
         }
+    }
+
+    /// Whether `t` is of an ability that prints "this ability triggers only
+    /// once".
+    pub(in crate::engine) fn triggers_only_once(&self, t: &crate::trigger::PendingTrigger) -> bool {
+        self.trigger_abilities(t)
+            .get(t.ability_index as usize)
+            .is_some_and(crate::trigger::only_once)
     }
 
     /// The Aura's graveyard incarnation a departure trigger of its host

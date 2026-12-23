@@ -200,6 +200,9 @@ impl GameState {
     }
 
     fn record_scry(&mut self, player: PlayerId, asked: u8, count: u8) {
+        if asked > 0 {
+            self.note_deed(player, baylee_cards_dsl::TurnDeed::Scry);
+        }
         if asked == 0
             || !self.has_trigger_observer(|t| matches!(t, baylee_cards_dsl::Trigger::Scried { .. }))
         {
@@ -216,6 +219,7 @@ impl GameState {
         if count == 0 {
             return;
         }
+        self.note_deed(player, baylee_cards_dsl::TurnDeed::Surveil);
         let first_this_turn = if self.per_turn.surveilled_seats.tracked {
             if self.per_turn.surveilled_seats.items.contains(&player) {
                 false
@@ -254,6 +258,7 @@ impl GameState {
         &self,
         pred: impl Fn(&baylee_cards_dsl::Trigger) -> bool,
     ) -> bool {
+        let pred = |t: &baylee_cards_dsl::Trigger| t.events().iter().any(&pred);
         let modifier_watches = |m: &baylee_cards_dsl::Modifier| {
             matches!(
                 m,

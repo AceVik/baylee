@@ -4805,6 +4805,74 @@ Filters:
 - `Filter::HasToxic` — has toxic, whatever the number (CR 702.164a), read off
   the abilities it has now: a creature that lost its abilities has none. The
   reader writes it for `withToxic`.
+- `Filter::AttackingDefender(DefenderIs)` — attacking what the `DefenderIs`
+  describes. Inside `Trigger::Attacks` it is "whenever a creature attacks [a
+  player who …]": `Player(rel)` ("one of your opponents", "enchanted player",
+  "the player with the most life or tied for most life"), `Monarch`,
+  `PlayerWithMoreLifeThanYou`, `PlayerNoOpponentTops`,
+  `PlayerControlling(filter, n)`, `PlaneswalkerOf(rel)` and `Battle`. An attack
+  on a planeswalker or a battle is none on a player (CR 508.3a). "Creatures
+  attacking that player" is `Player(PlayerRel::DefendingPlayer)`. The same words
+  ask "if that player is the monarch" as `Condition::AttackedPlayerIs`, of the
+  player the triggering creature was declared attacking, and "while you have
+  the most life" as `Condition::PlayerIs(who, what)`. The reader writes them for
+  `Attacked$`; no card targets by them, so the client and the house AI answer
+  unknown.
+- `Amount::TimesDoneThisTurn(who, &[TurnDeed])` — how often a player has done
+  any of these things this turn, added up: scry and surveil (with at least one
+  card), a loyalty ability, a cycling ability, an ability of a card in a
+  graveyard, a spell cast from one. "If you've scried or surveilled this turn"
+  is `Condition::AmountAtLeast(…, 1)`. Kept and hashed only in a game with a
+  card that asks (`state/deeds.rs`).
+- `Condition::FirstSpellOfGame` — "if this spell is the first spell you've cast
+  this game". Of a spell on the stack it asks for that very casting, so another
+  spell cast in answer changes nothing; of a card that is about to be cast,
+  whether you have cast none.
+- `Modifier::MustAttackDefender(DefenderIs)` — the attack requirement of
+  `Modifier::MustAttackPlayer` for a player who is described, read as attackers
+  are declared: "attacks an opponent with the most life among your opponents
+  each combat if able" is `DefenderIs::PlayerNoOpponentTops`. "Can't attack
+  Jaces you control" needs no modifier of its own: it is
+  `Modifier::CantBeAttackedBy` on those planeswalkers.
+- `Effect::AttacksWhom { whom, or_planeswalker }` — "… that's tapped and
+  attacking that player [or a planeswalker they control]": said before
+  `CreateTokenAttacking`, `PutOntoBattlefieldAttacking` or `JoinAttack`, and
+  holds for the rest of the resolution. The choice of CR 508.4 is then between
+  what the sentence allows and is not asked when that is one thing; a player who
+  has left is not attacked (CR 508.4a).
+- `Effect::JoinAttack(DefinedObjects)` — the rest of "put it onto the
+  battlefield tapped and attacking" for an effect that has put the card there by
+  itself, as `PeekAndReveal` does: `if_picked: &[Effect::JoinAttack(
+  DefinedObjects::Spec(TargetSpec::EventObject))]`. It never "attacked"
+  (CR 508.3a).
+- `Effect::ReturnExiledGroupLandsTapped` — inside
+  `Effect::AtNextEndStepIfStillExiled`: every card of the group comes back under
+  its owner's control, a land tapped.
+- `Filter::Prepared` — is prepared (CR 723.3a). The client and the house AI read
+  it off the prepared spell a view shows.
+- `Filter::NthMatchingSpellThisTurn(n, filter)` — the `n`th spell matching
+  `filter` its caster cast this turn, "your fourth noncreature spell each turn";
+  the spell itself must match `filter` too, which the reader writes beside it.
+- `Trigger::LeavesBattlefieldTo { to, filter }` — goes from the battlefield to
+  one of these zones: "is returned to its owner's hand", "leaves the battlefield
+  without dying". It looks back (CR 603.10a) and triggers for each permanent.
+- `Trigger::OneOrMoreBecomeTapped(filter)` — once for permanents tapped at one
+  time (CR 603.2c); entering tapped is not becoming tapped (CR 603.2e).
+- `Trigger::CountersPutTogether { kind, by, filter }` — "whenever you put one or
+  more +1/+1 counters on one or more other Heroes you control": once for all the
+  counters of the kind that one instruction puts on such permanents, and
+  `Amount::EventAmount` is how many they are together. `Trigger::CountersPut`
+  and `Trigger::CountersPlaced` trigger for each permanent. A permanent that
+  enters with counters is a time of its own.
+- `Trigger::Performs` with `KeywordAction::LeaveToChance` — "whenever you discard
+  one or more cards at random, select targets or choose modes at random, flip one
+  or more coins, or roll one or more dice": once for each time. Whatever makes a
+  player select at random calls `GameState::note_chance`.
+- `Trigger::AnyOf(&[…])` — one ability with several trigger events, "whenever you
+  scry or surveil", so that "only once each turn" counts them together.
+- `Trigger::OnlyOnce(&…)` — "this ability triggers only once", marked on the
+  permanent and gone with it (CR 400.7).
+- `Trigger::DiscardedThis` — "when you discard this card", whoever made you.
 - `Filter::BlockingSource` / `BlockedBySource` now also answer for a source
   that has left the battlefield, as it last existed (Abu Ja'far:
   `Trigger::Dies(&Filter::This)` →

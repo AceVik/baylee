@@ -1249,12 +1249,12 @@ pub mod prelude {
         RepeatDomain, RevealUntilFound, RevealUntilRest, SearchDest, SecretNumberChoice,
         SourceLeaveAction, SpendRider, StateSubject, StateTransition, SubtypeKind, TargetChooser,
         TargetConstraint, TargetReq, TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember,
-        VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
+        TurnDeed, VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
     };
     // Lane "zones", 22.12.2026.
     pub use crate::effect::{CardPick, PickFrom};
     pub use crate::filter::{
-        Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind,
+        DefenderIs, Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind,
     };
     pub use crate::static_ability::{
         AbilityDonorZone, ActivatedAbilityKind, AltCastPrice, AltCastZones, AttackTaxTarget,

@@ -633,14 +633,22 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::EntersBattlefieldEvoked => &["evoke"],
         T::CycledThis | T::Cycled { .. } => &["cycle"],
         T::EnteredThisFrom(_) => &["enters"],
-        T::Discarded { .. } | T::DiscardedThisByOpponent | T::OneOrMoreCardsDiscarded { .. } => {
-            &["discard"]
-        }
+        T::Discarded { .. }
+        | T::DiscardedThis
+        | T::DiscardedThisByOpponent
+        | T::OneOrMoreCardsDiscarded { .. } => &["discard"],
         T::LeavesBattlefield(_) | T::LinkedCreatureLeaves => &["leave"],
         T::LeavesGraveyard(_) => &["leaves your graveyard", "leave your graveyard"],
         // "From anywhere" or "from your library": what tells it from a dies
         // trigger on the same card (Worldspine Wurm).
         T::PutIntoGraveyard { .. } => &["graveyard from"],
+        // "Leaves the battlefield without dying", "is returned to your hand".
+        T::LeavesBattlefieldTo { .. } => &["leave", "return", "put into"],
+        T::AnyOf(alternatives) => match alternatives.first() {
+            Some(first) => trigger_words(first),
+            None => &[],
+        },
+        T::OnlyOnce(event) => trigger_words(event),
         T::PhasesIn(_) => &["phases in", "phase in"],
         T::PhasesOut(_) | T::PhasesOutOrLeavesBattlefield(_) => &["phases out", "phase out"],
         T::Dies(_) | T::DiesNotSacrificed(_) | T::DiesAfterDamageByThis(_) => &[
@@ -697,7 +705,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::PlayerDealtDamage(_) => &["dealt damage"],
         // Wildfire Elemental, "Whenever an opponent is dealt noncombat damage".
         T::PlayerDealtNoncombatDamage(_) => &["dealt noncombat damage"],
-        T::BecomesTapped(_) => &["tap"],
+        T::BecomesTapped(_) | T::OneOrMoreBecomeTapped(_) => &["tap"],
         T::BecomesUntapped(_) => &["untap"],
         T::TappedForTeamwork(_) => &["teamwork"],
         T::AbilityActivated { .. } => &["activates"],
@@ -793,8 +801,10 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::Performs { action, .. } => match action {
             baylee_cards_dsl::KeywordAction::FaceDilemma => &["a dilemma"],
             baylee_cards_dsl::KeywordAction::Connive => &["connives"],
+            baylee_cards_dsl::KeywordAction::LeaveToChance => &["at random"],
         },
         T::CountersPut { .. } => &["put one or more counters", "puts one or more counters"],
+        T::CountersPutTogether { .. } => &["counters"],
         T::DamageAtOnce { .. } => &["deal", "damage"],
     }
 }
@@ -892,6 +902,8 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         Trigger::EntersBattlefield(filter)
         | Trigger::EntersBattlefieldFromGraveyardOrCast(filter)
         | Trigger::LeavesBattlefield(filter)
+        | Trigger::LeavesBattlefieldTo { filter, .. }
+        | Trigger::OneOrMoreBecomeTapped(filter)
         | Trigger::PutIntoGraveyard { filter, .. }
         | Trigger::Dies(filter)
         | Trigger::DiesNotSacrificed(filter)
@@ -927,6 +939,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::DealtCombatDamage(filter)
         | Trigger::Performs { filter, .. }
         | Trigger::CountersPut { filter, .. }
+        | Trigger::CountersPutTogether { filter, .. }
         | Trigger::SpellCast(filter)
         | Trigger::SpellCastUsingSourceMana(filter)
         | Trigger::SpellCastOrCopied(filter)

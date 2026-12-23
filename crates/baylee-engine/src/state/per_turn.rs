@@ -511,6 +511,8 @@ pub struct PerTurn {
     /// Who faced a dilemma this turn, once for each (CR 700.17;
     /// `Condition::FacedDilemmaThisTurn`).
     pub dilemmas_faced: PerTurnTagged<PlayerId, 1020>,
+    /// What players did this turn (`Amount::TimesDoneThisTurn`).
+    pub deeds: PerTurnTracked<(PlayerId, baylee_cards_dsl::TurnDeed)>,
 }
 
 /// One discarded card recorded this turn ([`PerTurn::discard_history`]).
@@ -1076,6 +1078,7 @@ impl PerTurn {
             targeted_this_turn: PerTurnTracked::default(),
             combat_phases: PerTurnCombatPhases::default(),
             dilemmas_faced: PerTurnTagged::default(),
+            deeds: PerTurnTracked::default(),
         }
     }
 
@@ -1259,6 +1262,7 @@ impl PerTurn {
         self.targeted_this_turn.items.clear();
         self.combat_phases.begun = 0;
         self.dilemmas_faced.0.items.clear();
+        self.deeds.items.clear();
     }
 
     /// Resets all counters (called at every turn start).
@@ -1352,6 +1356,7 @@ impl PerTurn {
             targeted_this_turn: _,
             combat_phases: _,
             dilemmas_faced: _,
+            deeds: _,
         } = self;
         *untapped_lands_at_start = 0;
         *hand_size_at_start = 0;

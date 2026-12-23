@@ -1371,6 +1371,9 @@ impl Effect {
             | Effect::BecomeTargetPrepared
             | Effect::BecomeSaddled
             | Effect::BecomePrepared
+            | Effect::AttacksWhom { .. }
+            | Effect::JoinAttack(_)
+            | Effect::ReturnExiledGroupLandsTapped
             | Effect::GainLifeDoubleX
             | Effect::SearchLibrary { .. }
             | Effect::SearchLibraryBeforeShuffle { .. }

@@ -154,12 +154,14 @@ pub use effect::{
     ReflexiveEvent, ReflexiveWhen, RemoveCounterCount, RemoveCounterSubject, RepeatDomain,
     RevealUntilFound, RevealUntilRest, SearchDest, SecretNumberChoice, SourceLeaveAction,
     SpendRider, StateSubject, StateTransition, SubtypeKind, TargetChooser, TargetConstraint,
-    TargetReq, TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember, VariablePayKind,
-    VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
+    TargetReq, TargetSlot, TargetSpec, ThisWay, TokenDef, TriggerRemember, TurnDeed,
+    VariablePayKind, VoteObjectAction, VoteOption, VoteOutcome, ZoneSel,
 };
 // Lane "zones", 22.12.2026.
 pub use effect::{CardPick, PickFrom};
-pub use filter::{Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind};
+pub use filter::{
+    DefenderIs, Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind,
+};
 pub use manaread::{
     BranchedMana, Conversion, SimpleMana, mana_branched, mana_bundle, mana_conversion, mana_made,
     mana_of_each_color, mana_offer, mana_shape, mana_with_riders, mana_written, simple_mana,

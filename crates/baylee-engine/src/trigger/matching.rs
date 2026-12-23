@@ -63,6 +63,11 @@ pub(super) fn hits_with_context(
             filter,
             you: counts_you,
         } => targeted_by_opponent(event, state, filter, *counts_you, context, you) * repeats(event),
+        Trigger::AnyOf(alternatives) => alternatives
+            .iter()
+            .map(|one| hits_with_context(one, event, batch, state, context, you))
+            .max()
+            .unwrap_or(0),
         Trigger::DrawsExceptFirst(rel) => match event {
             GameEvent::CardsDrawn {
                 player,
@@ -167,6 +172,7 @@ pub(super) const fn trigger_looks_back(trigger: &Trigger) -> bool {
         | Trigger::ExiledFromBattlefield(_)
         | Trigger::DiesOrExiled(_)
         | Trigger::LeavesBattlefield(_)
+        | Trigger::LeavesBattlefieldTo { .. }
         | Trigger::LinkedCreatureLeaves
         | Trigger::Sacrificed { .. }
         | Trigger::Exploited { .. } => true,
@@ -177,6 +183,36 @@ pub(super) const fn trigger_looks_back(trigger: &Trigger) -> bool {
         } => event_groups::changes_zone_all_looks_back(*origin, *destination),
         _ => false,
     }
+}
+
+/// Whether the permanent of this tap or untap matches, as it was controlled
+/// at that moment.
+pub(super) fn becomes_tapped_matches(
+    filter: &baylee_cards_dsl::Filter,
+    event: &GameEvent,
+    batch: &[crate::event::JournalEntry],
+    state: &GameState,
+    context: RuleContext,
+    you: PlayerId,
+) -> bool {
+    let Some(object) = super::events::tap_event_object(event) else {
+        return false;
+    };
+    let Some(index) = event_groups::index_of_event(event, batch) else {
+        return state
+            .object(object)
+            .is_some_and(|o| eval::matches_with_context(filter, state, o, you, context));
+    };
+    super::events::tap_subject_at_event(state, object, batch, index).is_some_and(
+        |(subject, controller)| {
+            if subject.controller == controller {
+                return eval::matches_with_context(filter, state, subject, you, context);
+            }
+            let mut subject = subject.clone();
+            subject.controller = controller;
+            eval::matches_with_context(filter, state, &subject, you, context)
+        },
+    )
 }
 
 pub(super) fn departed_matches(
@@ -1013,6 +1049,20 @@ fn matches(
             departed_matches(filter, state, entry, *object, you, context)
         }
         (
+            Trigger::LeavesBattlefieldTo { to, filter },
+            GameEvent::ZoneChanged {
+                object,
+                from: Zone::Battlefield,
+                to: went,
+                ..
+            },
+        ) => {
+            let entry = event_groups::index_of_event(event, batch).and_then(|i| batch.get(i));
+            to.iter()
+                .any(|zone| event_groups::zone_ref_matches(*zone, *went))
+                && departed_matches(filter, state, entry, *object, you, context)
+        }
+        (
             Trigger::PhasesIn(filter),
             GameEvent::PhaseChanged {
                 object,
@@ -1382,24 +1432,13 @@ fn matches(
                         .contains(baylee_core::types::TypeSet::CREATURE)
                 })
         }
-        (Trigger::BecomesTapped(filter), GameEvent::ObjectTapped { object, .. })
-        | (Trigger::BecomesUntapped(filter), GameEvent::ObjectUntapped { object, .. })
-        | (Trigger::TappedForTeamwork(filter), GameEvent::TappedForTeamwork { object, .. }) => {
-            let Some(index) = event_groups::index_of_event(event, batch) else {
-                return state
-                    .object(*object)
-                    .is_some_and(|o| eval::matches_with_context(filter, state, o, you, context));
-            };
-            super::events::tap_subject_at_event(state, *object, batch, index).is_some_and(
-                |(subject, controller)| {
-                    if subject.controller == controller {
-                        return eval::matches_with_context(filter, state, subject, you, context);
-                    }
-                    let mut subject = subject.clone();
-                    subject.controller = controller;
-                    eval::matches_with_context(filter, state, &subject, you, context)
-                },
-            )
+        (Trigger::BecomesTapped(filter), GameEvent::ObjectTapped { .. })
+        | (Trigger::BecomesUntapped(filter), GameEvent::ObjectUntapped { .. })
+        | (Trigger::TappedForTeamwork(filter), GameEvent::TappedForTeamwork { .. }) => {
+            becomes_tapped_matches(filter, event, batch, state, context, you)
+        }
+        (Trigger::OneOrMoreBecomeTapped(filter), GameEvent::ObjectTapped { .. }) => {
+            super::compound::first_tapped_together(filter, event, batch, state, context, you)
         }
         (
             Trigger::SpellCast(filter) | Trigger::SpellCastOrCopied(filter),
@@ -2156,6 +2195,10 @@ fn matches(
         }
         (Trigger::DayNightChanges, GameEvent::DayNightChanged { previous, .. }) => {
             previous.is_some()
+        }
+        (Trigger::CountersPutTogether { .. }, GameEvent::CounterChanged { .. }) => {
+            super::compound::counters_put_together(trigger, event, batch, state, context, you)
+                .is_some()
         }
         (
             Trigger::Performs { .. } | Trigger::CountersPut { .. } | Trigger::DamageAtOnce { .. },

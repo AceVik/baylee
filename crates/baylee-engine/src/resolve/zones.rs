@@ -1391,7 +1391,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             None
         }
         Effect::ReturnExiledGroupToOwners { tapped } => {
-            super::delayed_returns::return_exiled(state, res, tapped);
+            super::delayed_returns::return_exiled(state, res, |_| tapped);
             None
         }
         Effect::ExileLibraryAndShuffleHand { player } => {
@@ -1765,6 +1765,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                 state.rng.shuffle(&mut matching);
                 discards.extend(matching.into_iter().take(count).map(|card| (card, player)));
             }
+            state.note_random_discards(&discards);
             super::discard_or_ask(state, res, &discards)
         }
         Effect::DiscardHand { who } => {
@@ -1859,6 +1860,7 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                 state.rng.shuffle(&mut hand);
                 discards.extend(hand.into_iter().take(count).map(|card| (card, player)));
             }
+            state.note_random_discards(&discards);
             super::discard_or_ask(state, res, &discards)
         }
         Effect::AllGraveyardCreaturesToBattlefield => {

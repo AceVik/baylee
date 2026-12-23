@@ -6982,6 +6982,28 @@ pub enum Effect {
         mods: &'static [crate::ability::CopyMod],
     },
     // --- end of lane "values" ---
+    // Lane "triggers2", appended to preserve replay identities.
+    /// "… that's tapped and attacking that player": a creature this resolution
+    /// puts onto the battlefield attacking after this instruction attacks the
+    /// player `whom` names, or with `or_planeswalker` a planeswalker they
+    /// control, and nobody chooses otherwise (CR 508.4). It enters and never
+    /// attacks when that player has left (CR 508.4a).
+    AttacksWhom {
+        /// The player who is attacked.
+        whom: PlayerRel,
+        /// "That player or a planeswalker they control".
+        or_planeswalker: bool,
+    },
+    /// "… and it's attacking": creatures already on the battlefield become
+    /// attacking creatures under the active player's control, which is what
+    /// "put onto the battlefield tapped and attacking" does once the card is
+    /// there (CR 508.4). They never "attacked" (CR 508.3a). What each attacks
+    /// is chosen, unless [`Self::AttacksWhom`] said so before.
+    JoinAttack(DefinedObjects),
+    /// "Return those cards to the battlefield under their owner's control. If
+    /// a land enters this way, it enters tapped": the exiled group a delayed
+    /// trigger was made with ([`Self::AtNextEndStepIfStillExiled`]).
+    ReturnExiledGroupLandsTapped,
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).

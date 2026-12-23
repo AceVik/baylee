@@ -202,6 +202,13 @@ pub struct SubjectContext {
     /// multi-player numeric choice steps, restored once the last step finishes.
     pub(super) queued_player_number_saved:
         Option<(Option<baylee_core::ids::PlayerId>, Option<u32>)>,
+    /// Whom a creature this resolution puts onto the battlefield attacking
+    /// attacks (`Effect::AttacksWhom`): the player, if they are still in the
+    /// game, and whether a planeswalker they control will do.
+    pub(super) attacks_whom: Option<(Option<baylee_core::ids::PlayerId>, bool)>,
+    /// How many coins of one instruction are still to be flipped, kept only
+    /// while something watches for what is left to chance.
+    pub(super) coins_to_flip: Option<u32>,
 }
 impl SubjectContext {
     /// Preserve the independent player targets of the second target instance.
@@ -433,6 +440,8 @@ impl SubjectContext {
             remembered_players: smallvec::SmallVec::new(),
             queued_player_number_steps: std::collections::VecDeque::new(),
             queued_player_number_saved: None,
+            attacks_whom: None,
+            coins_to_flip: None,
         }
     }
 
@@ -588,6 +597,20 @@ impl SubjectContext {
         if let Some(inspected) = &self.inspected_library {
             let digest = crate::state::structural_fingerprint(&("inspected-library", inspected));
             h = h.wrapping_mul(31).wrapping_add(digest);
+        }
+        if let Some(left) = self.coins_to_flip {
+            h = h
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(&(
+                    255_u8, 1067_u16, left,
+                )));
+        }
+        if let Some(whom) = self.attacks_whom {
+            h = h
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(&(
+                    255_u8, 1066_u16, whom,
+                )));
         }
         // Only once a creature type was chosen during this resolution, keeping
         // existing replay hashes unchanged for all other resolutions.

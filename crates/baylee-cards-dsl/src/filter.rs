@@ -745,6 +745,43 @@ pub enum Filter {
     /// Side-Door). A nameless object shares a name with nothing (CR 201.2a).
     /// Lane "faults", appended to preserve replay identities.
     SharesNameWithPermanent(&'static Filter),
+    // Lane "triggers2", appended to preserve replay identities.
+    /// Attacking what [`DefenderIs`] describes (CR 508.1b), and nothing else:
+    /// a creature attacking a planeswalker or a battle does not attack its
+    /// controller or protector. As the filter of
+    /// [`Trigger::Attacks`](crate::Trigger::Attacks) it is "whenever a creature
+    /// attacks one of your opponents" and "whenever equipped creature attacks
+    /// the monarch" (CR 508.3a), asked as the creature is declared.
+    AttackingDefender(DefenderIs),
+    /// Has the prepared designation (CR 723.3a).
+    Prepared,
+    /// A spell that matches, cast when its caster had already cast exactly
+    /// `n - 1` matching spells this turn: "your fourth noncreature spell each
+    /// turn". [`Self::FirstMatchingSpellThisTurn`] for any number, with the
+    /// same memory of the spells cast before it.
+    NthMatchingSpellThisTurn(u8, &'static Filter),
+}
+
+/// What a creature is attacking ([`Filter::AttackingDefender`]), or what the
+/// player it attacked is ([`Condition::AttackedPlayerIs`](crate::Condition)).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum DefenderIs {
+    /// A player the relation names. `DefendingPlayer` is the player the
+    /// source of the ability attacks, so "other creatures attacking that
+    /// player".
+    Player(crate::effect::PlayerRel),
+    /// The player who is the monarch.
+    Monarch,
+    /// A player who has more life than you.
+    PlayerWithMoreLifeThanYou,
+    /// A player no opponent of yours has more life than.
+    PlayerNoOpponentTops,
+    /// A player who controls at least this many permanents that match.
+    PlayerControlling(&'static Filter, u8),
+    /// A planeswalker a player the relation names controls.
+    PlaneswalkerOf(crate::effect::PlayerRel),
+    /// A battle.
+    Battle,
 }
 
 /// What kind of source produced mana a spell was cast with

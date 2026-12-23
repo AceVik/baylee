@@ -391,6 +391,11 @@ fn encode_cost_into(cost: &Cost, dst: &mut [f32]) {
 fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
     // dst has length 10: [etb, dies, ltb, attacks, blocks, combat_damage, spell_cast, step_upkeep_end, landfall_or_life, counter_or_sac]
     match trigger {
+        Trigger::AnyOf(_) | Trigger::OnlyOnce(_) => {
+            for event in trigger.events() {
+                encode_trigger_into(event, dst);
+            }
+        }
         Trigger::EntersBattlefield(_)
         | Trigger::EntersBattlefieldFromGraveyardOrCast(_)
         | Trigger::EnteredThisFrom(_)
@@ -406,6 +411,7 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::PhasesOutOrLeavesBattlefield(_)
         | Trigger::ExiledFromBattlefield(_)
         | Trigger::DiesOrExiled(_)
+        | Trigger::LeavesBattlefieldTo { .. }
         | Trigger::LinkedCreatureLeaves => dst[2] = 1.0,
         Trigger::Attacks(_)
         | Trigger::OneOrMoreAttack(_)
@@ -482,6 +488,7 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         | Trigger::Discarded { .. }
         | Trigger::OneOrMoreCardsDiscarded { .. }
         | Trigger::DiscardedThisByOpponent
+        | Trigger::DiscardedThis
         | Trigger::Sacrificed { .. }
         | Trigger::Exploited { .. }
         | Trigger::ChangesZoneAll { .. }
@@ -601,6 +608,7 @@ fn encode_static_into(sa: &StaticAbility, ch: &mut EffectChannels) {
         }
         Modifier::Goaded
         | Modifier::MustAttackPlayer(_)
+        | Modifier::MustAttackDefender(_)
         | Modifier::AssignCombatDamageUsingToughness
         | Modifier::AssignCombatDamageUsingToughnessIfToughnessGreater
         | Modifier::MayAssignCombatDamageAsThoughUnblocked

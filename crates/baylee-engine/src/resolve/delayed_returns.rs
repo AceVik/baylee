@@ -73,7 +73,13 @@ pub(super) fn exile_until_end(state: &mut GameState, res: &Resolution, tapped: b
     }
 }
 
-pub(super) fn return_exiled(state: &mut GameState, res: &Resolution, tapped: bool) {
+/// Returns the delayed ability's exiled cards, each tapped if `tapped` says
+/// so of the card.
+pub(super) fn return_exiled(
+    state: &mut GameState,
+    res: &Resolution,
+    tapped: impl Fn(&crate::object::GameObject) -> bool,
+) {
     let objects: Vec<_> = state
         .object(res.on_stack)
         .into_iter()
@@ -91,6 +97,7 @@ pub(super) fn return_exiled(state: &mut GameState, res: &Resolution, tapped: boo
             continue;
         };
         let owner = object.owner;
+        let tapped = tapped(object);
         if state.has_left(owner) {
             continue;
         }

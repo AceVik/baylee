@@ -255,6 +255,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             mode_index,
         } = completion;
         paid.fixed_mana_cost = fixed_mana_cost;
+        let activated = granted.as_ref().map(|grant| grant.definition).or_else(|| {
+            let (_, list) = self.activating_abilities.as_ref()?;
+            list.abilities.get(ability_index as usize).copied()
+        });
+        self.state
+            .note_activation(player, activated.as_ref(), cycling);
         // The life the Phyrexian symbols were paid with, beside the rest of
         // the cost (CR 601.2h; CR 119.4 was asked above).
         if activation_life > 0 {

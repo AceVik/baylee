@@ -815,12 +815,16 @@ fn wave5_triggers_zones_and_svar_conditions() {
         "{}",
         flurry.abilities[0]
     );
-    // Restricted ValidCard$ with ActivatorThisTurnCast$ EQ2 must refuse!
-    assert!(refused(
-        "Name:BadFlurry\nManaCost:2 W\nTypes:Creature\nPT:2/2\n\
+    // A restricted ValidCard$ counts the spells that match it.
+    let second_creature = read(
+        "Name:CreatureFlurry\nManaCost:2 W\nTypes:Creature\nPT:2/2\n\
          T:Mode$ SpellCast | ValidCard$ Creature | ValidActivatingPlayer$ You | ActivatorThisTurnCast$ EQ2 | TriggerZones$ Battlefield | Execute$ TrigDraw\n\
-         SVar:TrigDraw:DB$ Draw | NumCards$ 1"
-    ));
+         SVar:TrigDraw:DB$ Draw | NumCards$ 1",
+    );
+    assert!(
+        format!("{second_creature:?}").contains("Filter::NthMatchingSpellThisTurn(2, "),
+        "{second_creature:?}"
+    );
 
     // 3) OneOrMoreDealCombatDamageToPlayer, DealsCombatDamageToPlayerOrPlaneswalker,
     //    TargetedByOpponent with You + permanents, CounterAddedOnce.
@@ -7471,8 +7475,6 @@ fn wave21c_monarch_initiative_dungeon_etb_and_refusals() {
     );
 
     for bad in [
-        "Name:BadMostLife\nManaCost:2 B\nTypes:Creature\nPT:2/2\n\
-         T:Mode$ Attacks | ValidCard$ Card.Self | CheckDefinedPlayer$ You.withMostLife | TriggerZones$ Battlefield | Execute$ D\nSVar:D:DB$ Draw | NumCards$ 1",
         "Name:BadMostCreatures\nManaCost:2 G\nTypes:Creature\nPT:2/2\n\
          T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | CheckDefinedPlayer$ Player.withMostTypeCreatureOnly | TriggerZones$ Battlefield | Execute$ D\nSVar:D:DB$ Draw | NumCards$ 1",
         "Name:BadNoResolvingCheckFalse\nManaCost:2 W\nTypes:Creature\nPT:2/2\n\

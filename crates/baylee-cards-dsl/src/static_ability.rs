@@ -2585,6 +2585,12 @@ pub enum Modifier {
     /// "If a creature you control would connive, instead you draw a card,
     /// then that creature connives" (Leader, Super-Genius).
     DrawBeforeConniving,
+    // Lane "triggers2", appended to preserve replay identities.
+    /// "Attacks an opponent with the most life among your opponents each
+    /// combat if able": [`Self::MustAttackPlayer`] with the attacked player,
+    /// planeswalker or battle described instead of related, read as attackers
+    /// are declared (CR 508.1d).
+    MustAttackDefender(crate::DefenderIs),
 }
 
 /// What happens to a permanent instead of being destroyed
@@ -3193,6 +3199,7 @@ impl Modifier {
             | Self::CantBecomeUntapped
             | Self::InsteadOfDestruction(_)
             | Self::DrawBeforeConniving
+            | Self::MustAttackDefender(_)
             | Self::CantActivate
             | Self::CantActivateNonMana
             | Self::ChosenNameCantActivate
@@ -4574,6 +4581,7 @@ mod tests {
             Modifier::CantBecomeUntapped,
             Modifier::InsteadOfDestruction(DestructionInstead::SacrificeSourceForIndestructible),
             Modifier::DrawBeforeConniving,
+            Modifier::MustAttackDefender(crate::DefenderIs::Monarch),
             Modifier::CantActivate,
             Modifier::ChosenNameCantActivate,
             Modifier::SpellCastLimitPerTurn {

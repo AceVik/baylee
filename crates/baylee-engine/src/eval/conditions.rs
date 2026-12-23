@@ -187,6 +187,7 @@ pub fn condition_holds_with_context(
         // These need the triggering incarnation, supplied separately, or a
         // resolution (`resolve::immediate::resolution_condition`).
         Condition::ControlCountExceptEvent(_, _)
+        | Condition::AttackedPlayerIs(_)
         | Condition::EventBlockedByOthers { .. }
         | Condition::SourceWasBlockedThisTurn
         | Condition::SoulbondEventCanPair
@@ -384,6 +385,12 @@ pub fn condition_holds_with_context(
             player.life < player.starting_life
         }
         Condition::APlayerHasMostLife => most_life(state).is_some(),
+        Condition::PlayerIs(who, what) => super::players_for_source(who, state, you, Some(source))
+            .is_some_and(|seats| {
+                seats
+                    .into_iter()
+                    .any(|player| super::defender_is::player_is(what, state, player, you, context))
+            }),
         // The announced X on the source (or resolving ability on the stack),
         // where `cast_wizard` / activation writes it and `Filter::CmcAtMostX` reads it.
         Condition::XAtLeast(n) => super::announced_x(state, source) >= n,
@@ -998,6 +1005,7 @@ pub fn condition_holds_with_context(
             .items
             .iter()
             .any(|rec| rec.defender == you),
+        Condition::FirstSpellOfGame => state.is_first_spell(source, you),
         Condition::IsNight => state.day_night == Some(crate::turn::DayNight::Night),
         Condition::IsDay => state.day_night == Some(crate::turn::DayNight::Day),
         Condition::AllMatchShareColor(filter) => {
@@ -1288,6 +1296,7 @@ pub(crate) fn intervening_if_for_event(
 pub(crate) fn condition_reads_event(condition: Condition) -> bool {
     match condition {
         Condition::ControlCountExceptEvent(_, _)
+        | Condition::AttackedPlayerIs(_)
         | Condition::EventBlockedByOthers { .. }
         | Condition::SourceWasBlockedThisTurn
         | Condition::SoulbondSelfCanPair
@@ -1302,6 +1311,21 @@ pub(crate) fn condition_reads_event(condition: Condition) -> bool {
         }
         Condition::Not(condition) | Condition::TriggerOnly(condition) => {
             condition_reads_event(*condition)
+        }
+        _ => false,
+    }
+}
+
+/// Whether a condition asks about the player the triggering creature attacked.
+pub(crate) fn condition_reads_attacked_player(condition: Condition) -> bool {
+    match condition {
+        Condition::AttackedPlayerIs(_) => true,
+        Condition::All(conditions) | Condition::Any(conditions) => conditions
+            .iter()
+            .copied()
+            .any(condition_reads_attacked_player),
+        Condition::Not(condition) | Condition::TriggerOnly(condition) => {
+            condition_reads_attacked_player(*condition)
         }
         _ => false,
     }
@@ -1370,6 +1394,9 @@ pub(crate) fn condition_with_event_amount(
                 .iter()
                 .any(|record| record.attacker == attacker)
         }),
+        Condition::AttackedPlayerIs(what) => event
+            .and_then(|attacker| crate::combat::defending_player_for_incarnation(state, attacker))
+            .is_some_and(|player| super::defender_is::player_is(what, state, player, you, context)),
         // Wall of Caltrops: the creature it blocks, as that event names it.
         Condition::EventBlockedByOthers { some, none } => {
             let Some(event) = event else { return false };

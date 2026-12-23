@@ -2050,6 +2050,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         paid.discarded.push(reference);
                     }
                     self.state.discard_card(card, player, Cause::Cost, None);
+                    // Once for all the cards of the cost.
+                    if !cost
+                        .parts
+                        .iter()
+                        .take(work.next - 1)
+                        .any(|paid| matches!(paid, CostPart::DiscardRandom))
+                    {
+                        self.state.note_chance(player);
+                    }
                 }
                 CostPart::DiscardLastDrawnThisTurn => {
                     let card =

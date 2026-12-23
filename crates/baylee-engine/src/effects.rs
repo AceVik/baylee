@@ -297,6 +297,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::CantBecomeUntapped
         | Modifier::InsteadOfDestruction(_)
         | Modifier::DrawBeforeConniving
+        | Modifier::MustAttackDefender(_)
         | Modifier::CantActivate
         | Modifier::ChosenNameCantActivate
         | Modifier::OpponentsCastAsSorcery
@@ -2261,6 +2262,7 @@ mod tests {
                 baylee_cards_dsl::DestructionInstead::SacrificeSourceForIndestructible,
             ),
             Modifier::DrawBeforeConniving,
+            Modifier::MustAttackDefender(baylee_cards_dsl::DefenderIs::Monarch),
             Modifier::CantActivate,
             Modifier::ChosenNameCantActivate,
             Modifier::OpponentsCastAsSorcery,
@@ -2922,7 +2924,7 @@ mod tests {
 
         assert_eq!(
             declared.len(),
-            348,
+            349,
             "read {} variants out of the declaration, which is not the enum",
             declared.len()
         );
@@ -3065,8 +3067,9 @@ mod tests {
         // OpponentsCantActivate restricts a player without changing the
         // source's characteristics or locking in a set of permanents.
         assert!(!locks_its_set(&Modifier::OpponentsCantActivate));
-        // PlayerShroud and MaxHandSize are about players (+2 rules-only).
-        assert_eq!((locking, all.len() - locking), (94, 259));
+        // PlayerShroud and MaxHandSize are about players (+2 rules-only);
+        // MustAttackDefender says what has to be attacked (+1).
+        assert_eq!((locking, all.len() - locking), (94, 260));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole

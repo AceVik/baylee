@@ -805,6 +805,11 @@ pub enum Amount {
     /// (Compel Brutality, CR 306.5c). Read as it last was if it has left.
     /// Appended to preserve replay identities.
     EventCounters(CounterKind),
+    // Lane "triggers2", appended to preserve replay identities.
+    /// How often a player the relation names has done one of these things this
+    /// turn: "if you've scried or surveilled this turn", "if you cycled two or
+    /// more cards this turn".
+    TimesDoneThisTurn(super::PlayerRel, &'static [TurnDeed]),
 }
 
 /// The kinds of subtype [`Amount::SubtypesAmong`] counts (CR 205.3).
@@ -814,6 +819,24 @@ pub enum SubtypeKind {
     Creature,
     /// Planeswalker types (CR 205.3j).
     Planeswalker,
+}
+
+/// What a player does that a later sentence of the turn asks about
+/// ([`Amount::TimesDoneThisTurn`]).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum TurnDeed {
+    /// Scries (CR 701.22), however many cards but at least one.
+    Scry,
+    /// Surveils (CR 701.25), however many cards but at least one.
+    Surveil,
+    /// Activates a loyalty ability (CR 606).
+    ActivateLoyalty,
+    /// Activates a cycling or typecycling ability (CR 702.29).
+    Cycle,
+    /// Activates an ability of a card in a graveyard.
+    ActivateInGraveyard,
+    /// Casts a spell from a graveyard.
+    CastFromGraveyard,
 }
 
 /// The recipient [`Amount::DamageThisTurn`] counts.

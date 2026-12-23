@@ -1640,16 +1640,10 @@ impl HeuristicAgent {
             .flat_map(|watcher| printed_list(watcher).iter().map(move |a| (watcher, a)))
             .filter_map(|(watcher, ability)| match ability {
                 AbilityDef::Triggered {
-                    trigger: Trigger::ExiledFromBattlefield(filter) | Trigger::DiesOrExiled(filter),
-                    effects,
-                    ..
-                } if self.filter_matches(
-                    filter,
-                    view,
-                    o,
-                    ZoneRef::Battlefield,
-                    Some(watcher.id),
-                ) == Some(true) =>
+                    trigger, effects, ..
+                } if watches_exile(trigger).and_then(|filter| {
+                    self.filter_matches(filter, view, o, ZoneRef::Battlefield, Some(watcher.id))
+                }) == Some(true) =>
                 {
                     Some(
                         effects
@@ -2484,6 +2478,14 @@ impl HeuristicAgent {
         }
         if let Effect::PutOntoBattlefieldAttacking { .. } = effect {
             return Some(450);
+        }
+        // Lane "triggers2": whom an attacker attacks is worth nothing by
+        // itself; one more attacker is worth its attack.
+        if let Effect::AttacksWhom { .. } = effect {
+            return Some(0);
+        }
+        if let Effect::JoinAttack(_) = effect {
+            return Some(100);
         }
         if let Effect::AttachChosen { max, .. } = effect {
             let n = self.count(view, origin, *max, aim, x)?.clamp(0, 4);
@@ -5168,4 +5170,15 @@ pub(crate) fn hand_matches(filter: &Filter, h: &baylee_view::HandObject) -> Opti
         Filter::Not(inner) => !hand_matches(inner, h)?,
         _ => return None,
     })
+}
+
+/// What a trigger that a permanent's exile sets off watches: "is exiled from
+/// the battlefield", "dies or is put into exile" and "leaves the battlefield
+/// without dying".
+fn watches_exile(trigger: &Trigger) -> Option<&'static Filter> {
+    match trigger {
+        Trigger::ExiledFromBattlefield(filter) | Trigger::DiesOrExiled(filter) => Some(filter),
+        Trigger::LeavesBattlefieldTo { to, filter } if to.contains(&ZoneRef::Exile) => Some(filter),
+        _ => None,
+    }
 }

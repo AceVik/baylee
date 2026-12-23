@@ -129,6 +129,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             loyalty_source.version,
             Some(id),
         );
+        self.state
+            .note_deed(player, baylee_cards_dsl::TurnDeed::ActivateLoyalty);
         self.state.journal.record(GameEvent::AbilityActivated {
             ability: self.state.source_identity(id),
             source: loyalty_source,

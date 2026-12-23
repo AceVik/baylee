@@ -32,6 +32,9 @@ pub(crate) fn filter_reads_board_state(filter: &baylee_cards_dsl::Filter) -> boo
         | Filter::HasDealtCombatDamage
         | Filter::AttackingYouOrYourPlaneswalker
         | Filter::DefendingPlayerIsYou
+        | Filter::AttackingDefender(_)
+        | Filter::Prepared
+        | Filter::NthMatchingSpellThisTurn(..)
         | Filter::FirstMatchingSpellThisTurn(_)
         | Filter::Blocking
         | Filter::Blocked
@@ -1094,6 +1097,20 @@ pub(crate) fn card_reads_dilemmas(def: &CardDef) -> bool {
     )
 }
 
+pub(crate) fn card_reads_deeds(def: &CardDef) -> bool {
+    card_reads_pred(def, &|_| false, &|amt| {
+        matches!(amt, baylee_cards_dsl::Amount::TimesDoneThisTurn(..))
+    })
+}
+
+pub(crate) fn card_reads_first_spell_of_game(def: &CardDef) -> bool {
+    card_reads_pred(
+        def,
+        &|cond| matches!(cond, baylee_cards_dsl::Condition::FirstSpellOfGame),
+        &|_| false,
+    )
+}
+
 pub(crate) fn card_reads_last_turn_attacked(def: &CardDef) -> bool {
     card_reads_pred(
         def,
@@ -1953,6 +1970,7 @@ fn effects_match(
                 )
             }
             Effect::PutOntoBattlefieldAttacking { subject, .. }
+            | Effect::JoinAttack(subject)
             | Effect::DiscardDefined { cards: subject } => matches!(
                 subject,
                 baylee_cards_dsl::DefinedObjects::AllInZone { filter, .. }
@@ -2045,6 +2063,7 @@ pub(crate) fn card_reads_first_spell_each_turn(def: &CardDef) -> bool {
             matches!(
                 filter,
                 baylee_cards_dsl::Filter::FirstMatchingSpellThisTurn(_)
+                    | baylee_cards_dsl::Filter::NthMatchingSpellThisTurn(..)
             )
         },
         &|_| false,
@@ -2314,6 +2333,7 @@ fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
         Trigger::EntersBattlefield(f)
         | Trigger::EntersBattlefieldFromGraveyardOrCast(f)
         | Trigger::LeavesBattlefield(f)
+        | Trigger::LeavesBattlefieldTo { filter: f, .. }
         | Trigger::LeavesGraveyard(f)
         | Trigger::PutIntoGraveyard { filter: f, .. }
         | Trigger::Dies(f)
@@ -2327,6 +2347,7 @@ fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
         | Trigger::ChangesZoneAll { filter: f, .. }
         | Trigger::Performs { filter: f, .. }
         | Trigger::CountersPut { filter: f, .. }
+        | Trigger::CountersPutTogether { filter: f, .. }
         | Trigger::DamageAtOnce {
             source: f,
             to: DealtTo::Anything | DealtTo::Player(_),
@@ -2337,6 +2358,8 @@ fn trigger_reads_cast_origin_zone(trigger: &baylee_cards_dsl::Trigger) -> bool {
             to: DealtTo::Permanent(f),
             ..
         } => filter_reads_cast_origin_zone(source, 0) || filter_reads_cast_origin_zone(f, 0),
+        Trigger::AnyOf(alternatives) => alternatives.iter().any(trigger_reads_cast_origin_zone),
+        Trigger::OnlyOnce(event) => trigger_reads_cast_origin_zone(event),
         Trigger::SpellCastTargeting { spell, target, .. } => {
             filter_reads_cast_origin_zone(spell, 0)
                 || target.is_some_and(|tf| filter_reads_cast_origin_zone(tf, 0))
@@ -2675,6 +2698,8 @@ fn filter_reads_fm(
         | Filter::SharesNameWithPermanent(f)
         | Filter::TargetsYouControl(f)
         | Filter::FirstMatchingSpellThisTurn(f)
+        | Filter::NthMatchingSpellThisTurn(_, f)
+        | Filter::AttackingDefender(baylee_cards_dsl::DefenderIs::PlayerControlling(f, _))
         | Filter::ActivatedAbilityFrom(f) => filter_reads_fm(f, filter_pred, depth + 1),
         Filter::CmcAtMostAmount(a)
         | Filter::CmcEqualsAmount(a)
@@ -2843,6 +2868,7 @@ fn trigger_reads_fm(
         Trigger::EntersBattlefield(f)
         | Trigger::EntersBattlefieldFromGraveyardOrCast(f)
         | Trigger::LeavesBattlefield(f)
+        | Trigger::LeavesBattlefieldTo { filter: f, .. }
         | Trigger::PutIntoGraveyard { filter: f, .. }
         | Trigger::Dies(f)
         | Trigger::DiesNotSacrificed(f)
@@ -2855,6 +2881,7 @@ fn trigger_reads_fm(
         | Trigger::ChangesZoneAll { filter: f, .. }
         | Trigger::Performs { filter: f, .. }
         | Trigger::CountersPut { filter: f, .. }
+        | Trigger::CountersPutTogether { filter: f, .. }
         | Trigger::DamageAtOnce {
             source: f,
             to: DealtTo::Anything | DealtTo::Player(_),
@@ -2865,6 +2892,10 @@ fn trigger_reads_fm(
             to: DealtTo::Permanent(f),
             ..
         } => filter_reads_fm(source, filter_pred, 0) || filter_reads_fm(f, filter_pred, 0),
+        Trigger::AnyOf(alternatives) => alternatives
+            .iter()
+            .any(|one| trigger_reads_fm(one, filter_pred)),
+        Trigger::OnlyOnce(event) => trigger_reads_fm(event, filter_pred),
         Trigger::SpellCastTargeting { spell, target, .. } => {
             filter_reads_fm(spell, filter_pred, 0)
                 || target.is_some_and(|tf| filter_reads_fm(tf, filter_pred, 0))
@@ -3379,6 +3410,7 @@ fn effects_read_fm(
                 amt_reads_fm(amount, filter_pred, 0) || host_hit(host)
             }
             Effect::PutOntoBattlefieldAttacking { subject: cards, .. }
+            | Effect::JoinAttack(cards)
             | Effect::DiscardDefined { cards } => defined_hit(cards),
             Effect::Play { source, filter, .. } => {
                 filter_reads_fm(filter, filter_pred, 0)

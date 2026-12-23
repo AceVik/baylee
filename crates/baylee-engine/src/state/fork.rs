@@ -125,6 +125,7 @@ impl GameState {
             day_night: _,
             previous_turn: _,
             last_turn_attacked_players: _,
+            first_spells: _,
             starting_player: _,
             // Rewritten: entries naming a dealt card's old id are dropped.
             ability_fires: _,

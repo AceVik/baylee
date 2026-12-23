@@ -950,6 +950,21 @@ pub enum Condition {
     /// A player the relation names has faced a dilemma this turn (CR 700.17):
     /// chosen one or more modes for a spell or ability.
     FacedDilemmaThisTurn(crate::PlayerRel),
+    // Lane "triggers2", appended to preserve replay identities.
+    /// The player the triggering creature attacked is what the
+    /// [`DefenderIs`](crate::DefenderIs) says: "whenever a creature attacks one
+    /// of your opponents, if that player is the monarch". The player is the one
+    /// it was declared attacking, also once it has left combat (CR 508.5).
+    AttackedPlayerIs(crate::DefenderIs),
+    /// The player is what the other half says: "while you have the most life or
+    /// are tied for most life". False when the relation names nobody, true when
+    /// any player it names is.
+    PlayerIs(crate::PlayerRel, crate::DefenderIs),
+    /// "If this spell is the first spell you've cast this game": asked of a
+    /// spell on the stack it is about that casting, and of a card about to be
+    /// cast whether you have cast nothing yet. A copy that was not cast is no
+    /// such spell (CR 707.10).
+    FirstSpellOfGame,
 }
 
 /// Trigger conditions for triggered abilities.
@@ -1852,6 +1867,47 @@ pub enum Trigger {
         /// How often it triggers for damage dealt at one time.
         once: OncePer,
     },
+    // Lane "triggers2", appended to preserve replay identities.
+    /// One ability with more than one trigger event: "whenever you scry or
+    /// surveil". It triggers for each of them, and what the ability says of
+    /// itself ("this ability triggers only once each turn") counts them
+    /// together. An alternative that looks back in time (CR 603.10a) or
+    /// triggers from the stack has no place here: such a sentence is two
+    /// abilities unless something counts both.
+    AnyOf(&'static [Trigger]),
+    /// "This ability triggers only once": never again for this permanent,
+    /// whatever became of the ability (CR 400.7 starts a new one).
+    OnlyOnce(&'static Trigger),
+    /// "When you discard this card", whoever made you: the sibling of
+    /// [`Self::DiscardedThisByOpponent`] that asks for no cause.
+    DiscardedThis,
+    /// A permanent matching the filter goes from the battlefield to one of
+    /// these zones: "is returned to its owner's hand" (`&[Hand]`), "leaves
+    /// the battlefield without dying" (every zone but a graveyard). It looks
+    /// back in time (CR 603.10a) and triggers once for each permanent.
+    LeavesBattlefieldTo {
+        /// Where it goes.
+        to: &'static [crate::ZoneRef],
+        /// What the permanent was.
+        filter: &'static Filter,
+    },
+    /// "Whenever one or more [filter] become tapped": once for permanents
+    /// tapped at one time, as attackers are declared, a cost is paid or one
+    /// instruction taps them (CR 603.2c, 603.2e). A permanent that enters
+    /// tapped does not become tapped.
+    OneOrMoreBecomeTapped(&'static Filter),
+    /// "Whenever you put one or more +1/+1 counters on one or more other
+    /// Heroes you control": once for all the counters of the kind that one
+    /// instruction puts on such permanents, those they enter with included
+    /// (CR 122.6). `EventAmount` is how many they are together.
+    CountersPutTogether {
+        /// Which counters.
+        kind: crate::CounterKind,
+        /// Who puts them.
+        by: crate::PlayerRel,
+        /// What receives them.
+        filter: &'static Filter,
+    },
 }
 
 /// Who or what is dealt the damage of [`Trigger::DamageAtOnce`].
@@ -1888,6 +1944,13 @@ pub enum KeywordAction {
     /// its counters, and also when it has left the battlefield in the
     /// meantime, as it was last there (CR 701.50c).
     Connive,
+    // Lane "triggers2", appended to preserve replay identities.
+    /// A player leaves something to chance: discards one or more cards at
+    /// random, selects one or more targets or modes at random, flips one or
+    /// more coins or rolls one or more dice, once for each time and however
+    /// many they are. No keyword action of the rules, only what one sentence
+    /// lists.
+    LeaveToChance,
 }
 
 /// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].
@@ -1919,6 +1982,18 @@ impl Trigger {
     /// variant with its filter, which is the whole reason this is a
     /// constant and not a macro — there is nothing to parameterise.
     pub const ETB: Self = Self::EntersBattlefield(&Filter::This);
+
+    /// The events it triggers on: the alternatives of [`Self::AnyOf`], what
+    /// [`Self::OnlyOnce`] is about, and otherwise itself. What looks for
+    /// abilities of one event asks this.
+    #[must_use]
+    pub const fn events(&self) -> &[Self] {
+        match self {
+            Self::AnyOf(events) => events,
+            Self::OnlyOnce(event) => event.events(),
+            _ => core::slice::from_ref(self),
+        }
+    }
 
     /// "Whenever this permanent phases in…" (CR 702.26c).
     pub const PHASES_IN: Self = Self::PhasesIn(&Filter::This);

@@ -18,6 +18,7 @@ use baylee_core::mana::{ManaPool, ManaSymbol};
 use baylee_core::preset::{FormatId, GamePreset, PresetError};
 use rustc_hash::FxHashMap;
 
+mod deeds;
 mod delayed;
 mod discard;
 mod draw_instead;
@@ -975,6 +976,9 @@ pub struct GameState {
     /// recently completed turn (`Condition::PlayerAttackedYouLastTurn`), gated
     /// by `PerTurnTracked`.
     pub last_turn_attacked_players: per_turn::PerTurnTracked<per_turn::LastTurnAttackedRecord>,
+    /// The first spell each player cast this game, kept only while a card asks
+    /// for it (`Condition::FirstSpellOfGame`).
+    pub first_spells: per_turn::PerTurnTracked<(PlayerId, baylee_core::ids::DamageSourceRef)>,
     /// The player who took the first turn (Surgical Metamorph & co.).
     pub starting_player: PlayerId,
     /// How often an ability of an object has been used this turn, cleared as
@@ -1208,6 +1212,7 @@ impl GameState {
             day_night,
             previous_turn,
             last_turn_attacked_players,
+            first_spells,
             starting_player,
             ability_fires,
             modal_modes_used,
@@ -1358,6 +1363,7 @@ impl GameState {
                 "state.last_turn_attacked_players",
                 format!("{last_turn_attacked_players:?}"),
             ),
+            ("state.first_spells", format!("{first_spells:?}")),
             ("state.starting_player", format!("{starting_player:?}")),
             ("state.ability_fires", format!("{fires:?}")),
             ("state.modal_modes_used", format!("{modal_modes_used:?}")),
