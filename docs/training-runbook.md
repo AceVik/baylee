@@ -1609,7 +1609,8 @@ Forests, either Grizzly Bears or Cylian Elf can be cast. The Rust test
 plays both legal alternatives from both starting positions and checks
 the mapping from card objects to candidate and entity rows. The fourth
 list includes Runeclaw Bear. The fifth replaces its twelve copies with
-Nomadic Elf, also a 2/2 costing one generic and one green mana. The two
+Elvish Warrior. Both partners are green creatures with mana value two
+and no abilities. Their printed stats and mana symbols differ. The two
 games share a print table, opponent, seed, board and opening hand.
 Changing the registered partners must reverse the mechanical ranking
 of the same two legal spells. A separate control swaps just the two

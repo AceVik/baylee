@@ -29,7 +29,9 @@ fn setup(preset: &mut GamePreset) {
 }
 
 pub(super) fn paired_presets() -> [(Plan, GamePreset); 2] {
-    let [bears, elves] = ["Runeclaw Bear", "Nomadic Elf"].map(|partner| {
+    // Neither partner has an ability. In particular a mana ability would
+    // also change the deck summary passed to the frozen player.
+    let [bears, elves] = ["Runeclaw Bear", "Elvish Warrior"].map(|partner| {
         let main = [
             "24 Forest".into(),
             "12 Grizzly Bears".into(),
