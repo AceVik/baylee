@@ -77,6 +77,8 @@ pub mod angrath_s_ambusher;
 pub mod angrath_s_fury;
 #[path = "prix/angrath_the_flame_chained.rs"]
 pub mod angrath_the_flame_chained;
+#[path = "m19/apex_of_power.rs"]
+pub mod apex_of_power;
 #[path = "rix/aquatic_incursion.rs"]
 pub mod aquatic_incursion;
 #[path = "dom/arbor_armament.rs"]
@@ -277,6 +279,8 @@ pub mod champion_of_dusk;
 pub mod champion_of_the_flame;
 #[path = "grn/chance_for_glory.rs"]
 pub mod chance_for_glory;
+#[path = "dom/chandra_bold_pyromancer.rs"]
+pub mod chandra_bold_pyromancer;
 #[path = "dom/chandra_s_outburst.rs"]
 pub mod chandra_s_outburst;
 #[path = "m19/chaos_wand.rs"]
@@ -355,6 +359,8 @@ pub mod curator_s_ward;
 pub mod curious_obsession;
 #[path = "dom/d_avenant_trapper.rs"]
 pub mod d_avenant_trapper;
+#[path = "dom/damping_sphere.rs"]
+pub mod damping_sphere;
 #[path = "dom/danitha_capashen_paragon.rs"]
 pub mod danitha_capashen_paragon;
 #[path = "dom/daring_archaeologist.rs"]
@@ -367,6 +373,8 @@ pub mod dark_bargain;
 pub mod dark_dweller_oracle;
 #[path = "rix/dark_inquiry.rs"]
 pub mod dark_inquiry;
+#[path = "grn/darkblade_agent.rs"]
+pub mod darkblade_agent;
 #[path = "grn/dawn_of_hope.rs"]
 pub mod dawn_of_hope;
 #[path = "m19/daybreak_chaplain.rs"]
@@ -495,6 +503,8 @@ pub mod elvish_rejuvenator;
 pub mod emmara_soul_of_the_accord;
 #[path = "c18/empyrial_storm.rs"]
 pub mod empyrial_storm;
+#[path = "c18/endless_atlas.rs"]
+pub mod endless_atlas;
 #[path = "rix/enter_the_unknown.rs"]
 pub mod enter_the_unknown;
 #[path = "c18/entreat_the_dead.rs"]
@@ -515,12 +525,16 @@ pub mod ever_watching_threshold;
 pub mod everdawn_champion;
 #[path = "dom/eviscerate.rs"]
 pub mod eviscerate;
+#[path = "dom/evra_halcyon_witness.rs"]
+pub mod evra_halcyon_witness;
 #[path = "dom/excavation_elephant.rs"]
 pub mod excavation_elephant;
 #[path = "m19/exclusion_mage.rs"]
 pub mod exclusion_mage;
 #[path = "grn/expansion.rs"]
 pub mod expansion;
+#[path = "grn/experimental_frenzy.rs"]
+pub mod experimental_frenzy;
 #[path = "rix/exultant_skymarcher.rs"]
 pub mod exultant_skymarcher;
 #[path = "dom/fall_of_the_thran.rs"]
@@ -619,6 +633,8 @@ pub mod gateway_plaza;
 pub mod gearsmith_guardian;
 #[path = "m19/gearsmith_prodigy.rs"]
 pub mod gearsmith_prodigy;
+#[path = "bbd/generous_patron.rs"]
+pub mod generous_patron;
 #[path = "grn/generous_stray.rs"]
 pub mod generous_stray;
 #[path = "c18/genesis_storm.rs"]
@@ -653,6 +669,8 @@ pub mod gleaming_barrier;
 pub mod glowspore_shaman;
 #[path = "grn/goblin_banneret.rs"]
 pub mod goblin_banneret;
+#[path = "dom/goblin_barrage.rs"]
+pub mod goblin_barrage;
 #[path = "dom/goblin_chainwhirler.rs"]
 pub mod goblin_chainwhirler;
 #[path = "grn/goblin_cratermaker.rs"]
@@ -669,6 +687,8 @@ pub mod goblin_motivator;
 pub mod goblin_trailblazer;
 #[path = "m19/goblin_trashmaster.rs"]
 pub mod goblin_trashmaster;
+#[path = "rix/golden_demise.rs"]
+pub mod golden_demise;
 #[path = "prix/golden_guardian.rs"]
 pub mod golden_guardian;
 #[path = "grn/golgari_findbroker.rs"]
@@ -995,6 +1015,8 @@ pub mod march_of_the_multitudes;
 pub mod martyr_of_dusk;
 #[path = "dom/marwyn_the_nurturer.rs"]
 pub mod marwyn_the_nurturer;
+#[path = "prix/mastermind_s_acquisition.rs"]
+pub mod mastermind_s_acquisition;
 #[path = "rix/mausoleum_harpy.rs"]
 pub mod mausoleum_harpy;
 #[path = "grn/mausoleum_secrets.rs"]
@@ -1029,6 +1051,8 @@ pub mod midnight_reaper;
 pub mod militant_angel;
 #[path = "m19/militia_bugler.rs"]
 pub mod militia_bugler;
+#[path = "bbd/mindblade_render.rs"]
+pub mod mindblade_render;
 #[path = "m19/mirror_image.rs"]
 pub mod mirror_image;
 #[path = "dom/mishra_s_self_replicator.rs"]
@@ -1107,6 +1131,8 @@ pub mod novice_knight;
 pub mod nullhide_ferox;
 #[path = "c18/nylea_s_colossus.rs"]
 pub mod nylea_s_colossus;
+#[path = "dom/oath_of_teferi.rs"]
+pub mod oath_of_teferi;
 #[path = "rix/oathsworn_vampire.rs"]
 pub mod oathsworn_vampire;
 #[path = "grn/ochran_assassin.rs"]
@@ -1143,6 +1169,8 @@ pub mod overgrown_armasaur;
 pub mod pack_s_favor;
 #[path = "prix/paladin_of_atonement.rs"]
 pub mod paladin_of_atonement;
+#[path = "m19/palladia_mors_the_ruiner.rs"]
+pub mod palladia_mors_the_ruiner;
 #[path = "dom/pardic_wanderer.rs"]
 pub mod pardic_wanderer;
 #[path = "grn/parhelion_patrol.rs"]
@@ -1197,6 +1225,8 @@ pub mod precision_bolt;
 pub mod precognition_field;
 #[path = "grn/price_of_fame.rs"]
 pub mod price_of_fame;
+#[path = "rix/pride_of_conquerors.rs"]
+pub mod pride_of_conquerors;
 #[path = "dom/primevals_glorious_rebirth.rs"]
 pub mod primevals_glorious_rebirth;
 #[path = "dom/primordial_wurm.rs"]
@@ -1221,6 +1251,8 @@ pub mod qilin_s_blessing;
 pub mod quasiduplicate;
 #[path = "prix/radiant_destiny.rs"]
 pub mod radiant_destiny;
+#[path = "dom/radiating_lightning.rs"]
+pub mod radiating_lightning;
 #[path = "grn/radical_idea.rs"]
 pub mod radical_idea;
 #[path = "dom/raff_capashen_ship_s_mage.rs"]
@@ -1361,6 +1393,8 @@ pub mod sea_of_clouds;
 pub mod seafloor_oracle;
 #[path = "dom/seal_away.rs"]
 pub mod seal_away;
+#[path = "rix/secrets_of_the_golden_city.rs"]
+pub mod secrets_of_the_golden_city;
 #[path = "rix/see_red.rs"]
 pub mod see_red;
 #[path = "dom/seismic_shift.rs"]
@@ -1459,6 +1493,8 @@ pub mod sorcerer_s_wand;
 pub mod soul_of_the_rapids;
 #[path = "dom/soul_salvage.rs"]
 pub mod soul_salvage;
+#[path = "bbd/soulblade_corrupter.rs"]
+pub mod soulblade_corrupter;
 #[path = "bbd/soulblade_renewer.rs"]
 pub mod soulblade_renewer;
 #[path = "m19/sovereign_s_bite.rs"]
@@ -1569,6 +1605,8 @@ pub mod take_vengeance;
 pub mod talons_of_wildwood;
 #[path = "dom/tatyova_benthic_druid.rs"]
 pub mod tatyova_benthic_druid;
+#[path = "c18/tawnos_urza_s_apprentice.rs"]
+pub mod tawnos_urza_s_apprentice;
 #[path = "dom/teferi_hero_of_dominaria.rs"]
 pub mod teferi_hero_of_dominaria;
 #[path = "dom/teferi_s_sentinel.rs"]
@@ -1615,6 +1653,8 @@ pub mod the_eldest_reborn;
 pub mod the_first_eruption;
 #[path = "dom/the_flame_of_keld.rs"]
 pub mod the_flame_of_keld;
+#[path = "prix/the_immortal_sun.rs"]
+pub mod the_immortal_sun;
 #[path = "dom/the_mending_of_dominaria.rs"]
 pub mod the_mending_of_dominaria;
 #[path = "dom/the_mirari_conjecture.rs"]
@@ -1643,6 +1683,8 @@ pub mod tiana_ship_s_caretaker;
 pub mod tilonalli_s_crown;
 #[path = "dom/time_of_ice.rs"]
 pub mod time_of_ice;
+#[path = "prix/timestream_navigator.rs"]
+pub mod timestream_navigator;
 #[path = "bbd/together_forever.rs"]
 pub mod together_forever;
 #[path = "dom/tolarian_scholar.rs"]
@@ -1665,6 +1707,8 @@ pub mod traxos_scourge_of_kroog;
 pub mod treasure_nabber;
 #[path = "oana/treetop_warden.rs"]
 pub mod treetop_warden;
+#[path = "grn/trostani_discordant.rs"]
+pub mod trostani_discordant;
 #[path = "grn/truefire_captain.rs"]
 pub mod truefire_captain;
 #[path = "m19/trusty_packbeast.rs"]
@@ -1765,6 +1809,8 @@ pub mod vodalian_arcanist;
 pub mod volley_veteran;
 #[path = "dom/voltaic_servant.rs"]
 pub mod voltaic_servant;
+#[path = "prix/vona_s_hunger.rs"]
+pub mod vona_s_hunger;
 #[path = "rix/voracious_vampire.rs"]
 pub mod voracious_vampire;
 #[path = "grn/vraska_regal_gorgon.rs"]

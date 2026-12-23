@@ -57,6 +57,9 @@ CommanderInsteadOfLibrary = 你的 Commander 将进入你的牌库。改为置�
 UseRegenerationShield = 用掉一个重生护盾？选否则使用该永久物自身的重生并保留护盾。
 UseShieldCounter = 使用护盾指示物代替重生？
 UseDamageClearingReplacement = 改为移去所有标记的伤害来替代消灭？选否则使用其他适用的替代效应。
+ReplaceDestructionBy = 用{ $card }的效应替代消灭？选否则使用其他适用的替代效应。
+UnspentManaBy = 未用的法术力按{ $card }所述改变而不失去？选否则使用另一个效应。
+AttackInstead = 它攻击什么？从中选择一个，不选则攻击该牌手。
 ApplyAdditionalCountersNext =
     接下来每种额外放置 { $count } 个{ $count ->
        *[other] 指示物
@@ -68,6 +71,7 @@ ContinueRemovingCounters =
     }？选否则停止移去。
 UseTheOptionalAbility = 此异能可选。使用吗？
 TopOfLibraryOrBottom = 你的牌将进入你的牌库。置于牌库顶？（选否则置于牌库底。）
+SecondFromTopOrBottom = 你的牌将进入你的牌库。置于牌库顶第二张的位置？（选否则置于牌库底。）
 ClashPutOnBottom = 将展示的牌置于你的牌库底？（选否则留在牌库顶。）
 TakeOneOfType = 将至多一张 { $card_type } 牌置于你手上
 SkipTurnToUntap = 跳过此回合来重置此永久物？
@@ -105,6 +109,7 @@ ArmedPlay = 使用此牌
 ArmedActivate = 起动异能
 ArmedSuspend = 支付 { $cost } 并延缓
 TraySuspended = 延缓 { $count }
+TraySymbols = 符号 { $count }
 ArmedSuspendNow = 延缓此牌
 ArmedForetell = 支付 { $cost } 并预示
 ArmedForetellNow = 预示此牌

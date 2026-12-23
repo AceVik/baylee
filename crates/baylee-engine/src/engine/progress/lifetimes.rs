@@ -61,16 +61,18 @@ pub(super) fn emblem_statics(
 /// Drops every effect for as long as the game lasts that names one object
 /// which has since moved: it is a new object the effect never named
 /// (CR 400.7), and a control change would otherwise sit in the hashed table
-/// for the rest of the game.
+/// for the rest of the game. What is perpetual went with its card and goes
+/// only when the object is gone, as a token is.
 pub(super) fn forget_effects_on_moved_objects(state: &mut crate::state::GameState) {
     use baylee_cards_dsl::Duration;
+    let lasting = |duration| matches!(duration, Duration::Indefinitely | Duration::Perpetual);
     if !state.effects.may_have_indefinite_object() {
         return;
     }
     let stale: smallvec::SmallVec<[(ObjectId, u32); 4]> = state
         .effects
         .iter()
-        .filter(|fx| matches!(fx.duration, Duration::Indefinitely))
+        .filter(|fx| lasting(fx.duration))
         .filter_map(|fx| match fx.filter {
             crate::effects::EffectFilter::ObjectIs(id, version) => state
                 .object(id)
@@ -84,7 +86,7 @@ pub(super) fn forget_effects_on_moved_objects(state: &mut crate::state::GameStat
         .collect();
     if !stale.is_empty() {
         state.effects.remove_where(|fx| {
-            matches!(fx.duration, Duration::Indefinitely)
+            lasting(fx.duration)
                 && matches!(fx.filter, crate::effects::EffectFilter::ObjectIs(id, version)
                     if stale.contains(&(id, version)))
         });

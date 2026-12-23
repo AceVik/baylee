@@ -57,6 +57,9 @@ CommanderInsteadOfLibrary = 統率者がライブラリーに戻る。代わり�
 UseRegenerationShield = 再生の盾を使う？「いいえ」ならパーマネント自身の再生を使い、盾を残す。
 UseShieldCounter = 再生の代わりに盾カウンターを使う？
 UseDamageClearingReplacement = 破壊の代わりに記録されたダメージをすべて取り除く？「いいえ」なら適用可能な別の置換効果を使う。
+ReplaceDestructionBy = 破壊を{ $card }の効果で置き換える？「いいえ」なら適用可能な別の置換効果を使う。
+UnspentManaBy = 未使用のマナを失う代わりに{ $card }の効果で変える？「いいえ」ならもう一方の効果を使う。
+AttackInstead = 何を攻撃する？この中から1つ選ぶか、選ばずにプレイヤーを攻撃する。
 ApplyAdditionalCountersNext =
     次に各種類のカウンターを追加で{ $count ->
        *[other] { $count }個
@@ -68,6 +71,7 @@ ContinueRemovingCounters =
     }を取り除く？「いいえ」で終了。
 UseTheOptionalAbility = この能力は任意です。使う？
 TopOfLibraryOrBottom = あなたのカードをライブラリーに置く。一番上に置く？（「いいえ」なら一番下）
+SecondFromTopOrBottom = あなたのカードをライブラリーに置く。上から2枚目に置く？（「いいえ」なら一番下）
 ClashPutOnBottom = 公開したカードをライブラリーの一番下に置く？（「いいえ」なら一番上に残す）
 TakeOneOfType = { $card_type }カードを最大1枚手札に加える
 SkipTurnToUntap = このターンを飛ばしてこのパーマネントをアンタップする？
@@ -105,6 +109,7 @@ ArmedPlay = このカードをプレイ
 ArmedActivate = 能力を起動
 ArmedSuspend = { $cost }を支払って待機
 TraySuspended = 待機 { $count }
+TraySymbols = シンボル { $count }
 ArmedSuspendNow = このカードを待機
 ArmedForetell = { $cost }を支払って予顕
 ArmedForetellNow = このカードを予顕

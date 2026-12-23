@@ -97,12 +97,16 @@ pub(super) fn answer(state: &mut GameState, question: &Question, action: &Player
     let attacking = match (question, action) {
         (Question::AttackPlayer, PlayerAction::ChoosePlayer(player)) => Attacking::Of(*player),
         (Question::AttackPermanent, PlayerAction::ChooseObjects { objects }) => {
-            let Some(Attacking::Of(player)) = state.entries.pending.front().map(|e| e.attacking)
+            let Some((Attacking::Of(player), controller)) = state
+                .entries
+                .pending
+                .front()
+                .map(|e| (e.attacking, e.controller))
             else {
                 return false;
             };
             let named = objects.first().and_then(|object| {
-                crate::combat::defender_options(state, state.turn.active)
+                crate::combat::defender_options(state, controller)
                     .into_iter()
                     .find(|defender| {
                         matches!(defender, Defender::Planeswalker(id) | Defender::Battle(id)

@@ -901,11 +901,13 @@ fn parts_payable(view: &PlayerView, card: ObjectId, parts: &[CostPart]) -> bool 
         | CostPart::PayLifeX
         | CostPart::PayCommanderColors
         | CostPart::TapX(_)
+        | CostPart::UntapOther(_)
         | CostPart::Waterbend(_)
         | CostPart::WaterbendX
         | CostPart::SacrificeX(_)
         | CostPart::SacrificeAll(_)
         | CostPart::ExileFromSingleGraveyard { .. }
+        | CostPart::ExileForSymbols { .. }
         | CostPart::ExileTopOfLibrary(_)
         | CostPart::PayAttachedManaCost
         | CostPart::ReturnUnblockedAttacker
@@ -920,8 +922,9 @@ fn parts_payable(view: &PlayerView, card: ObjectId, parts: &[CostPart]) -> bool 
                 .seat(resource_player(view))
                 .is_some_and(|seat| seat.library_count >= u32::from(*n)),
             // The engine offers the spell only while every other player can
-            // gain life; the view says nothing that contradicts it.
-            CostDeed::OthersGainLife(_) => true,
+            // gain life; the view says nothing that contradicts it. No spell in
+            // the pool pays life this way, and the engine says whether one can.
+            CostDeed::OthersGainLife(_) | CostDeed::PayLife(_) => true,
             CostDeed::UnattachSelf | CostDeed::UnattachGrantor => false,
         },
         CostPart::Behold(filter) | CostPart::BeholdAndExile(filter) => {
@@ -949,6 +952,7 @@ fn parts_payable(view: &PlayerView, card: ObjectId, parts: &[CostPart]) -> bool 
                 CostFrom::AnyGraveyard => view.graveyards.iter().flatten().any(fits),
                 CostFrom::Exile | CostFrom::ExiledWithThis => view.exile.iter().flatten().any(fits),
                 CostFrom::YourHand => hand_reveal_payable(view, card, moved.filter),
+                CostFrom::YourSpells => view.stack.iter().any(|o| o.controller == payer && fits(o)),
             }
         }
         CostPart::ExileFromGraveyard(filter) => {
@@ -1497,7 +1501,8 @@ mod tests {
                         CostPart::PayLife(_)
                         | CostPart::Sacrifice(_)
                         | CostPart::ReturnToHand(_)
-                        | CostPart::TapN { .. } => true,
+                        | CostPart::TapN { .. }
+                        | CostPart::Do(CostDeed::OthersGainLife(_)) => true,
                         CostPart::ExileFromHand(filter) => {
                             matches!(filter, Filter::HasColor(_))
                         }

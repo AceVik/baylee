@@ -688,7 +688,7 @@ MIC/coven-counters	MIC	Commander Deck	2021-09-24	Coven Counters	100	no
 MIC/undead-unleashed	MIC	Commander Deck	2021-09-24	Undead Unleashed	100	no
 MID/wild-wizardry	MID	Arena Promotional Deck	2021-09-24	Wild Wizardry	60	no
 MIR/burning-sky	MIR	MTGO Theme Deck	2006-12-05	Burning Sky	60	no
-MIR/jungle-jam	MIR	MTGO Theme Deck	2006-12-05	Jungle Jam	60	no
+MIR/jungle-jam	MIR	MTGO Theme Deck	2006-12-05	Jungle Jam	60	yes
 MIR/night-terrors	MIR	MTGO Theme Deck	2006-12-05	Night Terrors	60	no
 MIR/ride-like-the-wind	MIR	MTGO Theme Deck	2006-12-05	Ride Like the Wind	60	no
 MKC/blame-game	MKC	Commander Deck	2024-02-09	Blame Game	100	no
@@ -1102,8 +1102,8 @@ TSP/fun-with-fungus	TSP	Theme Deck	2006-10-06	Fun With Fungus	60	no
 TSP/hope-s-crusaders	TSP	Theme Deck	2006-10-06	Hope's Crusaders	60	no
 TSP/reality-fracture	TSP	Theme Deck	2006-10-06	Reality Fracture	60	no
 TSP/sliver-evolution	TSP	Theme Deck	2006-10-06	Sliver Evolution	60	no
-UDS/assassin-enhanced-deck	UDS	Enhanced Deck	1999-06-07	Assassin - Enhanced Deck	75	no
-UDS/assassin	UDS	Theme Deck	1999-06-07	Assassin	60	no
+UDS/assassin-enhanced-deck	UDS	Enhanced Deck	1999-06-07	Assassin - Enhanced Deck	75	yes
+UDS/assassin	UDS	Theme Deck	1999-06-07	Assassin	60	yes
 UDS/battle-surge-enhanced-deck	UDS	Enhanced Deck	1999-06-07	Battle Surge - Enhanced Deck	75	yes
 UDS/battle-surge	UDS	Theme Deck	1999-06-07	Battle Surge	60	no
 UDS/enchanter-enhanced-deck	UDS	Enhanced Deck	1999-06-07	Enchanter - Enhanced Deck	75	no
@@ -1171,7 +1171,7 @@ WC97/svend-geertsen-green-stompy	WC97	World Championship Deck	1997-08-13	Svend G
 WC98/ben-rubin-sligh	WC98	World Championship Deck	1998-08-12	Ben Rubin - Sligh	75	no
 WC98/brian-hacker-white-weenie	WC98	World Championship Deck	1998-08-12	Brian Hacker - White Weenie	75	yes
 WC98/brian-selden-cali-nightmare	WC98	World Championship Deck	1998-08-12	Brian Selden - Cali Nightmare	75	no
-WC98/randy-buehler-draw-go	WC98	World Championship Deck	1998-08-12	Randy Buehler - Draw, Go	75	no
+WC98/randy-buehler-draw-go	WC98	World Championship Deck	1998-08-12	Randy Buehler - Draw, Go	75	yes
 WC99/jakub-slemr-mono-black-control	WC99	World Championship Deck	1999-08-04	Jakub Šlemr - Mono-Black Control	75	yes
 WC99/kai-budde-red-artifact-wildfire	WC99	World Championship Deck	1999-08-04	Kai Budde - Red-Artifact Wildfire	75	no
 WC99/mark-le-pine-sped-red	WC99	World Championship Deck	1999-08-04	Mark Le Pine - Sped Red	75	yes

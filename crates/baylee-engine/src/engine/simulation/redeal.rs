@@ -592,6 +592,7 @@ fn references(object: &GameObject) -> SmallVec<[ObjectId; 4]> {
     named.extend(object.ability.as_ref().map(|ability| ability.source));
     if let Some(paid) = &object.paid {
         named.extend(paid.discarded.iter().map(|card| card.object));
+        named.extend(paid.exiled.iter().map(|card| card.object));
         named.extend(paid.source_after_cost.map(|source| source.object));
         named.extend(paid.sacrificed.map(|(id, _)| id));
         named.extend(paid.sacrificed_many.iter().map(|&(id, _, _)| id));
@@ -611,6 +612,7 @@ const fn rider_object(rider: &Rider) -> Option<ObjectId> {
         | Rider::EventSubject(source)
         | Rider::EventAbility(source)
         | Rider::CreatedBy(source)
+        | Rider::LinkedPermanent(source)
         | Rider::ReanimatedCreature {
             creature: source, ..
         }
@@ -665,6 +667,7 @@ const fn rider_object(rider: &Rider) -> Option<ObjectId> {
         | Rider::ClassLevel(_)
         | Rider::Suspected
         | Rider::Solved
+        | Rider::Harnessed
         | Rider::RiotHaste
         | Rider::RevealedFromOpeningHand
         | Rider::Suspend
@@ -757,6 +760,7 @@ const fn rider_object(rider: &Rider) -> Option<ObjectId> {
         | Rider::SecondChosenPlayer(_)
         | Rider::SecretChosenPlayer { .. }
         | Rider::SecretChosenNumber { .. }
-        | Rider::UsedChosenNumbers(_) => None,
+        | Rider::UsedChosenNumbers(_)
+        | Rider::CounterJustPut(..) => None,
     }
 }

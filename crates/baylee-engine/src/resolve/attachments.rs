@@ -35,6 +35,7 @@ pub(super) fn attach(
         TargetSpec::AnyPlayer
         | TargetSpec::AnyOpponent
         | TargetSpec::PlayerWhoAttackedThisTurn
+        | TargetSpec::ActiveOpponent
         | TargetSpec::OpponentWithMoreThanActivePlayer(_)
         | TargetSpec::OpponentWithMoreThanPlayer(..)
         | TargetSpec::AnyTarget

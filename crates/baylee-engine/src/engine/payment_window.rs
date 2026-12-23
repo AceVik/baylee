@@ -118,6 +118,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         let wb = casting::waterbend_sources(&self.state, *player);
                         taps.iter().all(|id| wb.contains(id))
                     }
+                    resolve::ManaPaymentOutcome::Together { price, chosen } => {
+                        resolve::price_together::still_payable(
+                            &self.state,
+                            res,
+                            *player,
+                            price,
+                            chosen,
+                        )
+                    }
                     _ => true,
                 };
                 wb_ok

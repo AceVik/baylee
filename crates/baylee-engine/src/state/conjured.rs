@@ -59,7 +59,7 @@ impl GameState {
             if !self.bases.cards.contains_key(&card) {
                 let made = lookup.card(card).ok_or(SetupError::UnknownCard(card))?;
                 self.card_base(made, card);
-                self.admit_printed_card(card, lookup)?;
+                self.admit_card(card, lookup)?;
             }
         }
         Ok(())

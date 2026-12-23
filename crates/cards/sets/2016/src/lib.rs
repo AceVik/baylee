@@ -147,6 +147,8 @@ pub mod besmirch;
 pub mod birthing_hulk;
 #[path = "soi/biting_rain.rs"]
 pub mod biting_rain;
+#[path = "emn/blessed_alliance.rs"]
+pub mod blessed_alliance;
 #[path = "ogw/blinding_drone.rs"]
 pub mod blinding_drone;
 #[path = "emn/blood_mist.rs"]
@@ -175,6 +177,12 @@ pub mod boompile;
 pub mod boon_of_emrakul;
 #[path = "cn2/borderland_explorer.rs"]
 pub mod borderland_explorer;
+#[path = "emn/borrowed_grace.rs"]
+pub mod borrowed_grace;
+#[path = "emn/borrowed_hostility.rs"]
+pub mod borrowed_hostility;
+#[path = "emn/borrowed_malevolence.rs"]
+pub mod borrowed_malevolence;
 #[path = "kld/botanical_sanctum.rs"]
 pub mod botanical_sanctum;
 #[path = "ogw/boulder_salvo.rs"]
@@ -189,6 +197,8 @@ pub mod brazen_wolves;
 pub mod breakneck_rider;
 #[path = "c16/breya_etherium_shaper.rs"]
 pub mod breya_etherium_shaper;
+#[path = "soi/briarbridge_patrol.rs"]
+pub mod briarbridge_patrol;
 #[path = "kld/bristling_hydra.rs"]
 pub mod bristling_hydra;
 #[path = "soi/broken_concentration.rs"]
@@ -233,6 +243,8 @@ pub mod cemetery_recruitment;
 pub mod ceremonious_rejection;
 #[path = "emn/certain_death.rs"]
 pub mod certain_death;
+#[path = "ogw/chandra_flamecaller.rs"]
+pub mod chandra_flamecaller;
 #[path = "kld/chandra_pyrogenius.rs"]
 pub mod chandra_pyrogenius;
 #[path = "kld/chandra_s_pyrohelix.rs"]
@@ -247,6 +259,8 @@ pub mod chilling_grasp;
 pub mod chitinous_cloak;
 #[path = "psoi/choked_estuary.rs"]
 pub mod choked_estuary;
+#[path = "emn/choking_restraints.rs"]
+pub mod choking_restraints;
 #[path = "ogw/cinder_barrens.rs"]
 pub mod cinder_barrens;
 #[path = "ogw/cinder_hellion.rs"]
@@ -265,6 +279,10 @@ pub mod coastal_breach;
 pub mod coax_from_the_blind_eternities;
 #[path = "kld/cogworker_s_puzzleknot.rs"]
 pub mod cogworker_s_puzzleknot;
+#[path = "emn/collective_defiance.rs"]
+pub mod collective_defiance;
+#[path = "kld/combustible_gearhulk.rs"]
+pub mod combustible_gearhulk;
 #[path = "kld/commencement_of_festivities.rs"]
 pub mod commencement_of_festivities;
 #[path = "ogw/comparative_analysis.rs"]
@@ -323,6 +341,8 @@ pub mod crumbling_vestige;
 pub mod crush_of_tentacles;
 #[path = "emn/cryptbreaker.rs"]
 pub mod cryptbreaker;
+#[path = "emn/cryptolith_fragment.rs"]
+pub mod cryptolith_fragment;
 #[path = "psoi/cryptolith_rite.rs"]
 pub mod cryptolith_rite;
 #[path = "c16/crystalline_crawler.rs"]
@@ -345,6 +365,8 @@ pub mod custodi_soulcaller;
 pub mod cyclone_sire;
 #[path = "soi/dance_with_devils.rs"]
 pub mod dance_with_devils;
+#[path = "cn2/daretti_ingenious_iconoclast.rs"]
+pub mod daretti_ingenious_iconoclast;
 #[path = "soi/daring_sleuth.rs"]
 pub mod daring_sleuth;
 #[path = "emn/dark_salvation.rs"]
@@ -453,6 +475,8 @@ pub mod dusk_feaster;
 pub mod duskwatch_recruiter;
 #[path = "kld/dynavolt_tower.rs"]
 pub mod dynavolt_tower;
+#[path = "kld/eager_construct.rs"]
+pub mod eager_construct;
 #[path = "kld/eddytrail_hawk.rs"]
 pub mod eddytrail_hawk;
 #[path = "ddq/eerie_interlude.rs"]
@@ -497,6 +521,8 @@ pub mod emrakul_s_influence;
 pub mod endbringer;
 #[path = "kld/engineered_might.rs"]
 pub mod engineered_might;
+#[path = "psoi/engulf_the_shore.rs"]
+pub mod engulf_the_shore;
 #[path = "emn/enlightened_maniac.rs"]
 pub mod enlightened_maniac;
 #[path = "cn2/entourage_of_trest.rs"]
@@ -729,6 +755,8 @@ pub mod hanweir_garrison;
 pub mod hanweir_militia_captain;
 #[path = "emn/harmless_offering.rs"]
 pub mod harmless_offering;
+#[path = "psoi/harness_the_storm.rs"]
+pub mod harness_the_storm;
 #[path = "kld/harnessed_lightning.rs"]
 pub mod harnessed_lightning;
 #[path = "kld/harsh_scrutiny.rs"]
@@ -791,6 +819,8 @@ pub mod immolating_glare;
 pub mod impeccable_timing;
 #[path = "emn/impetuous_devils.rs"]
 pub mod impetuous_devils;
+#[path = "emn/imprisoned_in_the_moon.rs"]
+pub mod imprisoned_in_the_moon;
 #[path = "emn/incendiary_flow.rs"]
 pub mod incendiary_flow;
 #[path = "kld/incendiary_sabotage.rs"]
@@ -819,6 +849,8 @@ pub mod inspiring_captain;
 pub mod inspiring_vantage;
 #[path = "soi/intrepid_provisioner.rs"]
 pub mod intrepid_provisioner;
+#[path = "soi/invasive_surgery.rs"]
+pub mod invasive_surgery;
 #[path = "kld/inventor_s_apprentice.rs"]
 pub mod inventor_s_apprentice;
 #[path = "kld/inventor_s_goggles.rs"]
@@ -927,6 +959,8 @@ pub mod liliana_s_elite;
 pub mod liliana_s_indignation;
 #[path = "emn/liliana_the_last_hope.rs"]
 pub mod liliana_the_last_hope;
+#[path = "ogw/linvala_the_preserver.rs"]
+pub mod linvala_the_preserver;
 #[path = "kld/live_fast.rs"]
 pub mod live_fast;
 #[path = "soi/loam_dryad.rs"]
@@ -1007,6 +1041,8 @@ pub mod metallurgic_summonings;
 pub mod metalspinner_s_puzzleknot;
 #[path = "kld/metalwork_colossus.rs"]
 pub mod metalwork_colossus;
+#[path = "kld/midnight_oil.rs"]
+pub mod midnight_oil;
 #[path = "emn/midnight_scavengers.rs"]
 pub mod midnight_scavengers;
 #[path = "soi/might_beyond_reason.rs"]
@@ -1031,6 +1067,8 @@ pub mod mirrorpool;
 pub mod mockery_of_nature;
 #[path = "soi/moldgraf_scavenger.rs"]
 pub mod moldgraf_scavenger;
+#[path = "soi/moonlight_hunt.rs"]
+pub mod moonlight_hunt;
 #[path = "soi/moorland_drifter.rs"]
 pub mod moorland_drifter;
 #[path = "kld/morbid_curiosity.rs"]
@@ -1103,6 +1141,8 @@ pub mod oath_of_gideon;
 pub mod oath_of_jace;
 #[path = "emn/oath_of_liliana.rs"]
 pub mod oath_of_liliana;
+#[path = "ogw/oath_of_nissa.rs"]
+pub mod oath_of_nissa;
 #[path = "ogw/oblivion_strike.rs"]
 pub mod oblivion_strike;
 #[path = "soi/obsessive_skinner.rs"]
@@ -1155,6 +1195,8 @@ pub mod paradoxical_outcome;
 pub mod paranoid_parish_blade;
 #[path = "kld/peema_outrider.rs"]
 pub mod peema_outrider;
+#[path = "emn/permeating_mass.rs"]
+pub mod permeating_mass;
 #[path = "kld/perpetual_timepiece.rs"]
 pub mod perpetual_timepiece;
 #[path = "kld/pia_nalaar.rs"]
@@ -1225,6 +1267,8 @@ pub mod reality_smasher;
 pub mod reaper_of_flight_moonsilver;
 #[path = "ogw/reaver_drone.rs"]
 pub mod reaver_drone;
+#[path = "ogw/reckless_bushwhacker.rs"]
+pub mod reckless_bushwhacker;
 #[path = "kld/reckless_fireweaver.rs"]
 pub mod reckless_fireweaver;
 #[path = "cn2/recruiter_of_the_guard.rs"]
@@ -1249,6 +1293,8 @@ pub mod renegade_tactics;
 pub mod repel_the_abominable;
 #[path = "kld/restoration_gearsmith.rs"]
 pub mod restoration_gearsmith;
+#[path = "kld/revoke_privileges.rs"]
+pub mod revoke_privileges;
 #[path = "kld/revolutionary_rebuff.rs"]
 pub mod revolutionary_rebuff;
 #[path = "kld/riparian_tiger.rs"]
@@ -1297,6 +1343,8 @@ pub mod sanguinary_mage;
 pub mod sanitarium_skeleton;
 #[path = "c16/saskia_the_unyielding.rs"]
 pub mod saskia_the_unyielding;
+#[path = "emn/savage_alliance.rs"]
+pub mod savage_alliance;
 #[path = "ogw/scion_summoner.rs"]
 pub mod scion_summoner;
 #[path = "emn/scour_the_laboratory.rs"]
@@ -1367,6 +1415,8 @@ pub mod silent_observer;
 pub mod silverfur_partisan;
 #[path = "soi/silverstrike.rs"]
 pub mod silverstrike;
+#[path = "soi/sinister_concoction.rs"]
+pub mod sinister_concoction;
 #[path = "cn2/sinuous_vermin.rs"]
 pub mod sinuous_vermin;
 #[path = "soi/skeleton_key.rs"]
@@ -1407,6 +1457,8 @@ pub mod snare_thopter;
 pub mod solitary_hunter;
 #[path = "emn/somberwald_stag.rs"]
 pub mod somberwald_stag;
+#[path = "psoi/sorin_grim_nemesis.rs"]
+pub mod sorin_grim_nemesis;
 #[path = "emn/soul_separator.rs"]
 pub mod soul_separator;
 #[path = "psoi/soul_swallower.rs"]
@@ -1621,6 +1673,8 @@ pub mod tranquil_expanse;
 pub mod traverse_the_ulvenwald;
 #[path = "c16/treacherous_terrain.rs"]
 pub mod treacherous_terrain;
+#[path = "emn/tree_of_perdition.rs"]
+pub mod tree_of_perdition;
 #[path = "soi/true_faith_censer.rs"]
 pub mod true_faith_censer;
 #[path = "kld/trusty_companion.rs"]
@@ -1629,6 +1683,8 @@ pub mod trusty_companion;
 pub mod twins_of_maurer_estate;
 #[path = "c16/tymna_the_weaver.rs"]
 pub mod tymna_the_weaver;
+#[path = "ogw/tyrant_of_valakut.rs"]
+pub mod tyrant_of_valakut;
 #[path = "emn/ulrich_of_the_krallenhorde.rs"]
 pub mod ulrich_of_the_krallenhorde;
 #[path = "soi/ulrich_s_kindred.rs"]

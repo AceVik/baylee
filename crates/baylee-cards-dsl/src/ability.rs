@@ -998,6 +998,15 @@ pub enum Condition {
     /// one name. A nameless one shares none (CR 201.2a). Appended to
     /// preserve replay identities.
     ControlSameName(&'static Filter, u8),
+    // Lane "effects2", 23.12.2026.
+    /// The source is harnessed (CR 701.64b). "∞ — [ability]" means that a
+    /// harnessed permanent has the ability (CR 702.186b), so on a trigger it
+    /// stands inside [`Self::TriggerOnly`]: the ability resolves even if its
+    /// source has left since.
+    IsHarnessed,
+    /// Such a player was dealt noncombat damage on the turn before this one.
+    /// With no turn before this one it is false.
+    NoncombatDamageLastTurn(crate::PlayerRel),
 }
 
 /// Trigger conditions for triggered abilities.
@@ -2000,6 +2009,113 @@ pub enum Trigger {
     /// permanent has become tapped this turn". A permanent that entered
     /// tapped has not become tapped (CR 701.26a).
     BecomesTappedFirstTimeEachTurn(&'static Filter),
+    /// "Whenever a spell or ability [`by`] controls causes one or more cards to
+    /// be exiled from [`whose`] library" (*The Madcap Jester*): once for each
+    /// player whose cards were exiled together, with exactly those cards found
+    /// ([`crate::Effect::GrantFoundExilePermission`]). A cost is nothing a
+    /// spell or ability causes as it resolves.
+    ExiledFromLibraryBy {
+        /// Whose spell or ability, relative to "you".
+        by: crate::effect::PlayerRel,
+        /// Whose cards.
+        whose: crate::effect::PlayerRel,
+    },
+    // Lane "faults".
+    /// [`Self::LoyaltyAbilityActivated`] of an ability whose cost took at
+    /// least `removed` loyalty counters off the permanent (*Way of the Mind
+    /// Sculptor*): what was paid, whatever raised or lowered the printed
+    /// cost. Appended to preserve replay identities.
+    LoyaltyAbilityActivatedFor {
+        /// Filter matched against the source permanent of the loyalty ability.
+        filter: &'static Filter,
+        /// Which activating player(s) qualify.
+        who: crate::effect::PlayerRel,
+        /// The least number of counters removed to activate it.
+        removed: u16,
+    },
+    /// Between `min` and `max` creatures matching `attackers` are declared as
+    /// attackers together ("whenever two or more creatures attack", CR
+    /// 508.3d): once for the declaration. `EventAmount` is their number and
+    /// `EventPlayer` the attacking player.
+    AttackersNumber {
+        /// Which attackers count.
+        attackers: &'static Filter,
+        /// The fewest that trigger it.
+        min: u8,
+        /// The most that trigger it, if there is a limit.
+        max: Option<u8>,
+    },
+    /// A source matching the filter deals combat damage to a player who has
+    /// no counter of that kind as it is dealt: "to a player who doesn't have
+    /// a contract counter". Otherwise [`Self::DealsCombatDamageToPlayer`];
+    /// a counter put on the player before the ability resolves changes
+    /// nothing.
+    DealsCombatDamageToPlayerWithout {
+        /// What deals the damage.
+        source: &'static Filter,
+        /// The counter the player doesn't have.
+        counter: crate::CounterKind,
+    },
+    /// A player casts a spell with at least one target the clause names, a
+    /// player or a permanent: "whenever you cast a spell that targets an
+    /// opponent or a creature an opponent controls". Triggers once for the
+    /// spell. `EventObject` is the spell, `EventPlayer` who cast it, and the
+    /// permanents that count are the found objects ("gain control of that
+    /// creature"), fixed as it was cast.
+    SpellCastAt {
+        /// Who casts it.
+        who: crate::PlayerRel,
+        /// What the spell is.
+        spell: &'static Filter,
+        /// The players that count as such a target.
+        player: Option<crate::PlayerRel>,
+        /// The permanents that count as such a target.
+        permanent: Option<&'static Filter>,
+        /// The spell has no other target.
+        only: bool,
+    },
+    /// A player casts a spell or activates an ability, one clause for both:
+    /// "whenever an opponent casts a spell with the chosen name or activates
+    /// an ability of a source with the chosen name". `EventPlayer` is that
+    /// player, `EventObject` the spell or what the ability is of, and
+    /// [`crate::Effect::CopyEventSpellOrAbility`] finds the ability itself.
+    SpellOrAbility {
+        /// Who casts or activates.
+        who: crate::PlayerRel,
+        /// The spells that count, if any do.
+        spell: Option<&'static Filter>,
+        /// The activated abilities that count, if any do.
+        ability: Option<ActivatedUse>,
+    },
+    /// "When you do": no event is heard for it. The ability before it in the
+    /// list makes it trigger ([`crate::Effect::ReflexiveAbility`]).
+    WhenYouDo,
+    // Lane zones2 (appended to preserve replay identities).
+    /// "Whenever you play a land from exile": [`Self::PlaysLand`] for a land
+    /// that was somewhere particular when it was played.
+    PlaysLandFrom {
+        /// Whose play.
+        who: crate::effect::PlayerRel,
+        /// Where the land was.
+        from: LandOrigin,
+    },
+}
+
+/// The activated abilities [`Trigger::SpellOrAbility`] is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, crate::Parts)]
+pub struct ActivatedUse {
+    /// What the ability is of, as it last existed where a cost moved it.
+    pub source: &'static Filter,
+    /// Only loyalty abilities, only others, or either.
+    pub loyalty: Option<bool>,
+    /// Only mana abilities, only others, or either.
+    pub mana: Option<bool>,
+    /// Only with {X} in the activation cost (CR 107.3), which a loyalty
+    /// cost of -X does not have. No mana ability counts then.
+    pub with_x: bool,
+    /// Only the abilities of one keyword ("a power-up ability"). No mana or
+    /// loyalty ability counts then.
+    pub kind: Option<crate::ActivatedAbilityKind>,
 }
 
 /// Who or what is dealt the damage of [`Trigger::DamageAtOnce`].
@@ -2055,6 +2171,18 @@ pub enum TappedMana {
     /// Mana of the colour chosen for the ability's source; none while no
     /// colour is.
     Chosen,
+}
+
+/// Where a land was played from, for [`Trigger::PlaysLandFrom`].
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum LandOrigin {
+    /// "From exile".
+    Exile,
+    /// Out of a zone that is nobody's hand.
+    NoHand,
+    /// Out of another player's hand. With [`Self::NoHand`] this is "from
+    /// anywhere other than your hand".
+    AnotherHand,
 }
 
 /// What kind of stack object must do the targeting for [`Trigger::BecomesTargetEx`].
@@ -3096,6 +3224,22 @@ impl AbilityDef {
             } => Some((modes, choose, can_repeat_modes)),
             _ => None,
         }
+    }
+
+    /// Whether only [`crate::Effect::ReflexiveAbility`] makes this ability
+    /// trigger.
+    #[must_use]
+    pub const fn is_reflexive(&self) -> bool {
+        matches!(
+            self,
+            Self::Triggered {
+                trigger: Trigger::WhenYouDo,
+                ..
+            } | Self::ModalTriggered {
+                trigger: Trigger::WhenYouDo,
+                ..
+            }
+        )
     }
 
     /// The modes of a triggered ability that chooses several of them, or

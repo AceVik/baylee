@@ -121,6 +121,11 @@ impl Duel {
                 .text(lang)
                 .to_string();
         }
+        if let Some(line) = self.view.as_ref().and_then(|view| {
+            baylee_client_core::interaction::second_from_the_top_line(&prompt, view, lang)
+        }) {
+            headline = line;
+        }
         // A vote in progress tells every ballot cast so far, to the voter
         // and to every seat waiting on it alike (CR 608.2d, 701.38a); an
         // in-progress APNAP choice sequence tells earlier held choices the
@@ -405,6 +410,7 @@ impl Duel {
         }
         self.follow_the_turn(&view);
         self.end_a_controlled_decision(&view);
+        self.follow_moved_grants(&view);
         self.table_mana = manasources::table_mana(&view);
         self.protections.read(&view);
         // A chair shown that this seat no longer controls is shown no
@@ -432,6 +438,59 @@ impl Duel {
         // ever lowers, so asking on both edges is safe.
         self.cap_x();
         self.refresh_owed_plan();
+    }
+
+    /// Points everything chosen but not yet sent at an equal ability where
+    /// the permanent that granted it is gone from `next`
+    /// ([`crate::abilities::grants::moved`]): one of two Great Divide Guides
+    /// sacrificed for mana leaves the land its "any color" from the other,
+    /// and the tap the player lit or the row they armed is still that tap.
+    /// Without an equal one the old index stands and is refused as before.
+    fn follow_moved_grants(&mut self, next: &PlayerView) {
+        let Some(last) = self.view.as_ref() else {
+            return;
+        };
+        let moved = |object, index| crate::abilities::grants::moved(last, next, object, index);
+        let retap = |source, tap| match tap {
+            baylee_client_core::manaplan::Tap::Ability(index) => {
+                moved(source, index).map(baylee_client_core::manaplan::Tap::Ability)
+            }
+            baylee_client_core::manaplan::Tap::Intrinsic => None,
+        };
+        self.pay_staged.retap(&retap);
+        if let Some(run) = self.mana_run.as_mut() {
+            run.retap(&retap);
+        }
+        if let Some(armed) = self.armed.as_mut() {
+            let object = armed.object;
+            match &mut armed.deed {
+                Deed::Ability(PlayerAction::ActivateAbility {
+                    source,
+                    ability_index,
+                }) => {
+                    if let Some(index) = moved(*source, *ability_index) {
+                        *ability_index = index;
+                    }
+                }
+                Deed::Run { plan, then } => {
+                    for step in &mut plan.steps {
+                        if let Some(tap) = retap(step.source, step.tap) {
+                            step.tap = tap;
+                        }
+                    }
+                    if let RunEnd::Ability(index) = then
+                        && let Some(now) = moved(object, *index)
+                    {
+                        // The draft is this deed's and stays its own.
+                        if self.pay_for == Some(PayFor::Armed(object, RunEnd::Ability(*index))) {
+                            self.pay_for = Some(PayFor::Armed(object, RunEnd::Ability(now)));
+                        }
+                        *index = now;
+                    }
+                }
+                _ => {}
+            }
+        }
     }
 
     /// Lets go of what this seat held for a player it controlled once `next`
@@ -1483,16 +1542,25 @@ impl Duel {
         {
             self.priority_legal = Some((player, legal.clone()));
         }
-        self.interaction = Some(
-            Interaction::new_keeping(
-                pending,
-                self.view
-                    .as_ref()
-                    .map_or(seat, baylee_client_core::decision::resource_player),
-                self.interaction.as_ref(),
-            )
-            .about(note),
-        );
+        let mut asked = Interaction::new_keeping(
+            pending,
+            self.view
+                .as_ref()
+                .map_or(seat, baylee_client_core::decision::resource_player),
+            self.interaction.as_ref(),
+        )
+        .about(note);
+        let hand = self
+            .view
+            .as_ref()
+            .map_or_default(baylee_client_core::decision::hand);
+        if !hand.is_empty() {
+            asked.know_the_hand(hand.iter().map(|card| card.id));
+        }
+        if let Some(view) = self.view.as_ref() {
+            asked.know_the_symbols(view);
+        }
+        self.interaction = Some(asked);
         label_before
     }
 

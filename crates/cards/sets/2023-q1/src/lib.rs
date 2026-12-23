@@ -49,6 +49,8 @@ pub mod basilica_skullbomb;
 pub mod bilious_skulldweller;
 #[path = "one/black_sun_s_twilight.rs"]
 pub mod black_sun_s_twilight;
+#[path = "one/blade_of_shared_souls.rs"]
+pub mod blade_of_shared_souls;
 #[path = "one/bladed_ambassador.rs"]
 pub mod bladed_ambassador;
 #[path = "one/bladegraft_aspirant.rs"]
@@ -97,6 +99,8 @@ pub mod clever_concealment;
 pub mod conduit_of_worlds;
 #[path = "one/contagious_vorrac.rs"]
 pub mod contagious_vorrac;
+#[path = "onc/contaminant_grafter.rs"]
+pub mod contaminant_grafter;
 #[path = "one/copper_longlegs.rs"]
 pub mod copper_longlegs;
 #[path = "one/crawling_chorus.rs"]
@@ -153,6 +157,8 @@ pub mod furnace_punisher;
 pub mod furnace_skullbomb;
 #[path = "one/furnace_strider.rs"]
 pub mod furnace_strider;
+#[path = "one/geth_thane_of_contracts.rs"]
+pub mod geth_thane_of_contracts;
 #[path = "one/gitaxian_anatomist.rs"]
 pub mod gitaxian_anatomist;
 #[path = "one/gitaxian_raptor.rs"]
@@ -187,6 +193,8 @@ pub mod hexplate_wallbreaker;
 pub mod ice_out;
 #[path = "one/ichor_synthesizer.rs"]
 pub mod ichor_synthesizer;
+#[path = "one/ichormoon_gauntlet.rs"]
+pub mod ichormoon_gauntlet;
 #[path = "one/ichorplate_golem.rs"]
 pub mod ichorplate_golem;
 #[path = "one/ichorspit_basilisk.rs"]
@@ -203,10 +211,14 @@ pub mod infectious_bite;
 pub mod infectious_inquiry;
 #[path = "one/infested_fleshcutter.rs"]
 pub mod infested_fleshcutter;
+#[path = "one/jace_the_perfected_mind.rs"]
+pub mod jace_the_perfected_mind;
 #[path = "one/jawbone_duelist.rs"]
 pub mod jawbone_duelist;
 #[path = "one/jor_kadeen_first_goldwarden.rs"]
 pub mod jor_kadeen_first_goldwarden;
+#[path = "one/kaya_intangible_slayer.rs"]
+pub mod kaya_intangible_slayer;
 #[path = "one/kemba_kha_enduring.rs"]
 pub mod kemba_kha_enduring;
 #[path = "onc/kemba_s_banner.rs"]
@@ -221,6 +233,8 @@ pub mod kuldotha_cackler;
 pub mod lattice_blade_mantis;
 #[path = "one/leonin_lightbringer.rs"]
 pub mod leonin_lightbringer;
+#[path = "one/lukka_bound_to_ruin.rs"]
+pub mod lukka_bound_to_ruin;
 #[path = "onc/lux_artillery.rs"]
 pub mod lux_artillery;
 #[path = "one/magmatic_sprinter.rs"]
@@ -267,14 +281,20 @@ pub mod mondrak_glory_dominus;
 pub mod monumental_corruption;
 #[path = "one/myr_convert.rs"]
 pub mod myr_convert;
+#[path = "one/myr_custodian.rs"]
+pub mod myr_custodian;
 #[path = "one/myr_kinsmith.rs"]
 pub mod myr_kinsmith;
+#[path = "one/nahiri_the_unforgiving.rs"]
+pub mod nahiri_the_unforgiving;
 #[path = "one/necrogen_rotpriest.rs"]
 pub mod necrogen_rotpriest;
 #[path = "one/necrosquito.rs"]
 pub mod necrosquito;
 #[path = "one/nimraiser_paladin.rs"]
 pub mod nimraiser_paladin;
+#[path = "one/nissa_ascended_animist.rs"]
+pub mod nissa_ascended_animist;
 #[path = "onc/norn_s_choirmaster.rs"]
 pub mod norn_s_choirmaster;
 #[path = "one/norn_s_wellspring.rs"]
@@ -289,6 +309,8 @@ pub mod oil_gorger_troll;
 pub mod orthodoxy_enforcer;
 #[path = "one/ossification.rs"]
 pub mod ossification;
+#[path = "onc/otharri_suns_glory.rs"]
+pub mod otharri_suns_glory;
 #[path = "one/ovika_enigma_goliath.rs"]
 pub mod ovika_enigma_goliath;
 #[path = "one/oxidda_finisher.rs"]
@@ -323,6 +345,8 @@ pub mod resistance_reunited;
 pub mod resistance_skywarden;
 #[path = "one/ribskiff.rs"]
 pub mod ribskiff;
+#[path = "onc/roar_of_resistance.rs"]
+pub mod roar_of_resistance;
 #[path = "one/rustvine_cultivator.rs"]
 pub mod rustvine_cultivator;
 #[path = "one/ruthless_predation.rs"]
@@ -379,6 +403,8 @@ pub mod tamiyo_s_immobilizer;
 pub mod tamiyo_s_logbook;
 #[path = "onc/tangleweave_armor.rs"]
 pub mod tangleweave_armor;
+#[path = "one/tekuthal_inquiry_dominus.rs"]
+pub mod tekuthal_inquiry_dominus;
 #[path = "one/testament_bearer.rs"]
 pub mod testament_bearer;
 #[path = "one/the_autonomous_furnace.rs"]
@@ -451,6 +477,8 @@ pub mod vivisection_evangelist;
 pub mod vivisurgeon_s_insight;
 #[path = "one/vraan_executioner_thane.rs"]
 pub mod vraan_executioner_thane;
+#[path = "one/vraska_betrayal_s_sting.rs"]
+pub mod vraska_betrayal_s_sting;
 #[path = "one/vraska_s_fall.rs"]
 pub mod vraska_s_fall;
 #[path = "onc/vulshok_factory.rs"]

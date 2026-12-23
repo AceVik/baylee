@@ -11,6 +11,11 @@
 #[cfg(test)]
 use baylee_cards_pool as _;
 
+/// The rules revision the harness's own games play (`harness::tests`).
+#[cfg(test)]
+#[path = "../../baylee-engine/src/engine/testkit/revision.rs"]
+mod test_revision;
+
 pub mod advent_puzzles;
 pub mod harness;
 mod log;

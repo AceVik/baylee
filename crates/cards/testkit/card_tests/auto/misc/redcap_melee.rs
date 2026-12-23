@@ -42,13 +42,18 @@ fn redcap_melee_costs_a_land_for_a_nonred_token_as_well() {
     assert!(costs_a_land(6, None), "a white token is a nonred permanent");
     assert!(!costs_a_land(5, None), "a game from before the fix");
     for revision in [5, 6] {
-        assert!(
-            costs_a_land(revision, Some(index::SERRA_ANGEL)),
-            "a white card"
-        );
-        assert!(
-            !costs_a_land(revision, Some(index::HILL_GIANT)),
-            "a red card"
-        );
+        for (card, land_goes, kind) in [
+            (index::SERRA_ANGEL, true, "a white creature"),
+            (index::ORNITHOPTER, true, "a colorless creature"),
+            (index::JACE_BELEREN, true, "a blue planeswalker"),
+            (index::HILL_GIANT, false, "a red creature"),
+            (index::BOROS_SWIFTBLADE, false, "a red and white creature"),
+        ] {
+            assert_eq!(
+                costs_a_land(revision, Some(card)),
+                land_goes,
+                "{kind} at revision {revision}"
+            );
+        }
     }
 }

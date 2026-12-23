@@ -15,7 +15,12 @@ pub fn resume(state: &mut GameState, res: &mut Resolution, chosen: &[ObjectId]) 
         .entries
         .begin_event(state.journal.last_seq(), Some(res.controller));
     subjects::begin_resume(state, res);
-    let flow = resume_inner(state, res, chosen);
+    let flow = super::lane_effects2::answered(state, res, |state, res| {
+        let given = || super::token_offer::Given::Objects(chosen.to_vec());
+        super::token_offer::after_answer(state, res, given, |state, res| {
+            resume_inner(state, res, chosen)
+        })
+    });
     subjects::flush(state, res);
     flow
 }
@@ -26,6 +31,12 @@ pub(super) fn resume_inner(
     res: &mut Resolution,
     chosen: &[ObjectId],
 ) -> Flow {
+    let copied = chosen.first().map_or(super::token_offer::Answer::No, |id| {
+        super::token_offer::Answer::CopyOf(*id)
+    });
+    if let Some(flow) = super::token_offer::resume(state, res, copied) {
+        return flow;
+    }
     let since = state.journal.last_seq();
     let awaiting = res.awaiting.take().expect("resume without awaiting op");
     match awaiting {
@@ -39,7 +50,10 @@ pub(super) fn resume_inner(
         }
         AwaitingOp::MeldPartner => {
             let spec = meld::MeldSpec::from_effect(res.effects[res.pc]).expect("meld instruction");
-            if let Some(pending) = meld::finish(state, res, chosen[0], spec) {
+            // None is a player who left at the question.
+            if let Some(&partner) = chosen.first()
+                && let Some(pending) = meld::finish(state, res, partner, spec)
+            {
                 return next_choice(state, res, since, pending);
             }
         }
@@ -215,6 +229,15 @@ pub(super) fn resume_inner(
         }
         AwaitingOp::SearchLibraryEach(selection) => {
             return each_search::resume(state, res, *selection, chosen);
+        }
+        AwaitingOp::SearchRevealed(selection) => {
+            match search_revealed::resume(state, res, *selection, chosen) {
+                search_revealed::Step::Ask(question) => {
+                    return next_choice(state, res, since, question);
+                }
+                search_revealed::Step::TakenOver(flow) => return flow,
+                search_revealed::Step::Found => {}
+            }
         }
         AwaitingOp::SearchGroup(selection) => {
             if let Some(question) = search_group::resume(state, res, *selection, chosen) {
@@ -672,7 +695,13 @@ pub(super) fn resume_inner(
         }
         // Active `PlayCards` offers route through `Engine::answer_effect_play`;
         // this arm is reached only when `decline_for_the_departed` unwinds one.
-        AwaitingOp::InspectHand | AwaitingOp::PlayCards(_) => {}
+        AwaitingOp::InspectHand | AwaitingOp::PlayCards(_) => {
+            if let Some(Effect::PeekAndReveal { library, count, .. }) =
+                res.effects.get(res.pc).copied()
+            {
+                library_finds::remember_looked_at(state, res, library, count);
+            }
+        }
         AwaitingOp::DirectedSearch(selection) => {
             return directed_search::resume(state, res, *selection, chosen);
         }
@@ -1100,6 +1129,11 @@ pub(super) fn resume_inner(
         AwaitingOp::ReturnFromGraveyardOf => {
             if let Some(&card) = chosen.first() {
                 super::reanimation::return_card(state, card, res.controller, true, None);
+            }
+        }
+        AwaitingOp::MoveTogether { cards, to, op } => {
+            if let Some(pending) = super::move_remembered::together(state, res, cards, to, op) {
+                return next_choice(state, res, since, pending);
             }
         }
         AwaitingOp::PickEach(picking) => {
@@ -2267,6 +2301,7 @@ pub(super) fn resume_inner(
         | AwaitingOp::ChooseEffectRestricted { .. }
         | AwaitingOp::ChoosePayCostOrDecline { .. }
         | AwaitingOp::PlayersChooseMode { .. }
+        | AwaitingOp::StandIn(_)
         | AwaitingOp::OptionVote(_)
         | AwaitingOp::LinkedPlay { .. }
         | AwaitingOp::MaskedCast
@@ -2340,12 +2375,15 @@ pub(super) fn resume_inner(
         | AwaitingOp::RepeatProcess { .. }
         | AwaitingOp::PlayerMayPayDamageToYou { .. }
         | AwaitingOp::ConfirmCountedCost { .. }
+        | AwaitingOp::UnspentMana { .. }
         | AwaitingOp::ConfirmPriceTogether { .. }
+        | AwaitingOp::TappedMana { .. }
         | AwaitingOp::Endure { .. }
         | AwaitingOp::DemonstrateConfirm
         | AwaitingOp::DemonstrateOpponent
         | AwaitingOp::SetTeamLife(_)
         | AwaitingOp::ProliferatePoison(..)
+        | AwaitingOp::TokenOffer(_)
         | AwaitingOp::RippleReveal { .. }
         | AwaitingOp::MayPayEnergyThen { .. }
         | AwaitingOp::CommanderReplace { .. } => {
@@ -2501,8 +2539,12 @@ pub(super) fn resume_inner(
                 return run_fallback(state, res, std::slice::from_ref(effect));
             }
         }
-        AwaitingOp::PriceTogether { player, price } => {
-            return super::price_together::pay(state, res, player, price, chosen, since);
+        AwaitingOp::PriceTogether {
+            player,
+            price,
+            chosen: before,
+        } => {
+            return super::price_together::chose(state, res, player, price, before, chosen, since);
         }
         AwaitingOp::PlayerMayPayCost {
             on_payment,
@@ -2691,7 +2733,7 @@ pub(super) const fn payment_zone(
 /// [`commander_first`] for moves that are not the chosen cards themselves
 /// (the cards a choice leaves behind, every player's held pick), each with
 /// where it goes; `operation` is still re-entered with `chosen`.
-fn commander_first_moves(
+pub(super) fn commander_first_moves(
     state: &GameState,
     res: &mut Resolution,
     operation: impl FnOnce() -> AwaitingOp,

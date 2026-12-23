@@ -21,6 +21,8 @@ pub mod abhorrent_oculus;
 pub mod abstergo_entertainment;
 #[path = "acr/achilles_davenport.rs"]
 pub mod achilles_davenport;
+#[path = "dsk/acrobatic_cheerleader.rs"]
+pub mod acrobatic_cheerleader;
 #[path = "acr/adewale_breaker_of_chains.rs"]
 pub mod adewale_breaker_of_chains;
 #[path = "blb/agate_assault.rs"]
@@ -47,6 +49,8 @@ pub mod arabella_abandoned_doll;
 pub mod arbaaz_mir;
 #[path = "acr/arno_dorian.rs"]
 pub mod arno_dorian;
+#[path = "blc/arthur_marigold_knight.rs"]
+pub mod arthur_marigold_knight;
 #[path = "blb/artist_s_talent.rs"]
 pub mod artist_s_talent;
 #[path = "acr/assassin_den.rs"]
@@ -99,6 +103,8 @@ pub mod bello_bard_of_the_brambles;
 pub mod bellowing_crier;
 #[path = "dsk/betrayer_s_bargain.rs"]
 pub mod betrayer_s_bargain;
+#[path = "blb/beza_the_bounding_spring.rs"]
+pub mod beza_the_bounding_spring;
 #[path = "blb/blacksmith_s_talent.rs"]
 pub mod blacksmith_s_talent;
 #[path = "dsk/blazemire_verge.rs"]
@@ -179,6 +185,8 @@ pub mod carrot_cake;
 pub mod cathartic_parting;
 #[path = "dsk/cautious_survivor.rs"]
 pub mod cautious_survivor;
+#[path = "acr/chain_assassination.rs"]
+pub mod chain_assassination;
 #[path = "dsk/chainsaw.rs"]
 pub mod chainsaw;
 #[path = "dsk/charred_foyer.rs"]
@@ -285,6 +293,8 @@ pub mod diversion_specialist;
 pub mod dollmaker_s_shop;
 #[path = "dsk/don_t_make_a_sound.rs"]
 pub mod don_t_make_a_sound;
+#[path = "dsk/doomsday_excruciator.rs"]
+pub mod doomsday_excruciator;
 #[path = "blb/downwind_ambusher.rs"]
 pub mod downwind_ambusher;
 #[path = "dsk/drag_to_the_roots.rs"]
@@ -297,12 +307,16 @@ pub mod driftgloom_coyote;
 pub mod druid_of_the_spade;
 #[path = "dsk/duskmourn_s_domination.rs"]
 pub mod duskmourn_s_domination;
+#[path = "mb2/dwarven_confluencer.rs"]
+pub mod dwarven_confluencer;
 #[path = "acr/eagle_vision.rs"]
 pub mod eagle_vision;
 #[path = "blb/early_winter.rs"]
 pub mod early_winter;
 #[path = "blb/eddymurk_crab.rs"]
 pub mod eddymurk_crab;
+#[path = "acr/edward_kenway.rs"]
+pub mod edward_kenway;
 #[path = "acr/eivor_battle_ready.rs"]
 pub mod eivor_battle_ready;
 #[path = "acr/eivor_wolf_kissed.rs"]
@@ -359,6 +373,8 @@ pub mod fear_of_failed_tests;
 pub mod fear_of_falling;
 #[path = "dsk/fear_of_immobility.rs"]
 pub mod fear_of_immobility;
+#[path = "dsk/fear_of_impostors.rs"]
+pub mod fear_of_impostors;
 #[path = "dsk/fear_of_infinity.rs"]
 pub mod fear_of_infinity;
 #[path = "dsk/fear_of_isolation.rs"]
@@ -453,6 +469,8 @@ pub mod gloomlake_verge;
 pub mod gobland;
 #[path = "blb/gossip_s_talent.rs"]
 pub mod gossip_s_talent;
+#[path = "blc/gourmand_s_talent.rs"]
+pub mod gourmand_s_talent;
 #[path = "dsk/grab_the_prize.rs"]
 pub mod grab_the_prize;
 #[path = "dsk/grand_entryway.rs"]
@@ -463,6 +481,8 @@ pub mod grasping_longneck;
 pub mod greenhouse;
 #[path = "dsk/gremlin_tamer.rs"]
 pub mod gremlin_tamer;
+#[path = "dsk/grievous_wound.rs"]
+pub mod grievous_wound;
 #[path = "dsk/hand_that_feeds.rs"]
 pub mod hand_that_feeds;
 #[path = "dsk/hardened_escort.rs"]
@@ -499,6 +519,8 @@ pub mod heaped_harvest;
 pub mod heartfire_hero;
 #[path = "blb/hearthborn_battler.rs"]
 pub mod hearthborn_battler;
+#[path = "blb/helga_skittish_seer.rs"]
+pub mod helga_skittish_seer;
 #[path = "acr/hemlock_vial.rs"]
 pub mod hemlock_vial;
 #[path = "acr/hidden_blade.rs"]
@@ -595,6 +617,8 @@ pub mod labyrinth_adversary;
 pub mod lakeside_shack;
 #[path = "acr/layla_hassan.rs"]
 pub mod layla_hassan;
+#[path = "dsk/let_s_play_a_game.rs"]
+pub mod let_s_play_a_game;
 #[path = "dsk/leyline_of_hope.rs"]
 pub mod leyline_of_hope;
 #[path = "dsk/leyline_of_mutation.rs"]
@@ -657,6 +681,8 @@ pub mod meathook_massacre_ii;
 pub mod merciless_harlequin;
 #[path = "dsc/metamorphosis_fanatic.rs"]
 pub mod metamorphosis_fanatic;
+#[path = "dsk/miasma_demon.rs"]
+pub mod miasma_demon;
 #[path = "dsk/midnight_mayhem.rs"]
 pub mod midnight_mayhem;
 #[path = "blb/might_of_the_meek.rs"]
@@ -775,6 +801,8 @@ pub mod peerless_recycling;
 pub mod perch_protection;
 #[path = "blb/persistent_marshstalker.rs"]
 pub mod persistent_marshstalker;
+#[path = "acr/petty_larceny.rs"]
+pub mod petty_larceny;
 #[path = "acr/phantom_blade.rs"]
 pub mod phantom_blade;
 #[path = "dsc/phenomenon_investigators.rs"]
@@ -783,6 +811,8 @@ pub mod phenomenon_investigators;
 pub mod piggy_bank;
 #[path = "blb/pileated_provisioner.rs"]
 pub mod pileated_provisioner;
+#[path = "mb2/pinchy_mc_stingbutt.rs"]
+pub mod pinchy_mc_stingbutt;
 #[path = "dsk/piranha_fly.rs"]
 pub mod piranha_fly;
 #[path = "blb/playful_shove.rs"]
@@ -823,6 +853,8 @@ pub mod raccoon_rallier;
 pub mod ragged_playmate;
 #[path = "blb/ral_crackling_wit.rs"]
 pub mod ral_crackling_wit;
+#[path = "blc/rapid_augmenter.rs"]
+pub mod rapid_augmenter;
 #[path = "acr/ratonhnhake_ton.rs"]
 pub mod ratonhnhake_ton;
 #[path = "dsk/raucous_carnival.rs"]
@@ -895,10 +927,20 @@ pub mod scavenger_s_talent;
 pub mod scrabbling_skullcrab;
 #[path = "blb/scrapshooter.rs"]
 pub mod scrapshooter;
+#[path = "dsk/screaming_nemesis.rs"]
+pub mod screaming_nemesis;
 #[path = "blc/scurry_of_squirrels.rs"]
 pub mod scurry_of_squirrels;
 #[path = "dsc/seance_board.rs"]
 pub mod seance_board;
+#[path = "blb/season_of_gathering.rs"]
+pub mod season_of_gathering;
+#[path = "blb/season_of_loss.rs"]
+pub mod season_of_loss;
+#[path = "blb/season_of_the_burrow.rs"]
+pub mod season_of_the_burrow;
+#[path = "blb/season_of_weaving.rs"]
+pub mod season_of_weaving;
 #[path = "blb/seasoned_warrenguard.rs"]
 pub mod seasoned_warrenguard;
 #[path = "dsc/secret_arcade.rs"]
@@ -945,6 +987,8 @@ pub mod slavering_branchsnapper;
 pub mod slumbering_waterways;
 #[path = "acr/smoke_bomb.rs"]
 pub mod smoke_bomb;
+#[path = "dsc/soaring_lightbringer.rs"]
+pub mod soaring_lightbringer;
 #[path = "blb/sonar_strike.rs"]
 pub mod sonar_strike;
 #[path = "acr/spartan_veteran.rs"]
@@ -981,6 +1025,8 @@ pub mod starlit_soothsayer;
 pub mod starscape_cleric;
 #[path = "blb/starseer_mentor.rs"]
 pub mod starseer_mentor;
+#[path = "dsk/stay_hidden_stay_silent.rs"]
+pub mod stay_hidden_stay_silent;
 #[path = "blb/steampath_charger.rs"]
 pub mod steampath_charger;
 #[path = "blc/steelburr_champion.rs"]
@@ -999,6 +1045,8 @@ pub mod stormchaser_s_talent;
 pub mod stormsplitter;
 #[path = "dsk/strangled_cemetery.rs"]
 pub mod strangled_cemetery;
+#[path = "blb/sugar_coat.rs"]
+pub mod sugar_coat;
 #[path = "blb/sunshower_druid.rs"]
 pub mod sunshower_druid;
 #[path = "blb/sunspine_lynx.rs"]
@@ -1011,6 +1059,8 @@ pub mod surtr_fiery_jotun;
 pub mod suspended_sentence;
 #[path = "blc/swarmyard_massacre.rs"]
 pub mod swarmyard_massacre;
+#[path = "blc/sword_of_the_squeak.rs"]
+pub mod sword_of_the_squeak;
 #[path = "blb/take_out_the_trash.rs"]
 pub mod take_out_the_trash;
 #[path = "blb/tangle_tumbler.rs"]
@@ -1025,6 +1075,8 @@ pub mod teferi_druid_of_argoth;
 pub mod tempest_angler;
 #[path = "acr/templar_knight.rs"]
 pub mod templar_knight;
+#[path = "blc/tempt_with_bunnies.rs"]
+pub mod tempt_with_bunnies;
 #[path = "mb2/temur_elevator.rs"]
 pub mod temur_elevator;
 #[path = "blb/tender_wildguide.rs"]
@@ -1071,6 +1123,8 @@ pub mod three_tree_city;
 pub mod three_tree_mascot;
 #[path = "blb/three_tree_rootweaver.rs"]
 pub mod three_tree_rootweaver;
+#[path = "blb/three_tree_scribe.rs"]
+pub mod three_tree_scribe;
 #[path = "blb/thundertrap_trainer.rs"]
 pub mod thundertrap_trainer;
 #[path = "dsk/ticket_booth.rs"]
@@ -1099,6 +1153,8 @@ pub mod twist_reality;
 pub mod twitching_doll;
 #[path = "dsk/tyvar_the_pummeler.rs"]
 pub mod tyvar_the_pummeler;
+#[path = "dsk/unable_to_scream.rs"]
+pub mod unable_to_scream;
 #[path = "mb2/under_construction_skyscraper.rs"]
 pub mod under_construction_skyscraper;
 #[path = "dsk/under_the_skin.rs"]
@@ -1115,10 +1171,14 @@ pub mod unsettling_twins;
 pub mod unstoppable_slasher;
 #[path = "dsk/untimely_malfunction.rs"]
 pub mod untimely_malfunction;
+#[path = "dsk/unwanted_remake.rs"]
+pub mod unwanted_remake;
 #[path = "dsk/unwilling_vessel.rs"]
 pub mod unwilling_vessel;
 #[path = "dsc/ursine_monstrosity.rs"]
 pub mod ursine_monstrosity;
+#[path = "dsc/valgavoth_harrower_of_souls.rs"]
+pub mod valgavoth_harrower_of_souls;
 #[path = "dsk/valgavoth_s_faithful.rs"]
 pub mod valgavoth_s_faithful;
 #[path = "dsk/valgavoth_s_lair.rs"]
@@ -1197,6 +1257,8 @@ pub mod wildsear_scouring_maw;
 pub mod winter_s_intervention;
 #[path = "mb2/wisedrafter_s_will.rs"]
 pub mod wisedrafter_s_will;
+#[path = "blb/wishing_well.rs"]
+pub mod wishing_well;
 #[path = "dsk/withering_torment.rs"]
 pub mod withering_torment;
 #[path = "mb2/wrenn_and_one.rs"]

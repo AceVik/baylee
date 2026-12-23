@@ -142,9 +142,9 @@ fn the_frozen_113_layout_has_no_untap_hold_on_its_objects() {
     assert!(!reader.is_waiting());
 }
 
-/// View 118's `SeatView::experience` is a count, and the frozen version-113
-/// layout has none: a seat that holds some is written there like one without,
-/// reads back as zero, and its digest never sees them.
+/// View 118's `SeatView::experience` and `SeatView::named_counters` are not in
+/// the frozen version-113 layout: a seat that holds some is written there like
+/// one without, reads back with none, and its digest never sees them.
 #[test]
 fn the_frozen_113_layout_has_no_experience_on_its_seats() {
     use crate::patch::digest::fingerprint;
@@ -152,6 +152,10 @@ fn the_frozen_113_layout_has_no_experience_on_its_seats() {
     let plain = view(2).seats[0].clone();
     let mut held = plain.clone();
     held.experience = 3;
+    held.named_counters = vec![crate::CounterEntry {
+        kind: crate::CounterKind::Custom(214),
+        count: 1,
+    }];
     let modern = baylee_core::wire::encode(&held);
     let read: crate::SeatView = baylee_core::wire::decode(&modern).expect("the count reads");
     assert_eq!(read, held);
@@ -176,6 +180,7 @@ fn the_frozen_113_layout_has_no_experience_on_its_seats() {
     assert_eq!(reader.read(&sender.next(&table)).unwrap(), Some(&table));
     table.seq += 1;
     table.seats[1].experience = 2;
+    table.seats[1].named_counters = held.named_counters;
     assert_eq!(reader.read(&sender.next(&table)).unwrap(), Some(&table));
 }
 

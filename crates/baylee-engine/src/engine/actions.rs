@@ -1174,6 +1174,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                                 | resolve::AwaitingOp::CreateTokenAttachedPlayer { .. }
                                 | resolve::AwaitingOp::DemonstrateOpponent
                                 | resolve::AwaitingOp::SetTeamLife(_)
+                                | resolve::AwaitingOp::StandIn(_)
                                 | resolve::AwaitingOp::ProliferatePoison(..)
                                 | resolve::AwaitingOp::ChoosePlayerEx { .. }
                                 | resolve::AwaitingOp::SecretGuessPickGuesser { .. }
@@ -2004,6 +2005,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     PlanKind::ChooseColor { .. } | PlanKind::IntrinsicMana { .. } => {
                         unreachable!("color plans are answered via ChooseColor")
                     }
+                    PlanKind::UnspentMana { .. } => {
+                        unreachable!("the question about unspent mana is answered via YesNo")
+                    }
                     PlanKind::PlayLandFace { .. } => {
                         unreachable!("land-face plans are answered via ChooseMode")
                     }
@@ -2600,6 +2604,21 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             Cause::StateBased,
                         )?;
                     }
+                    return Ok(());
+                }
+                // What unspent mana becomes as the step ends (CR 616.1): the
+                // step goes on ending.
+                if matches!(self.pending_plan, Some(PlanKind::UnspentMana { .. })) {
+                    let Some(PlanKind::UnspentMana {
+                        player,
+                        color,
+                        mut said,
+                    }) = self.pending_plan.take()
+                    else {
+                        unreachable!()
+                    };
+                    said.say(player, color, answer);
+                    self.end_step(said);
                     return Ok(());
                 }
                 // A turn that would begin, offered to a skip (CR 614.10).

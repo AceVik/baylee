@@ -15,6 +15,8 @@ pub use baylee_cards_base::{filters, generated_tokens, tokens};
 
 #[path = "vow/aim_for_the_head.rs"]
 pub mod aim_for_the_head;
+#[path = "vow/alchemist_s_retrieval.rs"]
+pub mod alchemist_s_retrieval;
 #[path = "vow/ancestral_anger.rs"]
 pub mod ancestral_anger;
 #[path = "vow/ancient_lumberknot.rs"]
@@ -89,6 +91,8 @@ pub mod child_of_the_pack;
 pub mod chill_of_the_grave;
 #[path = "vow/circle_of_confinement.rs"]
 pub mod circle_of_confinement;
+#[path = "vow/cloaked_cadet.rs"]
+pub mod cloaked_cadet;
 #[path = "vow/cobbled_lancer.rs"]
 pub mod cobbled_lancer;
 #[path = "pvow/concealing_curtains.rs"]
@@ -117,6 +121,8 @@ pub mod deathcap_glade;
 pub mod demonic_bargain;
 #[path = "vow/desperate_farmer.rs"]
 pub mod desperate_farmer;
+#[path = "pvow/dig_up.rs"]
+pub mod dig_up;
 #[path = "vow/diregraf_scavenger.rs"]
 pub mod diregraf_scavenger;
 #[path = "voc/disorder_in_the_court.rs"]
@@ -135,6 +141,8 @@ pub mod doom_weaver;
 pub mod dormant_grove;
 #[path = "pvow/dorothea_vengeful_victim.rs"]
 pub mod dorothea_vengeful_victim;
+#[path = "vow/dread_fugue.rs"]
+pub mod dread_fugue;
 #[path = "pvow/dreadfeast_demon.rs"]
 pub mod dreadfeast_demon;
 #[path = "vow/dreadlight_monstrosity.rs"]
@@ -151,6 +159,8 @@ pub mod drogskol_reinforcements;
 pub mod dying_to_serve;
 #[path = "pvow/edgar_charmed_groom.rs"]
 pub mod edgar_charmed_groom;
+#[path = "vow/edgar_s_awakening.rs"]
+pub mod edgar_s_awakening;
 #[path = "vow/end_the_festivities.rs"]
 pub mod end_the_festivities;
 #[path = "pvow/eruth_tormented_prophet.rs"]
@@ -169,6 +179,8 @@ pub mod fear_of_death;
 pub mod fearful_villager;
 #[path = "vow/fell_stinger.rs"]
 pub mod fell_stinger;
+#[path = "vow/fierce_retribution.rs"]
+pub mod fierce_retribution;
 #[path = "vow/flame_blessed_bolt.rs"]
 pub mod flame_blessed_bolt;
 #[path = "vow/fleeting_spirit.rs"]
@@ -247,6 +259,12 @@ pub mod imperious_mindbreaker;
 pub mod imposing_grandeur;
 #[path = "vow/infestation_expert.rs"]
 pub mod infestation_expert;
+#[path = "vow/innocent_traveler.rs"]
+pub mod innocent_traveler;
+#[path = "pvow/inspired_idea.rs"]
+pub mod inspired_idea;
+#[path = "vow/into_the_night.rs"]
+pub mod into_the_night;
 #[path = "pvow/investigator_s_journal.rs"]
 pub mod investigator_s_journal;
 #[path = "voc/kamber_the_plunderer.rs"]
@@ -275,6 +293,8 @@ pub mod lantern_of_the_lost;
 pub mod laurine_the_diversion;
 #[path = "vow/lightning_wolf.rs"]
 pub mod lightning_wolf;
+#[path = "vow/lunar_rejection.rs"]
+pub mod lunar_rejection;
 #[path = "pvow/manaform_hellkite.rs"]
 pub mod manaform_hellkite;
 #[path = "voc/markov_enforcer.rs"]
@@ -325,10 +345,14 @@ pub mod overcharged_amalgam;
 pub mod packsong_pup;
 #[path = "vow/panicked_bystander.rs"]
 pub mod panicked_bystander;
+#[path = "vow/parasitic_grasp.rs"]
+pub mod parasitic_grasp;
 #[path = "vow/parish_blade_trainee.rs"]
 pub mod parish_blade_trainee;
 #[path = "pvow/patchwork_crawler.rs"]
 pub mod patchwork_crawler;
+#[path = "pvow/path_of_peril.rs"]
+pub mod path_of_peril;
 #[path = "vow/persistent_specimen.rs"]
 pub mod persistent_specimen;
 #[path = "vow/piercing_light.rs"]
@@ -369,6 +393,8 @@ pub mod sawblade_slinger;
 pub mod scattered_thoughts;
 #[path = "voc/scion_of_opulence.rs"]
 pub mod scion_of_opulence;
+#[path = "vow/screaming_swarm.rs"]
+pub mod screaming_swarm;
 #[path = "vow/selhoff_entomber.rs"]
 pub mod selhoff_entomber;
 #[path = "vow/serpentine_ambush.rs"]
@@ -465,6 +491,8 @@ pub mod voldaren_estate;
 pub mod wandering_mind;
 #[path = "vow/wanderlight_spirit.rs"]
 pub mod wanderlight_spirit;
+#[path = "vow/wash_away.rs"]
+pub mod wash_away;
 #[path = "vow/weary_prisoner.rs"]
 pub mod weary_prisoner;
 #[path = "vow/weaver_of_blossoms.rs"]
@@ -479,6 +507,8 @@ pub mod wedding_security;
 pub mod welcoming_vampire;
 #[path = "vow/whispering_wizard.rs"]
 pub mod whispering_wizard;
+#[path = "pvow/winged_portent.rs"]
+pub mod winged_portent;
 #[path = "vow/witch_s_web.rs"]
 pub mod witch_s_web;
 #[path = "vow/witness_the_future.rs"]

@@ -507,6 +507,12 @@ fn mana_fits(effects: &[baylee_cards_dsl::Effect], line: &str) -> bool {
     let Some((_, body)) = line.split_once(':') else {
         return true;
     };
+    // What the mana may be spent on is no mana: Troyan's restriction names
+    // spells "with {X} in their mana costs".
+    let body = body
+        .to_lowercase()
+        .find("spend this mana")
+        .map_or(body, |at| body.get(..at).unwrap_or(body));
     let mut printed: Vec<String> = braced(body);
     if printed.is_empty() {
         return true;
@@ -670,7 +676,8 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         | T::InstantCastAfterFirst { .. }
         | T::NthSpellCast { .. }
         | T::FirstNoncreatureSpellCast(_)
-        | T::SpellCastTargeting { .. } => &["cast"],
+        | T::SpellCastTargeting { .. }
+        | T::SpellCastAt { .. } => &["cast"],
         T::BecomesTarget
         | T::EnchantedBecomesTarget
         | T::TargetedByOpponent { .. }
@@ -692,6 +699,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         ],
         T::DealsCombatDamageToCreature(_)
         | T::DealsCombatDamageToPlayer(_)
+        | T::DealsCombatDamageToPlayerWithout { .. }
         | T::DealsCombatDamageToPlayerOrPlaneswalker(_)
         | T::DealsCombatDamageToPlayerOrBattle(_)
         | T::DealsCombatDamage(_)
@@ -737,6 +745,8 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         // Fastbond, "Whenever you play a land".
         T::PlaysLand(_) => &["play a land"],
         T::PlaysAnotherLand => &["play another land"],
+        // Prosper, "Whenever you play a card from exile".
+        T::PlaysLandFrom { .. } => &["play a land", "plays a land", "play a card"],
         T::Attacks(_)
         | T::OneOrMoreAttack(_)
         | T::AttackWithAtLeast(_)
@@ -744,7 +754,8 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         | T::AttackWithExactly(_)
         | T::FirstAttackWithTotalPower(_)
         | T::AttackersDeclaredAtTarget { .. }
-        | T::AttackersDeclaredAgainst { .. } => &["attack"],
+        | T::AttackersDeclaredAgainst { .. }
+        | T::AttackersNumber { .. } => &["attack"],
         T::AttacksAlone(_) => &["exalted", "attacks alone"],
         // Cockatrice, "Whenever this creature blocks or becomes blocked by
         // a non-Wall creature". Its filter is the *other* creature, so it
@@ -782,14 +793,16 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
             "when you have no",
         ],
         // Saga chapters match via `ability.saga_chapters()` / `chapter_head`
-        // before `Trigger::trigger_words` is consulted.
-        T::Chapter(_) => &[],
+        // before `Trigger::trigger_words` is consulted. "When you do" is what
+        // an effect just carried out sets off, never a line of its own.
+        T::Chapter(_) | T::WhenYouDo => &[],
         T::CoinFlipped { .. } => &["flip"],
         T::DieRolled { .. }
         | T::DiceRolledOnce { .. }
         | T::DieRolledInRange { .. }
         | T::DieRolledHighestNatural { .. } => &["roll"],
         T::Exerted(_) => &["exert"],
+        T::ExiledFromLibraryBy { .. } => &["exile"],
         T::ChangesZoneAll { .. } => &["one or more", "enter", "leave", "die", "put into"],
         T::Sacrificed { .. } => &["sacrifice"],
         T::PlayerAttacked(_) => &["is attacked", "attack"],
@@ -809,7 +822,9 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::Clashed { .. } => &["clash"],
         T::DrawRevealed(_) => &["reveal"],
         T::DayNightChanges => &["day", "night"],
-        T::LoyaltyAbilityActivated { .. } => &["activate", "loyalty ability"],
+        T::LoyaltyAbilityActivated { .. } | T::LoyaltyAbilityActivatedFor { .. } => {
+            &["activate", "loyalty ability"]
+        }
         T::Performs { action, .. } => match action {
             baylee_cards_dsl::KeywordAction::FaceDilemma => &["a dilemma"],
             baylee_cards_dsl::KeywordAction::Connive => &["connives"],
@@ -818,6 +833,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::CountersPut { .. } => &["put one or more counters", "puts one or more counters"],
         T::CountersPutTogether { .. } => &["counters"],
         T::DamageAtOnce { .. } => &["deal", "damage"],
+        T::SpellOrAbility { .. } => &["cast", "activate"],
     }
 }
 
@@ -893,6 +909,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::LosesLife(rel)
         | Trigger::LifeFirstTimeEachTurn { who: rel, .. }
         | Trigger::PlaysLand(rel)
+        | Trigger::PlaysLandFrom { who: rel, .. }
         | Trigger::InstantCastAfterFirst { who: rel }
         | Trigger::FirstNoncreatureSpellCast(rel)
         | Trigger::PlayerDealtDamage(rel)
@@ -900,6 +917,8 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::Cycled { by: rel, .. }
         | Trigger::OneOrMoreCardsDiscarded { who: rel, .. }
         | Trigger::SpellCastTargeting { who: rel, .. }
+        | Trigger::SpellOrAbility { who: rel, .. }
+        | Trigger::LoyaltyAbilityActivatedFor { who: rel, .. }
         | Trigger::Plotted { who: rel, .. }
         | Trigger::GaveGift(rel)
         | Trigger::SpellWarped { who: rel, .. }
@@ -948,6 +967,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::DiesOrExiled(filter)
         | Trigger::DealsCombatDamageToCreature(filter)
         | Trigger::DealsCombatDamageToPlayer(filter)
+        | Trigger::DealsCombatDamageToPlayerWithout { source: filter, .. }
         | Trigger::DealsCombatDamageToPlayerOrPlaneswalker(filter)
         | Trigger::DealsCombatDamageToPlayerOrBattle(filter)
         | Trigger::DealsCombatDamage(filter)
@@ -1133,6 +1153,8 @@ fn effect_words(effect: &Effect) -> &'static [&'static str] {
         Effect::TimeTravel => &["time travel"],
         Effect::Conjure(_) => &["conjure"],
         Effect::BecomeDayOrNight(_) => &["becomes day", "becomes night"],
+        Effect::PrepareAll(_) => &["prepared"],
+        Effect::HarnessSource => &["harness"],
         Effect::BecomeUnprepared { .. } => &["unprepared"],
         Effect::EndTheTurn => &["end the turn"],
         Effect::EndCombatPhase => &["end the combat phase"],
@@ -1246,6 +1268,12 @@ pub fn map(abilities: &[AbilityDef], oracle: &str) -> Mapping {
     let mut ambiguous = 0usize;
     let mut found = Vec::with_capacity(abilities.len());
     for ability in abilities {
+        // "When you do, choose one" is printed in the sentence of the ability
+        // that makes it trigger, the one before it.
+        if ability.is_reflexive() {
+            found.push(found.last().copied().flatten());
+            continue;
+        }
         let want = ability_shape(ability);
         if want == LineShape::Other {
             found.push(None);
@@ -1426,7 +1454,13 @@ fn alternative_fits(alt: &AlternativeCost, line: &str) -> bool {
             return false;
         }
     }
-    cost_fits(&alt.cost, &text) && parts_fit(alt.cost.parts, &rest.to_lowercase())
+    // Web-slinging's second part is the keyword's own (CR 702.188a): the line
+    // prints the mana, and only the reminder names the creature returned.
+    let said: &[CostPart] = match alt.cost.parts {
+        [CostPart::ReturnToHand(_)] if kw.eq_ignore_ascii_case("web-slinging") => &[],
+        parts => parts,
+    };
+    cost_fits(&alt.cost, &text) && parts_fit(said, &rest.to_lowercase())
 }
 
 /// A keyword line that prints a cost, split into the keyword and the cost.
@@ -1443,9 +1477,10 @@ fn keyword_cost(line: &str) -> Option<(&str, &str)> {
     (one_word(head) && rest.starts_with('{')).then_some((head, rest))
 }
 
-/// Is this the whole of one printed word?
+/// Is this the whole of one printed word? "Web-slinging" is one.
 fn one_word(head: &str) -> bool {
-    !head.is_empty() && head.chars().all(char::is_alphabetic)
+    head.split('-')
+        .all(|word| !word.is_empty() && word.chars().all(char::is_alphabetic))
 }
 
 /// Does the sentence state the condition the alternative cost carries?
@@ -1549,7 +1584,9 @@ fn part_named(part: &CostPart, lower: &str) -> Option<bool> {
             CostDeed::Mill(_) => lower.contains("mill"),
             CostDeed::UnattachSelf | CostDeed::UnattachGrantor => lower.contains("unattach"),
             CostDeed::OthersGainLife(_) => lower.contains("gain"),
+            CostDeed::PayLife(_) => lower.contains("life"),
         },
+        CostPart::UntapOther(_) => lower.contains("untap"),
         CostPart::Waterbend(n) => lower.contains(&format!("waterbend {{{n}}}")),
         CostPart::WaterbendX => lower.contains("waterbend {x}"),
         CostPart::Either(a, b) => {

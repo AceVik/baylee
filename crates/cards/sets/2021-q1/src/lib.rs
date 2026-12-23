@@ -73,6 +73,8 @@ pub mod blizzard_brawl;
 pub mod bloodline_pretender;
 #[path = "khm/bloodsky_berserker.rs"]
 pub mod bloodsky_berserker;
+#[path = "khm/bound_in_gold.rs"]
+pub mod bound_in_gold;
 #[path = "khc/bounty_of_skemfar.rs"]
 pub mod bounty_of_skemfar;
 #[path = "khm/breakneck_berserker.rs"]
@@ -191,12 +193,16 @@ pub mod frost_augur;
 pub mod frost_bite;
 #[path = "khm/frostpeak_yeti.rs"]
 pub mod frostpeak_yeti;
+#[path = "khm/frostpyre_arcanist.rs"]
+pub mod frostpyre_arcanist;
 #[path = "khm/funeral_longboat.rs"]
 pub mod funeral_longboat;
 #[path = "khm/fynn_the_fangbearer.rs"]
 pub mod fynn_the_fangbearer;
 #[path = "khm/gates_of_istfell.rs"]
 pub mod gates_of_istfell;
+#[path = "khm/giant_ox.rs"]
+pub mod giant_ox;
 #[path = "khm/giant_s_amulet.rs"]
 pub mod giant_s_amulet;
 #[path = "khm/giant_s_grasp.rs"]
@@ -263,6 +269,8 @@ pub mod immersturm_predator;
 pub mod immersturm_raider;
 #[path = "khm/immersturm_skullcairn.rs"]
 pub mod immersturm_skullcairn;
+#[path = "khm/in_search_of_greatness.rs"]
+pub mod in_search_of_greatness;
 #[path = "khm/infernal_pet.rs"]
 pub mod infernal_pet;
 #[path = "khm/inga_rune_eyes.rs"]
@@ -327,6 +335,8 @@ pub mod pact_of_the_serpent;
 pub mod path_to_the_world_tree;
 #[path = "khm/pilfering_hawk.rs"]
 pub mod pilfering_hawk;
+#[path = "khm/poison_the_cup.rs"]
+pub mod poison_the_cup;
 #[path = "khm/port_of_karfell.rs"]
 pub mod port_of_karfell;
 #[path = "khm/priest_of_the_haunted_edge.rs"]
@@ -425,6 +435,8 @@ pub mod smashing_success;
 pub mod snakeskin_veil;
 #[path = "khm/snowfield_sinkhole.rs"]
 pub mod snowfield_sinkhole;
+#[path = "khc/spectral_deluge.rs"]
+pub mod spectral_deluge;
 #[path = "khm/spectral_steel.rs"]
 pub mod spectral_steel;
 #[path = "khm/spirit_of_the_aldergard.rs"]
@@ -453,6 +465,8 @@ pub mod surtland_flinger;
 pub mod surtland_frostpyre;
 #[path = "khm/tergrid_s_shadow.rs"]
 pub mod tergrid_s_shadow;
+#[path = "khm/the_bears_of_littjara.rs"]
+pub mod the_bears_of_littjara;
 #[path = "khm/the_bloodsky_massacre.rs"]
 pub mod the_bloodsky_massacre;
 #[path = "khm/the_three_seasons.rs"]

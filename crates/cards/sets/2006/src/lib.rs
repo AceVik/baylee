@@ -13,6 +13,8 @@
 // What a card file names as `crate::…`.
 pub use baylee_cards_base::{filters, generated_tokens, tokens};
 
+#[path = "gpt/absolver_thrull.rs"]
+pub mod absolver_thrull;
 #[path = "gpt/abyssal_nocturnus.rs"]
 pub mod abyssal_nocturnus;
 #[path = "tsp/academy_ruins.rs"]
@@ -67,6 +69,8 @@ pub mod aurochs_herd;
 pub mod aurora_eidolon;
 #[path = "pdis/avatar_of_discord.rs"]
 pub mod avatar_of_discord;
+#[path = "dis/azorius_aethermage.rs"]
+pub mod azorius_aethermage;
 #[path = "dis/azorius_chancery.rs"]
 pub mod azorius_chancery;
 #[path = "dis/azorius_first_wing.rs"]
@@ -91,8 +95,12 @@ pub mod battering_wurm;
 pub mod beacon_hawk;
 #[path = "gpt/beastmaster_s_magemark.rs"]
 pub mod beastmaster_s_magemark;
+#[path = "gpt/belfry_spirit.rs"]
+pub mod belfry_spirit;
 #[path = "tsp/benalish_cavalry.rs"]
 pub mod benalish_cavalry;
+#[path = "gpt/benediction_of_moons.rs"]
+pub mod benediction_of_moons;
 #[path = "tsp/bewilder.rs"]
 pub mod bewilder;
 #[path = "dis/biomantic_mastery.rs"]
@@ -103,12 +111,16 @@ pub mod bioplasm;
 pub mod blazing_blade_askari;
 #[path = "dis/blessing_of_the_nephilim.rs"]
 pub mod blessing_of_the_nephilim;
+#[path = "gpt/blind_hunter.rs"]
+pub mod blind_hunter;
 #[path = "csp/blizzard_specter.rs"]
 pub mod blizzard_specter;
 #[path = "dis/blood_crypt.rs"]
 pub mod blood_crypt;
 #[path = "gpt/bloodscale_prowler.rs"]
 pub mod bloodscale_prowler;
+#[path = "tsp/bogardan_hellkite.rs"]
+pub mod bogardan_hellkite;
 #[path = "tsp/bogardan_rager.rs"]
 pub mod bogardan_rager;
 #[path = "dis/bond_of_agony.rs"]
@@ -135,6 +147,10 @@ pub mod brain_pry;
 pub mod brass_gnat;
 #[path = "dis/breeding_pool.rs"]
 pub mod breeding_pool;
+#[path = "tsp/brine_elemental.rs"]
+pub mod brine_elemental;
+#[path = "csp/brooding_saurian.rs"]
+pub mod brooding_saurian;
 #[path = "csp/bull_aurochs.rs"]
 pub mod bull_aurochs;
 #[path = "gpt/burning_tree_shaman.rs"]
@@ -189,8 +205,12 @@ pub mod coal_stoker;
 pub mod coiling_oracle;
 #[path = "csp/coldsteel_heart.rs"]
 pub mod coldsteel_heart;
+#[path = "csp/commandeer.rs"]
+pub mod commandeer;
 #[path = "dis/condemn.rs"]
 pub mod condemn;
+#[path = "csp/controvert.rs"]
+pub mod controvert;
 #[path = "tsp/coral_trickster.rs"]
 pub mod coral_trickster;
 #[path = "tsp/corpulent_corpse.rs"]
@@ -205,6 +225,8 @@ pub mod crash_landing;
 pub mod crime;
 #[path = "tsp/crookclaw_transmuter.rs"]
 pub mod crookclaw_transmuter;
+#[path = "gpt/cry_of_contrition.rs"]
+pub mod cry_of_contrition;
 #[path = "csp/cryoclasm.rs"]
 pub mod cryoclasm;
 #[path = "dis/crypt_champion.rs"]
@@ -215,6 +237,8 @@ pub mod cryptwailing;
 pub mod crystal_seer;
 #[path = "gpt/culling_sun.rs"]
 pub mod culling_sun;
+#[path = "tsp/curse_of_the_cabal.rs"]
+pub mod curse_of_the_cabal;
 #[path = "tsp/cyclopean_giant.rs"]
 pub mod cyclopean_giant;
 #[path = "dis/cytoplast_manipulator.rs"]
@@ -241,6 +265,8 @@ pub mod deathmark;
 pub mod deathspore_thallid;
 #[path = "gpt/debtors_knell.rs"]
 pub mod debtors_knell;
+#[path = "tsp/deep_sea_kraken.rs"]
+pub mod deep_sea_kraken;
 #[path = "csp/deepfire_elemental.rs"]
 pub mod deepfire_elemental;
 #[path = "dis/delirium_skeins.rs"]
@@ -319,6 +345,8 @@ pub mod eternity_snare;
 pub mod evil_eye_of_urborg;
 #[path = "dis/evolution_vat.rs"]
 pub mod evolution_vat;
+#[path = "gpt/exhumer_thrull.rs"]
+pub mod exhumer_thrull;
 #[path = "dis/experiment_kraj.rs"]
 pub mod experiment_kraj;
 #[path = "tsp/faceless_devourer.rs"]
@@ -385,6 +413,8 @@ pub mod fungus_sliver;
 pub mod fury_of_the_horde;
 #[path = "tsp/fury_sliver.rs"]
 pub mod fury_sliver;
+#[path = "csp/garza_s_assassin.rs"]
+pub mod garza_s_assassin;
 #[path = "csp/garza_zol_plague_queen.rs"]
 pub mod garza_zol_plague_queen;
 #[path = "gpt/gatherer_of_graces.rs"]
@@ -445,12 +475,18 @@ pub mod govern_the_guildless;
 pub mod grand_arbiter_augustin_iv;
 #[path = "tsp/grapeshot.rs"]
 pub mod grapeshot;
+#[path = "gpt/graven_dominator.rs"]
+pub mod graven_dominator;
+#[path = "tsp/greater_gargadon.rs"]
+pub mod greater_gargadon;
 #[path = "csp/greater_stone_spirit.rs"]
 pub mod greater_stone_spirit;
 #[path = "tsp/greenseeker.rs"]
 pub mod greenseeker;
 #[path = "tsp/griffin_guide.rs"]
 pub mod griffin_guide;
+#[path = "csp/grim_harvest.rs"]
+pub mod grim_harvest;
 #[path = "csp/gristle_grinner.rs"]
 pub mod gristle_grinner;
 #[path = "gpt/gristleback.rs"]
@@ -509,6 +545,8 @@ pub mod hypervolt_grasp;
 pub mod ib_halfheart_goblin_tactician;
 #[path = "tsp/icatian_crier.rs"]
 pub mod icatian_crier;
+#[path = "csp/icefall.rs"]
+pub mod icefall;
 #[path = "tsp/ignite_memories.rs"]
 pub mod ignite_memories;
 #[path = "csp/into_the_north.rs"]
@@ -561,6 +599,8 @@ pub mod knight_of_the_holy_nimbus;
 pub mod krosan_grip;
 #[path = "csp/krovikan_mist.rs"]
 pub mod krovikan_mist;
+#[path = "csp/krovikan_rot.rs"]
+pub mod krovikan_rot;
 #[path = "csp/krovikan_scoundrel.rs"]
 pub mod krovikan_scoundrel;
 #[path = "csp/krovikan_whispers.rs"]
@@ -599,6 +639,8 @@ pub mod luminesce;
 pub mod lyzolda_the_blood_witch;
 #[path = "dis/macabre_waltz.rs"]
 pub mod macabre_waltz;
+#[path = "csp/magmatic_core.rs"]
+pub mod magmatic_core;
 #[path = "tsp/magus_of_the_candelabra.rs"]
 pub mod magus_of_the_candelabra;
 #[path = "tsp/magus_of_the_disk.rs"]
@@ -709,8 +751,12 @@ pub mod orcish_cannonade;
 pub mod order_of_the_stars;
 #[path = "gpt/orzhov_basilica.rs"]
 pub mod orzhov_basilica;
+#[path = "gpt/orzhov_euthanist.rs"]
+pub mod orzhov_euthanist;
 #[path = "gpt/orzhov_guildmage.rs"]
 pub mod orzhov_guildmage;
+#[path = "gpt/orzhov_pontiff.rs"]
+pub mod orzhov_pontiff;
 #[path = "gpt/orzhov_signet.rs"]
 pub mod orzhov_signet;
 #[path = "gpt/orzhova_the_church_of_deals.rs"]
@@ -721,6 +767,8 @@ pub mod ostiary_thrull;
 pub mod outrider_en_kor;
 #[path = "dis/overrule.rs"]
 pub mod overrule;
+#[path = "dis/pain_magnification.rs"]
+pub mod pain_magnification;
 #[path = "dis/paladin_of_prahv.rs"]
 pub mod paladin_of_prahv;
 #[path = "dis/palliation_accord.rs"]
@@ -729,6 +777,8 @@ pub mod palliation_accord;
 pub mod paradise_plume;
 #[path = "gpt/parallectric_feedback.rs"]
 pub mod parallectric_feedback;
+#[path = "tsp/pardic_dragon.rs"]
+pub mod pardic_dragon;
 #[path = "dis/patagia_viper.rs"]
 pub mod patagia_viper;
 #[path = "tsp/pendelhaven_elder.rs"]
@@ -799,6 +849,8 @@ pub mod psychotic_fury;
 pub mod pure;
 #[path = "gpt/pyromatics.rs"]
 pub mod pyromatics;
+#[path = "gpt/quicken.rs"]
+pub mod quicken;
 #[path = "tsp/quilled_sliver.rs"]
 pub mod quilled_sliver;
 #[path = "gpt/rabble_rouser.rs"]
@@ -825,6 +877,8 @@ pub mod ratcatcher;
 pub mod reiterate;
 #[path = "gpt/repeal.rs"]
 pub mod repeal;
+#[path = "csp/resize.rs"]
+pub mod resize;
 #[path = "gpt/restless_bones.rs"]
 pub mod restless_bones;
 #[path = "tsp/restore_balance.rs"]
@@ -895,6 +949,8 @@ pub mod scryb_ranger;
 pub mod scrying_sheets;
 #[path = "tsp/search_for_tomorrow.rs"]
 pub mod search_for_tomorrow;
+#[path = "gpt/seize_the_soul.rs"]
+pub mod seize_the_soul;
 #[path = "csp/sek_kuar_deathkeeper.rs"]
 pub mod sek_kuar_deathkeeper;
 #[path = "tsp/serra_avenger.rs"]
@@ -1051,6 +1107,8 @@ pub mod sudden_shock;
 pub mod sudden_spoiling;
 #[path = "tsp/sulfurous_blast.rs"]
 pub mod sulfurous_blast;
+#[path = "csp/sun_s_bounty.rs"]
+pub mod sun_s_bounty;
 #[path = "csp/sunscour.rs"]
 pub mod sunscour;
 #[path = "csp/surging_aether.rs"]
@@ -1089,6 +1147,8 @@ pub mod temporal_isolation;
 pub mod tendrils_of_corruption;
 #[path = "gpt/teysa_orzhov_scion.rs"]
 pub mod teysa_orzhov_scion;
+#[path = "tsp/thelon_of_havenwood.rs"]
+pub mod thelon_of_havenwood;
 #[path = "csp/thermal_flux.rs"]
 pub mod thermal_flux;
 #[path = "csp/thermopod.rs"]
@@ -1179,12 +1239,16 @@ pub mod viashino_bladescout;
 pub mod vigean_graftmage;
 #[path = "dis/vigean_hydropon.rs"]
 pub mod vigean_hydropon;
+#[path = "dis/vigean_intuition.rs"]
+pub mod vigean_intuition;
 #[path = "tsp/viscerid_deepwalker.rs"]
 pub mod viscerid_deepwalker;
 #[path = "tsp/viscid_lemures.rs"]
 pub mod viscid_lemures;
 #[path = "dis/vision_skeins.rs"]
 pub mod vision_skeins;
+#[path = "csp/void_maw.rs"]
+pub mod void_maw;
 #[path = "tsp/voidmage_husher.rs"]
 pub mod voidmage_husher;
 #[path = "dis/voidslime.rs"]

@@ -1510,6 +1510,14 @@ impl Tx<'_> {
             "sharesNameWith ExiledWith" | "sharesNameWith Imprinted" => {
                 "Filter::SameNameAsLinkedExile".to_string()
             }
+            atom if Self::lane_faults_same_name(atom).is_some() => {
+                Self::lane_faults_same_name(atom).expect("checked")
+            }
+            // "With the same name as that spell": the event's object, which
+            // is what the reference is while the ability has no target.
+            "sharesNameWith TriggeredCard" if self.trigger_mode.as_deref() == Some("SpellCast") => {
+                "Filter::SharesNameWithReference".to_string()
+            }
             "sharesNameWith Remembered.ExiledWithSource"
                 if self.capture_scope.is_none()
                     && self.wave30a_can_claim_linked_exile_remembered() =>
@@ -1644,6 +1652,8 @@ impl Tx<'_> {
                 let inner_raw = other.trim_start_matches("AttachedTo ").trim();
                 if inner_raw == "Card.Self" || inner_raw == "Self" {
                     "Filter::AttachedToSource".to_string()
+                } else if let Some(host) = super::lane_newsets::enchanted_player(inner_raw) {
+                    format!("Filter::AttachedToPlayer({host})")
                 } else if inner_raw.contains("AttachedTo")
                     || inner_raw.contains("SharesColorWith")
                     || inner_raw.contains("sharesCreatureTypeWith")
@@ -1874,8 +1884,13 @@ impl Tx<'_> {
 
     #[allow(clippy::too_many_lines)]
     fn filter_expr_in_zone_inner(&self, valid: &str, card_zone: bool) -> Option<String> {
+        const EXILED_WITH_THIS: &str = "sharesNameWith ValidExile Card.ExiledWithSource";
         if let Some((which, named)) = valid.split_once("+sharesNameWith Valid ") {
             return self.lane_faults_shares_a_name(which, named, card_zone);
+        }
+        if valid.contains(EXILED_WITH_THIS) {
+            let said = valid.replace(EXILED_WITH_THIS, "sharesNameWith ExiledWith");
+            return self.filter_expr_in_zone_inner(&said, card_zone);
         }
         let raw_alts: Vec<&str> = valid.split(',').collect();
         let mut alternatives = Vec::new();
@@ -2086,6 +2101,9 @@ impl Tx<'_> {
         }
         if valid == "Player.attackedWithCreaturesThisTurn" {
             return Some("TargetSpec::PlayerWhoAttackedThisTurn".to_string());
+        }
+        if valid == "Player.Opponent+Active" {
+            return Some("TargetSpec::ActiveOpponent".to_string());
         }
         if matches!(
             valid,
@@ -2308,22 +2326,23 @@ impl Tx<'_> {
     /// "Target activated ability [from a <valid> source]":
     /// `TargetSpec::AbilityOnStack` over `Filter::ActivatedAbilityFrom`.
     pub(super) fn activated_ability_target(&mut self, valid: &str) -> Option<String> {
-        // Beside a planeswalker the printed word is "loyalty ability", and the
-        // filter knows the source of an ability, not which kind it is.
+        // The script names the permanent only; the print names the ability.
+        let printed = self.oracle.to_ascii_lowercase();
+        let loyalty = printed.contains("target loyalty ability");
+        let named = loyalty || printed.contains("target activated ability");
+        // Beside a planeswalker the printed word is "loyalty ability": where the
+        // print names neither, or other permanents stand in the same list, this
+        // would say too much.
         if valid
             .split(',')
             .any(|alt| alt.trim().starts_with("Planeswalker"))
+            && (!named || valid.contains(','))
         {
             return self.deny("a target loyalty ability".to_string());
         }
         let source = self.filter_expr(valid)?;
         let mut expr = format!("Filter::ActivatedAbilityFrom(&{source})");
-        // The script names the permanent only; the print names the ability.
-        if self
-            .oracle
-            .to_ascii_lowercase()
-            .contains("target loyalty ability")
-        {
+        if loyalty {
             expr = format!("Filter::And(&[Filter::LoyaltyAbility, {expr}])");
         }
         let name = self.body.filter_static("TARGET", &expr);
@@ -2648,7 +2667,14 @@ impl Tx<'_> {
             // who cast it, read off the cast (CR 112.2: the player who put
             // it on the stack). Not "each opponent", which is what the
             // hand-written cards had said (Rhystic Study).
-            "TriggeredActivator" if trigger == Some("SpellCast") => "PlayerRel::EventPlayer",
+            "TriggeredActivator"
+                if matches!(
+                    trigger,
+                    Some("SpellCast" | "AbilityCast" | "LoyaltyAbilityActivated")
+                ) =>
+            {
+                "PlayerRel::EventPlayer"
+            }
             // Whoever helped to pay for it (`lane_mixed2_helped_spell_trigger`).
             "TriggeredSpellAbility>ManaSpender.Other" if trigger == Some("SpellCastWithHelp") => {
                 "PlayerRel::EventPlayer"
@@ -2804,6 +2830,7 @@ impl Tx<'_> {
                     | "TargetSpec::AnyPlayer"
                     | "TargetSpec::AnyOpponent"
                     | "TargetSpec::PlayerWhoAttackedThisTurn"
+                    | "TargetSpec::ActiveOpponent"
             )
         );
         let object_target = target.is_some_and(|t| {

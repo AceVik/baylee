@@ -133,6 +133,34 @@ impl ManaRun {
         self
     }
 
+    /// Rewrites every tap still to make that `to` names another action for,
+    /// and the ability the run is for with it: a granted ability whose
+    /// grantor left while an equal grant stays.
+    pub(super) fn retap(
+        &mut self,
+        to: &impl Fn(
+            ObjectId,
+            baylee_client_core::manaplan::Tap,
+        ) -> Option<baylee_client_core::manaplan::Tap>,
+    ) {
+        use baylee_client_core::manaplan::Tap;
+        let carried = self
+            .carried
+            .iter_mut()
+            .flat_map(|carried| carried.chosen.iter_mut().chain(&mut carried.suggested));
+        let plan = self.plan.iter_mut().flat_map(|plan| &mut plan.steps);
+        for step in self.steps.iter_mut().chain(carried).chain(plan) {
+            if let Some(tap) = to(step.source, step.tap) {
+                step.tap = tap;
+            }
+        }
+        if let RunEnd::Ability(index) = self.then
+            && let Some(Tap::Ability(now)) = to(self.card, Tap::Ability(index))
+        {
+            self.then = RunEnd::Ability(now);
+        }
+    }
+
     /// The action a completed plan is paying for.
     #[cfg(test)]
     #[must_use]

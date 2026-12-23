@@ -80,12 +80,38 @@ fn two_kinds_of_counters_in_one_sentence() {
 
 #[test]
 fn damage_in_one_sentence_stays_one_event() {
-    // To a player and their creatures at once: no effect here says both halves
-    // together on a target.
+    // Side by side with one amount, the player's half and their creatures'
+    // are dealt together (`resolve::damage_together`).
+    holds(
+        &sorcery(
+            "Split Fire",
+            "A:SP$ DamageAll | ValidTgts$ Player | ValidPlayers$ Targeted | ValidCards$ Creature.TargetedPlayerCtrl | NumDmg$ 3",
+        ),
+        &[
+            "&[Effect::DealDamage { amount: Amount::Fixed(3), target: TargetSpec::Player(PlayerRel::Chosen) }, Effect::DealDamageEach { amount: Amount::Fixed(3), filter: &",
+            "Filter::ControlledBy(PlayerRel::Chosen)",
+        ],
+    );
+    // An iteration that only deals damage deals all of it after its last turn.
+    for (line, deals) in [
+        (
+            "A:SP$ EachDamage | ValidTgts$ Creature.OppCtrl | DefinedDamagers$ Valid Creature.YouCtrl | Defined$ Targeted | NumDmg$ Count$CardPower",
+            "effects: &[Effect::EventObjectDealsDamageEqualToPower { target: TargetSpec::Object(&",
+        ),
+        (
+            "A:SP$ EachDamage | ValidCards$ Creature | EachToItself$ True | NumDmg$ 2",
+            "effects: &[Effect::EventObjectDealsDamage { amount: Amount::Fixed(2), target: TargetSpec::EventObject }]",
+        ),
+    ] {
+        holds(
+            &sorcery("Split Fire", line),
+            &["Effect::ForEachMatching { filter: &", deals],
+        );
+    }
+    // Neither the dealers nor the damaged may be named by the resolution.
     for bad in [
-        "A:SP$ DamageAll | ValidTgts$ Player | ValidPlayers$ Targeted | ValidCards$ Creature.TargetedPlayerCtrl | NumDmg$ 3",
-        "A:SP$ EachDamage | ValidTgts$ Creature.OppCtrl | DefinedDamagers$ Valid Creature.YouCtrl | Defined$ Targeted | NumDmg$ Count$CardPower",
-        "A:SP$ EachDamage | ValidCards$ Creature | EachToItself$ True | NumDmg$ 2",
+        "A:SP$ EachDamage | ValidCards$ Creature.IsRemembered | EachToItself$ True | NumDmg$ 2",
+        "A:SP$ DamageAll | ValidTgts$ Player | ValidPlayers$ Targeted | ValidCards$ Artifact.TargetedPlayerCtrl | NumDmg$ 3",
     ] {
         refuses(&sorcery("Split Fire", bad));
     }
@@ -357,11 +383,15 @@ fn an_unless_price_of_several_things() {
     // Two of a kind, and two things at once, are one price of several objects.
     holds(
         &toll("Discard<2/Land>"),
-        &["objects: Some((&CostPart::Discard(&Filter::LAND), 2)), life: 0,"],
+        &[
+            "cost: cost!(Discard(&Filter::LAND), Discard(&Filter::LAND)), paid: &[], unpaid: &[Effect::SacrificeSelf]",
+        ],
     );
     holds(
         &toll("Discard<2/Card> PayLife<2>"),
-        &["objects: Some((&CostPart::Discard(&Filter::Any), 2)), life: 2,"],
+        &[
+            "cost: cost!(Discard(&Filter::Any), Discard(&Filter::Any), PayLife(2)), paid: &[], unpaid: &[Effect::SacrificeSelf]",
+        ],
     );
     // One of two prices takes one `CostPart` each, and several things are none.
     let either = |cost: &str| {
@@ -1290,7 +1320,13 @@ fn a_card_exiled_from_the_hand_pays() {
             "Effect::PlayerMayPayCostThen { player: PlayerRel::You, cost: &CostPart::ExileFromHand(&",
         ],
     );
-    refuses(&saga("ExileFromHand<2/Card>"));
+    holds(
+        &saga("ExileFromHand<2/Card>"),
+        &[
+            "Effect::PlayerMayPayTogether(&PriceTogether { player: PlayerRel::You",
+            "from: CostFrom::YourHand, to: CostTo::Exile",
+        ],
+    );
 }
 
 #[test]
@@ -1584,10 +1620,15 @@ fn what_was_dealt_damage_this_way() {
         "DamageAll | Cost$ T | ValidPlayers$ Player | NumDmg$ 2",
         "SVar:Next:DB$ Scry | Defined$ You | ScryNum$ 1 | ConditionDefined$ Remembered | ConditionPresent$ Player | ConditionCompare$ GE1 | SubAbility$ Done",
     ));
-    refuses(&hit(
+    let others = read(&hit(
         all,
         "SVar:Next:DB$ Pump | Defined$ Remembered.nonBlack | NumAtt$ +5 | SubAbility$ Done",
     ));
+    let others = format!("{}{}", others.statics, others.abilities.join("\n"));
+    assert!(
+        others.contains("BLACK") || others.contains("Black"),
+        "not every creature that was dealt damage:\n{others}"
+    );
 }
 
 #[test]
@@ -2018,7 +2059,14 @@ fn each_creature_deals_damage_equal_to_its_power() {
             "effects: &[Effect::EventObjectDealsDamageEqualToPower { target: TargetSpec::PlayerOrObject(&",
         ],
     );
-    refuses(&blaze("EachToItself$ True | NumDmg$ 2"));
+    holds(
+        &blaze("EachToItself$ True | NumDmg$ 2"),
+        &[
+            "effects: &[Effect::EventObjectDealsDamage { amount: Amount::Fixed(2), target: TargetSpec::EventObject }]",
+        ],
+    );
+    // Of an amount that is no number, and to nobody.
+    refuses(&blaze("EachToItself$ True | NumDmg$ Count$CardToughness"));
     refuses(&blaze("NumDmg$ Count$CardPower"));
 }
 
@@ -2035,6 +2083,7 @@ fn a_card_that_comes_back_at_the_end_step_with_a_counter() {
                  Oracle:{{T}}: Exile target creature. At the beginning of the next end step, return that card to the battlefield under its owner's control with a flying counter on it."
             ),
         )
+        .replace("\nOracle:none.", "")
     };
     holds(&journey(""), &["&[Effect::ExileAndReturnAtEndStep]"]);
     holds(

@@ -110,7 +110,7 @@ struct Outcome {
 }
 
 fn libraries(e: &Engine<RegistryLookup>) -> [Vec<ObjectId>; 2] {
-    [P0, P1].map(|seat| e.state().zones.list(ZoneLocation::Library(seat)).to_vec())
+    [P0, P1].map(|seat| e.state().zones.list(ZoneLocation::Library(seat)).clone())
 }
 
 /// Plays `card` at the rules of `revision`; whoever is asked says `may`.
@@ -120,7 +120,7 @@ fn played(revision: u16, card: CardIndex, way: Way, may: bool) -> Outcome {
     match way {
         Way::Use(_) | Way::Dies => board.push(card),
         Way::Cast | Way::SecondMode | Way::UseFromHand(_) | Way::Upkeep | Way::Connects => {
-            hand.push(card)
+            hand.push(card);
         }
         Way::After(first) => {
             hand.push(card);

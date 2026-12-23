@@ -4779,7 +4779,24 @@ impl Tx<'_> {
         if api != "ReplaceToken" {
             return self.deny("replacement `R: Event$ CreateToken`".to_string());
         }
-        match body.take("Type").as_deref() {
+        let ty = body.take("Type");
+        if p.has("Optional") {
+            if ty.as_deref() == Some("ReplaceToken")
+                && effect_only.is_none()
+                && self
+                    .newsets_may_create_instead(
+                        p,
+                        valid_token.as_deref(),
+                        valid_player.as_deref(),
+                        body,
+                    )
+                    .is_some()
+            {
+                return Some(());
+            }
+            return self.deny("optional replacement `R: Event$ CreateToken`".to_string());
+        }
+        match ty.as_deref() {
             Some("Amount") if valid_player.is_none() && p.exhausted() => {
                 self.replace_create_token_amount(valid_token.as_deref(), body)
             }

@@ -187,6 +187,17 @@ UseShieldCounter = Use a shield counter instead of regeneration?
 # Choose damage clearing instead of another destruction replacement.
 UseDamageClearingReplacement = Replace destruction by removing all marked damage? No uses another applicable replacement.
 
+# Choose what another card does instead of a destruction. $card is its name.
+# Arguments: card
+ReplaceDestructionBy = Replace the destruction with what { $card } does? No uses another applicable replacement.
+
+# Choose which card says what unspent mana becomes. $card is its name.
+# Arguments: card
+UnspentManaBy = Change unspent mana as { $card } says instead of losing it? No uses the other effect.
+
+# A creature that enters attacking: a planeswalker or battle instead of the player.
+AttackInstead = What does it attack? Choose one of these, or none to attack the player.
+
 # Order an additive counter replacement; declining applies another replacement first.
 # Arguments: count
 ApplyAdditionalCountersNext =
@@ -212,6 +223,8 @@ UseTheOptionalAbility = This ability is optional. Use it?
 
 # Your card goes into your library: the top, or the bottom? (Subtlety)
 TopOfLibraryOrBottom = Your card goes into your library. On top? (No puts it on the bottom.)
+# Your card goes into your library: second from the top, or the bottom? (Temporal Cleansing)
+SecondFromTopOrBottom = Your card goes into your library. Second from the top? (No puts it on the bottom.)
 ClashPutOnBottom = Put the revealed card on the bottom of your library? (No leaves it on top.)
 
 # One card of a named card type into the hand, or none (Atraxa).
@@ -346,6 +359,9 @@ ArmedSuspend = Pay { $cost } and suspend
 # name at most, the badge is that wide.
 # Arguments: count
 TraySuspended = Suspended { $count }
+# The same place while a price counted in mana symbols is paid: how many of them the card has.
+# Arguments: count
+TraySymbols = Symbols: { $count }
 
 # Confirm a suspend action with no outstanding mana payment.
 ArmedSuspendNow = Suspend this card

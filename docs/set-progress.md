@@ -59,6 +59,44 @@ The earlier feedback handoff's "seven Alpha Partials" tracked only seven cards
 whose cast-only tests were backfilled, not the entire set. Its subsequent "one
 remaining" claim was incorrect. This complete inventory supersedes those counts.
 
+## The fourth bundle of the reader lanes — 2026-12-23
+
+- **237 cards enter.** 35 of them are played in a card test of their own, 15 of
+  those written by hand. The other 202 are the reader's, and the sweeps over
+  the whole pool play them. A review compared each definition with its Oracle
+  text, and `xtask oracle-check` asked once more for every printed word no part
+  of a definition answers.
+- **20 stubs and 4 cards played in part are complete** from rules revision 6
+  (`docs/protocol.md` names them). Each is played in its own test.
+- **What the reviews hold back** has its cause in `data/held-back.tsv` under
+  "Fourth bundle" and "Newest sets".
+- The union of the lanes was read over the whole corpus after each group of
+  merges and compared with the reading before it: no script was lost, and no
+  finished card reads differently without a decision.
+- The reader takes 29,713 of 34,491 scripts in full, 29,472 before. A card
+  that reads and has had no review stays out of the pool.
+- `xtask validate`: 29,432 of 29,782 cards finished, 2,753 of them
+  hand-owned and 26,679 machine-owned; 350 stubs.
+
+## The third bundle of the reader lanes — 2026-12-23
+
+- **904 cards enter**, read by the lanes for triggers, targets, statics,
+  values, effects, zones, filters and the newest sets, eleven of them written
+  by hand with a played test each. A review compared each definition with its
+  Oracle text clause by clause, and `xtask oracle-check` asked once more for
+  every printed word no part of a definition answers.
+- **41 cards that read in full are held back** by the reviews, with their
+  cause (`data/held-back.tsv`, "Third bundle").
+- **44 stubs and 24 cards played in part are complete** from rules revision 6
+  (`docs/protocol.md` names them). Each is played in its own test.
+- The union of the lanes was read over the whole corpus and compared with the
+  definitions the reviews had read, card by card: eleven are written
+  otherwise, none means anything else.
+- The reader takes 29,472 of 34,491 scripts in full, 28,377 before.
+- `xtask validate`: 29,175 of 29,545 cards finished, 2,742 of them hand-owned
+  and 26,433 machine-owned; 370 stubs.
+- 80 more precons are offered, three more of them in training.
+
 ## The second bundle of the reader lanes — 2026-12-23
 
 - **276 cards enter**, read by the lanes for zones, statics, values and tools,

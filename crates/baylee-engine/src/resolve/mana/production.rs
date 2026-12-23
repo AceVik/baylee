@@ -21,7 +21,7 @@ struct Dependency {
     mine: bool,
     mask: u8,
     context: RuleContext,
-    tapped: bool,
+    tapped: u32,
 }
 
 #[derive(Default)]
@@ -126,8 +126,8 @@ fn solve(state: &GameState, lands: &[&GameObject]) -> Vec<u8> {
         queued[provider] = false;
         let available = production[provider].types;
         for &(recipient, mask, tapped) in &dependants[provider] {
-            let output = if tapped {
-                crate::mana_rules::replace_types(state, lands[recipient], available & mask)
+            let output = if tapped > 0 {
+                crate::mana_rules::replace_types(state, lands[recipient], available & mask, tapped)
             } else {
                 available & mask
             };
@@ -151,6 +151,7 @@ fn read(state: &GameState, land: &GameObject) -> Production {
             state,
             land,
             mask(crate::casting::intrinsic_mana_colors(state, land.id)),
+            1,
         ),
         ..Production::default()
     };
@@ -228,14 +229,14 @@ fn read_ability(
                 ProductionContext {
                     rules: context,
                     acquisition,
-                    tapped: tapped_for_mana(state, ability, cost),
+                    tapped: tapped_for_mana(state, land, ability, cost, effects, context),
                 },
                 production,
             );
         }
         AbilityDef::ModalActivated { cost, modes, .. } => {
-            let tapped = tapped_for_mana(state, ability, cost);
             for mode in *modes {
+                let tapped = tapped_for_mana(state, land, ability, cost, mode.effects, context);
                 read_effects(
                     state,
                     land,
@@ -257,7 +258,7 @@ fn read_ability(
                 ProductionContext {
                     rules: context,
                     acquisition,
-                    tapped: false,
+                    tapped: 0,
                 },
                 production,
             );
@@ -266,20 +267,41 @@ fn read_ability(
     }
 }
 
-/// Whether what `ability` makes counts as tapped for mana. Only a replacement
-/// reads the answer (`mana_rules::replace_types`), so a board with none is
-/// spared walking the ability to find out.
-fn tapped_for_mana(state: &GameState, ability: &AbilityDef, cost: &baylee_cards_dsl::Cost) -> bool {
-    state.effects.may_replace_mana()
-        && cost.parts.contains(&baylee_cards_dsl::CostPart::TapSelf)
-        && ability.is_mana_ability()
+/// How much mana `ability` makes if it counts as tapped for mana, and zero
+/// otherwise. Only a replacement reads the answer
+/// (`mana_rules::replace_types`), so a board with none is spared walking the
+/// ability to find out.
+fn tapped_for_mana(
+    state: &GameState,
+    land: &GameObject,
+    ability: &AbilityDef,
+    cost: &baylee_cards_dsl::Cost,
+    effects: &[Effect],
+    context: RuleContext,
+) -> u32 {
+    if !state.effects.may_replace_mana()
+        || !cost.parts.contains(&baylee_cards_dsl::CostPart::TapSelf)
+        || !ability.is_mana_ability()
+    {
+        return 0;
+    }
+    let made = effects.iter().map(|effect| match effect {
+        Effect::AddMana { amount, .. } if *amount != Amount::DevotionToManaColor => {
+            let you = land.controller;
+            eval::amount_with_context(amount, state, you, context, Some(1))
+        }
+        _ => 1,
+    });
+    made.fold(0, u32::saturating_add).max(1)
 }
 
 #[derive(Clone, Copy)]
 struct ProductionContext {
     rules: RuleContext,
     acquisition: u64,
-    tapped: bool,
+    /// How much mana a tap makes in all, zero where nothing is tapped for it
+    /// or nothing is produced instead.
+    tapped: u32,
 }
 
 fn read_effects(
@@ -317,8 +339,8 @@ fn read_effects(
                     filter,
                     context.rules,
                 )));
-                production.types |= if context.tapped {
-                    crate::mana_rules::replace_types(state, land, available)
+                production.types |= if context.tapped > 0 {
+                    crate::mana_rules::replace_types(state, land, available, context.tapped)
                 } else {
                     available
                 };
@@ -411,8 +433,8 @@ fn read_mana(
                 }
             }
         };
-        production.types |= if context.tapped {
-            crate::mana_rules::replace_types(state, land, available)
+        production.types |= if context.tapped > 0 {
+            crate::mana_rules::replace_types(state, land, available, context.tapped)
         } else {
             available
         };

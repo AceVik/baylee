@@ -19,6 +19,44 @@ fn only_offered_targets_can_be_selected() {
     assert_eq!(i.selected().collect::<Vec<_>>(), vec![obj(1)]);
 }
 
+/// "Target player" offers no card, and a question that offers none is not
+/// one that takes any: a permanent clicked there was counted as the target
+/// ("Selected: 1/1"), took the player's place, and was refused by the engine.
+#[test]
+fn a_target_player_question_takes_no_card() {
+    let mut i = interaction(Pending::ChooseTargets {
+        player: me(),
+        options: vec![],
+        player_options: vec![me(), PlayerId::new(1)],
+        min: 1,
+        max: 1,
+        reason: TargetPrompt::Targets,
+    });
+    assert!(!i.is_selectable(obj(9)));
+    assert_eq!(i.toggle(obj(9)), SelectionOutcome::Rejected);
+    assert_eq!(i.toggle_player(PlayerId::new(1)), SelectionOutcome::Added);
+    assert_eq!(i.toggle(obj(9)), SelectionOutcome::Rejected);
+    assert_eq!(i.picks(), [Pick::Seat(PlayerId::new(1))]);
+
+    // A search that found nothing offers nothing either.
+    let mut i = interaction(Pending::ChooseCards {
+        player: me(),
+        options: vec![],
+        min: 0,
+        max: 1,
+        prompt: ChoicePrompt::Generic,
+        total: None,
+    });
+    assert_eq!(i.toggle(obj(9)), SelectionOutcome::Rejected);
+
+    // The own hand is the one list the engine leaves unsaid.
+    let mut i = interaction(Pending::DiscardChoice {
+        player: me(),
+        count: 1,
+    });
+    assert_eq!(i.toggle(obj(9)), SelectionOutcome::Added);
+}
+
 /// The keyboard's half of a list of cards: one key walks the offer, the
 /// other acts where it stopped. Without the second there is no way to
 /// answer a search from the keyboard at all — which is how the confirm

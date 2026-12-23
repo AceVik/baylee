@@ -48,7 +48,7 @@ pub(super) fn choose_number_ex_start(
         });
     }
     let effective_max = match pay_cost {
-        None => raw_max,
+        None => super::lane_effects2::most_to_draw(state, res, chooser_seat, raw_max, then),
         Some(VariablePayKind::Energy) => {
             let avail = u32::from(state.players[usize::from(chooser_seat.get())].energy);
             raw_max.min(avail)

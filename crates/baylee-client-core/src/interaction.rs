@@ -50,13 +50,23 @@ mod cost_choice;
 pub use cost_choice::{
     cost_choice_labels, cost_words, either_cost_branch, nonmana_price, sacrifice_words,
 };
+mod combat_and_fate;
 mod opening_hand;
+pub use combat_and_fate::asks_what_it_attacks;
+mod reselect;
+mod symbol_price;
 pub use opening_hand::{luck_offer, luck_offer_card, luck_offer_labels, luck_offer_line};
+pub use reselect::{Reselect, reselects};
+pub use symbol_price::SymbolTally;
+mod two_piles;
+pub use two_piles::{PileUse, first_pile_lies_face_down, pile_use};
 mod ending;
 pub use ending::{
     Outcome, ending_reason, loss_lines, loss_phrases, outcome, table_losses, verdict,
 };
 mod headline;
+mod library_end;
+pub use library_end::{puts_second_from_the_top, second_from_the_top_line};
 mod mulligan;
 pub mod piles;
 mod undo;
@@ -241,6 +251,9 @@ pub enum Prompt {
         /// The total power the chosen creatures have to reach, where the
         /// question states one: a teamwork cost's reason does not say it.
         power: Option<i32>,
+        /// How far the cards picked for a price counted in mana symbols reach,
+        /// which the question does not state ([`Interaction::know_the_symbols`]).
+        symbols: Option<SymbolTally>,
     },
     /// Choose targets.
     ChooseTargets {
@@ -354,6 +367,37 @@ pub enum Prompt {
         /// The card, in the pool's English.
         card: &'static str,
     },
+    /// Which creature is to attack something else, or what it attacks instead
+    /// (CR 508.7). Only [`Interaction::prompt_in`] says so: the engine's
+    /// question is a plain choice of one or none.
+    Reselect(Reselect),
+    /// Which cards lie in the face-down one of two piles, the rest being the
+    /// face-up one (CR 700.3). Only [`Interaction::prompt_in`] says so.
+    FaceDownPile {
+        /// The fewest cards.
+        min: u8,
+        /// The most.
+        max: u8,
+    },
+    /// Which of two piles, said by what becomes of it. Only
+    /// [`Interaction::prompt_in`] says so, off what resolves.
+    TakePile(PileUse),
+    /// What another card does instead of a permanent being destroyed, or
+    /// the next replacement that applies. Yes and no are the engine's.
+    ReplaceDestruction {
+        /// The card, in the pool's English.
+        card: &'static str,
+    },
+    /// Whether unspent mana becomes what this card says instead of being
+    /// lost, or what another one says. Yes and no are the engine's.
+    UnspentMana {
+        /// The card, in the pool's English.
+        card: &'static str,
+    },
+    /// Which of these a creature that enters attacking attacks, none for the
+    /// player. Only [`Interaction::prompt_in`] says so: it is read off what
+    /// the view shows the cards to be.
+    AttackInstead,
     /// A yes-or-no question.
     YesNo {
         /// What is being decided.
@@ -367,6 +411,16 @@ pub enum Prompt {
     },
     /// The game is over.
     GameOver,
+    /// Choose one target's share of damage that is prevented, which the
+    /// engine asks as it asks for a share of damage ([`Self::ChooseNumber`]).
+    PreventionShare {
+        /// Lowest legal value.
+        min: u32,
+        /// Highest legal value.
+        max: u32,
+        /// The engine's question.
+        reason: NumberPrompt,
+    },
 }
 
 /// Whose turn it is, for the one line that has to know.
@@ -576,6 +630,9 @@ pub struct Interaction {
     mode: Mode,
     /// The answer being built, in the order it was made.
     picks: Vec<Pick>,
+    /// The seat's own hand, where the question is about it
+    /// ([`Self::know_the_hand`]).
+    hand: Option<Vec<ObjectId>>,
     number: u32,
     choice_index: Option<usize>,
     /// Local detail view of this question. Never part of an answer.
@@ -585,6 +642,9 @@ pub struct Interaction {
     sent: bool,
     /// What the host says the question is about ([`Self::about`]).
     note: Option<Box<DecisionNote>>,
+    /// What a price counted in mana symbols asks for
+    /// ([`Self::know_the_symbols`]).
+    symbols: Option<symbol_price::SymbolPrice>,
 }
 
 impl Interaction {
@@ -609,8 +669,10 @@ impl Interaction {
             history: undo::History::default(),
             sent: false,
             note: None,
+            symbols: None,
             mode,
             picks: Vec::new(),
+            hand: None,
             number,
         }
     }
@@ -885,6 +947,7 @@ impl Interaction {
                 .as_ref()
                 .filter(|total| total.of == baylee_engine::choice::Measure::Power)
                 .and_then(|total| total.at_least),
+            symbols: self.symbol_tally(),
         }
     }
 
@@ -977,12 +1040,17 @@ impl Interaction {
                     card: opening_hand::luck_offer(pending).unwrap_or_default(),
                 }
             }
-            Pending::YesNo { prompt, .. } => Prompt::YesNo {
-                question: *prompt,
-                whose: None,
-            },
+            Pending::YesNo { prompt, .. } => self.yes_no_prompt(*prompt),
             Pending::GameOver(_) => Prompt::GameOver,
         }
+    }
+
+    /// A yes or no that is none of the questions with words of their own.
+    fn yes_no_prompt(&self, question: YesNoPrompt) -> Prompt {
+        combat_and_fate::named_by_its_card(&self.pending).unwrap_or(Prompt::YesNo {
+            question,
+            whose: None,
+        })
     }
 
     /// [`Self::prompt`], with whose library the question is about where
@@ -1003,18 +1071,57 @@ impl Interaction {
     /// table of Plains said neither which land nor whose.
     #[must_use]
     pub fn prompt_in(&self, view: &PlayerView) -> Prompt {
+        if self.is_mine()
+            && let Some(told) = self.told_by_the_stack(view)
+        {
+            return told;
+        }
+        if asks_what_it_attacks(&self.pending, view) {
+            return Prompt::AttackInstead;
+        }
         let mut prompt = self.prompt();
         match &mut prompt {
             Prompt::Arrange { library, .. } | Prompt::ChooseCards { library, .. } => {
                 *library = self.library_in(view);
             }
             Prompt::YesNo { whose, .. } => *whose = self.permanent_in(view),
+            Prompt::ChooseNumber { min, max, reason }
+                if matches!(reason, NumberPrompt::DivideDamage { .. })
+                    && crate::division::asked(view)
+                        == Some(crate::division::Divided::Prevention) =>
+            {
+                prompt = Prompt::PreventionShare {
+                    min: *min,
+                    max: *max,
+                    reason: *reason,
+                };
+            }
             Prompt::ChooseTargets { whose, .. } => {
                 *whose = crate::targeting::asked_for(view, &self.pending);
             }
             _ => {}
         }
         prompt
+    }
+
+    /// A question that the engine asks in a shape many effects share, said by
+    /// what is resolving.
+    fn told_by_the_stack(&self, view: &PlayerView) -> Option<Prompt> {
+        if let Pending::ChooseCards {
+            min,
+            max,
+            prompt: ChoicePrompt::FirstPile,
+            ..
+        } = &self.pending
+        {
+            return first_pile_lies_face_down(view).then_some(Prompt::FaceDownPile {
+                min: *min,
+                max: *max,
+            });
+        }
+        reselects(&self.pending, view)
+            .map(Prompt::Reselect)
+            .or_else(|| pile_use(&self.pending, view).map(Prompt::TakePile))
     }
 
     /// The one permanent this question is about, where it names one: the
@@ -1065,7 +1172,8 @@ impl Interaction {
 
     /// Whose library this question is about, when `view` shows it is
     /// another player's than the one deciding ([`Self::prompt_in`]): an
-    /// arrangement's, or a search's or a put-back's. `None` for the deciding
+    /// arrangement's, or a search's or a put-back's, or the hand the cards
+    /// go to, which is their owner's too (CR 400.3). `None` for the deciding
     /// player's own, for a question about no library, and for cards the view
     /// does not show.
     #[must_use]
@@ -1079,7 +1187,8 @@ impl Interaction {
                     | ChoicePrompt::SearchLibraryOrGraveyard
                     | ChoicePrompt::SearchLibraryTappedAndHand
                     | ChoicePrompt::PutBackOnTop
-                    | ChoicePrompt::PutOnBottom,
+                    | ChoicePrompt::PutOnBottom
+                    | ChoicePrompt::PutIntoHand,
                 ..
             } => {
                 let shown: Vec<ObjectId> = options
@@ -1124,9 +1233,9 @@ impl Interaction {
 
     /// Objects the player may touch for this choice.
     ///
-    /// An empty list with a non-idle mode means "any card in the relevant
-    /// zone": mulligan bottoming and discarding operate on the seat's own hand,
-    /// which the engine does not enumerate because it is already private.
+    /// Mulligan bottoming and discarding name none: they are about the seat's
+    /// own hand, which the engine does not enumerate because it is already
+    /// private. Any other empty list means what it says ("target player").
     #[must_use]
     pub fn selectable(&self) -> &[ObjectId] {
         match &self.mode {
@@ -1174,13 +1283,14 @@ impl Interaction {
 
     /// Whether an object may be selected.
     ///
-    /// Choices whose options the engine leaves implicit (the seat's own hand)
-    /// accept anything; every enumerated choice accepts only what was offered.
+    /// Choices whose options the engine leaves implicit accept a card of the
+    /// seat's own hand ([`Self::know_the_hand`]); every enumerated choice
+    /// accepts only what was offered.
     #[must_use]
     pub fn is_selectable(&self, id: ObjectId) -> bool {
         match &self.mode {
             Mode::Objects { options, max, .. } => {
-                *max > 0 && (options.is_empty() || options.contains(&id))
+                *max > 0 && (options.contains(&id) || self.is_in_the_hand(id))
             }
             Mode::Arrange(arrangement) => arrangement.dealt().contains(&id),
             // Combat accepts both halves of a pair: the creature being
@@ -1220,6 +1330,27 @@ impl Interaction {
             }
             _ => false,
         }
+    }
+
+    /// Tells a question about the seat's own hand which cards that is: the
+    /// engine names none. Unsaid, any card is taken for one of them, and the
+    /// answer with a permanent in it comes back as illegal.
+    pub fn know_the_hand(&mut self, hand: impl IntoIterator<Item = ObjectId>) {
+        self.hand = Some(hand.into_iter().collect());
+    }
+
+    /// Whether the engine leaves the options implicit and `id` is one.
+    fn is_in_the_hand(&self, id: ObjectId) -> bool {
+        matches!(
+            self.pending,
+            Pending::MulliganBottom { .. } | Pending::DiscardChoice { .. }
+        ) && self.hand.as_ref().is_none_or(|hand| hand.contains(&id))
+    }
+
+    /// Whether the question offers a seat as an answer ("target player").
+    #[must_use]
+    pub fn offers_seats(&self) -> bool {
+        matches!(&self.mode, Mode::Objects { player_options, .. } if !player_options.is_empty())
     }
 
     /// Whether the question this seat is answering picks among objects and
@@ -2237,10 +2368,15 @@ impl Interaction {
     /// crew's total power, one creature blocking an attacker with menace.
     /// `None` while the answer is incomplete or keeps every bound; the
     /// table shows the reason beside a confirm it holds back.
+    ///
+    /// A price short of its mana symbols is held back as well, though the
+    /// engine would take it and ask for the rest ([`Self::know_the_symbols`]).
     #[must_use]
     pub fn answer_fault(&self) -> Option<AnswerFault> {
-        self.answer()
-            .and_then(|answer| self.pending.answer_fault(&answer))
+        let answer = self.answer()?;
+        self.pending
+            .answer_fault(&answer)
+            .or_else(|| self.short_of_symbols().then_some(AnswerFault::TotalTooLow))
     }
 
     /// Builds the action for the current answer, if it is complete and
@@ -2251,8 +2387,7 @@ impl Interaction {
         if !self.is_mine() {
             return None;
         }
-        self.answer()
-            .filter(|answer| self.pending.answer_fault(answer).is_none())
+        self.answer().filter(|_| self.answer_fault().is_none())
     }
 
     /// The action the current picks make, once they are complete by their

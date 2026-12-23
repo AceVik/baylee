@@ -113,6 +113,9 @@ impl Tx<'_> {
             None if !p.has("ValidSA") => "Card".to_string(),
             None => return self.deny("a `SpellCast` trigger with no `ValidCard$`".to_string()),
         };
+        if valid == "Card.prepared" {
+            return self.lane_effects2_prepared_spell(p);
+        }
         let valid = self.lane_filters_played_card(valid);
         // The same sentence, refused a second way: a cast trigger
         // is one whatever zone it claims.
@@ -494,6 +497,9 @@ impl Tx<'_> {
             ".YouDontCtrl" => "PlayerRel::EachOtherPlayer",
             _ => unreachable!("player relation was checked above"),
         };
+        if self.is_spell_cast_at(targets_valid, p) {
+            return self.spell_cast_at_trigger(valid, who, whose, targets_valid, only);
+        }
         let mut targets_you = false;
         let mut obj_alts = Vec::new();
         for alt in targets_valid.split(',').map(str::trim) {
@@ -677,9 +683,12 @@ impl Tx<'_> {
             Some("Opponent" | "Player.Opponent") => "PlayerRel::EachOpponent",
             Some(other) => return self.deny(format!("an `AbilityCast` trigger by `{other}`")),
         };
-        let valid_sa = p.take("ValidSA");
+        let mut valid_sa = p.take("ValidSA");
+        let (who, removed) = super::lane_faults::loyalty_words(&mut valid_sa, who);
         let is_loyalty = valid_sa.as_deref() == Some("Activated.Loyalty");
+        let is_power_up = valid_sa.as_deref() == Some("Activated.PowerUp");
         let (tap_cost, mana_ability) = match valid_sa.as_deref() {
+            _ if is_power_up => ("None", "None"),
             None | Some("SpellAbility" | "Activated" | "Activated.Loyalty") => ("None", "None"),
             Some("SpellAbility.!ManaAbility" | "Activated.!ManaAbility") => ("None", "Some(false)"),
             Some("SpellAbility.ManaAbility" | "Activated.ManaAbility") => ("None", "Some(true)"),
@@ -711,7 +720,17 @@ impl Tx<'_> {
                 format!("&{}", self.body.filter_static("TRIGGER", &expr))
             }
         };
-        if is_loyalty {
+        if is_power_up {
+            Some(format!(
+                "Trigger::SpellOrAbility {{ who: {who}, spell: None, ability: Some(ActivatedUse {{ \
+                 source: {filter}, loyalty: None, mana: None, with_x: false, \
+                 kind: Some(ActivatedAbilityKind::PowerUp) }}) }}"
+            ))
+        } else if let Some(removed) = removed {
+            Some(format!(
+                "Trigger::LoyaltyAbilityActivatedFor {{ filter: {filter}, who: {who}, removed: {removed} }}"
+            ))
+        } else if is_loyalty {
             Some(format!(
                 "Trigger::LoyaltyAbilityActivated {{ filter: {filter}, who: {who} }}"
             ))
@@ -873,6 +892,7 @@ impl Tx<'_> {
     /// `CombatDamage$ False` is "noncombat damage", its own sentence and
     /// never "any damage": a recipient whose noncombat trigger the DSL does
     /// not have is refused, not widened.
+    #[allow(clippy::too_many_lines)] // one arm per recipient
     pub(super) fn damage_trigger(&mut self, p: &mut Params, once: bool) -> Option<String> {
         let target = p.take("ValidTarget");
         let source = p.take("ValidSource");
@@ -920,6 +940,10 @@ impl Tx<'_> {
         }
         let combat = damage == DamageHeard::Combat;
         match (target, combat) {
+            // The card says "an opponent", its script does not (Kediss).
+            (Some("Player"), true) if self.lane_faults_only_an_opponent() => {
+                Some(format!("Trigger::DealsCombatDamageToOpponent({filter})"))
+            }
             (Some("Player"), true) => Some(format!("Trigger::DealsCombatDamageToPlayer({filter})")),
             (Some("Player,Planeswalker" | "Planeswalker,Player"), true) => Some(format!(
                 "Trigger::DealsCombatDamageToPlayerOrPlaneswalker({filter})"
@@ -970,11 +994,7 @@ impl Tx<'_> {
                     "Trigger::DealsDamageToObject {{ source: {filter}, recipient: {recipient} }}"
                 ))
             }
-            (other, _) => self.deny(format!(
-                "damage dealt to `{}`{}",
-                other.unwrap_or("anything"),
-                if combat { " in combat" } else { "" }
-            )),
+            (other, _) => self.damage_to_another(other, combat, &filter),
         }
     }
 
@@ -1277,6 +1297,9 @@ impl Tx<'_> {
                 };
                 Some(format!("Trigger::GaveGift({who})"))
             }
+            "ChangesZoneAll" if p.peek("ValidCause") == Some("SpellAbility.YouCtrl") => {
+                self.lane_effects2_exiled_from_library(p)
+            }
             "ChangesZoneAll" => self.changes_zone_all_trigger(p),
             "Sacrificed" => self.sacrificed_trigger(p),
             "Attacked" => self.player_attacked_trigger(p),
@@ -1290,9 +1313,11 @@ impl Tx<'_> {
             "Firebend" | "Firebends" => self.firebends_trigger(p),
             "UnlockDoor" => self.unlock_door_trigger(p, zone_taken),
             "DayTimeChanges" => Some("Trigger::DayNightChanges".to_string()),
-            "FacesDilemma" | "Connives" | "CounterPlayerAddedAll" | "DamageAll" => {
-                self.lane_triggers_event(mode, p)
-            }
+            "FacesDilemma"
+            | "Connives"
+            | "CounterPlayerAddedAll"
+            | "DamageAll"
+            | "SpellAbilityCast" => self.lane_triggers_event(mode, p),
             "TapAll" => self.lane_triggers2_tap_all_trigger(p),
             "CounterAddedAll" => self.lane_triggers2_counters_together(p),
             // Written by [`Self::lane_triggers2_triggered`] itself.
@@ -2087,6 +2112,9 @@ impl Tx<'_> {
         let Some(valid) = p.take("ValidCard") else {
             return self.deny("a `LandPlayed` trigger with no `ValidCard$`".to_string());
         };
+        if p.has("Origin") {
+            return self.zones2_land_played_from(p, &valid);
+        }
         match valid.as_str() {
             "Land" => Some("Trigger::PlaysLand(PlayerRel::EachPlayer)".to_string()),
             "Land.YouCtrl" => Some("Trigger::PlaysLand(PlayerRel::You)".to_string()),
@@ -2230,9 +2258,12 @@ impl Tx<'_> {
         let attacked_target = p.take("AttackedTarget");
         if let Some(amount_raw) = p.take("ValidAttackersAmount") {
             if attacked_target.is_some() || attacking_player.as_deref() != Some("You") {
-                return self.deny(format!(
-                    "`AttackersDeclared` with `ValidAttackersAmount$ {amount_raw}`"
-                ));
+                return self.attackers_number_trigger(
+                    valid_attackers.as_deref(),
+                    attacking_player.as_deref(),
+                    attacked_target.as_deref(),
+                    &amount_raw,
+                );
             }
             if let Some(exact) = Self::attack_with_exactly(&amount_raw, valid_attackers.as_deref())
             {
@@ -2509,12 +2540,22 @@ impl Tx<'_> {
 
     /// `T:Mode$ TurnFaceUp` — "when this permanent is turned face up"
     /// (`Trigger::TurnedFaceUp`, CR 708.8). Only `ValidCard$ Card.Self` maps to
-    /// [`baylee_cards_dsl::Trigger::TurnedFaceUp`]; triggers watching other
-    /// permanents have no DSL variant and stay refused.
+    /// [`baylee_cards_dsl::Trigger::TurnedFaceUp`]; triggers that watch other
+    /// permanents carry a filter (`Trigger::TurnedFaceUpMatching`).
+    ///
+    /// Scripts since 12.2026 add `inZoneBattlefield` to that filter. The engine
+    /// turns only permanents face up, and a permanent is on the battlefield
+    /// (CR 110.1), so the word says nothing new and both spellings are read
+    /// alike.
     fn turn_face_up_trigger(&mut self, p: &mut Params, zoned: bool) -> Option<String> {
         let Some(valid) = p.take("ValidCard") else {
             return self.deny("a `TurnFaceUp` trigger with no `ValidCard$`".to_string());
         };
+        let valid = valid
+            .split(',')
+            .map(super::cost_modifiers::strip_in_zone_battlefield)
+            .collect::<Vec<_>>()
+            .join(",");
         if valid != "Card.Self" {
             return self
                 .wave18c_turn_face_up_matching(p, zoned, &valid)
@@ -3268,7 +3309,11 @@ impl Tx<'_> {
             let mut intervening = Vec::new();
             for (is_trig, clause) in tagged_clauses {
                 if is_trig {
-                    once_clauses.push(clause);
+                    // What is asked once anyway needs no second wrapping.
+                    let once = clause
+                        .strip_prefix("Condition::TriggerOnly(&")
+                        .and_then(|inner| inner.strip_suffix(')'));
+                    once_clauses.push(once.unwrap_or(&clause).to_string());
                 } else {
                     intervening.push(clause);
                 }
@@ -3440,24 +3485,27 @@ impl Tx<'_> {
         // the `MayDo` rather than sitting inside it, which would ask twice.
         // Generic mana only: a coloured price or a non-mana cost is another
         // payment the effect cannot take, and stays unclaimed.
-        let (body, price) =
-            if may_decider.is_some() || self.wave29c_is_sac_dependent_ab_dig_until(&body) {
-                (body, None)
-            } else {
-                let prev_dies_self = std::mem::replace(
-                    &mut self.is_dies_self_trigger,
-                    trigger == "Trigger::Dies(&Filter::This)",
-                );
-                self.is_own_burial_trigger = trigger.starts_with("Trigger::PutIntoGraveyard ")
-                    && trigger.contains("&Filter::This");
-                let parsed = self.optional_trigger_price(&body);
-                self.is_dies_self_trigger = prev_dies_self;
-                self.is_own_burial_trigger = false;
-                match parsed {
-                    Some((stripped, price)) => (stripped, Some(price)),
-                    None => (body, None),
-                }
-            };
+        let (body, price) = if may_decider.is_some()
+            || self.wave29c_is_sac_dependent_ab_dig_until(&body)
+        {
+            (body, None)
+        } else {
+            let prev_dies_self = std::mem::replace(
+                &mut self.is_dies_self_trigger,
+                trigger == "Trigger::Dies(&Filter::This)",
+            );
+            self.is_own_burial_trigger = trigger.starts_with("Trigger::PutIntoGraveyard ")
+                && trigger.contains("&Filter::This");
+            self.damage_trigger_binds_source = Self::wave28b_trigger_binds_damage_source(&trigger);
+            let parsed = self.optional_trigger_price(&body);
+            self.damage_trigger_binds_source = false;
+            self.is_dies_self_trigger = prev_dies_self;
+            self.is_own_burial_trigger = false;
+            match parsed {
+                Some((stripped, price)) => (stripped, Some(price)),
+                None => (body, None),
+            }
+        };
         let (body, mandatory_sac_self) = if !may && price.is_none() && may_decider.is_none() {
             match Self::strip_mandatory_sac_self_trigger(&body) {
                 Some(stripped) => (stripped, true),
@@ -3475,6 +3523,7 @@ impl Tx<'_> {
         {
             cp.drop_prose();
             let random = self.lane_effects2_random_mode(&mut cp)?;
+            let at_random = !random.is_empty();
             let restriction = match cp.take("ChoiceRestriction").as_deref() {
                 None => random,
                 Some(_) if !random.is_empty() => {
@@ -3493,6 +3542,9 @@ impl Tx<'_> {
             };
             let up_to_one = Self::values_modal_trigger_up_to_one(&mut cp, &restriction);
             let several = self.several_trigger_modes(&mut cp, &choices, &trigger)?;
+            if at_random && !matches!(several, Choice::One) {
+                return self.deny("several modes at random".to_string());
+            }
             if let Some(key) = cp.first_key() {
                 return self.deny(format!("unclaimed parameter `Charm.{key}`"));
             }
@@ -3546,6 +3598,8 @@ impl Tx<'_> {
         self.trigger_changes_zone_to_graveyard_or_exile =
             trigger.starts_with("Trigger::DiesOrExiled(");
         self.trigger_blocks_creature = trigger.starts_with("Trigger::BlocksCreature(");
+        self.counters_put_by_you =
+            trigger.starts_with("Trigger::CountersPut { by: PlayerRel::You,");
         self.damage_trigger_binds_source = Self::wave28b_trigger_binds_damage_source(&trigger)
             || super::lane_triggers::binds_damage_source(&trigger);
         self.damage_trigger_binds_single_source =
@@ -3553,7 +3607,8 @@ impl Tx<'_> {
                 || super::lane_triggers::binds_damage_source(&trigger);
         self.damage_trigger_binds_player = Self::wave28b_trigger_binds_damage_player(&trigger)
             || super::lane_triggers::binds_damaged_player(&trigger);
-        self.damage_trigger_finds_sources = trigger.starts_with("Trigger::DamageAtOnce {");
+        self.damage_trigger_finds_sources = trigger.starts_with("Trigger::DamageAtOnce {")
+            || trigger.starts_with("Trigger::SpellCastAt {");
         self.damage_trigger_is_combat =
             trigger.contains("CombatDamage") || trigger.contains("combat: Some(true)");
         self.becomes_target_binds_target =
@@ -3566,7 +3621,7 @@ impl Tx<'_> {
             &price,
             Some(OptionalTriggerPrice::CostPart(p))
                 if p.starts_with("Sacrifice(") && p != "Sacrifice(&Filter::This)"
-        );
+        ) || matches!(&price, Some(OptionalTriggerPrice::Together(p)) if p.sacrifices_the_event());
         self.cost_discards_single_for_cost = matches!(
             &price,
             Some(OptionalTriggerPrice::CostPart(p)) if p.starts_with("Discard(")
@@ -3591,15 +3646,22 @@ impl Tx<'_> {
         };
         let saved_statics = self.body.statics.len();
         let saved_unclaimed = self.unclaimed.borrow().clone();
+        self.reflexive_ability = None;
+        self.reflexive_may_follow = true;
         let mut chain_ok = if self.wave29c_is_sac_dependent_ab_dig_until(&body) {
             self.wave29c_trigger_sac_dig_until(&body, &mut chain)
         } else if is_exact_attack {
             self.exact_attackers_chain(&body, &mut chain)
         } else if self.takes_a_discarded_card(&body) {
             self.discarded_card_chain(&body, &mut chain)
+        } else if body.contains("RememberRevealedPlayer$ True") && body.contains("$ Draw<") {
+            self.lane_effects2_may_draw(&body, &mut chain)
+        } else if trigger.starts_with("Trigger::ExiledFromLibraryBy") {
+            self.lane_effects2_play_those_cards(&body, &mut chain)
         } else {
             self.chain(&body, &mut chain)
         };
+        self.reflexive_may_follow = false;
         if chain_ok.is_none() && is_attackers_at_target {
             let mut at_chain = Chain::default();
             let after_first_statics = self.body.statics.len();
@@ -3635,7 +3697,7 @@ impl Tx<'_> {
                 *self.unclaimed.borrow_mut() = after_first_unclaimed;
             }
         }
-        if chain_ok.is_none() && !may && price.is_none() && !mandatory_sac_self {
+        if chain_ok.is_none() && Self::lane_shield_behind(price.as_ref()) && !mandatory_sac_self {
             let mut div_chain = Chain::default();
             let after_prev_statics = self.body.statics.len();
             let after_prev_unclaimed = self.unclaimed.borrow().clone();
@@ -3811,6 +3873,7 @@ impl Tx<'_> {
                     "ExileTopMayCast",
                     "ExileTopWithPermission",
                     "GrantLinkedExilePermission",
+                    "GrantFoundExilePermission",
                     "DiscardUpToThenDraw",
                     "MillMayTakeOne",
                     "ChooseExiledToPlay",
@@ -3901,18 +3964,25 @@ impl Tx<'_> {
         // a bare `TapOrUntap` already wraps its toggle in `MayDo`.
         // An `OptionalDecider$ You` beside a line that asks you by itself is
         // that one decision as well (Isochron Scepter's imprint).
+        // Where the effect happens unless you pay (`PlayerMayPay…Or`), "you may"
+        // is a decision of its own.
+        let pays_to_have_it = |e: &str| {
+            e.strip_prefix("Effect::PlayerMayPay")
+                .and_then(|rest| rest.split_once(" {"))
+                .is_some_and(|(kind, _)| kind.contains("Then"))
+        };
         let asks_already = ((may_from_prose
             || optional_flag == Some(true)
             || trigger.starts_with("Trigger::PutIntoGraveyard "))
-            && chain.effects.iter().all(|e| {
-                e.starts_with("Effect::MayDo {") || e.starts_with("Effect::PlayerMayPay")
-            }))
+            && chain
+                .effects
+                .iter()
+                .all(|e| e.starts_with("Effect::MayDo {") || pays_to_have_it(e)))
             || (may
                 && may_decider.is_none()
                 && chain.effects.iter().all(|e| {
                     e.starts_with("Effect::MayDo {")
-                        || (e.starts_with("Effect::PlayerMayPay")
-                            && e.contains("player: PlayerRel::You,"))
+                        || (pays_to_have_it(e) && e.contains("player: PlayerRel::You,"))
                 }))
             || (chain.effects.len() == 1
                 && (chain.effects[0] == "Effect::MayDo { effects: &[Effect::ToggleTapTarget] }"
@@ -4043,8 +4113,7 @@ impl Tx<'_> {
                 return Some(());
             }
         }
-        self.body.abilities.push(ability);
-        Some(())
+        self.push_with_its_reflexive(ability)
     }
 
     /// Strips `Cost$ Mandatory Sac<1/CARDNAME>` from a trigger-executed `AB$`
@@ -4627,14 +4696,15 @@ impl Tx<'_> {
         } else {
             None
         };
-        if p.has("Announce")
+        let number = if p.has("Announce")
             || p.has("AnnounceMax")
             || p.has("RememberSVarAmount")
             || p.has("TriggerAmount")
         {
-            return self
-                .deny("an `ImmediateTrigger` with announced or remembered amount".to_string());
-        }
+            Some(self.reflexive_number(p)?)
+        } else {
+            None
+        };
         let optional = match p.take("OptionalDecider").as_deref() {
             None => false,
             Some("You") => true,
@@ -4645,6 +4715,8 @@ impl Tx<'_> {
         let done_this_way = p.peek("ConditionPresent").map(str::to_string);
         let (when, once, extra_cond) = if let Some((when, extra)) = counted {
             (when, true, extra)
+        } else if let Some(number) = &number {
+            (number.when(), true, None)
         } else if matches!(
             p.peek("ConditionDefined"),
             Some("Remembered" | "RememberedLKI")
@@ -4705,7 +4777,18 @@ impl Tx<'_> {
             .replace(self.lane_filter_reflexive_player());
         let counts = done_this_way.filter(|_| once && when.starts_with("ReflexiveWhen::ThisWay("));
         let saved_counts = std::mem::replace(&mut self.reflexive_counts_this_way, counts);
-        let body = self.parse_delayed_body(p, None, optional);
+        let saved_kept = self.reflexive_kept.replace(super::lane_reflexive::Kept {
+            number: when.starts_with("ReflexiveWhen::Number(")
+                || (once && when.starts_with("ReflexiveWhen::ThisWay(")),
+            one_card: once && Self::reflexive_moves_one_card(&when, chain),
+        });
+        let modes = self.reflexive_modes(p, optional);
+        let body = match &modes {
+            Ok(Some(modes)) => Some((modes.clone(), None)),
+            Ok(None) => self.parse_delayed_body(p, None, optional),
+            Err(()) => None,
+        };
+        self.reflexive_kept.set(saved_kept);
         let keeps_player = self.lane_filter_reflexive_player.replace(saved_player)
             == Some(super::lane_filter::ReflexivePlayer::DamagedAsked);
         self.reflexive_counts_this_way = saved_counts;
@@ -4745,10 +4828,21 @@ impl Tx<'_> {
             return self.deny(format!("unclaimed parameter `ImmediateTrigger.{key}`"));
         }
         let targets_expr = targets.map_or_else(|| "None".to_string(), |req| format!("Some({req})"));
-        Some(format!(
+        if let Ok(Some(modes)) = modes {
+            let effect = self.reflexive_with_modes(&when, once, &cond, remember, &modes)?;
+            return Some(match number {
+                Some(number) => number.behind_its_price(effect),
+                None => effect,
+            });
+        }
+        let trigger = format!(
             "Effect::ReflexiveTrigger {{ when: {when}, once: {once}, condition: {cond}, \
              targets: {targets_expr}, remember: {remember}, effects: &[{effects}] }}"
-        ))
+        );
+        Some(match number {
+            Some(number) => number.behind_its_price(trigger),
+            None => trigger,
+        })
     }
 
     /// Whether every `DelayTriggerRemembered` in the `Execute$` chain `exec`
@@ -4777,12 +4871,22 @@ impl Tx<'_> {
 
     fn immediate_remembered_when(&mut self, p: &mut Params, chain: &Chain) -> Option<String> {
         p.take("ConditionDefined");
-        if !matches!(p.take("ConditionCompare").as_deref(), None | Some("GE1")) {
+        let last = Self::what_was_done(chain)?;
+        let may = "Effect::MayDo { effects: &[Effect::DiscardForPlayers {";
+        if chain.effects.iter().any(|effect| effect.starts_with(may))
+            && !self.oracle.is_empty()
+            && !self.zones_prints(&["may discard"])
+        {
+            return self.deny("a discard the print does not leave open".to_string());
+        }
+        let compare = p.take("ConditionCompare");
+        // "Exactly one" of an instruction that moves one is "one or more".
+        let one_is_all = compare.as_deref() == Some("EQ1") && Self::moves_one_card(last);
+        if !matches!(compare.as_deref(), None | Some("GE1")) && !one_is_all {
             return self
                 .deny("an `ImmediateTrigger` with unsupported `ConditionCompare$`".to_string());
         }
         let cond_valid = p.take("ConditionPresent")?;
-        let last = chain.effects.last()?;
         let zone_filter = |this: &mut Self, in_zone: bool| -> Option<String> {
             if cond_valid == "Card" {
                 return Some("&Filter::Any".to_string());
@@ -4835,7 +4939,10 @@ impl Tx<'_> {
                 "ReflexiveWhen::ThisWay(ThisWay::ExiledFromBattlefield({f}))"
             ));
         }
-        if last.starts_with("Effect::ExileTop {") {
+        if last.starts_with("Effect::ExileTop {")
+            || last.starts_with("Effect::ExileTopWithPermission {")
+            || last.starts_with("Effect::ExileTopToPlay {")
+        {
             let f = zone_filter(self, true)?;
             return Some(format!(
                 "ReflexiveWhen::ThisWay(ThisWay::ExiledFromLibrary({f}))"
@@ -5541,6 +5648,7 @@ impl Tx<'_> {
                 "Card.Self+!IsSuspected" | "Card.Self+!suspected" => {
                     Some(("Condition::IsSuspected", false))
                 }
+                "Card.Self+harnessed" => Some(("Condition::IsHarnessed", true)),
                 "Card.Self+IsSolved" | "Card.Self+solved" => Some(("Condition::IsSolved", true)),
                 "Card.Self+!IsSolved" | "Card.Self+!solved" => Some(("Condition::IsSolved", false)),
                 "Card.YouCtrl+IsRingbearer"
@@ -5562,11 +5670,11 @@ impl Tx<'_> {
             p.take("PresentZone");
             p.take("PresentCompare");
             return Some(if positive {
-                if base == "Condition::IsSolved" {
+                if matches!(base, "Condition::IsSolved" | "Condition::IsHarnessed") {
                     // CR 720.3c / CR 113.7a: "Solved —" grants the triggered
                     // ability while solved rather than gating resolution on an
                     // intervening-if clause.
-                    "Condition::TriggerOnly(&Condition::IsSolved)".to_string()
+                    format!("Condition::TriggerOnly(&{base})")
                 } else {
                     base.to_string()
                 }
@@ -5638,6 +5746,7 @@ impl Tx<'_> {
             | "Connives"
             | "CounterPlayerAddedAll"
             | "CounterAddedAll"
+            | "SpellAbilityCast"
             | "DamageAll" => true,
             "AbilityCast" => !p
                 .peek("ValidCard")
@@ -7567,7 +7676,7 @@ impl Tx<'_> {
         ))
     }
 
-    fn effect_phase_delayed_trigger(
+    pub(super) fn effect_phase_delayed_trigger(
         &mut self,
         tp: &mut Params,
         dur_raw: Option<&str>,

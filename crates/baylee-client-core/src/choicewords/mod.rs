@@ -15,14 +15,17 @@
 //! function, so a player and a model are told the same.
 
 mod asked;
+#[cfg(any(test, feature = "test-support"))]
+pub mod pool;
 mod sides;
 mod words;
 
 use baylee_cards::lines::face_modes;
-use baylee_core::ids::{CardIndex, ObjectId};
+use baylee_cards_dsl::{AbilityDef, Effect};
+use baylee_core::ids::{AbilityRef, CardIndex, ObjectId};
 use baylee_engine::choice::{CastModeDesc, CastModeKind};
 use baylee_engine::engine::DecisionNote;
-use baylee_view::{PlayerView, StackItem};
+use baylee_view::{PlayerView, RulesFace, StackItem};
 
 use crate::i18n::Lang;
 use asked::Options;
@@ -56,7 +59,16 @@ pub fn option_words(
         let modes = printed_modes(card, face);
         offered.iter().all(|i| *i < modes)
     };
-    if resolving.is_none() && holder.is_some_and(announces) {
+    // A permanent spell announces no mode: what it asks on the stack is what it
+    // enters as, whatever modes an ability of the permanent prints.
+    let enters = |(card, face)| {
+        !entering(card, face).is_empty()
+            && view
+                .stack
+                .iter()
+                .any(|item| item.id == object && item.stack_item == Some(StackItem::Spell))
+    };
+    if resolving.is_none() && holder.is_some_and(|it| announces(it) && !enters(it)) {
         return None;
     }
     let one_reading = |choices: Vec<Options>| {
@@ -122,12 +134,16 @@ fn whole_face(card: CardIndex, face: usize) -> Vec<Options> {
     choices
 }
 
-/// What the ability at `index` of `token`'s printed list asks.
-fn token_ability(token: u16, index: u32) -> Option<Vec<Options>> {
+/// The ability at `index` of `token`'s printed list.
+fn listed_by_token(token: u16, index: u32) -> Option<&'static AbilityDef> {
     baylee_cards::tokens::by_token_id(token)?
         .abilities
         .get(usize::try_from(index).ok()?)
-        .map(asked::as_it_resolves)
+}
+
+/// What the ability at `index` of `token`'s printed list asks.
+fn token_ability(token: u16, index: u32) -> Option<Vec<Options>> {
+    listed_by_token(token, index).map(asked::as_it_resolves)
 }
 
 /// What the ability `note` names asks: the one that is resolving, by the
@@ -147,13 +163,70 @@ fn named_ability(note: &DecisionNote) -> Option<Vec<Options>> {
         .map(asked::as_it_resolves)
 }
 
-/// What the ability on top of the stack asks, when `object` is its source:
-/// an ability stays on the stack while it resolves (CR 608.2n), and nothing
+/// The one ability a stack row names by its handle. A grant is read off the
+/// face that grants it, which the row names beside the holder's handle, and
+/// so is a handle that counts another list than one face's (a Room's,
+/// CR 709.5): both are `None`, and only the face is known.
+fn exactly(ability: Option<AbilityRef>, printed: RulesFace) -> Option<&'static AbilityDef> {
+    let named = ability.filter(|named| named.is_listed_ability() && named.card == printed.card)?;
+    baylee_cards::by_index(printed.card)
+        .filter(|def| !def.has_shared_type_line())?
+        .abilities_for_face(usize::from(printed.face))
+        .get(usize::try_from(named.index).ok()?)
+}
+
+/// Every instruction that what is on top of the stack may carry out. That is
+/// what is resolving, and what a question asked now is about: a spell and an
+/// ability stay on the stack while they resolve (CR 608.2n), and nothing
 /// resolves but the topmost (CR 608.1).
-///
-/// A grant is read off the face that grants it, which the row names beside
-/// the holder's handle, and so is a handle that counts another list than one
-/// face's (a Room's, CR 709.5).
+pub(crate) fn topmost_instructions(view: &PlayerView) -> Vec<&'static Effect> {
+    topmost(view)
+        .into_iter()
+        .flat_map(asked::each_instruction)
+        .collect()
+}
+
+/// The ability on top of the stack, or the spell as the ability it is; more
+/// than one where the row does not say which of its card it is.
+fn topmost(view: &PlayerView) -> Vec<&'static AbilityDef> {
+    let of_face = |(card, face): (CardIndex, usize)| {
+        baylee_cards::by_index(card)
+            .into_iter()
+            .flat_map(move |def| def.abilities_for_face(face))
+    };
+    let Some(row) = view.stack.last() else {
+        return Vec::new();
+    };
+    match &row.stack_item {
+        Some(StackItem::Ability {
+            token: Some(named), ..
+        }) => listed_by_token(named.token, named.index)
+            .into_iter()
+            .collect(),
+        Some(StackItem::Ability {
+            ability,
+            rules: Some(printed),
+            ..
+        }) => exactly(*ability, *printed).map_or_else(
+            || of_face((printed.card, usize::from(printed.face))).collect(),
+            |ability| vec![ability],
+        ),
+        Some(StackItem::Spell) => holder(view, row.id)
+            .into_iter()
+            .flat_map(of_face)
+            .filter(|ability| {
+                matches!(
+                    ability,
+                    AbilityDef::Spell { .. } | AbilityDef::ModalSpell { .. }
+                )
+            })
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// What the ability on top of the stack asks, when `object` is its source
+/// ([`topmost_instructions`] says why that one).
 fn topmost_ability(view: &PlayerView, object: ObjectId) -> Option<Vec<Options>> {
     let Some(StackItem::Ability {
         source,
@@ -172,15 +245,10 @@ fn topmost_ability(view: &PlayerView, object: ObjectId) -> Option<Vec<Options>> 
         return token_ability(named.token, named.index);
     }
     let printed = (*rules)?;
-    let (card, face) = (printed.card, usize::from(printed.face));
-    let exact = ability
-        .filter(|named| named.is_listed_ability() && named.card == card)
-        .and_then(|named| {
-            let def = baylee_cards::by_index(card).filter(|def| !def.has_shared_type_line())?;
-            def.abilities_for_face(face)
-                .get(usize::try_from(named.index).ok()?)
-        });
-    Some(exact.map_or_else(|| whole_face(card, face), asked::as_it_resolves))
+    Some(exactly(*ability, printed).map_or_else(
+        || whole_face(printed.card, usize::from(printed.face)),
+        asked::as_it_resolves,
+    ))
 }
 
 #[cfg(test)]

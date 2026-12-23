@@ -104,6 +104,7 @@ pub const fn is_sheet(prompt: &Prompt) -> bool {
             | Prompt::ChooseCardName { .. }
             | Prompt::ChooseColor { .. }
             | Prompt::ChooseNumber { .. }
+            | Prompt::PreventionShare { .. }
             | Prompt::ChoosePlayer { .. }
             | Prompt::ChoosePile { .. }
             | Prompt::LegendRule

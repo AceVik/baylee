@@ -402,6 +402,19 @@ impl HeuristicAgent {
                 }
                 (!unknown).then_some(false)
             }
+            Filter::SharesNameWithCardInGraveyard(inner) => {
+                let mut unknown = false;
+                for other in view.graveyards.iter().flatten().filter(|other| {
+                    !object.name.is_empty() && other.name == object.name
+                }) {
+                    match self.filter_matches(inner, view, other, ZoneRef::Graveyard, this) {
+                        Some(true) => return Some(true),
+                        Some(false) => {}
+                        None => unknown = true,
+                    }
+                }
+                (!unknown).then_some(false)
+            }
             Filter::SharesColorWithExiledWithSource => self
                 .profile
                 .plays(crate::AIProfile::CHOSEN_AND_LINKED_FILTERS)
@@ -508,6 +521,10 @@ impl HeuristicAgent {
             }
             Filter::ControlledBy(rel) => player_rel_for_seat(self, view, object.controller, *rel, this),
             Filter::OwnedBy(rel) => player_rel_for_seat(self, view, object.owner, *rel, this),
+            Filter::AttachedToPlayer(rel) => match object.attached_player() {
+                Some(host) => player_rel_for_seat(self, view, host, *rel, this),
+                None => Some(false),
+            },
             Filter::AttackingYouOrYourPlaneswalker => {
                 attacking_you_or_planeswalker(view, object.id, you, false)
             }
@@ -605,6 +622,7 @@ impl HeuristicAgent {
             | Filter::SharesWatermarkWithSource
             | Filter::UnCard
             | Filter::Kicked
+            | Filter::PreparedSpell
             | Filter::CastUsingTeamwork
             | Filter::CastFromHand
             | Filter::WasCast
@@ -724,6 +742,8 @@ impl HeuristicAgent {
         | Filter::SharesCardTypeWithRemembered
         | Filter::SharesNameWithRemembered
         | Filter::SharesCardTypeWithReference
+        | Filter::SharesNameWithReference
+        | Filter::PowerAtMostReference
         | Filter::CastForBlitz
         | Filter::FirstMatchingSpellThisTurn(_)
         | Filter::NthMatchingSpellThisTurn(..)
@@ -1705,6 +1725,7 @@ impl HeuristicAgent {
             }
             Effect::DestroyAll { filter, .. }
             | Effect::ExileAll { filter, .. }
+            | Effect::PutAllInLibrary { filter, .. }
             | Effect::TapAll { filter }
             | Effect::ToggleTapAll { filter }
             | Effect::DealDamageEach { filter, .. } => {

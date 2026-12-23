@@ -35,6 +35,8 @@ pub mod air_response_unit;
 pub mod alacrian_jaguar;
 #[path = "dft/amonkhet_raceway.rs"]
 pub mod amonkhet_raceway;
+#[path = "dft/ancient_vendetta.rs"]
+pub mod ancient_vendetta;
 #[path = "dft/apocalypse_runner.rs"]
 pub mod apocalypse_runner;
 #[path = "dft/autarch_mammoth.rs"]
@@ -223,6 +225,8 @@ pub mod howler_s_heavy;
 pub mod howlsquad_heavy;
 #[path = "dft/hulldrifter.rs"]
 pub mod hulldrifter;
+#[path = "dft/interface_ace.rs"]
+pub mod interface_ace;
 #[path = "dft/intimidation_tactics.rs"]
 pub mod intimidation_tactics;
 #[path = "pf25/j_jonah_jameson.rs"]
@@ -277,6 +281,8 @@ pub mod migrating_ketradon;
 pub mod mindspring_merfolk;
 #[path = "dft/molt_tender.rs"]
 pub mod molt_tender;
+#[path = "dft/momentum_breaker.rs"]
+pub mod momentum_breaker;
 #[path = "dft/monument_to_endurance.rs"]
 pub mod monument_to_endurance;
 #[path = "dft/mu_yanling_wind_rider.rs"]
@@ -297,6 +303,8 @@ pub mod oildeep_gearhulk;
 pub mod on_wings_of_gold;
 #[path = "dft/ooze_patrol.rs"]
 pub mod ooze_patrol;
+#[path = "dft/oviya_automech_artisan.rs"]
+pub mod oviya_automech_artisan;
 #[path = "dft/pacesetter_paragon.rs"]
 pub mod pacesetter_paragon;
 #[path = "dft/pactdoll_terror.rs"]
@@ -309,6 +317,8 @@ pub mod peema_trailblazer;
 pub mod perilous_snare;
 #[path = "dft/plow_through.rs"]
 pub mod plow_through;
+#[path = "dft/point_the_way.rs"]
+pub mod point_the_way;
 #[path = "dft/possession_engine.rs"]
 pub mod possession_engine;
 #[path = "dft/pothole_mole.rs"]
@@ -339,6 +349,8 @@ pub mod regal_imperiosaur;
 pub mod renewed_solidarity;
 #[path = "dft/repurposing_bay.rs"]
 pub mod repurposing_bay;
+#[path = "drc/rhet_tomb_mystic.rs"]
+pub mod rhet_tomb_mystic;
 #[path = "dft/ride_s_end.rs"]
 pub mod ride_s_end;
 #[path = "dft/ripclaw_wrangler.rs"]
@@ -439,6 +451,8 @@ pub mod terrian_world_tyrant;
 pub mod the_aetherspark;
 #[path = "dft/the_last_ride.rs"]
 pub mod the_last_ride;
+#[path = "dft/the_speed_demon.rs"]
+pub mod the_speed_demon;
 #[path = "dft/thopter_fabricator.rs"]
 pub mod thopter_fabricator;
 #[path = "dft/thunderhead_gunner.rs"]

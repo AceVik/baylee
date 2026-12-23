@@ -203,6 +203,8 @@ pub mod crypt_ripper;
 pub mod cudgel_troll;
 #[path = "con_/cumber_stone.rs"]
 pub mod cumber_stone;
+#[path = "con_/cylian_sunsinger.rs"]
+pub mod cylian_sunsinger;
 #[path = "con_/dark_temper.rs"]
 pub mod dark_temper;
 #[path = "con_/darklit_gargoyle.rs"]
@@ -243,6 +245,8 @@ pub mod divine_verdict;
 pub mod djinn_of_wishes;
 #[path = "m10/doom_blade.rs"]
 pub mod doom_blade;
+#[path = "arb/double_negative.rs"]
+pub mod double_negative;
 #[path = "con_/drag_down.rs"]
 pub mod drag_down;
 #[path = "arb/dragon_appeasement.rs"]
@@ -279,6 +283,8 @@ pub mod emerald_oryx;
 pub mod emeria_angel;
 #[path = "zen/emeria_the_sky_ruin.rs"]
 pub mod emeria_the_sky_ruin;
+#[path = "arb/enigma_sphinx.rs"]
+pub mod enigma_sphinx;
 #[path = "arb/enlisted_wurm.rs"]
 pub mod enlisted_wurm;
 #[path = "m10/entangling_vines.rs"]
@@ -603,6 +609,8 @@ pub mod maelstrom_archangel;
 pub mod maelstrom_nexus;
 #[path = "arb/maelstrom_pulse.rs"]
 pub mod maelstrom_pulse;
+#[path = "arb/mage_slayer.rs"]
+pub mod mage_slayer;
 #[path = "m10/magebane_armor.rs"]
 pub mod magebane_armor;
 #[path = "arb/magefire_wings.rs"]
@@ -1161,6 +1169,8 @@ pub mod windrider_eel;
 pub mod windstorm;
 #[path = "arb/winged_coatl.rs"]
 pub mod winged_coatl;
+#[path = "zen/world_queller.rs"]
+pub mod world_queller;
 #[path = "m10/yawning_fissure.rs"]
 pub mod yawning_fissure;
 #[path = "con_/yoke_of_the_damned.rs"]

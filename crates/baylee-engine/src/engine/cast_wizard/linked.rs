@@ -144,7 +144,37 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         !casting::face_is_forbidden(&self.state, player, object, def, face)
     }
 
+    /// What `offer`, the resolution that is asking, lets `player` do with
+    /// `card`: the modes its cost allows, on the faces its filter allows.
     pub(in crate::engine) fn effect_play_options(
+        &self,
+        offer: &crate::resolve::Resolution,
+        player: PlayerId,
+        card: ObjectId,
+        cost_mode: baylee_cards_dsl::PlayCostMode,
+        cast_only: bool,
+    ) -> Result<Vec<CastModeDesc>, EngineError> {
+        let mut options = self.effect_cost_options(player, card, cost_mode, cast_only)?;
+        let object = self.state.object(card);
+        let def = object
+            .and_then(|o| o.card)
+            .and_then(|c| self.lookup.card(c.index));
+        if let Some((object, def)) = object.zip(def) {
+            options.retain(|option| {
+                let face = match option.kind {
+                    CastModeKind::PlayLandFace(face) | CastModeKind::Face(face) => face,
+                    _ => 0,
+                };
+                crate::resolve::play_cards::allows_face(&self.state, offer, object, def, face)
+            });
+            for (index, option) in options.iter_mut().enumerate() {
+                option.index = u32::try_from(index).expect("bounded cast options");
+            }
+        }
+        Ok(options)
+    }
+
+    fn effect_cost_options(
         &self,
         player: PlayerId,
         card: ObjectId,
@@ -155,7 +185,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             baylee_cards_dsl::PlayCostMode::WithoutPayingManaCost => {
                 self.immediate_free_options(player, card, cast_only)
             }
-            baylee_cards_dsl::PlayCostMode::WithoutPayingIfManaValueAtMost(most) => {
+            baylee_cards_dsl::PlayCostMode::WithoutPayingIfManaValueAtMost(most)
+            | baylee_cards_dsl::PlayCostMode::WithoutPayingWithinTotal(most) => {
                 let def = self
                     .state
                     .object(card)
@@ -178,6 +209,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 }
                 Ok(options)
             }
+            // `play_cards::start` has read the limit; unread it allows nothing.
+            baylee_cards_dsl::PlayCostMode::WithoutPayingIfManaValueWithin(_) => Ok(Vec::new()),
             baylee_cards_dsl::PlayCostMode::Normal => {
                 self.immediate_paid_options(player, card, None, false, cast_only)
             }
@@ -198,7 +231,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         cast_only: bool,
         exile_instead_of_graveyard: bool,
     ) -> Result<(), EngineError> {
-        let options = self.effect_play_options(player, card, cost_mode, cast_only)?;
+        let offer = self
+            .effect_plays
+            .last()
+            .ok_or(EngineError::IllegalAction("no offer to play a card"))?;
+        let options =
+            self.effect_play_options(&offer.resolution, player, card, cost_mode, cast_only)?;
         let (option, stage) = match options.as_slice() {
             [] => return Err(EngineError::IllegalAction("no legal play")),
             [only] => (Some(only.kind), WizardStage::XValue),
@@ -206,7 +244,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         };
         let (free, override_mana_cost, effect_cast) = match cost_mode {
             baylee_cards_dsl::PlayCostMode::WithoutPayingManaCost
-            | baylee_cards_dsl::PlayCostMode::WithoutPayingIfManaValueAtMost(_) => {
+            | baylee_cards_dsl::PlayCostMode::WithoutPayingIfManaValueAtMost(_)
+            | baylee_cards_dsl::PlayCostMode::WithoutPayingWithinTotal(_)
+            | baylee_cards_dsl::PlayCostMode::WithoutPayingIfManaValueWithin(_) => {
                 (true, None, EffectCast::Plain)
             }
             baylee_cards_dsl::PlayCostMode::Normal => (false, None, EffectCast::Plain),

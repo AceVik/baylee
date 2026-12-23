@@ -53,6 +53,7 @@ mod dependent;
 mod paired;
 #[cfg(test)]
 mod player_tests;
+mod related;
 
 pub use crate::choice::TargetRef as Aim;
 
@@ -619,13 +620,7 @@ fn bind_retarget_references(
     }
     state.bind_target_references(retarget.spell, &targets);
 
-    // Only a group that may name several targets shares anything: the first
-    // one, except where it is a single target and the second one is not.
-    let second_targets_share = state.object(retarget.spell).is_some_and(|obj| {
-        obj.target_req()
-            .is_some_and(|req| req.max <= 1 && !req.count_is_x && !req.count_is_times_kicked)
-            && obj.second_target_req().is_some_and(|req| req.max > 1)
-    });
+    let second_targets_share = crate::engine::division::second_targets_share(state, retarget.spell);
     if let Some((_, shares)) = state
         .divided
         .iter_mut()
@@ -709,6 +704,7 @@ fn can_finish(state: &GameState, retarget: &Retarget, candidate: Aim) -> bool {
     };
     if !dependent::can_finish(state, obj, retarget, candidate)
         || !paired::can_finish(state, obj, retarget, candidate)
+        || !related::can_finish(state, obj, retarget, candidate)
         || !distinct_groups_can_finish(state, obj, retarget, candidate)
     {
         return false;
@@ -1308,6 +1304,18 @@ mod tests {
     /// the second group, even where one creature is a target of both.
     #[test]
     fn shares_of_the_second_targets_follow_the_second_targets() {
+        static ABILITIES: &[baylee_cards_dsl::AbilityDef] =
+            &[baylee_cards_dsl::prelude::triggered!(
+                baylee_cards_dsl::Trigger::ETB,
+                &[baylee_cards_dsl::Effect::WithSecondTarget(&[
+                    baylee_cards_dsl::Effect::PutCountersDivided {
+                        kind: baylee_cards_dsl::CounterKind::P1P1,
+                        amount: baylee_cards_dsl::Amount::Fixed(3),
+                    }
+                ])],
+                targets = Some(TargetReq::one(TargetSpec::Object(&Filter::CREATURE))),
+                second_targets = Some(TargetReq::up_to(TargetSpec::Object(&Filter::CREATURE), 3))
+            )];
         let mut state =
             GameState::from_preset(&preset(502, &[]), &SyntheticLookup::new(vec![])).unwrap();
         let player = PlayerId::new(0);
@@ -1332,6 +1340,15 @@ mod tests {
             [a].into_iter().collect(),
             Some(TargetReq::up_to(creature, 3)),
         );
+        obj.ability = Some(crate::object::AbilityLoc {
+            card: None,
+            index: 0,
+            source: a,
+        });
+        obj.take_abilities(crate::object::AbilityList {
+            abilities: ABILITIES.into(),
+            ..crate::object::AbilityList::NONE
+        });
         state.divided.push((ability, vec![(Aim::Object(a_ref), 3)]));
         write(
             &mut state,

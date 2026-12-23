@@ -57,6 +57,9 @@ CommanderInsteadOfLibrary = 커맨더가 서고로 들어갑니다. 대신 커�
 UseRegenerationShield = 재생 보호막을 사용할까요? 아니요를 선택하면 지속물 자신의 재생을 사용하고 보호막은 유지합니다.
 UseShieldCounter = 재생 대신 방패 카운터를 사용할까요?
 UseDamageClearingReplacement = 피해 표시를 모두 제거하여 파괴를 대체할까요? 아니요를 선택하면 적용 가능한 다른 대체 효과를 사용합니다.
+ReplaceDestructionBy = { $card }의 효과로 파괴를 대체할까요? 아니요를 선택하면 적용 가능한 다른 대체 효과를 사용합니다.
+UnspentManaBy = 사용하지 않은 마나를 잃는 대신 { $card }의 효과로 바꿀까요? 아니요를 선택하면 다른 효과를 사용합니다.
+AttackInstead = 무엇을 공격할까요? 이 중 하나를 선택하거나, 선택하지 않으면 플레이어를 공격합니다.
 ApplyAdditionalCountersNext =
     다음으로 각 종류의 카운터를 { $count }개씩 추가할까요? { $count ->
        *[other] 추가 카운터
@@ -68,6 +71,7 @@ ContinueRemovingCounters =
     } 아니요를 선택하면 제거를 멈춥니다.
 UseTheOptionalAbility = 이 능력은 선택 사항입니다. 사용할까요?
 TopOfLibraryOrBottom = 카드가 서고로 들어갑니다. 맨 위에 놓을까요? (아니요를 선택하면 맨 밑에 놓습니다.)
+SecondFromTopOrBottom = 카드가 서고로 들어갑니다. 맨 위에서 두 번째에 놓을까요? (아니요를 선택하면 맨 밑에 놓습니다.)
 ClashPutOnBottom = 공개된 카드를 서고 맨 밑에 놓을까요? (아니요를 선택하면 맨 위에 둡니다.)
 TakeOneOfType = { $card_type } 카드 최대 한 장을 손으로 가져오기
 SkipTurnToUntap = 이 지속물을 언탭하기 위해 이번 턴을 건너뛸까요?
@@ -105,6 +109,7 @@ ArmedPlay = 이 카드 플레이
 ArmedActivate = 능력 활성화
 ArmedSuspend = { $cost } 지불 후 유예
 TraySuspended = 유예 { $count }
+TraySymbols = 기호 { $count }
 ArmedSuspendNow = 이 카드 유예
 ArmedForetell = { $cost } 지불 후 예고
 ArmedForetellNow = 이 카드 예고

@@ -30,6 +30,18 @@ pub(crate) fn copy_target(
     context: &DecisionContext<'_>,
 ) -> Option<PlayerAction> {
     let mods = context.copying?;
+    // Tokens that need not be copies of anything (`TokensInstead`) are not
+    // made copies of what the legend rule would take at once.
+    if context.ability_index.is_some()
+        && objects
+            .iter()
+            .all(|&id| view.object(id).is_none_or(|o| worth(view, o, mods) <= 0))
+    {
+        return Some(PlayerAction::ChooseTargets {
+            objects: vec![],
+            players: vec![],
+        });
+    }
     let best = objects.iter().copied().max_by_key(|&id| {
         (
             view.object(id).map_or(i64::MIN, |o| worth(view, o, mods)),
@@ -50,7 +62,7 @@ pub(crate) fn copy_target(
 /// two of one name under one controller, and the legend rule keeps one
 /// (CR 704.5j) — unless the copy stops being legendary, as Spark Double's
 /// does. An opponent's legend is no such problem: the rule is per player.
-fn worth(view: &PlayerView, original: &PublicObject, mods: &[CopyMod]) -> i64 {
+pub(crate) fn worth(view: &PlayerView, original: &PublicObject, mods: &[CopyMod]) -> i64 {
     let copiable = PublicObject {
         power: original.base_power,
         toughness: original.base_toughness,

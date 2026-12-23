@@ -60,6 +60,9 @@ CommanderInsteadOfLibrary = Tu comandante iría a tu biblioteca. ¿A la zona de 
 UseRegenerationShield = ¿Usar un escudo de regeneración? No usa la regeneración propia del permanente y conserva el escudo.
 UseShieldCounter = ¿Usar un contador de escudo en vez de regenerar?
 UseDamageClearingReplacement = ¿Reemplazar la destrucción quitando todo el daño marcado? No usa otro reemplazo aplicable.
+ReplaceDestructionBy = ¿Reemplazar la destrucción por lo que hace { $card }? No usa otro reemplazo aplicable.
+UnspentManaBy = ¿Cambiar el maná sin gastar como dice { $card } en vez de perderlo? No usa el otro efecto.
+AttackInstead = ¿Qué ataca? Elige uno de estos, o ninguno para atacar al jugador.
 ApplyAdditionalCountersNext =
     ¿Aplicar ahora { $count } { $count ->
         [one] contador adicional
@@ -73,6 +76,7 @@ ContinueRemovingCounters =
     }? No detiene la eliminación.
 UseTheOptionalAbility = Esta habilidad es opcional. ¿Usarla?
 TopOfLibraryOrBottom = Tu carta va a tu biblioteca. ¿Encima? (No la pone debajo).
+SecondFromTopOrBottom = Tu carta va a tu biblioteca. ¿En segundo lugar desde arriba? (No la pone debajo).
 ClashPutOnBottom = ¿Poner la carta mostrada debajo de tu biblioteca? (No la deja encima).
 TakeOneOfType = Pon hasta una carta de { $card_type } en tu mano
 SkipTurnToUntap = ¿Saltar este turno para enderezar este permanente?
@@ -110,6 +114,7 @@ ArmedPlay = Jugar esta carta
 ArmedActivate = Activar habilidad
 ArmedSuspend = Pagar { $cost } y suspender
 TraySuspended = Suspendida { $count }
+TraySymbols = Símbolos: { $count }
 ArmedSuspendNow = Suspender esta carta
 ArmedForetell = Pagar { $cost } y predecir
 ArmedForetellNow = Predecir esta carta

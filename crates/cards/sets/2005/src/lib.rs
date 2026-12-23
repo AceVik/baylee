@@ -13,6 +13,8 @@
 // What a card file names as `crate::…`.
 pub use baylee_cards_base::{filters, generated_tokens, tokens};
 
+#[path = "sok/adamaro_first_to_desire.rs"]
+pub mod adamaro_first_to_desire;
 #[path = "sok/aether_shockwave.rs"]
 pub mod aether_shockwave;
 #[path = "rav/agrus_kos_wojek_veteran.rs"]
@@ -59,6 +61,8 @@ pub mod blademane_baku;
 pub mod blazing_archon;
 #[path = "bok/blessing_of_leeches.rs"]
 pub mod blessing_of_leeches;
+#[path = "bok/blinding_powder.rs"]
+pub mod blinding_powder;
 #[path = "rav/blockbuster.rs"]
 pub mod blockbuster;
 #[path = "sok/blood_clock.rs"]
@@ -85,6 +89,8 @@ pub mod boros_swiftblade;
 pub mod bounteous_kirin;
 #[path = "rav/brainspoil.rs"]
 pub mod brainspoil;
+#[path = "psal/bramble_elemental.rs"]
+pub mod bramble_elemental;
 #[path = "rav/breath_of_fury.rs"]
 pub mod breath_of_fury;
 #[path = "sok/briarknit_kami.rs"]
@@ -121,8 +127,12 @@ pub mod char;
 pub mod charge_across_the_araba;
 #[path = "bok/child_of_thorns.rs"]
 pub mod child_of_thorns;
+#[path = "bok/chisei_heart_of_oceans.rs"]
+pub mod chisei_heart_of_oceans;
 #[path = "rav/chord_of_calling.rs"]
 pub mod chord_of_calling;
+#[path = "rav/circu_dimir_lobotomist.rs"]
+pub mod circu_dimir_lobotomist;
 #[path = "rav/civic_wayfinder.rs"]
 pub mod civic_wayfinder;
 #[path = "bok/clash_of_realities.rs"]
@@ -361,6 +371,8 @@ pub mod glimpse_the_unthinkable;
 pub mod glitterfang;
 #[path = "bok/gnarled_mass.rs"]
 pub mod gnarled_mass;
+#[path = "sok/gnat_miser.rs"]
+pub mod gnat_miser;
 #[path = "bok/goblin_cohort.rs"]
 pub mod goblin_cohort;
 #[path = "psal/goblin_fire_fiend.rs"]
@@ -571,6 +583,8 @@ pub mod kuro_s_taken;
 pub mod kyoki_sanity_s_eclipse;
 #[path = "rav/last_gasp.rs"]
 pub mod last_gasp;
+#[path = "rav/leashling.rs"]
+pub mod leashling;
 #[path = "rav/leave_no_trace.rs"]
 pub mod leave_no_trace;
 #[path = "psal/leyline_of_the_meek.rs"]
@@ -587,6 +601,8 @@ pub mod light_of_sanction;
 pub mod lightning_helix;
 #[path = "bok/loam_dweller.rs"]
 pub mod loam_dweller;
+#[path = "sok/locust_miser.rs"]
+pub mod locust_miser;
 #[path = "rav/lore_broker.rs"]
 pub mod lore_broker;
 #[path = "psal/lovisa_coldeyes.rs"]
@@ -627,6 +643,8 @@ pub mod mending_hands;
 pub mod michiko_konda_truth_seeker;
 #[path = "sok/mikokoro_center_of_the_sea.rs"]
 pub mod mikokoro_center_of_the_sea;
+#[path = "sok/minamo_scrollkeeper.rs"]
+pub mod minamo_scrollkeeper;
 #[path = "bok/minamo_sightbender.rs"]
 pub mod minamo_sightbender;
 #[path = "rav/mindmoil.rs"]
@@ -877,6 +895,8 @@ pub mod selesnya_signet;
 pub mod sell_sword_brute;
 #[path = "rav/sewerdreg.rs"]
 pub mod sewerdreg;
+#[path = "rav/shadow_of_doubt.rs"]
+pub mod shadow_of_doubt;
 #[path = "rav/shambling_shell.rs"]
 pub mod shambling_shell;
 #[path = "sok/shape_stealer.rs"]
@@ -1013,6 +1033,8 @@ pub mod tendo_ice_bridge;
 pub mod terashi_s_grasp;
 #[path = "bok/terashi_s_verdict.rs"]
 pub mod terashi_s_verdict;
+#[path = "rav/terraformer.rs"]
+pub mod terraformer;
 #[path = "psal/terramorphic_expanse.rs"]
 pub mod terramorphic_expanse;
 #[path = "psal/terrarion.rs"]
@@ -1063,6 +1085,8 @@ pub mod transluminant;
 pub mod traproot_kami;
 #[path = "rav/trophy_hunter.rs"]
 pub mod trophy_hunter;
+#[path = "sok/trusted_advisor.rs"]
+pub mod trusted_advisor;
 #[path = "psal/twilight_drover.rs"]
 pub mod twilight_drover;
 #[path = "sok/twincast.rs"]

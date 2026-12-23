@@ -63,6 +63,7 @@ impl GameState {
                     speed: 0,
                     rad: 0,
                     experience: 0,
+                    named_counters: std::collections::BTreeMap::new(),
                     enduring_story: false,
                     citys_blessing: false,
                     mana_pool: ManaPool::new(),
@@ -177,6 +178,7 @@ impl GameState {
             lasting_copies: Vec::new(),
             face_down_copied_bases: Vec::new(),
             numeric_failure: None,
+            token_offer: None,
             constrained_payments: Vec::new(),
             replacement_rules: Vec::new(),
             shields: crate::prevention::ShieldStore::default(),
@@ -598,7 +600,10 @@ impl GameState {
         self.last_turn_attacked_players.tracked |= reads_last_turn_attacked;
         self.per_turn.dilemmas_faced.0.tracked |= super::reads::card_reads_dilemmas(def);
         self.per_turn.deeds.tracked |= super::reads::card_reads_deeds(def);
+        self.per_turn.library_exiles.0.tracked |= super::reads::card_reads_library_exiles(def);
         self.first_spells.tracked |= super::reads::card_reads_first_spell_of_game(def);
+        self.per_turn.noncombat_damage_last_turn.0.tracked |=
+            super::reads::card_reads_noncombat_damage_last_turn(def);
         let base = self.card_base(def, entry.card);
         let card = CardRef {
             index: entry.card,
@@ -671,6 +676,7 @@ impl GameState {
 /// A card admitted to a game as setup admits a deck entry, less the object:
 /// what a fork dealing from a public prior prints a new card with
 /// ([`GameState::admit_printed_card`]).
+#[cfg(any(feature = "fork", test))]
 pub(crate) struct PrintedCard {
     /// The printed front face, shared with every copy of the card.
     pub(crate) base: Arc<Characteristics>,
@@ -691,20 +697,18 @@ pub(super) fn has_offboard_static(def: &CardDef) -> bool {
 }
 
 impl GameState {
-    /// Admits `index` to this game through the door setup admits a deck
-    /// entry by (`create_card`), without creating an object: its rules and
-    /// those it links to, whether graveyard order can now be read, and its
-    /// interned printed face. For a card that may be new to the game, as one
-    /// dealt from a public prior is.
+    /// Admits the rules of `index` to this game through the door setup admits
+    /// a deck entry by (`create_card`): its own and those it links to, and
+    /// what the game has to keep count of from now on.
     ///
     /// # Errors
     /// [`SetupError::UnknownCard`] when the lookup lacks the card or one it
     /// links to.
-    pub(crate) fn admit_printed_card(
+    pub(super) fn admit_card(
         &mut self,
         index: CardIndex,
         lookup: &impl CardLookup,
-    ) -> Result<PrintedCard, SetupError> {
+    ) -> Result<&'static CardDef, SetupError> {
         let def = lookup.card(index).ok_or(SetupError::UnknownCard(index))?;
         self.admit_linked_rules(def, lookup)?;
         self.admit_conjured(def, lookup)?;
@@ -754,7 +758,27 @@ impl GameState {
         self.last_turn_attacked_players.tracked |= reads_last_turn_attacked;
         self.per_turn.dilemmas_faced.0.tracked |= super::reads::card_reads_dilemmas(def);
         self.per_turn.deeds.tracked |= super::reads::card_reads_deeds(def);
+        self.per_turn.library_exiles.0.tracked |= super::reads::card_reads_library_exiles(def);
         self.first_spells.tracked |= super::reads::card_reads_first_spell_of_game(def);
+        self.per_turn.noncombat_damage_last_turn.0.tracked |=
+            super::reads::card_reads_noncombat_damage_last_turn(def);
+        Ok(def)
+    }
+
+    /// Admits `index` as [`GameState::admit_card`] does and prints its face,
+    /// without creating an object. For a card that may be new to the game, as
+    /// one dealt from a public prior is.
+    ///
+    /// # Errors
+    /// [`SetupError::UnknownCard`] when the lookup lacks the card or one it
+    /// links to.
+    #[cfg(any(feature = "fork", test))]
+    pub(crate) fn admit_printed_card(
+        &mut self,
+        index: CardIndex,
+        lookup: &impl CardLookup,
+    ) -> Result<PrintedCard, SetupError> {
+        let def = self.admit_card(index, lookup)?;
         Ok(PrintedCard {
             base: self.card_base(def, index),
             cda: printed_pt_cda(def),

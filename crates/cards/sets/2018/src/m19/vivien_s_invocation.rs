@@ -10,7 +10,7 @@ card!(
     oracle_id = "5e2b30d2-81e9-40cd-86dd-3ec5dd06ced0",
     scryfall_id = "784c4711-223d-4b95-a163-87e57f87b8db",
     color_identity = ColorSet::from_slice(&[Color::Green]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Vivien's Invocation",
         mana_cost = mana!("{5}{G}{G}"),

@@ -61,25 +61,16 @@ fn recycle_draws_for_each_card_played() {
 #[test]
 fn anvil_of_bogardan_turns_a_card_over_and_keeps_every_hand() {
     let bolt = index::LIGHTNING_BOLT;
-    let draw_step = |e: &mut Engine<RegistryLookup>| {
-        lk::walk_paying(e, |e| lk::in_own_main(e, P0));
-    };
-    let mut e = lk::game_at_with(
-        baylee_core::preset::RULES_REVISION,
-        SEED,
-        &[index::ANVIL_OF_BOGARDAN],
-        &[],
-        &[bolt; 9],
-        &[bolt],
-        draw_step,
-    );
+    let mut e = lk::game_now(SEED, &[index::ANVIL_OF_BOGARDAN], &[], &[bolt; 9], &[bolt]);
     let graveyard = |e: &Engine<RegistryLookup>, seat| {
         e.state().zones.list(ZoneLocation::Graveyard(seat)).len()
     };
-    // The first turn has a draw step with no draw of its own (CR 103.8a).
-    assert_eq!((lk::cards_in_hand(&e, P0), graveyard(&e, P0)), (9, 1));
+    // Who plays first skips the draw step of the first turn (CR 103.8a).
+    assert_eq!((lk::cards_in_hand(&e, P0), graveyard(&e, P0)), (9, 0));
     assert_eq!(lk::walk_paying(&mut e, |e| lk::in_own_main(e, P1)), 0);
     assert_eq!((lk::cards_in_hand(&e, P1), graveyard(&e, P1)), (2, 1));
+    assert_eq!(lk::walk_paying(&mut e, |e| lk::in_own_main(e, P0)), 0);
+    assert_eq!((lk::cards_in_hand(&e, P0), graveyard(&e, P0)), (10, 1));
 
     let mut e = lk::game_at(5, SEED, &[index::ANVIL_OF_BOGARDAN], &[], &[bolt; 9], &[]);
     assert_eq!(lk::walk_paying(&mut e, |e| lk::in_own_main(e, P1)), 2);

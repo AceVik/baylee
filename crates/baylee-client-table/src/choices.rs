@@ -217,7 +217,8 @@ fn without_pawprints(said: &str) -> &str {
 }
 
 /// What one mode of a modal card says: its printed sentence, the card's own
-/// words for a choice made inside one sentence, and failing both its number.
+/// words for a choice made inside one sentence, for the mode that declines
+/// "choose up to one" that it is none of them, and failing all its number.
 pub(crate) fn mode_label(lang: Lang, object: ObjectId, names: FaceNames<'_>, i: usize) -> String {
     face_mode_label(lang, object, names, CAST_FACE, i)
 }
@@ -984,35 +985,7 @@ pub fn options<'a>(
                 })
                 .collect(),
         ),
-        // A pile is its cards: the row names them, in the order the
-        // separation gave them, and an empty pile says so rather than
-        // drawing a blank row, because it is a pile that may be taken.
-        //
-        // A Raging River label is the same question about the defender's
-        // two piles, and the headline calls them "left" and "right": rows
-        // numbered 1 and 2 left the player to work out which was which.
-        Prompt::ChoosePile { piles, label } => Some(
-            piles
-                .iter()
-                .enumerate()
-                .map(|(i, pile)| {
-                    let cards = if pile.is_empty() {
-                        Phrase::EmptyPile.text(lang).to_string()
-                    } else {
-                        pile.iter()
-                            .map(|id| names.of(*id, 0).unwrap_or_else(|| "?".to_string()))
-                            .collect::<Vec<_>>()
-                            .join(", ")
-                    };
-                    let row = match (label, i) {
-                        (Some(_), 0) => Phrase::RiverLeftRow.fill(lang, &[&cards]),
-                        (Some(_), 1) => Phrase::RiverRightRow.fill(lang, &[&cards]),
-                        _ => Phrase::PileRow.fill(lang, &[&(i + 1).to_string(), &cards]),
-                    };
-                    ChoiceOption::text(i, row)
-                })
-                .collect(),
-        ),
+        Prompt::ChoosePile { piles, label } => Some(pile_rows(lang, names, piles, label.is_some())),
         Prompt::ChooseCardName {
             types,
             excluded_types,
@@ -1262,6 +1235,72 @@ struct LastNames {
     rows: Vec<ChoiceOption>,
 }
 
+/// The rows of a choice of two piles.
+///
+/// A pile is its cards: the row names them, in the order the separation gave
+/// them, and an empty pile says so rather than drawing a blank row, because it
+/// is a pile that may be taken.
+///
+/// A Raging River label (`river`) is the same question about the defender's
+/// two piles, and the headline calls them "left" and "right": rows numbered 1
+/// and 2 left the player to work out which was which.
+///
+/// A pile that lies face down holds no card this client could name: its row
+/// says how many there are (CR 700.3).
+fn pile_rows(
+    lang: Lang,
+    names: FaceNames<'_>,
+    piles: &[Vec<ObjectId>],
+    river: bool,
+) -> Vec<ChoiceOption> {
+    let face_down = !river
+        && names
+            .view
+            .is_some_and(baylee_client_core::interaction::first_pile_lies_face_down);
+    piles
+        .iter()
+        .enumerate()
+        .map(|(i, pile)| ChoiceOption::text(i, pile_row(lang, names, pile, i, river, face_down)))
+        .collect()
+}
+
+/// What a card or permanent of a pile is called. A token has no printed card,
+/// and creatures are separated with their tokens (Do or Die, CR 700.3).
+fn in_pile(lang: Lang, names: FaceNames<'_>, object: ObjectId) -> Option<String> {
+    names.of(object, 0).or_else(|| {
+        let seen = names.view?.object(object)?;
+        let named = baylee_client_core::type_names::name(&seen.name, lang);
+        (!named.is_empty()).then(|| named.to_owned())
+    })
+}
+
+fn pile_row(
+    lang: Lang,
+    names: FaceNames<'_>,
+    pile: &[ObjectId],
+    i: usize,
+    river: bool,
+    face_down: bool,
+) -> String {
+    if face_down && i == 0 {
+        return Phrase::FaceDownPileRow.fill_count(lang, pile.len(), &[]);
+    }
+    let cards = if pile.is_empty() {
+        Phrase::EmptyPile.text(lang).to_string()
+    } else {
+        pile.iter()
+            .map(|id| in_pile(lang, names, *id).unwrap_or_else(|| "?".to_string()))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    match i {
+        0 if river => Phrase::RiverLeftRow.fill(lang, &[&cards]),
+        1 if river => Phrase::RiverRightRow.fill(lang, &[&cards]),
+        _ if face_down => Phrase::FaceUpPileRow.fill(lang, &[&cards]),
+        _ => Phrase::PileRow.fill(lang, &[&(i + 1).to_string(), &cards]),
+    }
+}
+
 /// The card names the search answers, cut to what the bar holds.
 ///
 /// The rows are the pool's, through the deck builder's own search
@@ -1419,10 +1458,13 @@ fn walk_the_names(
 /// [`baylee_client_core::choicewords::option_words`], from what each option
 /// does.
 ///
-/// Only a mode that is neither keeps its number: one whose card cannot be
-/// found, and the effect-less mode a player declines "choose up to one"
-/// with, which a card prints nowhere. A trigger's mode costs nothing, so
-/// without the number those rows would be blank and identical.
+/// The effect-less mode a player declines "choose up to one" with is printed
+/// nowhere and says that it is none of them
+/// ([`baylee_client_core::unprinted_mode`]).
+///
+/// Only a mode that is none of these keeps its number: one whose card cannot
+/// be found. A trigger's mode costs nothing, so without the number those rows
+/// would be blank and identical.
 #[allow(clippy::too_many_lines)] // exhaustive flat match over every CastModeKind variant
 pub(crate) fn cast_label(
     kind: baylee_engine::choice::CastModeKind,

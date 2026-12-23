@@ -60,6 +60,9 @@ CommanderInsteadOfLibrary = Votre commander devrait aller dans votre bibliothèq
 UseRegenerationShield = Utiliser un bouclier de régénération ? Non utilise la régénération du permanent et conserve le bouclier.
 UseShieldCounter = Utiliser un marqueur « bouclier » au lieu de régénérer ?
 UseDamageClearingReplacement = Remplacer la destruction en retirant toutes les blessures marquées ? Non utilise un autre remplacement applicable.
+ReplaceDestructionBy = Remplacer la destruction par ce que fait { $card } ? Non utilise un autre remplacement applicable.
+UnspentManaBy = Transformer le mana non dépensé comme le dit { $card } au lieu de le perdre ? Non utilise l’autre effet.
+AttackInstead = Qu’attaque-t-elle ? Choisissez l’un d’eux, ou aucun pour attaquer le joueur.
 ApplyAdditionalCountersNext =
     Appliquer ensuite { $count } { $count ->
         [one] marqueur supplémentaire
@@ -73,6 +76,7 @@ ContinueRemovingCounters =
     } ? Non arrête le retrait.
 UseTheOptionalAbility = Cette capacité est facultative. L’utiliser ?
 TopOfLibraryOrBottom = Votre carte va dans votre bibliothèque. Au-dessus ? (Non la met en dessous.)
+SecondFromTopOrBottom = Votre carte va dans votre bibliothèque. En deuxième position à partir du dessus ? (Non la met en dessous.)
 ClashPutOnBottom = Mettre la carte révélée au-dessous de votre bibliothèque ? (Non la laisse au-dessus.)
 TakeOneOfType = Mettez jusqu’à une carte { $card_type } dans votre main
 SkipTurnToUntap = Passer ce tour pour dégager ce permanent ?
@@ -110,6 +114,7 @@ ArmedPlay = Jouer cette carte
 ArmedActivate = Activer la capacité
 ArmedSuspend = Payer { $cost } et suspendre
 TraySuspended = Suspendue { $count }
+TraySymbols = Symboles : { $count }
 ArmedSuspendNow = Suspendre cette carte
 ArmedForetell = Payer { $cost } et prédire
 ArmedForetellNow = Prédire cette carte

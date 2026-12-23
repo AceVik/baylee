@@ -1077,13 +1077,19 @@ fn wave3_must_block_exile_until_and_trigger_prices() {
         "{}",
         sac_trig.abilities[0]
     );
-    // Trailing mana after `Sac<1/CARDNAME/...>` must NOT be silently dropped.
-    assert!(refused(
-        "Name:BadSacTrig\nManaCost:1 B\nTypes:Creature\nPT:1/1\n\
+    // Trailing mana after `Sac<1/CARDNAME/...>` is part of the price.
+    let sac_and_mana = read(
+        "Name:SacManaTrig\nManaCost:1 B\nTypes:Creature\nPT:1/1\n\
          T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield \
          | OptionalDecider$ You | Execute$ TrigSac\n\
-         SVar:TrigSac:AB$ Draw | Cost$ Sac<1/CARDNAME/this creature> 2 | NumCards$ 2"
-    ));
+         SVar:TrigSac:AB$ Draw | Cost$ Sac<1/CARDNAME/this creature> 2 | NumCards$ 2",
+    );
+    assert!(
+        sac_and_mana.abilities[0]
+            .contains("cost: cost!(\"{2}\"), paid: &[Effect::SacrificeSelf, Effect::draw(2)]"),
+        "{}",
+        sac_and_mana.abilities[0]
+    );
 
     // Switched `UnlessCost$` with `PayLife` and `UnlessResolveSubs$ WhenPaid`.
     let life_unless = read(
@@ -5777,6 +5783,13 @@ fn exchange_control_two_distinct_targets() {
     assert!(unique.abilities[0].contains("TargetConstraint::DistinctFromPriorTargetGroups"));
     let controlled = read(&creature.replace("Creature", "Creature.YouCtrl"));
     assert!(controlled.abilities[0].contains("Filter::YOUR_CREATURE"));
+    // "You may exchange" is asked as the exchange resolves.
+    let optional = read(&format!("{creature} | Optional$ True"));
+    assert!(
+        optional.abilities[0].contains("Effect::MayDo { effects: &[Effect::ExchangeControl] }"),
+        "{}",
+        optional.abilities[0]
+    );
 
     for modifier in [
         " | Defined$ Self",
@@ -5785,7 +5798,7 @@ fn exchange_control_two_distinct_targets() {
         " | TargetsWithDifferentControllers$ True",
         " | TargetingPlayer$ Opponent",
         " | TargetsWithDefinedController$ Opponent",
-        " | Optional$ True",
+        " | TargetsWithoutSameCreatureType$ True",
         " | SubAbility$ Follow",
         " | RememberExchanged$ True",
     ] {
@@ -8387,6 +8400,22 @@ fn cg_damage_life_triggers_life_and_refusal_guards() {
         batwing.abilities[0]
     );
 
+    // Damage to an opponent and to their creatures stands as two parts of one
+    // sentence; the engine deals them as one event (`damage_together`).
+    let pair = read(
+        "Name:SimoonPlayerPairLike\nManaCost:R G\nTypes:Instant\n\
+         A:SP$ DamageAll | NumDmg$ 1 | ValidTgts$ Opponent | ValidPlayers$ Targeted | ValidCards$ Creature",
+    );
+    assert!(
+        pair.abilities[0].contains(
+            "&[Effect::DealDamage { amount: Amount::Fixed(1), \
+             target: TargetSpec::Player(PlayerRel::Chosen) }, \
+             Effect::DealDamageEach { amount: Amount::Fixed(1), filter: &EACH1 }]"
+        ),
+        "{}",
+        pair.abilities[0]
+    );
+
     // 6. Honest refusal boundaries (zero unsafe approximations).
     for bad in [
         // Spell-cost grave exile does NOT populate sacrificed_lki.power.
@@ -8401,9 +8430,6 @@ fn cg_damage_life_triggers_life_and_refusal_guards() {
          T:Mode$ DamageDealtOnce | ValidSource$ Sliver.inZoneBattlefield | Execute$ TrigGain | TriggerZones$ Battlefield\n\
          SVar:TrigGain:DB$ GainLife | Defined$ TriggeredSourceController | LifeAmount$ X\n\
          SVar:X:TriggerCount$DamageAmount",
-        // DamageAll targeting Opponent with ValidPlayers$ Targeted cannot fuse simultaneous player + creature damage.
-        "Name:SimoonPlayerPairLike\nManaCost:R G\nTypes:Instant\n\
-         A:SP$ DamageAll | NumDmg$ 1 | ValidTgts$ Opponent | ValidPlayers$ Targeted | ValidCards$ Creature",
         // Random damage remains refused.
         "Name:AshuzaLike\nManaCost:2 R\nTypes:Sorcery\n\
          A:SP$ RepeatEach | RepeatCards$ Creature | Zone$ Battlefield | RepeatSubAbility$ D\n\
