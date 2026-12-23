@@ -2,6 +2,26 @@ use super::*;
 use std::io::Cursor;
 
 #[test]
+fn cast_coverage_requires_frames_and_all_games() -> Result<()> {
+    let mut report = Evidence::default();
+    let mut receipt = json!({
+        "exact_record_sha256":"a".repeat(64),
+        "replayed_e11_rows":{"converted":1,"trigger_orders":0,"single_groups":0},
+        "e11_cast_coverage":casts::Totals::default()
+    });
+    assert!(report.add(&receipt, 1, &json!(11), true).is_err());
+    receipt["e11_bindings"] = json!({});
+    report.add(&receipt, 1, &json!(11), true)?;
+    receipt.as_object_mut().unwrap().remove("e11_cast_coverage");
+    assert!(report.add(&receipt, 1, &json!(11), true).is_err());
+    let mut legacy = Evidence::default();
+    legacy.add(&receipt, 1, &json!(11), true)?;
+    receipt["e11_cast_coverage"] = json!(casts::Totals::default());
+    assert!(legacy.add(&receipt, 1, &json!(11), true).is_err());
+    Ok(())
+}
+
+#[test]
 fn replay_receipts_cover_every_row_with_one_consistent_mode() -> Result<()> {
     let mut report = Evidence::default();
     let encoder = json!(11);
