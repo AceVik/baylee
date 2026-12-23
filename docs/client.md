@@ -5686,9 +5686,10 @@ The page fetches the film from beside itself, behind everything else it loads
 by the browser for good; same origin, so the policy is unchanged), reads at most
 the approved length, and compares length and SHA-256 with the catalog it was
 built with before a byte of the container is read. It takes the 2160p60 film
-where the machine decodes AV1 or HEVC in hardware, or has eight processors for
-the browser's software decoder; other machines, phones and a machine with 4 GB
-of memory or less, where the browser tells, take the 720p30 one. A page opens on
+where the machine decodes AV1 or HEVC in hardware; other machines (there the
+browser's software decoder would take the page's own processors), phones and a
+machine with 4 GB of memory or less, where the browser tells, take the 720p30
+one. A page opens on
 the still at once: a film never holds its loading screen. It fetches none, a
 pair being some 33 MB, where the browser saves data or is on a mobile network
 (no page learns whether a network is metered), or the system asks for less

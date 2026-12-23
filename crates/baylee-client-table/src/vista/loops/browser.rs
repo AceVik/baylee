@@ -223,10 +223,11 @@ const FULL: (u32, u32) = (3840, 2160);
 const SMALL: (u32, u32) = (1280, 720);
 
 /// The films this browser plays. Hardware takes the full picture, as on the
-/// desktop. Without it the browser's software decoder does, off the main
-/// thread, where the machine has the cores the desktop's asks for, and the
-/// small AV1 track otherwise. A phone always takes the small ones, and so does
-/// a machine with little memory: the full picture takes some 150 MB of it.
+/// desktop. Without it the browser's software decoder takes the small AV1
+/// track: on a busy machine of 24 threads the full one took the page from 46
+/// pictures a second to between 14 and 19 (Chrome on Linux, 23.12.2026). A
+/// phone always takes the small ones, and so does a machine with little
+/// memory: the full picture takes some 150 MB of it.
 ///
 /// None of them is fetched against what the visitor asked of their browser:
 /// a pair is some 33 MB.
@@ -250,13 +251,12 @@ pub(super) async fn rendition() -> Result<Rendition, Still> {
             });
         }
     }
-    let cores = web_sys::window().map_or(1.0, |w| w.navigator().hardware_concurrency());
     if !decodes("av01.0.13M.08", SMALL, false).await {
         return Err(Still::NoDecoder);
     }
     Ok(Rendition {
         backend: Backend::SoftwareAv1,
-        small: modest || cores < 8.0,
+        small: true,
     })
 }
 
