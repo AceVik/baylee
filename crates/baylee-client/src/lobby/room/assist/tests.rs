@@ -457,6 +457,35 @@ fn somebody_else_s_change_in_the_middle_stops_the_rest() {
     assert_eq!(server.lock().unwrap().game.name, "Somebody else");
 }
 
+#[test]
+fn the_chairs_that_change_are_told_while_the_proposal_is_open() {
+    use super::preview::{Stands, Then};
+    let (mut app, _server) = at_the_table(Server::new(&FOUR, 0), true);
+    assert_eq!(preview(state(&app), Lang::En), []);
+    say(&mut app, OWNER, vec![Step::SpreadTeams {}]);
+    let chairs = preview(state(&app), Lang::En);
+    // Ben of team 1 and Cleo of team 2 change places; the ends stay.
+    let team = |n: u8| Some((n, Phrase::SeatSide.fill(Lang::En, &[&n.to_string()])));
+    let there = |seat, name: &str, side| Then {
+        seat,
+        stands: Stands::Stays,
+        name: Some(name.to_owned()),
+        team: team(side),
+    };
+    assert_eq!(chairs, [there(1, "Cleo", 2), there(2, "Ben", 1)]);
+    press(&mut app, RoomPress::Assist(Press::Line(0)));
+    assert_eq!(preview(state(&app), Lang::En), [], "a line left out");
+    press(&mut app, RoomPress::Assist(Press::Line(0)));
+    press(&mut app, RoomPress::Assist(Press::Refuse));
+    assert_eq!(preview(state(&app), Lang::En), [], "refused");
+    // One chair fewer.
+    let (mut app, _server) = at_the_table(Server::new(&FOUR[..3], 1), true);
+    say(&mut app, "three seats", vec![Step::Chairs { count: 3 }]);
+    let chairs = preview(state(&app), Lang::En);
+    assert_eq!(chairs.len(), 1);
+    assert_eq!((chairs[0].seat, chairs[0].stands), (3, Stands::Gone));
+}
+
 fn turns() -> Vec<Step> {
     vec![Step::Teams {
         teams: vec![3, 4, 3, 4],

@@ -140,8 +140,9 @@ fn review(c: &mut Commands, panel: Entity, state: &LobbyState, kit: Kit, proposa
         let note = parts::line(c, kit, &note, kit.m.small, tokens::GOLD);
         c.entity(card).add_child(note);
     }
-    if seats_differ(proposal.base(), proposal.after()) {
-        pictures(c, card, kit, proposal);
+    let chairs = preview(state, lang);
+    if !chairs.is_empty() {
+        pictures(c, card, kit, proposal, &chairs);
     }
     let mut group: Option<(Group, Entity)> = None;
     for (at, line) in proposal.lines.iter().enumerate() {
@@ -314,17 +315,14 @@ fn named(lang: Lang, table: &Table, who: u8) -> String {
         .map_or_else(String::new, |at| words::occupant(lang, table, at))
 }
 
-fn seats_differ(now: &Table, then: &Table) -> bool {
-    now.chairs.len() != then.chairs.len()
-        || now
-            .chairs
-            .iter()
-            .zip(&then.chairs)
-            .any(|(a, b)| a.who != b.who || a.team != b.team || a.kind != b.kind)
-}
-
 /// The seats now and afterwards, side by side where there is room.
-fn pictures(c: &mut Commands, card: Entity, kit: Kit, proposal: &Proposal) {
+fn pictures(
+    c: &mut Commands,
+    card: Entity,
+    kit: Kit,
+    proposal: &Proposal,
+    chairs: &[super::preview::Then],
+) {
     let both = c
         .spawn((
             Node {
@@ -339,10 +337,7 @@ fn pictures(c: &mut Commands, card: Entity, kit: Kit, proposal: &Proposal) {
         ))
         .id();
     let (now, then) = (proposal.base(), proposal.after());
-    let changed = |at: usize| match (now.chairs.get(at), then.chairs.get(at)) {
-        (Some(a), Some(b)) => a.who != b.who || a.team != b.team || a.kind != b.kind,
-        _ => true,
-    };
+    let changed = |at: usize| chairs.iter().any(|chair| usize::from(chair.seat) == at);
     let before = picture(c, kit, now, Phrase::RoomStepsNow, &|_| false);
     let after = picture(c, kit, then, Phrase::RoomStepsThen, &changed);
     c.entity(both).add_children(&[before, after]);

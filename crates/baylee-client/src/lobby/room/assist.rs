@@ -14,6 +14,7 @@
 
 mod draw;
 mod facts;
+mod preview;
 mod run;
 mod words;
 
@@ -22,6 +23,7 @@ use super::*;
 use baylee_client_core::roomplan::Facts;
 pub(super) use draw::{hint, panel};
 use facts::{Known, Reads, facts, table};
+pub(in crate::lobby) use preview::preview;
 use run::{Done, Run};
 pub(in crate::lobby) use run::{heard, said, stop, tend};
 
