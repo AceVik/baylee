@@ -1644,6 +1644,8 @@ impl Tx<'_> {
                 let inner_raw = other.trim_start_matches("AttachedTo ").trim();
                 if inner_raw == "Card.Self" || inner_raw == "Self" {
                     "Filter::AttachedToSource".to_string()
+                } else if let Some(host) = super::lane_newsets::enchanted_player(inner_raw) {
+                    format!("Filter::AttachedToPlayer({host})")
                 } else if inner_raw.contains("AttachedTo")
                     || inner_raw.contains("SharesColorWith")
                     || inner_raw.contains("sharesCreatureTypeWith")

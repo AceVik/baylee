@@ -34,7 +34,7 @@ fn mana_word(raw: &str) -> Option<&'static str> {
 
 impl Tx<'_> {
     /// The body a replacement line names, when it is a call of `api`.
-    fn lane_faults_body(&self, p: &mut Params, api: &str) -> Option<Params> {
+    pub(super) fn lane_faults_body(&self, p: &mut Params, api: &str) -> Option<Params> {
         let name = p.take("ReplaceWith")?;
         let (found, mut body) = Params::parse(self.svars.get(name.trim())?)?;
         body.drop_prose();
@@ -61,6 +61,7 @@ impl Tx<'_> {
             "Connive" => Some(self.lane_faults_draw_before_conniving(p)),
             "Moved" => self.lane_faults_enters_attacking(p).map(Some),
             "Draw" => self.lane_faults_draw_instead(p).map(Some),
+            "LifeReduced" => self.newsets_twice_the_life(p).map(Some),
             _ => None,
         }
     }

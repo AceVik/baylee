@@ -2836,6 +2836,9 @@ impl Tx<'_> {
             | "Count$SacrificedThisTurn Permanent" => {
                 "Amount::PermanentsSacrificedThisTurn { who: PlayerRel::You, filter: &Filter::Any }"
             }
+            super::lane_filter::TOKENS_YOU_CREATED => {
+                "Amount::TokensCreatedThisTurn { filter: &Filter::Any, creator: PlayerRel::You }"
+            }
             _ => return None,
         };
         self.amount_bound_condition(amt, count_bound(cmp.trim()), None)

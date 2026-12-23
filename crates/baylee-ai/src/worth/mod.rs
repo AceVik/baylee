@@ -778,6 +778,57 @@ impl HeuristicAgent {
         )
     }
 
+    /// Whether the tokens a replacement offers are worth more than those it
+    /// replaces (`ReplacementRule::MayCreateTokensInstead`), one for one.
+    /// `None` when `asking` makes no such offer.
+    pub(crate) fn takes_tokens_instead(
+        &self,
+        view: &PlayerView,
+        asking: Option<baylee_core::ids::AbilityRef>,
+        context: &baylee_engine::engine::DecisionContext<'_>,
+    ) -> Option<bool> {
+        use baylee_cards_dsl::TokensInstead;
+        let asking = asking?;
+        let AbilityDef::Replacement(baylee_cards_dsl::ReplacementRule::MayCreateTokensInstead {
+            instead,
+            ..
+        }) = baylee_cards::by_index(asking.card)?
+            .abilities
+            .get(usize::try_from(asking.index).ok()?)?
+        else {
+            return None;
+        };
+        let offered = match instead {
+            TokensInstead::Token(token) => token_worth(token),
+            TokensInstead::CopiesOfAttached => view
+                .battlefield_of(view.seat)
+                .filter(|o| o.card.is_some_and(|card| card.index == asking.card))
+                .filter_map(|o| view.object(o.attached_to?))
+                .map(|host| crate::copying::worth(view, host, &[]))
+                .max()?,
+            // Asked as a choice of the original (`crate::copying`).
+            TokensInstead::CopiesOfChosen(_) => return Some(true),
+        };
+        let mut evaluation = Evaluation {
+            origin: Origin::of(view, context.source?),
+            aim: Aim::Source,
+            x: context.x,
+            created_tokens: 0,
+            die_range: None,
+            chosen_number: None,
+            energy_gained: 0,
+            event_player: None,
+            event_object: context.event_object,
+        };
+        let creating = context.effects.get(..1)?;
+        let kept = self
+            .effects_worth_in(view, creating, &mut evaluation)
+            .filter(|_| evaluation.created_tokens > 0)
+            // An ordinary body, for tokens the measure cannot read.
+            .map_or(450, |worth| worth / evaluation.created_tokens);
+        Some(offered > kept)
+    }
+
     /// Starting chapter choice for a Saga with read ahead (CR 702.155b):
     /// scores each candidate `c in min..=max` as chapter `c` now plus a
     /// discounted sum of chapters `(c + 1)..=max` on future turns, falling
@@ -1879,6 +1930,7 @@ impl HeuristicAgent {
         if matches!(
             duration,
             Duration::Indefinitely
+                | Duration::Perpetual
                 | Duration::WhileSourceOnBattlefield
                 | Duration::WhileYouControlSource
                 | Duration::UntilCastFromExile
@@ -3161,7 +3213,8 @@ impl HeuristicAgent {
             Effect::ExtraTurnWithEndStep { effects } if effects.contains(&Effect::LoseGame) => {
                 -10_000
             }
-            Effect::TakeExtraTurn | Effect::ExtraTurnWithEndStep { .. } => 10_000,
+            Effect::TakeExtraTurn
+            | Effect::ExtraTurnWithEndStep { .. } => 10_000,
             Effect::TakeInitiative(who) => self
                 .players(view, *who, aim)?
                 .iter()

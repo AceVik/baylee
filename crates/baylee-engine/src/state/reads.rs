@@ -439,6 +439,9 @@ pub(crate) fn ability_reads_crime(ability: &baylee_cards_dsl::AbilityDef) -> boo
             | baylee_cards_dsl::ReplacementRule::TokensBecomeOneOfEach {
                 condition: Some(c), ..
             }
+            | baylee_cards_dsl::ReplacementRule::MayCreateTokensInstead {
+                condition: Some(c), ..
+            }
             | baylee_cards_dsl::ReplacementRule::ReplaceDrawWithDraws {
                 condition: Some(c), ..
             }
@@ -758,6 +761,9 @@ pub(crate) fn ability_reads_expend(ability: &baylee_cards_dsl::AbilityDef) -> bo
                 condition: Some(c), ..
             }
             | baylee_cards_dsl::ReplacementRule::TokensBecomeOneOfEach {
+                condition: Some(c), ..
+            }
+            | baylee_cards_dsl::ReplacementRule::MayCreateTokensInstead {
                 condition: Some(c), ..
             }
             | baylee_cards_dsl::ReplacementRule::ReplaceDrawWithDraws {
@@ -1741,6 +1747,9 @@ fn ability_matches(
                 condition: Some(c), ..
             }
             | baylee_cards_dsl::ReplacementRule::TokensBecomeOneOfEach {
+                condition: Some(c), ..
+            }
+            | baylee_cards_dsl::ReplacementRule::MayCreateTokensInstead {
                 condition: Some(c), ..
             }
             | baylee_cards_dsl::ReplacementRule::ReplaceDrawWithDraws {

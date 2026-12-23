@@ -2662,6 +2662,21 @@ pub enum Modifier {
     /// "[It] loses all creature types" (Nameless Inversion). A type another
     /// effect gives it afterwards stays (CR 613.7).
     LoseAllCreatureTypes,
+    // --- lane "newsets" ---
+    /// What a player would do or suffer happens another way (CR 614.1a).
+    DoesInstead(DeedInstead),
+}
+
+/// What is done another way ([`Modifier::DoesInstead`]).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum DeedInstead {
+    /// "If an opponent would lose life, they lose twice that much life
+    /// instead" (*Bloodletter of Aclazotz*): from damage, by paying it, or by
+    /// a new life total just as well.
+    LoseTwiceTheLife {
+        /// Who loses it.
+        who: crate::PlayerRel,
+    },
 }
 
 /// What happens to a permanent instead of being destroyed
@@ -3455,6 +3470,7 @@ impl Modifier {
             | Self::PlayersCantLose
             | Self::NamedPlayersCantLose(_)
             | Self::PlayersCantWin(_)
+            | Self::DoesInstead(_)
             | Self::CantLoseLife { .. }
             | Self::LifeTotalCantChange { .. }
             | Self::PlayerProtectionFromEverything { .. }
@@ -3796,6 +3812,13 @@ pub enum Duration {
     /// Until then the effect waits. [`crate::Effect::CantAttackYouNextTurn`]
     /// registers it.
     DuringAffectedPlayersNextTurn,
+    // --- lane "newsets" ---
+    /// "Perpetually": for the rest of the game, and the one lifetime that
+    /// goes with the card into every zone, where [`Self::Indefinitely`] ends
+    /// with the object it named (CR 400.7). It belongs to that card alone: a
+    /// copy has the printed values. The word is digital-only and stands in
+    /// no Comprehensive Rule.
+    Perpetual,
 }
 
 impl Duration {
@@ -4372,6 +4395,19 @@ pub enum ReplacementRule {
     /// (*Torpor Orb*): what entered decides, not whose ability it is, as in
     /// [`Self::TriggerSuppress`]. Appended to preserve replay identities.
     EntryTriggerSuppress(&'static Filter),
+    // --- lane "newsets" ---
+    /// "If you would create one or more tokens, you may create that many Clue
+    /// tokens instead": offered to the player who would create them, before
+    /// they are, once for each time they would create any (CR 614.1a, 614.5).
+    MayCreateTokensInstead {
+        /// The source, as the player who would create the tokens sees it.
+        controller_filter: &'static Filter,
+        /// What is created instead, one for each of them.
+        instead: TokensInstead,
+        /// Offered only while this holds; "the first time each turn" is that
+        /// the player has created no token this turn.
+        condition: Option<crate::Condition>,
+    },
 }
 
 /// What [`ReplacementRule::DrawInstead`] does with one draw.
@@ -4392,6 +4428,17 @@ pub enum DrawInstead {
     /// "Exile the top card of your library face down", among the cards
     /// exiled with the source.
     ExileTopFaceDown,
+}
+
+/// What [`ReplacementRule::MayCreateTokensInstead`] creates.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum TokensInstead {
+    /// This token.
+    Token(&'static crate::effect::TokenDef),
+    /// Copies of the permanent the source is attached to.
+    CopiesOfAttached,
+    /// Copies of a permanent the player chooses, matching this.
+    CopiesOfChosen(&'static Filter),
 }
 
 /// Event-cause predicate for [`ReplacementRule::TriggerMultiplierMatching`]

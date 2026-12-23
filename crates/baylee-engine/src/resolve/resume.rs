@@ -15,7 +15,10 @@ pub fn resume(state: &mut GameState, res: &mut Resolution, chosen: &[ObjectId]) 
         .entries
         .begin_event(state.journal.last_seq(), Some(res.controller));
     subjects::begin_resume(state, res);
-    let flow = resume_inner(state, res, chosen);
+    let given = || super::token_offer::Given::Objects(chosen.to_vec());
+    let flow = super::token_offer::after_answer(state, res, given, |state, res| {
+        resume_inner(state, res, chosen)
+    });
     subjects::flush(state, res);
     flow
 }
@@ -26,6 +29,12 @@ pub(super) fn resume_inner(
     res: &mut Resolution,
     chosen: &[ObjectId],
 ) -> Flow {
+    let copied = chosen.first().map_or(super::token_offer::Answer::No, |id| {
+        super::token_offer::Answer::CopyOf(*id)
+    });
+    if let Some(flow) = super::token_offer::resume(state, res, copied) {
+        return flow;
+    }
     let since = state.journal.last_seq();
     let awaiting = res.awaiting.take().expect("resume without awaiting op");
     match awaiting {
@@ -2346,6 +2355,7 @@ pub(super) fn resume_inner(
         | AwaitingOp::DemonstrateOpponent
         | AwaitingOp::SetTeamLife(_)
         | AwaitingOp::ProliferatePoison(..)
+        | AwaitingOp::TokenOffer(_)
         | AwaitingOp::RippleReveal { .. }
         | AwaitingOp::MayPayEnergyThen { .. }
         | AwaitingOp::CommanderReplace { .. } => {

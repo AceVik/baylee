@@ -6,7 +6,10 @@ use super::*;
 /// Resumes a bounded counter placement's numeric choice.
 pub fn resume_with_number(state: &mut GameState, res: &mut Resolution, number: u32) -> Flow {
     subjects::begin_resume(state, res);
-    let flow = resume_with_number_inner(state, res, number);
+    let given = || super::token_offer::Given::Number(number);
+    let flow = super::token_offer::after_answer(state, res, given, |state, res| {
+        resume_with_number_inner(state, res, number)
+    });
     subjects::flush(state, res);
     flow
 }
@@ -686,7 +689,10 @@ pub(super) fn resume_cast_question(
 #[must_use]
 pub fn resume_yes_no(state: &mut GameState, res: &mut Resolution, answer: bool) -> Flow {
     subjects::begin_resume(state, res);
-    let flow = resume_yes_no_inner(state, res, answer);
+    let given = || super::token_offer::Given::YesNo(answer);
+    let flow = super::token_offer::after_answer(state, res, given, |state, res| {
+        resume_yes_no_inner(state, res, answer)
+    });
     subjects::flush(state, res);
     flow
 }
@@ -782,6 +788,14 @@ pub(super) fn resume_yes_no_inner(
         super::token_choices::finish_endure(state, res, answer, source, controller, count);
         res.pc += 1;
         return run(state, res);
+    }
+    let tokens = if answer {
+        super::token_offer::Answer::Yes
+    } else {
+        super::token_offer::Answer::No
+    };
+    if let Some(flow) = super::token_offer::resume(state, res, tokens) {
+        return flow;
     }
     if let Some(flow) = super::coin_stakes::answer(state, res, answer)
         .or_else(|| super::clash::resume_bottom(state, res, answer))

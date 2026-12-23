@@ -563,7 +563,10 @@ pub fn aura_side(abilities: &[AbilityDef]) -> Option<TargetSide> {
                     who: PlayerRel::EnchantedPlayer,
                 }
                 | Modifier::PlayersCantGainLife(PlayerRel::EnchantedPlayer)
-                | Modifier::PlayersCantWin(PlayerRel::EnchantedPlayer) => sign -= 1,
+                | Modifier::PlayersCantWin(PlayerRel::EnchantedPlayer)
+                | Modifier::DoesInstead(baylee_cards_dsl::DeedInstead::LoseTwiceTheLife {
+                    who: PlayerRel::EnchantedPlayer,
+                }) => sign -= 1,
                 Modifier::PlayerHexproof {
                     who: PlayerRel::EnchantedPlayer,
                 }

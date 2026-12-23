@@ -231,8 +231,11 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
                             // A spell is exiled from the stack as a permanent
                             // is from the battlefield (CR 112.1, 406.2): "when
                             // you cast [such a spell], exile it".
+                            // COMPAT(rules_revision 6): below it the spell
+                            // stayed on the stack.
                             !(o.zone == crate::zone::Zone::Battlefield
-                                || (o.zone == crate::zone::Zone::Stack
+                                || (state.rules_revision >= 6
+                                    && o.zone == crate::zone::Zone::Stack
                                     && o.kind == ObjectKind::Spell))
                                 || o.status.contains(crate::object::Status::PHASED_OUT)
                         }))

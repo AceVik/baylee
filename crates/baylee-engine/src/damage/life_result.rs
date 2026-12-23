@@ -52,8 +52,12 @@ impl LifeLossBudgets {
         Self(budgets)
     }
 
+    /// The life this damage costs, with everything that happens instead.
+    /// Twice the loss before the floor and not after it: the player who loses
+    /// it puts them in order (CR 616.1), and the other order only costs more.
     pub(super) fn loss(&mut self, state: &GameState, player: PlayerId, amount: u32) -> i32 {
         let amount = i32::try_from(amount).unwrap_or(i32::MAX);
+        let amount = state.life_lost_instead(player, amount);
         let Some(budget) = &mut self.0[pool(state, player)] else {
             return amount;
         };

@@ -141,9 +141,12 @@ mod more_static_rules;
 mod name_and_chosen_color;
 mod named_subjects;
 mod names;
+mod newsets_attached_to_a_player;
 mod newsets_exact_damage;
 mod newsets_face_down_piles;
+mod newsets_perpetual;
 mod newsets_triggering_spell_and_remembered_players;
+mod newsets_twice_the_life;
 mod no_mode_at_all;
 mod noncombat_damage;
 mod once_each_turn_choice;
@@ -674,3 +677,4 @@ pub(super) fn move_to_graveyard(engine: &mut Bench, seat: PlayerId, card: Object
     );
     engine.refresh_offer();
 }
+mod newsets_tokens_instead;

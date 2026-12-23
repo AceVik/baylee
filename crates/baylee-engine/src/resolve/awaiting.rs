@@ -2001,6 +2001,11 @@ pub enum AwaitingOp {
         /// Whether only what leaves the hand is remembered.
         from_hand: bool,
     },
+    // --- lane "newsets" ---
+    /// Whether the tokens the current instruction creates are replaced
+    /// (`GameState::token_offer`), and the answer it was given before, if it
+    /// had asked something itself.
+    TokenOffer(Option<Box<(AwaitingOp, super::token_offer::Given)>>),
 }
 
 /// Work to resume after an optional life payment.
@@ -2896,6 +2901,12 @@ impl AwaitingOp {
             } => {
                 crate::state::structural_fingerprint(&(255_u8, 868_u16, player, buried, from_hand))
                     .max(1)
+            }
+            Self::TokenOffer(rest) => {
+                let rest = rest
+                    .as_ref()
+                    .map(|rest| (rest.0.search_fingerprint(), &rest.1));
+                crate::state::structural_fingerprint(&(255_u8, 1381_u16, rest)).max(1)
             }
             _ => 0,
         }

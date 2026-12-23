@@ -1236,6 +1236,10 @@ pub(crate) fn matches_projected_with_choices(
             }),
         Filter::OwnedBy(rel) => players_for_source(*rel, state, you, Some(this))
             .is_some_and(|seats| seats.contains(&obj.owner)),
+        Filter::AttachedToPlayer(rel) => obj.attached_player().is_some_and(|host| {
+            players_for_source(*rel, state, you, Some(this))
+                .is_some_and(|seats| seats.contains(&host))
+        }),
         Filter::SameManaValueAsSource => {
             source_mana_value(state, this).is_some_and(|mv| chars.mana_value() == mv)
         }

@@ -250,47 +250,6 @@ pub(super) fn matching_damage_total(
         .reduce(u32::saturating_add)
 }
 
-/// Whether `event` is the first row of its damage event with its source and
-/// amount: a combat damage step is one event (CR 510.2), and other damage is
-/// one with the rows before it that only the same instruction writes.
-pub(super) fn first_of_its_amount(event: &GameEvent, batch: &[JournalEntry]) -> bool {
-    let GameEvent::DamageDealt {
-        source,
-        amount,
-        is_combat,
-        ..
-    } = *event
-    else {
-        return false;
-    };
-    let Some(at) = index_of_event(event, batch) else {
-        return false;
-    };
-    !batch[..at]
-        .iter()
-        .rev()
-        .take_while(|entry| {
-            is_combat
-                || matches!(
-                    entry.event,
-                    GameEvent::DamageDealt {
-                        is_combat: false,
-                        ..
-                    } | GameEvent::LifeChanged { .. }
-                        | GameEvent::CounterChanged { .. }
-                        | GameEvent::PlayerCountersChanged { .. }
-                        | GameEvent::SpeedTriggered { .. }
-                )
-        })
-        .any(|entry| {
-            matches!(
-                entry.event,
-                GameEvent::DamageDealt { source: from, amount: dealt, is_combat: combat, .. }
-                    if from == source && dealt == amount && combat == is_combat
-            )
-        })
-}
-
 pub(super) const fn zone_ref_matches(
     zone_ref: baylee_cards_dsl::ZoneRef,
     zone: crate::zone::Zone,

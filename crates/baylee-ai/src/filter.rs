@@ -508,6 +508,10 @@ impl HeuristicAgent {
             }
             Filter::ControlledBy(rel) => player_rel_for_seat(self, view, object.controller, *rel, this),
             Filter::OwnedBy(rel) => player_rel_for_seat(self, view, object.owner, *rel, this),
+            Filter::AttachedToPlayer(rel) => match object.attached_player() {
+                Some(host) => player_rel_for_seat(self, view, host, *rel, this),
+                None => Some(false),
+            },
             Filter::AttackingYouOrYourPlaneswalker => {
                 attacking_you_or_planeswalker(view, object.id, you, false)
             }

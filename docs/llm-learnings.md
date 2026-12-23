@@ -9788,3 +9788,30 @@ their Oracle text, and what they needed from the engine.
 - **A remembered player outlives the question.** "An opponent with the highest
   number" is a choice among those the comparison recorded, and "that much
   damage" is the number they share: added up over the tied players it doubles.
+
+## 2026-12-23 — The newest sets, second part: tokens instead of tokens
+
+- **An instruction that has to ask in its middle can be taken back whole.** Many
+  instructions create tokens and none stops halfway. Carrying one out, putting
+  the state back and carrying it out again with the answer gives every one of
+  them the offer without a change to any; the player is asked about the board
+  as it was before.
+- **What replaces a copy is no copy.** A token created instead of one took the
+  haste and the sacrifice of the copy's exceptions, because the list of what was
+  created was read as the list of the copies.
+- **A refusal needs a sentence that would be read without the change.** A test
+  that "`Aura.AttachedTo Player` is refused" passed while the catalogue of the
+  test knew no Aura at all. Assert the plain `Aura` too.
+- **Script counts get their condition in one place.** "The first time each turn"
+  is `EQ0` on a count; the reader of conditions had the amount in two dialects
+  and not in the third.
+- **A word without a rule still has a page.** "Perpetually" is digital-only: no
+  Comprehensive Rule names it, so its meaning is quoted from where it is
+  documented and the doc says so.
+- **What is one event is recorded, not guessed.** "Dealt exactly 2" took the
+  damage rows before it for the same event as long as only life and counters lay
+  between. Two instructions of one spell look the same there. The journal marks
+  damage dealt together (`same_damage`); ask it.
+- **A rule kept from the exact path is a rule lost.** Doubling the loss before
+  the prohibitions are asked let damage change a life total that can't change.
+  Double first, then ask everything a loss is asked.

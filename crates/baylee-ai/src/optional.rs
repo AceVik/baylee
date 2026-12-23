@@ -406,6 +406,9 @@ impl HeuristicAgent {
                 .source
                 .is_some_and(|source| self.joins(view, source, then, context.x));
         }
+        if let Some(takes) = self.takes_tokens_instead(view, source, context) {
+            return takes;
+        }
         let then = match may_branch(context.effects) {
             Some(Ok(then)) => then,
             // A legal decline is safer than valuing another controller's

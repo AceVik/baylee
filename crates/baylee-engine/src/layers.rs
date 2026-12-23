@@ -1107,6 +1107,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::Renowned
         | Filter::Suspended
         | Filter::Transformed
+        | Filter::AttachedToPlayer(_)
         | Filter::BlockedThisTurn
         | Filter::AttackedDuringControllersLastTurn
         | Filter::TwiceCmcExactlyX
@@ -1638,6 +1639,7 @@ fn apply(
         | Modifier::PlayersCantLose
         | Modifier::NamedPlayersCantLose(_)
         | Modifier::PlayersCantWin(_)
+        | Modifier::DoesInstead(_)
         | Modifier::CantLoseLife { .. }
         | Modifier::NoLossForZeroLife { .. }
         | Modifier::LifeGainDrawsInstead { .. }

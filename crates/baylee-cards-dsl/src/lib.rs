@@ -185,11 +185,11 @@ pub use deck_rule::{CardPhrase, DeckRule};
 pub use static_ability::{
     AbilityDonorZone, ActivatedAbilityKind, AltCastPrice, AltCastZones, AttackTaxTarget,
     CounterReplaceOp, DamageAmountReplacement, DamageRecipients, DamageRiderScope, DamagedByScope,
-    DestructionInstead, DrawInstead, Duration, EntryInsteadZone, EntryPredicate, EquipTargetMetric,
-    GraveyardAltKind, GraveyardExileRider, GraveyardRedirectDest, HandSizeChange, LAYERS, Layer,
-    LifeGainOp, MiracleGrant, Modifier, MultiDrawReplacementKind, NextDrawReplacement, PtCount,
-    ReplacementRule, SpellCastMetric, StaticAbility, TargetCostCheck, TriggerCause,
-    ZonePlayCastRider, ZonePlayGrant, ZonePlayManaSpending,
+    DeedInstead, DestructionInstead, DrawInstead, Duration, EntryInsteadZone, EntryPredicate,
+    EquipTargetMetric, GraveyardAltKind, GraveyardExileRider, GraveyardRedirectDest,
+    HandSizeChange, LAYERS, Layer, LifeGainOp, MiracleGrant, Modifier, MultiDrawReplacementKind,
+    NextDrawReplacement, PtCount, ReplacementRule, SpellCastMetric, StaticAbility, TargetCostCheck,
+    TokensInstead, TriggerCause, ZonePlayCastRider, ZonePlayGrant, ZonePlayManaSpending,
 };
 pub use static_rule::{
     Activations, StaticRule, TapPower, TapUse, cant_be_copied, cost_or_instead, harmonize_cost,
