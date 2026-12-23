@@ -39,6 +39,8 @@ pub mod decksplit;
 #[cfg(feature = "play")]
 pub mod failure_terminal;
 #[cfg(feature = "play")]
+pub mod fair_duel;
+#[cfg(feature = "play")]
 pub mod features;
 #[cfg(feature = "play")]
 pub mod features10;
