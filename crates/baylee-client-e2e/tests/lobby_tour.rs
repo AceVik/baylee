@@ -197,6 +197,22 @@ struct Walk<'a> {
 impl Walk<'_> {
     /// Names a stop with the pace since the last one, and photographs it on
     /// a trial run.
+    /// A window too large for this computer stalls: from the size it was given
+    /// it goes down to the one of `BAYLEE_TOUR_SPARE`, once, at the start.
+    fn spare(&mut self) -> Result<()> {
+        let spare = asked("BAYLEE_TOUR_SPARE", "");
+        let Some((wide, high)) = spare.split_once('x') else {
+            return Ok(());
+        };
+        let pace = self.client.devctl().post("perf", &json!({"reset": true}))?;
+        if pace["fps"].as_f64().is_some_and(|fps| fps < 40.0) {
+            eprintln!("{} fps: on at {spare}", pace["fps"]);
+            self.client
+                .resize(Viewport::new("tour", wide.parse()?, high.parse()?))?;
+        }
+        Ok(())
+    }
+
     fn stop(&mut self, name: &str) -> Result<()> {
         let pace = self.client.devctl().post("perf", &json!({"reset": true}))?;
         eprintln!(
@@ -294,7 +310,11 @@ fn come_in(walk: &Walk<'_>, words: &Words) -> Result<()> {
 /// The home at rest, and each thing on its table under the pointer.
 fn look_around(walk: &mut Walk<'_>) -> Result<()> {
     walk.aside(0.5, 0.35)?;
-    rest(10.0);
+    // Arriving is not counted, and a few seconds say whether the size is right.
+    walk.client.devctl().post("perf", &json!({"reset": true}))?;
+    rest(3.0);
+    walk.spare()?;
+    rest(7.0);
     walk.stop("home")?;
     // Named by where they lie in the master picture (`places.json`), since a
     // place a guest cannot enter has no control to be named by.

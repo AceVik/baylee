@@ -101,7 +101,8 @@ BAYLEE_E2E_STACK_PORT=28776 BAYLEE_TOUR_WINDOW=2560x1440 BAYLEE_TOUR_LANG=de car
 
 `BAYLEE_TOUR_SCALE=2` draws it at a Retina display's own sharpness, and
 `BAYLEE_TOUR_PICTURES=1` photographs every stop. `BAYLEE_TOUR_PACE=0.2`
-walks five times as fast, to rehearse. `BAYLEE_TOUR_CACHE=<folder>`
+walks five times as fast, to rehearse, and `BAYLEE_TOUR_SPARE=1920x1080` is the
+size it goes on at when the first seconds stay under 40 frames. `BAYLEE_TOUR_CACHE=<folder>`
 keeps the card pictures from one walk to the next.
 
 ## Upkeep dice preview
