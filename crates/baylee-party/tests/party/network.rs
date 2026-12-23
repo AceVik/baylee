@@ -5,7 +5,7 @@
 //! accident: `cargo dev lan-network` gives each a network namespace of its own, and
 //! without one they stop before they touch anything.
 
-use crate::common::{Host, PATIENCE, begin, soon};
+use crate::common::{Guest, Host, begin, next_tell, soon};
 use baylee_party_guest::{look, prove};
 use baylee_party_trust::tls;
 use baylee_party_wire::host::{Begin, Order, Reach};
@@ -200,7 +200,7 @@ async fn one_network() {
     // The host picks another. Whoever came over the old one is hung up on.
     let ours = baylee_party::versions();
     let mira = prove(at(HOME), host.code(), "Mira", &ours).await.unwrap();
-    let mut room = come(beside(HOME, 20), at(HOME), &mira).await.unwrap();
+    let mut there = Guest::enter(at(HOME), mira.clone()).await;
     let nowhere = Ipv4Addr::new(9, 9, 9, 9);
     let refused = host.order(Order::Network { address: nowhere }).await;
     assert_eq!(refused.unwrap_err(), Refusal::NotNow);
@@ -213,8 +213,11 @@ async fn one_network() {
     })
     .await;
     assert_eq!(heard(&host), Some(COMPANY));
-    let ended = tokio::time::timeout(PATIENCE, room.read_to_end(&mut Vec::new())).await;
-    assert!(ended.is_ok());
+    // She may read of something else before it ends.
+    soon("the end of the old connection", async {
+        while next_tell(&mut there.room).await.is_some() {}
+    })
+    .await;
     assert!(from(beside(HOME, 5), at(HOME)).await.is_err());
     assert!(come(beside(COMPANY, 9), at(COMPANY), &mira).await.is_ok());
     assert!(look(host.address).await.is_ok());

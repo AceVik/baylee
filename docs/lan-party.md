@@ -10,8 +10,7 @@ two differ, the types are right and this text is a fault.
 **State on 23.12.2026.** Built: the trust (`baylee-party-trust`), the messages
 (`baylee-party-wire`), the table's engine (`baylee-engine-table`), the party
 program (`baylee-party`) and a guest's connections (`baylee-party-guest`). Not
-built: the client's side, discovery, listening beyond the own computer
-(`Reach::Network` is refused until its security review).
+built: the client's side and discovery.
 
 ## Who runs what
 
@@ -95,10 +94,13 @@ times a second, so `Done` may come before the party that shows it.
 | `Ready { table, ready }` | `Gathering`, with a deck | |
 | `Places { table, command }` | `Gathering` | the shared seating rules, as online |
 
-- **The client strips notes** from the rows and calls `SentDeck::measured` before
-  it sends. A deck past the limits is the client's own message, not the host's.
+- **The client strips notes** (`SentDeck::without_notes`) and calls
+  `SentDeck::measured` before it sends. A deck past the limits is the client's own message, not the host's.
 - `Refusal::DeckCard(n)` counts rows from zero: main deck, then sideboard, then
-  commanders. The client knows the text and names the card.
+  commanders. `SentDeck::row(n)` is the text, or nothing: the number is the host's
+  word, never an index to trust. The same for `card` in a warning's `Problem`: look
+  it up in the registry with a checked call, and say "a card" for one that is not
+  there.
 - More than sixty requests in ten seconds, or one that cannot be read, ends the
   connection. The client's own buttons stay far below that.
 - A `warning` is advice. A deck that breaks its format still plays.
@@ -108,6 +110,13 @@ times a second, so `Done` may come before the party that shows it.
 `Tell::Bye` is the last message. After `Ended` or `Removed` the client forgets
 the pass and does not come back by itself. A connection that ends **without** a
 `Bye` is a lost one: come back.
+
+**What the host says is somebody else's text.** Names, formats and
+`Versions::release` are shown as plain words, never as a link, an address to open or
+markup. `Tell::read` cleans them; do not read around it.
+
+Every guest sees of a chosen deck its name, its format, how many cards it has and
+what breaks the format, which can name single cards. The deck picker says so.
 
 ### A table's states
 
@@ -145,7 +154,10 @@ room at `127.0.0.1`.
 
 | `News` | The host sees |
 | --- | --- |
-| `Door { code, addresses, .. }` | the code, large, and one address a network |
+| `Door { code, .. }` | the code, large |
+| `Door { networks, .. }` | the one that is `open`: its name and address, which guests type; the others to pick from (`Order::Network`), a `tunnel` with the warning below. None `open`: the party goes on for this computer, and the page says one of the two sentences under "Which network" |
+| `Door { crowded: true, .. }` | "Many connections are waiting at the door. Somebody may be keeping others out. Whoever was here before still gets in." |
+| `Came { person, address }` | nothing by itself; kept for `Same` |
 | `Door { code: None, locked: false }` | "New code…" for a moment |
 | `Door { locked: true, guessed: false }` | "Nobody else can come in" and **Unlock** |
 | `Door { locked: true, guessed: true }` | "Somebody is guessing the code" and **Unlock with a new code** |
@@ -161,8 +173,12 @@ the engine made it: the client writes it to a file, the program touches no disk.
 
 Whoever loses their pass (a client started again) comes in with the code as a new
 person. When a newcomer has the name of somebody who is away, the host's client
-asks "Is this *Mira* from before?" and sends `Same { person, was }`: they get the
-name and the chairs. Only the host can know this, so no guest can claim it.
+asks, and sends `Same { person, was }` on a yes: they get the name and the chairs,
+and the one from before cannot come back. Only the host can know this, so no guest
+can claim it, and anybody with the code can type any name. So the question says
+both and shows the address (`News::Came`): "Is this *Mira* from before? They come
+from 192.168.0.31. If you say yes, they get Mira's name, chair and hand, and the
+first Mira cannot come back. Ask them if you are not sure."
 
 A chair whose person is away waits: no clock runs at a LAN table. The host's
 client offers "Let the house play" (`LetHousePlay`) for it, which is final for
@@ -181,6 +197,13 @@ from everybody together, twenty wrong ones and the party locks until the host
 unlocks it. A guest with the wrong code hangs up without a word, so the host
 counts every `Answer` it gave that no proof followed.
 
+New connections: ten at once and then one a second from an address, forty and then
+eight a second from everybody. Sixteen may be waiting to prove something, four from
+one address. An address somebody at the party speaks from has twelve places of its
+own and comes faster, so strangers keep nobody out who is in. Whoever proves the
+code has thirty seconds to come into the room; until then nobody sees them, and
+afterwards their place is free.
+
 Whoever does not read is cut off: at most 8 MiB wait for one connection, and once it
 is over the rest has five seconds. A client that comes back too often is closed
 without an answer and tries again a second later. A connection is read at 256 KiB a
@@ -191,6 +214,34 @@ second after a burst of 2 MiB, whatever its frames are made of.
 Not built. One question and one answer of 320 bytes each over UDP
 (`baylee_party_wire::find`). An answer is a hint for the list; only the code
 proves the host. One party that answers on two networks is one row, by its id.
+
+Anybody can answer with somebody else's id. So a row keeps **every** address that
+answered for it and never replaces one by another: a guest who has a pass tries
+them in turn and lets the pinned key decide (`tls::to_the_party`), and for a guest
+who has none two different names or addresses under one id are two rows.
+
+## Which network
+
+Beside 127.0.0.1 the program listens on one address: this computer's own IPv4
+address on one network. Not on `0.0.0.0`, and not on IPv6: guests type an IPv4
+address. Whoever connects must be on that network by its mask, everybody else is
+closed unread. So a company's tunnel or a second network on the same computer does
+not reach the party.
+
+`reach::Choice` begins with the likely network, the one with the way out, and never
+with a tunnel by itself. It knows a tunnel by its missing card number or its name;
+one that looks like a card is only seen by the host, who reads name and address and
+can pick another. Then everybody who came over the old network is hung up on. A
+network that goes away is waited for: a party does not move because a cable was
+pulled. The screen says for a tunnel: "This looks like a connection to somewhere
+else, such as a company. People at its other end could reach your party."
+
+No network at all is never silent. `Failed(NoNetwork)`, or an empty `networks`
+later: "This computer is on no network with an IPv4 address, so nobody else can
+join." `networks` with none `open`: "The party's network is gone. Choose another, or
+wait until it is back." When only tunnels are left to choose, the first half of that
+is "This computer is only on networks that look like a connection to somewhere
+else."
 
 ## How the program holds together
 
@@ -213,23 +264,43 @@ does not read is cut off and comes back; nobody waits for them.
 **Windows.** Its firewall asks when a program listens, and answers wrongly for
 many: a player without administrator rights gets a rule that *blocks*, whatever
 they click, and so does everybody who closes the question. So the client asks
-first (`baylee_party_firewall`):
+first (`baylee_party_firewall`, with the path of `baylee-party.exe`):
 
-1. `rule()` before the first party that others should reach. `Missing`: the
+1. `rule(program)` before every party that others should reach. `Missing`: the
    screen explains in our words that Windows will ask for an administrator's yes,
    once, and what for.
-2. **Allow** calls `allow()`. Windows asks; `netsh` out of the system folder adds
-   one inbound rule: TCP, our port, private networks, own subnet. `Refused` or
-   `Failed`: the party does not open to the network, and the text says that
-   somebody else can host and this player can join them.
-3. **Not now**: the same text, nothing changed.
-4. The settings have **Remove the firewall rule** (`forget()`), shown while
-   `rule()` is `Present`.
+2. **Allow** calls `allow(program)`. Windows asks; `netsh` out of the system folder
+   adds one inbound rule: TCP, our port, private networks, own subnet. `Present`
+   means that this very rule is there and on, not only its name. The rule names no
+   program: each update is a new folder, and Windows would ask again every time.
+   `Refused` or `Failed`: the party does not open to the network, and the text says
+   that somebody else can host and this player can join them.
+3. `Blocked`: another rule keeps guests out, and it wins. Mostly Windows made it
+   when somebody closed its question. The screen says that, and that Windows asks
+   **twice** now: `allow(program)` takes that rule away and then adds ours.
+4. **Not now**: the text of 2, nothing changed.
+5. The settings have a switch "Let others on this network join my parties". Turning
+   it off calls `forget()`, so that no rule outlives the wish for it. It is on
+   while `rule(program)` is `Present`.
 
-All three wait for a program or for the player: not on the frame thread. The
+All of them wait for a program or for the player: not on the frame thread. The
 crate that links it adds it to the workspace's dependencies and to `check-client` in
 `.cargo/config.toml`, which a test in `baylee-tools` asks for. A
 network that Windows counts as public stays closed; the screen names the setting.
+
+What the rule allows is a **port**, not a program: any program on this computer that
+listens on TCP 28799 can be reached through it, by computers of the own subnet and
+while Windows counts the network as private. While no party is open, and no other
+program listens there, nothing answers. The screen of step 1 says this in one
+sentence.
+
+To remove it: the switch of step 5. Without Baylee: "Windows Defender Firewall with
+Advanced Security", Inbound Rules, `Baylee LAN party (TCP 28799)`, Delete; or as an
+administrator
+
+```text
+netsh advfirewall firewall delete rule name="Baylee LAN party (TCP 28799)"
+```
 
 **macOS.** Joining, and later finding parties, asks for the local network once;
 the sentence is in the bundle's `Info.plist`. The first attempt may fail before
@@ -251,21 +322,43 @@ to *private*, with a second computer on it:
 `cargo build --release -p baylee-party-firewall --example by_hand`, then from a
 folder the player may write to, first as an administrator, then as a standard user:
 
-1. `by_hand rule` says `Missing`. If Windows Security, "Allow an app through
-   firewall", already lists `by_hand`, remove it there first.
+1. `by_hand rule` says `Missing`. If it says `Blocked`, an earlier try is left: do
+   step 7's second half first.
 2. `by_hand allow`, answer Windows with *No*: `Err(Refused)`, and `rule` still says
    `Missing`. Write down which program and publisher the question names.
 3. `by_hand allow`, answer *Yes* (the standard user: an administrator's password):
    `Ok(())`, and `rule` says `Present`.
 4. `by_hand listen`: Windows must ask nothing. From the second computer
-   `Test-NetConnection <address> -Port 28799` succeeds with the IPv4 address, and
-   with the `fe80::` address (`%` and the second computer's interface number
-   behind it). The window here says from where.
+   `Test-NetConnection <address> -Port 28799` succeeds. The window here says from
+   where.
 5. Set the network to *public*: the same call fails. Back to private.
 6. `by_hand forget`, *Yes*: `Ok(())`, and `rule` says `Missing`.
-7. Last, because it leaves a rule behind: `by_hand listen` without ours. Windows
-   asks; close the question, then `allow`. The second computer is expected to stay
-   outside, because a rule that blocks wins. Remove `by_hand` as in step 1.
+7. `by_hand listen` without our rule. Windows asks: close the question, then stop
+   the program. `by_hand rule` says `Blocked`. `by_hand allow`: Windows asks twice,
+   then `Ok(())` and `Present`, and step 4 works again. End with step 6.
+8. With the rule present, switch it off in "Windows Defender Firewall with Advanced
+   Security" (`Baylee LAN party (TCP 28799)`): `rule` says `Missing`. `allow` puts it
+   right, with two questions.
 
-What decides: step 4 without a question for both kinds of user, and whether
-`fe80::` comes through. If it does not, the screen shows IPv4 addresses only.
+What decides: step 4 without a question for both kinds of user, and that steps 7 and
+8 end in `Present`.
+
+## What the tests reach
+
+`cargo test -p baylee-party` runs whole parties over this computer's loopback, on
+every system. What needs other addresses gives the computer network cards, so it is
+ignored there and has a command of its own, for Linux:
+
+```text
+cargo dev lan-network          # in a user namespace, where the system gives one to everybody
+cargo dev lan-network --sudo   # in a namespace made as root, where it does not
+```
+
+Everything happens in a network namespace that ends with the test; the system's own
+network is not touched. No gate and no CI job runs it. Run it by hand after a change
+to `reach.rs`, `strangers.rs`, or how `lib.rs` listens. Only it shows that
+
+- the party listens on the chosen network's address and on no other, and a peer from
+  another network is closed unread;
+- moving the party hangs up on the old network, and a pulled cable moves nothing;
+- a crowd of strangers from several addresses keeps nobody out who is at the party.
