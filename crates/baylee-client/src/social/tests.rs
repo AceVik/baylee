@@ -2643,6 +2643,8 @@ mod stacking {
                 "window",
                 concat!(
                     include_str!("window.rs"),
+                    include_str!("window/frame.rs"),
+                    include_str!("window/preview.rs"),
                     include_str!("window/head.rs"),
                     include_str!("window/list.rs"),
                     include_str!("window/composer.rs"),
