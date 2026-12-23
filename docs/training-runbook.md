@@ -1461,6 +1461,12 @@ is the decline in the sacrifice and graveyard package score when one copy
 is removed. These are associations and heuristic scores. They have no
 demonstrated effect on play.
 
+Before loading the pilot, the comparison checks all plans against their
+actual registered decks. It compares main-deck copies and commanders
+separately, including lands. Reordering the same copies for mirrored
+tables is allowed. A swapped plan, an unexpected sideboard or a missing
+control fails the comparison.
+
 At each pilot observation the probe aligns those numbers with slots in the
 pilot's hand and battlefield view. Only visible cards owned and controlled
 by the pilot qualify on the battlefield. A missing entry is masked, while a

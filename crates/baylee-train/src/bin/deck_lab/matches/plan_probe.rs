@@ -3,6 +3,7 @@
 
 use super::exposure::{self, Sighting};
 use crate::design::plan::Plan;
+use baylee_cards::decks::LoadedDeck;
 use baylee_view::{CardIdentity, ObjectStatus, PlayerView, PublicObject};
 use serde::Serialize;
 
@@ -23,6 +24,27 @@ pub(crate) struct Plans {
 }
 
 impl Plans {
+    pub(super) fn check_registrations(
+        &self,
+        base: &LoadedDeck,
+        challenger: &LoadedDeck,
+        control: Option<&LoadedDeck>,
+    ) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            self.base.matches_registration(base),
+            "base plan differs from registration"
+        );
+        anyhow::ensure!(
+            self.challenger.matches_registration(challenger),
+            "challenger plan differs from registration"
+        );
+        match (&self.control, control) {
+            (None, None) => Ok(()),
+            (Some(plan), Some(deck)) if plan.matches_registration(deck) => Ok(()),
+            _ => anyhow::bail!("control list and plan disagree"),
+        }
+    }
+
     pub(crate) fn report(&self) -> serde_json::Value {
         serde_json::json!({
             "affects_policy":false,"base":self.base.report(),"challenger":self.challenger.report(),
@@ -204,6 +226,35 @@ mod tests {
     fn bear_mirror() -> (Plan, Session) {
         let (plan, preset) = bear_preset();
         (plan, Session::new(&preset).unwrap())
+    }
+
+    #[test]
+    fn refuses_swapped_plans_before_loading_a_pilot() {
+        let deck = |forests, bears| {
+            let rows = [
+                format!("{forests} Forest"),
+                format!("{bears} Grizzly Bears"),
+            ];
+            let (plan, _) = opening_preset(&rows);
+            (
+                plan,
+                registration("standard", &rows, &[], &[]).unwrap().deck,
+            )
+        };
+        let (base, a) = deck(24, 36);
+        let (challenger, b) = deck(23, 37);
+        let (control, c) = deck(25, 35);
+        let plans = Plans {
+            trace: None,
+            base,
+            challenger,
+            control: Some(control),
+        };
+        assert!(plans.check_registrations(&a, &b, Some(&c)).is_ok());
+        assert!(plans.check_registrations(&b, &a, Some(&c)).is_err());
+        assert!(plans.check_registrations(&a, &c, Some(&b)).is_err());
+        assert!(plans.check_registrations(&a, &b, Some(&a)).is_err());
+        assert!(plans.check_registrations(&a, &b, None).is_err());
     }
 
     #[test]

@@ -2,6 +2,7 @@
 //! own list, before any shuffle. A lookup needs only a visible card ID.
 
 use super::{Designer, List, name};
+use baylee_cards::decks::{DeckCard, LoadedDeck};
 use baylee_core::ids::CardIndex;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -9,7 +10,14 @@ use std::collections::BTreeMap;
 #[derive(Debug)]
 pub(crate) struct Plan {
     deck_hash: String,
+    main: Vec<CardIndex>,
+    leaders: Vec<CardIndex>,
     spells: BTreeMap<CardIndex, [f32; 4]>,
+}
+
+fn canonical(mut ids: Vec<CardIndex>) -> Vec<CardIndex> {
+    ids.sort_unstable();
+    ids
 }
 
 impl Plan {
@@ -41,8 +49,19 @@ impl Plan {
         }
         Self {
             deck_hash: list.hash(),
+            main: canonical(list.main.clone()),
+            leaders: canonical(list.leaders.clone()),
             spells,
         }
+    }
+
+    /// Validate the actual registration even if an aligned trial moves
+    /// copies to other slots. Keep the two zones separate and include lands.
+    pub(crate) fn matches_registration(&self, deck: &LoadedDeck) -> bool {
+        let ids = |cards: &[DeckCard]| canonical(cards.iter().map(|c| c.index).collect());
+        deck.sideboard.is_empty()
+            && ids(&deck.main) == self.main
+            && ids(&deck.commanders) == self.leaders
     }
 
     /// Lands and names outside the pilot's list have no entry. A registered
@@ -99,6 +118,39 @@ mod tests {
             model: &Model::default(),
             pool: &pool,
             cards: pool.entries.iter().map(|e| (e.card, &e.profile)).collect(),
+        });
+    }
+
+    #[test]
+    fn registration_checks_copies_and_commanders_but_ignores_slot_order() {
+        with_designer(|d| {
+            let list = List {
+                name: String::new(),
+                main: vec![BLOOD_ARTIST, VISCERA_SEER, FOREST, BLOOD_ARTIST],
+                leaders: vec![KRENKO_MOB_BOSS],
+            };
+            let plan = Plan::build(d, &list);
+            let mut deck = LoadedDeck {
+                name: String::new(),
+                main: list
+                    .main
+                    .iter()
+                    .rev()
+                    .copied()
+                    .map(DeckCard::plain)
+                    .collect(),
+                commanders: vec![DeckCard::plain(KRENKO_MOB_BOSS)],
+                sideboard: Vec::new(),
+            };
+            assert!(plan.matches_registration(&deck));
+            deck.main[0] = DeckCard::plain(FOREST);
+            assert!(!plan.matches_registration(&deck));
+            deck.main[0] = DeckCard::plain(BLOOD_ARTIST);
+            std::mem::swap(&mut deck.main[0], &mut deck.commanders[0]);
+            assert!(!plan.matches_registration(&deck));
+            std::mem::swap(&mut deck.main[0], &mut deck.commanders[0]);
+            deck.sideboard.push(DeckCard::plain(FOREST));
+            assert!(!plan.matches_registration(&deck));
         });
     }
 
