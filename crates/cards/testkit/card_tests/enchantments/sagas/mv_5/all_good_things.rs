@@ -21,9 +21,16 @@ fn three_chapters(cards: [CardIndex; 3]) -> (Engine<RegistryLookup>, [ObjectId; 
     let ids = cards.map(|card| in_hand(&e, P0, card).unwrap());
     kit::float(&mut e, P0, &[(ManaColor::Green, 4), (ManaColor::Blue, 1)]);
     cast_with_floating(&mut e, P0, THINGS);
+    let library = |e: &Engine<RegistryLookup>| {
+        let library = e.state().zones.list(ZoneLocation::Library(P0));
+        library.len()
+    };
+    let full = library(&e);
     for (turn, card) in ids.into_iter().enumerate() {
         pass_until_choice(&mut e);
         assert_eq!(e.state().turn.active, P0);
+        // Two for each chapter so far, and one in each draw step since.
+        assert_eq!(full - library(&e), 2 * (turn + 1) + turn);
         let (player, options) = kit::card_choice(&mut e);
         assert_eq!(player, P0);
         assert_eq!(

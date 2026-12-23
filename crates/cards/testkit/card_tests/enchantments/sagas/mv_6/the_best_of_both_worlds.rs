@@ -9,6 +9,7 @@ use kit::{P0, P1};
 const WORLDS: CardIndex = index::THE_BEST_OF_BOTH_WORLDS;
 const ANGEL: CardIndex = index::SERRA_ANGEL;
 const MEMNITE: CardIndex = index::MEMNITE;
+const BEARS: CardIndex = index::GRIZZLY_BEARS;
 
 fn traits(e: &Engine<RegistryLookup>, id: ObjectId) -> (TypeSet, [bool; 2], Option<i16>) {
     let c = e.state().object(id).unwrap().characteristics();
@@ -20,11 +21,11 @@ fn controller(e: &Engine<RegistryLookup>, id: ObjectId) -> PlayerId {
     e.state().object(id).unwrap().controller
 }
 
-/// Chapter I assimilates the Angel; the artifact creature beside it is no
-/// target.
+/// Chapter I assimilates the Angel; the artifact creature beside it and my own
+/// Bears are no targets.
 fn assimilated(hand: &[CardIndex]) -> (Engine<RegistryLookup>, ObjectId) {
     let hand = [&[WORLDS], hand].concat();
-    let mut e = kit::game_now(SEED, &[MEMNITE], &[ANGEL, MEMNITE], &hand, &[]);
+    let mut e = kit::game_now(SEED, &[MEMNITE, BEARS], &[ANGEL, MEMNITE], &hand, &[]);
     let angel = kit::obj(&e, P1, ANGEL);
     let mana = [(ManaColor::White, 5), (ManaColor::Blue, 1)];
     kit::float(&mut e, P0, &mana);
@@ -46,12 +47,13 @@ fn the_angel_becomes_a_borg_and_goes_home() {
     assert_eq!(controller(&e, angel), P0);
     assert_eq!(traits(&e, angel), (borg, [true, false], Some(5)));
     let [mine, theirs] = [P0, P1].map(|seat| kit::obj(&e, seat, MEMNITE));
+    let bears = kit::obj(&e, P0, BEARS);
 
     kit::next_main(&mut e, P0);
     assert_eq!(traits(&e, angel).2, Some(7), "chapter II");
     assert_eq!(
-        [mine, theirs].map(|id| traits(&e, id).2),
-        [Some(3), Some(1)]
+        [mine, theirs, bears].map(|id| traits(&e, id).2),
+        [Some(3), Some(1), Some(2)]
     );
 
     kit::next_main(&mut e, P0);
