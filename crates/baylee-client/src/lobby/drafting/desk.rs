@@ -33,8 +33,15 @@ pub(crate) enum Tab {
 }
 
 /// A set's code, small enough to travel in a press.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct SetCode([u8; 5]);
+
+/// As the harness names it: `Draft(Set(DRK))`.
+impl std::fmt::Debug for SetCode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
 
 impl SetCode {
     pub(super) fn of(code: &str) -> Option<Self> {
@@ -51,11 +58,19 @@ impl SetCode {
 
 /// One card of the open pack. A press made for an older pack fits no later
 /// one.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Slot {
     pub round: u8,
     pub pick: u8,
     pub index: usize,
+}
+
+/// As the harness names it: `Draft(Choose(1.5.0))`, the pack, the pick and
+/// the card.
+impl std::fmt::Debug for Slot {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}.{}.{}", self.round, self.pick, self.index)
+    }
 }
 
 /// A question that has to be answered before its action happens
