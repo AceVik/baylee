@@ -145,6 +145,14 @@ pub struct SubjectContext {
     pub(super) last_dice_stats: Option<[u32; 4]>,
     pub(super) coins_won: u32,
     pub(super) chosen_number: Option<u32>,
+    /// How many instructions of the programs this one runs inside of still
+    /// follow it (`Resolution::instructions_left`). Nought between two
+    /// questions, so no hash reads it.
+    pub(super) outer_left: usize,
+    /// `COMPAT(rules_revision 6)`: a branch has ended the frame of an effect
+    /// around it (`run_nested_with`). Always false from that revision on, and
+    /// no hash reads it, so an older record keeps the hashes it has.
+    pub(super) frame_taken: bool,
     pub(super) repeat_frames: Vec<super::wave3_ops::RepeatFrame>,
     pub(super) repeat_processes: Vec<RepeatProcessFrame>,
     pub(super) vote_queue: Option<Box<super::vote::VoteQueue>>,
@@ -378,6 +386,8 @@ impl SubjectContext {
             last_die_roll: None,
             last_dice_stats: None,
             coins_won: 0,
+            outer_left: 0,
+            frame_taken: false,
             repeat_frames: Vec::new(),
             repeat_processes: Vec::new(),
             vote_queue: None,

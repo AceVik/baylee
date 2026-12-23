@@ -2079,6 +2079,17 @@ op tells its check from its first entry. A died or returned permanent is
 matched on `ltb_characteristics` (CR 608.2h); damage is the source's own,
 after prevention.
 
+An effect that comes back to itself (a capture, a repetition, a change of
+target group, two piles) runs its instructions spliced into the program with
+itself behind them, and keeps a frame until it is reached again. It knows the
+frame by `Resolution::instructions_left`: how many instructions follow, those
+of the programs around a branch included. A branch (`run_nested_with`) runs as
+a program of its own, so counting from its own end alone gave the inner of two
+such effects the outer one's frame. Games below rules revision 6 still count that
+way until a branch has taken a frame once in the resolution (`frame_taken`),
+which is as far as any recorded game went; without that end the outer effect
+would begin again for ever.
+
 Each-player instructions (`DealDamage` to players, `LoseLife`, `GainLifeFor`,
 `DrawCardsFor`) read their amount once per player through
 `resolve::amount_for_player`, every player's before anything happens, with

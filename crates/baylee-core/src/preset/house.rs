@@ -269,6 +269,10 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   of the player have something to settle, or their timestamps decide
 ///   between two static abilities (CR 613.7m). Before, one arrival with a
 ///   choice was enough, and static abilities alone never were.
+///   A capture, a repetition or a change of target group inside a branch of
+///   another one keeps its own place, so Last Light of Durin's Day searches
+///   for its Dragon once it is sacrificed. Before, the inner one ended the
+///   outer one and did nothing.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.
