@@ -1,5 +1,6 @@
 //! A rules outcome for the two legal actions, independent of policy scores.
 use super::{GamePreset, Plan, Session, locate, setup, tap_forests};
+use crate::matches::plan_probe::alignment::relations;
 use crate::matches::plan_probe::{project, tests::opening_preset};
 use anyhow::{Context as _, Result, ensure};
 use baylee_core::generated::index::{CYLIAN_ELF, ELVISH_VANGUARD, GRIZZLY_BEARS, WILLOW_ELF};
@@ -58,6 +59,20 @@ fn play(plan: &Plan, preset: &GamePreset, partner: CardIndex, selected: usize) -
     let casts = locate(&pending, &view, &state, &menu)?;
     let frame = project(plan, &view, &state);
     let partner_row = state.find_entity(before.id).context("partner entity")?;
+    let links = relations::links(&view, &pending, &state, &menu);
+    assert_eq!(links.len(), 2);
+    for (index, cast) in casts.iter().enumerate() {
+        assert!(
+            links.contains(&relations::Link {
+                candidate: cast.candidate,
+                partner: partner_row,
+                copies: 1,
+                shared_type: index == 1,
+                entry_counter: Some(index == 1 && partner == ELVISH_VANGUARD),
+            }),
+            "{links:?}"
+        );
+    }
     let features = frame.entities[partner_row].context("missing partner features")?;
     assert_eq!(Some(features), plan.features(partner));
     let cards = [GRIZZLY_BEARS, CYLIAN_ELF];
@@ -108,6 +123,47 @@ fn position(partner: CardIndex, reversed: bool) -> (Plan, GamePreset) {
         seat.starting_hand.as_mut().unwrap().reverse();
     }
     (plan, preset)
+}
+
+#[test]
+fn mask_unavailable_sources_and_misaligned_candidates() -> Result<()> {
+    use baylee_view::ObjectStatus;
+    let (_, preset) = position(ELVISH_VANGUARD, false);
+    let mut game = Session::new(&preset).context("link scenario")?;
+    ensure!(game.take_over(PILOT));
+    tap_forests(&mut game, PILOT, |_| Ok(()))?;
+    let (pending, view) = game
+        .view_for_with_announcement_context(PILOT)
+        .context("spell choice")?;
+    let state = encode_state11(&view, Some(&pending), None, &[None, None]);
+    let menu = encode_candidates11(&state, &view, &pending);
+    let [bear, elf] = locate(&pending, &view, &state, &menu)?;
+    let source = permanent(&view, ELVISH_VANGUARD)?.id;
+    let mask = |change: fn(&mut PublicObject)| {
+        let mut altered = view.clone();
+        change(
+            altered
+                .battlefield
+                .iter_mut()
+                .find(|obj| obj.id == source)
+                .unwrap(),
+        );
+        assert!(relations::links(&altered, &pending, &state, &menu).is_empty());
+    };
+    mask(|obj| obj.status = ObjectStatus::FACE_DOWN);
+    mask(|obj| obj.status = ObjectStatus::PHASED_OUT);
+    mask(|obj| obj.status = ObjectStatus::NO_ABILITIES);
+    mask(|obj| obj.controller = PlayerId::new(1));
+    mask(|obj| obj.owner = PlayerId::new(1));
+    mask(|obj| obj.rules = None);
+    mask(|obj| obj.rules.as_mut().unwrap().card = WILLOW_ELF);
+    let mut wrong = menu.clone();
+    wrong.candidates[elf.candidate].entity_idx = menu.candidates[bear.candidate].entity_idx;
+    let remaining = relations::links(&view, &pending, &state, &wrong);
+    assert_eq!(remaining.len(), 1);
+    assert_eq!(remaining[0].candidate, bear.candidate);
+    assert_eq!(remaining[0].entry_counter, Some(false));
+    Ok(())
 }
 
 pub(in crate::matches::plan_probe::frozen) fn positions()

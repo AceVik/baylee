@@ -1,0 +1,174 @@
+//! Offline cast-to-battlefield relations from the acting player's view.
+//! A match describes a printed interaction. It does not predict resolution.
+use super::{EntityZone4, aligned_card, pack_object_id, visible};
+use baylee_cards::dsl::{
+    AbilityDef, Amount, CounterKind, Effect, Filter, KeywordSet, Trigger, TriggerZone,
+};
+use baylee_core::types::{SubtypeSet, TypeSet};
+use baylee_engine::choice::{Pending, PlayerAction};
+use baylee_train::card_revision::card;
+use baylee_train::features4::{EncodedCandidates4, EncodedState4};
+use baylee_view::{HandObject, PlayerView, PublicObject};
+use std::collections::BTreeMap;
+
+#[derive(Debug, PartialEq, Eq)]
+pub(in crate::matches::plan_probe) struct Link {
+    pub candidate: usize,
+    pub partner: usize,
+    pub copies: usize,
+    pub shared_type: bool,
+    pub entry_counter: Option<bool>,
+}
+
+fn creature_types(held: &HandObject) -> Option<SubtypeSet> {
+    let def = card(held.card.index)?;
+    let [face] = def.faces else { return None };
+    if !def.is_fully_read()
+        || held.card.face != 0
+        || !face.types.contains(TypeSet::CREATURE)
+        || held.types != face.types
+        || face.disguise.is_some()
+        || face.prototype.is_some()
+    {
+        return None;
+    }
+    if def.keywords_for_face(0).contains(KeywordSet::CHANGELING) {
+        return Some(SubtypeSet::ALL_CREATURE);
+    }
+    Some(SubtypeSet::from_slice(face.subtypes).intersection(SubtypeSet::ALL_CREATURE))
+}
+
+// Keep unsupported trigger conditions distinct from known negatives.
+fn entry_counter(abilities: &[AbilityDef], incoming: SubtypeSet) -> Option<bool> {
+    match abilities {
+        [] => Some(false),
+        [
+            AbilityDef::Triggered {
+                trigger:
+                    Trigger::EntersBattlefield(Filter::And(
+                        [Filter::HasSubtype(kind), Filter::Another]
+                        | [Filter::Another, Filter::HasSubtype(kind)],
+                    )),
+                zone: TriggerZone::Battlefield,
+                effects:
+                    [
+                        Effect::AddCounter {
+                            kind: CounterKind::P1P1,
+                            amount: Amount::Fixed(1),
+                        },
+                    ],
+                targets: None,
+                second_targets: None,
+                third_targets: None,
+                once_per_turn: false,
+                condition: None,
+                resolves_if_targets_illegal: false,
+            },
+        ] if SubtypeSet::ALL_CREATURE.contains(*kind) => Some(incoming.contains(*kind)),
+        _ => None,
+    }
+}
+
+#[test]
+fn unknown_trigger_is_distinct_from_a_known_miss() {
+    use baylee_core::generated::index::ELVISH_VANGUARD;
+    let abilities = card(ELVISH_VANGUARD).unwrap().abilities_for_face(0);
+    let mut guarded = abilities[0];
+    let AbilityDef::Triggered { once_per_turn, .. } = &mut guarded else {
+        panic!("expected trigger")
+    };
+    *once_per_turn = true;
+    assert_eq!(entry_counter(&[guarded], SubtypeSet::ALL_CREATURE), None);
+    assert_eq!(entry_counter(&[], SubtypeSet::ALL_CREATURE), Some(false));
+}
+
+fn partner_features(obj: &PublicObject, incoming: SubtypeSet) -> Option<(bool, Option<bool>)> {
+    let rules = obj.rules?;
+    if Some(rules) != obj.card.map(Into::into)
+        || obj.status.is_face_down()
+        || obj.status.is_phased_out()
+        || obj.status.has_no_abilities()
+        || !obj.types.contains(TypeSet::CREATURE)
+        || !obj.word_changes.is_empty()
+        || !obj.ability_sources.is_empty()
+        || !obj.grants.is_empty()
+        || obj.granted_mana.is_some()
+    {
+        return None;
+    }
+    let def = card(rules.card)?;
+    let face = usize::from(rules.face);
+    def.faces.get(face)?;
+    if !def.is_fully_read() {
+        return None;
+    }
+    Some((
+        obj.subtypes.intersects(incoming),
+        entry_counter(def.abilities_for_face(face), incoming),
+    ))
+}
+
+pub(in crate::matches::plan_probe) fn links(
+    view: &PlayerView,
+    pending: &Pending,
+    state: &EncodedState4,
+    menu: &EncodedCandidates4,
+) -> Vec<Link> {
+    let Pending::Priority { legal, .. } = pending else {
+        return vec![];
+    };
+    if pending.asked() != Some(view.seat) {
+        return vec![];
+    }
+    let objects = visible(view);
+    let board: BTreeMap<_, _> = view
+        .battlefield
+        .iter()
+        .map(|o| (pack_object_id(o.id), o))
+        .collect();
+    let mut links = Vec::new();
+    for (candidate, item) in menu.candidates.iter().enumerate() {
+        let Some(PlayerAction::CastSpell { card }) = item.action else {
+            continue;
+        };
+        let Some(held) = view.hand.iter().find(|c| c.id == card) else {
+            continue;
+        };
+        let Some(incoming) = creature_types(held) else {
+            continue;
+        };
+        let Ok(row) = usize::try_from(item.entity_idx) else {
+            continue;
+        };
+        if !legal.castable.contains(&card)
+            || state.find_entity(card) != Some(row)
+            || item.card_id != held.card.index.get()
+            || aligned_card(state, row, &objects) != Some(held.card.index)
+        {
+            continue;
+        }
+        for (partner, members) in state.entity_group_members.iter().enumerate() {
+            if state.entity_zone_ids.get(partner) != Some(&(EntityZone4::Battlefield as u8))
+                || aligned_card(state, partner, &objects).is_none()
+            {
+                continue;
+            }
+            let mut rows = members
+                .iter()
+                .map(|id| partner_features(board.get(id)?, incoming));
+            let Some(Some(pair)) = rows.next() else {
+                continue;
+            };
+            if rows.all(|other| other == Some(pair)) {
+                links.push(Link {
+                    candidate,
+                    partner,
+                    copies: members.len(),
+                    shared_type: pair.0,
+                    entry_counter: pair.1,
+                });
+            }
+        }
+    }
+    links
+}
