@@ -2068,9 +2068,13 @@ deck names, printing metadata and per-copy choices. The host retains the
 physical registration for play. Never pass the shared preset to the net.
 The first authorized observation supplies starting life in each format.
 
-For a strict raw diagnostic, use `Duel::bind_raw` on a fresh host with a
-dedicated raw player and its independently pinned `ModelIdentity`. It
-performs the initialization itself and holds that player for the game.
+For a strict raw diagnostic, call `RawPolicy::load` with an independently
+pinned E10 or E11 `ModelIdentity` and a fixed depth from 1 to 8. This
+loads a dedicated player with the exact catalog and greedy raw selection.
+Keep the files immutable throughout play. The runtime verifies additional
+depth graphs when needed. Use `Duel::bind_raw` on a fresh host. It reseeds
+the player with `policy_seed` on the public table ID suffixed by `/network`
+and the physical seat, then initializes it and holds it for the game.
 Before every decision `RawDuel::step` feeds the passive seat view to
 the encoder's recurrent observation path. The encoder handles duplicate
 views. A network question still receives its own deciding view. Only
@@ -2079,8 +2083,10 @@ answer list includes their zero-based host decision positions.
 `RawDuel::finish` requires a one-to-one match in order with the verified
 record's network seat inputs. Positions include gaps for house decisions.
 The private `RawRecord` keeps the original host record, the actual model
-identity, every accepted answer's provenance and separate neural and
-forced counts. This diagnostic does not select a policy for confirmation.
+identity, catalog binding, policy seed, depth, every accepted answer's
+provenance and separate neural and forced counts. Only neural answers
+must report the configured depth. Both kinds must be greedy without
+sampling probabilities. This diagnostic does not select a policy for confirmation.
 The measured tactical configuration needs separate evaluation.
 
 `Duel::step` checks the settings and both house counters before and

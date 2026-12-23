@@ -34,6 +34,23 @@ fn opponent_and_shuffle_cannot_change_private_initialization() -> Result<()> {
         changed.plan().tables[0].decks[1]
     );
     assert_ne!(plan.plan().tables[0].seed, shuffled.plan().tables[0].seed);
+    for seat in [0, 1] {
+        let seed = plan.duel(0, Opponent::Sharp, seat, 64)?.network_seed;
+        assert_eq!(
+            seed,
+            changed.duel(0, Opponent::Expert, seat, 64)?.network_seed
+        );
+        assert_eq!(
+            seed,
+            shuffled.duel(0, Opponent::Sharp, seat, 64)?.network_seed
+        );
+        assert_ne!(
+            seed,
+            plan.duel(0, Opponent::Sharp, 1 - seat, 64)?.network_seed
+        );
+        assert_ne!(seed, plan.duel(1, Opponent::Sharp, seat, 64)?.network_seed);
+        assert!(!plan.plan().tables[0].house_seeds.contains(&seed));
+    }
     assert_eq!(first, opening(&changed, 0)?);
     assert_ne!(second, opening(&changed, 1)?);
     assert_eq!(first, opening(&shuffled, 0)?);

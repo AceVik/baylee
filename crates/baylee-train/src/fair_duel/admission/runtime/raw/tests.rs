@@ -1,5 +1,67 @@
 use super::*;
 
+#[test]
+fn strict_settings_refuse_clamping_and_unsupported_encoders() {
+    for encoder in [10, 11] {
+        for depth in 1..=8 {
+            assert!(check_settings(encoder, depth).is_ok());
+        }
+        for depth in [0, 9, u8::MAX] {
+            assert!(check_settings(encoder, depth).is_err());
+        }
+    }
+    for encoder in [0, 7, 8, 9, 12] {
+        assert!(check_settings(encoder, 2).is_err());
+    }
+}
+
+#[test]
+fn strict_origin_requires_greedy_fixed_depth_without_a_sampling_probability() {
+    let net = StepProvenance4 {
+        source: SourceKind4::Net,
+        thinking_steps: 3,
+        ..StepProvenance4::default()
+    };
+    assert!(check_origin(&net, 3).is_ok());
+    assert!(check_origin(&net, 4).is_err());
+    for invalid in [
+        StepProvenance4 {
+            temperature: 0.1,
+            ..net
+        },
+        StepProvenance4 {
+            temperature: f32::NAN,
+            ..net
+        },
+        StepProvenance4 {
+            has_logprob: true,
+            ..net
+        },
+        StepProvenance4 {
+            behavior_logprob: -0.5,
+            ..net
+        },
+        StepProvenance4 {
+            source: SourceKind4::House,
+            ..net
+        },
+        StepProvenance4 {
+            source: SourceKind4::Forced,
+            ..net
+        },
+    ] {
+        assert!(check_origin(&invalid, 3).is_err());
+    }
+    for thinking_steps in [0, 1] {
+        let forced = StepProvenance4 {
+            source: SourceKind4::Forced,
+            thinking_steps,
+            ..net
+        };
+        assert!(check_origin(&forced, 3).is_ok());
+    }
+}
+
 fn answer(n: u64, source: SourceKind4) -> (u64, StepProvenance4) {
     (
         n,
