@@ -36,3 +36,10 @@ fn whoever_cast_the_spell_pays_and_draws_at_the_end_step() {
         assert_eq!(kit::cards_in_hand(&e, P0), mine);
     }
 }
+
+/// Until rules revision 5 the card was a stub, and a game below 6 plays it as
+/// one (`COMPAT(rules_revision 6)`).
+#[test]
+fn a_game_at_revision_five_plays_the_stub() {
+    assert!(kit::silent_at(5, card()));
+}

@@ -25,3 +25,10 @@ fn a_blocker_and_an_opponent_both_count() {
         assert_eq!(kit::life(&e, P1), if blocked { 20 } else { 16 });
     }
 }
+
+/// Until rules revision 5 the card was a stub, and a game below 6 plays it as
+/// one (`COMPAT(rules_revision 6)`).
+#[test]
+fn a_game_at_revision_five_plays_the_stub() {
+    assert!(kit::silent_at(5, card()));
+}

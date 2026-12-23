@@ -31,3 +31,10 @@ fn attackers_count_the_defenders_nonbasic_lands_and_no_others() {
     kit::through_combat(&mut e);
     assert_eq!(kit::life(&e, P1), 11);
 }
+
+/// Until rules revision 5 the card was a stub, and a game below 6 plays it as
+/// one (`COMPAT(rules_revision 6)`).
+#[test]
+fn a_game_at_revision_five_plays_the_stub() {
+    assert!(kit::silent_at(5, card()));
+}
