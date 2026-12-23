@@ -1205,6 +1205,9 @@ impl Tx<'_> {
                     };
                     return Some(format!("Trigger::TappedForTeamwork(&{filter})"));
                 }
+                if !untap && p.has("ValidPlayer") {
+                    return self.lane_effects_player_taps(p, &valid);
+                }
                 if valid == "Card.Self" {
                     return Some(if untap {
                         "Trigger::BecomesUntapped(&Filter::This)".to_string()
@@ -1323,8 +1326,11 @@ impl Tx<'_> {
     }
 
     fn phase_step_trigger(&mut self, p: &mut Params) -> Option<String> {
-        let Some(phase) = p.take("Phase") else {
-            return self.deny("a `Phase` trigger with no `Phase$`".to_string());
+        let phase = match p.take("Phase") {
+            Some(phase) => phase,
+            // "Your first upkeep each turn": the caller claims which one.
+            None if p.peek("FirstUpkeep") == Some("True") => "Upkeep".to_string(),
+            None => return self.deny("a `Phase` trigger with no `Phase$`".to_string()),
         };
         let step = match phase.as_str() {
             "Upkeep" => "StepKind::Upkeep",
@@ -2073,6 +2079,9 @@ impl Tx<'_> {
         let Some(valid) = p.take("ValidCard") else {
             return self.deny("a `LandPlayed` trigger with no `ValidCard$`".to_string());
         };
+        if let Some(trigger) = self.lane_effects_land_played(p, &valid) {
+            return Some(trigger);
+        }
         match valid.as_str() {
             "Land" => Some("Trigger::PlaysLand(PlayerRel::EachPlayer)".to_string()),
             "Land.YouCtrl" => Some("Trigger::PlaysLand(PlayerRel::You)".to_string()),
@@ -2180,6 +2189,11 @@ impl Tx<'_> {
                 let extra = self.lane_triggers2_attacked(other, p.peek("Execute"))?;
                 (valid, Some(extra))
             }
+            Some("Player.withMostLife") => (
+                valid,
+                Some("Filter::AttackingPlayer(PlayerRel::MostLifeOrTied)"),
+            ),
+            Some(other) => return self.deny(format!("an attack against `{other}`")),
         };
         let base_expr = if valid == "Card.Self" {
             "Filter::This".to_string()
@@ -3101,6 +3115,10 @@ impl Tx<'_> {
                 p.take("Phase");
                 always_trigger_only_clauses.push(phase_cond.to_string());
             }
+            if mode == "Phase" && p.peek("FirstUpkeep") == Some("True") {
+                p.take("FirstUpkeep");
+                always_trigger_only_clauses.push("Condition::FirstOfThisStep".to_string());
+            }
             // "Whenever ~ attacks for the first time each turn" (CR 508.1):
             // part of the trigger event, so read as it triggers and never
             // again; the ability resolves after its source has left.
@@ -3223,6 +3241,9 @@ impl Tx<'_> {
             .or_else(|| Self::lane_triggers2_check_defined_player(&mut p))
         {
             tagged_clauses.push((true, clause.to_string()));
+        }
+        if let Some(clause) = self.lane_effects_a_player_has_the_most(&mut p) {
+            tagged_clauses.push((true, clause));
         }
         if let Some(bool_clauses) = Self::take_trigger_bool_conditions(&mut p) {
             for clause in bool_clauses {
@@ -5085,17 +5106,26 @@ impl Tx<'_> {
         self.damage_trigger_binds_player = saved_dmg_player;
         self.block_line = saved_block;
         read?;
-        if inner.second_target.is_some() {
-            return self.deny("a delayed trigger with a second target".to_string());
-        }
+        // Two instances of "target" are asked for one after the other as the
+        // ability is put on the stack (CR 603.3d).
+        let second = match &inner.second_target {
+            None => String::new(),
+            Some(_) if inner.target.is_none() || inner.third_target.is_some() => {
+                return self.deny("a delayed trigger with a second target".to_string());
+            }
+            Some(_) => format!(
+                "Effect::AlsoTarget({}), ",
+                Self::second_target_req_expr(&inner)?
+            ),
+        };
         if inner.effects.is_empty() {
             return self.deny("a delayed trigger that reads as no effect".to_string());
         }
         let joined = inner.effects.join(", ");
         let effects = if optional {
-            format!("Effect::MayDo {{ effects: &[{joined}] }}")
+            format!("{second}Effect::MayDo {{ effects: &[{joined}] }}")
         } else {
-            joined
+            format!("{second}{joined}")
         };
         let targets = Self::target_req_expr(&inner);
         Some((effects, targets))
@@ -5146,6 +5176,7 @@ impl Tx<'_> {
             "Draw" => Some("Condition::DuringStep(StepKind::Draw)"),
             "Main1" => Some("Condition::DuringStep(StepKind::FirstMain)"),
             "Main2" => Some("Condition::DuringStep(StepKind::PostcombatMain)"),
+            "Main1,Main2" => Some(super::lane_effects::DURING_A_MAIN_PHASE),
             "BeginCombat" => Some("Condition::DuringStep(StepKind::CombatBegin)"),
             "Declare Attackers" => Some("Condition::DuringStep(StepKind::DeclareAttackers)"),
             "Declare Blockers" => Some("Condition::DuringStep(StepKind::DeclareBlockers)"),

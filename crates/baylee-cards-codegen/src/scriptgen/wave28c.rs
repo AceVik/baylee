@@ -1783,6 +1783,12 @@ impl Tx<'_> {
                  {duration})"
             )]);
         }
+        if mode == "Continuous" && !st.has("MayPlay") && st.has("MayLookAt") {
+            let filter = self.lane_effects_face_down_filter(&mut st)?;
+            return Some(vec![format!(
+                "Effect::continuous(&{filter}, Modifier::MayLookAtFaceDown, {duration})"
+            )]);
+        }
         if mode != "Continuous" || st.take("MayPlay").as_deref() != Some("True") {
             return None;
         }

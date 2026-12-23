@@ -81,7 +81,7 @@ fn exact_object_view(
     if obj.private_inventory() && obj.owner != seat {
         return None;
     }
-    let known = may_know_card(obj, seat)
+    let known = may_know_card(state, obj, seat)
         && (!obj.zone.is_hidden_by_default() || (obj.zone == Zone::Hand && obj.owner == seat));
     let chars = obj.characteristics();
     Some(baylee_view::DamageSourceView {
@@ -415,7 +415,7 @@ pub(super) fn public_object(
         return None;
     }
     let chars = obj.characteristics();
-    let known = may_know_card(obj, seat);
+    let known = may_know_card(state, obj, seat);
     let public_face = known
         && !obj
             .status
@@ -645,7 +645,9 @@ fn grants(board: &ViewBoard<'_>, id: ObjectId, seat: PlayerId) -> Vec<baylee_vie
             let Some(grantor) = granted
                 .source
                 .and_then(|source| state.object(source))
-                .filter(|object| shown_elsewhere(object, seat) && may_know_card(object, seat))
+                .filter(|object| {
+                    shown_elsewhere(object, seat) && may_know_card(state, object, seat)
+                })
             else {
                 return out;
             };

@@ -1965,16 +1965,18 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         // asked after it, so this entry is already off the
                         // queue and popping again would take the trigger
                         // behind it.
-                        if let Some(id) = self.push_synthetic_trigger_with_targets(
+                        let on_stack = self.push_synthetic_trigger_with_targets(
                             &trigger,
                             targets,
                             players.iter().copied().collect(),
-                        ) {
+                        );
+                        if let Some(id) = on_stack {
                             if !target_groups.is_empty() {
                                 self.state.bind_one_per_player_groups(id, 0, &target_groups);
                             }
                             self.ask_trigger_division();
                         }
+                        self.ask_second_of_created(&trigger, on_stack);
                     }
                     PlanKind::ChooseOpponent { .. } | PlanKind::EntryLookAtOpponentHand => {
                         unreachable!("opponent plans are answered via ChoosePlayer")

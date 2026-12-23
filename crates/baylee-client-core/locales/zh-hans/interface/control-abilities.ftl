@@ -85,6 +85,7 @@ DelveToHelpPay = 从你的坟墓场放逐牌协助支付 – 每张支付一点
 CrewWithPower = 搭载 { $power }：横置任意数量由你操控且未横置的其他生物，其总力量须至少为 { $power }
 SaddleWithPower = 上鞍 { $power }：横置任意数量由你操控且未横置的其他生物，其总力量须至少为 { $power }
 TapWithPower = 横置任意数量由你操控且未横置的生物，其总力量须至少为 { $power }
+KeepWithPower = 选择任意数量要保留的，其总力量须至多为 { $power }；其余的由你牺牲
 PowerTally = 已选总力量：{ $have } / { $need }
 CollectEvidenceWithManaValue = 搜证 { $mv }：从你的坟墓场放逐任意数量的牌，其法术力值总和须至少为 { $mv }
 RetargetContext = 目标 { $position } / { $total }：{ $target }。{ $question }

@@ -2662,6 +2662,12 @@ pub enum Modifier {
     /// "[It] loses all creature types" (Nameless Inversion). A type another
     /// effect gives it afterwards stays (CR 613.7).
     LoseAllCreatureTypes,
+    /// "You may look at face-down creatures you don't control any time"
+    /// (*Keeper of the Lens*): the effect's controller sees which card each
+    /// affected face-down permanent is, as its own controller does (CR
+    /// 708.5). "Look at target face-down creature" (*Smoke Teller*) is this
+    /// on that creature for good: who has seen a card knows it.
+    MayLookAtFaceDown,
 }
 
 /// What happens to a permanent instead of being destroyed
@@ -3571,6 +3577,7 @@ impl Modifier {
             | Self::ReduceCostIfTargets { .. }
             | Self::AdjustSpellCostByAmount { .. }
             | Self::PlayerCantCast { .. }
+            | Self::MayLookAtFaceDown
             | Self::PlayerCantActivateNonMana { .. }
             | Self::SpellsCantBeCountered { .. }
             | Self::MustBlock
@@ -3776,6 +3783,13 @@ pub enum Duration {
     /// own card. A source that leaves exile another way is no longer that
     /// card (CR 400.7), and the effect then never ends.
     UntilCastFromExile,
+    // Lane "effects".
+    /// "For as long as they're the monarch" (*Garland, Royal Kidnapper*), of
+    /// the player who is it as the effect begins: until another player
+    /// becomes the monarch (CR 726.3). An effect whose player no longer is
+    /// the monarch by then does not begin (CR 611.2b), which its instruction
+    /// asks. Appended to preserve replay identities.
+    UntilTheMonarchChanges,
 }
 
 impl Duration {

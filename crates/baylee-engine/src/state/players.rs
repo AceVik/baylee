@@ -563,6 +563,9 @@ impl GameState {
             return;
         }
         self.journal.record(GameEvent::BecameMonarch { player });
+        self.effects.remove_where(|effect| {
+            effect.duration == baylee_cards_dsl::Duration::UntilTheMonarchChanges
+        });
         self.return_linked(|state, _, until| {
             matches!(
                 until,

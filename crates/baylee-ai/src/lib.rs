@@ -31,6 +31,7 @@ mod growth;
 mod held;
 pub mod intelligence;
 mod land;
+mod keep_within;
 mod lane_mixed2;
 pub mod mana;
 pub mod noted;
@@ -599,6 +600,11 @@ impl HeuristicAgent {
                 if prompt == ChoicePrompt::CostTap
                     && let Some(total) = &total
                     && let Some(objects) = teamwork::idle_payers(view, &options, min, max, total)
+                {
+                    return PlayerAction::ChooseObjects { objects };
+                }
+                if let Some(total) = &total
+                    && let Some(objects) = keep_within::answer(view, &options, max, total)
                 {
                     return PlayerAction::ChooseObjects { objects };
                 }

@@ -104,13 +104,20 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 self.state.effects.remove_where(|effect| {
                     effect.duration == baylee_cards_dsl::Duration::UntilEndOfCurrentUpkeep
                 });
+                // "An additional upkeep step after this step" (CR 500.9).
+                if self.state.per_turn.added_steps.upkeeps.another() {
+                    self.queue_upkeep_delayed();
+                    self.begin_step(Phase::Beginning, Step::Upkeep);
+                    return;
+                }
 
                 // The draw step's turn-based action, which comes first and
                 // before the active player has priority (CR 504.1, then
                 // CR 504.2) — the upkeep step itself has none at all
                 // (CR 503.1). The player who plays first skips it on turn 1
                 // of a two-player game (CR 103.8a), whichever seat that is.
-                let skip = self.state.per_turn.skip_draw_step
+                let skip = self.state.per_turn.added_steps.upkeep_alone
+                    || self.state.per_turn.skip_draw_step
                     || self
                         .active_heads()
                         .any(|head| self.state.skips_draw_step(head))
@@ -217,6 +224,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             }
             (_, Step::CombatDamage) => (Phase::Combat, Step::CombatEnd),
             (_, Step::CombatEnd) => self.finish_combat_end(),
+            // "An additional end step after this step" (CR 500.9): one more
+            // end step and no cleanup step of its own.
+            (_, Step::End) if self.state.per_turn.added_steps.end_steps.another() => {
+                self.queue_end_step_delayed();
+                (Phase::Ending, Step::End)
+            }
             // A cleanup step closes through here only when CR 514.3a opened
             // it to priority, and then "another cleanup step begins"; the
             // turn itself ends in `end_cleanup`, from a step nobody was
@@ -275,6 +288,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         });
         self.remember_combat_attackers();
         self.state.combat = crate::combat::CombatState::default();
+        self.state.per_turn.added_steps.attackers = None;
         self.state
             .per_turn
             .must_block_pairs
@@ -347,8 +361,8 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     }
 
     fn pop_next_phase(&mut self) -> (Phase, Step) {
-        while let Some(phase) = self.state.per_turn.extra_phases.0.pop() {
-            match phase {
+        while let Some(coming) = self.state.per_turn.extra_phases.0.pop() {
+            match coming.phase {
                 Phase::FirstMain => {
                     if !self.state.per_turn.skip_main_phases {
                         self.saga_precombat_main_counters();
@@ -358,6 +372,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 }
                 Phase::Combat => {
                     if !self.skip_combat() {
+                        self.state.per_turn.added_steps.attackers = coming.attackers;
+                        if let Some(mark) = coming.mark {
+                            self.queue_delayed_at(crate::state::DelayedWhen::ThatCombat(mark));
+                        }
                         return (Phase::Combat, Step::CombatBegin);
                     }
                 }
@@ -367,7 +385,21 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         return (Phase::SecondMain, Step::Main);
                     }
                 }
-                Phase::Beginning | Phase::Ending => {}
+                // A whole phase begins with its untap step, which has turn-based
+                // actions and nobody's priority; an added upkeep step is all
+                // there is of its phase (CR 500.10).
+                Phase::Beginning => {
+                    let alone = coming.upkeep_alone;
+                    self.state.per_turn.added_steps.upkeep_alone = alone;
+                    self.state.per_turn.drew_in_draw_step = false;
+                    self.state.per_turn.other_head.drew_in_draw_step = false;
+                    if alone {
+                        self.queue_upkeep_delayed();
+                        return (Phase::Beginning, Step::Upkeep);
+                    }
+                    return (Phase::Beginning, Step::Untap);
+                }
+                Phase::Ending => {}
             }
         }
         self.queue_end_step_delayed();
@@ -384,6 +416,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         self.state.turn.step = next_step;
         if next_step == Step::Cleanup {
             self.cleanup = Cleanup::Due;
+        }
+        match next_step {
+            Step::Upkeep => self.state.per_turn.added_steps.upkeeps.begun += 1,
+            Step::End => self.state.per_turn.added_steps.end_steps.begun += 1,
+            _ => {}
         }
         // "Until your next upkeep" ends as that upkeep begins, before
         // anything triggers at it (CR 503.1).

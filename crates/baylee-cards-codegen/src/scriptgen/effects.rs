@@ -497,6 +497,18 @@ impl Tx<'_> {
         p: &mut Params,
         targets_a_player: bool,
     ) -> Option<Vec<String>> {
+        if let Some(who) = p
+            .peek("Defined")
+            .and_then(Self::lane_effects_everybody_with_the_most)
+        {
+            p.take("Defined");
+            let clue = self.create_tokens(CLUE_TOKEN_SCRIPT, p.take("Num").as_deref())?;
+            return Some(vec![format!(
+                "Effect::ForEachPlayer {{ players: {who}, effects: &[Effect::AsPlayer {{ \
+                 who: PlayerRel::EventPlayer, effects: &[{}] }}] }}",
+                clue.join(", ")
+            )]);
+        }
         let who = match (p.take("Defined"), p.take("ValidPlayer")) {
             // Both keys on one line would be two answers to one question.
             // No line in the corpus writes both, which is what makes this a
@@ -3935,6 +3947,10 @@ impl Tx<'_> {
         }
         let filter_ref = if valid == "Card" {
             "&Filter::Any".to_string()
+        } else if valid == "Card.!wasCastFromTheirHand" {
+            // Asked before the card is cast, so by where it is (*Avatar's
+            // Wrath*): a card in a hand is cast by the player whose hand it is.
+            "&Filter::Not(&Filter::InZone(ZoneRef::Hand))".to_string()
         } else {
             let expr = self.filter_expr(&valid)?;
             let name = self.body.filter_static("EFFECT", &expr);
@@ -5004,6 +5020,9 @@ impl Tx<'_> {
     }
 
     fn gain_control_untargeted(&mut self, p: &mut Params) -> Option<Vec<String>> {
+        if let Some(read) = self.lane_effects_the_most_gains_control(p) {
+            return Some(read);
+        }
         if !self.on_a_spell
             && matches!(p.peek("Defined"), Some("Self" | "CorrectedSelf"))
             && p.peek("NewController").is_some()
@@ -14784,6 +14803,10 @@ impl Tx<'_> {
         sub: Option<&str>,
         chain: &mut super::Chain,
     ) -> Option<()> {
+        // Whoever carries out the instruction chooses, unless it names somebody.
+        if !p.has("Defined") {
+            p.entries.push(("Defined".to_string(), "You".to_string()));
+        }
         let sub_body = sub.and_then(|name| self.svars.get(name).cloned());
         let sub_api = sub_body
             .as_deref()
@@ -18842,7 +18865,7 @@ impl Tx<'_> {
     /// Parses a branch `SVar` (`WinSubAbility$` / `OtherwiseSubAbility$`) while
     /// preserving `prior_target_used` when an earlier effect in the parent chain
     /// already consumed `parent_target`.
-    fn parse_branch_svar_with_prior(
+    pub(super) fn parse_branch_svar_with_prior(
         &mut self,
         name: &str,
         parent_target: Option<&str>,
@@ -18947,6 +18970,9 @@ impl Tx<'_> {
         if targets_here || (target.is_some() && !prior_target_used) || p.has("Defined") {
             return None;
         }
+        if let Some(read) = self.lane_effects_added_phases(p) {
+            return read;
+        }
         if p.take("ExtraPhase").as_deref() != Some("Combat") {
             return None;
         }
@@ -19006,6 +19032,11 @@ impl Tx<'_> {
         match p.take("ConditionPlayerTurn").as_deref() {
             None => {}
             Some("True") => conds.push("Condition::YourTurn".to_string()),
+            Some(_) => return None,
+        }
+        match p.take("ConditionFirstCombat").as_deref() {
+            None => {}
+            Some("True") => conds.push("Condition::FirstCombatPhaseOfTurn".to_string()),
             Some(_) => return None,
         }
         let step = format!(
@@ -22239,7 +22270,18 @@ impl Tx<'_> {
             ..Chain::default()
         };
         let per_pass_this_way;
-        let post_condition = if wants_remembered_post
+        let post_condition = if repeat_compare.is_none()
+            && repeat_defined.is_none()
+            && repeat_present.is_none()
+            && let Some(cond) = self.lane_effects_until_a_clash_is_lost(
+                &repeat_body,
+                repeat_check_svar.as_deref(),
+                repeat_svar_compare.as_deref(),
+                &mut pass_chain,
+            ) {
+            per_pass_this_way = true;
+            Some(cond)
+        } else if wants_remembered_post
             && repeat_check_svar.is_none()
             && repeat_svar_compare.is_none()
             && let Some(cond) = self.lane_effects_steps_of_a_pass(
@@ -22248,7 +22290,8 @@ impl Tx<'_> {
                 repeat_compare.as_deref(),
                 chain,
                 &mut pass_chain,
-            ) {
+            )
+        {
             per_pass_this_way = true;
             Some(cond)
         } else if wants_remembered_post {

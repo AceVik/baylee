@@ -270,6 +270,10 @@ SaddleWithPower = Saddle { $power }: tap any number of your other untapped creat
 # Arguments: power
 TapWithPower = Tap any number of your untapped creatures with total power { $power } or more
 
+# Each player keeps creatures with total power $power or less and sacrifices the others.
+# Arguments: power
+KeepWithPower = Choose any number to keep with total power { $power } or less; you sacrifice the rest
+
 # Beside that question: the total power of the creatures chosen so far, and the total they have to reach.
 # Arguments: have, need
 PowerTally = Total power chosen: { $have } of { $need }

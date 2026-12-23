@@ -34,6 +34,13 @@ pub fn can_attack(state: &GameState, player: PlayerId, creature: ObjectId) -> bo
         // blessing): the same rule as defender, from a static.
         && !obj.characteristics().keywords.contains(K::CANT_ATTACK)
         && (!state.effects.may_forbid_attacking() || !as_though(baylee_cards_dsl::Modifier::CantAttack))
+        // "Only land creatures can attack during that combat phase."
+        && state
+            .per_turn
+            .added_steps
+            .attackers
+            .as_ref()
+            .is_none_or(|only| only.allows(state, obj))
         && !obj.status.contains(Status::TAPPED)
         && !obj.status.contains(Status::PHASED_OUT)
         // Summoning sickness (CR 302.6), unless it can attack as though it

@@ -104,6 +104,12 @@ fn fitted(
         ) => match total {
             // A total is a sum of the chosen cards' weights, which a list cut
             // to its counts does not keep: the fewest cards that reach it.
+            // "Total power 4 or less" is kept by what was picked, or by none.
+            Some(total) if total.at_most.is_some() && total.at_least.is_none() => {
+                let picked = kept(objects, options, options, (*min, *max));
+                let picked = Some(picked).filter(|p| total.fault(options, p).is_none());
+                picked.or_else(|| crate::policy::reach_total(options, *min, *max, total))
+            }
             Some(total) => crate::policy::reach_total(options, *min, *max, total),
             None => Some(kept(objects, options, options, (*min, *max))),
         }

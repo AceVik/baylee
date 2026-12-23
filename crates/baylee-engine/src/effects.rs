@@ -467,6 +467,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::ReduceCostIfTargets { .. }
         | Modifier::AdjustSpellCostByAmount { .. }
         | Modifier::PlayerCantCast { .. }
+        | Modifier::MayLookAtFaceDown
         | Modifier::PlayerCantActivateNonMana { .. }
         | Modifier::SpellsCantBeCountered { .. }
         | Modifier::MustBlock
@@ -2645,6 +2646,7 @@ mod tests {
                 filter: &Filter::Any,
             },
             Modifier::LoseAllCreatureTypes,
+            Modifier::MayLookAtFaceDown,
             Modifier::PlayerCantActivateNonMana {
                 who: baylee_cards_dsl::PlayerRel::EachOpponent,
             },
@@ -2983,7 +2985,7 @@ mod tests {
 
         assert_eq!(
             declared.len(),
-            359,
+            360,
             "read {} variants out of the declaration, which is not the enum",
             declared.len()
         );

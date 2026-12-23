@@ -819,6 +819,9 @@ struct Tx<'a> {
     /// The card type `ChosenType` means in the lines being read, while a
     /// choice among card types is read once for each (lane "effects").
     chosen_card_type: Option<&'static str>,
+    /// "The chosen creatures" of the lines that follow are the targets, all of
+    /// them (lane "effects").
+    chosen_are_the_targets: bool,
     /// Whether the activated cost being read is activated from the graveyard
     /// (`ActivationZone$ Graveyard`), allowing `ExileFromGrave<1/CARDNAME>`.
     pub(super) in_graveyard_activation: bool,
@@ -1118,6 +1121,7 @@ impl<'a> Tx<'a> {
             counter_on_source: false,
             in_chosen_creature_type: false,
             chosen_card_type: None,
+            chosen_are_the_targets: false,
             in_graveyard_activation: false,
             in_hand_activation: false,
             in_forecast_activation: false,

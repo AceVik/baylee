@@ -223,6 +223,11 @@ impl Prompt {
                 ..
             } => Phrase::TapWithPower.fill(lang, &[&power.to_string()]),
             Self::ChooseCards {
+                reason: ChoicePrompt::KeepPermanents,
+                power_limit: Some(power),
+                ..
+            } => Phrase::KeepWithPower.fill(lang, &[&power.to_string()]),
+            Self::ChooseCards {
                 reason,
                 min,
                 max,

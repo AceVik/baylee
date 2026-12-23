@@ -298,6 +298,9 @@ pub(super) fn count(
                         res.rule_context(),
                     )
             })),
+            (GameEvent::Clashed { player, won: true }, ThisWay::ClashesWon) => {
+                u32::from(*player == res.controller)
+            }
             (GameEvent::ControllerChanged { .. }, ThisWay::ControlChanged)
             | (GameEvent::SpellCountered { .. }, ThisWay::Countered) => 1,
             (

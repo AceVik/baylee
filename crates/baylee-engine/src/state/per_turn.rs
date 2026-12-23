@@ -435,7 +435,9 @@ pub struct PerTurn {
     pub mana_expended_on_spells: PerTurnTracked<(PlayerId, u32)>,
     /// LIFO stack of remaining/created phases for the current turn when
     /// [`Effect::AdditionalCombatPhase`] has resolved (CR 500.8).
-    pub extra_phases: PerTurnVec<crate::turn::Phase>,
+    pub extra_phases: PerTurnVec<super::coming_phases::ComingPhase>,
+    /// The steps an effect added, and what only an added phase has.
+    pub added_steps: super::coming_phases::AddedSteps,
     /// Whether [`Self::extra_phases`] governs phase exits for the rest of this turn.
     pub phase_stack_active: PerTurnBool,
     /// Number of additional combat phases created this turn (bounded to prevent
@@ -1134,6 +1136,7 @@ impl PerTurn {
             crimes_committed: PerTurnTracked::default(),
             mana_expended_on_spells: PerTurnTracked::default(),
             extra_phases: PerTurnVec::default(),
+            added_steps: super::coming_phases::AddedSteps::default(),
             phase_stack_active: PerTurnBool::default(),
             extra_phases_created: PerTurnCount::default(),
             cards_discarded: PerTurnTracked::default(),
@@ -1328,6 +1331,7 @@ impl PerTurn {
         self.crimes_committed.items.clear();
         self.mana_expended_on_spells.items.clear();
         self.extra_phases.0.clear();
+        self.added_steps = super::coming_phases::AddedSteps::default();
         self.phase_stack_active.0 = false;
         self.extra_phases_created.0 = 0;
         self.cards_discarded.items.clear();
@@ -1420,6 +1424,7 @@ impl PerTurn {
             crimes_committed: _,
             mana_expended_on_spells: _,
             extra_phases: _,
+            added_steps: _,
             phase_stack_active: _,
             extra_phases_created: _,
             cards_discarded: _,

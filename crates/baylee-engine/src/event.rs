@@ -1027,6 +1027,9 @@ pub struct TapObservation {
     pub power: i16,
     /// Projected toughness of the permanent at the event.
     pub toughness: i16,
+    /// Whom an effect told to tap it, where one did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<PlayerId>,
 }
 
 /// The append-only event journal.

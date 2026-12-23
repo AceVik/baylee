@@ -788,6 +788,7 @@ impl Effect {
             | Effect::AsPlayer { who: _, effects }
             | Effect::ForEachPlayer { players: _, effects }
             | Effect::EntersWith { filter: _, kind: _, amount: _, effects } => (effects, NONE),
+            Effect::AddPhases(added) => (added.effects(), NONE),
             Effect::RevealTopByNameThen { otherwise_effects: then, .. }
             | Effect::IfCreaturesDiedAtLeast { n: _, then }
             | Effect::MayExileFromYourGraveyardThen {
@@ -1007,6 +1008,11 @@ impl Effect {
                 on_win: then,
                 on_loss: otherwise,
             }
+            | Effect::ClashWith {
+                who: _,
+                on_win: then,
+                on_loss: otherwise,
+            }
             | Effect::ChooseCardEx {
                 chooser: _,
                 zone: _,
@@ -1141,6 +1147,8 @@ impl Effect {
             | Effect::Airbend { .. }
             | Effect::GainControlOfSpell { .. }
             | Effect::ExchangeLifeWithSource { .. }
+            | Effect::TradeAll(_)
+            | Effect::ExchangeControlWithSpell { .. }
             | Effect::EndTheTurn
             | Effect::EndCombatPhase
             | Effect::Recruit { .. }
@@ -1226,6 +1234,7 @@ impl Effect {
             | Effect::Radiation
             | Effect::Proliferate
             | Effect::TimeTravel
+            | Effect::AdditionalStep(_)
             | Effect::BecomeDayOrNight(_)
             | Effect::Conjure(_)
             | Effect::EarthbendAmount(_)
@@ -1353,6 +1362,7 @@ impl Effect {
             | Effect::EqualizePermanents { .. }
             | Effect::KeepOneOfEachAndSacrificeRest { .. }
             | Effect::KeepOneOfEachAndSacrificeRestMatching { .. }
+            | Effect::KeepTotalPowerAndSacrificeRest { .. }
             | Effect::EqualizeHands
             | Effect::DiscardForPlayers { .. }
             | Effect::DiscardAmountForPlayers { .. }
@@ -1572,6 +1582,8 @@ impl Effect {
             | Effect::RaidingParty
             | Effect::PreventNextDamageFromTarget { .. }
             | Effect::TargetPlayersCreaturesDontUntapNextUntap
+            | Effect::DontUntapNextUntap { .. }
+            | Effect::AlsoTarget(_)
             | Effect::AddManaAmountFor { .. }
             | Effect::ExchangeControlOfEventAndTarget
             | Effect::ExchangeControlOfSourceAndTarget

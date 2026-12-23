@@ -12,11 +12,60 @@ use crate::event::GameEvent;
 use crate::state::GameState;
 use crate::zone::Zone;
 
+/// One player, what of theirs is kept or sacrificed, and what they keep.
 #[derive(Clone, Debug, Hash)]
-struct Group {
-    player: PlayerId,
-    cards: Vec<ObjectId>,
-    kept: Vec<ObjectId>,
+pub(super) struct Group {
+    pub(super) player: PlayerId,
+    pub(super) cards: Vec<ObjectId>,
+    pub(super) kept: Vec<ObjectId>,
+}
+
+/// Every player and the permanents of theirs that match, in turn order.
+pub(super) fn groups(state: &GameState, res: &Resolution, rest: &Filter) -> Vec<Group> {
+    let mut players = players_of(
+        baylee_cards_dsl::PlayerRel::EachPlayer,
+        state,
+        res.controller,
+        res,
+    );
+    players.sort_by_key(|player| state.apnap_distance(*player));
+    players
+        .into_iter()
+        .map(|player| Group {
+            player,
+            cards: crate::eval::controlled_matching_with_context(
+                state,
+                player,
+                rest,
+                res.controller,
+                res.rule_context(),
+            ),
+            kept: Vec::new(),
+        })
+        .collect()
+}
+
+/// What the players of `done`, who have chosen, are about to sacrifice (CR
+/// 101.4b).
+pub(super) fn doomed(done: &[Group], state: &GameState) -> Vec<super::HeldChoice> {
+    done.iter()
+        .filter(|group| !state.has_left(group.player))
+        .flat_map(|group| {
+            group.cards.iter().filter_map(move |&card| {
+                let doomed = !group.kept.contains(&card)
+                    && state.object(card).is_some_and(|object| {
+                        object.zone == Zone::Battlefield
+                            && object.controller == group.player
+                            && !object.status.contains(crate::object::Status::PHASED_OUT)
+                    });
+                doomed.then_some(super::HeldChoice {
+                    player: group.player,
+                    object: Some(card),
+                    action: crate::event::ChosenAction::Sacrifice,
+                })
+            })
+        })
+        .collect()
 }
 
 /// A suspended set of per-kind choices. Every selected object remains in place.
@@ -33,26 +82,7 @@ impl Selection {
     /// players who have finished choosing what they keep (CR 101.4b).
     #[must_use]
     pub(crate) fn held_choices(&self, state: &GameState) -> Vec<super::HeldChoice> {
-        let done = self.current.min(self.groups.len());
-        self.groups[..done]
-            .iter()
-            .filter(|group| !state.has_left(group.player))
-            .flat_map(|group| {
-                group.cards.iter().filter_map(move |&card| {
-                    let doomed = !group.kept.contains(&card)
-                        && state.object(card).is_some_and(|object| {
-                            object.zone == Zone::Battlefield
-                                && object.controller == group.player
-                                && !object.status.contains(crate::object::Status::PHASED_OUT)
-                        });
-                    doomed.then_some(super::HeldChoice {
-                        player: group.player,
-                        object: Some(card),
-                        action: crate::event::ChosenAction::Sacrifice,
-                    })
-                })
-            })
-            .collect()
+        doomed(&self.groups[..self.current.min(self.groups.len())], state)
     }
 }
 
@@ -65,27 +95,7 @@ pub(super) fn start(
     if filters.is_empty() {
         return None;
     }
-    let mut players = players_of(
-        baylee_cards_dsl::PlayerRel::EachPlayer,
-        state,
-        res.controller,
-        res,
-    );
-    players.sort_by_key(|player| state.apnap_distance(*player));
-    let groups = players
-        .into_iter()
-        .map(|player| Group {
-            player,
-            cards: crate::eval::controlled_matching_with_context(
-                state,
-                player,
-                rest,
-                res.controller,
-                res.rule_context(),
-            ),
-            kept: Vec::new(),
-        })
-        .collect();
+    let groups = groups(state, res, rest);
     advance(
         state,
         res,
@@ -203,11 +213,16 @@ fn advance(
         selection.category = 0;
     }
 
+    sacrifice_the_rest(state, res, selection.groups);
+    None
+}
+
+/// Everything nobody kept, at one time.
+pub(super) fn sacrifice_the_rest(state: &mut GameState, res: &mut Resolution, groups: Vec<Group>) {
     // Departures can end continuous control changes. Sacrifice only objects
     // still controlled by the player whose original group contains them.
     let current: &GameState = state;
-    let victims: Vec<_> = selection
-        .groups
+    let victims: Vec<_> = groups
         .into_iter()
         .filter(|group| !current.has_left(group.player))
         .flat_map(|group| {
@@ -222,5 +237,4 @@ fn advance(
         })
         .collect();
     let _ = super::sacrifice_in_resolution(state, res, &victims, Some(res.controller));
-    None
 }

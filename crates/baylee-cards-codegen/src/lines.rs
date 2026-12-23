@@ -706,7 +706,7 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         T::PlayerDealtDamage(_) => &["dealt damage"],
         // Wildfire Elemental, "Whenever an opponent is dealt noncombat damage".
         T::PlayerDealtNoncombatDamage(_) => &["dealt noncombat damage"],
-        T::BecomesTapped(_) | T::OneOrMoreBecomeTapped(_) => &["tap"],
+        T::BecomesTapped(_) | T::OneOrMoreBecomeTapped(_) | T::Taps { .. } => &["tap"],
         T::BecomesUntapped(_) => &["untap"],
         T::TappedForTeamwork(_) => &["teamwork"],
         T::AbilityActivated { .. } => &["activates"],
@@ -727,6 +727,9 @@ pub fn trigger_words(trigger: &baylee_cards_dsl::Trigger) -> &'static [&'static 
         // Fastbond, "Whenever you play a land".
         T::PlaysLand(_) => &["play a land"],
         T::PlaysAnotherLand => &["play another land"],
+        // Prosper, "Whenever you play a card from exile"; Shanid, "Whenever
+        // you play a legendary land".
+        T::PlaysLandFrom { .. } => &["play a", "plays a"],
         T::Attacks(_)
         | T::OneOrMoreAttack(_)
         | T::AttackWithAtLeast(_)
@@ -872,6 +875,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::LosesLife(rel)
         | Trigger::LifeFirstTimeEachTurn { who: rel, .. }
         | Trigger::PlaysLand(rel)
+        | Trigger::PlaysLandFrom { who: rel, .. }
         | Trigger::InstantCastAfterFirst { who: rel }
         | Trigger::FirstNoncreatureSpellCast(rel)
         | Trigger::PlayerDealtDamage(rel)
@@ -920,6 +924,7 @@ fn whose_trigger_fits(trigger: &Trigger, line: &str) -> bool {
         | Trigger::AttacksAndIsntBlocked(filter)
         | Trigger::AbilityActivated { filter, .. }
         | Trigger::BecomesTapped(filter)
+        | Trigger::Taps { filter, .. }
         | Trigger::TappedForMana { filter, .. }
         | Trigger::ExiledFromBattlefield(filter)
         | Trigger::DiesOrExiled(filter)
@@ -1106,10 +1111,14 @@ fn effect_words(effect: &Effect) -> &'static [&'static str] {
         Effect::ConniveObject { .. } => &["connive"],
         Effect::Airbend { .. } => &["airbend"],
         Effect::GainControlOfSpell { .. } => &["gain control"],
-        Effect::ExchangeLifeWithSource { .. } => &["exchange"],
+        Effect::ExchangeLifeWithSource { .. } | Effect::ExchangeControlWithSpell { .. } => {
+            &["exchange"]
+        }
+        Effect::TradeAll(_) => &["gain control"],
         Effect::ChangeOneTarget { .. } => &["target"],
         Effect::ChooseNewTargetsOfEvent => &["new targets"],
         Effect::TimeTravel => &["time travel"],
+        Effect::AddPhases(_) | Effect::AdditionalStep(_) => &["additional"],
         Effect::Conjure(_) => &["conjure"],
         Effect::BecomeDayOrNight(_) => &["becomes day", "becomes night"],
         Effect::BecomeUnprepared { .. } => &["unprepared"],

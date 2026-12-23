@@ -1500,6 +1500,19 @@ fn matches(
                         .contains(baylee_core::types::TypeSet::CREATURE)
                 })
         }
+        (Trigger::Taps { who, filter }, GameEvent::ObjectTapped { object, .. }) => {
+            super::taps::matches(*who, filter, *object, event, batch, state, you, context)
+        }
+        (
+            Trigger::PlaysLandFrom { who, from, filter },
+            GameEvent::LandPlayed { object, player },
+        ) => {
+            lane_triggers::names(*who, *player, state, you, context)
+                && super::taps::played_from(from, *object, event, batch)
+                && state
+                    .object(*object)
+                    .is_some_and(|o| eval::matches_with_context(filter, state, o, you, context))
+        }
         (Trigger::BecomesTapped(filter), GameEvent::ObjectTapped { .. })
         | (Trigger::BecomesUntapped(filter), GameEvent::ObjectUntapped { .. })
         | (Trigger::TappedForTeamwork(filter), GameEvent::TappedForTeamwork { .. }) => {

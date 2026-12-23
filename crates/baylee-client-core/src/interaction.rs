@@ -241,6 +241,9 @@ pub enum Prompt {
         /// The total power the chosen creatures have to reach, where the
         /// question states one: a teamwork cost's reason does not say it.
         power: Option<i32>,
+        /// The most the chosen creatures' total power may be, where the
+        /// question states that.
+        power_limit: Option<i32>,
     },
     /// Choose targets.
     ChooseTargets {
@@ -876,15 +879,16 @@ impl Interaction {
         else {
             unreachable!("only asked of a choice of cards")
         };
+        let power = total
+            .as_ref()
+            .filter(|total| total.of == baylee_engine::choice::Measure::Power);
         Prompt::ChooseCards {
             min: *min,
             max: *max,
             reason: *prompt,
             library: None,
-            power: total
-                .as_ref()
-                .filter(|total| total.of == baylee_engine::choice::Measure::Power)
-                .and_then(|total| total.at_least),
+            power: power.and_then(|total| total.at_least),
+            power_limit: power.and_then(|total| total.at_most),
         }
     }
 
@@ -2214,7 +2218,7 @@ impl Interaction {
     }
 
     /// The total power of the creatures picked so far, and the total the
-    /// question asks for (crew, saddle, teamwork).
+    /// question asks for (crew, saddle, teamwork) or allows.
     #[must_use]
     pub fn power_tally(&self) -> Option<(i64, i32)> {
         let Pending::ChooseCards {
@@ -2227,6 +2231,7 @@ impl Interaction {
         };
         let need = total
             .at_least
+            .or(total.at_most)
             .filter(|_| total.of == baylee_engine::choice::Measure::Power)?;
         let picked: Vec<ObjectId> = self.selected().collect();
         Some((total.sum(options, &picked), need))

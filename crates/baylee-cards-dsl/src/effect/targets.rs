@@ -236,6 +236,25 @@ pub enum PlayerRel {
     /// identities.
     NonactivePlayers,
     // --- end of lane "statics" ---
+    // Lane "effects".
+    /// "The player who has the most cards in hand", "the player who controls
+    /// the most Wizards" (*Sokenzan Renegade*, *Thoughtbound Primoc*): the one
+    /// player still in the game with more of it than each other one, and
+    /// nobody on a tie. Read as the effect resolves; nothing is targeted.
+    /// Appended to preserve replay identities.
+    HasTheMost(MostOf),
+    /// "Each player who controls the most lands" (*Tectonic Hellion*):
+    /// everybody who has as much of it as anybody has.
+    HasTheMostOrTied(MostOf),
+}
+
+/// What [`PlayerRel::HasTheMost`] counts for each player.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum MostOf {
+    /// The cards in the player's hand.
+    CardsInHand,
+    /// The permanents the player controls that match, as that player sees them.
+    Controlled(&'static crate::filter::Filter),
 }
 
 impl PlayerRel {

@@ -90,6 +90,7 @@ DelveToHelpPay = Exile cards do cemitério para ajudar a pagar – cada um paga 
 CrewWithPower = Tripular { $power }: vire qualquer número de suas outras criaturas desviradas com poder total igual ou superior a { $power }
 SaddleWithPower = Selar { $power }: vire qualquer número de suas outras criaturas desviradas com poder total igual ou superior a { $power }
 TapWithPower = Vire qualquer número de suas criaturas desviradas com poder total igual ou superior a { $power }
+KeepWithPower = Escolha qualquer número para manter com poder total igual ou inferior a { $power }; você sacrifica o restante
 PowerTally = Poder total escolhido: { $have } de { $need }
 CollectEvidenceWithManaValue = Coletar evidências { $mv }: exile qualquer número de cards do seu cemitério com valor de mana total igual ou superior a { $mv }
 RetargetContext = Alvo { $position } de { $total }: { $target }. { $question }

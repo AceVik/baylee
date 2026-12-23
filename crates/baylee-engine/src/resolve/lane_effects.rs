@@ -354,3 +354,28 @@ pub(super) fn keeps_control(
                 && fx.modifier == baylee_cards_dsl::Modifier::GainControl
         })
 }
+
+/// [`Effect::DontUntapNextUntap`]: a rule about what each of the players
+/// controls in the untap step, for as long as that step has not been.
+pub(super) fn dont_untap_next_untap(
+    state: &mut GameState,
+    res: &Resolution,
+    who: PlayerRel,
+    filter: &'static Filter,
+) {
+    let modifier = baylee_cards_dsl::Modifier::DoesNotUntap;
+    for player in super::players_of(who, state, res.controller, res) {
+        let timestamp = state.next_timestamp();
+        state.effects.register(crate::effects::ContinuousEffect {
+            id: baylee_core::ids::EffectId::new(0),
+            source: Some(res.source),
+            controller: player,
+            origin: crate::effects::EffectOrigin::Resolution,
+            layer: modifier.layer(),
+            timestamp,
+            duration: baylee_cards_dsl::Duration::UntilYourNextUntapStep,
+            filter: crate::effects::EffectFilter::Dsl(filter),
+            modifier,
+        });
+    }
+}

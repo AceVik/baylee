@@ -1056,6 +1056,11 @@ fn clash_branches_and_additional_combat_phase_are_visited() {
             on_win: &[Effect::draw(1)],
             on_loss: &[Effect::gain_life(2)],
         },
+        Effect::ClashWith {
+            who: PlayerRel::Chosen,
+            on_win: &[Effect::TapTarget],
+            on_loss: &[Effect::UntapTarget],
+        },
         Effect::AdditionalCombatPhase {
             followed_by_main_phase: true,
         },
@@ -1067,7 +1072,7 @@ fn clash_branches_and_additional_combat_phase_are_visited() {
         gained |= matches!(effect, Effect::GainLife { .. });
         extra_combat |= matches!(effect, Effect::AdditionalCombatPhase { .. });
     });
-    assert_eq!(seen, 4);
+    assert_eq!(seen, 7);
     assert!(drew && gained && extra_combat);
 }
 

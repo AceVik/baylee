@@ -1,6 +1,8 @@
 //! Conditions: whether a stated, intervening-if or event-reading `Condition` holds.
 
-use super::{amount_with_context, live_context, matches, matches_with_context, most_life};
+use super::{
+    amount_with_context, live_context, matches, matches_with_context, most_life, with_the_most,
+};
 use crate::state::GameState;
 use crate::text_changes::RuleContext;
 use crate::zone::{Zone, ZoneLocation};
@@ -317,6 +319,15 @@ pub fn condition_holds_with_context(
             .declared_against_players
             .iter()
             .any(|&(_, attacked)| attacked == you),
+        Condition::APlayerHasTheMost(of) => with_the_most(state, *of, Some(context)).is_some(),
+        Condition::FirstOfThisStep => {
+            let steps = &state.per_turn.added_steps;
+            match state.turn.step {
+                crate::turn::Step::Upkeep => steps.upkeeps.begun == 1,
+                crate::turn::Step::End => steps.end_steps.begun == 1,
+                _ => false,
+            }
+        }
         Condition::ControlSameName(filter, least) => {
             let names: Vec<_> = state
                 .battlefield_seen()

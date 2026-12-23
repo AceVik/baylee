@@ -161,7 +161,8 @@ fn granted_trigger(
     let printed = state
         .source_object(grantor)
         .filter(|grantor| {
-            super::zones::shown_elsewhere(grantor, seat) && super::may_know_card(grantor, seat)
+            super::zones::shown_elsewhere(grantor, seat)
+                && super::may_know_card(state, grantor, seat)
         })
         .and_then(GameObject::printed_face);
     if let Some(printed) = printed {

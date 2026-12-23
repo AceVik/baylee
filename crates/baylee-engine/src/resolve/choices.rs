@@ -1688,6 +1688,11 @@ pub(super) fn exec_choice(
             }
         }
         Effect::Clash { on_win, on_loss } => super::clash::begin(state, res, on_win, on_loss),
+        Effect::ClashWith {
+            who,
+            on_win,
+            on_loss,
+        } => super::clash::begin_with(state, res, who, on_win, on_loss),
         _ => unreachable!("not a choice op"),
     }
 }

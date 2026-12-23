@@ -609,6 +609,7 @@ impl Tx<'_> {
             || cost.contains("PayLifeX")
             || cost.contains("RemoveCounterSelfX {")
             || cost.contains("RemoveAnyCounterX {")
+            || cost.contains("WaterbendX")
     }
 
     pub(super) fn parse_activated_spec(

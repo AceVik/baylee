@@ -859,6 +859,10 @@ pub enum Filter {
     /// with the greatest power among creatures that player controls",
     /// *Crackling Doom*).
     GreatestPowerOfItsController(&'static Filter),
+    /// Attacking a player the relation names, and not a planeswalker or a
+    /// battle: "whenever this creature attacks the player with the most life
+    /// or tied for most life" (*Preacher of the Schism*).
+    AttackingPlayer(crate::effect::PlayerRel),
 }
 
 /// What a creature is attacking ([`Filter::AttackingDefender`]), or what the

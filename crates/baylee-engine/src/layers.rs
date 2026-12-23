@@ -1024,6 +1024,7 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::AttackingYou
         | Filter::AttackingYouOrYourPlaneswalker
         | Filter::DefendingPlayerIsYou
+        | Filter::AttackingPlayer(_)
         | Filter::Attacking
         | Filter::AttackingAlone
         | Filter::HasDealtCombatDamage
@@ -1759,6 +1760,7 @@ fn apply(
         | Modifier::ReduceCostIfTargets { .. }
         | Modifier::AdjustSpellCostByAmount { .. }
         | Modifier::PlayerCantCast { .. }
+        | Modifier::MayLookAtFaceDown
         | Modifier::PlayerCantActivateNonMana { .. }
         | Modifier::SpellsCantBeCountered { .. }
         | Modifier::MustBlock

@@ -413,6 +413,7 @@ const fn delayed_when_object(when: &DelayedWhen) -> Option<ObjectId> {
         | DelayedWhen::NextMain
         | DelayedWhen::NextFirstMain
         | DelayedWhen::ExtraTurnPending(_)
+        | DelayedWhen::ThatCombat(_)
         | DelayedWhen::NextEndStep
         | DelayedWhen::NextYourEndStep
         | DelayedWhen::EndOfCombat

@@ -2001,6 +2001,9 @@ pub enum AwaitingOp {
         /// Whether only what leaves the hand is remembered.
         from_hand: bool,
     },
+    // Lane "effects".
+    /// Choose what to keep within a total power before the rest is sacrificed.
+    KeepWithinPower(Box<keep_within_power::Selection>),
 }
 
 /// Work to resume after an optional life payment.
@@ -2882,6 +2885,9 @@ impl AwaitingOp {
             }
             Self::AskPlayers { asked, left } => {
                 crate::state::structural_fingerprint(&(255_u8, 861_u16, asked, left)).max(1)
+            }
+            Self::KeepWithinPower(selection) => {
+                crate::state::structural_fingerprint(&(255_u8, 799_u16, selection)).max(1)
             }
             Self::OutsideTheGame { reveal } => {
                 crate::state::structural_fingerprint(&(255_u8, 866_u16, reveal)).max(1)

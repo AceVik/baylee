@@ -44,6 +44,7 @@ pub mod event;
 
 /// Compiled, setup-only native rule packs using ordinary engine objects.
 pub mod extensions;
+pub mod looks;
 /// `GameState`: the complete, cloneable, hashable world.
 pub mod state;
 mod static_rules;

@@ -90,6 +90,7 @@ DelveToHelpPay = Schicke Karten aus deinem Friedhof ins Exil, um mitzubezahlen �
 CrewWithPower = Bemannen { $power }: Tappe beliebig viele deiner anderen ungetappten Kreaturen mit einer Gesamtstärke von { $power } oder mehr
 SaddleWithPower = Aufsatteln { $power }: Tappe beliebig viele deiner anderen ungetappten Kreaturen mit einer Gesamtstärke von { $power } oder mehr
 TapWithPower = Tappe beliebig viele deiner ungetappten Kreaturen mit einer Gesamtstärke von { $power } oder mehr
+KeepWithPower = Wähle beliebig viele mit einer Gesamtstärke von { $power } oder weniger, die du behältst; den Rest opferst du
 PowerTally = Gewählte Gesamtstärke: { $have } von { $need }
 CollectEvidenceWithManaValue = Beweise sichern { $mv }: Schicke beliebig viele Karten mit einem Gesamtmanabetrag von { $mv } oder mehr aus deinem Friedhof ins Exil
 RetargetContext = Ziel { $position } von { $total }: { $target }. { $question }

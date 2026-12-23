@@ -1816,6 +1816,25 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             {
                 let req = self.settle_trigger_count(&t, req);
                 let spec = req.spec;
+                // The second instance of "target" is asked once the ability
+                // is on the stack. Without anything for it the ability never
+                // gets there (CR 603.3d), and the first is not asked for.
+                let second = t
+                    .synthetic_effects
+                    .and_then(super::stack::second_of_created);
+                if let Some(second) = second
+                    && second.min > 0
+                    && !Self::trigger_second_depends_on_first(second.spec)
+                    && !self.trigger_second_satisfied_for_first(
+                        &t,
+                        second,
+                        self.trigger_wall_only(&t),
+                        None,
+                        None,
+                    )
+                {
+                    continue;
+                }
                 // "For each opponent, … up to one target creature that player
                 // controls": one question per opponent, as the printed path
                 // asks it, and the trigger stacks even when nobody had
@@ -1960,11 +1979,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 }
                 if offered == 0 {
                     // "Up to one" with no legal target: stacks targeting nothing (CR 603.3d).
-                    self.push_synthetic_trigger_with_targets(
+                    let id = self.push_synthetic_trigger_with_targets(
                         &t,
                         SmallVec::new(),
                         baylee_core::ids::SeatSet::new(),
                     );
+                    if self.ask_second_of_created(&t, id) {
+                        return;
+                    }
                     continue;
                 }
                 let (min, max) = req.bounds(0);
@@ -2204,6 +2226,26 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 amount: event_amount,
             },
         )
+    }
+
+    /// The second instance of "target" of a triggered ability an effect
+    /// created, asked for now that the first is on the object `on_stack` it
+    /// binds against. Whether a question stands.
+    pub(in crate::engine) fn ask_second_of_created(
+        &mut self,
+        trigger: &crate::trigger::PendingTrigger,
+        on_stack: Option<ObjectId>,
+    ) -> bool {
+        let Some(id) = on_stack.filter(|_| super::stack::has_second(trigger)) else {
+            return false;
+        };
+        if self.ask_trigger_second_target() {
+            return true;
+        }
+        if self.state.object(id).is_some() {
+            self.note_crime_if_any(trigger.controller, id);
+        }
+        false
     }
 
     pub(in crate::engine) fn resume_synthetic_trigger_group(

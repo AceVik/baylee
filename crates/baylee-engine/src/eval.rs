@@ -65,7 +65,7 @@ pub(crate) use protection::{
 };
 pub use relations::{
     controller_of_attached, defending_player_of, enchanted_player, most_life, players,
-    players_for_source,
+    players_for_source, with_the_most, with_the_most_or_tied,
 };
 pub(crate) use targets::{
     DistinctGroupPool, can_complete_target_groups, defenders_target_filter,
@@ -528,6 +528,12 @@ pub(crate) fn matches_projected_with_choices(
                     }
                     baylee_core::ids::Defender::Battle(_) => false,
                 }
+        }),
+        Filter::AttackingPlayer(who) => state.combat.attackers().iter().any(|attacker| {
+            attacker.creature == obj.id
+                && matches!(attacker.defending, baylee_core::ids::Defender::Player(attacked)
+                    if players_for_source(*who, state, you, Some(this))
+                        .is_some_and(|seats| seats.contains(&attacked)))
         }),
         Filter::DefendingPlayerIsYou => state.combat.attackers().iter().any(|attacker| {
             attacker.creature == obj.id

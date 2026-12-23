@@ -297,7 +297,7 @@ impl Tx<'_> {
 
     /// The alternative cost a card was cast for, as the condition that asks
     /// whether it was paid (CR 118.9, 702.190a).
-    fn lane_filter_paid_cost(&self, atom: &str) -> Option<&'static str> {
+    pub(super) fn lane_filter_paid_cost(&self, atom: &str) -> Option<&'static str> {
         let (keyword, cond) = match atom {
             // `AltCostPaid` holds for the card's own alternative cost, and the
             // sentence has to name which one that is.

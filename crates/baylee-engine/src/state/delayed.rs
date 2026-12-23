@@ -273,6 +273,9 @@ pub enum DelayedWhen {
     },
     /// Count of older queued turns beneath this one. Extra turns form a stack (CR 500.7).
     ExtraTurnPending(usize),
+    /// "At the beginning of that combat": of the added combat phase that
+    /// carries this mark ([`super::coming_phases::ComingPhase::mark`]).
+    ThatCombat(u32),
 }
 
 impl DelayedWhen {
@@ -293,6 +296,7 @@ impl DelayedWhen {
                 | Self::OneOrMoreDealCombatDamageToPlayerThisTurn { .. }
                 | Self::TappedForManaThisTurn { .. }
                 | Self::AttacksAndIsntBlockedThisTurn { .. }
+                | Self::ThatCombat(_)
                 | Self::AtStep {
                     this_turn_only: true,
                     ..

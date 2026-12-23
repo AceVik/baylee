@@ -335,6 +335,8 @@ fn candidates<'v>(
                 // choosing targets is not.
                 PlayerRel::OwnerOfSource
                 | PlayerRel::MostLife
+                | PlayerRel::HasTheMost(_)
+                | PlayerRel::HasTheMostOrTied(_)
                 | PlayerRel::ControllerOfTarget
                 | PlayerRel::TargetPlayerOrController
                 | PlayerRel::FirstTargetPlayerOrController
@@ -1037,6 +1039,7 @@ fn matches_at(
         | Filter::DealtDamageThisTurn
         | Filter::HasDealtCombatDamage
         | Filter::DealtDamageToPlayerThisTurn(_)
+        | Filter::AttackingPlayer(_)
         | Filter::Goaded
         | Filter::Renowned
         | Filter::Transformed

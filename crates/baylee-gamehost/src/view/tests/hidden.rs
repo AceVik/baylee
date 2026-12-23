@@ -227,6 +227,60 @@ fn a_face_down_permanent_is_blank_to_everyone_but_its_controller() {
     assert_eq!(of(&theirs).name, "Face-down");
 }
 
+/// "You may look at face-down creatures you don't control any time" (*Keeper
+/// of the Lens*, CR 708.5): the view names the card to the seat whose effect
+/// it is, and to nobody else.
+#[test]
+fn a_seat_that_may_look_is_shown_the_card_and_no_other_seat_is() {
+    let (me, them) = (PlayerId::new(0), PlayerId::new(1));
+    let mut preset = mixed_print_preset();
+    preset.seats.push(preset.seats[1].clone());
+    preset.seats[1].starting_battlefield = vec![DeckEntry {
+        rule_print: None,
+        choices: baylee_core::card_metadata::DeckChoices::default(),
+        card: island(),
+        print: PrintRef::new(0),
+    }];
+    let mut state = GameState::from_preset(&preset, &Registry).expect("the table builds");
+    let third = PlayerId::new(2);
+    let hidden = state.zones.list(ZoneLocation::Battlefield)[0];
+    state
+        .object_mut(hidden)
+        .expect("on the battlefield")
+        .status
+        .insert(baylee_engine::object::Status::FACE_DOWN);
+    let seen = |state: &GameState, seat: PlayerId| {
+        let view = player_view(state, seat, 1, None, &SeatContext::default(), &[]);
+        let object = view
+            .battlefield
+            .iter()
+            .find(|object| object.id == hidden)
+            .expect("on the battlefield");
+        (object.card.is_some(), object.rules.is_some())
+    };
+    let nothing = (false, false);
+    assert_eq!(seen(&state, them), (true, true), "its controller");
+    assert_eq!([seen(&state, me), seen(&state, third)], [nothing; 2]);
+
+    let timestamp = state.next_timestamp();
+    let filter = baylee_engine::effects::EffectFilter::object(&state, hidden);
+    state
+        .effects
+        .register(baylee_engine::effects::ContinuousEffect {
+            id: baylee_core::ids::EffectId::new(0),
+            source: None,
+            controller: me,
+            origin: baylee_engine::effects::EffectOrigin::Resolution,
+            layer: baylee_cards_dsl::Layer::Text,
+            timestamp,
+            duration: baylee_cards_dsl::effect::Duration::Indefinitely,
+            filter,
+            modifier: baylee_cards_dsl::Modifier::MayLookAtFaceDown,
+        });
+    assert_eq!(seen(&state, me), (true, true), "the seat that may look");
+    assert_eq!(seen(&state, third), nothing, "and no other");
+}
+
 #[test]
 fn a_face_down_token_only_shows_its_art_key_to_its_controller() {
     use baylee_engine::object::{ObjectKind, Status};

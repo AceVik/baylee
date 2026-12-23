@@ -127,14 +127,15 @@ pub(crate) const fn counter(kind: baylee_cards_dsl::CounterKind) -> CounterKind 
 /// battlefield legitimately see different things (CR 708.5): the controller
 /// knows what they played, everyone else sees a blank. Returning `None` for
 /// the card identity — rather than sending it and trusting the client to hide
-/// it — is what makes the leak unrepresentable.
-pub(crate) fn may_know_card(obj: &GameObject, seat: PlayerId) -> bool {
+/// it — is what makes the leak unrepresentable. An effect may let one more
+/// seat look (`baylee_engine::looks`).
+pub(crate) fn may_know_card(state: &GameState, obj: &GameObject, seat: PlayerId) -> bool {
     !obj.status
         .contains(baylee_engine::object::Status::FACE_DOWN)
         || if obj.zone == baylee_engine::zone::Zone::Exile {
             obj.may_look_at_exile(seat)
         } else {
-            obj.controller == seat
+            obj.controller == seat || baylee_engine::looks::face_down_shown_to(state, obj, seat)
         }
 }
 
@@ -227,7 +228,7 @@ fn public_name(state: &GameState, obj: &GameObject, seat: PlayerId) -> baylee_vi
         )
         .into();
     }
-    if !may_know_card(obj, seat) {
+    if !may_know_card(state, obj, seat) {
         return "Face-down".into();
     }
     match split_name(state, obj) {
@@ -1189,7 +1190,7 @@ pub(crate) fn targeting_context<
         return None;
     }
     let mut source = public_object(&ViewBoard::new(state), id, viewer)?;
-    let named = may_name(object, seat, controlled);
+    let named = may_name(state, object, seat, controlled);
     match context.printed {
         Some(printed) if named && card_shown(state, printed.card(), seat, controlled) => {
             source.rules = Some(rules_face(printed));
@@ -1293,7 +1294,7 @@ fn as_shown(
     let named = note
         .source
         .and_then(|id| state.object(id))
-        .is_some_and(|object| may_name(object, seat, controlled))
+        .is_some_and(|object| may_name(state, object, seat, controlled))
         && note
             .printed
             .is_none_or(|(card, _)| card_shown(state, card, seat, controlled))
@@ -1311,9 +1312,14 @@ fn as_shown(
 /// the seat controls lends it their hand, CR 724.4), and it is not face
 /// down to that player (CR 708.5). [`may_know_card`] alone answers only the
 /// second: a card in an opponent's hand is face up.
-fn may_name(object: &GameObject, seat: PlayerId, controlled: baylee_core::ids::SeatSet) -> bool {
+fn may_name(
+    state: &GameState,
+    object: &GameObject,
+    seat: PlayerId,
+    controlled: baylee_core::ids::SeatSet,
+) -> bool {
     let viewer = zones::entitled_viewer(object, seat, controlled);
-    zones::shown_elsewhere(object, viewer) && may_know_card(object, viewer)
+    zones::shown_elsewhere(object, viewer) && may_know_card(state, object, viewer)
 }
 
 /// Whether `seat` is shown a card printed as `card`: some object it may
@@ -1332,7 +1338,7 @@ fn card_shown(
             || object
                 .printed_face()
                 .is_some_and(|face| face.card() == card))
-            && may_name(object, seat, controlled)
+            && may_name(state, object, seat, controlled)
     })
 }
 
@@ -1351,7 +1357,7 @@ fn token_shown(
             .active_token()
             .map(baylee_cards::tokens::token_id)
             == Some(token)
-            && may_name(object, seat, controlled)
+            && may_name(state, object, seat, controlled)
     })
 }
 

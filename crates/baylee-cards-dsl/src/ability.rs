@@ -998,6 +998,16 @@ pub enum Condition {
     /// one name. A nameless one shares none (CR 201.2a). Appended to
     /// preserve replay identities.
     ControlSameName(&'static Filter, u8),
+    // Lane "effects".
+    /// "If it's the first end step of the turn" (*Y'shtola Rhul*), "first
+    /// upkeep each turn" (*Paradox Haze*): an end step or an upkeep step, and
+    /// none came before it this turn. Appended to preserve replay identities.
+    FirstOfThisStep,
+    /// "If a player has more cards in hand than each other player", "if a
+    /// player controls more creatures than each other player"
+    /// ([`crate::PlayerRel::HasTheMost`]). Appended to preserve replay
+    /// identities.
+    APlayerHasTheMost(crate::effect::MostOf),
 }
 
 /// Trigger conditions for triggered abilities.
@@ -1954,6 +1964,30 @@ pub enum Trigger {
     /// the trigger's event player.
     SpellCastWithHelp(&'static Filter),
     // End of lane mixed2.
+    // Lane "effects".
+    /// "Whenever you tap an untapped creature an opponent controls"
+    /// (*Solitary Sanctuary*): an effect told `who` to tap it. A player told
+    /// to tap a permanent of their own does so themselves, whoever's effect it
+    /// is, and nothing becomes tapped by a player where a cost or a turn-based
+    /// action taps it. `EventObject` is the permanent.
+    Taps {
+        /// Who taps it.
+        who: crate::PlayerRel,
+        /// What the permanent must match as it becomes tapped.
+        filter: &'static Filter,
+    },
+    /// "Whenever you play a land from exile" (*Prosper, Tome-Bound*), "…
+    /// from anywhere other than your hand" (*Shadow of the Goblin*), "a
+    /// legendary land" (*Shanid, Sleepers' Scourge*): a land played (CR
+    /// 305.1), told by where it was and by what it is.
+    PlaysLandFrom {
+        /// Who plays it.
+        who: crate::PlayerRel,
+        /// The zones it may have been played from; none named is any zone.
+        from: &'static [crate::filter::ZoneRef],
+        /// What the land must match on the battlefield.
+        filter: &'static Filter,
+    },
 }
 
 /// Who or what is dealt the damage of [`Trigger::DamageAtOnce`].

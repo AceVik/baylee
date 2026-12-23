@@ -648,7 +648,11 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         if self.discard_empty_trigger_without_effect(id) {
             None
         } else {
-            self.note_crime_if_any(t.controller, id);
+            // With a second instance of "target" to come, that one is asked
+            // for before anybody knows whether it is a crime.
+            if !super::stack::has_second(t) {
+                self.note_crime_if_any(t.controller, id);
+            }
             Some(id)
         }
     }

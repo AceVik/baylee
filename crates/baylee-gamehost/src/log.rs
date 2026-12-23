@@ -1696,7 +1696,7 @@ fn in_zone(state: &GameState, obj: &GameObject, zone: Zone, owner: PlayerId) -> 
             let seats = state.players.len();
             let knows: SeatSet = (0..seats)
                 .map(|i| PlayerId::new(seat_byte(i)))
-                .filter(|seat| may_know_card(obj, *seat))
+                .filter(|seat| may_know_card(state, obj, *seat))
                 .collect();
             if knows.len() == seats {
                 Sees::Everyone

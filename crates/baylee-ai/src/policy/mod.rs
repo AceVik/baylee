@@ -2330,6 +2330,10 @@ impl HeuristicAgent {
                 net += self.keep_one_of_each_net_worth(view, id, filters, rest)?;
                 continue;
             }
+            if let Effect::KeepTotalPowerAndSacrificeRest { filter, at_most } = effect {
+                net += self.keep_within_power_net_worth(view, id, filter, *at_most);
+                continue;
+            }
             let (filter, opponents_only, check_indest, dmg) = match effect {
                 Effect::DestroyAll { filter, .. } => (*filter, false, true, None),
                 Effect::ExileAll { filter, .. } => (*filter, false, false, None),
@@ -3072,6 +3076,7 @@ fn board_sweeper(effect: &Effect) -> bool {
             | Effect::DealDamageEach { .. }
             | Effect::KeepOneOfEachAndSacrificeRest { .. }
             | Effect::KeepOneOfEachAndSacrificeRestMatching { .. }
+            | Effect::KeepTotalPowerAndSacrificeRest { .. }
     )
 }
 

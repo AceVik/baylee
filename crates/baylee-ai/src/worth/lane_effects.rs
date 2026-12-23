@@ -104,6 +104,41 @@ impl HeuristicAgent {
                 }),
                 _ => 0,
             }),
+            // What each side gives is on the board; for a turn only, what
+            // comes over is worth what it can attack for.
+            Effect::TradeAll(traded) => view.battlefield.iter().try_fold(0, |sum, o| {
+                let source = Some(evaluation.origin.id);
+                if !self.filter_matches(traded.filter, view, o, ZoneRef::Battlefield, source)? {
+                    return Some(sum);
+                }
+                let worth = Self::permanent_worth(view, o)
+                    / if traded.duration == baylee_cards_dsl::Duration::Indefinitely {
+                        1
+                    } else {
+                        3
+                    };
+                Some(if o.controller == view.seat {
+                    sum - worth
+                } else if self.hostile(o.controller, view.seat) {
+                    sum + worth
+                } else {
+                    sum
+                })
+            }),
+            Effect::ExchangeControlWithSpell { .. } => {
+                // The spell the trigger is about is the one on the stack
+                // under it.
+                let given = view
+                    .object(evaluation.origin.id)
+                    .map_or(0, |o| Self::permanent_worth(view, o));
+                let taken = view
+                    .stack
+                    .iter()
+                    .rev()
+                    .find(|o| self.hostile(o.controller, view.seat))
+                    .map_or(0, |spell| 2 * (200 + i64::from(spell.mana_value) * 100));
+                Some(taken - given)
+            }
             Effect::ExchangeLifeWithSource { player, toughness } => {
                 self.exchange_worth(view, *player, *toughness, evaluation)
             }

@@ -125,7 +125,8 @@
 // AttachChosenThen (`then_if_attached`) and RelocateAttachment (`then_if_moved`) add 2 bodies.
 // Each conditional or turn-bound end step adds one effects slice.
 // AsPlayer (`effects`) adds one walker-tested body, EntersWith (`effects`) another.
-const NESTING_FIELDS: usize = 151;
+// ClashWith (`on_win`, `on_loss`) adds two walker-tested branches.
+const NESTING_FIELDS: usize = 153;
 
 /// How many variants contain those fields.
 ///
@@ -230,7 +231,9 @@ const NESTING_FIELDS: usize = 151;
 /// `ChooseCardType` and `WithRememberedObjects` bring it to 132, `EntersWith` to 133
 /// (`a_choice_among_card_types_is_visited`,
 /// `capture_affected_for_each_remembered_and_with_all_targets_are_visited`).
-const CARRYING_VARIANTS: usize = 133;
+/// `ClashWith` brings it to 134
+/// (`clash_branches_and_additional_combat_phase_are_visited`).
+const CARRYING_VARIANTS: usize = 134;
 
 /// The floor under the reader itself.
 ///

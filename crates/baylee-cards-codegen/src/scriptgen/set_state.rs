@@ -29,6 +29,9 @@ impl Tx<'_> {
             Some(_) => return None,
         };
         let mode = p.take("Mode")?;
+        if p.has("Choices") {
+            return self.set_state_of_a_chosen_one(p, &mode, optional, targets_here);
+        }
         let eff = match mode.as_str() {
             "Flip" => {
                 let subject =
@@ -119,6 +122,46 @@ impl Tx<'_> {
         } else {
             Some(vec![eff])
         }
+    }
+
+    /// "Transform an Incubator token you control" (*Sunder the Gateway*),
+    /// "you may turn a permanent you control face up" (*Zimone, Mystery
+    /// Unraveler*): one is chosen as the instruction is followed (CR 608.2d),
+    /// and none where "may" is said and declined.
+    fn set_state_of_a_chosen_one(
+        &mut self,
+        p: &mut Params,
+        mode: &str,
+        optional: bool,
+        targets_here: bool,
+    ) -> Option<Vec<String>> {
+        let transition = match mode {
+            "Transform" => "StateTransition::Transform",
+            "TurnFaceUp" => "StateTransition::TurnFaceUp",
+            _ => return None,
+        };
+        let raw = p.take("Choices")?;
+        let kinds: Vec<&str> = raw.split(['.', '+']).collect();
+        if targets_here || raw.contains(',') || !kinds.contains(&"YouCtrl") {
+            return None;
+        }
+        // The one choice is the player's to make, whether the script says so
+        // or leaves it out; a script that says both contradicts itself.
+        if p.take("Mandatory")
+            .is_some_and(|said| said != "True" || optional)
+        {
+            return None;
+        }
+        let expr = self.filter_expr(&raw)?;
+        let filter = self.body.filter_static("CHOICE", &expr);
+        let min = u8::from(!optional);
+        Some(vec![format!(
+            "Effect::ChooseCardEx {{ chooser: PlayerRel::You, zone: ChooseZone::Battlefield, \
+             filter: &{filter}, min: {min}, max: Amount::Fixed(1), reveal_chosen: false, \
+             movement: ChooseMove::None, not_chosen_movement: ChooseMove::None, \
+             then: &[Effect::SetState {{ subject: StateSubject::Found, \
+             transition: {transition}, if_cant: &[] }}], for_unchosen: &[] }}"
+        )])
     }
 
     /// Lowers `K:ETBReplacement:Other:<svar>` when `<svar>` is

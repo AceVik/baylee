@@ -825,7 +825,10 @@ impl Tx<'_> {
                 "Condition::Not(&Condition::WasForetold)".to_string()
             });
         }
-        if raw == "Count$wasSneaked"
+        // "If this spell's sneak cost was paid", of the spell on the stack.
+        let sneaked = raw == "Count$ValidStack Card.Self+sneaked"
+            && self.lane_filter_paid_cost("sneaked").is_some();
+        if (raw == "Count$wasSneaked" || sneaked)
             && let Some(pos) = bool_pos
         {
             return Some(if pos {

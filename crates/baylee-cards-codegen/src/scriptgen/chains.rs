@@ -658,6 +658,13 @@ impl Tx<'_> {
             chain.effects.extend(effects);
             return Some(());
         }
+        if !second_target_here
+            && let Some(effects) =
+                self.lane_effects_several_lines(&api, &p, targets_here, sub.as_deref(), chain)
+        {
+            chain.effects.extend(effects);
+            return Some(());
+        }
         if api == "TargetOnly"
             && !second_target_here
             && sub.is_some()
@@ -1218,9 +1225,14 @@ impl Tx<'_> {
             && dying.is_none()
             && at_end.is_none()
             && !optional_counter
-            && let Some(effects) =
-                self.lane_effects_chain(&api, &mut p, &mut sub, target.as_deref(), targets_here)
-        {
+            && let Some(effects) = self.lane_effects_chain(
+                &api,
+                &mut p,
+                &mut sub,
+                target.as_deref(),
+                targets_here,
+                chain.target_exact.map(usize::from),
+            ) {
             effects
         } else if !second_target_here
             && chain.second_target.is_none()
@@ -6859,6 +6871,16 @@ impl Tx<'_> {
                 )]
             }
             "MakeCard" if !targets_here => vec![self.lane_effects_conjure(p)?],
+            // "Look at target face-down creature."
+            "LookAt" => {
+                let to = target.filter(|to| {
+                    targets_here && !p.has("Defined") && to.starts_with("TargetSpec::Object(")
+                })?;
+                vec![format!(
+                    "Effect::AddTempModifier {{ target: {to}, \
+                     modifier: Modifier::MayLookAtFaceDown, duration: Duration::Indefinitely }}"
+                )]
+            }
             "DayTime" => {
                 if targets_here {
                     return None;
@@ -10474,6 +10496,9 @@ impl Tx<'_> {
         };
         if defined.is_none() && targets_a_player {
             return Some("PlayerRel::Chosen");
+        }
+        if let Some(rel) = defined.and_then(Self::lane_effects_everybody_with_the_most) {
+            return Some(rel);
         }
         if defined == Some("ParentTarget")
             && target == Some("TargetSpec::Player(PlayerRel::Chosen)")

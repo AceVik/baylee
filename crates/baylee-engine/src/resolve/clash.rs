@@ -38,6 +38,21 @@ pub(super) fn begin(
     start_with_opponent(state, res, opponents.first().copied(), on_win, on_loss)
 }
 
+/// [`Effect::ClashWith`]: with the player the card names, and not at all
+/// once that player has left the game.
+pub(super) fn begin_with(
+    state: &mut GameState,
+    res: &mut Resolution,
+    who: PlayerRel,
+    on_win: &'static [Effect],
+    on_loss: &'static [Effect],
+) -> Option<Pending> {
+    let other = super::players_of(who, state, res.controller, res)
+        .into_iter()
+        .find(|&player| player != res.controller && !state.has_left(player))?;
+    start_with_opponent(state, res, Some(other), on_win, on_loss)
+}
+
 pub(super) fn resume_opponent(
     state: &mut GameState,
     res: &mut Resolution,

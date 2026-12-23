@@ -191,7 +191,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         }
         let loc = obj.ability?;
         if loc.index == AbilityRef::SYNTHETIC || crate::choice::granted_slot(loc.index).is_some() {
-            return None;
+            return self
+                .synthetic_fx
+                .get(&on_stack)
+                .and_then(|effects| second_of_created(effects));
         }
         let abilities = obj.own_abilities.as_ref().map_or_else(
             || {
@@ -2334,5 +2337,24 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 .state
                 .move_object(spell, destination, ZonePosition::Top, Cause::Spell);
         }
+    }
+}
+
+/// Whether a triggered ability an effect created has two instances of
+/// "target".
+pub(super) fn has_second(trigger: &crate::trigger::PendingTrigger) -> bool {
+    trigger
+        .synthetic_effects
+        .is_some_and(|effects| second_of_created(effects).is_some())
+}
+
+/// The second instance of "target" of a triggered ability an effect created
+/// ([`Effect::AlsoTarget`], written first in its instructions).
+///
+/// [`Effect::AlsoTarget`]: baylee_cards_dsl::Effect::AlsoTarget
+pub(super) const fn second_of_created(effects: &[baylee_cards_dsl::Effect]) -> Option<TargetReq> {
+    match effects.first() {
+        Some(baylee_cards_dsl::Effect::AlsoTarget(req)) => Some(*req),
+        _ => None,
     }
 }

@@ -468,6 +468,7 @@ fn encode_trigger_into(trigger: &Trigger, dst: &mut [f32]) {
         }
         Trigger::StepBegin { .. } | Trigger::StepBeginChosenOpponent { .. } => dst[7] = 1.0,
         Trigger::PlaysLand(_)
+        | Trigger::PlaysLandFrom { .. }
         | Trigger::PlaysAnotherLand
         | Trigger::GainsLife(_)
         | Trigger::LosesLife(_)

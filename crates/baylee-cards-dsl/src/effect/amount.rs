@@ -999,6 +999,9 @@ pub enum ThisWay {
     /// filter there; a token is not put, it is created. Appended to preserve
     /// replay identities.
     PutOntoBattlefield(&'static Filter),
+    /// Clashes the ability's controller won: "if you win, repeat this
+    /// process" (*Hoarder's Greed*).
+    ClashesWon,
 }
 
 /// What makes two cards alike for [`ThisWay::Alike`].

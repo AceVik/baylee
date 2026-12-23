@@ -44,10 +44,15 @@ fn a_source_is_named_only_where_the_seat_is_shown_it() {
     let mut controlling_them = SeatSet::new();
     controlling_them.insert(them);
     let named = |id: ObjectId, seat: PlayerId, controlled: SeatSet| {
-        may_name(state.object(id).expect("in the game"), seat, controlled)
+        may_name(
+            &state,
+            state.object(id).expect("in the game"),
+            seat,
+            controlled,
+        )
     };
     assert!(
-        may_know_card(state.object(their_hand).expect("in hand"), me),
+        may_know_card(&state, state.object(their_hand).expect("in hand"), me),
         "face up, so the face alone would name it"
     );
     assert!(

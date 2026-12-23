@@ -681,6 +681,7 @@ impl HeuristicAgent {
         | Filter::DealtDamageThisTurn
         | Filter::HasDealtCombatDamage
         | Filter::DealtDamageToPlayerThisTurn(_)
+        | Filter::AttackingPlayer(_)
         | Filter::Goaded
         | Filter::Renowned
         | Filter::Transformed
@@ -1599,6 +1600,21 @@ impl HeuristicAgent {
                     .collect();
                 if top.len() == 1 { top } else { Vec::new() }
             }
+            // The view shows how many cards each hand holds.
+            PlayerRel::HasTheMost(baylee_cards_dsl::MostOf::CardsInHand)
+            | PlayerRel::HasTheMostOrTied(baylee_cards_dsl::MostOf::CardsInHand) => {
+                let alive: Vec<_> = view.seats.iter().filter(|s| !s.has_lost()).collect();
+                let most = alive.iter().map(|s| s.hand_count).max();
+                let top: Vec<PlayerId> = alive
+                    .iter()
+                    .filter(|s| Some(s.hand_count) == most)
+                    .map(|s| s.player)
+                    .collect();
+                match rel {
+                    PlayerRel::HasTheMost(_) if top.len() != 1 => Vec::new(),
+                    _ => top,
+                }
+            }
             // One opponent or all of them is the same question for
             // reachability: either way the effect has somewhere to land.
             PlayerRel::Opponent | PlayerRel::EachOpponent => {
@@ -1649,7 +1665,9 @@ impl HeuristicAgent {
             | PlayerRel::ChosenBySource
             | PlayerRel::SecondChosenBySource
             | PlayerRel::YouAndTargetOpponent
-            | PlayerRel::PlayerToYourRight => {
+            | PlayerRel::PlayerToYourRight
+            | PlayerRel::HasTheMost(baylee_cards_dsl::MostOf::Controlled(_))
+            | PlayerRel::HasTheMostOrTied(baylee_cards_dsl::MostOf::Controlled(_)) => {
                 return None;
             }
         })

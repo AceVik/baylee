@@ -293,6 +293,11 @@ impl Tx<'_> {
             None | Some("True") => {}
             Some(other) => return self.deny(format!("`Continuous.Secondary$ {other}`")),
         }
+        if p.peek("MayLookAt") == Some("You")
+            && p.peek("Affected").is_some_and(|of| of.contains("faceDown"))
+        {
+            return self.lane_effects_face_down_shown(p);
+        }
         // `EffectZone$ Battlefield` is the default written out; any other
         // zone means the source works from somewhere else, which is a
         // different rule than the one below.

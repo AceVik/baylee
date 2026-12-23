@@ -2522,7 +2522,7 @@ impl Tx<'_> {
                 let normalized = if spec.contains("YouCtrl") || spec.contains("Ctrl") {
                     spec.to_string()
                 } else {
-                    spec.split(',')
+                    spec.split([',', ';'])
                         .map(|alt| {
                             let alt = alt.trim();
                             if alt.contains('.') {

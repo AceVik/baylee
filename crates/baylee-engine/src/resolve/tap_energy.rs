@@ -35,7 +35,7 @@ pub(super) fn start(
         .collect();
     let objects: Vec<_> = matching
         .into_iter()
-        .filter(|r| super::tap(state, r.object))
+        .filter(|r| super::tap(state, r.object, res.controller))
         .collect();
     let max = u32::from(state.players[usize::from(res.controller.get())].energy);
     if max == 0 {

@@ -216,6 +216,8 @@ pub fn players(rel: PlayerRel, state: &GameState, you: PlayerId) -> Option<Vec<P
             .map(|p| p.id)
             .collect(),
         PlayerRel::MostLife => most_life(state).into_iter().collect(),
+        PlayerRel::HasTheMost(of) => with_the_most(state, of, None).into_iter().collect(),
+        PlayerRel::HasTheMostOrTied(of) => with_the_most_or_tied(state, of, None),
         PlayerRel::MostLifeOrTied => {
             let best = state
                 .players
@@ -331,4 +333,59 @@ pub fn defending_player_of(state: &GameState, source: ObjectId, you: PlayerId) -
         (Some(only), None) => Some(only.id),
         _ => None,
     }
+}
+
+/// The one player still in the game who has more of it than each other one,
+/// or `None` on a tie. `words` are those of the ability that asks.
+#[must_use]
+pub fn with_the_most(
+    state: &GameState,
+    of: baylee_cards_dsl::MostOf,
+    words: Option<crate::text_changes::RuleContext>,
+) -> Option<PlayerId> {
+    match with_the_most_or_tied(state, of, words).as_slice() {
+        [only] => Some(*only),
+        _ => None,
+    }
+}
+
+/// Everybody still in the game who has as much of it as anybody has.
+#[must_use]
+pub fn with_the_most_or_tied(
+    state: &GameState,
+    of: baylee_cards_dsl::MostOf,
+    words: Option<crate::text_changes::RuleContext>,
+) -> Vec<PlayerId> {
+    use baylee_cards_dsl::MostOf;
+    let has = |player: PlayerId| match of {
+        MostOf::CardsInHand => state
+            .zones
+            .list(crate::zone::ZoneLocation::Hand(player))
+            .len(),
+        MostOf::Controlled(filter) => state
+            .battlefield_seen()
+            .filter_map(|id| state.object(id))
+            .filter(|object| {
+                object.controller == player
+                    && match words {
+                        Some(words) => {
+                            super::matches_with_context(filter, state, object, player, words)
+                        }
+                        None => super::matches(filter, state, object, player, object.id),
+                    }
+            })
+            .count(),
+    };
+    let counts: Vec<(usize, PlayerId)> = state
+        .players
+        .iter()
+        .filter(|p| !p.has_lost())
+        .map(|p| (has(p.id), p.id))
+        .collect();
+    let most = counts.iter().map(|(count, _)| *count).max();
+    counts
+        .into_iter()
+        .filter(|(count, _)| Some(*count) == most)
+        .map(|(_, player)| player)
+        .collect()
 }

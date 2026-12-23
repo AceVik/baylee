@@ -17,6 +17,7 @@ mod counters;
 mod division;
 mod entry;
 mod mana;
+mod phases_added;
 mod play;
 mod search;
 mod state;
@@ -29,6 +30,7 @@ pub use counters::*;
 pub use division::*;
 pub use entry::*;
 pub use mana::*;
+pub use phases_added::*;
 pub use play::*;
 pub use search::*;
 pub use state::*;
@@ -7347,6 +7349,81 @@ pub enum Effect {
     /// their targets. An object that has become another one since is left
     /// out (CR 603.7c, 400.7).
     WithRememberedObjects(&'static [Effect]),
+    /// Phases and steps added to this turn (CR 500.8, 500.10).
+    AddPhases(&'static PhasesAdded),
+    /// "There is an additional end step after this step" (*Y'shtola Rhul*),
+    /// "you get an additional upkeep step after this step" (*Paradox Haze*,
+    /// CR 500.9). Nothing outside a step of that kind, and nothing for a kind
+    /// no card adds.
+    AdditionalStep(crate::ability::StepKind),
+    /// "You and target opponent each gain control of all creatures the other
+    /// controls" (*Twist Allegiance*), at the same time.
+    TradeAll(&'static TradedPermanents),
+    /// "Exchange control of this and that spell" (*Perplexing Chimera*, CR
+    /// 701.12b): the two players who control them, whoever they are. Nothing
+    /// happens unless one is still on the battlefield, the other on the
+    /// stack, and two players control them.
+    ExchangeControlWithSpell {
+        /// The spell.
+        spell: TargetSpec,
+    },
+    /// "Clash with defending player" (*Marvo, Deep Operative*, CR 701.30b),
+    /// and "clash with an opponent" where the card goes on about that
+    /// opponent (*Captivating Glance*): [`Self::ChoosePlayerFrom`] names one
+    /// first, and [`PlayerRel::Chosen`] is the player in both branches too.
+    /// Nobody clashes if the player is no longer in the game. Otherwise as
+    /// [`Self::Clash`].
+    ClashWith {
+        /// The other player.
+        who: PlayerRel,
+        /// Instructions carried out when the resolving controller wins.
+        on_win: &'static [Effect],
+        /// Instructions carried out when the resolving controller does not.
+        on_loss: &'static [Effect],
+    },
+    /// "Creatures and lands target opponent controls don't untap during their
+    /// next untap step" (*Exhaustion*): whatever of it `who` controls in that
+    /// untap step, what arrives until then too (CR 611.2c).
+    DontUntapNextUntap {
+        /// Whose permanents.
+        who: PlayerRel,
+        /// Which of them, as that player sees them.
+        filter: &'static Filter,
+    },
+    /// The second instance of "target" of a triggered ability that another
+    /// effect creates (`CR 603.3d`): "When you do, target Dinosaur you control
+    /// deals damage equal to its power to another target creature"
+    /// (*Itzquinth, Firstborn of Gishath*). It is written first in that
+    /// ability's instructions, and the first instance where the effect
+    /// creating it asks for a target. It says what is chosen as the ability is
+    /// put on the stack, and does nothing as it resolves.
+    AlsoTarget(TargetReq),
+    /// "Each player chooses any number of creatures they control with total
+    /// power 4 or less, then sacrifices all other creatures they control"
+    /// (*Slaughter the Strong*). They choose in turn order and each knows what
+    /// was chosen before; everything goes at one time (CR 101.4). A power
+    /// below zero counts below zero (CR 107.1b).
+    KeepTotalPowerAndSacrificeRest {
+        /// What is kept or sacrificed.
+        filter: &'static Filter,
+        /// The most the kept ones' powers may add up to.
+        at_most: i32,
+    },
+}
+
+/// What [`Effect::TradeAll`] gives each of the two players.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub struct TradedPermanents {
+    /// The other of the two; the first is the ability's controller.
+    pub with: PlayerRel,
+    /// Which permanents each of them gives.
+    pub filter: &'static Filter,
+    /// For how long.
+    pub duration: crate::Duration,
+    /// "Untap those creatures."
+    pub untap: bool,
+    /// "Those creatures gain haste until end of turn."
+    pub haste_until_eot: bool,
 }
 
 /// What [`Effect::Conjure`] brings into the game.

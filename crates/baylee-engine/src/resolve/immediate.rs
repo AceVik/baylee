@@ -192,6 +192,14 @@ pub(super) fn exec_immediate(
         }
         Effect::Proliferate => super::proliferate::start(state, res),
         Effect::TimeTravel => super::time_travel::start(state, res),
+        Effect::AddPhases(added) => {
+            super::phases_added::add(state, res, added);
+            None
+        }
+        Effect::AdditionalStep(kind) => {
+            super::phases_added::add_step(state, kind);
+            None
+        }
         Effect::EarthbendAmount(amount) => {
             let n = u16::try_from(super::amount2(&amount, state, you, res)).unwrap_or(u16::MAX);
             exec_immediate(state, res, Effect::Earthbend(n))
@@ -701,6 +709,7 @@ pub(super) fn exec_immediate(
         | Effect::EqualizePermanents { .. }
         | Effect::KeepOneOfEachAndSacrificeRest { .. }
         | Effect::KeepOneOfEachAndSacrificeRestMatching { .. }
+        | Effect::KeepTotalPowerAndSacrificeRest { .. }
         | Effect::EqualizeHands
         | Effect::DiscardForPlayers { .. }
         | Effect::DiscardAmountForPlayers { .. }
@@ -1051,6 +1060,14 @@ pub(super) fn exec_immediate(
         }
         Effect::ExchangeLifeWithSource { player, toughness } => {
             super::lane_effects::exchange_life_with_source(state, res, player, toughness);
+            None
+        }
+        Effect::TradeAll(traded) => {
+            super::traded_control::trade_all(state, res, traded);
+            None
+        }
+        Effect::ExchangeControlWithSpell { spell } => {
+            super::traded_control::with_spell(state, res, spell);
             None
         }
         Effect::Recruit { token } => loot::start(state, res, Amount::Fixed(1), Some(token)),
@@ -3635,7 +3652,7 @@ pub(super) fn exec_immediate(
             if let Some(reference) = subjects::event(state, res)
                 && subjects::on_battlefield(state, reference)
             {
-                tap(state, reference.object);
+                tap(state, reference.object, res.controller);
             }
             None
         }
@@ -3645,7 +3662,7 @@ pub(super) fn exec_immediate(
         }
         Effect::TapTarget => {
             for &target in &res.targets.clone() {
-                tap(state, target);
+                tap(state, target, res.controller);
             }
             None
         }
@@ -3665,7 +3682,7 @@ pub(super) fn exec_immediate(
                 other => res.slot_targets(other).iter().copied().collect(),
             };
             for target in targets {
-                tap(state, target);
+                tap(state, target, res.controller);
             }
             None
         }
@@ -3760,7 +3777,7 @@ pub(super) fn exec_immediate(
                     .object(id)
                     .is_some_and(|o| o.zone == crate::zone::Zone::Battlefield)
             {
-                tap(state, id);
+                tap(state, id, res.controller);
             }
             None
         }
@@ -3772,7 +3789,7 @@ pub(super) fn exec_immediate(
                 if tapped {
                     untap(state, target);
                 } else {
-                    tap(state, target);
+                    tap(state, target, res.controller);
                 }
             }
             None
@@ -4069,7 +4086,7 @@ pub(super) fn exec_immediate(
                 })
                 .collect();
             for id in all {
-                tap(state, id);
+                tap(state, id, res.controller);
             }
             None
         }
@@ -4088,7 +4105,7 @@ pub(super) fn exec_immediate(
                 if was_tapped {
                     untap(state, id);
                 } else {
-                    tap(state, id);
+                    tap(state, id, res.controller);
                 }
             }
             None
@@ -4108,7 +4125,7 @@ pub(super) fn exec_immediate(
                 })
                 .collect();
             for id in all {
-                tap(state, id);
+                tap(state, id, res.controller);
             }
             None
         }
@@ -4754,6 +4771,7 @@ pub(super) fn exec_immediate(
         | Effect::ChoosePhaseToSkipThisTurn
         | Effect::SoulbondPair { .. }
         | Effect::Clash { .. }
+        | Effect::ClashWith { .. }
         | Effect::ChooseBasicLandType
         | Effect::AnyPlayerMayPayManaAmount { .. }
         | Effect::AnyPlayerMayPayCost { .. }
@@ -4761,22 +4779,18 @@ pub(super) fn exec_immediate(
             unreachable!("choice ops dispatch to exec_choice")
         }
         Effect::TargetPlayersCreaturesDontUntapNextUntap => {
-            for player in players_of(PlayerRel::TargetPlayerOrController, state, you, res) {
-                let timestamp = state.next_timestamp();
-                state.effects.register(crate::effects::ContinuousEffect {
-                    id: baylee_core::ids::EffectId::new(0),
-                    source: Some(res.source),
-                    controller: player,
-                    origin: crate::effects::EffectOrigin::Resolution,
-                    layer: baylee_cards_dsl::Modifier::DoesNotUntap.layer(),
-                    timestamp,
-                    duration: baylee_cards_dsl::Duration::UntilYourNextUntapStep,
-                    filter: crate::effects::EffectFilter::Dsl(
-                        &baylee_cards_dsl::Filter::YOUR_CREATURE,
-                    ),
-                    modifier: baylee_cards_dsl::Modifier::DoesNotUntap,
-                });
-            }
+            super::lane_effects::dont_untap_next_untap(
+                state,
+                res,
+                PlayerRel::TargetPlayerOrController,
+                &baylee_cards_dsl::Filter::YOUR_CREATURE,
+            );
+            None
+        }
+        // Answered as the ability was put on the stack.
+        Effect::AlsoTarget(_) => None,
+        Effect::DontUntapNextUntap { who, filter } => {
+            super::lane_effects::dont_untap_next_untap(state, res, who, filter);
             None
         }
         Effect::ExchangeControlOfEventAndTarget => {
@@ -6184,29 +6198,12 @@ fn resolve_additional_combat_phase(state: &mut GameState, followed_by_main_phase
     {
         return;
     }
-    if !state.per_turn.phase_stack_active.0 {
-        state.per_turn.phase_stack_active.0 = true;
-        match state.turn.phase {
-            Phase::Beginning => {
-                state.per_turn.extra_phases.0.push(Phase::SecondMain);
-                state.per_turn.extra_phases.0.push(Phase::Combat);
-                state.per_turn.extra_phases.0.push(Phase::FirstMain);
-            }
-            Phase::FirstMain => {
-                state.per_turn.extra_phases.0.push(Phase::SecondMain);
-                state.per_turn.extra_phases.0.push(Phase::Combat);
-            }
-            Phase::Combat => {
-                state.per_turn.extra_phases.0.push(Phase::SecondMain);
-            }
-            Phase::SecondMain | Phase::Ending => {}
-        }
-    }
+    super::phases_added::list_the_rest(state);
     state.per_turn.extra_phases_created.0 = state.per_turn.extra_phases_created.0.saturating_add(1);
     if followed_by_main_phase {
-        state.per_turn.extra_phases.0.push(Phase::SecondMain);
+        state.per_turn.extra_phases.0.push(Phase::SecondMain.into());
     }
-    state.per_turn.extra_phases.0.push(Phase::Combat);
+    state.per_turn.extra_phases.0.push(Phase::Combat.into());
 }
 
 #[allow(clippy::too_many_arguments)] // Direct unpack of Effect::RepeatProcess / RepeatProcessFor fields.

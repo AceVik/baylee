@@ -843,7 +843,7 @@ fn read_one(effect: &Effect, certain: bool, reading: &Reading<'_>, facts: &mut F
             facts.reads.add(Stuff::BOARD);
             facts.makes.add(Stuff::BOARD);
         }
-        Effect::Clash { .. } => {
+        Effect::Clash { .. } | Effect::ClashWith { .. } => {
             facts.deeds.add(Deeds::LOOKS);
             facts.deeds.add(Deeds::ASKS);
         }

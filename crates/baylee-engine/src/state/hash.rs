@@ -931,6 +931,7 @@ impl GameState {
             self.per_turn.extra_phases.0.as_slice().hash(h);
             self.per_turn.extra_phases_created.0.hash(h);
         }
+        self.per_turn.added_steps.hash(h);
         if !self.per_turn.graveyard_allowances_used.is_empty() {
             self.per_turn.graveyard_allowances_used.as_slice().hash(h);
         }
@@ -4366,6 +4367,11 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u16(985);
         }
         // Lane "effects": tags 780 to 819.
+        F::AttackingPlayer(who) => {
+            h.u8(255);
+            h.u16(798);
+            who.hash(h);
+        }
         F::GreatestPowerOfItsController(inner) => {
             h.u8(255);
             h.u16(786);

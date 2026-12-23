@@ -30,6 +30,7 @@ mod sagas;
 pub(crate) mod shared_step;
 mod soulbond;
 mod speed;
+mod taps;
 mod watches;
 
 pub(crate) use becomes_target::record_targeted_this_turn;
@@ -1382,6 +1383,7 @@ fn collect_for_objects(
                     | Trigger::BecomesUntapped(_)
                     | Trigger::TappedForTeamwork(_)
                     | Trigger::OneOrMoreBecomeTapped(_)
+                    | Trigger::Taps { .. }
             );
             let text = state.effect_text(fx);
             let context = RuleContext {
@@ -1869,6 +1871,7 @@ fn collect_for_objects(
                     | Trigger::BecomesUntapped(_)
                     | Trigger::TappedForTeamwork(_)
                     | Trigger::OneOrMoreBecomeTapped(_)
+                    | Trigger::Taps { .. }
             );
             let is_phase_out_trigger = matches!(
                 trigger,

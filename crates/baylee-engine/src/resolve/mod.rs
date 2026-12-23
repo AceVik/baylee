@@ -84,6 +84,7 @@ mod greatest_exchange;
 mod keep_one_of_each;
 #[cfg(test)]
 mod keep_one_of_each_tests;
+mod keep_within_power;
 mod landwalk;
 mod target_groups;
 mod untap_suppression;
@@ -111,10 +112,12 @@ pub(crate) use remembered::{
 mod airbend;
 mod alike;
 mod any_player_pays;
+mod phases_added;
 mod pick_each;
 mod play_remembered;
 mod regeneration;
 mod reselect_attacked;
+mod traded_control;
 pub use reselect_attacked::resume_reselected_player;
 mod retarget;
 mod reveal_put;
@@ -448,6 +451,7 @@ impl Resolution {
             Some(AwaitingOp::DungeonTax(tax)) => tax.held_choices(state),
             Some(AwaitingOp::Equalize(selection)) => selection.held_choices(state),
             Some(AwaitingOp::KeepOneOfEach(selection)) => selection.held_choices(state),
+            Some(AwaitingOp::KeepWithinPower(selection)) => selection.held_choices(state),
             Some(AwaitingOp::DestroyChosen { chosen, .. }) => {
                 chosen::held_choices(state, chosen, crate::event::ChosenAction::Destroy)
             }
@@ -2491,6 +2495,14 @@ pub(super) fn players_of(
             .filter(|p| !state.has_left(*p))
             .into_iter()
             .collect(),
+        PlayerRel::HasTheMost(of) => {
+            crate::eval::with_the_most(state, of, Some(res.rule_context()))
+                .into_iter()
+                .collect()
+        }
+        PlayerRel::HasTheMostOrTied(of) => {
+            crate::eval::with_the_most_or_tied(state, of, Some(res.rule_context()))
+        }
         PlayerRel::SecondChosenBySource => state
             .damage_source(res.source, source_version(state, res))
             .and_then(crate::object::GameObject::second_chosen_player)
@@ -3271,6 +3283,7 @@ fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> Option<Pendi
         | Effect::OwnerPutsOnTopOrBottom { .. }
         | Effect::SoulbondPair { .. }
         | Effect::Clash { .. }
+        | Effect::ClashWith { .. }
         | Effect::ChooseBasicLandType
         | Effect::AnyPlayerMayPayManaAmount { .. }
         | Effect::AnyPlayerMayPayCost { .. }
@@ -3782,11 +3795,12 @@ fn untap(state: &mut GameState, id: ObjectId) {
 }
 
 /// Record only an actual tap; entering tapped is handled by the entry pipeline.
-fn tap(state: &mut GameState, id: ObjectId) -> bool {
+/// `by` is the player the effect tells to tap it.
+fn tap(state: &mut GameState, id: ObjectId, by: PlayerId) -> bool {
     if !state.set_tapped(id, true) {
         return false;
     }
-    state.record_tap_event(id, true, Cause::Effect);
+    state.record_tap_by(id, true, Cause::Effect, Some(by));
     true
 }
 

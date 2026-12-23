@@ -110,7 +110,7 @@ pub(super) fn found(
         .map(|(_, sources)| std::sync::Arc::new(sources))
 }
 
-fn names(
+pub(super) fn names(
     who: PlayerRel,
     player: PlayerId,
     state: &GameState,

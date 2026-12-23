@@ -1143,3 +1143,694 @@ fn any_number_of_modes_if_it_was_kicked() {
     refused(&ruin("1", "choose any number instead"));
     refused(&ruin("0", "choose two instead"));
 }
+
+#[test]
+fn phases_and_steps_are_added_where_the_card_says() {
+    let at_main = |line: &str| {
+        creature(&format!(
+            "T:Mode$ Phase | Phase$ Main2 | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ More\n\
+             SVar:More:DB$ AddPhase | {line}"
+        ))
+    };
+    says(
+        &at_main("ExtraPhase$ Beginning"),
+        &[
+            "Effect::AddPhases(&PhasesAdded { phases: &[AddedPhase::Beginning], times: Amount::Fixed(1), after: PhasesAfter::ThisPhase, that_combat: ThatCombat::Plain })",
+        ],
+    );
+    // One upkeep after a combat phase is a phase, one after an upkeep a step.
+    says(
+        &creature(
+            "T:Mode$ DamageDone | ValidSource$ Card.Self | ValidTarget$ Player | CombatDamage$ True | Execute$ More\n\
+             SVar:More:DB$ AddPhase | ConditionPlayerTurn$ True | NumPhases$ TriggerCount$DamageAmount | ExtraPhase$ Upkeep | AfterPhase$ EndCombat",
+        ),
+        &[
+            "Effect::IfCondition { condition: Condition::YourTurn, then: &[Effect::AddPhases(",
+            "phases: &[AddedPhase::Upkeep], times: Amount::Event",
+        ],
+    );
+    says(
+        &creature(
+            "T:Mode$ Phase | FirstUpkeep$ True | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ More\n\
+             SVar:More:DB$ AddPhase | ExtraPhase$ Upkeep",
+        ),
+        &[
+            "Effect::AdditionalStep(StepKind::Upkeep)",
+            "Condition::TriggerOnly(&Condition::FirstOfThisStep)",
+        ],
+    );
+    says(
+        &creature(
+            "T:Mode$ Phase | Phase$ End of Turn | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ More\n\
+             SVar:More:DB$ AddPhase | ExtraPhase$ End of Turn | AfterPhase$ End of Turn | ConditionCheckSVar$ X | ConditionSVarCompare$ LT1\n\
+             SVar:X:Count$FinishedEndOfTurnsThisTurn",
+        ),
+        &["condition: Condition::FirstOfThisStep, then: &[Effect::AdditionalStep(StepKind::End)]"],
+    );
+    refused(&at_main("ExtraPhase$ Ending"));
+    refused(&at_main("ExtraPhase$ Beginning | AfterPhase$ Main1"));
+    refused(&at_main("ExtraPhase$ Combat | AfterPhase$ Main2"));
+}
+
+#[test]
+fn that_combat_is_the_added_one() {
+    let war = |delayed: &str, body: &str| {
+        instant(
+            "3 R R",
+            &format!(
+                "A:SP$ AddPhase | ExtraPhase$ Combat | AfterPhase$ Main2 | FollowedBy$ Main2 | BeforeFirstPostCombatMainEnd$ True | ExtraPhaseDelayedTrigger$ When | ExtraPhaseDelayedTriggerExecute$ Then\n\
+                 SVar:When:Mode$ Phase | {delayed}\nSVar:Then:DB$ {body}\n\
+                 SVar:No:Mode$ CantAttack | ValidCard$ Creature.nonLand\n\
+                 SVar:Chosen:Mode$ CantAttack | ValidCard$ Creature.nonChosenCard"
+            ),
+        )
+    };
+    says(
+        &war("Phase$ BeginCombat", "GainLife | LifeAmount$ 2"),
+        &[
+            "phases: &[AddedPhase::Combat, AddedPhase::Main], times: Amount::Fixed(1), after: PhasesAfter::SecondMain, that_combat: ThatCombat::Begins(&[Effect::gain_life(2)])",
+        ],
+    );
+    says(
+        &war(
+            "Static$ True | Phase$ BeginCombat",
+            "Effect | StaticAbilities$ No | Duration$ UntilEndOfCombat",
+        ),
+        &["Filter::Not(&", "that_combat: ThatCombat::OnlyMatching(&"],
+    );
+    // Nobody has been chosen, a longer rule, another moment.
+    refused(&war(
+        "Static$ True | Phase$ BeginCombat",
+        "Effect | StaticAbilities$ Chosen | Duration$ UntilEndOfCombat",
+    ));
+    refused(&war(
+        "Static$ True | Phase$ BeginCombat",
+        "Effect | StaticAbilities$ No",
+    ));
+    refused(&war("Phase$ Upkeep", "GainLife | LifeAmount$ 2"));
+}
+
+#[test]
+fn all_the_targets_are_the_chosen_creatures() {
+    let night = |amount: &str| {
+        instant(
+            "3 R",
+            &format!(
+                "A:SP$ ChooseCard | Mandatory$ True | ValidTgts$ Creature | TgtPrompt$ Choose two | TargetMin$ 2 | TargetMax$ 2 | Amount$ {amount} | Defined$ You | DefinedCards$ Targeted | SubAbility$ Up\n\
+                 SVar:Up:DB$ Untap | Defined$ Targeted | SubAbility$ More\n\
+                 SVar:More:DB$ AddPhase | ExtraPhase$ Combat | ExtraPhaseDelayedTrigger$ When | ExtraPhaseDelayedTriggerExecute$ Then | ConditionPhases$ Main1,Main2\n\
+                 SVar:When:Mode$ Phase | Static$ True | Phase$ BeginCombat\n\
+                 SVar:Then:DB$ Effect | StaticAbilities$ Rule | Duration$ UntilEndOfCombat\n\
+                 SVar:Rule:Mode$ CantAttack | ValidCard$ Creature.nonChosenCard"
+            ),
+        )
+    };
+    says(
+        &night("2"),
+        &[
+            "that_combat: ThatCombat::OnlyTargets",
+            "Condition::DuringStep(StepKind::PostcombatMain)",
+        ],
+    );
+    refused(&night("1"));
+}
+
+#[test]
+fn the_player_with_the_most_of_something_takes_it() {
+    says(
+        &creature(
+            "T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | APlayerHasMostCardsInHand$ True | Execute$ Goes\n\
+             SVar:Goes:DB$ GainControl | Defined$ Self | NewController$ Player.withMostCardsInHand",
+        ),
+        &[
+            "Effect::ChangeController { new_controller: PlayerRel::HasTheMost(MostOf::CardsInHand) }",
+            "Condition::APlayerHasTheMost(MostOf::CardsInHand)",
+        ],
+    );
+    let goblins = |asked: &str, taken: &str| {
+        creature(&format!(
+            "T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ You | TriggerZones$ Battlefield | CheckDefinedPlayer$ Player.withMostTypeGoblin{asked} | Execute$ Goes\n\
+             SVar:Goes:DB$ GainControl | Defined$ Self | NewController$ Player.withMostTypeGoblin{taken}"
+        ))
+    };
+    says(
+        &goblins("Only", "Only"),
+        &[
+            "PlayerRel::HasTheMost(MostOf::Controlled(&",
+            "Condition::APlayerHasTheMost(MostOf::Controlled(&",
+        ],
+    );
+    // Without the word everybody tied is meant, and one permanent has one
+    // controller.
+    refused(&goblins("Only", ""));
+    refused(&goblins("", "Only"));
+}
+
+#[test]
+fn everybody_who_has_as_much_as_anybody() {
+    says(
+        &creature(
+            "T:Mode$ Attacks | ValidCard$ Card.Self | Execute$ Lose\n\
+             SVar:Lose:DB$ Sacrifice | Amount$ 2 | SacValid$ Land | Defined$ Player.withMostTypeLand",
+        ),
+        &["who: PlayerRel::HasTheMostOrTied(MostOf::Controlled(&Filter::LAND))"],
+    );
+    says(
+        &instant(
+            "1 G",
+            "A:SP$ Investigate | Num$ 1 | Defined$ Player.withMostTypeCreature",
+        ),
+        &[
+            "Effect::ForEachPlayer { players: PlayerRel::HasTheMostOrTied(MostOf::Controlled(&Filter::CREATURE)), effects: &[Effect::AsPlayer { who: PlayerRel::EventPlayer",
+        ],
+    );
+}
+
+#[test]
+fn the_player_attacked_has_the_most_life() {
+    says(
+        &creature(
+            "T:Mode$ Attacks | ValidCard$ Card.Self | Attacked$ Player.withMostLife | Execute$ Gain\n\
+             SVar:Gain:DB$ GainLife | LifeAmount$ 1",
+        ),
+        &["Filter::AttackingPlayer(PlayerRel::MostLifeOrTied)"],
+    );
+    says(
+        &creature(
+            "T:Mode$ Attacks | ValidCard$ Card.Self | NoResolvingCheck$ True | CheckDefinedPlayer$ You.withMostLife | Execute$ Gain\n\
+             SVar:Gain:DB$ GainLife | LifeAmount$ 1",
+        ),
+        &[
+            "Condition::TriggerOnly(&Condition::AmountCompare { left: &Amount::LifeTotal(PlayerRel::You)",
+        ],
+    );
+    says(
+        &creature(
+            "T:Mode$ Attacks | ValidCard$ Card.Self | CheckDefinedPlayer$ TriggeredDefender.withMostLife | Execute$ Gain\n\
+             SVar:Gain:DB$ GainLife | LifeAmount$ 1",
+        ),
+        &["Condition::SourceMatches(&Filter::AttackingPlayer(PlayerRel::MostLifeOrTied))"],
+    );
+}
+
+#[test]
+fn control_goes_both_ways_at_once() {
+    let trade = |back: &str| {
+        instant(
+            "4 R",
+            &format!(
+                "A:SP$ GainControl | ValidTgts$ Opponent | AllValid$ Artifact.TargetedPlayerCtrl | NewController$ You | LoseControl$ EOT | RememberControlled$ True | SubAbility$ Back\n\
+                 SVar:Back:DB$ GainControl | AllValid$ {back} | NewController$ Targeted | LoseControl$ EOT | RememberControlled$ True | SubAbility$ Up\n\
+                 SVar:Up:DB$ UntapAll | ValidCards$ Artifact.IsRemembered | SubAbility$ Fast\n\
+                 SVar:Fast:DB$ PumpAll | ValidCards$ Artifact.IsRemembered | KW$ Haste | SubAbility$ Forget\n\
+                 SVar:Forget:DB$ Cleanup | ClearRemembered$ True"
+            ),
+        )
+    };
+    says(
+        &trade("Artifact.!IsRemembered+YouCtrl"),
+        &[
+            "Effect::TradeAll(&TradedPermanents { with: PlayerRel::Chosen",
+            "untap: true, haste_until_eot: true",
+        ],
+    );
+    refused(&trade("Creature.!IsRemembered+YouCtrl"));
+}
+
+#[test]
+fn a_permanent_is_exchanged_for_the_spell_just_cast() {
+    let chimera = |least: &str| {
+        creature(&format!(
+            "T:Mode$ SpellCast | ValidCard$ Card | ValidActivatingPlayer$ Opponent | OptionalDecider$ You | Execute$ Swap | TriggerZones$ Battlefield\n\
+             SVar:Swap:DB$ ControlSpell | Defined$ TriggeredSpellAbility | Mode$ Exchange | Remember$ True | SubAbility$ Aim\n\
+             SVar:Aim:DB$ ChangeTargets | Defined$ TriggeredSpellAbility | Optional$ True | ConditionDefined$ Remembered | ConditionPresent$ Card | ConditionCompare$ {least} | SubAbility$ Forget\n\
+             SVar:Forget:DB$ Cleanup | ClearRemembered$ True"
+        ))
+    };
+    says(
+        &chimera("GE2"),
+        &[
+            "Effect::ExchangeControlWithSpell { spell: TargetSpec::EventObject }",
+            "then: &[Effect::ChooseNewTargetsOfEvent]",
+        ],
+    );
+    refused(&chimera("GE1"));
+}
+
+#[test]
+fn a_card_for_each_permanent_they_were_given() {
+    let gift = |drawn: &str| {
+        creature(&format!(
+            "T:Mode$ Attacks | ValidCard$ Card.Self | Execute$ Who\n\
+             SVar:Who:DB$ TargetOnly | ValidTgts$ Opponent | SubAbility$ Give\n\
+             SVar:Give:DB$ GainControl | ValidTgts$ Artifact.YouCtrl | TargetMin$ 0 | TargetMax$ All | NewController$ ParentTarget | RememberControlled$ True | SubAbility$ Cards\n\
+             SVar:Cards:DB$ Draw | NumCards$ Many | SubAbility$ Forget\n\
+             SVar:Forget:DB$ Cleanup | ClearRemembered$ True\n\
+             SVar:All:Count$Valid Artifact.YouCtrl\nSVar:Many:{drawn}"
+        ))
+    };
+    says(
+        &gift("Remembered$Amount"),
+        &[
+            "to: PlayerRel::FirstTargetPlayerOrController",
+            "Effect::DrawCards { amount: Amount::ThisWay(ThisWay::ControlChanged) }",
+        ],
+    );
+    refused(&gift("Remembered$CardPower"));
+}
+
+#[test]
+fn what_came_back_goes_when_this_is_lost() {
+    let angel = |whose: &str| {
+        creature(&format!(
+            "T:Mode$ ChangesZone | ValidCard$ Creature.DamagedBy | Origin$ Battlefield | Destination$ Graveyard | Execute$ Later | TriggerZones$ Battlefield\n\
+             SVar:Later:DB$ DelayedTrigger | Mode$ Phase | Phase$ End Of Turn | Execute$ Raise | RememberObjects$ TriggeredNewCardLKICopy\n\
+             SVar:Raise:DB$ ChangeZone | Defined$ DelayTriggerRememberedLKI | Origin$ Graveyard | Destination$ Battlefield | GainControl$ True | RememberChanged$ True | SubAbility$ Left\n\
+             SVar:Left:DB$ DelayedTrigger | Mode$ ChangesZone | Origin$ Battlefield | Destination$ Any | ValidCard$ Card.StrictlySelf | RememberObjects$ RememberedLKI | Execute$ Gone | SubAbility$ Lost\n\
+             SVar:Lost:DB$ DelayedTrigger | Mode$ ChangesController | ValidCard$ Card.StrictlySelf | ValidOriginalController$ {whose} | RememberObjects$ RememberedLKI | Execute$ Gone | SubAbility$ Forget\n\
+             SVar:Gone:DB$ SacrificeAll | Defined$ DelayTriggerRememberedLKI | Controller$ You | SubAbility$ Done\n\
+             SVar:Forget:DB$ Cleanup | ClearRemembered$ True\nSVar:Done:DB$ Cleanup | ClearTriggered$ True"
+        ))
+    };
+    says(
+        &angel("You"),
+        &[
+            "Effect::CreateDelayedObserver { watch: TargetSpec::ThisObject, when: DelayedObservation::YouLoseControl, about: TargetSpec::EventObject, effects: &[Effect::SacrificeEvent] }",
+        ],
+    );
+    refused(&angel("Opponent"));
+}
+
+#[test]
+fn a_borrowed_attachment_comes_off_again() {
+    let loan = |worn: &str| {
+        instant(
+            "R",
+            &format!(
+                "A:SP$ TargetOnly | ValidTgts$ Creature.YouCtrl | RememberObjects$ ThisTargetedCard | SubAbility$ Take\n\
+                 SVar:Take:DB$ GainControl | ValidTgts$ Equipment | LoseControl$ EOT | SubAbility$ Wear\n\
+                 SVar:Wear:DB$ Attach | Object$ ParentTarget | Defined$ Remembered | SubAbility$ Watch\n\
+                 SVar:Watch:DB$ DelayedTrigger | Mode$ ChangesController | ValidCard$ Card.IsTriggerRemembered | IsPresent$ Card.IsTriggerRemembered{worn} | ValidOriginalController$ You | RememberObjects$ ParentTarget | ThisTurn$ True | Execute$ Off | SubAbility$ Forget\n\
+                 SVar:Off:DB$ Unattach | Defined$ DelayTriggerRememberedLKI\n\
+                 SVar:Forget:DB$ Cleanup | ClearRemembered$ True"
+            ),
+        )
+    };
+    says(
+        &loan("+AttachedTo Creature.YouCtrl"),
+        &[
+            "Effect::AttachSlot { object: TargetSlot::Second, to: TargetSlot::First, optional: false }",
+            "observation: DelayedObservation::YouLoseControl, this_turn_only: true",
+            "effects: &[Effect::Unattach { target: TargetSpec::EventObject }]",
+            "second_targets = Some(",
+        ],
+    );
+    refused(&loan(""));
+}
+
+#[test]
+fn a_captive_for_as_long_as_the_crown_stays() {
+    let captor = |crowned: &str| {
+        creature(&format!(
+            "T:Mode$ Phase | Phase$ Upkeep | ValidPlayer$ Opponent | TriggerZones$ Battlefield | Execute$ Take\n\
+             SVar:Take:DB$ Effect | ImprintCards$ Targeted | ValidTgts$ Creature.OppCtrl | RememberObjects$ TriggeredPlayer | Triggers$ End | StaticAbilities$ Hold | Duration$ Permanent\n\
+             SVar:Hold:Mode$ Continuous | Affected$ Card.IsImprinted | CheckSVar$ N | SVarCompare$ EQ1 | GainControl$ You\n\
+             SVar:End:Mode$ Always | Static$ True | Execute$ Out | CheckSVar$ N | SVarCompare$ EQ0\n\
+             SVar:Out:DB$ ChangeZone | Defined$ Self | Origin$ Command | Destination$ Exile\n\
+             SVar:N:PlayerCountRememberedPlayer${crowned}"
+        ))
+    };
+    says(
+        &captor("HasPropertyisMonarch"),
+        &[
+            "condition: Condition::IsMonarch(PlayerRel::EventPlayer), then: &[Effect::GainControlEx {",
+            "duration: Duration::UntilTheMonarchChanges",
+        ],
+    );
+    refused(&captor("HasPropertyhasInitiative"));
+}
+
+#[test]
+fn a_clash_names_the_other_player_where_the_card_does() {
+    says(
+        &creature(
+            "T:Mode$ Attacks | ValidCard$ Card.Self | Execute$ Duel\nSVar:Duel:DB$ Clash | Defined$ TriggeredDefendingPlayer",
+        ),
+        &["Effect::ClashWith { who: PlayerRel::DefendingPlayer, on_win: &[], on_loss: &[] }"],
+    );
+    let aura = |other: &str| {
+        format!(
+            "Name:Ledger Bond\nManaCost:2 U\nTypes:Enchantment Aura\nK:Enchant:Creature\n\
+             T:Mode$ Phase | Phase$ End of Turn | ValidPlayer$ You | TriggerZones$ Battlefield | Execute$ Duel\n\
+             SVar:Duel:DB$ Clash | WinSubAbility$ Mine | OtherwiseSubAbility$ Theirs | RememberClasher$ True | SubAbility$ Forget\n\
+             SVar:Mine:DB$ GainControl | Defined$ Enchanted | NewController$ You\n\
+             SVar:Theirs:DB$ GainControl | Defined$ Enchanted | NewController$ {other}\n\
+             SVar:Forget:DB$ Cleanup | ClearRemembered$ True"
+        )
+    };
+    says(
+        &aura("Remembered"),
+        &[
+            "Effect::ChoosePlayerFrom { among: PlayerRel::EachOpponent }, Effect::ClashWith { who: PlayerRel::Chosen, on_win: &[Effect::AttachedGainControlBy { new_controller: PlayerRel::You }], on_loss: &[Effect::AttachedGainControlBy { new_controller: PlayerRel::Chosen }] }",
+        ],
+    );
+    refused(&aura("Opponent"));
+}
+
+#[test]
+fn a_clash_with_a_target_keeps_it_in_both_branches() {
+    says(
+        &instant(
+            "B",
+            "A:SP$ Clash | ValidTgts$ Player | WinSubAbility$ Two | OtherwiseSubAbility$ One\n\
+             SVar:One:DB$ Discard | Defined$ Targeted | NumCards$ 1 | Mode$ TgtChoose\n\
+             SVar:Two:DB$ Discard | Defined$ Targeted | NumCards$ 2 | Mode$ TgtChoose",
+        ),
+        &[
+            "Effect::Clash { on_win: &[Effect::Discard",
+            "], on_loss: &[Effect::Discard",
+            "targets = Some(TargetReq::one(TargetSpec::AnyPlayer))",
+        ],
+    );
+    let instead = |chooser: &str| {
+        instant(
+            "U",
+            &format!(
+                "A:SP$ Clash | ValidTgts$ Creature | WinSubAbility$ Top | SubAbility$ Back\n\
+                 SVar:Top:DB$ ChangeZone | DefinedPlayer$ TargetedController | Origin$ Battlefield | Destination$ Library | LibraryPosition$ 0 | RememberChanged$ True | ChangeType$ Card.targetedBy | Hidden$ True | Chooser$ {chooser}\n\
+                 SVar:Back:DB$ ChangeZone | Defined$ Targeted | Origin$ Battlefield | Destination$ Hand | ConditionCheckSVar$ N | ConditionSVarCompare$ EQ0 | SubAbility$ Forget\n\
+                 SVar:Forget:DB$ Cleanup | ClearRemembered$ True\nSVar:N:Remembered$Amount"
+            ),
+        )
+    };
+    says(
+        &instead("You"),
+        &[
+            "Effect::Clash { on_win: &[Effect::MayDo { effects: &[Effect::PutTargetOnTopOfLibrary] }], on_loss: &[] }, Effect::bounce(TargetSpec::Object(&Filter::CREATURE))",
+        ],
+    );
+    refused(&instead("Targeted"));
+}
+
+#[test]
+fn a_process_is_repeated_while_the_clash_is_won() {
+    let greed = |lost: &str| {
+        instant(
+            "B",
+            &format!(
+                "A:SP$ Repeat | RepeatCheckSVar$ Won | RepeatSVarCompare$ GT0 | RepeatSubAbility$ Pay\n\
+                 SVar:Pay:DB$ LoseLife | Defined$ You | LifeAmount$ 2 | SubAbility$ Take\n\
+                 SVar:Take:DB$ Draw | Defined$ You | NumCards$ 2 | SubAbility$ Duel\n\
+                 SVar:Duel:DB$ Clash | WinSubAbility$ Yes | OtherwiseSubAbility$ No\n\
+                 SVar:Yes:DB$ StoreSVar | SVar$ Won | Type$ Number | Expression$ 1\n\
+                 SVar:No:DB$ StoreSVar | SVar$ Won | Type$ Number | Expression$ {lost}\nSVar:Won:Number$0"
+            ),
+        )
+    };
+    says(
+        &greed("0"),
+        &[
+            "Effect::Clash { on_win: &[], on_loss: &[] }], max_times: None",
+            "post_condition: Some(Condition::AmountAtLeast(Amount::ThisWay(ThisWay::ClashesWon), 1)), optional: false",
+            "per_pass_this_way: true",
+        ],
+    );
+    refused(&greed("1"));
+}
+
+#[test]
+fn what_a_player_controls_stays_tapped_for_one_untap_step() {
+    let frost = |affected: &str| {
+        instant(
+            "U",
+            &format!(
+                "A:SP$ Effect | ValidTgts$ Opponent | IsCurse$ True | StaticAbilities$ Stay | Triggers$ Once | RememberObjects$ Targeted | Duration$ Permanent\n\
+                 SVar:Stay:Mode$ Continuous | AffectedZone$ Battlefield | Affected$ {affected} | AddHiddenKeyword$ This card doesn't untap during your next untap step.\n\
+                 SVar:Once:Mode$ Phase | Phase$ Untap | ValidPlayer$ Player.IsRemembered | TriggerZones$ Command | Static$ True | Execute$ Out\n\
+                 SVar:Out:DB$ ChangeZone | Defined$ Self | Origin$ Command | Destination$ Exile"
+            ),
+        )
+    };
+    says(
+        &frost("Artifact.RememberedPlayerCtrl,Land.RememberedPlayerCtrl"),
+        &[
+            "Effect::DontUntapNextUntap { who: PlayerRel::Chosen, filter: &STAYS_TAPPED",
+            "Filter::ControlledByYou",
+        ],
+    );
+    // Creatures alone keep the reading they had.
+    says(
+        &frost("Creature.RememberedPlayerCtrl"),
+        &["Effect::TargetPlayersCreaturesDontUntapNextUntap"],
+    );
+    refused(&frost("Land.RememberedPlayerCtrl+Basic"));
+}
+
+#[test]
+fn a_card_exiled_at_random_is_copied_and_a_land_goes_on() {
+    let sin = |repeats: &str| {
+        creature(&format!(
+            "T:Mode$ Attacks | ValidCard$ Card.Self | Execute$ Again\n\
+             SVar:Again:DB$ Repeat | RepeatSubAbility$ Out | RepeatDefined$ Remembered | RepeatPresent$ {repeats} | RepeatSVarCompare$ EQ1 | SubAbility$ Forget\n\
+             SVar:Out:DB$ ChangeZone | Origin$ Graveyard | Destination$ Exile | AtRandom$ True | ChangeType$ Permanent.YouOwn | ChangeNum$ 1 | RememberChanged$ True | ForgetOtherRemembered$ True | Hidden$ True | SubAbility$ Copy\n\
+             SVar:Copy:DB$ CopyPermanent | Defined$ Remembered | TokenTapped$ True\n\
+             SVar:Forget:DB$ Cleanup | ClearRemembered$ True"
+        ))
+    };
+    says(
+        &sin("Land"),
+        &[
+            "at_random: true",
+            "movement: ChooseMove::Exile, then: &[Effect::CreateTokenCopy { target: TargetSpec::EventObject",
+            "tapped: true",
+            "post_condition: Some(Condition::AmountAtLeast(Amount::ThisWay(ThisWay::ExiledFromGraveyard(&",
+            "per_pass_this_way: true",
+        ],
+    );
+}
+
+#[test]
+fn a_reflexive_trigger_with_two_targets_asks_for_both() {
+    let when_you_do = |second: &str| {
+        creature(&format!(
+            "T:Mode$ ChangesZone | ValidCard$ Card.Self | Origin$ Any | Destination$ Battlefield | Execute$ Then\n\
+             SVar:Then:AB$ ImmediateTrigger | Cost$ 2 | Execute$ One\n\
+             SVar:One:DB$ TargetOnly | ValidTgts$ Goblin.YouCtrl | SubAbility$ Two\n\
+             SVar:Two:DB$ DealDamage | ValidTgts$ Creature{second} | NumDmg$ X | DamageSource$ ParentTarget\nSVar:X:ParentTargeted$CardPower"
+        ))
+    };
+    says(
+        &when_you_do(" | TargetUnique$ True"),
+        &[
+            "targets: Some(TargetReq::one(TargetSpec::Object(&",
+            "effects: &[Effect::AlsoTarget(TargetReq::one(",
+        ],
+    );
+}
+
+#[test]
+fn tokens_attack_where_the_sneak_cost_was_paid() {
+    says(
+        "Name:Ledger Rite\nManaCost:2 W W\nTypes:Sorcery\nK:Sneak:1 W\n\
+         A:SP$ Branch | BranchConditionSVar$ X | BranchConditionSVarCompare$ GE1 | TrueSubAbility$ In | FalseSubAbility$ Out\n\
+         SVar:Out:DB$ Token | TokenAmount$ 3 | TokenScript$ w_1_1_soldier | TokenOwner$ You\n\
+         SVar:In:DB$ Token | TokenAmount$ 3 | TokenScript$ w_1_1_soldier | TokenOwner$ You | TokenTapped$ True | TokenAttacking$ True\n\
+         SVar:X:Count$ValidStack Card.Self+sneaked\n\
+         Oracle:Create three tokens. If this spell's sneak cost was paid, they enter tapped and attacking.",
+        &["Effect::IfCondition { condition: Condition::WasSneaked, then: &["],
+    );
+}
+
+#[test]
+fn a_creature_you_tap_is_not_one_that_becomes_tapped() {
+    let taps = |player: &str| {
+        creature(&format!(
+            "T:Mode$ Taps | ValidCard$ Creature.OppCtrl{player} | TriggerZones$ Battlefield | Execute$ Life\n\
+             SVar:Life:DB$ GainLife | LifeAmount$ 1"
+        ))
+    };
+    says(
+        &taps(" | ValidPlayer$ You"),
+        &["Trigger::Taps { who: PlayerRel::You, filter: &Filter::OPPONENT_CREATURE }"],
+    );
+    says(
+        &taps(""),
+        &["Trigger::BecomesTapped(&Filter::OPPONENT_CREATURE)"],
+    );
+}
+
+#[test]
+fn a_color_nobody_is_named_for_is_yours_to_choose() {
+    says(
+        &creature(
+            "A:AB$ ChooseColor | Cost$ T | SubAbility$ Mana\n\
+             SVar:Mana:DB$ Mana | Produced$ Chosen | Amount$ X | SubAbility$ Forget\n\
+             SVar:Forget:DB$ Cleanup | ClearChosenColor$ True\n\
+             SVar:X:Count$Devotion.Chosen",
+        ),
+        &[
+            "mana_ability!(Cost::TAP, &[Effect::AddMana {",
+            "Amount::DevotionToManaColor",
+            "ManaDistribution::OneColor",
+        ],
+    );
+    says(
+        &creature(
+            "A:AB$ ChooseColor | Cost$ T | SubAbility$ Damage\n\
+             SVar:Damage:DB$ DamageAll | NumDmg$ 2 | ValidCards$ Creature.ChosenColor",
+        ),
+        &["Effect::ChooseColor", "Filter::ChosenColor"],
+    );
+}
+
+#[test]
+fn a_land_played_is_told_by_its_zone_and_its_kind() {
+    let played = |what: &str| {
+        creature(&format!(
+            "T:Mode$ LandPlayed | {what} | TriggerZones$ Battlefield | Execute$ Gain\n\
+             SVar:Gain:DB$ GainLife | LifeAmount$ 2"
+        ))
+    };
+    says(
+        &played("Origin$ Exile | ValidCard$ Land.YouCtrl"),
+        &[
+            "Trigger::PlaysLandFrom { who: PlayerRel::You, from: &[ZoneRef::Exile], filter: &Filter::LAND }",
+        ],
+    );
+    says(
+        &played("ValidCard$ Land.YouCtrl | Origin$ Ante,Command,Exile,Graveyard,Library"),
+        &["from: &[ZoneRef::Command, ZoneRef::Exile, ZoneRef::Graveyard, ZoneRef::Library]"],
+    );
+    says(
+        &played("ValidCard$ Land.Legendary+YouCtrl | ValidActivatingPlayer$ You"),
+        &["who: PlayerRel::You, from: &[], filter: &TRIGGER"],
+    );
+    // What was read before is read as before.
+    says(
+        &played("ValidCard$ Land.YouCtrl"),
+        &["Trigger::PlaysLand(PlayerRel::You)"],
+    );
+    refused(&played(
+        "ValidCard$ Land.OppCtrl | ValidActivatingPlayer$ You",
+    ));
+}
+
+#[test]
+fn face_down_creatures_somebody_may_look_at() {
+    says(
+        &creature(
+            "S:Mode$ Continuous | Affected$ Creature.faceDown+YouDontCtrl | AffectedZone$ Battlefield | MayLookAt$ You",
+        ),
+        &["Modifier::MayLookAtFaceDown"],
+    );
+    says(
+        &creature(
+            "S:Mode$ Continuous | Affected$ Card.TopLibrary+YouCtrl,Creature.faceDown+YouDontCtrl | AffectedZone$ Library,Battlefield | MayLookAt$ You",
+        ),
+        &[
+            "Modifier::MayLookAtTopOfLibrary { who: PlayerRel::You }",
+            "Modifier::MayLookAtFaceDown",
+        ],
+    );
+    says(
+        &creature(
+            "A:AB$ Effect | Cost$ 2 | StaticAbilities$ Look\n\
+             SVar:Look:Mode$ Continuous | Affected$ Creature.faceDown+YouDontCtrl | AffectedZone$ Battlefield | MayLookAt$ You",
+        ),
+        &["Modifier::MayLookAtFaceDown, Duration::UntilEndOfTurn"],
+    );
+    says(
+        &creature("A:AB$ LookAt | Cost$ 1 U | ValidTgts$ Creature.faceDown"),
+        &["modifier: Modifier::MayLookAtFaceDown, duration: Duration::Indefinitely"],
+    );
+    says(
+        &instant(
+            "2 G",
+            "A:SP$ Fog | SubAbility$ Again\n\
+             SVar:Again:DB$ Repeat | RepeatSubAbility$ Fresh | RepeatDefined$ Remembered | RepeatPresent$ Card | SubAbility$ Forget\n\
+             SVar:Fresh:DB$ Cleanup | ClearRemembered$ True | SubAbility$ Choose\n\
+             SVar:Choose:DB$ ChooseCard | Choices$ Creature.faceDown+attacking,Creature.faceDown+blocking | RememberChosen$ True | SubAbility$ Look\n\
+             SVar:Look:DB$ LookAt | Defined$ Remembered\n\
+             SVar:Forget:DB$ Cleanup | ClearRemembered$ True",
+        ),
+        &[
+            "Effect::ForEachMatching",
+            "target: TargetSpec::EventObject, modifier: Modifier::MayLookAtFaceDown",
+        ],
+    );
+}
+
+#[test]
+fn one_permanent_you_control_is_chosen_and_changes_its_state() {
+    let line = |what: &str| creature(&format!("A:AB$ SetState | Cost$ 3 | {what}"));
+    says(
+        &line("Optional$ True | Choices$ Permanent.faceDown+YouCtrl | Mode$ TurnFaceUp"),
+        &[
+            "min: 0, max: Amount::Fixed(1)",
+            "transition: StateTransition::TurnFaceUp",
+        ],
+    );
+    says(
+        &line("Choices$ Incubator.token+YouCtrl | Mandatory$ True | Mode$ Transform"),
+        &[
+            "min: 1, max: Amount::Fixed(1)",
+            "transition: StateTransition::Transform",
+        ],
+    );
+    refused(&line("Choices$ Creature.OppCtrl | Mode$ TurnFaceUp"));
+    refused(&line(
+        "MinAmount$ 0 | Amount$ 2 | Choices$ Human.YouCtrl | Mode$ Transform",
+    ));
+}
+
+#[test]
+fn spells_from_anywhere_but_hands_and_two_tapped_for_a_discovery() {
+    says(
+        &instant(
+            "2 W W",
+            "A:SP$ Effect | StaticAbilities$ Lock | Duration$ UntilYourNextTurn\n\
+             SVar:Lock:Mode$ CantBeCast | ValidCard$ Card.!wasCastFromTheirHand | Caster$ Opponent",
+        ),
+        &["Modifier::OpponentsCantCast(&Filter::Not(&Filter::InZone(ZoneRef::Hand)))"],
+    );
+    says(
+        &creature(
+            "T:Mode$ Attacks | ValidCard$ Card.Self | TriggerZones$ Battlefield | Execute$ Find\n\
+             SVar:Find:AB$ Discover | Cost$ tapXType<2/Artifact;Creature/artifacts and/or creatures> | Num$ 3",
+        ),
+        &[
+            "cost: &CostPart::TapN {",
+            "count: 2",
+            "Effect::Discover { mana_value: 3 }",
+        ],
+    );
+}
+
+#[test]
+fn everybody_keeps_a_total_power_and_sacrifices_the_rest() {
+    let spell = |rest: &str| {
+        instant(
+            "W",
+            &format!(
+                "A:SP$ ChooseCard | Defined$ Player | WithTotalPower$ 4 | Reveal$ True | SubAbility$ Rest\n\
+                 SVar:Rest:DB$ SacrificeAll | ValidCards$ {rest}"
+            ),
+        )
+    };
+    says(
+        &spell("Creature.!ChosenCard"),
+        &["Effect::KeepTotalPowerAndSacrificeRest { filter: &Filter::CREATURE, at_most: 4 }"],
+    );
+    refused(&spell("Permanent.!ChosenCard"));
+}
+
+#[test]
+fn a_waterbend_cost_with_x_may_have_a_least_x() {
+    says(
+        &creature(
+            "A:AB$ AnimateAll | Cost$ Waterbend<X> | XMin$ 1 | ValidCards$ Creature.YouCtrl | PlayerTurn$ True | Power$ X | Toughness$ X\n\
+             SVar:X:Count$xPaid",
+        ),
+        &["CostPart::WaterbendX", "x_value = ActivationX::AtLeast(1)"],
+    );
+}

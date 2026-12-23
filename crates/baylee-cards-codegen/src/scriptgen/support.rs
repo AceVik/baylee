@@ -118,6 +118,7 @@ pub const SUPPORTED_APIS: &[&str] = &[
     "Proliferate",
     "DayTime",
     "MakeCard",
+    "LookAt",
     "TimeTravel",
     "SetState",
     "Meld",

@@ -1607,6 +1607,11 @@ pub(super) fn resume_inner(
                 return next_choice(state, res, since, pending);
             }
         }
+        AwaitingOp::KeepWithinPower(selection) => {
+            if let Some(pending) = keep_within_power::resume(state, res, *selection, chosen) {
+                return next_choice(state, res, since, pending);
+            }
+        }
         AwaitingOp::CreepingDread {
             remaining_players,
             discarded,
@@ -2161,7 +2166,7 @@ pub(super) fn resume_inner(
                                 .colors
                                 .contains(baylee_core::color::Color::White)
                     }) {
-                        tap(state, id);
+                        tap(state, id, asked);
                         tapped_count = tapped_count.saturating_add(1);
                     }
                 }

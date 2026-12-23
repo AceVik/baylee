@@ -18,6 +18,7 @@ use baylee_core::mana::{ManaPool, ManaSymbol};
 use baylee_core::preset::{FormatId, GamePreset, PresetError};
 use rustc_hash::FxHashMap;
 
+pub(crate) mod coming_phases;
 mod conjured;
 mod deeds;
 mod delayed;
@@ -1680,11 +1681,23 @@ impl GameState {
 
     /// Records an actual tap or untap and freezes who controlled its permanent.
     pub(crate) fn record_tap_event(&mut self, id: ObjectId, tapped: bool, cause: Cause) {
+        self.record_tap_by(id, tapped, cause, None);
+    }
+
+    /// [`Self::record_tap_event`], where an effect told `by` to do it.
+    pub(crate) fn record_tap_by(
+        &mut self,
+        id: ObjectId,
+        tapped: bool,
+        cause: Cause,
+        by: Option<PlayerId>,
+    ) {
         let observation = self.object(id).map(|object| crate::event::TapObservation {
             version: object.version,
             controller: object.controller,
             power: object.characteristics().power.unwrap_or(0),
             toughness: object.characteristics().toughness.unwrap_or(0),
+            by,
         });
         let event = if tapped {
             GameEvent::ObjectTapped { object: id, cause }
