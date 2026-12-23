@@ -216,6 +216,13 @@ async fn a_bridge_learns_its_deck_from_the_start_and_not_before() {
     assert_eq!(waiting["deck"]["name"], "Elves / Goblins");
     assert_eq!(waiting["deck"]["cards"], json!([]));
 
+    // The host takes its decks back, and the bridge plays what it brought.
+    assert_eq!(give(port, &host, &game, 1, &[]).0, 200);
+    assert_eq!(chair(port, &host, &game, 1)["deck"], "swamps");
+    let own = read(port, &seat_token, &status_path);
+    assert_eq!(own["deck"]["cards"], json!(["60 Swamp"]));
+    assert_eq!(give(port, &host, &game, 1, &[&elves, &goblins]).0, 200);
+
     let ready = format!("/lobby/games/{game}/chair/ready");
     let (status, body) = post(port, &seat_token, &ready, &json!({ "ready": true }));
     assert_eq!(status, 204, "{body}");
@@ -275,4 +282,111 @@ async fn a_rematch_has_the_set_again() {
         .map(|deck| deck["name"].as_str().unwrap())
         .collect();
     assert_eq!(names, ["Elves", "Goblins"]);
+}
+
+/// No engine could be ordered: the table waits with its set as before, says
+/// nothing of the draw it made, and starts on the next press. Refused starts
+/// are counted, for each account on its own.
+#[tokio::test]
+async fn a_start_without_an_engine_takes_the_draw_back() {
+    let gw = spawn_gateway("chair-decks-undeal");
+    let port = gw.port;
+    let mut tables = Vec::new();
+    for name in ["undealone", "undealtwo"] {
+        let host = login(port, name, name);
+        let (game, _) = room(port, &host, 2);
+        house(port, &host, &game, 1);
+        let elves = deck(port, &host, "Elves", "60 Forest");
+        let goblins = deck(port, &host, "Goblins", "60 Mountain");
+        assert_eq!(give(port, &host, &game, 1, &[&elves, &goblins]).0, 200);
+        tables.push((host, game));
+    }
+    let start = |(host, game): &(String, String)| {
+        let path = format!("/lobby/games/{game}/start");
+        http(port, "POST", &path, Some(host), "")
+    };
+    let (status, body) = start(&tables[0]);
+    assert_eq!(status, 503, "{body}");
+    let (host, game) = &tables[0];
+    let set = read(port, host, &format!("/lobby/games/{game}/decks"));
+    assert_eq!(set["chairs"][0]["decks"].as_array().unwrap().len(), 2);
+    let row = chair(port, host, game, 1);
+    assert_eq!(
+        (&row["deck"], &row["ready"]),
+        (&json!("Elves / Goblins"), &json!(true))
+    );
+
+    let answers: Vec<u16> = (0..32).map(|_| start(&tables[1]).0).collect();
+    assert_eq!(answers[..30], [503; 30]);
+    assert_eq!(answers[30..], [429; 2]);
+
+    let _agent = attach_agent(&gw).await;
+    let (status, body) = start(&tables[0]);
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(start(&tables[1]).0, 429);
+    // Naming decks is counted as well.
+    let (host, game) = &tables[1];
+    let answers: Vec<u16> = (0..31).map(|_| give(port, host, game, 1, &[]).0).collect();
+    assert_eq!((answers[0], answers[30]), (200, 429));
+}
+
+/// Two-Headed Giant with a list: any deck of a chair may meet any of its
+/// partner's, so one shared card between the sets refuses the start whatever
+/// would be drawn, and sets without one play.
+#[tokio::test]
+async fn a_giant_team_starts_only_if_no_two_decks_of_its_sets_overlap() {
+    let gw = spawn_gateway("chair-decks-giant");
+    let port = gw.port;
+    let _agent = attach_agent(&gw).await;
+    let host = login(port, "gianthost", "Gianthost");
+    let (game, _) = room(port, &host, 4);
+    let configure = json!({
+        "name": "giants", "chairs": 4,
+        "setup": { "two_headed_giant": true, "starting_life": 30 },
+    });
+    let (status, body) = post(
+        port,
+        &host,
+        &format!("/lobby/games/{game}/configure"),
+        &configure,
+    );
+    assert_eq!(status, 200, "{body}");
+    for seat in 0..4 {
+        if seat > 0 {
+            house(port, &host, &game, seat);
+        }
+        let side = json!({ "team": seat / 2 + 1 });
+        let path = format!("/lobby/games/{game}/seats/{seat}");
+        assert_eq!(post(port, &host, &path, &side).0, 200);
+    }
+    let list = json!({ "name": "open", "format": "freeform" });
+    let (status, body) = post(port, &host, "/banlists", &list);
+    assert_eq!(status, 200, "{body}");
+    let list = json!({ "list_id": json_field(&body, "id") });
+    let (status, body) = post(port, &host, &format!("/lobby/games/{game}/list"), &list);
+    assert_eq!(status, 200, "{body}");
+
+    let forests = deck(port, &host, "Forests", "60 Forest");
+    let islands = deck(port, &host, "Islands", "60 Island");
+    let rings = |name: &str| {
+        let body = json!({ "name": name, "cards": ["59 Forest", "1 Sol Ring"] }).to_string();
+        let (status, body) = http(port, "POST", "/decks", Some(&host), &body);
+        assert_eq!(status, 200, "{body}");
+        json_field(&body, "deck_id").to_string()
+    };
+    let (one, other) = (rings("Ring one"), rings("Ring other"));
+    // The house's own deck has a sideboard, which this table has none of.
+    assert_eq!(give(port, &host, &game, 1, &[&forests, &islands]).0, 200);
+    assert_eq!(give(port, &host, &game, 2, &[&forests, &one]).0, 200);
+    assert_eq!(give(port, &host, &game, 3, &[&islands, &other]).0, 200);
+    let start = format!("/lobby/games/{game}/start");
+    let (status, body) = http(port, "POST", &start, Some(&host), "");
+    assert_eq!(status, 409, "{body}");
+    assert!(body.contains("Two-Headed Giant"), "{body}");
+    let warned = chair(port, &host, &game, 2)["deck_warning"].to_string();
+    assert!(warned.contains("team_overlap"), "{warned}");
+
+    assert_eq!(give(port, &host, &game, 3, &[&islands, &forests]).0, 200);
+    let (status, body) = http(port, "POST", &start, Some(&host), "");
+    assert_eq!(status, 200, "{body}");
 }

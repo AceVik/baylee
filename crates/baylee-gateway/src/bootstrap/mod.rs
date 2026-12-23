@@ -226,6 +226,7 @@ pub(super) async fn run() {
         watch_tickets: auth::RateLimiter::new(std::time::Duration::from_mins(1), 30),
         deck_shelves: auth::Gauge::new(2),
         shelf_turns: tokio::sync::Semaphore::new(4),
+        shelf_verdicts: crate::routes::ShelfVerdicts::default(),
         deck_states: auth::RateLimiter::new(std::time::Duration::from_hours(1), 600),
         search_limiter: auth::RateLimiter::new(std::time::Duration::from_mins(1), 240),
         search_turns: tokio::sync::Semaphore::new(3),

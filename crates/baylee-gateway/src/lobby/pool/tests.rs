@@ -28,7 +28,11 @@ fn deck(id: &str, format: &str) -> Deck {
 fn ai(seat: usize, ids: &[&str]) -> LobbySeat {
     let mut chair = LobbySeat::open(seat);
     chair.kind = SeatKind::Ai;
-    chair.give_set(ids.iter().map(|id| deck(id, "freeform")).collect());
+    chair.give_set(
+        ids.iter()
+            .map(|id| deck(id, "freeform"))
+            .collect::<Vec<_>>(),
+    );
     chair
 }
 
@@ -56,7 +60,7 @@ fn no_deck_and_one_deck_are_no_set() {
     assert!(one.pool.is_empty());
     assert_eq!(one.deck.as_ref().map(|deck| deck.id.as_str()), Some("a"));
     let mut open = LobbySeat::open(0);
-    open.give_set(Vec::new());
+    open.give_set(Vec::<Deck>::new());
     assert_eq!(open.deck_name, "");
 }
 
@@ -140,12 +144,12 @@ fn a_rematch_plays_the_set_as_it_is_saved_now() {
     let mut lent = deck("a", "freeform");
     lent.kind = crate::routes::SUBMITTED.into();
     game.seats[1].give_set(vec![lent, deck("b", "freeform"), deck("c", "freeform")]);
-    let known: HashMap<String, Deck> = ["a", "b"]
+    let known: HashMap<String, Pooled> = ["a", "b"]
         .into_iter()
         .map(|id| {
             let mut now = deck(id, "freeform");
             now.name = format!("New {id}");
-            (id.to_owned(), now)
+            (id.to_owned(), now.into())
         })
         .collect();
     game.refresh_decks(&known);

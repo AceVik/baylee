@@ -2,7 +2,7 @@
 
 use crate::{
     ErrorBody, HeaderMap, Json, LobbyGame, LobbyState, Path, Shared, State, StatusCode, auth,
-    authed, db_down, err, routes::SeatGrant, store, try_start,
+    authed, db_down, err, lobby::pool::Pooled, routes::SeatGrant, store, try_start,
 };
 
 /// Plays the same table again — or joins the room somebody already opened.
@@ -44,6 +44,7 @@ use crate::{
 /// @return 403: `$ErrorBody` "The account is banned (`ban`) or must accept the terms first (`terms_required`), or the caller did not sit at that table (`you were not at that table`)"
 /// @return 404: `$ErrorBody` "No such game"
 /// @return 409: `$ErrorBody` "The game is not over yet, the rematch has already started, the caller is still playing another running game, or (the room starting) every chair is on one team or a deck holds a card blocked here"
+/// @return 429: `$ErrorBody` "More than 30 rematches or starts by this account in a minute"
 /// @return 500: `$ErrorBody` "The room would start, but the house deck is missing from this build"
 /// @return 503: `$ErrorBody` "The account store, Baylee Central or the gateway's database is unavailable, or no engine could be ordered for a room that would start"
 pub(crate) async fn rematch(
@@ -53,6 +54,11 @@ pub(crate) async fn rematch(
 ) -> Result<Json<SeatGrant>, (StatusCode, Json<ErrorBody>)> {
     let account_id = authed(&state, &headers).await?;
     let central_session = crate::central::seat_binding(&state, &headers)?;
+    // Every deck of the table is read again before it is known whether the
+    // room is open already.
+    if !state.chair_limiter.allow(&format!("rematch:{account_id}")) {
+        return Err(err(StatusCode::TOO_MANY_REQUESTS, "too many attempts"));
+    }
     let seat_token = auth::new_token();
     // Lobby, then store, then lobby again — never both at once, which is the
     // rule `seat_names` states and every path here keeps. Nothing in this
@@ -93,6 +99,15 @@ pub(crate) async fn rematch(
     let known = store::decks_by_id(&state.db, played.iter().flatten().cloned())
         .await
         .map_err(|e| db_down(&e))?;
+    // Read here and not under the lobby's lock; one that no longer reads
+    // goes along as it is, and the start says so.
+    let known = known
+        .into_iter()
+        .map(|(id, deck)| match super::loaded_deck(&deck) {
+            Ok(cards) => (id, Pooled::read(deck, cards)),
+            Err(_) => (id, deck.into()),
+        })
+        .collect();
     let facts = state.pool_table().await;
     let (room_id, seat) = {
         let mut lobby = state.lobby.lock();
@@ -155,7 +170,7 @@ pub(crate) async fn rematch(
     // engine must not happen underneath the lobby lock. A room that is not
     // ready yet stays waiting and the ticket is still good — whoever presses
     // last is the one who starts it.
-    try_start(&state, &room_id).await?;
+    try_start(&state, &room_id, &account_id).await?;
     state.lobby_moved();
     Ok(Json(SeatGrant::ordinary(room_id, seat, seat_token)))
 }

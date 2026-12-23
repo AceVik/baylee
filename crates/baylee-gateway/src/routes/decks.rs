@@ -99,7 +99,7 @@ pub(crate) async fn list_decks(
 /// it now: a deck may be saved illegal and may become so after a ban, and it
 /// is told so here and never refused for it.
 /// @openapi
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub(crate) struct DeckLegality {
     /// @description `legal`, `illegal`, or `unknown` where not everything
     /// could be asked (no catalog, a format whose shape this build does not

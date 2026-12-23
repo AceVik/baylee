@@ -12,7 +12,8 @@ use bytes::Bytes;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use tokio::sync::{broadcast, mpsc, watch};
 
-mod giant;
+pub(crate) mod giant;
+pub(crate) mod lineup;
 pub(crate) mod pool;
 mod warnings;
 
@@ -105,6 +106,10 @@ pub struct LobbySeat {
     /// or two and more. While the room waits, `deck` is `None` beside a set;
     /// once the game runs it is the one that was drawn.
     pub(crate) pool: Vec<pool::Pooled>,
+    /// The deck the seat bridge in this chair brought or uploaded itself,
+    /// which it plays again once the host takes back the decks it chose.
+    /// Goes with the bridge.
+    pub(crate) brought: Option<Box<crate::store::Deck>>,
     /// Ephemeral check of this exact deck. Never persisted with the game.
     pub(crate) review: Option<Box<warnings::Review>>,
     /// Whether the room's list, chosen over this deck, would turn it away.
@@ -217,6 +222,7 @@ impl LobbySeat {
             deck_name: String::new(),
             deck: None,
             pool: Vec::new(),
+            brought: None,
             review: None,
             off_list: false,
             said_ready: false,
@@ -1715,6 +1721,7 @@ mod tests {
             deck_name: "Deck".into(),
             deck: Some(deck()),
             pool: Vec::new(),
+            brought: None,
             review: None,
             off_list: false,
             said_ready: true,

@@ -473,6 +473,7 @@ pub(crate) async fn redeem(
         // The host may have chosen a saved deck while this bridge was
         // starting. Its ticket hands over that chair, including that deck;
         // the bridge's acceptance deck is only the fallback.
+        chair.brought = Some(Box::new(deck.clone()));
         if !chair.assigned() {
             chair.give_deck(deck.name.clone(), deck);
         }

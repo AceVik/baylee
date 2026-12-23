@@ -35,7 +35,8 @@ mod watch;
 
 pub(crate) use catalog::*;
 pub(crate) use chair_decks::{
-    MAX_BODY as MAX_CHAIR_DECKS_BODY, read as read_chair_decks, set as set_chair_decks,
+    MAX_BODY as MAX_CHAIR_DECKS_BODY, ShelfVerdicts, read as read_chair_decks,
+    set as set_chair_decks,
 };
 pub(crate) use deck_lines::*;
 pub(crate) use decks::*;

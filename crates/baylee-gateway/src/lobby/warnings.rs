@@ -3,11 +3,12 @@
 //! Never evaluate an opponent's private deck against a host-written blacklist
 //! for the public warning. That would let a host query every card in the deck.
 
-use super::{LobbyGame, LobbySeat, LobbyState, SeatKind};
+use super::{LobbyGame, LobbySeat, LobbyState, SeatKind, giant};
 use crate::store::Deck;
 use baylee_cards::decks::LoadedDeck;
 use baylee_cards::formats::{self, FREEFORM, PoolFacts, Rules};
 use baylee_cardtext::{DeckWarning, HiddenViolation, Problem};
+use std::collections::HashSet;
 use std::sync::{Arc, Weak};
 
 #[derive(Clone, Debug)]
@@ -22,18 +23,17 @@ pub(crate) struct Review {
     catalog: Option<Weak<PoolFacts>>,
     warning: Option<DeckWarning>,
     list_problems: Vec<Problem>,
+    /// What a Two-Headed Giant partner may not bring too.
+    unified: giant::Unified,
+    /// What such a table has against the deck alone, as it was asked last.
+    alone: Option<giant::Alone>,
 }
 
 impl LobbySeat {
-    /// The cached decks for a room check: the chair's one, the house's where
-    /// it has none, or every one of its set.
-    pub(crate) fn loaded(&self) -> impl Iterator<Item = &LoadedDeck> {
-        self.reviewed().map(|(_, review)| review.deck.as_ref())
-    }
-
-    /// Every deck the chair may play, beside its check. The house's own deck
-    /// has no row.
-    fn reviewed(&self) -> impl Iterator<Item = (Option<&Deck>, &Review)> {
+    /// Every deck the chair may play, beside its check: the chair's one, the
+    /// house's where it has none (that deck has no row), or every one of its
+    /// set.
+    pub(super) fn reviewed(&self) -> impl Iterator<Item = (Option<&Deck>, &Review)> {
         let one = self
             .review
             .iter()
@@ -64,7 +64,8 @@ impl LobbySeat {
     fn resolve(&mut self) {
         for one in &mut self.pool {
             if one.review.is_none() {
-                one.review = crate::routes::loaded_deck(&one.deck).ok().map(Review::of);
+                let read = crate::routes::loaded_deck(&one.deck).ok();
+                one.review = read.map(|deck| Review::of(Arc::new(deck)));
             }
         }
         if self.review.is_some() || !self.pool.is_empty() {
@@ -75,20 +76,41 @@ impl LobbySeat {
             None if self.kind == SeatKind::Ai => crate::routes::house_deck().ok(),
             None => None,
         };
-        self.review = deck.map(Review::of);
+        self.review = deck.map(|deck| Review::of(Arc::new(deck)));
     }
 }
 
 impl Review {
-    fn of(deck: LoadedDeck) -> Box<Self> {
+    /// The check of a deck that was read and not asked anything yet.
+    pub(super) fn of(deck: Arc<LoadedDeck>) -> Box<Self> {
         Box::new(Self {
-            deck: Arc::new(deck),
+            unified: giant::Unified::of(&deck),
+            deck,
             confirmed: None,
             checked_format: String::new(),
             catalog: None,
             warning: None,
             list_problems: Vec::new(),
+            alone: None,
         })
+    }
+
+    /// The deck as it was read.
+    pub(super) fn loaded(&self) -> &Arc<LoadedDeck> {
+        &self.deck
+    }
+
+    /// The cards a Two-Headed Giant partner may not bring too.
+    pub(super) fn unified(&self) -> &giant::Unified {
+        &self.unified
+    }
+
+    /// What a Two-Headed Giant table has against the deck alone, if that was
+    /// asked for this format and starting life.
+    pub(super) fn alone(&self, format: &str, sixty: bool) -> Option<&giant::Alone> {
+        self.alone
+            .as_ref()
+            .filter(|alone| alone.is_for(format, sixty))
     }
 
     /// Checks the deck against `format` where it was not yet, or where the
@@ -154,6 +176,7 @@ impl LobbyGame {
         }
         let table_format = self.warning_format().map(str::to_owned);
         let giant = self.setup.two_headed_giant;
+        let sixty = self.setup.starting_life == 60;
         for seat in &mut self.seats {
             seat.resolve();
             let confirmed = confirmed == Some(seat.seat);
@@ -165,6 +188,9 @@ impl LobbyGame {
                     review.confirmed = Some((format.to_owned(), giant));
                 }
                 review.check(format, facts);
+                if giant && review.alone(format, sixty).is_none() {
+                    review.alone = Some(giant::Alone::of(&review.deck, format, sixty));
+                }
             };
             for (deck, review) in one {
                 check(deck.as_ref(), review);
@@ -193,18 +219,24 @@ impl LobbyGame {
     /// are held to one format: the chair may play any of them.
     pub(super) fn warning_for(&self, seat: &LobbySeat, me: &str) -> Option<DeckWarning> {
         let mut whole: Option<DeckWarning> = None;
+        // Twelve decks may have a thousand problems between them, and every
+        // listing asks: looked up, not searched for.
+        let mut named = HashSet::new();
         for (deck, review) in seat.reviewed() {
             let Some(one) = self.warning_of(seat, deck, review, me) else {
                 continue;
             };
             match &mut whole {
-                None => whole = Some(one),
+                None => {
+                    named.extend(one.problems.iter().copied());
+                    whole = Some(one);
+                }
                 Some(warning) if warning.format == one.format => {
                     for reason in one.hidden {
                         hide(warning, reason);
                     }
                     for problem in one.problems {
-                        if !warning.problems.contains(&problem) {
+                        if named.insert(problem) {
                             warning.problems.push(problem);
                         }
                     }
@@ -253,7 +285,7 @@ impl LobbyGame {
         merge(
             &mut warning,
             format,
-            self.team_problems(seat.seat, &review.deck, format),
+            self.team_problems(seat.seat, review, format),
             variant_shared,
         );
         if seat.off_list {

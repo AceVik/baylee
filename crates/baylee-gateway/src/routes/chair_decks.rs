@@ -7,13 +7,16 @@
 //! how a client learns that it has to send one deck.
 
 use super::submitted_deck::{SubmittedDeck, chosen};
-use super::{LobbyListing, hydrate_rules, loaded_deck, room_list};
-use crate::lobby::{LobbyState, pool};
+use super::{LobbyListing, hydrate_rules, loaded_deck, room_list, tables::owned};
+use crate::lobby::{LobbyState, pool, pool::Pooled};
 use crate::{
     Deck, Deserialize, ErrorBody, HeaderMap, Json, Path, Serialize, Shared, State, StatusCode,
     authed, db_down, err, listing, store,
 };
+use baylee_cards::formats::FREEFORM;
+use baylee_catalog::PoolFacts;
 use std::collections::BTreeSet;
+use std::sync::{Arc, Weak};
 
 /// The largest body [`set`] reads: a full set of large decks lent by a
 /// private library.
@@ -46,7 +49,8 @@ pub(crate) struct NamedDeck {
 ///
 /// @description The decks the chair may play. Two or more: one of them is
 /// drawn at the start, each as likely as the others. One: that deck. None:
-/// the chair is back to what it plays by itself.
+/// the chair is back to what it plays by itself, the deck its seat bridge
+/// brought or the house's.
 /// @openapi
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -78,9 +82,9 @@ pub(crate) struct ChairDecksBody {
 /// @return 400: `$ErrorBody` "More than 12 decks, one named twice or in two ways, or one that does not read"
 /// @return 403: `$ErrorBody` "The account is banned (`ban`) or must accept the terms first (`terms_required`), the caller is not the host (`only the host arranges seats`), or a deck is someone else's (`not your deck`)"
 /// @return 404: `$ErrorBody` "No such room (`no such game`), chair (`no such seat`) or deck (`no such deck`)"
-/// @return 409: `$ErrorBody` "The game has started, someone sits in the chair, or a deck holds a card blocked here or does not keep to the room's list"
+/// @return 409: `$ErrorBody` "The game has started, a ranked, lab, Tower, Adventure or challenge table (`this table's decks are fixed`), someone sits in the chair, the room's list or the chair's bridge changed meanwhile (`the table's list changed`, `the chair changed`), or a deck holds a card blocked here or does not keep to the room's list"
 /// @return 413: `$ErrorBody` "The decks of this table together are too long"
-/// @return 429: `$ErrorBody` "Too many changes in a minute"
+/// @return 429: `$ErrorBody` "More than 30 changes by this account in a minute"
 /// @return 503: `$ErrorBody` "The account store, the gateway's database or the card catalog is unavailable"
 pub(crate) async fn set(
     State(state): State<Shared>,
@@ -97,8 +101,18 @@ pub(crate) async fn set(
     }
     // Asked before a deck is read, so that a caller with nothing to arrange
     // costs no more than this; and again below, where it counts.
-    may_arrange(&state, &id, seat, &account_id)?;
-    let decks = named(&state, &account_id, body.decks).await?;
+    let brought = may_arrange(&state, &id, seat, &account_id)?;
+    let taken_back = body.decks.is_empty();
+    let mut decks = named(&state, &account_id, body.decks).await?;
+    // Nothing from the host is the deck the chair's bridge came with, held
+    // to all that the host's own are.
+    if let Some(deck) = brought.clone().filter(|_| taken_back) {
+        let cards = loaded_deck(&deck)?;
+        state
+            .blocks
+            .check_loaded(&cards, time::OffsetDateTime::now_utc())?;
+        decks.push(Pooled::read(*deck, cards));
+    }
     let guard = if decks.is_empty() {
         None
     } else {
@@ -106,8 +120,11 @@ pub(crate) async fn set(
     };
     let facts = room_list::review_facts(&state, guard.as_ref()).await;
     if let Some(guard) = &guard {
-        for deck in &decks {
-            guard.admit(deck)?;
+        for one in &decks {
+            match one.loaded() {
+                Some(cards) => guard.admit_read(&one.deck, cards)?,
+                None => guard.admit(&one.deck)?,
+            }
         }
     }
     {
@@ -124,22 +141,15 @@ pub(crate) async fn set(
         {
             return Err(err(StatusCode::CONFLICT, "the table's list changed"));
         }
-        let others: usize = game
-            .seats
-            .iter()
-            .filter(|chair| chair.seat != seat)
-            .map(crate::lobby::LobbySeat::deck_text)
-            .sum();
-        if others + decks.iter().map(pool::text_of).sum::<usize>() > MAX_ROOM_TEXT {
-            return Err(err(
-                StatusCode::PAYLOAD_TOO_LARGE,
-                "the decks of this table are too long together",
-            ));
-        }
+        holds(game, seat, &decks)?;
         let chair = &mut game.seats[seat];
+        if taken_back && chair.brought != brought {
+            return Err(err(StatusCode::CONFLICT, "the chair changed"));
+        }
         chair.give_set(decks);
         chair.mcp_offer = None;
-        chair.mcp_upload = None;
+        // An agent may replace the deck it uploaded, and none of the host's.
+        chair.mcp_upload = brought.filter(|_| taken_back).map(|deck| deck.id);
         chair.said_ready = false;
         if let Some(delegate) = chair.delegate.as_mut().filter(|delegate| delegate.mcp) {
             delegate.ready = false;
@@ -148,6 +158,28 @@ pub(crate) async fn set(
     }
     state.lobby_moved();
     Ok(Json(listing(&state, &account_id).await))
+}
+
+/// Refuses decks for the chair at `seat` that make the room's too long
+/// together ([`MAX_ROOM_TEXT`]).
+fn holds(
+    game: &crate::lobby::LobbyGame,
+    seat: usize,
+    decks: &[Pooled],
+) -> Result<(), (StatusCode, Json<ErrorBody>)> {
+    let others = game
+        .seats
+        .iter()
+        .filter(|chair| chair.seat != seat)
+        .map(crate::lobby::LobbySeat::deck_text);
+    let given = decks.iter().map(|one| pool::text_of(&one.deck));
+    if others.chain(given).sum::<usize>() > MAX_ROOM_TEXT {
+        return Err(err(
+            StatusCode::PAYLOAD_TOO_LARGE,
+            "the decks of this table are too long together",
+        ));
+    }
+    Ok(())
 }
 
 /// Whether `account` may choose what the chair plays: the host, of a waiting
@@ -183,14 +215,18 @@ fn arranged(
     Ok(())
 }
 
-/// [`arranged`] for a caller that holds no lobby lock.
+/// [`arranged`] for a caller that holds no lobby lock, and the deck the
+/// chair's bridge brought.
 fn may_arrange(
     state: &Shared,
     id: &str,
     seat: usize,
     account: &str,
-) -> Result<(), (StatusCode, Json<ErrorBody>)> {
-    arranged(&state.lobby.lock(), id, seat, account)
+) -> Result<Option<Box<Deck>>, (StatusCode, Json<ErrorBody>)> {
+    let lobby = state.lobby.lock();
+    arranged(&lobby, id, seat, account)?;
+    let chair = lobby.games.get(id).and_then(|game| game.seats.get(seat));
+    Ok(chair.and_then(|chair| chair.brought.clone()))
 }
 
 /// The decks a body names, each read and checked like a single one.
@@ -198,7 +234,7 @@ async fn named(
     state: &Shared,
     account: &str,
     named: Vec<NamedDeck>,
-) -> Result<Vec<Deck>, (StatusCode, Json<ErrorBody>)> {
+) -> Result<Vec<Pooled>, (StatusCode, Json<ErrorBody>)> {
     // One query for the stored ones, whoever's they are; whose they are is
     // asked of each below.
     let known = store::decks_by_id(&state.db, named.iter().filter_map(|n| n.deck_id.clone()))
@@ -207,9 +243,8 @@ async fn named(
     let now = time::OffsetDateTime::now_utc();
     let mut seen = BTreeSet::new();
     let mut decks = Vec::with_capacity(named.len());
-    let mut stored = Vec::new();
     for one in named {
-        let deck = match (one.deck_id, one.submitted_deck) {
+        decks.push(match (one.deck_id, one.submitted_deck) {
             (Some(id), None) => {
                 let id = id
                     .parse::<uuid::Uuid>()
@@ -226,28 +261,30 @@ async fn named(
                 if deck.account_id.is_empty() && !deck.offered {
                     return Err(err(StatusCode::NOT_FOUND, "no such deck"));
                 }
-                if !deck.account_id.is_empty() && deck.account_id != account {
-                    return Err(err(StatusCode::FORBIDDEN, "not your deck"));
+                if !deck.account_id.is_empty() {
+                    owned(deck, account)?;
                 }
-                let loaded = loaded_deck(deck)?;
-                state.blocks.check_loaded(&loaded, now)?;
-                stored.push(loaded);
-                deck.clone()
+                let cards = loaded_deck(deck)?;
+                state.blocks.check_loaded(&cards, now)?;
+                Pooled::read(deck.clone(), cards)
             }
             (None, Some(lent)) => {
-                chosen(state, account, None, Some(lent))
+                let (_, deck) = chosen(state, account, None, Some(lent))
                     .await?
-                    .ok_or_else(|| err(StatusCode::BAD_REQUEST, "choose one deck source"))?
-                    .1
+                    .ok_or_else(|| err(StatusCode::BAD_REQUEST, "choose one deck source"))?;
+                let cards = loaded_deck(&deck)?;
+                Pooled::read(deck, cards)
             }
             _ => return Err(err(StatusCode::BAD_REQUEST, "choose one deck source")),
-        };
-        decks.push(deck);
+        });
     }
-    // A single stored deck meets its printings' facts at the start. In a set
-    // that would be a start that fails on some draws and not on others.
-    if decks.len() > 1 && !stored.is_empty() {
-        let refs: Vec<_> = stored.iter().collect();
+    // A single stored deck meets its printings' facts at the start. So does a
+    // set, whole; here its host is told while still choosing.
+    if decks.len() > 1 {
+        let refs: Vec<_> = decks
+            .iter()
+            .filter_map(|one| one.loaded().map(AsRef::as_ref))
+            .collect();
         let mut preview = baylee_cards::decks::preset_for_all(0, &refs);
         hydrate_rules(state, &mut preview).await?;
     }
@@ -274,7 +311,7 @@ pub(crate) struct TableDecks {
 ///
 /// @description One deck of the shared shelf and what is against it.
 /// @openapi
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub(crate) struct ShelfVerdict {
     /// @description The deck's id.
     deck_id: String,
@@ -380,26 +417,55 @@ pub(crate) async fn read(
     }))
 }
 
-/// The shelf's decks that break their own format's rules now.
+/// The shelf's verdicts, kept: some four hundred decks are read for them.
+/// The shelf changes with a build and before the gateway answers anybody
+/// (`precons::sync`), so they stand until the catalog's table moves on.
+#[derive(Default)]
+pub(crate) struct ShelfVerdicts(tokio::sync::Mutex<Option<Judged>>);
+
+/// The verdicts by one table of the catalog.
+struct Judged {
+    facts: Option<Weak<PoolFacts>>,
+    illegal: Vec<ShelfVerdict>,
+}
+
+impl Judged {
+    fn is_by(&self, facts: Option<&Arc<PoolFacts>>) -> bool {
+        self.facts.as_ref().map(Weak::as_ptr) == facts.map(Arc::as_ptr)
+    }
+}
+
+/// The shelf's decks that break their own format's rules now. Whoever asks
+/// while they are worked out waits for that one answer.
 async fn illegal_on_the_shelf(
     state: &Shared,
 ) -> Result<Vec<ShelfVerdict>, (StatusCode, Json<ErrorBody>)> {
+    let facts = state.pool_table().await;
+    let mut kept = state.shelf_verdicts.0.lock().await;
+    if let Some(judged) = kept.as_ref().filter(|judged| judged.is_by(facts.as_ref())) {
+        return Ok(judged.illegal.clone());
+    }
     let shelf = store::shared_decks(&state.db)
         .await
         .map_err(|e| db_down(&e))?;
-    let facts = state.pool_table().await;
+    let by = facts.as_ref().map(Arc::downgrade);
     // Off the runtime, as `GET /decks` reads the same verdicts.
-    tokio::task::spawn_blocking(move || illegal_of(shelf, facts.as_deref()))
+    let illegal = tokio::task::spawn_blocking(move || illegal_of(shelf, facts.as_deref()))
         .await
-        .map_err(|_| err(StatusCode::SERVICE_UNAVAILABLE, "closing down"))
+        .map_err(|_| err(StatusCode::SERVICE_UNAVAILABLE, "closing down"))?;
+    *kept = Some(Judged {
+        facts: by,
+        illegal: illegal.clone(),
+    });
+    Ok(illegal)
 }
 
 /// Those of `shelf` that break their own format's rules.
-fn illegal_of(shelf: Vec<Deck>, facts: Option<&baylee_catalog::PoolFacts>) -> Vec<ShelfVerdict> {
+fn illegal_of(shelf: Vec<Deck>, facts: Option<&PoolFacts>) -> Vec<ShelfVerdict> {
     shelf
         .into_iter()
         // Nothing to keep to, and by far the most of them: the retail decks.
-        .filter(|deck| deck.format != "freeform")
+        .filter(|deck| deck.format != FREEFORM)
         .filter_map(|deck| {
             Some(ShelfVerdict {
                 legality: super::decks::illegal(&deck, facts)?,
@@ -440,5 +506,101 @@ mod tests {
         let illegal = illegal_of(shelf, None);
         let ids: Vec<_> = illegal.iter().map(|one| one.deck_id.as_str()).collect();
         assert_eq!(ids, ["short"]);
+    }
+
+    /// The host's word counts in an ordinary waiting room and for a chair no
+    /// person sits in; a table made by somebody else has its decks.
+    #[test]
+    fn the_host_chooses_for_an_ai_and_at_no_table_whose_decks_are_fixed() {
+        use crate::lobby::{HostedChair, Lobby, LobbyGame, LobbySeat};
+        let asked = |change: &dyn Fn(&mut LobbyGame)| {
+            let mut game = LobbyGame::blank("table".into(), 1);
+            game.host = Some("host".into());
+            game.seats = vec![LobbySeat::open(0), LobbySeat::open(1)];
+            change(&mut game);
+            let mut lobby = Lobby::default();
+            lobby.games.insert("table".into(), game);
+            arranged(&lobby, "table", 1, "host")
+                .err()
+                .map(|(status, _)| status)
+        };
+        let fixed = Some(StatusCode::CONFLICT);
+        assert_eq!(asked(&|_| {}), None, "an open chair, before its AI comes");
+        let hosted = |game: &mut LobbyGame| {
+            game.seats[1].hosted = Some(HostedChair {
+                order: "order".into(),
+                host: "agent".into(),
+                profile: "model".into(),
+                label: "Model".into(),
+                vendor: "vendor".into(),
+                model: "model".into(),
+                note: None,
+            });
+        };
+        assert_eq!(asked(&hosted), None, "a hosted model's");
+        assert_eq!(asked(&|game| game.challenge = Some([7; 16])), fixed);
+        assert_eq!(
+            asked(&|game| game.lab = Some(Box::new(crate::lab::LabTable::for_a_test()))),
+            fixed
+        );
+        assert_eq!(
+            asked(&|game| {
+                game.ranked = Some(crate::ranked::Binding::single_host(uuid::Uuid::now_v7()));
+            }),
+            fixed
+        );
+        assert_eq!(
+            asked(&|game| {
+                game.execution = Some(baylee_protocol::execution::Identity::native(
+                    baylee_protocol::execution::Variant::Tower,
+                    baylee_build::short(),
+                    baylee_build::COMMIT,
+                    1,
+                ));
+            }),
+            fixed
+        );
+        assert_eq!(
+            asked(&|game| game.seats[1].account_id = Some("guest".into())),
+            fixed,
+            "a person's"
+        );
+        assert_eq!(asked(&|game| game.state = LobbyState::Playing), fixed);
+    }
+
+    /// The room's own bound: the chair asked about counts with what it is
+    /// given and not with what it had.
+    #[test]
+    fn the_decks_of_one_room_are_bounded_together() {
+        use crate::lobby::{LobbyGame, LobbySeat};
+        let deck = |bytes: usize| Deck {
+            id: "deck".into(),
+            account_id: String::new(),
+            kind: "house".into(),
+            name: "deck".into(),
+            format: FREEFORM.into(),
+            description: None,
+            origin: None,
+            version: 1,
+            cards: vec!["x".repeat(bytes)],
+            sideboard: Vec::new(),
+            commanders: Vec::new(),
+            sleeve: None,
+            playmat: None,
+            updated_at: 0,
+            offered: true,
+        };
+        let mut game = LobbyGame::blank("table".into(), 1);
+        game.seats = vec![LobbySeat::open(0), LobbySeat::open(1)];
+        game.seats[0].give_set(vec![deck(MAX_ROOM_TEXT / 4), deck(MAX_ROOM_TEXT / 4)]);
+        game.seats[1].give_deck("had".into(), deck(MAX_ROOM_TEXT));
+        let half = || Pooled::from(deck(MAX_ROOM_TEXT / 2));
+        assert!(holds(&game, 1, &[half()]).is_ok());
+        assert_eq!(
+            holds(&game, 1, &[half(), deck(1).into()])
+                .err()
+                .map(|(status, _)| status),
+            Some(StatusCode::PAYLOAD_TOO_LARGE)
+        );
     }
 }

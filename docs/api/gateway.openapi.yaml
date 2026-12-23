@@ -2760,8 +2760,10 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
         "409":
           description: >-
-            The game has started, someone sits in the chair, or a deck holds a card blocked
-            here or does not keep to the room's list
+            The game has started, a ranked, lab, Tower, Adventure or challenge table (`this
+            table's decks are fixed`), someone sits in the chair, the room's list or the
+            chair's bridge changed meanwhile (`the table's list changed`, `the chair changed`),
+            or a deck holds a card blocked here or does not keep to the room's list
           content:
             application/json:
               schema:
@@ -2773,7 +2775,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "429":
-          description: Too many changes in a minute
+          description: More than 30 changes by this account in a minute
           content:
             application/json:
               schema:
@@ -4265,6 +4267,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: More than 30 rematches or starts by this account in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
         "500":
           description: The room would start, but the house deck is missing from this build
           content:
@@ -5006,6 +5014,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: A rematch room, and more than 30 starts by this account in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
         "500":
           description: A rematch room that would start, but the house deck is missing from this build
           content:
@@ -5078,8 +5092,15 @@ paths:
         "409":
           description: >-
             The game has started, not every chair is ready, the room changed meanwhile
-            (`the room is no longer ready`), every chair is on one team, a deck holds a card
-            blocked here, or a player is still in another running game
+            (`the room is no longer ready`), every chair is on one team, a deck (of a set, any)
+            holds a card blocked here or no longer keeps to the room's list, or a player is
+            still in another running game
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: More than 30 starts by this account in a minute
           content:
             application/json:
               schema:
@@ -8429,7 +8450,7 @@ components:
       required:
       - decks
       additionalProperties: false
-      description: "The decks the chair may play. Two or more: one of them is drawn at the start, each as likely as the others. One: that deck. None: the chair is back to what it plays by itself."
+      description: "The decks the chair may play. Two or more: one of them is drawn at the start, each as likely as the others. One: that deck. None: the chair is back to what it plays by itself, the deck its seat bridge brought or the house's."
     ChairGrant:
       type: object
       properties:

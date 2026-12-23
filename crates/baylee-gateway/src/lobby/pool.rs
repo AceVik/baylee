@@ -10,8 +10,10 @@
 
 use super::{LobbyGame, LobbySeat, SeatKind, warnings::Review};
 use crate::store::Deck;
+use baylee_cards::decks::LoadedDeck;
 use baylee_cards::formats::FREEFORM;
 use baylee_protocol::decksets;
+use std::sync::Arc;
 
 /// One deck of a chair's set.
 #[derive(Clone, Debug)]
@@ -20,6 +22,22 @@ pub(crate) struct Pooled {
     pub(crate) deck: Deck,
     /// Ephemeral check of this deck, as [`LobbySeat::review`] is of a single one.
     pub(super) review: Option<Box<Review>>,
+}
+
+impl Pooled {
+    /// The deck beside its cards. Whoever gives a chair decks reads them
+    /// before it takes the lobby's lock, so that nothing does under it.
+    pub(crate) fn read(deck: Deck, cards: LoadedDeck) -> Self {
+        Self {
+            deck,
+            review: Some(Review::of(Arc::new(cards))),
+        }
+    }
+
+    /// The deck's cards, where they were read.
+    pub(crate) fn loaded(&self) -> Option<&Arc<LoadedDeck>> {
+        self.review.as_deref().map(Review::loaded)
+    }
 }
 
 impl From<Deck> for Pooled {
@@ -80,7 +98,7 @@ impl LobbySeat {
 
     /// The chair plays one of these decks, drawn at the start; one is that
     /// deck, none is back to what the chair plays by itself.
-    pub(crate) fn give_set(&mut self, mut decks: Vec<Deck>) {
+    pub(crate) fn give_set<D: Into<Pooled>>(&mut self, mut decks: Vec<D>) {
         self.pool = Vec::new();
         self.deck = None;
         self.review = None;
@@ -89,11 +107,12 @@ impl LobbySeat {
             0 if self.kind == SeatKind::Ai => "Victory".clone_into(&mut self.deck_name),
             0 => self.deck_name.clear(),
             1 => {
-                let deck = decks.remove(0);
+                let Pooled { deck, review } = decks.remove(0).into();
                 self.give_deck(deck.name.clone(), deck);
+                self.review = review;
             }
             _ => {
-                self.pool = decks.into_iter().map(Pooled::from).collect();
+                self.pool = decks.into_iter().map(Into::into).collect();
                 self.name_the_set();
             }
         }
@@ -194,7 +213,7 @@ impl LobbyGame {
     /// Every chair's decks as `known` has them now, each kept as it was
     /// where the store no longer does. A deck lent for one table has no row
     /// and stays what it was.
-    pub(crate) fn refresh_decks(&mut self, known: &std::collections::HashMap<String, Deck>) {
+    pub(crate) fn refresh_decks(&mut self, known: &std::collections::HashMap<String, Pooled>) {
         let now = |deck: &Deck| {
             known
                 .get(&deck.id)
@@ -202,13 +221,14 @@ impl LobbyGame {
                 .cloned()
         };
         for seat in &mut self.seats {
-            if let Some(deck) = seat.deck.as_ref().and_then(now) {
+            if let Some(Pooled { deck, review }) = seat.deck.as_ref().and_then(now) {
                 seat.deck_name.clone_from(&deck.name);
                 seat.deck = Some(deck);
+                seat.review = review;
             }
             for one in &mut seat.pool {
-                if let Some(deck) = now(&one.deck) {
-                    *one = deck.into();
+                if let Some(now) = now(&one.deck) {
+                    *one = now;
                 }
             }
             seat.name_the_set();
