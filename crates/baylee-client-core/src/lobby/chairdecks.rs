@@ -4,8 +4,9 @@
 //!
 //! The listing shows a set as one line of names. Which decks those are is a
 //! question of its own, asked once the line changes, and a gateway that does
-//! not know the question answers it with [`Reading::Unsupported`]: from then
-//! on this client sends such a gateway one deck.
+//! not know the question answers it with [`Reading::Unsupported`]: this client
+//! then sends one deck, and asks again with the next change and in the next
+//! room, because an empty `404` can also be a proxy's in front of a newer one.
 
 use super::{DeckLegality, GameSeat, GameSummary, Lobby, LobbyEvent, LobbyRequest, SeatKind};
 use crate::i18n::Phrase;
@@ -160,15 +161,10 @@ impl Lobby {
     /// Asks which decks the room's automated chairs draw from, when what the
     /// list says of them has changed since it was last asked.
     pub fn read_chair_decks(&mut self) -> Option<LobbyRequest> {
-        if self.busy || !self.has_a_performer() || self.sets.support == Support::No {
+        if self.busy || !self.has_a_performer() {
             return None;
         }
-        let waiting = self.awaiting()?;
-        let game = self
-            .games()
-            .iter()
-            .find(|game| game.id == waiting.game_id && game.state == "waiting")?;
-        let print = print(game);
+        let print = self.print_of_the_room()?;
         if print.1.is_empty() || self.sets.asked.as_ref() == Some(&print) {
             return None;
         }
@@ -177,6 +173,16 @@ impl Lobby {
         self.busy = true;
         self.refreshing = true;
         Some(LobbyRequest::LoadChairDecks { game_id })
+    }
+
+    /// The room this player waits in as the list has it now.
+    fn print_of_the_room(&self) -> Option<Print> {
+        let waiting = self.awaiting()?;
+        let game = self
+            .games()
+            .iter()
+            .find(|game| game.id == waiting.game_id && game.state == "waiting")?;
+        Some(print(game))
     }
 
     /// Gives a chair without a person the decks it draws from: one is a
@@ -255,6 +261,11 @@ impl Lobby {
             }
             Reading::Unsupported => {
                 self.sets.support = Support::No;
+                // Sent decks are read again; there is nothing to read here
+                // before the room changes.
+                if self.sets.asked.is_none() {
+                    self.sets.asked = self.print_of_the_room();
+                }
                 None
             }
             Reading::Unread => None,
@@ -267,6 +278,9 @@ impl Lobby {
         self.sets.table = None;
         self.sets.watched = None;
         self.sets.ended = None;
+        if self.sets.support == Support::No {
+            self.sets.support = Support::Unknown;
+        }
     }
 
     /// Another session: another gateway may answer it.

@@ -68,7 +68,7 @@ pub(crate) async fn rematch(
     // store is asked what those decks say today. `None` where the caller
     // addressed the room instead: it exists already, and nothing about it is
     // being built from a deck.
-    let played: Option<Vec<String>> = {
+    let (played, terms) = {
         let lobby = state.lobby.lock();
         let game = lobby
             .games
@@ -78,11 +78,11 @@ pub(crate) async fn rematch(
         // Who sat there, not who knows the id: a game's id was in every
         // player's own listing while the table was waiting, so it is no
         // secret and cannot be what the check rests on.
-        match game.state {
+        let played: Option<Vec<String>> = match game.state {
             LobbyState::Over => Some(
                 game.seats
                     .iter()
-                    .flat_map(|s| s.deck.iter().chain(s.pool.iter().map(|one| &one.deck)))
+                    .flat_map(|s| s.deck.iter().chain(s.pool.iter().map(|one| &*one.deck)))
                     .filter(|d| d.kind != super::SUBMITTED)
                     .map(|d| d.id.clone())
                     .collect(),
@@ -93,22 +93,27 @@ pub(crate) async fn rematch(
             // them, and the one who went back to the lobby has the room's.
             LobbyState::Waiting if game.parent.is_some() => None,
             _ => return Err(err(StatusCode::CONFLICT, "that game is not over yet")),
-        }
+        };
+        (played, game.terms())
     };
     // One query for the whole table's decks rather than one per chair.
     let known = store::decks_by_id(&state.db, played.iter().flatten().cloned())
         .await
         .map_err(|e| db_down(&e))?;
-    // Read here and not under the lobby's lock; one that no longer reads
-    // goes along as it is, and the start says so.
+    // Read and judged here and not under the lobby's lock; one that no longer
+    // reads goes along as it is, and the start says so.
+    let facts = state.pool_table().await;
     let known = known
         .into_iter()
         .map(|(id, deck)| match super::loaded_deck(&deck) {
-            Ok(cards) => (id, Pooled::read(deck, cards)),
+            Ok(cards) => {
+                let deck = Pooled::read(deck, cards);
+                deck.judge(&terms, facts.as_ref());
+                (id, deck)
+            }
             Err(_) => (id, deck.into()),
         })
         .collect();
-    let facts = state.pool_table().await;
     let (room_id, seat) = {
         let mut lobby = state.lobby.lock();
         super::participation::account(&lobby, &account_id, None)?;

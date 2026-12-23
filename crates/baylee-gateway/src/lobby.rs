@@ -15,7 +15,7 @@ use tokio::sync::{broadcast, mpsc, watch};
 pub(crate) mod giant;
 pub(crate) mod lineup;
 pub(crate) mod pool;
-mod warnings;
+pub(crate) mod warnings;
 
 /// Lobby state of a game.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]

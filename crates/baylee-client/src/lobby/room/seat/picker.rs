@@ -222,6 +222,9 @@ fn lead(
             let words = Phrase::AiDecksOneHere.text(kit.lang());
             lead.push(form::status(commands, kit, Tone::Warn, words));
         }
+        if let Some(why) = state.ai_decks.refused() {
+            lead.push(form::status(commands, kit, Tone::Bad, why));
+        }
         lead.push(groups(commands, kit, state.ai_decks.group(), all, found));
     } else {
         // PLATFORM(browser): the ranked frame comes with the account code.

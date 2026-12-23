@@ -638,6 +638,25 @@ pub(crate) async fn set_seat(
     };
     let facts = super::room_list::review_facts(&state, guard.as_ref()).await;
     let confirmed = chosen.is_some().then_some(seat);
+    // A table without a format of its own goes by its host's deck: every
+    // other deck is then read by the new one's rules, and not under the lock.
+    if let Some((_, deck)) = &chosen {
+        let table = {
+            let lobby = state.lobby.lock();
+            let game = lobby.games.get(&id).filter(|game| {
+                game.hosted_by(&account_id)
+                    && game
+                        .seats
+                        .get(seat)
+                        .is_some_and(|chair| chair.account_id.as_ref() == Some(&account_id))
+            });
+            game.map(lobby::LobbyGame::ahead)
+        };
+        if let Some(mut table) = table {
+            table.terms.host_format = Some(deck.format.clone());
+            table.judge(facts.as_ref());
+        }
+    }
     {
         let mut lobby = state.lobby.lock();
         let game = lobby
@@ -883,9 +902,10 @@ pub(crate) async fn set_ready(
     // after someone withdrew and changed their mind, and then the host may
     // well be sitting on the waiting veil with no way to press start.
     //
-    // Outside the lock, for the reason `start_room` gives, and unconditional
-    // because `try_start` answers `Ok(false)` for a room that is not ready.
-    if rematch {
+    // Outside the lock, for the reason `start_room` gives, and for every
+    // ready: `try_start` answers `Ok(false)` for a room that is not. Taking
+    // one back starts nothing and is not counted as a try.
+    if rematch && body.ready {
         try_start(&state, &id, &account_id).await?;
     }
     state.lobby_moved();
