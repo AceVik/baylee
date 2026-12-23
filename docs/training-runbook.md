@@ -1662,13 +1662,16 @@ BAYLEE_DECK_FROZEN_ROOT=/absolute/ROOT BAYLEE_DECK_FROZEN_SHA256=TRUSTED_SHA256 
 ```
 
 In the frozen checkpoint test, new symbols receive temporary donor
-values in memory. Fixed random
-probes read the training faces in batches of 128. Each loss is weighted
-by its share of training examples with the corresponding target. Every
+values in memory. The same randomly initialized probes read the
+training faces twice, in groups of 128 and 512. The test compares
+the total loss and all symbol and probe gradients across both passes.
+Each loss is weighted by its share of training examples with the
+corresponding target. Every
 new operator reachable from training faces must get a finite nonzero
 gradient. Known operators and those absent from training must receive
-zero in every batch. No optimizer runs and no weights are saved. This
-measures gradient flow only. Keep the validation cards held out.
+zero in every batch. No optimizer runs and no weights are saved. The
+second pass can reuse cached rule subtrees, so the two times are a
+diagnostic and cannot establish a speedup. Keep validation cards held out.
 
 ### Reading and continuing a trial
 

@@ -3,6 +3,7 @@ import copy
 import json
 import os
 from pathlib import Path
+import time
 import unittest
 
 import torch
@@ -150,25 +151,47 @@ class FrozenCardGradients(unittest.TestCase):
         train = (~targets.validation).nonzero().flatten()
         self.assertEqual(len(train), split["train_faces"])
         self.assertEqual(int(targets.validation.sum()), split["validation_faces"])
-        probes = Probes(rules.width, targets).requires_grad_(False)
+        probes = Probes(rules.width, targets)
         expected = set(split["train_only"]) | set(split["both"])
         forbidden = set(split["validation_only"]) | set(split["neither"])
         self.assertFalse(expected & forbidden)
         self.assertEqual(expected | forbidden, set(report["new_tags"]))
         allowed = torch.tensor([tag in expected for tag in tags])
         initial = rules.symbol.weight.detach().clone()
-        total = torch.zeros_like(initial)
-        reached = torch.zeros_like(new)
-        for rows in train.split(128):
-            gradient = partial_gradient(rules, probes, targets, rows, train)
-            self.assertTrue(torch.isfinite(gradient).all())
-            self.assertEqual(int(gradient[~allowed].count_nonzero()), 0)
-            reached |= gradient.ne(0).any(dim=1)
-            total += gradient
-        self.assertTrue(torch.isfinite(total).all())
-        self.assertTrue(torch.equal(allowed, reached), f"missing batch gradients: {int((allowed & ~reached).sum())}")
-        self.assertTrue(torch.equal(allowed, total.ne(0).any(dim=1)))
+
+        def backward(size):
+            started = time.perf_counter()
+            probes.zero_grad(set_to_none=True)
+            total = torch.zeros_like(initial)
+            reached = torch.zeros_like(new)
+            value = 0.0
+            for rows in train.split(size):
+                # Check the mask before accumulation, so opposing gradients
+                # on separate batches could never hide a forbidden update.
+                rules.symbol.weight.grad = None
+                loss = partial_loss(rules, probes, targets, rows, train)
+                loss.backward()
+                value += float(loss.detach())
+                gradient = rules.symbol.weight.grad
+                self.assertTrue(torch.isfinite(gradient).all())
+                self.assertEqual(int(gradient[~allowed].count_nonzero()), 0)
+                reached |= gradient.ne(0).any(dim=1)
+                total += gradient
+            self.assertTrue(torch.isfinite(total).all())
+            self.assertTrue(torch.equal(allowed, reached), f"missing batch gradients: {int((allowed & ~reached).sum())}")
+            self.assertTrue(torch.equal(allowed, total.ne(0).any(dim=1)))
+            heads = {name: p.grad for name, p in probes.named_parameters() if p.grad is not None}
+            self.assertIn("mana_value.weight", heads)
+            self.assertTrue(all(torch.isfinite(g).all() for g in heads.values()))
+            print(f"{size} faces/batch, {time.perf_counter() - started:.2f} s, "
+                  f"loss {value:.8g}, symbol gradient norm {float(total.norm()):.8g}", flush=True)
+            return value, total, heads
+
+        small = backward(128)
+        large = backward(512)
+        torch.testing.assert_close(small, large, rtol=2e-5, atol=1e-6)
         torch.testing.assert_close(rules.symbol.weight, initial, rtol=0, atol=0)
         self.assertEqual(file_digest(checkpoint), trusted)
         print(f"{len(train)} training faces, {len(expected)} new symbols reached, "
-              f"{len(forbidden)} excluded, gradient norm {float(total.norm()):.8g}", flush=True)
+              f"{len(forbidden)} excluded, max symbol gradient difference "
+              f"{float((small[1] - large[1]).abs().max()):.8g}", flush=True)
