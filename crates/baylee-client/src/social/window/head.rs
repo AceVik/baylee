@@ -23,6 +23,8 @@ pub(super) struct Style {
     older: (bool, bool),
     pub(super) compact: bool,
     pub(super) searching: bool,
+    /// Only the head stands.
+    pub(super) folded: bool,
     pub(super) presence: Option<ChatPhrase>,
 }
 
@@ -51,7 +53,13 @@ impl Style {
             + if frame == Frame::Dock {
                 0.0
             } else {
-                f32::from(!guest) + f32::from(lobby) + if active == ChatTab::Log { 0. } else { 2. }
+                f32::from(!guest)
+                    + f32::from(lobby)
+                    + if active == ChatTab::Log {
+                        0.
+                    } else {
+                        1. + f32::from(frame != Frame::Room)
+                    }
             };
         let available = width - resize::HANDLE - 12.0 - tools * (HEAD_BTN + 4.0);
         let mut icons = 0.0;
@@ -94,6 +102,7 @@ impl Style {
             older,
             compact: false,
             searching: false,
+            folded: false,
             presence: (!guest).then_some(ChatPhrase::StatusOffline),
         }
     }
@@ -312,6 +321,34 @@ fn tool(
         .id()
 }
 
+/// A tool with what the keyboard's cursor knows it by, lit while what it
+/// opens is open.
+fn walked_tool(
+    commands: &mut Commands,
+    fonts: &UiFonts,
+    inks: &Inks,
+    style: Style,
+    (glyph, press, tip): (char, ChatPress, String),
+) -> Entity {
+    let walks = match press {
+        ChatPress::Older(_) => Some(stops::one("older")),
+        ChatPress::Larger => Some(stops::one("larger")),
+        ChatPress::Fold => Some(stops::one("fold")),
+        ChatPress::Minimise if style.frame == Frame::Room => Some(stops::one("fold")),
+        ChatPress::Close => Some(stops::one("close")),
+        _ => None,
+    };
+    let marked = (press == ChatPress::Gear && style.filter != Filter::Default)
+        || (press == ChatPress::Compact && style.compact)
+        || (press == ChatPress::Search && style.searching)
+        || (matches!(press, ChatPress::Older(_)) && style.older.1);
+    let button = tool(commands, fonts, inks, marked, (glyph, press, tip));
+    if let Some(walks) = walks {
+        commands.entity(button).insert(walks);
+    }
+    button
+}
+
 fn append_tools(
     commands: &mut Commands,
     fonts: &UiFonts,
@@ -322,22 +359,7 @@ fn append_tools(
     out: &mut Vec<Entity>,
 ) {
     let tool = |commands: &mut Commands, glyph: char, press: ChatPress, tip: String| {
-        let walks = match press {
-            ChatPress::Older(_) => Some(stops::one("older")),
-            ChatPress::Larger => Some(stops::one("larger")),
-            ChatPress::Fold => Some(stops::one("fold")),
-            ChatPress::Close => Some(stops::one("close")),
-            _ => None,
-        };
-        let marked = (press == ChatPress::Gear && style.filter != Filter::Default)
-            || (press == ChatPress::Compact && style.compact)
-            || (press == ChatPress::Search && style.searching)
-            || (matches!(press, ChatPress::Older(_)) && style.older.1);
-        let button = tool(commands, fonts, inks, marked, (glyph, press, tip));
-        if let Some(walks) = walks {
-            commands.entity(button).insert(walks);
-        }
-        button
+        walked_tool(commands, fonts, inks, style, (glyph, press, tip))
     };
     if style.older.0 {
         let mark = tool(
@@ -372,6 +394,8 @@ fn append_tools(
     }
     // The lock is the line under the tabs (owner, 13.10.), not a tool here.
     if active != ChatTab::Log {
+        // In the waiting room every message is one line already.
+        let room = style.frame == Frame::Room;
         let find = ChatPhrase::SearchHistory;
         for (glyph, press, tip) in [
             (glyph::MAGNIFIER, ChatPress::Search, find),
@@ -380,7 +404,10 @@ fn append_tools(
                 ChatPress::Compact,
                 ChatPhrase::CompactChat,
             ),
-        ] {
+        ]
+        .into_iter()
+        .filter(|(_, press, _)| !(room && *press == ChatPress::Compact))
+        {
             out.push(tool(commands, glyph, press, tip.text(lang).to_owned()));
         }
     }
@@ -406,6 +433,16 @@ fn append_tools(
             ChatPhrase::FilterTitle.fill(lang, &[tab_name(active, lang)])
         },
     ));
+    if style.frame == Frame::Room {
+        let (glyph, tip) = if style.folded {
+            (glyph::CHEVRON_UP, ChatPhrase::ChatTitle)
+        } else {
+            (glyph::CHEVRON_DOWN, ChatPhrase::FoldTableChat)
+        };
+        let fold = tool(commands, glyph, ChatPress::Minimise, tip.text(lang).into());
+        out.push(fold);
+        return;
+    }
     if style.frame == Frame::Lobby {
         out.push(tool(
             commands,

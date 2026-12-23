@@ -56,6 +56,7 @@ pub(super) fn fill(
             ),
         );
         style.compact = ui.compact;
+        style.folded = ui.minimised;
         style.searching = ui.history_find.is_some();
         style.presence = (!guest).then_some(if !machine.online() {
             ChatPhrase::ChatOffline

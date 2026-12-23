@@ -1,7 +1,7 @@
-//! The chat at the foot of the table: small, open from the start, on the
-//! table's own tab. It stands in the free right end of the hand's band,
-//! under its own button, where nothing of the game is drawn: the hand moves
-//! aside for it, and where both do not fit it does not stand.
+//! The chat at the foot of the table: small, folded until the player takes
+//! it out, on the table's own tab. It stands in the free right end of the
+//! hand's band, under its own button, where nothing of the game is drawn: the
+//! hand moves aside for it, and where both do not fit it does not stand.
 //!
 //! It never takes the keys by itself. A press into its field or one of the
 //! chat's keys does, and `Esc` gives them back.

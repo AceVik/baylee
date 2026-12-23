@@ -42,14 +42,15 @@ pub fn store_is_open() -> bool {
     OPEN.load(Ordering::Acquire)
 }
 
-/// How the player left the chat at the foot of the table. Stored by name.
+/// How the player left the chat at the foot of the table: folded until they
+/// take it out. Stored by name.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TableChat {
     /// It stands beside the hand.
-    #[default]
     Open,
     /// Folded away: only its button is there, with a count.
+    #[default]
     Folded,
 }
 
@@ -58,6 +59,12 @@ impl TableChat {
     #[must_use]
     pub fn is_open(&self) -> bool {
         *self == Self::Open
+    }
+
+    /// Whether it is folded, as it is before anybody took it out.
+    #[must_use]
+    pub fn is_folded(&self) -> bool {
+        *self == Self::Folded
     }
 }
 
@@ -164,9 +171,9 @@ pub struct ClientSettings {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chat_window_at: Option<ChatWindowPlace>,
     /// The chat at the foot of the table (`crate::hud::hand_leaves_room`):
-    /// it stands open until the player folds it away, and stays folded at
-    /// the next table.
-    #[serde(default, skip_serializing_if = "TableChat::is_open")]
+    /// folded until the player takes it out, and then open at the next table
+    /// too, until they fold it again.
+    #[serde(default, skip_serializing_if = "TableChat::is_folded")]
     pub table_chat: TableChat,
     /// Where the stack panel was dragged to on this device (the owner,
     /// 16.12.2026); `None` keeps it in its column under the report button,
@@ -367,7 +374,7 @@ impl Default for ClientSettings {
             zone_view: baylee_client_core::browser::ViewMode::default(),
             chat_window: None,
             chat_window_at: None,
-            table_chat: TableChat::Open,
+            table_chat: TableChat::Folded,
             stack_panel_at: None,
             last_username: String::new(),
             gateways: Vec::new(),
