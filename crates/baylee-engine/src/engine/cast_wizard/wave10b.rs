@@ -503,7 +503,7 @@ fn assemble_segment_steps(
         baylee_core::ids::SeatSet,
         Option<baylee_cards_dsl::TargetReq>,
     )> = Vec::with_capacity(2 + obj.extra_target_instances().len());
-    stream.push((obj.targets.clone(), first_players, obj.target_req));
+    stream.push((obj.targets.clone(), first_players, obj.target_req()));
     stream.push((
         SmallVec::from_slice(obj.second_targets()),
         obj.second_target_players(),

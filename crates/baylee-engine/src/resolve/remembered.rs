@@ -378,7 +378,7 @@ pub(super) fn exec_capture_affected(
     then: &'static [Effect],
     op: Effect,
 ) -> Option<Pending> {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     let top_matches = res
         .subject
         .capture_frames
@@ -501,7 +501,7 @@ pub(super) fn exec_capture_matching(
     then: &'static [Effect],
     op: Effect,
 ) -> Option<Pending> {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     let top_matches = res
         .subject
         .capture_frames
@@ -556,7 +556,7 @@ pub(super) fn exec_remember_targets_then(
     then: &'static [Effect],
     op: Effect,
 ) -> Option<Pending> {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     let top_matches = res
         .subject
         .capture_frames
@@ -648,7 +648,7 @@ pub(super) fn exec_for_each_remembered(
     effects: &'static [Effect],
     op: Effect,
 ) -> Option<Pending> {
-    let after_len = res.effects.len().saturating_sub(res.pc + 1);
+    let after_len = res.instructions_left();
     let resuming = res
         .subject
         .repeat_frames

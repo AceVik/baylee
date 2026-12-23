@@ -83,6 +83,10 @@ use super::*;
 /// `Clash of the Eikons` puts a lore counter on one target Saga of its
 /// controller's; `clash_of_the_eikons_advances_a_saga_short_of_its_last_chapter`
 /// has the AI answer that target.
+/// `Satsuki, the Living Lore` puts a lore counter on each Saga its controller
+/// has, with no target, so `clock_score` is not asked and the agent leaves
+/// the ability alone:
+/// `the_ai_leaves_satsukis_unread_lore_counters_alone_and_they_reach_own_sagas_only`.
 ///
 /// The two assertions above the list are what make it mean something.
 /// `signed` proves the walk reaches real `AddCounter` effects at all — the
@@ -105,6 +109,7 @@ fn only_the_named_cards_put_a_lore_or_time_counter_on_anything() {
         "Maelstrom Djinn",
         "Mind Unbound",
         "Myth Realized",
+        "Satsuki, the Living Lore",
         "Scroll of the Masters",
         "Soultether Golem",
         "The Moment",

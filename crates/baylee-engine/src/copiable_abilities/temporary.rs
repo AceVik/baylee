@@ -195,7 +195,7 @@ fn copy_decisions(object: &mut GameObject, original: &GameObject) {
     object.modes = original.modes;
     object.chosen_player = original.chosen_player;
     object.targets.clone_from(&original.targets);
-    object.target_req = original.target_req;
+    object.set_target_req(original.target_req());
     object.target_players = original.target_players;
     object.second.clone_from(&original.second);
 }

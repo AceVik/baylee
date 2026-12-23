@@ -320,6 +320,10 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   blocking (CR 603.10a). Before, there was no number, no question and no
 ///   such blocker. A card exiled with time counters by something else than
 ///   its own suspend action is shown as suspended (CR 702.62b).
+///   A capture, a repetition or a change of target group inside a branch of
+///   another one keeps its own place, so Last Light of Durin's Day searches
+///   for its Dragon once it is sacrificed. Before, the inner one ended the
+///   outer one and did nothing.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

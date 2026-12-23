@@ -133,7 +133,7 @@ pub(crate) fn stack_walls(object: &GameObject) -> bool {
         })
         .unwrap_or_default();
     walls3(
-        object.target_req.or(inherited.0),
+        object.target_req().or(inherited.0),
         object.second_target_req().or(inherited.1),
         object.third_target_req().or(inherited.2),
     )
