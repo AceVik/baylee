@@ -1598,7 +1598,7 @@ without drawing cards, simulating turns or consulting outcomes.
 
 ```bash
 cargo test --locked -p baylee-train --features deck-lab --bin deck_lab -- \
-  training_mana_support training_entry_support --ignored --nocapture
+  training_mana_support training_entry_support training_lord_support --ignored --nocapture
 ```
 
 The second check measures shared creature types and printed entry
@@ -1608,6 +1608,14 @@ same source. The shared-type report includes spare copies of the source
 and also counts lists with a match between distinct card identities.
 It uses the same printed creature types as the hand probe, including
 changeling. No validation or test decks enter either count.
+
+The third check looks for an unconditional static +1/+1 bonus to other
+creatures of one subtype. It allows unrelated abilities and considers
+only our own prospective creatures. The source must have a single static
+power/toughness adjustment of the recognized form. One matching creature
+and one nonmatching creature must be available against that same source
+for a contrast. Keep this count separate from entry triggers, since an
+effect that lasts while the source remains in play need never trigger.
 
 The separate artifact probe covers pure artifacts with fixed mana costs.
 Its counts stay outside the creature totals. In the frozen E11 test,
