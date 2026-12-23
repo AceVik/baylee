@@ -375,11 +375,11 @@ fn prompt_headlines_are_written_for_a_player_not_a_developer() {
     });
     assert_eq!(
         i.prompt().headline(Lang::En, Turn::Mine, None, false),
-        "Replicate {U}: pay it how many times? (0–2)"
+        "Additional cost {U}: pay it how many times? (0–2)"
     );
     assert_eq!(
         i.prompt().headline(Lang::De, Turn::Mine, None, false),
-        "Reproduktion {U}: wie oft zahlen? (0–2)"
+        "Zusätzliche Kosten {U}: wie oft zahlen? (0–2)"
     );
 
     let i = interaction(Pending::YesNo {

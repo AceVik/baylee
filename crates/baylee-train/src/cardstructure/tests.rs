@@ -117,6 +117,10 @@ fn flip_omen_and_meld_partner_appear_only_when_set() {
             meld_partner: Some("Partner"),
             ..FaceDef::DEFAULT
         },
+        FaceDef {
+            chosen_costs: &[baylee_cards_dsl::ChosenCost::CreatureType],
+            ..FaceDef::DEFAULT
+        },
     ] {
         let id = face.tree(&mut f);
         assert_eq!(children(&f, id), children(&f, plain) + 1);

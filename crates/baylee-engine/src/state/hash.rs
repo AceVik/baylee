@@ -1649,6 +1649,11 @@ fn hash_spell_source_decisions(h: &mut Hasher, source: &crate::object::GameObjec
         } else if matches!(rider, crate::object::Rider::Emerged) {
             h.u8(255);
             h.u16(1101);
+        } else if let crate::object::Rider::CostPaidTimes(at, times) = rider {
+            h.u8(255);
+            h.u16(1260);
+            h.u8(*at);
+            h.u8(*times);
         }
     }
     source.replicated.hash(h);
@@ -2614,6 +2619,17 @@ fn hash_cast_keyword_rider(h: &mut Hasher, rider: &crate::object::Rider) {
         crate::object::Rider::HasDealtDamage => {
             h.u8(255);
             h.u16(1103);
+        }
+        // --- d2-4 (23.12.2026) ---
+        crate::object::Rider::CostPaidTimes(at, times) => {
+            h.u8(255);
+            h.u16(1260);
+            h.u8(*at);
+            h.u8(*times);
+        }
+        crate::object::Rider::TypeChosenToCast => {
+            h.u8(255);
+            h.u16(1261);
         }
         crate::object::Rider::UnearthAbility => {
             h.u8(255);
@@ -3692,6 +3708,17 @@ fn hash_object(h: &mut Hasher, obj: &GameObject) {
             Rider::HasDealtDamage => {
                 h.u8(255);
                 h.u16(1103);
+            }
+            // --- d2-4 (23.12.2026) ---
+            Rider::CostPaidTimes(at, times) => {
+                h.u8(255);
+                h.u16(1260);
+                h.u8(*at);
+                h.u8(*times);
+            }
+            Rider::TypeChosenToCast => {
+                h.u8(255);
+                h.u16(1261);
             }
             Rider::UnearthAbility => {
                 h.u8(255);

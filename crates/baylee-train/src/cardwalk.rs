@@ -299,6 +299,9 @@ pub fn walk_card(def: &CardDef) -> Walk {
             "mandatory_additional_costs",
             &format!("{:?}", face.mandatory_additional_costs),
         );
+        if !face.chosen_costs.is_empty() {
+            w.read("chosen_costs", &format!("{:?}", face.chosen_costs));
+        }
         w.read("enter_modifiers", &format!("{:?}", face.enter_modifiers));
         w.read("prototype", &format!("{:?}", face.prototype));
         w.read("emerge", &format!("{:?}", face.emerge));

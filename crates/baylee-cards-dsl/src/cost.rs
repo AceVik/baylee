@@ -625,3 +625,49 @@ impl Cost {
         parts: &[CostPart::TapSelf],
     };
 }
+
+// --- d2-4: additional costs answered with more than yes or no ---
+
+/// An additional cost the caster answers with more than yes or no while the
+/// spell is announced (CR 601.2b): how many objects pay it, how often it is
+/// paid, or a choice that costs nothing by itself (CR 118.8).
+///
+/// The entries of [`crate::FaceDef::chosen_costs`] are asked in printed
+/// order, before X and before the targets, because the price and the number
+/// of targets may depend on the answers (CR 601.2c, 601.2f).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum ChosenCost {
+    /// "You may exile any number of white cards from your hand": the objects
+    /// are named together and each pays `each` once.
+    AnyNumber {
+        /// What one object pays. It has to name an object: a sacrifice, a
+        /// tap, an exile from hand.
+        each: CostPart,
+        /// How much generic mana each object takes off the spell's cost
+        /// (CR 601.2f): "this spell costs {2} less to cast for each card
+        /// exiled this way".
+        less: u8,
+        /// "When you do, copy this spell for each creature sacrificed this
+        /// way", and a replicate cost (CR 702.56a) an object pays.
+        copies: bool,
+    },
+    /// "You may pay {1}{G} any number of times": how often it was paid is
+    /// [`crate::Amount::TimesCostPaid`].
+    Repeated {
+        /// What one payment is.
+        cost: Cost,
+        /// Whether the spell is copied for each payment: a replicate cost
+        /// (CR 702.56a) that is not mana alone.
+        copies: bool,
+    },
+    /// "Choose a number between 0 and 5": the spell's X.
+    Number {
+        /// The least number.
+        min: u8,
+        /// The greatest number.
+        max: u8,
+    },
+    /// "Choose a creature type": the spell's chosen type, and that of the
+    /// permanent it becomes ([`crate::Filter::MatchesChosenTypeOfSource`]).
+    CreatureType,
+}

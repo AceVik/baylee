@@ -233,6 +233,8 @@ fn copied_spell_riders(riders: &[crate::object::Rider]) -> Vec<crate::object::Ri
                     | R::BeheldCostPower(_, _, _)
                     | R::MayhemPaid
                     | R::Emerged
+                    | R::CostPaidTimes(..)
+                    | R::TypeChosenToCast
             )
         })
         .collect()
@@ -266,6 +268,12 @@ pub(super) fn copy_spell(
     let x_value = from.x_value;
     let times_kicked = from.times_kicked;
     let copied_riders = copied_spell_riders(&from.riders);
+    // A type chosen as a cost goes with the spell (CR 707.10); one a
+    // permanent chose as it entered is nothing a spell has.
+    let chosen_subtype = from.chosen_subtype.filter(|_| {
+        from.riders
+            .contains(&crate::object::Rider::TypeChosenToCast)
+    });
     let replicated = from.replicated;
     let mode_index = from.mode_index;
     let modes = from.modes;
@@ -307,6 +315,9 @@ pub(super) fn copy_spell(
         obj.chosen_player = chosen_player;
         obj.x_value = x_value;
         obj.times_kicked = times_kicked;
+        if chosen_subtype.is_some() {
+            obj.chosen_subtype = chosen_subtype;
+        }
         obj.replicated = replicated;
         obj.mode_index = mode_index;
         obj.modes = modes;

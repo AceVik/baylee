@@ -6726,3 +6726,13 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
 - "You may reselect which player or permanent that creature is attacking" is `Effect::ReselectAttacked { creatures, players_only }` (`CR 508.7`). Write no `MayDo` around it for the "may": what the creature attacks now is among the answers. What it was declared against stays what it attacked.
 - "Until end of turn, you may activate loyalty abilities of [these] any time you could cast an instant" is `Effect::continuous` with `Modifier::MayActivateLoyaltyAsInstant`; a planeswalker that arrives later counts too.
 - "Choose one. If you control a commander as you cast this spell, you may choose both instead" is `ModeCount::ONE` in the ability and the higher count in the face: `modes_instead = Some(ModesInstead { condition, choose: ModeCount { min: 1, max: 2 } })`. The condition is asked as the modes are chosen and never again. "Choose both instead" without a "may" is not this.
+
+## Costs, casting and play permissions (package d2-4, 23.12.2026)
+
+- An additional cost answered with more than yes or no is `FaceDef::chosen_costs: &[ChosenCost]`. It is asked in printed order while the spell is announced, before X and before the targets (`CR 601.2b`):
+  - "you may exile any number of white cards from your hand. This spell costs {2} less to cast for each card exiled this way" is `ChosenCost::AnyNumber { each: CostPart::ExileFromHand(&WHITE_CARD), less: 2, copies: false }`. What was exiled is not X.
+  - "you may sacrifice one or more creatures. When you do, copy this spell for each" and "Replicate—Tap an untapped Dalek you control" are the same with `copies: true`.
+  - "you may pay {1}{G} any number of times" and "Replicate—Pay {E}{E}{E}" are `ChosenCost::Repeated { cost, copies }`. How often one was paid is `Amount::TimesCostPaid(n)`, `n` its place in the list; it may count targets (`TargetReq::exactly_amount`). At most two repeated costs, and they come first in the list. A replicate cost of mana alone stays `FaceDef::replicate`.
+  - "choose a number between 0 and 5" is `ChosenCost::Number { min, max }`, read as `Amount::X`; "choose a creature type" is `ChosenCost::CreatureType`, read as `Filter::MatchesChosenTypeOfSource`.
+- "You may play up to two of those cards until the end of your next turn" is `PlayWindow::ThroughYourNextTurnUpTo(2)` in the permission the exiling effect grants; the cards of one resolution share the count. "Until you exile another card with this artifact" is `PlayWindow::UntilAnotherExiledWithSource`.
+- "Mana value less than X" is `Filter::And(&[Filter::CmcAtMostX, Filter::Not(&Filter::CmcExactlyX)])`.

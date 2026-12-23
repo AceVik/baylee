@@ -326,11 +326,31 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 self.awaiting_answer = true;
                 WizardStep::Yield(Ok(()))
             }
+            WizardStage::ChosenCost => {
+                let mut wizard = wizard;
+                let question = self.ask_chosen_cost(&mut wizard);
+                if question.is_none() {
+                    wizard.stage = WizardStage::XValue;
+                }
+                self.cast_wizard = Some(wizard);
+                let Some(question) = question else {
+                    return WizardStep::Continue;
+                };
+                self.pending = question;
+                self.awaiting_answer = true;
+                WizardStep::Yield(Ok(()))
+            }
             WizardStage::XValue => {
                 if wizard.option == Some(CastModeKind::Emerge) && wizard.emerge_sacrifice.is_none()
                 {
                     let mut wizard = wizard;
                     wizard.stage = WizardStage::EmergeSacrifice;
+                    self.cast_wizard = Some(wizard);
+                    return WizardStep::Continue;
+                }
+                if wizard.owes_a_chosen_cost(self.wizard_face(&wizard)) {
+                    let mut wizard = wizard;
+                    wizard.stage = WizardStage::ChosenCost;
                     self.cast_wizard = Some(wizard);
                     return WizardStep::Continue;
                 }
@@ -1527,12 +1547,13 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     if convoke || improvise {
                         // Convoke's creatures and improvise's artifacts
                         // (CR 702.126a), each permanent once.
-                        let sources = crate::casting::tap_to_pay_sources_for(
+                        let mut sources = crate::casting::tap_to_pay_sources_for(
                             &self.state,
                             convoke,
                             improvise,
                             wizard.player,
                         );
+                        sources.retain(|&id| !wizard.names_for_a_chosen_cost(id));
                         let left = wizard_total_cost(face, &wizard).with_less_generic(
                             u32::try_from(wizard.delve_exiles.len()).unwrap_or(u32::MAX),
                         );
@@ -1580,14 +1601,15 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     self.state
                         .battlefield_seen()
                         .filter(|id| {
-                            self.state.object(*id).is_some_and(|o| {
-                                o.controller == wizard.player
-                                    && o.characteristics()
-                                        .types
-                                        .contains(baylee_core::types::TypeSet::CREATURE)
-                                    && !o.status.contains(crate::object::Status::TAPPED)
-                                    && o.characteristics().power.unwrap_or(0) > 0
-                            })
+                            !wizard.names_for_a_chosen_cost(*id)
+                                && self.state.object(*id).is_some_and(|o| {
+                                    o.controller == wizard.player
+                                        && o.characteristics()
+                                            .types
+                                            .contains(baylee_core::types::TypeSet::CREATURE)
+                                        && !o.status.contains(crate::object::Status::TAPPED)
+                                        && o.characteristics().power.unwrap_or(0) > 0
+                                })
                         })
                         .collect()
                 } else {
@@ -1643,6 +1665,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         && Some(*id) != wizard.emerge_sacrifice
                         && Some(*id) != wizard.returned
                         && !wizard.cost_objects.contains(id)
+                        && !wizard.names_for_a_chosen_cost(*id)
                 });
                 if matches!(part, CostPart::Forage) {
                     super::super::cost_wizard::prune_incomplete_forage_graveyard(

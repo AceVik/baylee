@@ -438,6 +438,7 @@ pub(crate) fn amount_with_event_amount(
         Amount::TimesKicked => state
             .object(this)
             .map_or(0, |object| u32::from(object.times_kicked)),
+        Amount::TimesCostPaid(at) => state.object(this).map_or(0, |spell| spell.times_cost_paid(*at)),
         Amount::XIfSourceWasForetold { otherwise } => {
             if state.object(this).is_some_and(|object| {
                 object

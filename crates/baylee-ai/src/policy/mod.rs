@@ -16,12 +16,14 @@ use baylee_view::{CardIdentity, PlayerView};
 
 use crate::HeuristicAgent;
 
+mod chosen_costs;
 mod full_casts;
 mod library_exile;
 mod mana_effects;
 mod x_exact;
 mod x_targets;
 
+pub(crate) use chosen_costs::less_named;
 pub(crate) use full_casts::{pay_owed_full, pays_phyrexian_with_life};
 
 #[cfg(test)]
@@ -4565,7 +4567,7 @@ fn spell_cost(view: &PlayerView, id: ObjectId, face: &FaceDef) -> baylee_core::m
     if face.delve {
         cost = less_delve(view, id, cost);
     }
-    cost
+    less_named(view, id, face, cost)
 }
 
 /// The price a spell is planned toward, and whether it has to be floating

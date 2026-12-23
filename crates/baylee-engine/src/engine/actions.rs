@@ -782,6 +782,23 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 }
                 // Casting numbers are distinguished by the stage: X, multikicker
                 // and replicate payments, and each announced damage share.
+                if let Some(wizard) = self.cast_wizard.as_deref()
+                    && wizard.stage == cast_wizard::WizardStage::ChosenCost
+                {
+                    let answer = if matches!(
+                        self.pending,
+                        Pending::ChooseNumber {
+                            reason: crate::choice::NumberPrompt::Replicate { .. },
+                            ..
+                        }
+                    ) {
+                        cast_wizard::CostAnswer::Times(u8::try_from(n).unwrap_or(u8::MAX))
+                    } else {
+                        cast_wizard::CostAnswer::Number(n)
+                    };
+                    self.answer_chosen_cost(answer);
+                    return Ok(());
+                }
                 let mut wizard = self.cast_wizard.take().expect("wizard active");
                 if wizard.stage == cast_wizard::WizardStage::DivideDamage {
                     wizard.division.push(n);
@@ -2069,6 +2086,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             (Pending::ChooseSubtype { player: p, .. }, PlayerAction::ChooseSubtype(subtype))
                 if *p == player =>
             {
+                if self
+                    .cast_wizard
+                    .as_ref()
+                    .is_some_and(|w| w.stage == cast_wizard::WizardStage::ChosenCost)
+                {
+                    self.answer_chosen_cost(cast_wizard::CostAnswer::Type(subtype));
+                    return Ok(());
+                }
                 if self.answer_two_land_types(subtype) {
                     return Ok(());
                 }
@@ -2958,6 +2983,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 }
                 if let Some(result) = self.answer_effect_play(player, &objects) {
                     return result;
+                }
+                if self
+                    .cast_wizard
+                    .as_ref()
+                    .is_some_and(|w| w.stage == cast_wizard::WizardStage::ChosenCost)
+                {
+                    self.answer_chosen_cost(cast_wizard::CostAnswer::Objects(objects));
+                    return Ok(());
                 }
                 // Wizard path: emerge permanent chosen at announcement (`CR 702.119c`).
                 if self

@@ -976,6 +976,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         // Last, as `additional_card_costs_for` asks them, so the nth answer
         // pays the nth part. Like buyback they leave the receipt alone: an
         // imposed Swamp is no "sacrificed creature" (CR 607.2i).
+        self.pay_chosen_costs(wizard, &mut graveyard_batch)?;
         for part in &imposed {
             graveyard_batch.before_part(&mut self.state, part);
             let chosen = cost_objects
@@ -1137,7 +1138,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                 obj.riders
                     .push(crate::object::Rider::KickedMask(wizard.kicked_mask));
             }
-            obj.replicated = wizard.replicated;
+            obj.replicated = wizard
+                .replicated
+                .saturating_add(wizard.chosen_costs_copies(face));
+            wizard.write_chosen_costs(obj);
             obj.alt_cast = matches!(
                 wizard.option,
                 Some(CastModeKind::Alternative(_) | CastModeKind::Emerge)
@@ -1393,6 +1397,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .then(|| phyrexian_life(wizard) / 2)
             .and_then(|symbols| u8::try_from(symbols).ok())
             .filter(|&symbols| symbols > 0);
+        self.state.use_play_permission(player, card);
         self.state
             .move_object(card, ZoneLocation::Stack, ZonePosition::Top, Cause::Spell)?;
         if given_up {

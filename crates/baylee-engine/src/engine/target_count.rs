@@ -21,6 +21,7 @@ impl CastWizard {
         CastFacts {
             bargained: self.bargained,
             gift_promised: self.gift_recipient.is_some(),
+            times_paid: self.times_costs_paid(),
         }
     }
 }

@@ -1973,7 +1973,11 @@ impl Interaction {
         let Pending::ChooseNumber {
             min,
             max,
-            reason: NumberPrompt::X | NumberPrompt::Multikicker { .. } | NumberPrompt::Squad { .. },
+            reason:
+                NumberPrompt::X
+                | NumberPrompt::Multikicker { .. }
+                | NumberPrompt::Replicate { .. }
+                | NumberPrompt::Squad { .. },
             ..
         } = &mut self.pending
         else {

@@ -593,6 +593,11 @@ impl HeuristicAgent {
                 total,
                 ..
             } => {
+                if let Some(objects) =
+                    self.name_for_chosen_cost(view, context, &options, (min, max), prompt)
+                {
+                    return PlayerAction::ChooseObjects { objects };
+                }
                 // A total the question states (crew's power, CR 702.122a) is
                 // a price the seat already chose to pay: the fewest cards
                 // that reach it, by the weights the engine counts.
@@ -983,7 +988,10 @@ impl HeuristicAgent {
                 // Every payment the engine offers: it bounded the count by
                 // what the floating pool pays beside the rest of the cast,
                 // and each payment is the spell once more (CR 702.56a).
-                baylee_engine::choice::NumberPrompt::Replicate { .. } => max,
+                // One paid beside a replicate cost of mana is read on its own.
+                baylee_engine::choice::NumberPrompt::Replicate { cost } => {
+                    self.times_to_pay(view, context, cost, min, max)
+                }
                 baylee_engine::choice::NumberPrompt::Multikicker { cost } => {
                     policy::multikicks(view, context, cost, min, max)
                 }
@@ -2028,7 +2036,9 @@ pub fn spell_mandatory_mana_floor(
         })
 }
 
-/// `cost` less what the graveyard pays, where `card` has delve (CR 702.66a).
+/// `cost` less what the graveyard pays, where `card` has delve (CR 702.66a),
+/// and less what the creatures it may be cast with take off it
+/// (`FaceDef::chosen_costs`).
 /// Apart from [`spell_price`] because that price is `LegalActions`', and delve
 /// is read off the card and the view.
 #[must_use]
@@ -2038,14 +2048,17 @@ pub fn less_delve(
     card: baylee_view::CardIdentity,
     cost: baylee_core::mana::ManaCost,
 ) -> baylee_core::mana::ManaCost {
-    let delve = baylee_cards::by_index(card.index)
+    let Some(face) = baylee_cards::by_index(card.index)
         .and_then(|def| def.faces.get(usize::from(card.face)).or(def.faces.first()))
-        .is_some_and(|face| face.delve);
-    if delve {
+    else {
+        return cost;
+    };
+    let cost = if face.delve {
         policy::less_delve(view, id, cost)
     } else {
         cost
-    }
+    };
+    policy::less_named(view, id, face, cost)
 }
 
 /// Whether `id` (`card`) is worth tapping lands for right now: the engine

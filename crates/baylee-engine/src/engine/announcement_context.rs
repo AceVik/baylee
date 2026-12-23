@@ -13,6 +13,7 @@ fn settled_x(wizard: &CastWizard) -> Option<u32> {
         | WizardStage::ManaPermission
         | WizardStage::EmergeSacrifice
         | WizardStage::XValue
+        | WizardStage::ChosenCost
         | WizardStage::KickerX => None,
         WizardStage::Kicker
         | WizardStage::OptionalCost

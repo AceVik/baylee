@@ -124,6 +124,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             paying.player,
                             paying.card,
                         );
+                        // What was named for a chosen cost is off the total
+                        // already, and nothing more will be named.
+                        let red = red.saturating_sub(super::chosen_cost_reduction(
+                            &self.state,
+                            face,
+                            paying.player,
+                            paying.card,
+                        ));
                         cost = casting::keyword_priced_for(
                             &self.state,
                             paying.card,
@@ -462,6 +470,7 @@ impl CastWizard {
             awaken_parts: self.awaken_parts,
             route_extra_parts,
             splice_parts,
+            repeated: self.times_costs_paid(),
         }
     }
 }

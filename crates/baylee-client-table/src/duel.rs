@@ -585,6 +585,12 @@ impl Duel {
         let kick = match *reason {
             baylee_engine::choice::NumberPrompt::X => None,
             baylee_engine::choice::NumberPrompt::Multikicker { cost } => Some(cost),
+            // A cost that is not mana is bounded by the engine alone.
+            baylee_engine::choice::NumberPrompt::Replicate { cost }
+                if cost != baylee_core::mana::ManaCost::ZERO =>
+            {
+                Some(cost)
+            }
             _ => return None,
         };
         // The caster's own pool and lands, which are the controlled player's

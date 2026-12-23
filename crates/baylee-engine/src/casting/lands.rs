@@ -777,6 +777,7 @@ pub(super) fn play_land_with_timing(
     {
         land_rider = super::consume_alt_cast_land_allowance(state, player, card);
     }
+    state.use_play_permission(player, card);
     state.players[player.get() as usize].lands_played_this_turn += 1;
     {
         let obj = state.object_mut(card).expect("validated");

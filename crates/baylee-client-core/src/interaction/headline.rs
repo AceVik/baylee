@@ -731,6 +731,10 @@ fn number_line(
             Phrase::ChooseVariableEnergy.fill(lang, &[&min, &max])
         }
         NumberPrompt::VariableLifePayment => Phrase::ChooseVariableLife.fill(lang, &[&min, &max]),
+        // Three energy, or anything else that is not mana.
+        NumberPrompt::Replicate { cost } if cost == baylee_core::mana::ManaCost::ZERO => {
+            Phrase::CostHowOften.fill(lang, &[&min, &max])
+        }
         NumberPrompt::Replicate { cost } => {
             Phrase::ReplicateHowOften.fill(lang, &[&cost.to_string(), &min, &max])
         }

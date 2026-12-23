@@ -4,6 +4,7 @@
 use super::*;
 
 mod abolish;
+mod abolish_whole;
 mod absorb;
 mod aerial_predation;
 mod afflict;

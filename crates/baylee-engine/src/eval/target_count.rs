@@ -21,6 +21,9 @@ pub(crate) struct CastFacts {
     pub bargained: bool,
     /// Its gift is promised.
     pub gift_promised: bool,
+    /// How often each of its repeated costs is paid
+    /// (`baylee_cards_dsl::Amount::TimesCostPaid`).
+    pub times_paid: [u8; crate::engine::cast_wizard::REPEATED_COSTS],
 }
 
 /// What is known when targets are chosen, beside the game itself.
@@ -73,6 +76,9 @@ pub(crate) fn span(
                 cast: Some(CastFacts {
                     gift_promised,
                     bargained: false,
+                    // As with X: not once, or as often as anybody likes.
+                    times_paid: [if x == 0 { 0 } else { u8::MAX };
+                        crate::engine::cast_wizard::REPEATED_COSTS],
                 }),
             },
         )
@@ -108,6 +114,9 @@ fn count(amount: &Amount, state: &GameState, known: &Announcement) -> u32 {
                 otherwise
             };
             count(branch, state, known)
+        }
+        Amount::TimesCostPaid(at) if let Some(cast) = known.cast => {
+            u32::from(cast.times_paid.get(usize::from(*at)).copied().unwrap_or(0))
         }
         other => amounts::amount_with_event_amount(
             other,

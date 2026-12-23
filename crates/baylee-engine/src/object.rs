@@ -1506,6 +1506,16 @@ pub enum Rider {
     /// ([`baylee_cards_dsl::Filter::HasDealtDamage`]). Written only while
     /// `PerTurn::track_has_dealt_damage` says a card in the game asks.
     HasDealtDamage,
+    // --- d2-4 (23.12.2026) ---
+    /// The spell's repeated additional cost at this place of
+    /// [`baylee_cards_dsl::FaceDef::chosen_costs`] was paid this many times
+    /// ([`baylee_cards_dsl::Amount::TimesCostPaid`]). A copy of the spell has
+    /// it too (CR 707.10).
+    CostPaidTimes(u8, u8),
+    /// Its `chosen_subtype` was chosen as the spell was cast
+    /// ([`baylee_cards_dsl::ChosenCost::CreatureType`]), so it ends with the
+    /// permanent the spell became (CR 400.7).
+    TypeChosenToCast,
 }
 
 /// What ends an "exile … until …" (CR 610.3), as [`Rider::Linked`] carries
@@ -1691,6 +1701,8 @@ impl Rider {
             | Self::MayhemPaid
             | Self::Emerged
             | Self::HasDealtDamage
+            | Self::CostPaidTimes(..)
+            | Self::TypeChosenToCast
             | Self::UnearthAbility
             | Self::EvokedGrant
             | Self::GrantDeathExileAndGainLife(_)
@@ -3154,6 +3166,19 @@ impl GameObject {
         self.riders
             .retain(|rider| !matches!(rider, Rider::ChosenCardType(_)));
         self.riders.push(Rider::ChosenCardType(card_type));
+    }
+
+    /// How many times the repeated cost at this place of
+    /// [`baylee_cards_dsl::FaceDef::chosen_costs`] was paid for this spell.
+    #[must_use]
+    pub fn times_cost_paid(&self, at: u8) -> u32 {
+        self.riders
+            .iter()
+            .find_map(|rider| match rider {
+                Rider::CostPaidTimes(place, times) if *place == at => Some(u32::from(*times)),
+                _ => None,
+            })
+            .unwrap_or(0)
     }
 
     /// The second basic land type chosen as this permanent entered

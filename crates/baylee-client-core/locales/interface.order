@@ -1144,6 +1144,7 @@ CombatDamageShare
 CombatDamageShareNamed
 CombatDamageTrample
 ReplicateHowOften
+CostHowOften
 MultikickerHowOften
 SquadHowOften
 EchoesRunWorkshop

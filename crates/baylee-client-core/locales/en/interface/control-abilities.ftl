@@ -332,9 +332,13 @@ NameChosenHint = “{ $name }” is chosen: press Enter, or click it, to name it
 # Arguments: position, total, remaining, min, max
 DamageShare = Damage to target { $position } of { $total }, { $remaining } left to divide ({ $min }–{ $max })
 
-# Replicate $cost: pay it how many times? ($min–$max)
+# Additional cost $cost: pay it how many times? ($min–$max), replicate too
 # Arguments: cost, min, max
-ReplicateHowOften = Replicate { $cost }: pay it how many times? ({ $min }–{ $max })
+ReplicateHowOften = Additional cost { $cost }: pay it how many times? ({ $min }–{ $max })
+
+# The same for a cost that is not mana (three energy)
+# Arguments: min, max
+CostHowOften = Additional cost: pay it how many times? ({ $min }–{ $max })
 
 # Multikicker $cost: pay it how many times? ($min–$max)
 # Arguments: cost, min, max

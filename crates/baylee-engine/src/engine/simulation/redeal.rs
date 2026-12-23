@@ -742,6 +742,8 @@ const fn rider_object(rider: &Rider) -> Option<ObjectId> {
         | Rider::MayhemPaid
         | Rider::Emerged
         | Rider::HasDealtDamage
+        | Rider::CostPaidTimes(..)
+        | Rider::TypeChosenToCast
         | Rider::UnearthAbility
         | Rider::ChosenMode(_)
         | Rider::PlayerChosenMode(_, _)

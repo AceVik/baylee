@@ -714,6 +714,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     {
                         cost = cost.combine_n(&squad.mana, u32::from(wizard.squad));
                     }
+                    if let Some(f) = def.faces.get(face) {
+                        cost = wizard.with_repeated_costs(f, cost);
+                    }
                     cost
                 }),
             life_x: def

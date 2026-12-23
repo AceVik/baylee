@@ -85,7 +85,7 @@ fn fields_code(fields: &Fields, label: &str, target: &str, is_enum: bool) -> (St
             .unwrap();
             continue;
         }
-        if label == "FaceDef" && ["morph_parts"].contains(&field.as_str()) {
+        if label == "FaceDef" && ["morph_parts", "chosen_costs"].contains(&field.as_str()) {
             writeln!(
                 present_only,
                 "if !self.{field}.is_empty() {{ children.push(b.field(\"{label}.{field}\", {access})); }}"

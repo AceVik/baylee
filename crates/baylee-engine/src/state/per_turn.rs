@@ -889,6 +889,19 @@ pub enum PlayLifetime {
     AnyColorWhileExiled,
     /// Battlefield-source permission that also grants `ManaSpending::ANY_COLOR` (CR 609.4b).
     AnyColorSourceOnBattlefield(baylee_core::ids::DamageSourceRef),
+    /// Turn-bounded, for `left` more of the cards the spell or ability `by`
+    /// exiled ([`baylee_cards_dsl::PlayWindow::ThroughYourNextTurnUpTo`]).
+    Among {
+        /// When it expires unused.
+        window: baylee_cards_dsl::PlayWindow,
+        /// The spell or ability on the stack that exiled the cards.
+        by: baylee_core::ids::DamageSourceRef,
+        /// How many of them may still be played.
+        left: u8,
+    },
+    /// Until its player exiles another card with this source
+    /// ([`baylee_cards_dsl::PlayWindow::UntilAnotherExiledWithSource`]).
+    UntilNextWith(baylee_core::ids::DamageSourceRef),
 }
 
 impl PlayLifetime {
@@ -906,6 +919,7 @@ impl PlayLifetime {
             (W::WhileExiled, true) => Self::AnyColorWhileExiled,
             (W::WhileSourceOnBattlefield, false) => Self::SourceOnBattlefield(source?),
             (W::WhileSourceOnBattlefield, true) => Self::AnyColorSourceOnBattlefield(source?),
+            (W::UntilAnotherExiledWithSource, _) => Self::UntilNextWith(source?),
             (w, false) => Self::Turns(w),
             (w, true) => Self::AnyColorTurns(w),
         })
@@ -939,6 +953,10 @@ impl PlayLifetime {
             self,
             Self::Turns(baylee_cards_dsl::PlayWindow::ThisTurn)
                 | Self::AnyColorTurns(baylee_cards_dsl::PlayWindow::ThisTurn)
+                | Self::Among {
+                    window: baylee_cards_dsl::PlayWindow::ThisTurn,
+                    ..
+                }
         )
     }
 
@@ -964,6 +982,18 @@ impl PlayLifetime {
             }
             Self::AnyColorTurns(W::ThroughYourNextTurn) => {
                 *self = Self::AnyColorTurns(W::ThisTurn);
+                true
+            }
+            Self::Among {
+                window: W::ThroughYourNextTurn,
+                by,
+                left,
+            } => {
+                *self = Self::Among {
+                    window: W::ThisTurn,
+                    by,
+                    left,
+                };
                 true
             }
             _ => true,
@@ -1033,8 +1063,46 @@ impl PlayPermission {
             PlayLifetime::Turns(_)
             | PlayLifetime::AnyColorTurns(_)
             | PlayLifetime::WhileExiled
-            | PlayLifetime::AnyColorWhileExiled => self.player == player,
+            | PlayLifetime::AnyColorWhileExiled
+            | PlayLifetime::Among { .. }
+            | PlayLifetime::UntilNextWith(_) => self.player == player,
         }
+    }
+}
+
+impl super::GameState {
+    /// `player` plays `card` from where it lies: one of the cards of a
+    /// permission for so many of them is used up, and with the last one the
+    /// permission for the others ends. Asked before the card moves, while the
+    /// permission is still the card's (CR 400.7).
+    pub(crate) fn use_play_permission(&mut self, player: PlayerId, card: ObjectId) {
+        let Some(PlayPermission {
+            window: PlayLifetime::Among { by: used, .. },
+            ..
+        }) = crate::casting::play_permission(self, player, card)
+        else {
+            return;
+        };
+        self.play_permissions
+            .retain_mut(|permission| match &mut permission.window {
+                PlayLifetime::Among { by, left, .. } if *by == used => {
+                    *left = left.saturating_sub(1);
+                    *left > 0
+                }
+                _ => true,
+            });
+    }
+
+    /// `player` exiles another card with `source`: what the last one was
+    /// playable under ends.
+    pub(crate) fn end_play_until_next_with(
+        &mut self,
+        player: PlayerId,
+        source: baylee_core::ids::DamageSourceRef,
+    ) {
+        self.play_permissions.retain(|permission| {
+            permission.player != player || permission.window != PlayLifetime::UntilNextWith(source)
+        });
     }
 }
 

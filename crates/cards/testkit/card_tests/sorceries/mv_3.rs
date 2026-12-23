@@ -37,6 +37,7 @@ mod eerie_procession;
 mod eldritch_evolution;
 mod entreat_the_dead;
 mod essence_filter;
+mod exterminate;
 mod fabricate;
 mod fade_away;
 mod fallow_earth;

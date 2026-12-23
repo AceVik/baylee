@@ -339,6 +339,7 @@ mod kindred_charge;
 mod kirtar_s_wrath;
 mod kiss_of_death;
 mod kiss_of_the_amesha;
+mod liquid_fire;
 mod mass_production;
 mod mind_s_desire;
 mod mindculling;

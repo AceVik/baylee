@@ -139,8 +139,8 @@ pub use build::{
     StaticParts, TriggeredParts,
 };
 pub use cost::{
-    AltCondition, AlternativeCost, Cost, CostDeed, CostFrom, CostPart, CostReduction, CostTo,
-    MoveCost,
+    AltCondition, AlternativeCost, ChosenCost, Cost, CostDeed, CostFrom, CostPart, CostReduction,
+    CostTo, MoveCost,
 };
 pub use effect::{
     Amount, AnyPlayerCost, AttachHost, AttachmentSource, ChooseMove, ChooseZone, ColorSubject,
@@ -975,6 +975,10 @@ pub struct FaceDef {
     /// Meld partner card name (CR 701.42, CR 712.1): marks both halves of a meld
     /// pair as double-faced meld cards (`MeldPair:`).
     pub meld_partner: Option<&'static str>,
+    // --- d2-4 ---
+    /// Additional costs the caster answers with more than yes or no
+    /// ([`crate::ChosenCost`]), in printed order.
+    pub chosen_costs: &'static [crate::cost::ChosenCost],
 }
 
 impl FaceDef {
@@ -1078,6 +1082,7 @@ impl FaceDef {
         flip: false,
         omen: false,
         meld_partner: None,
+        chosen_costs: &[],
     };
 }
 

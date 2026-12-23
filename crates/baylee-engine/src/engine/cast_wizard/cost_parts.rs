@@ -117,6 +117,17 @@ fn raw_mandatory_parts(
         _ => &[],
     };
     let additional_costs = face.additional_costs;
+    let repeated_parts =
+        face.chosen_costs
+            .iter()
+            .zip(choice.repeated)
+            .flat_map(move |(cost, times)| {
+                let parts: &'static [CostPart] = match cost {
+                    baylee_cards_dsl::ChosenCost::Repeated { cost, .. } if !disguised => cost.parts,
+                    _ => &[],
+                };
+                std::iter::repeat_n(parts, usize::from(times)).flatten()
+            });
     mandatory
         .iter()
         .chain(route_parts.iter())
@@ -128,6 +139,7 @@ fn raw_mandatory_parts(
         .chain(offspring_parts.iter())
         .chain(casualty_parts.iter())
         .chain(std::iter::repeat_n(squad_parts, usize::from(choice.squad)).flatten())
+        .chain(repeated_parts)
         .chain(
             std::iter::repeat_n(
                 if disguised {
@@ -345,6 +357,9 @@ pub(crate) struct CostChoice {
     pub route_extra_parts: &'static [CostPart],
     /// Non-mana parts of spliced cards in chosen order (`CR 702.47a–c`).
     pub splice_parts: [Option<&'static [CostPart]>; 8],
+    /// How often each `ChosenCost::Repeated` is paid, by its place in
+    /// `FaceDef::chosen_costs`.
+    pub repeated: [u8; super::REPEATED_COSTS],
 }
 
 impl From<Option<CastModeKind>> for CostChoice {
@@ -378,6 +393,7 @@ impl From<Option<CastModeKind>> for CostChoice {
             awaken_parts: &[],
             route_extra_parts: &[],
             splice_parts: [None; 8],
+            repeated: [0; super::REPEATED_COSTS],
         }
     }
 }

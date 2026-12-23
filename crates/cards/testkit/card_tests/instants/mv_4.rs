@@ -31,6 +31,7 @@ mod fact_or_fiction;
 mod fanatical_fever;
 mod fell_the_profane;
 mod foil;
+mod foil_whole;
 mod force_of_vigor;
 mod gaze_of_adamaro;
 mod grab_the_reins;

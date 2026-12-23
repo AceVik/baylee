@@ -174,7 +174,19 @@ impl Amount {
                 let (a, b) = (then.least(), otherwise.least());
                 if a < b { a } else { b }
             }
+            // "Destroy target artifact. For each additional {1}{R} you paid,
+            // destroy another target artifact."
+            Self::Plus { base, offset } if base.counts_costs_paid() => *offset,
             _ => 0,
+        }
+    }
+
+    /// Whether this is how often repeated costs are paid and nothing else.
+    const fn counts_costs_paid(&self) -> bool {
+        match self {
+            Self::TimesCostPaid(_) => true,
+            Self::Sum { left, right } => left.counts_costs_paid() && right.counts_costs_paid(),
+            _ => false,
         }
     }
 
@@ -212,7 +224,8 @@ impl Amount {
             | Self::TotalCountersOnSource
             | Self::DistinctColorsAmong(_)
             | Self::OpponentsAttackedThisTurn
-            | Self::CreaturesDiedThisTurn => true,
+            | Self::CreaturesDiedThisTurn
+            | Self::TimesCostPaid(_) => true,
             Self::CountOf { zone, .. } => zone_is_known(*zone),
             Self::ControlledCount { who, .. }
             | Self::Devotion { who, .. }

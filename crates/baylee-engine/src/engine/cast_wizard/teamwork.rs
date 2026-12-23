@@ -45,7 +45,7 @@ fn teamwork_needed(face: &'static baylee_cards_dsl::FaceDef, choice: impl Into<C
 }
 
 /// Whether something besides mana may pay for this spell, chosen later.
-fn pays_beside_mana(
+pub(super) fn pays_beside_mana(
     state: &GameState,
     player: PlayerId,
     card: ObjectId,
@@ -60,8 +60,9 @@ fn pays_beside_mana(
 
 impl CastWizard {
     /// Whether an earlier answer of this cast already spends `id`.
-    fn spends(&self, id: ObjectId) -> bool {
+    pub(super) fn spends(&self, id: ObjectId) -> bool {
         self.convoke_taps.contains(&id)
+            || self.names_for_a_chosen_cost(id)
             || self.harmonize_tap == Some(id)
             || self.returned == Some(id)
             || self.emerge_sacrifice == Some(id)
@@ -118,7 +119,9 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         })
     }
 
-    /// The creatures this cast has named for its teamwork cost.
+    /// The creatures this cast has named for its teamwork cost, and what it
+    /// has named for a chosen cost that needs it as it is
+    /// (`FaceDef::chosen_costs`).
     fn named_for_teamwork(&self, wizard: &CastWizard) -> SmallVec<[ObjectId; 4]> {
         let face = self.wizard_face(wizard);
         wizard_cost_parts(face, wizard.cost_choice())
@@ -126,6 +129,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .zip(&wizard.evidence_exiles)
             .filter(|(part, _)| matches!(part, CostPart::Teamwork(_)))
             .flat_map(|(_, group)| group.iter().copied())
+            .chain(wizard.kept_for_chosen_costs(face))
             .collect()
     }
 
@@ -142,7 +146,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         wizard: &CastWizard,
         legal: &mut crate::choice::LegalActions,
     ) {
-        if wizard.evidence_exiles.is_empty() {
+        if wizard.evidence_exiles.is_empty() && wizard.chosen_costs.is_empty() {
             return;
         }
         let named = self.named_for_teamwork(wizard);
@@ -209,7 +213,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             ..
         }) = &self.mana_window
             && wizard.player == player
-            && !wizard.evidence_exiles.is_empty()
+            && !(wizard.evidence_exiles.is_empty() && wizard.chosen_costs.is_empty())
         {
             let named = self.named_for_teamwork(wizard);
             menu.retain(|id| !named.contains(id));

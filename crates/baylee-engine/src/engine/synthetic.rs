@@ -74,6 +74,7 @@ pub fn land_face(name: &'static str) -> FaceDef {
         adventure: false,
         flip: false,
         omen: false,
+        chosen_costs: &[],
         meld_partner: None,
         dash: None,
         blitz: None,

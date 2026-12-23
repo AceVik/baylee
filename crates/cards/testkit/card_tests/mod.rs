@@ -29,6 +29,7 @@
 
 pub mod aura_kit;
 pub mod battle_damage_kit;
+pub mod cost_kit;
 pub mod draw_kit;
 pub mod island_cost_kit;
 pub mod legends_ids;

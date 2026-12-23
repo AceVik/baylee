@@ -151,9 +151,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         let (after_mana, mana_remainder) =
             after_co.with_less_mana_remainder(&adjustment.mana_reduction, false);
         let fixed = after_mana.generic_total();
+        // The offered price does not know what is named for a chosen cost, so
+        // all of it is still to come off (CR 601.2f).
+        let named = wizard.chosen_costs_less(face);
         FrozenReduction {
             total,
-            remainder: total.saturating_sub(fixed),
+            remainder: total.saturating_sub(fixed).saturating_add(named),
             colored_only_remainder,
             mana_remainder,
             allowance: casting::base_allowance(&self.state, spend_for(&self.state, wizard, face))
@@ -162,7 +165,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                     adjustment
                         .increase
                         .saturating_sub(adjustment.eligible_increase),
-                    total,
+                    total.saturating_add(named),
                 ),
         }
     }

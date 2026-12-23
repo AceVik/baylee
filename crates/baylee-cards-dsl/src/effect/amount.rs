@@ -982,6 +982,12 @@ pub enum ThisWay {
     /// way". Appended to preserve replay identities.
     GreatestRevealedManaValue,
     // --- end of lane "values" ---
+    // --- d2-4 costs ---
+    /// How many times the spell's [`crate::ChosenCost::Repeated`] at this
+    /// place of [`crate::FaceDef::chosen_costs`] was paid: "for each
+    /// additional {1}{G} you paid". Appended to preserve replay identities.
+    TimesCostPaid(u8),
+    // --- end of d2-4 costs ---
 }
 
 impl Amount {

@@ -2317,7 +2317,15 @@ impl Builder<'_, '_> {
                 "How much generic mana will you pay to assist this spell?".to_string()
             }
             NumberPrompt::Replicate { cost } => {
-                format!("How many times do you replicate it? Each copy costs {cost} more")
+                let price = if *cost == baylee_core::mana::ManaCost::ZERO {
+                    String::new()
+                } else {
+                    format!(" of {cost}")
+                };
+                format!(
+                    "How many times do you pay the spell's additional cost{price}? Its text says \
+                     what each payment does, and zero is a legal answer"
+                )
             }
             NumberPrompt::Multikicker { cost } => format!(
                 "How many times do you pay its multikicker? Each time costs {cost} more, and \
@@ -2351,6 +2359,13 @@ impl Builder<'_, '_> {
             NumberPrompt::Multikicker { cost } => self
                 .kicks_floating(cost)
                 .map_or(max, |pays| pays.clamp(min, max)),
+            // Bounded by the pool already, unless mana may still be made.
+            NumberPrompt::Replicate { cost }
+                if max >= 50 && *cost != baylee_core::mana::ManaCost::ZERO =>
+            {
+                self.kicks_floating(cost)
+                    .map_or(max, |pays| pays.clamp(min, max))
+            }
             NumberPrompt::Squad { cost, .. } if *cost != baylee_core::mana::ManaCost::ZERO => self
                 .kicks_floating(cost)
                 .map_or(max, |pays| pays.clamp(min, max)),

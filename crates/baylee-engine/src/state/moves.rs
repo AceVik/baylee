@@ -1063,6 +1063,9 @@ impl GameState {
                 // Evoke belongs to this casting too. Reanimating a card
                 // that was evoked earlier must not sacrifice it again.
                 obj.alt_cast = false;
+                if obj.riders.contains(&crate::object::Rider::TypeChosenToCast) {
+                    obj.chosen_subtype = None;
+                }
                 obj.riders.retain(|r| {
                     !matches!(
                         r,
@@ -1105,6 +1108,8 @@ impl GameState {
                             | crate::object::Rider::MayhemPaid
                             | crate::object::Rider::Emerged
                             | crate::object::Rider::HasDealtDamage
+                            | crate::object::Rider::CostPaidTimes(..)
+                            | crate::object::Rider::TypeChosenToCast
                             | crate::object::Rider::UnearthAbility
                             | crate::object::Rider::EvokedGrant
                             | crate::object::Rider::GrantDeathExileAndGainLife(_)

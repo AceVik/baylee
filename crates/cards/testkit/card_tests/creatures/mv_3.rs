@@ -74,6 +74,7 @@ mod cabal_archon;
 mod cabal_torturer;
 mod cadaverous_knight;
 mod caldera_kavu;
+mod caller_of_the_hunt;
 mod calming_licid;
 mod cantivore;
 mod capashen_templar;

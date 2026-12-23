@@ -595,7 +595,11 @@ pub fn keyword_reduction(
     } else {
         0
     };
-    base.saturating_add(wb).saturating_add(assist)
+    base.saturating_add(wb)
+        .saturating_add(assist)
+        .saturating_add(crate::engine::cast_wizard::chosen_cost_reduction(
+            state, face, player, card,
+        ))
 }
 
 /// The colours each of `taps` pays with for a spell cast from `face`: a

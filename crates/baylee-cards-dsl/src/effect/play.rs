@@ -17,6 +17,16 @@ pub enum PlayWindow {
     WhileExiled,
     /// Lasts for as long as the resolving source permanent's incarnation remains on the battlefield.
     WhileSourceOnBattlefield,
+    // --- d2-4 ---
+    /// [`Self::ThroughYourNextTurn`] for at most this many of the cards one
+    /// resolution exiled ("you may play up to two of those cards until the
+    /// end of your next turn", *March of Reckless Joy*).
+    ThroughYourNextTurnUpTo(u8),
+    /// Lasts until the player exiles another card with the same source ("you
+    /// may play it until you exile another card with this artifact",
+    /// *Unstable Amulet*), and for as long as the card stays exiled. It does
+    /// not end with the source leaving the battlefield.
+    UntilAnotherExiledWithSource,
 }
 
 /// How mana may be spent to cast a spell under an exile permission (CR 609.4b, CR 118.14).

@@ -1226,8 +1226,8 @@ pub mod prelude {
         SpellParts, StaticParts, TriggeredParts,
     };
     pub use crate::cost::{
-        AltCondition, AlternativeCost, Cost, CostDeed, CostFrom, CostPart, CostReduction, CostTo,
-        MoveCost,
+        AltCondition, AlternativeCost, ChosenCost, Cost, CostDeed, CostFrom, CostPart,
+        CostReduction, CostTo, MoveCost,
     };
     /// The ids assigned to the counters that carry no rule of their own.
     ///

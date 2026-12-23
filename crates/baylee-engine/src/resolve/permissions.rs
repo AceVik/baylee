@@ -137,9 +137,23 @@ pub(super) fn grant_exile_permission(
             version,
         });
     let any_color = permission.mana == baylee_cards_dsl::ExileMana::AnyColor;
-    let Some(window) =
-        crate::state::PlayLifetime::from_window(permission.window, source_ref, any_color)
-    else {
+    let window =
+        if let baylee_cards_dsl::PlayWindow::ThroughYourNextTurnUpTo(left) = permission.window {
+            // The cards of one resolution share the count, a copy's have their own.
+            state
+                .object(res.on_stack)
+                .map(|on_stack| crate::state::PlayLifetime::Among {
+                    window: baylee_cards_dsl::PlayWindow::ThroughYourNextTurn,
+                    by: baylee_core::ids::DamageSourceRef {
+                        object: res.on_stack,
+                        version: on_stack.version,
+                    },
+                    left,
+                })
+        } else {
+            crate::state::PlayLifetime::from_window(permission.window, source_ref, any_color)
+        };
+    let Some(window) = window else {
         return;
     };
     let grantees: smallvec::SmallVec<[PlayerId; 2]> = match permission.caster {
@@ -167,6 +181,9 @@ pub(super) fn grant_exile_permission(
             .collect(),
     };
     for player in grantees {
+        if let crate::state::PlayLifetime::UntilNextWith(source) = window {
+            state.end_play_until_next_with(player, source);
+        }
         state.play_permissions.push(crate::state::PlayPermission {
             player,
             card,

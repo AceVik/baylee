@@ -8,6 +8,7 @@ mod disturbed_slumber;
 mod elemental_uprising;
 mod final_fortune;
 mod jaded_response;
+mod plumb_the_forbidden;
 mod reroute;
 mod unexpectedly_absent;
 

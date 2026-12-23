@@ -17,6 +17,7 @@ use baylee_cards_dsl::{AltCondition, CostDeed, CostPart, TargetReq, TargetSpec};
 use baylee_core::mana::ManaCost;
 
 mod announced_costs;
+mod chosen_costs;
 mod commit;
 mod cost_parts;
 mod division;
@@ -31,6 +32,7 @@ mod stages;
 mod teamwork;
 mod transformed;
 pub(crate) mod wave10b;
+pub(crate) use chosen_costs::{CostAnswer, REPEATED_COSTS, chosen_cost_reduction};
 pub(crate) use cost_parts::{
     CostChoice, additional_card_costs_for_x, fixed_energy_cost, fixed_life_cost,
     mandatory_scales_with_x, next_either_cost, part_scales_with_x, settled_either_mana,
@@ -150,6 +152,11 @@ pub(crate) enum WizardStage {
     /// goes into `GameState::commander_redirect` and the cast goes on as at
     /// `Done`.
     CommanderCost,
+    // --- d2-4 ---
+    /// The additional costs answered with more than yes or no
+    /// (`FaceDef::chosen_costs`), entered from the head of `XValue` and left
+    /// back into it.
+    ChosenCost,
 }
 
 /// In-flight state for `WizardStage::Assist` (`CR 702.132a`).
@@ -368,6 +375,10 @@ pub struct CastWizard {
     /// cast, and is given back with the next window's if the cast is not
     /// made (`Engine::give_back_window`). `None` for every other cast.
     pub window_start: Option<Box<super::WindowStart>>,
+    // --- d2-4 ---
+    /// One answer for each of `FaceDef::chosen_costs` asked so far, in
+    /// printed order (CR 601.2b).
+    pub(crate) chosen_costs: Vec<CostAnswer>,
 }
 
 /// Boxed `MayCastWithAltCost` state on [`CastWizard`], kept out of line so
@@ -561,6 +572,7 @@ impl CastWizard {
             started: None,
             paying: casting::Paying::FromThePool,
             window_start: None,
+            chosen_costs: Vec::new(),
         }
     }
 
@@ -819,6 +831,14 @@ impl CastWizard {
                             a.helper_start.as_ref().map(|s| s.fingerprint()),
                         )
                     }),
+                )));
+        }
+        if !self.chosen_costs.is_empty() {
+            hash = hash
+                .wrapping_mul(31)
+                .wrapping_add(crate::state::structural_fingerprint(&(
+                    1262_u16,
+                    &self.chosen_costs,
                 )));
         }
         hash = hash
@@ -3321,6 +3341,7 @@ fn wizard_total_before_reduction(
     if let Some(multikicker) = face.multikicker {
         total = total.combine_n(&multikicker, u32::from(wizard.multikicked));
     }
+    total = wizard.with_repeated_costs(face, total);
     if let (Some(less), Some(buyback)) = (wizard.buyback, face.buyback) {
         total = total.combine(&buyback.mana.with_less_generic(less));
     }
@@ -3371,6 +3392,7 @@ fn pays_mana(wizard: &CastWizard) -> bool {
         || wizard.kicked
         || wizard.buyback.is_some()
         || wizard.replicated > 0
+        || wizard.times_costs_paid() != [0; REPEATED_COSTS]
         || wizard.offspring
         || wizard.optional_cost_paid
         || wizard.squad > 0
