@@ -449,6 +449,35 @@ impl HeuristicAgent {
             .is_some_and(|value| value > i64::from(now))
     }
 
+    /// The answer to an offer known by what it is, before anybody looks at what
+    /// the yes would do.
+    fn known_offer(
+        &self,
+        view: &PlayerView,
+        source: Option<AbilityRef>,
+        context: &baylee_engine::engine::DecisionContext<'_>,
+    ) -> Option<bool> {
+        if is_draw_skip(source) {
+            return Some(skips_draw(view, |seat| self.hostile(seat, view.seat)));
+        }
+        if let Some(then) = crate::worth::ask_players::offer(context.effects) {
+            return Some(
+                context
+                    .source
+                    .is_some_and(|source| self.joins(view, source, then, context.x)),
+            );
+        }
+        // What unspent mana becomes: a color is asked about before colorless,
+        // and pays for more.
+        if source.is_some_and(|source| source.index == AbilityRef::UNSPENT_MANA) {
+            return Some(true);
+        }
+        if let Some(cards) = new_hand(context.effects) {
+            return Some(takes_new_hand(view, cards));
+        }
+        self.takes_tokens_instead(view, source, context)
+    }
+
     /// A "you may" (`YesNoPrompt::MayDo`): the known prompts by what they
     /// are, the rest by what the yes would do on this board — declined when
     /// it costs this seat or decks its library, taken when it is free or
@@ -461,24 +490,8 @@ impl HeuristicAgent {
         context: &baylee_engine::engine::DecisionContext<'_>,
     ) -> bool {
         let hostile = |seat| self.hostile(seat, view.seat);
-        if is_draw_skip(source) {
-            return skips_draw(view, hostile);
-        }
-        if let Some(then) = crate::worth::ask_players::offer(context.effects) {
-            return context
-                .source
-                .is_some_and(|source| self.joins(view, source, then, context.x));
-        }
-        // What unspent mana becomes: a color is asked about before colorless,
-        // and pays for more.
-        if source.is_some_and(|source| source.index == AbilityRef::UNSPENT_MANA) {
-            return true;
-        }
-        if let Some(cards) = new_hand(context.effects) {
-            return takes_new_hand(view, cards);
-        }
-        if let Some(takes) = self.takes_tokens_instead(view, source, context) {
-            return takes;
+        if let Some(taken) = self.known_offer(view, source, context) {
+            return taken;
         }
         let then = match may_branch(context.effects) {
             Some(Ok(then)) => then,
