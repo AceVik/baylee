@@ -12397,10 +12397,12 @@ the chat window design). The renderer never builds a frame or an HTTP body.
   bubble leads there first. What stands in it counts as read. Who watches, a
   replay and a local game have no table chat, so nothing opens there.
 - **The older tables** (`window/older.rs`, `machine/tables.rs`). The Table tab
-  is the current table's alone and starts empty at each new one. Its "Older
-  tables" button lists the tables before it, newest first, with day, opponents
-  and format; one opens to read, and each, or all, can be deleted (the first
-  press asks). At no table the tab is that list. The lines stay where they
+  is the current table's alone, stands only at a table with a chat, and starts
+  empty at each new one. The "Older tables" button in the chat's head, on every
+  tab and wherever the chat stands, lists the tables before it, newest first,
+  with day, opponents and format; one opens to read, and each, or all, can be
+  deleted (the first press asks). Back leads to the tab it was opened from. The
+  lines stay where they
   were, in this device's encrypted chat store and in the account's archive;
   the note of who sat there and in which format (`tables.bin`, sealed) stays
   on this device. They are kept for the history length the player set,

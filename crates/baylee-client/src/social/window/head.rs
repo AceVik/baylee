@@ -19,8 +19,8 @@ pub(super) struct Style {
     labels: Labels,
     frame: Frame,
     filter: Filter,
-    /// The Table tab's older tables: whether there are any, and shown.
-    pub(super) older: (bool, bool),
+    /// The older tables' button: whether it stands, and is pressed in.
+    older: (bool, bool),
     pub(super) compact: bool,
     pub(super) searching: bool,
     pub(super) presence: Option<ChatPhrase>,
@@ -42,16 +42,16 @@ impl Style {
         active: ChatTab,
         lang: Lang,
         filter: &TabFilter,
+        older: (bool, bool),
     ) -> Self {
         let lobby = frame == Frame::Lobby;
-        let tools = if frame == Frame::Dock {
-            3.0
-        } else {
-            2.0 + f32::from(!guest)
-                + f32::from(lobby)
-                + if active == ChatTab::Log { 0. } else { 2. }
-                + f32::from(active == ChatTab::Table)
-        };
+        let tools = 2.0
+            + f32::from(older.0)
+            + if frame == Frame::Dock {
+                0.0
+            } else {
+                f32::from(!guest) + f32::from(lobby) + if active == ChatTab::Log { 0. } else { 2. }
+            };
         let available = width - resize::HANDLE - 12.0 - tools * (HEAD_BTN + 4.0);
         let mut icons = 0.0;
         let mut names = 0.0;
@@ -90,7 +90,7 @@ impl Style {
             labels,
             frame,
             filter,
-            older: (false, false),
+            older,
             compact: false,
             searching: false,
             presence: (!guest).then_some(ChatPhrase::StatusOffline),

@@ -5,8 +5,7 @@
 use super::*;
 
 /// The tabs drawn, in order (§3.1): Lobby (everyone online); Table and Team
-/// while seated (Table also while older tables can be read there); Private;
-/// Group for a registered account.
+/// while seated; Private; Group for a registered account.
 pub(crate) fn drawn_tabs(machine: &Social, _game_open: bool) -> Vec<ChatTab> {
     let table = machine.table();
     let seated = table.is_some_and(|t| t.table_conv().is_some());
@@ -16,7 +15,7 @@ pub(crate) fn drawn_tabs(machine: &Social, _game_open: bool) -> Vec<ChatTab> {
         .filter(|tab| match tab {
             ChatTab::All | ChatTab::Log => false,
             ChatTab::Global | ChatTab::Private => true,
-            ChatTab::Table => seated || machine.has_older_tables(),
+            ChatTab::Table => seated,
             ChatTab::Team => team,
             ChatTab::Group => !machine.me().guest,
         })
@@ -115,8 +114,7 @@ pub(crate) fn tab_filter(machine: &Social, ui: &ChatUi, tab: ChatTab) -> TabFilt
 /// there (the composer's target follows).
 pub(crate) fn select_tab(host: &mut SocialHost, ui: &mut ChatUi, tab: ChatTab) {
     ui.tab = tab;
-    ui.older = None;
-    ui.older_armed = None;
+    ui.close_older();
     ui.group_menu = false;
     ui.follow = true;
     if tab.is_chat() {
@@ -264,6 +262,9 @@ pub(super) fn keep_the_tab(
     let entered_table = !ui.at_table && playing;
     if ui.at_table != playing {
         ui.at_table = playing;
+        // Another place: the chat shows what is said there, not what was read
+        // before.
+        ui.close_older();
     }
     let tabs = drawn_tabs(machine, playing);
     if entered_table && tabs.contains(&ChatTab::Table) && ui.tab == ChatTab::Global {

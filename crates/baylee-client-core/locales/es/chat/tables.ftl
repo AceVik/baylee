@@ -3,7 +3,7 @@ OlderTablesKept = Se guardan { $days } días como máximo
 OlderTablesStayHere = Los más antiguos de estos chats solo se guardan en este dispositivo
 OlderTablesUnkept = El historial está desactivado: se borran al cerrar Baylee
 NoOlderTables = No hay chats de mesas anteriores
-BackToTable = Volver a esta mesa
+BackToChat = Volver al chat
 OlderTableMessages =
     { $count ->
         [one] { $count } mensaje

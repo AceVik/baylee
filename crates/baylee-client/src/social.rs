@@ -368,7 +368,7 @@ pub struct ChatUi {
     pub may_dock: bool,
     /// Asked to fold it away or to take it out again.
     pub fold: Option<bool>,
-    /// What the Table tab shows of the tables before this one.
+    /// What of the tables sat at before stands in the place of the tab.
     pub(crate) older: Option<window::Older>,
     /// The delete button pressed once there (the inner: of one table, or of
     /// all): its next press deletes.
@@ -479,6 +479,12 @@ impl ChatUi {
     pub fn toggle_minimised(&mut self) {
         self.minimised = !self.minimised;
         self.typing = false;
+    }
+
+    /// Back from the older tables to the tab.
+    pub(crate) fn close_older(&mut self) {
+        self.older = None;
+        self.older_armed = None;
     }
 
     /// A tab pressed on the folded head opens the window on that tab.
@@ -993,8 +999,7 @@ fn table_context(
         host.carry_out(effects);
     }
     if new_conv != old_conv {
-        ui.older = None;
-        ui.older_armed = None;
+        ui.close_older();
     }
     if new_conv.is_some() && new_conv != old_conv {
         ui.open = false;

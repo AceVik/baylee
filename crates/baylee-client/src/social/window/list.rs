@@ -151,8 +151,8 @@ pub(super) fn fill_list(
     // A chat tab, or All: a line more on the same list is appended, and
     // anything else draws it whole.
     let query = ui.history_find.as_ref().map_or("", |q| q.text().trim());
-    let older = older_view(machine, ui);
-    if older == Some(Older::List) {
+    let older = ui.older.as_ref();
+    if older == Some(&Older::List) {
         older_list(
             commands, fonts, lang, machine, ui, query, drawn, list, lists, &inks,
         );
@@ -191,12 +191,12 @@ pub(super) fn fill_list(
     // once the line has a stamp, otherwise it would disappear until the
     // next message. The log can advance without invalidating chat tabs.
     let scan = (base, machine.revision(), ui.arrivals.chat.len());
-    let same_list = drawn.shown_tab == Some(tab) && drawn.shown_older == older;
+    let same_list = drawn.shown_tab == Some(tab) && drawn.shown_older.as_ref() == older;
     if same_list && drawn.chat_scan == Some(scan) {
         return;
     }
     drawn.chat_scan = Some(scan);
-    let mut chat = match &older {
+    let mut chat = match older {
         Some(Older::Table(game)) => machine.table_lines(game, CHAT_ROWS, query),
         _ => machine.search_where(&filter, CHAT_ROWS, query),
     };
@@ -302,7 +302,7 @@ pub(super) fn fill_list(
     drawn.chat_rows.clear();
     drawn.log_lines = 0;
     drawn.shown_tab = Some(tab);
-    drawn.shown_older = older;
+    drawn.shown_older = older.cloned();
     drawn.rows.reset();
     commands.entity(list).despawn_children();
     let mut entries: Vec<(u64, u8, usize, Entity)> = Vec::new();

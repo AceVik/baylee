@@ -1,4 +1,4 @@
-# The table tab's button and the heading of the list behind it: chats of tables sat at before.
+# The chat head's button and the heading of the list behind it: chats of tables sat at before.
 OlderTables = Older tables
 
 # Under that heading: how long they are kept.
@@ -14,8 +14,8 @@ OlderTablesUnkept = Chat history is off: gone when you close Baylee
 # The list is empty.
 NoOlderTables = No older table chats
 
-# From the list back to the table the player is at.
-BackToTable = Back to this table
+# From the list back to the chat it was opened from.
+BackToChat = Back to the chat
 
 # How many messages an older table's chat holds.
 # Arguments: count

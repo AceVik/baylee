@@ -40,7 +40,7 @@ use head::{group_bar, head_parts};
 #[cfg(test)]
 pub(crate) use list::{ARRIVE_SECS, Arrive, UnreadDivider};
 use list::{arrive, fill_list, note_the_marker};
-pub(crate) use older::{Older, OlderPress, older_view};
+pub(crate) use older::{Older, OlderPress};
 use paint::fill;
 use place::{LobbyChatPlacing, lobby_panel_place, lobby_room};
 use presses::presses;
@@ -263,7 +263,7 @@ pub(crate) struct Drawn {
     /// The tab the list shows and the newest arrival stamp drawn on it: a
     /// row newer than that arrives with a movement.
     shown_tab: Option<ChatTab>,
-    /// What it shows of the older tables, on the Table tab.
+    /// What it shows of the older tables.
     shown_older: Option<Older>,
     newest: u64,
 }

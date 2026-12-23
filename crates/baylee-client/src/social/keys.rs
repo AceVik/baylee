@@ -122,7 +122,7 @@ fn doors_by_key(
         return;
     };
     let ui = &mut *ui;
-    ui.older = None;
+    ui.close_older();
     if ui.docked {
         ui.follow = true;
     } else if ui.open && ui.tab.is_chat() {

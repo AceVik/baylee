@@ -3,7 +3,7 @@ OlderTablesKept = 最長{ $days }日間保存
 OlderTablesStayHere = 最も古いチャットはこの端末だけに保存されます
 OlderTablesUnkept = チャット履歴はオフです。Bayleeを閉じると消えます
 NoOlderTables = 以前の卓のチャットはありません
-BackToTable = この卓に戻る
+BackToChat = チャットに戻る
 OlderTableMessages =
     { $count ->
        *[other] メッセージ{ $count }件

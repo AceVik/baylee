@@ -3,7 +3,7 @@ OlderTablesKept = Conservés { $days } jours au plus
 OlderTablesStayHere = Les plus anciens de ces chats ne sont conservés que sur cet appareil
 OlderTablesUnkept = Historique désactivé : effacé à la fermeture de Baylee
 NoOlderTables = Aucun chat de table précédent
-BackToTable = Revenir à cette table
+BackToChat = Revenir au chat
 OlderTableMessages =
     { $count ->
         [one] { $count } message

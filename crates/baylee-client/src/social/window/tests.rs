@@ -63,6 +63,7 @@ fn the_first_tab_press_after_opening_with_a_focused_composer_works_on_mouse_and_
             ChatTab::Private,
             Lang::De,
             &TabFilter::standard(ChatTab::Private),
+            (false, false),
         );
         let controls = head::head_parts(
             &mut app.world_mut().commands(),
@@ -591,6 +592,7 @@ fn head_parts_omits_friends_button_for_guest_sessions() {
                 ChatTab::Table,
                 Lang::En,
                 &TabFilter::standard(ChatTab::Table),
+                (false, false),
             ),
         );
         app.world_mut().flush();
@@ -619,6 +621,7 @@ fn narrow_chat_keeps_each_channel_named_by_its_own_tooltip() {
             ChatTab::Private,
             lang,
             &TabFilter::standard(ChatTab::Private),
+            (false, false),
         );
         head::head_parts(
             &mut app.world_mut().commands(),

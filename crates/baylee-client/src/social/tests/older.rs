@@ -1,14 +1,14 @@
-//! The older tables on the Table tab: the tab is the current table's alone,
-//! the list opens from it, one table's chat is read there, and deleting
-//! asks once.
+//! The older tables: the Table tab is the current table's alone, the list
+//! opens from the head wherever the chat stands, one table's chat is read
+//! there, and deleting asks once.
 
 use baylee_client_core::social::{ChatTab, Effect, RosterSeat, TableContext};
 use baylee_protocol::social::{Conv, Person};
 use bevy::prelude::*;
 
 use super::pane::{ALICE, BOB, Rig};
-use crate::social::SocialHost;
 use crate::social::window::{self, ChatPress, Older, OlderPress, Part};
+use crate::social::{ChatUi, SocialHost};
 use crate::ui_button::testing;
 
 /// Three games in the order they were played.
@@ -166,23 +166,46 @@ fn a_table_is_deleted_on_the_second_press_and_any_other_press_takes_the_first_ba
     assert_eq!(older(&rig), 0);
 }
 
+/// Away from a table there is no Table tab: the older ones open from the
+/// head on every tab, and lead back to it.
 #[test]
-fn in_the_lobby_the_table_tab_is_drawn_for_the_older_tables_alone() {
-    let mut rig = Rig::new(true);
-    assert!(!window::drawn_tabs(rig.machine(), false).contains(&ChatTab::Table));
+fn in_the_lobby_the_older_tables_stand_behind_the_heads_button_on_every_tab() {
+    let mut rig = rig();
     sit(&mut rig, Some(FIRST));
     hear(&mut rig, FIRST, "at the first");
     sit(&mut rig, None);
-    assert!(window::drawn_tabs(rig.machine(), false).contains(&ChatTab::Table));
-    rig.open(ChatTab::Table);
-    rig.frames(3);
-    let ui = rig.app.world().resource::<crate::social::ChatUi>();
-    assert_eq!(
-        window::older_view(rig.machine(), ui),
-        Some(Older::List),
-        "with no table to go back to, the tab is the list"
-    );
-    assert!(words(&mut rig).iter().any(|w| w == "Bob"));
+    let tabs = window::drawn_tabs(rig.machine(), false);
+    assert!(!tabs.contains(&ChatTab::Table));
+    for tab in tabs {
+        rig.open(tab);
+        rig.frames(3);
+        press(&mut rig, OlderPress::List);
+        assert!(words(&mut rig).iter().any(|w| w == "Bob"), "{tab:?}");
+        assert!(!composer_shows(&mut rig));
+        press(&mut rig, OlderPress::Back);
+        assert_eq!(rig.app.world().resource::<ChatUi>().tab, tab);
+        assert!(composer_shows(&mut rig), "{tab:?} is written to again");
+    }
+}
+
+/// Who watches or sees a replay has no table chat, whatever they played
+/// before: the chat stays where it was, with its field.
+#[test]
+fn a_table_without_a_chat_of_its_own_leaves_the_tab_alone() {
+    let mut rig = rig();
+    sit(&mut rig, Some(FIRST));
+    hear(&mut rig, FIRST, "at the first");
+    sit(&mut rig, None);
+    rig.open(ChatTab::Global);
+    rig.app.world_mut().resource_mut::<ChatUi>().older = Some(Older::List);
+    rig.app
+        .world_mut()
+        .resource_mut::<NextState<crate::DuelPhase>>()
+        .set(crate::DuelPhase::Playing);
+    rig.frames(4);
+    let ui = rig.app.world().resource::<ChatUi>();
+    assert_eq!((ui.tab, &ui.older), (ChatTab::Global, &None));
+    assert!(composer_shows(&mut rig));
 }
 
 #[test]

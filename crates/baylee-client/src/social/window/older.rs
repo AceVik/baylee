@@ -1,12 +1,12 @@
-//! The tables sat at before, on the Table tab: a list by table (when, who
-//! else sat there, which format), one table's chat to read, and the way to
-//! delete one or all of them from this device.
+//! The tables sat at before, behind a button in the chat's head, wherever
+//! the chat stands: a list by table (when, who else sat there, which format),
+//! one table's chat to read, and the way to delete one or all of them.
 
 #[allow(clippy::wildcard_imports)] // the window's own vocabulary
 use super::*;
 use baylee_client_core::social::OlderTable;
 
-/// What the Table tab shows instead of the current table.
+/// What the chat shows instead of its tab.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Older {
     /// The list.
@@ -20,24 +20,12 @@ pub(crate) enum Older {
 pub(crate) enum OlderPress {
     /// Shows the list.
     List,
-    /// Back to the current table.
+    /// Back to the tab.
     Back,
     /// Reads one table's chat.
     Open(String),
     /// Deletes one table's chat, or every one: the first press asks.
     Delete(Option<String>),
-}
-
-/// The older tables' view, when the Table tab shows it: what was opened,
-/// and the list by itself while the player sits at no table.
-pub(crate) fn older_view(machine: &Social, ui: &ChatUi) -> Option<Older> {
-    if ui.tab != ChatTab::Table {
-        return None;
-    }
-    let seated = machine.table().is_some_and(|t| t.table_conv().is_some());
-    ui.older
-        .clone()
-        .or_else(|| (!seated).then_some(Older::List))
 }
 
 /// Carries out a press.
@@ -110,15 +98,16 @@ pub(super) fn bar(
     view: &Older,
     inks: &Inks,
 ) -> Vec<Entity> {
-    let seated = machine.table().is_some_and(|t| t.table_conv().is_some());
-    let (back, title, delete) = match view {
+    let (press, tip, title, delete) = match view {
         Older::List => (
-            seated.then_some((OlderPress::Back, ChatPhrase::BackToTable)),
+            OlderPress::Back,
+            ChatPhrase::BackToChat,
             ChatPhrase::OlderTables.text(lang).to_owned(),
             None,
         ),
         Older::Table(game) => (
-            Some((OlderPress::List, ChatPhrase::OlderTables)),
+            OlderPress::List,
+            ChatPhrase::OlderTables,
             machine
                 .older_tables()
                 .iter()
@@ -131,17 +120,14 @@ pub(super) fn bar(
     };
     let delete =
         delete.or_else(|| (*view == Older::List && machine.has_older_tables()).then_some(None));
-    let mut kids = Vec::new();
-    if let Some((press, tip)) = back {
-        kids.push(icon_button(
-            commands,
-            fonts,
-            glyph::ARROW_LEFT,
-            ChatPress::Older(press),
-            tip.text(lang),
-            inks.ink,
-        ));
-    }
+    let mut kids = vec![icon_button(
+        commands,
+        fonts,
+        glyph::ARROW_LEFT,
+        ChatPress::Older(press),
+        tip.text(lang),
+        inks.ink,
+    )];
     kids.push(
         commands
             .spawn((

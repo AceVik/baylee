@@ -52,7 +52,7 @@ pub(super) fn history_obscured(machine: &Social, ui: &ChatUi) -> bool {
         || ui.sheet.is_some()
         || ui.filters.is_some()
         || ui.vault_open
-        || older_view(machine, ui).is_some()
+        || ui.older.is_some()
         || filter::hidden_channel(ui.tab, &machine.prefs().filter(ui.tab)).is_some()
 }
 
