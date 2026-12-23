@@ -629,6 +629,9 @@ pub(super) fn copy(
         {
             continue;
         }
+        let Some(planes) = lp.planes() else {
+            continue;
+        };
         let Some(borrow) = ConsumerBorrow::try_acquire(&lp.reel.ring.consumer_state) else {
             continue;
         };
@@ -636,9 +639,9 @@ pub(super) fn copy(
             continue;
         };
         let targets = if lp.showing.load(Ordering::Relaxed) {
-            &lp.planes[..3]
+            &planes[..3]
         } else {
-            &lp.planes[..]
+            &planes[..]
         };
         let idx = (chosen % RING_CAP as u64) as usize;
         // SAFETY: `borrow` (`CONSUMER_READING`) prevents `evict_buffers` from
@@ -675,14 +678,9 @@ mod tests {
     const WORLD: &[u8] = include_bytes!("world.avif");
     const TAVERN: &[u8] = include_bytes!("tavern.avif");
 
-    fn start_with_keep(
-        tavern: bool,
-        bytes: &'static [u8],
-        images: &mut Assets<Image>,
-        keep: Duration,
-    ) -> Option<Arc<Loop>> {
+    fn start_with_keep(tavern: bool, bytes: &'static [u8], keep: Duration) -> Option<Arc<Loop>> {
         let film = Film::read(Arc::from(bytes), Backend::HardwareAv1)?;
-        Loop::start(tavern, film, images, keep)
+        Loop::start(tavern, film, keep)
     }
 
     /// The shipped files are 3840 × 2160 (16:9 4K), exact 60/1 fps (`480` &
@@ -801,9 +799,8 @@ mod tests {
     #[test]
     fn a_loop_fills_its_lookahead_ring_and_pauses_when_hidden() {
         let mut images = Assets::<Image>::default();
-        let lp = start_with_keep(false, WORLD, &mut images, Duration::from_secs(10))
-            .expect("world loop starts");
-        for handle in &lp.planes {
+        let lp = start_with_keep(false, WORLD, Duration::from_secs(10)).expect("world loop starts");
+        for handle in &planes(&mut images, lp.size) {
             let plane = images.get(handle).unwrap();
             assert!(plane.data.is_none(), "no throwaway startup upload");
             assert!(
@@ -874,14 +871,88 @@ mod tests {
         wait_for_write_pos(&lp, cur_w + 2);
     }
 
+    /// At a table the films' textures were once 50 MB on the desktop and 133
+    /// in a browser, for pictures nobody could see.
+    #[test]
+    fn a_film_holds_textures_only_while_a_scene_shows_it() {
+        let world = start_with_keep(false, WORLD, PATIENCE).expect("world loop starts");
+        let tavern = start_with_keep(true, TAVERN, PATIENCE).expect("tavern loop starts");
+        let loops = Loops::default();
+        assert!(loops.slots[0].set(Arc::clone(&world)).is_ok());
+        assert!(loops.slots[1].set(Arc::clone(&tavern)).is_ok());
+        let mut clock = VistaClock::default();
+        clock.advance(1, false, false);
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, AssetPlugin::default()))
+            .init_asset::<Image>()
+            .init_asset::<super::super::VistaMaterial>()
+            .init_resource::<super::super::super::Moving>()
+            .insert_resource(clock)
+            .insert_resource(loops)
+            .add_systems(Update, (super::super::step, super::super::light).chain());
+        let mut material = super::super::VistaMaterial::of(Handle::default());
+        material.params.view.w = 1.0;
+        material.params.air.z = 1.0;
+        let scene = app
+            .world_mut()
+            .resource_mut::<Assets<super::super::VistaMaterial>>()
+            .add(material);
+        let held = |app: &App| app.world().resource::<Assets<Image>>().len();
+        let before = held(&app);
+        app.update();
+        assert_eq!(held(&app), before, "a film with no scene");
+
+        let surface = app
+            .world_mut()
+            .spawn((
+                super::super::Vista::Front,
+                MaterialNode(scene.clone()),
+                InheritedVisibility::VISIBLE,
+                Visibility::Inherited,
+            ))
+            .id();
+        app.update();
+        assert_eq!(held(&app), before + 6, "only the film on show");
+        assert!(tavern.planes().is_none());
+
+        // The copy into the textures says so; the scene then draws them.
+        world.showing.store(true, Ordering::Release);
+        app.update();
+        let drawn = |app: &App| {
+            let materials = app
+                .world()
+                .resource::<Assets<super::super::VistaMaterial>>();
+            materials.get(&scene).unwrap().loop_y.clone()
+        };
+        assert_eq!(drawn(&app), world.planes().unwrap()[0]);
+
+        app.world_mut()
+            .entity_mut(surface)
+            .insert(Visibility::Hidden);
+        app.update();
+        assert_eq!(held(&app), before + 6, "a short look away costs nothing");
+        // What the reel does [`KEEP`] later.
+        world.showing.store(false, Ordering::Release);
+        app.world_mut()
+            .resource_mut::<Assets<super::super::VistaMaterial>>()
+            .get_mut(&scene)
+            .unwrap()
+            .params
+            .moving
+            .x = 0.0;
+        app.update();
+        app.update();
+        assert_eq!(drawn(&app), Handle::default());
+        assert_eq!(held(&app), before, "and a long one gives them back");
+    }
+
     /// Leaving a loop unseen past `keep` evicts its decoder and shrinks all 4K
     /// YUV plane buffers back to `0` bytes; pre-warming lazily reallocates and
     /// the consumer wakes the worker after draining stale slots.
     #[test]
     fn unseen_loop_releases_plane_buffers_on_eviction_and_drains_stale_generations() {
-        let mut images = Assets::<Image>::default();
-        let lp = start_with_keep(false, WORLD, &mut images, Duration::from_millis(25))
-            .expect("world loop starts");
+        let lp =
+            start_with_keep(false, WORLD, Duration::from_millis(25)).expect("world loop starts");
         lp.active.store(true, Ordering::Release);
         lp.showing.store(true, Ordering::Release);
         lp.reel.worker.get().unwrap().unpark();
@@ -935,9 +1006,7 @@ mod tests {
     /// while a `generation` bump immediately masks stale `playhead_ns` to `0`.
     #[test]
     fn reentering_within_keep_resumes_immediately_without_freezing() {
-        let mut images = Assets::<Image>::default();
-        let lp = start_with_keep(false, WORLD, &mut images, Duration::from_secs(10))
-            .expect("world loop starts");
+        let lp = start_with_keep(false, WORLD, Duration::from_secs(10)).expect("world loop starts");
         let gen1 = lp.generation.load(Ordering::Acquire);
 
         let was_visible = lp.active.swap(true, Ordering::AcqRel);

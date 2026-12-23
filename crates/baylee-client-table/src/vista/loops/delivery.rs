@@ -105,7 +105,7 @@ impl Delivery {
         }
     }
 
-    fn poll(&mut self, loops: &mut Loops, images: &mut Assets<Image>) {
+    fn poll(&mut self, loops: &mut Loops) {
         let Some(rx) = &mut self.receiver else { return };
         let rx = rx
             .get_mut()
@@ -114,8 +114,7 @@ impl Delivery {
             match rx.try_recv() {
                 Ok(News::Film(tavern, film)) => {
                     let slot = usize::from(tavern);
-                    if let Some(lp) = film.and_then(|film| Loop::start(tavern, film, images, KEEP))
-                    {
+                    if let Some(lp) = film.and_then(|film| Loop::start(tavern, film, KEEP)) {
                         let _ = loops.slots[slot].set(lp);
                     } else {
                         debug!(tavern, "Vista unavailable, keeping the local still");
@@ -149,7 +148,6 @@ pub(super) fn receive(
     front: Res<FrontScene>,
     surfaces: Query<(&Vista, Has<super::super::Settled>)>,
     quality: Option<Res<crate::quality::InUse>>,
-    mut images: ResMut<Assets<Image>>,
 ) {
     // Plain backgrounds never show the regular surfaces. The explicit
     // scenery shortcut can still reveal a surface without Settled.
@@ -163,7 +161,7 @@ pub(super) fn receive(
         loops.current = current;
     }
     if delivery.receiver.is_some() {
-        delivery.poll(&mut loops, &mut images);
+        delivery.poll(&mut loops);
     }
     if !active
         || delivery.receiver.is_some()
@@ -346,7 +344,7 @@ mod tests {
         tx.send(News::None(crate::vista::Still::SavingData))
             .unwrap();
         drop(tx);
-        delivery.poll(&mut loops, &mut Assets::default());
+        delivery.poll(&mut loops);
         assert_eq!(loops.stands_still(), Some(crate::vista::Still::SavingData));
         assert_eq!(
             loops.waiting, [false; 2],

@@ -32,14 +32,15 @@
 //!   auth wait pre-warms the tavern's reel before the portal opens. An
 //!   unseen loop rests immediately and drops its decoder and pictures
 //!   after [`KEEP`], resetting [`Loop::showing`] and bumping its generation so
-//!   stale GPU frames never flash.
+//!   stale GPU frames never flash. Its textures go with them: a game holds
+//!   none of the films' memory.
 //!
 //! Only bytes matching a built-in length and SHA-256 digest are treated as
 //! shipped artwork, whether they came from the local cache or over HTTPS.
 
 use std::num::NonZeroU64;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use baylee_avif::{Backend, Bounds, Hevc, Sequence, Track};
@@ -97,7 +98,8 @@ impl Film {
 pub struct Loop {
     /// Whether this is the tavern's (else the world's).
     tavern: bool,
-    planes: Planes,
+    /// Its textures while a scene shows it or is about to.
+    planes: Mutex<Option<Planes>>,
     size: UVec2,
     timescale: NonZeroU64,
     total_ticks: u64,
@@ -154,6 +156,24 @@ impl Loop {
         self.tavern == (kind == Vista::Interior)
     }
 
+    fn planes(&self) -> Option<Planes> {
+        self.planes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Makes the textures ahead of the first picture, and gives them back once
+    /// the reel has let go of its own ([`KEEP`] after the last look).
+    fn hold(&self, wanted: bool, images: &mut ResMut<Assets<Image>>) {
+        let mut planes = self.planes.lock().unwrap_or_else(PoisonError::into_inner);
+        if wanted && planes.is_none() {
+            *planes = Some(reel::planes(images, self.size));
+        } else if !wanted && planes.is_some() && !self.showing() {
+            *planes = None;
+        }
+    }
+
     /// Whether the loop is on the GPU and may be drawn.
     pub fn showing(&self) -> bool {
         self.showing.load(Ordering::Acquire)
@@ -182,17 +202,12 @@ impl Loop {
         stream_ticks.saturating_add(u64::try_from(passes * pass).unwrap_or(u64::MAX))
     }
 
-    fn start(
-        tavern: bool,
-        film: Film,
-        images: &mut Assets<Image>,
-        keep: Duration,
-    ) -> Option<Arc<Self>> {
+    fn start(tavern: bool, film: Film, keep: Duration) -> Option<Arc<Self>> {
         let track = &film.track;
         let size = UVec2::new(track.width, track.height);
         let lp = Arc::new(Self {
             tavern,
-            planes: reel::planes(images, size),
+            planes: Mutex::new(None),
             size,
             timescale: track.timescale,
             total_ticks: track.total_ticks,
@@ -351,9 +366,10 @@ fn step(
         &InheritedVisibility,
     )>,
     materials: Option<Res<Assets<VistaMaterial>>>,
+    images: Option<ResMut<Assets<Image>>>,
     mut moving: ResMut<super::Moving>,
 ) {
-    let Some(materials) = materials else {
+    let (Some(materials), Some(mut images)) = (materials, images) else {
         return;
     };
     let clock_val = clock.as_deref().copied().unwrap_or_default();
@@ -381,7 +397,9 @@ fn step(
                         .is_some_and(|m| m.params.view.w > 0.0 && m.params.air.z > 0.0)
             });
         let warm = lp.tavern && warm_tavern && !visible;
-        any_active |= visible && !lp.failed.load(Ordering::Relaxed);
+        let failed = lp.failed.load(Ordering::Relaxed);
+        any_active |= visible && !failed;
+        lp.hold((visible || warm) && !failed, &mut images);
 
         let mut wake = lp.paused.swap(is_paused, Ordering::AcqRel) != is_paused;
         let was_visible = lp.active.swap(visible, Ordering::AcqRel);
@@ -398,8 +416,10 @@ fn step(
     moving.set_if_neq(super::Moving(any_active));
 }
 
-/// Wires each surface's six plane handles once, and fades `moving.x` in once
+/// Wires each surface's six plane handles, and fades `moving.x` in once
 /// [`Loop::showing`] reports that `first` and a running frame are on the GPU.
+/// A surface whose loop is gone lets go of its planes, which would otherwise
+/// keep them on the GPU.
 fn light(
     real_time: Option<Res<Time<Real>>>,
     time: Res<Time>,
@@ -424,23 +444,24 @@ fn light(
         let now = material.params.moving.x;
         // Keep the poster's valid bindings until the render world has
         // actually prepared and filled every new plane.
-        let showing = lp.showing();
-        if !showing && now == 0.0 {
-            continue;
-        }
-        let next = super::towards(now, if showing { 1.0 } else { 0.0 }, fade_step);
-        let wired = material
-            .planes()
-            .zip(&lp.planes)
-            .all(|(a, b)| a.id() == b.id());
+        let planes = lp.planes().filter(|_| lp.showing());
+        let next = super::towards(now, if planes.is_some() { 1.0 } else { 0.0 }, fade_step);
+        // Until the last picture has faded out it stays where it is.
+        let planes = match planes {
+            None if next == 0.0 => Some(Planes::default()),
+            planes => planes,
+        };
+        let wired = planes
+            .as_ref()
+            .is_none_or(|planes| material.planes().zip(planes).all(|(a, b)| a.id() == b.id()));
         #[allow(clippy::float_cmp)] // `towards` lands exactly on `0.0` or `1.0`
         let moved = next != now;
         if (moved || !wired)
             && let Some(mut material) = materials.get_mut(&handle.0)
         {
             material.params.moving.x = next;
-            if !wired {
-                material.wire(&lp.planes, reel::WHOLE);
+            if let Some(planes) = planes.filter(|_| !wired) {
+                material.wire(&planes, reel::WHOLE);
             }
         }
     }

@@ -159,17 +159,20 @@ pub(super) fn copy(
             continue;
         }
         state.unseen_since = None;
+        let Some([now, _, _, first, ..]) = lp.planes() else {
+            continue;
+        };
         let ready = |handle: &Handle<Image>| images.get(handle.id()).is_some();
-        if lp.paused.load(Ordering::Acquire) || !(ready(&lp.planes[0]) && ready(&lp.planes[3])) {
+        if lp.paused.load(Ordering::Acquire) || !(ready(&now) && ready(&first)) {
             continue;
         }
         let Some(picture) = state.turn(lp) else {
             continue;
         };
         let targets = if lp.showing() {
-            &lp.planes[..1]
+            &[now][..]
         } else {
-            &[lp.planes[0].clone(), lp.planes[3].clone()][..]
+            &[now, first][..]
         };
         let shown = targets
             .iter()
