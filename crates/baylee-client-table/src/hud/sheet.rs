@@ -1000,6 +1000,13 @@ pub fn sync_ability_sheet(
     settings: Res<crate::settings::ClientSettings>,
 ) {
     let lang = Lang::of(&settings.lang);
+    // Every row is worked out below, a payment plan and a printed sentence
+    // each: only where something they are read from has changed.
+    let same_words = revision.object.is_none()
+        || (revision.lang == Some(lang) && revision.texts == faces.generation());
+    if same_words && !duel.is_changed() {
+        return;
+    }
     // Cast first, for the reason `cast_opening` gives and `input::pick_choice`
     // already obeys. The two are never both open in practice — `activate_card`
     // clears one where it sets the other — and the order is written down
