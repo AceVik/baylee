@@ -556,6 +556,8 @@ impl GameState {
             super::reads::card_reads_first_spell_each_turn(def);
         self.per_turn.track_mana_types_spent.0 |= super::reads::card_reads_mana_types_spent(def);
         self.per_turn.track_cast_origin_zone.0 |= super::reads::card_reads_cast_origin_zone(def);
+        self.per_turn.track_emerged.0 |= super::reads::card_reads_emerged(def);
+        self.per_turn.track_has_dealt_damage.0 |= super::reads::card_reads_has_dealt_damage(def);
         self.per_turn.track_exilers.0 |= super::reads::card_reads_exiled_by(def);
         self.per_turn.track_helpers.0 |= super::reads::card_reads_spell_helpers(def);
         self.per_turn.track_base_pt.0 |= super::reads::card_reads_base_pt(def);
@@ -711,6 +713,8 @@ impl GameState {
             super::reads::card_reads_first_spell_each_turn(def);
         self.per_turn.track_mana_types_spent.0 |= super::reads::card_reads_mana_types_spent(def);
         self.per_turn.track_cast_origin_zone.0 |= super::reads::card_reads_cast_origin_zone(def);
+        self.per_turn.track_emerged.0 |= super::reads::card_reads_emerged(def);
+        self.per_turn.track_has_dealt_damage.0 |= super::reads::card_reads_has_dealt_damage(def);
         self.per_turn.track_exilers.0 |= super::reads::card_reads_exiled_by(def);
         self.per_turn.track_helpers.0 |= super::reads::card_reads_spell_helpers(def);
         self.per_turn.track_base_pt.0 |= super::reads::card_reads_base_pt(def);

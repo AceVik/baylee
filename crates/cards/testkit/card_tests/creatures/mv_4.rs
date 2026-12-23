@@ -497,6 +497,7 @@ mod wolverine_pack;
 mod wonder;
 mod world_shaper;
 mod wu_elite_cavalry;
+mod xeketh_revenist_faithful;
 mod xiahou_dun_the_one_eyed;
 mod yavimaya_ants;
 mod yavimaya_kavu;

@@ -9707,3 +9707,38 @@ numbers and powers from any amount, without a card admitted.
   resolution (CR 603.4), so it goes into the trigger's own filter.
 - **A fact about the whole game is kept only for who asks.** Written down for
   everybody it would change every replay hash.
+## 2026-12-22 — Cards without a script, and an emerge that is given
+
+The Noble Serpent, Xeketh, Revenist Faithful and Ratonhnhaké꞉ton written from
+their Oracle text, and what they needed from the engine.
+
+- **A way to cast can come twice.** Xeketh gives Elder Deep-Fiend emerge at
+  its mana cost beside the emerge it prints (CR 702.119a), and a player may
+  want either: two generic mana less or two blue ones less. Every place that
+  looked for "the emerge way" by its kind alone took the first of the two:
+  the wizard's price, the client's chooser, its payment and its answer to the
+  engine's question. The engine keeps the chosen cost with the option; the
+  client matches kind and price (`castmodes::way_at_price`), because the
+  question carries no more than those two.
+- **The giver may be the creature sacrificed.** The way was announced while
+  it stood there (CR 601.2b), so the cost stays with the cast and is not
+  looked up again when it is paid.
+- **"It emerged" and "it hasn't dealt damage yet" are facts of an object, not
+  of a turn.** Both are riders that a zone change drops (CR 400.7), written
+  only when a card of the game asks, so that every other game keeps its
+  hashes. A static ability that reads such a fact needs
+  `invalidate_projections` where the fact is written; nothing else tells the
+  layers that it changed.
+- **A test that stays green under the fault it names tests nothing.** The
+  first "blinked creatures did not emerge" looked at the board before the
+  trigger could have gone on the stack, and passed with the rider left on. One
+  more action after the move made it fail.
+- **A missing script can be a missing letter.** The scripts type
+  Ratonhnhaké꞉ton with an ordinary colon and "All Good Things..." with spaced
+  dots. `ScriptLookup` now asks for the typed name when the printed one is
+  not in the index. Compare the names under a loose fold before writing a
+  card by hand.
+- **The ledger keeps a name's first spelling until it is told.** Both Nauctis
+  cards were assigned under the names of their first preview. `ledger
+  --corpus` with a two-line list renames the rows; index and constant stay,
+  so `THE_IGNOBLE_SERPENT` is The Noble Serpent for good.

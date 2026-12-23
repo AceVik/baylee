@@ -839,6 +839,24 @@ pub enum Filter {
         /// `true` for odd.
         odd: bool,
     },
+    // --- lane hand (22.12.2026) ---
+    /// Emerged: the spell was cast for its emerge cost (CR 702.119a), or the
+    /// permanent is what such a spell became (CR 400.7d), whether the card
+    /// prints emerge or was given it: "whenever a creature you control
+    /// enters, if it emerged" (*Xeketh, Revenist Faithful*). A creature put
+    /// onto the battlefield, blinked or cast for any other cost did not
+    /// emerge. It is a fact of the past, so a condition that read it once
+    /// reads the same on resolution (CR 603.4). Recorded only while a card in
+    /// the game asks. Appended to preserve replay identities.
+    Emerged,
+    /// Has dealt damage since it became the permanent it is: "as long as it
+    /// hasn't dealt damage yet" (*Palladia-Mors, the Ruiner*) is its
+    /// negation. Combat damage and any other counts, to a player or a
+    /// permanent, whatever the permanent was a copy of then; damage that was
+    /// prevented was not dealt (CR 615.1). One that left and came back is a
+    /// new object (CR 400.7). Recorded only while a card in the game asks.
+    /// Appended to preserve replay identities.
+    HasDealtDamage,
 }
 
 /// What a creature is attacking ([`Filter::AttackingDefender`]), or what the

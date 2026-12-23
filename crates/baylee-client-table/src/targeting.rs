@@ -1003,6 +1003,8 @@ fn matches_at(
         | Filter::TriggeredAbilityFrom(_)
         | Filter::HasRampage
         | Filter::HasToxic
+        | Filter::Emerged
+        | Filter::HasDealtDamage
         | Filter::HasCumulativeUpkeep
         | Filter::BlockingSource
         | Filter::BlockedBySource

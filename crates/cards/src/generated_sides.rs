@@ -16310,6 +16310,7 @@ pub static RARE: [CardIndex; 7909] = [
     CardIndex::new(28498),
     CardIndex::new(28503),
     CardIndex::new(28510),
+    CardIndex::new(28518),
     CardIndex::new(28519),
     CardIndex::new(28521),
     CardIndex::new(28523),
@@ -19062,6 +19063,8 @@ pub static MYTHIC: [CardIndex; 1417] = [
     CardIndex::new(34219),
     CardIndex::new(34220),
     CardIndex::new(34221),
+    CardIndex::new(34223),
+    CardIndex::new(34224),
     CardIndex::new(34225),
     CardIndex::new(34226),
     CardIndex::new(34228),
@@ -189102,6 +189105,13 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
         },
     ),
     (
+        CardIndex::new(28518),
+        baylee_core::card_metadata::ReferencePrintRules {
+            watermarks: &[None],
+            is_un: false,
+        },
+    ),
+    (
         CardIndex::new(28519),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[None],
@@ -219735,6 +219745,20 @@ pub static REFERENCE_RULES: &[(CardIndex, baylee_core::card_metadata::ReferenceP
     ),
     (
         CardIndex::new(34221),
+        baylee_core::card_metadata::ReferencePrintRules {
+            watermarks: &[None],
+            is_un: false,
+        },
+    ),
+    (
+        CardIndex::new(34223),
+        baylee_core::card_metadata::ReferencePrintRules {
+            watermarks: &[None],
+            is_un: false,
+        },
+    ),
+    (
+        CardIndex::new(34224),
         baylee_core::card_metadata::ReferencePrintRules {
             watermarks: &[None],
             is_un: false,

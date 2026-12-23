@@ -410,6 +410,7 @@ mod rakavolver;
 mod ramunap_excavator;
 mod ranger_captain_of_eos;
 mod raph_leo_sibling_rivals;
+mod ratonhnhake_ton;
 mod raven_familiar;
 mod ravenous_skirge;
 mod rayne_academy_chancellor;

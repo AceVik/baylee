@@ -1496,6 +1496,16 @@ pub enum Rider {
     /// On the object that keeps a paradigm ability for the rest of the game
     /// (CR 702.192a): the card and face it makes a copy of.
     Paradigm(CardRef, u8),
+    // --- lane hand (22.12.2026) ---
+    /// The spell was cast for its emerge cost (CR 702.119a), and the
+    /// permanent it becomes emerged ([`baylee_cards_dsl::Filter::Emerged`]).
+    /// Written only while `PerTurn::track_emerged` says a card in the game
+    /// asks, so every other game hashes as before.
+    Emerged,
+    /// The permanent has dealt damage
+    /// ([`baylee_cards_dsl::Filter::HasDealtDamage`]). Written only while
+    /// `PerTurn::track_has_dealt_damage` says a card in the game asks.
+    HasDealtDamage,
 }
 
 /// What ends an "exile … until …" (CR 610.3), as [`Rider::Linked`] carries
@@ -1679,6 +1689,8 @@ impl Rider {
             | Self::EncoreAbility
             | Self::CastOriginZone(_)
             | Self::MayhemPaid
+            | Self::Emerged
+            | Self::HasDealtDamage
             | Self::UnearthAbility
             | Self::EvokedGrant
             | Self::GrantDeathExileAndGainLife(_)

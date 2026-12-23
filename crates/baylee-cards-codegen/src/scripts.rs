@@ -39,6 +39,16 @@ pub fn build_index(cardsfolder: &Path) -> Result<BTreeMap<String, String>, Codeg
     Ok(map)
 }
 
+/// A printed name as the corpus types it: an ellipsis is spaced, and the
+/// letter colon and the em dash are the keys of the keyboard. Asked only for
+/// a name the index does not hold as printed.
+#[must_use]
+pub fn typed_spelling(name: &str) -> String {
+    name.replace("...", " . . .")
+        .replace('\u{a789}', ":")
+        .replace('\u{2014}', "-")
+}
+
 fn collect(dir: &Path, out: &mut Vec<PathBuf>, root: &Path) -> Result<(), CodegenError> {
     let entries = fs::read_dir(dir).map_err(CodegenError::io(root))?;
     for entry in entries {

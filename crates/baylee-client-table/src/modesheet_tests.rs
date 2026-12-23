@@ -57,11 +57,15 @@ pub(crate) fn cast(
             advance_mana_run(duel);
         }
         let sent = std::mem::take(&mut duel.outbox);
-        // A target the spell asks for is the player's to click; the run
-        // waits for it (CR 601.2c before 601.2g).
+        // A target the spell asks for is the player's to click, and so is a
+        // permanent it is paid with; the run waits for it (CR 601.2b-c
+        // before 601.2g).
         if sent.is_empty()
             && (duel.mana_run.is_none()
-                || matches!(engine.pending(), Pending::ChooseTargets { .. }))
+                || matches!(
+                    engine.pending(),
+                    Pending::ChooseTargets { .. } | Pending::ChooseCards { .. }
+                ))
         {
             return;
         }

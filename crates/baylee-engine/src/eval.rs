@@ -894,6 +894,8 @@ pub(crate) fn matches_projected_with_choices(
         Filter::CastForBlitz => obj.riders.contains(&crate::object::Rider::Blitzed),
         Filter::CastForFlashback => obj.riders.contains(&crate::object::Rider::Flashback),
         Filter::CastForDash => obj.riders.contains(&crate::object::Rider::Dashed),
+        Filter::Emerged => obj.riders.contains(&crate::object::Rider::Emerged),
+        Filter::HasDealtDamage => obj.riders.contains(&crate::object::Rider::HasDealtDamage),
         Filter::FirstMatchingSpellThisTurn(inner) => {
             earlier_matching_spells(inner, state, obj, you, context)
                 .next()

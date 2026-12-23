@@ -7155,6 +7155,7 @@ Rathi Dragon
 Rathi Fiend
 Rathi Intimidator
 Rathi Trapper
+Ratonhnhaké꞉ton
 Rats of Rath
 Raucous Carnival
 Raucous Theater
@@ -28608,3 +28609,5 @@ Synth Infiltrator
 Visage Bandit
 Deceptive Frostkite
 Omni-Changeling
+The Noble Serpent
+Xeketh, Revenist Faithful

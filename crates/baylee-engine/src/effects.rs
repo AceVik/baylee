@@ -195,6 +195,7 @@ pub fn locks_its_set(modifier: &Modifier) -> bool {
         | Modifier::Harmonize(_)
         | Modifier::GrantRipple(_)
         | Modifier::GrantBlitzCardManaCost
+        | Modifier::GrantEmergeCardManaCost
         | Modifier::GrantProwl(_)
         | Modifier::GrantFreerunning(_)
         | Modifier::GrantMiracle(_)
@@ -946,6 +947,7 @@ impl EffectTable {
                     | Modifier::FirstSpellEachTurnCostAdjust { .. }
                     | Modifier::GrantAffinity(_)
                     | Modifier::GrantBlitzCardManaCost
+                    | Modifier::GrantEmergeCardManaCost
                     | Modifier::GrantProwl(_)
                     | Modifier::GrantFreerunning(_)
                     | Modifier::GrantMiracle(_)
@@ -2718,6 +2720,7 @@ mod tests {
             Modifier::GrantReplicateCardManaCost,
             Modifier::GrantRipple(4),
             Modifier::GrantBlitzCardManaCost,
+            Modifier::GrantEmergeCardManaCost,
             Modifier::GrantProwl(baylee_core::mana::ManaCost::ZERO),
             Modifier::GrantFreerunning(baylee_core::mana::ManaCost::ZERO),
             Modifier::GrantsHarmonizeManaCost,
@@ -2950,7 +2953,7 @@ mod tests {
 
         assert_eq!(
             declared.len(),
-            349,
+            350,
             "read {} variants out of the declaration, which is not the enum",
             declared.len()
         );
@@ -3095,7 +3098,7 @@ mod tests {
         assert!(!locks_its_set(&Modifier::OpponentsCantActivate));
         // PlayerShroud and MaxHandSize are about players (+2 rules-only);
         // MustAttackDefender says what has to be attacked (+1).
-        assert_eq!((locking, all.len() - locking), (94, 260));
+        assert_eq!((locking, all.len() - locking), (95, 260));
     }
 
     /// An `ObjectId` alone is not an identity: an id is stable for a whole

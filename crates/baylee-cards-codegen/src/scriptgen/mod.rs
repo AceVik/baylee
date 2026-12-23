@@ -1544,7 +1544,8 @@ impl ScriptLookup {
                     .iter()
                     .find(|(k, _)| k.split(" // ").any(|half| half == name))
                     .map(|(_, path)| path)
-            })?;
+            })
+            .or_else(|| self.index.get(&crate::scripts::typed_spelling(name)))?;
         let text = std::fs::read_to_string(self.root.join(key)).ok()?;
         Some(parse(&text))
     }

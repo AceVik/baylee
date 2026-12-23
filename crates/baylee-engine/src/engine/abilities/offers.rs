@@ -1254,6 +1254,14 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             .is_some()
                             || casting::effective_warp_cost(&self.state, object, &d.faces[0])
                                 .is_some()
+                            || !casting::effective_emerge_costs(
+                                &self.state,
+                                player,
+                                card,
+                                &d.faces[0],
+                                0,
+                            )
+                            .is_empty()
                     }) || !casting::granted_stack_alternatives(&self.state, player, card, 0)
                         .is_empty()))
                 || casting::has_alt_cast_grant(&self.state, &self.lookup, player, card);

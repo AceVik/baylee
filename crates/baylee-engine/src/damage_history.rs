@@ -278,6 +278,9 @@ impl GameState {
         if combat && self.game_facts.note_combat_damage(dealt_by) {
             self.board_state_changed();
         }
+        if self.per_turn.track_has_dealt_damage.0 {
+            self.note_has_dealt_damage(source, snapshot.version);
+        }
         self.per_turn.damage_log.push(crate::state::DamageLogEntry {
             source: dealt_by,
             snapshot: std::sync::Arc::new(snapshot),
@@ -286,6 +289,21 @@ impl GameState {
             amount,
             combat,
         });
+    }
+
+    /// Keeps on a permanent that it has dealt damage
+    /// ([`baylee_cards_dsl::Filter::HasDealtDamage`]). One that has left
+    /// since is another object (CR 400.7).
+    fn note_has_dealt_damage(&mut self, source: ObjectId, version: u32) {
+        let fact = crate::object::Rider::HasDealtDamage;
+        if let Some(object) = self.object_mut(source)
+            && object.zone == Zone::Battlefield
+            && object.version == version
+            && !object.riders.contains(&fact)
+        {
+            object.riders.push(fact);
+            self.invalidate_projections();
+        }
     }
 
     /// CR 603.10a: read the source's ability, controller and identity before

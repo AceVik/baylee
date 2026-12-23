@@ -569,7 +569,14 @@ express at all yet.
   Cast as `CastModeKind::Emerge`: chooses a matching controlled permanent at
   announcement (CR 702.119c), reduces the spell's total generic mana cost by
   that permanent's mana value (CR 601.2f), and sacrifices that permanent when
-  paying the total cost (CR 601.2h).
+  paying the total cost (CR 601.2h). An effect gives a spell emerge at its own
+  mana cost with `Modifier::GrantEmergeCardManaCost` on a continuous effect
+  whose filter names the spells and `Filter::InZone(ZoneRef::Stack)`, the way
+  the other modifiers of a spell being cast are written. It is a way of its
+  own beside a printed emerge, so such a spell has two (`CastModeKind::Emerge`
+  twice, told apart by their cost), and a card without a mana cost gets none
+  (CR 118.6). Printed or given, the way is offered for a card's front face
+  only. The reader writes it for `Emerge:CardManaCost`.
 - `FaceDef.prototype: Option<Prototype>` (`Prototype::new(cost, power, toughness)`) —
   "Prototype [cost] — [P]/[T]" (CR 702.160, CR 719.3). Cast as
   `CastModeKind::Prototype` (`SpellForm::Prototype`), replacing the spell's and
@@ -4957,6 +4964,19 @@ Filters:
 - `Trigger::OnlyOnce(&…)` — "this ability triggers only once", marked on the
   permanent and gone with it (CR 400.7).
 - `Trigger::DiscardedThis` — "when you discard this card", whoever made you.
+- `Filter::Emerged` — cast for an emerge cost, and since then the same object
+  (CR 400.7d): true of the spell, of its copies and of the permanent it
+  became, false once that left and came back. The fact (`Rider::Emerged`) is
+  written only in a game that holds a card asking for it. The client and the
+  house AI answer unknown.
+- `Filter::HasDealtDamage` — has dealt damage since it became the permanent it
+  is, in combat or not, to a player or a permanent; its negation is "as long
+  as it hasn't dealt damage yet" (Palladia-Mors, the Ruiner). It outlasts the
+  turn, unlike `DealtDamageToPlayerThisTurn`, and is false again for a
+  permanent that left and came back (CR 400.7). Kept as
+  `Rider::HasDealtDamage`, only in a game that holds a card asking for it. The
+  reader writes it for `dealtDamagetoAny`; the client and the house AI answer
+  unknown.
 - `Filter::BlockingSource` / `BlockedBySource` now also answer for a source
   that has left the battlefield, as it last existed (Abu Ja'far:
   `Trigger::Dies(&Filter::This)` →

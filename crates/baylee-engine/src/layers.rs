@@ -1055,6 +1055,8 @@ fn could_change_match(modifier: &Modifier, filter: &Filter, layer: Layer) -> boo
         | Filter::IsRemembered
         | Filter::NotRemembered
         | Filter::CastForBlitz
+        | Filter::Emerged
+        | Filter::HasDealtDamage
         | Filter::FirstMatchingSpellThisTurn(_)
         | Filter::NthMatchingSpellThisTurn(..)
         | Filter::AttackingDefender(_)
@@ -1566,6 +1568,7 @@ fn apply(
         | Modifier::Harmonize(_)
         | Modifier::GrantRipple(_)
         | Modifier::GrantBlitzCardManaCost
+        | Modifier::GrantEmergeCardManaCost
         | Modifier::GrantProwl(_)
         | Modifier::GrantFreerunning(_)
         | Modifier::GrantMiracle(_)

@@ -95,7 +95,7 @@ pub(crate) fn card_batch(
             .to_string();
         // 2. Reference script (ground truth).
         let mut has_script = false;
-        if let Some(rel) = script_index.get(name) {
+        if let Some(rel) = crate::batch::script_for(&script_index, name) {
             let script = scripts_root(root, scripts_dir).join(rel);
             if script.exists() {
                 fs::write(dir.join("SCRIPT.txt"), fs::read_to_string(script)?)?;

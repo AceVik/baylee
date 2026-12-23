@@ -1534,6 +1534,9 @@ impl Tx<'_> {
                     "Blitz:CardManaCost" => {
                         extra_modifiers.push("Modifier::GrantBlitzCardManaCost".to_string());
                     }
+                    "Emerge:CardManaCost" => {
+                        extra_modifiers.push("Modifier::GrantEmergeCardManaCost".to_string());
+                    }
                     _ if word.starts_with("Casualty:") => {
                         let Some(n) = word
                             .strip_prefix("Casualty:")
@@ -8677,7 +8680,7 @@ mod wave16b_tests {
         ));
         assert!(stack_statics.abilities[3].contains("Modifier::AddType(TypeSet::ENCHANTMENT)"));
 
-        for unsupported_kw in ["Flash", "Replicate:X", "Emerge:CardManaCost"] {
+        for unsupported_kw in ["Flash", "Replicate:X", "Emerge:5 U"] {
             assert!(
                 refused(&format!(
                     "Name:Unsupported Stack Grant\nManaCost:3 U\nTypes:Enchantment\n\
