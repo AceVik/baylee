@@ -72,3 +72,29 @@ fn a_card_for_a_quiet_turn() {
         assert!(they_may_attack(&mut e), "in the one after it");
     }
 }
+
+/// Nobody can choose to draw a card they may not draw (CR 121.3): they are
+/// not asked, did not do it, and attack as they like. Their card before it is
+/// the one Spirit of the Labyrinth lets them have this turn.
+#[test]
+fn who_may_not_draw_is_not_asked() {
+    let board = [WILLIE, index::SPIRIT_OF_THE_LABYRINTH];
+    let hand = [index::ANCESTRAL_RECALL];
+    let mut e = kit::game_now(SEED, &board, &[BEARS], &hand, &[]);
+    kit::float(&mut e, P0, &[(ManaColor::Blue, 1)]);
+    cast_with_floating(&mut e, P0, index::ANCESTRAL_RECALL);
+    kit::aim_player(&mut e, P1);
+    kit::settle(&mut e);
+    assert_eq!(kit::cards_in_hand(&e, P1), 1, "one of the three");
+    let willie = kit::obj(&e, P0, WILLIE);
+    kit::attackers_offered(&mut e);
+    let attackers = vec![(willie, Defender::Player(P1))];
+    e.apply(P0, PlayerAction::DeclareAttackers { attackers })
+        .unwrap();
+    pass_until(&mut e, |e| {
+        assert!(!matches!(e.pending(), Pending::YesNo { .. }), "nobody asks");
+        e.state().turn.phase == Phase::SecondMain
+    });
+    assert_eq!((kit::life(&e, P1), kit::cards_in_hand(&e, P1)), (19, 1));
+    assert!(they_may_attack(&mut e));
+}

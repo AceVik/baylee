@@ -1811,3 +1811,19 @@ fn a_trigger_with_two_events_finds_its_sentence_by_either() {
     let text = "Flying\nWhenever you gain or lose life during your turn, draw a card. This ability triggers only once each turn.";
     assert_eq!(map(&[ability], text).lines, vec![Some(1)]);
 }
+
+#[test]
+fn a_modal_trigger_is_not_the_choice_made_as_the_permanent_enters() {
+    use baylee_cards_dsl::{ModalRestriction, Trigger, modal_triggered};
+    static ODD: Filter = Filter::ManaValueParity { odd: true };
+    static EVEN: Filter = Filter::ManaValueParity { odd: false };
+    let [odd, even] = [&ODD, &EVEN].map(|spell| {
+        modal_triggered!(
+            Trigger::SpellCast(spell),
+            &[],
+            restriction = ModalRestriction::OncePerPermanent
+        )
+    });
+    let text = "As this creature enters, choose odd or even.\nWhenever an opponent casts a spell of the chosen quality, choose one —\n• Draw a card.\n• You gain 2 life.";
+    assert_eq!(map(&[odd, even], text).lines, [Some(1), Some(1)]);
+}

@@ -437,6 +437,10 @@ pub enum AskNeeds {
     CardsInHand(u8),
     /// "May search their library": being able to search it.
     Search,
+    /// "May draw a card": being allowed to draw one. Who has drawn all the cards
+    /// an effect lets them draw can not choose it (CR 121.3); an empty library
+    /// is no reason.
+    Draw,
 }
 
 /// Who shuffles after [`super::Effect::PlayersSearch`].

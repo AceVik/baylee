@@ -1217,6 +1217,10 @@ fn says_what_it_does(ability: &AbilityDef, line: &str) -> bool {
                 && !(mana_has_no_symbol(effects) && body.contains('{'))
         }
         A::Triggered { effects, .. } => effects_said(effects),
+        // Its effects are sentences of their own, so its event has to do.
+        A::ModalTriggered { trigger, .. } => {
+            trigger_fits(trigger, &without_reminder(line).to_lowercase())
+        }
         _ => true,
     }
 }
