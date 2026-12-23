@@ -191,6 +191,7 @@ mod spikefield_hazard;
 mod sprout;
 mod stand_firm;
 mod stifle;
+mod surge_of_salvation;
 mod swan_song;
 mod swords_to_plowshares;
 mod sylvan_paradise;

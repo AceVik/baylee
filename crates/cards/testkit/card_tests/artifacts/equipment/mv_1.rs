@@ -5,6 +5,7 @@ use super::*;
 
 mod adventuring_gear;
 mod avacyn_s_collar;
+mod barrow_blade;
 mod basilisk_collar;
 mod blade_of_the_bloodchief;
 mod bladed_bracers;

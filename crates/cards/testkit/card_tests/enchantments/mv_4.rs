@@ -234,6 +234,7 @@ mod the_abyss;
 mod tooth_and_claw;
 mod total_war;
 mod treasure_trove;
+mod ugin_s_mastery;
 mod vance_s_blasting_cannons;
 mod vernal_bloom;
 mod vigilante_justice;

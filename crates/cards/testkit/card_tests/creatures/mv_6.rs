@@ -78,6 +78,7 @@ mod kavu_howler;
 mod kavu_mauler;
 mod keeper_of_tresserhorn;
 mod king_crab;
+mod kogla_and_yidaro;
 mod kogla_the_titan_ape;
 mod loathsome_catoblepas;
 mod looming_hoverguard;
