@@ -7,6 +7,8 @@ use super::{
 use baylee_core::ids::CardIndex;
 use std::collections::BTreeSet;
 
+mod lord;
+
 #[derive(Default, Debug, PartialEq, Eq)]
 struct Support {
     partner: bool,
