@@ -56,6 +56,7 @@ pub(crate) mod adventure_marks;
 /// why it is a compile-time feature rather than a runtime switch.
 #[cfg(all(feature = "dev-control", not(target_arch = "wasm32")))]
 pub mod devctl;
+pub(crate) mod filepick;
 /// `baylee:` links from the website: how they reach the client.
 pub mod links;
 pub mod lobby;

@@ -5,7 +5,8 @@
 //! the node tree over the builder, as the printing picker is, and the
 //! effects a model cannot have: reading and writing the clipboard (through
 //! `bevy_clipboard`, which is the system clipboard natively and the browser's
-//! in a page), reading a deck file dropped on the window, and saving a file
+//! in a page), reading a deck file dropped on the window or chosen in the
+//! system's dialog (`filepick`), and saving a file
 //! (the player's downloads folder natively, a browser download in a page).
 //!
 //! The export dialog is drawn here; the import dialog, with its review of
@@ -16,6 +17,7 @@ pub(super) use import::import_dialog;
 
 #[allow(clippy::wildcard_imports)]
 use super::*;
+use crate::filepick::{Answer, Kind};
 use crate::lobby::List;
 use crate::lobby::assistant::{Action, Assist, deck, draw};
 use crate::shellkit::controls::{self, Kit, Live, Weight};
@@ -23,7 +25,7 @@ use crate::shellkit::surfaces::{self, SheetHeader, SheetWidth};
 use crate::shellkit::{InputClass, Platform, ShellMetrics, TextSize, Viewport, px_fixed, tokens};
 use baylee_client_core::assistant::{Task, Tier, TierOffer};
 use baylee_client_core::deckbuilder::transfer::{
-    Exporting, FormatId, Line, Said, Tone, Transfer, format_label,
+    Exporting, FormatId, Line, Said, Tone, Transfer, file_text, format_label,
 };
 use std::fmt::Write as _;
 
@@ -36,6 +38,8 @@ const PREVIEW_LINES: usize = 40;
 pub(crate) enum Ask {
     /// Read the clipboard into the import box.
     Paste,
+    /// Let the player choose a deck file.
+    Choose,
     /// Put the export on the clipboard.
     Copy,
     /// Save the export as a file.
@@ -327,12 +331,22 @@ pub(crate) fn act(
             }
         }
     }
+    if state.files.answered(Kind::Deck)
+        && let Some(answer) = state.files.take(Kind::Deck)
+        && matches!(state.lobby.builder().transfer(), Some(Transfer::Import(_)))
+    {
+        chosen(&mut state, &mut scrolled, answer);
+    }
     if state.transfer_asks.is_empty() {
         return;
     }
     let asks = std::mem::take(&mut state.transfer_asks);
     for ask in asks {
         match ask {
+            Ask::Choose => {
+                let title = Phrase::ImportChooseFile.text(state.lobby.lang());
+                state.files.ask(Kind::Deck, title);
+            }
             Ask::Paste => {
                 let Some(clipboard) = clipboard.as_deref_mut() else {
                     continue;
@@ -376,6 +390,24 @@ pub(crate) fn act(
 /// scrolled to belonged to the deck this one replaces.
 fn paste(state: &mut ResMut<LobbyState>, scrolled: &mut Scrolled, text: &str) {
     state.lobby.builder_mut().import_paste(text);
+    for list in [List::Transfer, List::ImportRows, List::ImportFound] {
+        scrolled.set(list, 0.0);
+    }
+}
+
+/// Reads a chosen file as a dropped one is.
+fn chosen(state: &mut ResMut<LobbyState>, scrolled: &mut Scrolled, answer: Answer) {
+    let builder = state.lobby.builder_mut();
+    match answer {
+        Answer::Chosen(bytes) => builder.import_file(file_text(&bytes).as_deref()),
+        Answer::TooLarge => builder.import_too_large(),
+        Answer::Unreadable => builder.import_file(None),
+        Answer::Nothing => return,
+        Answer::NoDialog => {
+            state.lobby.tell_refusal(Phrase::ImportNoDialog, &[]);
+            return;
+        }
+    }
     for list in [List::Transfer, List::ImportRows, List::ImportFound] {
         scrolled.set(list, 0.0);
     }

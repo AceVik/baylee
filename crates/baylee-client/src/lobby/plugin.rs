@@ -132,6 +132,8 @@ impl Plugin for LobbyPlugin {
         #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
         resume::install(app);
         crate::flip::install(app);
+        // The system's file dialog (the profile picture, a deck to import).
+        crate::filepick::install(app);
         app.init_resource::<thumbnails::Cache>()
             .init_resource::<thumbnails::ArtCache>()
             .init_resource::<Mailbox>()

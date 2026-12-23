@@ -104,6 +104,7 @@ pub mod music;
 pub mod paystage;
 pub mod peekchips;
 pub mod phasepace;
+pub mod picture;
 pub mod portrait;
 pub mod prefs;
 pub mod prose;

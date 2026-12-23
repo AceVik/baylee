@@ -211,6 +211,8 @@ pub struct LobbyState {
     /// What the import and export dialogs asked of the clipboard and the
     /// file system this frame, for `buildui::transfer::act` to carry out.
     pub(crate) transfer_asks: Vec<crate::buildui::transfer::Ask>,
+    /// The system's file dialog: what is asked of it, and its answer.
+    pub(crate) files: crate::filepick::Desk,
     /// The assistant over the builder's search and the Create-table form
     /// (`assistant`).
     pub(crate) assist: assistant::Assist,
@@ -711,6 +713,7 @@ impl LobbyState {
             drafts: crate::buildui::draft::Drafts::default(),
             deck_saves: baylee_client_core::deckbuilder::saves::SaveLine::default(),
             transfer_asks: Vec::new(),
+            files: crate::filepick::Desk::default(),
             assist: assistant::Assist::default(),
             commander_pick: None,
             hub: Hub::Play,

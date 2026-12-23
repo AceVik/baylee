@@ -6437,9 +6437,9 @@ it (`.claude/skills/bevy/SKILL.md`; the layout test is
 `a_filled_sheet_gives_a_growing_child_the_rest_and_scrolls_by_nothing_undrawn`).
 
 - **Nothing read yet.** The frame is an empty state: what a paste may be,
-  the Paste button (`Ctrl/Cmd+V`), the formats read, and on a desktop that a
-  file may be dropped on the window (`FileDragAndDrop::DroppedFile`, read in
-  `buildui::transfer::act`). A text that is no deck stands in the frame as
+  the Paste button (`Ctrl/Cmd+V`), *Choose file…* (`filepick`: desktop and
+  browser), the formats read, and on a desktop that a file may be dropped on
+  the window (`FileDragAndDrop::DroppedFile`, read in `buildui::transfer::act`). A text that is no deck stands in the frame as
   it came, with what is wrong with it under it.
 - **The review.** The read rows stand under the headings of their lists
   (commander, main deck, sideboard, maybeboard, each with its copies) as the
