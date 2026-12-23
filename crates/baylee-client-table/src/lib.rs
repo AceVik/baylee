@@ -122,6 +122,7 @@ pub mod platemat;
 pub mod prefs;
 pub mod quality;
 pub mod rank_art;
+pub mod recall;
 pub mod records;
 pub mod replay;
 pub mod rowbar;
@@ -149,7 +150,6 @@ pub mod ui_button;
 pub mod unlit;
 pub mod vista;
 pub mod window_icon;
-pub mod yes_batch;
 
 use baylee_client_core::automation::{self, AutoPilot, Situation};
 use baylee_client_core::board::BoardModel;
@@ -569,8 +569,9 @@ pub struct Duel {
     pub past: staged::Past,
     /// The names the table shows for its participants.
     pub participant_names: participant_names::Names,
-    /// Finite identical may decisions explicitly approved together.
-    pub yes_batch: yes_batch::YesBatch,
+    /// What the client remembers of the player's answers, and the runs of
+    /// equal triggers being answered.
+    pub recall: recall::Recall,
     /// The one-shot automatic combat instruction the player gave, if any.
     pub combat_auto: Option<baylee_client_core::combat_auto::CombatAuto>,
     /// "Keep all remaining" on a copy's new-target questions (report 10).
@@ -787,8 +788,6 @@ pub struct Duel {
     /// time a new card came into view, and every one made the engine
     /// re-offer its question (#285).
     pub ability_orders_applied: Vec<automation::AbilityOrder>,
-    /// Ability policies kept only for this table, outside account preferences.
-    pub game_orders: automation::stack::GameOrders,
     /// Per-game stops for automatic priority passes, never sent to the host.
     pub priority_stops: automation::stops::Stops,
     /// Every card this game has shown this seat, from each view's own walk
@@ -1481,6 +1480,7 @@ fn poll_host(
                 {
                     journey.fail(reason.clone());
                 }
+                duel.recall.refused();
                 duel.last_error = Some(Refusal::Verbatim(reason.clone()));
                 reports.write(DuelReport::Failed(reason));
             }
@@ -1525,19 +1525,27 @@ fn follow_the_replay(duel: &mut ResMut<Duel>, status: Option<&replay::ReplayStat
     }
 }
 
-/// Only orders for cards this game has shown (#285). A quiet frame neither
-/// allocates nor takes a mutable borrow of the duel.
+/// The passes the engine is to make for this seat, for cards this game has
+/// shown only (#285). A yes, a no and a target are the client's own to give
+/// (`recall`): the engine would answer before anybody has seen the question.
+/// A quiet frame allocates only where something is remembered.
 fn changed_ability_orders(
     duel: &Duel,
     prefs: &prefs::Prefs,
 ) -> Option<Vec<automation::AbilityOrder>> {
-    duel.view.as_ref()?;
-    let active = || {
-        duel.game_orders
-            .active(&prefs.all().ability_orders)
-            .filter(|order| duel.known_cards.contains(&order.ability.card))
-    };
-    (!duel.ability_orders_applied.iter().eq(active())).then(|| active().copied().collect())
+    let turn = duel.view.as_ref()?.turn;
+    let wanted: Vec<automation::AbilityOrder> = duel
+        .recall
+        .session
+        .passes(&prefs.all().recall, turn)
+        .into_iter()
+        .filter(|ability| duel.known_cards.contains(&ability.card))
+        .map(|ability| automation::AbilityOrder {
+            pass: true,
+            ..automation::AbilityOrder::manual(ability)
+        })
+        .collect();
+    (duel.ability_orders_applied != wanted).then_some(wanted)
 }
 
 /// Applies the standing orders and the autopilot: hands control back at
@@ -1566,12 +1574,12 @@ fn run_autopilot(mut duel: ResMut<Duel>, prefs: Res<prefs::Prefs>) {
     // Each write below is asked for first: this runs every frame, and a
     // `&mut duel` through the `ResMut` marks the whole duel changed.
     if duel.stack_stop_requested || duel.at_marked_stack_top() {
-        if !duel.yes_batch.is_idle() {
-            duel.yes_batch = yes_batch::YesBatch::default();
+        if !duel.recall.mays.is_idle() {
+            duel.recall.mays = Default::default();
         }
         return;
     }
-    if (duel.combat_auto.is_some() || duel.keep_targets.is_some() || !duel.yes_batch.is_idle())
+    if (duel.combat_auto.is_some() || duel.keep_targets.is_some() || !duel.recall.mays.is_idle())
         && let Some(answer) = requested_batch_answer(&mut duel)
     {
         duel.submit(answer);
@@ -1678,7 +1686,7 @@ fn requested_batch_answer(duel: &mut Duel) -> Option<PlayerAction> {
             return Some(answer);
         }
     }
-    duel.yes_batch.answer(view, interaction.pending())
+    duel.recall.mays.answer(view, interaction.pending())
 }
 
 pub mod mana_run;

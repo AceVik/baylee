@@ -15,6 +15,15 @@ pub enum Target {
     Player(PlayerId),
 }
 
+impl From<crate::interaction::Pick> for Target {
+    fn from(pick: crate::interaction::Pick) -> Self {
+        match pick {
+            crate::interaction::Pick::Object(id) => Self::Object(id),
+            crate::interaction::Pick::Seat(player) => Self::Player(player),
+        }
+    }
+}
+
 /// All legal options, without a client-side opponent filter.
 #[must_use]
 pub fn options(pending: &Pending) -> Vec<Target> {

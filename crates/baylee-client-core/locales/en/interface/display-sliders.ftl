@@ -174,12 +174,6 @@ HelpTableKeys = The keys while a game is open
 # Gameplay: automation.
 HelpAutomation = What the client answers for you; no rule changes
 
-# Gameplay: kept ability answers.
-RowAbilityAnswers = Ability answers
-
-# Gameplay: kept ability answers.
-HelpAbilityAnswers = Answers you asked the client to keep giving
-
 # Account: the handle.
 RowHandle = Handle
 
@@ -295,9 +289,6 @@ KeyHeldBy = Already { $shortcut } — press the key again, or take it
 
 # Controls: takes the refused key.
 KeyTake = Take it
-
-# Gameplay: no ability answers kept.
-NoAbilityAnswers = None kept yet
 
 # A volume at nothing.
 SliderOff = off

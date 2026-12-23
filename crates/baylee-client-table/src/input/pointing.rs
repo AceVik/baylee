@@ -269,19 +269,22 @@ pub fn pointer(
                     .interaction
                     .as_ref()
                     .and_then(|i| i.answer_yes_no(true)),
-                PromptAction::YesBatch => {
-                    if let Some(batch) = duel
-                        .view
-                        .as_ref()
-                        .zip(duel.interaction.as_ref())
-                        .and_then(|(v, i)| crate::yes_batch::YesBatch::begin(v, i.pending()))
-                    {
-                        duel.yes_batch = batch;
-                    }
+                PromptAction::YesBatch | PromptAction::NoBatch => {
+                    duel.answer_all_mays(button.action == PromptAction::YesBatch);
                     None
                 }
+                PromptAction::Remember => {
+                    duel.press_remember(&prefs.all().recall);
+                    None
+                }
+                PromptAction::StopRemembered => {
+                    let stop = !duel.remembered_is_stopped();
+                    duel.stop_remembered(stop);
+                    None
+                }
+                PromptAction::No if duel.decline_target() => None,
                 PromptAction::No => {
-                    duel.yes_batch = crate::yes_batch::YesBatch::default();
+                    duel.recall.mays = baylee_client_core::recall::mays::MayRun::default();
                     duel.interaction
                         .as_ref()
                         .and_then(|i| i.answer_yes_no(false))
@@ -300,6 +303,7 @@ pub fn pointer(
                     duel.confirm_payment();
                     None
                 }
+                PromptAction::Confirm if duel.send_all_at_one() => None,
                 PromptAction::Confirm => {
                     let answer = committed_answer(&duel);
                     if answer.is_none() {
@@ -307,6 +311,7 @@ pub fn pointer(
                     }
                     answer
                 }
+                PromptAction::TargetBatch if duel.send_all_at_one() => None,
                 PromptAction::TargetBatch => duel
                     .interaction
                     .as_ref()

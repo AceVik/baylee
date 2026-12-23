@@ -1,6 +1,7 @@
 //! The legal target list and its chosen cards.
 #[allow(clippy::wildcard_imports)] // the drawer's vocabulary
 use super::*;
+use baylee_client_core::recall::verdict::Kind;
 
 /// Whether a target list is long enough to page, or filtered already: the
 /// lists that stand under the seats' filter.
@@ -147,6 +148,83 @@ fn twin_details(
     (!parts.is_empty()).then(|| parts.join(", "))
 }
 
+/// Whether a trigger asks for its target, which the run's words speak for.
+pub(super) fn trigger_asks(duel: &Duel) -> bool {
+    duel.recall
+        .asked
+        .is_some_and(|asked| matches!(asked.question.kind, Kind::Target { .. }))
+}
+
+/// How far a run of triggers is aimed, or that a single one's target is its
+/// yes, and why the client asks about something it knows an answer to.
+fn run_lines(
+    duel: &Duel,
+    i: &baylee_client_core::Interaction,
+    lang: Lang,
+) -> impl Iterator<Item = (String, bool)> {
+    use baylee_client_core::recall::words;
+    let picked = if i.is_suggested() { 0 } else { i.pick_count() };
+    let doubt = i
+        .only_pick()
+        .filter(|_| i.series().is_none() && !i.is_suggested())
+        .and_then(|pick| crate::recall::second_thought(duel, pick));
+    let state = match i.series().map(|series| series.waiting.to_string()) {
+        Some(waiting) if picked == 0 => Some(Phrase::RunHint.fill(lang, &[&waiting])),
+        Some(waiting) => Some(Phrase::RunCounter.fill(lang, &[&picked.to_string(), &waiting])),
+        None => {
+            (picked == 0 && !i.is_suggested()).then(|| Phrase::RunClickSends.text(lang).to_owned())
+        }
+    };
+    let why = duel
+        .why_asked()
+        .filter(|_| picked == 0)
+        .map(words::why)
+        .or(doubt)
+        .map(|phrase| phrase.text(lang).to_owned());
+    state
+        .map(|line| (line, false))
+        .into_iter()
+        .chain(why.map(|line| (line, true)))
+}
+
+/// What a target's row says will happen: how many triggers are aimed at it,
+/// and the life of whoever they reach, now and after everything of this
+/// player's that is on its way there.
+fn outcome(
+    duel: &Duel,
+    i: &baylee_client_core::Interaction,
+    target: baylee_client_core::targeting::Target,
+) -> String {
+    use baylee_client_core::interaction::Pick;
+    use baylee_client_core::targeting::{Target, preview::Impact};
+    let pick = match target {
+        Target::Player(player) => Pick::Seat(player),
+        Target::Object(id) => Pick::Object(id),
+    };
+    let times = i.times_picked(pick);
+    let picks = vec![pick; times.max(1)];
+    let who = match (target, crate::recall::impact(duel, target)) {
+        (Target::Player(player), _) => Some(player),
+        (_, Some(Impact::DestroyAndHit(hit))) => Some(hit.who),
+        _ => None,
+    };
+    let mut said = Vec::new();
+    if times > 1 {
+        said.push(format!("×{times}"));
+    }
+    // Everything picked counts where this target is one of them.
+    let all = if times > 0 { i.picks() } else { &picks[..] };
+    if let Some(who) = who
+        && let Some(hit) = crate::recall::sum(duel, all)
+            .into_iter()
+            .find(|hit| hit.who == who)
+    {
+        let open = if times > 0 { "" } else { "?" };
+        said.push(format!("{} → {}{open}", hit.before, hit.after()));
+    }
+    said.join("  ")
+}
+
 /// Source, exact sentence, selected identities and every legal option.
 #[allow(clippy::too_many_lines)] // one reading in visual order
 pub(super) fn target_reading(
@@ -167,17 +245,16 @@ pub(super) fn target_reading(
     let Some(view) = duel.view.as_ref() else {
         return;
     };
-    let mut say = |text: String| {
-        lines.push(Line {
-            text,
-            size: LINE_PT,
-            ink: palette::DOCK_INK,
-        });
+    let line = |text: String, ink: Color| Line {
+        text,
+        size: LINE_PT,
+        ink,
     };
+    let say = |lines: &mut Vec<Line>, text: String| lines.push(line(text, palette::DOCK_INK));
     // Under a sheet's head the source and its sentence are the head's.
     if !headed {
         for line in crate::choices::target_question(i, view, lang, texts, duel.display_statics()) {
-            say(line);
+            say(lines, line);
         }
     }
     if let Some(context) = &view.targeting
@@ -190,7 +267,7 @@ pub(super) fn target_reading(
         )
         && context.second
     {
-        say(Phrase::TargetingSecond.text(lang).to_string());
+        say(lines, Phrase::TargetingSecond.text(lang).to_string());
     }
     let options = targeting::options(i.pending());
     let lookup = baylee_client_core::board::Lookup::new(view);
@@ -199,28 +276,52 @@ pub(super) fn target_reading(
         Target::Player(p) => i.is_seat_selected(p),
         Target::Object(o) => i.is_selected(o),
     };
-    let chosen = i.selected().count() + i.selected_players().count();
+    // One target taken three times over is one name.
+    let chosen = if i.series().is_some() {
+        options.iter().filter(|target| selected(**target)).count()
+    } else {
+        i.pick_count()
+    };
+    let run = trigger_asks(duel);
     let tally = if min == max {
         Phrase::TargetingExactly
     } else {
         Phrase::TargetingChoices
     };
-    if !matches!(
+    if run {
+        lines.extend(
+            run_lines(duel, i, lang)
+                .into_iter()
+                .map(|(text, alarming)| {
+                    line(
+                        text,
+                        if alarming {
+                            palette::CANDLE
+                        } else {
+                            palette::DOCK_INK
+                        },
+                    )
+                }),
+        );
+    } else if !matches!(
         i.pending(),
         Pending::ChooseTargets {
             reason: baylee_engine::choice::TargetPrompt::Retarget { .. },
             ..
         }
     ) {
-        say(tally.fill(
-            lang,
-            &[
-                &min.to_string(),
-                &max.to_string(),
-                &options.len().to_string(),
-                &chosen.to_string(),
-            ],
-        ));
+        say(
+            lines,
+            tally.fill(
+                lang,
+                &[
+                    &min.to_string(),
+                    &max.to_string(),
+                    &options.len().to_string(),
+                    &chosen.to_string(),
+                ],
+            ),
+        );
     }
     let offers = i.offers(Some(view), duel.target_filter);
     let visible = &offers.choices;
@@ -247,23 +348,33 @@ pub(super) fn target_reading(
             if chosen > names.len() {
                 names.push(format!("+{}", chosen - names.len()));
             }
-            say(Phrase::TargetingSelected.fill(lang, &[&names.join("; ")]));
+            say(
+                lines,
+                Phrase::TargetingSelected.fill(lang, &[&names.join("; ")]),
+            );
         }
         if let Some(context) = &view.targeting
             && context.batch_count > 1
+            && !run
         {
-            say(Phrase::TargetingBatchHint.fill(lang, &[&context.batch_count.to_string()]));
+            say(
+                lines,
+                Phrase::TargetingBatchHint.fill(lang, &[&context.batch_count.to_string()]),
+            );
         }
     }
     if page.count > 1 {
-        say(Phrase::TargetingPage.fill(
-            lang,
-            &[
-                &(page.start + 1).to_string(),
-                &page.end.to_string(),
-                &visible.len().to_string(),
-            ],
-        ));
+        say(
+            lines,
+            Phrase::TargetingPage.fill(
+                lang,
+                &[
+                    &(page.start + 1).to_string(),
+                    &page.end.to_string(),
+                    &visible.len().to_string(),
+                ],
+            ),
+        );
     }
     *rows = visible[page.start..page.end]
         .iter()
@@ -282,12 +393,10 @@ pub(super) fn target_reading(
                     }
                 }),
             };
+            let outcome = outcome(duel, i, target);
             let mut title = label(target);
-            if matches!(target, Target::Player(_))
-                && let Some(targeting::preview::Impact::Damage { before, after, .. }) =
-                    targeting::preview::Impact::read(view, i, target)
-            {
-                title = format!("{title}  ·  {before} → {after}?");
+            if !outcome.is_empty() {
+                title = format!("{title}  ·  {outcome}");
             }
             let row = crate::choices::ChoiceOption::text(offer.index, title)
                 .marked(icon, None)
@@ -295,7 +404,15 @@ pub(super) fn target_reading(
             if let Target::Object(id) = target
                 && let Some(o) = lookup.object(id)
             {
-                row.pictured(id, offer.copies, target_seat_name(duel, lang, o.controller))
+                // Under a permanent's name stands its controller, whose life
+                // it is. A narrow tile cuts the end, so the name comes last.
+                let seat = target_seat_name(duel, lang, o.controller);
+                let detail = if outcome.is_empty() {
+                    seat
+                } else {
+                    format!("{outcome}  {seat}")
+                };
+                row.pictured(id, offer.copies, detail)
             } else {
                 row
             }

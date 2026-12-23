@@ -4,14 +4,11 @@
 #[allow(clippy::wildcard_imports)] // the stack panel shares one drawing vocabulary
 use super::*;
 use crate::ui_button::UiButton;
-use baylee_client_core::automation::{
-    AbilityOrder, set_ability_order,
-    stack::{Edit, GameOrders},
-};
-use baylee_core::ids::AbilityRef;
-use baylee_engine::choice::StandingAnswer;
+use baylee_client_core::recall::{self, Answer, Edit, Kept, Session, Span, Subject};
 
-pub(in crate::hud) type Orders<'a> = (&'a [AbilityOrder], &'a GameOrders);
+/// What is remembered of the abilities here: the account's part and this
+/// game's.
+pub(in crate::hud) type Orders<'a> = (&'a Kept, &'a Session);
 const RUN_BUTTON: &str = "StackRun";
 
 fn selected_item(
@@ -23,16 +20,19 @@ fn selected_item(
         .or_else(|| view.stack.last())
 }
 
-fn policy_target(view: &PlayerView, selected: Option<ObjectId>) -> Option<(ObjectId, AbilityRef)> {
+fn policy_target(view: &PlayerView, selected: Option<ObjectId>) -> Option<(ObjectId, Subject)> {
     let item = selected_item(view, selected)?;
-    let baylee_view::StackItem::Ability {
-        ability: Some(ability),
-        ..
-    } = item.stack_item?
-    else {
-        return None;
+    let subject = match item.stack_item? {
+        baylee_view::StackItem::Ability {
+            token: Some(token), ..
+        } => token.into(),
+        baylee_view::StackItem::Ability {
+            ability: Some(ability),
+            ..
+        } => Subject::Card(ability),
+        _ => return None,
     };
-    (item.controller == view.seat).then_some((item.id, ability))
+    (item.controller == view.seat).then_some((item.id, subject))
 }
 
 /// The words on a panel button, in nominal points.
@@ -313,7 +313,7 @@ fn transport(
 }
 
 fn set_policy(
-    target: (ObjectId, AbilityRef),
+    target: (ObjectId, Subject),
     edit: Edit,
 ) -> impl Fn(On<PointerClick>, ResMut<Duel>, ResMut<crate::prefs::Prefs>) {
     move |mut click: On<PointerClick>,
@@ -329,35 +329,30 @@ fn set_policy(
         {
             return;
         }
-        if let Some(update) = duel
-            .game_orders
-            .edit(&prefs.all().ability_orders, target.1, edit)
-        {
-            set_ability_order(&mut prefs.edit().ability_orders, update);
+        let Some(turn) = duel.view.as_ref().map(|view| view.turn) else {
+            return;
+        };
+        let mut kept = prefs.all().recall.clone();
+        if duel.recall.session.edit(&mut kept, turn, target.1, edit) {
+            prefs.edit().recall = kept;
         }
     }
 }
 
 /// The standing answers to a card ability's question, in the order they
 /// stand: its tag for `/state.buttons`, its words, the answer.
-const ANSWERS: [(&str, Phrase, Option<StandingAnswer>); 3] = [
+const ANSWERS: [(&str, Phrase, Option<Answer>); 3] = [
     ("StackAsk", Phrase::StackAsk, None),
-    (
-        "StackAlwaysYes",
-        Phrase::StackAlwaysYes,
-        Some(StandingAnswer::Yes),
-    ),
-    (
-        "StackAlwaysNo",
-        Phrase::StackAlwaysNo,
-        Some(StandingAnswer::No),
-    ),
+    ("StackAlwaysYes", Phrase::StackAlwaysYes, Some(Answer::Yes)),
+    ("StackAlwaysNo", Phrase::StackAlwaysNo, Some(Answer::No)),
 ];
 
-/// How long a standing answer holds: this game, or the games after it too.
-const SPANS: [(&str, Phrase, bool); 2] = [
-    ("StackForGame", Phrase::StackForGame, false),
-    ("StackRemember", Phrase::StackRemember, true),
+/// How long it holds: its tag for `/state.buttons` and the span.
+const SPANS: [(&str, Span); 4] = [
+    ("StackForTurn", Span::Turn),
+    ("StackForGame", Span::Game),
+    ("StackForDeck", Span::Deck),
+    ("StackRemember", Span::Always),
 ];
 
 /// "Stop before {card}", the card's name cut to what the button holds
@@ -385,16 +380,18 @@ pub(super) fn stop_at(lang: Lang, name: &str) -> String {
     Phrase::StackStopAt.fill(lang, &[&kept])
 }
 
+#[allow(clippy::too_many_arguments)] // one ability's row and its drawing context
 fn policy(
     commands: &mut Commands,
     parent: Entity,
     fonts: &UiFonts,
     lang: Lang,
-    (saved, game): Orders<'_>,
-    target: (ObjectId, AbilityRef),
+    (kept, session): Orders<'_>,
+    target: (ObjectId, Subject),
+    turn: u32,
     phone: bool,
 ) {
-    let (order, remember) = game.current(saved, target.1);
+    let order = session.shown(kept, turn, target.1);
     let heading = segment(commands, parent);
     caption(
         commands,
@@ -415,9 +412,28 @@ fn policy(
         .entity(pass)
         .observe(set_policy(target, Edit::TogglePass));
 
-    let answers = ANSWERS.map(|(_, label, _)| label.text(lang));
+    // A remembered target is neither yes nor no: it stands as the third of
+    // the three, and "ask" is what takes it back.
+    let targets = recall::asks_for_target(target.1);
+    let aimed = matches!(order.answer, Some(Answer::Aim(_)));
+    let offered: Vec<_> = ANSWERS
+        .into_iter()
+        .map(|(tag, label, answer)| match answer {
+            Some(Answer::Yes) if targets => (
+                "StackSameTarget",
+                Phrase::RecallSameTarget,
+                order.answer.filter(|_| aimed),
+            ),
+            _ => (tag, label, answer),
+        })
+        .filter(|(tag, ..)| aimed || *tag != "StackSameTarget")
+        .collect();
+    let answers: Vec<&str> = offered
+        .iter()
+        .map(|(_, label, _)| label.text(lang))
+        .collect();
     let row = choices(commands, parent, &answers);
-    for (tag, label, answer) in ANSWERS {
+    for (tag, label, answer) in offered {
         let active = order.answer == answer;
         let choice = button(
             commands,
@@ -433,10 +449,20 @@ fn policy(
             .observe(set_policy(target, Edit::Answer(answer)));
     }
 
-    let spans = SPANS.map(|(_, label, _)| label.text(lang));
+    let lasting = !matches!(order.answer, Some(Answer::Aim(aim)) if !aim.lasts());
+    let offered: Vec<_> = SPANS
+        .into_iter()
+        .filter(|(_, span)| lasting || !span.lasts())
+        .filter(|(_, span)| *span != Span::Deck || session.deck.is_some())
+        .map(|(tag, span)| (tag, recall::words::span(span), span))
+        .collect();
+    let spans: Vec<&str> = offered
+        .iter()
+        .map(|(_, label, _)| label.text(lang))
+        .collect();
     let row = choices(commands, parent, &spans);
-    for (tag, label, persist) in SPANS {
-        let active = persist == remember;
+    for (tag, label, span) in offered {
+        let active = span == order.span;
         let choice = button(
             commands,
             row,
@@ -448,10 +474,10 @@ fn policy(
         );
         commands
             .entity(choice)
-            .observe(set_policy(target, Edit::Remember(persist)));
+            .observe(set_policy(target, Edit::Span(span)));
     }
     if !phone {
-        caption(commands, parent, fonts, Phrase::StackPolicyHint.text(lang));
+        caption(commands, parent, fonts, Phrase::RecallHow.text(lang));
     }
 }
 
@@ -468,7 +494,7 @@ pub(in crate::hud) fn spawn_controls(
     texts: &crate::cardtext::CardTexts,
 ) {
     let target = policy_target(view, selected);
-    let has_orders = orders.1.active(orders.0).next().is_some();
+    let has_orders = !orders.1.is_empty(orders.0);
     // The shelf already offers the same run-to-boundary action on a phone.
     if phone && target.is_none() && !has_orders {
         return;
@@ -496,31 +522,24 @@ pub(in crate::hud) fn spawn_controls(
         transport(commands, controls, fonts, lang, view, selected, texts);
     }
     if let Some(target) = target {
-        policy(commands, controls, fonts, lang, orders, target, phone);
+        policy(
+            commands, controls, fonts, lang, orders, target, view.turn, phone,
+        );
     }
     if has_orders {
-        let reset = button(
+        // One list for all of it: seen, changed and forgotten there.
+        let list = button(
             commands,
             controls,
             fonts,
-            "StackResetRules",
-            Phrase::StackResetRules.text(lang),
-            Some(glyph::REFRESH),
+            "RecallTitle",
+            Phrase::RecallTitle.text(lang),
+            Some(glyph::BOOKMARK),
             false,
         );
-        commands.entity(reset).observe(
-            |mut click: On<PointerClick>,
-             mut duel: ResMut<Duel>,
-             mut prefs: ResMut<crate::prefs::Prefs>| {
-                click.propagate(false);
-                if !duel.watching {
-                    duel.game_orders = GameOrders::default();
-                    if !prefs.all().ability_orders.is_empty() {
-                        prefs.edit().ability_orders.clear();
-                    }
-                }
-            },
-        );
+        commands.entity(list).insert(crate::hud::MenuButton {
+            action: crate::hud::MenuAction::Remembered,
+        });
     }
 }
 
@@ -560,13 +579,13 @@ mod tests {
                 Phrase::StackRun,
                 Phrase::StackRunTo,
                 Phrase::HoldRelease,
-                Phrase::StackResetRules,
+                Phrase::RecallTitle,
                 Phrase::StackAlwaysPass,
             ] {
                 fits(lang, alone.text(lang));
             }
             let answers = ANSWERS.map(|(_, label, _)| label.text(lang));
-            let spans = SPANS.map(|(_, label, _)| label.text(lang));
+            let spans = SPANS.map(|(_, span)| recall::words::span(span).text(lang));
             for row in [&answers[..], &spans[..]] {
                 if !in_a_row(row) {
                     columns += 1;
@@ -631,7 +650,7 @@ mod tests {
     #[test]
     fn stack_controls_only_offer_the_selected_seats_own_ability() {
         let mut view = two_items().view.unwrap();
-        let ability = AbilityRef::new(baylee_core::ids::CardIndex::new(5), 1);
+        let ability = baylee_core::ids::AbilityRef::new(baylee_core::ids::CardIndex::new(5), 1);
         for item in &mut view.stack {
             item.stack_item = Some(baylee_view::StackItem::Ability {
                 source: ObjectId::new(7, 0),
@@ -643,7 +662,10 @@ mod tests {
         }
         let mine = view.stack[0].id;
         assert_eq!(policy_target(&view, None), None);
-        assert_eq!(policy_target(&view, Some(mine)), Some((mine, ability)));
+        assert_eq!(
+            policy_target(&view, Some(mine)),
+            Some((mine, ability.into()))
+        );
         view.stack[0].stack_item = Some(baylee_view::StackItem::Spell);
         assert_eq!(policy_target(&view, Some(mine)), None);
     }

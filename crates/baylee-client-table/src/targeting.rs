@@ -363,6 +363,10 @@ const MAX_FILTER_DEPTH: u8 = 8;
 struct Walk {
     depth: u8,
     x: AnnouncedX,
+    /// A count of what stands on the table now, not a proof that nothing
+    /// does: a visible permanent this client cannot name (a copy's token) is
+    /// read by the characteristics the view gives it.
+    counts: bool,
 }
 
 /// The X of the spell a filter is read for (CR 107.3a).
@@ -396,11 +400,18 @@ impl Walk {
     const STRICT: Self = Self {
         depth: 0,
         x: AnnouncedX::Unread,
+        counts: false,
+    };
+    /// An amount counted for the preview and the memory ([`count_now`]).
+    const COUNTING: Self = Self {
+        counts: true,
+        ..Self::STRICT
     };
     /// A target asked for before the spell is cast.
     const BEFORE_X: Self = Self {
         depth: 0,
         x: AnnouncedX::Open,
+        counts: false,
     };
 
     /// A target asked for with this X announced.
@@ -408,13 +419,14 @@ impl Walk {
         Self {
             depth: 0,
             x: AnnouncedX::At(x),
+            counts: false,
         }
     }
 
     const fn deeper(self) -> Self {
         Self {
             depth: self.depth + 1,
-            x: self.x,
+            ..self
         }
     }
 
@@ -459,6 +471,13 @@ fn count_at<'a>(
     Some(found)
 }
 
+/// An amount as the public view counts it now, for the player who decides;
+/// `None` for one it cannot count.
+#[must_use]
+pub fn count_now(view: &PlayerView, amount: &baylee_cards_dsl::Amount) -> Option<i64> {
+    eval_amount_at(view, amount, Walk::COUNTING).map(i64::from)
+}
+
 fn eval_amount_at(view: &PlayerView, amt: &baylee_cards_dsl::Amount, walk: Walk) -> Option<i32> {
     use baylee_cards_dsl::{Amount as A, ZoneSel};
     if walk.depth >= MAX_FILTER_DEPTH {
@@ -482,8 +501,14 @@ fn eval_amount_at(view: &PlayerView, amt: &baylee_cards_dsl::Amount, walk: Walk)
         }
         A::CountOf { filter, zone } => {
             let n = match zone {
+                // What is phased out is treated as though it did not exist
+                // (CR 702.26b).
                 ZoneSel::Battlefield => {
-                    count_at(view, view.battlefield.iter(), filter, None, walk.deeper())?
+                    let there = view
+                        .battlefield
+                        .iter()
+                        .filter(|o| !o.status.contains(baylee_view::ObjectStatus::PHASED_OUT));
+                    count_at(view, there, filter, None, walk.deeper())?
                 }
                 ZoneSel::GraveyardYou | ZoneSel::GraveyardOf(PlayerRel::You) => {
                     let mine = usize::from(you(view).get());
@@ -573,6 +598,18 @@ fn filter_reaches_other_zones(filter: &Filter) -> bool {
     }
 }
 
+/// Whether the filter asks for something the player who decides controls and
+/// this is somebody else's, which is known of a face-down permanent too.
+fn refused_by_controller(view: &PlayerView, object: &PublicObject, filter: &Filter) -> bool {
+    match filter {
+        Filter::And(parts) => parts
+            .iter()
+            .any(|part| refused_by_controller(view, object, part)),
+        Filter::ControlledByYou => object.controller != you(view),
+        _ => false,
+    }
+}
+
 fn is_blocked(view: &PlayerView, object: baylee_core::ids::ObjectId) -> bool {
     matches!(
         view.step,
@@ -635,9 +672,13 @@ fn matches_at(
     //
     // Only the first is a hazard; the second costs coverage. Both answer
     // `None`, because the proof being built is a negative and the safe
-    // direction of a refusal here is to offer the spell.
-    if object.card.is_none() && object.token.is_none() {
-        return None;
+    // direction of a refusal here is to offer the spell. Its controller is
+    // public either way.
+    if object.card.is_none()
+        && object.token.is_none()
+        && !(walk.counts && !object.status.is_face_down())
+    {
+        return refused_by_controller(view, object, filter).then_some(false);
     }
     Some(match filter {
         // `Another` is `Any` here and not by coincidence: both are asked

@@ -1237,7 +1237,20 @@ fn reading(
     let selected_targets = if waiting || elsewhere {
         Vec::new()
     } else {
-        selected_target_cards(duel, lang, texts)
+        let chosen = selected_target_cards(duel, lang, texts);
+        // A run marks its targets where they are offered. A second row of the
+        // same cards would only lift the sheet over the table with each click.
+        let marked = targets::trigger_asks(duel)
+            && chosen.iter().all(|target| {
+                rows.iter().any(|row| {
+                    row.chosen
+                        && row
+                            .picture
+                            .as_ref()
+                            .is_some_and(|p| p.object == target.object)
+                })
+            });
+        if marked { Vec::new() } else { chosen }
     };
     DrawerRevision {
         decision_id: duel
@@ -1940,7 +1953,11 @@ fn combat_card_name(
     }
 }
 
-fn target_seat_name(duel: &Duel, lang: Lang, seat: baylee_core::ids::PlayerId) -> String {
+pub(crate) fn target_seat_name(
+    duel: &Duel,
+    lang: Lang,
+    seat: baylee_core::ids::PlayerId,
+) -> String {
     use baylee_client_core::board::SeatRole;
     let role = duel
         .statics

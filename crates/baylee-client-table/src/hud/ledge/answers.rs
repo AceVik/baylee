@@ -3,6 +3,13 @@
 #[allow(clippy::wildcard_imports)] // the ledge's shared vocabulary
 use super::*;
 
+/// The card names and the account's memory, for the rows that say them;
+/// `None` before either is there.
+pub(super) type Known<'a> = Option<(
+    &'a crate::cardtext::CardTexts,
+    &'a baylee_client_core::recall::Kept,
+)>;
+
 /// What one button in the middle sends.
 ///
 /// Two mechanisms wearing one shape, which is the honest way round: an
@@ -96,12 +103,25 @@ fn aims(i: &baylee_client_core::Interaction) -> usize {
     }
 }
 
+/// [`answers_in`] for a caller with no card names and no memory at hand.
+#[cfg(test)]
 pub(super) fn answers_for(
     duel: &Duel,
     lang: Lang,
     over: bool,
     waiting: bool,
     elsewhere: bool,
+) -> Vec<(Says, String)> {
+    answers_in(duel, lang, (over, waiting, elsewhere), None)
+}
+
+/// The answers on the shelf: `over` the game's end, `waiting` for somebody
+/// else, `elsewhere` in the zone dialog.
+pub(super) fn answers_in(
+    duel: &Duel,
+    lang: Lang,
+    (over, waiting, elsewhere): (bool, bool, bool),
+    known: Known<'_>,
 ) -> Vec<(Says, String)> {
     // Above the suppression and not below it: the hold exists **only** while
     // this seat is not being asked, so a branch under that `return` would be
@@ -137,7 +157,7 @@ pub(super) fn answers_for(
     let mut row = if duel.cast_menu.is_some() {
         Vec::new()
     } else {
-        question_row(duel, lang, elsewhere)
+        question_row(duel, lang, elsewhere, known)
     };
     // A cast in its questions or its payment window can be taken back
     // (CR 734): the last answer, and `Esc`'s last rung.
@@ -151,11 +171,15 @@ pub(super) fn answers_for(
 }
 
 /// The answers the engine's question itself takes.
-fn question_row(duel: &Duel, lang: Lang, elsewhere: bool) -> Vec<(Says, String)> {
+fn question_row(duel: &Duel, lang: Lang, elsewhere: bool, known: Known<'_>) -> Vec<(Says, String)> {
     use baylee_engine::choice::Pending;
     let say = |action: PromptAction, phrase: Phrase| {
         (Says::Answer(action), phrase.text(lang).to_string())
     };
+    // A remembered answer goes out in a moment: the one thing to say to it.
+    if duel.recall.is_answering() {
+        return vec![say(PromptAction::StopRemembered, Phrase::RecallStop)];
+    }
     match duel
         .interaction
         .as_ref()
@@ -184,16 +208,21 @@ fn question_row(duel: &Duel, lang: Lang, elsewhere: bool) -> Vec<(Says, String)>
                 say(PromptAction::Yes, Phrase::ActAnswerYes),
                 say(PromptAction::No, Phrase::ActAnswerNo),
             ];
-            let count = duel
-                .view
-                .as_ref()
-                .map_or(0, |v| crate::yes_batch::candidates(v, pending).len());
+            let count = duel.view.as_ref().map_or(0, |v| {
+                baylee_client_core::recall::mays::candidates(v, pending).len()
+            });
             if count > 1 {
-                row.push((
-                    Says::Answer(PromptAction::YesBatch),
-                    Phrase::AnswerYesBatch.fill(lang, &[&count.to_string()]),
-                ));
+                for (action, phrase) in [
+                    (PromptAction::YesBatch, Phrase::AnswerYesBatch),
+                    (PromptAction::NoBatch, Phrase::RunNoAll),
+                ] {
+                    row.push((
+                        Says::Answer(action),
+                        phrase.fill(lang, &[&count.to_string()]),
+                    ));
+                }
             }
+            row.extend(remember(duel, lang, known));
             row
         }
         // Priority is not confirmed, it is *passed*, and the two words are
@@ -250,6 +279,9 @@ fn question_row(duel: &Duel, lang: Lang, elsewhere: bool) -> Vec<(Says, String)>
                 Phrase::DiscardCards.fill_count(lang, usize::from(*count), &[]),
             )]
         }
+        Some(Pending::ChooseTargets { .. }) if !elsewhere && duel.recall.asked.is_some() => {
+            trigger_row(duel, lang, known)
+        }
         Some(_)
             if !elsewhere
                 && duel
@@ -263,6 +295,82 @@ fn question_row(duel: &Duel, lang: Lang, elsewhere: bool) -> Vec<(Says, String)>
     }
 }
 
+/// The answers to a trigger's one target, and to a run of equal ones
+/// (`crate::recall`).
+///
+/// Nothing picked, there is no confirm: picking the target is the yes, and
+/// "don't" is an answer of its own rather than a confirm with nothing in it.
+/// In a run, one named target answers the whole of it with the confirm
+/// wherever hits add up (`Duel::send_all_at_one`): "all four at it".
+fn trigger_row(duel: &Duel, lang: Lang, known: Known<'_>) -> Vec<(Says, String)> {
+    use baylee_client_core::recall::{verdict::Kind, words};
+    let Some((i, asked)) = duel.interaction.as_ref().zip(duel.recall.asked) else {
+        return Vec::new();
+    };
+    let names = crate::recall::TableNames {
+        duel,
+        lang,
+        texts: known.map(|(texts, _)| texts),
+    };
+    let called = || {
+        duel.drafted()
+            .map(|given| words::given(given, true, lang, &names))
+    };
+    let waiting = i.series().map_or(1, |series| series.waiting);
+    let picked = i.pick_count();
+    let left = waiting.saturating_sub(picked);
+    let mut row = Vec::new();
+    let mut say = |action, text: String| row.push((Says::Answer(action), text));
+    if picked > 0 {
+        let send = match (waiting, left) {
+            _ if i.is_suggested() => {
+                Phrase::RecallAsBefore.fill(lang, &[&called().unwrap_or_default()])
+            }
+            (1, _) => Phrase::ConfirmOk.text(lang).to_owned(),
+            (_, 0) => Phrase::RunSendAll.fill(lang, &[&waiting.to_string()]),
+            _ => match called().filter(|_| duel.fills_the_run()) {
+                Some(target) => Phrase::RunAllAt.fill(lang, &[&waiting.to_string(), &target]),
+                None => Phrase::RunSend.fill(lang, &[&picked.to_string(), &waiting.to_string()]),
+            },
+        };
+        say(PromptAction::Confirm, send);
+    }
+    if matches!(asked.question.kind, Kind::Target { optional: true }) {
+        let untouched = picked == 0 || i.is_suggested();
+        if waiting == 1 || untouched || left > 0 {
+            let dont = match (waiting, untouched) {
+                (1, _) => Phrase::RunDont.text(lang).to_owned(),
+                (_, true) => Phrase::RunDontAll.fill(lang, &[&waiting.to_string()]),
+                (_, false) => Phrase::RunDontRest.fill(lang, &[&left.to_string()]),
+            };
+            say(PromptAction::No, dont);
+        }
+    }
+    row.extend(remember(duel, lang, known));
+    row
+}
+
+/// The switch beside the answers: remember what is answered here. Away
+/// while the picks of a run differ, which is no one answer.
+fn remember(duel: &Duel, lang: Lang, known: Known<'_>) -> Option<(Says, String)> {
+    let (_, kept) = known?;
+    let i = duel.interaction.as_ref()?;
+    if duel.spans_offered().is_empty() || (i.pick_count() > 0 && i.only_pick().is_none()) {
+        return None;
+    }
+    let name = Phrase::RecallChip.text(lang);
+    let label = duel.remembering(kept).map_or_else(
+        || name.to_owned(),
+        |span| {
+            format!(
+                "{name}: {}",
+                baylee_client_core::recall::words::span(span).text(lang)
+            )
+        },
+    );
+    Some((Says::Answer(PromptAction::Remember), label))
+}
+
 /// Retarget identity and instructions live in the wrapping drawer above the shelf.
 ///
 /// A question asked of a player this seat controls (CR 724.5) is named for
@@ -273,6 +381,15 @@ pub(super) fn shelf_headline(
     lang: Lang,
     texts: &crate::cardtext::CardTexts,
 ) -> Option<String> {
+    if let Some(answer) = duel.answering() {
+        let names = crate::recall::TableNames {
+            duel,
+            lang,
+            texts: Some(texts),
+        };
+        let answer = baylee_client_core::recall::words::given(answer, true, lang, &names);
+        return Some(Phrase::RecallAnswering.fill(lang, &[&answer]));
+    }
     let headline = base_shelf_headline(duel, lang, texts)?;
     if let Some(player) = duel.deciding_for() {
         let who = baylee_client_core::i18n::seat_name(lang, duel.display_statics(), player);

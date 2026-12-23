@@ -62,6 +62,7 @@ pub fn menu_click(duel: &mut Duel, action: MenuAction, was_armed: bool) {
         // and the renderer reads it rather than owning it.
         MenuAction::ToggleGameMenu => {
             duel.game_menu = !duel.game_menu;
+            duel.recall.list = None;
             if duel.game_menu {
                 duel.log_open = false;
             }
@@ -83,6 +84,11 @@ pub fn menu_click(duel: &mut Duel, action: MenuAction, was_armed: bool) {
             duel.reveal_fold.toggle(number);
         }
         MenuAction::ToggleAiLog => duel.ai_log_open = !duel.ai_log_open,
+        MenuAction::Remembered => {
+            duel.game_menu = true;
+            duel.log_open = false;
+            duel.recall.list = Some(crate::recall::ListAt::default());
+        }
         MenuAction::Report => duel.report_asked = true,
         // The lobby hears it and shuts the menu (`table_settings::open_asked`).
         MenuAction::Settings => duel.settings_asked = true,

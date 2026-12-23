@@ -16,6 +16,7 @@
 pub(crate) mod bindings;
 pub(crate) mod gameplay;
 pub(crate) mod keys;
+mod remembered;
 pub(crate) mod rows;
 pub(crate) mod sections;
 
@@ -774,7 +775,7 @@ pub(crate) fn reset_section(
             let mut edit = prefs.edit();
             edit.auto = defaults.auto;
             edit.orders = defaults.orders;
-            edit.ability_orders.clear();
+            edit.recall.clear();
             edit.trigger_order = defaults.trigger_order;
         }
         Section::Account

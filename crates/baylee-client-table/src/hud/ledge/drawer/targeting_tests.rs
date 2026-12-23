@@ -790,3 +790,51 @@ fn target_chooser_localizes_tokens_in_german_and_never_draws_blank_selected_box(
         "fallback slot must show P/T instead of a blank box: {labels:?}"
     );
 }
+
+/// A run on the sheet: every tile says whose life it takes and what is left
+/// after all that is aimed, each card stands there once, and the title is
+/// the trigger's own, since the line under it counts.
+#[test]
+fn a_run_says_the_life_in_each_tile_and_shows_each_card_once() {
+    use crate::recall::tests::Table;
+    let texts = crate::cardtext::CardTexts::default();
+    let mut look = |duel: &Duel| reading(duel, Lang::En, &texts, &mut ForecastCache::default());
+    let (mut table, [first, _]) = Table::scrapping();
+    table.ask();
+    let sheet = look(&table.duel());
+    let details = |sheet: &DrawerRevision| -> Vec<String> {
+        sheet
+            .rows
+            .iter()
+            .filter_map(|row| Some(row.picture.as_ref()?.detail.clone()))
+            .collect()
+    };
+    assert_eq!(
+        sheet.lines[0].text,
+        "4 equal triggers wait. Choose a target for each, or one for all."
+    );
+    assert!(
+        details(&sheet).iter().all(|d| d.starts_with("20 → 17?")),
+        "{:?}",
+        details(&sheet)
+    );
+    let title = &sheet.head.as_ref().expect("a head").title;
+    assert!(title.starts_with("Targets for"), "{title}");
+
+    let pick = |table: &mut Table, id| {
+        let mut duel = table.duel();
+        duel.interaction.as_mut().unwrap().toggle(id);
+    };
+    pick(&mut table, first);
+    let sheet = look(&table.duel());
+    assert_eq!(sheet.lines[0].text, "1 of 4 aimed");
+    assert!(
+        details(&sheet)[0].starts_with("20 → 17  "),
+        "{:?}",
+        details(&sheet)
+    );
+    assert!(
+        sheet.selected_targets.is_empty(),
+        "it is marked where it is offered"
+    );
+}
