@@ -237,7 +237,7 @@ fn swift_warkite_ends_with_no_creature_in_either_zone() {
     assert!(on_battlefield(&engine, P0, index::SWIFT_WARKITE).is_some());
 }
 
-/// COMPAT(rules_revision 6): below it the inner capture ended the outer one,
+/// `COMPAT(rules_revision 6)`: below it the inner capture ended the outer one,
 /// which began again. It does so once and no more, so the ability ends here
 /// too and still reaches the graveyard.
 #[test]
@@ -321,7 +321,7 @@ fn last_light_of_durins_day_puts_a_dragon_onto_the_battlefield() {
     assert!(in_graveyard(&engine, P0, index::LAST_LIGHT_OF_DURIN_S_DAY).is_some());
 }
 
-/// COMPAT(rules_revision 6): an older game sacrificed it for nothing.
+/// `COMPAT(rules_revision 6)`: an older game sacrificed it for nothing.
 #[test]
 fn last_light_of_durins_day_never_searched_below_revision_six() {
     let mut engine = sixth_mountain(5);
