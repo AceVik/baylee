@@ -122,7 +122,7 @@ impl Writer {
         let row = row(self.rows, decision_seq, pending, state, menu, frame)?;
         self.line(&row)?;
         if let Some(replay) = &mut self.replay {
-            replay.record(decision_seq, fingerprint(&row)?);
+            replay.record(decision_seq, fingerprint(&row)?, pending, menu);
         }
         self.last = Some(decision_seq);
         self.rows += 1;
