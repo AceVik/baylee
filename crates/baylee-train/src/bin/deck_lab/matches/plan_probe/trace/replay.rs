@@ -11,6 +11,8 @@ use baylee_train::features4::{EncodedCandidates4, HeadKind4, PendingKind4};
 use std::borrow::Cow;
 use std::cell::RefCell;
 
+mod frames;
+
 /// Count real conversion frames separately from input-only comparisons.
 #[derive(Clone, Copy, Default, serde::Serialize)]
 pub(super) struct Counts {
@@ -144,6 +146,7 @@ impl Expected {
 
     pub(super) fn verify(self, record: &[u8], plan: &Plan) -> Result<Counts> {
         ensure!(!self.rows.is_empty(), "no neural inputs to verify");
+        let frames = frames::Frames::new(self.seat);
         let progress = RefCell::new(Ok(Counts::default()));
         let inspect = |p: &SeatInput11<'_>, forced| {
             let mut result = progress.borrow_mut();
@@ -152,6 +155,7 @@ impl Expected {
             }
         };
         let emitted = |p: &DecisionProbe<'_>| {
+            frames.probe(p);
             if p.seat_input.is_some() {
                 inspect(
                     &SeatInput11 {
@@ -183,9 +187,10 @@ impl Expected {
                 forced_probe: Some(&|p| inspect(p, true)),
                 ..Default::default()
             },
-            |_| Ok(()),
+            |step| frames.check(&step),
         )
         .map_err(|_| anyhow::anyhow!("E11 conversion failed"))?;
+        frames.finish()?;
         ensure!(
             check.replay_check == ReplayCheck::Exact,
             "E11 replay must be exact"
@@ -207,9 +212,7 @@ mod tests {
     };
     use baylee_train::convert4::probe_decisions4;
 
-    #[test]
-    fn replay_binds_sequence_actor_and_projected_rows() -> Result<()> {
-        let (plan, _) = bear_preset();
+    pub(super) fn seat_record() -> Result<Vec<u8>> {
         // As in the converter's net_game fixture, mark the answers as
         // submitted by a seat. No weights or behavior sidecar are involved.
         let mut record = Vec::new();
@@ -224,6 +227,13 @@ mod tests {
             serde_json::to_writer(&mut record, &item)?;
             record.push(b'\n');
         }
+        Ok(record)
+    }
+
+    #[test]
+    fn replay_binds_sequence_actor_and_projected_rows() -> Result<()> {
+        let (plan, _) = bear_preset();
+        let record = seat_record()?;
         let first = RefCell::new(None);
         probe_decisions4(&record, 0, None, TeamHands::Private, &|p| {
             if first.borrow().is_some() {

@@ -1524,6 +1524,15 @@ from the converter's private seat view and passive history. It matches the
 seat, pre-answer decision number, question, ordered state, candidate menu
 and projected entities against the live trace. A missing row fails the run.
 
+Replay also checks the actual decision frames emitted for the pilot.
+The converter buffers one step per seat. Match its output in seat order
+through the final flush, including a terminal decision. Compare the
+record input number, seat input index, frame cursor, seat, turn, source,
+encoded state, projected candidate fields, rule references, pairs and
+target with the pre-answer probe. This check stays in memory. It does
+not add labels or save private records. Earlier replay receipts with
+only aggregate counts cannot prove this comparison ran.
+
 The per-game `replayed_e11_rows` receipt separates converted decisions
 from strict neural choices that value-only conversion treats as forced.
 The latter can involve ordering simultaneous triggers or picking within
