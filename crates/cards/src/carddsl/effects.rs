@@ -411,6 +411,7 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::SacrificeAll { .. }
         | Effect::SacrificeChosenByOpponent { .. }
         | Effect::SacrificeObject { .. }
+        | Effect::SacrificeDelayedObjects
         | Effect::SacrificeEvent
         | Effect::DungeonSacrificeThree
         | Effect::Exploit => {

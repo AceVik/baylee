@@ -141,6 +141,7 @@ mod r5_final_fortune;
 mod r5_grand_abolisher;
 mod r5_johan;
 mod r5_ogre_marauder;
+mod r5_sylvan_primordial;
 mod r5_wan_shi_tong_librarian;
 
 /// One card's definition below the revision that changed it.
@@ -652,6 +653,11 @@ static ROWS: &[Row] = &[
         card: baylee_core::generated::index::SWORN_DEFENDER,
         fixed_in: 3,
         old: &r2_sworn_defender::CARD,
+    },
+    Row {
+        card: baylee_core::generated::index::SYLVAN_PRIMORDIAL,
+        fixed_in: 6,
+        old: &r5_sylvan_primordial::CARD,
     },
     Row {
         card: baylee_core::generated::index::SYRIX_CARRIER_OF_THE_FLAME,

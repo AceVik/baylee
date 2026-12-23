@@ -1459,6 +1459,9 @@ pub(crate) fn last_battlefield_version(state: &GameState, id: ObjectId) -> Optio
 /// on the battlefield now, or the last one damaged before it left (a dies
 /// trigger reads the creature that died, CR 603.10a).
 fn damaged_incarnation(state: &GameState, source: ObjectId) -> Option<u32> {
+    if let Some(version) = last_known::asked_by_its_own_ability(state, source) {
+        return Some(version);
+    }
     // The permanent as it last existed on the battlefield, not merely the
     // last one damaged: a creature damaged, blinked and then destroyed by
     // something else took no damage as the object that died (CR 400.7).

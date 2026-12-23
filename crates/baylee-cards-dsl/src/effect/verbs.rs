@@ -1649,6 +1649,7 @@ impl Effect {
             | Effect::Demonstrate
             | Effect::Ripple(_)
             | Effect::ReturnDelayedExileToGraveyard
+            | Effect::SacrificeDelayedObjects
             | Effect::ReturnDelayedObjectsToBattlefield { .. }
             | Effect::GrantActivatedAbilitiesWhenTargetCast { .. }
             | Effect::PlayersChooseMode(_)

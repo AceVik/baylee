@@ -943,14 +943,19 @@ impl Interaction {
                     card: opening_hand::luck_offer(pending).unwrap_or_default(),
                 }
             }
-            pending @ Pending::YesNo { prompt, .. } => match replaces_destruction(pending) {
-                Some(card) => Prompt::ReplaceDestruction { card },
-                None => Prompt::YesNo {
-                    question: *prompt,
-                    whose: None,
-                },
-            },
+            Pending::YesNo { prompt, .. } => self.yes_no_prompt(*prompt),
             Pending::GameOver(_) => Prompt::GameOver,
+        }
+    }
+
+    /// A yes or no that is none of the questions with words of their own.
+    fn yes_no_prompt(&self, question: YesNoPrompt) -> Prompt {
+        match replaces_destruction(&self.pending) {
+            Some(card) => Prompt::ReplaceDestruction { card },
+            None => Prompt::YesNo {
+                question,
+                whose: None,
+            },
         }
     }
 

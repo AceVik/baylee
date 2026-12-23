@@ -288,7 +288,7 @@ fn proliferating_twice_instead() {
         for _ in 0..12 {
             let action = match engine.pending().clone() {
                 Pending::ChooseCards { options, .. } => {
-                    PlayerAction::ChooseCards { cards: options }
+                    PlayerAction::ChooseObjects { objects: options }
                 }
                 Pending::Priority { .. } => PlayerAction::PassPriority,
                 other => panic!("unexpected question: {other:?}"),

@@ -8,7 +8,7 @@ use baylee_engine::choice::{ChoicePrompt, Pending, YesNoPrompt};
 use baylee_view::{Phase, PlayerView};
 
 /// The card that does something instead of the destruction this question is
-/// about (CR 616.1): umbra armor's Aura, a Dr. McCoy. `None` for the effect
+/// about (CR 616.1): umbra armor's Aura, say. `None` for the effect
 /// that only removes the damage, which names nothing.
 #[must_use]
 pub fn replaces_destruction(pending: &Pending) -> Option<&'static str> {

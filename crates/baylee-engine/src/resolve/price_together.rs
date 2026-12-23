@@ -59,6 +59,11 @@ fn options(
     chosen: &[Vec<ObjectId>],
 ) -> Vec<ObjectId> {
     let mut options = super::choices::resolution_cost_options(state, res, player, question.part);
+    if matches!(question.part, CostPart::Sacrifice(_)) {
+        // The ability causes the sacrifice, whoever pays: "spells and
+        // abilities your opponents control can't cause you to sacrifice".
+        options.retain(|&id| state.can_be_sacrificed(id, Some(res.controller)));
+    }
     options.retain(|id| {
         !chosen
             .iter()

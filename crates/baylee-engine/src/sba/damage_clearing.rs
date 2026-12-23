@@ -145,13 +145,13 @@ pub(super) fn others(
     state.object(id).is_some_and(|object| {
         (by_effect && object.counters.get(CounterKind::Shield) > 0)
             || (regeneratable && object.regeneration_shields > 0)
-            || (state.effects.may_change_player_or_sba_rules()
-                && state.effects.iter().any(|effect| {
-                    (effect.modifier == Modifier::NextDestructionClearsDamage
-                        || (regeneratable
-                            && effect.modifier == Modifier::RegenerateInsteadOfDestroy))
-                        && crate::effects::applies_to(state, effect, object)
-                }))
+            // No hint says that one of these is about: `replace_destroy` looks
+            // for the damage-clearing effect unasked, too.
+            || state.effects.iter().any(|effect| {
+                (effect.modifier == Modifier::NextDestructionClearsDamage
+                    || (regeneratable && effect.modifier == Modifier::RegenerateInsteadOfDestroy))
+                    && crate::effects::applies_to(state, effect, object)
+            })
     })
 }
 

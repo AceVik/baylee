@@ -1051,6 +1051,10 @@ pub(super) fn exec(state: &mut GameState, res: &mut Resolution, op: Effect) -> O
             let _ = super::sacrifice_in_resolution(state, res, &all, Some(you));
             None
         }
+        Effect::SacrificeDelayedObjects => {
+            super::delayed_returns::sacrifice(state, res);
+            None
+        }
         // CR 701.21a: a player sacrifices only a permanent they control.
         Effect::SacrificeObject { target } => {
             let id = spec_object(state, res, target)?;

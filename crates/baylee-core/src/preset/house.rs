@@ -287,6 +287,12 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   "Destroyed this way" and what is remembered of an instruction are what
 ///   it did itself: neither what a permanent that left had held in exile nor
 ///   the Aura that was destroyed in its creature's place. Before, both counted.
+///   "Sacrifice them at the beginning of the next end step", said of tokens
+///   (Kiki-Jiki, encore), is one ability on the stack about all of them
+///   (CR 603.7). Before, the tokens went as the step began.
+///   "Each creature that dealt damage to it" asks about the creature that died,
+///   though its card is back before the ability resolves (CR 400.7). Before,
+///   nothing had dealt damage to the one that came back.
 ///   What replaces the mana of a tap (CR 106.12b) sees all the ability makes,
 ///   once each, in the player's order (CR 616.1). Before, each type was
 ///   replaced as it came, in the order the effects began, and a cost could be

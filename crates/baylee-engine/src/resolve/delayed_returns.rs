@@ -73,8 +73,9 @@ pub(super) fn exile_until_end(state: &mut GameState, res: &Resolution, tapped: b
     }
 }
 
-pub(super) fn return_exiled(state: &mut GameState, res: &Resolution, tapped: bool) {
-    let objects: Vec<_> = state
+/// The objects the delayed trigger resolving was made about.
+fn about(state: &GameState, res: &Resolution) -> Vec<baylee_core::ids::DamageSourceRef> {
+    state
         .object(res.on_stack)
         .into_iter()
         .flat_map(|object| object.riders.iter())
@@ -82,8 +83,28 @@ pub(super) fn return_exiled(state: &mut GameState, res: &Resolution, tapped: boo
             crate::object::Rider::DelayedReturnObject(reference) => Some(*reference),
             _ => None,
         })
+        .collect()
+}
+
+/// [`baylee_cards_dsl::Effect::SacrificeDelayedObjects`].
+pub(super) fn sacrifice(state: &mut GameState, res: &mut Resolution) {
+    let theirs: Vec<_> = about(state, res)
+        .into_iter()
+        .filter(|reference| {
+            state.object(reference.object).is_some_and(|o| {
+                o.zone == Zone::Battlefield
+                    && o.version == reference.version
+                    && o.controller == res.controller
+                    && !o.status.contains(crate::object::Status::PHASED_OUT)
+            })
+        })
+        .map(|reference| reference.object)
         .collect();
-    for reference in objects {
+    let _ = super::sacrifice_in_resolution(state, res, &theirs, Some(res.controller));
+}
+
+pub(super) fn return_exiled(state: &mut GameState, res: &Resolution, tapped: bool) {
+    for reference in about(state, res) {
         let Some(object) = state
             .object(reference.object)
             .filter(|o| o.zone == Zone::Exile && o.version == reference.version)

@@ -4172,6 +4172,7 @@ impl HeuristicAgent {
                     }
                 }
                 CostPart::UntapSelf
+                | CostPart::UntapOther(_)
                 | CostPart::PayLifeX
                 | CostPart::PayEnergyX
                 | CostPart::TapX(_)
@@ -4306,7 +4307,6 @@ impl HeuristicAgent {
                 | CostPart::ExileFromSingleGraveyard { .. }
                 | CostPart::PayAttachedManaCost => 20,
                 // They attack again, or block: a price that pays back.
-                CostPart::UntapOther(_) => 0,
                 CostPart::MoveCard(moved) => match moved.from {
                     baylee_cards_dsl::CostFrom::YourHand => 60,
                     // A spell of one's own that then does nothing.

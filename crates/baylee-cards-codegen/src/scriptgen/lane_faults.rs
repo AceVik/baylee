@@ -274,6 +274,32 @@ impl Tx<'_> {
             && p.exhausted()
     }
 
+    /// "If this creature is enchanted" of an ability that resolves: as it was,
+    /// if it has left (CR 608.2h). So the filter names no zone, unlike the
+    /// same words of a static ability or a trigger's condition.
+    pub(super) fn lane_faults_wears_something(
+        &mut self,
+        p: &mut Params,
+        valid: &str,
+    ) -> Option<String> {
+        let worn = match valid {
+            "Card.Self+enchanted" => "Filter::Enchanted",
+            "Card.Self+equipped" => "Filter::Equipped",
+            _ => return None,
+        };
+        if !matches!(p.peek("PresentCompare"), None | Some("GE1"))
+            || p.has("PresentDefined")
+            || p.has("PresentZone")
+            || p.has("PresentPlayer")
+        {
+            return None;
+        }
+        p.take("PresentCompare");
+        let filter = format!("Filter::And(&[Filter::This, {worn}])");
+        let filter = self.body.filter_static("CHECK", &filter);
+        Some(format!("Condition::SourceMatches(&{filter})"))
+    }
+
     /// "If a creature you control would enter while you control an attacking
     /// creature, instead it enters tapped and attacking."
     fn lane_faults_enters_attacking(&mut self, mut p: Params) -> Option<()> {

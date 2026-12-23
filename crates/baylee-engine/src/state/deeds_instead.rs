@@ -61,20 +61,18 @@ impl GameState {
     /// to the number and another one makes it a draw, the number is added to
     /// first (CR 616.1).
     pub(crate) fn scries_instead(&mut self, player: PlayerId, count: u32) -> Option<u32> {
-        let more = self
-            .effects
-            .may_change_player_or_sba_rules()
-            .then(|| {
-                self.effects
-                    .iter()
-                    .filter(|fx| fx.controller == player)
-                    .filter_map(|fx| match fx.modifier {
-                        Modifier::DoesInstead(DeedInstead::ScryMore(n)) => Some(u32::from(n)),
-                        _ => None,
-                    })
-                    .sum::<u32>()
-            })
-            .unwrap_or(0);
+        let more = if self.effects.may_change_player_or_sba_rules() {
+            self.effects
+                .iter()
+                .filter(|fx| fx.controller == player)
+                .filter_map(|fx| match fx.modifier {
+                    Modifier::DoesInstead(DeedInstead::ScryMore(n)) => Some(u32::from(n)),
+                    _ => None,
+                })
+                .sum::<u32>()
+        } else {
+            0
+        };
         let count = count.saturating_add(more);
         let draws = self.deeds_instead(player, |deed| {
             (deed == DeedInstead::DrawInsteadOfScry).then_some(PlayerRel::You)

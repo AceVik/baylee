@@ -107,3 +107,26 @@ fn an_old_ability_does_not_sacrifice_the_permanent_that_came_back() {
         assert_eq!(left(revision, BY_EACH, false), (0, true));
     }
 }
+
+/// The ability's controller sacrifices only what they control (CR 701.21a),
+/// and the permanent's new controller is not asked to.
+#[test]
+fn a_permanent_that_changed_hands_is_not_sacrificed() {
+    let lord = card(
+        LORD,
+        creature_face("Lord", "{0}", 7, 5),
+        KeywordSet::EMPTY,
+        BY_FILTER,
+    );
+    let mut engine = bench_now(754, vec![lord], [Seat::with(&[LORD]), Seat::with(&[])]);
+    to_main(&mut engine, me());
+    let lord = the(&engine, ZoneLocation::Battlefield, LORD);
+    activate(&mut engine, me(), lord, BY_YOU);
+    engine
+        .state
+        .object_mut(lord)
+        .expect("the Lord")
+        .set_controller(them());
+    settle(&mut engine, me());
+    assert_eq!(objects(&engine, ZoneLocation::Battlefield, LORD), [lord]);
+}

@@ -438,7 +438,12 @@ that would do it (no source: the effect that only removes the damage). Below it
 the targets went one by one and the order was fixed.
 "Destroyed this way" and what an instruction remembers count what it did itself
 (`event::JournalEntry::aside`); below it the return of a card a departed
-permanent held in exile and the Aura destroyed by umbra armor counted too. What
+permanent held in exile and the Aura destroyed by umbra armor counted too. Tokens
+their maker sacrifices "at the beginning of the next end step" or "at end of
+combat" go by one delayed trigger about all of them (CR 603.7,
+`state::later_sacrifice`), and an ability about who dealt damage to a creature
+that died means that creature though its card came back (CR 400.7); below it the
+tokens went as the step began, and nothing had damaged the creature. What
 is produced instead of a tap's mana applies to all the ability makes, each
 effect once and in the player's order (CR 106.12b, 616.1,
 `resolve::tapped_mana`), and no cost is refused for what the sources' own words

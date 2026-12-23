@@ -602,6 +602,7 @@ pub(super) fn exec_immediate(
         | Effect::SacrificeGrantor
         | Effect::SacrificeAll { .. }
         | Effect::SacrificeObject { .. }
+        | Effect::SacrificeDelayedObjects
         | Effect::PutTargetOnTopOfLibrary
         | Effect::PutTargetOnBottomOfLibrary
         | Effect::RollDiePutTargetIntoLibraryBeneathTop { .. }

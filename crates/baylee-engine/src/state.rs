@@ -31,6 +31,7 @@ mod draw_wish;
 mod fork;
 mod hash;
 mod hidden_exile;
+mod later_sacrifice;
 mod life_gain;
 mod lifetimes;
 pub use life_gain::PendingLifeGain;

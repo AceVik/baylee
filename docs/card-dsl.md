@@ -675,6 +675,8 @@ express at all yet.
   `ExileSelf`, `ExileFromHand(filter)`, `ExilePermanent(filter)` (City of
   Shadows' "Exile a creature you control"), `ReturnSelfToHand`,
   `TapOther(filter)` (the convoke lands, Earthcraft),
+  `UntapOther(filter)` (Halo Fountain: a tapped permanent you control, one
+  part for each),
   `TapX(filter)` (X untapped matching permanents you control),
   `TapN { filter, count }` (exactly N distinct untapped matching permanents you control, simultaneously),
   `Saddle(n)` (written by `saddle!(n)`, the same power payment at sorcery speed),
@@ -6283,3 +6285,7 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
   delayed action. `RelatedCardStillExiled` checks the same incarnations at
   triggering and resolution. `ReturnDelayedExileToGraveyard` returns the
   survivors to their owners. A subsequent `ExileSource` is outside the group.
+- "Sacrifice them at the beginning of the next end step" (encore,
+  `CopyCleanup`, `sacrifice_at_next_end_step`) is one delayed trigger about all
+  tokens of the instruction. The engine writes its `SacrificeDelayedObjects`;
+  below rules revision 6 the tokens went without an ability.

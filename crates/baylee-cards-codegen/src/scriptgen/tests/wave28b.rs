@@ -558,10 +558,6 @@ fn wave28b_honest_refusal_boundaries() {
         "Name:BadPlacer\nManaCost:1 B B\nTypes:Creature\nPT:4/5\n\
          T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigPut\n\
          SVar:TrigPut:DB$ PutCounter | ValidTgts$ Opponent | Choices$ Creature.ControlledBy TargetedPlayer | Chooser$ TargetedPlayer | Placer$ TargetedPlayer | CounterType$ Deathtouch | CounterNum$ 1",
-        // RemoveAnyCounter with kind: None on trigger (PlayerMayPayCostThen does not disambiguate counter kind).
-        "Name:BadSanctuaryWarden\nManaCost:4 W W\nTypes:Creature\nPT:5/5\n\
-         T:Mode$ Attacks | ValidCard$ Card.Self | TriggerZones$ Battlefield | Execute$ TrigDraw\n\
-         SVar:TrigDraw:AB$ Draw | Cost$ RemoveAnyCounter<1/Any/Creature.YouCtrl>",
         // `Defined$ Player.Other` Draw | Upto$ True has no `RepeatDomain::EachOtherPlayer` variant.
         "Name:BadOtherPlayerUpto\nManaCost:2 U\nTypes:Sorcery\n\
          A:SP$ Draw | Defined$ Player.Other | NumCards$ 3 | Upto$ True",

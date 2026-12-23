@@ -234,7 +234,7 @@ fn has_counter(
 fn with_a_counter(
     state: &GameState,
     res: &Resolution,
-    filter: &Filter,
+    filter: &baylee_cards_dsl::Filter,
     kind: Option<baylee_cards_dsl::CounterKind>,
 ) -> Vec<ObjectId> {
     let you = res.controller;

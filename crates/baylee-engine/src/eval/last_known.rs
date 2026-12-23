@@ -89,6 +89,37 @@ pub(super) fn source_matches(
     Some(matches_with_context(filter, state, was, you, context))
 }
 
+/// The incarnation the ability on top of the stack came from, if `source` is
+/// that ability's source: "each creature that dealt damage to this creature"
+/// is about the creature that died, though its card came back before the
+/// ability resolved (CR 400.7).
+pub(super) fn asked_by_its_own_ability(state: &GameState, source: ObjectId) -> Option<u32> {
+    if state.rules_revision < REVISION {
+        return None;
+    }
+    let &top = state.zones.list(crate::zone::ZoneLocation::Stack).last()?;
+    let ability = state.object(top)?;
+    if ability.ability.is_none_or(|loc| loc.source != source) {
+        return None;
+    }
+    let version = ability
+        .riders
+        .iter()
+        .find_map(|rider| match rider {
+            crate::object::Rider::AbilitySourceVersion(version) => Some(*version),
+            _ => None,
+        })
+        .or_else(|| state.recorded_ability_source(top).map(|r| r.version))?;
+    // Only a permanent was dealt damage.
+    state
+        .source_object(baylee_core::ids::DamageSourceRef {
+            object: source,
+            version,
+        })
+        .filter(|was| was.zone == Zone::Battlefield)
+        .map(|_| version)
+}
+
 fn asks_for_a_zone(filter: &Filter) -> bool {
     match filter {
         Filter::InZone(_) => true,

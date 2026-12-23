@@ -6880,6 +6880,10 @@ pub enum Effect {
         /// What happens when they don't pay.
         effect: &'static Effect,
     },
+    /// "Sacrifice them": the permanents the delayed trigger resolving was made
+    /// about, as far as each is still that object and its controller's
+    /// (CR 603.7c, 701.21a), at once. Only the engine writes it. Lane "faults".
+    SacrificeDelayedObjects,
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).

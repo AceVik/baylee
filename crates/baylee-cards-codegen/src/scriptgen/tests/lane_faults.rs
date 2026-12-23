@@ -970,7 +970,7 @@ fn a_price_that_is_done_first() {
     says(
         &upkeep("RemoveAnyCounter<1/Any/CARDNAME/this creature>"),
         &[
-            "cost: Cost::FREE, paid: &[Effect::RemoveCounters { subject: RemoveCounterSubject::Source, kind: None, count: RemoveCounterCount::Exact(Amount::Fixed(1)) }, Effect::GainLife",
+            "cost: Cost::FREE, paid: &[Effect::RemoveCounters { subject: RemoveCounterSubject::Source, kind: None, count: RemoveCounterCount::Exact(Amount::Fixed(1)) }, Effect::gain_life(2)]",
         ],
     );
     let mine = said(&upkeep("RemoveAnyCounter<1/Any/Creature;Planeswalker>"));
@@ -979,12 +979,17 @@ fn a_price_that_is_done_first() {
         "{mine}"
     );
     refused(&upkeep("RemoveAnyCounter<2/Any/CARDNAME>"));
-    refused(&upkeep("RemoveAnyCounter<1/P1P1/CARDNAME>"));
+    says(
+        &upkeep("RemoveAnyCounter<1/P1P1/CARDNAME>"),
+        &[
+            "CostPart::RemoveAnyCounter { count: 1, kind: Some(CounterKind::P1P1), filter: &Filter::This }",
+        ],
+    );
     // "You may sacrifice it" where it dealt combat damage, and nowhere else.
     let hit = "T:Mode$ DamageDone | ValidSource$ Creature.YouCtrl | ValidTarget$ Player | CombatDamage$ True | TriggerZones$ Battlefield | Execute$ Pay\nSVar:Pay:AB$ GainLife | Cost$ Sac<1/Card.TriggeredSource> | LifeAmount$ 2";
     says(
         &body(hit),
-        &["cost: Cost::FREE, paid: &[Effect::SacrificeEvent, Effect::GainLife"],
+        &["cost: Cost::FREE, paid: &[Effect::SacrificeEvent, Effect::gain_life(2)]"],
     );
     refused(&upkeep("Sac<1/Card.TriggeredSource>"));
 }
@@ -1004,7 +1009,10 @@ fn a_price_that_buys_nothing() {
 
 #[test]
 fn a_disguise_cost_with_hybrid_mana() {
-    says(&body("K:Disguise:3 GW GW"), &["\"{3}{G/W}{G/W}\""]);
+    assert_eq!(
+        read(&body("K:Disguise:3 GW GW")).disguise.as_deref(),
+        Some("Some(mana!(\"{3}{G/W}{G/W}\"))")
+    );
 }
 
 #[test]
@@ -1018,5 +1026,27 @@ fn unless_a_counter_is_removed() {
             "unpaid: &[Effect::SacrificeSelf]",
             "RemoveCounterSubject::Choice(&",
         ],
+    );
+}
+
+/// The effect asks about the permanent as it was, a trigger's condition about
+/// the battlefield.
+#[test]
+fn what_it_wore_as_an_effect_asks() {
+    let trigger =
+        "T:Mode$ ChangesZone | Origin$ Battlefield | Destination$ Graveyard | ValidCard$ Card.Self";
+    let zone = "Filter::InZone(ZoneRef::Battlefield)";
+    let asks = said(&body(&format!(
+        "{trigger} | Execute$ Go\nSVar:Go:DB$ Draw | ConditionPresent$ Card.Self+enchanted | ConditionCompare$ GE1"
+    )));
+    assert!(
+        asks.contains("Filter::And(&[Filter::This, Filter::Enchanted])") && !asks.contains(zone),
+        "{asks}"
+    );
+    says(
+        &body(&format!(
+            "{trigger} | IsPresent$ Card.Self+enchanted | Execute$ Go\nSVar:Go:DB$ Draw"
+        )),
+        &[zone],
     );
 }

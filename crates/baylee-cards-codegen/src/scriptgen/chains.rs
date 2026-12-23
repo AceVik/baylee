@@ -4115,6 +4115,8 @@ impl Tx<'_> {
                         self.present_clause(p, &valid)?
                     }
                 }
+            } else if let Some(worn) = self.lane_faults_wears_something(p, &valid) {
+                worn
             } else {
                 self.present_clause(p, &valid)?
             }

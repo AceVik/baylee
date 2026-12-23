@@ -253,21 +253,30 @@ pub(in crate::resolve) fn schedule_cleanup(
     if cleanup == CopyCleanup::None {
         return;
     }
-    let src_version = source_version(state, res)
-        .or_else(|| state.object(res.source).map(|o| o.version))
-        .unwrap_or(0);
+    let source = said_by(state, res);
+    let later = match cleanup {
+        CopyCleanup::SacrificeAtNextEndStep => Some(DelayedWhen::NextEndStep),
+        CopyCleanup::SacrificeAtEndOfCombat => Some(DelayedWhen::EndOfCombatThisTurn),
+        _ => None,
+    };
+    if let Some(when) = later {
+        let tokens = made
+            .iter()
+            .map(|&object| DamageSourceRef {
+                object,
+                version: state.object(object).map_or(0, |o| o.version),
+            })
+            .collect();
+        state.sacrifice_later(controller, when, source, res.text, tokens);
+        return;
+    }
+    let src_version = source.version;
     for &id in made {
         let version = state.object(id).map_or(0, |o| o.version);
         let delayed = match cleanup {
-            CopyCleanup::None => None,
-            CopyCleanup::SacrificeAtNextEndStep => Some((
-                DelayedWhen::NextEndStep,
-                DelayedAction::Sacrifice { card: id, version },
-            )),
-            CopyCleanup::SacrificeAtEndOfCombat => Some((
-                DelayedWhen::EndOfCombatThisTurn,
-                DelayedAction::Sacrifice { card: id, version },
-            )),
+            CopyCleanup::None
+            | CopyCleanup::SacrificeAtNextEndStep
+            | CopyCleanup::SacrificeAtEndOfCombat => None,
             CopyCleanup::ExileAtNextEndStep => Some((
                 DelayedWhen::NextEndStep,
                 DelayedAction::TriggerAbout {
@@ -301,4 +310,32 @@ pub(in crate::resolve) fn schedule_cleanup(
             });
         }
     }
+}
+
+/// The source, as the ability or spell came from it, that says what happens to
+/// the tokens later.
+fn said_by(state: &GameState, res: &Resolution) -> DamageSourceRef {
+    let version = source_version(state, res)
+        .or_else(|| state.object(res.source).map(|o| o.version))
+        .unwrap_or(0);
+    DamageSourceRef {
+        object: res.source,
+        version,
+    }
+}
+
+/// "Sacrifice them at the beginning of the next end step."
+pub(super) fn sacrifice_at_next_end_step(
+    state: &mut GameState,
+    res: &Resolution,
+    controller: PlayerId,
+    made: &[ObjectId],
+) {
+    schedule_cleanup(
+        state,
+        res,
+        controller,
+        made,
+        CopyCleanup::SacrificeAtNextEndStep,
+    );
 }
