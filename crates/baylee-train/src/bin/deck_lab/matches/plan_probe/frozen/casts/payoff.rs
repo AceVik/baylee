@@ -74,6 +74,7 @@ fn play(plan: &Plan, preset: &GamePreset, partner: CardIndex, selected: usize) -
                 shared_type: index == 1,
                 entry_counter: Some(index == 1 && partner == ELVISH_VANGUARD),
                 mana_cast_counter: (partner == WILLOW_ELF).then_some(false),
+                subtype_bonus: (partner == WILLOW_ELF).then_some(false),
             }),
             "{links:?}"
         );
@@ -245,6 +246,7 @@ fn grouped_vanguards_require_agreement_from_both_members() -> Result<()> {
             shared_type: index == 1,
             entry_counter: Some(index == 1),
             mana_cast_counter: None,
+            subtype_bonus: None,
         }));
     }
 

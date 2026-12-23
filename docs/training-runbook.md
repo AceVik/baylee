@@ -1617,6 +1617,16 @@ and one nonmatching creature must be available against that same source
 for a contrast. Keep this count separate from entry triggers, since an
 effect that lasts while the source remains in play need never trigger.
 
+For E11 the `subtype_bonus` link describes this printed interaction with
+an owned, controlled source. Count recognized partner copies and matching
+copies in `lord_counts`. A creature with no abilities is a known miss.
+Leave unsupported abilities masked. Replay verifies the ordered rows in
+memory and keeps the existing receipt and trigger counts unchanged.
+In the Rust scenarios Elvish Archdruid gives Cylian Elf +1/+1. Grizzly
+Bears and Sylvok Explorer receive no bonus, even though the Explorer
+shares Druid with the source. Returning the Archdruid to hand restores
+the Elf's original size in that turn, with no change in counters.
+
 The separate artifact probe covers pure artifacts with fixed mana costs.
 Its counts stay outside the creature totals. In the frozen E11 test,
 fix the direction for the mana-match column on the creature menu with
