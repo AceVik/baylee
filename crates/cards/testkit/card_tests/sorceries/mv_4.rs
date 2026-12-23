@@ -94,6 +94,7 @@ mod tendrils_of_agony;
 mod thunder_of_hooves;
 mod titania_s_boon;
 mod touch_of_brilliance;
+mod truth_or_consequences;
 mod tsunami;
 mod unmask;
 mod unyaro_bee_sting;
