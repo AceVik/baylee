@@ -51782,6 +51782,12 @@ components:
         mcp_offer:
           $ref: "#/components/schemas/McpOffer"
           description: Local agent offered by a seated player, visible to that player and the host.
+        removable:
+          type: boolean
+          description: >-
+            Whether the caller, who hosts the table, may remove the player in this chair
+            now (`POST /lobby/games/{id}/remove`). Absent everywhere else, and from a gateway
+            that has no such call.
         ai:
           type:
           - string
@@ -51960,6 +51966,11 @@ components:
         places:
           $ref: "#/components/schemas/SeatLayout"
           description: Seating controls and decisions for a seated reader in a waiting room.
+        removed:
+          type: integer
+          format: int64
+          minimum: 0
+          description: "Present when the host removed the caller from this table and they have not sat down there since: which removal it was, a later one having a higher number. Nobody else is told."
         clock:
           $ref: "#/components/schemas/TableClock"
           description: The pace the table plays at.

@@ -4784,7 +4784,7 @@ paths:
         "403":
           description: |-
             - The account is banned (`ban`) or must accept the terms in force first (`terms_required`)
-            - The account is banned (`ban`) or must accept the terms first (`terms_required`), or the caller did not sit at that table (`you were not at that table`)
+            - The account is banned (`ban`) or must accept the terms first (`terms_required`), the caller did not sit at that table (`you were not at that table`), or its host removed them from the new room
           content:
             application/json:
               schema:
@@ -4820,6 +4820,84 @@ paths:
           description: |-
             - The account store is unavailable
             - The account store, Baylee Central or the gateway's database is unavailable, or no engine could be ordered for a room that would start
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  "/lobby/games/{id}/remove":
+    post:
+      summary: Remove a player from a waiting room
+      description: |-
+        The host frees the chair of a player who sits at their
+        table, before the game. The chair goes as if its player had stood up
+        (`POST /lobby/games/{id}/leave`), its seat token with it, and that
+        player's own listing says so (`removed`). They may sit down again. Never
+        for the host's own chair or one an AI plays, and only where the listing
+        says `removable` for the chair. Answers the whole listing as the caller
+        sees it.
+      operationId: remove_player
+      tags:
+      - Lobby
+      parameters:
+      - name: id
+        in: path
+        required: true
+        description: The room's game id
+        schema:
+          type: string
+      security:
+      - bearer: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RemoveBody"
+        required: true
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LobbyListing"
+        "401":
+          description: No bearer token, or one that is invalid or expired
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "403":
+          description: |-
+            - The account is banned (`ban`) or must accept the terms in force first (`terms_required`)
+            - The account is banned (`ban`) or must accept the terms first (`terms_required`), or the caller is not the host (`only the host removes a player`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "404":
+          description: No such room (`no such game`) or chair (`no such seat`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "409":
+          description: >-
+            The game has started, no player sits in that chair or another one does, it is
+            the host's own, or the table's players are not the host's to choose
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "413":
+          description: The body is over 1 KiB
+        "429":
+          description: More than 30 removals asked for by this account in a minute
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "503":
+          description: The account store is unavailable
           content:
             application/json:
               schema:
@@ -8673,6 +8751,14 @@ components:
       - formats
       - changes
       description: Every format's list and the newest changes of all of them.
+    BansFrom:
+      type: string
+      enum:
+      - format
+      - none
+      - list
+      default: format
+      description: "Which bans hold for a deck: `format`, the ones its format has itself; `none`, only the format's size and card pool; `list`, what a list says instead of the format's own bans."
     Barred:
       type: string
       enum:
@@ -8684,14 +8770,6 @@ components:
       - two_hosts
       - own_rules
       description: Why an administrator may not follow a game, or not end it.
-    BansFrom:
-      type: string
-      enum:
-      - format
-      - none
-      - list
-      default: format
-      description: "Which bans hold for a deck: `format`, the ones its format has itself; `none`, only the format's size and card pool; `list`, what a list says instead of the format's own bans."
     Batch:
       type: object
       properties:
@@ -9458,6 +9536,39 @@ components:
       - capacity
       - games
       description: "`GET /admin/stats`'s engine agents."
+    ConsoleBanLists:
+      type: object
+      properties:
+        highlander_read:
+          type:
+          - string
+          - "null"
+          description: >-
+            The UTC day European Highlander's list was last read from its council's page
+            and held, `null` before the first reading.
+        highlander_refused:
+          type:
+          - string
+          - "null"
+          description: Why the last reading left the old list in force, `null` where it did not.
+        feed_read:
+          type:
+          - string
+          - "null"
+          description: >-
+            The UTC day of the card feed the other formats' verdicts come from, `null`
+            without one.
+        feed_refused:
+          type:
+          - string
+          - "null"
+          description: Why the last feed left the old verdicts in force, `null` where it did not.
+      required:
+      - highlander_read
+      - highlander_refused
+      - feed_read
+      - feed_refused
+      description: "`GET /admin/stats`'s ban lists."
     ConsoleDay:
       type: object
       properties:
@@ -9731,6 +9842,9 @@ components:
         agents:
           $ref: "#/components/schemas/ConsoleAgentCounts"
           description: The engine agents connected now.
+        ban_lists:
+          $ref: "#/components/schemas/ConsoleBanLists"
+          description: How current the formats' ban lists are.
         social:
           description: "Friends and chat: `devices`, `friendships`, `groups`, `pending_slots` and `sockets`, all counts; `null` when the gateway has none or its counts could not be read."
           type:
@@ -9760,6 +9874,7 @@ components:
       - online
       - games
       - agents
+      - ban_lists
       - social
       - daily
       description: "`GET /admin/stats`."
@@ -13469,6 +13584,12 @@ components:
         mcp_offer:
           $ref: "#/components/schemas/McpOffer"
           description: Local agent offered by a seated player, visible to that player and the host.
+        removable:
+          type: boolean
+          description: >-
+            Whether the caller, who hosts the table, may remove the player in this chair
+            now (`POST /lobby/games/{id}/remove`). Absent everywhere else, and from a gateway
+            that has no such call.
         ai:
           type:
           - string
@@ -13647,6 +13768,11 @@ components:
         places:
           $ref: "#/components/schemas/SeatLayout"
           description: Seating controls and decisions for a seated reader in a waiting room.
+        removed:
+          type: integer
+          format: int64
+          minimum: 0
+          description: "Present when the host removed the caller from this table and they have not sat down there since: which removal it was, a later one having a higher number. Nobody else is told."
         clock:
           $ref: "#/components/schemas/TableClock"
           description: The pace the table plays at.
@@ -15449,6 +15575,23 @@ components:
       - bytes
       - answer_ms
       description: What passed through one running game over the interval.
+    RemoveBody:
+      type: object
+      properties:
+        seat:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The chair, counted from 0.
+        player:
+          type: string
+          description: >-
+            The handle the listing gives for the player in that chair (`seats[].player`). A
+            chair somebody else sits in by now is left alone.
+      required:
+      - seat
+      - player
+      description: The chair, and the player the host saw in it.
     ReplayArchived:
       type: object
       properties:
@@ -15879,6 +16022,32 @@ components:
       - cast_first
       - window
       description: How a payment went to the engine.
+    RulesPick:
+      type: object
+      properties:
+        formats:
+          type: array
+          items:
+            $ref: "#/components/schemas/FormatPick"
+          description: "The formats admitted, by Scryfall's key, at most 8. None leaves the table to its setup: the format of the host's deck, or every deck by its own at a `mixed` table."
+        bans:
+          $ref: "#/components/schemas/BansFrom"
+          description: The bans of every format that names none of its own.
+          default: format
+        list_id:
+          type:
+          - string
+          - "null"
+          description: "With `bans: list`, an official list or one of the host's own (`GET /banlists`), or one this table already has."
+        strict:
+          type: boolean
+          description: >-
+            Whether a deck that breaks them is turned away. Off, the table is told and
+            plays all the same.
+      additionalProperties: false
+      description: >-
+        The formats a table admits, the bans that hold for them and whether they must
+        be kept.
     SampleShown:
       type: object
       properties:
@@ -16018,32 +16187,6 @@ components:
       - games
       - relay
       description: One sample, as `GET /admin/metrics` shows it.
-    RulesPick:
-      type: object
-      properties:
-        formats:
-          type: array
-          items:
-            $ref: "#/components/schemas/FormatPick"
-          description: "The formats admitted, by Scryfall's key, at most 8. None leaves the table to its setup: the format of the host's deck, or every deck by its own at a `mixed` table."
-        bans:
-          $ref: "#/components/schemas/BansFrom"
-          description: The bans of every format that names none of its own.
-          default: format
-        list_id:
-          type:
-          - string
-          - "null"
-          description: "With `bans: list`, an official list or one of the host's own (`GET /banlists`), or one this table already has."
-        strict:
-          type: boolean
-          description: >-
-            Whether a deck that breaks them is turned away. Off, the table is told and
-            plays all the same.
-      additionalProperties: false
-      description: >-
-        The formats a table admits, the bans that hold for them and whether they must
-        be kept.
     SearchHit:
       type: object
       properties:
