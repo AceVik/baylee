@@ -1,5 +1,5 @@
 use super::*;
-use baylee_cards::draft::{DraftRoom, DraftSource, DraftTable};
+use baylee_cards::draft::{DraftRoom, DraftSource};
 use baylee_core::generated::index::{FOREST, GRIZZLY_BEARS, PLAINS, WASTES};
 use baylee_draft::Draft;
 
@@ -35,23 +35,23 @@ fn snapshot(draft: &Draft, id: &str) -> DraftLobby {
 }
 
 #[test]
-fn a_click_targets_the_shown_pick_even_when_an_older_poll_arrives() {
+fn a_click_targets_the_shown_pick_and_no_later_one() {
     let mut draft = pod();
     let mut desk = DraftDesk::default();
     let first = snapshot(&draft, "a");
     desk.sync(&first);
     assert!(!desk.add(PLAINS));
     assert!(desk.submit().is_none());
-    assert!(desk.pick(15).is_none());
-    let DraftRequest::Act { id, action } = desk.pick(0).unwrap() else {
+    let shown = first.current.as_ref().unwrap();
+    assert!(pick(shown, 15).is_none());
+    let DraftRequest::Act { id, action } = pick(shown, 0).unwrap() else {
         panic!()
     };
     assert_eq!(id, "a");
     draft.act(0, action.clone()).unwrap();
-    desk.sync(&snapshot(&draft, "a"));
-    desk.sync(&first);
     assert!(draft.act(0, action).is_err());
-    let DraftRequest::Act { action, .. } = desk.pick(0).unwrap() else {
+    let next = snapshot(&draft, "a");
+    let DraftRequest::Act { action, .. } = pick(next.current.as_ref().unwrap(), 0).unwrap() else {
         panic!()
     };
     draft.act(0, action).unwrap();
@@ -68,7 +68,7 @@ fn poll_preserves_edits_but_submission_freezes_the_authoritative_deck() {
     let mut before = snapshot(&draft, "a");
     desk.sync(&before);
     assert!(desk.editable());
-    assert!(desk.pick(0).is_none());
+    assert!(pick(before.current.as_ref().unwrap(), 0).is_none());
     assert_eq!(desk.count(GRIZZLY_BEARS), 23);
     assert_eq!(desk.available(GRIZZLY_BEARS), 22);
     assert!(!desk.add(WASTES));

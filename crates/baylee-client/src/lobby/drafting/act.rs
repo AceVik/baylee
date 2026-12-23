@@ -3,7 +3,7 @@ use super::desk::{Ask, Desk, InFlight, Reply, SetCode, Slot, Tab, What};
 use super::{build, http};
 use crate::lobby::{Field, List, LobbyState, Mailbox, press::Cx};
 use baylee_cards::draft::DraftRequest;
-use baylee_client_core::lobby::draft::pool::Order;
+use baylee_client_core::lobby::draft::{pick, pool::Order};
 use std::sync::Arc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -306,20 +306,21 @@ pub(in crate::lobby) fn answer(state: &mut LobbyState, ask: Ask) {
     }
 }
 
-/// Takes the chosen card. One pick is sent at a time, and never again by
-/// itself: a pack that moved on has other cards in it.
+/// Takes the chosen card from the pack that is shown. One pick is sent at a
+/// time, and never again by itself: a pack that moved on has other cards in
+/// it.
 fn take(state: &mut LobbyState) {
     let desk = &mut state.draft;
     if desk.line_down() || desk.request.as_ref().is_some_and(InFlight::writing) {
         return;
     }
-    let (Some(index), Some(view)) = (desk.card, desk.data.current.as_ref()) else {
+    let (Some(index), Some(table)) = (desk.card, desk.data.current.as_ref()) else {
         return;
     };
-    let Some(view) = view.view.as_ref() else {
+    let Some(view) = table.view.as_ref() else {
         return;
     };
-    let (Some(&card), Some(request)) = (view.pack.get(index), desk.edit.pick(index)) else {
+    let (Some(&card), Some(request)) = (view.pack.get(index), pick(table, index)) else {
         return;
     };
     desk.journey.sent(view, card);
