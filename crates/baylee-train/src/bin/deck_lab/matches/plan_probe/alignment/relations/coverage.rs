@@ -9,10 +9,29 @@ use std::collections::BTreeMap;
 /// be understood on one trigger axis and unsupported on the other.
 #[derive(Default, serde::Serialize)]
 struct ManaCastCoverage {
+    menus_with_match: u64,
+    menus_with_contrast: u64,
     casts_with_match: u64,
     unknown_copies: u64,
     unmatched_copies: u64,
     matched_copies: u64,
+}
+
+impl ManaCastCoverage {
+    fn note_menu(&mut self, creatures: &[Option<[usize; 2]>]) {
+        let mut hit = false;
+        let mut miss = false;
+        for &[known, matches] in creatures.iter().flatten() {
+            // A cast with both matching and nonmatching partners is a hit.
+            // Only a different cast can supply the known zero for contrast.
+            if known > 0 {
+                hit |= matches > 0;
+                miss |= matches == 0;
+            }
+        }
+        self.menus_with_match += u64::from(hit);
+        self.menus_with_contrast += u64::from(hit && miss);
+    }
 }
 
 #[derive(Default, serde::Serialize)]
@@ -100,6 +119,7 @@ impl CastCoverage {
             }
         }
         self.missing_from_menu += hand.len() as u64;
+        self.mana_cast.note_menu(&mana);
         // Bind the separate artifact probe to exact replay without mixing
         // its candidates or partner copies into the creature denominators.
         let artifacts = view
@@ -109,6 +129,20 @@ impl CastCoverage {
             .then(|| super::artifact_mana_counts(view, pending, state, menu));
         fingerprint(&(links, counts, mana, artifacts, &*self)).map(Some)
     }
+}
+
+#[test]
+fn contrast_requires_a_separate_known_miss_in_the_same_menu() {
+    let mut totals = ManaCastCoverage::default();
+    let mixed = Some([3, 1]);
+    let miss = Some([2, 0]);
+    totals.note_menu(&[miss]);
+    totals.note_menu(&[None, mixed, Some([0, 0])]);
+    assert_eq!(totals.menus_with_match, 1);
+    assert_eq!(totals.menus_with_contrast, 0);
+    totals.note_menu(&[miss, mixed, Some([2, 2]), miss]);
+    assert_eq!(totals.menus_with_match, 2);
+    assert_eq!(totals.menus_with_contrast, 1);
 }
 
 #[test]
