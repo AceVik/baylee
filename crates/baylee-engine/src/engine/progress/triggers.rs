@@ -1749,6 +1749,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                             req.spec,
                             opponents,
                             t.controller,
+                            self.state.rules_revision,
                         );
                         let (source, ability_index, mode) =
                             (t.source, t.ability_index, t.chosen_mode);
@@ -1819,6 +1820,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
                         self.bound_trigger_target(&t, spec),
                         self.opponents_in_turn_order(t.controller),
                         t.controller,
+                        self.state.rules_revision,
                     );
                     let plan_t = t.clone();
                     let gathered = self.ask_next_opponent_with_context(

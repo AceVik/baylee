@@ -309,6 +309,17 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   printed end outlasts the turn (CR 611.2a), and "sacrifice it" is said to
 ///   the ability's controller, who can sacrifice only what they control
 ///   (CR 701.21a). Earlier games keep the old definitions of all of them.
+///   A spell or an activated ability with "for each opponent, up to one
+///   target … that player controls" asks opponent by opponent (CR 601.2c).
+///   Before, one question took several of one opponent's. A trigger with
+///   those words, which always asked so, keeps for which opponent each
+///   target was chosen: under another player's control it is illegal, and a
+///   copy's new target is the same opponent's.
+///   A trigger on counters being put knows how many were, a "may" about a
+///   time counter on a card in exile is asked, and a blocker that dies was
+///   blocking (CR 603.10a). Before, there was no number, no question and no
+///   such blocker. A card exiled with time counters by something else than
+///   its own suspend action is shown as suspended (CR 702.62b).
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

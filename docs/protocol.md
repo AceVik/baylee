@@ -458,7 +458,18 @@ Flare, Dismantling Wave, Windgrace's Judgment, Bilbo's Burglaring, Elminster's
 Simulacrum, The Theorist, Jace Beleren and Venser, Visionary Traveler) asks
 opponent by opponent, as a trigger with those words always has (CR 601.2c).
 Below it one question ran over the permanents of all opponents and took
-several of one opponent's.
+several of one opponent's. From revision 6 the target of such a trigger stays
+the target chosen for that opponent: it is illegal once another player
+controls it (CR 608.2b), and a copy of the trigger that chooses new targets
+takes one of the same opponent's (CR 115.7d). Below it any opponent's would
+do.
+From revision 6 "that many" of a trigger on counters being put is the number
+put (none was known below it), "you may remove a time counter from this card"
+is asked for a card in exile (below it the question was skipped), and a
+blocking creature that dies is remembered as blocking (CR 603.10a). A view
+shows a card as suspended where it has suspend, is in exile and has a time
+counter (CR 702.62b), whatever put it there; the views of a game below
+revision 6 show only what its own suspend action exiled.
 From revision 6 an instruction that moves every matching card of a zone
 (`MoveSubject::AllInZone`, such as Synod Sanctum, Pyrrhic Revival and Storm of
 Souls) or several targets (such as Ever After and Relive the Past, with
