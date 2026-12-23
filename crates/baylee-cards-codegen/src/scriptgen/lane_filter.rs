@@ -296,12 +296,11 @@ impl Tx<'_> {
     }
 
     /// The alternative cost a card was cast for, as the condition that asks
-    /// whether it was paid (CR 118.9, 702.76a, 702.117a, 702.137a, 702.190a).
+    /// whether it was paid (CR 118.9, 702.190a).
     fn lane_filter_paid_cost(&self, atom: &str) -> Option<&'static str> {
         let (keyword, cond) = match atom {
-            "prowled" => ("prowl", "Condition::AltCostPaid"),
-            "surged" => ("surge", "Condition::AltCostPaid"),
-            "spectacle" => ("spectacle", "Condition::AltCostPaid"),
+            // Prowl, surge and spectacle wait for an engine that remembers
+            // which cost was paid: `AltCostPaid` holds after any of them.
             "sneaked" => ("sneak", "Condition::WasSneaked"),
             _ => return None,
         };
@@ -493,7 +492,15 @@ impl Tx<'_> {
             return None;
         }
         let amount = match self.svars.get(var.trim())?.trim() {
-            "Count$Converge" if self.on_a_spell || self.is_etb_self_trigger => {
+            // Asked of the target as the spell resolves. In what may be
+            // targeted the engine never looks for this amount, and then the
+            // colours are not recorded.
+            "Count$Converge"
+                if self.on_a_spell
+                    && ["if its power is ", "if its mana value is "]
+                        .iter()
+                        .any(|asked| self.oracle.contains(asked)) =>
+            {
                 "Amount::ColorsOfManaSpentToCast"
             }
             "Count$ValidGraveyard Card.YouOwn" => {
@@ -631,7 +638,9 @@ impl Tx<'_> {
         let that_player = named
             .iter()
             .all(|whose| *whose == "ControlledBy ParentTarget");
-        if !(either || (that_player && player)) {
+        // "That player" is bound to the first target for triggered abilities
+        // only; a spell or an activated ability would never find a target.
+        if self.trigger_mode.is_none() || !(either || (that_player && player)) {
             return None;
         }
         let expr = self.filter_expr(&kept.join(","))?;
@@ -691,7 +700,13 @@ impl Tx<'_> {
     /// to that player is one event with it (CR 120.4b): the two instructions
     /// stand side by side in one list, which a resolution deals together.
     pub(super) fn lane_filter_chosen_players(&mut self, valid: &str) -> Option<String> {
-        if self.current_single_player_rel != Some("PlayerRel::Chosen") {
+        // "Creatures target player controls can't block this turn" reaches
+        // creatures that arrive later (CR 611.2c), and what is read for it
+        // beside the sweep fixes its set (Ember Gale).
+        let bans_blocks = self.svars.values().any(|line| {
+            line.trim().starts_with("Mode$ CantBlock") && line.contains("RememberedPlayerCtrl")
+        });
+        if bans_blocks || self.current_single_player_rel != Some("PlayerRel::Chosen") {
             return None;
         }
         let valid = valid.replace("ControlledBy TargetedPlayer", "TargetedPlayerCtrl");

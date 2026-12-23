@@ -2157,6 +2157,10 @@ fn matches(
         (Trigger::DayNightChanges, GameEvent::DayNightChanged { previous, .. }) => {
             previous.is_some()
         }
+        (
+            Trigger::Performs { .. } | Trigger::CountersPut { .. } | Trigger::DamageAtOnce { .. },
+            _,
+        ) => super::lane_triggers::matches(trigger, event, batch, state, you, context),
         _ => false,
     }
 }

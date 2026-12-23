@@ -76,6 +76,7 @@ mod lane_filters;
 mod lane_static;
 mod lane_static_rules;
 mod lane_targets;
+mod lane_triggers;
 mod lane_values;
 mod lane_zones;
 mod linked_steps;
@@ -672,6 +673,8 @@ struct Tx<'a> {
     damage_trigger_binds_player: bool,
     /// Whether the active damage trigger's `ValidSource$` is the attached permanent.
     damage_trigger_source_is_attached: bool,
+    /// Whether the active trigger finds the sources of the damage it is about.
+    damage_trigger_finds_sources: bool,
     /// Whether the active damage trigger is a combat-damage trigger.
     damage_trigger_is_combat: bool,
     /// Whether the active `BecomesTarget` trigger binds `EventObject` to the targeted permanent.
@@ -1011,6 +1014,7 @@ impl<'a> Tx<'a> {
             damage_trigger_binds_source: false,
             damage_trigger_binds_single_source: false,
             damage_trigger_binds_player: false,
+            damage_trigger_finds_sources: false,
             damage_trigger_source_is_attached: false,
             damage_trigger_is_combat: false,
             becomes_target_binds_target: false,

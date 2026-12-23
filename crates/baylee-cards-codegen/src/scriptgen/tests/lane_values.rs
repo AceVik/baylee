@@ -43,10 +43,15 @@ fn a_trigger_may_choose_up_to_one_mode() {
         ),
         &["modal_triggered!(Trigger::ETB", "mode!(&[])"],
     );
-    refuses(&enters(
-        "Greedy Adept",
-        &format!("SVar:Go:DB$ Charm | Choices$ Hit,Gain | MinCharmNum$ 0 | CharmNum$ 2\n{modes}"),
-    ));
+    holds(
+        &enters(
+            "Greedy Adept",
+            &format!(
+                "SVar:Go:DB$ Charm | Choices$ Hit,Gain | MinCharmNum$ 0 | CharmNum$ 2\n{modes}"
+            ),
+        ),
+        &["choose = &TriggerModes::up_to(Amount::Fixed(2))"],
+    );
 }
 
 #[test]

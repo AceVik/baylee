@@ -19,6 +19,7 @@ mod entry_keywords;
 mod event_groups;
 mod events;
 mod flanking;
+mod lane_triggers;
 mod matching;
 mod provoke;
 mod radiation;

@@ -26,6 +26,7 @@ use crate::zone::Zone;
 use baylee_cards_dsl::{Filter, TargetSpec};
 use baylee_core::ids::{ObjectId, PlayerId};
 
+pub(crate) use amounts::amount_with_event_amount;
 pub(crate) use amounts::{
     GreatestMetric, beheld_or_revealed_mana_value, beheld_or_revealed_power,
     cards_discarded_for_seats, colors_among, colors_in_zone, colors_of_mana_spent_on,

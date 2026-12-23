@@ -45,8 +45,11 @@ fn updated_attack_target(
         return None;
     }
     let loc = obj.ability?;
-    let original =
-        crate::object::ability_target_req(obj.own_abilities.as_ref()?, loc.index, obj.mode_index)?;
+    let original = crate::object::ability_target_req(
+        obj.own_abilities.as_ref()?,
+        loc.index,
+        obj.announced_modes(),
+    )?;
     let filter = defenders_target_filter(original.spec)?;
     let attacker = obj.event_object?;
     let version = obj.riders.iter().find_map(|rider| match rider {

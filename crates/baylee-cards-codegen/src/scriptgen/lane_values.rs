@@ -105,17 +105,19 @@ impl Tx<'_> {
 
     /// "Choose up to one —" on a trigger: `MinCharmNum$ 0`, said as one more
     /// mode that does nothing. A trigger that may choose each mode only once
-    /// would use that mode up like any other, so the two are not combined.
-    pub(super) fn values_modal_trigger_up_to_one(
-        &self,
-        p: &mut Params,
-        restriction: &str,
-    ) -> Option<bool> {
-        match p.take("MinCharmNum").as_deref() {
-            None => Some(false),
-            Some("0") if restriction.is_empty() => Some(true),
-            Some(n) => self.deny(format!("a modal trigger choosing at least `{n}`")),
+    /// would use that mode up like any other, so the two are not combined;
+    /// there, and where more modes may be chosen, the choice says its own
+    /// numbers ([`Self::several_trigger_modes`]).
+    pub(super) fn values_modal_trigger_up_to_one(p: &mut Params, restriction: &str) -> bool {
+        let up_to_one = restriction.is_empty()
+            && p.peek("MinCharmNum") == Some("0")
+            && matches!(p.peek("CharmNum"), None | Some("1"))
+            && !p.has("Optional");
+        if up_to_one {
+            p.take("MinCharmNum");
+            p.take("CharmNum");
         }
+        up_to_one
     }
 
     /// "For the first time each turn", of a permanent that is dealt damage.

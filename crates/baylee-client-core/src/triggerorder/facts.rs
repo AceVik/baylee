@@ -194,7 +194,7 @@ pub fn follower(ability: &AbilityDef, reading: &Reading<'_>) -> Option<Follower>
             who: PlayerRel::You,
             loses: false,
         } => Stuff::LIFE,
-        Trigger::CountersPlaced { .. } => Stuff::COUNTERS,
+        Trigger::CountersPlaced { .. } | Trigger::CountersPut { .. } => Stuff::COUNTERS,
         // A card's own way there is told in the graveyard, not from here.
         Trigger::PutIntoGraveyard { filter, .. } if !matches!(filter, Filter::This) => {
             Stuff::GRAVEYARD

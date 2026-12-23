@@ -807,6 +807,17 @@ pub enum GameEvent {
         /// The spell being cast.
         spell: ObjectId,
     },
+    /// A player, or a permanent of theirs, did what the action names. Recorded
+    /// only while something watches for it, and only for an action no other
+    /// event tells of.
+    Performed {
+        /// What was done.
+        action: baylee_cards_dsl::KeywordAction,
+        /// The player who did it, or the permanent's controller.
+        player: PlayerId,
+        /// The permanent that did it.
+        object: Option<baylee_core::ids::DamageSourceRef>,
+    },
 }
 
 /// Where in a library a card was put.

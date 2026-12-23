@@ -2599,8 +2599,11 @@ impl Tx<'_> {
                 format!("PlayCount::UpTo({n})")
             }
         };
-        let controller =
-            self.wave11_player_of_line(sp.take("Controller").as_deref(), target, targets_a_player)?;
+        // Whoever's library it was, without a `Controller$` it is you who plays.
+        let controller = match sp.take("Controller") {
+            None => "PlayerRel::You",
+            who => self.wave11_player_of_line(who.as_deref(), target, targets_a_player)?,
+        };
         if !Self::is_single_player_rel(controller) {
             return None;
         }

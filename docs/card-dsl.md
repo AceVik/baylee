@@ -1005,8 +1005,8 @@ permission to automatic mana planning; missing data defaults to exact colors.
   the copy's and is not copiable, so a second clone of it does not inherit
   it
 - `AbilityDef::ModalSpell { modes: &[SpellMode] }` — overload & friends
-- `AbilityDef::ModalTriggered { trigger, zone, modes, once_per_turn, condition }` — "choose
-  one/up to one" ETB triggers (decline = an empty mode)
+- `AbilityDef::ModalTriggered { trigger, zone, modes, choose, once_per_turn, condition }` — "choose
+  one" of a triggered ability, or as many modes as `choose` says (`TriggerModes`)
 - `AbilityDef::Ward { mana }` — engine-level synthetic trigger (like
   prowess), supports generic mana ward from {0} through {10}. For a
   variable life payment, use `Trigger::Ward` with `PlayerMayPayLifeOr`,
@@ -6486,3 +6486,12 @@ Sentences the reader learned with those cards (19.12.2026), each general and non
   (`RepeatEachObject { only_found: true, .. }`).
 - "Whenever a [thing] enters, if you control at least five other [things]" is
   `Condition::ControlCountExceptEvent(&Filter, 5)`.
+
+## Things done at once (22.12.2026)
+
+- `Trigger::Performs { action, who, filter }`: a player, or a permanent of theirs, does what a `KeywordAction` names. `FaceDilemma` (`CR 700.17`) is "whenever you face a dilemma": one or more modes are chosen for a spell as it is cast, for an activated ability as it is activated or for a triggered ability as it goes on the stack, once for each however many modes. A copy has its modes already, a choice made while something resolves (`Effect::ChooseOne`) chooses no mode, and overload, which the pool writes as a second mode with its own cost, is none either. `Connive` (`CR 701.50`) is "whenever a creature you control connives", also for one that has left, as it was last on the battlefield (`CR 701.50c`). `PlayerRel::EventPlayer` is the player, `TargetSpec::EventObject` the permanent.
+- `Condition::FacedDilemmaThisTurn(rel)`: "if you faced a dilemma this turn". `PerTurn::dilemmas_faced` is kept, and hashed, only in a game where a card asks.
+- `Trigger::CountersPut { by, filter }`: "whenever you put one or more counters on a Goblin you control", once for each permanent, whatever the kinds and the number (`Amount::EventAmount`). Counters a permanent enters with are put on it (`CR 122.6`). `Trigger::CountersPlaced` is the older form for one kind.
+- `Trigger::DamageAtOnce { source, to, combat, once }`: damage dealt at one time, which is all combat damage of a step (`CR 510.2`) or all that one instruction deals (`CR 120.3`). `to` is `DealtTo::{Anything, Player(rel), Permanent(filter)}`, `combat` is `Some(true)`, `Some(false)` ("noncombat damage") or `None`, and `once` is how often it triggers: `OncePer::Recipient` ("one or more Heroes you control deal damage to a player"), `OncePer::Time` ("one or more opponents are dealt noncombat damage") or `OncePer::Source` ("a source you control deals noncombat damage to one or more opponents"). `Amount::EventAmount` is all of that damage, the found objects are its sources ("tap those creatures": `RepeatEachObject { only_found: true, .. }`), `EventPlayer` is the player and `EventObject` the permanent dealt it, or with `OncePer::Source` the source.
+- `Trigger::PutIntoGraveyard { origin: Some(ZoneRef::NotBattlefield), .. }` is "from anywhere other than the battlefield"; the reader writes it for `Origin$ Library,Hand,Exile,Command,Stack`.
+- `modal_triggered!(TRIGGER, MODES, choose = &TriggerModes::exactly(Amount::Fixed(2)))`: a triggered ability that chooses several of its modes. The constructors are `exactly(n)` ("choose two"), `up_to(n)` ("choose up to one"; choosing none removes the ability from the stack, `CR 603.3c`) and `one_to(n)` ("choose one or more"); `optional: true` is "you may choose two". `max` is an `Amount` counted as the modes are chosen, so "choose one; if you have no cards in hand, one or more instead" is an `Amount::IfCondition`, and `Amount::X` the X of the spell that became the permanent (`CR 107.3m`). `different_players: true` is "each mode must target a different player". Only sets the ability can choose are offered: a mode without a legal target is in none, and where "choose two" finds one legal mode the ability is removed. Each mode asks for its own target, three in all at most; one dilemma is faced however many modes. The question is the one a modal spell asks (`Pending::ChooseCastMode` with `CastModeKind::Modes`; `Modes(0)` chooses none).

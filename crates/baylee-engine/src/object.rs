@@ -280,6 +280,16 @@ pub fn ability_target_req(
 ) -> Option<baylee_cards_dsl::TargetReq> {
     use baylee_cards_dsl::AbilityDef;
     let abilities = abilities.into();
+    if let Some(several) = abilities
+        .get(index as usize)
+        .and_then(AbilityDef::several_trigger_modes)
+    {
+        return crate::trigger_modes::clause(
+            several,
+            Some(mode_index.expect("a modal trigger on the stack has its modes")),
+            0,
+        );
+    }
     match abilities.get(index as usize)? {
         AbilityDef::Activated { targets, .. }
         | AbilityDef::ActivatedConditional { targets, .. }
@@ -304,6 +314,12 @@ pub fn ability_second_target_req(
 ) -> Option<baylee_cards_dsl::TargetReq> {
     use baylee_cards_dsl::AbilityDef;
     let abilities = abilities.into();
+    if let Some(several) = abilities
+        .get(index as usize)
+        .and_then(AbilityDef::several_trigger_modes)
+    {
+        return crate::trigger_modes::clause(several, mode_index, 1);
+    }
     match abilities.get(index as usize)? {
         AbilityDef::Activated { second_targets, .. }
         | AbilityDef::ActivatedConditional { second_targets, .. }
@@ -323,10 +339,16 @@ pub fn ability_second_target_req(
 pub fn ability_third_target_req(
     abilities: impl Into<AbilityDefs>,
     index: u32,
-    _mode_index: Option<u8>,
+    mode_index: Option<u8>,
 ) -> Option<baylee_cards_dsl::TargetReq> {
     use baylee_cards_dsl::AbilityDef;
     let abilities = abilities.into();
+    if let Some(several) = abilities
+        .get(index as usize)
+        .and_then(AbilityDef::several_trigger_modes)
+    {
+        return crate::trigger_modes::clause(several, mode_index, 2);
+    }
     match abilities.get(index as usize)? {
         AbilityDef::Activated { third_targets, .. }
         | AbilityDef::ActivatedConditional { third_targets, .. }
@@ -2474,6 +2496,14 @@ impl GameObject {
     #[must_use]
     pub fn is_attached(&self) -> bool {
         self.attached_to.is_some() || self.attached_player().is_some()
+    }
+
+    /// What was chosen of a modal ability on the stack, as
+    /// [`ability_target_req`] reads it: the index of its one mode, or the
+    /// set of an ability that chooses several (`crate::trigger_modes`).
+    #[must_use]
+    pub fn announced_modes(&self) -> Option<u8> {
+        self.mode_index.or((self.modes != 0).then_some(self.modes))
     }
 
     /// Whether this spell or ability targets `id` through **either**

@@ -1078,7 +1078,7 @@ impl GameState {
             },
             crate::copiable_abilities::AbilityDefs::from,
         );
-        let announcing = object.mode_index.is_none()
+        let announcing = object.announced_modes().is_none()
             && matches!(
                 abilities.get(loc.index as usize),
                 Some(AbilityDef::ModalTriggered { .. } | AbilityDef::ModalActivated { .. })
@@ -1087,11 +1087,11 @@ impl GameState {
             && (foreign(crate::object::ability_target_req(
                 abilities.clone(),
                 loc.index,
-                object.mode_index,
+                object.announced_modes(),
             )) || foreign(crate::object::ability_second_target_req(
                 abilities,
                 loc.index,
-                object.mode_index,
+                object.announced_modes(),
             )))
     }
 

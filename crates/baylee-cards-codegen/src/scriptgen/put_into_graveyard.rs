@@ -33,6 +33,8 @@ impl Tx<'_> {
         let from = match origin {
             "Any" => "None",
             "Library" => "Some(ZoneRef::Library)",
+            // "From anywhere other than the battlefield".
+            "Library,Hand,Exile,Command,Stack" => "Some(ZoneRef::NotBattlefield)",
             _ => return self.deny(format!("put into a graveyard from {origin}")),
         };
         // The card is its owner's in a graveyard. Who controlled it before is
@@ -53,7 +55,7 @@ impl Tx<'_> {
                 if atoms.contains(&"Self") {
                     return self.deny("this card or another put into a graveyard".to_string());
                 }
-                if origin == "Any" && !atoms.contains(&"!token") {
+                if origin != "Library" && !atoms.contains(&"!token") {
                     return self.deny("a token put into a graveyard from anywhere".to_string());
                 }
                 // A card in a graveyard has no controller, and what asks for

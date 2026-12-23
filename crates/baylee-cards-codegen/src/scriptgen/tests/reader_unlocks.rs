@@ -7773,8 +7773,7 @@ fn wave23c_attached_target_self_dies_and_refusals() {
 
     // Refusals: `FirstCardInDrawStep$ True`, `Number$` + `FirstCardInDrawStep$`,
     // `Phase$ Main1,Main2` / `Untap`, non-Barren-Glory `PresentPlayer$ You`, lone filtered `Blocks`,
-    // non-self `ChangesZone.TriggerController`, `CounterAddedOnce` non-battlefield `inZone`,
-    // and `DamageDoneOnce` combat naming `ValidTarget$ Opponent`.
+    // non-self `ChangesZone.TriggerController` and `CounterAddedOnce` non-battlefield `inZone`.
     for bad in [
         "Name:BadFirstDrawTrue\nManaCost:2 U\nTypes:Enchantment\n\
          T:Mode$ Drawn | ValidCard$ Card.YouOwn | FirstCardInDrawStep$ True | TriggerZones$ Battlefield | Execute$ D\n\
@@ -7799,9 +7798,6 @@ fn wave23c_attached_target_self_dies_and_refusals() {
          SVar:D:DB$ Draw | NumCards$ 1",
         "Name:BadCounterZone\nManaCost:1 G\nTypes:Creature\nPT:1/1\n\
          T:Mode$ CounterAddedOnce | ValidCard$ Card.YouOwn+inZoneGraveyard | CounterType$ P1P1 | FirstTime$ True | TriggerZones$ Battlefield | Execute$ D\n\
-         SVar:D:DB$ Draw | NumCards$ 1",
-        "Name:BadCombatOppOnce\nManaCost:2 R\nTypes:Creature\nPT:2/2\n\
-         T:Mode$ DamageDoneOnce | CombatDamage$ True | ValidSource$ Goblin.YouCtrl | ValidTarget$ Opponent | TriggerZones$ Battlefield | Execute$ D\n\
          SVar:D:DB$ Draw | NumCards$ 1",
     ] {
         assert!(refused(bad), "must refuse:\n{bad}");

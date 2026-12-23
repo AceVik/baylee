@@ -21,6 +21,7 @@ mod prepared;
 mod restrictions;
 mod stack;
 mod x_value;
+pub(super) use stack::etb_announced_from_source;
 
 #[cfg(test)]
 thread_local! {
