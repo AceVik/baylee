@@ -223,6 +223,11 @@ impl Prompt {
                 power: Some(power),
                 ..
             } => Phrase::TapWithPower.fill(lang, &[&power.to_string()]),
+            // Nor how many cards here: the mana symbols on them are.
+            Self::ChooseCards {
+                symbols: Some(price),
+                ..
+            } => price.line(lang),
             Self::ChooseCards {
                 reason,
                 min,

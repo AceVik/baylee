@@ -54,8 +54,10 @@ mod combat_and_fate;
 mod opening_hand;
 pub use combat_and_fate::asks_what_it_attacks;
 mod reselect;
+mod symbol_price;
 pub use opening_hand::{luck_offer, luck_offer_card, luck_offer_labels, luck_offer_line};
 pub use reselect::{Reselect, reselects};
+pub use symbol_price::SymbolTally;
 mod two_piles;
 pub use two_piles::{PileUse, first_pile_lies_face_down, pile_use};
 mod ending;
@@ -247,6 +249,9 @@ pub enum Prompt {
         /// The total power the chosen creatures have to reach, where the
         /// question states one: a teamwork cost's reason does not say it.
         power: Option<i32>,
+        /// How far the cards picked for a price counted in mana symbols reach,
+        /// which the question does not state ([`Interaction::know_the_symbols`]).
+        symbols: Option<SymbolTally>,
     },
     /// Choose targets.
     ChooseTargets {
@@ -625,6 +630,9 @@ pub struct Interaction {
     sent: bool,
     /// What the host says the question is about ([`Self::about`]).
     note: Option<Box<DecisionNote>>,
+    /// What a price counted in mana symbols asks for
+    /// ([`Self::know_the_symbols`]).
+    symbols: Option<symbol_price::SymbolPrice>,
 }
 
 impl Interaction {
@@ -649,6 +657,7 @@ impl Interaction {
             history: undo::History::default(),
             sent: false,
             note: None,
+            symbols: None,
             mode,
             picks: Vec::new(),
             hand: None,
@@ -926,6 +935,7 @@ impl Interaction {
                 .as_ref()
                 .filter(|total| total.of == baylee_engine::choice::Measure::Power)
                 .and_then(|total| total.at_least),
+            symbols: self.symbol_tally(),
         }
     }
 
@@ -2333,10 +2343,15 @@ impl Interaction {
     /// crew's total power, one creature blocking an attacker with menace.
     /// `None` while the answer is incomplete or keeps every bound; the
     /// table shows the reason beside a confirm it holds back.
+    ///
+    /// A price short of its mana symbols is held back as well, though the
+    /// engine would take it and ask for the rest ([`Self::know_the_symbols`]).
     #[must_use]
     pub fn answer_fault(&self) -> Option<AnswerFault> {
-        self.answer()
-            .and_then(|answer| self.pending.answer_fault(&answer))
+        let answer = self.answer()?;
+        self.pending
+            .answer_fault(&answer)
+            .or_else(|| self.short_of_symbols().then_some(AnswerFault::TotalTooLow))
     }
 
     /// Builds the action for the current answer, if it is complete and
@@ -2347,8 +2362,7 @@ impl Interaction {
         if !self.is_mine() {
             return None;
         }
-        self.answer()
-            .filter(|answer| self.pending.answer_fault(answer).is_none())
+        self.answer().filter(|_| self.answer_fault().is_none())
     }
 
     /// The action the current picks make, once they are complete by their

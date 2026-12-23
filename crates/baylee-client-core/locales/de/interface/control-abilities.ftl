@@ -92,6 +92,7 @@ SaddleWithPower = Aufsatteln { $power }: Tappe beliebig viele deiner anderen ung
 TapWithPower = Tappe beliebig viele deiner ungetappten Kreaturen mit einer Gesamtstärke von { $power } oder mehr
 PowerTally = Gewählte Gesamtstärke: { $have } von { $need }
 CollectEvidenceWithManaValue = Beweise sichern { $mv }: Schicke beliebig viele Karten mit einem Gesamtmanabetrag von { $mv } oder mehr aus deinem Friedhof ins Exil
+ExileForSymbols = Schicke Karten mit zusammen { $need } oder mehr { $color }en Manasymbolen aus deinem Friedhof ins Exil (gewählt: { $have } von { $need })
 RetargetContext = Ziel { $position } von { $total }: { $target }. { $question }
 TargetForPlayer = { $question } (nur von { $player })
 RetargetOriginal = Bisheriges Ziel { $position } von { $total }: { $target }
