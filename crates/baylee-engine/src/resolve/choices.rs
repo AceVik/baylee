@@ -733,38 +733,7 @@ pub(super) fn exec_choice(
         }
         Effect::Scry { amount } => {
             let raw = amount2(&amount, state, you, res);
-            // CR 701.22b: scry 0 is not a scry event.
-            if raw == 0 {
-                return None;
-            }
-            let count = u8::try_from(raw).unwrap_or(u8::MAX);
-            let n = raw as usize;
-            let looked: Vec<ObjectId> = state
-                .zones
-                .list(ZoneLocation::Library(you))
-                .iter()
-                .rev()
-                .take(n)
-                .copied()
-                .collect();
-            if looked.is_empty() {
-                // CR 701.22d: scry triggers fire after the process completes,
-                // even if looking/reordering was impossible on an empty library.
-                state.record_scry_of_nothing(you, count);
-                return None;
-            }
-            // COMPAT(rules_revision 6): below it the event carried the number
-            // asked for, where a card says "the number of cards looked at".
-            let count = if state.rules_revision < 6 {
-                count
-            } else {
-                u8::try_from(looked.len()).unwrap_or(u8::MAX)
-            };
-            res.awaiting = Some(AwaitingOp::Scry {
-                player: you,
-                scried_count: Some(count),
-            });
-            Some(look_question(you, looked, ArrangePlace::LibraryBottom))
+            super::ask_players::scry(state, res, you, raw)
         }
         Effect::Surveil { amount } => {
             let raw = eval::amount_with_context(&amount, state, you, res.rule_context(), res.x);

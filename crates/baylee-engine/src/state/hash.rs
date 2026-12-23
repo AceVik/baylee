@@ -4114,6 +4114,7 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
         F::HasDealtCombatDamage => {
             h.u8(255);
             h.u16(630);
+        }
         F::SharesNameWithPermanent(inner) => {
             h.u8(255);
             h.u16(741);

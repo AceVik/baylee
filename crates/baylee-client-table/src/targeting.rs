@@ -331,6 +331,8 @@ fn candidates<'v>(
                 | PlayerRel::RememberedController
                 | PlayerRel::RememberedOwner
                 | PlayerRel::RememberedPlayer
+                | PlayerRel::RememberedOpponent
+                | PlayerRel::UnrememberedPlayer
                 | PlayerRel::ControllerOfEvent
                 | PlayerRel::ControllerOfAttached
                 | PlayerRel::EnchantedPlayer

@@ -3652,15 +3652,10 @@ impl Tx<'_> {
                 )])
             }
             "CantSearchLibrary" if subject == EffectSubject::Unbound => {
-                if !matches!(
-                    st.take("ValidPlayer").as_deref(),
-                    Some("Opponent" | "Player.Opponent")
-                ) || !st.exhausted()
-                {
-                    return None;
-                }
+                let who = self.effect_static_player(Some(&st.take("ValidPlayer")?), subject)?;
+                st.exhausted().then_some(())?;
                 Some(vec![format!(
-                    "Effect::continuous(&Filter::Any, Modifier::OpponentsCantSearch, {duration})"
+                    "Effect::continuous(&Filter::Any, Modifier::Rule(StaticRule::CantSearchLibraries {{ who: {who} }}), {duration})"
                 )])
             }
             "IgnoreLegendRule" if subject == EffectSubject::Unbound => {
@@ -4382,6 +4377,14 @@ impl Tx<'_> {
             return None;
         }
         let affected = st.take("Affected")?;
+        if st.peek("AddKeyword") == Some("CantSearchLibrary") {
+            st.take("AddKeyword");
+            let who = self.effect_static_player(Some(&affected), subject)?;
+            st.exhausted().then_some(())?;
+            return Some(vec![format!(
+                "Effect::continuous(&Filter::Any, Modifier::Rule(StaticRule::CantSearchLibraries {{ who: {who} }}), {duration})"
+            )]);
+        }
         if let Some(player_who) = match (subject, affected.as_str()) {
             (EffectSubject::Unbound, "You") => Some("PlayerRel::You"),
             (EffectSubject::Player(who), "Player.IsRemembered") => Some(who),

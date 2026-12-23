@@ -379,7 +379,8 @@ fn collect_named_from_effects(
         | Effect::SearchLibraryOrGraveyard { filter, .. }
         | Effect::SearchLibraryAndGraveyard { filter, .. }
         | Effect::SearchLibraryOf { filter, .. }
-        | Effect::SearchLibraryUpTo { filter, .. } => {
+        | Effect::SearchLibraryUpTo { filter, .. }
+        | Effect::PlayersSearch { filter, .. } => {
             collect_named_from_filter(filter, out, snow);
         }
         Effect::SearchLibraryEach { filters, .. } => {

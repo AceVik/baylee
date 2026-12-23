@@ -361,6 +361,11 @@ impl HeuristicAgent {
         if is_draw_skip(source) {
             return skips_draw(view, hostile);
         }
+        if let Some(then) = crate::worth::ask_players::offer(context.effects) {
+            return context
+                .source
+                .is_some_and(|source| self.joins(view, source, then, context.x));
+        }
         let then = match may_branch(context.effects) {
             Some(Ok(then)) => then,
             // A legal decline is safer than valuing another controller's

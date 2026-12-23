@@ -1048,7 +1048,7 @@ fn extra_statics_life_lock_search_lock_and_life_gain_draw() {
             "static_ability!(Filter::Any, Modifier::CombatDamageCantBePrevented)",
             "static_ability!(Filter::Any, Modifier::CantLoseLife { who: PlayerRel::You })",
             "static_ability!(Filter::Any, Modifier::LifeTotalCantChange { who: PlayerRel::EachPlayer })",
-            "static_ability!(Filter::Any, Modifier::OpponentsCantSearch)",
+            "static_ability!(Filter::Any, Modifier::Rule(StaticRule::CantSearchLibraries { who: PlayerRel::EachOpponent }))",
             "static_ability!(Filter::Any, Modifier::LifeGainDrawsInstead { who: PlayerRel::You })",
         ]
     );
@@ -1064,8 +1064,21 @@ fn extra_statics_life_lock_search_lock_and_life_gain_draw() {
     assert!(refused(
         "Name:TargetScopedDmgNoPrevent\nTypes:Enchantment\nS:Mode$ CantPreventDamage | ValidTarget$ Creature.YouCtrl"
     ));
+    for (who, rel) in [("Player", "EachPlayer"), ("Opponent", "EachOpponent")] {
+        assert_eq!(
+            read(&format!(
+                "Name:NoSearch\nTypes:Artifact\n\
+                 S:Mode$ Continuous | Affected$ {who} | AddKeyword$ CantSearchLibrary"
+            ))
+            .abilities,
+            [format!(
+                "static_ability!(Filter::Any, Modifier::Rule(StaticRule::CantSearchLibraries {{ who: PlayerRel::{rel} }}))"
+            )]
+        );
+    }
     assert!(refused(
-        "Name:AllCantSearch\nTypes:Enchantment\nS:Mode$ CantSearchLibrary | ValidPlayer$ Player"
+        "Name:PaidSearch\nTypes:Artifact\n\
+         S:Mode$ Continuous | Affected$ Player | AddKeyword$ CantSearchLibrary | IgnoreEffectCost$ 2"
     ));
 }
 

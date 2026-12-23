@@ -67,25 +67,37 @@ pub(super) fn most_found(
     most.min(matching)
 }
 
-/// Ashiok reaches only a search by an opposing spell/ability's own controller.
+/// Whether a continuous effect stops `searcher` from searching `library` as an
+/// effect of `cause` tells them to.
+///
+/// Ashiok reaches only a search by an opposing spell/ability's own controller;
+/// "can't search libraries" reaches the player who searches, whoever asks.
+pub(crate) fn forbidden(
+    state: &GameState,
+    cause: PlayerId,
+    library: PlayerId,
+    searcher: PlayerId,
+) -> bool {
+    crate::static_rules::cant_search_libraries(state, searcher)
+        || (searcher == cause
+            && library == cause
+            && state.effects.iter().any(|fx| {
+                matches!(fx.modifier, baylee_cards_dsl::Modifier::OpponentsCantSearch)
+                    && state.is_opponent(fx.controller, cause)
+            }))
+}
+
+/// Whether the search `res` asks of `searcher` can happen at all.
 pub(super) fn allowed(
     state: &GameState,
     res: &Resolution,
     library: PlayerId,
     searcher: PlayerId,
 ) -> bool {
-    if state.has_left(searcher)
-        || state.has_left(library)
-        || crate::static_rules::cant_search_libraries(state, searcher)
-    {
+    if state.has_left(searcher) || state.has_left(library) {
         return false;
     }
-    !(searcher == res.controller
-        && library == res.controller
-        && state.effects.iter().any(|fx| {
-            matches!(fx.modifier, baylee_cards_dsl::Modifier::OpponentsCantSearch)
-                && state.is_opponent(fx.controller, res.controller)
-        }))
+    !forbidden(state, res.controller, library, searcher)
 }
 
 pub(super) fn basic_land(
@@ -637,6 +649,8 @@ pub(super) fn finish_shuffle(state: &mut GameState, res: &Resolution, library: P
         Some(
             Effect::SearchLibraryBeforeShuffle { .. }
                 | Effect::EachPlayerSearchBeforeShuffle { .. }
+                // Everybody shuffles once all cards have moved.
+                | Effect::PlayersSearch { .. }
                 | Effect::SearchWithManaDifference { .. }
         )
     ) {

@@ -369,9 +369,15 @@ pub(super) fn exec_for_each_player(
             return None;
         }
         let cap = super::immediate::REPEAT_CAP as usize;
-        // "Two target players. Each of them …": the targets, which only the
-        // resolution knows.
-        let mut seats = if players == PlayerRel::Chosen {
+        // Who the resolution remembers, and which players "two target players"
+        // are, only the resolution can say.
+        let mut seats = if matches!(
+            players,
+            PlayerRel::RememberedPlayer
+                | PlayerRel::RememberedOpponent
+                | PlayerRel::UnrememberedPlayer
+                | PlayerRel::Chosen
+        ) {
             super::players_of(players, state, res.controller, res)
         } else {
             eval::players(players, state, res.controller).unwrap_or_default()

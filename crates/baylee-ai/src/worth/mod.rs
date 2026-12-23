@@ -34,6 +34,7 @@ use crate::activate::printed_list;
 use crate::combat::{self, Fighter};
 use crate::tactics::material;
 
+pub(crate) mod ask_players;
 mod landwalk;
 mod linked_exile;
 mod permissions;
@@ -3216,6 +3217,12 @@ impl HeuristicAgent {
                     }
                 }),
                 (baylee_cards_dsl::MoveSubject::AllInZone { .. }, false) => 450,
+                (baylee_cards_dsl::MoveSubject::SourceAndTargets(_), _) => {
+                    let one = |o: Option<&PublicObject>| {
+                        o.map_or(200, |o| Self::permanent_worth(view, o))
+                    };
+                    one(origin.object) + one(subject)
+                }
             },
             Effect::GraveyardToHand { .. } => {
                 subject.map_or(0, |o| if self.hostile(o.owner, me) { -350 } else { 350 })

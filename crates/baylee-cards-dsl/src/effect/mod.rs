@@ -150,6 +150,11 @@ pub enum MoveSubject {
         /// Filter each candidate must match in that zone.
         filter: &'static Filter,
     },
+    // Lane "zones", 22.12.2026.
+    /// "Return this card and target land card …": the source, while it is
+    /// still the card the ability came from, and every surviving target,
+    /// moved as one event.
+    SourceAndTargets(TargetSpec),
 }
 
 /// Action taken on the moved permanent if the source permanent of
@@ -6878,6 +6883,48 @@ pub enum Effect {
     /// beside it where the card asks for both: Bull Elephant's two Forests,
     /// Tresserhorn's Lord's three creatures and 3 life.
     PlayerMayPayTogether(&'static PriceTogether),
+    /// "Each player may …": every player named is asked in turn order, and
+    /// nothing happens before the last one has answered (CR 101.4). Written
+    /// as the `first` of an [`Self::CaptureAffected`], whose `then` acts for
+    /// those who said yes ([`PlayerRel::RememberedPlayer`]) and for those who
+    /// did not ([`PlayerRel::UnrememberedPlayer`]) at once; anywhere else the
+    /// answers would be lost, which a lint of the pool refuses.
+    ///
+    /// A later player may know the earlier answers, and is not shown them
+    /// yet: no public event says "chose to" without calling it a vote.
+    AskPlayers {
+        /// Who is asked.
+        players: PlayerRel,
+        /// The cards in hand it takes to say yes: a player with fewer is
+        /// not asked and counts as one who did not.
+        hand: u8,
+    },
+    /// The first player named scries, looking at their own library and
+    /// ordering it (CR 701.22a). [`Self::Scry`] is the controller's.
+    PlayerScries {
+        /// Who scries.
+        player: PlayerRel,
+        /// How many cards.
+        amount: Amount,
+    },
+    /// "Shuffle this creature and target creature into their owners'
+    /// libraries": [`Self::ShuffleTargetsIntoOwnersLibraries`] with the
+    /// source among the cards, all of them moved as one event.
+    ShuffleSourceAndTargetsIntoOwnersLibraries,
+    /// Each player named searches their own library for up to `count` cards,
+    /// in turn order; then every card found moves as one event, and each
+    /// player who searched shuffles (CR 101.4). "May search" asks first,
+    /// with [`Self::AskPlayers`].
+    PlayersSearch {
+        /// Who searches.
+        players: PlayerRel,
+        /// What may be found.
+        filter: &'static Filter,
+        /// The most each may find, read once as the searches begin.
+        count: Amount,
+        /// Where the cards go.
+        find: &'static Find,
+    },
 }
 
 /// How kept results of [`Effect::RollDiceEx`] combine before modifiers (`CR 706.2`, `CR 706.6`).

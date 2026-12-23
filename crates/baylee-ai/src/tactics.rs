@@ -421,7 +421,10 @@ pub(crate) fn meaning(effects: &[Effect], x: u32) -> Meaning {
                 m.value = i64::from(m.draw.saturating_sub(u32::from(*discard))) * 400;
             }
             Effect::PutFromHandOnTop { count } => m.value = -i64::from(*count) * 250,
-            Effect::Scry { .. } | Effect::ScryFor { .. } | Effect::Surveil { .. } => m.value = 140,
+            Effect::Scry { .. }
+            | Effect::PlayerScries { .. }
+            | Effect::ScryFor { .. }
+            | Effect::Surveil { .. } => m.value = 140,
             Effect::CreateToken { .. }
             | Effect::CreateTokenN { .. }
             | Effect::CreateTokenModified { .. }
@@ -440,6 +443,7 @@ pub(crate) fn meaning(effects: &[Effect], x: u32) -> Meaning {
             | Effect::ExileLibraryAndShuffleHand { .. } => m.value = 10_000,
             Effect::SearchLibrary { .. }
             | Effect::SearchLibraryUpTo { .. }
+            | Effect::PlayersSearch { .. }
             | Effect::LookAtTopPick { .. }
             | Effect::LookAtTopPickThenReorder { .. }
             | Effect::RevealTopAndSort { .. }

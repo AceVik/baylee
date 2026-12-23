@@ -1959,6 +1959,13 @@ pub enum AwaitingOp {
     // Lane "zones", 22.12.2026.
     /// One pick of `Effect::PickEach`.
     PickEach(Box<super::pick_each::Picking>),
+    /// One answer of `Effect::AskPlayers`.
+    AskPlayers {
+        /// Who is asked now.
+        asked: PlayerId,
+        /// Who is asked after them, in reverse turn order.
+        left: Vec<PlayerId>,
+    },
 }
 
 /// Work to resume after an optional life payment.
@@ -2824,6 +2831,9 @@ impl AwaitingOp {
             }
             Self::PickEach(picking) => {
                 crate::state::structural_fingerprint(&(255_u8, 860_u16, picking)).max(1)
+            }
+            Self::AskPlayers { asked, left } => {
+                crate::state::structural_fingerprint(&(255_u8, 861_u16, asked, left)).max(1)
             }
             _ => 0,
         }

@@ -112,6 +112,8 @@ fn lands_and_searches_name_their_players() {
     );
     assert!(
         ability("S:Mode$ Continuous | Affected$ Opponent | AddKeyword$ CantSearchLibrary")
-            .contains("Modifier::OpponentsCantSearch")
+            .contains(
+                "Modifier::Rule(StaticRule::CantSearchLibraries { who: PlayerRel::EachOpponent })"
+            )
     );
 }
