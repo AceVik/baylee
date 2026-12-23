@@ -110,7 +110,9 @@ fn tables_header_places_create_button_right_of_search_with_short_label_and_toolt
         (Lang::En, "Table", "Create table"),
         (Lang::De, "Tisch", "Tisch erstellen"),
     ] {
-        for (width, height, phone) in [(1440.0, 900.0, false), (844.0, 390.0, true)] {
+        // Over the lane the tables' head carries it; beside the lane that opens
+        // the lane (`discovery::next_table`).
+        for (width, height) in [(1000.0, 800.0), (700.0, 700.0)] {
             let (mut app, fonts) = crate::face::testing::layout_app();
             let mut state = LobbyState::default();
             state.lobby.set_lang(lang);
@@ -129,7 +131,7 @@ fn tables_header_places_create_button_right_of_search_with_short_label_and_toolt
                 .lobby
                 .apply(LobbyEvent::Games(client_core::lobby::GameListing::default()));
             let m = ShellMetrics::of(Viewport::desktop(width, height), TextSize::M);
-            assert_eq!(m.frame == ShellFrame::Phone, phone);
+            assert!(matches!(m.frame, ShellFrame::Narrow | ShellFrame::Compact));
             let kit = Kit {
                 fonts: &fonts,
                 m,
@@ -195,19 +197,18 @@ fn tables_header_places_create_button_right_of_search_with_short_label_and_toolt
                 "{lang:?} {width}x{height}: search ({search_idx}) must precede create ({create_idx})"
             );
 
-            let search_x = world
-                .get::<bevy::ui::UiGlobalTransform>(hunt_ent)
-                .unwrap()
-                .translation
-                .x;
-            let create_x = world
-                .get::<bevy::ui::UiGlobalTransform>(create_ent)
-                .unwrap()
-                .translation
-                .x;
+            let at = |e| {
+                world
+                    .get::<bevy::ui::UiGlobalTransform>(e)
+                    .unwrap()
+                    .translation
+            };
+            let (search, create) = (at(hunt_ent), at(create_ent));
+            // A narrow head takes a second row for its buttons.
+            let below = width < 1000.0 && search.y + 1.0 < create.y;
             assert!(
-                search_x < create_x,
-                "{lang:?} {width}x{height}: search_x ({search_x}) must be left of create_x ({create_x})"
+                below || (search.x < create.x && (search.y - create.y).abs() < 1.0),
+                "{lang:?} {width}x{height}: search {search:?} must be read before create {create:?}"
             );
 
             let face = world.get::<Children>(create_ent).unwrap()[0];

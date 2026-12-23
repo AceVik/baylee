@@ -62,8 +62,8 @@ pub enum InView {
     /// Nothing: it is not drawn, or something stands over it (a search, a
     /// sheet, the settings).
     Covered,
-    /// It stands there, scrolled back: what arrives is unread, and needs no
-    /// card to say so.
+    /// It stands there, scrolled back or in a window the player is not in:
+    /// what arrives is unread, and needs no card to say so.
     Standing,
     /// Its end, where what arrives is read as it arrives.
     #[default]

@@ -9,6 +9,7 @@ fn app() -> App {
     let mut app = testing::app();
     app.init_resource::<SocialHost>()
         .init_resource::<ChatUi>()
+        .add_message::<crate::shellkit::focus::Activated>()
         .add_systems(Update, presses);
     app
 }

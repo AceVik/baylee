@@ -117,7 +117,8 @@ fn over_the_lane_the_tables_follow_the_row_that_finds_and_opens_one() {
                 .position(|s| *s == id)
                 .unwrap_or_else(|| panic!("no {id} in {ours:?}"))
         };
-        assert!(at("tables") < at("ranked") && at("ranked") < at("draft"));
+        // `sort` is the tables' own head; nobody waits at one here.
+        assert!(at("sort") < at("ranked") && at("ranked") < at("draft"));
         assert_eq!(
             shared(&ours),
             shared(&seen(&mut guest, width, height)),

@@ -139,7 +139,12 @@ fn compact(
             Text::new(text),
             tf_bold(kit.fonts, kit.m.small),
             TextColor(ink),
-            TextLayout::no_wrap(),
+            // As wide as its place: longer words take a second line there.
+            if wide {
+                TextLayout::justify(Justify::Center)
+            } else {
+                TextLayout::no_wrap()
+            },
             Pickable::IGNORE,
         ))
         .id();

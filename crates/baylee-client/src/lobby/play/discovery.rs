@@ -46,16 +46,43 @@ pub(super) fn next_table(commands: &mut Commands, parent: Entity, state: &LobbyS
         kit.m.head,
         tokens::INK,
     );
-    let help =
-        crate::shellkit::surfaces::prose(commands, kit, Phrase::DiscoveryHelp.text(lang), false);
-    let create = create_button(commands, state, kit);
-    commands.entity(card).add_children(&[title, help, create]);
+    commands.entity(card).add_child(title);
+    // Where the modes' tiles follow, the lane has to fit without a scroll bar
+    // in a small window; the two buttons say it there by themselves.
+    if !state.draws_activities() {
+        let help = Phrase::DiscoveryHelp.text(lang);
+        let help = crate::shellkit::surfaces::prose(commands, kit, help, false);
+        commands.entity(card).add_child(help);
+    }
+    let row = commands
+        .spawn((
+            Node {
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: px_fixed(kit.m.gap),
+                row_gap: px_fixed(kit.m.gap),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(card).add_child(row);
+    for button in [
+        create_button(commands, state, kit),
+        refresh_button(commands, state, kit),
+    ] {
+        commands
+            .entity(button)
+            .entry::<Node>()
+            .and_modify(move |mut node| {
+                node.flex_grow = 1.0;
+                node.flex_basis = kit.m.px(130.0);
+            });
+        commands.entity(row).add_child(button);
+    }
     if let Some(reason) = starts_off(state, lang) {
         let why = crate::shellkit::surfaces::prose(commands, kit, &reason, false);
         commands.entity(card).add_child(why);
     }
-    let refresh = refresh_button(commands, state, kit);
-    commands.entity(card).add_child(refresh);
 }
 
 /// Opens a table; says why where none can be opened.

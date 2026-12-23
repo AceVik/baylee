@@ -106,17 +106,20 @@ pub(super) fn mark_read(
     }) {
         ui.share = None;
     }
+    let focused = window_focused(&windows);
     let shown = if covered(machine, &ui)
         || stood_over(&ui, outer.as_deref().copied().unwrap_or_default())
     {
         InView::Covered
-    } else if !ui.follow && lists.iter().any(|f| !f.stuck) {
+    } else if !focused || !ui.follow && lists.iter().any(|f| !f.stuck) {
+        // It is there to see, and nobody has: scrolled back, or Baylee is
+        // not the window the player is in.
         InView::Standing
     } else {
         InView::Read
     };
     machine.set_in_view(shown);
-    if shown != InView::Read || !window_focused(&windows) {
+    if shown != InView::Read {
         return;
     }
     let filter = tab_filter(machine, &ui, ui.tab);

@@ -121,11 +121,19 @@ pub(super) fn small(commands: &mut Commands, parent: Entity, state: &LobbyState,
     }
     let row = pair(commands, parent, kit);
     // One beside the other where the words fit, else one under the other;
-    // the buttons' own touch height is the air between them then.
-    commands.entity(row).entry::<Node>().and_modify(|mut node| {
-        node.flex_wrap = FlexWrap::Wrap;
-        node.row_gap = px(0);
-    });
+    // the buttons' own touch height is the air between them then. A phone
+    // has them under each other from the start, each as wide as the pane: a
+    // column that wraps would make them as wide as their words.
+    let column = kit.m.frame == crate::shellkit::Frame::Phone;
+    commands
+        .entity(row)
+        .entry::<Node>()
+        .and_modify(move |mut node| {
+            if !column {
+                node.flex_wrap = FlexWrap::Wrap;
+            }
+            node.row_gap = px(0);
+        });
     let entries = [
         (
             draft,
@@ -156,7 +164,7 @@ pub(super) fn small(commands: &mut Commands, parent: Entity, state: &LobbyState,
             action,
         );
         orders::stop(commands, button, &orders::PLAY, stop);
-        if kit.m.frame != crate::shellkit::Frame::Phone {
+        if !column {
             commands
                 .entity(button)
                 .entry::<Node>()
