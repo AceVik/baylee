@@ -2,7 +2,7 @@ use super::*;
 use baylee_client_core::cardquery::PoolFactsBody;
 use std::collections::BTreeSet;
 
-fn test_facts() -> facts::Facts {
+pub(crate) fn test_facts() -> facts::Facts {
     let mut cards: Vec<Vec<u32>> = baylee_cards::all()
         .filter(|d| {
             d.index.get().is_multiple_of(3) || baylee_cards::formats::is_basic_land(d.index)
@@ -87,6 +87,7 @@ fn legal_builds_and_swaps_preserve_limits_and_round_trip() -> Result<()> {
         assert_eq!(d.checked(&rows)?.hash(), child.hash());
         assert_eq!(d.improve(&base, 1, true, &series)?.0.hash(), child.hash());
         if format == Format::Standard {
+            check_probe(&d, &base, &child, &control)?;
             let dir = dir.path();
             save(dir, "selected.txt", &d, &base)?;
             let mut report = json!({
@@ -107,6 +108,43 @@ fn legal_builds_and_swaps_preserve_limits_and_round_trip() -> Result<()> {
             assert!(history.resume(dir, &d).is_err());
         }
     }
+    Ok(())
+}
+
+// On/off parity for a complete paired table, including the matched control.
+fn check_probe(d: &Designer<'_>, base: &List, child: &List, control: &List) -> Result<()> {
+    let plans = matches::Plans {
+        base: Plan::build(d, base),
+        challenger: Plan::build(d, child),
+        control: Some(Plan::build(d, control)),
+    };
+    let play = |probe| -> Result<Value> {
+        Ok(serde_json::to_value(matches::evaluate(
+            &base.rows(),
+            &child.rows(),
+            Some(&control.rows()),
+            &[base.rows()],
+            d.format,
+            71,
+            1,
+            None,
+            false,
+            probe,
+        )?)?)
+    };
+    let plain = play(None)?;
+    let mut measured = play(Some(&plans))?;
+    assert_eq!(measured["unclean_games"], 0);
+    for arm in ["base_by_seat", "challenger_by_seat", "control_by_seat"] {
+        let pair = measured["tables"][0][arm].as_array_mut().unwrap();
+        assert_eq!(pair.len(), 2);
+        for game in pair {
+            let probe = game.as_object_mut().unwrap().remove("plan_probe").unwrap();
+            assert!(probe["observations"].as_u64().unwrap() > 0);
+            assert!(probe["first_match"].is_object());
+        }
+    }
+    assert_eq!(measured, plain);
     Ok(())
 }
 

@@ -49,7 +49,7 @@ pub(super) fn step(
     net: &mut NetPlayer4,
     session: &mut Session,
     seat: u8,
-    exposure: &mut [super::exposure::Sighting],
+    observations: &mut super::Observations<'_>,
 ) -> Result<()> {
     let me = PlayerId::new(seat);
     // As in eval4, observe before *every* answer, including the opponent's.
@@ -62,7 +62,7 @@ pub(super) fn step(
     } else {
         session.observe_view(me)
     };
-    super::exposure::note(exposure, &observation);
+    observations.note(&observation);
     net.observe(&observation)?;
     if session.needs_pump() {
         session.pump_at_most(1);

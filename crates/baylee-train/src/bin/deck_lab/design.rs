@@ -22,6 +22,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
+pub(crate) mod plan;
 mod swaps;
 
 #[derive(Clone)]

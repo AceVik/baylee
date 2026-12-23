@@ -15,6 +15,9 @@ mod alignment;
 mod exposure;
 #[cfg(feature = "onnx")]
 mod neural;
+mod plan_probe;
+pub(super) use plan_probe::Plans;
+use plan_probe::{Coverage, Observations};
 
 #[derive(Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -33,6 +36,8 @@ struct Game {
     decisions: u64,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     changed_names: Vec<exposure::Sighting>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    plan_probe: Option<Coverage>,
 }
 
 #[derive(Serialize, Default)]
@@ -158,7 +163,7 @@ impl Pilot {
         format: Format,
         seed: u64,
         table: u32,
-        mut changed_names: Vec<exposure::Sighting>,
+        mut observations: Observations<'_>,
     ) -> Result<Game> {
         let [a, b] = if seat == 0 { arms } else { [arms[1], arms[0]] };
         let mut preset = preset_for(seed, a, b);
@@ -207,15 +212,15 @@ impl Pilot {
                     if !session.needs_pump() {
                         break Outcome::Error("no active seat at a house table".into());
                     }
-                    if !changed_names.is_empty() {
+                    if observations.active() {
                         let view = session.observe_view(baylee_core::ids::PlayerId::new(seat));
-                        exposure::note(&mut changed_names, &view);
+                        observations.note(&view);
                     }
                     session.pump_at_most(1);
                 }
                 #[cfg(feature = "onnx")]
                 Self::Net(net) => {
-                    if let Err(error) = neural::step(net, &mut session, seat, &mut changed_names) {
+                    if let Err(error) = neural::step(net, &mut session, seat, &mut observations) {
                         break Outcome::Error(format!("{error:#}"));
                     }
                 }
@@ -225,7 +230,8 @@ impl Pilot {
             outcome,
             turn: session.state().turn.number,
             decisions: session.decision_seq(),
-            changed_names,
+            changed_names: observations.names,
+            plan_probe: observations.probe.map(|(_, coverage)| coverage),
         })
     }
 }
@@ -322,7 +328,12 @@ pub(super) fn evaluate(
     tables: u32,
     model: Option<&Path>,
     catalog_drift: bool,
+    plans: Option<&Plans>,
 ) -> Result<Report> {
+    ensure!(
+        plans.is_none_or(|p| p.control.is_some() == control.is_some()),
+        "control list and plan disagree"
+    );
     ensure!(
         tables > 0 && !opponents.is_empty(),
         "a comparison needs tables and opponents"
@@ -362,20 +373,39 @@ pub(super) fn evaluate(
         let seed = seed + u64::from(i);
         let opponent_index = i as usize % opponents.len();
         let opponent = &opponents[opponent_index];
-        let mut both =
-            |deck: &LoadedDeck, counts: &mut Totals, names: &[exposure::Sighting]| -> Result<_> {
-                let arms = [deck, &opponent.loaded];
-                let play = |seat| pilot.game(arms, seat, format, seed, i, names.to_vec());
-                let [first, second] = [0, 1].map(play);
-                let games = [first?, second?];
-                let [a, b] = games.each_ref().map(|g| counts.score(g));
-                Ok((games, a.zip(b).map(|(a, b)| a.midpoint(b))))
-            };
-        let (base_by_seat, before) = both(&base.loaded, &mut report.base, &removed)?;
-        let (challenger_by_seat, after) = both(&trial, &mut report.challenger, &added)?;
+        let mut both = |deck: &LoadedDeck,
+                        counts: &mut Totals,
+                        names: &[exposure::Sighting],
+                        plan|
+         -> Result<_> {
+            let arms = [deck, &opponent.loaded];
+            let play =
+                |seat| pilot.game(arms, seat, format, seed, i, Observations::new(names, plan));
+            let [first, second] = [0, 1].map(play);
+            let games = [first?, second?];
+            let [a, b] = games.each_ref().map(|g| counts.score(g));
+            Ok((games, a.zip(b).map(|(a, b)| a.midpoint(b))))
+        };
+        let (base_by_seat, before) = both(
+            &base.loaded,
+            &mut report.base,
+            &removed,
+            plans.map(|p| &p.base),
+        )?;
+        let (challenger_by_seat, after) = both(
+            &trial,
+            &mut report.challenger,
+            &added,
+            plans.map(|p| &p.challenger),
+        )?;
         let control_by_seat =
             if let Some((deck, control)) = alternative.as_ref().zip(report.control.as_mut()) {
-                let (games, score) = both(deck, &mut control.totals, &other)?;
+                let (games, score) = both(
+                    deck,
+                    &mut control.totals,
+                    &other,
+                    plans.and_then(|p| p.control.as_ref()),
+                )?;
                 let diff = score.zip(after).map(|(c, a)| a - c);
                 against_control = against_control.zip(diff).map(|(total, d)| total + d);
                 Some(games)
@@ -432,6 +462,7 @@ mod tests {
             1,
             None,
             false,
+            None,
         )?;
         assert_eq!(report.tables.len(), 1);
         assert_eq!(report.aligned_main_slots, Some(60));
@@ -468,6 +499,7 @@ mod tests {
                 turn: 8,
                 decisions: 123,
                 changed_names: vec![],
+                plan_probe: None,
             });
             assert_eq!(estimate(score, 64), (None, None));
         }
