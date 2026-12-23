@@ -67,7 +67,13 @@ impl Writer<'_> {
                 .filter(|i| modes & (1 << i) != 0)
                 .map(|i| {
                     self.wording.texts.mode(rules, i).map_or_else(
-                        || Phrase::CastModeNumber.fill(self.wording.lang, &[&(i + 1).to_string()]),
+                        || {
+                            crate::unprinted_mode::unprinted_mode(
+                                self.wording.lang,
+                                Some((rules.card, usize::from(rules.face))),
+                                i,
+                            )
+                        },
                         |words| Phrase::LogQuoted.fill(self.wording.lang, &[&words]),
                     )
                 })

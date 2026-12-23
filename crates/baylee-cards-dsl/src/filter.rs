@@ -854,6 +854,11 @@ pub enum Filter {
     /// new object (CR 400.7). Recorded only while a card in the game asks.
     /// Appended to preserve replay identities.
     HasDealtDamage,
+    /// Matches the inner filter, with the greatest power among the
+    /// permanents its controller controls that do, ties included ("a creature
+    /// with the greatest power among creatures that player controls",
+    /// *Crackling Doom*).
+    GreatestPowerOfItsController(&'static Filter),
 }
 
 /// What a creature is attacking ([`Filter::AttackingDefender`]), or what the

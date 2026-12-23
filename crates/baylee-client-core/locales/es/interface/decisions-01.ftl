@@ -33,6 +33,11 @@ NounTappedForCounters =
         [one] permanente girado que recibirá un contador
        *[other] permanentes girados que recibirán un contador
     }
+NounForTimeCounter =
+    { $count ->
+        [one] permanente o carta que recibirá un contador de tiempo más
+       *[other] permanentes o cartas que recibirán un contador de tiempo más
+    }
 ChooseCounterKind = Elige un tipo de contador
 LogCountersStun =
     { $count ->

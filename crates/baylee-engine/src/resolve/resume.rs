@@ -1067,6 +1067,14 @@ pub(super) fn resume_inner(
                 return next_choice(state, res, since, pending);
             }
         }
+        AwaitingOp::AnyPlayersPay(offer) => {
+            return super::any_player_pays::chosen(state, res, *offer, chosen);
+        }
+        AwaitingOp::TimeTravel(journey) => {
+            if let Some(pending) = super::time_travel::resume(state, res, *journey, chosen) {
+                return next_choice(state, res, since, pending);
+            }
+        }
         AwaitingOp::ReselectAttacked(asked) => {
             if let Some(pending) =
                 super::reselect_attacked::resume_objects(state, res, *asked, chosen)
@@ -2255,6 +2263,7 @@ pub(super) fn resume_inner(
         | AwaitingOp::Dungeon { .. }
         | AwaitingOp::MutatePosition
         | AwaitingOp::ChooseEffect { .. }
+        | AwaitingOp::ChooseCardType { .. }
         | AwaitingOp::ChooseEffectRestricted { .. }
         | AwaitingOp::ChoosePayCostOrDecline { .. }
         | AwaitingOp::PlayersChooseMode { .. }

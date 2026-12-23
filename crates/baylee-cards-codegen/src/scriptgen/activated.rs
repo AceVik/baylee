@@ -1967,7 +1967,9 @@ impl Tx<'_> {
         let instead = raw_count
             .as_deref()
             .filter(|_| !can_repeat_modes)
-            .and_then(|raw| self.lane_effects_modes_instead(raw, &mut p));
+            .and_then(|raw| {
+                self.lane_effects_modes_instead(raw, choices.split(',').count(), &mut p)
+            });
         let max: u8 = match raw_count.as_deref() {
             None => 1,
             Some(_) if let Some((_, max)) = &instead => *max,
@@ -1982,26 +1984,28 @@ impl Tx<'_> {
             },
         };
         let min: u8 = match p.take("MinCharmNum").as_deref() {
+            None if instead.is_some() => 1,
             None => max,
             Some(raw) => match raw.trim().parse::<u8>() {
-                Ok(n) if n > 0 || (can_repeat_modes && n == 0) => n,
-                _ => return self.deny(format!("a charm with `MinCharmNum$ {raw}`")),
+                Ok(n) => n,
+                Err(_) => return self.deny(format!("a charm with `MinCharmNum$ {raw}`")),
             },
         };
+        let together = self.lane_effects_modes_done_together(&mut p, &choices, max);
         self.wave29_top_claim_spell_charm_additional_desc(&mut p, &choices);
         self.lane_effects_announced_x(&mut p);
         if let Some(key) = p.first_key() {
             self.note(format!("unclaimed parameter `Charm.{key}`"));
             return None;
         }
-        if min > max || (!can_repeat_modes && min == 0) {
+        if min > max {
             return self.deny(format!("a charm with min {min} > max {max}"));
         }
         if can_repeat_modes && max > 8 {
             return self.deny(format!("a repeating charm choosing `{max}`"));
         }
         let has_spree = self.body.keywords.iter().any(|k| k == "KeywordSet::SPREE");
-        if has_spree && (max == 1 || can_repeat_modes) {
+        if has_spree && (max == 1 || min == 0 || can_repeat_modes) {
             return self.deny("a `Spree` charm with unsupported mode selection".to_string());
         }
         if let Some(raw) = raw_cost.as_deref() {
@@ -2074,6 +2078,12 @@ impl Tx<'_> {
         };
         let mut modes: Vec<String> = parsed.into_iter().map(|(m, _, _, _)| m).collect();
         self.lane_escalate_modes(&mut modes, max > 1 && !can_repeat_modes && !has_spree)?;
+        if together {
+            modes = modes
+                .iter()
+                .map(|mode| Self::lane_effects_for_every_mode(mode))
+                .collect::<Option<_>>()?;
+        }
         if optional_cost_entwine {
             let has_spree = self.body.keywords.iter().any(|k| k == "KeywordSet::SPREE");
             if modes.len() != 2
@@ -2167,6 +2177,7 @@ impl Tx<'_> {
 
     /// `AB$ Charm | Cost$ ... | Choices$ A,B`: a modal activated ability
     /// (`modal_activated!`). Choose-one only; non-mana only.
+    #[allow(clippy::too_many_lines)] // One word of the line after another.
     fn modal_activated(&mut self, spec: &str) -> Option<()> {
         let Some((_, mut p)) = Params::parse(spec) else {
             return self.deny("an `A:` line with no `$` in it".to_string());
@@ -2196,6 +2207,16 @@ impl Tx<'_> {
             }
         }
         let (limit, _) = self.take_activation_limit(&mut p, true)?;
+        let each_mode_once = match p.take("ChoiceRestriction").as_deref() {
+            None => None,
+            Some("ThisTurn") if limit == ParsedLimit::Unlimited => Some("EachModeOncePerTurn"),
+            Some("ThisGame") if limit == ParsedLimit::Unlimited => Some("EachModeOncePerPermanent"),
+            Some(other) => {
+                return self.deny(format!(
+                    "a modal activated ability with `ChoiceRestriction$ {other}`"
+                ));
+            }
+        };
         let x_min_param = self.take_x_min_param(&mut p, true, false)?;
         let activator = self.parse_activator(p.take("Activator").as_deref(), true)?;
         let activation_zone = Self::zones_activation_zone(&mut p);
@@ -2252,14 +2273,22 @@ impl Tx<'_> {
         } else {
             ""
         };
-        let limit = self.activation_limit(&limit)?;
+        let limit = match each_mode_once {
+            Some(once) => format!(", limit = ActivationLimit::{once}"),
+            None => self.activation_limit(&limit)?,
+        };
         let x_value = if x_min > 0 {
             format!(", x_value = ActivationX::AtLeast({x_min})")
         } else {
             String::new()
         };
         let reduction_suffix = cost_reduction.as_str();
-        let modes: Vec<String> = parsed.into_iter().map(|(m, _, _, _)| m).collect();
+        let mut modes: Vec<String> = parsed.into_iter().map(|(m, _, _, _)| m).collect();
+        if each_mode_once.is_some() {
+            for mode in &mut modes {
+                *mode = Self::lane_effects_sacrifices_itself(mode);
+            }
+        }
         self.body.abilities.push(format!(
             "modal_activated!({cost}, &[{}]{timing}{zone}{limit}{x_value}{condition}{reduction_suffix})",
             modes.join(", ")
@@ -2737,6 +2766,7 @@ impl Tx<'_> {
             );
         }
         self.wave16a_trigger_svar_condition(&raw, cmp)
+            .or_else(|| self.lane_effects_namesakes_condition(&raw, cmp))
             .or_else(|| self.lane_triggers2_history_condition(&raw, cmp))
     }
 

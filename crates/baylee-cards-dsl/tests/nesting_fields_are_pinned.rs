@@ -128,7 +128,8 @@
 // AsPlayer (`effects`) adds one walker-tested body.
 // EntersWith (`effects`) adds one walker-tested body.
 // SeparateFaceDownAndFaceUp adds two walker-tested bodies.
-const NESTING_FIELDS: usize = 152;
+// ChooseCardType and WithRememberedObjects add one walker-tested body each.
+const NESTING_FIELDS: usize = 154;
 
 /// How many variants contain those fields.
 ///
@@ -233,8 +234,10 @@ const NESTING_FIELDS: usize = 152;
 /// `EntersWith` to 131 (`what_enters_with_counters_is_visited`) and
 /// `PreventNextAmountWithThen` to 132 (`a_shields_and_spent_manas_bodies_are_visited`).
 /// `SeparateFaceDownAndFaceUp` brings it to 133 with two branches
-/// (`face_down_and_face_up_pile_branches_are_visited`).
-const CARRYING_VARIANTS: usize = 133;
+/// (`face_down_and_face_up_pile_branches_are_visited`), `ChooseCardType` and
+/// `WithRememberedObjects` to 135 (`a_choice_among_card_types_is_visited`,
+/// `capture_affected_for_each_remembered_and_with_all_targets_are_visited`).
+const CARRYING_VARIANTS: usize = 135;
 
 /// The floor under the reader itself.
 ///

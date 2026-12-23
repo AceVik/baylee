@@ -490,7 +490,7 @@ fn a_modes_fault_fires_on_each_bad_shape() {
         (
             "choosing none",
             spell(
-                ModeCount { min: 0, max: 2 },
+                ModeCount { min: 0, max: 0 },
                 leak(vec![mode(None, None, None)]),
             ),
         ),
@@ -1189,4 +1189,74 @@ fn cumulative_upkeep_is_said_in_the_one_shape_its_readers_know() {
         (10..=80).contains(&carriers),
         "{carriers} cards carry cumulative upkeep"
     );
+}
+
+#[test]
+fn no_trigger_asks_for_more_targets_of_its_modes_than_the_engine_does() {
+    use crate::dsl::{Amount, TargetReq, TargetSpec, Trigger, TriggerModes};
+    const AT: SpellMode = SpellMode {
+        targets: Some(TargetReq::one(TargetSpec::AnyPlayer)),
+        ..SpellMode::new(&[])
+    };
+    const TWICE: SpellMode = SpellMode {
+        second_targets: AT.targets,
+        ..AT
+    };
+    const PLAIN: SpellMode = SpellMode::new(&[]);
+    const fn choosing(modes: &'static [SpellMode], choose: &'static TriggerModes) -> AbilityDef {
+        crate::dsl::modal_triggered!(Trigger::ETB, modes, choose = choose)
+    }
+    for (ability, sound) in [
+        (
+            choosing(
+                &[AT, AT, AT, PLAIN],
+                const { &TriggerModes::one_to(Amount::Fixed(4)) },
+            ),
+            true,
+        ),
+        (
+            choosing(
+                &[AT, AT, AT, AT],
+                const { &TriggerModes::exactly(Amount::Fixed(3)) },
+            ),
+            true,
+        ),
+        (
+            choosing(
+                &[AT, AT, AT, AT],
+                const { &TriggerModes::one_to(Amount::Fixed(4)) },
+            ),
+            false,
+        ),
+        (
+            choosing(&[AT, AT, AT, AT], const { &TriggerModes::up_to(Amount::X) }),
+            false,
+        ),
+        (
+            choosing(
+                &[TWICE, PLAIN],
+                const { &TriggerModes::one_to(Amount::Fixed(2)) },
+            ),
+            false,
+        ),
+        // One mode is asked for its own targets, both of them.
+        (choosing(&[TWICE, PLAIN], &TriggerModes::ONE), true),
+    ] {
+        assert_eq!(
+            several_modes_fault(&ability).is_none(),
+            sound,
+            "{ability:?}"
+        );
+    }
+    let wrong: Vec<String> = crate::all()
+        .flat_map(|def| {
+            (0..def.faces.len()).flat_map(move |face| {
+                def.abilities_for_face(face)
+                    .iter()
+                    .filter_map(several_modes_fault)
+                    .map(move |fault| format!("{}: {fault}", def.name()))
+            })
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

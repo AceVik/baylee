@@ -734,7 +734,10 @@ fn a_price_of_several_permanents_keeps_the_creature() {
             "count: 2, effect: &Effect::SacrificeSelf",
         ],
     );
-    assert_refused_without(&source, &[("UnlessPayer$ You", "UnlessPayer$ Opponent")]);
+    assert_refused_without(
+        &source,
+        &[("UnlessPayer$ You", "UnlessPayer$ TriggeredPlayer")],
+    );
 }
 
 #[test]

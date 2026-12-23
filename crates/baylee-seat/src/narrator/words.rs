@@ -343,6 +343,9 @@ pub fn choice_prompt(prompt: ChoicePrompt) -> String {
             paid,
             fixed_cost,
         } => cast_face_down_prompt(x, paid, fixed_cost),
+        ChoicePrompt::TappedForCounters {
+            kind: baylee_cards_dsl::CounterKind::Time,
+        } => "Time travel: choose the permanents and suspended cards that each get one more time counter; which of the others lose one is asked next".into(),
         ChoicePrompt::TappedForCounters { kind } => format!("Choose permanents tapped this way to receive one {} each (not targets)", baylee_client_core::interaction::counter_label(kind, baylee_client_core::Lang::En)),
         ChoicePrompt::Proliferate => "Choose permanents to give one additional counter of each kind already present".into(),
         ChoicePrompt::RevealDiscard => "Choose discards to reveal with Nephalia Academy; unselected cards use Library of Leng and stay hidden".into(),

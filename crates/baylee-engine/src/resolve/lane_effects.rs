@@ -3,8 +3,10 @@
 
 #[allow(clippy::wildcard_imports)] // the interpreter vocabulary
 use super::*;
-use baylee_cards_dsl::{Filter, TargetSpec};
-use baylee_core::ids::DamageSourceRef;
+use crate::effects::{ContinuousEffect, EffectFilter, EffectOrigin};
+use crate::zone::Zone;
+use baylee_cards_dsl::{Duration, Filter, Modifier, TargetSpec};
+use baylee_core::ids::{DamageSourceRef, EffectId};
 
 /// Who the resolution belongs to while another player carries out the
 /// instructions of an [`Effect::AsPlayer`].
@@ -84,6 +86,78 @@ pub(super) fn unprepare(state: &mut GameState, res: &Resolution, target: TargetS
     }
 }
 
+/// `Effect::GainControlOfSpell`: a spell that is still on the stack.
+pub(super) fn gain_control_of_spell(state: &mut GameState, res: &Resolution, target: TargetSpec) {
+    let Some(spell) = super::zones::spec_object(state, res, target) else {
+        return;
+    };
+    if state
+        .object(spell)
+        .is_some_and(|o| o.zone == Zone::Stack && o.kind == ObjectKind::Spell)
+        && let Some(object) = state.object_mut(spell)
+    {
+        object.set_controller(res.controller);
+        state.board_state_changed();
+    }
+}
+
+/// CR 701.12g with CR 701.12a: the creature is there and has the value, and
+/// the player may gain or lose the difference, or nothing happens.
+pub(super) fn exchange_life_with_source(
+    state: &mut GameState,
+    res: &Resolution,
+    player: PlayerRel,
+    toughness: bool,
+) {
+    let you = res.controller;
+    let Some(source) = subjects::source(state, res).filter(|s| subjects::on_battlefield(state, *s))
+    else {
+        return;
+    };
+    let Some(player) = players_of(player, state, you, res).first().copied() else {
+        return;
+    };
+    let value = state.object(source.object).and_then(|o| {
+        let now = o.characteristics();
+        if toughness { now.toughness } else { now.power }
+    });
+    let Some(value) = value else {
+        return;
+    };
+    let life = state.players[usize::from(player.get())].life;
+    let moved = i32::from(value) - life;
+    let filter = EffectFilter::ObjectIs(source.object, source.version);
+    let set = i16::try_from(life).unwrap_or(if life < 0 { i16::MIN } else { i16::MAX });
+    let modifier = if toughness {
+        Modifier::SetToughness(set)
+    } else {
+        Modifier::SetPower(set)
+    };
+    if moved != 0
+        && (state.life_total_cant_change(player)
+            || (moved < 0 && state.cant_lose_life(player))
+            || (moved > 0 && state.cant_gain_life(player)))
+        || !crate::permanent_guards::permits_resolution_effect(state, filter, modifier, you)
+    {
+        return;
+    }
+    if moved != 0 {
+        state.change_life(player, moved, Cause::Effect);
+    }
+    let timestamp = state.next_timestamp();
+    state.effects.register(ContinuousEffect {
+        id: EffectId::new(0),
+        source: Some(res.source),
+        controller: you,
+        origin: EffectOrigin::Resolution,
+        layer: modifier.layer(),
+        timestamp,
+        duration: Duration::Indefinitely,
+        filter,
+        modifier,
+    });
+}
+
 /// CR 725.2g: outside a combat phase nothing happens.
 pub(super) fn end_combat_phase(state: &mut GameState) {
     if state.turn.phase == crate::turn::Phase::Combat {
@@ -103,4 +177,180 @@ pub(super) fn to_owners(state: &mut GameState, res: &Resolution, filter: &'stati
         .map(|(id, object)| (id, object.owner))
         .collect();
     gain_control(state, &changes);
+}
+
+/// Asks which of these card types is chosen; the answer is
+/// [`resume_with_card_type`]'s.
+pub(super) fn choose_card_type(
+    res: &mut Resolution,
+    types: &'static [baylee_core::types::TypeSet],
+    choices: &'static [Effect],
+) -> Option<Pending> {
+    if types.is_empty() || types.len() != choices.len() {
+        return None;
+    }
+    res.awaiting = Some(AwaitingOp::ChooseCardType { types, choices });
+    Some(Pending::ChooseCardType {
+        player: res.controller,
+        options: types.to_vec(),
+    })
+}
+
+/// Goes on with what stands beside the chosen card type.
+///
+/// # Panics
+/// Panics if the resolution does not wait for a card type.
+pub fn resume_with_card_type(
+    state: &mut GameState,
+    res: &mut Resolution,
+    chosen: baylee_core::types::TypeSet,
+) -> super::Flow {
+    super::subjects::begin_resume(state, res);
+    let Some(AwaitingOp::ChooseCardType { types, choices }) = res.awaiting.take() else {
+        panic!("card-type choice suspended");
+    };
+    let selected: &'static [Effect] = types
+        .iter()
+        .position(|offered| *offered == chosen)
+        .and_then(|at| choices.get(at))
+        .map_or(&[], std::slice::from_ref);
+    let flow = super::answers::run_fallback(state, res, selected);
+    super::subjects::flush(state, res);
+    flow
+}
+
+/// CR 732.1: what it already is, it does not become.
+pub(super) fn become_day_or_night(state: &mut GameState, what: baylee_cards_dsl::DayOrNight) {
+    use baylee_cards_dsl::DayOrNight;
+    let day = match what {
+        DayOrNight::Day => true,
+        DayOrNight::Night => false,
+        DayOrNight::TheOther => state.day_night == Some(crate::turn::DayNight::Night),
+    };
+    if day {
+        state.become_day();
+    } else {
+        state.become_night();
+    }
+}
+
+/// [`Effect::Conjure`]: each card is made and put where it goes, one after
+/// the other; a library is shuffled once they are all in it.
+pub(super) fn conjure(
+    state: &mut GameState,
+    res: &Resolution,
+    what: &'static baylee_cards_dsl::Conjure,
+) {
+    use baylee_cards_dsl::ConjureTo;
+    let you = res.controller;
+    if state.has_left(you) || what.cards.is_empty() {
+        return;
+    }
+    let (to, hosts) = match what.to {
+        ConjureTo::Hand => (ZoneLocation::Hand(you), None),
+        ConjureTo::Library => (ZoneLocation::Library(you), None),
+        ConjureTo::Battlefield => (ZoneLocation::Battlefield, None),
+        ConjureTo::AttachedToEach(filter) => {
+            let hosts: Vec<DamageSourceRef> = state
+                .battlefield_seen()
+                .filter(|&id| {
+                    state.object(id).is_some_and(|host| {
+                        crate::eval::matches_with_context(
+                            filter,
+                            state,
+                            host,
+                            you,
+                            res.rule_context(),
+                        )
+                    })
+                })
+                .filter_map(|id| state.source_identity(id))
+                .collect();
+            (ZoneLocation::Battlefield, Some(hosts))
+        }
+    };
+    let count = hosts
+        .as_ref()
+        .map_or_else(|| amount2(&what.count, state, you, res) as usize, Vec::len);
+    let mut made = Vec::new();
+    for nth in 0..count {
+        let card = match what.cards {
+            [only] => *only,
+            several => {
+                let nth = state.rng.below(several.len() as u64);
+                several[usize::try_from(nth).unwrap_or(0)]
+            }
+        };
+        let host = hosts.as_ref().map(|hosts| hosts[nth]);
+        made.extend(state.conjure(you, card, to, host));
+    }
+    if what.reveal && !made.is_empty() {
+        state.journal.record(GameEvent::Revealed {
+            player: you,
+            cards: made,
+        });
+    }
+    if what.to == ConjureTo::Library {
+        state.shuffle_library(you);
+    }
+}
+
+/// The objects [`Effect::WithRememberedObjects`] is about: everything the
+/// delayed trigger was made for that is still the same object (CR 603.7c).
+/// How each looks now is noted beside the targets of the resolution, where
+/// an instruction about a target looks for it.
+pub(super) fn remembered_together(
+    state: &GameState,
+    res: &mut Resolution,
+) -> smallvec::SmallVec<[ObjectId; 2]> {
+    let mut about = smallvec::SmallVec::new();
+    let Some(on_stack) = state.object(res.on_stack) else {
+        return about;
+    };
+    for rider in &on_stack.riders {
+        let crate::object::Rider::DelayedReturnObject(remembered) = rider else {
+            continue;
+        };
+        let Some(object) = state
+            .object(remembered.object)
+            .filter(|object| object.version == remembered.version)
+        else {
+            continue;
+        };
+        about.push(remembered.object);
+        res.target_lki
+            .get_or_insert_with(Default::default)
+            .push(super::TargetLki {
+                id: remembered.object,
+                version: object.version,
+                controller: object.controller,
+                chars: object.characteristics().clone(),
+            });
+    }
+    about
+}
+
+/// Whether the newest effect that says who controls `object` is already one
+/// without an end that says `player`. A second one would have a later
+/// timestamp and nothing between the two to be later than (CR 613.7), so it
+/// would change nothing now, nor after any other effect ends.
+pub(super) fn keeps_control(
+    state: &GameState,
+    object: &crate::object::GameObject,
+    player: PlayerId,
+) -> bool {
+    state
+        .effects
+        .iter()
+        .filter(|fx| {
+            fx.layer == baylee_cards_dsl::Layer::Control
+                && crate::effects::applies_to(state, fx, object)
+        })
+        .max_by_key(|fx| fx.timestamp)
+        .is_some_and(|fx| {
+            fx.controller == player
+                && fx.source.is_none()
+                && fx.duration == baylee_cards_dsl::Duration::Indefinitely
+                && fx.modifier == baylee_cards_dsl::Modifier::GainControl
+        })
 }

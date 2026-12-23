@@ -570,7 +570,7 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
             .and_then(|(modes, _)| modes.get(mode))
             .is_some_and(|mode| mode.effects.is_empty() && mode.targets.is_none());
         if declined {
-            self.no_mode_chosen();
+            self.no_mode_chosen(t.source, t.ability_index);
         }
         declined
     }

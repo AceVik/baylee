@@ -1438,6 +1438,9 @@ impl Tx<'_> {
             "!ChosenColor" | "nonChosenColor" => {
                 "Filter::Not(&Filter::OfSourceChosenColor)".to_string()
             }
+            "ChosenType" if let Some(kind) = self.chosen_card_type => {
+                format!("Filter::HasType({kind})")
+            }
             "ChosenType"
                 if self.has_chosen_creature_type()
                     || (self.has_chosen_basic_land_type()

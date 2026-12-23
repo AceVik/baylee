@@ -1422,6 +1422,7 @@ fn capture_affected_for_each_remembered_and_with_all_targets_are_visited() {
             }],
         },
         Effect::WithAllTargets(&[Effect::UntapTarget]),
+        Effect::WithRememberedObjects(&[Effect::UntapTarget]),
     ];
     let mut seen = 0;
     let (mut sac, mut gained, mut untapped) = (false, false, false);
@@ -1430,8 +1431,27 @@ fn capture_affected_for_each_remembered_and_with_all_targets_are_visited() {
         gained |= matches!(effect, Effect::GainLife { .. });
         untapped |= matches!(effect, Effect::UntapTarget);
     });
-    assert_eq!(seen, 6);
+    assert_eq!(seen, 8);
     assert!(sac && gained && untapped);
+}
+
+#[test]
+fn a_choice_among_card_types_is_visited() {
+    static EFFECTS: &[Effect] = &[Effect::ChooseCardType {
+        types: &[
+            baylee_core::types::TypeSet::CREATURE,
+            baylee_core::types::TypeSet::LAND,
+        ],
+        choices: &[Effect::TapTarget, Effect::UntapTarget],
+    }];
+    let mut seen = 0;
+    let (mut tapped, mut untapped) = (false, false);
+    Effect::walk(EFFECTS, &mut seen, &mut |effect| {
+        tapped |= matches!(effect, Effect::TapTarget);
+        untapped |= matches!(effect, Effect::UntapTarget);
+    });
+    assert_eq!(seen, 3);
+    assert!(tapped && untapped);
 }
 
 #[test]

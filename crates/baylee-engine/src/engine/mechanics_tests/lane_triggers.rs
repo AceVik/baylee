@@ -7,9 +7,10 @@ use super::*;
 use crate::choice::CastModeKind;
 use crate::object::Status;
 use baylee_cards_dsl::{
-    Amount, Condition, CostPart, CounterKind, DealtTo, EnterModifier, Filter, KeywordAction,
-    ModeCount, OncePer, PlayerRel, SpellMode, StepKind, TargetSpec, Trigger, ZoneSel,
-    modal_activated, modal_triggered, spell, triggered,
+    ActivationZone, Amount, Condition, Cost, CostPart, CounterKind, DealtTo, Duration,
+    EnterModifier, Filter, KeywordAction, ModeCount, Modifier, OncePer, PlayerRel, SpellMode,
+    StepKind, TargetSpec, TokenDef, Trigger, ZoneRef, ZoneSel, activated, modal_activated,
+    modal_triggered, spell, triggered,
 };
 use baylee_core::ids::Defender;
 
@@ -520,6 +521,52 @@ fn counters_of_two_kinds_on_one_creature_are_put_once() {
 }
 
 #[test]
+fn two_instructions_put_counters_twice() {
+    static THEN: &[AbilityDef] = &[free(
+        &[
+            Effect::AddCounterFilter {
+                filter: &Filter::CREATURE,
+                kind: CounterKind::P1P1,
+                amount: Amount::Fixed(1),
+            },
+            Effect::AddCounterFilter {
+                filter: &Filter::And(&[Filter::CREATURE, Filter::ControlledByYou]),
+                kind: CounterKind::Charge,
+                amount: Amount::Fixed(3),
+            },
+        ],
+        None,
+    )];
+    for (doubled, times) in [(false, 1), (true, 2)] {
+        static DOUBLES: &[AbilityDef] = &[AbilityDef::Replacement(
+            baylee_cards_dsl::ReplacementRule::TriggerMultiplier {
+                source_filter: &Filter::ControlledByYou,
+                event: baylee_cards_dsl::TriggerEventKind::Any,
+            },
+        )];
+        let mut engine = bench_now(
+            99_721,
+            vec![
+                enchantment(WATCH, WHEN_YOU_PUT_COUNTERS),
+                device(DEVICE, THEN),
+                device(PROBE, if doubled { DOUBLES } else { &[] }),
+                body(BEAR, 2, 2),
+            ],
+            [Seat::with(&[WATCH, DEVICE, PROBE, BEAR]), Seat::default()],
+        );
+        to_main(&mut engine, me());
+        let device = the(&engine, ZoneLocation::Battlefield, DEVICE);
+        activate(&mut engine, me(), device, 0);
+        settle(&mut engine, me());
+        assert_eq!(heard(&engine), 2 * times);
+        assert_eq!(
+            life(&engine, me()),
+            20 + (1 + 3) * i32::try_from(times).unwrap()
+        );
+    }
+}
+
+#[test]
 fn a_creature_that_enters_with_counters_has_them_put_on_it() {
     let mut engine = counter_board(&[]);
     cast(&mut engine, me(), HERO);
@@ -699,6 +746,136 @@ fn past_combat(engine: &mut Bench) {
     walk_until(engine, |e| {
         e.state().turn.phase == Phase::SecondMain && e.state().zones.stack_is_empty()
     });
+}
+
+#[test]
+fn a_permanent_gone_in_the_same_resolution_was_dealt_the_damage() {
+    const FIELD: u32 = HERO;
+    static CREATURES_BURN: &[AbilityDef] = gain_that_much!(
+        DealtTo::Permanent(&Filter::And(&[
+            Filter::CREATURE,
+            Filter::Not(&Filter::PowerAtLeast(2))
+        ])),
+        Some(false),
+        OncePer::Time
+    );
+    static ANIMATES: &[AbilityDef] = &[
+        free(
+            &[
+                Effect::continuous(
+                    &Filter::HasType(TypeSet::LAND),
+                    Modifier::AddType(TypeSet::CREATURE),
+                    Duration::UntilEndOfTurn,
+                ),
+                Effect::continuous(
+                    &Filter::HasType(TypeSet::LAND),
+                    Modifier::SetPT(1, 1),
+                    Duration::UntilEndOfTurn,
+                ),
+            ],
+            None,
+        ),
+        // Triggers are heard before the state-based actions, so what dies of
+        // the damage is still there. What the next instruction destroys is
+        // not.
+        free(
+            &[
+                Effect::damage_each(2, &Filter::CREATURE),
+                Effect::DestroyAll {
+                    filter: &Filter::CREATURE,
+                    no_regen: false,
+                },
+            ],
+            None,
+        ),
+        free(&[Effect::CreateToken { token: &SPARK }], None),
+    ];
+    static SPARK: TokenDef = TokenDef {
+        name: "Test spark",
+        types: TypeSet::CREATURE,
+        power: Some(1),
+        toughness: Some(1),
+        ..TokenDef::DEFAULT
+    };
+    let mut engine = bench_now(
+        99_735,
+        vec![
+            enchantment(WATCH, CREATURES_BURN),
+            device(DEVICE, ANIMATES),
+            card(
+                FIELD,
+                face("Test field", "", TypeSet::LAND),
+                KeywordSet::EMPTY,
+                &[],
+            ),
+            body(BEAR, 2, 2),
+        ],
+        [
+            Seat::with(&[WATCH, DEVICE, BEAR]),
+            Seat::with(&[FIELD, FIELD]),
+        ],
+    );
+    to_main(&mut engine, me());
+    let device = the(&engine, ZoneLocation::Battlefield, DEVICE);
+    for ability in [0, 2, 1] {
+        activate(&mut engine, me(), device, ability);
+        settle(&mut engine, me());
+    }
+    assert!(objects(&engine, ZoneLocation::Battlefield, FIELD).is_empty());
+    assert_eq!(heard(&engine), 1, "they were creatures when it was dealt");
+    assert_eq!(
+        life(&engine, me()),
+        20 + 3 * 2,
+        "two lands and a token, and the bear is too strong"
+    );
+}
+
+#[test]
+fn an_instants_ability_is_no_instant_spell() {
+    static SPELLS_BURN: &[AbilityDef] = &[triggered!(
+        Trigger::DamageAtOnce {
+            source: &Filter::And(&[
+                Filter::InZone(ZoneRef::Stack),
+                Filter::HasType(TypeSet::INSTANT)
+            ]),
+            to: DealtTo::Anything,
+            combat: None,
+            once: OncePer::Source,
+        },
+        &[Effect::gain_life(10)],
+    )];
+    const BURN: Effect = Effect::DealDamage {
+        amount: Amount::Fixed(1),
+        target: TargetSpec::Player(PlayerRel::EachOpponent),
+    };
+    static CYCLES: &[AbilityDef] = &[
+        activated!(
+            Cost {
+                parts: &[CostPart::DiscardSelf],
+                ..Cost::FREE
+            },
+            &[Effect::draw(1)],
+            zone = ActivationZone::Hand
+        ),
+        spell!(&[BURN]),
+        triggered!(Trigger::CycledThis, &[BURN]),
+    ];
+    let mut engine = bench_now(
+        99_736,
+        vec![enchantment(WATCH, SPELLS_BURN), instant(SPELL, CYCLES)],
+        [
+            Seat::with(&[WATCH]).holding(&[SPELL, SPELL]),
+            Seat::default(),
+        ],
+    );
+    to_main(&mut engine, me());
+    let card = objects(&engine, ZoneLocation::Hand(me()), SPELL)[0];
+    activate(&mut engine, me(), card, 0);
+    settle(&mut engine, me());
+    assert_eq!((life(&engine, me()), life(&engine, them())), (20, 19));
+    cast(&mut engine, me(), SPELL);
+    settle(&mut engine, me());
+    assert_eq!((life(&engine, me()), life(&engine, them())), (30, 18));
 }
 
 #[test]

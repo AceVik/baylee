@@ -2179,7 +2179,9 @@ impl Tx<'_> {
         if let Some(counted) = super::target_count::counted_req(spec, constraint) {
             return counted;
         }
-        let base = if let Some(max) = up_to {
+        let base = if range == Some(super::lane_effects::IF_PAID) {
+            format!("TargetReq::times_kicked_plus({spec}, 0)")
+        } else if let Some(max) = up_to {
             if max == 1 {
                 format!("TargetReq::up_to_one({spec})")
             } else {

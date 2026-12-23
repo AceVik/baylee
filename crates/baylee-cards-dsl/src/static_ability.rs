@@ -2658,6 +2658,10 @@ pub enum Modifier {
     /// until the end of your next turn, target creature attacks that player
     /// each combat if able"). The engine writes it; no card prints it.
     MustAttackSeats(baylee_core::ids::SeatSet),
+    // Lane "effects".
+    /// "[It] loses all creature types" (Nameless Inversion). A type another
+    /// effect gives it afterwards stays (CR 613.7).
+    LoseAllCreatureTypes,
 }
 
 /// What happens to a permanent instead of being destroyed
@@ -3287,6 +3291,7 @@ impl Modifier {
             | Self::AddSubtype(_)
             | Self::AllCreatureTypes
             | Self::ReplaceCreatureTypes(_)
+            | Self::LoseAllCreatureTypes
             | Self::AllBasicLandTypes
             | Self::SetLandType(_)
             | Self::SetLandTypeToChosen

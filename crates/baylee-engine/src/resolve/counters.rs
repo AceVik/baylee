@@ -4,6 +4,20 @@
 #[allow(clippy::wildcard_imports)] // family modules share the resolve vocabulary
 use super::*;
 
+/// Whether two instructions that follow each other are one sentence that
+/// puts counters of two kinds ("put a +1/+1 counter and a flying counter on
+/// it"): what they put is one placement.
+pub(super) fn same_placement(before: &Effect, now: &Effect) -> bool {
+    match (before, now) {
+        (Effect::AddCounter { .. }, Effect::AddCounter { .. }) => true,
+        (
+            Effect::AddCounterFilter { filter: first, .. },
+            Effect::AddCounterFilter { filter: second, .. },
+        ) => first == second,
+        _ => false,
+    }
+}
+
 /// An amount as a **signed** P/T modifier.
 ///
 /// The one place a pump's direction is decided, because it was three: the

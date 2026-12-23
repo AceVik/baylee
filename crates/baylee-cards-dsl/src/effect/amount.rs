@@ -995,6 +995,32 @@ pub enum ThisWay {
     /// way". Appended to preserve replay identities.
     GreatestRevealedManaValue,
     // --- end of lane "values" ---
+    // Lane "effects".
+    /// The cards `of` counts that are alike another card it counts: "if two
+    /// cards that share a color were milled this way" is at least two of
+    /// them. Only [`Self::Milled`], [`Self::Exiled`] and
+    /// [`Self::ExiledFromLibrary`] name cards this can compare; every other
+    /// count has none. Appended to preserve replay identities.
+    Alike {
+        /// The cards that are compared with one another.
+        of: &'static Self,
+        /// What two of them have in common.
+        by: Likeness,
+    },
+    /// Cards put onto the battlefield, from any other zone, that match the
+    /// filter there; a token is not put, it is created. Appended to preserve
+    /// replay identities.
+    PutOntoBattlefield(&'static Filter),
+}
+
+/// What makes two cards alike for [`ThisWay::Alike`].
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, crate::Parts)]
+pub enum Likeness {
+    /// They share a color; a colorless card shares none (CR 105.2c).
+    Color,
+    /// They have the same name; a nameless card has none to share
+    /// (CR 201.2a).
+    Name,
 }
 
 impl Amount {

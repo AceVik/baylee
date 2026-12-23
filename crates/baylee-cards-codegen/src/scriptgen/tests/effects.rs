@@ -5736,6 +5736,7 @@ fn wave22b_filters_pump_counters_and_multiplayer_effects() {
 }
 
 #[test]
+#[allow(clippy::too_many_lines)] // Test fixture
 fn wave23b_repeating_modal_and_mode_counts() {
     // Choose three with repeating modes + UnlessPayer$ ThisTargetedController.
     let confluence = read(
@@ -5818,7 +5819,20 @@ fn wave23b_repeating_modal_and_mode_counts() {
         act_charm.abilities
     );
 
-    // Refusals: Pawprint$ (Seasons), CharmNum$ X, CharmNum$ 9 (>8), MinCharmNum$ 0 without repeat,
+    // "Choose up to two": none is a choice too (CR 700.2).
+    let up_to_two = read(
+        "Name:ZeroNonRepeat\nManaCost:3 W\nTypes:Sorcery\n\
+         A:SP$ Charm | MinCharmNum$ 0 | CharmNum$ 2 | Choices$ M1,M2\n\
+         SVar:M1:DB$ GainLife | Defined$ You | LifeAmount$ 1\n\
+         SVar:M2:DB$ Draw | Defined$ You | NumCards$ 1",
+    );
+    assert!(
+        up_to_two.abilities[0].contains("choose: ModeCount { min: 0, max: 2 }"),
+        "{:?}",
+        up_to_two.abilities
+    );
+
+    // Refusals: Pawprint$ (Seasons), CharmNum$ X, CharmNum$ 9 (>8),
     // Defined$ Opponent on Charm, Spree with CanRepeatModes$.
     for bad in [
         "Name:SeasonBad\nManaCost:4 W W\nTypes:Sorcery\n\
@@ -5827,10 +5841,6 @@ fn wave23b_repeating_modal_and_mode_counts() {
          SVar:M2:DB$ Draw | Defined$ You | NumCards$ 1",
         "Name:TooManyRepeats\nManaCost:6 U\nTypes:Sorcery\n\
          A:SP$ Charm | CharmNum$ 9 | CanRepeatModes$ True | Choices$ M1,M2\n\
-         SVar:M1:DB$ GainLife | Defined$ You | LifeAmount$ 1\n\
-         SVar:M2:DB$ Draw | Defined$ You | NumCards$ 1",
-        "Name:ZeroNonRepeat\nManaCost:3 W\nTypes:Sorcery\n\
-         A:SP$ Charm | MinCharmNum$ 0 | CharmNum$ 2 | Choices$ M1,M2\n\
          SVar:M1:DB$ GainLife | Defined$ You | LifeAmount$ 1\n\
          SVar:M2:DB$ Draw | Defined$ You | NumCards$ 1",
         "Name:OppCharm\nManaCost:2 B\nTypes:Sorcery\n\

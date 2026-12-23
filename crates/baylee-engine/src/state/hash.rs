@@ -4424,6 +4424,11 @@ fn filter_hash(h: &mut Hasher, f: &baylee_cards_dsl::Filter) {
             h.u16(985);
         }
         // Lane "effects": tags 780 to 819.
+        F::GreatestPowerOfItsController(inner) => {
+            h.u8(255);
+            h.u16(786);
+            filter_hash(h, inner);
+        }
         F::ManaValueParity { odd } => {
             h.u8(255);
             h.u16(780);
@@ -4478,6 +4483,7 @@ fn filter_amount_depth_exceeds(filter: &baylee_cards_dsl::Filter, depth: u8) -> 
         | F::HasAttached(inner)
         | F::BlockedThisTurnBy(inner)
         | F::LowestManaValueOnBattlefield(inner)
+        | F::GreatestPowerOfItsController(inner)
         | F::SharesAColorWith(inner)
         | F::SharesColorWithMostCommon(inner)
         | F::SharesCreatureTypeWith(inner)

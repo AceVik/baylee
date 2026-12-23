@@ -13,6 +13,8 @@
 //!   of combat step (725.2c–d), and outside a combat phase nothing happens
 //!   (725.2g).
 //! - The rest of the resolution still happens (*Glorious End*).
+//! - An ability that triggers only once each turn has done so though it never
+//!   went on the stack, and does not again in the cleanup step (603.2h).
 
 use super::*;
 use baylee_cards_dsl::{
@@ -27,6 +29,7 @@ const SONG: u32 = 7512;
 const MARTYR: u32 = 7513;
 const HERALD: u32 = 7514;
 const FILLER: u32 = 7515;
+const MOLE: u32 = 7637;
 
 /// What the Clock's abilities are.
 const END_TURN: u32 = 0;
@@ -34,6 +37,7 @@ const END_COMBAT: u32 = 1;
 const KILL_THEN_END: u32 = 2;
 const BURN_THEN_END: u32 = 3;
 const END_THEN_OWE: u32 = 4;
+const DISCARD_THEN_END: u32 = 5;
 
 static CLOCK_ABILITIES: &[AbilityDef] = &[
     free(&[Effect::EndTheTurn], None),
@@ -79,12 +83,30 @@ static CLOCK_ABILITIES: &[AbilityDef] = &[
         ],
         None,
     ),
+    free(
+        &[
+            Effect::DiscardForPlayers {
+                who: PlayerRel::You,
+                count: 1,
+            },
+            Effect::EndTheTurn,
+        ],
+        None,
+    ),
 ];
 static FINALE_ABILITIES: &[AbilityDef] = &[spell!(&[Effect::EndTheTurn])];
 static SONG_ABILITIES: &[AbilityDef] = &[spell!(&[Effect::gain_life(7)])];
 static MARTYR_ABILITIES: &[AbilityDef] = &[triggered!(
     Trigger::Dies(&Filter::This),
     &[Effect::gain_life(5)]
+)];
+static MOLE_ABILITIES: &[AbilityDef] = &[triggered!(
+    Trigger::Discarded {
+        who: PlayerRel::You,
+        filter: &Filter::Any,
+    },
+    &[Effect::gain_life(5)],
+    once_per_turn = true
 )];
 static HERALD_ABILITIES: &[AbilityDef] = &[triggered!(
     Trigger::StepBegin {
@@ -117,6 +139,7 @@ fn board(mine: &[u32], hand: &[u32], theirs: &[u32]) -> Bench {
             artifact(CLOCK, "Clock", CLOCK_ABILITIES),
             artifact(HERALD, "Herald", HERALD_ABILITIES),
             artifact(FILLER, "Filler", &[]),
+            artifact(MOLE, "Mole", MOLE_ABILITIES),
             instant(FINALE, "Finale", FINALE_ABILITIES),
             instant(SONG, "Song", SONG_ABILITIES),
             card(
@@ -213,6 +236,36 @@ fn what_had_triggered_before_the_turn_ends_never_goes_on_the_stack() {
         1
     );
     assert_eq!(life(&engine, me()), 20);
+}
+
+#[test]
+fn a_trigger_that_never_went_on_the_stack_was_the_one_of_this_turn() {
+    for (ability, gained) in [(DISCARD_THEN_END, 0), (END_TURN, 5)] {
+        let mut engine = board(&[CLOCK, MOLE], &[FILLER; 9], &[]);
+        to_main(&mut engine, me());
+        tick(&mut engine, ability);
+        for _ in 0..40 {
+            if engine.state().turn.active == them()
+                && matches!(engine.pending(), Pending::Priority { .. })
+            {
+                break;
+            }
+            walk_until(&mut engine, |e| {
+                !matches!(e.pending(), Pending::Priority { .. }) || e.state().turn.active == them()
+            });
+            let too_many = match engine.pending() {
+                Pending::DiscardChoice { count, .. } => usize::from(*count),
+                Pending::ChooseCards { min, .. } => usize::from(*min),
+                _ => continue,
+            };
+            let hand = engine.state().zones.list(ZoneLocation::Hand(me()))[..too_many].to_vec();
+            engine
+                .apply(me(), PlayerAction::ChooseObjects { objects: hand })
+                .expect("so many of my hand");
+        }
+        assert_eq!(engine.state().turn.active, them());
+        assert_eq!(life(&engine, me()), 20 + gained, "ability {ability}");
+    }
 }
 
 #[test]

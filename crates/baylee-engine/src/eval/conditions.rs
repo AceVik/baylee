@@ -319,6 +319,30 @@ pub fn condition_holds_with_context(
             .declared_against_players
             .iter()
             .any(|&(_, attacked)| attacked == you),
+        Condition::ControlSameName(filter, least) => {
+            let names: Vec<_> = state
+                .battlefield_seen()
+                .filter_map(|id| state.object(id))
+                .filter(|o| {
+                    o.controller == you
+                        && matches_with_context(
+                            filter,
+                            state,
+                            o,
+                            you,
+                            RuleContext {
+                                source: o.id,
+                                ..context
+                            },
+                        )
+                })
+                .map(|o| o.characteristics().name)
+                .filter(|name| *name != crate::state::NAMELESS)
+                .collect();
+            names.iter().any(|name| {
+                names.iter().filter(|other| *other == name).count() >= usize::from(least)
+            })
+        }
         Condition::FirstCombatPhaseOfTurn => {
             state.turn.phase == crate::turn::Phase::Combat
                 && state.per_turn.combat_phases.begun == 1

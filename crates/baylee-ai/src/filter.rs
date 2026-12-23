@@ -279,6 +279,15 @@ impl HeuristicAgent {
             Filter::And(parts) => all(parts.iter().map(recur)),
             Filter::Or(parts) => any(parts.iter().map(recur)),
             Filter::Not(inner) => recur(inner).map(|answer| !answer),
+            Filter::GreatestPowerOfItsController(inner) if zone == ZoneRef::Battlefield => {
+                let mut greatest = recur(inner)?;
+                for other in view.battlefield.iter().filter(|other| {
+                    other.controller == object.controller && other.power > object.power
+                }) {
+                    greatest &= !self.filter_matches(inner, view, other, zone, this)?;
+                }
+                Some(greatest && object.power.is_some())
+            }
             Filter::HasType(t) => Some(object.types.intersects(*t)),
             Filter::LacksType(t) => Some(!object.types.intersects(*t)),
             Filter::HasSupertype(t) => Some(object.supertypes.contains(*t)),
@@ -688,6 +697,7 @@ impl HeuristicAgent {
         | Filter::CmcEqualsCountersOnSource(_)
         | Filter::NotControlledByReferenceController
         | Filter::LowestManaValueOnBattlefield(_)
+        | Filter::GreatestPowerOfItsController(_)
         | Filter::RingBearer
         | Filter::CmcEqualsYourUnspentMana
         | Filter::ControlledByChooser
@@ -833,13 +843,15 @@ impl HeuristicAgent {
         if let Some(room_choice) = self.undercity_room_mode(view, options) {
             return room_choice;
         }
-        let Some(modes) = Self::modal_modes(view, object) else {
+        let sets = options
+            .iter()
+            .any(|option| matches!(option.kind, CastModeKind::Modes(_)));
+        let modes = Self::modal_modes(view, object)
+            .or_else(|| sets.then(|| Self::several_modes(view, object)).flatten());
+        let Some(modes) = modes else {
             return self.choose_inline_mode(view, object, options, effects);
         };
-        if options
-            .iter()
-            .any(|option| matches!(option.kind, CastModeKind::Modes(_)))
-        {
+        if sets {
             return self.cast_modes(view, object, modes, options);
         }
         if options
@@ -1016,6 +1028,9 @@ impl HeuristicAgent {
             .enumerate()
             .filter_map(|(position, option)| match option.kind {
                 CastModeKind::Modes(set) => Some((position, set)),
+                // Beside the sets of a kicked or entwined spell: that mode
+                // alone, and offered before them, so it wins a tie.
+                CastModeKind::Mode(mode) if mode < 8 => Some((position, 1 << mode)),
                 _ => None,
             })
             .max_by_key(|&(position, set)| {
@@ -1027,7 +1042,8 @@ impl HeuristicAgent {
                     .collect();
                 let idle = reaches.contains(&Some(false));
                 let reached = reaches.iter().filter(|r| **r == Some(true)).count();
-                (!idle, reached, std::cmp::Reverse(position))
+                // No mode at all is worth less than one nobody could read.
+                (!idle, set != 0, reached, std::cmp::Reverse(position))
             })
             .map_or(0, |(position, _)| position)
     }
@@ -1338,6 +1354,20 @@ impl HeuristicAgent {
             });
         let only = found.next()?;
         found.all(|other| std::ptr::eq(other, only)).then_some(only)
+    }
+
+    /// The modes of the triggered ability that asks which of them to choose,
+    /// where [`Self::modal_modes`] finds more than one list: "enters or
+    /// attacks" is two abilities that print the same modes.
+    fn several_modes(view: &PlayerView, object: ObjectId) -> Option<&'static [SpellMode]> {
+        let rules = view.object(object)?.rules?;
+        let mut found = baylee_cards::by_index(rules.card)?
+            .abilities_for_face(usize::from(rules.face))
+            .iter()
+            .filter_map(AbilityDef::several_trigger_modes)
+            .map(|(modes, _)| modes);
+        let first = found.next()?;
+        found.all(|other| other == first).then_some(first)
     }
 
     /// Extracts inline `ChooseOne` / `ChooseOneRestricted` choices from the

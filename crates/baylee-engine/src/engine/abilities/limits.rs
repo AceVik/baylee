@@ -24,7 +24,10 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
         limit: ActivationLimit,
     ) -> bool {
         let maximum = match limit {
-            ActivationLimit::Unlimited => return false,
+            // Of a mode and not of the ability: `activation_mode_spent`.
+            ActivationLimit::Unlimited
+            | ActivationLimit::EachModeOncePerTurn
+            | ActivationLimit::EachModeOncePerPermanent => return false,
             ActivationLimit::Exhaust => {
                 return self.state.object(source).is_none_or(|o| {
                     o.riders

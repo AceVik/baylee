@@ -89,6 +89,7 @@ mod target_groups;
 mod untap_suppression;
 pub use damage_together::{printed_width, program};
 pub use landwalk::resume_with_subtype;
+pub use lane_effects::resume_with_card_type;
 mod any_player_payment;
 mod attacking_tokens;
 mod blocked_returns;
@@ -107,6 +108,9 @@ pub(crate) use remembered::{
     RememberedObject, matches_remembered_filter, remembered_amount, remembered_controllers,
     remembered_opponents, remembered_owners, remembered_players_live, unremembered_players,
 };
+mod airbend;
+mod alike;
+mod any_player_pays;
 mod pick_each;
 mod play_remembered;
 mod regeneration;
@@ -120,7 +124,7 @@ mod this_way;
 mod token_choices;
 mod top_card;
 mod would_destroy;
-pub use subjects::{Asked, ModalTargetStep, SubjectContext};
+pub use subjects::{Asked, ModalTargetStep, ModeTargets, SubjectContext};
 mod amass;
 mod card_copies;
 mod empower;
@@ -175,6 +179,7 @@ mod reveal_search_tests;
 mod set_state;
 pub mod tap_energy;
 pub(crate) mod tap_group;
+pub mod time_travel;
 use permissions::grant_play;
 mod each_search;
 mod graveyard_top;
@@ -2206,6 +2211,7 @@ fn filter_reads_resolution_player_at(filter: &baylee_cards_dsl::Filter, depth: u
         | Filter::HasAttached(f)
         | Filter::BlockedThisTurnBy(f)
         | Filter::LowestManaValueOnBattlefield(f)
+        | Filter::GreatestPowerOfItsController(f)
         | Filter::SharesAColorWith(f)
         | Filter::SharesColorWithMostCommon(f)
         | Filter::SharesCreatureTypeWith(f)
@@ -2966,21 +2972,17 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
                 .and_then(crate::object::GameObject::second_target_req);
             res.subject.set_asked(Asked([asked, None, None]));
         }
+        let mut begins_mode = false;
         // Counted with what follows a branch, as a frame is.
         let left = res.effects.len() - res.pc + res.subject.outer_left;
         while let Some(step) = res.subject.take_modal_step(left) {
-            res.targets = step.targets;
-            res.target_players = step.target_players;
-            res.chosen_player = (res.target_players.len() == 1)
-                .then(|| res.target_players.iter().next())
-                .flatten();
-            res.second_targets = step.second_targets;
-            res.subject.set_second_players(step.second_players);
-            res.subject.set_third_targets(step.third_targets);
-            res.subject.set_third_players(step.third_players);
-            res.subject.set_asked(step.asked);
+            res.begin_mode(step, state.journal.len());
+            begins_mode = true;
         }
         let op = res.effects[res.pc];
+        if begins_mode || res.pc == 0 || !counters::same_placement(&res.effects[res.pc - 1], &op) {
+            state.journal.begin_counters();
+        }
         // Continuous effects apply at all times (CR 613), so an effect of
         // this resolution sees what the one before it did: Bridgeworks
         // Battle's "gets +2/+2 until end of turn. It fights …" is dealt at
@@ -3487,6 +3489,13 @@ fn run_nested_with(
     } else {
         res.effects.len().saturating_sub(res.pc + 1)
     };
+    // A later mode begins at its place in the outer program. Where a branch
+    // counts what follows it, no place inside it is that one; where it does
+    // not, the steps wait outside. COMPAT(rules_revision 6): a game that
+    // reads modes as it was recorded leaves them in, and a branch with as many
+    // instructions left took the next mode's targets for its own.
+    let later_modes =
+        (!whole && res.subject.mode().is_some()).then(|| res.subject.take_modal_steps());
     let mut nested = Resolution {
         source: res.source,
         on_stack: res.on_stack,
@@ -3518,6 +3527,9 @@ fn run_nested_with(
     }
     let flow = run(state, &mut nested);
     res.subject = nested.subject.clone();
+    if let Some(steps) = later_modes {
+        res.subject.set_modal_steps(steps);
+    }
     res.subject.outer_left = outer_left;
     res.subject.frame_taken |= res.subject.target_restore_frames.len() < frames_before
         || res.subject.capture_frames.len() < capture_before
@@ -3851,6 +3863,11 @@ pub fn gain_control(state: &mut GameState, changes: &[(ObjectId, PlayerId)]) {
                 && crate::effects::applies_to(state, fx, obj)
         });
         if !held && obj.base_controller == player {
+            continue;
+        }
+        // COMPAT(rules_revision 6): below it Brooding Saurian added one more
+        // of these for every permanent at every end step.
+        if state.rules_revision >= 6 && lane_effects::keeps_control(state, obj, player) {
             continue;
         }
         let filter = crate::effects::EffectFilter::object(state, id);

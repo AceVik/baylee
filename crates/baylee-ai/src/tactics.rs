@@ -379,6 +379,9 @@ pub(crate) fn meaning(effects: &[Effect], x: u32) -> Meaning {
             Effect::Exile { .. }
             | Effect::ExileTargetsWithCounters { .. }
             | Effect::ReturnToHand { .. }
+            | Effect::Airbend {
+                what: baylee_cards_dsl::MoveSubject::Target(_),
+            }
             | Effect::PutTargetOnBottomOfLibrary
             | Effect::PhaseOutUntilSourceLeaves { .. }
             | Effect::ChangeController { .. }
@@ -391,7 +394,8 @@ pub(crate) fn meaning(effects: &[Effect], x: u32) -> Meaning {
             Effect::CounterTargetSpell
             | Effect::CounterTargetSpellToExile
             | Effect::CounterTargetAbility
-            | Effect::CounterTargetSpellOrAbility => {
+            | Effect::CounterTargetSpellOrAbility
+            | Effect::GainControlOfSpell { .. } => {
                 m.counter = true;
             }
             Effect::DealDamage { amount: n, .. }

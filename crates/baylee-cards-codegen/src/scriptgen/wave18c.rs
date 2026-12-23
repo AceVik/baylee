@@ -44,7 +44,7 @@ impl Tx<'_> {
         let Some((api, mut sp)) = Params::parse(&sub_body) else {
             return self.deny("a `ChooseType` `SubAbility$` with no `$` in it".to_string());
         };
-        if api != "Animate"
+        if !matches!(api.as_str(), "Animate" | "AnimateAll")
             || sp.peek("Types") != Some("ChosenType")
             || sp.peek("RemoveLandTypes") != Some("True")
         {
@@ -56,7 +56,15 @@ impl Tx<'_> {
         let next_sub = sp.take("SubAbility");
         let valid_tgts = sp.take("ValidTgts");
         let defined = sp.take("Defined");
-        let target_spec = if let Some(valid) = valid_tgts {
+        let target_spec = if api == "AnimateAll" {
+            if valid_tgts.is_some() || defined.is_some() || chain.target.is_some() {
+                return self.deny("`ChooseType` `AnimateAll` beside a target".into());
+            }
+            let valid = sp.take("ValidCards")?;
+            let lands = self.filter_expr(&valid)?;
+            let lands = self.body.filter_static("LANDS", &lands);
+            format!("TargetSpec::Object(&{lands})")
+        } else if let Some(valid) = valid_tgts {
             if !matches!(defined.as_deref(), None | Some("Targeted")) {
                 return self
                     .deny("`ChooseType` `Animate` with both `ValidTgts$` and `Defined$`".into());
@@ -167,6 +175,11 @@ impl Tx<'_> {
         {
             return Some(format!(
                 "Effect::AnyPlayerMayPayCost {{ cost: AnyPlayerCost::DamageToYou({dmg}), on_payment: {switched}, effects: &[{list}] }}"
+            ));
+        }
+        if let Some(cost) = Self::lane_effects_any_player_cost(&parts) {
+            return Some(format!(
+                "Effect::AnyPlayerMayPayCost {{ cost: {cost}, on_payment: {switched}, effects: &[{list}] }}"
             ));
         }
         let first = &parts[0];

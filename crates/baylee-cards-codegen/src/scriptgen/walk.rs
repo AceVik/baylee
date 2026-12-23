@@ -380,6 +380,7 @@ pub(super) fn walk_card<W: Walk>(
             front
         }
     };
+    super::instead::join(&mut front);
     front.prune_unused_statics();
     front.notes.push("transcoded from the card's rules".into());
     Some(front)

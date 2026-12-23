@@ -4294,6 +4294,7 @@ impl Tx<'_> {
         LegacyPhase::Fallthrough
     }
 
+    #[allow(clippy::too_many_lines)] // One word of the line after another.
     fn delayed_phase_trigger(
         &mut self,
         p: &mut Params,
@@ -4394,6 +4395,7 @@ impl Tx<'_> {
         let body = self.parse_delayed_body(p, None, optional);
         self.delayed_remembers_player = saved_player;
         let (effects, targets) = body?;
+        let (remember, effects) = Self::lane_effects_about_all_together(remember, effects);
         if let Some(key) = p.first_key() {
             return self.deny(format!("unclaimed parameter `DelayedTrigger.{key}`"));
         }
@@ -4783,6 +4785,9 @@ impl Tx<'_> {
             };
             Some(format!("&{}", this.body.filter_static("REFLEX", &expr)))
         };
+        if last.contains("Effect::GainControlEx {") && self.given_away.take().is_some() {
+            return Some("ReflexiveWhen::ThisWay(ThisWay::ControlChanged)".to_string());
+        }
         if last.starts_with("Effect::Mill {") {
             let f = zone_filter(self, true)?;
             return Some(format!("ReflexiveWhen::ThisWay(ThisWay::Milled({f}))"));

@@ -2241,11 +2241,12 @@ impl Builder<'_, '_> {
             .max()
             .unwrap_or(0);
         let mut others = after_modes;
+        let asking = self.request.note.as_ref().and_then(|note| note.ability);
         for (at, option) in options.iter().enumerate() {
             let label = words
                 .as_ref()
                 .and_then(|words| words.get(at).cloned())
-                .unwrap_or_else(|| cast_mode_label(card, option));
+                .unwrap_or_else(|| mode_label(card, option, asking));
             let number = match option.kind {
                 // A secret number is its own option: `m3` beside "3".
                 CastModeKind::Mode(i) if label == i.to_string() => i,

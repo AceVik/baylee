@@ -611,11 +611,11 @@ fn an_unless_cost_wraps_the_line_whatever_it_says() {
         "{:?}",
         bought.abilities
     );
-    // Refused by name: a switched `Player` cost, an absent payer on a line
+    // Refused by name: a cost no player is offered, an absent payer on a line
     // with no target to take one from, and subs on one answer.
     for (line, reason) in [
         (
-            "DB$ Sacrifice | UnlessPayer$ Player | UnlessCost$ Discard<1/Card> | UnlessSwitched$ True",
+            "DB$ Sacrifice | UnlessPayer$ Player | UnlessCost$ Mill<1> | UnlessSwitched$ True",
             "an unless-cost paid by `Player`",
         ),
         (
@@ -972,7 +972,7 @@ fn a_charm_is_a_modal_spell_whose_modes_target_for_themselves() {
     ));
     // A count it has not met.
     assert!(refused(
-        "Name:X\nTypes:Instant\nA:SP$ Charm | Choices$ A,B | MinCharmNum$ 0\n\
+        "Name:X\nTypes:Instant\nA:SP$ Charm | Choices$ A,B | MinCharmNum$ Q\n\
          SVar:A:DB$ Draw | NumCards$ 1\nSVar:B:DB$ Draw | NumCards$ 2\n"
     ));
 }

@@ -2680,7 +2680,9 @@ impl HeuristicAgent {
                 && crate::tactics::counterable(o)
                 && !crate::tactics::only_replaces_itself(o)
                 && match effect {
-                    Effect::CounterTargetSpell | Effect::CounterTargetSpellToExile => {
+                    Effect::CounterTargetSpell
+                    | Effect::CounterTargetSpellToExile
+                    | Effect::GainControlOfSpell { .. } => {
                         !matches!(o.stack_item, Some(baylee_view::StackItem::Ability { .. }))
                     }
                     Effect::CounterTargetAbility => {
@@ -3018,12 +3020,16 @@ fn counter(effect: &Effect) -> bool {
             | Effect::CounterTargetSpellToExile
             | Effect::CounterTargetAbility
             | Effect::CounterTargetSpellOrAbility
+            | Effect::GainControlOfSpell { .. }
     )
 }
 fn redirect(effect: &Effect) -> bool {
     matches!(
         effect,
-        Effect::ChangeTarget { .. } | Effect::ChooseNewTargets
+        Effect::ChangeTarget { .. }
+            | Effect::ChooseNewTargets
+            | Effect::ChangeOneTarget { .. }
+            | Effect::ChooseNewTargetsOfEvent
     )
 }
 /// An effect that takes a permanent off the battlefield for good.
@@ -3058,6 +3064,7 @@ fn harmful_targeted(effect: &Effect) -> bool {
         | Effect::DealDamageExcessToController { .. }
         | Effect::DealDamageWithCappedLifeGain { .. }
         | Effect::ReturnToHand { .. }
+        | Effect::Airbend { .. }
         | Effect::TapTarget
         | Effect::TapTargetSlot(baylee_cards_dsl::TargetSlot::First) => true,
         Effect::PumpTarget {

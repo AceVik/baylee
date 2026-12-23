@@ -17,9 +17,12 @@ impl<L: CardLookup, D: crate::engine::LoopDetection> Engine<L, D> {
     pub(super) fn exile_the_stack(&mut self, resolving: ObjectId) {
         // What has triggered up to here never goes on the stack: found, so
         // that the scan stands behind it and a delayed trigger is spent, and
-        // then dropped.
+        // then dropped. It has triggered all the same, so one that triggers
+        // only once each turn is spent.
         self.queue_new_triggers();
-        self.trigger_queue.clear();
+        for dropped in std::mem::take(&mut self.trigger_queue) {
+            self.record_trigger_fired(&dropped);
+        }
         self.delayed_queue.clear();
         self.state.reflexive.clear();
         self.state.discovered.clear();

@@ -1238,7 +1238,6 @@ pub mod prelude {
     pub use crate::counters;
     // Lane "effects".
     pub use crate::ability::ModesInstead;
-    pub use crate::effect::ReselectedAttackers;
     pub use crate::effect::{
         Amount, AnyPlayerCost, AttachHost, AttachmentSource, ChooseMove, ChooseZone, ColorSubject,
         CombatWatchEvent, CopyCleanup, CopyTie, CounterDestination, CounterDonor, CounterKind,
@@ -1260,6 +1259,7 @@ pub mod prelude {
     pub use crate::effect::{
         AskNeeds, CardPick, LibraryPlace, PickFrom, SearchShuffle, SpellDetour,
     };
+    pub use crate::effect::{Conjure, ConjureTo, DayOrNight, Likeness, ReselectedAttackers};
     pub use crate::filter::{
         DefenderIs, Filter, OriginalExpansion, SpentManaSource, ZoneRef, ZoneRef as ZoneKind,
     };

@@ -369,12 +369,13 @@ fn kicked_targets_replacement_count_change_and_kicked_only_target() {
 
 #[test]
 fn kicked_second_target_and_growing_target_counts_are_refused() {
+    // One more target is read (`tests/lane_effects.rs`), two are not.
     let second_target = parse(
         "Name:X\nManaCost:2 W\nTypes:Instant\n\
          K:Kicker:R\n\
          A:SP$ Destroy | ValidTgts$ Artifact | SubAbility$ K\n\
          SVar:K:DB$ DealDamage | Condition$ Kicked | ValidTgts$ Creature | NumDmg$ 2 | TargetMin$ Y | TargetMax$ Y\n\
-         SVar:Y:Count$Kicked.1.0",
+         SVar:Y:Count$Kicked.2.0",
     );
     assert!(transcode(&second_target, &cats(), None).is_none());
     assert_eq!(

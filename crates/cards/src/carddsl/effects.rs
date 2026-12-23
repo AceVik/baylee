@@ -242,10 +242,14 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         | Effect::ExileLinked { .. }
         | Effect::ExileTargetsWithSource
         | Effect::ExileTargetsCreateTokens { .. }
-        | Effect::Plot { .. } => {
+        | Effect::Plot { .. }
+        | Effect::Airbend {
+            what: baylee_cards_dsl::MoveSubject::Target(_),
+        } => {
             ch.exile_single += 1.0;
         }
         Effect::ExileAll { .. }
+        | Effect::Airbend { .. }
         | Effect::ExileGraveyard { .. }
         | Effect::ExileNamed { .. }
         | Effect::ExileEventCardFromGraveyard

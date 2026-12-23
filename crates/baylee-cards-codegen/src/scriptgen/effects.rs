@@ -15263,6 +15263,12 @@ impl Tx<'_> {
         }
         *self.unclaimed.borrow_mut() = saved_unclaimed;
         self.body.statics.truncate(saved_statics_len);
+        if self
+            .lane_effects_each_of_the_moved(&p, sub, chain)
+            .is_some()
+        {
+            return Some(());
+        }
         self.wave8_repeat_each(p, sub, chain)
     }
 
@@ -18619,6 +18625,11 @@ impl Tx<'_> {
         targets_here: bool,
         single_target: bool,
     ) -> Option<Vec<String>> {
+        if let Some(effects) =
+            self.lane_effects_change_one_target(p, target.filter(|_| targets_here && single_target))
+        {
+            return Some(effects);
+        }
         if (targets_here && !single_target)
             || p.has("RandomTarget")
             || p.has("Chooser")
@@ -20865,7 +20876,7 @@ impl Tx<'_> {
             .join(",")
     }
 
-    fn this_way_amount_for_filter(
+    pub(super) fn this_way_amount_for_filter(
         &mut self,
         kind: RememberedThisWay,
         valid: Option<&str>,
@@ -21006,7 +21017,9 @@ impl Tx<'_> {
                 neg,
             ));
         }
-        let base = if matches!(head, "Remembered$Amount" | "Count$RememberedSize") {
+        let base = if let Some(alike) = self.lane_effects_alike_amount(head, kind) {
+            alike
+        } else if matches!(head, "Remembered$Amount" | "Count$RememberedSize") {
             self.this_way_amount_for_filter(kind, None)?
         } else if kind == RememberedThisWay::RevealedTopToHand
             && matches!(
@@ -22207,6 +22220,7 @@ impl Tx<'_> {
         }
         let max_times = match p.take("MaxRepeat") {
             None => None,
+            Some(raw) if self.lane_effects_library_bound(&raw) => None,
             Some(raw) => {
                 let amt = self.amount_or_count_ext(&raw)?;
                 if amt == "Amount::Fixed(0)" {
@@ -22241,6 +22255,12 @@ impl Tx<'_> {
         let Some(repeat_body) = self.svars.get(repeat_sub.trim()).cloned() else {
             return self.deny(format!("`RepeatSubAbility$ {repeat_sub}` names no SVar"));
         };
+        let (repeat_body, repeat_svar_compare) = self.lane_effects_repeat_pass(
+            repeat_body,
+            repeat_check_svar.is_some(),
+            repeat_compare.is_some(),
+            repeat_svar_compare,
+        );
         let wants_remembered_post = repeat_defined.as_deref() == Some("Remembered")
             || repeat_check_svar.as_deref().is_some_and(|v| {
                 self.svars.get(v.trim()).is_some_and(|def| {
@@ -22258,7 +22278,19 @@ impl Tx<'_> {
             ..Chain::default()
         };
         let per_pass_this_way;
-        let post_condition = if wants_remembered_post {
+        let post_condition = if wants_remembered_post
+            && repeat_check_svar.is_none()
+            && repeat_svar_compare.is_none()
+            && let Some(cond) = self.lane_effects_steps_of_a_pass(
+                &repeat_body,
+                repeat_present.as_deref(),
+                repeat_compare.as_deref(),
+                chain,
+                &mut pass_chain,
+            ) {
+            per_pass_this_way = true;
+            Some(cond)
+        } else if wants_remembered_post {
             let (raw_api, mut rp) = Params::parse(&repeat_body)?;
             rp.drop_prose();
             if rp.has("ValidTgts") || rp.has("SubAbility") {
@@ -23233,6 +23265,17 @@ impl Tx<'_> {
     ) -> Option<(String, Vec<String>)> {
         let body = self.svars.get(svar_name.trim())?.clone();
         let (api, mut sp) = Params::parse(&body)?;
+        // Outside a Planechase game neither does anything (CR 701.31a,
+        // CR 311.7): the vote is all there is.
+        if sp.exhausted()
+            && let Some(name) = match api.as_str() {
+                "Planeswalk" => Some("planeswalk"),
+                "ChaosEnsues" => Some("chaos"),
+                _ => None,
+            }
+        {
+            return Some((name.to_string(), Vec::new()));
+        }
         let label = sp.take("SpellDescription")?.trim().to_string();
         if label.is_empty() {
             return None;

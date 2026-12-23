@@ -29,6 +29,19 @@ pub struct Tokens {
     /// The player chosen for the token being placed, before its
     /// planeswalker question.
     player: Option<PlayerId>,
+    /// `COMPAT(rules_revision 6)`: below it the state hash did not say which
+    /// token was asked about, nor what those before it attack.
+    unhashed: bool,
+}
+
+impl Tokens {
+    /// What the state hash says of this question.
+    pub(super) fn fingerprint(&self) -> u64 {
+        if self.unhashed {
+            return 0;
+        }
+        crate::state::structural_fingerprint(&(255_u8, 790_u16, self)).max(1)
+    }
 }
 
 /// Whether tokens `controller` creates now enter attacking: during a combat
@@ -68,6 +81,7 @@ pub(super) fn start(
             created: tokens,
             placed: Vec::new(),
             player: None,
+            unhashed: state.rules_revision < 6,
         },
     )
 }
@@ -121,6 +135,7 @@ pub(super) fn start_for_active(
             created: eligible,
             placed: Vec::new(),
             player: None,
+            unhashed: state.rules_revision < 6,
         },
     )
 }

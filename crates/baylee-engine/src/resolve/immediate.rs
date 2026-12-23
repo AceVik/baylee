@@ -194,6 +194,22 @@ pub(super) fn exec_immediate(
         Effect::AnotherCounterOfEachKind { target } => {
             super::proliferate::targets(state, res, target)
         }
+        Effect::TimeTravel => super::time_travel::start(state, res),
+        Effect::EarthbendAmount(amount) => {
+            let n = u16::try_from(super::amount2(&amount, state, you, res)).unwrap_or(u16::MAX);
+            exec_immediate(state, res, Effect::Earthbend(n))
+        }
+        Effect::Conjure(what) => {
+            super::lane_effects::conjure(state, res, what);
+            None
+        }
+        Effect::BecomeDayOrNight(what) => {
+            super::lane_effects::become_day_or_night(state, what);
+            None
+        }
+        Effect::ChooseCardType { types, choices } => {
+            super::lane_effects::choose_card_type(res, types, choices)
+        }
         Effect::Hideaway(count) => super::hidden_exile::hideaway(state, res, count),
         Effect::LookAtTopExileFaceDown { count, cast_types } => {
             super::hidden_exile::look_at_top(state, res, count, cast_types)
@@ -1053,6 +1069,18 @@ pub(super) fn exec_immediate(
             creatures,
             players_only,
         } => super::reselect_attacked::start(state, res, creatures, players_only),
+        Effect::Airbend { what } => {
+            super::airbend::airbend(state, res, what);
+            None
+        }
+        Effect::GainControlOfSpell { target } => {
+            super::lane_effects::gain_control_of_spell(state, res, target);
+            None
+        }
+        Effect::ExchangeLifeWithSource { player, toughness } => {
+            super::lane_effects::exchange_life_with_source(state, res, player, toughness);
+            None
+        }
         Effect::Recruit { token } => loot::start(state, res, Amount::Fixed(1), Some(token)),
         Effect::DrawCardsFor { amount, who } => {
             // Every count is read before anybody draws: a draw is a later
@@ -3521,6 +3549,10 @@ pub(super) fn exec_immediate(
         // The new targets are chosen at resolution (CR 115.7).
         Effect::ChangeTarget { to } => retarget::start(state, res, Some(to)),
         Effect::ChooseNewTargets => retarget::start(state, res, None),
+        Effect::ChangeOneTarget { from, to, sole } => {
+            retarget::start_one(state, res, from, to, sole)
+        }
+        Effect::ChooseNewTargetsOfEvent => retarget::start_event(state, res),
         // Added directly after this turn, ahead of any already queued:
         // "The most recently created turn will be taken first" (CR 500.7).
         Effect::LoseLifeAtNextDrawUnlessPaidBefore {
@@ -4997,6 +5029,16 @@ pub(super) fn exec_immediate(
             );
             None
         }
+        Effect::WithRememberedObjects(effects) => {
+            with_target_group(
+                state,
+                res,
+                op,
+                effects,
+                super::subjects::ActiveTargetGroup::Remembered,
+            );
+            None
+        }
         Effect::CaptureAffected { first, then } => {
             super::remembered::exec_capture_affected(state, res, first, then, op)
         }
@@ -5572,6 +5614,10 @@ fn with_target_group(
                 }
                 (all_targets, all_players)
             }
+            super::subjects::ActiveTargetGroup::Remembered => (
+                super::lane_effects::remembered_together(state, res),
+                baylee_core::ids::SeatSet::new(),
+            ),
         };
     res.subject
         .target_restore_frames

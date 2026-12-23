@@ -222,9 +222,15 @@ pub(crate) fn face_mode_label(
 ) -> String {
     // One-based in the fallback, because the printed card numbers its
     // modes from one and a player reads the card, not the index.
-    cast_card(names, object)
-        .and_then(|card| face_mode_words(names.texts, card, face, i))
-        .unwrap_or_else(|| Phrase::CastModeNumber.fill(lang, &[&(i + 1).to_string()]))
+    let card = cast_card(names, object);
+    card.and_then(|card| face_mode_words(names.texts, card, face, i))
+        .unwrap_or_else(|| {
+            baylee_client_core::unprinted_mode::unprinted_mode(
+                lang,
+                card.map(|card| (card, face)),
+                i,
+            )
+        })
 }
 
 /// What mode `i` of `card` says: its printed sentence, else the card's own

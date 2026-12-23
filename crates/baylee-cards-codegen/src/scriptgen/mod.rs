@@ -71,6 +71,7 @@ mod guardian52;
 mod hand_and_draw;
 mod horse_johan;
 mod imprison;
+mod instead;
 mod keywords;
 mod kicker;
 mod lane_effects;
@@ -816,6 +817,9 @@ struct Tx<'a> {
     /// Whether the chain being read follows `ChooseType | Type$ Creature`,
     /// enabling `ChosenType` filter atoms for resolution-chosen creature types.
     in_chosen_creature_type: bool,
+    /// The card type `ChosenType` means in the lines being read, while a
+    /// choice among card types is read once for each (lane "effects").
+    chosen_card_type: Option<&'static str>,
     /// Whether the activated cost being read is activated from the graveyard
     /// (`ActivationZone$ Graveyard`), allowing `ExileFromGrave<1/CARDNAME>`.
     pub(super) in_graveyard_activation: bool,
@@ -852,6 +856,9 @@ struct Tx<'a> {
     /// Lane zones: how many time counters the exile just read puts on its
     /// card, for the step behind it that gives the card suspend.
     time_counters: Option<String>,
+    /// The line before this one gives this permanent away, and this one
+    /// happens if it did.
+    given_away: Option<lane_effects::Given>,
     /// Player relation naming the chain's single targeted player while lowering
     /// a line (`Some("PlayerRel::Chosen")` on Slot 1, or
     /// `Some("PlayerRel::FirstTargetPlayerOrController")` inside Slot 2's
@@ -1117,6 +1124,7 @@ impl<'a> Tx<'a> {
             kicked_branch_used: std::cell::Cell::new(false),
             counter_on_source: false,
             in_chosen_creature_type: false,
+            chosen_card_type: None,
             in_graveyard_activation: false,
             in_hand_activation: false,
             in_forecast_activation: false,
@@ -1131,6 +1139,7 @@ impl<'a> Tx<'a> {
             values_attached_to_this: false,
             capture_scope: None,
             time_counters: None,
+            given_away: None,
             current_single_player_rel: None,
             current_opponent_target: false,
             current_object_target: false,
