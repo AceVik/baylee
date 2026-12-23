@@ -4558,7 +4558,7 @@ fn amount_filter_depth_exceeds(amt: &baylee_cards_dsl::Amount, depth: u8) -> boo
         | A::TotalManaValueInZone { filter: f, .. }
         | A::DistinctExactManaCostsInZone { filter: f, .. }
         | A::DistinctCardTypesInZone { filter: f, .. } => filter_amount_depth_exceeds(f, depth),
-        A::ThisWay(tw) | A::ThisWayBy { what: tw, .. } => match tw {
+        A::ThisWay(tw) | A::ThisWayBy { what: tw, .. } | A::HighestThisWay(tw) => match tw {
             TW::Died(f)
             | TW::Destroyed(f)
             | TW::ExiledFromBattlefield(f)

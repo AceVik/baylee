@@ -3086,6 +3086,15 @@ impl GameObject {
         )
     }
 
+    /// The card a face-down object is on its other side, as its own object.
+    pub(crate) fn turned_up(&self) -> Option<Self> {
+        let mut card = self.clone();
+        card.base = card.original_base.take()?;
+        card.status.remove(Status::FACE_DOWN);
+        card.cache.clear();
+        Some(card)
+    }
+
     /// Physical component stored under another permanent, not a separate rules object.
     #[must_use]
     pub fn is_merged_component(&self) -> bool {

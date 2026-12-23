@@ -1693,6 +1693,12 @@ Fastbond's "if it wasn't the first land you played this turn" is the
 intervening `condition = Some(Condition::LandsPlayedThisTurnAtLeast(2))`:
 the land the trigger is about is already counted when it is collected.
 
+`PlaysLandFrom { who, from }` is the same for a land that was somewhere
+particular: `LandOrigin::Exile` for "whenever you play a land from exile"
+(with a `SpellCast` trigger of `Filter::CastFromZone(ZoneRef::Exile)` it is
+"play a card from exile", Prosper), and `NoHand` together with `AnotherHand`
+for "from anywhere other than your hand".
+
 `CountersReach { kind, n }` fires when the source's count of `kind` goes
 from below `n` to `n` or more, the window CR 715.2b writes out for a
 chapter. A Class uses `Effect::SetClassLevel(n)` with sorcery timing and
@@ -3180,6 +3186,10 @@ Effects:
   [filter]" (Prismatic Ending). It is not a targeting restriction.
 - **`Effect::OwnerPutsOnTopOrBottom { target }`** (Subtlety): the owner,
   not the controller, picks the end of the library.
+  `OwnerPutsSecondFromTopOrBottom` (Temporal Cleansing) is the same with one
+  card left above it. It asks the same question; the client and the
+  language-model seat take the other words from the resolving object
+  (`interaction::puts_second_from_the_top`).
 - **`Effect::ExileIfDiesThisTurn { target }`** (Mawloc) is a replacement
   effect on that object for the rest of the turn. The reader writes it from
   `ReplaceDyingDefined$ Targeted` on any line with an object target
@@ -4760,6 +4770,9 @@ running one gain per destroyed permanent creates extra life-gain events.
 `Amount::ThisWay` counts every player's part. `Amount::ThisWayBy { what, who }`
 counts only the part of the players `who` names (whose cards, whose
 permanents as they left, or to whom damage was dealt).
+`Amount::HighestThisWay(what)` is the greatest part any one player had:
+Windfall's "the greatest number of cards a player discarded this way" is
+`HighestThisWay(ThisWay::Discarded)` after `DiscardHand { who: EachPlayer }`.
 
 **"That player" inside an each-player instruction** is `PlayerRel::Recipient`:
 the player a `DealDamage` to players, `LoseLife`, `GainLifeFor` or
@@ -6386,10 +6399,18 @@ registers one or more delayed triggered abilities during resolution:
   - `Effect::PeekAndReveal { library, count, reveal_all, reveal_chosen, filter, min_pick, max_pick, picked, rest, if_picked }`
     inspects (or publicly reveals) the top `count` cards of `library`, chooses
     `min_pick..=max_pick` matching `filter` into
-    `PeekPickDest::{StayOnTop, Hand, Battlefield { tapped }, TopOfLibrary, Graveyard, Exile}`,
+    `PeekPickDest::{StayOnTop, Hand, Battlefield { tapped }, TopOfLibrary, Graveyard, Exile, ExileFaceDown { seen_by }}`,
     places unchosen cards per
     `PeekRestDest::{StayInOrder, TopAnyOrder, BottomOfLibrary { random }, Graveyard, Exile, Hand}`,
     and runs `if_picked` when at least one card was selected.
+    `ExileFaceDown { seen_by }` (`CR 406.3`) names the player who looks at the
+    card and may go on looking (`None`: nobody, *Doomsday Excruciator*); with
+    `min_pick: u8::MAX` and `Filter::Any` every inspected card goes and nothing
+    is asked. Inside `CaptureAffected`, `GrantRememberedExilePermission` then
+    lets a player play exactly the cards exiled this way (*Gonti, Lord of
+    Luxury*, *Extract Power*). A filtered `Effect::Play` of
+    `PlaySource::LinkedExile` judges the card itself, never its blank face-down
+    side, and offers it only to a player who may look at it.
   - `Effect::RevealFromHand { who, filter, min, max, if_revealed }` reveals
     `min..=max` matching cards in place from `who`'s hand (`CR 701.20a`, `CR 701.20b`),
     and `Effect::RevealTop { player, count, filter, if_matches, otherwise }`
@@ -6621,6 +6642,9 @@ Each triggers once per keyword instance (`layers::keyword_instances`):
   - Counter-removal costs (`CR 118.3`): `CostPart::RemoveAnyCounter { count, kind, filter }` and `CostPart::RemoveAnyCounterX { kind, filter }` remove counters (`kind: None` for any counter kind, `Some(k)` for a specific kind) from `Filter::This` or from among controlled permanents matching `filter` across both activated abilities and spell costs.
   - Voting (`CR 701.38a–d`): `Effect::Vote { options, outcome, secret }` (`VoteOption`, `VoteOutcome::{MajorityOrTied, AllWinners, PerOptionCount, RepeatPerVote}`, `Amount::VoteCount(idx)`, `CastModeKind::VoteOption(idx)`) and `Effect::VoteObjects { zone, filter, optional, secret, action, if_no_votes }` (`VoteObjectAction`) prompt voters in turn order starting with the resolving controller while honoring `Modifier::AdditionalVotes { count, optional }` (`CR 701.38c`).
   - Temporary & one-shot spell cost reductions (`CR 601.2f`, `CR 608.2h`): `Effect::ReduceNextSpellCost { who, filter, generic, mana, colored_only, next_only, duration }` evaluates `generic` on resolution and applies generic and/or colored reductions either until `who` finishes casting one matching spell (`next_only: true`) or across `duration` (`next_only: false`).
+  - `Effect::SuspendCard { target, counters }` (`CR 702.62b`): time counters on a card in exile, and suspend if it has none; its owner's upkeeps count it down. `Effect::MayDoElse { then, otherwise }` is "you may …. If you don't, …": a no, and an option that cannot be carried out, run `otherwise` (*Black Widow*). `Effect::ExileUntilManaValue { library, at_least }` exiles from the top until the mana values of the cards exiled add up (*Tasha's Hideous Laughter*).
+  - `Effect::SearchAndReveal { library, graveyard, filter, count, distinct, reveal }` (`CR 701.23`) finds cards and leaves them where they are; the instructions after it, inside the same `Effect::CaptureAffected`, say what becomes of them and shuffle (`Effect::ShuffleLibrary`). With `ChooseCardEx { chooser: PlayerRel::Chosen, zone: Remembered, .. }` it is "target opponent chooses one of those cards" (*Intuition*, *Gifts Ungiven*, *Threats Undetected*), with `Effect::Play` of `PlaySource::Remembered` "you may cast that card" before the shuffle (*Sunforger*). `SearchCount::{UpTo, Of, Exactly}` tells "up to four", "three cards" and "exactly two or none" apart; `SearchDistinct` asks for different names or powers one card at a time.
+  - `Effect::PutAllInLibrary { filter, top }` (`CR 401.4`) sweeps permanents onto one end of their owners' libraries, each owner ordering their own cards (*Terminus*, *Harmonic Convergence*).
   - Nested resolution plays (`CR 608.2g`): `Effect::Play { source, filter, controller, count, cost, cast_only, copy, exile_instead_of_graveyard, optional }` (`PlaySource`, `PlayCount`, `PlayCostMode`) offers matching cards (or copies) to `controller` mid-resolution via `EffectPlay`, recording played cards in `ThisWay` and resuming any trailing `Effect`s after the nested cast(s) complete.
 
 - **Trigger-Time-Only Conditions, Modified Creatures, Composable `RevealUntilThen`, and `RepeatEachObject` (`CR 603.4`, `CR 700.9`, `CR 701.20a`, `CR 101.4`, `CR 608.2h`):**
@@ -6739,6 +6763,7 @@ Each triggers once per keyword instance (`layers::keyword_instances`):
 - `Modifier::SpendManaAsAnyColor` (`CR 609.4b`): "You may spend mana as though it were mana of any color" for the static's controller. `Modifier::ManaIsAnyColor` is the same for every player (*Mycosynth Lattice*). Neither pays a colorless requirement with colored mana (*Chromatic Orrery*). The reader writes it for `S: Mode$ ManaConvert | ValidPlayer$ You | ManaConversion$ AnyType->AnyColor`; with a `ValidCard$` or `ValidSA$` the sentence says what the mana may be spent on ("to cast planeswalker spells", "to activate abilities of creatures you control"), which only `Modifier::CreatureAbilityManaAnyColor` says so far, and is refused.
 - `SearchDest::ExileFaceDown`, written `Find::EXILE_FACE_DOWN` (`CR 406.3`): the found card lies face down in exile, known to the searching player alone, and is linked to the source, so `PlaySource::LinkedExile` and `Effect::ReturnLinkedExile` find it. The reader (`scriptgen::face_down_search`) reads the whole chain of such a search: "you may cast the exiled card …" plays the linked card, "put it into your hand if it wasn't cast this way" is `ReturnLinkedExile`, and "for as long as that card remains exiled, you may play it" is `Effect::GrantLinkedExilePermission` (*Hoarding Broodlord*). `GameEvent::FoundFaceDown` precedes the move, so the game log names the card to its finder alone even when one resolution takes it on to a hand.
 - `PlayCostMode::WithoutPayingIfManaValueAtMost(n)`: "you may cast it without paying its mana cost if that spell's mana value is n or less", asked of the face being cast with X = 0 (`CR 107.3b`, `CR 202.3d`). A card with no such face is not offered (*Beseech the Mirror*).
+- **"From among them"**: `PlaySource::Remembered` offers the cards an earlier instruction of the same `Effect::CaptureAffected` moved, revealed or let its controller look at, wherever they are by then. A look with `PeekAndReveal { reveal_all: false, max_pick: 0, rest: StayInOrder }` remembers what was looked at as it is answered. What is left over goes with `ChooseCardEx { zone: Remembered, filter: InZone(..), max: 0, not_chosen_movement: .. }`. `PlayCostMode::WithoutPayingIfManaValueWithin(&amount)` is the limit that is counted ("with mana value less than or equal to the number of artifacts you control", *Cosmic Cube*); it is counted once, as the offer is made.
 
 Sentences the reader learned with those cards (19.12.2026), each general and none of them new vocabulary:
 

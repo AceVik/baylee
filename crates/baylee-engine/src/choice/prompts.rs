@@ -930,7 +930,10 @@ pub enum YesNoPrompt {
     MayDo,
     /// "Its owner puts it on their choice of the top or bottom of their
     /// library" ([`baylee_cards_dsl::Effect::OwnerPutsOnTopOrBottom`]),
-    /// asked of the owner: yes is the top, no the bottom.
+    /// asked of the owner: yes is the top, no the bottom. For
+    /// [`baylee_cards_dsl::Effect::OwnerPutsSecondFromTopOrBottom`] yes is
+    /// second from the top; whoever words the question sees that on the
+    /// resolving object, the top one of the stack.
     TopOfLibrary {
         /// The card that is going.
         card: baylee_core::ids::ObjectId,

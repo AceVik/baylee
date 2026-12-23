@@ -129,7 +129,8 @@
 // EntersWith (`effects`) adds one walker-tested body.
 // SeparateFaceDownAndFaceUp adds two walker-tested bodies.
 // ChooseCardType and WithRememberedObjects add one walker-tested body each.
-const NESTING_FIELDS: usize = 154;
+// MayDoElse (`then`, `otherwise`) adds two walker-tested bodies.
+const NESTING_FIELDS: usize = 156;
 
 /// How many variants contain those fields.
 ///
@@ -237,7 +238,8 @@ const NESTING_FIELDS: usize = 154;
 /// (`face_down_and_face_up_pile_branches_are_visited`), `ChooseCardType` and
 /// `WithRememberedObjects` to 135 (`a_choice_among_card_types_is_visited`,
 /// `capture_affected_for_each_remembered_and_with_all_targets_are_visited`).
-const CARRYING_VARIANTS: usize = 135;
+/// `MayDoElse` brings it to 136 (`both_optional_outcomes_are_visited`).
+const CARRYING_VARIANTS: usize = 136;
 
 /// The floor under the reader itself.
 ///

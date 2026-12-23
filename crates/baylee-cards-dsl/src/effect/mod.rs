@@ -7444,6 +7444,71 @@ pub enum Effect {
         /// Who can't attack.
         players: PlayerRel,
     },
+    // Lane zones2 (appended to preserve replay identities).
+    /// "The owner of target permanent puts it into their library second from
+    /// the top or on the bottom" (Temporal Cleansing):
+    /// [`Self::OwnerPutsOnTopOrBottom`] with one card left above it. In an
+    /// empty library both ends are the same place.
+    OwnerPutsSecondFromTopOrBottom {
+        /// What (a spell or a permanent the ability targeted).
+        target: TargetSpec,
+    },
+    /// "Put two time counters on that card. If it doesn't have suspend, it
+    /// gains suspend" (CR 702.62b): a card in exile, which its owner's
+    /// upkeeps then count down like one suspended from the hand.
+    SuspendCard {
+        /// The card in exile.
+        target: TargetSpec,
+        /// Time counters put on it first.
+        counters: Amount,
+    },
+    /// "You may …. If you don't, …": [`Self::MayDo`] with what happens on a
+    /// no. An option that cannot be carried out is not offered (CR 608.2d),
+    /// so then `otherwise` happens.
+    MayDoElse {
+        /// What happens on a yes.
+        then: &'static [Effect],
+        /// What happens when the player does not.
+        otherwise: &'static [Effect],
+    },
+    /// "Exiles cards from the top of their library until they have exiled
+    /// cards with total mana value 20 or greater". An empty library ends it
+    /// as well.
+    ExileUntilManaValue {
+        /// Whose library.
+        library: PlayerRel,
+        /// The total to reach.
+        at_least: u16,
+    },
+    /// Search a library and leave the cards found where they are: what
+    /// becomes of them is said by the instructions after it, which a
+    /// surrounding [`Self::CaptureAffected`] tells about exactly these cards
+    /// (Intuition, Gifts Ungiven, Threats Undetected). The shuffle is one of
+    /// those instructions too, [`Self::ShuffleLibrary`]. Whoever takes the
+    /// search over (Opposition Agent) exiles what they find, so nothing is
+    /// left in the library to speak of.
+    SearchAndReveal {
+        /// Whose library; the controller searches it.
+        library: PlayerRel,
+        /// Whether that player's graveyard is searched with it.
+        graveyard: bool,
+        /// What may be found.
+        filter: &'static Filter,
+        /// How many.
+        count: SearchCount,
+        /// In what the cards found have to differ.
+        distinct: SearchDistinct,
+        /// Whether everyone is shown what was found.
+        reveal: bool,
+    },
+    /// Put every permanent that matches on one end of its owner's library.
+    /// Each owner orders their own cards (CR 401.4) and tells nobody how.
+    PutAllInLibrary {
+        /// Which permanents.
+        filter: &'static Filter,
+        /// On top, not on the bottom.
+        top: bool,
+    },
 }
 
 /// What [`Effect::Conjure`] brings into the game.

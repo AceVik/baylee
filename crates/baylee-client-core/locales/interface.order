@@ -5208,3 +5208,5 @@ OptionWithCounters
 CastWithoutModes
 NoneOfTheModes
 TargetingTotal
+SecondFromTopOrBottom
+NounCardsToHandOf

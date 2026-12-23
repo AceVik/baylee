@@ -96,6 +96,10 @@ mod lane_zones;
 mod lane_zones_by_name;
 mod lane_zones_exiled_with;
 mod lane_zones_later;
+mod lane_zones2;
+mod lane_zones2_among;
+mod lane_zones2_finds;
+mod lane_zones2_search;
 mod linked_steps;
 mod mana;
 mod meld;
@@ -760,6 +764,7 @@ struct Tx<'a> {
     /// The variable that counts the players who said yes to the offer whose
     /// second half is being read ([`Self::lane_effects2_each_may`]).
     lane_effects2_yes: Option<String>,
+    zones2: lane_zones2::State,
     /// Whether the triggered ability being read is a dies / battlefield-to-graveyard
     /// trigger (`Trigger::Dies(...)` / `Trigger::DiesThis`).
     trigger_changes_zone_to_graveyard: bool,
@@ -1113,6 +1118,7 @@ impl<'a> Tx<'a> {
             trigger_about_self_attacking: false,
             lane_filter_reflexive_player: std::cell::Cell::new(None),
             lane_effects2_yes: None,
+            zones2: lane_zones2::State::default(),
             trigger_changes_zone_to_graveyard: false,
             trigger_changes_zone_to_graveyard_or_exile: false,
             in_alternative_cost: false,

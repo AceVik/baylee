@@ -1276,6 +1276,7 @@ fn is_removal_or_board_affecting_noncreature(view: &PlayerView, id: ObjectId) ->
                         | Effect::DestroyAll { .. }
                         | Effect::Exile { .. }
                         | Effect::ExileAll { .. }
+                        | Effect::PutAllInLibrary { .. }
                         | Effect::DealDamage {
                             target: TargetSpec::Object(_) | TargetSpec::AnyTarget,
                             ..
@@ -2279,6 +2280,7 @@ fn is_spell_worth_casting_now_inner(view: &PlayerView, id: ObjectId) -> bool {
                     Effect::DestroyAll { filter, .. }
                     | Effect::DestroyAllThenForEachDestroyed { filter, .. }
                     | Effect::ExileAll { filter, .. }
+                    | Effect::PutAllInLibrary { filter, .. }
                     | Effect::SacrificeAll { filter } => Some(*filter),
                     _ => None,
                 })

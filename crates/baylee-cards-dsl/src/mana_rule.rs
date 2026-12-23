@@ -237,6 +237,7 @@ const fn always_moves_library(effect: &Effect) -> bool {
             | Effect::PutTargetOnBottomOfLibrary
             | Effect::PutOnBottomOfLibraryFromGraveyard { .. }
             | Effect::OwnerPutsOnTopOrBottom { .. }
+            | Effect::OwnerPutsSecondFromTopOrBottom { .. }
             | Effect::GraveyardToLibraryBottom { .. }
             | Effect::ShuffleTargetsIntoOwnersLibraries
             | Effect::ShuffleSourceAndTargetsIntoOwnersLibraries

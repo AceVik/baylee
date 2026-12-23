@@ -129,6 +129,7 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         Effect::SearchLibrary { .. }
         | Effect::SearchLibraryBeforeShuffle { .. }
         | Effect::SearchLibraryEach { .. }
+        | Effect::SearchAndReveal { .. }
         | Effect::SearchSharedLandType
         | Effect::SearchWithManaDifference { .. }
         | Effect::SearchLibraryOrGraveyard { .. }
@@ -258,6 +259,7 @@ fn accumulate_effect(effect: &Effect, ch: &mut EffectChannels) {
         }
         Effect::ReturnToHand { .. }
         | Effect::ReturnAllToHand { .. }
+        | Effect::PutAllInLibrary { .. }
         | Effect::ReturnAllOwnedToHand { .. }
         | Effect::ReturnChosenToHand { .. }
         | Effect::PutTargetOnBottomOfLibrary => {

@@ -829,6 +829,10 @@ pub enum Amount {
         caster: super::PlayerRel,
     },
     // --- end of lane "values" ---
+    // Lane zones2 (appended to preserve replay identities).
+    /// The greatest part any one player had in [`Self::ThisWay`]: Windfall's
+    /// "the greatest number of cards a player discarded this way".
+    HighestThisWay(ThisWay),
 }
 
 /// The kinds of subtype [`Amount::SubtypesAmong`] counts (CR 205.3).

@@ -6518,6 +6518,9 @@ impl Tx<'_> {
                 return self.deny(format!("exile play `MayPlayPlayer$ {other}`"));
             }
         };
+        if self.zones2_looks_at_exile() && sp.peek("MayLookAt") == Some("True") {
+            sp.take("MayLookAt");
+        }
         if let Some(key) = sp.first_key() {
             return self.deny(format!("unclaimed parameter `StaticAbility.{key}`"));
         }
@@ -7590,7 +7593,7 @@ impl Tx<'_> {
                 p.peek("AlternativeDecider"),
                 Some("TargetedOwner" | "ThisTargetedOwner")
             )
-            && matches!(p.peek("LibraryPosition"), None | Some("0"))
+            && matches!(p.peek("LibraryPosition"), None | Some("0" | "1"))
             && !p.has("Shuffle")
         {
             let zone_ok = match origin.as_str() {
@@ -7612,11 +7615,13 @@ impl Tx<'_> {
                 p.take("DestinationAlternative");
                 p.take("LibraryPositionAlternative");
                 p.take("AlternativeDecider");
-                p.take("LibraryPosition");
+                let effect = if p.take("LibraryPosition").as_deref() == Some("1") {
+                    "OwnerPutsSecondFromTopOrBottom"
+                } else {
+                    "OwnerPutsOnTopOrBottom"
+                };
                 p.take("IsCurse");
-                return Some(vec![format!(
-                    "Effect::OwnerPutsOnTopOrBottom {{ target: {target} }}"
-                )]);
+                return Some(vec![format!("Effect::{effect} {{ target: {target} }}")]);
             }
         }
         Some(match (origin.as_str(), destination.as_str(), itself) {
@@ -24190,6 +24195,13 @@ impl Tx<'_> {
                     "Effect::Empower {{ token: &generated_tokens::JACE_PLANESWALKER_BLUE, amount: {amt} }}"
                 )]
             }
+            "Dig"
+                if sp.peek("ChangeNum") != Some("All")
+                    && cond.is_none()
+                    && !require_creature_target =>
+            {
+                return self.zones2_excess_then(excess_var, sub_name, chain);
+            }
             "Dig" => {
                 let raw_dig = sp.take("DigNum")?;
                 if raw_dig.trim() != excess_var
@@ -24580,6 +24592,13 @@ pub(super) struct ExilePermissionSpec {
 impl ExilePermissionSpec {
     pub(super) fn has_extra_filter(&self) -> bool {
         self.extra_filter.is_some()
+    }
+
+    /// The card says "any color" where its script says any type.
+    pub(super) fn any_type_is_any_color(&mut self) {
+        if self.mana == "ExileMana::AnyType" {
+            self.mana = "ExileMana::AnyColor";
+        }
     }
 
     pub(super) fn to_expr(&self) -> String {

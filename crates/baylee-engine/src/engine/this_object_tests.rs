@@ -608,6 +608,7 @@ const EVENT_OBJECT_READ: &[&str] = &[
     // Jet, Rebel Leader's picked card: `resolve::wave15b::resolve_defined_objects`
     // reads what `bind_remembered_object` bound.
     "PutOntoBattlefieldAttacking { subject: Spec(EventObject),",
+    "SuspendCard { target: EventObject, counters: Fixed(1) }",
 ];
 
 /// How many of a definition's `EventObject`s stand where the engine reads

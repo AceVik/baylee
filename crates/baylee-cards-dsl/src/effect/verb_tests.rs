@@ -1695,3 +1695,19 @@ fn face_down_and_face_up_pile_branches_are_visited() {
     assert_eq!(seen, 3);
     assert!(drew && gained);
 }
+
+#[test]
+fn both_optional_outcomes_are_visited() {
+    static EFFECTS: &[Effect] = &[Effect::MayDoElse {
+        then: &[Effect::draw(1)],
+        otherwise: &[Effect::gain_life(1), Effect::SacrificeEvent],
+    }];
+    let mut seen = 0;
+    let (mut done, mut declined) = (false, false);
+    Effect::walk(EFFECTS, &mut seen, &mut |effect| {
+        done |= matches!(effect, Effect::DrawCards { .. });
+        declined |= matches!(effect, Effect::SacrificeEvent);
+    });
+    assert_eq!(seen, 4);
+    assert!(done && declined);
+}
