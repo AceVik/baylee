@@ -39,6 +39,14 @@ OptionDestroyLands = すべての土地を破壊する
 OptionDestroyCreatures = すべてのクリーチャーを破壊する
 OptionDestroyGreenCreatures = すべての緑のクリーチャーを破壊する
 OptionDestroyWhiteCreatures = すべての白のクリーチャーを破壊する
+OptionDestroyOddCreatures = マナ総量が奇数のすべてのクリーチャーを破壊する
+OptionDestroyEvenCreatures = マナ総量が偶数のすべてのクリーチャーを破壊する
+OptionDestroyOtherOddCreatures = マナ総量が奇数の他のすべてのクリーチャーを破壊する
+OptionDestroyOtherEvenCreatures = マナ総量が偶数の他のすべてのクリーチャーを破壊する
+OptionExileOddCreatures = マナ総量が奇数のすべてのクリーチャーを追放する
+OptionExileEvenCreatures = マナ総量が偶数のすべてのクリーチャーを追放する
+ReselectCreature = どのクリーチャーに別のものを攻撃させる？1体選ぶか、選ばずに残りをそのままにする。
+ReselectAttacked = 代わりに何を攻撃させる？この中から1つ選ぶか、選ばずにプレイヤーを攻撃させる。
 OptionDamageAttackers = 各攻撃クリーチャーに{ $count }点のダメージを与える
 OptionDamageBlockers = 各ブロック・クリーチャーに{ $count }点のダメージを与える
 OptionColorWord = 色の単語１つを変更する
@@ -68,6 +76,7 @@ OptionTakeDamage = { $count }点のダメージを受ける
 OptionControllerDraws = 何も支払わず、コントローラーがカード{ $count }枚を引く
 OptionErupt = 生け贄に捧げ、{ $counter }１個につき１点を各プレイヤーと飛行を持たない各クリーチャーに与える
 OptionSacrificeSelf = 生け贄に捧げる
+OptionPayUpkeep = 累加アップキープを支払う
 OptionHandToTop = 手札のカード{ $count }枚をライブラリーの一番上に置く
 OptionHandToBottom = 手札のカード{ $count }枚をライブラリーの一番下に置く
 OptionWithCounters = { $counter }{ $count }個
@@ -98,3 +107,36 @@ SideBelieve = 信じる
 SideDoubt = 疑う
 SideNcr = NCR
 SideLegion = リージョン
+OptionPayUpkeepEach = 累加アップキープを支払う：{ $counter }１個につき{ $price }
+OptionRemoveCountersTarget = 対象から{ $counter }を{ $count }個取り除く
+OptionTurnFaceUp = 表向きにする
+OptionPutCountersOnIt = それに{ $counter }を{ $count }個置く
+SideColoredCreature = { $creature }（{ $color }）
+OptionDestroyArtifacts = すべてのアーティファクトを破壊する
+OptionSacrificeNontokenCreature = トークンでないクリーチャー１体を生け贄に捧げる
+FacedControllerDraws = コントローラーがカード{ $count }枚を引く
+FacedMillDamage = コントローラーがカード{ $count }枚を切削し、そのマナ総量の合計に等しい点数のダメージを受ける
+FacedMillLoseLife = コントローラーが{ $counter }１個につきカード１枚を切削し、そのマナ総量の合計に等しい点数のライフを失う
+FacedExileFreeCast = 土地でないカードが出るまでライブラリーのカードを追放し、コントローラーがそれをコストなしで唱えてもよい
+FacedExileDamage = ライブラリーの一番上のカード{ $count }枚を追放し、そのマナ総量の合計に等しい点数のダメージを受ける
+FacedControllerCastsFree = コントローラーが手札の呪文１つをマナ・コストを支払わずに唱えてもよい
+FacedControllerPutsFromHand = コントローラーが手札のカード１枚を戦場に出してもよい（{ $kinds }）
+FacedControllerToken = コントローラーが{ $token }・トークン１つを生成する
+FacedControllerTokens = コントローラーが{ $token }・トークン{ $count }つを生成する
+SideBrotherhood = ブラザーフッド
+SideEnclave = エンクレイヴ
+SideNonAuraEnchantment = オーラでないエンチャント
+NounCardsForFaceDownPile =
+    { $count ->
+       *[other] 裏向きの山に置くカード（残りは表向きの山）
+    }
+ChoosePileForHandOf = { $player }の手札に加える山を選ぶ。もう一方はそのプレイヤーの墓地に置く
+FaceDownPileRow =
+    { $count ->
+       *[other] 裏向きの山：{ $count }枚
+    }
+FaceUpPileRow = 表向きの山：{ $cards }
+ChoosePileDestroyed = 破壊する山を選ぶ
+ChoosePileSacrificed = 生け贄に捧げる山を選ぶ
+ChoosePileExiled = 追放する山を選ぶ。もう一方は戦場に出す
+ChooseOnePile = 2つの山から1つを選ぶ

@@ -85,6 +85,7 @@ NounTappedForCounters =
     }
 
 # Time travel (CR 701.56a): permanents and suspended cards that get a time counter.
+# Arguments: count
 NounForTimeCounter =
     { $count ->
         [one] permanent or card to get one more time counter

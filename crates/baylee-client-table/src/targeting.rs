@@ -770,19 +770,12 @@ fn matches_at(
             return targets_you_control_matching(view, object, filter);
         }
         Filter::SharesNameWithPermanent(inner) => {
-            let mut unknown = false;
-            for other in view
-                .battlefield
-                .iter()
-                .filter(|other| !other.name.is_empty() && other.name == object.name)
-            {
-                match matches_at(view, other, inner, walk.deeper()) {
-                    Some(true) => return Some(true),
-                    Some(false) => {}
-                    None => unknown = true,
-                }
-            }
-            return (!unknown).then_some(false);
+            return any_of(
+                view.battlefield
+                    .iter()
+                    .filter(|other| !other.name.is_empty() && other.name == object.name)
+                    .map(|other| matches_at(view, other, inner, walk.deeper())),
+            );
         }
         Filter::HasKeyword(keywords) => {
             // `KeywordSet::contains` means ANY requested bit, not all bits.
@@ -879,21 +872,12 @@ fn matches_at(
             return matches(view, view.object(host)?, inner);
         }
         Filter::HasAttached(inner) => {
-            let mut unknown = false;
-            for attached in &view.battlefield {
-                if attached.attached_to != Some(object.id) {
-                    continue;
-                }
-                match matches(view, attached, inner) {
-                    Some(true) => return Some(true),
-                    Some(false) => {}
-                    None => unknown = true,
-                }
-            }
-            if unknown {
-                return None;
-            }
-            false
+            return any_of(
+                view.battlefield
+                    .iter()
+                    .filter(|attached| attached.attached_to == Some(object.id))
+                    .map(|attached| matches(view, attached, inner)),
+            );
         }
         Filter::ColorInManaCost(color) => {
             let of_it = baylee_core::color::ColorSet::from_slice(&[*color]);
@@ -942,7 +926,13 @@ fn matches_at(
         {
             object.power.is_some()
         }
-        Filter::ToughnessEqualsAmount(_) if walk.open_for(filter) => object.toughness.is_some(),
+        Filter::ToughnessAtMostAmount(_)
+        | Filter::ToughnessAtLeastAmount(_)
+        | Filter::ToughnessEqualsAmount(_)
+            if walk.open_for(filter) =>
+        {
+            object.toughness.is_some()
+        }
         Filter::CmcAtMostAmount(_) | Filter::CmcEqualsAmount(_) if walk.open_for(filter) => true,
         Filter::ActivatedAbilityFrom(of) => return stack_ability::activated_from(object, of),
         // Source-relative choices require a spell already cast; this
