@@ -116,7 +116,7 @@ pub(super) fn mark_read(
         || stood_over(
             &ui,
             outer.as_deref().copied().unwrap_or_default(),
-            sheets.is_some_and(|s| s.live && s.stack.modal),
+            sheets.is_some_and(|s| s.sheet),
         ) {
         InView::Covered
     } else if !focused || !ui.follow && lists.iter().any(|f| !f.stuck) {

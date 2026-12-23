@@ -48,6 +48,28 @@ pub(super) fn draw(
         let frozen = super::super::parts::line(commands, kit, &frozen, kit.m.small, tokens::MUTED);
         commands.entity(rail).add_child(frozen);
     }
+    // Said once for the table: it holds for every deck of the format, and at
+    // each of them it would hide the decks that have something against them.
+    let partly = game
+        .seats
+        .iter()
+        .filter_map(|seat| seat.deck_warning.as_ref())
+        .any(|warning| warning.catalog_missing);
+    if partly {
+        let said = super::super::parts::glyph_line(
+            commands,
+            kit,
+            '\u{f059}',
+            Phrase::RoomRulesPartly.text(lang),
+            tokens::MUTED,
+        );
+        commands.entity(said).insert((
+            bevy::picking::hover::PickingInteraction::default(),
+            Pickable::default(),
+        ));
+        controls::attach_tooltip(commands, said, kit, Phrase::RoomDeckNoCatalog.text(lang));
+        commands.entity(rail).add_child(said);
+    }
     let waiting = game.state == "waiting";
     // Lists live on a gateway, so an offline room offers none.
     if game.yours && waiting && state.can_use_banlists() {

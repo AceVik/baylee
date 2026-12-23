@@ -124,6 +124,7 @@ pub(in crate::lobby::room) fn draw(
         at: u8::try_from(seat.seat).unwrap_or(0),
         compact: false,
         two_rows: false,
+        low: false,
     };
     let lang = kit.lang();
     let unmanned = aidecks::unmanned(seat);

@@ -25,6 +25,7 @@ RoomFits = 符合
 RoomOffList = 被列表拒绝
 RoomDeckWarnings = 套牌警告
 RoomDeckWarned = 警告
+RoomRulesPartly = 无法完整检查禁牌和卡牌合法性
 RoomDeckUnchecked = 赛制和禁牌表检查不完整。
 RoomDeckNoCatalog = 缺少该赛制的卡牌目录，无法完整检查禁牌和卡牌合法性。
 RoomDeckPrivate = { $reasons } · 牌名不公开

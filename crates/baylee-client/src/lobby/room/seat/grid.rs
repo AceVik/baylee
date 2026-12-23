@@ -79,7 +79,13 @@ pub(in crate::lobby::room) fn draw(
                 )],
                 grid_template_rows: tracks,
                 column_gap: kit.m.px(if width >= 4 { 10. } else { 14. }),
-                row_gap: kit.m.px(if two_touch_rows(kit, game) { 4. } else { 10. }),
+                row_gap: kit.m.px(if two_touch_rows(kit, game) {
+                    4.
+                } else if low_cards(kit, game) {
+                    6.
+                } else {
+                    10.
+                }),
                 ..default()
             },
             Pickable::IGNORE,
@@ -131,7 +137,7 @@ mod tests {
     fn full_room(host: bool) -> (App, f32) {
         full_room_at(
             host,
-            ShellMetrics::of(Viewport::desktop(1280., 720.), TextSize::M),
+            ShellMetrics::of(Viewport::desktop(1280., 1080.), TextSize::M),
         )
     }
 
@@ -281,9 +287,60 @@ mod tests {
         assert!(chairs[4].min.y - chairs[0].max.y >= hit);
     }
 
+    /// In a low window two rows of seats and what stands between them take the
+    /// height that is left above five lines of chat, and nothing of a card is
+    /// cut or hangs over another part of it.
+    #[test]
+    fn low_cards_hold_all_their_controls_in_the_height_above_the_chat() {
+        let m = ShellMetrics::of(Viewport::desktop(1280., 720.), TextSize::M);
+        for (host, count) in [(true, 8), (false, 8), (true, 5)] {
+            let (mut app, _) = room_at(host, m, count);
+            let world = app.world_mut();
+            let at = |world: &World, e| crate::shellkit::header::testing::bounds(world, e);
+            let mut cards = world.query_filtered::<Entity, With<crate::social::window::RoomSeat>>();
+            let cards: Vec<_> = cards.iter(world).map(|e| (e, at(world, e))).collect();
+            assert_eq!(cards.len(), usize::from(count));
+            let top = cards.iter().map(|c| c.1.min.y).fold(f32::MAX, f32::min);
+            let foot = cards.iter().map(|c| c.1.max.y).fold(0., f32::max);
+            assert!(foot - top <= 306., "{host} {count}: {}", foot - top);
+            let mut controls = world.query::<(Entity, &Press)>();
+            let controls: Vec<_> = controls.iter(world).map(|(e, p)| (e, *p)).collect();
+            for (card, area) in cards {
+                let mut inside: Vec<(Press, Rect)> = Vec::new();
+                for &(control, press) in &controls {
+                    let mut up = control;
+                    while up != card
+                        && let Some(parent) = world.get::<ChildOf>(up)
+                    {
+                        up = parent.parent();
+                    }
+                    if up == card {
+                        inside.push((press, at(world, control)));
+                    }
+                }
+                // A guest has only a chair's place on the map and its player.
+                let least = if host { 3 } else { 2 };
+                assert!(inside.len() >= least, "{host} {count}: {inside:?}");
+                for (n, (press, control)) in inside.iter().enumerate() {
+                    let whole = area.contains(control.min) && area.contains(control.max);
+                    assert!(whole, "{press:?} {control:?} leaves {area:?}");
+                    // The card's own press lies under all the others.
+                    let under = |p: &Press| matches!(p, Press::Room(RoomPress::Inspect(_)));
+                    for (other, beside) in &inside[..n] {
+                        let apart = control.intersect(*beside).size().min_element() <= 0.5;
+                        assert!(
+                            apart || under(press) || under(other),
+                            "{press:?} {control:?} over {other:?} {beside:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn duels_and_multiplayer_tables_keep_equal_tiles_and_a_centred_last_row() {
-        let m = ShellMetrics::of(Viewport::desktop(1280., 720.), TextSize::M);
+        let m = ShellMetrics::of(Viewport::desktop(1280., 1080.), TextSize::M);
         for count in 2..=8 {
             let (mut app, _) = room_at(true, m, count);
             let world = app.world_mut();

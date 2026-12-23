@@ -988,22 +988,25 @@ whatever screen it came from (`confirm::draw_refusal`, `Lobby::refusal_lines`), 
 sentence a reason, in the same words the deck builder uses. Offline there are no
 lists: they live on a gateway. The rules are `docs/banlists-and-formats.md`.
 
-In casual rooms, a deck with format warnings carries a gold tab with the
-warning triangle on the leading edge of its field (`seat/reasons.rs`), and the
-deck list marks an unfit deck with the same plate. Its tooltip names the deck,
-the checked format and every reported problem in the reader's language, a line
-each; at a table without a ban list it adds that the deck may be played all
-the same. The pointer or the keyboard's focus opens it, a press or a tap keeps
-it open, `Esc`, a second press or a press elsewhere closes it. These warnings
-leave Ready and Start available; a deck the table's list turned away does not,
-and the Start button names its seat. Seated players see the affected cards for the
-deck's own format or a format confirmed by its owner. After a host changes
-formats, everyone sees the reasons and the owner sees card details. Choosing
-a deck again or marking it ready confirms that format. Host-defined list
-conflicts keep card names private. Teammates sharing a prohibited card
-trigger a team warning without revealing its name. The room distinguishes a
-missing format catalog from a partial check. Offline rooms check construction
-and compiled bans but lack current catalog verdicts.
+In casual rooms, a deck with format warnings carries a gold tab with the warning
+triangle on the leading edge of its field (`seat/reasons.rs`), and the deck list
+marks an unfit deck with the same plate. Its tooltip names the deck, the checked
+format and every reported problem in the reader's language, a line each; at a
+table without a ban list it adds that the deck may be played all the same. It
+stands under its own seat and ends with it at the window's right edge. A missing
+card catalog alone raises no tab, because it is missing for every deck of the
+format: the rules panel says it once for the table, and a tooltip names it
+beside a deck's own reasons. The pointer or the keyboard's focus opens it, a
+press or a tap keeps it open, `Esc`, a second press or a press elsewhere closes
+it. These warnings leave Ready and Start available; a deck the table's list
+turned away does not, and the Start button names its seat. Seated players see
+the affected cards for the deck's own format or a format confirmed by its owner.
+After a host changes formats, everyone sees the reasons and the owner sees card
+details. Choosing a deck again or marking it ready confirms that format.
+Host-defined list conflicts keep card names private. Teammates sharing a
+prohibited card trigger a team warning without revealing its name. The room
+distinguishes a missing format catalog from a partial check. Offline rooms check
+construction and compiled bans but lack current catalog verdicts.
 
 For a signed-in Central account, creating or joining a casual table and assigning a
 deck to a chair resolve the revision shown in the shelf on the account worker.

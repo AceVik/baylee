@@ -65,6 +65,7 @@ struct Drawn {
     seat: u32,
     tab: Rect,
     field: Rect,
+    card: Rect,
     tip: Option<Rect>,
     /// Every line of the reasons.
     lines: Vec<Rect>,
@@ -160,10 +161,15 @@ fn drawn(held: Held) -> Vec<Drawn> {
             let opens = Press::Room(RoomPress::RoomDeckPicker(seat));
             let field = fields.iter().find(|(_, press)| *press == opens);
             let open = world.get::<Visibility>(tip) == Some(&Visibility::Visible);
+            let mut card = tab;
+            while world.get::<crate::social::window::RoomSeat>(card).is_none() {
+                card = world.get::<ChildOf>(card).expect("a seat's tab").parent();
+            }
             Drawn {
                 seat,
                 tab: bounds(world, tab),
                 field: bounds(world, field.expect("the host picks every deck").0),
+                card: bounds(world, card),
                 tip: open.then(|| bounds(world, tip)),
                 lines: lines_of(world, tip),
             }
@@ -212,6 +218,7 @@ fn kept_reasons_stay_inside_the_window_and_leave_their_tab_free() {
         for Drawn {
             seat,
             tab,
+            card,
             tip,
             lines,
             ..
@@ -226,6 +233,14 @@ fn kept_reasons_stay_inside_the_window_and_leave_their_tab_free() {
                 "{seat}: every reason has its line, {tip:?}"
             );
             assert!(tip.intersect(tab).is_empty(), "{seat}: {tip:?} {tab:?}");
+            // Under its own seat: from its left edge, and on the right half of
+            // the window to its right one.
+            let off = if matches!(seat, 3 | 4) {
+                tip.max.x - card.max.x
+            } else {
+                tip.min.x - card.min.x
+            };
+            assert!(off.abs() < 1.5, "{seat}: {tip:?} {card:?}");
             // The deck, four reasons, and that it may be played.
             assert_eq!(lines.len(), 6, "{seat}");
             for line in lines {

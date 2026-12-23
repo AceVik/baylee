@@ -57,6 +57,8 @@ RoomOffList = refused by the list
 RoomDeckWarnings = Deck warnings
 # The same in one short word, where eight seats leave no room for more.
 RoomDeckWarned = Warning
+# One line for the whole table in the rules, where the card catalog is missing; its tooltip is `RoomDeckNoCatalog`.
+RoomRulesPartly = Ban list and legality only partly checked
 RoomDeckUnchecked = The format and ban list check is incomplete.
 RoomDeckNoCatalog = No catalog is available for this format. Bans and eligibility could not be fully checked.
 # Arguments: reasons

@@ -484,6 +484,7 @@ mod tests {
                 ..Default::default()
             },
             live: true,
+            ..ShellStack::default()
         }
     }
 

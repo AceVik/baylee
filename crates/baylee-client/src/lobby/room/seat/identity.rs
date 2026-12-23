@@ -34,10 +34,43 @@ pub(in crate::lobby::room) fn display_name(name: &str, limit: usize) -> String {
     format!("{head}…{tail}")
 }
 
+/// One of the two lines beside a low card's picture: what is said there, cut
+/// where it has no room, and `end` at its end. Answers the place for the
+/// words.
+fn low_line(commands: &mut Commands, who: Entity, kit: Kit, end: Entity) -> Entity {
+    let line = commands
+        .spawn((
+            Node {
+                height: kit.m.px(28.),
+                align_items: AlignItems::Center,
+                column_gap: kit.m.px(4.),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    let words = commands
+        .spawn((
+            Node {
+                flex_grow: 1.,
+                flex_basis: px(0),
+                min_width: px(0),
+                align_items: AlignItems::Center,
+                overflow: Overflow::clip_x(),
+                ..default()
+            },
+            Pickable::IGNORE,
+        ))
+        .id();
+    commands.entity(line).add_children(&[words, end]);
+    commands.entity(who).add_child(line);
+    words
+}
+
 #[allow(clippy::too_many_lines)]
 pub(super) fn draw(
     commands: &mut Commands,
-    line: Entity,
+    sides: frame::Sides,
     header: Entity,
     card: Entity,
     chair: Chair,
@@ -71,7 +104,7 @@ pub(super) fn draw(
     } else {
         parts::badge(commands, kit, &tag, accent)
     };
-    commands.entity(line).add_child(number);
+    commands.entity(sides.number).add_child(number);
     // Who sits here.
     let online_delegate = seat.delegated_by.is_some()
         && seat
@@ -87,13 +120,24 @@ pub(super) fn draw(
             .hosted
             .as_ref()
             .is_some_and(client_core::lobby::hosted::HostedChair::standing);
-    let size = if compact { 60. } else { 82. };
+    let size = if chair.low {
+        36.
+    } else if compact {
+        60.
+    } else {
+        82.
+    };
     let identity = commands
         .spawn((
             Node {
-                flex_direction: FlexDirection::Column,
+                flex_direction: if chair.low {
+                    FlexDirection::Row
+                } else {
+                    FlexDirection::Column
+                },
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
+                column_gap: kit.m.px(5.),
                 width: percent(100),
                 flex_shrink: 0.,
                 ..default()
@@ -107,17 +151,25 @@ pub(super) fn draw(
         .spawn((
             Node {
                 flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
+                align_items: if chair.low {
+                    AlignItems::Stretch
+                } else {
+                    AlignItems::Center
+                },
                 justify_content: JustifyContent::FlexStart,
-                width: percent(100),
-                min_height: kit.m.px(if chair.two_rows {
+                width: if chair.low { Val::Auto } else { percent(100) },
+                flex_grow: f32::from(chair.low),
+                flex_basis: if chair.low { px(0) } else { Val::Auto },
+                min_height: kit.m.px(if chair.low {
+                    0.
+                } else if chair.two_rows {
                     46.
                 } else if compact {
                     54.
                 } else {
                     65.
                 }),
-                flex_shrink: 0.,
+                flex_shrink: f32::from(chair.low),
                 min_width: px(0),
                 overflow: Overflow::clip_x(),
                 ..default()
@@ -125,6 +177,15 @@ pub(super) fn draw(
             Pickable::IGNORE,
         ))
         .id();
+    // What the name and what is said under it stand in.
+    let (first, second) = if chair.low {
+        (
+            low_line(commands, who, kit, sides.life),
+            low_line(commands, who, kit, sides.tools),
+        )
+    } else {
+        (who, who)
+    };
     // A person in the chair: their name opens their card (`social::card`).
     // The house and a language model have none.
     let mut person = None;
@@ -345,6 +406,10 @@ pub(super) fn draw(
             Pickable::IGNORE,
         ))
         .id();
+    if chair.low {
+        let whole = crate::buildui::ElideText::new(name.as_str());
+        commands.entity(title).insert(whole);
+    }
     if online_status.is_some() || places::bound(state, seat) {
         let mark = commands
             .spawn((
@@ -371,9 +436,9 @@ pub(super) fn draw(
             ))
             .id();
         commands.entity(line).add_children(&[mark, title]);
-        commands.entity(who).add_child(line);
+        commands.entity(first).add_child(line);
     } else {
-        commands.entity(who).add_child(title);
+        commands.entity(first).add_child(title);
     }
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(handle) = &person
@@ -386,16 +451,20 @@ pub(super) fn draw(
         if crate::lobby::ranked_profile::valid_handle(handle) {
             let honours = crate::lobby::ranked_profile::ribbon(commands, kit, handle, Some(card));
             commands.entity(honours).insert(Pickable::IGNORE);
-            commands.entity(who).add_child(honours);
+            commands.entity(second).add_child(honours);
         }
     }
     if let Some((said, ink)) = under.filter(|_| !seat.host || seat.guest || state.offline.is_some())
     {
         let l = parts::line(commands, kit, &said, kit.m.small, ink);
-        commands
-            .entity(l)
-            .insert(TextLayout::justify(Justify::Center));
-        commands.entity(who).add_child(l);
+        if chair.low {
+            commands.entity(l).insert(TextLayout::no_wrap());
+        } else {
+            commands
+                .entity(l)
+                .insert(TextLayout::justify(Justify::Center));
+        }
+        commands.entity(second).add_child(l);
     }
     commands.entity(identity).add_child(who);
     commands.entity(header).add_child(identity);
@@ -449,7 +518,7 @@ pub(super) fn draw(
     }
     let inspect = commands
         .spawn((
-            frame::inspect_area(kit),
+            frame::inspect_area(chair),
             Pickable::default(),
             crate::ui_button::UiButton,
             Press::Room(RoomPress::Inspect(at)),

@@ -40,7 +40,7 @@ fn page(rig: &mut Rig) -> Entity {
         .app
         .world_mut()
         .spawn((
-            RoomSlot,
+            RoomSlot { beside: false },
             ComputedNode {
                 size: PLACE.size(),
                 ..default()
@@ -164,28 +164,228 @@ fn a_low_window_starts_with_its_head_alone_however_small_the_page_is_drawn() {
 }
 
 /// The header's button and `Enter` lead into the field and never take the
-/// chat away; a sheet over the page has the keys and hides what is said.
+/// chat away; a sheet that comes up over the page while one types takes the
+/// keys, and hides what is said.
 #[test]
 fn asking_for_it_gives_the_caret_and_a_sheet_takes_it() {
     let mut rig = in_the_room(720.0);
+    crate::lobby::shortcuts::install_stack(&mut rig.app);
+    let sheet = |rig: &mut Rig, up: bool| {
+        rig.app.world_mut().resource_mut::<LobbyState>().about_open = up;
+        rig.frames(3);
+    };
     for _ in 0..2 {
         ask(&mut rig);
         assert!(ui(&rig).shown() && ui(&rig).typing);
     }
-    let mut stack = ShellStack {
-        live: true,
-        ..ShellStack::default()
-    };
-    stack.stack.modal = true;
-    rig.app.insert_resource(stack);
-    rig.frames(2);
+    let stack = *rig.app.world().resource::<ShellStack>();
+    assert!(!stack.live, "the lobby's keys are off while one types");
+    sheet(&mut rig, true);
     assert!(!ui(&rig).holds_keyboard(), "Enter is the sheet's");
     hear(&mut rig, FIRST, "are you there?");
     rig.frames(3);
     assert_eq!(unread(&rig), 1, "it was said behind the sheet");
-    rig.app.insert_resource(ShellStack::default());
-    rig.frames(3);
+    sheet(&mut rig, false);
     assert_eq!(unread(&rig), 0);
+}
+
+/// `Enter` alone asks for the chat. `Ctrl`+`Enter` starts the table: where
+/// that is refused the next one must not end in the chat.
+#[test]
+fn only_enter_alone_leads_into_the_field() {
+    use bevy::input::ButtonState;
+    use bevy::input::keyboard::{Key, KeyboardInput};
+    let mut rig = in_the_room(720.0);
+    crate::lobby::shortcuts::install_stack(&mut rig.app);
+    rig.app
+        .add_message::<crate::shellkit::keys::ShellFired>()
+        .add_message::<KeyboardInput>()
+        .add_systems(Update, super::super::lobby_side);
+    rig.frames(2);
+    let key = |rig: &mut Rig, code: KeyCode, logical: Key, state: ButtonState| {
+        rig.app.world_mut().write_message(KeyboardInput {
+            key_code: code,
+            logical_key: logical,
+            state,
+            text: None,
+            repeat: false,
+            window: Entity::PLACEHOLDER,
+        });
+    };
+    let enter = |rig: &mut Rig| {
+        for state in [ButtonState::Pressed, ButtonState::Released] {
+            key(rig, KeyCode::Enter, Key::Enter, state);
+            rig.frames(2);
+        }
+    };
+    for (code, logical) in [
+        (KeyCode::ControlLeft, Key::Control),
+        (KeyCode::SuperRight, Key::Super),
+        (KeyCode::AltLeft, Key::Alt),
+        (KeyCode::ShiftLeft, Key::Shift),
+    ] {
+        key(&mut rig, code, logical.clone(), ButtonState::Pressed);
+        rig.frames(1);
+        enter(&mut rig);
+        assert!(!ui(&rig).typing, "{logical:?} and Enter is no question");
+        key(&mut rig, code, logical, ButtonState::Released);
+        rig.frames(1);
+    }
+    enter(&mut rig);
+    assert!(ui(&rig).typing);
+}
+
+/// What was begun at one table is not said at the next: it waits at its own.
+#[test]
+fn a_draft_stays_with_its_table() {
+    for away in [false, true] {
+        let mut rig = in_the_room(720.0);
+        ask(&mut rig);
+        let mut host = rig.app.world_mut().resource_mut::<SocialHost>();
+        let composer = host.machine.as_mut().unwrap().composer_mut();
+        composer.typed("my hand is weak");
+        rig.frames(2);
+        if away {
+            take_a_seat(&mut rig, None, false);
+            rig.frames(3);
+        }
+        take_a_seat(&mut rig, Some(SECOND), false);
+        rig.frames(3);
+        assert_eq!(rig.machine().composer().text(), "", "away first: {away}");
+        take_a_seat(&mut rig, Some(FIRST), false);
+        rig.frames(3);
+        assert_eq!(rig.machine().composer().text(), "my hand is weak");
+    }
+}
+
+/// Without a connection the chat has no window, but the page keeps its
+/// halves, and the chat comes back as the player had left it.
+#[test]
+fn a_lost_connection_changes_neither_the_page_nor_the_fold() {
+    for fold in [false, true] {
+        let mut rig = in_the_room(720.0);
+        let mut lobby = rig.app.world_mut().resource_mut::<LobbyState>();
+        crate::lobby::page_testing::host(&mut lobby, FIRST, 2);
+        rig.frames(2);
+        if fold {
+            press(&mut rig, &ChatPress::Minimise);
+        }
+        assert_eq!(folded(&rig), Some(fold));
+        take_a_seat(&mut rig, None, false);
+        rig.frames(5);
+        assert_eq!(folded(&rig), Some(fold), "the page keeps the place");
+        assert!(!ui(&rig).open && ui(&rig).room.is_none());
+        take_a_seat(&mut rig, Some(FIRST), false);
+        rig.frames(5);
+        assert_eq!(folded(&rig), Some(fold));
+        assert_eq!(ui(&rig).shown(), !fold);
+    }
+}
+
+/// The real page and the real window over it, laid out for a window of
+/// `size` pixels on a display of this scale: the chat's rectangle and the
+/// seats', and whether the chat started folded.
+fn whole_page(
+    size: UVec2,
+    scale: f32,
+    step: crate::shellkit::TextSize,
+    seats: u32,
+) -> (Rect, Vec<Rect>, bool) {
+    use crate::shellkit::{ShellMetrics, Viewport};
+    use bevy::camera::{ComputedCameraValues, RenderTargetInfo};
+    let (app, fonts) = crate::face::testing::layout_app();
+    let window = Window {
+        focused: true,
+        resolution: bevy::window::WindowResolution::new(size.x, size.y)
+            .with_scale_factor_override(scale),
+        ..default()
+    };
+    let shown = Vec2::new(window.width(), window.height());
+    let mut rig = Rig::over(app, fonts, window, true);
+    let world = rig.app.world_mut();
+    let window = world
+        .query_filtered::<Entity, With<Window>>()
+        .single(world)
+        .unwrap();
+    world.entity_mut(window).insert(bevy::window::PrimaryWindow);
+    world.spawn((
+        Camera2d,
+        bevy::ui::IsDefaultUiCamera,
+        Camera {
+            computed: ComputedCameraValues {
+                target_info: Some(RenderTargetInfo {
+                    physical_size: size,
+                    scale_factor: scale,
+                }),
+                ..default()
+            },
+            ..default()
+        },
+    ));
+    let m = ShellMetrics::of(Viewport::desktop(shown.x, shown.y), step);
+    world.insert_resource(crate::social::zoom::Shell(m));
+    crate::lobby::page_testing::host(&mut world.resource_mut::<LobbyState>(), FIRST, seats);
+    rig.app
+        .add_systems(Update, crate::lobby::page_testing::draw_page);
+    take_a_seat(&mut rig, Some(FIRST), false);
+    rig.frames(12);
+    let root = rig.root();
+    let folded = folded(&rig).expect("the room has its chat");
+    let world = rig.app.world_mut();
+    let at = |world: &World, e| crate::shellkit::header::testing::bounds(world, e);
+    let chat = at(world, root);
+    let mut slots = world.query_filtered::<Entity, With<RoomSlot>>();
+    let slot = slots.single(world).unwrap();
+    let place = at(world, slot);
+    let same = |a: Vec2, b: Vec2| (a - b).abs().max_element() <= 1.5;
+    assert!(
+        same(chat.min, place.min) && same(chat.max, place.max),
+        "{size} at {scale}: the window {chat:?} fills its place {place:?}"
+    );
+    let mut cards = world.query_filtered::<Entity, With<crate::social::window::RoomSeat>>();
+    let cards: Vec<_> = cards.iter(world).map(|e| at(world, e)).collect();
+    assert_eq!(cards.len(), seats as usize);
+    (chat, cards, folded)
+}
+
+/// Eight seats and five lines of chat, whole and above each other: on a 4K
+/// display as it is and scaled by 1.75, on full HD and in the least window.
+#[test]
+fn eight_seats_stand_whole_above_the_open_chat_on_every_display() {
+    use crate::shellkit::TextSize;
+    for (size, scale) in [
+        (UVec2::new(3840, 2160), 1.0),
+        (UVec2::new(3840, 2160), 1.75),
+        (UVec2::new(1920, 1080), 1.0),
+        (UVec2::new(1600, 900), 1.0),
+        (UVec2::new(1280, 720), 1.0),
+    ] {
+        let (chat, seats, folded) = whole_page(size, scale, TextSize::M, 8);
+        let at = format!("{size} at {scale}: {chat:?} under {seats:?}");
+        assert!(!folded, "{at}");
+        assert!(chat.height() >= 224.0 * scale - 1.0, "{at}");
+        let window = Rect::from_corners(Vec2::ZERO, size.as_vec2());
+        for seat in &seats {
+            assert!(seat.max.y <= chat.min.y, "{at}");
+            assert!(
+                window.contains(seat.min) && window.contains(seat.max),
+                "{at}"
+            );
+        }
+        assert!(window.contains(chat.max), "{at}");
+    }
+}
+
+/// It starts folded where the seats and five lines have no room together,
+/// not by the text's size alone.
+#[test]
+fn it_starts_open_where_the_seats_and_five_lines_fit() {
+    use crate::shellkit::TextSize;
+    let folded = |size, step, seats| whole_page(size, 1.0, step, seats).2;
+    let small = UVec2::new(1280, 720);
+    assert!(!folded(small, TextSize::M, 4));
+    assert!(!folded(UVec2::new(1920, 1080), TextSize::Xl, 4));
+    assert!(folded(small, TextSize::Xl, 8), "the seats would be cut");
 }
 
 #[test]

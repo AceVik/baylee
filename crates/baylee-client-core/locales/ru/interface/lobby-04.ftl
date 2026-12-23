@@ -25,6 +25,7 @@ RoomFits = подходит
 RoomOffList = отклонена списком
 RoomDeckWarnings = Предупреждения о колоде
 RoomDeckWarned = Внимание
+RoomRulesPartly = Запреты и допустимость карт проверены не полностью
 RoomDeckUnchecked = Правила формата и список запрещённых карт проверены не полностью.
 RoomDeckNoCatalog = Для этого формата нет каталога. Не удалось полностью проверить запреты и допустимость карт.
 RoomDeckPrivate = { $reasons } · Названия карт скрыты

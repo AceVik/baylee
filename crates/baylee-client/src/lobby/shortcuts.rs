@@ -80,7 +80,18 @@ pub(super) fn stack_of(state: &LobbyState) -> ShellStack {
             typeahead: false,
         },
         live: true,
+        sheet: modal,
     }
+}
+
+/// The stack as the lobby writes it, for the tests of what reads it.
+#[cfg(test)]
+pub(crate) fn install_stack(app: &mut App) {
+    app.init_resource::<crate::shellkit::focus::WalkerYields>()
+        .init_resource::<crate::shellkit::focus::FocusReport>()
+        .init_resource::<super::entrance::Entrance>()
+        .init_resource::<ShellStack>()
+        .add_systems(Update, write_stack);
 }
 
 /// What stands over the screen as a sheet and so makes the stack modal, by
@@ -230,11 +241,13 @@ pub(super) fn write_stack(
     if yields.0 != seat {
         yields.0 = seat;
     }
-    let mut now = if held {
-        ShellStack::default()
-    } else {
-        stack_of(&state)
-    };
+    let mut now = stack_of(&state);
+    if held {
+        now = ShellStack {
+            sheet: now.sheet,
+            ..ShellStack::default()
+        };
+    }
     // Settings' nav takes letters as type-ahead (`KEYBOARD.md` §1.5);
     // digits and `?` stay shortcuts.
     if state.settings_open()

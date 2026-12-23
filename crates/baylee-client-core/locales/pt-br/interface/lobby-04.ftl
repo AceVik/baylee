@@ -25,6 +25,7 @@ RoomFits = compatível
 RoomOffList = recusado pela lista
 RoomDeckWarnings = Avisos do deck
 RoomDeckWarned = Aviso
+RoomRulesPartly = Banimentos e legalidade verificados só em parte
 RoomDeckUnchecked = A verificação do formato e da lista de banimentos está incompleta.
 RoomDeckNoCatalog = Não há catálogo para este formato. A verificação de banimentos e da legalidade das cartas foi parcial.
 RoomDeckPrivate = { $reasons } · Os nomes das cartas são privados

@@ -6,6 +6,8 @@ use crate::lobby::parts;
 
 mod overview;
 #[cfg(test)]
+pub(crate) mod testing;
+#[cfg(test)]
 mod tests;
 
 /// The gesture legend lives in the flexible title gap. It never consumes a

@@ -125,6 +125,12 @@ pub enum TooltipHold {
     Shut,
 }
 
+/// What a [`FocusTooltip`] lines up with sideways where its owner is only a
+/// small part of it: the seat a warning belongs to. Up and down the tooltip
+/// keeps clear of the owner itself.
+#[derive(Component, Clone, Copy, Debug)]
+pub struct TooltipFrame(pub Entity);
+
 fn cleanup_tooltip(
     mut world: bevy::ecs::world::DeferredWorld,
     context: bevy::ecs::lifecycle::HookContext,
@@ -709,6 +715,14 @@ fn effective_global_z(
     0
 }
 
+/// Hides a tooltip and takes it out of the layout.
+fn put_away(shown: &mut Mut<Visibility>, node: &mut Mut<Node>) {
+    shown.set_if_neq(Visibility::Hidden);
+    if node.display != Display::None {
+        node.display = Display::None;
+    }
+}
+
 /// Shows a floating root-level tooltip while the pointer rests on its owner
 /// (including [`Disabled`] controls via [`HoverMap`]) or while keyboard
 /// [`InputFocus`] rests on a [`Disabled`] owner.
@@ -720,10 +734,15 @@ pub fn show_tooltips(
         &Tooltip,
         Option<&PickingInteraction>,
         Has<Disabled>,
-        (Has<FocusTooltip>, Option<&TooltipHold>),
+        (
+            Has<FocusTooltip>,
+            Option<&TooltipHold>,
+            Option<&TooltipFrame>,
+        ),
         Option<&ComputedNode>,
         Option<&UiGlobalTransform>,
     )>,
+    frames: Query<(&ComputedNode, &UiGlobalTransform)>,
     parents: Query<&ChildOf>,
     owner_vis: Query<&Visibility, Without<FloatingTooltip>>,
     owner_nodes: Query<&Node, Without<FloatingTooltip>>,
@@ -750,7 +769,9 @@ pub fn show_tooltips(
         .filter(|&(scrim, _)| tooltip_owner_visible(scrim, &parents, &owner_vis, &owner_nodes))
         .map(|(_, z)| z.0)
         .max();
-    for (owner, tip, interaction, is_disabled, (focus_tip, hold), computed, transform) in &owners {
+    for (owner, tip, interaction, is_disabled, (focus_tip, hold, frame), computed, transform) in
+        &owners
+    {
         let by_pick = interaction.is_some_and(|i| *i != PickingInteraction::None);
         let by_hover = !by_pick && hovered_has_ancestor(owner, hovers.as_deref(), &parents);
         let keyboard_tip = focus_tip && focus_visible.as_ref().is_none_or(|visible| visible.0);
@@ -769,31 +790,27 @@ pub fn show_tooltips(
             continue;
         };
         if !active {
-            shown.set_if_neq(Visibility::Hidden);
-            if node.display != Display::None {
-                node.display = Display::None;
-            }
+            put_away(&mut shown, &mut node);
             continue;
         }
         let Some((c, t)) = computed
             .zip(transform)
             .filter(|(c, _)| c.size().x > 0.0 && c.size().y > 0.0)
         else {
-            shown.set_if_neq(Visibility::Hidden);
-            if node.display != Display::None {
-                node.display = Display::None;
-            }
+            put_away(&mut shown, &mut node);
             continue;
         };
         let inv = c.inverse_scale_factor();
         let center = t.translation * inv;
         let size = c.size() * inv;
         if focus_tip {
+            let owner = Rect::from_center_size(center, size);
+            let frame = frame.and_then(|frame| frames.get(frame.0).ok());
             super::tooltip::show_detail(
                 shown,
                 node,
                 tip_size,
-                Rect::from_center_size(center, size),
+                super::tooltip::within(owner, frame),
                 canvas,
             );
             continue;

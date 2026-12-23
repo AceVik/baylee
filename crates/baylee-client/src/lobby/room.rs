@@ -18,6 +18,8 @@ pub(super) mod api;
 mod chair;
 #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
 pub(super) mod mcp;
+#[cfg(test)]
+pub(crate) use page::testing as page_testing;
 mod page;
 pub(super) mod panes;
 pub(super) mod places;

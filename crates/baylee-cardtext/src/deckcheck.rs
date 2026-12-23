@@ -362,6 +362,15 @@ impl DeckWarning {
             hidden: Vec::new(),
         })
     }
+
+    /// Whether anything is against this deck itself. That the catalog is
+    /// missing is no word against it: it holds for every deck of the format.
+    #[must_use]
+    pub fn against_the_deck(&self) -> bool {
+        !self.problems.is_empty()
+            || !self.hidden.is_empty()
+            || self.unchecked && !self.catalog_missing
+    }
 }
 
 /// Why a table's list turned a deck away, in a refusal's `refused`.

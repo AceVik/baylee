@@ -48,9 +48,9 @@ pub(crate) use presses::save_prefs;
 pub(crate) use reading::window_focused;
 use reading::{covered, mark_read, panel_follows_the_window, stamp_arrivals};
 use resize::{LobbyChatSizing, lobby_panel_size};
-pub(crate) use room::RoomChat;
 #[cfg(test)]
 pub(crate) use room::RoomSlot;
+pub(crate) use room::{RoomChat, RoomSeat};
 use tabs::{doors, first_unread, keep_the_tab, panel_intent};
 pub(crate) use tabs::{
     drawn_tabs, open_on_chat, select_tab, shown_group, tab_conv, tab_filter, tab_name,

@@ -53,7 +53,8 @@ fn warning(chair: Chair, format: Option<&str>) -> Option<String> {
     if chair.seat.off_list {
         return Some(Phrase::RoomOffList.text(lang).into());
     }
-    if chair.seat.deck_warning.is_some() {
+    let warned = chair.seat.deck_warning.as_ref();
+    if warned.is_some_and(baylee_cardtext::DeckWarning::against_the_deck) {
         return Some(Phrase::RoomDeckWarnings.text(lang).into());
     }
     let format = format?;
@@ -131,7 +132,13 @@ fn gap(chair: Chair) -> f32 {
 
 /// How tall the deck field stands.
 fn field_height(chair: Chair) -> f32 {
-    let tall = if chair.compact { 58. } else { 68. };
+    let tall = if chair.low {
+        40.
+    } else if chair.compact {
+        58.
+    } else {
+        68.
+    };
     chair.kit.m.hit.max(chair.kit.m.scaled(tall))
 }
 
@@ -373,7 +380,8 @@ fn second_line(
             tokens::GOLD,
         ));
     }
-    if chair.seat.format.is_empty() {
+    // A low card names the deck alone where nothing is wrong with it.
+    if chair.low || chair.seat.format.is_empty() {
         return None;
     }
     let format = client_core::lobby::shelf::format_label(kit.lang(), &chair.seat.format);
@@ -509,6 +517,7 @@ fn opener(commands: &mut Commands, chair: Chair, face: Entity, marks: Entity, ti
 
 pub(super) fn summary(
     commands: &mut Commands,
+    card: Entity,
     line: Entity,
     chair: Chair,
     walk: &mut impl FnMut(&mut Commands, Entity),
@@ -596,6 +605,8 @@ pub(super) fn summary(
     if let Some(label) = &warning {
         let height = field_height(chair);
         let tab = super::reasons::tab(commands, line, chair, label, height);
+        // The reasons stand under their own seat, also at the right edge.
+        commands.entity(tab).insert(controls::TooltipFrame(card));
         walk(commands, tab);
     }
     if mine && (several || aidecks::has_ai(state, seat)) {
