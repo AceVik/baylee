@@ -188,20 +188,25 @@ class FrozenDeckPlanTests(unittest.TestCase):
                     x[n, idx] = hidden.new_tensor(values)
         self.assertTrue(torch.isnan(x[~(known & mask)]).all().item())
         layer = projection(hidden.size(-1))
-        projected = layer(hidden, x, known, mask)
-        self.assertTrue(torch.equal(projected, hidden))
         # All legal options contribute to pooling, even those without links.
         z = torch.cat((read["g_ref"][:, None], read["s_ref"]), dim=1)
-        logits = score_candidate_hidden(net, projected, mask, net.thinking_keys(z, board, pad),
-                                        inputs["thinking_steps"])
+        thinking = net.thinking_keys(z, board, pad)
+
+        def score():
+            projected = layer(hidden, x, known, mask)
+            return score_candidate_hidden(net, projected, mask, thinking,
+                                          inputs["thinking_steps"]), projected
+
+        logits, projected = score()
+        self.assertTrue(torch.equal(projected, hidden))
         self.assertTrue(torch.equal(logits.view(torch.int32), baseline[1].view(torch.int32)))
-        return logits, layer, projected, x
+        return logits, layer, projected, x, score
 
     def _check_cast_projection(self, net, inputs, counts, baseline, a, b, vanguard):
         self.assertEqual(counts[a], [1, 0, 1, 0])
         self.assertEqual(counts[b], [1, 1, 1, int(vanguard)])
         self.assertEqual(sum(row is not None for row in counts), 2)
-        logits, layer, projected, x = self._score_casts(net, inputs, [counts])
+        logits, layer, projected, x, _ = self._score_casts(net, inputs, [counts])
         self.assertTrue(torch.equal(logits.view(torch.int32), baseline[1].view(torch.int32)))
         grad, signal = torch.autograd.grad(logits[0, b] - logits[0, a], (layer.weight, projected))
         self.assertTrue(torch.isfinite(grad).all().item())
@@ -226,7 +231,7 @@ class FrozenDeckPlanTests(unittest.TestCase):
         for sentinel in (0, -1):
             for name in ("cand_entity_idx", "cand_seat_idx"):
                 inputs[name][missing] = sentinel
-            logits, layer, _, _ = self._score_casts(net, inputs, counts, projection)
+            logits, layer, _, _, score = self._score_casts(net, inputs, counts, projection)
             mask = inputs["cand_mask"][:, :logits.size(1)]
             self.assertTrue((logits[~mask] < -1e8).all().item())
             contrasts = []
@@ -244,7 +249,38 @@ class FrozenDeckPlanTests(unittest.TestCase):
             self.assertLess(rel.item(), 1e-4)
             print(f"field={field} cast_batch={len(rows)} sentinel={sentinel} padded={missing.sum().item()} "
                   f"relative_gradient_error={rel.item():.8g}", flush=True)
+            self._check_cast_response(samples, margins, logits, layer, score, mask)
         self.assertTrue(all(p.grad is None for p in net.parameters()))
+
+    @torch.no_grad()
+    def _check_cast_response(self, samples, margins, before, layer, score, mask):
+        # A directional derivative check, not a game label. Use only one menu
+        # to set the direction, then score both hand orders and all controls.
+        source = "lizards" if isinstance(layer, ManaCastProjection) else "vanguard"
+        direction = margins[source][2][:, -1]
+        self.assertGreater(direction.norm().item(), 0)
+        step = 1 / 64
+        layer.weight[:, -1].copy_(step * direction)
+        plus, _ = score()
+        layer.weight.neg_()
+        minus, _ = score()
+        layer.weight.zero_()
+        for result in (plus, minus):
+            self.assertTrue(torch.isfinite(result).all().item())
+            self.assertTrue(torch.equal(result[~mask], before[~mask]))
+        for n, key in enumerate(samples):
+            if key not in (source, source + "_reversed"):
+                self.assertTrue(torch.equal(plus[n], before[n]))
+                self.assertTrue(torch.equal(minus[n], before[n]))
+                continue
+            a, b, grad = margins[key]
+            delta = plus[n] - minus[n]
+            observed = (delta[b] - delta[a]) / (2 * step)
+            expected = grad[:, -1] @ direction
+            self.assertGreater(expected.item(), 0)
+            torch.testing.assert_close(observed, expected, rtol=0.005, atol=0.0005)
+            print(f"case={key} directional={observed.item():.8g} "
+                  f"predicted={expected.item():.8g}", flush=True)
 
     def _check_payoff(self, net, session, cases, samples):
         cast_margins = {}
@@ -311,7 +347,7 @@ class FrozenDeckPlanTests(unittest.TestCase):
                     expected = [None] * inputs["cand_mask"].sum().item()
                     expected[a], expected[b] = [1, 0], [1, int(lizards)]
                     self.assertEqual(fixture["mana_counts"], expected)
-                    logits, layer, projected, x = self._score_casts(
+                    logits, layer, projected, x, _ = self._score_casts(
                         net, inputs, [fixture["mana_counts"]], ManaCastProjection)
                     grad, signal = torch.autograd.grad(
                         logits[0, b] - logits[0, a], (layer.weight, projected))
