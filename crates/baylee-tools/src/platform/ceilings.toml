@@ -9,7 +9,7 @@ unmarked = 19
 
 [baylee-client]
 places = 799
-unmarked = 753
+unmarked = 752
 raised = "the administrator's page asks through Central's account worker, which the browser does not have, and the gateway refuses a page of the browser there"
 
 [baylee-client-core]

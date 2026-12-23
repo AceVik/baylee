@@ -207,7 +207,6 @@ impl Assist {
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(PartialEq)]
 struct Seen {
-    #[cfg(not(target_arch = "wasm32"))]
     file: public_file::Status,
     job: Option<(Task, bool)>,
     progress: [Option<(u16, u16)>; 5],
@@ -220,7 +219,6 @@ struct Seen {
 impl Seen {
     fn of(assist: &Assist) -> Self {
         Self {
-            #[cfg(not(target_arch = "wasm32"))]
             file: assist.deck.file.status(),
             job: assist.core.job.as_ref().map(|job| {
                 (

@@ -314,17 +314,7 @@ pub(in crate::lobby) fn send(state: &mut LobbyState) {
         state.starts.problem = None;
         state.starts.preview = None;
         state.starts.found.clear();
-        state.starts.request = Some(Request {
-            prompt,
-            task,
-            #[cfg(not(target_arch = "wasm32"))]
-            asked: AskedOf {
-                revision: host::revision(state),
-                before: d.setup.clone(),
-                chairs: d.chairs,
-                mask: state.starts.mask,
-            },
-        });
+        request(state, prompt, task);
     }
 }
 
@@ -339,15 +329,17 @@ fn holds_a_password(state: &LobbyState, words: &str) -> bool {
 
 /// The host's words go out with the room in numbers.
 fn send_steps(state: &mut LobbyState, prompt: String) {
-    if !assist::send(state, &prompt) {
-        return;
+    if assist::send(state, &prompt) {
+        request(state, prompt, Task::RoomSteps);
     }
+}
+
+/// Remembers what was asked, and of which form.
+fn request(state: &mut LobbyState, prompt: String, task: Task) {
     let Some(d) = state.lobby.room_draft() else {
         return;
     };
     state.starts.request = Some(Request {
-        prompt,
-        task: Task::RoomSteps,
         #[cfg(not(target_arch = "wasm32"))]
         asked: AskedOf {
             revision: host::revision(state),
@@ -355,6 +347,8 @@ fn send_steps(state: &mut LobbyState, prompt: String) {
             chairs: d.chairs,
             mask: state.starts.mask,
         },
+        prompt,
+        task,
     });
 }
 
