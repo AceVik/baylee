@@ -435,7 +435,7 @@ impl LobbyGame {
         // does not work it out under the lock instead: what is known is
         // shown, and of the rest only the deck just chosen is asked, so it
         // has its warning even where no [`catch_up`] came through.
-        let unjudged = (self.judged == Judged::No).then(|| self.terms());
+        let unjudged = self.judged == Judged::No;
         for seat in &mut self.seats {
             seat.resolve();
             let confirmed = confirmed == Some(seat.seat);
@@ -446,10 +446,7 @@ impl LobbyGame {
                 if confirmed {
                     review.confirmed = Some((format.to_owned(), giant));
                 }
-                if let Some(terms) = &unjudged
-                    && !confirmed
-                    && !review.deck.knows(terms, declared, facts)
-                {
+                if unjudged && !confirmed && !review.deck.knows(&terms, declared, facts) {
                     return;
                 }
                 review.check(format, hold, facts);
@@ -465,7 +462,7 @@ impl LobbyGame {
                     check(Some(&one.deck), review);
                 }
             }
-            if !unjudged {
+            if !unjudged || confirmed {
                 seat.off_list = terms.rules.strict && seat.turned_away();
             }
         }
