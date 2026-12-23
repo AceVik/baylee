@@ -52,6 +52,7 @@ const TWO_CARDS: u32 = 6;
 const RIVALS_CARD: u32 = 7;
 const COST_OF_TWO: u32 = 8;
 const CHOSEN_CARD: u32 = 9;
+const ONE_CREATURE: u32 = 10;
 static TABLES: &[AbilityDef] = &[
     free(
         &[Effect::FlipCoin {
@@ -80,6 +81,14 @@ static TABLES: &[AbilityDef] = &[
         None,
     ),
     paid(cost!(Discard(&Filter::Any)), &[Effect::gain_life(0)], None),
+    free(
+        &[Effect::DiscardRandomMatching {
+            who: PlayerRel::You,
+            filter: &Filter::CREATURE,
+            count: Amount::Fixed(1),
+        }],
+        None,
+    ),
 ];
 
 static NOTHING: &[AbilityDef] = &[spell!(&[Effect::gain_life(0)])];
@@ -203,6 +212,8 @@ fn random_discards_count_once_and_only_yours() {
         (RIVALS_CARD, &[BLANK, BLANK], 0),
         (COST_OF_TWO, &[BLANK, BLANK], 1),
         (CHOSEN_CARD, &[BLANK, BLANK], 0),
+        (ONE_CREATURE, &[BLANK, WHIM], 1),
+        (ONE_CREATURE, &[WHIM], 0),
     ] {
         let mut engine = board(777, hand);
         assert_eq!(heard(&mut engine, ability), times, "{ability} {hand:?}");
