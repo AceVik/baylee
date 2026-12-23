@@ -47,11 +47,14 @@ struct CastRequirements {
     /// Require cast coverage including mana-value triggers in every game.
     #[arg(long)]
     require_mana_casts: bool,
+    /// Additionally require same-menu matches and known alternatives.
+    #[arg(long)]
+    require_mana_menus: bool,
 }
 
 impl CastRequirements {
     fn required(&self) -> bool {
-        self.require_casts || self.require_mana_casts
+        self.require_casts || self.require_mana_casts || self.require_mana_menus
     }
 }
 
@@ -194,6 +197,7 @@ struct Evidence {
     mode: Option<Mode>,
     totals: Counts,
     casts: Option<casts::Totals>,
+    spread: casts::Spread,
 }
 
 impl Evidence {
@@ -210,10 +214,22 @@ impl Evidence {
                     .is_some_and(casts::Totals::has_mana_cast),
             "missing E11 mana-cast coverage"
         );
+        ensure!(
+            !args.casts.require_mana_menus
+                || self.casts.as_ref().is_some_and(casts::Totals::has_menus),
+            "missing E11 mana-cast menu coverage"
+        );
         Ok(())
     }
 
-    fn add(&mut self, receipt: &Value, rows: u32, encoder: &Value, require: bool) -> Result<()> {
+    fn add(
+        &mut self,
+        receipt: &Value,
+        rows: u32,
+        encoder: &Value,
+        require: bool,
+    ) -> Result<Option<casts::ManaCast>> {
+        let mut mana = None;
         let exact = receipt.get("exact_record_sha256");
         let replay = receipt.get("replayed_e11_rows");
         let bound = receipt.get("e11_bindings").is_some();
@@ -256,7 +272,8 @@ impl Evidence {
                         "mixed mana-cast coverage"
                     );
                 }
-                self.casts
+                mana = self
+                    .casts
                     .get_or_insert_with(Default::default)
                     .add(value, rows)?;
             }
@@ -265,7 +282,7 @@ impl Evidence {
             self.totals.single_groups += counts.single_groups;
         }
         self.mode = Some(mode);
-        Ok(())
+        Ok(mana)
     }
 }
 
@@ -359,14 +376,17 @@ fn verify_rows(dir: &Path, trial: &Value, require: bool) -> Result<(usize, u64, 
                 let input = BufReader::new(File::open(dir.join(&file))?);
                 let count =
                     check_file(input, &header, game, &registered).with_context(|| file.clone())?;
-                evidence
+                if let Some(mana) = evidence
                     .add(
                         &game["plan_probe"]["trace"],
                         count,
                         &cmp["model"]["identity"]["encoder_version"],
                         require,
                     )
-                    .with_context(|| file)?;
+                    .with_context(|| file)?
+                {
+                    evidence.spread.note(table, mana);
+                }
                 games += 1;
                 decisions += u64::from(count);
             }
@@ -461,6 +481,9 @@ fn main() -> Result<()> {
             "Reported E11 cast opportunities {}",
             serde_json::to_string(&casts)?
         );
+        if casts.has_mana_cast() {
+            evidence.spread.report(&casts);
+        }
     }
     if args.frozen_root.is_some() {
         println!("Verified the frozen checkpoint, FP32 K2 export and exact catalog.");

@@ -3,14 +3,59 @@
 use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct ManaCast {
+pub(super) struct ManaCast {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    menus_with_match: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    menus_with_contrast: Option<u64>,
     casts_with_match: u64,
     unknown_copies: u64,
     unmatched_copies: u64,
     matched_copies: u64,
+}
+
+/// One table may contribute both seats and multiple deck lists.
+#[derive(Default)]
+pub(super) struct Spread {
+    tables: BTreeSet<usize>,
+    hits: BTreeSet<usize>,
+    contrasts: BTreeSet<usize>,
+    hit_games: usize,
+    contrast_games: usize,
+}
+
+impl Spread {
+    pub(super) fn note(&mut self, table: usize, game: ManaCast) {
+        self.tables.insert(table);
+        if game.casts_with_match > 0 {
+            self.hits.insert(table);
+            self.hit_games += 1;
+        }
+        if game.menus_with_contrast.is_some_and(|n| n > 0) {
+            self.contrasts.insert(table);
+            self.contrast_games += 1;
+        }
+    }
+
+    pub(super) fn report(&self, totals: &Totals) {
+        println!(
+            "Mana-value matches in {} games across {} of {} tables.",
+            self.hit_games,
+            self.hits.len(),
+            self.tables.len()
+        );
+        if totals.has_menus() {
+            println!(
+                "A known alternative without a match in the same menu in {} games across {} tables.",
+                self.contrast_games,
+                self.contrasts.len()
+            );
+        }
+    }
 }
 
 #[derive(Default, Deserialize, Serialize)]
@@ -41,6 +86,10 @@ fn partition(total: u64, parts: &[u64]) -> bool {
 impl Totals {
     pub(super) fn has_mana_cast(&self) -> bool {
         self.mana_cast.is_some()
+    }
+
+    pub(super) fn has_menus(&self) -> bool {
+        self.mana_cast.is_some_and(|m| m.menus_with_match.is_some())
     }
 
     fn check(&self, rows: u32) -> Result<()> {
@@ -98,11 +147,26 @@ impl Totals {
                 "inconsistent mana-cast partner counts"
             );
             check_matches(mana.casts_with_match, mana.matched_copies)?;
+            match (mana.menus_with_match, mana.menus_with_contrast) {
+                (Some(hits), Some(contrasts)) => ensure!(
+                    hits <= self.menus_with_hand_casts
+                        && hits <= mana.casts_with_match
+                        && (hits == 0) == (mana.casts_with_match == 0)
+                        && self.menus_with_hand_casts - hits
+                            <= self.legal_hand_casts - mana.casts_with_match
+                        && contrasts <= hits
+                        && contrasts <= mana.unmatched_copies
+                        && contrasts <= self.linked_creatures - mana.casts_with_match,
+                    "inconsistent mana-cast menus"
+                ),
+                (None, None) => (),
+                _ => anyhow::bail!("incomplete mana-cast menu counts"),
+            }
         }
         Ok(())
     }
 
-    pub(super) fn add(&mut self, value: &Value, rows: u32) -> Result<()> {
+    pub(super) fn add(&mut self, value: &Value, rows: u32) -> Result<Option<ManaCast>> {
         ensure!(
             value.is_object() && value.get("mana_cast").is_none_or(Value::is_object),
             "expected cast coverage objects"
@@ -110,12 +174,30 @@ impl Totals {
         let game: Self = serde_json::from_value(value.clone())?;
         game.check(rows)?;
         let mana_cast = if let Some(delta) = game.mana_cast {
+            ensure!(
+                ["menus_with_match", "menus_with_contrast"]
+                    .iter()
+                    .all(|key| value["mana_cast"].get(key).is_none_or(Value::is_u64)),
+                "invalid mana-cast menu count"
+            );
+            ensure!(
+                self.mana_cast.is_none() || self.has_menus() == game.has_menus(),
+                "mixed mana-cast menu coverage"
+            );
             let prior = self.mana_cast.unwrap_or_default();
             let sum = |a: u64, b: u64| {
                 a.checked_add(b)
                     .ok_or_else(|| anyhow::anyhow!("mana-cast count overflow"))
             };
             Some(ManaCast {
+                menus_with_match: delta
+                    .menus_with_match
+                    .map(|n| sum(prior.menus_with_match.unwrap_or_default(), n))
+                    .transpose()?,
+                menus_with_contrast: delta
+                    .menus_with_contrast
+                    .map(|n| sum(prior.menus_with_contrast.unwrap_or_default(), n))
+                    .transpose()?,
                 casts_with_match: sum(prior.casts_with_match, delta.casts_with_match)?,
                 unknown_copies: sum(prior.unknown_copies, delta.unknown_copies)?,
                 unmatched_copies: sum(prior.unmatched_copies, delta.unmatched_copies)?,
@@ -146,8 +228,61 @@ impl Totals {
             unmatched_entry_copies,
             matched_entry_copies,
         );
-        Ok(())
+        Ok(game.mana_cast)
     }
+}
+
+#[test]
+fn menu_contrasts_need_an_additional_linked_cast_and_a_known_miss() -> Result<()> {
+    let game = serde_json::to_value(Totals {
+        priority_menus: 1,
+        menus_with_hand_casts: 1,
+        legal_hand_casts: 3,
+        linked_creatures: 3,
+        partner_copies: 3,
+        unknown_entry_copies: 3,
+        mana_cast: Some(ManaCast {
+            casts_with_match: 2,
+            matched_copies: 2,
+            unmatched_copies: 1,
+            menus_with_match: Some(1),
+            menus_with_contrast: Some(1),
+            ..Default::default()
+        }),
+        ..Default::default()
+    })?;
+    let mut totals = Totals::default();
+    let mut spread = Spread::default();
+    for table in [0, 0, 1] {
+        spread.note(table, totals.add(&game, 1)?.unwrap());
+    }
+    assert_eq!(totals.mana_cast.unwrap().menus_with_match, Some(3));
+    assert_eq!(totals.mana_cast.unwrap().menus_with_contrast, Some(3));
+    assert_eq!((spread.hit_games, spread.hits.len()), (3, 2));
+    assert_eq!((spread.contrast_games, spread.contrasts.len()), (3, 2));
+    for (field, n) in [
+        ("menus_with_match", 0),
+        ("menus_with_match", 2),
+        ("menus_with_contrast", 2),
+        ("casts_with_match", 3),
+    ] {
+        let mut bad = game.clone();
+        bad["mana_cast"][field] = n.into();
+        assert!(totals.add(&bad, 1).is_err());
+    }
+    let mut bad = game.clone();
+    bad["mana_cast"]["unknown_copies"] = 1.into();
+    bad["mana_cast"]["unmatched_copies"] = 0.into();
+    assert!(totals.add(&bad, 1).is_err());
+    let mut bad = game.clone();
+    bad["linked_creatures"] = 2.into();
+    bad["unlinked_creatures"] = 1.into();
+    assert!(totals.add(&bad, 1).is_err());
+    let mut bad = game;
+    bad["mana_cast"]["menus_with_match"] = Value::Null;
+    bad["mana_cast"]["menus_with_contrast"] = Value::Null;
+    assert!(Totals::default().add(&bad, 1).is_err());
+    Ok(())
 }
 
 #[test]

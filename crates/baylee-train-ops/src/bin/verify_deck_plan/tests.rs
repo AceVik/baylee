@@ -24,6 +24,16 @@ fn mana_cast_coverage_is_optional_only_for_whole_trials() -> Result<()> {
     add(&mut report, &current)?;
     report.check_casts(&strict)?;
     assert!(add(&mut report, &legacy).is_err());
+    let menus = Args::try_parse_from(["verify_deck_plan", ".", "--require-mana-menus"])?;
+    assert!(report.check_casts(&menus).is_err());
+    let mut latest = current.clone();
+    latest["e11_cast_coverage"]["mana_cast"]["menus_with_match"] = json!(0);
+    latest["e11_cast_coverage"]["mana_cast"]["menus_with_contrast"] = json!(0);
+    assert!(add(&mut report, &latest).is_err());
+    let mut report = Evidence::default();
+    add(&mut report, &latest)?;
+    report.check_casts(&menus)?;
+    assert!(add(&mut report, &current).is_err());
     Ok(())
 }
 

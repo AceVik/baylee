@@ -1573,6 +1573,27 @@ threshold is a known miss. Compare each candidate before acting with
 the stack and counters in the eight controlled branches above. This
 field is separate from the four inputs of the candidate projection.
 
+For new E11 trials pass `--require-mana-menus` to `verify_deck_plan`.
+Within `e11_cast_coverage.mana_cast`, count a priority menu once if a
+linked creature spell has a known matching partner. A contrast requires
+another legal creature spell in that same menu with at least one known
+partner and zero known matches. An unknown interaction alone cannot
+supply the alternative. A spell with both a match and a miss counts
+only as a hit. Count games and table indices separately. Both seats and
+all deck lists share a table, so repeated hits in those games provide
+only one table of evidence. A contrast describes a choice the player
+could make. It says nothing about which choice was better. Older trials
+with only per-cast mana counts can still use `--require-mana-casts`.
+Keep one receipt version throughout a trial.
+
+The separate artifact probe covers pure artifacts with fixed mana costs.
+Its counts stay outside the creature totals. In the frozen E11 test,
+fix the direction for the mana-match column on the creature menu with
+Lurking Lizards before evaluating Darksteel Ingot and Jayemdae Tome.
+Measure the change in their logit difference for both hand orders.
+With Willow Elf as the control, both perturbations must leave the logits
+unchanged. This diagnostic uses no optimizer or game outcomes.
+
 Use `--require-frames` for new runs. The per-game `e11_bindings` receipt
 links each neural decision to the SHA-256 of its JSONL row without the
 newline. Only converted decisions have a frame digest and three strictly
