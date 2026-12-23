@@ -1,7 +1,7 @@
 //! What a conversion asks of a replay beside its frames.
 
 use super::search_roots::Roots4;
-use crate::features4::{EncodedCandidates4, SourceKind4, TeacherTarget4};
+use crate::features4::{EncodedCandidates4, EncodedState4, SourceKind4, TeacherTarget4};
 use baylee_engine::choice::Pending;
 
 /// The asks of one game's replay; the default asks nothing.
@@ -56,6 +56,8 @@ pub struct DecisionProbe<'a> {
     pub game_id: u32,
     /// The record's own number of the input that answered the question (`n`).
     pub input_n: u64,
+    /// Session decision clock before the answer. Settings do not advance it.
+    pub decision_seq: u64,
     /// The seat that answered.
     pub seat: u8,
     /// The seat's frame cursor, as `Step4::step_cursor`.
@@ -68,6 +70,10 @@ pub struct DecisionProbe<'a> {
     pub source: SourceKind4,
     /// The question.
     pub pending: &'a Pending,
+    /// The acting seat's view before answering. May contain private cards.
+    pub view: &'a baylee_view::PlayerView,
+    /// State encoded from that view, question and passive observation history.
+    pub state: &'a EncodedState4,
     /// The candidates the frame holds, in its order.
     pub cands: &'a EncodedCandidates4,
     /// The answer, as the frame holds it.
