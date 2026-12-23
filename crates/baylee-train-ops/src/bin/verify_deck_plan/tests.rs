@@ -2,6 +2,32 @@ use super::*;
 use std::io::Cursor;
 
 #[test]
+fn mana_cast_coverage_is_optional_only_for_whole_trials() -> Result<()> {
+    let strict = Args::try_parse_from(["verify_deck_plan", ".", "--require-mana-casts"])?;
+    let old = Args::try_parse_from(["verify_deck_plan", ".", "--require-casts"])?;
+    let (_, _, game) = frames();
+    let mut legacy = game["plan_probe"]["trace"].clone();
+    legacy["e11_cast_coverage"] = json!(casts::Totals::default());
+    let mut current = legacy.clone();
+    current["e11_cast_coverage"]["mana_cast"] = json!({
+        "casts_with_match":0,"unknown_copies":0,"unmatched_copies":0,"matched_copies":0
+    });
+    let add = |report: &mut Evidence, receipt: &Value| report.add(receipt, 2, &json!(11), true);
+    let mut report = Evidence::default();
+    assert!(report.check_casts(&strict).is_err());
+    add(&mut report, &legacy)?;
+    report.check_casts(&old)?;
+    assert!(report.check_casts(&strict).is_err());
+    assert!(json!(&report.casts).get("mana_cast").is_none());
+    assert!(add(&mut report, &current).is_err());
+    let mut report = Evidence::default();
+    add(&mut report, &current)?;
+    report.check_casts(&strict)?;
+    assert!(add(&mut report, &legacy).is_err());
+    Ok(())
+}
+
+#[test]
 fn cast_coverage_requires_frames_and_all_games() -> Result<()> {
     let mut report = Evidence::default();
     let mut receipt = json!({

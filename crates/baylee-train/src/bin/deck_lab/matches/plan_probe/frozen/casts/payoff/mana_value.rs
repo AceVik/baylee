@@ -81,6 +81,16 @@ fn play(plan: &Plan, preset: &GamePreset, partner: CardIndex, selected: CardInde
     assert_eq!(links.len(), 2);
     let counts = relations::mana_cast_counts(&links, menu.candidates.len());
     assert_eq!(counts.iter().flatten().count(), 2);
+    let mut coverage = relations::CastCoverage::default();
+    coverage.observe(&view, &pending, &state, &menu)?;
+    let totals = serde_json::to_value(coverage)?;
+    let matching = u64::from(partner == LURKING_LIZARDS);
+    assert_eq!(totals["partner_copies"], 2);
+    assert_eq!(totals["mana_cast"]["casts_with_match"], matching);
+    assert_eq!(totals["mana_cast"]["matched_copies"], matching);
+    assert_eq!(totals["mana_cast"]["unmatched_copies"], 2 - matching);
+    assert_eq!(totals["mana_cast"]["unknown_copies"], 0);
+    assert_eq!(totals["matched_entry_copies"], 0);
     assert_eq!(before.counter_count(PLUS_ONE), 0);
     let mut choice = None;
     for (spell, (incoming, value)) in spells.iter().zip([(CENTAUR_COURSER, 3), (GIANT_SPIDER, 4)]) {

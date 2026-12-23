@@ -4,6 +4,15 @@ use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+#[derive(Clone, Copy, Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct ManaCast {
+    casts_with_match: u64,
+    unknown_copies: u64,
+    unmatched_copies: u64,
+    matched_copies: u64,
+}
+
 #[derive(Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Totals {
@@ -21,6 +30,8 @@ pub(super) struct Totals {
     unknown_entry_copies: u64,
     unmatched_entry_copies: u64,
     matched_entry_copies: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mana_cast: Option<ManaCast>,
 }
 
 fn partition(total: u64, parts: &[u64]) -> bool {
@@ -28,6 +39,10 @@ fn partition(total: u64, parts: &[u64]) -> bool {
 }
 
 impl Totals {
+    pub(super) fn has_mana_cast(&self) -> bool {
+        self.mana_cast.is_some()
+    }
+
     fn check(&self, rows: u32) -> Result<()> {
         ensure!(
             self.priority_menus <= u64::from(rows)
@@ -58,10 +73,7 @@ impl Totals {
                 ),
             "inconsistent cast partner counts"
         );
-        for (casts, copies) in [
-            (self.casts_with_shared_type, self.shared_type_copies),
-            (self.casts_with_entry_match, self.matched_entry_copies),
-        ] {
+        let check_matches = |casts: u64, copies: u64| -> Result<()> {
             ensure!(
                 casts <= self.linked_creatures
                     && casts <= copies
@@ -69,16 +81,52 @@ impl Totals {
                     && copies <= self.partner_copies - (self.linked_creatures - casts),
                 "inconsistent matching cast counts"
             );
+            Ok(())
+        };
+        check_matches(self.casts_with_shared_type, self.shared_type_copies)?;
+        check_matches(self.casts_with_entry_match, self.matched_entry_copies)?;
+        if let Some(mana) = self.mana_cast {
+            ensure!(
+                partition(
+                    self.partner_copies,
+                    &[
+                        mana.unknown_copies,
+                        mana.unmatched_copies,
+                        mana.matched_copies,
+                    ]
+                ),
+                "inconsistent mana-cast partner counts"
+            );
+            check_matches(mana.casts_with_match, mana.matched_copies)?;
         }
         Ok(())
     }
 
     pub(super) fn add(&mut self, value: &Value, rows: u32) -> Result<()> {
+        ensure!(
+            value.is_object() && value.get("mana_cast").is_none_or(Value::is_object),
+            "expected cast coverage objects"
+        );
         let game: Self = serde_json::from_value(value.clone())?;
         game.check(rows)?;
+        let mana_cast = if let Some(delta) = game.mana_cast {
+            let prior = self.mana_cast.unwrap_or_default();
+            let sum = |a: u64, b: u64| {
+                a.checked_add(b)
+                    .ok_or_else(|| anyhow::anyhow!("mana-cast count overflow"))
+            };
+            Some(ManaCast {
+                casts_with_match: sum(prior.casts_with_match, delta.casts_with_match)?,
+                unknown_copies: sum(prior.unknown_copies, delta.unknown_copies)?,
+                unmatched_copies: sum(prior.unmatched_copies, delta.unmatched_copies)?,
+                matched_copies: sum(prior.matched_copies, delta.matched_copies)?,
+            })
+        } else {
+            None
+        };
         macro_rules! accumulate {
             ($($field:ident),+ $(,)?) => {
-                Self { $($field: self.$field.checked_add(game.$field)
+                Self { mana_cast, $($field: self.$field.checked_add(game.$field)
                     .ok_or_else(|| anyhow::anyhow!("cast count overflow for {}", stringify!($field)))?),+ }
             }
         }
@@ -121,6 +169,33 @@ fn check_cast_and_copy_denominators_before_summing() -> Result<()> {
     totals.add(&game, 2)?;
     assert_eq!(totals.legal_hand_casts, 6);
     assert_eq!(totals.unknown_entry_copies, 4);
+    let mut mana = game.clone();
+    mana["mana_cast"] = serde_json::json!({
+        "casts_with_match":1,"unknown_copies":1,"unmatched_copies":1,"matched_copies":2
+    });
+    let mut joint = Totals::default();
+    joint.add(&mana, 2)?;
+    joint.add(&mana, 2)?;
+    assert_eq!(joint.mana_cast.unwrap().matched_copies, 4);
+    for (field, n) in [
+        ("casts_with_match", 0),
+        ("casts_with_match", 3),
+        ("unknown_copies", u64::MAX),
+        ("unmatched_copies", 0),
+        ("extra", 0),
+    ] {
+        let mut bad = mana.clone();
+        bad["mana_cast"][field] = n.into();
+        assert!(joint.add(&bad, 2).is_err(), "{field}");
+    }
+    for invalid in [
+        Value::Null,
+        serde_json::json!({"matched_copies":2}),
+        serde_json::json!([1, 1, 1, 2]),
+    ] {
+        mana["mana_cast"] = invalid;
+        assert!(joint.add(&mana, 2).is_err());
+    }
     assert!(totals.add(&game, 1).is_err());
     for (field, n) in [
         ("unmatched_entry_copies", 1),
