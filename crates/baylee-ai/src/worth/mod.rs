@@ -3120,7 +3120,8 @@ impl HeuristicAgent {
             Effect::Cipher => 200,
             Effect::CipherCastEncoded => 280,
             Effect::Champion { .. } => -120,
-            Effect::ReturnChampioned => 150,
+            // The granted ability is a free spell for every hit, if there are hits.
+            Effect::ReturnChampioned | Effect::GrantAboutRemembered { .. } => 150,
             Effect::SoulbondPair { .. } => 80,
             Effect::TurnFaceUp { .. } => subject.map_or(80, |o| {
                 if self.hostile(o.controller, me) {
@@ -3878,8 +3879,6 @@ impl HeuristicAgent {
             | Effect::MoveRemembered(_)
             | Effect::LinkPermanent { .. }
             | Effect::ExileChosenFromHandWithSourceAndCast(_) => 0,
-            // A free spell for every hit, if there are hits.
-            Effect::GrantAboutRemembered { .. } => 150,
             _ => return None,
         })
     }

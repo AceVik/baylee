@@ -19,9 +19,12 @@ fn its_hit_wakes_the_creatures_its_controller_owns() {
     let bay = kit::obj(&e, P0, BAY);
     let [angel, my_bolt] = [ANGEL, BOLT].map(|card| kit::into_graveyard(&mut e, P0, card));
     let [bears, their_bolt] = [BEARS, BOLT].map(|card| kit::into_graveyard(&mut e, P1, card));
-    let is_creature = |e: &Engine<RegistryLookup>| {
-        let object = e.state().object(bay).unwrap();
-        object.characteristics().types.contains(TypeSet::CREATURE)
+    let creature_and_flying = |e: &Engine<RegistryLookup>| {
+        let bay = e.state().object(bay).unwrap().characteristics();
+        (
+            bay.types.contains(TypeSet::CREATURE),
+            bay.keywords.contains(KeywordSet::FLYING),
+        )
     };
 
     activate(&mut e, P0, BAY, 0);
@@ -37,21 +40,31 @@ fn its_hit_wakes_the_creatures_its_controller_owns() {
         [Zone::Exile; 2]
     );
 
+    kit::next_main(&mut e, P0);
+    activate(&mut e, P0, BAY, 0);
+    assert_eq!(kit::card_choice(&mut e), (P1, vec![their_bolt]));
+    kit::choose(&mut e, &[their_bolt]);
+    assert_eq!(kit::card_choice(&mut e), (P0, vec![my_bolt]));
+    kit::choose(&mut e, &[my_bolt]);
+    kit::settle(&mut e);
+
     kit::set_counters(&mut e, bay, CounterKind::Charge, 7);
     kit::next_main(&mut e, P1);
-    assert!(!is_creature(&e));
+    assert_eq!(creature_and_flying(&e), (false, false));
     kit::set_counters(&mut e, bay, CounterKind::Charge, 8);
     kit::next_main(&mut e, P0);
-    assert!(is_creature(&e));
+    assert_eq!(creature_and_flying(&e), (true, true));
     kit::attack(&mut e, &[bay]);
     kit::through_combat(&mut e);
     assert_eq!(kit::life(&e, P1), 17);
     assert_eq!(kit::obj(&e, P0, ANGEL), angel);
-    assert_eq!(
-        kit::zone_of(&e, bears),
-        Zone::Exile,
-        "it is the opponent's card"
-    );
+    for (card, why) in [
+        (bears, "their card"),
+        (their_bolt, "their card"),
+        (my_bolt, "no creature"),
+    ] {
+        assert_eq!(kit::zone_of(&e, card), Zone::Exile, "{why}");
+    }
 }
 
 /// "You may": and an opponent without a graveyard is not asked.
