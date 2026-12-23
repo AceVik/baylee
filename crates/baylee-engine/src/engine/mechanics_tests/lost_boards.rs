@@ -171,7 +171,7 @@ fn an_empty_hand_may_be_discarded_for_a_new_one() {
         .state()
         .zones
         .list(ZoneLocation::Hand(them()))
-        .to_vec();
+        .clone();
     for card in held {
         engine
             .state

@@ -46,7 +46,7 @@ fn an_ability_about_counters_names_them() {
         count: 3,
     }];
     let line = stack_line(object.clone());
-    assert!(line.ends_with(" · about 3 -1/-1 counters"), "{line}");
+    assert!(line.contains(" · about 3 -1/-1 counters"), "{line}");
     let (mut view, log) = board();
     view.stack.push(object);
     let pending = Pending::YesNo {

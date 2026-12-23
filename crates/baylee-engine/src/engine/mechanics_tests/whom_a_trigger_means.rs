@@ -119,16 +119,15 @@ fn an_attack_on_somebody_else_is_no_attack_on_you() {
     }
 }
 
-/// "Whenever a creature an opponent controls enters, this deals 1 damage to
-/// that player": the opponent who had it enter, whoever has the creature by
-/// then.
+/// "Whenever a creature an opponent controls enters, that player loses 1
+/// life": the opponent who had it enter, whoever has the creature by then.
 #[test]
 fn that_player_is_who_had_the_creature_enter() {
-    static BURNS_THAT_PLAYER: &[AbilityDef] = &[triggered!(
+    static BLEEDS_THAT_PLAYER: &[AbilityDef] = &[triggered!(
         Trigger::EntersBattlefield(&Filter::OPPONENT_CREATURE),
-        &[Effect::DealDamageToPlayer {
+        &[Effect::LoseLife {
             amount: Amount::Fixed(1),
-            who: PlayerRel::ControllerOfEvent,
+            target: PlayerRel::ControllerOfEvent,
         }],
     )];
     static TAKES_IT: &[AbilityDef] = &[spell!(
@@ -144,7 +143,7 @@ fn that_player_is_who_had_the_creature_enter() {
     let third = PlayerId::new(2);
     let now = baylee_core::preset::RULES_REVISION;
     // COMPAT(rules_revision 6): below it, whoever had the creature by then.
-    for (revision, taken, burnt) in [
+    for (revision, taken, bled) in [
         (now, false, them()),
         (now, true, them()),
         (5, false, them()),
@@ -153,7 +152,7 @@ fn that_player_is_who_had_the_creature_enter() {
         let mut engine = bench_at(
             revision,
             99_891,
-            vec![watcher(BURNS_THAT_PLAYER), bear(), instant(TAKE, TAKES_IT)],
+            vec![watcher(BLEEDS_THAT_PLAYER), bear(), instant(TAKE, TAKES_IT)],
             [
                 Seat::with(&[WATCH]),
                 Seat::default().holding(&[BEAR]),
@@ -176,7 +175,7 @@ fn that_player_is_who_had_the_creature_enter() {
         let holds_it = engine.state().object(bear).unwrap().controller;
         assert_eq!(holds_it, if taken { third } else { them() });
         for seat in [me(), them(), third] {
-            let left = 20 - i32::from(seat == burnt);
+            let left = 20 - i32::from(seat == bled);
             assert_eq!(life(&engine, seat), left, "{revision} {taken} {seat:?}");
         }
     }

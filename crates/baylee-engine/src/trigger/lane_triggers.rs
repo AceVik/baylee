@@ -281,9 +281,6 @@ fn goes_on_about_the_counters(ability: &AbilityDef) -> bool {
 /// "that player" is that opponent, whoever controls the permanent by the time
 /// the ability resolves. The event named a player (CR 603.2); only a card that
 /// said "its controller" would ask the permanent as it resolves (CR 608.2h).
-///
-/// COMPAT(rules_revision 6): below it the ability kept no such player, and
-/// "that player" was who controlled the permanent as it resolved.
 pub(super) fn entered_under(
     trigger: &Trigger,
     entry: &JournalEntry,
@@ -300,6 +297,8 @@ pub(super) fn entered_under(
     else {
         return None;
     };
+    // COMPAT(rules_revision 6): below it the ability kept no such player, and
+    // "that player" was who controlled the permanent as it resolved.
     if state.rules_revision < 6 || !is_an_opponents(filter) {
         return None;
     }

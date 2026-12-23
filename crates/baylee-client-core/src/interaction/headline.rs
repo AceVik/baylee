@@ -303,7 +303,8 @@ impl Prompt {
                 let counters: Vec<_> = counters
                     .iter()
                     .map(|entry| {
-                        view_counter_label_counted(entry.kind, lang, usize::from(entry.count))
+                        let n = usize::from(entry.count);
+                        format!("{n} {}", view_counter_label_counted(entry.kind, lang, n))
                     })
                     .collect();
                 let question = Phrase::UseTheOptionalAbility.text(lang);
