@@ -125,7 +125,11 @@ impl Drive {
         Ok(())
     }
 
-    fn order(&mut self, line: &str) -> Result<String> {
+    pub(super) const fn server(&self) -> &Server {
+        &self.server
+    }
+
+    pub(super) fn order(&mut self, line: &str) -> Result<String> {
         let (what, rest) = line.split_once(' ').unwrap_or((line, ""));
         let rest = rest.trim();
         let words: Vec<&str> = rest.split_whitespace().collect();

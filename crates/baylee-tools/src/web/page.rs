@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 use anyhow::{Context, Result, ensure};
 use serde_json::Value;
 
+use super::table::Table;
 use crate::site::serve::{file, mime};
 
 /// The longest body a request here has any reason to carry.
@@ -27,6 +28,10 @@ struct Seen {
     cookies: usize,
     /// The next code is answered `429`.
     full: bool,
+    /// What was asked of the real gateway, and what it answered.
+    asked: Vec<(String, u16)>,
+    /// The last game's socket.
+    table: Table,
 }
 
 /// The cookie a sign-in sets, as the gateway spells it on plain http.
@@ -145,6 +150,32 @@ impl Server {
         seen.full = true;
     }
 
+    /// What was asked of the real gateway, with its answers.
+    pub(super) fn asked(&self) -> Vec<String> {
+        self.seen(|seen| {
+            let said = seen.asked.iter();
+            said.map(|(what, answer)| format!("{what} {answer}"))
+                .collect()
+        })
+    }
+
+    /// How often the gateway did what `pattern` asks: `POST /games/*/start`,
+    /// where a star is any one part of the path.
+    pub(super) fn answered(&self, pattern: &str) -> usize {
+        self.seen(|seen| {
+            let done = seen
+                .asked
+                .iter()
+                .filter(|(_, answer)| (200..300).contains(answer));
+            done.filter(|(what, _)| is_like(what, pattern)).count()
+        })
+    }
+
+    /// What the last game's socket told the page.
+    pub(super) fn table<T>(&self, read: impl FnOnce(&Table) -> T) -> T {
+        self.seen(|seen| read(&seen.table))
+    }
+
     /// Every sign-in the gateway was asked to finish.
     pub(super) fn signed_in(&self) -> Vec<Value> {
         self.seen(|seen| seen.signed_in.clone())
@@ -187,7 +218,7 @@ impl Site {
         if let Some(gateway) = self.gateway
             && !path.starts_with("/play")
         {
-            return hand_on(stream, gateway, head, &body);
+            return self.hand_on(stream, gateway, head, &body);
         }
         match path.strip_prefix("/play") {
             // A page of the same origin that loads nothing.
@@ -287,25 +318,75 @@ fn part(wanted: &str, length: usize) -> Option<(usize, usize)> {
     (from <= to).then_some((from, to))
 }
 
-/// One request to the real gateway and its answer back, sockets included. The
-/// connection carries nothing after it, so the next one is looked at again.
-fn hand_on(stream: &TcpStream, gateway: SocketAddr, mut head: String, body: &[u8]) -> Result<()> {
-    if !head.to_ascii_lowercase().contains("\nupgrade:") {
-        head.push_str("Connection: close\r\n");
+impl Site {
+    /// One request to the real gateway and its answer back, sockets included.
+    /// The connection carries nothing after it, so the next one is looked at
+    /// again.
+    fn hand_on(
+        &self,
+        stream: &TcpStream,
+        gateway: SocketAddr,
+        mut head: String,
+        body: &[u8],
+    ) -> Result<()> {
+        let what = asked_for(&head);
+        let game = is_like(&what, "GET /games/*/ws");
+        if game {
+            self.seen.lock().expect("nothing panics holding it").table = Table::default();
+        }
+        if !head.to_ascii_lowercase().contains("\nupgrade:") {
+            head.push_str("Connection: close\r\n");
+        }
+        head.push_str("\r\n");
+        let mut there = TcpStream::connect(gateway)?;
+        there.write_all(head.as_bytes())?;
+        there.write_all(body)?;
+        let (mut from, mut to) = (stream.try_clone()?, there.try_clone()?);
+        std::thread::spawn(move || {
+            let _ = std::io::copy(&mut from, &mut to);
+            let _ = to.shutdown(std::net::Shutdown::Write);
+        });
+        let (mut back, mut part, mut first) = (stream, vec![0; 64 * 1024], true);
+        while let Ok(length @ 1..) = there.read(&mut part) {
+            let part = &part[..length];
+            // Told to the page first: what is known here it can already act on.
+            let gone = back.write_all(part).is_err();
+            let mut seen = self.seen.lock().expect("nothing panics holding it");
+            if std::mem::take(&mut first) {
+                seen.asked.push((what.clone(), answer(part)));
+            }
+            if game {
+                seen.table.hear(part);
+            }
+            drop(seen);
+            if gone {
+                break;
+            }
+        }
+        let _ = stream.shutdown(std::net::Shutdown::Both);
+        Ok(())
     }
-    head.push_str("\r\n");
-    let mut there = TcpStream::connect(gateway)?;
-    there.write_all(head.as_bytes())?;
-    there.write_all(body)?;
-    let (mut from, mut to) = (stream.try_clone()?, there.try_clone()?);
-    std::thread::spawn(move || {
-        let _ = std::io::copy(&mut from, &mut to);
-        let _ = to.shutdown(std::net::Shutdown::Write);
-    });
-    let mut back = stream;
-    let _ = std::io::copy(&mut there, &mut back);
-    let _ = stream.shutdown(std::net::Shutdown::Both);
-    Ok(())
+}
+
+/// `POST /decks` of a request's first line; what follows a `?` stays out.
+fn asked_for(head: &str) -> String {
+    let mut words = head.split_ascii_whitespace();
+    let (how, target) = (words.next().unwrap_or(""), words.next().unwrap_or("/"));
+    format!("{how} {}", target.split('?').next().unwrap_or("/"))
+}
+
+/// The status in an answer's first line, 0 for none.
+fn answer(head: &[u8]) -> u16 {
+    let line = head.split(|byte| *byte == b'\r').next().unwrap_or(&[]);
+    let line = String::from_utf8_lossy(line);
+    let status = line.split(' ').nth(1);
+    status.and_then(|status| status.parse().ok()).unwrap_or(0)
+}
+
+fn is_like(what: &str, pattern: &str) -> bool {
+    let (what, pattern) = (what.split('/'), pattern.split('/'));
+    what.clone().count() == pattern.clone().count()
+        && what.zip(pattern).all(|(a, b)| b == "*" || a == b)
 }
 
 fn send(mut stream: &TcpStream, status: &str, kind: &str, more: &str, body: &[u8]) -> Result<()> {
@@ -321,6 +402,17 @@ fn send(mut stream: &TcpStream, status: &str, kind: &str, more: &str, body: &[u8
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_request_is_known_by_its_method_and_path() {
+        let asked = asked_for("POST /lobby/games/01a2/start?x=1 HTTP/1.1\r\nHost: h\r\n");
+        assert_eq!(asked, "POST /lobby/games/01a2/start");
+        assert!(is_like(&asked, "POST /lobby/games/*/start"));
+        assert!(!is_like(&asked, "POST /lobby/games"));
+        assert!(!is_like(&asked, "GET /lobby/games/*/start"));
+        assert_eq!(answer(b"HTTP/1.1 201 Created\r\nA: b\r\n\r\n"), 201);
+        assert_eq!(answer(b""), 0);
+    }
 
     #[test]
     fn a_part_of_a_file_stays_inside_it() {

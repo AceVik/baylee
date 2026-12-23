@@ -13643,6 +13643,13 @@ has no route under `/play` and a test keeps it so
   nowhere, that one tab plays, and that a phone is asked before it downloads
   anything while a desktop is not. The release runs it before the server
   package is packed (`server-package` in `ci.yml`).
+- **The first turns.** `cargo tools web play <dist> --gateway 127.0.0.1:PORT`
+  plays them on a test gateway of this machine that takes guests: a guest signs
+  in, takes a starter deck, opens a table with three house players and passes
+  until turn 5. It believes no press: each step has to lead to its request, and
+  the game is followed by the views its socket brings the page. An error in the
+  console, a file the build does not hold, a refusal at the table or the clock
+  (`--seconds`) fails it, with a picture of where it stood.
 
 ## On a phone
 
