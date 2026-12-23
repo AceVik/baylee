@@ -2474,6 +2474,16 @@ pub(super) fn players_of(
                     .and_then(|id| state.object_or_departed(id))
                     .map(|o| o.owner)
             })
+            // A token that left is no more by now, and whose it was is known
+            // as it last was (CR 111.7, 608.2h).
+            // COMPAT(rules_revision 6): below it nobody was found.
+            .or_else(|| {
+                let (version, _) =
+                    event_object_identity(state, res).filter(|_| state.rules_revision >= 6)?;
+                state
+                    .damage_source(res.event_object?, Some(version))
+                    .map(|o| o.owner)
+            })
             .filter(|p| !state.has_left(*p))
             .into_iter()
             .collect(),

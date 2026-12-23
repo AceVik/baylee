@@ -185,7 +185,8 @@ pub struct SubjectContext {
         Option<(Option<baylee_core::ids::PlayerId>, Option<u32>)>,
     /// Whom a creature this resolution puts onto the battlefield attacking
     /// attacks (`Effect::AttacksWhom`): the player, if they are still in the
-    /// game, and whether a planeswalker they control will do.
+    /// game, and whether a planeswalker they control will do. Kept until the
+    /// instruction it is said of is done.
     pub(super) attacks_whom: Option<(Option<baylee_core::ids::PlayerId>, bool)>,
     /// How many coins of one instruction are still to be flipped, kept only
     /// while something watches for what is left to chance.

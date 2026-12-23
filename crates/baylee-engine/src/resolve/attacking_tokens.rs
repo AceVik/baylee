@@ -54,6 +54,7 @@ pub(super) fn start(
     tokens: Vec<ObjectId>,
 ) -> Option<Pending> {
     if tokens.is_empty() || !enters_attacking(state, res.controller) {
+        said_whom(res);
         return None;
     }
     ask(
@@ -79,6 +80,7 @@ pub(super) fn start_for_active(
 ) -> Option<Pending> {
     let active = state.turn.active;
     if creatures.is_empty() || state.has_left(active) || !enters_attacking(state, active) {
+        said_whom(res);
         return None;
     }
     let eligible: Vec<ObjectId> = creatures
@@ -98,6 +100,7 @@ pub(super) fn start_for_active(
         })
         .collect();
     if eligible.is_empty() {
+        said_whom(res);
         return None;
     }
     ask(
@@ -222,7 +225,16 @@ fn ask(state: &mut GameState, res: &mut Resolution, mut tokens: Tokens) -> Optio
         });
     }
     join_combat(state, &tokens);
+    said_whom(res);
     None
+}
+
+/// "… attacking that player" is said of one instruction. The next one of the
+/// same ability that puts something onto the battlefield attacking says whom
+/// for itself, or leaves it to its controller (CR 508.4).
+// lane triggers2
+const fn said_whom(res: &mut Resolution) {
+    res.subject.attacks_whom = None;
 }
 
 /// The placed tokens become attacking creatures, each attacking what was

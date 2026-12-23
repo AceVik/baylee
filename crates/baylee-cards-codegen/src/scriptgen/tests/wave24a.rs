@@ -928,6 +928,25 @@ fn w20_divided_counters_and_modal_refusals() {
         ));
         assert!(read.abilities[0].contains(says), "{:?}", read.abilities);
     }
+
+    // The damage shape of the same trigger: both modes are there, and the
+    // damage goes to each opponent, not to a target nobody chose.
+    let read = read_w24(
+        "Name:ModalTriggerTwo\nManaCost:3 R\nTypes:Creature\nPT:3/3\n\
+         T:Mode$ ChangesZone | Origin$ Any | Destination$ Battlefield | ValidCard$ Card.Self | Execute$ TrigCharm\n\
+         SVar:TrigCharm:DB$ Charm | CharmNum$ 2 | Choices$ DBDmg,DBDraw\n\
+         SVar:DBDmg:DB$ DealDamage | Defined$ Opponent | NumDmg$ 2\n\
+         SVar:DBDraw:DB$ Draw | Defined$ You | NumCards$ 1",
+    );
+    let line = &read.abilities[0];
+    for says in [
+        "TriggerModes::exactly(Amount::Fixed(2))",
+        "target: TargetSpec::Player(PlayerRel::Opponent)",
+        "Effect::draw(1)",
+    ] {
+        assert!(line.contains(says), "{says}: {line}");
+    }
+    assert!(!line.contains("TargetReq"), "{line}");
 }
 
 /// "Exile target card from a graveyard. If it was a permanent card, put a

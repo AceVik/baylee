@@ -31,21 +31,7 @@ impl GameState {
         if cycling {
             self.note_deed(player, TurnDeed::Cycle);
         }
-        if matches!(
-            ability,
-            Some(
-                AbilityDef::Activated {
-                    zone: ActivationZone::Graveyard,
-                    ..
-                } | AbilityDef::ActivatedConditional {
-                    zone: ActivationZone::Graveyard,
-                    ..
-                } | AbilityDef::ModalActivated {
-                    zone: ActivationZone::Graveyard,
-                    ..
-                }
-            )
-        ) {
+        if ability.and_then(AbilityDef::activation_zone) == Some(ActivationZone::Graveyard) {
             self.note_deed(player, TurnDeed::ActivateInGraveyard);
         }
     }

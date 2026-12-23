@@ -272,6 +272,12 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   "whenever you gain or lose life") is one ability with one limit. Before,
 ///   each event had an ability and a limit of its own. Both cards keep their
 ///   old definition in `crates/cards/src/legacy`.
+///   A card an instruction puts onto the battlefield is "it" in the rest of the
+///   sentence also while something about its entry is still to be settled
+///   (Vivien's Invocation beside Winding Constrictor; before, the damage was
+///   the power of the card before it entered, without Gaea's Anthem), and the
+///   owner of a token that is no more is still known (Dead Man's Chest on a
+///   token; before, no card was exiled).
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

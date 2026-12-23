@@ -184,21 +184,29 @@ pub fn follower(ability: &AbilityDef, reading: &Reading<'_>) -> Option<Follower>
     let AbilityDef::Triggered { trigger, .. } = ability else {
         return None;
     };
-    let wakes = match trigger.events().first()? {
-        Trigger::EntersBattlefield(_) | Trigger::EntersBattlefieldFromGraveyardOrCast(_) => {
-            Stuff::BOARD
-        }
-        Trigger::Draws(PlayerRel::You) => Stuff::HAND,
-        Trigger::GainsLife(PlayerRel::You) => Stuff::LIFE,
-        Trigger::CountersPlaced { .. }
-        | Trigger::CountersPut { .. }
-        | Trigger::CountersPutTogether { .. } => Stuff::COUNTERS,
-        // A card's own way there is told in the graveyard, not from here.
-        Trigger::PutIntoGraveyard { filter, .. } if !matches!(filter, Filter::This) => {
-            Stuff::GRAVEYARD
-        }
-        _ => return None,
-    };
+    // An ability of two events ("whenever this creature enters or attacks") is
+    // woken by each of them that a trigger can bring about.
+    let mut wakes = Stuff::default();
+    for event in trigger.events() {
+        wakes.add(match event {
+            Trigger::EntersBattlefield(_) | Trigger::EntersBattlefieldFromGraveyardOrCast(_) => {
+                Stuff::BOARD
+            }
+            Trigger::Draws(PlayerRel::You) => Stuff::HAND,
+            Trigger::GainsLife(PlayerRel::You) => Stuff::LIFE,
+            Trigger::CountersPlaced { .. }
+            | Trigger::CountersPut { .. }
+            | Trigger::CountersPutTogether { .. } => Stuff::COUNTERS,
+            // A card's own way there is told in the graveyard, not from here.
+            Trigger::PutIntoGraveyard { filter, .. } if !matches!(filter, Filter::This) => {
+                Stuff::GRAVEYARD
+            }
+            _ => Stuff::default(),
+        });
+    }
+    if wakes == Stuff::default() {
+        return None;
+    }
     let facts = of_ability(ability, reading);
     facts.known().then_some(Follower { wakes, facts })
 }
