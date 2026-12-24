@@ -202,3 +202,74 @@ fn static_only_costs_keep_the_difference_between_equal_and_unknown() -> Result<(
     );
     Ok(())
 }
+
+#[test]
+fn unchanged_white_constraint_can_hide_better_blue_draws() -> Result<()> {
+    use baylee_core::generated::index::{
+        AZORIUS_CHARM as CHARM, ISLAND, MOUNTAIN, TOLABOW_LOCH_RASCAL as TOLABOW, WASTES,
+    };
+    let rest = Counts::from([(CHARM, 1), (WASTES, 93)]);
+    let result = contrast(&rest, 5, &[TOLABOW], Rule::Even, MOUNTAIN, ISLAND)?;
+    assert_eq!(
+        result.main[&CHARM],
+        Effect::Measured {
+            reserve: Ordering::Equal,
+            draws: Direction::Gain
+        }
+    );
+    assert_eq!(
+        result.command[&TOLABOW],
+        Effect::Measured {
+            reserve: Ordering::Greater,
+            draws: Direction::Gain
+        }
+    );
+    // With Charm set aside, each additional hit includes the Plains
+    // and the new Island but excludes the original Island. The rest
+    // of the sample is drawn from 98 - 3 physical copies.
+    let report = assess(&rest, 5, "commander", &[TOLABOW], Rule::Even)?.unwrap();
+    let swap = report
+        .alternatives
+        .iter()
+        .find(|alt| alt.exchange.removed == MOUNTAIN && alt.exchange.added == ISLAND)
+        .unwrap();
+    let (Window::Fixed { counts: old, .. }, Window::Fixed { counts: new, .. }) =
+        (report.windows[&CHARM], swap.windows[&CHARM])
+    else {
+        anyhow::bail!("missing Charm windows")
+    };
+    let choose_five = 95_u128 * 94 * 93 * 92 * 91 / 120;
+    let choose_six = choose_five * 90 / 6;
+    for ((before, after), extra) in old.into_iter().zip(new).zip([choose_five, choose_six]) {
+        assert_eq!(after, (before.0 + extra, before.1));
+    }
+    Ok(())
+}
+
+#[test]
+fn losing_the_third_island_hurts_a_six_mana_leader_despite_a_red_gain() -> Result<()> {
+    use baylee_core::generated::index::{
+        COUNTERSPELL, ISLAND, LIGHTNING_BOLT as BOLT, MOUNTAIN, NIV_MIZZET_PARUN as NIV, WASTES,
+    };
+    let rest = Counts::from([(COUNTERSPELL, 1), (BOLT, 1), (WASTES, 91)]);
+    let result = contrast(&rest, 6, &[NIV], Rule::Even, ISLAND, MOUNTAIN)?;
+    assert_eq!(
+        result.command[&NIV],
+        Effect::StaticOnly(Some(Ordering::Less))
+    );
+    assert_eq!(
+        result.main[&COUNTERSPELL],
+        Effect::Measured {
+            reserve: Ordering::Less,
+            draws: Direction::Loss
+        }
+    );
+    assert_eq!(
+        result.main[&BOLT],
+        Effect::Measured {
+            reserve: Ordering::Greater,
+            draws: Direction::Gain
+        }
+    );
+    Ok(())
+}
