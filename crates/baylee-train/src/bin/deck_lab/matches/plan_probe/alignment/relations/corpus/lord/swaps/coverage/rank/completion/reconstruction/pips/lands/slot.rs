@@ -3,6 +3,7 @@
 use super::{BASICS, BTreeMap, CardIndex, Main, Result, ensure};
 use baylee_cards::formats::{self, Shape};
 
+mod package;
 mod projection;
 mod survey;
 

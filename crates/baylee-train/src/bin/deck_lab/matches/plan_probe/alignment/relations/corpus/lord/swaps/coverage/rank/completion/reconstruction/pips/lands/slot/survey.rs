@@ -30,7 +30,7 @@ fn classify(slot: &Slot, answer: CardIndex) -> Class {
     }
 }
 
-fn shape(format: &str) -> Result<Option<Shape>> {
+pub(super) fn shape(format: &str) -> Result<Option<Shape>> {
     Ok(match format {
         "commander" => Some(Shape::Commander),
         "constructed" => Some(Shape::Constructed),
