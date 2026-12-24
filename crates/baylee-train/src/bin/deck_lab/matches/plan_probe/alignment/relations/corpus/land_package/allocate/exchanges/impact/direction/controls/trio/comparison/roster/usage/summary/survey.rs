@@ -120,14 +120,14 @@ fn admit<'a>(decks: &[&'a TrainingMain]) -> Result<Vec<Choice<'a>>> {
 
 // Validate the full partition first. Expose only stripped Highlander
 // choices to the sibling registration experiment, never historical fills.
-pub(in super::super::super) fn highlander_choices(
-    decks: &[&TrainingMain],
-) -> Result<Vec<(u64, Counts, u32)>> {
+pub(in super::super::super) fn highlander_choices<'a>(
+    decks: &[&'a TrainingMain],
+) -> Result<Vec<(&'a str, u64, Counts, u32)>> {
     let mut out = Vec::new();
     for entry in admit(decks)? {
         if entry.format == baylee_cards::formats::HIGHLANDER {
             ensure!(entry.leaders.is_empty());
-            out.push((entry.family, entry.rest, entry.places));
+            out.push((entry.id, entry.family, entry.rest, entry.places));
         }
     }
     Ok(out)
@@ -156,13 +156,16 @@ fn learning_trio_usage() -> Result<()> {
 }
 
 #[cfg(test)]
+pub(in super::super::super) use tests::synthetic as synthetic_learning;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use baylee_core::generated::index::{
         KRENKO_MOB_BOSS, LIGHTNING_BOLT, MOUNTAIN, NIV_MIZZET_PARUN, WASTES,
     };
 
-    fn synthetic() -> Vec<TrainingMain> {
+    pub(in super::super::super::super) fn synthetic() -> Vec<TrainingMain> {
         let mut rows = Vec::new();
         for (format, n, slots, size, repeat) in [
             ("commander", 19, 0, 99, false),

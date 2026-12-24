@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 mod reference;
 mod report;
 mod survey;
-pub(in super::super) use survey::highlander_choices;
+pub(in super::super) use survey::{highlander_choices, synthetic_learning};
 
 #[derive(Default)]
 struct Hit {

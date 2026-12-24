@@ -7,6 +7,8 @@ use baylee_cards::formats::HIGHLANDER;
 use baylee_core::preset::{AIProfile, FormatId, HouseRules};
 use std::collections::BTreeSet;
 
+mod preparation;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Identity<'a> {
     id: &'a str,
