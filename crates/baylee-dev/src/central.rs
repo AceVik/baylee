@@ -98,10 +98,10 @@ fn test_command(options: &[String], args: &[&str]) -> Command {
 }
 
 /// The most a build may take before it counts as hung. A build has this limit
-/// to itself and is finished before the clock of the tests it is for starts:
-/// the gateway's test program needed 3 to 4 minutes of GitHub's four cores
-/// with most of its dependencies cached, 4 to over 5 with none (23. and
-/// 24.12.2026), and its old limit of 5 failed two runs for being slow.
+/// to itself and is finished before the clock of the tests it is for starts.
+/// The gateway's test program took 3 to over 5 minutes on GitHub's runner on
+/// 23. and 24.12.2026, more by the runner than by the cache or the compiler,
+/// and its old limit of 5 failed two runs for being slow.
 const BUILD_LIMIT: Duration = Duration::from_mins(15);
 
 /// Builds the test program `args` select, within [`BUILD_LIMIT`].
