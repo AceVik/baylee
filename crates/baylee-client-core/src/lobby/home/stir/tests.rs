@@ -305,3 +305,27 @@ fn reduced_motion_only_fades() {
     assert!((1.0..2.0).contains(&away(&stir)));
     assert!(stir.spread() < 0.87);
 }
+
+/// A thing the pointer rests on, and one nothing touches, look the same a
+/// second later: the home's shaders are told nothing new, and no material is
+/// written for a table that lies still (`table::draw`, `face::draw`).
+#[test]
+fn a_thing_at_rest_is_told_nothing_new() {
+    let fresh = Touch {
+        fresh: true,
+        quiet: true,
+        ..Touch::NONE
+    };
+    for (touch, what) in [
+        (on(0.3), "pointed"),
+        (Touch::NONE, "alone"),
+        (fresh, "news"),
+    ] {
+        let mut stir = Stir::default();
+        run(&mut stir, &touch, 8.0);
+        let before = Layer::ALL.map(|layer| stir.look(layer));
+        run(&mut stir, &touch, 1.0);
+        let after = Layer::ALL.map(|layer| stir.look(layer));
+        assert_eq!(before, after, "{what}");
+    }
+}

@@ -604,8 +604,11 @@ impl Stir {
             } else {
                 between(0.42 * up, 0.5, p.clamp(0.0, 1.0))
             },
+            // The band's light is out once it has crossed: it stays at the far
+            // edge then, or a thing at rest would be told a new place for
+            // nothing every frame, and drawn anew for it.
             runs: (
-                between(-0.25, 1.25, run),
+                between(-0.25, 1.25, run.min(1.0)),
                 shine * (1.0 - smooth(0.85, 1.0, run)),
             ),
             stands: (along, shine * smooth(0.6, 1.2, run)),
