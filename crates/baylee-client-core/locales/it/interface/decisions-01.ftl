@@ -4,6 +4,8 @@ NounArmiesToAmass =
        *[other] Armate da radunare
     }
 EnterTappedForCounters = Entra TAPpato e riceve { $count } { $counter }?
+RevealToEnterUntapped = Rivelare una di queste carte dalla tua mano perché la terra entri STAPpata?
+RevealNothing = Non rivelare nulla
 ChooseEntryOrder = Le sostituzioni di entrata di quale permanente applichi per prime?
 ChooseEntryReplacement = Quale sostituzione di entrata applichi ora?
 ChooseDredge = Draghi una carta invece di pescare? Scegline una dal cimitero o conferma senza selezione per pescare.

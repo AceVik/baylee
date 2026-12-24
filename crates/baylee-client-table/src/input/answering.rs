@@ -83,10 +83,28 @@ pub fn untargeted_trigger(duel: &Duel) -> bool {
             .is_some_and(|i| i.pick_count() == 0)
 }
 
+/// Takes none of the cards the question offers, whatever was picked: "no" to
+/// a question whose yes is a card ([`Interaction::nothing_answer`]). Returns
+/// whether that was the question.
+pub(super) fn take_none(duel: &mut Duel) -> bool {
+    let Some(i) = duel
+        .interaction
+        .as_mut()
+        .filter(|i| i.nothing_answer().is_some())
+    else {
+        return false;
+    };
+    i.cancel();
+    if let Some(action) = i.confirm() {
+        duel.submit(action);
+    }
+    true
+}
+
 /// The answer a *confirm* key or button may send, which is not quite
 /// [`Interaction::confirm`].
 ///
-/// One exception, and it is the same one [`browser_answer_keys`] closed a
+/// The first exception is the one [`browser_answer_keys`] closed a
 /// window over. [`Action::Confirm`] means "I am done here" *and* "pass
 /// priority", so a player walking a turn forward presses it in a rhythm — and
 /// a combat declaration arrives inside that rhythm. The next press in it
@@ -104,6 +122,13 @@ pub fn untargeted_trigger(duel: &Duel) -> bool {
 /// its own, which is the whole repair: the press that declines is no longer
 /// the press that was already being made.
 ///
+/// The same holds for cards none of which has to be taken: a Necroblossom
+/// Snarl's "you may reveal a Swamp or Forest card from your hand" was answered
+/// with nothing by the press that had played the land, and its player reported
+/// that no choice had been offered. With nothing picked the press waits, and
+/// [`take_none`] is the answer that declines, on "no" and on a button that
+/// names it.
+///
 /// Nothing is written to [`Duel::last_error`] on a refused press. Every
 /// client-side refusal there is an English constant in an otherwise translated
 /// interface, and adding a fourth is work this client owes once, not five
@@ -119,7 +144,10 @@ pub(super) fn committed_answer(duel: &Duel) -> Option<PlayerAction> {
         return None;
     }
     let interaction = duel.interaction.as_ref()?;
-    if empty_combat_declaration(interaction) || untargeted_trigger(duel) {
+    if empty_combat_declaration(interaction)
+        || untargeted_trigger(duel)
+        || interaction.nothing_picked_yet()
+    {
         return None;
     }
     interaction.confirm()
@@ -148,7 +176,7 @@ fn answer_the_run(fired: Fired, duel: &mut Duel, prefs: &crate::prefs::Prefs) ->
         duel.press_remember(&prefs.all().recall);
         return true;
     }
-    if fired.has(Action::AnswerNo) && duel.decline_target() {
+    if fired.has(Action::AnswerNo) && (duel.decline_target() || take_none(duel)) {
         return true;
     }
     if fired.has(Action::ConfirmTargetBatch) && (duel.answer_all_mays(true) || duel.send_the_run())

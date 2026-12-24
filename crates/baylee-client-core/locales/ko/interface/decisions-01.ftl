@@ -3,6 +3,8 @@ NounArmiesToAmass =
        *[other] 소집할 군대
     }
 EnterTappedForCounters = 탭된 채로 들어오고 { $counter } { $count }개를 받을까요?
+RevealToEnterUntapped = 손에서 이 카드 중 한 장을 공개하여 이 대지가 언탭된 채로 들어오게 할까요?
+RevealNothing = 공개하지 않음
 ChooseEntryOrder = 어느 지속물의 진입 대체 효과를 먼저 적용할까요?
 ChooseEntryReplacement = 다음으로 어느 진입 대체 효과를 적용할까요?
 ChooseDredge = 뽑는 대신 카드를 발굴할까요? 무덤에서 선택하거나 선택하지 않고 확인하여 카드를 뽑으세요.

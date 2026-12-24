@@ -385,6 +385,24 @@ fn the_footer_offers_only_what_the_question_allows() {
     use baylee_core::ids::{ObjectId, PlayerId};
     use baylee_engine::choice::{ChoicePrompt, Pending};
 
+    fn face_down(options: Vec<ObjectId>) -> baylee_client_core::Interaction {
+        baylee_client_core::Interaction::new(
+            Pending::ChooseCards {
+                player: PlayerId::new(0),
+                options,
+                min: 0,
+                max: 1,
+                prompt: ChoicePrompt::CastFaceDown {
+                    x: 2,
+                    paid: [0, 2, 0, 0, 0, 0],
+                    fixed_cost: baylee_core::mana::ManaCost::default(),
+                },
+                total: None,
+            },
+            PlayerId::new(0),
+        )
+    }
+
     fn asked(min: u8, picks: &[u32]) -> baylee_client_core::Interaction {
         let mut it = baylee_client_core::Interaction::new(
             Pending::ChooseCards {
@@ -416,27 +434,18 @@ fn the_footer_offers_only_what_the_question_allows() {
     );
     assert_eq!(
         choice_footer_controls(&asked(0, &[])),
-        (true, true),
-        "a question that takes an empty answer drew no way out"
-    );
-    let mut mask = baylee_client_core::Interaction::new(
-        Pending::ChooseCards {
-            player: PlayerId::new(0),
-            options: vec![ObjectId::new(1, 0)],
-            min: 0,
-            max: 1,
-            prompt: ChoicePrompt::CastFaceDown {
-                x: 2,
-                paid: [0, 2, 0, 0, 0, 0],
-                fixed_cost: baylee_core::mana::ManaCost::default(),
-            },
-            total: None,
-        },
-        PlayerId::new(0),
+        (false, true),
+        "taking none has its own button, and Confirm waits for a card"
     );
     assert_eq!(
+        choice_footer_controls(&asked(0, &[1])),
+        (true, true),
+        "a card taken, or none after all"
+    );
+    let mut mask = face_down(vec![ObjectId::new(1, 0)]);
+    assert_eq!(
         choice_footer_controls(&mask),
-        (true, false),
+        (false, true),
         "one explicit decline without a selected card"
     );
     mask.toggle(ObjectId::new(1, 0));
@@ -444,6 +453,12 @@ fn the_footer_offers_only_what_the_question_allows() {
         choice_footer_controls(&mask),
         (true, true),
         "cast selected card or explicitly decline"
+    );
+    let empty_mask = face_down(vec![]);
+    assert_eq!(
+        choice_footer_controls(&empty_mask),
+        (true, false),
+        "nothing it could cast is acknowledged with one button"
     );
     let inspect = baylee_client_core::Interaction::new(
         Pending::ChooseCards {

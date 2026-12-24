@@ -170,6 +170,21 @@ pub(super) fn answers_in(
     row
 }
 
+/// The row of a question that offers cards none of which has to be taken:
+/// picking a card is the yes, so the confirm waits for one, and taking none is
+/// an answer of its own (`Interaction::nothing_answer`).
+fn optional_cards_row(duel: &Duel, lang: Lang) -> Option<Vec<(Says, String)>> {
+    let asked = duel.interaction.as_ref()?;
+    let none = asked.nothing_answer()?;
+    let mut row = if asked.pick_count() > 0 && asked.can_confirm() {
+        confirmation_row(duel, lang)
+    } else {
+        Vec::new()
+    };
+    row.push((Says::Answer(PromptAction::No), none.text(lang).to_string()));
+    Some(row)
+}
+
 /// The answers the engine's question itself takes.
 fn question_row(duel: &Duel, lang: Lang, elsewhere: bool, known: Known<'_>) -> Vec<(Says, String)> {
     use baylee_engine::choice::Pending;
@@ -179,6 +194,9 @@ fn question_row(duel: &Duel, lang: Lang, elsewhere: bool, known: Known<'_>) -> V
     // A remembered answer goes out in a moment: the one thing to say to it.
     if duel.recall.is_answering() {
         return vec![say(PromptAction::StopRemembered, Phrase::RecallStop)];
+    }
+    if !elsewhere && let Some(row) = optional_cards_row(duel, lang) {
+        return row;
     }
     match duel
         .interaction

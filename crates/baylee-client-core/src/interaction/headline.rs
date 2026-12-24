@@ -503,12 +503,8 @@ fn arrange_line(
 /// said by those prompts' own nouns, which read true there.
 ///
 /// `RevealOrEnterTapped` is a reveal land asking which card from hand to
-/// show. Its noun says what happens to the card and not what declining
-/// costs, which is the opposite of `LeaveTapped`'s reasoning and right for
-/// the opposite reason: the menu holds only matching cards, so a player who
-/// sees "card to reveal" over their two Faeries already knows what the land
-/// wanted, and the price of naming nothing is on the land rather than on
-/// any of the cards listed.
+/// show, and a whole sentence in [`cards_line`]: "up to 1 card to reveal"
+/// left out what the showing is for, and the land came in tapped.
 fn choice_noun(reason: ChoicePrompt) -> Phrase {
     match reason {
         ChoicePrompt::RemoveLandCounters => Phrase::NounLandsToRemoveCounters,
@@ -603,6 +599,7 @@ fn cards_line(
         ChoicePrompt::Dredge => Some(Phrase::ChooseDredge),
         ChoicePrompt::DrawReplacement => Some(Phrase::ChooseDrawReplacement),
         ChoicePrompt::LifeGainReplacement => Some(Phrase::ChooseLifeGainReplacement),
+        ChoicePrompt::RevealOrEnterTapped => Some(Phrase::RevealToEnterUntapped),
         // A vote is not "choose 1 card": the answer is a ballot the table is
         // told (CR 701.38a), and the tally stands beside it (`ballots_line`).
         ChoicePrompt::Vote => Some(Phrase::CastYourVote),

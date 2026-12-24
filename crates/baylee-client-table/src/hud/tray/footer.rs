@@ -9,6 +9,8 @@ use super::*;
 /// Two buttons, and both of them send what [`PromptAction::Confirm`] sends,
 /// which is the whole shape of §6's footer: **Confirm is lit only when the
 /// answer is complete, and Cancel is drawn only when the minimum is zero.**
+/// Over cards none of which has to be taken Confirm waits for one of them,
+/// and Cancel is the answer that takes none.
 /// There is no cancel on the wire — a question that will take an empty answer
 /// is answered by sending one, and a question that will not has no way out to
 /// offer, so a dialog that drew the button anyway would be promising what the
@@ -59,7 +61,19 @@ pub(super) fn spawn_footer(
     // Lit only when the answer is complete. An unlit Confirm carries no
     // `Button` and no `Feel`, so it never lights under the pointer to promise
     // a click it will refuse, while exposing why it is held as a hover tooltip.
-    let ready = it.can_confirm();
+    // Nor is it lit over cards none of which has to be taken while none is:
+    // that answer has the button beside this one.
+    let none = it.nothing_answer();
+    let ready = it.can_confirm() && !it.nothing_picked_yet();
+    // An Illusionary Mask with no creature it could cast: one button.
+    let acknowledges = matches!(
+        it.pending(),
+        baylee_engine::choice::Pending::ChooseCards {
+            options,
+            prompt: baylee_engine::choice::ChoicePrompt::CastFaceDown { .. },
+            ..
+        } if options.is_empty()
+    );
     let confirm = commands
         .spawn((
             Node {
@@ -102,10 +116,10 @@ pub(super) fn spawn_footer(
                 ..
             }
         ) {
-            if it.selected().next().is_some() {
-                Phrase::ConfirmFaceDown.text(lang)
-            } else {
+            if acknowledges {
                 Phrase::DeclineCast.text(lang)
+            } else {
+                Phrase::ConfirmFaceDown.text(lang)
             }
         } else {
             Phrase::BrowseConfirm.text(lang)
@@ -171,31 +185,12 @@ pub(super) fn spawn_footer(
         commands.entity(foot).add_child(batch);
     }
 
-    // Inspection has no alternative answer. An empty Mask selection already
-    // labels the primary action "Do not cast", so a second decline duplicates it.
-    let primary_declines = matches!(
-        it.pending(),
-        baylee_engine::choice::Pending::ChooseCards {
-            prompt: baylee_engine::choice::ChoicePrompt::CastFaceDown { .. },
-            ..
-        }
-    ) && it.selected().next().is_none();
-    if min == 0 && max > 0 && !primary_declines {
+    // Inspection has no alternative answer.
+    if min == 0 && max > 0 && !acknowledges {
         let out = dialog_label(
             commands,
             fonts,
-            if matches!(
-                it.pending(),
-                baylee_engine::choice::Pending::ChooseCards {
-                    prompt: baylee_engine::choice::ChoicePrompt::CastFaceDown { .. },
-                    ..
-                }
-            ) {
-                Phrase::DeclineCast
-            } else {
-                Phrase::BrowseNone
-            }
-            .text(lang),
+            none.unwrap_or(Phrase::BrowseNone).text(lang),
             13.0,
             palette::DIALOG_SOFT,
         );

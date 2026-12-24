@@ -4,6 +4,8 @@ NounArmiesToAmass =
        *[other] armées à amasser
     }
 EnterTappedForCounters = Arriver engagé et recevoir { $count } { $counter } ?
+RevealToEnterUntapped = Révéler une de ces cartes de votre main pour que le terrain arrive dégagé ?
+RevealNothing = Ne rien révéler
 ChooseEntryOrder = Les remplacements d’arrivée de quel permanent appliquerez-vous d’abord ?
 ChooseEntryReplacement = Quel remplacement d’arrivée appliquerez-vous ensuite ?
 ChooseDredge = Draguer une carte au lieu de piocher ? Choisissez-en une dans votre cimetière ou confirmez sans sélection pour piocher.
