@@ -14,6 +14,14 @@ ways into the game. Made on 23.12.2026.
 | `close-lit.webp` (2720 x 500, q86) | `close-lit.png` | Rows 330 to 829 of job 309740a0 |
 | `close-wing-left.webp`, `close-wing-right.webp` (572 x 1536 each, q86) | `close-wing-left.png`, `close-wing-right.png` | The outer strips of job ad338866, blended over the close view's outer 140 px |
 | `book.webp` (2720 x 1536) | `book.png` | Job 0765e479: the guest book from above, open. It has no lit copy and no wings; in a wider window its outer 6 % end in the dark |
+| `table-plate.webp` (2720 x 500, q90) | `table/plate.png` | Rows 1036 to 1535 of the master with the six things gone: the master wherever the table shows, repaired wood only under them |
+| `things.webp` (1776 x 952, lossless), `things-soft.webp` (444 x 238, lossless) | `table/*.png`, `table/layers.json` | The shapes of the six things, of the cards alone and of the book's ribbon, and how far a point lies from their edges, written by `cargo tools art lobby-table` |
+
+`table/` holds the six things as they were cut out of the master (24.12.2026):
+their colours are the master's own pixels, only their alpha was made. The
+same tool writes `things.cells` of `baylee-client-core`, by which the pointer
+finds a thing. `layers.json` says where each lies in the master and in the
+atlas; a test compares it with `lobby/home/stir.rs`.
 
 `figure-mask.svg` holds every figure of the painting as polygons in master
 percent, and `places.json` the six places, their plates and their light. Both
@@ -70,6 +78,35 @@ of the table; at the left edge a quill in a small brass inkwell seen from
 above, at the right edge the small brass lantern … No room, no people." The
 client writes on its pages in upright lines, at the places in
 `lobby/home/book.rs` of `baylee-client-core`.
+
+The bare table (24.12.2026, the same tool and model) is an edit of the master
+with this prompt, job c220a362 of the two that were made:
+
+> Change only the round oak table in the foreground: remove exactly these six
+> things from it: the round shield, the wooden deck box with its cards and
+> brass plate, the stone tower on its wooden plinth, the hourglass, the map
+> with the compass and the wax seal, and the open book with the red ribbon.
+> Keep the small brass lantern exactly where it is, burning, with its warm pool
+> of light and its reflection on the table; keep the small folded white card
+> beside it and the paper label with its string at the right. Where the six
+> things were, paint the bare worn oak planks of the same table, continuing in
+> the same brushwork, plank direction, grain and the same warm light from the
+> lantern and the fireplace, with no shadows and no traces of the removed
+> things. Where a removed thing stood in front of the people or the room behind
+> the table, continue what was behind it. Keep everything else exactly as it
+> is: the room, all people, the chair, the barrels, the table's rim, the
+> framing and the colours. No new objects. No text, no letters, no numbers, no
+> symbols anywhere.
+
+Only the wood under the things was taken from it, toned to the shadow at each
+rim. An earlier pair (0b39932a, da27d0b3) took the lantern away too and is not
+used. The six outlines come from `image_background_remover`, without a prompt,
+on crops of the master: c935fe25 (shield), 4d8658da (box), 2e923fa6 (tower),
+44d8aa0d (hourglass), eb38810f (map), 2c13479e (book). Their alpha was then
+hardened (below 35 % to 0, above 82 % to 1) and limited to the thing itself.
+The ribbon's shape is a red key over the book, and the cards' a colour key
+over the box. That was done by hand with `ffmpeg`; the finished files are kept
+here, and nothing in the repository makes them again.
 
 The still inside the finished master was compared with the original: identical
 inside the feather.
