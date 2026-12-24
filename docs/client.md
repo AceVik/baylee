@@ -5612,13 +5612,13 @@ over a transparent fill (a second quad would darken it) with the card's
 shadow. The material comes in three densities of the same hues
 (`every_density_is_one_glass`):
 
-- **Clear** (α .60 / .54 / .64): over the front door's vista, the sign-in
-  card and its small dialogs.
+- **Clear** (α .60 / .54 / .64): a tray over the lobby's painting whose words
+  stand on plates of their own (the row of activities, the list of tables).
 - **Reading** (α .93 / .90 / .93): every panel, sheet, dialog and window over
-  the lobby's painting or a scrim: the activity tiles, the tables, the
-  hero, the recent games, decks, room, builder, replays, settings, the Daily
-  and Weekly and Tower expedition panels, the chat window, the contacts
-  drawer, the chat's sheets. Measured, not chosen: `muted` and the chat's
+  a painting or a scrim: the front door's cards (over its brightest sky), the
+  activity tiles, the tables, the hero, the recent games, decks, room, builder,
+  replays, settings, the Daily and Weekly and Tower expedition panels, the chat
+  window, the contacts drawer, the chat's sheets. Measured, not chosen: `muted` and the chat's
   soft ink keep 4.5 : 1 over the tavern fire blended in linear light at
   every stop (`the_reading_glass_keeps_quiet_ink_over_the_fire`).
 - **Solid** (α .985 / .98 / .985): menus, popovers, the header's popovers,
@@ -5630,18 +5630,19 @@ look, and the painted tavern wins over the navy panels, the teal and the cool
 blue that stood on it). *Tavern* is the shell: walnut grounds, worn brass
 edges, a brass primary, a candle's gold for focus and selection, the
 parchment's cream for ink (`shellkit::tokens`). *Dusk* is the blue hour of
-Baylee's own sign-in with its sheets, the advent calendar and everything over
-the game table (the hand ledge's drawer, the tower's panel, the chat while it floats
+the advent calendar and of everything over the game table (the hand ledge's drawer, the tower's panel, the chat while it floats
 there), which keep the colours they were tuned in (`tokens::dusk`). What
 is written on a sheet of the tavern's paper takes `look::PAPER`, dark ink in a
 thin frame. A builder asks its kit, `kit.look()`; a screen of the blue hour is given a kit made
 `ShellMetrics::at_dusk`, and the systems that repaint a control later (sheen,
 focus ring, field edge) read the family off its `look::Kept`. A file that is
-always blue imports `tokens::dusk as tokens`. The front door has both:
-`front::hour` keeps Baylee's sign-in blue and gives the choice of a gateway,
-with all that is asked at one (sign-in, account, guest, the way in, its
-refusals), the shell's colours (owner, 24.12.2026), so its files name no
-family. What stands on its painting (tools, pills, boxes, rows, links) is in
+always blue imports `tokens::dusk as tokens`. The front door is the
+shell's as well, all of it: Baylee's own sign-in, the choice of a gateway and
+what is asked at one (sign-in, account, guest, the way in, the terms, its
+refusals; owner, 24.12.2026). `tests/front_warm.rs` walks its states and finds
+no colour of the blue hour there, and every word on a card readable over the
+brightest stone of the gate behind it.
+What stands on its painting (tools, pills, boxes, rows, links) is in
 `Look::plate`; the walnut plates hold their floors over white sky
 (`the_plates_hold_the_floors`), for which the card there wears the denser
 reading glass. Colours that say something are
