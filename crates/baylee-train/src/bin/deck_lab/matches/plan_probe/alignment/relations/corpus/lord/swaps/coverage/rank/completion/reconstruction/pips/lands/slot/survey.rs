@@ -171,6 +171,14 @@ fn count_slots_and_deduplicate_families_independently() {
     assert_eq!(r.classes[4].totals(), (6, 2, 1));
 }
 
+pub(super) const LEARNING_TOTALS: [(&str, (u64, usize, usize)); 5] = [
+    ("all", (16639, 762, 760)),
+    ("commander", (5648, 225, 225)),
+    ("constructed", (9818, 486, 485)),
+    ("highlander", (1111, 46, 46)),
+    ("starter_limited", (62, 5, 4)),
+];
+
 #[test]
 #[ignore = "every learning registration, no scoring or diagnosis"]
 fn training_basic_slots() -> Result<()> {
@@ -185,13 +193,7 @@ fn training_basic_slots() -> Result<()> {
         }
     }
     ensure!(reports.len() == 5);
-    for (name, expected) in [
-        ("all", (16639, 762, 760)),
-        ("commander", (5648, 225, 225)),
-        ("constructed", (9818, 486, 485)),
-        ("highlander", (1111, 46, 46)),
-        ("starter_limited", (62, 5, 4)),
-    ] {
+    for (name, expected) in LEARNING_TOTALS {
         let r = &reports[name];
         let (lists, families) = r.lists.totals();
         let all = r.all.totals();
