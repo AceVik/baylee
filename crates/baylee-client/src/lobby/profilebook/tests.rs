@@ -200,6 +200,23 @@ fn escape_goes_to_the_chapters_first_leaf_and_then_out_of_a_book_over_a_page() {
     assert_eq!(asks, [Ask::Close]);
 }
 
+/// "All 1" never stands beside nothing: a rank is an honour too.
+#[test]
+fn somebody_with_a_rank_and_no_medal_shows_the_rank() {
+    let fonts = UiFonts::default();
+    let mount = spread(1920.0, 1080.0);
+    let pen = super::pen::Pen::on(&fonts, Lang::En, &mount);
+    let mut facts = samples::own();
+    facts.pins.clear();
+    if let Some(profile) = &mut facts.person.profile {
+        profile.awards.clear();
+    }
+    facts.person.awards = None;
+    let shown = super::medals::ranks(&facts, &pen).count();
+    assert!(shown > 0);
+    assert_eq!(shown, super::medals::count(&facts));
+}
+
 /// Every stop a page draws has a name of its own in the order.
 #[test]
 fn no_page_has_more_stops_than_names() {

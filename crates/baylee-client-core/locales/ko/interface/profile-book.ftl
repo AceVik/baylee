@@ -88,7 +88,6 @@ BookCareer = 모든 시즌: { $record }
 BookAiConquered = 승리: { $names }
 BookNoRanked = 아직 랭크 게임이 없습니다.
 BookNoDeck = 아직 덱이 없습니다.
-BookNothing = 아직 아무것도 없습니다.
 BookOneDevice = 이 기기에서 한 게임 기준.
 BookGuestLine = 로그인하면 이 책에 랭크, 덱, 업적이 기록됩니다.
 BookSignIn = 로그인

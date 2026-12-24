@@ -88,7 +88,6 @@ BookCareer = 全シーズン：{ $record }
 BookAiConquered = 撃破：{ $names }
 BookNoRanked = まだランク戦がありません。
 BookNoDeck = まだデッキがありません。
-BookNothing = まだ何もありません。
 BookOneDevice = この端末で行った対戦から。
 BookGuestLine = サインインすると、この本にランク、デッキ、称号が記録されます。
 BookSignIn = サインイン

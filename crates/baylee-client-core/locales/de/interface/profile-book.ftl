@@ -90,7 +90,6 @@ BookCareer = Alle Saisons: { $record }
 BookAiConquered = Bezwungen: { $names }
 BookNoRanked = Noch keine gewertete Partie.
 BookNoDeck = Noch kein Deck.
-BookNothing = Noch nichts hier.
 BookOneDevice = Aus Partien, die auf diesem Gerät gespielt wurden.
 BookGuestLine = Melde dich an, und dieses Buch führt deinen Rang, deine Decks und deine Auszeichnungen.
 BookSignIn = Anmelden

@@ -90,7 +90,6 @@ BookCareer = Tutte le stagioni: { $record }
 BookAiConquered = Battute: { $names }
 BookNoRanked = Ancora nessuna partita classificata.
 BookNoDeck = Ancora nessun mazzo.
-BookNothing = Qui non c’è ancora nulla.
 BookOneDevice = Dalle partite giocate su questo dispositivo.
 BookGuestLine = Accedi e questo libro terrà il tuo grado, i tuoi mazzi e i tuoi riconoscimenti.
 BookSignIn = Accedi

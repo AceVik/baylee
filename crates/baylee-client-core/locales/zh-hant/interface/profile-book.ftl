@@ -88,7 +88,6 @@ BookCareer = 全部賽季：{ $record }
 BookAiConquered = 已戰勝：{ $names }
 BookNoRanked = 還沒有排位對局。
 BookNoDeck = 還沒有套牌。
-BookNothing = 這裡還什麼都沒有。
 BookOneDevice = 來自此裝置上的對局。
 BookGuestLine = 登入後，這本書會記下你的段位、套牌和成就。
 BookSignIn = 登入

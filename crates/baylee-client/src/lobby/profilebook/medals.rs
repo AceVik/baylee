@@ -113,7 +113,7 @@ pub(super) fn cell(
 }
 
 /// A rank earned on a ladder, in its cell.
-struct Rung {
+pub(super) struct Rung {
     rank: baylee_client_core::ranks::api::Rank,
     deck: bool,
     /// Where it was earned, in a sentence.
@@ -161,7 +161,13 @@ impl Rung {
         }
     }
 
-    fn draw(&self, c: &mut Commands, pen: &Pen, row: Entity, (from, to, side): (f32, f32, f32)) {
+    pub(super) fn draw(
+        &self,
+        c: &mut Commands,
+        pen: &Pen,
+        row: Entity,
+        (from, to, side): (f32, f32, f32),
+    ) {
         let mid = f32::midpoint(from, to);
         pen.insignia(
             c,
@@ -227,21 +233,37 @@ pub(super) fn honour(
     Rung::won(award, facts, pen).draw(c, pen, row, at);
 }
 
-/// The ranks that were earned, the best first as Central sends them, and
-/// after them those still out.
-fn rungs(facts: &Facts, pen: &Pen) -> Vec<Rung> {
+/// What Central says of this player's ladders: where they stand now, and what
+/// they reached before.
+fn ladders(facts: &Facts) -> (&[Standing], &[Award]) {
     let person = &facts.person;
-    let (standings, distinctions): (&[Standing], &[Award]) = match (&person.awards, &person.profile)
-    {
+    match (&person.awards, &person.profile) {
         (Some(awards), _) => (&awards.standings, &awards.distinctions),
         (None, Some(profile)) => (&profile.formats, &profile.awards),
         (None, None) => (&[], &[]),
-    };
+    }
+}
+
+/// The ranks that were earned, the best first as Central sends them, and
+/// after them those still out.
+fn rungs(facts: &Facts, pen: &Pen) -> Vec<Rung> {
+    let (standings, distinctions) = ladders(facts);
     let mut all: Vec<Rung> = standings.iter().map(|s| Rung::held(s, pen)).collect();
     all.extend(distinctions.iter().map(|a| Rung::won(a, facts, pen)));
     // The quiet ones last; among the others nothing changes places.
     all.sort_by_key(|rung| !rung.earned);
     all
+}
+
+/// The ranks for whoever has no medal to show: what they reached before, and
+/// where they stand now.
+pub(super) fn ranks(facts: &Facts, pen: &Pen) -> impl Iterator<Item = Rung> {
+    let (standings, distinctions) = ladders(facts);
+    distinctions
+        .iter()
+        .map(|award| Rung::won(award, facts, pen))
+        .chain(standings.iter().map(|now| Rung::held(now, pen)))
+        .filter(|rung| rung.earned)
 }
 
 /// Every honour this player holds, for "all 14 ›".

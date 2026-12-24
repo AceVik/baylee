@@ -90,7 +90,6 @@ BookCareer = Todas as temporadas: { $record }
 BookAiConquered = Vencidas: { $names }
 BookNoRanked = Nenhuma partida ranqueada ainda.
 BookNoDeck = Nenhum deck ainda.
-BookNothing = Nada aqui ainda.
 BookOneDevice = De partidas jogadas neste dispositivo.
 BookGuestLine = Entre e este livro guarda seu ranque, seus decks e suas conquistas.
 BookSignIn = Entrar

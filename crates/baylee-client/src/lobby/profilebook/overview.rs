@@ -399,7 +399,8 @@ fn records<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
     )
 }
 
-/// Three awards: the owner's pins, else the best, and the way to all.
+/// Three awards: the owner's pins, else the best medals, else the ranks, and
+/// the way to all.
 fn honours<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
     if facts.whose == Whose::Nobody {
         return None;
@@ -419,25 +420,20 @@ fn honours<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
         .awards
         .as_ref()
         .map_or_else(Vec::new, |a| awards::best(&a.medals, 3));
-    let honours: Vec<_> = if facts.pins.is_empty() && best.is_empty() {
-        facts
-            .person
-            .profile
+    // Somebody with a rank and nothing else yet shows that.
+    let ranks: Vec<medals::Rung> = match (&facts.pins[..], best.is_empty()) {
+        ([], false) => Vec::new(),
+        ([], true) => medals::ranks(facts, pen).take(3).collect(),
+        (pins, _) => pins
             .iter()
-            .flat_map(|p| &p.awards)
             .take(3)
-            .cloned()
-            .collect()
-    } else {
-        facts.pins.iter().take(3).cloned().collect()
+            .map(|pin| medals::Rung::won(pin, facts, pen))
+            .collect(),
     };
-    if honours.is_empty() && best.is_empty() {
-        return Some(group.quiet(Phrase::BookNothing));
-    }
     Some(group.row(166.0, move |c, pen, row, w| {
         let pitch = w / 3.0;
         #[allow(clippy::cast_precision_loss)] // three at most
-        if honours.is_empty() {
+        if ranks.is_empty() {
             for (at, medal) in best.iter().enumerate() {
                 let from = pitch * at as f32;
                 medals::cell(
@@ -450,9 +446,9 @@ fn honours<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
                 );
             }
         } else {
-            for (at, award) in honours.iter().enumerate() {
+            for (at, rung) in ranks.iter().enumerate() {
                 let from = pitch * at as f32;
-                medals::honour(c, pen, row, (award, facts), (from, from + pitch, 96.0));
+                rung.draw(c, pen, row, (from, from + pitch, 96.0));
             }
         }
     }))

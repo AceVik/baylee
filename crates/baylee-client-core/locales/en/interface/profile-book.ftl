@@ -119,7 +119,6 @@ BookCareer = All seasons: { $record }
 BookAiConquered = Beaten: { $names }
 BookNoRanked = No ranked game yet.
 BookNoDeck = No deck yet.
-BookNothing = Nothing here yet.
 BookOneDevice = From games played on this device.
 BookGuestLine = Sign in and this book keeps your rank, your decks and your awards.
 BookSignIn = Sign in

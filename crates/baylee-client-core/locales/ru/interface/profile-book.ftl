@@ -92,7 +92,6 @@ BookCareer = Все сезоны: { $record }
 BookAiConquered = Побеждены: { $names }
 BookNoRanked = Рейтинговых партий ещё не было.
 BookNoDeck = Колод пока нет.
-BookNothing = Здесь пока пусто.
 BookOneDevice = По партиям на этом устройстве.
 BookGuestLine = Войди, и эта книга сохранит твой ранг, колоды и награды.
 BookSignIn = Войти
