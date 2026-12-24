@@ -160,7 +160,9 @@ fn next_key(screen: &Screen, kind: &str, of: &Value, standing: &mut Standing) ->
             };
             let cards = of["options"].as_array().is_none_or(|o| !o.is_empty());
             if picked(screen) >= wanted {
-                cycle(&["Space", "Space", "Enter"])
+                // Seldom Enter: on a chosen card under the cursor it takes
+                // the choice back.
+                if turn % 7 == 6 { "Enter" } else { "Space" }
             } else if !cards {
                 // "Target player": no card to stand on, so the aim takes one.
                 cycle(&["C", "E"])
