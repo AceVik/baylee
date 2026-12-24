@@ -3,12 +3,15 @@
 use super::super::decision::{Decision, decide};
 use super::{BTreeSet, Batch, CardIndex, Counts, Draws, Exchange, Result, Rule, ensure, generate};
 
+mod tally;
+
 #[derive(Debug, PartialEq, Eq)]
 enum Decisions {
     Abstained,
     Forced([u32; 5]),
     Choice {
         original: [u32; 5],
+        expected: usize,
         rows: Vec<(Exchange, Decision)>,
     },
 }
@@ -42,6 +45,7 @@ impl Batch<Draws> {
                 }
                 Ok(Decisions::Choice {
                     original: *original,
+                    expected: n.alternatives.len(),
                     rows: out,
                 })
             }
@@ -66,7 +70,7 @@ mod tests {
         let rest = Counts::from([(AZORIUS_CHARM, 1), (WASTES, 93)]);
         let command = &[TOLABOW];
         let batch = batch_windows(&rest, 5, command, Rule::Even)?;
-        let Decisions::Choice { original, rows } =
+        let Decisions::Choice { original, rows, .. } =
             batch.decisions(&rest, 5, command, Rule::Even)?
         else {
             anyhow::bail!("expected a choice")
