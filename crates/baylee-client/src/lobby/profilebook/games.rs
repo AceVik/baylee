@@ -18,7 +18,7 @@ use baylee_client_core::i18n::Phrase;
 use baylee_client_core::lobby::profilebook::story::{Figures, Order, Seats};
 use baylee_client_core::lobby::profilebook::{Chapter, Side};
 use baylee_client_core::ranks::format_name;
-use baylee_client_core::replay::library::{Outcome, SourceFilter};
+use baylee_client_core::replay::library::{EntryCheck, Outcome, SourceFilter};
 use baylee_client_core::replay::words::ReplayPhrase;
 use bevy::prelude::*;
 
@@ -437,7 +437,7 @@ fn pointed<'a>(facts: &'a Facts, game: &'a Line, pen: &Pen) -> Group<'a> {
             let lead = if on == shared {
                 Lead::Note
             } else {
-                Lead::Press(press(ReplaysPress::Share(entry)))
+                Lead::Press(press(ReplaysPress::Share(entry, on)))
             };
             Word::new(name.text(lang), Set::Choice(on == shared), lead)
         };
@@ -477,14 +477,18 @@ fn how_long(game: &Recorded, pen: &Pen) -> String {
     } else {
         ReplayPhrase::FilterOnline
     };
+    let plays_the_same = match game.check {
+        EntryCheck::Exact => Phrase::ReplaysExact.text(lang),
+        EntryCheck::Checked => ReplayPhrase::Checked.text(lang),
+        EntryCheck::Unverified => ReplayPhrase::Unverified.text(lang),
+    };
     [
         game.turns
             .map(|turns| Phrase::EchoesTurns.fill(lang, &[&turns.to_string()])),
         game.minutes
             .map(|minutes| ReplayPhrase::Minutes.fill(lang, &[&minutes.to_string()])),
         Some(place.text(lang).to_owned()),
-        game.checked
-            .then(|| ReplayPhrase::Checked.text(lang).to_owned()),
+        Some(plays_the_same.to_owned()),
     ]
     .into_iter()
     .flatten()

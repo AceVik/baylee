@@ -283,6 +283,7 @@ pub(crate) fn own() -> Facts {
         .collect();
     Facts {
         whose: Whose::Own,
+        library: Vec::new(),
         connected: true,
         handle: "Wanderer#0042".into(),
         name: "Wanderer".into(),

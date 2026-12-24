@@ -362,6 +362,9 @@ impl DecksPress {
                     }
                 }
             }
+            // One at a time: a second press where the first one was would send
+            // the first deck away for good and take another.
+            DecksPress::Delete(_) if state.lobby.staged_delete().is_some() => {}
             DecksPress::Delete(index) => {
                 let earlier = state.lobby.stage_delete(index);
                 dispatch(state, mailbox, earlier);

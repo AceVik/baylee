@@ -3,6 +3,9 @@
 
 use super::*;
 
+/// Two presses closer together than this are one.
+const TWICE: std::time::Duration = std::time::Duration::from_millis(600);
+
 /// Archives entry `i`, or brings it back: a local record moves between
 /// its folder and the archive here, a hosted game is archived on the
 /// gateway (§18.1: its record stays, only this account's list changes).
@@ -10,6 +13,12 @@ pub(super) fn archive(state: &mut LobbyState, mailbox: &Mailbox, i: usize, archi
     let Some(entry) = state.replays.library.entries().get(i).cloned() else {
         return;
     };
+    // Pressed twice: the next game may stand where this one stood by then.
+    let again = state.replays.moved.is_some_and(|at| at.elapsed() < TWICE);
+    if entry.archived == archived || again {
+        return;
+    }
+    state.replays.moved = Some(web_time::Instant::now());
     let lang = state.lobby.lang();
     match &entry.source {
         EntrySource::Local { file } => {

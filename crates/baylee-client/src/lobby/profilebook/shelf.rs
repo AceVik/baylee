@@ -537,14 +537,14 @@ fn shelved(
     small_picture(c, pen, row, deck, (x, pen.px(4.0), wide, tall_));
     let x = x + wide + pen.px(12.0);
     // The signs at the row's end, each a press of its own: a house deck is
-    // taken to play at once and looked at, one's own is opened.
+    // taken and looked at, one's own is opened.
     let index = deck.index.unwrap_or_default();
     let signs: Vec<(char, Phrase, DecksPress)> = match (look.works, house) {
         (false, _) => Vec::new(),
         (true, false) => vec![(PENCIL, Phrase::ShellEdit, DecksPress::Edit(index))],
         (true, true) => {
             let read = (EYE, Phrase::HousePreview, DecksPress::Preview(index));
-            let take = (PLUS, Phrase::ShellAddAndUse, DecksPress::AddAndUse(index));
+            let take = (PLUS, Phrase::HouseAdd, DecksPress::Add(index));
             let take = (!look.busy).then_some(take);
             take.into_iter().chain([read]).collect()
         }
@@ -681,7 +681,18 @@ fn shelved(
         Lead::Item(at)
     };
     let box_ = (0.0, pen.px(1.0), w - pencil, high - pen.px(2.0));
-    let point = Point::plain(&spoken(deck, Some(shown), pen));
+    // A finger points by opening the page beside it, where the name stands
+    // under the picture; a note would only lie over the foot's ways.
+    let credited = deck.art.as_ref().filter(|_| !pen.touch);
+    let point = Point {
+        spoken: spoken(deck, Some(shown), pen),
+        note: credited.map(|art| super::Note {
+            title: deck.name.clone(),
+            text: Phrase::ArtCredit.fill(lang, &[art.artist.trim()]),
+            step: None,
+        }),
+        brackets: false,
+    };
     let on = pen.row(c, row, box_, lead, point);
     c.entity(on).insert(Current(look.pointed));
     if !house && look.works {
@@ -706,8 +717,8 @@ const STAR: char = '\u{f005}';
 const WARNING: char = '\u{f071}';
 const PENCIL: char = '\u{f303}';
 
-/// A deck's picture in a row, too small for its artist's name, which stands
-/// under the large one.
+/// A deck's picture in a row, too small for its artist's name: that stands at
+/// the page's foot while the row is pointed at, and under the large picture.
 fn small_picture(
     c: &mut Commands,
     pen: &Pen,
@@ -926,6 +937,9 @@ fn what_to_do<'a>(group: Group<'a>, facts: &Facts, shown: &Shown, pen: &Pen) -> 
         others.push(Word::new(name, Set::Way, Lead::Wear(deck)));
     }
     group = words::grid(group, pen, &others);
+    if facts.shelf.undoing {
+        return group;
+    }
     let away = Lead::Press(press(DecksPress::Delete(index)));
     let away = Word::new(Phrase::Delete.text(lang), Set::Away, away);
     lines(group, pen, vec![away])

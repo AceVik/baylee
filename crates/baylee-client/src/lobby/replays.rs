@@ -6,7 +6,8 @@
 //! the house, where the platform keeps any, and the hosted games the account
 //! sat in, read from the gateway's `GET /replays` a page at a time.
 
-use std::sync::Arc;
+use std::collections::BTreeMap;
+use std::sync::{Arc, LazyLock};
 
 use baylee_client_core::lobby::profilebook::Chapter;
 use baylee_client_core::lobby::profilebook::story::{Order, Seats};
@@ -99,6 +100,8 @@ pub(crate) struct ReplaysUi {
     /// How far the archived online list is read (asked when the Archived
     /// filter is first shown on a visit).
     pub(crate) archived: Online,
+    /// When a game was last put away or brought back.
+    moved: Option<web_time::Instant>,
     /// The consent the end sheet shows for the game just played (§18.2):
     /// the game's id and whether the player shares; ticked by default.
     pub(crate) end_share: Option<(String, bool)>,
@@ -115,6 +118,13 @@ pub(crate) struct ReplaysUi {
 }
 
 impl ReplaysUi {
+    /// As if the last game had been put away this moment, however long the
+    /// frames of a test take.
+    #[cfg(test)]
+    pub(super) fn press_again_at_once(&mut self) {
+        self.moved = self.moved.map(|_| web_time::Instant::now());
+    }
+
     /// The list is read again on the next visit.
     pub(crate) fn forget_visit(&mut self) {
         self.visits = self.visits.wrapping_add(1);
@@ -185,9 +195,9 @@ pub(crate) enum ReplaysPress {
     Archive(usize),
     /// Bring entry `i` back from the archive.
     Unarchive(usize),
-    /// Flip whether the viewer shares their hand and deck in entry `i`'s
-    /// replays (§18.2; a hosted game).
-    Share(usize),
+    /// Share the viewer's hand and deck in entry `i`'s replays, or keep them
+    /// (§18.2; a hosted game).
+    Share(usize, bool),
     /// The next page of online games, or the first one again after it was
     /// missed.
     Older,
@@ -247,13 +257,13 @@ impl ReplaysPress {
             Self::WatchFrom(i, perspective) => watch(state, i, Some(perspective)),
             Self::Archive(i) => archive(state, cx.mailbox, i, true),
             Self::Unarchive(i) => archive(state, cx.mailbox, i, false),
-            Self::Share(i) => {
+            Self::Share(i, shared) => {
                 if let Some(entry) = state.replays.library.entries().get(i).cloned()
-                    && let (Some(shared), EntrySource::Hosted { game, .. }) =
-                        (entry.sharing, &entry.source)
+                    && let EntrySource::Hosted { game, .. } = &entry.source
+                    && entry.sharing == Some(!shared)
                 {
-                    state.replays.library.set_sharing(&entry.source, !shared);
-                    send_share(state, cx.mailbox, game, !shared, refusal);
+                    state.replays.library.set_sharing(&entry.source, shared);
+                    send_share(state, cx.mailbox, game, shared, refusal);
                 }
             }
             Self::Older => ask_older(state, cx.mailbox),
@@ -435,10 +445,13 @@ pub(super) fn visit(mut state: ResMut<LobbyState>, mailbox: Res<Mailbox>) {
 
 /// The name a commander's `CardIndex` goes by, from the compiled pool.
 pub(super) fn card_name(index: u32) -> Option<String> {
-    baylee_cards::generated_names::NAMES
-        .iter()
-        .find(|(_, card)| card.get() == index)
-        .map(|(name, _)| (*name).to_string())
+    // The pool stands in the order of its names, and a list of games asks for
+    // two of them a row.
+    static NAMES: LazyLock<BTreeMap<u32, &str>> = LazyLock::new(|| {
+        let names = baylee_cards::generated_names::NAMES.iter().rev();
+        names.map(|(name, card)| (card.get(), *name)).collect()
+    });
+    NAMES.get(&index).map(|name| (*name).to_string())
 }
 
 /// A way off an end sheet that opens a replay once the table is down

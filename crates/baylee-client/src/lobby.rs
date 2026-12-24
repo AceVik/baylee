@@ -360,6 +360,8 @@ pub struct LobbyState {
     pub(crate) lan: lan::Desk,
     /// The Replays tab, and a replay being opened.
     pub(crate) replays: replays::ReplaysUi,
+    /// What the open book's presses were written for.
+    meant: Option<profilebook::Meant>,
     pub(crate) challenges: challenges::Ui,
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) ranked: ranked::Ui,
@@ -851,6 +853,7 @@ impl LobbyState {
             planes: None,
             lan: lan::Desk::default(),
             replays: replays::ReplaysUi::default(),
+            meant: None,
             challenges: challenges::Ui::default(),
             #[cfg(not(target_arch = "wasm32"))]
             ranked: ranked::Ui::default(),

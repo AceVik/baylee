@@ -119,18 +119,20 @@ fn another_device_finds_the_replay_of_a_game_only_central_counted() {
 }
 
 #[test]
-fn a_doubtful_pair_stands_once_and_a_certain_difference_twice() {
+fn a_game_is_paired_by_its_player_day_and_result_alone() {
     let once = |against: &str, day: i64, result: Outcome, central: Opponent| {
         let entries = [hosted("a", day, 13, against, result)];
         let central = [game(TODAY, (1512, 12), central)];
         rows(&all(&entries, &[], &central)).len() == 1
     };
     let ana = || person("Ana", 7);
-    // Past midnight, renamed, and somebody nobody names.
+    // Past midnight, and renamed.
     assert!(once("Ana#0007", TODAY + 1, Outcome::Won, ana()));
     assert!(once("Anna#0007", TODAY, Outcome::Won, ana()));
-    assert!(once("Former player", TODAY, Outcome::Won, ana()));
-    assert!(once("Ana#0007", TODAY, Outcome::Won, Opponent::Unnamed));
+    // Somebody nobody names: the game may have been a casual one, and is not
+    // given the Elo of the other.
+    assert!(!once("Former player", TODAY, Outcome::Won, ana()));
+    assert!(!once("Ana#0007", TODAY, Outcome::Won, Opponent::Unnamed));
     // Another day, another end, another player.
     assert!(!once("Ana#0007", TODAY - 3, Outcome::Won, ana()));
     assert!(!once("Ana#0007", TODAY, Outcome::Lost, ana()));

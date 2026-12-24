@@ -16,6 +16,7 @@ mod games;
 pub(crate) mod keys;
 mod ladder;
 mod leaves;
+mod meant;
 mod medals;
 mod overview;
 mod paper;
@@ -30,6 +31,7 @@ mod words;
 // Most of these names are for `ranked_profile`, which a browser leaves out.
 #[cfg_attr(target_arch = "wasm32", allow(unused_imports))]
 pub(crate) use facts::{Best, DeckRating, Listed, Machines, Moving, Person, Played, Pointed, Told};
+pub(crate) use meant::Meant;
 
 use super::{Field, LobbyScreen, LobbyState, Mailbox, Press};
 use crate::hud::UiFonts;
@@ -47,7 +49,7 @@ use bevy::input::mouse::{MouseScrollUnit, MouseWheel};
 use bevy::input_focus::{FocusCause, InputFocus, InputFocusVisible};
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
-use facts::{Facts, gather};
+use facts::{Facts, Lists, gather};
 use leaves::{Place, chapter, listed, places};
 use paper::{Foot, PaperMaterial, PaperParams, Tab, Tilt};
 use pen::Pen;
@@ -339,8 +341,14 @@ pub(crate) struct Reading {
     still: bool,
     /// The paper has to sound.
     sounds: bool,
-    /// When the facts were last read.
+    /// When the facts were last read, and when something they are read from
+    /// last changed.
     read_at: f32,
+    changed_at: f32,
+    /// What has changed since: anything, and what the long lists are read
+    /// from.
+    old: bool,
+    old_lists: Lists,
 }
 
 /// Facts laid out by hand, for pictures and measurements.
@@ -683,31 +691,54 @@ fn follow(
     reading.covered = told.sheet || !over && super::over::covers_the_page(state);
     reading.mount = mount;
     reading.lang = lang;
-    // Some hundred strings: often enough at five times a second, soon where
-    // somebody pressed or wrote something, and at once where Central had
-    // something to say.
+    // Read when something changed that it is read from, and now and then for
+    // the day and the hours it names. Nothing is read while a leaf turns.
     let now = time.elapsed_secs();
-    let due = fresh || turned || told.is_changed() || staged.is_changed();
-    let wait = if state_changed { 0.04 } else { 0.2 };
-    if (due || now - reading.read_at > wait) && reading.turner.resting() {
+    let anew = fresh || turned || told.is_changed() || staged.is_changed();
+    let changed = anew
+        || state_changed
+        || prefs.as_ref().is_some_and(DetectChanges::is_changed)
+        || update.as_ref().is_some_and(DetectChanges::is_changed);
+    if changed || now - reading.read_at > CLOCK {
+        reading.old = true;
+        reading.old_lists = Lists::ALL;
+        reading.changed_at = now;
+    }
+    // Of the two long lists only the one that lies open is read at once: the
+    // other when it has been quiet for a moment, or somebody turns to it.
+    let quiet = fresh || now - reading.changed_at > QUIET;
+    let open = reading.chapter();
+    let lists = Lists {
+        decks: reading.old_lists.decks && (quiet || open == Chapter::Decks),
+        games: reading.old_lists.games && (quiet || open == Chapter::Games),
+    };
+    let due = reading.old || lists != Lists::default();
+    if due && (anew || now - reading.read_at > BREATH) && reading.turner.resting() {
         reading.read_at = now;
+        reading.old = false;
+        reading.old_lists.decks &= !lists.decks;
+        reading.old_lists.games &= !lists.games;
         let version =
             super::header::version_news(update.as_deref()).map(crate::update::Shown::version);
-        let next = staged
-            .0
-            .as_deref()
-            .cloned()
-            .unwrap_or_else(|| gather(state, &told, prefs.as_deref(), version));
+        let next = staged.0.as_deref().cloned().unwrap_or_else(|| {
+            let prefs = prefs.as_deref();
+            gather(state, &told, prefs, version, (lists, &reading.facts))
+        });
         if next != reading.facts || fresh {
             reading.version += 1;
-            let was = std::mem::take(&mut reading.facts);
-            reading.pointed.follow(&was, &next);
         }
         // What is being written in a field is no reason to write the page
         // anew, and has to be in it when that happens for another one.
         reading.facts = next;
     }
 }
+
+/// How long the book waits, in seconds: between two readings while somebody
+/// writes or presses, until it looks at a list that is not open, and until it
+/// looks whether another day has begun.
+const BREATH: f32 = 0.04;
+const QUIET: f32 = 0.4;
+const CLOCK: f32 = 60.0;
 
 /// Presses, by the pointer and by the keys.
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
@@ -998,14 +1029,23 @@ fn write(
     roots: Standing<Root>,
     furniture: Standing<Furniture>,
     pages: Standing<Page>,
+    (staged, mut state): (Res<StagedFacts>, Option<ResMut<LobbyState>>),
     mut written: Local<Option<Written>>,
 ) {
     let c = &mut commands;
+    let mut mean = |meant| {
+        if let Some(state) = &mut state {
+            // No reason to draw the lobby anew: it is read when something is
+            // pressed.
+            state.bypass_change_detection().meant = meant;
+        }
+    };
     let Some(mount) = reading.mount.clone() else {
         for (root, _) in &roots {
             c.entity(root).try_despawn();
         }
         *written = None;
+        mean(None);
         return;
     };
     let league = pen::metal_of(&reading.facts);
@@ -1024,7 +1064,12 @@ fn write(
         ..Pen::on(&fonts, lang, &mount)
     };
     let hand = pen();
+    let was = written.as_ref().map(|(version, ..)| *version);
     lay_out(&mut reading, &hand, &mount, &mut written);
+    if was != Some(reading.version) {
+        // Facts laid out by hand stand for nothing in the library.
+        mean(staged.0.is_none().then(|| Meant::of(&reading.facts)));
+    }
     if std::mem::take(&mut reading.about) {
         let chapter = reading.chapter();
         let about = |p: &&Place| p.chapter == chapter && p.about;
@@ -1645,7 +1690,7 @@ pub(super) fn lay_the_filters_open(world: &mut World) {
 /// its content.
 #[cfg(test)]
 pub(super) fn said_instead(state: &LobbyState, told: &Told) -> Vec<(Chapter, Vec<Phrase>)> {
-    let facts = gather(state, told, None, None);
+    let facts = gather(state, told, None, None, (Lists::ALL, &Facts::default()));
     let fonts = UiFonts::default();
     let mount = Mount::page((844.0, 390.0), Vec2::ZERO, 1.0);
     let pen = pen::Pen::on(&fonts, Lang::En, &mount);
@@ -1658,6 +1703,19 @@ pub(super) fn said_instead(state: &LobbyState, told: &Told) -> Vec<(Chapter, Vec
         .into_iter()
         .map(|which| (which, said(which)))
         .collect()
+}
+
+/// Reads the open book once, for a measurement of what that costs.
+#[cfg(test)]
+pub(super) fn read_once(world: &World) {
+    let state = world.resource::<LobbyState>();
+    let lists = Lists {
+        decks: state.reads(Chapter::Decks),
+        games: state.reads(Chapter::Games),
+    };
+    let was = &world.resource::<Reading>().facts;
+    let prefs = world.get_resource();
+    std::hint::black_box(gather(state, world.resource(), prefs, None, (lists, was)));
 }
 
 /// Whether this lies in the book, so that a test can tell it from what lies

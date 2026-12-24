@@ -1308,13 +1308,17 @@ name have the colour of the player's league.
   with it and everything that can be done with it. What matters most comes
   first and larger (play it next, edit), then a grid of the others (rename,
   duplicate, history, favourite, folder and tags, sleeve and playmat), and
-  delete alone at the end, with an Undo for six seconds. Over the list stand the search, the formats
+  delete alone at the end, with an Undo for six seconds. While that stands
+  no other deck can be deleted: a second press where the first one was takes
+  nothing more away. Over the list stand the search, the formats
   the shelf has, the colours, favourites, "all cards playable" and the order;
   Collections shows the folders and tags in the list's place, and Templates
   shows the house's decks, which are read, taken and taken to play. The first
   press on a row points at the deck and the second one opens it; the pencil at
   the row's end opens it at once. A house deck's row ends in a plus sign, which
-  takes the deck and plays it next, and an eye, which reads it. There is one
+  adds the deck to the player's own, and an eye, which reads it; the right page
+  also takes it to play next. A row's picture is too small for its artist's
+  name, which stands at the page's foot while the row is pointed at. There is one
   form of the list, and no switch between tiles and lines. In a single column a row leads to the deck's
   own page behind the list. What cuts the list down is the lobby's
   (`DecksPress`), so it holds while the editor is open.
@@ -1322,9 +1326,13 @@ name have the colour of the player's league.
   under their months: this device's records, the gateway's hosted games
   (`GET /replays`) and the ranked games Central has kept
   (`ranked_profile/games.rs`). Central gives a
-  game no id, so where one of its games may be one this device knows, they are
-  one row and never two (`client-core`'s `profilebook::story::rows`). The right page tells the
-  pointed game: who played with what, turns, minutes and Elo, the ways to
+  game no id. This device's journal names the replay of a ranked game it saw,
+  and otherwise the opponent's handle, the day and the result make a hosted
+  game and one of Central's one row (`client-core`'s
+  `profilebook::story::rows`). Where Central does not name the opponent they
+  stay two: a casual game must not show an Elo it never earned. The right page
+  tells the pointed game: who played with what, turns, minutes and Elo, whether
+  it is known to play the same (exact, checked, unverified), the ways to
   watch it from every seat it offers, archiving, the consent for one's hand,
   and the opponent's own book. Below that stand the figures over all of them
   and the way to the seasons. A browser has no session at Central and shows
@@ -1349,6 +1357,14 @@ name have the colour of the player's league.
   the filters are folded away behind the word *Filters*, so that the list
   begins on the first leaf. The lobby's top line lies under such a page, so its
   foot also has the way back to a table the reader sits at.
+- **What a press means** (`profilebook/meant.rs`). A press carries a place in
+  the library, and the library may be read anew before it is pressed. The book
+  notes which deck or game each place stood for when the page was written; a
+  press goes to that one, and nowhere once it is gone.
+- **When it is read** (`profilebook::follow`). Only when something changed that
+  the book is read from, and once a minute for the day it names. Of the two
+  long lists the open one is read at once and the other when it has been quiet
+  for a moment.
 - **Awards.** Central's own order and grouping (`own_awards`, `player_awards`;
   `client-core::awards`); names and sentences are the website's, kept alike in
   `locales/*/interface/profile-book.ftl` and Central's `badges.ftl`. A locked

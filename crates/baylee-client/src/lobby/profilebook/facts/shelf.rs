@@ -120,6 +120,9 @@ pub(crate) struct Shelf {
     /// All of them, while they are listed.
     pub collections: Option<Vec<Collection>>,
     pub filing: Option<Filing>,
+    /// A deck was taken away and can still be brought back. Until then no
+    /// other can be deleted.
+    pub undoing: bool,
     /// The library is being read.
     pub reading: bool,
     /// Why it could not be.
@@ -297,6 +300,7 @@ pub(super) fn gather(state: &LobbyState, told: &Told, prefs: Option<&Prefs>) -> 
             tags: Written::read(state, Field::DeckTags),
             fits: organizer::draft(state).is_some(),
         }),
+        undoing: lobby.staged_delete().is_some(),
         reading: library.loading,
         failed: library.error.clone(),
         history: state.can_use_deck_history(),

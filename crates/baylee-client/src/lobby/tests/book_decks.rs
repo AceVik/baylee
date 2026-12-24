@@ -14,7 +14,12 @@ use bevy::window::PrimaryWindow;
 
 /// The sizes the book has a form of its own for: a spread, one column with a
 /// picture behind it, and a phone as it is held.
-const SIZES: [(f32, f32); 3] = [(1600.0, 960.0), (1000.0, 760.0), (844.0, 390.0)];
+const SIZES: [(f32, f32); 4] = [
+    (1600.0, 960.0),
+    (1000.0, 760.0),
+    (844.0, 390.0),
+    (915.0, 412.0),
+];
 
 /// So many decks on the shelf, in a window of this size, and the book open at
 /// them.
@@ -224,7 +229,7 @@ fn a_word_over_the_shelf_does_what_it_says() {
     let mut app = shelf(SIZES[0], 0);
     let decks = [
         ("W", "commander"),
-        ("U", ""),
+        ("U", "standard"),
         ("B", ""),
         ("R", ""),
         ("G", ""),
@@ -259,6 +264,7 @@ fn a_word_over_the_shelf_does_what_it_says() {
         press_named(&mut app, Phrase::FilterClear);
         assert_eq!(left(&mut app).len(), 6, "{word:?}");
     }
+    press_in_the_book(&mut app, "row-04");
     press(&mut app, Press::Decks(DecksPress::Favourite(3)));
     looked_at(&mut app);
     press_named(&mut app, Phrase::DecksFavouritesFilter);
@@ -303,6 +309,135 @@ fn the_keys_of_the_decks_page_work_in_the_book() {
     press_key(&mut app, KeyCode::KeyN, Key::Character("n".into()), &[]);
     looked_at(&mut app);
     assert_eq!(state(&app).lobby.screen(), &Screen::Build, "n begins one");
+}
+
+/// Two presses in a row where Delete stands take one deck, and Undo brings it
+/// back: nothing is sent, and no other deck is offered in its place.
+#[test]
+fn two_presses_on_delete_take_one_deck_and_undo_brings_it_back() {
+    for (size, keys) in [(SIZES[0], false), (SIZES[0], true), (SIZES[2], false)] {
+        let mut app = shelf(size, 5);
+        if keys {
+            press_key(&mut app, KeyCode::Slash, Key::Character("/".into()), &[]);
+            looked_at(&mut app);
+            press_key(&mut app, KeyCode::ArrowDown, Key::ArrowDown, &[]);
+            looked_at(&mut app);
+            for _ in 0..2 {
+                press_key(&mut app, KeyCode::Delete, Key::Delete, &[]);
+                looked_at(&mut app);
+            }
+        } else {
+            press_in_the_book(&mut app, "row-02");
+            let delete = |press: &Press| matches!(press, Press::Decks(DecksPress::Delete(_)));
+            // On a phone it stands on the next leaf.
+            if !presses(&mut app).iter().any(delete) {
+                press_key(&mut app, KeyCode::PageDown, Key::PageDown, &[]);
+                looked_at(&mut app);
+            }
+            let first = presses(&mut app).into_iter().find(delete);
+            let first = first.unwrap_or_else(|| panic!("no Delete at {size:?}"));
+            let target = press_target(&mut app, first);
+            tap(&mut app, target);
+            app.update();
+            // The same place once more, whatever is drawn there by now.
+            if app.world().get_entity(target).is_ok() {
+                tap(&mut app, target);
+            }
+            looked_at(&mut app);
+            let there = presses(&mut app);
+            assert!(!there.iter().any(delete), "{size:?}: {there:?}");
+        }
+        assert!(state(&app).lobby.staged_delete().is_some());
+        assert_eq!(state(&app).lobby.decks().len(), 5, "nothing was sent");
+        press(&mut app, Press::Decks(DecksPress::Undo));
+        looked_at(&mut app);
+        assert_eq!(state(&app).lobby.staged_delete(), None);
+        if size == SIZES[0] {
+            assert_eq!(left(&mut app).len(), 5, "by keys: {keys}");
+        }
+    }
+}
+
+/// The library is read again between the moment a page was written and a press
+/// on it: the press goes to the deck it was written for, and nowhere once that
+/// is gone.
+#[test]
+fn a_press_on_a_deck_means_the_one_it_was_written_for() {
+    let named = |id: &str| DeckSummary {
+        id: id.into(),
+        name: format!("Deck {id}"),
+        cards: 60,
+        ..Default::default()
+    };
+    for gone in [false, true] {
+        for wanted in [
+            DecksPress::Delete(0),
+            DecksPress::Rename(0),
+            DecksPress::Favourite(0),
+        ] {
+            let mut app = shelf(SIZES[0], 0);
+            let read = |app: &mut App, ids: &[&str]| {
+                let decks = ids.iter().map(|id| named(id)).collect();
+                let mut state = app.world_mut().resource_mut::<LobbyState>();
+                state.lobby.apply(LobbyEvent::Decks(decks));
+                state.lobby.apply(LobbyEvent::Games(GameListing::default()));
+            };
+            read(&mut app, &["a", "b"]);
+            looked_at(&mut app);
+            // The right page tells of the first one.
+            let target = press_target(&mut app, Press::Decks(wanted));
+            read(&mut app, if gone { &["b", "c"] } else { &["b", "c", "a"] });
+            tap(&mut app, target);
+            app.update();
+            let hit = match wanted {
+                DecksPress::Delete(_) => state(&app).lobby.staged_delete().map(str::to_owned),
+                DecksPress::Favourite(_) => {
+                    let prefs = app.world().resource::<crate::prefs::Prefs>();
+                    prefs.all().favourites.first().cloned()
+                }
+                _ => {
+                    looked_at(&mut app);
+                    let state = state(&app);
+                    let open = *state.lobby.screen() == Screen::Build;
+                    // The test's gateway calls a deck by its id.
+                    open.then(|| state.lobby.builder().name().to_owned())
+                }
+            };
+            assert_eq!(hit.as_deref(), (!gone).then_some("a"), "{wanted:?}");
+        }
+    }
+}
+
+/// The picture in a row is too small for its artist's name: the page's foot
+/// says it while the row is pointed at.
+#[test]
+fn a_row_with_a_picture_names_its_artist_at_the_foot() {
+    let mut app = shelf(SIZES[0], 0);
+    let deck = DeckSummary {
+        id: "a".into(),
+        name: "Grove".into(),
+        cards: 60,
+        signature: Some(baylee_core::deckdigest::Leader {
+            name: "Marwyn, the Nurturer".into(),
+            scryfall_id: "01958c3a-6c00-7000-8000-000000000001".into(),
+            artist: "Example Artist".into(),
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.lobby.apply(LobbyEvent::Decks(vec![deck]));
+        state.lobby.apply(LobbyEvent::Games(GameListing::default()));
+    }
+    looked_at(&mut app);
+    press_key(&mut app, KeyCode::Slash, Key::Character("/".into()), &[]);
+    looked_at(&mut app);
+    press_key(&mut app, KeyCode::ArrowDown, Key::ArrowDown, &[]);
+    looked_at(&mut app);
+    let said = labels(&mut app);
+    let credit = Phrase::ArtCredit.fill(Lang::En, &["Example Artist"]);
+    assert!(said.contains(&credit), "{said:?}");
 }
 
 /// A shelf without a deck is no bare page.

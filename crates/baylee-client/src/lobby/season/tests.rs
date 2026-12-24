@@ -604,8 +604,9 @@ fn no_frost_is_before_the_guest_book() {
     let mut app = lobby((1920.0, 1080.0), "2026-12-24T20:00:00");
     pass(&mut app, 9.0);
     assert_eq!(count::<Pane>(&mut app), 1);
-    let mut state = app.world_mut().resource_mut::<LobbyState>();
-    home::on_the_book(home::BookPress::Open, &mut state);
+    app.world_mut()
+        .resource_mut::<LobbyState>()
+        .read_book(baylee_client_core::lobby::profilebook::Chapter::Overview);
     pass(&mut app, 4.0);
     let drawn = app.world().resource::<home::Heat>().drawn();
     assert_eq!(drawn, baylee_client_core::lobby::home::View::Book);
