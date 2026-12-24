@@ -11,7 +11,10 @@
 pub(super) mod again;
 pub(super) mod beam;
 mod book;
+mod face;
 mod facts;
+mod hand;
+mod invitation;
 mod lan;
 mod light;
 mod paper;
@@ -20,19 +23,22 @@ pub(super) mod scene;
 mod sheet;
 mod slips;
 mod sounds;
+mod table;
 #[cfg(test)]
 mod tests;
 mod words;
 
 pub(super) use book::Seals;
 pub(crate) use book::{BookPress, Opened};
-pub(super) use facts::Rank;
 pub(crate) use facts::Staged;
 #[cfg(test)]
 pub(super) use facts::kinds;
+pub(super) use facts::{Rank, Worn};
 pub(super) use light::Heat;
 pub(super) use places::Ways;
 pub(crate) use sounds::opened_from;
+#[cfg(feature = "dev-control")]
+pub(crate) use table::Restless;
 
 use super::play::StepPage;
 use super::{Field, Hub, LobbyState, Mailbox, Screen, dispatch};
@@ -42,6 +48,7 @@ use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
 /// How the home lies in the window, while the window is one it covers.
+#[allow(clippy::struct_excessive_bools)] // each is a fact of its own
 #[derive(Resource, Clone, Copy, PartialEq, Default, Debug)]
 pub(crate) struct Home {
     /// The picture's place, or `None` where the window keeps the lobby of
@@ -55,6 +62,8 @@ pub(crate) struct Home {
     pub(super) view: View,
     /// Whether the opened guest book is in front.
     pub(super) book: bool,
+    /// Whether the room of a table that waits for its players is.
+    pub(super) room: bool,
 }
 
 impl Home {
@@ -163,13 +172,19 @@ pub(super) fn on_the_book(press: BookPress, state: &mut LobbyState) {
 /// The painting behind the page: whatever Play's step leads to stays at the
 /// table from close, and what the guest book leads to over the book.
 pub(crate) fn view_of(state: &LobbyState) -> View {
-    if state.covered && state.hub == Hub::Tables {
+    if in_the_room(state) || state.covered && state.hub == Hub::Tables {
         View::Close
     } else if state.covered && state.book.open {
         View::Book
     } else {
         View::Home
     }
+}
+
+/// Whether a table's waiting room is what is seen: everybody sits down at the
+/// table from close, wherever they came from.
+fn in_the_room(state: &LobbyState) -> bool {
+    state.covered && !state.room_away && strips::in_the_room(&state.lobby, false)
 }
 
 /// Whether Escape leaves the page in front for the home: one of the lobby's
@@ -237,6 +252,7 @@ fn measure(
         front: in_front(&state),
         step: in_step(&state),
         view: view_of(&state),
+        room: in_the_room(&state),
     });
 }
 
@@ -258,6 +274,7 @@ pub(super) fn install(app: &mut App) {
     app.init_resource::<Home>()
         .init_resource::<Said>()
         .init_resource::<Rank>()
+        .init_resource::<Worn>()
         .init_resource::<Ways>()
         .init_resource::<light::Heat>()
         .init_resource::<Seals>()
@@ -275,18 +292,31 @@ pub(super) fn install(app: &mut App) {
         )
         .add_systems(
             Update,
+            // In the frame the button comes up, and before the page it opens is
+            // looked for.
+            hand::follow
+                .after(super::poll)
+                .after(super::clicks)
+                .before(measure)
+                .before(super::ui)
+                .run_if(in_state(super::destination::LobbyShown)),
+        )
+        .add_systems(
+            Update,
             (
                 facts::read,
+                hand::shape,
                 sounds::press,
                 unsearched,
                 paper::paint.run_if(not(resource_exists::<paper::Papers>)),
+                invitation::paint.run_if(not(resource_exists::<invitation::Invitation>)),
                 (
                     words::write,
                     slips::write,
                     sheet::write,
                     lan::write,
                     book::write,
-                    places::lay,
+                    (places::stand_up, places::lay).chain(),
                     places::draw_marks,
                 ),
                 (beam::hang, beam::turn, beam::stops, places::no_ring),
@@ -301,7 +331,9 @@ pub(super) fn install(app: &mut App) {
                 (
                     light::move_in,
                     light::colour,
+                    table::carry,
                     slips::lift,
+                    lan::lift,
                     places::mark,
                     book::point,
                 ),
@@ -311,5 +343,7 @@ pub(super) fn install(app: &mut App) {
                 .run_if(in_state(super::destination::LobbyShown)),
         );
     scene::install(app);
+    table::install(app);
+    face::install(app);
     book::install(app);
 }

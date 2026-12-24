@@ -28,6 +28,7 @@ HomeGatewayOlder = Шлюз старее
 HomeAdventDoor = Адвент · дверь { $door }
 HomeNotConnected = нет связи
 HomeConnect = Подключиться
+HomeFirstGame = Ваша первая партия ждёт
 StepTable = Стол
 StepDraft = Драфт
 StepHouse = Против компьютера

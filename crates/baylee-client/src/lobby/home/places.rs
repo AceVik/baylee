@@ -1,7 +1,8 @@
-//! The things on the two tables as the pointer and the keys meet them: their
-//! rectangles, what a press on them does, and the marks round the one with
-//! the focus.
+//! The things on the two tables as the keys meet them: their stops, what a
+//! press on them does, and the marks round the one with the focus on Play's
+//! step. The pointer is `hand`'s.
 
+use super::hand::TableTop;
 use super::light::Heat;
 use super::{Home, Said};
 use crate::lobby::header::{self, HeaderPress};
@@ -9,7 +10,8 @@ use crate::lobby::play::PlayPress;
 use crate::lobby::{Hub, HubPress, LobbyState, Press, orders};
 use crate::shellkit::focus::Stop;
 use baylee_client_core::lobby::home::step::Kind;
-use baylee_client_core::lobby::home::{Fit, Leads, Place, Stand, Step, Thing, View, Why};
+use baylee_client_core::lobby::home::{Leads, Place, Stand, Step, Thing, View, Why};
+use baylee_client_kit::motion::ReduceMotion;
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input_focus::{FocusCause, InputFocus, InputFocusVisible};
@@ -28,9 +30,10 @@ const fn order_of(view: View) -> &'static str {
     }
 }
 
-/// The rectangles' own tree, a child of the stage.
+/// The node of a thing the keys stop at. It stands for as long as the lobby
+/// does: what a press on it does changes in place.
 #[derive(Component)]
-pub(super) struct Rectangles;
+pub(super) struct Anchor;
 
 /// One leg of a corner mark: which corner, and whether it is the upright one.
 #[derive(Component, Clone, Copy)]
@@ -59,7 +62,7 @@ pub(in crate::lobby) struct Ways {
 }
 
 /// What a press on this thing does now.
-fn press_on(thing: Thing, state: &LobbyState, ways: &Ways) -> Option<Press> {
+pub(super) fn press_on(thing: Thing, state: &LobbyState, ways: &Ways) -> Option<Press> {
     match thing {
         Thing::Place(place) => press_of(place, state, ways),
         // Whoever sits at a table, or plays at one, goes back to that one.
@@ -79,10 +82,6 @@ pub(super) fn press_of(place: Place, state: &LobbyState, ways: &Ways) -> Option<
         Place::Play => Some(Press::Hub(HubPress::Tab(Hub::Tables))),
         Place::Ranked => way(ways.ranked),
         Place::Adventure => way(ways.adventure),
-        // A guest has nothing to read there, and signs in instead.
-        Place::Profile if state.lobby.guest() && !state.lobby.offline() => {
-            Some(Press::Hub(HubPress::SignOut))
-        }
         Place::Profile => Some(Press::Hub(HubPress::Book(super::BookPress::Open))),
         Place::Tower => Some(Press::Echoes(crate::lobby::echoes::Action::Open)),
         Place::Tasks => Some(Press::Hub(HubPress::Tab(Hub::Challenges))),
@@ -94,100 +93,116 @@ fn asks_again(thing: Thing, stand: Stand) -> bool {
     thing == Thing::Place(Place::Adventure) && stand == Stand::Barred(Why::Unreachable)
 }
 
-/// What a press on each thing does: nothing where it is not offered or lies
-/// on the other table, and `Some(None)` where it is and cannot be entered.
-type Presses = [Option<Option<Press>>; Thing::ALL.len()];
+/// Whether a press on this thing does something now.
+pub(super) fn answers(thing: Thing, stand: Stand) -> bool {
+    stand.answers() || asks_again(thing, stand)
+}
 
-/// Lays the rectangles out while a table is in front, and takes them away
-/// with it: a page over it has the pointer and the keys to itself.
-#[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
+/// Keeps the node that takes the pointer and the keys' stops: they stand once,
+/// and only what changes on them is written. A page over the table has the
+/// pointer and the keys to itself.
+#[allow(clippy::too_many_arguments, clippy::type_complexity)] // a Bevy system: every one is an injection
 pub(super) fn lay(
     mut commands: Commands,
     home: Res<Home>,
     said: Res<Said>,
     state: Res<LobbyState>,
     ways: Res<Ways>,
-    stages: Query<Entity, With<super::scene::Stage>>,
-    standing: Query<Entity, With<Rectangles>>,
-    mut drawn: Local<Option<(Fit, Presses)>>,
+    mut tops: Query<&mut Visibility, With<TableTop>>,
+    mut anchors: Query<(Entity, &On, &mut Node, Option<&Press>, Has<Stop>), With<Anchor>>,
 ) {
-    let menu = state.header_menu.is_some() || state.menu.is_some() || state.front_menu;
-    let next = home.fit.filter(|_| home.table()).map(|fit| {
-        let ways = Thing::ALL.map(|thing| {
-            let stand = said.0.of(thing);
-            // A menu open over the table is closed by a press beside it,
-            // which must not also be a press on what lies there.
-            let answers = !menu && (stand.answers() || asks_again(thing, stand));
-            (home.shows(thing) && stand.offered())
-                .then(|| answers.then(|| press_on(thing, &state, &ways)).flatten())
+    let covered = super::hand::covered(&state);
+    for mut shown in &mut tops {
+        shown.set_if_neq(if home.table() {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
         });
-        (fit, ways)
-    });
-    if *drawn == next && standing.is_empty() == next.is_none() {
-        return;
     }
-    let Ok(stage) = stages.single() else {
-        return;
-    };
-    for old in &standing {
-        commands.entity(old).try_despawn();
-    }
-    drawn.clone_from(&next);
-    let Some((fit, presses)) = next else {
-        return;
-    };
-    let root = commands
-        .spawn((
-            Rectangles,
-            ChildOf(stage),
-            Node {
-                position_type: PositionType::Absolute,
-                width: percent(100),
-                height: percent(100),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let places = Place::BACK_TO_FRONT.map(Thing::Place);
-    for thing in places.into_iter().chain(Kind::ALL.map(Thing::Kind)) {
-        let Some(press) = presses[thing.index()] else {
+    for (entity, on, mut node, press, stops) in &mut anchors {
+        let thing = on.0;
+        let stand = said.0.of(thing);
+        let Some(fit) = home.fit.filter(|_| home.shows(thing) && stand.offered()) else {
+            if stops {
+                commands.entity(entity).remove::<(Stop, Press)>();
+            }
             continue;
         };
-        for (i, area) in thing.boxes().iter().enumerate() {
-            let area = fit.area(*area);
-            let node = commands
-                .spawn((
-                    On(thing),
-                    ChildOf(root),
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: px(area.x0),
-                        top: px(area.y0),
-                        width: px(area.width()),
-                        height: px(area.height()),
-                        ..default()
-                    },
-                ))
-                .id();
-            if let Some(press) = press {
-                commands.entity(node).insert(press);
-            }
-            if i == 0 {
-                commands
-                    .entity(node)
-                    .insert(Stop::new(order_of(thing.view()), thing.id()));
-            }
+        if !stops {
+            commands
+                .entity(entity)
+                .insert(Stop::new(order_of(thing.view()), thing.id()));
+        }
+        let next = (answers(thing, stand) && !covered)
+            .then(|| press_on(thing, &state, &ways))
+            .flatten();
+        if press != next.as_ref() {
+            match next {
+                Some(next) => commands.entity(entity).insert(next),
+                None => commands.entity(entity).remove::<Press>(),
+            };
+        }
+        let area = fit.area(thing.boxes()[0]);
+        let place = Node {
+            position_type: PositionType::Absolute,
+            left: px(area.x0),
+            top: px(area.y0),
+            width: px(area.width()),
+            height: px(area.height()),
+            ..default()
+        };
+        if *node != place {
+            *node = place;
         }
     }
 }
 
+/// The node that takes the pointer, and a place for the keys on each thing.
+/// It stands before [`lay`] in the same frame, so the keys have a place to
+/// start from in the first one.
+pub(super) fn stand_up(
+    mut commands: Commands,
+    stages: Query<Entity, With<super::scene::Stage>>,
+    tops: Query<(), With<TableTop>>,
+) {
+    let (true, Ok(stage)) = (tops.is_empty(), stages.single()) else {
+        return;
+    };
+    let top = commands
+        .spawn((
+            TableTop,
+            ChildOf(stage),
+            super::again::full(),
+            Visibility::Hidden,
+        ))
+        .id();
+    let places = Place::BACK_TO_FRONT.map(Thing::Place);
+    for thing in places.into_iter().chain(Kind::ALL.map(Thing::Kind)) {
+        commands.spawn((
+            On(thing),
+            Anchor,
+            ChildOf(top),
+            Node {
+                position_type: PositionType::Absolute,
+                ..default()
+            },
+            Pickable::IGNORE,
+        ));
+    }
+}
+
 /// The places' focus is shown by their light and their marks and a line's by
-/// its ink, never by the kit's ring.
+/// its ink, and the invitation's by its own, never by the kit's ring.
 #[allow(clippy::type_complexity)] // one filter
 pub(super) fn no_ring(
     mut commands: Commands,
-    rings: Query<Entity, (Or<(With<On>, With<super::sheet::Inked>)>, Added<Outline>)>,
+    rings: Query<
+        Entity,
+        (
+            Or<(With<On>, With<super::sheet::Inked>, With<super::lan::Way>)>,
+            Added<Outline>,
+        ),
+    >,
 ) {
     for ringed in &rings {
         commands.entity(ringed).try_remove::<Outline>();
@@ -431,6 +446,9 @@ const THICK: f32 = 2.0;
 const LIGHT: Color = Color::srgb(1.0, 0.910, 0.690);
 const DARK: Color = Color::srgba(0.078, 0.039, 0.0, 0.75);
 
+/// How fast the marks go from thing to thing, and come and go, per second.
+const GLIDES: f32 = 22.0;
+
 /// Draws the four corner marks once; [`mark`] moves them.
 pub(super) fn draw_marks(
     mut commands: Commands,
@@ -474,50 +492,79 @@ pub(super) fn draw_marks(
     }
 }
 
-/// Stands the marks round the thing the keys are on.
+/// Where the marks stand on their way from thing to thing, and how much of
+/// them is there.
+#[derive(Default)]
+pub(super) struct Marked {
+    at: [Vec2; 4],
+    shown: f32,
+}
+
+/// Stands the marks round the thing the keys are on, on Play's step: what
+/// lies there is no layer of its own, and has no outline.
 #[allow(clippy::type_complexity)] // two disjoint queries over nodes
 pub(super) fn mark(
+    time: Res<Time>,
+    reduce: Option<Res<ReduceMotion>>,
     home: Res<Home>,
     heat: Res<Heat>,
     mut roots: Query<&mut Visibility, With<Marks>>,
-    mut marks: Query<(&Mark, &mut Node)>,
-    mut drawn: Local<Option<(Fit, Thing)>>,
+    mut marks: Query<(&Mark, &mut Node, &mut BorderColor)>,
+    mut now: Local<Marked>,
 ) {
-    let next = home
-        .fit
-        .filter(|_| home.table())
-        .zip(heat.keyed)
-        .filter(|_| !marks.is_empty());
-    for mut shown in &mut roots {
-        shown.set_if_neq(if next.is_some() {
+    let still = ReduceMotion::on(reduce.as_deref());
+    let next = home.fit.filter(|_| home.step).zip(heat.keyed);
+    let part = if still {
+        1.0
+    } else {
+        1.0 - (-GLIDES * time.delta_secs()).exp()
+    };
+    if let Some((fit, thing)) = next {
+        let to = thing.corners().map(|at| Vec2::from(fit.point(at)));
+        let along = if now.shown > 0.0 { part } else { 1.0 };
+        now.at = std::array::from_fn(|i| now.at[i].lerp(to[i], along));
+    }
+    let shown = f32::from(u8::from(next.is_some()));
+    now.shown += (shown - now.shown) * part;
+    if (shown - now.shown).abs() < 0.01 {
+        now.shown = shown;
+    }
+    for mut root in &mut roots {
+        root.set_if_neq(if now.shown > 0.0 {
             Visibility::Inherited
         } else {
             Visibility::Hidden
         });
     }
-    if *drawn == next {
-        return;
-    }
-    *drawn = next;
-    let Some((fit, thing)) = next else {
+    let Some(fit) = home.fit.filter(|_| now.shown > 0.0) else {
         return;
     };
     let leg = (LEG * fit.u).max(9.0);
-    for (mark, mut node) in &mut marks {
-        let (x, y) = fit.point(thing.corners()[mark.corner]);
+    for (mark, mut node, mut colour) in &mut marks {
+        // To a quarter of a pixel: what is finer is laid out for nobody.
+        let at = (now.at[mark.corner] * 4.0).round() / 4.0;
         // A pixel down and right, for the dark one under each.
         let shade = if mark.dark { 1.0 } else { 0.0 };
         let (right, low) = (matches!(mark.corner, 1 | 2), mark.corner >= 2);
-        node.left = px(if right { x - leg } else { x } + shade);
-        node.top = px(if low { y - leg } else { y } + shade);
-        node.width = px(leg);
-        node.height = px(leg);
         let edge = |on: bool| if on { px(THICK) } else { px(0) };
-        node.border = UiRect {
-            left: edge(!right),
-            right: edge(right),
-            top: edge(!low),
-            bottom: edge(low),
+        let place = Node {
+            position_type: PositionType::Absolute,
+            left: px(if right { at.x - leg } else { at.x } + shade),
+            top: px(if low { at.y - leg } else { at.y } + shade),
+            width: px(leg),
+            height: px(leg),
+            border: UiRect {
+                left: edge(!right),
+                right: edge(right),
+                top: edge(!low),
+                bottom: edge(low),
+            },
+            ..default()
         };
+        if *node != place {
+            *node = place;
+        }
+        let full = if mark.dark { DARK } else { LIGHT };
+        colour.set_if_neq(BorderColor::all(full.with_alpha(full.alpha() * now.shown)));
     }
 }

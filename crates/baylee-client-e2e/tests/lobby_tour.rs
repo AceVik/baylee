@@ -334,7 +334,7 @@ fn look_around(walk: &mut Walk<'_>) -> Result<()> {
         ("profile", 0.53, 0.94),
         ("play", 0.51, 0.80),
         ("tower", 0.688, 0.80),
-        ("tasks", 0.80, 0.88),
+        ("tasks", 0.767, 0.88),
     ] {
         walk.aside(x, y)?;
         rest(4.5);

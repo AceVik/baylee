@@ -6,11 +6,11 @@ use crate::lobby::header::{self, activity};
 use crate::lobby::{LobbyState, Screen, parts};
 use crate::shellkit::header::Reach;
 use crate::update::{Shown, UpdateNotice};
-use baylee_client_core::challenges::api;
+use baylee_client_core::challenges::api::{self, Tier};
 use baylee_client_core::i18n::Phrase;
 use baylee_client_core::lobby::home::book::Book;
 use baylee_client_core::lobby::home::step::{self, Waiting};
-use baylee_client_core::lobby::home::{Left, News, Page, Place, Says, Stand, Tasks, Why};
+use baylee_client_core::lobby::home::{League, Left, News, Page, Place, Says, Stand, Tasks, Why};
 use baylee_client_core::lobby::strips::{self, Strip};
 use bevy::prelude::*;
 use std::time::Duration;
@@ -20,6 +20,18 @@ use std::time::Duration;
 #[derive(Resource, Default, PartialEq, Clone, Debug)]
 pub(in crate::lobby) struct Rank(pub(in crate::lobby) Option<String>);
 
+/// What the lying book wears of the player's ladder and medals, told by the
+/// same module.
+#[derive(Resource, Default, PartialEq, Clone, Copy, Debug)]
+pub(in crate::lobby) struct Worn {
+    /// The league they play in, once placed.
+    pub(in crate::lobby) league: Option<League>,
+    /// Whether their record is there and holds no game yet.
+    pub(in crate::lobby) unplayed: bool,
+    /// The metal of their best medal.
+    pub(in crate::lobby) award: Option<Tier>,
+}
+
 /// Reads the lobby again when it changed, and once in a while for the hours
 /// a task has left.
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
@@ -28,7 +40,8 @@ pub(super) fn read(
     home: Res<Home>,
     state: Res<LobbyState>,
     ways: Res<Ways>,
-    rank: Res<Rank>,
+    (rank, worn): (Res<Rank>, Res<Worn>),
+    portraits: Option<Res<crate::shellkit::avatar::Portraits>>,
     (staged, update): (Option<Res<Staged>>, Option<Res<UpdateNotice>>),
     mut said: ResMut<Said>,
     mut waited: Local<Duration>,
@@ -46,6 +59,8 @@ pub(super) fn read(
         || home.is_changed()
         || state.is_changed()
         || rank.is_changed()
+        || worn.is_changed()
+        || portraits.as_ref().is_some_and(Res::is_changed)
         || news
         || staged.as_ref().is_some_and(Res::is_changed))
     {
@@ -55,9 +70,16 @@ pub(super) fn read(
     if news {
         *told = version.map(str::to_owned);
     }
-    let next = match staged {
-        Some(staged) => staged.says.clone(),
-        None => says(&state, &ways, (rank.0.clone(), told.clone()), now()),
+    let next = if let Some(staged) = staged {
+        staged.says.clone()
+    } else {
+        let mut says = says(&state, &ways, (rank.0.clone(), *worn, told.clone()), now());
+        if let Some(page) = &mut says.page {
+            page.pictured = header::handle(&state)
+                .zip(portraits.as_deref())
+                .is_some_and(|(handle, all)| all.of(&handle).is_some());
+        }
+        says
     };
     said.set_if_neq(Said(next));
 }
@@ -73,6 +95,8 @@ pub(crate) struct Staged {
     pub(crate) book: Option<Book>,
     /// The picture in the book's oval, by its place among the client's own.
     pub(crate) face: Option<&'static str>,
+    /// The picture in the oval of the book as it lies on the table.
+    pub(crate) picture: Option<&'static str>,
 }
 
 fn now() -> i64 {
@@ -96,7 +120,7 @@ fn wants_an_account(state: &LobbyState) -> Option<Stand> {
 pub(super) fn says(
     state: &LobbyState,
     ways: &Ways,
-    (rank, version): (Option<String>, Option<String>),
+    (rank, worn, version): (Option<String>, Worn, Option<String>),
     now: i64,
 ) -> Says {
     let barred = wants_an_account(state);
@@ -128,7 +152,7 @@ pub(super) fn says(
     if says.stand(Place::Tasks) == Stand::Open {
         says.tasks = tasks(state, now);
     }
-    says.page = page(state, rank, version);
+    says.page = page(state, rank, worn, version);
     says
 }
 
@@ -186,7 +210,12 @@ fn tasks(state: &LobbyState, now: i64) -> Option<Tasks> {
 }
 
 /// The guest book's page.
-fn page(state: &LobbyState, rank: Option<String>, version: Option<String>) -> Option<Page> {
+fn page(
+    state: &LobbyState,
+    rank: Option<String>,
+    worn: Worn,
+    version: Option<String>,
+) -> Option<Page> {
     let lang = state.lobby.lang();
     let news = match strips::strip(&state.lobby) {
         Some(Strip::Playing { .. }) => Some(News::Game),
@@ -194,36 +223,46 @@ fn page(state: &LobbyState, rank: Option<String>, version: Option<String>) -> Op
         None => None,
     };
     if state.lobby.offline() {
+        // Whoever was here before the connection went is still in the book,
+        // with what they wore then.
+        let known = header::handle(state).and_then(|handle| named(&handle));
         return Some(Page {
-            name: Phrase::HomeGuest.text(lang).into(),
+            league: worn.league.filter(|_| known.is_some()),
+            guest: known.is_none(),
+            name: known.unwrap_or_else(|| Phrase::HomeGuest.text(lang).into()),
             rank: Some(Phrase::HomeNotConnected.text(lang).into()),
             news: Some(News::Connect),
+            ..Page::default()
         });
     }
     if state.lobby.guest() {
         return Some(Page {
             name: Phrase::HomeGuest.text(lang).into(),
-            rank: None,
             news: news.or(Some(News::SignIn)),
+            guest: true,
+            ..Page::default()
         });
     }
     if !matches!(state.lobby.screen(), Screen::Table) {
         return None;
     }
-    let handle = header::handle(state)?;
-    let name = handle.split('#').next().unwrap_or_default().trim();
-    // The header's placeholder while the name is still on its way.
-    if name.is_empty() || name == "\u{2026}" {
-        return None;
-    }
+    let deck = || state.lobby.next_deck().map(|d| News::Deck(d.name.clone()));
     Some(Page {
-        name: name.into(),
+        name: named(&header::handle(state)?)?,
         rank,
-        news: news.or(version.map(News::Version)).or_else(|| {
-            state
-                .lobby
-                .next_deck()
-                .map(|deck| News::Deck(deck.name.clone()))
-        }),
+        news: news
+            .or(version.map(News::Version))
+            .or(worn.unplayed.then_some(News::First))
+            .or_else(deck),
+        league: worn.league,
+        award: worn.award,
+        ..Page::default()
     })
+}
+
+/// The name in a handle, once it is there: the header has a placeholder while
+/// it is still on its way.
+fn named(handle: &str) -> Option<String> {
+    let name = handle.split('#').next().unwrap_or_default().trim();
+    (!name.is_empty() && name != "\u{2026}").then(|| name.into())
 }

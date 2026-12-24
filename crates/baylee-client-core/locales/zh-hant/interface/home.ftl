@@ -25,6 +25,7 @@ HomeGatewayOlder = Gateway 版本較舊
 HomeAdventDoor = 降臨節 · { $door }
 HomeNotConnected = 未連線
 HomeConnect = 連線
+HomeFirstGame = 你的第一場對局在等你
 StepTable = 牌桌
 StepDraft = 輪抽
 StepHouse = 對戰內建 AI

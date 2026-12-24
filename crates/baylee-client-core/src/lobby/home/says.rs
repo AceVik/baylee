@@ -2,6 +2,7 @@
 
 use super::step::Kind;
 use super::{Place, Thing};
+use crate::challenges::api::Tier;
 use crate::i18n::{Lang, Phrase};
 
 /// Why an offered place cannot be entered now.
@@ -46,10 +47,17 @@ impl Stand {
         matches!(self, Self::Open | Self::Closed)
     }
 
-    /// Whether the place's light comes on under the pointer.
+    /// How bright the place's light gets under the pointer, 0 to 1: whatever
+    /// a press answers is lit, what can be played now the most, and what
+    /// cannot be entered shows that it was met.
     #[must_use]
-    pub const fn lights(self) -> bool {
-        matches!(self, Self::Open)
+    pub const fn strength(self) -> f32 {
+        match self {
+            Self::Open => 1.0,
+            Self::Closed => 0.6,
+            Self::Barred(_) => 0.25,
+            Self::Missing => 0.0,
+        }
     }
 }
 
@@ -124,6 +132,8 @@ pub enum News {
     Connect,
     /// There is news of this version: it can be had, or was just installed.
     Version(String),
+    /// They have an account and have played nothing yet.
+    First,
     /// The deck of the next game.
     Deck(String),
 }
@@ -139,14 +149,47 @@ impl News {
             Self::SignIn => Phrase::SignIn.text(lang).to_string(),
             Self::Connect => Phrase::HomeConnect.text(lang).to_string(),
             Self::Version(version) => Phrase::HomeNews.fill(lang, &[version]),
+            Self::First => Phrase::HomeFirstGame.text(lang).to_string(),
             Self::Deck(name) => name.clone(),
         }
+    }
+
+    /// Whether something of the player's own waits for them.
+    #[must_use]
+    pub const fn waits(&self) -> bool {
+        matches!(self, Self::Game | Self::Table | Self::Draft)
     }
 
     /// Whether it asks for something, and so is written in red.
     #[must_use]
     pub const fn calls(&self) -> bool {
-        !matches!(self, Self::Deck(_))
+        !matches!(self, Self::Deck(_) | Self::First)
+    }
+}
+
+/// The colours of a player's league, as its art has them.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct League {
+    /// Its metal: the portrait's ring, the ribbon and the rank's ink.
+    pub metal: [u8; 3],
+    /// Its stone.
+    pub gem: [u8; 3],
+}
+
+impl League {
+    /// Ink for its name on paper: the page's own, tinted with the metal, and
+    /// never too light to read.
+    #[must_use]
+    pub fn ink(&self) -> [f32; 3] {
+        const INK: [f32; 3] = [51.0, 39.0, 28.0];
+        const TINT: f32 = 0.45;
+        const LIGHTEST: f32 = 0.09;
+        let mixed: [f32; 3] =
+            std::array::from_fn(|i| (INK[i] + (f32::from(self.metal[i]) - INK[i]) * TINT) / 255.0);
+        let bright =
+            0.2126 * mixed[0].powf(2.2) + 0.7152 * mixed[1].powf(2.2) + 0.0722 * mixed[2].powf(2.2);
+        let darker = (LIGHTEST / bright).min(1.0).powf(1.0 / 2.2);
+        mixed.map(|part| part * darker)
     }
 }
 
@@ -159,14 +202,29 @@ pub struct Page {
     pub rank: Option<String>,
     /// The last line.
     pub news: Option<News>,
+    /// The league they play in, or last played in.
+    pub league: Option<League>,
+    /// The metal of their best award.
+    pub award: Option<Tier>,
+    /// Whether their picture is there, and stands in the oval.
+    pub pictured: bool,
+    /// Whether nobody is known: somebody who plays without an account.
+    pub guest: bool,
 }
 
 impl Page {
-    /// What stands in the drawn oval: the letters this person wears wherever
-    /// they have no picture. It stays empty for somebody the page cannot name.
+    /// The letters this person wears wherever they have no picture. The oval
+    /// stays empty for a guest.
     #[must_use]
     pub fn portrait(&self) -> Option<String> {
-        (self.news != Some(News::Connect)).then(|| crate::avatar::letters(&self.name))
+        (!self.pictured && !self.guest).then(|| crate::avatar::letters(&self.name))
+    }
+
+    /// Whether this is somebody who is not connected now: what is known of
+    /// them is from before, and is shown paler.
+    #[must_use]
+    pub fn away(&self) -> bool {
+        self.news == Some(News::Connect)
     }
 }
 
@@ -202,6 +260,27 @@ impl Says {
             Thing::Place(place) => self.stand(place),
             Thing::Kind(kind) => self.kinds[kind as usize],
         }
+    }
+
+    /// Whether this thing has something new to show by itself: open tables
+    /// one may join, a task not yet solved, something of the player's own
+    /// that waits.
+    #[must_use]
+    pub fn fresh(&self, thing: Thing) -> bool {
+        let Thing::Place(place) = thing else {
+            return false;
+        };
+        self.stand(place) == Stand::Open
+            && match place {
+                Place::Play => self.tables > 0,
+                Place::Tasks => matches!(self.tasks, Some(Tasks::New(_))),
+                Place::Profile => self
+                    .page
+                    .as_ref()
+                    .and_then(|page| page.news.as_ref())
+                    .is_some_and(News::waits),
+                Place::Ranked | Place::Adventure | Place::Tower => false,
+            }
     }
 
     /// The words on this thing's slip of paper, if it has any to say.

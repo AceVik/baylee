@@ -33,25 +33,7 @@ impl Tilt {
     /// The same matrix as two nested nodes.
     #[must_use]
     pub fn plane(&self) -> Plane {
-        let [[xx, xy], [yx, yy]] = self.matrix();
-        // The part that turns and the part that mirrors, each as a vector.
-        let turning = (f32::midpoint(xx, yy), f32::midpoint(yx, -xy));
-        let mirroring = (f32::midpoint(xx, -yy), f32::midpoint(yx, xy));
-        let (even, uneven) = (turning.0.hypot(turning.1), mirroring.0.hypot(mirroring.1));
-        let against = turning.1.atan2(turning.0);
-        if uneven < 1e-6 {
-            return Plane {
-                outer: against,
-                stretch: (even, even),
-                inner: 0.0,
-            };
-        }
-        let with = mirroring.1.atan2(mirroring.0);
-        Plane {
-            outer: f32::midpoint(against, with),
-            stretch: (even + uneven, even - uneven),
-            inner: (against - with) * 0.5,
-        }
+        Plane::of(self.matrix())
     }
 
     /// The four corners of a box of this size about `middle` once it is
@@ -79,6 +61,29 @@ pub struct Plane {
 }
 
 impl Plane {
+    /// Any matrix as two nested nodes.
+    #[must_use]
+    pub fn of([[xx, xy], [yx, yy]]: [[f32; 2]; 2]) -> Self {
+        // The part that turns and the part that mirrors, each as a vector.
+        let turning = (f32::midpoint(xx, yy), f32::midpoint(yx, -xy));
+        let mirroring = (f32::midpoint(xx, -yy), f32::midpoint(yx, xy));
+        let (even, uneven) = (turning.0.hypot(turning.1), mirroring.0.hypot(mirroring.1));
+        let against = turning.1.atan2(turning.0);
+        if uneven < 1e-6 {
+            return Self {
+                outer: against,
+                stretch: (even, even),
+                inner: 0.0,
+            };
+        }
+        let with = mirroring.1.atan2(mirroring.0);
+        Self {
+            outer: f32::midpoint(against, with),
+            stretch: (even + uneven, even - uneven),
+            inner: (against - with) * 0.5,
+        }
+    }
+
     /// The matrix the two nodes draw together.
     #[must_use]
     pub fn matrix(&self) -> [[f32; 2]; 2] {

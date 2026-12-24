@@ -170,6 +170,13 @@ impl RankArt {
         }
     }
 
+    /// This exact rank's metal, a podium's alloy included.
+    #[must_use]
+    pub fn metal(self) -> Color {
+        let [r, g, b] = self.colours().0;
+        Color::srgb_u8(r, g, b)
+    }
+
     /// Jewel colour of this exact rank, including the three Champion finishes.
     #[must_use]
     pub fn gem(self) -> Color {

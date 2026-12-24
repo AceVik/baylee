@@ -156,26 +156,6 @@ const fn carrier(
     }
 }
 
-/// The outermost corners of these rectangles, clockwise from the upper left.
-pub(super) fn corners(boxes: &[Area]) -> [(f32, f32); 4] {
-    let outermost = |corner: fn(&Area) -> (f32, f32), across: f32, down: f32| {
-        let out = |a: &Area| {
-            let (x, y) = corner(a);
-            x * across + y * down
-        };
-        let far = boxes[1..]
-            .iter()
-            .fold(&boxes[0], |far, b| if out(b) > out(far) { b } else { far });
-        corner(far)
-    };
-    [
-        outermost(|a| (a.x0, a.y0), -1.0, -1.0),
-        outermost(|a| (a.x1, a.y0), 1.0, -1.0),
-        outermost(|a| (a.x1, a.y1), 1.0, 1.0),
-        outermost(|a| (a.x0, a.y1), -1.0, 1.0),
-    ]
-}
-
 impl Place {
     /// Every place, in the order the Tab key walks them.
     pub const ALL: [Self; 6] = [
@@ -188,18 +168,19 @@ impl Place {
     ];
 
     /// The places from the back of the table to the front, as they cover one
-    /// another where their rectangles meet: the shield lies on the map, and
-    /// the book in front of both.
+    /// another: the shield lies on the map, and the tower stands on the
+    /// book's ribbon.
     pub const BACK_TO_FRONT: [Self; 6] = [
+        Self::Adventure,
+        Self::Profile,
         Self::Play,
         Self::Tower,
         Self::Tasks,
-        Self::Adventure,
         Self::Ranked,
-        Self::Profile,
     ];
 
-    /// Its rectangles for the pointer, one or two.
+    /// Its rectangle, and a second one for what belongs to it. The pointer
+    /// goes by the outline ([`super::place_at`]).
     #[must_use]
     pub const fn boxes(self) -> &'static [Area] {
         match self {
@@ -222,15 +203,15 @@ impl Place {
                     ]
                 }
             }
-            Self::Tasks => const { &[Area::of(74.4, 79.0, 87.6, 97.2)] },
+            Self::Tasks => {
+                const {
+                    &[
+                        Area::of(73.8, 79.0, 79.6, 96.7),
+                        Area::of(79.6, 90.0, 87.4, 96.8),
+                    ]
+                }
+            }
         }
-    }
-
-    /// Where the four marks of the focus stand: at the outermost corners of
-    /// its rectangles, clockwise from the upper left.
-    #[must_use]
-    pub fn corners(self) -> [(f32, f32); 4] {
-        corners(self.boxes())
     }
 
     /// The light that falls on it while it is hot.

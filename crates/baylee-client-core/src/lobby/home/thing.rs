@@ -2,9 +2,9 @@
 //! of game on Play's step. Light, words, slips and marks are the same for
 //! both.
 
-use super::places::{self, Carrier, Ellipse};
+use super::places::{Carrier, Ellipse};
 use super::step::Kind;
-use super::{Area, Place};
+use super::{Area, Place, place_at};
 use crate::i18n::Lang;
 
 /// One of the three paintings.
@@ -83,7 +83,8 @@ impl Thing {
     /// left.
     #[must_use]
     pub fn corners(self) -> [(f32, f32); 4] {
-        places::corners(self.boxes())
+        let a = self.boxes()[0];
+        [(a.x0, a.y0), (a.x1, a.y0), (a.x1, a.y1), (a.x0, a.y1)]
     }
 
     /// The light that falls on it while it is hot.
@@ -110,6 +111,35 @@ impl Thing {
         match self {
             Self::Place(place) => place.slip(),
             Self::Kind(kind) => Some(kind.slip()),
+        }
+    }
+
+    /// What of this table lies at a point of the master, in per cent.
+    #[must_use]
+    pub fn at(view: View, point: (f32, f32)) -> Option<Self> {
+        match view {
+            View::Home => place_at(point).map(Self::Place),
+            View::Close => Kind::ALL
+                .into_iter()
+                .find(|kind| kind.boxes().iter().any(|a| a.holds(point)))
+                .map(Self::Kind),
+            View::Book => None,
+        }
+    }
+
+    /// Where a point of the master (per cent) is on it, from its middle, in
+    /// halves of its size.
+    #[must_use]
+    pub fn on_it(self, point: (f32, f32)) -> (f32, f32) {
+        match self {
+            Self::Place(place) => place.on_it(point),
+            Self::Kind(kind) => {
+                let light = kind.light();
+                (
+                    (point.0 - light.x) / light.w * 2.0,
+                    (point.1 - light.y) / light.h * 2.0,
+                )
+            }
         }
     }
 

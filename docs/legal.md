@@ -2103,6 +2103,8 @@ ornament and not Magic's. The plates and labels are painted empty, and the
 client writes on them with its own fonts. The view of the same table from close
 behind Play, with a deck box, wrapped packs without a mark and a bell, was made
 the same way from that picture, and so was the open guest book seen from above,
-whose pages are painted blank. Terms and limits are those of the
+whose pages are painted blank. On 24 December 2026 the six things were cut out of
+that picture, so that each can move, and the bare table under them was painted
+the same way. Terms and limits are those of the
 section above: material of uncertain copyright status that may be used here,
 no exclusive right claimed, and none of it trains a model.

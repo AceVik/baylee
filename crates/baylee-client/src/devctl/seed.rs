@@ -70,10 +70,28 @@ struct Seed {
     arrival_teams: Vec<String>,
 }
 
+/// The picture a seeded page shows: one of the client's own.
+const PICTURE: &str = "scenes/baylee-guardian.png";
+
+/// The colours of a league by its English name.
+fn league(name: &str) -> Option<baylee_client_core::lobby::home::League> {
+    let art = crate::rank_art::RankArt::badge(name, None, false, None)?;
+    let bytes = |colour: bevy::color::Color| {
+        use bevy::color::ColorToPacked as _;
+        let [r, g, b, _] = colour.to_srgba().to_u8_array();
+        [r, g, b]
+    };
+    Some(baylee_client_core::lobby::home::League {
+        metal: bytes(art.metal()),
+        gem: bytes(art.gem()),
+    })
+}
+
 /// The home for `/seed`: `{"name":"Wanderer","rank":"Gold II · 1712",
 /// "tables":2,"tasks":"new","tower":"closed","news":"draft"}`. Every place is
 /// open unless it is said to be `closed`, `sign-in`, `unreachable` or
-/// `missing`. `"sheet":[["The long table","Commander · 2 of 4"]]` are the
+/// `missing`. `"league":"gold","award":"silver","picture":true` dress the
+/// guest book on the table. `"sheet":[["The long table","Commander · 2 of 4"]]` are the
 /// lines on Play's step, and `"book"` the guest book's pages.
 #[derive(serde::Deserialize, Default)]
 #[serde(default)]
@@ -90,6 +108,12 @@ struct SeededHome {
     /// `game`, `table`, `draft`, `sign-in`, `connect`, `version` or a deck's
     /// name.
     news: String,
+    /// The league the page is written in, by its English name.
+    league: Option<String>,
+    /// The metal of the best award: `bronze` to `obsidian`.
+    award: Option<baylee_client_core::challenges::api::Tier>,
+    /// Whether a picture hangs in the oval on the table.
+    picture: bool,
     /// Lines of the sheet of open tables: a name and what is said of it.
     sheet: Option<Vec<(String, String)>>,
     /// The pages of the opened guest book.
@@ -164,13 +188,16 @@ impl SeededHome {
         };
         let sheet = self.sheet.take();
         let book = self.book.take();
+        let picture = self.picture.then_some(PICTURE);
         let says = self.says();
+        let picture = picture.filter(|_| says.page.is_some());
         crate::lobby::home::Staged {
             sheet: sheet.map(|lines| lines.into_iter().enumerate().map(line).collect()),
             face: book
                 .as_ref()
                 .is_some_and(|book| book.portrait)
-                .then_some("scenes/baylee-guardian.png"),
+                .then_some(PICTURE),
+            picture,
             book: book.map(|book| book.book(says.page.as_ref())),
             says,
         }
@@ -197,6 +224,10 @@ impl SeededHome {
                 _ => None,
             },
             page: (!self.name.is_empty()).then_some(Page {
+                league: self.league.as_deref().and_then(league),
+                award: self.award,
+                pictured: self.picture,
+                guest: matches!(self.news.as_str(), "sign-in") || self.name == "Guest",
                 name: self.name,
                 rank: self.rank,
                 news: match self.news.as_str() {
@@ -206,6 +237,7 @@ impl SeededHome {
                     "draft" => Some(News::Draft),
                     "sign-in" => Some(News::SignIn),
                     "connect" => Some(News::Connect),
+                    "first" => Some(News::First),
                     "version" => Some(News::Version(baylee_build::VERSION.to_owned())),
                     deck => Some(News::Deck(deck.to_owned())),
                 },
