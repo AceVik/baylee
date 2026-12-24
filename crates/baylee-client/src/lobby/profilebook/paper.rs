@@ -17,10 +17,12 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
 
-/// The leather of a bookmark that is not open, and the ink on it.
-const LEATHER: Color = Color::srgb(0.420, 0.227, 0.149);
+/// The leather a small page lies on, and the pale ink on a bookmark.
 const LEATHER_DARK: Color = Color::srgb(0.305, 0.156, 0.098);
 const PALE_INK: Color = Color::srgb(0.918, 0.851, 0.698);
+/// The hide a bookmark is cut from, and the waxed thread of its seam.
+const HIDE: Color = Color::srgb(0.385, 0.190, 0.118);
+const THREAD: Color = Color::srgb(0.800, 0.655, 0.440);
 
 /// What the paper's shader reads (`leaf.wesl`).
 #[derive(Clone, Copy, PartialEq, ShaderType, Debug, Default)]
@@ -393,8 +395,12 @@ fn bookmark(
         let ink = dark_ink(pen.metal);
         (pen.metal, ink, ink.with_alpha(0.5))
     } else {
-        let hide = LEATHER.mix(&LEATHER_DARK, [0.0, 0.3, 0.12][at % 3]);
-        (hide, PALE_INK, PALE_INK.with_alpha(0.62))
+        let hide = HIDE.mix(&LEATHER_DARK, [0.0, 0.35, 0.15][at % 3]);
+        (hide, PALE_INK, THREAD.with_alpha(0.8))
+    };
+    let node_wide = match node.width {
+        Val::Px(wide) => Some(wide),
+        _ => None,
     };
     let Val::Px(high) = node.height else {
         return;
@@ -437,7 +443,12 @@ fn bookmark(
         }
     });
     let name = chapter.name().text(pen.lang);
-    let size = if open { 20.0 } else { 18.0 };
+    // A long word is set smaller before it is cut: it has to be read.
+    let body = match node_wide {
+        Some(wide) => (wide - 2.0 * 9.5 * unit) * 0.9,
+        None => f32::MAX,
+    };
+    let size = pen.fitting(std::iter::once(name), body, if open { 20.0 } else { 18.0 });
     let hold = c
         .spawn((
             ChildOf(tab),

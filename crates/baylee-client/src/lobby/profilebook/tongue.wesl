@@ -64,7 +64,7 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let rim = 5.0 * pt;
     let middle = in.size.x * 0.5;
     let half = max(middle - rim, pt);
-    let round = min(8.0 * pt, half * 0.5);
+    let round = min(10.0 * pt, half * 0.5);
     let q = corner(p, middle, half, rim, round);
     let d = outside(q, round);
 
@@ -84,11 +84,11 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let seed = params.look.x;
     let at = p / pt;
     // Grain: fine pores and broader stains for leather, a weave for cloth.
-    var grain = 0.14 * (spots(at * 0.22 + seed) - 0.5);
+    var grain = 0.24 * (spots(at * 0.2 + seed) - 0.5);
     if cloth {
         grain += 0.05 * sin(at.x * 4.4) * sin(at.y * 4.4) + 0.05 * (spots(at * vec2<f32>(0.5, 3.0) + seed) - 0.5);
     } else {
-        grain += 0.16 * (spots(at * 1.3 + seed * 3.0) - 0.5);
+        grain += 0.26 * (spots(at * 1.4 + seed * 3.0) - 0.5) + 0.10 * (spots(at * 3.1 + seed * 5.0) - 0.5);
     }
     var rgb = params.colour.rgb * (1.0 + grain);
 
@@ -96,7 +96,7 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     // the page.
     let seen = max(params.look.z * in.size.y - rim, pt);
     let down = clamp((p.y - rim) / seen, 0.0, 1.0);
-    rgb *= mix(1.14, 0.80, down * down);
+    rgb *= mix(1.30, 0.66, down);
     if cloth {
         // A sheen across satin.
         rgb *= 1.0 + 0.16 * (1.0 - smoothstep(0.0, 0.55, abs(down - 0.36)));
@@ -105,17 +105,17 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     // Its thickness: the edge towards the lamp is lit, the other in shade.
     let inside = -d;
     let slope = normalize(vec2<f32>(sign(p.x - middle) * max(q.x, 0.0), -max(q.y, 0.0)) + vec2<f32>(0.00001, 0.0));
-    let band = 1.0 - smoothstep(0.0, 1.8 * pt, inside);
+    let band = 1.0 - smoothstep(0.0, 2.4 * pt, inside);
     let lit = dot(slope, LAMP);
-    rgb += params.colour.rgb * 0.75 * band * max(lit, 0.0);
-    rgb *= 1.0 - 0.45 * band * max(-lit, 0.0);
+    rgb += params.colour.rgb * 1.3 * band * max(lit, 0.0);
+    rgb *= 1.0 - 0.6 * band * max(-lit, 0.0);
     // Burnished towards its edge.
-    rgb *= mix(0.82, 1.0, smoothstep(0.0, 3.2 * pt, inside));
+    rgb *= mix(0.72, 1.0, smoothstep(0.0, 3.6 * pt, inside));
 
     // The seam: a groove pressed in, and stitch after stitch along it.
-    let seam = 4.3 * pt;
+    let seam = 4.6 * pt;
     let groove = 1.0 - smoothstep(0.35 * pt, 1.1 * pt, abs(inside - seam));
-    rgb *= 1.0 - 0.22 * groove;
+    rgb *= 1.0 - 0.34 * groove;
     let inner = max(round - seam, 0.5 * pt);
     var along = abs(p.x - middle);
     if q.y <= 0.0 {
@@ -123,10 +123,10 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     } else if q.x > 0.0 {
         along = half - round + atan2(q.x, q.y) * inner;
     }
-    let step = 5.6 * pt;
+    let step = 6.4 * pt;
     let phase = fract(along / step + 0.3);
     let stitch = smoothstep(0.0, 0.08, phase) * (1.0 - smoothstep(0.56, 0.64, phase));
-    let thread = stitch * (1.0 - smoothstep(0.35 * pt, 0.8 * pt, abs(inside - seam)));
+    let thread = stitch * (1.0 - smoothstep(0.25 * pt, 0.62 * pt, abs(inside - seam)));
     rgb = mix(rgb, params.thread.rgb * (0.85 + 0.3 * (1.0 - phase)), thread * params.thread.a);
 
     return over(under, rgb, cover);

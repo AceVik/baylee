@@ -622,7 +622,12 @@ impl Pen<'_> {
             Some(false) => (Phrase::BookMarkLost, RED),
             None => (Phrase::BookMarkDrawn, FADED),
         };
-        let line = (side * 0.075).max(1.2 * self.point);
+        // A game won is the disc itself; the others are drawn as a line.
+        let line = if won == Some(true) {
+            0.0
+        } else {
+            (side * 0.075).max(1.2 * self.point)
+        };
         let disc = c
             .spawn((
                 ChildOf(row),
