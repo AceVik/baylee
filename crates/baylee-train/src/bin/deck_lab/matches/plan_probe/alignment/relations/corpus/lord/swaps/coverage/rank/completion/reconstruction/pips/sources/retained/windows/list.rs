@@ -35,7 +35,7 @@ impl Bucket {
 }
 
 #[derive(Default, Debug, PartialEq, Eq)]
-struct List {
+pub(crate) struct List {
     by_value: [Bucket; 4],
     free: u32,
     above_four: u32,
@@ -45,7 +45,7 @@ struct List {
 }
 
 impl List {
-    fn read(
+    pub(crate) fn read(
         rest: &BTreeMap<CardIndex, u32>,
         fill: [u32; 5],
         after: &BTreeMap<CardIndex, Coverage>,
@@ -81,11 +81,25 @@ impl List {
         Ok(list)
     }
 
-    fn copies(&self) -> u32 {
+    pub(crate) fn copies(&self) -> u32 {
         self.by_value.iter().map(|b| b.copies).sum()
     }
 
-    fn mean(&self) -> Option<[f64; 2]> {
+    pub(crate) fn counts(&self) -> [[(u128, u128); 2]; 4] {
+        self.by_value.each_ref().map(|b| b.counts)
+    }
+
+    pub(crate) fn same_population(&self, other: &Self) -> bool {
+        self.free == other.free
+            && self.outside == other.outside
+            && self.above_four == other.above_four
+            && self.copies() == other.copies()
+            && self.by_value.iter().zip(&other.by_value).all(|(a, b)| {
+                a.copies == b.copies && a.counts.map(|(_, d)| d) == b.counts.map(|(_, d)| d)
+            })
+    }
+
+    pub(crate) fn mean(&self) -> Option<[f64; 2]> {
         let copies = self.copies();
         if copies == 0 {
             return None;
@@ -182,6 +196,24 @@ mod tests {
             [9.0, 10.0]
                 .map(|k| k * (k - 1.0) * (k - 2.0) * (k - 3.0) / (249.0 * 248.0 * 247.0 * 246.0)),
         );
+        Ok(())
+    }
+
+    #[test]
+    fn notice_population_drift_even_when_the_total_stays_constant() -> Result<()> {
+        let deck = rest(WASTES);
+        let after = capacities(&deck, FILL)?;
+        let a = List::read(&deck, FILL, &after)?;
+        let mut b = List::read(&deck, FILL, &after)?;
+        b.by_value[1].counts[1].1 += 1;
+        assert!(!a.same_population(&b));
+        b.by_value[1].counts[1].1 -= 1;
+        b.by_value.swap(0, 3);
+        assert!(!a.same_population(&b));
+        b.by_value.swap(0, 3);
+        b.free -= 1;
+        b.outside += 1;
+        assert!(!a.same_population(&b));
         Ok(())
     }
 

@@ -10,6 +10,10 @@ use super::{
 };
 use std::collections::BTreeMap;
 
+#[cfg(test)]
+use super::super::super::super::super::sources::DrawList;
+#[cfg(test)]
+mod draws;
 mod paired;
 
 type Spells = BTreeMap<CardIndex, Coverage>;

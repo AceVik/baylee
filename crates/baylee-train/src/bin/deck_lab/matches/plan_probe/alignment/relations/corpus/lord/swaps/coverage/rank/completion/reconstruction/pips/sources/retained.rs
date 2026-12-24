@@ -15,7 +15,7 @@ use baylee_core::decklimits;
 use std::collections::BTreeMap;
 
 #[cfg(test)]
-mod windows;
+pub(super) mod windows;
 
 #[derive(Default, Debug, PartialEq, Eq)]
 struct Retained {
