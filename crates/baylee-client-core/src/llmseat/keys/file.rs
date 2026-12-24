@@ -1,5 +1,7 @@
 //! Keys kept in a directory of the player's own.
-use super::{KeyEntry, KeyStore, key_fault};
+#[cfg(unix)]
+use super::key_fault;
+use super::{KeyEntry, KeyStore};
 
 /// A store in a directory, one file per entry named as the OS store names
 /// its account (`{key_env}@{host}`): for a server with no session bus, such
