@@ -5927,6 +5927,9 @@ LanRefusedSetup
 LanRefusedEngine
 LanLetHousePlay
 LanAwayWaits
+SeasonWish
+SeasonUntil
+SeasonMinutes
 ReturnTableGone
 ManageCloseTable
 ManageCloseTitle
