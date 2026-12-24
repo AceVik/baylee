@@ -35,6 +35,25 @@ pub struct Counts {
     pub pairs: usize,
     pub outgoing: Classes,
     pub incoming: Classes,
+    /// Masked, both tied, outgoing only, incoming only, same sign, opposite signs.
+    pub joint: [usize; 6],
+}
+
+// Compare signs within the same pair. Reversing the options reverses both
+// signs together, so the category is independent of the order of the names.
+fn joint_class(input: &Input) -> usize {
+    use std::cmp::Ordering::Equal;
+
+    let (Some(out), Some(inc)) = (&input.outgoing.known, &input.incoming.known) else {
+        return 0;
+    };
+    match (out.gained.cmp(&out.lost), inc.gained.cmp(&inc.lost)) {
+        (Equal, Equal) => 1,
+        (_, Equal) => 2,
+        (Equal, _) => 3,
+        (a, b) if a == b => 4,
+        _ => 5,
+    }
 }
 
 struct Cache {
@@ -126,17 +145,19 @@ pub fn count(main: &BTreeMap<CardIndex, u32>) -> Result<Counts> {
             let input = cache.input(first, second);
             result.outgoing.record(&input.outgoing);
             result.incoming.record(&input.incoming);
+            result.joint[joint_class(&input)] += 1;
             result.pairs += 1;
         }
     }
     ensure!(result.pairs == n * n.saturating_sub(1) / 2);
     ensure!(result.outgoing.total() == result.pairs && result.incoming.total() == result.pairs);
+    ensure!(result.joint.iter().sum::<usize>() == result.pairs);
     Ok(result)
 }
 
 mod tests {
     use super::super::{List, compare, list};
-    use super::{Cache, Classes, Counts, Result, count};
+    use super::{Cache, Classes, Counts, Result, count, joint_class};
     use baylee_cards::deckgen::strategy::compute_multiset;
     use baylee_core::generated::index::{
         ELVISH_ARCHDRUID, FOREST, GENERAL_KUDRO_OF_DRANNITH as KUDRO, NORWOOD_RANGER as RANGER,
@@ -147,6 +168,7 @@ mod tests {
         let main = compute_multiset(&base.main, &[]);
         let cache = Cache::new(&main)?;
         assert!(cache.names.windows(2).all(|p| p[0].0 < p[1].0));
+        let mut joint = [0; 6];
         for (i, &(first, _)) in cache.names.iter().enumerate() {
             let mut shorter = base.clone();
             let slot = shorter.main.iter().position(|&id| id == first).unwrap();
@@ -155,9 +177,15 @@ mod tests {
                 let slot = shorter.main.iter().position(|&id| id == second).unwrap();
                 let reference = compare(&shorter, slot, first, second)?;
                 assert_eq!(cache.input(i, j), reference);
+                let reverse = compare(&shorter, slot, second, first)?;
+                assert_eq!(cache.input(j, i), reverse);
+                assert_eq!(joint_class(&reference), joint_class(&reverse));
+                joint[joint_class(&reference)] += 1;
             }
         }
-        count(&main)
+        let counts = count(&main)?;
+        assert_eq!(counts.joint, joint);
+        Ok(counts)
     }
 
     fn classes(no_known: usize, unchanged_only: usize, balanced: usize, unequal: usize) -> Classes {
@@ -176,8 +204,29 @@ mod tests {
         assert_eq!(counts.pairs, 6);
         assert_eq!(counts.outgoing, classes(0, 3, 1, 2));
         assert_eq!(counts.incoming, classes(0, 3, 1, 2));
+        // A balanced exchange and no changes both have zero net difference.
+        // Ranger versus Kudro and Archdruid versus Druid have opposing signs.
+        assert_eq!(counts.joint, [0, 4, 0, 0, 0, 2]);
         base.main.reverse();
         assert_eq!(checked(&base)?, counts);
+        Ok(())
+    }
+
+    #[test]
+    fn rank_pairs_joint_distinguishes_one_direction_same_sign_and_missing() -> Result<()> {
+        let one_way = checked(&list(&[ELVISH_ARCHDRUID, RANGER, TRAINED_JACKAL]))?;
+        assert_eq!(one_way.joint, [0, 1, 1, 1, 0, 0]);
+
+        // The spare Archdruid both receives and grants the Elf bonus.
+        let both = checked(&list(&[ELVISH_ARCHDRUID, ELVISH_ARCHDRUID, TRAINED_JACKAL]))?;
+        assert_eq!(both.joint, [0, 0, 0, 0, 1, 0]);
+
+        // The Armorsmith's unsupported modifier masks one direction even
+        // when the other direction has a nonzero difference.
+        let partial = checked(&list(&[VETERAN_ARMORSMITH, KUDRO, RANGER]))?;
+        assert_eq!(partial.outgoing.unequal, 1);
+        assert_eq!(partial.incoming.unequal, 1);
+        assert_eq!(partial.joint, [3, 0, 0, 0, 0, 0]);
         Ok(())
     }
 
@@ -188,6 +237,7 @@ mod tests {
         let empty = checked(&base)?;
         assert_eq!(empty.outgoing, classes(1, 0, 0, 0));
         assert_eq!(empty.incoming, classes(1, 0, 0, 0));
+        assert_eq!(empty.joint, [1, 0, 0, 0, 0, 0]);
         base.main.extend([ELVISH_ARCHDRUID, ELVISH_ARCHDRUID]);
         let counts = checked(&base)?;
         assert_eq!((counts.eligible_names, counts.eligible_copies), (2, 4));
