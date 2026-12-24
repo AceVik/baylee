@@ -3,6 +3,9 @@
 use super::{Alternative, CardIndex, Coverage, Report, Result, Window, ensure};
 use std::cmp::Ordering;
 
+#[cfg(test)]
+mod oracle;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Direction {
     Unchanged,
@@ -12,6 +15,14 @@ enum Direction {
 }
 
 impl Direction {
+    fn windows(&mut self, before: [(u128, u128); 2], after: [(u128, u128); 2]) -> Result<()> {
+        for ((n, d), (m, e)) in before.into_iter().zip(after) {
+            ensure!(d == e && d > 0 && n <= d && m <= e);
+            self.include(m.cmp(&n));
+        }
+        Ok(())
+    }
+
     fn include(&mut self, change: Ordering) {
         use Direction::{Gain, Loss, Tradeoff, Unchanged};
         *self = match (*self, change) {
@@ -26,7 +37,7 @@ impl Direction {
 #[derive(Debug, PartialEq, Eq)]
 enum Menu {
     Forced,
-    NoPositiveCost,
+    Abstained,
     Choices(Vec<(CardIndex, CardIndex, Direction)>),
 }
 
@@ -47,16 +58,18 @@ fn compare(report: &Report, other: &Alternative) -> Result<Direction> {
             let Some(Window::Fixed { counts: after, .. }) = other.windows.get(&id) else {
                 anyhow::bail!("missing matching window");
             };
-            for ((n, d), &(m, e)) in counts.into_iter().zip(after) {
-                ensure!(d == e && d > 0);
-                result.include(m.cmp(&n));
-            }
+            result.windows(counts, *after)?;
         }
     }
     Ok(result)
 }
 
-fn classify(report: &Report) -> Result<Menu> {
+fn classify(report: Option<&Report>) -> Result<Menu> {
+    // Preparation can abstain before an exchange exists, including
+    // when the stripped list has no known colored demand.
+    let Some(report) = report else {
+        return Ok(Menu::Abstained);
+    };
     if report.alternatives.is_empty() {
         return Ok(Menu::Forced);
     }
@@ -65,7 +78,7 @@ fn classify(report: &Report) -> Result<Menu> {
         .values()
         .any(|w| matches!(w, Window::Fixed { .. } | Window::AboveFour(_)))
     {
-        return Ok(Menu::NoPositiveCost);
+        return Ok(Menu::Abstained);
     }
     let mut choices = Vec::new();
     for other in &report.alternatives {
@@ -91,7 +104,7 @@ mod tests {
     fn unchanged_static_reserve_still_needs_both_draw_windows() -> Result<()> {
         let rest = Counts::from([(AZORIUS_CHARM, 1), (WASTES, 54)]);
         let report = assess(&rest, 5, "constructed", &[], Rule::Even)?.unwrap();
-        let Menu::Choices(choices) = classify(&report)? else {
+        let Menu::Choices(choices) = classify(Some(&report))? else {
             anyhow::bail!("missing choices")
         };
         assert!(choices.contains(&(MOUNTAIN, ISLAND, Direction::Gain)));
@@ -119,7 +132,7 @@ mod tests {
     fn equal_totals_do_not_cancel_a_loss() -> Result<()> {
         let rest = Counts::from([(LIGHTNING_BOLT, 1), (SWORDS_TO_PLOWSHARES, 1), (WASTES, 57)]);
         let report = assess(&rest, 1, "constructed", &[], Rule::Pips)?.unwrap();
-        let Menu::Choices(choices) = classify(&report)? else {
+        let Menu::Choices(choices) = classify(Some(&report))? else {
             anyhow::bail!("missing choices")
         };
         assert!(choices.contains(&(PLAINS, MOUNTAIN, Direction::Tradeoff)));
@@ -139,8 +152,10 @@ mod tests {
     #[test]
     fn a_forced_fill_is_not_a_neutral_swap() -> Result<()> {
         let rest = Counts::from([(FIREBALL, 1)]);
-        let report = assess(&rest, 98, "commander", &[KRENKO_MOB_BOSS], Rule::Even)?.unwrap();
-        assert_eq!(classify(&report)?, Menu::Forced);
+        let report = assess(&rest, 98, "commander", &[KRENKO_MOB_BOSS], Rule::Even)?;
+        assert_eq!(classify(report.as_ref())?, Menu::Forced);
+        let no_fixed_cost = assess(&rest, 59, "constructed", &[], Rule::Even)?;
+        assert_eq!(classify(no_fixed_cost.as_ref())?, Menu::Abstained);
         Ok(())
     }
 }
