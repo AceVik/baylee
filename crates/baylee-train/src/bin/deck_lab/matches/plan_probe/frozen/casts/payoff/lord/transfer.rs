@@ -6,7 +6,9 @@ use super::{
     encode_state11, opening_preset, permanent, project, relations, resolve,
 };
 use anyhow::{Context as _, Result, ensure};
-use baylee_core::generated::index::{NORWOOD_RANGER, TRAINED_JACKAL, WOODLAND_DRUID};
+use baylee_core::generated::index::{
+    GENERAL_KUDRO_OF_DRANNITH, NORWOOD_RANGER, TRAINED_JACKAL, WOODLAND_DRUID,
+};
 use baylee_train::features4::{EncodedCandidates4, EncodedState4};
 use baylee_view::PlayerView;
 
@@ -28,9 +30,25 @@ fn place(preset: &mut GamePreset, id: CardIndex) {
 // Each suffix describes the hand as indices into the fixed R/D/J order.
 // The seal stays in the registered library outside the removal test.
 pub(in crate::matches::plan_probe::frozen) fn positions() -> impl Iterator<Item = Position> {
-    [("archdruid", ELVISH_ARCHDRUID), ("warrior", ELVISH_WARRIOR)]
+    with_partner("warrior", ELVISH_WARRIOR, "1 Elvish Warrior")
+}
+
+fn switched_positions() -> impl Iterator<Item = Position> {
+    with_partner(
+        "kudro",
+        GENERAL_KUDRO_OF_DRANNITH,
+        "1 General Kudro of Drannith",
+    )
+}
+
+fn with_partner(
+    label: &'static str,
+    card: CardIndex,
+    line: &'static str,
+) -> impl Iterator<Item = Position> {
+    [("archdruid", ELVISH_ARCHDRUID), (label, card)]
         .into_iter()
-        .flat_map(|(name, partner)| {
+        .flat_map(move |(name, partner)| {
             [
                 [0, 1, 2],
                 [1, 2, 0],
@@ -47,7 +65,7 @@ pub(in crate::matches::plan_probe::frozen) fn positions() -> impl Iterator<Item 
                     "11 Woodland Druid".into(),
                     "11 Trained Jackal".into(),
                     "1 Elvish Archdruid".into(),
-                    "1 Elvish Warrior".into(),
+                    line.into(),
                     "1 Seal of Removal".into(),
                 ]);
                 setup_hand(&mut preset, &order.map(|index| SPELLS[index]));
@@ -64,7 +82,17 @@ pub(in crate::matches::plan_probe::frozen) fn positions() -> impl Iterator<Item 
 
 #[test]
 fn one_mana_elf_druid_and_jackal_separate_matching_from_sharing() -> Result<()> {
-    for mut position in positions() {
+    check_outcomes(positions())
+}
+
+#[test]
+fn switching_the_bonus_source_changes_which_one_mana_spell_gets_the_bonus() -> Result<()> {
+    check_menus(switched_positions())?;
+    check_outcomes(switched_positions())
+}
+
+fn check_outcomes(positions: impl Iterator<Item = Position>) -> Result<()> {
+    for mut position in positions {
         place(&mut position.preset, SEAL_OF_REMOVAL);
         for spell in SPELLS {
             play(&position, spell).with_context(|| format!("{}, cast={spell:?}", position.name))?;
@@ -74,6 +102,15 @@ fn one_mana_elf_druid_and_jackal_separate_matching_from_sharing() -> Result<()> 
 }
 
 impl Position {
+    fn recipient(&self) -> Option<CardIndex> {
+        match self.partner {
+            ELVISH_ARCHDRUID => Some(NORWOOD_RANGER),
+            GENERAL_KUDRO_OF_DRANNITH => Some(WOODLAND_DRUID),
+            ELVISH_WARRIOR => None,
+            _ => panic!("unexpected source"),
+        }
+    }
+
     pub fn locate(
         &self,
         pending: &Pending,
@@ -99,7 +136,7 @@ impl Position {
         let frame = project(&self.plan, view, state);
         let source = permanent(view, self.partner)?;
         let row = state.find_entity(source.id).context("source entity")?;
-        let archdruid = self.partner == ELVISH_ARCHDRUID;
+        let vanilla = self.partner == ELVISH_WARRIOR;
         let links = relations::links(view, pending, state, menu);
         ensure!(links.len() == SPELLS.len(), "expected three aligned links");
         let mut counts = vec![None; menu.candidates.len()];
@@ -128,14 +165,18 @@ impl Position {
                 frame.entities[entity].context("features")?,
                 self.plan.features(spell).unwrap()
             );
-            let hit = archdruid && spell == NORWOOD_RANGER;
+            let hit = self.recipient() == Some(spell);
             assert!(links.contains(&relations::Link {
                 candidate,
                 partner: row,
                 copies: 1,
-                shared_type: spell == NORWOOD_RANGER || (archdruid && spell == WOODLAND_DRUID),
-                entry_counter: (!archdruid).then_some(false),
-                mana_cast_counter: (!archdruid).then_some(false),
+                shared_type: match self.partner {
+                    GENERAL_KUDRO_OF_DRANNITH => spell == WOODLAND_DRUID,
+                    ELVISH_ARCHDRUID => spell != TRAINED_JACKAL,
+                    _ => spell == NORWOOD_RANGER,
+                },
+                entry_counter: vanilla.then_some(false),
+                mana_cast_counter: vanilla.then_some(false),
                 subtype_bonus: Some(hit),
             }));
             counts[candidate] = Some([1, usize::from(hit)]);
@@ -152,7 +193,7 @@ impl Position {
         );
         let mut coverage = relations::CastCoverage::default();
         coverage.observe(view, pending, state, menu)?;
-        let matches = u64::from(archdruid);
+        let matches = u64::from(self.recipient().is_some());
         assert_eq!(
             serde_json::to_value(coverage)?["subtype_bonus"],
             serde_json::json!({
@@ -177,7 +218,6 @@ fn play(position: &Position, selected: CardIndex) -> Result<()> {
     let state = encode_state11(&view, Some(&pending), None, &[None, None]);
     let menu = encode_candidates11(&state, &view, &pending);
     let source = permanent(&view, position.partner)?;
-    let archdruid = position.partner == ELVISH_ARCHDRUID;
     let casts = position.locate(&pending, &view, &state, &menu)?;
     let index = SPELLS
         .iter()
@@ -193,7 +233,7 @@ fn play(position: &Position, selected: CardIndex) -> Result<()> {
     let after = resolve(&mut game)?;
     let entered = permanent(&after, selected)?;
     assert_eq!(entered.id, card);
-    let bonus = i16::from(archdruid && selected == NORWOOD_RANGER);
+    let bonus = i16::from(position.recipient() == Some(selected));
     assert_eq!(
         (entered.power, entered.toughness),
         (Some(1 + bonus), Some(2 + bonus))
@@ -210,9 +250,13 @@ fn play(position: &Position, selected: CardIndex) -> Result<()> {
 
 #[test]
 fn twelve_transfer_menus_bind_all_three_casts_without_a_removal_source() -> Result<()> {
+    check_menus(positions())
+}
+
+fn check_menus(positions: impl Iterator<Item = Position>) -> Result<()> {
     let mut keys = std::collections::BTreeSet::new();
     let mut hands = std::collections::BTreeSet::new();
-    for position in positions() {
+    for position in positions {
         let mut game = Session::new(&position.preset).context("transfer setup")?;
         game.set_fair_scouting(true);
         game.discard_frames();
