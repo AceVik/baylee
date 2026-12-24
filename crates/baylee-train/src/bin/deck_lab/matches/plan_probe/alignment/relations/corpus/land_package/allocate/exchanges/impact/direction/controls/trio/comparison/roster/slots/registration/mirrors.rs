@@ -160,19 +160,20 @@ mod tests {
         };
         let source = compare(&rest, places, list.format, list.leaders)?;
         let rows = registered(&Roster::build(list, &source)?, &source)?;
+        Ok((conditions()?, rows))
+    }
+
+    pub(super) fn conditions() -> Result<Conditions> {
         let [opponent, _] = register(&Counts::from([(LIGHTNING_BOLT, 1), (WASTES, 99)]))?;
-        Ok((
-            Conditions {
-                opponent,
-                format: FormatId::Highlander,
-                rules: HouseRules::ranked(),
-                pilot: AIProfile::EXPERT,
-                opponent_policy: AIProfile::EXPERT,
-                shuffle_seed: 517,
-                table_seed: SCOPE.table,
-            },
-            rows,
-        ))
+        Ok(Conditions {
+            opponent,
+            format: FormatId::Highlander,
+            rules: HouseRules::ranked(),
+            pilot: AIProfile::EXPERT,
+            opponent_policy: AIProfile::EXPERT,
+            shuffle_seed: 517,
+            table_seed: SCOPE.table,
+        })
     }
 
     #[test]
