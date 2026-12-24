@@ -1643,6 +1643,18 @@ what this machine has for them, never a key:
   common: how each way stands and until when, how full each plan is, the matches a
   subscription bore today, one spend book a provider, and the places. Limits of the
   administration page are kept against it; an empty one is none.
+- **A limit in money** gives every match by key a budget it cannot pass
+  (`LeaguePilot::budget`): what the AI's day has left, shared by the match's models
+  of that provider, and at most a fifth of what the provider's month has left, so
+  that one match does not hold the key back from the other AIs. A model without a
+  price, in this build or in `prices`, is not asked by key while such a limit
+  stands: nobody could count it.
+- **A plan is asked before the first run** and every three minutes after it (Codex;
+  Claude Code says it by itself). From 95 % on nothing is played under it, since what
+  follows could be paid. A league AI's match also leaves a client that does not say
+  how its plan stands, twice at the start or three times in a row later.
+- **A model that falls silent** is left after 150 seconds with one question open,
+  half of what the table allows, and the next way takes the seat.
   An AI with a pilot of its own that plays under the same sign-in
   (`--mcp-profile`) takes a place there too with `--mcp-places <shared>`: it offers
   only while one is free, and a match made in the same moment by both waits 20

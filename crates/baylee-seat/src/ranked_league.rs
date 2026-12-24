@@ -25,9 +25,11 @@ use baylee_client_core::llmseat::keys::{self as llmseat_keys, KeyStore};
 use baylee_client_core::llmseat::ledger::{Book, Moment};
 use baylee_client_core::llmseat::models::{self, Endpoint};
 use baylee_client_core::llmseat::{
-    AnswerMode, Caps, GivenPrice, Profile, Provider as Api, SeatSettings, store,
+    AnswerMode, Caps, FIRST_CALL_BYTES, GivenPrice, Price, Profile, Provider as Api, SeatSettings,
+    price, store, worst_usd,
 };
 use baylee_client_core::say;
+use baylee_core::preset::RANKED_DECISION_SECS;
 use baylee_protocol::v1::SeatMind;
 use baylee_seat::bridge::{self, Limit, Standby, Swap};
 use baylee_seat::llm::prompt;
@@ -57,6 +59,11 @@ const PLACE: Duration = Duration::from_secs(20);
 /// again, by its key and under its subscription.
 const KEY_STANDS: i64 = 30 * 60;
 const PLAN_STANDS: i64 = 10 * 60;
+/// How long a program may leave one question open before the next way takes
+/// the seat: half of what the table allows, so the next still has time.
+const ANSWER: Duration = Duration::from_secs(RANKED_DECISION_SECS as u64 / 2);
+/// How many matches the rest of a month's limit is shared by at least.
+const MATCHES_LEFT: f64 = 5.0;
 /// How long the key store's word on a key is kept.
 const KEY_KNOWN: Duration = Duration::from_mins(1);
 
@@ -313,8 +320,55 @@ impl LeaguePilot {
         (cents(ledger.in_month(&at.month()).usd), cents(today))
     }
 
-    /// How the way stands now, and until when where it does not work.
-    fn stands(&self, seat: &LeagueSeat, provider: Provider, by: By) -> (PathState, Option<i64>) {
+    /// The most one match may spend on `model` by the key of `provider`, in
+    /// dollars; none where no limit in money is set. It is what the AI's day has
+    /// left, shared by the match's models of this provider, and a fifth of what
+    /// the month has left, so that a match under way does not hold the key back
+    /// from every other AI. Zero where less is left than one call may cost, and
+    /// for a model without a price, whose cost nobody can count.
+    fn budget(&self, seat: &LeagueSeat, provider: Provider, model: &str) -> Option<f64> {
+        let limits = Self::limits(seat, provider);
+        if limits.month_cents.is_none() && limits.day_cents.is_none() {
+            return None;
+        }
+        let Some(price) = self
+            .machine
+            .prices
+            .get(model)
+            .map(|given| Price::per_million(given.input, given.output))
+            .or_else(|| price(model))
+        else {
+            return Some(0.0);
+        };
+        let call = worst_usd(
+            FIRST_CALL_BYTES,
+            address(provider).api.default_max_tokens(),
+            price,
+        );
+        let (month, today) = self.spent(provider, spend::now());
+        let left = |most: Option<u32>, spent: u32| {
+            most.map(|most| f64::from(most.saturating_sub(spent)) / 100.0)
+        };
+        let models = ways(seat)
+            .iter()
+            .filter(|way| way.path == By::Key && way.mind.provider == provider)
+            .fold(0.0, |models, _| models + 1.0_f64);
+        let day = left(limits.day_cents, today).map(|left| left / models.max(1.0));
+        let month = left(limits.month_cents, month)
+            .map(|left| (left / MATCHES_LEFT).max(left.min(2.0 * call)));
+        let budget = day.into_iter().chain(month).fold(f64::INFINITY, f64::min);
+        Some(if budget < call { 0.0 } else { budget })
+    }
+
+    /// How the way to `model` stands now, and until when where it does not
+    /// work.
+    fn stands(
+        &self,
+        seat: &LeagueSeat,
+        provider: Provider,
+        model: &str,
+        by: By,
+    ) -> (PathState, Option<i64>) {
         let now = now();
         let limits = Self::limits(seat, provider);
         let midnight = Some((now.div_euclid(86_400) + 1) * 86_400);
@@ -342,13 +396,11 @@ impl LeaguePilot {
                 if !self.has_key(provider) {
                     return (PathState::Missing, None);
                 }
-                if limits.month_cents.is_some() || limits.day_cents.is_some() {
-                    let (month, today) = self.spent(provider, spend::now());
-                    if limits.month_cents.is_some_and(|most| month >= most)
-                        || limits.day_cents.is_some_and(|most| today >= most)
-                    {
-                        return (PathState::SpendLimit, midnight);
-                    }
+                if self
+                    .budget(seat, provider, model)
+                    .is_some_and(|left| left <= 0.0)
+                {
+                    return (PathState::SpendLimit, midnight);
                 }
             }
         }
@@ -357,6 +409,10 @@ impl LeaguePilot {
             .map_or((PathState::Working, None), |stand| {
                 (stand.state, stand.until)
             })
+    }
+
+    fn way_stands(&self, seat: &LeagueSeat, way: &Way) -> (PathState, Option<i64>) {
+        self.stands(seat, way.mind.provider, &way.mind.model, way.path)
     }
 
     /// Whether the way was found to work a short while ago.
@@ -429,6 +485,13 @@ impl LeaguePilot {
         let at = address(provider);
         let effort = way.mind.effort.as_str();
         let known = models::resolve(Endpoint::new(at.api, Some(at.base)), model, &[]);
+        let seat = self.seat();
+        let budget = seat
+            .as_ref()
+            .and_then(|seat| self.budget(seat, provider, model));
+        if budget.is_some_and(|left| left <= 0.0) {
+            bail!("the limit in money leaves nothing for a match");
+        }
         let own = Profile {
             provider: at.api,
             model: model.clone(),
@@ -438,7 +501,7 @@ impl LeaguePilot {
             session_api: None,
             max_tokens: None,
             price: self.machine.prices.get(model).copied(),
-            game_usd: None,
+            game_usd: budget,
             game_tokens: None,
             game_calls: None,
             think_secs: None,
@@ -448,8 +511,7 @@ impl LeaguePilot {
             fallback: Vec::new(),
         };
         let name = profile_name(&self.who(), model);
-        let month = self
-            .seat()
+        let month = seat
             .and_then(|seat| Self::limits(&seat, provider).month_cents)
             .map(|cents| f64::from(cents) / 100.0);
         let settings = SeatSettings {
@@ -550,6 +612,7 @@ impl LeaguePilot {
             ],
             way.mind.model.clone(),
         )?
+        .within(ANSWER)
         .declaring(tool, &way.mind.model, Some(way.mind.effort.as_str()))
     }
 
@@ -558,7 +621,7 @@ impl LeaguePilot {
         ways(seat)
             .into_iter()
             .filter(|way| way.own)
-            .find(|way| self.stands(seat, way.mind.provider, way.path).0 == PathState::Working)
+            .find(|way| self.way_stands(seat, way).0 == PathState::Working)
     }
 
     /// One match down its ways.
@@ -568,7 +631,7 @@ impl LeaguePilot {
         let all: Vec<Way> = ways(league)
             .into_iter()
             .filter(|way| {
-                let (state, _) = self.stands(league, way.mind.provider, way.path);
+                let (state, _) = self.way_stands(league, way);
                 if state != PathState::Working {
                     why.push(format!("{}: {}", way.label(), state.as_str()));
                 }
@@ -618,7 +681,7 @@ impl LeaguePilot {
         let provider = way.mind.provider;
         let label = way.label();
         // It may have been used up by the way before.
-        let (state, _) = self.stands(league, provider, way.path);
+        let (state, _) = self.way_stands(league, way);
         if state != PathState::Working {
             return Err(format!("{label}: {}", state.as_str()));
         }
@@ -682,6 +745,14 @@ impl LeaguePilot {
     ) -> Result<(&'w Way, ByKey, Started), String> {
         let mut why = Vec::new();
         for way in rest.by_ref() {
+            // The day's limit is this AI's own: it says nothing of the key.
+            if let Some(league) = self.seat() {
+                let (state, _) = self.way_stands(&league, way);
+                if state != PathState::Working {
+                    why.push(format!("{}: {}", way.label(), state.as_str()));
+                    continue;
+                }
+            }
             let started = self
                 .by_key(way)
                 .map_err(|e| format!("{e:#}"))
@@ -1031,7 +1102,7 @@ impl Pilot for LeaguePilot {
             .paths
             .iter()
             .map(|by| {
-                let (state, until) = self.stands(&seat, provider, *by);
+                let (state, until) = self.stands(&seat, provider, &seat.mind.model, *by);
                 PathReport {
                     path: *by,
                     state,
@@ -1057,7 +1128,7 @@ impl Pilot for LeaguePilot {
         let mut why = Vec::new();
         for way in ways(&seat).iter().filter(|way| way.own) {
             let provider = way.mind.provider;
-            let (state, _) = self.stands(&seat, provider, way.path);
+            let (state, _) = self.way_stands(&seat, way);
             if state != PathState::Working {
                 why.push(format!("{}: {}", way.label(), state.as_str()));
                 continue;

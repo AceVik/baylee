@@ -196,6 +196,62 @@ exec sleep 60"#;
     std::fs::remove_dir_all(state).unwrap();
 }
 
+/// Before the first run the client says how its plan stands: a used one plays
+/// nothing, and neither does one that says nothing where another way follows.
+#[test]
+fn a_plan_is_known_before_anything_is_played() {
+    let state = scratch();
+    let said = |percent: u8| {
+        format!(
+            r#"echo '{{"id":1,"result":{{"rateLimits":{{"primary":{{"usedPercent":{percent},"resetsAt":9}}}}}}}}'"#
+        )
+    };
+    let first = |body: &str, file: bool| {
+        let mut config = sample(&state);
+        config.client = Client::Codex {
+            program: fake_codex_that(&state, body),
+            home: state.clone(),
+        };
+        config.quota_file = file.then(|| state.join("quota.json"));
+        before_the_first_run(&config)
+    };
+    for file in [false, true] {
+        assert!(first(&said(40), file).is_ok());
+        let used = first(&said(96), file).unwrap_err();
+        assert_eq!(
+            used.line().as_deref(),
+            Some(r#"{"stopped":"quota","until":9}"#)
+        );
+    }
+    assert!(first("exit 0", false).is_ok(), "nobody could take over");
+    let unknown = first("exit 0", true).unwrap_err();
+    assert!(unknown.line().is_none() && unknown.to_string() == UNKNOWN);
+    std::fs::remove_dir_all(state).unwrap();
+}
+
+/// A client that stops saying how its plan stands is not played on where
+/// another way follows.
+#[test]
+fn a_game_does_not_go_on_beside_an_unknown_plan() {
+    let state = scratch();
+    let body = "[ \"$1\" = app-server ] && exit 0\nexec sleep 60";
+    let (mut config, session, listener) = game(fake_codex_that(&state, body), &state, 3);
+    config.quota_file = Some(state.join("quota.json"));
+    let dir = session.dir.clone();
+    let pane = std::thread::spawn(move || pane::run(&dir));
+    let stream = accept_within(&listener, QUICK.accept).unwrap();
+    let timing = Timing {
+        quota: Duration::from_millis(100),
+        ..QUICK
+    };
+    let log = Log::new(&state);
+    let stopped = serve(&stream, BEARER, &config, timing, Instant::now(), &log);
+    assert_eq!(stopped.to_string(), UNKNOWN);
+    drop(stream);
+    pane.join().unwrap().unwrap();
+    std::fs::remove_dir_all(state).unwrap();
+}
+
 #[test]
 fn garbage_from_the_pane_ends_the_controller() {
     let state = scratch();

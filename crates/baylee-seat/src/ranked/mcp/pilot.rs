@@ -127,6 +127,8 @@ pub struct McpPilot {
     declared: Option<Declared>,
     /// The places under the sign-in it shares, where it shares one.
     shared: Option<(Purse, Provider)>,
+    /// How long one question may stay open, where another way follows.
+    answer: Option<Duration>,
     failures: Mutex<Failures>,
 }
 
@@ -156,6 +158,7 @@ impl McpPilot {
             profile,
             declared: None,
             shared: None,
+            answer: None,
             failures: Mutex::new(Failures::default()),
         })
     }
@@ -166,6 +169,14 @@ impl McpPilot {
     #[must_use]
     pub fn sharing(mut self, purse: Purse, provider: Provider) -> Self {
         self.shared = Some((purse, provider));
+        self
+    }
+
+    /// Gives the seat up once a question stayed open for `answer`, for whoever
+    /// plays on after it.
+    #[must_use]
+    pub const fn within(mut self, answer: Duration) -> Self {
+        self.answer = Some(answer);
         self
     }
 
@@ -281,6 +292,7 @@ impl McpPilot {
                 expires_unix,
                 handoff: first.handoff,
                 declared: self.declared.clone(),
+                answer_secs: self.answer.map(|answer| answer.as_secs()),
             })
             .await?;
         let Event::Ready { port } = tokio::time::timeout(START, worker.event()).await?? else {

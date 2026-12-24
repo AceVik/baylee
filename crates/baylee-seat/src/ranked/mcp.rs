@@ -26,6 +26,11 @@ pub struct Bootstrap {
     /// declares it; absent, the seat declares only its MCP controller kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub declared: Option<Declared>,
+    /// How many seconds one question may stay open before the worker gives
+    /// the seat up ([`Failure::Silent`]), for a seat another way can take over;
+    /// absent, the table's own clock decides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer_secs: Option<u64>,
 }
 
 /// What an operator declares about the model an agent CLI plays the seat
@@ -130,6 +135,8 @@ pub enum Failure {
     Supervision,
     /// The engine's terminal message could not be recorded.
     Result,
+    /// The model left a question open for too long.
+    Silent,
 }
 
 impl Failure {
@@ -144,6 +151,7 @@ impl Failure {
             Self::Decision => "the engine omitted a guarded decision ID",
             Self::Supervision => "the worker's control pipe, enrollment or lifetime ended",
             Self::Result => "the worker could not record the terminal result",
+            Self::Silent => "the model left a question open for too long",
         }
     }
 }

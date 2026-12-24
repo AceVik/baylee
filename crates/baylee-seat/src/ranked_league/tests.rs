@@ -247,16 +247,58 @@ fn a_limit_in_money_holds_the_key_back() {
         pilot.paths()[1].state
     };
     assert_eq!(by_key(&one, &limited(None, None)), PathState::Working);
-    assert_eq!(by_key(&one, &limited(Some(201), None)), PathState::Working);
-    assert_eq!(
-        by_key(&one, &limited(Some(200), None)),
-        PathState::SpendLimit
-    );
+    assert_eq!(by_key(&one, &limited(Some(1200), None)), PathState::Working);
+    for nothing_left in [200, 201] {
+        assert_eq!(
+            by_key(&one, &limited(Some(nothing_left), None)),
+            PathState::SpendLimit,
+            "less than one call may cost"
+        );
+    }
     assert_eq!(
         by_key(&one, &limited(None, Some(150))),
         PathState::SpendLimit
     );
     assert_eq!(by_key(&two, &limited(None, Some(150))), PathState::Working);
+
+    // What one match may spend: all that is left of the AI's day, and a fifth
+    // of what is left of everybody's month.
+    let budget = |pilot: &LeaguePilot, seat: &LeagueSeat| {
+        pilot.follow(Some(seat));
+        let key = ways(seat).into_iter().find(|way| way.path == By::Key);
+        let path = pilot.by_key(&key.unwrap()).unwrap();
+        let plan = crate::ranked_llm::plan_of(&path.join).unwrap().unwrap();
+        (plan.settings.spend_usd.unwrap(), path.unbudgeted)
+    };
+    let near = |(dollars, unbudgeted): (f64, bool), most: f64| {
+        assert!((dollars - most).abs() < 1e-9 && !unbudgeted, "{dollars}");
+    };
+    near(budget(&two, &limited(None, Some(150))), 1.5);
+    near(budget(&two, &limited(Some(1200), None)), 2.0);
+    near(budget(&two, &limited(Some(1200), Some(150))), 1.5);
+    assert!(budget(&two, &limited(None, None)).1, "no limit, no budget");
+}
+
+/// Nobody can count what a model without a price costs, so under a limit in
+/// money it is not asked.
+#[test]
+fn a_model_without_a_price_plays_under_no_limit_in_money() {
+    let dir = Scratch::new("priceless");
+    let one = pilot(&dir, "one", &[Provider::Mistral]);
+    let seat = |day_cents| LeagueSeat {
+        mind: mind(Provider::Mistral, "mistral-unpriced", &[By::Key]),
+        substitutes: Vec::new(),
+        limits: vec![Limits {
+            day_cents,
+            ..limits(Provider::Mistral)
+        }],
+        ..terra()
+    };
+    one.follow(Some(&seat(None)));
+    assert_eq!(one.paths()[0].state, PathState::Working);
+    one.follow(Some(&seat(Some(500))));
+    assert_eq!(one.paths()[0].state, PathState::SpendLimit);
+    assert!(one.by_key(&ways(&seat(Some(500)))[0]).is_err());
 }
 
 /// A setup says which model is asked, never where: the address and the

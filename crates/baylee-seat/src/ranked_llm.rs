@@ -450,7 +450,7 @@ fn claim_of(
 
 /// `join`'s plan from the settings file alone: what it plays, its key not
 /// looked for.
-fn plan_of(join: &Join) -> anyhow::Result<Option<baylee_seat::config::Plan>> {
+pub(super) fn plan_of(join: &Join) -> anyhow::Result<Option<baylee_seat::config::Plan>> {
     let paths = Paths::resolve(join.config.as_deref(), join.ledger.as_deref(), &env);
     let file = paths.load().map_err(anyhow::Error::msg)?;
     baylee_seat::config::plan(

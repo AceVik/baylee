@@ -12,10 +12,7 @@ use std::{
     os::unix::net::{UnixListener, UnixStream},
     path::Path,
     process::{Command, Stdio},
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{Arc, OnceLock},
     time::{Duration, Instant, SystemTime},
 };
 use zeroize::Zeroizing;
@@ -138,6 +135,7 @@ fn play(
     let invitation = invitation::read(input)?;
     let bearer = enroll(&invitation)?;
     drop(invitation.enrollment_token);
+    before_the_first_run(config)?;
     prune_old(config, log);
     let session = session::create(
         config,
@@ -296,29 +294,67 @@ fn accept_within(listener: &UnixListener, wait: Duration) -> anyhow::Result<Unix
     }
 }
 
+/// How often in a row a client may not say how its plan stands.
+const MISSED: u32 = 3;
+
+/// Asks a client that says it on request how its plan stands, before it plays
+/// for the first time: one as good as used begins nothing, since what comes
+/// after it would be paid. Where other AIs go by the answer as well
+/// (`quota_file`), another way can take the seat, so a client that says nothing
+/// twice begins nothing either.
+fn before_the_first_run(config: &Config) -> Result<(), Stopped> {
+    if matches!(config.client, Client::Claude { .. }) {
+        return Ok(());
+    }
+    match quota::read(config).or_else(|| quota::read(config)) {
+        Some(quota) if quota.used_percent >= FULL => {
+            Err(Stopped::for_all(Cause::Quota, quota.until))
+        }
+        None if config.quota_file.is_some() => Err(Stopped::because(UNKNOWN)),
+        _ => Ok(()),
+    }
+}
+
+const UNKNOWN: &str = "The client does not say how its plan stands.";
+
+/// Why the watch hung the pane up.
+#[derive(Clone, Copy)]
+enum Hung {
+    /// The plan is as good as used.
+    Full,
+    /// The client did not say [`MISSED`] times.
+    Unknown,
+}
+
 /// Reads the plan's quota every so often while the game runs, and hangs the
-/// pane up once it is as good as used: what comes after it would be paid.
-fn watch(stream: &UnixStream, config: &Config, every: Duration) -> Arc<AtomicBool> {
-    let full = Arc::new(AtomicBool::new(false));
-    let (Ok(stream), config, said) = (stream.try_clone(), config.clone(), Arc::clone(&full)) else {
-        return full;
+/// pane up once it is as good as used, or once nobody knows any more and
+/// another way can take the seat.
+fn watch(stream: &UnixStream, config: &Config, every: Duration) -> Arc<OnceLock<Hung>> {
+    let hung = Arc::new(OnceLock::new());
+    let (Ok(stream), config, said) = (stream.try_clone(), config.clone(), Arc::clone(&hung)) else {
+        return hung;
     };
     // Claude Code says it while it plays; Codex is asked.
     if matches!(config.client, Client::Claude { .. }) {
-        return full;
+        return hung;
     }
     std::thread::spawn(move || {
-        loop {
+        let mut missed = 0;
+        let why = loop {
             std::thread::sleep(every);
-            // One that did not answer is asked again.
-            if quota::read(&config).is_some_and(|quota| quota.used_percent >= FULL) {
-                said.store(true, Ordering::Release);
-                let _ = stream.shutdown(std::net::Shutdown::Both);
-                return;
+            match quota::read(&config) {
+                Some(quota) if quota.used_percent >= FULL => break Hung::Full,
+                Some(_) => missed = 0,
+                None => missed += 1,
             }
-        }
+            if missed >= MISSED && config.quota_file.is_some() {
+                break Hung::Unknown;
+            }
+        };
+        let _ = said.set(why);
+        let _ = stream.shutdown(std::net::Shutdown::Both);
     });
-    full
+    hung
 }
 
 /// Hands the bearer over and answers the pane after each run. Returns why it
@@ -331,19 +367,22 @@ fn serve(
     started: Instant,
     log: &Log,
 ) -> Stopped {
-    let full = watch(stream, config, timing.quota);
+    let hung = watch(stream, config, timing.quota);
     let stopped = answers(stream, bearer, config, timing, started, log)
         .err()
         .unwrap_or_else(|| Stopped::because("The controller ended."));
-    if full.load(Ordering::Acquire) {
-        let until = config
-            .quota_file
-            .as_deref()
-            .and_then(quota::kept)
-            .and_then(|quota| quota.until);
-        return Stopped::for_all(Cause::Quota, until);
+    match hung.get() {
+        Some(Hung::Full) => {
+            let until = config
+                .quota_file
+                .as_deref()
+                .and_then(quota::kept)
+                .and_then(|quota| quota.until);
+            Stopped::for_all(Cause::Quota, until)
+        }
+        Some(Hung::Unknown) => Stopped::because(UNKNOWN),
+        None => stopped,
     }
-    stopped
 }
 
 fn answers(

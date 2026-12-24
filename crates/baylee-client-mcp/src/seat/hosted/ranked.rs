@@ -71,6 +71,7 @@ pub async fn run_ranked() -> Result<(), &'static str> {
     };
     let mut counts = PlayCounts::default();
     counts.declared = input.declared.as_ref().map(Declared::mind);
+    counts.answer = input.answer_secs.map(Duration::from_secs);
     let (_authority, authorized) = watch::channel(true);
     let access = Arc::new(Access::new(enrollment, since, until, authorized));
     let mut server = start_http(
