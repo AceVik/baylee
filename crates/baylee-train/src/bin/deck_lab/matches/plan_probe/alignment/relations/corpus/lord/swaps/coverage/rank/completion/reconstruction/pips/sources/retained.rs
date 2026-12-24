@@ -1,7 +1,8 @@
 //! Conservative supply from the residual main after stripping ordinary
 //! basics. Test each printed spell cost separately. This does not predict
-//! a turn, a draw, or simultaneous payment for several spells. Leaders,
-//! activation costs and alternative costs are outside this calculation.
+//! a turn, a draw, or simultaneous payment for several spells. The
+//! commander probe is separate from main-deck capacities. Neither
+//! includes activation costs or alternative costs.
 use super::super::{
     Result, ensure,
     lands::{BASICS, printed_cost},
@@ -14,6 +15,8 @@ use super::{
 use baylee_core::decklimits;
 use std::collections::BTreeMap;
 
+#[cfg(test)]
+mod commanders;
 #[cfg(test)]
 pub(super) mod windows;
 
