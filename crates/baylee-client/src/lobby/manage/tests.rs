@@ -128,6 +128,8 @@ fn the_rows_are_counted_through_after_every_sort() {
         )
         .into_iter()
         .zip(0_u16..)
+        // What waits is counted, and has nothing to follow.
+        .filter(|(row, _)| row.stage == Stage::Playing)
         .map(|(row, n)| (n, row.id))
         .collect::<Vec<_>>()
     };
@@ -179,7 +181,9 @@ fn a_game_from_before_the_update_says_so_and_its_button_is_off() {
         .iter(world)
         .filter(|node| node.display == Display::None)
         .count();
-    let free = ["game-0", "game-1", "game-6", "game-7"];
+    let free = [
+        "game-0", "game-1", "game-6", "game-7", "room", "rematch", "draft",
+    ];
     assert_eq!(nothing_said, free.len());
 }
 
@@ -192,7 +196,8 @@ fn a_game_is_not_ended_without_a_reason_and_esc_answers_the_question_only() {
         page.ending = Some(Ending {
             game: "game-1".into(),
             name: "Quick one".into(),
-            ranked: true,
+            kind: Kind::Ranked,
+            stage: Stage::Playing,
             sent: false,
             trouble: None,
         });
@@ -336,8 +341,8 @@ fn the_gateways_are_read_again_and_one_stays_where_one_was() {
 fn what_the_gateway_did_not_list_is_counted_under_the_rows() {
     let mut app = app();
     stood(&mut app, 30, "games");
-    let of = |shown: &str| Phrase::ManageOfTotal.fill(Lang::En, &[shown, "710"]);
-    assert!(!says(&mut app, &of("10")));
+    let of = |shown: &str| Phrase::ManageOfTotal.fill(Lang::En, &[shown, "714"]);
+    assert!(!says(&mut app, &of("14")));
     {
         let mut page = app.world_mut().resource_mut::<Page>();
         page.live.as_mut().expect("read").more_tables = 700;
@@ -345,7 +350,7 @@ fn what_the_gateway_did_not_list_is_counted_under_the_rows() {
     }
     app.update();
     app.update();
-    assert!(says(&mut app, &of("10")));
+    assert!(says(&mut app, &of("14")));
     // Nobody can say that there is no such game.
     app.world_mut().resource_mut::<Page>().find = "nowhere".into();
     app.update();
@@ -456,11 +461,12 @@ fn an_answer_about_one_game_leaves_the_question_about_another() {
     for trouble in [Trouble::NotNow, Trouble::Unreachable] {
         let mut page = Page::default();
         seed::page(&mut page, 30, "games");
-        page.ordered = vec![("game-0".into(), "Forest night".into())];
+        page.ordered = vec![("game-0".into(), ("Forest night".into(), Stage::Playing))];
         let other = Ending {
             game: "game-1".into(),
             name: "Quick one".into(),
-            ranked: true,
+            kind: Kind::Ranked,
+            stage: Stage::Playing,
             sent: false,
             trouble: None,
         };
@@ -546,4 +552,81 @@ fn only_an_administrator_s_gateway_opens_the_page() {
     app.world_mut().resource_mut::<Page>().due[LIVE].trouble = Some(Trouble::RightEnded);
     app.update();
     assert!(!app.world().resource::<LobbyState>().administers);
+}
+
+/// The tables that wait stand over the running games, with who is there and how
+/// one gets in, and are closed with a reason as a game is ended. One the gateway
+/// does not close says why.
+#[test]
+fn a_waiting_table_is_shown_and_closed_with_a_reason() {
+    let mut app = app();
+    testing::install(&mut app);
+    app.add_systems(Update, hear.after(act).before(draw::draw));
+    stood(&mut app, 30, "games");
+    let words = |phrase: Phrase| phrase.text(Lang::En).to_owned();
+    assert!(says(&mut app, &words(Phrase::RoomWaiting)));
+    assert!(says(&mut app, &words(Phrase::ManageDrafting)));
+    assert!(says(&mut app, &words(Phrase::ManageBarWaits)), "the lab's");
+    let about = texts(&mut app);
+    let room = about.iter().find(|(_, is)| is.contains("LLM-Merlin"));
+    let room = &room.expect("the room's line").1;
+    for part in [
+        Phrase::ManageFreeChairs.fill(Lang::En, &["1"]),
+        words(Phrase::PlayPassword),
+        words(Phrase::FormatCommander),
+    ] {
+        assert!(room.contains(&part), "{part}: {room}");
+    }
+    let world = app.world_mut();
+    let watched: Vec<_> = world.query::<&Action>().iter(world).cloned().collect();
+    assert!(!watched.contains(&Action::Follow("room".into())));
+
+    let (heard, orders) = mpsc::channel();
+    let (allow, may) = mpsc::channel();
+    app.world_mut().resource_mut::<Page>().worker = Worker::start(Slow { heard, may });
+    presses(&mut app, &Action::End("draft".into()));
+    assert!(says(&mut app, &words(Phrase::ManageCloseDraft)));
+    presses(&mut app, &Action::Cancel);
+    presses(&mut app, &Action::End("room".into()));
+    let title = Phrase::ManageCloseTitle.fill(Lang::En, &["Kitchen table"]);
+    assert!(says(&mut app, &title));
+    assert!(says(&mut app, &words(Phrase::ManageCloseBody)));
+    presses(&mut app, &Action::Confirm);
+    writes(&mut app, "too late");
+    presses(&mut app, &Action::Confirm);
+    allow.send(Ok(())).expect("the gateway listens");
+    let closed = Phrase::ManageClosed.fill(Lang::En, &["Kitchen table"]);
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while !says(&mut app, &closed) && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        app.update();
+    }
+    assert!(says(&mut app, &closed));
+    drop(allow);
+    app.world_mut().resource_mut::<Page>().close();
+    let orders: Vec<_> = orders.iter().collect();
+    assert_eq!(orders, [("room".to_owned(), "too late".to_owned())]);
+}
+
+/// A table whose game begins says something else from then on: its row is drawn
+/// anew, with what it uses and the way to follow it.
+#[test]
+fn a_table_that_begins_to_be_played_gets_the_row_of_a_game() {
+    let mut app = app();
+    stood(&mut app, 30, "games");
+    let follows = |app: &mut App| {
+        let world = app.world_mut();
+        let mut all = world.query::<&Action>();
+        all.iter(world).any(|a| *a == Action::Follow("room".into()))
+    };
+    assert!(!follows(&mut app));
+    {
+        let mut page = app.world_mut().resource_mut::<Page>();
+        let live = page.live.as_mut().expect("read");
+        let room = live.tables.iter_mut().find(|table| table.id == "room");
+        room.expect("a room").state = Stage::Playing;
+        page.revision += 1;
+    }
+    app.update();
+    assert!(follows(&mut app));
 }

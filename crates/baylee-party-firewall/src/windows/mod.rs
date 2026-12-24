@@ -5,7 +5,7 @@ mod networks;
 use crate::{Ran, System};
 use std::ffi::OsString;
 use std::os::windows::ffi::{OsStrExt as _, OsStringExt as _};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use windows_sys::Win32::Foundation::{
     CloseHandle, ERROR_CANCELLED, ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_SUCCESS,
@@ -25,19 +25,27 @@ use windows_sys::Win32::UI::Shell::{
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::SW_HIDE;
 
+/// Windows asks.
+pub const ASKS: bool = true;
+
 /// How long `netsh` may take once it runs. The player's own time to answer is
 /// before that and has no limit.
 const PATIENCE: u32 = 30_000;
 
-/// `netsh` out of the system's own folder, asked of the system and not of the
-/// environment, which anybody who starts us can set.
-fn netsh() -> Option<PathBuf> {
+/// The system's own folder, asked of the system and not of the environment, which
+/// anybody who starts us can set.
+fn system_folder() -> Option<PathBuf> {
     let mut folder = [0_u16; 260];
     // SAFETY: the pointer and the length are those of `folder`, which outlives
     // the call.
     let length = unsafe { GetSystemDirectoryW(folder.as_mut_ptr(), 260) };
     let folder = folder.get(..usize::try_from(length).ok()?)?;
-    (!folder.is_empty()).then(|| PathBuf::from(OsString::from_wide(folder)).join("netsh.exe"))
+    (!folder.is_empty()).then(|| PathBuf::from(OsString::from_wide(folder)))
+}
+
+/// `netsh` in it.
+fn netsh(folder: &Path) -> PathBuf {
+    folder.join("netsh.exe")
 }
 
 /// Where the firewall keeps its rules. Everybody may read it.
@@ -162,16 +170,19 @@ impl System for Windows {
 /// Runs `netsh` as an administrator, on a thread of its own: the shell needs COM,
 /// and how the caller's thread uses COM is the caller's business.
 fn elevated(words: String) -> Ran {
-    let Some(netsh) = netsh() else {
+    let Some(folder) = system_folder() else {
         return Ran::Never(ERROR_FILE_NOT_FOUND);
     };
-    std::thread::spawn(move || run(netsh.as_os_str().encode_wide().collect(), &words))
+    std::thread::spawn(move || run(&netsh(&folder), &folder, &words))
         .join()
         .unwrap_or(Ran::Late)
 }
 
-fn run(mut program: Vec<u16>, words: &str) -> Ran {
-    program.push(0);
+/// Runs it in this folder: ours may be one that others can write to, and an
+/// administrator's program looks for what it needs where it runs.
+fn run(program: &Path, folder: &Path, words: &str) -> Ran {
+    let path = |path: &Path| -> Vec<u16> { path.as_os_str().encode_wide().chain([0]).collect() };
+    let (program, folder) = (path(program), path(folder));
     let words: Vec<u16> = words.encode_utf16().chain([0]).collect();
     let verb: Vec<u16> = "runas".encode_utf16().chain([0]).collect();
     // SAFETY: a new thread that has not used COM; a success is paired with
@@ -189,10 +200,11 @@ fn run(mut program: Vec<u16>, words: &str) -> Ran {
         lpVerb: verb.as_ptr(),
         lpFile: program.as_ptr(),
         lpParameters: words.as_ptr(),
+        lpDirectory: folder.as_ptr(),
         nShow: SW_HIDE,
         ..SHELLEXECUTEINFOW::default()
     };
-    // SAFETY: the structure has its size, and its three strings end in a zero
+    // SAFETY: the structure has its size, and its four strings end in a zero
     // and live until after the call; everything else is null.
     let started = unsafe { ShellExecuteExW(&raw mut asked) } != 0;
     let result = if started && !asked.hProcess.is_null() {
@@ -229,7 +241,7 @@ mod tests {
     /// (`docs/lan-party.md`).
     #[test]
     fn the_system_s_own_program_and_the_firewall_s_list_are_found() {
-        assert!(netsh().unwrap().is_file());
+        assert!(netsh(&system_folder().unwrap()).is_file());
         // Every Windows has some hundred, all for one direction or the other.
         let rules = rules().unwrap();
         assert!(rules.iter().any(|rule| rule.contains("|Dir=In|")));

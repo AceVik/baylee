@@ -1,6 +1,6 @@
 //! What each answer from the gateway does to the lobby ([`Lobby::apply`]).
 
-use super::seating::OwnRoom;
+use super::seating::OwnTable;
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
 
@@ -90,6 +90,7 @@ impl Lobby {
             }
             LobbyEvent::BearerRenewed { .. } | LobbyEvent::LoggedOut => None,
             LobbyEvent::LoggedIn { token, username } => {
+                self.vanished = None;
                 // Whoever signed in, the shell says again whether it was
                 // through Central (`set_central_bound`), after this event.
                 self.central_bound = false;
@@ -287,9 +288,8 @@ impl Lobby {
                 self.list()
             }
             LobbyEvent::Games(mut listing) => {
-                let removed = self.removed_from(&listing.games);
-                let room = self.own_room(&listing);
-                if removed.is_some() || room == OwnRoom::Gone {
+                let own = self.own_table(&listing);
+                if own.over() {
                     self.awaiting = None;
                     self.room_edit = None;
                     self.room_saving = false;
@@ -311,17 +311,22 @@ impl Lobby {
                 // and with it every way back to it. It is kept as it was last
                 // listed; a table that is over goes with the next whole list,
                 // or when its chair is asked for in vain.
-                let kept = self.narrowed(&listing) || room == OwnRoom::Missed;
+                let kept = !own.over() && (self.narrowed(&listing) || own == OwnTable::Missed);
                 let awaited = self.awaiting.as_ref().map(|h| h.game_id.as_str());
                 let kept_own = self
                     .games
                     .iter()
-                    .filter(|_| kept && removed.is_none())
+                    .filter(|_| kept)
                     .find(|g| {
                         g.state != "over" && (Some(g.id.as_str()) == awaited || g.mine().is_some())
                     })
                     .filter(|own| !listing.games.iter().any(|g| g.id == own.id))
+                    .filter(|own| !self.closed.contains(&own.id))
                     .cloned();
+                let vanished = self
+                    .vanished
+                    .take()
+                    .filter(|id| !listing.games.iter().any(|g| g.id == *id));
                 self.games = listing.games;
                 if let Some(own) = kept_own {
                     self.games.insert(0, own);
@@ -353,15 +358,18 @@ impl Lobby {
                     self.screen = Screen::Seated(handover);
                 }
                 // The list so far was the one table's.
-                if let Some(table) = removed {
-                    self.tell_refusal(Phrase::RemovedFromTable, &[&table]);
-                    return self.list();
+                if let Some(id) = vanished {
+                    self.say_gone(&id);
                 }
-                match room {
-                    OwnRoom::There => {}
-                    OwnRoom::Missed => return self.list(),
-                    OwnRoom::Gone => {
-                        self.tell_refusal(Phrase::ReturnTableGone, &[]);
+                match own {
+                    OwnTable::Stays => {}
+                    OwnTable::Missed | OwnTable::Closed => return self.list(),
+                    OwnTable::Removed(table) => {
+                        self.tell_refusal(Phrase::RemovedFromTable, &[&table]);
+                        return self.list();
+                    }
+                    OwnTable::Gone(id) => {
+                        self.say_gone(&id);
                         return self.list();
                     }
                 }
@@ -388,6 +396,7 @@ impl Lobby {
             }
             LobbyEvent::Seated(handover) => {
                 self.returning_to = None;
+                self.ended = None;
                 // **A seat is not a game**, and this used to ask only whether
                 // the seat was one we had *opened*: `!= Some(Open)` put a
                 // table against the house and a room somebody else is
@@ -496,16 +505,20 @@ impl Lobby {
                 self.write(said, Tone::Refusal, None);
                 None
             }
+            LobbyEvent::TableGone => {
+                self.asked_for = None;
+                if let Some(id) = self.no_way_back() {
+                    self.vanished = Some(id);
+                    return self.list();
+                }
+                self.refuse(Phrase::ReturnTableGone);
+                None
+            }
             LobbyEvent::Failed(why) => {
                 self.room_saving = false;
                 // Nothing opened, so the next seat is not that table's.
                 self.asked_for = None;
-                // No way back to that chair: its row goes, and with it what
-                // offered the way, until the list says what is there now.
-                let returned = self.returning_to.take();
-                if let Some(game) = &returned {
-                    self.games.retain(|g| g.id != *game);
-                }
+                let returned = self.no_way_back();
                 // A refused deletion leaves the session good: the refusal is
                 // the confirmation's, and the typed password goes with it.
                 if let Some(deletion) = self.deleting.as_mut().filter(|d| d.sent) {

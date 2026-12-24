@@ -35,6 +35,8 @@ RemovePlayerHint = 席が空きます。本人に伝えられ、また着席で�
 RemovePlayerGone = { $player }はもうその席にいません。
 # Arguments: table
 RemovedFromTable = ホストがあなたを「{ $table }」から外しました。ロビーに戻りました。
+# Arguments: table, reason
+TableClosedByAdmin = 管理者が「{ $table }」を閉じました。ロビーに戻りました。理由：{ $reason }
 FormatCommander = 統率者
 FormatFreeform = フリーフォーム
 FormatMixed = 混合

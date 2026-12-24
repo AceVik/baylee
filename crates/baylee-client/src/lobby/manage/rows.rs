@@ -9,7 +9,7 @@ use crate::shellkit::controls::{self, Kit, Live, Weight};
 use crate::shellkit::focus::Stop;
 use crate::shellkit::{Frame, px_fixed, tokens};
 use baylee_client_core::i18n::{Lang, Phrase};
-use baylee_client_core::manage::{Barred, GameRow, PlayerRow, game_rows, player_rows, say};
+use baylee_client_core::manage::{Barred, GameRow, PlayerRow, Stage, game_rows, player_rows, say};
 use baylee_client_kit::elide::ElideText;
 use bevy::prelude::*;
 use std::collections::BTreeMap;
@@ -50,24 +50,29 @@ struct Row {
     nth: Option<u8>,
 }
 
-/// What may be done at a game, and whether it is being asked for.
+/// What may be done at a table, and whether it is being asked for.
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Acts {
+    stage: Stage,
     watch: Option<Barred>,
     close: Option<Barred>,
     busy: bool,
 }
 
 impl Acts {
-    /// Whether games are followed unseen at this gateway at all. Where they are
-    /// not the foot says so once, and no row has the button.
+    /// Whether this row offers to follow unseen: a table that is not being
+    /// played shows nothing. Where nobody follows a game at this gateway the
+    /// foot says so once, and no row has the button.
     fn watched_here(self) -> bool {
-        self.watch != Some(Barred::SwitchedOff)
+        self.stage == Stage::Playing && self.watch != Some(Barred::SwitchedOff)
     }
 
     /// Why one of them cannot be done here, said once even where it bars both.
-    fn why(self) -> Option<Barred> {
-        self.watch.filter(|_| self.watched_here()).or(self.close)
+    fn why(self, lang: Lang) -> Option<&'static str> {
+        let watch = self.watch.filter(|_| self.watched_here());
+        watch
+            .map(|why| say::barred(lang, why))
+            .or_else(|| self.close.map(|why| say::unclosed(lang, self.stage, why)))
     }
 }
 
@@ -397,7 +402,17 @@ fn player_row(commands: &mut Commands, kit: Kit, player: &PlayerRow, said: &[Str
     }
 }
 
-/// "Games": which games run, what each uses, and what may be done at it.
+/// What a table's row is kept under. One that begins to be played gets a new
+/// row, for it says other things and offers others.
+fn row_of(game: &GameRow) -> String {
+    match game.stage {
+        Stage::Playing => game.id.clone(),
+        Stage::Waiting | Stage::Drafting => format!("{} open", game.id),
+    }
+}
+
+/// "Tables": which wait, which are drafts and which games run, what each uses,
+/// and what may be done at it.
 pub(super) fn games(
     commands: &mut Commands,
     at: Entity,
@@ -413,13 +428,15 @@ pub(super) fn games(
     let all = game_rows(live, page.sample.as_ref(), &page.find, page.game_sort);
     let drawn = &all[..all.len().min(MOST)];
     for game in drawn {
+        let id = row_of(game);
         let acts = Acts {
+            stage: game.stage,
             watch: game.watch,
             close: game.close,
             busy: page.following.is_some(),
         };
         let said = game_says(lang, game, acts);
-        if let Some(row) = kept.rows.get_mut(&game.id) {
+        if let Some(row) = kept.rows.get_mut(&id) {
             for (text, words) in row.texts.iter().zip(said) {
                 say_in(texts, *text, words);
             }
@@ -431,45 +448,29 @@ pub(super) fn games(
                 *was = acts;
                 row.nth = None;
                 if let Some(why) = row.why {
-                    stands(commands, why, acts.why().is_some());
+                    stands(commands, why, acts.why(lang).is_some());
                 }
             }
         } else {
             let row = game_row(commands, kit, game, &said, acts);
-            kept.rows.insert(game.id.clone(), row);
+            kept.rows.insert(id, row);
         }
     }
-    let ids = drawn.iter().map(|game| game.id.clone()).collect();
+    let ids = drawn.iter().map(row_of).collect();
     let total = whole_list(all.len(), live.tables.len(), live.more_tables);
     let note = note(lang, page, drawn.len(), total, Phrase::ManageNoGames);
     kept.arrange(commands, at, kit, ids, note);
     kept.count(commands);
 }
 
-/// A game's name, who plays and since when, why it is left alone, and what it
-/// uses.
+/// A table's name, who is there and since when, why it is left alone, and what
+/// it uses where it is being played.
 fn game_says(lang: Lang, game: &GameRow, acts: Acts) -> [String; 6] {
-    let mut about: Vec<String> = vec![
-        game.seats
-            .iter()
-            .map(|seat| say::sitter(lang, seat))
-            .collect::<Vec<_>>()
-            .join(", "),
-    ];
-    if let Some(age) = game.age {
-        about.push(Phrase::ManageAge.fill(lang, &[&say::duration(lang, age)]));
-    }
-    if game.spectators > 0 {
-        about.push(Phrase::SpectatorCount.fill(lang, &[&game.spectators.to_string()]));
-    }
-    about.retain(|part| !part.is_empty());
-    let why = acts
-        .why()
-        .map_or_else(String::new, |why| say::barred(lang, why).to_owned());
+    let why = acts.why(lang).unwrap_or_default().to_owned();
     let measured = |value: Option<String>| value.unwrap_or_else(|| "—".to_owned());
     [
         game.name.clone(),
-        about.join(" · "),
+        say::about(lang, game),
         why,
         measured(game.cpu.map(|cpu| say::percent(lang, cpu))),
         measured(game.rss.map(|rss| say::bytes(lang, rss))),
@@ -489,8 +490,16 @@ fn game_row(
     let small = tf(kit.fonts, kit.m.small);
     let bold = tf_bold(kit.fonts, kit.m.text);
     let (name, name_text) = elided(commands, bold, tokens::INK, &said[0], 1.0);
-    let kind = parts::badge(commands, kit, say::kind(lang, game.kind), tokens::ACCENT);
-    keeps_its_width(commands, kind);
+    let mut line = vec![name];
+    let stage = say::stage(lang, game.stage).map(|words| (words, tokens::GAIN));
+    for (words, ink) in stage
+        .into_iter()
+        .chain([(say::kind(lang, game.kind), tokens::ACCENT)])
+    {
+        let badge = parts::badge(commands, kit, words, ink);
+        keeps_its_width(commands, badge);
+        line.push(badge);
+    }
     let first = commands
         .spawn((
             Node {
@@ -501,11 +510,11 @@ fn game_row(
             },
             Pickable::IGNORE,
         ))
-        .add_children(&[name, kind])
+        .add_children(&line)
         .id();
     let about = wrapped(commands, small.clone(), tokens::MUTED, &said[1]);
     let why = wrapped(commands, small, tokens::MUTED, &said[2]);
-    stands(commands, why, acts.why().is_some());
+    stands(commands, why, acts.why(lang).is_some());
     let who = commands
         .spawn((
             Node {
@@ -539,6 +548,8 @@ fn game_row(
     ]
     .into_iter()
     .zip(&said[3..])
+    // What does not run yet uses nothing that could be measured.
+    .filter(|_| game.stage == Stage::Playing)
     {
         let (place, text) = measure(commands, kit, phrase, words);
         commands.entity(measured).add_child(place);
@@ -609,8 +620,8 @@ fn measure(commands: &mut Commands, kit: Kit, phrase: Phrase, words: &str) -> (E
     (place, text)
 }
 
-/// "Watch unseen" and "End game", each off with its reason where the gateway
-/// says it cannot be done.
+/// "Watch unseen" and "End game", or "Close table" where nothing is played yet;
+/// each off with its reason where the gateway says it cannot be done.
 fn buttons(
     commands: &mut Commands,
     at: Entity,
@@ -619,7 +630,7 @@ fn buttons(
     acts: Acts,
 ) -> (Option<Entity>, Entity) {
     let lang = kit.lang();
-    let live = |why: Option<Barred>| why.map_or(Live::Yes, |why| Live::No(say::barred(lang, why)));
+    let live = |why: Option<&'static str>| why.map_or(Live::Yes, Live::No);
     let follow = acts.watched_here().then(|| {
         controls::button_compact(
             commands,
@@ -630,7 +641,7 @@ fn buttons(
             if acts.busy && acts.watch.is_none() {
                 Live::No(Phrase::ManageReading.text(lang))
             } else {
-                live(acts.watch)
+                live(acts.watch.map(|why| say::barred(lang, why)))
             },
             (
                 Action::Follow(game.id.clone()),
@@ -642,10 +653,10 @@ fn buttons(
         commands,
         kit,
         Some(glyph::BAN),
-        Phrase::ManageEnd.text(lang),
+        super::question::act_of(game.stage).text(lang),
         // Quiet in every row: the question after it has the red one.
         Weight::Secondary,
-        live(acts.close),
+        live(acts.close.map(|why| say::unclosed(lang, acts.stage, why))),
         (Action::End(game.id.clone()), Stop::new(MANAGE.name, "end")),
     );
     let both: Vec<Entity> = follow.into_iter().chain([end]).collect();

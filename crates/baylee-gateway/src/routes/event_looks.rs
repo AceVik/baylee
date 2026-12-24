@@ -142,8 +142,7 @@ impl Viewer {
         if signed.admin || signed.ranked_match.is_some() {
             return None;
         }
-        let sid = std::str::from_utf8(self.live.key().strip_prefix(b"central:")?).ok()?;
-        SeatProof::from_sid(sid).ok()
+        crate::ranked::played::proof(self.live.key())
     }
 }
 

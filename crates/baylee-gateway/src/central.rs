@@ -244,6 +244,12 @@ impl Bridge {
         }
     }
 
+    /// Whether Central could not be reached when anything was last sent to
+    /// it, less than `lately` ago.
+    pub(crate) fn unreached(&self, lately: Duration) -> bool {
+        self.transport.unreached(lately)
+    }
+
     /// Gateway-attested Advent puzzle completion (`POST /v1/advent/complete`),
     /// restricted strictly to the official gateway bridge (`self.official()`).
     pub(crate) async fn complete_advent(
@@ -1121,6 +1127,34 @@ mod tests {
         let bridge = Bridge::for_test(nowhere, Token::generate().unwrap(), false);
         let refused = bridge.read_ban_list(&question).await.unwrap_err();
         assert!(refused.contains("official"), "{refused}");
+    }
+
+    /// Only a Central that could not be reached counts as unreached: one that
+    /// refuses or answers nonsense was, and its answer ends it.
+    #[tokio::test]
+    async fn an_answer_of_any_kind_is_central_reached() {
+        use central_api::ranked::HostRequest;
+        const LATELY: Duration = Duration::from_secs(15);
+        let held = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let at = held.local_addr().unwrap();
+        drop(held);
+        for status in [200, 401, 409, 503] {
+            let endpoint = Endpoint::development(&format!("http://{at}")).unwrap();
+            let bridge = Bridge::for_test(endpoint, Token::generate().unwrap(), true);
+            assert!(!bridge.unreached(LATELY), "nothing was sent yet");
+            let ready = || bridge.ranked(HostRequest::Ready { capacity: 0 });
+            assert_eq!(ready().await.err(), Some(StatusCode::SERVICE_UNAVAILABLE));
+            assert!(bridge.unreached(LATELY));
+            assert!(!bridge.unreached(Duration::ZERO), "nor for good");
+            let status = StatusCode::from_u16(status).unwrap();
+            let listener = tokio::net::TcpListener::bind(at).await.unwrap();
+            let app = axum::Router::new().fallback(move || async move { status });
+            let central = tokio::spawn(async move { axum::serve(listener, app).await });
+            assert!(ready().await.is_err());
+            assert!(!bridge.unreached(LATELY), "{status}");
+            central.abort();
+            let _ = central.await;
+        }
     }
 
     fn registered() -> Settings {

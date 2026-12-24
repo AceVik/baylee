@@ -111,6 +111,7 @@ fn the_table_list_is_paged_in_both_directions() {
         limit: PAGE,
         agents_available: true,
         stats: None,
+        closed: Vec::new(),
     }));
     assert!(lobby.more(), "three tables did not fit");
     assert_eq!(lobby.page(false), None, "the first page is the first page");
@@ -130,6 +131,7 @@ fn the_table_list_is_paged_in_both_directions() {
         limit: PAGE,
         agents_available: true,
         stats: None,
+        closed: Vec::new(),
     }));
     assert!(!lobby.more(), "that was the end of the list");
     assert_eq!(lobby.page(true), None);
@@ -155,6 +157,7 @@ fn searching_starts_the_list_again() {
         limit: PAGE,
         agents_available: true,
         stats: None,
+        closed: Vec::new(),
     }));
     lobby.page(true);
     lobby.apply(LobbyEvent::Games(GameListing {
@@ -164,6 +167,7 @@ fn searching_starts_the_list_again() {
         limit: PAGE,
         agents_available: true,
         stats: None,
+        closed: Vec::new(),
     }));
     assert_eq!(lobby.offset(), PAGE);
 
@@ -191,6 +195,7 @@ fn a_page_that_no_longer_exists_falls_back_to_the_first() {
         limit: PAGE,
         agents_available: true,
         stats: None,
+        closed: Vec::new(),
     }));
     lobby.page(true);
     let next = lobby.apply(LobbyEvent::Games(GameListing {
@@ -200,6 +205,7 @@ fn a_page_that_no_longer_exists_falls_back_to_the_first() {
         limit: PAGE,
         agents_available: true,
         stats: None,
+        closed: Vec::new(),
     }));
     assert_eq!(
         next,

@@ -10,6 +10,8 @@
 // Looks cards up, so this program holds the pool (`baylee-cards-pool`).
 use baylee_cards_pool as _;
 
+#[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
+mod arguments;
 mod combat_auto;
 mod duel_flow;
 #[path = "mana/main.rs"]

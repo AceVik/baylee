@@ -2,11 +2,11 @@ ManageRoleCentral = Administrador do Baylee Central
 ManageRoleGateway = Administrador deste gateway
 ManageTabOverview = Visão geral
 ManageTabPlayers = Jogadores
-ManageTabGames = Partidas
+ManageTabGames = Mesas
 ManageTabServer = Servidor
 ManageTabGateways = Gateways
 ManageFindPlayer = Buscar um jogador ou uma mesa…
-ManageFindGame = Buscar uma partida ou um jogador…
+ManageFindGame = Buscar uma mesa ou um jogador…
 ManageSortName = Nome
 ManageSortLongest = Há mais tempo aqui
 ManageSortPlace = Local
@@ -76,7 +76,7 @@ ManageBusy = Solicitações demais. Aguarde um momento.
 ManageRefused = O Baylee Central não confirmou sua permissão. Tente de novo.
 ManageFull = Já há partidas demais sendo assistidas.
 ManageNobody = Não há ninguém aqui agora.
-ManageNoGames = Nenhuma partida em andamento.
+ManageNoGames = Nenhuma mesa aberta.
 ManageNotFound = Nada encontrado.
 ManageUnseenNote = Os jogadores não sabem que você está assistindo.
 ManageOnline = Online
@@ -85,3 +85,18 @@ ManageClaims = O que os gateways informam sobre si mesmos.
 ManagePlayersCount = Jogadores: { $count }
 ManageGamesCount = Partidas: { $count }
 ManageAsOf = Dados de { $span } atrás.
+ManageCloseTable = Fechar mesa
+# Arguments: table
+ManageCloseTitle = Fechar “{ $table }”?
+ManageCloseBody = Ninguém mais poderá se sentar nem começar uma partida aqui. Todos na mesa voltam ao lobby e leem o seu motivo. Se a partida começar neste exato momento, ela acaba sem vencedor.
+ManageCloseDraft = O draft acaba para todos, assim como as partidas em andamento que fazem parte dele. Ninguém vence nem perde. Os jogadores leem o seu motivo.
+# Arguments: table
+ManageClosed = “{ $table }” foi fechada.
+ManageDrafting = Draft em andamento
+# Arguments: count
+ManageFreeChairs = Lugares livres: { $count }
+# Arguments: player
+ManageHostIs = Anfitrião: { $player }
+# Arguments: span
+ManageOpenFor = Aberta há { $span }
+ManageBarWaits = Uma mesa deste tipo só pode ser encerrada quando já se está jogando.

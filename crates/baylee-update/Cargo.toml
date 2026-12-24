@@ -37,13 +37,15 @@ rustix.workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSError", "NSFileManager", "NSString", "NSURL"] }
 
-# The link door's named pipe (`link.rs`) and the launcher's leave for the
-# running client to come forward when it hands a link over (`launch.rs`).
+# The link door's named pipe (`link.rs`), the launcher's leave for the
+# running client to come forward when it hands a link over, and the console a
+# question is answered in (`launch.rs`).
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.101", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Storage_FileSystem",
+    "Win32_System_Console",
     "Win32_System_IO",
     "Win32_System_Pipes",
     "Win32_UI_WindowsAndMessaging",

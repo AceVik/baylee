@@ -19,6 +19,7 @@ use baylee_client_core::prefs::MotionSpeed;
 use baylee_client_core::settings_map::{self, Row, Section};
 use baylee_client_core::sky::SkyMode;
 use baylee_client_core::tableview::{Arrangement, RingLean, VisitCamera};
+use baylee_party_client::Permitted;
 use bevy::prelude::*;
 
 use crate::lobby::{Press, SettingsPress, SharedPress};
@@ -564,8 +565,27 @@ pub(crate) fn network(out: &mut Out, view: &View) {
     let text = out.words(&crate::lobby::diagnostics(state), true);
     let both = out.wrap(&[text, copy]);
     out.row(Row::Diagnostics, both);
+    if drawn(view, Row::LanGuests) {
+        let control = lan_guests(out, state.lan.guests());
+        out.row(Row::LanGuests, control);
+    }
     if drawn(view, Row::CardFill) {
         crate::lobby::card_fill::rows(out, view);
+    }
+}
+
+/// Whether others may join a LAN party here. Only opening one turns it on, so what
+/// is off is a word and no switch.
+fn lan_guests(out: &mut Out, stands: Option<Permitted>) -> Entity {
+    match stands {
+        Some(Permitted::Yes) => {
+            let press = Press::Settings(SettingsPress::NoLanGuests);
+            out.toggle("lan-guests", true, press)
+        }
+        Some(Permitted::Asking) => out.words(Phrase::LanAsking.text(out.lang), true),
+        Some(Permitted::No) => out.words(Phrase::CardFillStatusOff.text(out.lang), true),
+        // Known a moment later.
+        Some(Permitted::Looking | Permitted::NoSwitch) | None => out.words("…", true),
     }
 }
 

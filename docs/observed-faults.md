@@ -4422,3 +4422,21 @@ from rules revision 6), and `Trigger::LosesLife` reads all of it as its amount.
 its amount is the first source's. Vengeful Warchief, Valgavoth, Harrower of Souls
 and Intermediate Chirography, the cards of the pool with that trigger, read no
 amount; the first card that does needs the same reading.
+
+## Found while fixing Covetous Elegy, 2026-12-24
+
+### 96. "Each player … a card" is chosen and moved player by player — KNOWN
+
+By reading, not played. All choose in turn order, and then everything moves at
+once (CR 101.4). Mindleech Ghoul, Yarok's Fenlurker, Nicol Bolas, God-Pharaoh and
+Mind Swords (exile from hand), Ill-Gotten Gains (from the graveyard to the hand),
+Watchers of the Dead and Rags (each opponent chooses) are read as
+`RepeatEach { [ChooseCardEx { movement … }] }`: the first player's cards are gone
+before the second is asked, who sees what they were. The DSL has the right form,
+the choices as `first` of an `Effect::CaptureAffected` and one move behind them
+(`MoveRemembered`; `SacrificeAll` and `DestroyAll` for a rest since rules revision
+7, `rest_at_once` in the reader). It takes the reader, a rules revision and a
+legacy copy per card.
+
+A watcher that leaves with the others is not part of it: every departure of one
+resolution is one batch to the triggers (CR 603.10a), in both forms.

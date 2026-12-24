@@ -123,7 +123,7 @@ mod tests {
     use super::*;
 
     const PROGRAM: &str = r"C:\Users\Mira\AppData\Local\Baylee\versions\0.5.0\baylee-party.exe";
-    const OURS: &str = "v2.32|Action=Allow|Active=TRUE|Dir=In|Protocol=6|Profile=Private|\
+    const OURS: &str = "v2.33|Action=Allow|Active=TRUE|Dir=In|Protocol=6|Profile=Private|\
         LPort=28799|RA4=LocalSubnet|RA6=LocalSubnet|Name=Baylee LAN party (TCP 28799)|";
     const DECLINED: &str = "v2.32|Action=Block|Active=TRUE|Dir=In|Protocol=6|Profile=Private|\
         App=C:\\users\\mira\\appdata\\local\\baylee\\versions\\0.5.0\\baylee-party.exe|\

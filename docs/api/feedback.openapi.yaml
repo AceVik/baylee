@@ -3182,11 +3182,12 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
   "/ui/api/admin/games/{id}/close":
     post:
-      summary: End a running game
+      summary: End a running game or close a waiting table
       description: |-
         The gateway's `POST /admin/games/{id}/close`, passed on
-        with its status: the gateway ends the game through its engine. A game
-        ended is an audit row, never with its reason.
+        with its status: the gateway ends a game through its engine, and closes a
+        waiting room or a draft at once. Either is an audit row, never with its
+        reason.
       operationId: close_game
       tags:
       - Moderation
@@ -3209,7 +3210,7 @@ paths:
         required: true
       responses:
         "202":
-          description: The game ended by this order
+          description: The table was closed, or the game ended, by this order
         "400":
           description: Not a game's id, not a reason, or the gateway's own refusal of it
           content:
@@ -3238,8 +3239,8 @@ paths:
                 $ref: "#/components/schemas/ErrorBody"
         "409":
           description: >-
-            That table is not being played, or its game ended by its rules before the order
-            came (the gateway's)
+            That table is neither being played nor a waiting room, or its game ended by its
+            rules before the order came (the gateway's)
           content:
             application/json:
               schema:

@@ -558,6 +558,34 @@ fn a_table_that_is_gone_by_then_is_said_to_be() {
     assert_eq!(state.returning, crate::lobby::over::Returning::No);
 }
 
+/// An administrator closed the table while the press waited: the reason is
+/// said, and nothing on top of it.
+#[test]
+fn a_closed_table_shows_its_reason_alone() {
+    let mut app = lobby(At::Chair, DESKTOP);
+    state_mut(&mut app).server = None;
+    let _ = state_mut(&mut app).lobby.refresh();
+    press(&mut app, Press::Header(HeaderPress::Return));
+    let own = state(&app).lobby.games()[0].clone();
+    let mut list = GameListing::of(Vec::new());
+    list.closed = vec![baylee_client_core::lobby::ClosedTable {
+        id: own.id.clone(),
+        name: own.name.clone(),
+        reason: "maintenance".to_owned(),
+    }];
+    let _ = state_mut(&mut app).lobby.apply(LobbyEvent::Games(list));
+    for _ in 0..8 {
+        app.update();
+    }
+    let state = state(&app);
+    let table = baylee_client_core::lobby::strips::table_name(&own);
+    assert_eq!(
+        state.lobby.status(),
+        Phrase::TableClosedByAdmin.fill(state.lobby.lang(), &[&table, "maintenance"])
+    );
+    assert_eq!(state.returning, crate::lobby::over::Returning::No);
+}
+
 /// The gateway no longer knows the table whose chair is asked for: `404`
 /// with a body, for a chair of old and for one kept for the next game. The
 /// strip goes with the notice, and the list is asked for again.
@@ -590,6 +618,7 @@ fn a_chair_the_gateway_no_longer_knows_is_said_to_be_gone() {
             matches!(next, Some(LobbyRequest::ListGames(_))),
             "kept {kept}"
         );
+        lobby.apply(LobbyEvent::Games(GameListing::of(Vec::new())));
         assert_eq!(lobby.status(), Phrase::ReturnTableGone.text(lobby.lang()));
         assert!(
             baylee_client_core::lobby::strips::strip(lobby).is_none(),

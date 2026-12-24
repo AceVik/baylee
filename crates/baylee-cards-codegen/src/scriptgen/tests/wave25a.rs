@@ -259,11 +259,13 @@ fn wave25a_choose_card_ex_for_unchosen_exile_and_hand() {
          SVar:DBDestroyAll:DB$ DestroyAll | ValidCards$ Creature.!ChosenCard",
     );
     assert!(
-        reckoning.abilities[0].contains("Effect::RepeatEach { domain: RepeatDomain::EachPlayer")
-            && reckoning.abilities[0]
-                .contains("Effect::Destroy { target: TargetSpec::EventObject, no_regen: false }"),
-        "{:?}",
-        reckoning.abilities
+        reckoning.abilities[0].contains(
+            "Effect::CaptureAffected { first: &[Effect::RepeatEach { domain: RepeatDomain::EachPlayer"
+        ) && reckoning.abilities[0].contains("for_unchosen: &[] }] }], then: &[Effect::DestroyAll")
+            && reckoning.statics.contains("Filter::And(&[Filter::CREATURE, Filter::NotRemembered])"),
+        "{:?} / {:?}",
+        reckoning.abilities,
+        reckoning.statics
     );
 
     // Consuming Tide body (`not_chosen_movement: ChooseMove::Hand` + trailing follow-up outside RepeatEach).
@@ -562,5 +564,49 @@ fn each_basic_type_lowers_to_one_scoped_keep_and_sacrifice_effect() {
         card.statics.is_empty(),
         "unused choice filter: {}",
         card.statics
+    );
+}
+
+/// "Each player chooses …, then sacrifices the rest": nothing is sacrificed before
+/// the last player has chosen (CR 101.4), and what follows comes after all of it.
+#[test]
+fn every_player_chooses_before_the_rest_is_sacrificed_at_once() {
+    let sorcery = |choices: &str, rest: &str| {
+        read(&format!(
+            "Name:KeepTwo\nManaCost:4 W B\nTypes:Sorcery\n\
+             A:SP$ ChooseCard | Defined$ Player | Choices$ {choices} | ControlledByPlayer$ Chooser | MinAmount$ 0 | Amount$ 2 | Reveal$ True | SubAbility$ SacAllOthers\n\
+             SVar:SacAllOthers:DB$ SacrificeAll | ValidCards$ {rest} | SubAbility$ DBDraw\n\
+             SVar:DBDraw:DB$ Draw | Defined$ You | NumCards$ 1",
+        ))
+    };
+    let creatures = sorcery("Creature", "Creature.nonChosenCard");
+    let ability = &creatures.abilities[0];
+    let order = [
+        "Effect::CaptureAffected { first: &[Effect::RepeatEach { domain: RepeatDomain::EachPlayer",
+        "Effect::ChooseCardEx {",
+        "for_unchosen: &[] }",
+        "then: &[Effect::SacrificeAll { filter: &REST",
+        "Effect::draw(1)",
+    ];
+    let at = order.map(|part| {
+        ability
+            .find(part)
+            .unwrap_or_else(|| panic!("{part}: {ability}"))
+    });
+    assert!(at.is_sorted(), "{ability}");
+    assert!(!ability.contains("Effect::SacrificeEvent"), "{ability}");
+    assert!(
+        creatures
+            .statics
+            .contains("Filter::And(&[Filter::CREATURE, Filter::NotRemembered])"),
+        "{}",
+        creatures.statics
+    );
+
+    let anything = sorcery("Permanent", "Permanent.nonChosenCard");
+    assert!(
+        anything.abilities[0].contains("Effect::SacrificeAll { filter: &Filter::NotRemembered }"),
+        "{:?}",
+        anything.abilities
     );
 }

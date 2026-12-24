@@ -49,7 +49,7 @@ fn ask(perspective: TapePerspective, seat: Option<u8>) -> TapeAsk {
 }
 
 fn lens(perspective: TapePerspective, seat: Option<u8>) -> Lens {
-    Lens::of(&table(), ME, &ask(perspective, seat), 0)
+    Lens::of(&told(table(), ME, None), &ask(perspective, seat), 0)
         .ok()
         .expect("a seat of the table")
 }
@@ -107,8 +107,7 @@ fn all_hands_lays_open_only_the_hands_that_are_shared() {
 fn sharing_is_each_seat_s_own_word_and_mine_is_mine_alone() {
     // As the stranger asks, my unshared seat is as closed as theirs was.
     let theirs = Lens::of(
-        &table(),
-        STRANGER,
+        &told(table(), STRANGER, None),
         &ask(TapePerspective::AllHands, Some(0)),
         2,
     )
@@ -123,7 +122,8 @@ fn sharing_is_each_seat_s_own_word_and_mine_is_mine_alone() {
 fn a_seat_the_game_does_not_have_is_refused() {
     for perspective in [TapePerspective::Seat, TapePerspective::AllHands] {
         for seat in [5, 255] {
-            let refused = Lens::of(&table(), ME, &ask(perspective, Some(seat)), 0).err();
+            let refused =
+                Lens::of(&told(table(), ME, None), &ask(perspective, Some(seat)), 0).err();
             let (status, _) = refused.expect("no such seat");
             assert_eq!(status, StatusCode::BAD_REQUEST, "{seat}");
         }
@@ -237,7 +237,7 @@ fn a_record_is_exact_only_for_the_build_that_played_it() {
 fn a_listed_game_tells_my_colours_and_nobody_else_s() {
     let mut game = game();
     game.winners = Some(vec![2]);
-    let listed = game_out(game, STRANGER, true);
+    let listed = game_out(game, STRANGER, true, None);
     assert_eq!((listed.seat, listed.result), (2, "won"));
     assert!(listed.archived);
     let told: Vec<_> = listed
@@ -255,6 +255,60 @@ fn a_listed_game_tells_my_colours_and_nobody_else_s() {
             (4, false, false, true),
         ]
     );
+}
+
+/// A ranked game as the store keeps it: two chairs, no account at either.
+fn duel(second: Seated) -> Vec<ListedSeat> {
+    vec![unlinked(0, Seated::Person), unlinked(1, second)]
+}
+
+fn own(seat: u8, ai: bool) -> Own {
+    Own {
+        seat,
+        opponent: played::Opponent {
+            handle: Some("Synthetic#0001".into()),
+            ai,
+        },
+    }
+}
+
+#[test]
+fn a_ranked_game_is_told_as_central_named_its_seats() {
+    for seat in [0, 1] {
+        let mut game = game();
+        game.seats = duel(Seated::Person);
+        game.winners = Some(vec![1]);
+        let listed = game_out(game, ME, false, Some((&own(seat, false), "Me#0002")));
+        assert_eq!(listed.seat, seat);
+        assert_eq!(listed.result, if seat == 1 { "won" } else { "lost" });
+        let other = usize::from(1 - seat);
+        let (mine, theirs) = (&listed.seats[usize::from(seat)], &listed.seats[other]);
+        assert_eq!((mine.who, mine.name.as_str()), ("you", "Me#0002"));
+        assert!(mine.mine && mine.colours.is_some());
+        assert_eq!(
+            (theirs.who, theirs.name.as_str()),
+            ("player", "Synthetic#0001")
+        );
+        assert!(!theirs.mine && theirs.colours.is_none() && !theirs.shared);
+    }
+}
+
+#[test]
+fn a_ranked_opponent_s_hand_is_theirs_unless_shared_or_an_ai_s() {
+    let hands = |shared: bool, ai: bool| {
+        let mut seats = duel(Seated::Person);
+        seats[0].shared = shared;
+        let told = told(seats, ME, Some((&own(1, ai), "Me#0002")));
+        let lens = Lens::of(&told, &ask(TapePerspective::AllHands, None), 1)
+            .ok()
+            .expect("a seat of the table");
+        assert_eq!((lens.seat, lens.own), (1, true));
+        assert_eq!(lens.names, ["Synthetic#0001", "Me#0002"]);
+        lens.hands
+    };
+    assert_eq!(hands(false, false), Vec::<u8>::new());
+    assert_eq!(hands(true, false), [0]);
+    assert_eq!(hands(false, true), [0]);
 }
 
 #[test]

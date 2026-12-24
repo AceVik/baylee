@@ -28,6 +28,8 @@ pub(crate) enum SettingsPress {
     ResetAllBindings,
     /// Flip one automation switch.
     ToggleAuto(baylee_client_core::prefs::AutoRule),
+    /// Lets nobody on this network join a LAN party here any more.
+    NoLanGuests,
     /// Forget every answer the account keeps (`recall`).
     ForgetAnswers,
     /// Goes on without asking when every pair of triggers is known.
@@ -368,6 +370,7 @@ impl SettingsPress {
                 }
             }
             SettingsPress::Account(press) => press.handle(state),
+            SettingsPress::NoLanGuests => state.lan.let_nobody_join(),
             SettingsPress::CopyDiagnostics => {
                 state.settings_view.copy = Some(state.diagnostics());
             }
@@ -527,6 +530,7 @@ impl SettingsPress {
             | SettingsPress::CloseProfile
             | SettingsPress::ProfileAdvanced
             | SettingsPress::CopyHandle
+            | SettingsPress::NoLanGuests
             | SettingsPress::Account(_)
             | SettingsPress::CopyDiagnostics
             | SettingsPress::OpenImpressum

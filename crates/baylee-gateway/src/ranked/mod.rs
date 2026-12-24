@@ -14,6 +14,7 @@ use uuid::Uuid;
 
 pub(crate) mod deck;
 mod delivery;
+pub(crate) mod played;
 mod replica_table;
 pub(crate) mod replicate;
 pub(crate) use delivery::worker;
@@ -33,6 +34,8 @@ pub(crate) struct Host {
     pub(crate) seat_logins: auth::RateLimiter,
     admissions: tokio::sync::Semaphore,
     replicas: replicate::Registry,
+    /// Whose the ranked games here were, as Central says.
+    pub(crate) played: played::Played,
 }
 
 impl Default for Host {
@@ -46,6 +49,7 @@ impl Default for Host {
             seat_logins: auth::RateLimiter::new(Duration::from_secs(60), 12),
             admissions: tokio::sync::Semaphore::new(16),
             replicas: replicate::Registry::default(),
+            played: played::Played::default(),
         }
     }
 }

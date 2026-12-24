@@ -349,6 +349,7 @@ fn hosts() -> Vec<(&'static str, Page)> {
     let walled = |wall| {
         at(Door {
             wall: Some(wall),
+            way: Way::Locked,
             ..door()
         })
     };

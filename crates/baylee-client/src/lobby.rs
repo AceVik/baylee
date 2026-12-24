@@ -374,6 +374,8 @@ pub struct LobbyState {
     /// A press on the way back to the table that could not be carried out at
     /// once ([`over::go_on`] does the rest).
     pub(crate) returning: over::Returning,
+    /// The table it leads to, by its id, once a press has named it.
+    pub(crate) returning_to: Option<String>,
     /// Whether the window is one the painted home covers (`home::measure`
     /// follows it): there the home is the way to every mode, and Play's page
     /// holds the tables alone.
@@ -859,6 +861,7 @@ impl LobbyState {
             undo: None,
             room_away: false,
             returning: over::Returning::No,
+            returning_to: None,
             covered: false,
             chair_sheet: None,
             lists_sheet: false,
@@ -1382,7 +1385,7 @@ pub(crate) mod advent;
 mod advent_table;
 pub(crate) mod assistant;
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) mod auto_login;
+pub mod auto_login;
 pub(crate) mod bans;
 mod build_press;
 pub(crate) mod card_fill;

@@ -3,11 +3,11 @@ ManageRoleCentral = Administrator of Baylee Central
 ManageRoleGateway = Administrator of this gateway
 ManageTabOverview = Overview
 ManageTabPlayers = Players
-ManageTabGames = Games
+ManageTabGames = Tables
 ManageTabServer = Server
 ManageTabGateways = Gateways
 ManageFindPlayer = Find a player or a table…
-ManageFindGame = Find a game or a player…
+ManageFindGame = Find a table or a player…
 ManageSortName = Name
 ManageSortLongest = Longest here
 ManageSortPlace = Where
@@ -94,7 +94,7 @@ ManageBusy = Too many requests. Wait a moment.
 ManageRefused = Baylee Central did not confirm your right. Try again.
 ManageFull = Too many games are being watched right now.
 ManageNobody = Nobody is here right now.
-ManageNoGames = No game is running.
+ManageNoGames = No table is open.
 ManageNotFound = Nothing found.
 ManageUnseenNote = The players are not told that you are watching.
 ManageOnline = Online
@@ -106,3 +106,18 @@ ManagePlayersCount = Players: { $count }
 ManageGamesCount = Games: { $count }
 # Arguments: span
 ManageAsOf = Shown as it was { $span } ago.
+ManageCloseTable = Close table
+# Arguments: table
+ManageCloseTitle = Close “{ $table }”?
+ManageCloseBody = Nobody can sit down or start a game here any more. Everyone at the table goes back to the lobby and reads your reason. If the game starts at this very moment, it ends without a winner.
+ManageCloseDraft = The draft ends for everyone, and so do the games being played in it. Nobody wins or loses. The players read your reason.
+# Arguments: table
+ManageClosed = “{ $table }” has been closed.
+ManageDrafting = Drafting
+# Arguments: count
+ManageFreeChairs = Free chairs: { $count }
+# Arguments: player
+ManageHostIs = Host: { $player }
+# Arguments: span
+ManageOpenFor = Open for { $span }
+ManageBarWaits = A table of this kind can only be ended once it is being played.

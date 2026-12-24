@@ -5718,7 +5718,10 @@ of several keeps the player's own table (`Lobby::narrowed`), and with
 it the strip. A waiting room does not outlive a restart of its gateway, and only
 its absence from the list tells: missing twice, the second time asked for on
 purpose, the ticket goes, whoever sat there is back in the lobby and the same
-notice says why (`Lobby::own_room`). The reconnecting strip stands while a feed that was
+notice says why. One verdict covers every end of the own table
+(`Lobby::own_table`), and one ending has one notice: an administrator's reason
+where there is one, else the host's removal, else that the table no longer
+exists (`Lobby::say_gone`). The reconnecting strip stands while a feed that was
 live is down (`feed::follow_the_feed`), with Retry now. The bell rings for
 somebody sitting down at or leaving the player's waiting table and for the
 table filling (`strips::table_news`); each ring is a notice (§"Notices").
@@ -5750,7 +5753,9 @@ when the lane stands back is pure (`client_core::notices`).
   about the same takes the first one's place, with a count in the head. It
   stands 12 s, or until it is answered where it asks something. A press on it
   leads there, and so does the bell's line about it; its cross takes away
-  that card, named by its number, never by its place.
+  that card, named by its number, never by its place. Its words stand five lines
+  high at most, so that no sender makes a taller card; what the lobby itself says
+  has twelve, for an administrator's reason is read to its end.
 - **The table's own chat** has no card in a game. It comes up as a speech bubble
   at the tray's chat button (`notices/bubble.rs`): who, and the words on up to
   two lines. It stands 5 s, longer under the pointer; a further line takes its
@@ -9341,9 +9346,9 @@ carries.
 In a replay the list's row says which seat was an AI's account (`who:
 model` with a handle; `docs/protocol.md`), the opened tape carries it in
 `Origin::ai_seats`, and the seat wears the spark, for the gateway does not
-know the kind. A game recorded before 0.5.0 says nothing. No list holds a
-ranked match today (its chairs sit under pseudonyms), so nobody sees this
-until one does. Ranked tables have no watchers; at a watched room `is_ai`
+know the kind. A game recorded before 0.5.0 says nothing, except a ranked
+one: there Central says whether the opponent was an AI's account
+(`docs/protocol.md` §"A person's own ranked games"). Ranked tables have no watchers; at a watched room `is_ai`
 marks its AI chairs.
 
 Delegated models carry the spark before their name in the room, loading
@@ -13945,6 +13950,39 @@ empty, and a browser guest kept on the old host stays there. Tests:
 `vault::password` and `restore` (the vault and the chat records),
 `lobby::central` (the account's list). The gateway's side is in
 `docs/central-login.md` §"The official gateway's aliases" (#402 is the switch that ends it).
+
+## What the client can be started with
+
+Until 24.12.2026 the client passed over an argument it did not know and
+started the game with the player's own profile, so `baylee-client --help`
+opened a window. `src/started.rs` now reads the arguments before anything is
+opened, read or written, and `started/arguments.rs` decides, as a pure function
+over the list:
+
+- `--help`, `-h`, `--version` and `-V` print and end with 0, wherever they
+  stand.
+- The game takes a `baylee:` link in any case (§"Links from the website"),
+  `--console` (Windows' log), `--auto-login-env <file>` and `--resume` (§"Restarting
+  into an update"). As the first argument, `--mcp-seat`, a `dev-control` build's
+  `--mcp-dev`, `--check-local-engine` and the client's own helpers
+  (`--picture-frames`, `--cosmetic-frames`, `--baylee-relaunch`) make the
+  process something other than the game.
+- What a system may add by itself is passed over, since nobody typed it and
+  nobody would see why the game did not start: an empty argument, a placeholder
+  left standing (`%u`, `%U`, `%1`), `-psn_…` from older versions of macOS, and Cocoa's
+  defaults (`-NS… value`, `-Apple… value`).
+- Anything else is named in one line on stderr, without what follows a `=`
+  (it can be a secret), and the client ends with 2.
+
+A new argument goes into that function as well, or the client refuses it.
+The program in a package is the launcher, which passes every argument on and
+refuses none: it is never replaced and would refuse what a later client takes.
+It passes `--help` and `--version` to the client it would start
+(`baylee_update::launch::ask`), without a lock or a write, and hands on that
+client's exit status. On Windows, where a release build has no console, both
+print in the console the launcher was started from; the line about a refused
+argument is seen only where stderr is redirected or `baylee-runtime.exe` is
+started directly. A phone and a page have no arguments.
 
 ## Links from the website
 

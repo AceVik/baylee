@@ -24,6 +24,7 @@
 use crate::apply::{self, Install};
 use crate::launch;
 use crate::plan::Os;
+use crate::question;
 use crate::relaunch;
 use semver::Version;
 use serde::{Deserialize, Serialize};
@@ -62,14 +63,27 @@ struct Attempts {
 /// A record that cannot be read is as good as none: this launcher then starts for
 /// the package around it, which is what a stray variable should cost.
 ///
+/// `--help` and `--version` start nothing: the client that would start answers them
+/// ([`launch::ask`]), here already and not in the second stage, so that no attempt is
+/// written down for them.
+///
 /// # Errors
 /// As [`launch::run`], and a launcher outside any package layout.
 pub fn start(exe: &Path, os: Os, args: Vec<OsString>) -> io::Result<ExitStatus> {
+    let question = question::among(&args);
     if let Some((install, version)) = handed() {
-        return launch::run(&install, &version, true, args);
+        let Some(question) = question else {
+            return launch::run(&install, &version, true, args);
+        };
+        // From a first stage that knows no questions yet and counted this one.
+        went_well(&install);
+        return launch::ask(&install, &version, question);
     }
     let install = Install::around_launcher(exe, os).map_err(io::Error::other)?;
     let version = launch::package_version();
+    if let Some(question) = question {
+        return launch::ask(&install, &version, question);
+    }
     match hand_on(&install, &version, &args) {
         Some(status) => Ok(status),
         None => launch::run(&install, &version, false, args),

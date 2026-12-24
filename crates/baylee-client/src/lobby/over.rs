@@ -395,10 +395,12 @@ pub(super) fn leaves_the_way(press: Press) -> bool {
 /// lost.
 pub(super) fn back(cx: Cx<'_, '_, '_, '_, '_>) {
     if strips::strip(&cx.state.lobby).is_none() && !cx.state.lobby.busy() {
+        cx.state.returning_to = None;
         gone(cx.state);
         return;
     }
     cx.state.returning = Returning::Waits;
+    cx.state.returning_to = own_table(&cx.state.lobby);
     step(cx);
 }
 
@@ -500,8 +502,23 @@ fn step(cx: Cx<'_, '_, '_, '_, '_>) {
     }
 }
 
-/// The table ended while the way back waited.
+/// The table a way back leads to: the one held, or the one the strip is about.
+fn own_table(lobby: &Lobby) -> Option<String> {
+    if let Some(ticket) = lobby.awaiting() {
+        return Some(ticket.game_id.clone());
+    }
+    match strips::strip(lobby)? {
+        Strip::Seated { index, .. } => Some(lobby.games()[index].id.clone()),
+        Strip::Playing { game_id, .. } => Some(game_id),
+    }
+}
+
+/// The table ended while the way back waited. Why is said once: the list that
+/// left it out may have brought an administrator's reason.
 fn gone(state: &mut LobbyState) {
     state.returning = Returning::No;
-    state.lobby.tell_refusal(Phrase::ReturnTableGone, &[]);
+    match state.returning_to.take() {
+        Some(table) => state.lobby.say_gone(&table),
+        None => state.lobby.tell_refusal(Phrase::ReturnTableGone, &[]),
+    }
 }

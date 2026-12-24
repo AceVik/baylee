@@ -29,6 +29,7 @@ mod central;
 mod chair;
 mod challenges;
 mod clock;
+mod closing;
 mod connection;
 mod cosmetics;
 mod departure;

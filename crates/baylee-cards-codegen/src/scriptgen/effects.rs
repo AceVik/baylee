@@ -16541,9 +16541,23 @@ impl Tx<'_> {
             || followup.movement.contains("BottomOfLibraryChosenOrder")
             || followup.movement.contains("BottomOfLibraryRandom")
             || followup.movement == "ChooseMove::ExileLinked";
+        // Every player chooses among their own, and then the rest goes at once
+        // (CR 101.4): what one player gives up must not leave before the next has
+        // chosen.
+        let rest_at_once = if repeat_domain == Some("RepeatDomain::EachPlayer")
+            && controlled_by == ControlledBySpec::Chooser
+        {
+            self.rest_at_once(&followup, &stripped_choices)?
+        } else {
+            None
+        };
         let then_joined = followup.then_effects.join(", ");
         let inner_choose = if needs_ex {
-            let unchosen_joined = followup.for_unchosen.join(", ");
+            let unchosen_joined = if rest_at_once.is_some() {
+                String::new()
+            } else {
+                followup.for_unchosen.join(", ")
+            };
             format!(
                 "Effect::ChooseCardEx {{ chooser: {eff_chooser}, zone: {zone}, \
                  filter: &{filter_name}, min: {min}, max: {max_expr}, \
@@ -16566,6 +16580,12 @@ impl Tx<'_> {
             }
             None => inner_choose,
         };
+        let choose_expr = match rest_at_once {
+            Some(rest) => {
+                format!("Effect::CaptureAffected {{ first: &[{choose_expr}], then: &[{rest}] }}")
+            }
+            None => choose_expr,
+        };
         chain.effects.push(match outer_cond {
             Some(c) => format!(
                 "Effect::IfCondition {{ condition: {c}, then: &[{choose_expr}], otherwise: &[] }}"
@@ -16573,6 +16593,47 @@ impl Tx<'_> {
             None => choose_expr,
         });
         self.chain_sub_ability(followup.trailing_sub, chain)
+    }
+
+    /// The one sweep that takes every permanent matching `choices` nobody chose, where
+    /// `followup` sacrifices or destroys the rest and does nothing else. It stands behind
+    /// the choices as the `then` of an `Effect::CaptureAffected`, which remembers what was
+    /// chosen. The outer `None` is a filter that cannot be read.
+    #[allow(clippy::option_option)] // the reader's refusal around an answer
+    fn rest_at_once(
+        &mut self,
+        followup: &ChooseCardFollowup,
+        choices: &str,
+    ) -> Option<Option<String>> {
+        let [each] = followup.for_unchosen.as_slice() else {
+            return Some(None);
+        };
+        if followup.movement != "ChooseMove::None"
+            || followup.not_chosen_movement != "ChooseMove::None"
+            || !followup.then_effects.is_empty()
+        {
+            return Some(None);
+        }
+        let destroyed = |no_regen: bool| {
+            each.contains(&format!(
+                "Effect::Destroy {{ target: TargetSpec::EventObject, no_regen: {no_regen} }}"
+            ))
+        };
+        let (sweep, end) = if each.contains("Effect::SacrificeEvent") {
+            ("Effect::SacrificeAll", String::new())
+        } else if let Some(no_regen) = [false, true].into_iter().find(|&n| destroyed(n)) {
+            ("Effect::DestroyAll", format!(", no_regen: {no_regen}"))
+        } else {
+            return Some(None);
+        };
+        let base = self.filter_expr(choices)?;
+        let rest = if base == "Filter::Any" {
+            "Filter::NotRemembered".to_string()
+        } else {
+            let both = format!("Filter::And(&[{base}, Filter::NotRemembered])");
+            self.body.filter_static("REST", &both)
+        };
+        Some(Some(format!("{sweep} {{ filter: &{rest}{end} }}")))
     }
 
     pub(super) fn extract_battlefield_ctrl_atom(

@@ -56,6 +56,8 @@ pub(super) struct AppState {
     pub(super) door: crate::door::Tries,
     pub(super) lobby: Mutex<Lobby>,
     pub(super) drafts: routes::draft::Host,
+    /// What the people are told whose waiting table was closed.
+    pub(super) closings: crate::closing::Closings,
     pub(super) ranked: crate::ranked::Host,
     pub(super) challenge_starts: tokio::sync::Mutex<()>,
     pub(super) challenge_owner: std::sync::atomic::AtomicBool,

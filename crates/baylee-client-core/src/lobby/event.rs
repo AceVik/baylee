@@ -142,6 +142,8 @@ pub enum LobbyEvent {
     },
     /// The request failed, with something worth showing a player.
     Failed(String),
+    /// The chair asked for is at a table the gateway does not know.
+    TableGone,
     /// The gateway did not answer at all: no connection, or a proxy saying
     /// that nothing stands behind it. Held until anything answers again.
     GatewayLost,

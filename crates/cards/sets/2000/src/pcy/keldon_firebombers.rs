@@ -8,6 +8,8 @@ use baylee_core::generated::subtypes;
 
 static CHOOSE1: Filter = Filter::And(&[Filter::LAND, Filter::ControlledByChooser]);
 
+static REST2: Filter = Filter::And(&[Filter::LAND, Filter::NotRemembered]);
+
 card!(
     index = index::KELDON_FIREBOMBERS,
     oracle_id = "d5e02fa5-827e-414b-acb5-932de4bb3ee3",
@@ -24,25 +26,23 @@ card!(
     ),],
     abilities = &[triggered!(
         Trigger::ETB,
-        &[Effect::RepeatEach {
-            domain: RepeatDomain::EachPlayer,
-            effects: &[Effect::ChooseCardEx {
-                chooser: PlayerRel::EventPlayer,
-                zone: ChooseZone::Battlefield,
-                filter: &CHOOSE1,
-                min: 3,
-                max: Amount::Fixed(3),
-                reveal_chosen: false,
-                movement: ChooseMove::None,
-                not_chosen_movement: ChooseMove::None,
-                then: &[],
-                for_unchosen: &[Effect::RepeatEachObject {
-                    zone: ZoneSel::Battlefield,
-                    filter: &Filter::Any,
-                    only_found: true,
-                    then: &[Effect::SacrificeEvent]
+        &[Effect::CaptureAffected {
+            first: &[Effect::RepeatEach {
+                domain: RepeatDomain::EachPlayer,
+                effects: &[Effect::ChooseCardEx {
+                    chooser: PlayerRel::EventPlayer,
+                    zone: ChooseZone::Battlefield,
+                    filter: &CHOOSE1,
+                    min: 3,
+                    max: Amount::Fixed(3),
+                    reveal_chosen: false,
+                    movement: ChooseMove::None,
+                    not_chosen_movement: ChooseMove::None,
+                    then: &[],
+                    for_unchosen: &[]
                 }]
-            }]
+            }],
+            then: &[Effect::SacrificeAll { filter: &REST2 }]
         }]
     ),],
 );
