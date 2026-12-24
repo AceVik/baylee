@@ -73,7 +73,7 @@ impl Prepared {
     }
 }
 
-fn proposals(rest: &Counts, places: u32) -> Result<Triples> {
+pub(super) fn proposals(rest: &Counts, places: u32) -> Result<Triples> {
     let list = List {
         rest,
         places,

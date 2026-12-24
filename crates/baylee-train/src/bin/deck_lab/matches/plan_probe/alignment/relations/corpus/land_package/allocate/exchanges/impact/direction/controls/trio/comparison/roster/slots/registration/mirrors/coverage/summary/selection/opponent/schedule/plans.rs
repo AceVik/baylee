@@ -4,6 +4,8 @@ use super::super::super::{Conditions, Plan, Triples};
 use super::super::TrainingMain;
 use super::{BTreeSet, Identity, LISTS, Result, Schedule, Table, ensure};
 
+mod survey;
+
 struct PreparedTable<'a> {
     table: Table<'a>,
     conditions: &'a Conditions,
