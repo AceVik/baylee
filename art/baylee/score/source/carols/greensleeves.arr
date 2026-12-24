@@ -21,10 +21,10 @@ pat high = b:2 3 2
 pat gl1  = r:2 | @Am %luth @C %luth | @G/B %high @G b:2 4 3 | @F %high @Am %luth | @E/G# b:2 3 2 @E b:2 4 @Am 3 | @Am %lute | @G/B %high @G b:2 4 3 | @F %high @E7 b:2 3 2 | @Am %lute |
 pat gl2  = @C %lute | @G/B %high @G b:2 4 3 | @F %high @Am %luth | @E/G# b:2 3 2 @E %luth | @C %lute | @G/B %high @G b:2 4 3 | @F %high @E7 b:2 3 2 |
 
-part flute   flute     gain=0    pan=-0.05 depth=0.18 voice=1 lag=5
-part violin  violin    gain=0    pan=-0.28 depth=0.12 voice=1 lag=5
-part violins violins   gain=-3   pan=-0.45 depth=0.45 voice=1
-part lute    guitar    gain=1    pan=-0.12 depth=0.05 voice=1
+part flute   flute     gain=1.5    pan=-0.05 depth=0.18 voice=1 lag=5
+part violin  violin    gain=0.5    pan=-0.28 depth=0.12 voice=1 lag=5
+part violins violins   gain=-4.5   pan=-0.45 depth=0.45 voice=1
+part lute    guitar    gain=0    pan=-0.12 depth=0.05 voice=1
 part seconds violins   gain=-9   pan=-0.20 depth=0.60 voice=2
 part violas  violas    gain=-9   pan=0.26  depth=0.60 voice=3
 part celli   celli     gain=-7   pan=0.42  depth=0.45 voice=4
@@ -32,8 +32,8 @@ part pluck   bass.pizz gain=-7   pan=0.12  depth=0.40 voice=4
 part bass    bass      gain=-9   pan=0.14  depth=0.55 voice=4
 part guitar  guitar    gain=-6   pan=0.24  depth=0.08
 part harp    harp      gain=-7   pan=-0.50 depth=0.40
-part tamb    tamb      gain=-19  pan=0.45  depth=0.75
-part glock   glock     gain=-12  pan=0.45  depth=0.75
+part tamb    tamb      gain=-11  pan=0.45  depth=0.75
+part glock   glock     gain=-3  pan=0.45  depth=0.75
 
 section intro upm=325
 chords: Am:12 G:6 E7:4

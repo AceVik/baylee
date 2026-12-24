@@ -51,8 +51,8 @@ part vap      violas.pizz  gain=-10   pan=0.22  depth=0.50
 part vcp      celli.pizz   gain=-7   pan=0.42  depth=0.40 voice=4
 part pluck    bass.pizz    gain=-7   pan=0.12  depth=0.40 voice=4
 part guitar   guitar       gain=-7.5   pan=0.20  depth=0.05
-part harp     harp         gain=-9   pan=-0.50 depth=0.45
-part tamb     tamb         gain=-15  pan=-0.35 depth=0.70
+part harp     harp         gain=-6   pan=-0.50 depth=0.45
+part tamb     tamb         gain=-8  pan=-0.35 depth=0.70
 
 section intro upm=244
 chords: Em:8 B7:4 Em:2

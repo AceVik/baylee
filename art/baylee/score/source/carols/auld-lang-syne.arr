@@ -24,17 +24,17 @@ pat h1 = @G %eight | @D7 %four b:1 {3 2} @G/B %two | @Em %four @G7 b:1 3 2 1 | @
 pat h2 = @G/B %four @Em %four | @Am7 %four @D7 %two @Am/C %two | @G/B %four @G7 %four | @C b:1 3 2 3 1 3 @A7/C# %two | @G/D %four @Em %four | @Am7 %four @D7 %two @B7 %two | @Em %two @C %two @Am7 %two @D7 %two |
 
 part cello    celli     gain=1    pan=0.12  depth=0.15 voice=1 lag=5
-part violin   violin    gain=0    pan=-0.26 depth=0.12 voice=1 lag=5
+part violin   violin    gain=1    pan=-0.26 depth=0.12 voice=1 lag=5
 part flute    flute     gain=-2   pan=0.06  depth=0.25 voice=1
-part violins  violins   gain=-2   pan=-0.45 depth=0.45 voice=1
+part violins  violins   gain=-1   pan=-0.45 depth=0.45 voice=1
 part clarinet clarinet  gain=-5   pan=0.16  depth=0.30 voice=2
-part seconds  violins   gain=-7   pan=-0.18 depth=0.55 voice=2
-part violas   violas    gain=-7   pan=0.26  depth=0.55 voice=3
-part celli    celli     gain=-6   pan=0.42  depth=0.45 voice=4
-part bass     bass      gain=-8   pan=0.14  depth=0.55 voice=4
+part seconds  violins   gain=-8   pan=-0.18 depth=0.55 voice=2
+part violas   violas    gain=-8.5   pan=0.26  depth=0.55 voice=3
+part celli    celli     gain=-7.5   pan=0.42  depth=0.45 voice=4
+part bass     bass      gain=-9   pan=0.14  depth=0.55 voice=4
 part pluck    bass.pizz gain=-7   pan=0.12  depth=0.40 voice=4
-part guitar   guitar    gain=-5   pan=0.22  depth=0.05
-part harp     harp      gain=-8   pan=-0.50 depth=0.40
+part guitar   guitar    gain=-6.5   pan=0.22  depth=0.05
+part harp     harp      gain=-9.5   pan=-0.50 depth=0.40
 part glock    glock     gain=-8   pan=0.45  depth=0.75
 
 section intro upm=152
@@ -57,8 +57,8 @@ section two upm=156 pickup=2 lead=violins+violin slow=44-52:1.05,112-128:1.45
 chords: D7:2 G:8 D7:6 G:2 Em:4 G7:4 C:8 G:4 Em:4 Am7:4 D7:2 G:2 C:4 Am7:2 D7:2 G:6 C:2
   G:4 Em:4 Am7:4 D7:2 Am7:2 G:4 G7:4 C:6 A7:2 G:4 Em:4 Am7:4 D7:2 B7:2 Em:2 C:2 Am7:2 D7:2 G:6
 violins: !mf d4:2 | g4:3 g4:1 ( g4:2 b4:2 ) | ( a4:3 g4:1 a4:2 ) b4:2 | !< g4:3 g4:1 ( b4:2 d5:2 ) | !f e5:6' e5:2 | ( d5:3 b4:1 ) ( b4:2 g4:2 ) | ( a4:3 g4:1 a4:2 ) b4:2 | !> ( g4:3 e4:1 ) ( e4:2 d4:2 ) | !mf g4:6' r:2 |
-  r:30 e5:2 | !ff ( d5:3 b4:1 ) ( b4:2 g4:2 ) | !f ( a4:3 g4:1 a4:2 ) b4:2 | !> ( g4:3 e4:1 ) ( e4:2 d4:2 ) | !mf g4:6 |
-violin: r:64 !mp e5:2 | ( d5:3 b4:1 ) ( b4:2 g4:2 ) | !< ( a4:3 g4:1 a4:2 ) e5:2 | !mf ( d5:3 b4:1 b4:2 ) d5:2 | !f e5:6' e5:2 | !ff ( d5:3 b4:1 ) ( b4:2 g4:2 ) | !f ( a4:3 g4:1 a4:2 ) b4:2 | !> ( g4:3 e4:1 ) ( e4:2 d4:2 ) | !mf g4:6 |
+  r:30 e5:2 | !f ( d5:3 b4:1 ) ( b4:2 g4:2 ) | !f ( a4:3 g4:1 a4:2 ) b4:2 | !> ( g4:3 e4:1 ) ( e4:2 d4:2 ) | !mf g4:6 |
+violin: r:64 !mp e5:2 | ( d5:3 b4:1 ) ( b4:2 g4:2 ) | !< ( a4:3 g4:1 a4:2 ) e5:2 | !mf ( d5:3 b4:1 b4:2 ) d5:2 | !f e5:6' e5:2 | !f ( d5:3 b4:1 ) ( b4:2 g4:2 ) | !f ( a4:3 g4:1 a4:2 ) b4:2 | !> ( g4:3 e4:1 ) ( e4:2 d4:2 ) | !mf g4:6 |
 flute: r:2 | !mp r:8 | r:6 ( d5:2 | e5:4 g5:4 ) | !mf ( g5:4 c6:4 ) | b5:4 !> ( b5:2 g5:2 ) | !mp ( e5:4 c5:2 ) d5:2 | ( c5:4 e5:2 f#5:2 ) | g5:6 r:2 | r:32 |
   !mf ( b5:4 g5:2 e5:2 ) | ( e5:4 d5:2 f#5:2 ) | !> ( e5:4 a5:2 f#5:2 ) | !mp g5:6 |
 seconds: !mp r:2 | ( d4:6 g4:2 ) | ( f#4:6 g4:2 ) | !< ( e4:4 f4:4 ) | !mf ( e4:4 g4:4 ) | ( g4:4 e4:4 ) | ( e4:4 f#4:2 g4:2 ) | !> c4:4 c4:4 | !mp b3:6 g4:2 |

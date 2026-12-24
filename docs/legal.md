@@ -2120,9 +2120,14 @@ fireworks, and plays lists of its own (`docs/client-lobby.md` §"The home").
   our own lobby painting ("Seedream 5.5"; the frame from words alone, "Nano
   Banana 3"). Jobs, requests and steps are in `art/baylee/lobby/README.md`. The
   fireworks are our own shader. Terms and limits are those of the section above.
-- **Carols.** Seven old tunes in the public domain, each played by our own
-  program from notes typed for it and an arrangement of our own; no edition or
-  score was used. *Stille Nacht* (Franz Xaver Gruber, died 1863, in print
+- **Carols.** Seven old tunes in the public domain, each in an arrangement of our
+  own from notes typed for it; no edition or score was used. Our own program
+  plays them with recorded notes from two collections: VSCO 2: Community Edition
+  (`github.com/sgossner/VSCO-2-CE`, commit `44030090`) and the FreePats Spanish
+  classical guitar (`github.com/freepats/spanish-classical-guitar`, commit
+  `6f4eb1b0`). Both are CC0 1.0; their licence files were read and the recordings
+  fetched on 24 December 2026. CC0 asks for no credit; VSCO's read-me asks for
+  one, and `NOTICE` gives it to both. The recordings are not in this repository. *Stille Nacht* (Franz Xaver Gruber, died 1863, in print
   1833), *O Tannenbaum* (1799), *Es ist ein Ros entsprungen* (1599), *God Rest Ye
   Merry, Gentlemen* (1855), *Greensleeves* (1580), *Deck the Halls* (1794) and
   *Auld Lang Syne* (1799). Read on 24 December 2026 on each tune's Wikipedia page.
