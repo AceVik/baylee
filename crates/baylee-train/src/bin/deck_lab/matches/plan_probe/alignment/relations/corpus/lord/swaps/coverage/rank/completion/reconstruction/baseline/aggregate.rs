@@ -2,6 +2,8 @@
 //! observation, and families with no covered lists get no invented score.
 use super::{BTreeMap, Metrics};
 
+mod survey;
+
 type Scores = [Metrics; 2];
 
 #[derive(Default)]
