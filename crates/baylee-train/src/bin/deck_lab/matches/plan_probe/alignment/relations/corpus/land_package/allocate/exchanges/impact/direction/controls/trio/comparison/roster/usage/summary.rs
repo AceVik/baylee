@@ -4,6 +4,8 @@ use super::super::super::super::super::super::super::super::{Count, LEARNING_TOT
 use super::{Comparison, Keys, Mains, Method, Result, Roster, Usage, ensure, usage};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod report;
+
 #[derive(Default)]
 struct Hit {
     total: usize,
