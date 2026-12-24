@@ -600,10 +600,19 @@ pub(super) fn public_object(
 /// 701.64b, 702.112b, 702.171b, 720.3b), read as the engine's own filters read
 /// them: on the battlefield and not phased out. A card in exile has the one
 /// that says it returns by itself.
+///
+/// `COMPAT(rules_revision 7)`: below it no view told goaded, nor that a card
+/// returns from exile. The views of an old game stay what they were: the
+/// trained AI's observation hashes are counted over the whole view
+/// (`baylee_train::features4::board_observation_hash`,
+/// `view_only_state_hash`), and a record converted again is held to the
+/// hashes its labels were bound to.
 fn marks_of(state: &GameState, obj: &GameObject) -> baylee_view::PermanentMarks {
     use baylee_engine::object::Rider;
     use baylee_view::PermanentMark as Mark;
-    if state.comes_back_from_exile(obj.id) {
+    // COMPAT(rules_revision 7): see above.
+    let told = state.rules_revision >= 7;
+    if told && state.comes_back_from_exile(obj.id) {
         return baylee_view::PermanentMarks::NONE.with(Mark::Returning);
     }
     if obj.zone != Zone::Battlefield
@@ -626,7 +635,7 @@ fn marks_of(state: &GameState, obj: &GameObject) -> baylee_view::PermanentMarks 
         // Not on the object: a player's goading (`GameState::goaded`) and a
         // permanent that says so (Bloodthirsty Blade) both make it goaded.
         .chain(
-            (!baylee_engine::combat::goad::goaders_of(state, obj.id).is_empty())
+            (told && !baylee_engine::combat::goad::goaders_of(state, obj.id).is_empty())
                 .then_some(Mark::Goaded),
         )
         .collect()

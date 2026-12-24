@@ -321,7 +321,9 @@ the battlefield under its owner's control (CR 603.7). A commander's owner is
 asked about the command zone meanwhile, and moving it there ends the return.
 Goaded says that somebody goaded the creature, or that a permanent says so
 (Bloodthirsty Blade), and not who: it is an effect in the engine and ends with
-it.
+it. Both are told from rules revision 7 (`COMPAT(rules_revision 7)`): the
+view of a game below it stays what it was, because the trained AI's observation
+hashes are counted over the whole view.
 
 On the wire it is one number, a bit for each mark: monstrous 1, renowned 2,
 saddled 4, solved 8, harnessed 16, goaded 32, returning 64. A mark added later
