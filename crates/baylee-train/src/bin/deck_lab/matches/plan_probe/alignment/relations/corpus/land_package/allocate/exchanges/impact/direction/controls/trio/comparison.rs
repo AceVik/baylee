@@ -3,6 +3,8 @@
 use super::super::super::super::super::strip_basics;
 use super::{BASICS, BTreeMap, CardIndex, Counts, Result, Rule, Trio, ensure, trios};
 
+mod roster;
+
 type Key = (CardIndex, CardIndex, CardIndex);
 type Pairs = BTreeMap<Key, Trio>;
 
