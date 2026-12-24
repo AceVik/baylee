@@ -2,8 +2,8 @@
 //! to check the starting fill and every exchange before comparing effects.
 use super::super::super::super::{Exchange, Neighborhood, generate};
 use super::{
-    CardIndex, Contrast, Counts, Direction, Draws, Report, Result, Rule, assess, compare_windows,
-    ensure, leaders,
+    CardIndex, Contrast, Counts, Direction, Draws, Report, Result, Rule, Sampler, assess,
+    compare_using, ensure, leaders, sampled,
 };
 use std::collections::BTreeSet;
 
@@ -13,7 +13,7 @@ mod registration;
 mod window_signals;
 
 #[derive(Debug, PartialEq, Eq)]
-enum Batch<D = Direction> {
+pub(super) enum Batch<D = Direction> {
     Abstained,
     Forced([u32; 5]),
     Choice {
@@ -59,12 +59,22 @@ impl Batch<Draws> {
     }
 }
 
-fn batch_windows(
+pub(super) fn batch_windows(
     rest: &Counts,
     places: u32,
     command: &[CardIndex],
     rule: Rule,
 ) -> Result<Batch<Draws>> {
+    batch_using(rest, places, command, rule, sampled)
+}
+
+pub(super) fn batch_using<D>(
+    rest: &Counts,
+    places: u32,
+    command: &[CardIndex],
+    rule: Rule,
+    sample: Sampler<D>,
+) -> Result<Batch<D>> {
     let report = assess(rest, places, "commander", command, rule)?;
     let expected = generate(rest, places, "commander", command, rule)?;
     verify(report.as_ref(), expected.as_ref())?;
@@ -77,7 +87,7 @@ fn batch_windows(
     let before = leaders(rest, report.fill, command)?;
     let mut rows = Vec::with_capacity(report.alternatives.len());
     for alt in &report.alternatives {
-        let effects = compare_windows(rest, places, command, &report, alt, &before)?;
+        let effects = compare_using(rest, places, command, &report, alt, &before, sample)?;
         rows.push((alt.exchange, effects));
     }
     Ok(Batch::Choice {
