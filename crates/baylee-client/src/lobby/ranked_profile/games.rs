@@ -44,15 +44,26 @@ impl Games {
         }
     }
 
-    /// What the book is told. A visitor's book has no such chapter before
-    /// Central has answered for it; the reader's own says that it is read.
+    /// The games of this player after one answer.
+    #[cfg(test)]
+    pub fn answered(whose: &str, answer: Answer) -> Self {
+        let mut games = Self::of(whose);
+        games.merge(false, answer);
+        games
+    }
+
+    /// What the book is told. The reader's own has nothing to say of a
+    /// Central that keeps no list; in a visitor's that is an answer, and the
+    /// same one as for a player who shows their games to nobody.
     pub fn listed(&self, own: bool) -> Option<Listed> {
-        let waits = own && (!self.answered || self.failed);
-        (self.told || waits).then(|| Listed {
+        let waits = !self.answered || self.failed;
+        let closed = !self.told && !waits;
+        (!own || !closed).then(|| Listed {
             games: self.games.clone(),
             more: self.next.is_some(),
             reading: self.inbox.as_ref().is_some_and(|(older, _)| *older) || !self.answered,
             failed: self.failed,
+            closed,
         })
     }
 
@@ -247,8 +258,9 @@ mod tests {
     #[test]
     fn older_games_follow_and_a_new_first_page_keeps_them() {
         let mut list = Games::of("Mira#0007");
-        assert_eq!(list.listed(false), None, "nothing is known yet");
-        assert!(list.listed(true).is_some_and(|l| l.reading));
+        let waits = |list: Option<Listed>| list.is_some_and(|l| l.reading && !l.closed);
+        assert!(waits(list.listed(false)), "nothing is known yet");
+        assert!(waits(list.listed(true)));
         assert!(read(&mut list, 0.0, Ok(page(50..75, true))));
         list.read_on();
         assert!(read(&mut list, 1.0, Ok(page(25..50, true))));
@@ -270,7 +282,9 @@ mod tests {
     fn a_refusal_is_no_list_and_no_failure_and_a_lost_answer_keeps_what_stood() {
         let mut list = Games::of("Mira#0007");
         read(&mut list, 0.0, Err(Error::Rejected));
-        assert_eq!((list.listed(false), list.listed(true)), (None, None));
+        assert_eq!(list.listed(true), None);
+        let shut = list.listed(false).expect("it says so");
+        assert!(shut.closed && !shut.failed && !shut.reading && shut.games.is_empty());
         list.stale();
         read(&mut list, 1.0, Ok(page(0..3, false)));
         list.stale();

@@ -1,7 +1,7 @@
 //! The Awards chapter: every honour in Central's order, the locked ones
 //! quiet, and the three that are closest.
 
-use super::facts::Facts;
+use super::facts::{Facts, Whose};
 use super::pen::{At, FADED, Group, Hand, INK, PAPER, Pen, breadth};
 use super::{Lead, Note, Point};
 use crate::insignia::{Insignia, Motif};
@@ -295,6 +295,10 @@ pub(super) fn groups<'a>(facts: &'a Facts, pen: &Pen) -> Vec<Group<'a>> {
     let mut all = Vec::new();
     let rungs = rungs(facts, pen);
     let earned = rungs.iter().filter(|r| r.earned).count();
+    let closed = facts.whose == Whose::Other && facts.person.unawarded;
+    if closed && earned == 0 {
+        return vec![Group::bare(Side::Left).quiet(Phrase::BookAwardsClosed)];
+    }
     let mut ranked = Group::new(Side::Left, Phrase::AwardGroupRanked.text(pen.lang));
     if rungs.is_empty() {
         // Without an answer nothing is claimed.
@@ -321,6 +325,10 @@ pub(super) fn groups<'a>(facts: &'a Facts, pen: &Pen) -> Vec<Group<'a>> {
         }
     }
     all.push(ranked);
+    if closed {
+        all.push(Group::bare(Side::Right).quiet(Phrase::BookAwardsClosed));
+        return all;
+    }
     let Some(awards) = &facts.person.awards else {
         return all;
     };

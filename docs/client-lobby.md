@@ -1187,8 +1187,8 @@ A profile is an open book (`lobby/profilebook`). Its bookmarks are the
 chapters: Overview, Ranked, Decks, Awards and Games, and in the reader's own
 book Look, which lays its sheet over it (`ranked_profile::draw`: the private
 banner, favourite deck and up to three pins). A guest and somebody without a
-connection have Overview, Decks and Games. A visitor's Games are there where
-Central shows them.
+connection have Overview, Decks and Games. A visitor of a profile that
+is not public has the Overview alone, with one sentence that says so.
 The open bookmark, the ribbon's end, the headings and the first letter of the
 name have the colour of the player's league.
 
@@ -1291,10 +1291,16 @@ name have the colour of the player's league.
   the gateway's games only.
 - **A visitor's games** are the ranked ones Central shows of an account that
   lets others see them (`player_games`), fifty at a time, over both pages. A
-  reply is shown only in the book it was asked for, a player who is unknown or
-  private has no such chapter and no error, and every name is cleaned before
-  it is written (`clean_name`). Free and private tables are never listed, and
-  the page says so.
+  reply is shown only in the book it was asked for, and every name is cleaned
+  before it is written (`clean_name`). Free and private tables are never
+  listed, and the page says so.
+- **What is not public.** Central answers `Rejected` alike for a private, an
+  unknown and a deleted account and for a question it does not know, so the
+  book never says which. A refused profile leaves the Overview with *This
+  profile is not public*; a refused list of games, and awards that are refused
+  or empty, are one sentence on their page (`Phrase::BookClosed`,
+  `BookGamesClosed`, `BookAwardsClosed`). None of it is an error, and nothing
+  goes on waiting; only a read that failed says so, and is made again.
 - **A list and its leaves** (`profilebook/leaves.rs`). A list runs over as many
   leaves of its page as it needs; the wheel, Page Up and Page Down and the
   small arrows under it turn them, and what is pointed at follows. The keys
@@ -1321,8 +1327,10 @@ name have the colour of the player's league.
   home samples it, so that it cannot be told from what it covers. A small page
   slides; with reduced motion the ink only fades. Each turn sounds once.
 - **By hand.** `/seed {"profile":"own"}` (`many` for a shelf of eighty decks and
-  two hundred games, `visitor`, `new`, `guest`, `offline`, `clear`) lays a
-  sample book out for a picture and opens it.
+  two hundred games, `house` for the house's decks, `filed` for the shelf's
+  collections, `visitor`, `unshown` and `refused` for one who shows little or
+  nothing, `new`, `guest`, `offline`, `clear`) lays a sample book out for a
+  picture and opens it.
 
 A column of the Elo history selects the matching result with the player's and
 deck's Elo changes. The chart and personal records cover only confirmed games

@@ -112,3 +112,6 @@ BookStoryBegins = 還沒有對局。你的故事從第一局開始。
 BookGamesFailed = 無法讀取對局。
 # Arguments: name
 BookProfileOf = 打開{ $name }的書
+BookClosed = 此個人檔案未公開。
+BookGamesClosed = 此個人檔案不顯示對局。
+BookAwardsClosed = 此個人檔案不顯示成就。

@@ -20,6 +20,10 @@ pub(super) fn groups<'a>(facts: &'a Facts, pen: &Pen) -> Vec<Group<'a>> {
     if facts.whose == Whose::Nobody {
         all.push(nobody(facts));
     }
+    if facts.whose == Whose::Other && facts.person.closed {
+        all.push(Group::bare(Side::Left).quiet(Phrase::BookClosed));
+        return all;
+    }
     all.extend(season(facts, pen));
     all.extend(numbers(facts, pen));
     all.extend(records(facts, pen));

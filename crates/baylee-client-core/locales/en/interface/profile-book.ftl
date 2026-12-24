@@ -150,3 +150,6 @@ BookStoryBegins = No game yet. Your story starts with the first one.
 BookGamesFailed = The games could not be read.
 # Arguments: name
 BookProfileOf = Open { $name }’s book
+BookClosed = This profile is not public.
+BookGamesClosed = No games are shown from this profile.
+BookAwardsClosed = No awards are shown from this profile.

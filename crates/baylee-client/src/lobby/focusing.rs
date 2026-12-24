@@ -23,7 +23,7 @@ use super::press::Cx;
 use super::*;
 use crate::shellkit::focus::{Activated, Current, Stop};
 use bevy::input::ButtonState;
-use bevy::input_focus::{FocusCause, InputFocus};
+use bevy::input_focus::{FocusCause, InputFocus, InputFocusVisible};
 
 /// The stop that last had the ring, so a rebuilt screen gives it back. It is
 /// written as soon as the ring moves (`keys_press`, the frame the walker
@@ -94,6 +94,12 @@ pub(super) fn keys_press(
         // The front door and the settings screen answer their own keys
         // (`front::keys::activate_by_key`): a press is never run twice.
         .filter(|a| !super::front::keys::ours(a.stop.table))
+        // Enter in a line that is being written in is its own
+        // (`keyboard`, [`down_from_search`]), and no press to begin.
+        .filter(|a| {
+            let field = field_of(a.entity, &presses);
+            field.is_none_or(|field| !state.lobby.caret_in(field))
+        })
         .filter_map(|a| {
             // Enter on a choice of the Create-table sheet is the sheet's
             // default button (`KEYBOARD.md` W2 step 6); Space chooses.
@@ -464,10 +470,11 @@ pub(super) fn focused_tile(focus: &InputFocus, tiles: &Query<&TileOf>) -> Option
 
 /// `↓` in a search goes to the first table row, set or entry of the book
 /// (`KEYBOARD.md` W3 step 2): the search filters as it is typed, and the
-/// list under it is where the arrow points.
+/// list under it is where the arrow points. In the book Enter goes there too.
 pub(super) fn down_from_search(
     mut keys: MessageReader<bevy::input::keyboard::KeyboardInput>,
     mut focus: ResMut<InputFocus>,
+    mut visible: ResMut<InputFocusVisible>,
     stops: Query<(Entity, &Stop)>,
     mut kept: ResMut<Kept>,
 ) {
@@ -495,6 +502,7 @@ pub(super) fn down_from_search(
         .min_by_key(|(_, s)| (s.item, s.id));
     if let Some((entity, stop)) = first {
         focus.set(entity, FocusCause::Navigated);
+        visible.0 = true;
         kept.0 = Some(*stop);
     }
 }

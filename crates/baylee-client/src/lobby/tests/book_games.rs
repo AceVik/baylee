@@ -52,11 +52,8 @@ fn story(size: (f32, f32), games: usize) -> App {
 }
 
 fn over_the_leaves(app: &mut App) -> Vec<Press> {
-    // On a phone what cuts the list down is folded away first.
-    if let Some(word) = crate::lobby::profilebook::word_for_the_filters(app.world_mut()) {
-        tap(app, word);
-        looked_at(app);
-    }
+    crate::lobby::profilebook::lay_the_filters_open(app.world_mut());
+    looked_at(app);
     let mut all = presses(app);
     for _ in 0..40 {
         press_key(app, KeyCode::PageDown, Key::PageDown, &[]);

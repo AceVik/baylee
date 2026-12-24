@@ -16,7 +16,7 @@ pub(super) struct Practice {
 }
 
 pub(super) fn available(state: &LobbyState) -> bool {
-    (state.hub == Hub::Tables || state.hub == Hub::Play && !state.book_open())
+    matches!(state.hub, Hub::Tables | Hub::Play)
         && state.lobby.awaiting().is_none()
         && (state.lobby.offline() || state.lobby.token().is_some())
         && !state.draft.visible(state)

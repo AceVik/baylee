@@ -112,3 +112,6 @@ BookStoryBegins = 아직 게임이 없습니다. 첫 게임부터 이야기가 �
 BookGamesFailed = 게임을 읽지 못했습니다.
 # Arguments: name
 BookProfileOf = { $name }의 책 열기
+BookClosed = 공개되지 않은 프로필입니다.
+BookGamesClosed = 이 프로필의 게임은 공개되지 않습니다.
+BookAwardsClosed = 이 프로필의 업적은 공개되지 않습니다.

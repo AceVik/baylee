@@ -25,9 +25,6 @@ pub(crate) struct Opened {
     pub(crate) deep: bool,
     /// That way was taken, for the book to turn back.
     pub(crate) back: bool,
-    /// Enter was pressed in the line a list is searched by, for the book to
-    /// put the keys on the first entry it left.
-    pub(crate) found: bool,
 }
 
 /// A press that belongs to the book.

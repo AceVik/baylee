@@ -31,12 +31,13 @@ pub(super) struct Place {
 pub(super) const TURNS: f32 = 34.0;
 
 /// The bookmarks of this book, in their order. A guest has decks and games
-/// without an account, and a visitor sees a player's games where Central shows
-/// them.
+/// without an account. A visitor sees what Central shows, and of a profile
+/// that is shown to nobody the first page alone, which says so.
 pub(super) fn marks(facts: &Facts) -> Vec<Chapter> {
     match facts.whose {
         Whose::Own => Chapter::tabs(true).to_vec(),
         Whose::Nobody => vec![Chapter::Overview, Chapter::Decks, Chapter::Games],
+        Whose::Other if facts.person.closed => vec![Chapter::Overview],
         Whose::Other => {
             let mut all = Chapter::tabs(false).to_vec();
             all.extend(facts.story.told.then_some(Chapter::Games));

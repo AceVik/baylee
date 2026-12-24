@@ -956,10 +956,14 @@ fn at_the_picker(app: &mut App) -> std::sync::mpsc::Receiver<super::super::centr
 
 /// In a small window the book fills it, and Escape or the word at its foot
 /// leads back to the lobby.
-fn out_of_the_book(app: &mut App) {
+pub(super) fn out_of_the_book(app: &mut App) {
     looked_at(app);
-    key(app, pressed(KeyCode::Escape, Key::Escape));
-    app.update();
+    // A caret in the search is taken out of it first.
+    let typing = app.world().resource::<LobbyState>().lobby.typing_here();
+    for _ in 0..=usize::from(typing) {
+        super::front_keys::press_key(app, KeyCode::Escape, Key::Escape, &[]);
+        app.update();
+    }
     assert!(!app.world().resource::<LobbyState>().book_open());
 }
 

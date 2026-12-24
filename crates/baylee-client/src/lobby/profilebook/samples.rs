@@ -289,6 +289,8 @@ pub(crate) fn own() -> Facts {
         tag: Some("#0042".into()),
         since: Some((2025, time::Month::March)),
         person: Person {
+            closed: false,
+            unawarded: false,
             key: "Wanderer#0042".into(),
             awards: Some(awards(Some(&page), collected())),
             profile: Some(page.clone()),
@@ -405,6 +407,36 @@ pub(crate) fn visitor() -> Facts {
     }
 }
 
+/// A visitor's, whose owner shows neither awards nor games.
+pub(crate) fn unshown() -> Facts {
+    let mut facts = visitor();
+    facts.person.awards = None;
+    facts.person.unawarded = true;
+    facts.story = super::facts::Story {
+        told: true,
+        closed: true,
+        ..super::facts::Story::default()
+    };
+    facts
+}
+
+/// A visitor's that Central refuses altogether.
+pub(crate) fn refused() -> Facts {
+    Facts {
+        whose: Whose::Other,
+        connected: true,
+        handle: "Mira#1f07".into(),
+        name: "Mira".into(),
+        tag: Some("#1f07".into()),
+        person: Person {
+            key: "Mira#1f07".into(),
+            closed: true,
+            ..Person::default()
+        },
+        ..Facts::default()
+    }
+}
+
 /// Somebody who has just begun.
 pub(crate) fn newcomer() -> Facts {
     let page = Profile {
@@ -506,6 +538,8 @@ pub(crate) fn named(name: &str) -> Option<Facts> {
         "house" => templates(),
         "filed" => filed(),
         "visitor" => visitor(),
+        "unshown" => unshown(),
+        "refused" => refused(),
         "new" => newcomer(),
         "guest" => nobody(true),
         "offline" => nobody(false),

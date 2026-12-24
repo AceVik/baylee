@@ -151,6 +151,8 @@ struct Entry {
     profile: Option<Profile>,
     retry_at: f64,
     failed: bool,
+    /// Central shows no such profile: it is kept private, or there is none.
+    closed: bool,
     version: u64,
 }
 
@@ -303,6 +305,7 @@ impl Book {
         self.known.insert(
             key,
             Entry {
+                closed: false,
                 profile: Some(profile),
                 retry_at: f64::INFINITY,
                 failed: false,
@@ -734,6 +737,7 @@ fn receive(book: &mut Book, now: f64) {
         let failed = profile.is_err();
         let revoked = matches!(profile, Err(baylee_account::Error::Rejected));
         if entry.failed != failed
+            || entry.closed != revoked
             || revoked && entry.profile.is_some()
             || profile
                 .as_ref()
@@ -748,6 +752,7 @@ fn receive(book: &mut Book, now: f64) {
             entry.profile = None;
         }
         entry.failed = failed;
+        entry.closed = revoked;
         entry.retry_at = now + if failed { RETRY } else { LIFETIME };
         if std::mem::take(&mut book.repeat_read) {
             entry.retry_at = 0.0;

@@ -32,6 +32,9 @@ pub(super) fn groups<'a>(
     let story = &facts.story;
     let mut list = Group::new(Side::Left, head(story, pen));
     if facts.whose == Whose::Other {
+        if story.closed {
+            return (vec![list.quiet(Phrase::BookGamesClosed)], 1);
+        }
         if story.games.is_empty() && story.older == Older::None {
             return (vec![list.quiet(Phrase::BookNoRanked)], 1);
         }

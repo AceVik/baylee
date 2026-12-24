@@ -52,11 +52,8 @@ fn deck(app: &App, at: usize) -> &str {
 
 /// What can be pressed on the leaf that lies open and on the ones after it.
 fn over_the_leaves(app: &mut App) -> Vec<Press> {
-    // On a phone what cuts the list down is folded away first.
-    if let Some(word) = crate::lobby::profilebook::word_for_the_filters(app.world_mut()) {
-        tap(app, word);
-        looked_at(app);
-    }
+    crate::lobby::profilebook::lay_the_filters_open(app.world_mut());
+    looked_at(app);
     let mut all = presses(app);
     for _ in 0..40 {
         press_key(app, KeyCode::PageDown, Key::PageDown, &[]);
@@ -154,6 +151,7 @@ fn a_house_deck_is_looked_at_and_taken_and_never_written() {
 fn one_of_eighty_decks_is_found_and_opened_at_once() {
     for by_key in [true, false] {
         let mut app = shelf(SIZES[0], 80);
+        hands_out_decks(&mut app);
         // The search is a press of its own key away, wherever the keys are.
         press_key(&mut app, KeyCode::Slash, Key::Character("/".into()), &[]);
         looked_at(&mut app);
@@ -182,7 +180,7 @@ fn one_of_eighty_decks_is_found_and_opened_at_once() {
         assert_eq!(state(&app).lobby.screen(), &Screen::Build, "keys: {by_key}");
         assert_eq!(deck(&app, at), "Deck number 73");
         // And back to the shelf as it was left.
-        press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
+        press(&mut app, Press::Build(BuildPress::CloseBuilder));
         looked_at(&mut app);
         assert!(state(&app).reads(Chapter::Decks));
         assert!(presses(&mut app).contains(&Press::Decks(DecksPress::Edit(at))));

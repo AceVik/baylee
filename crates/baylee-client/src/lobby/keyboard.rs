@@ -636,6 +636,14 @@ pub(super) fn field_drawn(state: &LobbyState) -> bool {
     if state.hub == Hub::Ranked && !state.settings.is_open() {
         return state.ranked.show_decks && state.lobby.focus() == Field::DeckSearch;
     }
+    // The open book lies over the page and all its fields.
+    let of_the_book = matches!(
+        state.lobby.focus(),
+        Field::DeckSearch | Field::DeckFolder | Field::DeckTags | Field::ReplaySearch
+    );
+    if super::home::reads_the_book(state) && !of_the_book {
+        return false;
+    }
     let sheet = state.play.sheet.is_some() || state.play.password_for.is_some();
     let room = state.lobby.awaiting().is_some() && !state.room_away;
     match state.lobby.focus() {
@@ -655,13 +663,7 @@ pub(super) fn field_drawn(state: &LobbyState) -> bool {
             !room && !sheet && state.reads(Chapter::Decks) && state.decks.filing.editing.is_some()
         }
         // The folded sheet on Play's step has no field.
-        Field::Search => {
-            // Nor does the open book, which lies over the list.
-            !room
-                && !sheet
-                && !state.book_open()
-                && (state.play.unfolded || !super::home::in_step(state))
-        }
+        Field::Search => !room && !sheet && (state.play.unfolded || !super::home::in_step(state)),
         Field::ReplaySearch => !room && !sheet && state.reads(Chapter::Games),
         Field::DraftSearch => !room && !sheet && state.draft.searches(state),
         Field::Gateway | Field::GatewaySearch => state.showing_gateway_hub(),
@@ -1047,18 +1049,9 @@ fn text_field_keys(
                     play::submit_sheet(state, mailbox);
                 }
             }
-            // The lists of the open book: Enter goes from the word that was
-            // written to what it found.
-            Key::Enter
-                if table
-                    && state.book_open()
-                    && matches!(state.lobby.focus(), Field::DeckSearch | Field::ReplaySearch) =>
-            {
-                state.lobby.park_caret();
-                state.book.found = true;
-            }
             // The shelf's search filters as it is typed; Enter has nothing
-            // more to ask.
+            // more to ask, and in the book goes to what is left
+            // (`focusing::down_from_search`).
             Key::Enter
                 if table
                     && matches!(

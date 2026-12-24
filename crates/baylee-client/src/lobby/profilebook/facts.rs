@@ -90,6 +90,11 @@ pub(crate) struct Person {
     pub reading: bool,
     /// The last answer failed.
     pub failed: bool,
+    /// Central shows no such profile: it is kept private, or there is none.
+    /// The two are one answer on purpose.
+    pub closed: bool,
+    /// Its awards were asked for, and none are shown.
+    pub unawarded: bool,
 }
 
 /// The ranked games Central shows of a player, as far as they were read.
@@ -103,6 +108,8 @@ pub(crate) struct Listed {
     pub reading: bool,
     /// The last one asked for did not come.
     pub failed: bool,
+    /// Central shows none of them to a visitor.
+    pub closed: bool,
 }
 
 /// What `lobby::ranked_profile` tells the book, on devices that have it.

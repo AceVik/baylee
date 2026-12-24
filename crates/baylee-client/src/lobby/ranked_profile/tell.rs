@@ -7,6 +7,7 @@ use crate::lobby::profilebook::{Ask, Best, DeckRating, Machines, Person, Played,
 use crate::lobby::replays::{self, Online};
 use crate::lobby::{LobbyState, Mailbox};
 use baylee_account::ranked::Outcome;
+use baylee_client_core::awards::Awards;
 use baylee_client_core::lobby::profilebook::Chapter;
 use baylee_client_core::lobby::profilebook::story::Seen as Confirmed;
 use bevy::prelude::*;
@@ -56,14 +57,22 @@ pub(super) fn asked(
 }
 
 /// Everything known of one player.
-fn person(book: &Book, key: &str) -> Person {
+pub(super) fn person(book: &Book, key: &str) -> Person {
     let own = book.mine.as_deref() == Some(key);
     let entry = book.known.get(key);
     let visited = book.visited.as_ref().filter(|v| !own && v.handle == key);
+    // An answer has come, and there is nothing in it.
+    let unawarded = visited.is_some_and(|v| {
+        let none = |awards: &Awards| awards.medals.is_empty() && awards.distinctions.is_empty();
+        !v.first && !v.held.failed && v.held.awards.as_ref().is_none_or(none)
+    });
     let awards = if own {
         book.private.awards.clone()
     } else {
-        visited.and_then(|v| v.held.awards.clone())
+        // Without them the ranked page still has its standings to show.
+        visited
+            .filter(|_| !unawarded)
+            .and_then(|v| v.held.awards.clone())
     };
     Person {
         key: key.to_owned(),
@@ -71,6 +80,8 @@ fn person(book: &Book, key: &str) -> Person {
         awards,
         reading: entry.is_none(),
         failed: entry.is_some_and(|e| e.failed),
+        closed: entry.is_some_and(|e| e.closed),
+        unawarded,
     }
 }
 

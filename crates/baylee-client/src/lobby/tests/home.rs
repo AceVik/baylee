@@ -516,6 +516,7 @@ fn the_book_opens_and_closes() {
 #[test]
 fn a_page_out_of_the_book_leads_back_to_it() {
     let mut app = opened();
+    hands_out_decks(&mut app);
     press_key(&mut app, KeyCode::Digit2, Key::Character("2".into()), &[]);
     app.update();
     assert!(
@@ -532,12 +533,12 @@ fn a_page_out_of_the_book_leads_back_to_it() {
     app.update();
     let state = app.world().resource::<LobbyState>();
     assert!(*state.lobby.screen() == Screen::Build && state.reads(Chapter::Decks));
-    press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
+    press(&mut app, Press::Build(BuildPress::CloseBuilder));
     app.update();
     app.update();
     let state = app.world().resource::<LobbyState>();
     assert!(*state.lobby.screen() == Screen::Table && state.reads(Chapter::Decks));
-    assert!(in_book(&app), "Escape goes back one page");
+    assert!(in_book(&app), "the editor leads back to it");
     press_key(&mut app, KeyCode::Escape, Key::Escape, &[]);
     app.update();
     app.update();

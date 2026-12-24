@@ -115,3 +115,6 @@ BookStoryBegins = Noch keine Partie. Deine Geschichte beginnt mit der ersten.
 BookGamesFailed = Die Partien konnten nicht gelesen werden.
 # Arguments: name
 BookProfileOf = Buch von { $name } öffnen
+BookClosed = Dieses Profil ist nicht öffentlich.
+BookGamesClosed = Von diesem Profil werden keine Partien gezeigt.
+BookAwardsClosed = Von diesem Profil werden keine Auszeichnungen gezeigt.

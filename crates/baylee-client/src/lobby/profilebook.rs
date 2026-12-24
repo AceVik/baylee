@@ -291,8 +291,6 @@ enum Want {
     Stop(&'static str),
     /// The last entry of the list on this leaf.
     LastRow,
-    /// The first entry a search left.
-    Found,
 }
 
 /// The book that is read now.
@@ -817,10 +815,6 @@ fn agree(
     if state.book.back {
         state.book.back = false;
         reading.back(still);
-    }
-    if state.book.found {
-        state.book.found = false;
-        reading.want = Some(Want::Found);
     }
     // The line to write on stands on the chapter's first leaf.
     let searches = match reading.chapter() {
@@ -1628,12 +1622,38 @@ fn mark(
     }
 }
 
-/// The word that lays open what cuts a list down, for a press on it.
+/// Lays open what cuts a list down, by Enter on its word, where that is folded
+/// away.
 #[cfg(test)]
-pub(super) fn word_for_the_filters(world: &mut World) -> Option<Entity> {
-    let mut words = world.query::<(Entity, &Lead)>();
-    let word = words.iter(world).find(|(_, lead)| **lead == Lead::Unfold);
-    word.map(|(at, _)| at)
+pub(super) fn lay_the_filters_open(world: &mut World) {
+    let mut words = world.query::<(Entity, &Stop, &Lead)>();
+    let word = words.iter(world).find(|(.., lead)| **lead == Lead::Unfold);
+    if let Some((entity, &stop, _)) = word {
+        world.write_message(Activated {
+            entity,
+            stop,
+            by_key: true,
+        });
+    }
+}
+
+/// The chapters of a book that was told this, and what each says instead of
+/// its content.
+#[cfg(test)]
+pub(super) fn said_instead(state: &LobbyState, told: &Told) -> Vec<(Chapter, Vec<Phrase>)> {
+    let facts = gather(state, told, None, None);
+    let fonts = UiFonts::default();
+    let mount = Mount::page((844.0, 390.0), Vec2::ZERO, 1.0);
+    let pen = pen::Pen::on(&fonts, Lang::En, &mount);
+    let said = |which| {
+        let (groups, _) = leaves::chapter(which, &facts, None, &pen);
+        assert!(!groups.is_empty(), "{which:?} is empty");
+        groups.iter().filter_map(|group| group.says).collect()
+    };
+    leaves::marks(&facts)
+        .into_iter()
+        .map(|which| (which, said(which)))
+        .collect()
 }
 
 /// Whether this lies in the book, so that a test can tell it from what lies
@@ -1689,7 +1709,6 @@ fn settle_focus(
     mut reading: ResMut<Reading>,
     stops: Query<(Entity, &Stop, &Lead)>,
     focus: Option<ResMut<InputFocus>>,
-    visible: Option<ResMut<InputFocusVisible>>,
 ) {
     let Some(want) = reading.want.filter(|_| reading.in_front()) else {
         return;
@@ -1715,7 +1734,6 @@ fn settle_focus(
     let to = match want {
         Want::Mark(at) => mark(at),
         Want::Stop(id) => stop(id),
-        Want::Found => stop(keys::row_id(0)),
         Want::LastRow => stops
             .iter()
             .filter(|(_, stop, _)| stop.table == order && keys::is_row(stop.id))
@@ -1735,12 +1753,6 @@ fn settle_focus(
     };
     if let Some(to) = to {
         focus.set(to, FocusCause::Navigated);
-        // It was a key that went there.
-        if want == Want::Found
-            && let Some(mut visible) = visible
-        {
-            visible.0 = true;
-        }
         reading.want = None;
     }
 }

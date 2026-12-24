@@ -100,6 +100,22 @@ pub(in crate::lobby) fn in_a_window(app: &mut App) {
     world.entity_mut(window).insert(bevy::window::PrimaryWindow);
 }
 
+/// A gateway that hands over whichever deck is opened, with nothing in it. In
+/// a test without one the deck cannot be fetched, and the lobby goes back.
+fn hands_out_decks(app: &mut App) {
+    app.world_mut().resource_mut::<LobbyState>().server = Some(Box::new(|request| match request {
+        LobbyRequest::LoadDeck { deck_id } => LobbyEvent::DeckLoaded {
+            name: deck_id.clone(),
+            id: deck_id,
+            cards: Vec::new(),
+            sideboard: Vec::new(),
+            commanders: Vec::new(),
+            format: String::new(),
+        },
+        _ => LobbyEvent::Games(GameListing::default()),
+    }));
+}
+
 /// The book at one of its chapters.
 fn to_chapter(app: &mut App, chapter: Chapter) {
     in_a_window(app);

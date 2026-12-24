@@ -182,7 +182,14 @@ pub(super) fn groups<'a>(
 fn published<'a>(facts: &'a Facts, on: Option<usize>, pen: &Pen) -> Vec<Group<'a>> {
     let mut left = Group::new(Side::Left, Phrase::BookBestDecks.text(pen.lang));
     if facts.decks.is_empty() {
-        return vec![left.quiet(Phrase::BookNoDeck)];
+        // Without an answer nothing is claimed.
+        let person = &facts.person;
+        let said = match (&person.profile, person.failed) {
+            (Some(_), _) => Phrase::BookNoDeck,
+            (None, true) => Phrase::ProfileReadFailed,
+            (None, false) => Phrase::AdventLoading,
+        };
+        return vec![left.quiet(said)];
     }
     let pointed = on.filter(|at| *at < facts.decks.len()).unwrap_or(0);
     for (at, deck) in facts.decks.iter().enumerate() {

@@ -941,9 +941,8 @@ fn issue_191_a_deleted_deck_leaves_the_shelf_and_undo_never_dispatches_a_delete(
         assert!(!state.lobby.busy(), "nothing was sent");
         assert_eq!(state.lobby.decks().len(), 1);
     }
+    looked_at(&mut app);
     assert!(!presses(&mut app).contains(&Press::Decks(DecksPress::Edit(0))));
-    // The toast lane draws its Undo a frame after the press.
-    app.update();
     press(&mut app, Press::Decks(DecksPress::Undo));
     let state = app.world().resource::<LobbyState>();
     assert_eq!(state.lobby.staged_delete(), None);
@@ -1463,6 +1462,7 @@ fn offline_play_builds_from_its_own_pool_after_a_sign_out() {
         tap_control(&mut app, "the way out", |p| {
             *p == Press::Build(BuildPress::CloseBuilder)
         });
+        super::central_door::out_of_the_book(&mut app);
         sign_out_from_the_header(&mut app);
         assert!(
             !app.world()

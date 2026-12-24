@@ -112,3 +112,6 @@ BookStoryBegins = まだ対戦がありません。最初の一戦から物語�
 BookGamesFailed = 対戦を読み込めませんでした。
 # Arguments: name
 BookProfileOf = { $name }の本を開く
+BookClosed = このプロフィールは公開されていません。
+BookGamesClosed = このプロフィールの対戦は公開されていません。
+BookAwardsClosed = このプロフィールの称号は公開されていません。

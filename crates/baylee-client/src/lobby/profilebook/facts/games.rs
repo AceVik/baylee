@@ -99,6 +99,8 @@ pub(crate) enum Older {
 pub(crate) struct Story {
     /// Whether the book has it at all.
     pub told: bool,
+    /// Whether it only says that a visitor is shown none.
+    pub closed: bool,
     pub games: Vec<Line>,
     /// How many there are without the filters.
     pub total: usize,
@@ -337,6 +339,7 @@ pub(super) fn visited(listed: Option<&Listed>, lang: Lang) -> Story {
     by_month(&mut games);
     Story {
         told: true,
+        closed: listed.closed,
         total: games.len(),
         games,
         older: older(Some(listed), None),
@@ -447,6 +450,7 @@ pub(super) fn own(state: &LobbyState, told: &Told) -> Story {
         _ => Some((ui.online, online && ui.library.more_online())),
     };
     Story {
+        closed: false,
         told: true,
         games,
         total,

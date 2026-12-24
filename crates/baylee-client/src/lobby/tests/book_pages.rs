@@ -7,6 +7,7 @@ use super::front_keys::press_key;
 use super::*;
 
 use super::way_back::{At, DESKTOP, PAGES, PHONE, Page, go, lobby};
+use crate::lobby::header::HeaderPress;
 use crate::lobby::{over, profilebook, shortcuts};
 use crate::shellkit::focus::Stop;
 use baylee_client_core::shellkeys::ShellAction;
@@ -33,10 +34,24 @@ fn open(app: &App) -> bool {
 /// it is to the book.
 fn every_page_is_seen(size: (f32, f32)) {
     let before = presses(&mut lobby(At::Chair, size));
+    // A deck's history has the lobby's plain page behind it, whatever the
+    // window: that is not its own.
+    let list = presses(&mut lobby(At::Chair, (1000.0, 760.0)));
+    let in_the_book = presses(&mut with_the_book(size, Chapter::Decks));
     let mut wrong = Vec::new();
     for page in PAGES {
         // The lobby itself is no page to go to, and the book is the book.
         if matches!(page, Page::Home | Page::Book | Page::Decks | Page::Replays) {
+            continue;
+        }
+        // Where the book lies over the header too, nobody opens its menus.
+        let owner = match page {
+            Page::MenuGateway => Some(HeaderPress::Gateway),
+            Page::MenuBell => Some(HeaderPress::Bell),
+            Page::MenuAccount => Some(HeaderPress::Account),
+            _ => None,
+        };
+        if owner.is_some_and(|owner| !in_the_book.contains(&Press::Header(owner))) {
             continue;
         }
         let mut plain = lobby(At::Chair, size);
@@ -44,14 +59,15 @@ fn every_page_is_seen(size: (f32, f32)) {
         let mut app = with_the_book(size, Chapter::Decks);
         go(&mut app, page);
         let there = presses(&mut app);
+        let another = over::pages(plain.world().resource::<LobbyState>()) != 0;
+        let behind = |press: &Press| before.contains(press) || !another && list.contains(press);
         let missing: Vec<Press> = presses(&mut plain)
             .into_iter()
-            .filter(|press| !before.contains(press) && !there.contains(press))
+            .filter(|press| !behind(press) && !there.contains(press))
             .collect();
         if !missing.is_empty() {
             wrong.push(format!("{page:?}: {missing:?} are not seen"));
         }
-        let another = over::pages(plain.world().resource::<LobbyState>()) != 0;
         if another == open(&app) {
             wrong.push(format!("{page:?}: the book is open: {}", open(&app)));
         }

@@ -116,3 +116,6 @@ BookStoryBegins = Партий пока нет. Эта история начнё
 BookGamesFailed = Не удалось прочитать партии.
 # Arguments: name
 BookProfileOf = Открыть книгу игрока { $name }
+BookClosed = Этот профиль не публичный.
+BookGamesClosed = Партии этого профиля не показаны.
+BookAwardsClosed = Награды этого профиля не показаны.

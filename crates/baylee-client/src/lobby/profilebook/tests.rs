@@ -22,13 +22,15 @@ fn opened(facts: &Facts, mount: &Mount, lang: Lang, folded: bool) -> Vec<Place> 
     places(facts, &|_| None, &pen, mount)
 }
 
-fn all() -> [Facts; 8] {
+fn all() -> [Facts; 10] {
     [
         samples::own(),
         samples::veteran(),
         samples::templates(),
         samples::filed(),
         samples::visitor(),
+        samples::unshown(),
+        samples::refused(),
         samples::newcomer(),
         samples::nobody(true),
         samples::nobody(false),
