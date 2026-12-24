@@ -8,6 +8,8 @@ use crate::synergy::TrainingMain;
 
 mod survey;
 
+pub(in super::super::super) use tests::fixture;
+
 type Roster = BTreeMap<String, (u64, u32, Kind)>;
 
 fn commander(deck: &TrainingMain) -> Result<(u32, Kind)> {
@@ -22,7 +24,9 @@ fn commander(deck: &TrainingMain) -> Result<(u32, Kind)> {
     Ok((places, kind))
 }
 
-fn preflight<'a>(learn: impl IntoIterator<Item = &'a TrainingMain>) -> Result<Roster> {
+pub(in super::super::super) fn preflight<'a>(
+    learn: impl IntoIterator<Item = &'a TrainingMain>,
+) -> Result<Roster> {
     let mut ids = BTreeSet::new();
     let mut groups = BTreeMap::<&str, Count>::new();
     let mut roster = Roster::new();
@@ -76,7 +80,7 @@ mod tests {
         FIREBALL, KRENKO_MOB_BOSS, LIGHTNING_BOLT, MOUNTAIN, NIV_MIZZET_PARUN, WASTES,
     };
 
-    pub(super) fn fixture() -> Vec<TrainingMain> {
+    pub(in super::super::super::super) fn fixture() -> Vec<TrainingMain> {
         let mut decks = Vec::new();
         for (format, n, slots, repeat) in [
             ("commander", 19, 0, false),

@@ -7,8 +7,10 @@ use std::collections::BTreeMap;
 
 mod admission;
 
+pub(in super::super) use admission::{fixture, preflight};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
+pub(in super::super) enum Kind {
     Abstained,
     Forced,
     Choice,

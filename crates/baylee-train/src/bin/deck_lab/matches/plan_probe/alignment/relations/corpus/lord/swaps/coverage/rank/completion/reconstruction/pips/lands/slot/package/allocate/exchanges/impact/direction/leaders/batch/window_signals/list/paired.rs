@@ -4,6 +4,8 @@ use super::super::super::{CardIndex, Counts, Rule, batch_windows};
 use super::super::Axis;
 use super::{BTreeSet, List, Result, Signals, decklimits, ensure, summarize};
 
+mod roster;
+
 impl Signals {
     // Alongside any(), which also includes reserve versus draws.
     fn earlier_later(&self) -> bool {

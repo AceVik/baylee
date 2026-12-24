@@ -5,6 +5,8 @@ use super::{BTreeSet, Batch, CardIndex, Contrast, Counts, Result, Rule, batch};
 
 mod summary;
 
+pub(super) use summary::{Kind, fixture, preflight};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Observation {
     StaticLeader,
