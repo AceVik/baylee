@@ -1143,8 +1143,8 @@ hashes, which stay in the file only.
   - `records/game-<start>-<seed>.jsonl.gz`: the record of each game this
     client hosted itself (against the house): every input from the shuffle
     on, so every seat's cards, hidden ones included, and no name. The last
-    20, at most 64 MiB together, oldest deleted first
-    (`bugreport::retention`). Written step by step as the game is played,
+    20, at most 64 MiB together, oldest deleted first; one brought back
+    from the archive counts from that moment (`bugreport::retention`). Written step by step as the game is played,
     and compacted when it ends or is left, so a crash leaves the game up
     to the step it happened in. They
     never leave the machine on their own (below);

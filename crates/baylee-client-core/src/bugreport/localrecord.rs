@@ -60,25 +60,59 @@ pub fn is_record_file_name(name: &str) -> bool {
         && seed.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
+/// A file in the records' folder, as [`retention`] weighs it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RecordFile {
+    /// Its name.
+    pub name: String,
+    /// Its size.
+    pub bytes: u64,
+    /// When it was last written or brought back from the archive, in
+    /// milliseconds since the Unix epoch.
+    pub since_ms: u64,
+}
+
+impl RecordFile {
+    /// When this file came into the folder: the start of its game, or the
+    /// later moment it was brought back.
+    fn came_ms(&self) -> u64 {
+        let started = self.name.get("game-".len()..).and_then(|rest| {
+            let (ms, _) = rest.split_once('-')?;
+            ms.parse().ok()
+        });
+        self.since_ms.max(started.unwrap_or(0))
+    }
+}
+
 /// Which of the kept records to delete: everything past the newest
 /// [`KEEP_RECORDS`], and past [`KEEP_RECORD_BYTES`] together, counting
-/// from the newest. The newest is kept whatever it weighs: it is the game
-/// being played, or the one a report is about to be written on. `files`
-/// is every file in the folder with its size; a name that is not a
-/// record's is never named.
+/// from the newest. A record brought back from the archive is as new as the
+/// moment it came back, however old its game is: a player who has just
+/// asked for it finds it there after the next game too. The game started
+/// last is kept whatever it weighs: it is the one being played, or the one a
+/// report is about to be written on. `files` is every file in the folder; a
+/// name that is not a record's is never named.
 #[must_use]
-pub fn retention(files: &[(String, u64)]) -> Vec<String> {
-    let mut records: Vec<&(String, u64)> = files
+pub fn retention(files: &[RecordFile]) -> Vec<String> {
+    let mut records: Vec<&RecordFile> = files
         .iter()
-        .filter(|(name, _)| is_record_file_name(name))
+        .filter(|file| is_record_file_name(&file.name))
         .collect();
-    records.sort_by(|a, b| b.0.cmp(&a.0));
+    let latest = records.iter().map(|file| &file.name).max();
+    let order = |file: &RecordFile| {
+        (
+            Some(&file.name) == latest,
+            file.came_ms(),
+            file.name.clone(),
+        )
+    };
+    records.sort_by_cached_key(|file| std::cmp::Reverse(order(file)));
     let mut total = 0u64;
     let mut doomed = Vec::new();
-    for (kept, (name, bytes)) in records.into_iter().enumerate() {
-        total = total.saturating_add(*bytes);
+    for (kept, file) in records.into_iter().enumerate() {
+        total = total.saturating_add(file.bytes);
         if kept > 0 && (kept >= KEEP_RECORDS || total > KEEP_RECORD_BYTES) {
-            doomed.push(name.clone());
+            doomed.push(file.name.clone());
         }
     }
     doomed
@@ -435,16 +469,54 @@ mod tests {
         }
     }
 
+    /// The record of the `i`th game, last written when it was played.
+    fn named(i: u64, bytes: u64) -> RecordFile {
+        RecordFile {
+            name: record_file_name(1_000 + i, i),
+            bytes,
+            since_ms: 1_000 + i,
+        }
+    }
+
+    /// Brought back from the archive, the oldest of many outlives the next
+    /// game, and as many after it as any other; the game being played is
+    /// never the one that makes room.
+    #[test]
+    fn a_record_brought_back_is_not_the_next_to_go() {
+        let count = KEEP_RECORDS as u64;
+        let mut files: Vec<RecordFile> = (1..=count).map(|i| named(i, 10)).collect();
+        let back = RecordFile {
+            since_ms: 1_001 + count,
+            ..named(0, 10)
+        };
+        files.push(back.clone());
+        for next in 1..count {
+            files.push(named(count + next, 10));
+            let doomed = retention(&files);
+            assert!(!doomed.contains(&back.name), "after {next} games");
+            files.retain(|file| !doomed.contains(&file.name));
+            assert_eq!(files.len(), KEEP_RECORDS);
+        }
+        files.push(named(2 * count, 10));
+        assert_eq!(retention(&files), vec![back.name.clone()], "then it goes");
+
+        let playing = named(50, 1);
+        let heavy = RecordFile {
+            since_ms: 2_000,
+            ..named(0, KEEP_RECORD_BYTES)
+        };
+        assert_eq!(retention(&[playing, heavy.clone()]), vec![heavy.name]);
+    }
+
     /// The newest [`KEEP_RECORDS`] stay, then the weight decides, newest
     /// first; the newest stays whatever it weighs, and nothing that is not
     /// a record is ever named.
     #[test]
     fn retention_keeps_the_newest_by_count_and_by_weight() {
-        let named = |i: u64, bytes: u64| (record_file_name(1_000 + i, i), bytes);
-        let many: Vec<(String, u64)> = (0..25).map(|i| named(i, 10)).collect();
+        let many: Vec<RecordFile> = (0..25).map(|i| named(i, 10)).collect();
         let mut doomed = retention(&many);
         doomed.sort();
-        let want: Vec<String> = (0..5).map(|i| named(i, 0).0).collect();
+        let want: Vec<String> = (0..5).map(|i| named(i, 0).name).collect();
         assert_eq!(doomed, want, "the five oldest go");
         assert!(
             retention(&many[..KEEP_RECORDS]).is_empty(),
@@ -453,16 +525,21 @@ mod tests {
 
         let half = KEEP_RECORD_BYTES / 2;
         let heavy = vec![named(1, half), named(2, half), named(3, 1)];
-        assert_eq!(retention(&heavy), vec![named(1, 0).0], "past the weight");
+        assert_eq!(retention(&heavy), vec![named(1, 0).name], "past the weight");
         let at = vec![named(1, half - 1), named(2, half), named(3, 1)];
         assert!(retention(&at).is_empty(), "at the weight, none");
 
         let huge = vec![named(1, 1), named(2, KEEP_RECORD_BYTES * 2)];
-        assert_eq!(retention(&huge), vec![named(1, 0).0], "the newest stays");
+        assert_eq!(retention(&huge), vec![named(1, 0).name], "the newest stays");
 
         let mut mixed = many.clone();
-        mixed.push(("client-settings.json".into(), 1));
-        mixed.push(("crash-report.json".into(), 1));
+        for name in ["client-settings.json", "crash-report.json"] {
+            mixed.push(RecordFile {
+                name: name.into(),
+                bytes: 1,
+                since_ms: 0,
+            });
+        }
         assert!(
             retention(&mixed)
                 .iter()

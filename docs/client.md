@@ -4993,7 +4993,8 @@ driven by a tape instead of a socket.
   it: a row's `⋯` *Archive*s it (a kept record moves to `records/archive/`,
   out of the retention's reach; a hosted game is `PUT
   /replays/{g}/archived`, its record stays on the gateway) and *Unarchive*
-  brings it back from *Archived*. The same menu holds the consent for a
+  brings it back from *Archived*, as new as the moment it comes back: it
+  stands among the 20 kept as if it had just been played. The same menu holds the consent for a
   hosted game (*Let others see my hand and deck in this game's replay*,
   On/Off, `PUT /replays/{g}/share`), which the end sheet of a hosted game
   shows ticked over its ways. A choice the gateway did not take goes back to
