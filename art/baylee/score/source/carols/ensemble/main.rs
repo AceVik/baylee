@@ -4,7 +4,7 @@
 //!   ensemble octaves <samples>                     proves the octaves of the file names
 //!   ensemble read <name.arr> ..                    checks the notes only
 //!   ensemble picture <file> ..                     colour, balance and loudness of a piece
-//!   ensemble room                                  how long the computed room rings, by pitch
+//!   ensemble room <out.wav>                        what the computed room answers to one click
 //!   ensemble render <samples> <out dir> <ref.opus> <name.arr> ..   checks, plays, mixes, measures
 //!
 //! `<samples>` holds the two CC0 collections, `vsco2/` (VSCO 2 Community Edition) and `guitar/`
