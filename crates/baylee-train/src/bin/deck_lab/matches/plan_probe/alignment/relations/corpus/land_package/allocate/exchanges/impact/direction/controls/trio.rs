@@ -4,6 +4,8 @@ use super::super::super::super::{BASICS, check_shape};
 use super::{CardIndex, Cases, Controls, Counts, Result, Rule, cases, ensure, tally::pair_count};
 use std::collections::BTreeMap;
 
+mod comparison;
+
 #[derive(Debug, PartialEq, Eq)]
 struct Trio {
     donor: CardIndex,
