@@ -29,9 +29,6 @@ mod tests;
 mod words;
 
 pub(super) use again::full;
-pub(super) use scene::OVER_THE_PAINTING;
-pub(super) use words::{Face, font_of};
-pub(super) use book::Seals;
 pub(crate) use book::{BookPress, Opened};
 pub(crate) use facts::Staged;
 #[cfg(test)]
@@ -39,9 +36,11 @@ pub(super) use facts::kinds;
 pub(super) use facts::{Rank, Worn};
 pub(super) use light::Heat;
 pub(super) use places::Ways;
+pub(super) use scene::OVER_THE_PAINTING;
 pub(crate) use sounds::opened_from;
 #[cfg(feature = "dev-control")]
 pub(crate) use table::Restless;
+pub(super) use words::{Face, font_of};
 
 use super::play::StepPage;
 use super::{Field, Hub, LobbyState, Mailbox, Screen, dispatch};
@@ -294,7 +293,6 @@ pub(super) fn install(app: &mut App) {
         .init_resource::<Worn>()
         .init_resource::<Ways>()
         .init_resource::<light::Heat>()
-        .init_resource::<Seals>()
         .add_systems(
             Update,
             // After every press of this frame: a page opened by one is drawn in

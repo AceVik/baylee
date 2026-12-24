@@ -94,8 +94,8 @@ fn league(name: &str) -> Option<baylee_client_core::lobby::home::League> {
 /// The home for `/seed`: `{"name":"Wanderer","rank":"Gold II · 1712",
 /// "tables":2,"tasks":"new","tower":"closed","news":"draft"}`. Every place is
 /// open unless it is said to be `closed`, `sign-in`, `unreachable` or
-/// `missing`. `"league":"gold","award":"silver","picture":true` dress the
-/// guest book on the table. `"sheet":[["The long table","Commander · 2 of 4"]]` are the
+/// `missing`. `"league":"gold","award":"silver","medal":"weekly",
+/// "picture":true` dress the guest book on the table. `"sheet":[["The long table","Commander · 2 of 4"]]` are the
 /// lines on Play's step.
 #[derive(serde::Deserialize, Default)]
 #[serde(default)]
@@ -116,6 +116,8 @@ struct SeededHome {
     league: Option<String>,
     /// The metal of the best award: `bronze` to `obsidian`.
     award: Option<baylee_client_core::challenges::api::Tier>,
+    /// What it was given for, by Central's word: `first_try`, `bug_hunter`.
+    medal: Option<baylee_client_core::awards::MedalKind>,
     /// Whether a picture hangs in the oval on the table.
     picture: bool,
     /// Lines of the sheet of open tables: a name and what is said of it.
@@ -143,6 +145,7 @@ impl SeededHome {
     }
 
     fn says(self) -> baylee_client_core::lobby::home::Says {
+        use baylee_client_core::awards::{Medal, MedalKind};
         use baylee_client_core::lobby::home::{Left, News, Page, Place, Says, Stand, Tasks, Why};
         let stand = |word: &str| match word {
             "closed" => Stand::Closed,
@@ -151,6 +154,13 @@ impl SeededHome {
             "missing" => Stand::Missing,
             _ => Stand::Open,
         };
+        let award = self.medal.or(self.award.map(|_| MedalKind::Weekly));
+        let award = award.map(|kind| Medal {
+            kind,
+            count: 1,
+            tier: self.award,
+            next: None,
+        });
         let mut says = Says {
             stands: [Stand::Open; 6],
             kinds: [Stand::Open; 3],
@@ -164,7 +174,7 @@ impl SeededHome {
             },
             page: (!self.name.is_empty()).then_some(Page {
                 league: self.league.as_deref().and_then(league),
-                award: self.award,
+                award,
                 pictured: self.picture,
                 guest: matches!(self.news.as_str(), "sign-in") || self.name == "Guest",
                 name: self.name,

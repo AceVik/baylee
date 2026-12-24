@@ -7,8 +7,7 @@
 
 use super::{Book, Inbox, LIFETIME, RETRY, central, delivered};
 use baylee_account::Error;
-use baylee_client_core::awards::{Awards, MedalKind};
-use baylee_client_core::lobby::home::book::{Honour, Seal};
+use baylee_client_core::awards::{Awards, Medal, best};
 use std::sync::{Mutex, mpsc};
 
 pub(super) type Answer = Result<Awards, Error>;
@@ -34,23 +33,10 @@ impl Collection {
         before != *self
     }
 
-    /// The three of them the book on the table shows as seals.
-    pub fn seals(&self) -> Vec<Seal> {
-        [
-            (Honour::Daily, MedalKind::Daily),
-            (Honour::Weekly, MedalKind::Weekly),
-            (Honour::Tower, MedalKind::EchoesAscents),
-        ]
-        .into_iter()
-        .filter_map(|(of, kind)| {
-            let medal = self.awards.as_ref()?.medals.iter().find(|m| m.kind == kind)?;
-            Some(Seal {
-                of,
-                tier: medal.tier?,
-                count: medal.count,
-            })
-        })
-        .collect()
+    /// The one the book on the table is sealed with: the first of those its
+    /// first page shows.
+    pub fn best(&self) -> Option<Medal> {
+        best(&self.awards.as_ref()?.medals, 1).first().copied()
     }
 }
 
@@ -114,7 +100,7 @@ pub(super) fn visit(book: &mut Book, handle: Option<&str>, now: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use baylee_client_core::awards::Medal;
+    use baylee_client_core::awards::MedalKind;
     use baylee_client_core::challenges::api::Tier;
 
     fn awards(kind: MedalKind, count: u64) -> Awards {
@@ -141,14 +127,23 @@ mod tests {
     }
 
     #[test]
-    fn three_medals_seal_the_book_on_the_table() {
+    fn the_highest_metal_seals_the_book_on_the_table() {
+        let mut all = awards(MedalKind::EchoesAscents, 9);
+        all.medals.insert(
+            0,
+            Medal {
+                kind: MedalKind::Daily,
+                count: 3,
+                tier: Some(Tier::Bronze),
+                next: Some(10),
+            },
+        );
         let held = Collection {
-            awards: Some(awards(MedalKind::EchoesAscents, 9)),
+            awards: Some(all),
             failed: false,
         };
-        let seals = held.seals();
-        assert_eq!(seals.len(), 1);
-        assert_eq!((seals[0].of, seals[0].count), (Honour::Tower, 9));
-        assert!(Collection::default().seals().is_empty());
+        let best = held.best().map(|medal| (medal.kind, medal.tier));
+        assert_eq!(best, Some((MedalKind::EchoesAscents, Some(Tier::Gold))));
+        assert_eq!(Collection::default().best(), None);
     }
 }

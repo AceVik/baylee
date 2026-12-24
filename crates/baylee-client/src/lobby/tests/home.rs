@@ -518,7 +518,10 @@ fn a_page_out_of_the_book_leads_back_to_it() {
     let mut app = opened();
     press_key(&mut app, KeyCode::Digit2, Key::Character("2".into()), &[]);
     app.update();
-    assert!(in_book(&app), "a digit is a bookmark here, not the lobby's own");
+    assert!(
+        in_book(&app),
+        "a digit is a bookmark here, not the lobby's own"
+    );
     press_key(&mut app, KeyCode::Digit4, Key::Character("4".into()), &[]);
     app.update();
     app.world_mut().resource_mut::<LobbyState>().hub = Hub::Decks;

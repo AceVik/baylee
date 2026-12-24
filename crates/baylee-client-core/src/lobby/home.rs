@@ -6,7 +6,6 @@
 //! numbers are per cent of the master picture (`art/baylee/lobby/places.json`
 //! holds the same ones, and a test keeps the two equal).
 
-pub mod book;
 mod fit;
 mod flame;
 mod motion;

@@ -62,6 +62,14 @@ impl Motif {
     }
 }
 
+/// The place of a medal's sign in `emblem.wesl`.
+#[must_use]
+pub fn sign(kind: MedalKind) -> usize {
+    Motif::of(kind).map_or(Motif::COUNT, |kind| {
+        Insignia { kind, tier: None }.indices().0
+    })
+}
+
 impl Insignia {
     fn indices(self) -> (usize, usize) {
         let kind = match self.kind {
@@ -199,6 +207,7 @@ pub fn install(app: &mut App) {
     {
         return;
     }
+    bevy::shader::load_shader_library!(app, "shaders/emblem.wesl");
     embedded_asset!(app, "shaders/insignia.wesl");
     app.init_resource::<Medals>()
         .add_plugins(UiMaterialPlugin::<Medal>::default())
@@ -216,6 +225,13 @@ pub fn install(app: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn every_medal_has_a_sign_of_its_own() {
+        assert_eq!(sign(MedalKind::Daily), 0);
+        assert_eq!(sign(MedalKind::Advent), Motif::COUNT - 1);
+        assert_eq!(sign(MedalKind::BugHunter), Motif::COUNT);
+    }
+
     #[test]
     fn lobby_rebuilds_reuse_materials_and_idle_frames_do_not_upload_them() {
         let mut app = App::new();
@@ -255,7 +271,10 @@ mod tests {
     fn medal_shader_validates_with_native_frontend() {
         crate::cardmat::tests::check_wgsl(
             include_str!("shaders/insignia.wesl"),
-            "struct UiVertexOutput { @location(0) uv: vec2<f32>, @builtin(position) position: vec4<f32> }; struct Globals { time: f32 };",
+            concat!(
+                "struct UiVertexOutput { @location(0) uv: vec2<f32>, @builtin(position) position: vec4<f32> }; struct Globals { time: f32 };\n",
+                include_str!("shaders/emblem.wesl")
+            ),
         );
     }
 

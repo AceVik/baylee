@@ -1,8 +1,5 @@
-//! The player's book as it lies on the table: whether it is open, and the
-//! seals on it. What stands in it is `lobby::profilebook`.
-
-use baylee_client_core::lobby::home::book::Seal;
-use bevy::prelude::*;
+//! Whether the player's book on the table is open. What stands in it is
+//! `lobby::profilebook`.
 
 /// Whether the book lies open.
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
@@ -23,7 +20,3 @@ pub(crate) enum BookPress {
     /// What there is to say about another version.
     News,
 }
-
-/// The seals on the book, told by `lobby::ranked_profile`.
-#[derive(Resource, Clone, PartialEq, Default, Debug)]
-pub(in crate::lobby) struct Seals(pub(in crate::lobby) Vec<Seal>);

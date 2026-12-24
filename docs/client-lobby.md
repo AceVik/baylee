@@ -78,7 +78,9 @@ picture in the painted oval, moving if it is a moving one, in a ring of their
 league's metal with its stone; the rank in an ink tinted by that metal; the
 ribbon dyed in it (`painting.wesl`, `dyed`; duller and darker without a
 connection, but never another league's metal); and the seal of their best award
-in its metal's wax. Without a league the ring is plain brass and the ribbon
+(`client-core::awards::best`, the first its overview shows) in its metal's wax,
+with that award's sign pressed into it (`emblem.wesl`, the signs of the medals).
+Without a league the ring is plain brass and the ribbon
 the painted red, an account that has not played says that its first game
 waits, a guest's oval stays empty, and without a connection the last known
 name, picture and league are shown paler.

@@ -289,7 +289,8 @@ fn the_scene_shader_compiles() {
     let prelude = "struct UiVertexOutput { @location(0) uv: vec2<f32>, \
         @builtin(position) position: vec4<f32> };\n\
         struct Globals { time: f32 };\n";
-    crate::cardmat::testing::check_wgsl(include_str!("face.wesl"), prelude);
+    let signs = include_str!("../../../../baylee-client-table/src/shaders/emblem.wesl");
+    crate::cardmat::testing::check_wgsl(include_str!("face.wesl"), &format!("{prelude}{signs}"));
     let prelude = format!("{prelude}{painting}");
     crate::cardmat::testing::check_wgsl(source, &prelude);
 

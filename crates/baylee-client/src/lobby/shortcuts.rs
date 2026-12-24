@@ -239,9 +239,7 @@ pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press
         }
         // The screens a key goes to: through the header's nav, which steps
         // away from a room and keeps the seat (M-7).
-        ShellAction::GoPlay
-            if table && (in_room || state.hub != Hub::Play) =>
-        {
+        ShellAction::GoPlay if table && (in_room || state.hub != Hub::Play) => {
             Some(Press::Header(super::header::HeaderPress::Nav(0)))
         }
         ShellAction::GoDecks if table && (in_room || state.hub != Hub::Decks) => {

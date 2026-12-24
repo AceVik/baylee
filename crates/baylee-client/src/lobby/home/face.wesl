@@ -2,6 +2,7 @@
 // of their league's metal, and the wax seal of their best award. Both lie on
 // the page and move with it.
 import bevy_ui_render::ui_vertex_output::UiVertexOutput;
+import baylee_client_table::shaders::emblem::emblem;
 
 struct FaceParams {
     // Whether it is the seal, how much of it is there, how much of the place's
@@ -14,7 +15,8 @@ struct FaceParams {
     // The oval's radii (or the seal's), the ring's width, and one pixel of
     // the screen, all in the master's.
     size: vec4<f32>,
-    // This quad's size in the master's pixels, and whether there is a picture.
+    // This quad's size in the master's pixels, whether there is a picture, and
+    // which award's sign the seal bears.
     room: vec4<f32>,
     // The light that runs over the book and the one that stands on it: where,
     // in shares of the ring, and how strong.
@@ -28,6 +30,8 @@ struct FaceParams {
 const TAU: f32 = 6.2831853;
 // Where the lantern stands from here.
 const LANTERN: vec2<f32> = vec2<f32>(0.6, -0.8);
+// How much of a sign's own square the seal covers.
+const SIGN: f32 = 0.44;
 const GLINT: vec3<f32> = vec3<f32>(1.0, 0.86, 0.58);
 const SHADE: vec3<f32> = vec3<f32>(0.0037, 0.0018, 0.0006);
 
@@ -110,19 +114,6 @@ fn portrait(at: vec2<f32>) -> vec4<f32> {
     return c;
 }
 
-// How far outside a five-pointed star this is; its points at a radius of one.
-fn star(at: vec2<f32>) -> f32 {
-    let turn = TAU / 5.0;
-    let a = atan2(at.x, -at.y);
-    let part = abs(fract(a / turn + 0.5) - 0.5) * turn;
-    let p = length(at) * vec2<f32>(sin(part), cos(part));
-    // The side from the point to the notch beside it.
-    let notch = 0.42 * vec2<f32>(sin(turn * 0.5), cos(turn * 0.5));
-    let side = notch - vec2<f32>(0.0, 1.0);
-    let normal = normalize(vec2<f32>(-side.y, side.x));
-    return dot(p - vec2<f32>(0.0, 1.0), normal);
-}
-
 fn seal(at: vec2<f32>) -> vec4<f32> {
     let a = atan2(at.y, at.x);
     let r = params.size.x
@@ -141,11 +132,11 @@ fn seal(at: vec2<f32>) -> vec4<f32> {
     let inner = smoothstep(0.58, 0.66, share) * (1.0 - smoothstep(0.70, 0.80, share));
     var light = 0.55 - 0.35 * inner * dot(out, LANTERN) + 0.30 * rim * dot(out, LANTERN) * -1.0;
     light = light + 0.45 * smoothstep(0.80, 0.98, share) * dot(out, LANTERN);
-    // The mark pressed into it: lit on the side away from the lantern.
-    let mark = at / (r * 0.50);
-    let edge = params.size.w / (r * 0.50);
-    let in_it = 1.0 - smoothstep(-edge, edge, star(mark));
-    let lower = 1.0 - smoothstep(-edge, edge, star(mark + LANTERN * 0.16));
+    // The award's sign pressed into it: lit on the side away from the lantern.
+    let mark = at / r * SIGN;
+    let edge = params.size.w / r * SIGN;
+    let in_it = emblem(mark, params.room.w, edge);
+    let lower = emblem(mark + LANTERN * 0.035, params.room.w, edge);
     light = light - 0.22 * in_it + 0.30 * clamp(in_it - lower, 0.0, 1.0);
     var rgb = mix(params.gem.rgb, params.metal.rgb, clamp(light, 0.0, 1.0));
     rgb = lit(rgb) * (0.75 + 0.35 * clamp(light, 0.0, 1.0));

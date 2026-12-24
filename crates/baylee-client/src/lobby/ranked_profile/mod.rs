@@ -311,13 +311,12 @@ const CAPACITY: usize = 512;
 const LIFETIME: f64 = 120.0;
 const RETRY: f64 = 30.0;
 
-/// The player's best rank and rating and the seals for their medals, for the
-/// book as it lies on the home's table.
+/// The player's best rank and rating, their league and their best medal, for
+/// the book as it lies on the home's table.
 fn tell_the_home(
     book: Res<Book>,
     state: Res<LobbyState>,
     mut rank: ResMut<super::home::Rank>,
-    mut seals: ResMut<super::home::Seals>,
     mut worn: ResMut<super::home::Worn>,
     mut told: Local<Option<(u64, baylee_client_core::i18n::Lang)>>,
 ) {
@@ -339,18 +338,13 @@ fn tell_the_home(
             _ => format!("{} · {}", model::rank_name(s.rank, lang), s.elo),
         });
     rank.set_if_neq(super::home::Rank(line));
-    let medals = book.private.seals();
     let own = book.own_profile();
     let best = own.and_then(model::Profile::best_standing);
     worn.set_if_neq(super::home::Worn {
         league: best.and_then(|s| league_of(s.rank)),
         unplayed: own.is_some() && best.is_none(),
-        award: medals
-            .iter()
-            .map(|seal| seal.tier)
-            .max_by_key(|tier| *tier as u8),
+        award: book.private.best(),
     });
-    seals.set_if_neq(super::home::Seals(medals));
 }
 
 /// The colours of a rank's league. Whoever is not placed yet has none.
@@ -374,7 +368,6 @@ fn league_of(
 
 pub(super) fn install(app: &mut App) {
     app.init_resource::<super::home::Rank>()
-        .init_resource::<super::home::Seals>()
         .init_resource::<super::home::Worn>()
         .add_systems(
             Update,

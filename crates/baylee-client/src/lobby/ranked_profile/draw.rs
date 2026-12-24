@@ -456,4 +456,3 @@ fn standing_icon(commands: &mut Commands, line: Entity, kit: Kit, rank: Rank, tr
         }
     }
 }
-
