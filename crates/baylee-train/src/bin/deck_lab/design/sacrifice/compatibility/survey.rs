@@ -7,6 +7,9 @@ use crate::synergy::TrainingMain;
 use anyhow::{Context as _, Result, ensure};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod gaps;
+mod shapes;
+
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Outcomes {
     unknown: usize,
@@ -56,6 +59,7 @@ struct Coverage {
     payment: Outcomes,
     death: Outcomes,
     compatible: Outcomes,
+    gaps: gaps::Inventory,
 }
 
 fn candidates(names: &BTreeSet<CardIndex>) -> Result<[Vec<CardIndex>; 3]> {
@@ -93,6 +97,7 @@ impl Coverage {
                         continue;
                     }
                     let result = links([source, outlet, observer]);
+                    self.gaps.record(family, [source, outlet, observer], result);
                     self.creature.add(result.map(|v| v.creature));
                     // Both checks need the type. An unknown source does not
                     // count against either downstream filter's coverage.
@@ -134,6 +139,8 @@ impl Coverage {
             self.death,
             self.compatible,
         );
+        self.gaps
+            .check(format, self.creature.unknown, self.payment.unknown)?;
         Ok(())
     }
 }
