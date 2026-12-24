@@ -38,6 +38,8 @@ RemovePlayerHint = Место освободится. Игрок узнает о
 RemovePlayerGone = Игрока { $player } на этом месте уже нет.
 # Arguments: table
 RemovedFromTable = Хозяин убрал вас из-за стола «{ $table }». Вы снова в лобби.
+# Arguments: table, reason
+TableClosedByAdmin = Администратор закрыл стол «{ $table }». Вы снова в лобби. Причина: { $reason }
 FormatCommander = Командир
 FormatFreeform = Свободный
 FormatMixed = Смешанный

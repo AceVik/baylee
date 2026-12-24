@@ -16,7 +16,18 @@ fn live() -> Live {
              "playing": null, "waiting": null, "watching": [], "since": "2026-12-20T12:00:00Z"}
         ],
         "tables": [
-            {"id": "g3", "name": "Waiting room", "state": "waiting", "kind": "room"},
+            {"id": "g3", "name": "Waiting room", "state": "waiting", "kind": "room",
+             "host": "Bo#0003", "locked": true, "rematch": true, "formats": ["commander"],
+             "created_at": "2026-12-22T11:48:00Z",
+             "seats": [{"kind": "human", "player": "Bo#0003", "account_id": "d"},
+                       {"kind": "human", "bridge": "LLM-Merlin", "account_id": "d"},
+                       {"kind": "human", "hosted": {"label": "Morgan", "state": "starting"}},
+                       {"kind": "ai", "ai": "sharp"},
+                       {"kind": "human", "account_id": null}]},
+            {"id": "g4", "name": "", "state": "drafting", "kind": "draft", "host": "ann#0002",
+             "opens": "Dominaria United", "created_at": "2026-12-22T11:00:00Z",
+             "seats": [{"kind": "human", "player": "ann#0002", "account_id": "b"},
+                       {"kind": "ai"}]},
             {"id": "g1", "name": "Forest night", "state": "playing", "kind": "room",
              "started_at": "2026-12-22T11:10:00Z", "spectators": 1,
              "seats": [{"kind": "human", "player": "Zoe#0001", "account_id": "a"},
@@ -27,6 +38,7 @@ fn live() -> Live {
         ],
         "agents": [],
         "acts": [
+            {"id": "g3", "watch": "not_playing", "close": null},
             {"id": "g1", "watch": null, "close": null},
             {"id": "g2", "watch": "before_update", "close": "something new"}
         ]
@@ -75,20 +87,55 @@ fn players_are_found_by_name_and_table_and_sorted_three_ways() {
 }
 
 #[test]
+fn a_table_that_waits_says_who_is_there_and_how_one_gets_in() {
+    let live = live();
+    let rows = game_rows(&live, None, "", GameSort::Newest);
+    let about = |row| say::about(Lang::En, row);
+    assert_eq!(
+        about(&rows[0]),
+        "Bo#0003, LLM-Merlin, Morgan, Sharp · Free chairs: 1 · Host: Bo#0003 · \
+         Commander · Password · Rematch · Open for 12 min"
+    );
+    assert_eq!(rows[0].close, None, "it can be closed");
+    assert_eq!(rows[1].name, "ann#0002", "one without a name is its host's");
+    assert_eq!(
+        about(&rows[1]),
+        "ann#0002, House AI · Host: ann#0002 · Dominaria United · Open for 1 h 0 min"
+    );
+    assert_eq!(
+        about(&rows[3]),
+        "Zoe#0001, Sharp · Playing for 50 min · 1 watching"
+    );
+    assert_eq!(
+        ids(&game_rows(&live, None, "merlin", GameSort::Newest)),
+        ["g3"]
+    );
+    assert_eq!(say::stage(Lang::En, rows[0].stage), Some("Waiting"));
+    assert_eq!(say::stage(Lang::En, rows[3].stage), None);
+    let kept = say::unclosed(Lang::En, Stage::Waiting, Barred::NotPlaying);
+    assert_ne!(kept, say::barred(Lang::En, Barred::NotPlaying));
+}
+
+#[test]
 fn running_games_carry_what_they_use_and_what_may_be_done() {
     let (live, sample) = (live(), sample());
     let rows = |asked, sort| game_rows(&live, Some(&sample), asked, sort);
     let newest = rows("", GameSort::Newest);
-    assert_eq!(ids(&newest), ["g2", "g1"], "a room that waits is no game");
+    assert_eq!(
+        ids(&newest),
+        ["g3", "g4", "g2", "g1"],
+        "what waits is first"
+    );
+    let newest = &newest[2..];
     assert_eq!((newest[1].cpu, newest[1].rss), (None, Some(300)));
     assert_eq!(newest[1].answer_ms, Some(9.0));
     assert_eq!((newest[1].watch, newest[1].close), (None, None));
     assert_eq!(newest[0].watch, Some(Barred::BeforeUpdate));
     // A reason this client does not know still bars.
     assert_eq!(newest[0].close, Some(Barred::OwnRules));
-    assert_eq!(ids(&rows("", GameSort::Cpu)), ["g2", "g1"]);
-    assert_eq!(ids(&rows("", GameSort::Memory)), ["g1", "g2"]);
-    assert_eq!(ids(&rows("", GameSort::Slowest)), ["g1", "g2"]);
+    assert_eq!(ids(&rows("", GameSort::Cpu)), ["g3", "g4", "g2", "g1"]);
+    assert_eq!(ids(&rows("", GameSort::Memory)), ["g3", "g4", "g1", "g2"]);
+    assert_eq!(ids(&rows("", GameSort::Slowest)), ["g3", "g4", "g1", "g2"]);
     assert_eq!(ids(&rows("zoe", GameSort::Newest)), ["g1"]);
     // A game the gateway said nothing about is offered nothing.
     let mut quiet = live.clone();
@@ -150,9 +197,9 @@ fn numbers_and_reasons_are_said_in_the_readers_language() {
         "Not measured"
     );
     let live = live();
-    assert_eq!(say::sitter(Lang::En, &live.tables[1].seats[0]), "Zoe#0001");
+    assert_eq!(say::sitter(Lang::En, &live.tables[2].seats[0]), "Zoe#0001");
     assert_eq!(
-        say::sitter(Lang::En, &live.tables[2].seats[0]),
+        say::sitter(Lang::En, &live.tables[3].seats[0]),
         "Ranked player"
     );
     for lang in Lang::ALL {

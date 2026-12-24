@@ -278,7 +278,18 @@ export function AccountActions({ lang, target, onChanged }: { lang: Lang; target
 }
 
 /** A running game's End game button, and the dialog it opens. */
-export function EndGame({ lang, gameId, onDone }: { lang: Lang; gameId: string; onDone?: () => void }) {
+/** Ends the game, or closes the table that waits (`waits`), with a reason. */
+export function EndGame({
+  lang,
+  gameId,
+  waits = false,
+  onDone,
+}: {
+  lang: Lang;
+  gameId: string;
+  waits?: boolean;
+  onDone?: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState(() => t(lang, "mod.endDefault"));
   const [busy, setBusy] = useState(false);
@@ -308,17 +319,17 @@ export function EndGame({ lang, gameId, onDone }: { lang: Lang; gameId: string; 
   return (
     <>
       {asked ? (
-        <span className="muted small">{t(lang, "mod.endAsked")}</span>
+        <span className="muted small">{t(lang, waits ? "mod.closeDone" : "mod.endAsked")}</span>
       ) : (
         <button type="button" className="danger-quiet" onClick={() => setOpen(true)}>
-          {t(lang, "mod.endGame")}
+          {t(lang, waits ? "mod.closeTable" : "mod.endGame")}
         </button>
       )}
       {open && (
         <Modal labelledBy={`mod-end-${gameId}`} alert onClose={close}>
           <form onSubmit={submit}>
-            <h3 id={`mod-end-${gameId}`}>{t(lang, "mod.endTitle")}</h3>
-            <p className="muted small">{t(lang, "mod.endWhat")}</p>
+            <h3 id={`mod-end-${gameId}`}>{t(lang, waits ? "mod.closeTitle" : "mod.endTitle")}</h3>
+            <p className="muted small">{t(lang, waits ? "mod.closeWhat" : "mod.endWhat")}</p>
             <label className="field">
               <span>{t(lang, "mod.endReason")}</span>
               <input value={reason} maxLength={200} required onChange={(e) => setReason(e.target.value)} />
@@ -330,7 +341,7 @@ export function EndGame({ lang, gameId, onDone }: { lang: Lang; gameId: string; 
             )}
             <div className="row-actions">
               <button type="submit" className="danger" disabled={busy || reason.trim() === ""}>
-                {t(lang, "mod.endYes")}
+                {t(lang, waits ? "mod.closeTable" : "mod.endYes")}
               </button>
               <button type="button" disabled={busy} onClick={close}>
                 {t(lang, "mod.cancel")}

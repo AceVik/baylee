@@ -2,11 +2,11 @@ ManageRoleCentral = Baylee Centralの管理者
 ManageRoleGateway = このGatewayの管理者
 ManageTabOverview = 概要
 ManageTabPlayers = プレイヤー
-ManageTabGames = ゲーム
+ManageTabGames = 卓
 ManageTabServer = サーバー
 ManageTabGateways = Gateway
 ManageFindPlayer = プレイヤーや卓を検索…
-ManageFindGame = ゲームやプレイヤーを検索…
+ManageFindGame = 卓やプレイヤーを検索…
 ManageSortName = 名前
 ManageSortLongest = 接続が長い順
 ManageSortPlace = 場所
@@ -76,7 +76,7 @@ ManageBusy = リクエストが多すぎます。少しお待ちください。
 ManageRefused = Baylee Centralが権限を確認できませんでした。もう一度お試しください。
 ManageFull = 観戦中のゲームが多すぎます。
 ManageNobody = 今は誰もいません。
-ManageNoGames = 進行中のゲームはありません。
+ManageNoGames = 開いている卓はありません。
 ManageNotFound = 見つかりませんでした。
 ManageUnseenNote = 観戦していることはプレイヤーに知らされません。
 ManageOnline = オンライン
@@ -85,3 +85,18 @@ ManageClaims = 各Gatewayが自ら報告した内容です。
 ManagePlayersCount = プレイヤー: { $count }
 ManageGamesCount = ゲーム: { $count }
 ManageAsOf = { $span }前の内容です。
+ManageCloseTable = 卓を閉じる
+# Arguments: table
+ManageCloseTitle = 「{ $table }」を閉じますか？
+ManageCloseBody = この卓には誰も着席できず、ゲームも開始できなくなります。卓の全員がロビーに戻り、理由が表示されます。ちょうど今ゲームが開始された場合は、勝敗なしで終わります。
+ManageCloseDraft = ドラフトは全員終了し、進行中のゲームも終わります。勝敗はつきません。理由はプレイヤーに表示されます。
+# Arguments: table
+ManageClosed = 「{ $table }」を閉じました。
+ManageDrafting = ドラフト中
+# Arguments: count
+ManageFreeChairs = 空席：{ $count }
+# Arguments: player
+ManageHostIs = ホスト：{ $player }
+# Arguments: span
+ManageOpenFor = 開いてから{ $span }
+ManageBarWaits = この種類の卓は、プレイが始まってからのみ終了できます。

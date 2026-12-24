@@ -1,5 +1,5 @@
 //! An unpublished deal, then stable seats. Only a waiting pod compacts on leave.
-use super::{Failure, matches::Round, standings::Results};
+use super::{Failure, Shown, matches::Round, standings::Results};
 use crate::{StatusCode, auth, err, err_saying, lobby::Lobby};
 use baylee_cards::draft::{
     DraftAction, DraftPhase, DraftProduct, DraftRoom, DraftStandings, DraftTable,
@@ -168,6 +168,24 @@ impl Pod {
                 .collect(),
             product: Some(self.product.clone()),
             locked: self.lock.is_some(),
+        }
+    }
+
+    /// The table as an administrator sees it.
+    pub fn shown(&self) -> Shown {
+        Shown {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            locked: self.lock.is_some(),
+            started: self.started,
+            created: self.created,
+            opens: self.product.name.clone(),
+            chairs: self.seats,
+            players: self
+                .players
+                .iter()
+                .map(|player| player.as_ref().map(|player| player.account.clone()))
+                .collect(),
         }
     }
 

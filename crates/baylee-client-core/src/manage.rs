@@ -11,7 +11,7 @@ pub mod history;
 pub mod rows;
 pub mod say;
 
-pub use answers::{Acts, Barred, Kind, Live, Metrics, Overview, Role, Table};
+pub use answers::{Acts, Barred, Kind, Live, Metrics, Overview, Role, Stage, Table};
 pub use history::{Column, History};
 pub use rows::{GameRow, GameSort, Place, PlayerRow, PlayerSort, game_rows, player_rows};
 

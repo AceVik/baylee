@@ -5,6 +5,7 @@ use super::{
 use crate::{
     Lobby, LobbyState,
     blocks::{Block, Blocks},
+    closing::{ClosedTable, Closings},
     social::{Social, invites::Invite},
 };
 use baylee_cards::draft::{DraftAction, DraftPhase};
@@ -501,4 +502,36 @@ fn guests_open_no_more_than_half_of_the_drafts() {
     pods.extend((pods.len()..MAX_PODS).map(|_| table(false)));
     assert!(check_space(&pods, "new", true).is_err());
     assert!(check_space(&pods, "new", false).is_err());
+}
+
+/// An administrator takes a draft away: whoever sits in it reads why, nobody
+/// else does, and the matches it had begun are named to be ended with it.
+#[test]
+fn a_closed_draft_tells_its_players_and_names_its_matches() {
+    let host = Host::default();
+    let mut playing = complete(4);
+    playing.launched(0, "match".into(), 1);
+    let (id, name) = (playing.id.clone(), playing.shown().name);
+    let players: Vec<_> = playing.shown().players.into_iter().flatten().collect();
+    let other = pod(2);
+    let left = other.id.clone();
+    host.pods.lock().extend([playing, other]);
+
+    let closings = Closings::default();
+    assert_eq!(host.seats(&id, &players[0]), Some(true));
+    assert_eq!(host.seats(&id, "stranger"), Some(false));
+    assert_eq!(host.close("no-such-draft", "x", &closings), None);
+    let games = host.close(&id, "a rule dispute", &closings);
+    assert_eq!(games, Some(vec!["match".to_owned()]), "each match once");
+    assert_eq!(host.seats(&id, &players[0]), None, "it is gone");
+    let told = ClosedTable {
+        id,
+        name,
+        reason: "a rule dispute".into(),
+    };
+    for player in &players {
+        assert_eq!(closings.of(player), std::slice::from_ref(&told));
+    }
+    assert!(closings.of("stranger").is_empty());
+    assert_eq!(host.pods.lock()[0].id, left, "the other goes on");
 }

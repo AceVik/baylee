@@ -275,7 +275,8 @@ impl Lobby {
             }
             LobbyEvent::Games(mut listing) => {
                 let removed = self.removed_from(&listing.games);
-                if removed.is_some() {
+                let closed = self.hear_of_the_closed(&listing.closed);
+                if removed.is_some() || closed {
                     self.awaiting = None;
                     self.room_edit = None;
                     self.room_saving = false;
@@ -335,6 +336,9 @@ impl Lobby {
                 // The list so far was the one table's.
                 if let Some(table) = removed {
                     self.tell_refusal(Phrase::RemovedFromTable, &[&table]);
+                    return self.list();
+                }
+                if closed {
                     return self.list();
                 }
                 // Tables close while somebody is reading page three of them.

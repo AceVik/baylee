@@ -2,10 +2,11 @@
 
 use std::time::Duration;
 
-use super::answers::{Barred, Kind, Role, Seat};
-use super::rows::Place;
+use super::answers::{Barred, Kind, Role, Seat, Stage};
+use super::rows::{GameRow, Place};
 use crate::cachefill::words::span;
 use crate::i18n::{Lang, Phrase, ai_name};
+use crate::lobby::shelf::format_label;
 use crate::sizewords;
 
 /// A share of something as a percentage: "7 %", "0.4 %".
@@ -107,8 +108,74 @@ pub fn kind(lang: Lang, kind: Kind) -> &'static str {
         Kind::Challenge => Phrase::ManageKindChallenge,
         Kind::Tower => Phrase::ManageKindTower,
         Kind::Lab => Phrase::ManageKindLab,
+        Kind::Draft => Phrase::StepDraft,
     }
     .text(lang)
+}
+
+/// How far a table is that is not being played.
+#[must_use]
+pub fn stage(lang: Lang, stage: Stage) -> Option<&'static str> {
+    match stage {
+        Stage::Waiting => Some(Phrase::RoomWaiting.text(lang)),
+        Stage::Drafting => Some(Phrase::ManageDrafting.text(lang)),
+        Stage::Playing => None,
+    }
+}
+
+/// A table in one line: who sits there and what is still free, who opened it,
+/// what is played, how one gets in, and since when.
+#[must_use]
+pub fn about(lang: Lang, row: &GameRow) -> String {
+    let playing = row.stage == Stage::Playing;
+    let free = row.seats.iter().filter(|seat| seat.free()).count();
+    let there: Vec<String> = row
+        .seats
+        .iter()
+        .filter(|seat| playing || !seat.free())
+        .map(|seat| sitter(lang, seat))
+        .collect();
+    let mut about = vec![there.join(", ")];
+    if !playing {
+        if free > 0 {
+            about.push(Phrase::ManageFreeChairs.fill(lang, &[&free.to_string()]));
+        }
+        if let Some(host) = &row.host {
+            about.push(Phrase::ManageHostIs.fill(lang, &[host]));
+        }
+        let formats = row.formats.iter().map(|key| format_label(lang, key));
+        about.push(formats.collect::<Vec<_>>().join(", "));
+        about.extend(row.opens.clone());
+        if row.locked {
+            about.push(Phrase::PlayPassword.text(lang).to_owned());
+        }
+        if row.rematch {
+            about.push(Phrase::PlayRematch.text(lang).to_owned());
+        }
+    }
+    if let Some(age) = row.age {
+        let since = if playing {
+            Phrase::ManageAge
+        } else {
+            Phrase::ManageOpenFor
+        };
+        about.push(since.fill(lang, &[&duration(lang, age)]));
+    }
+    if row.spectators > 0 {
+        about.push(Phrase::SpectatorCount.fill(lang, &[&row.spectators.to_string()]));
+    }
+    about.retain(|part| !part.is_empty());
+    about.join(" · ")
+}
+
+/// Why a table at `stage` cannot be closed.
+#[must_use]
+pub fn unclosed(lang: Lang, stage: Stage, why: Barred) -> &'static str {
+    if stage != Stage::Playing && why == Barred::NotPlaying {
+        Phrase::ManageBarWaits.text(lang)
+    } else {
+        barred(lang, why)
+    }
 }
 
 /// Why something cannot be done at a table.
@@ -137,14 +204,20 @@ pub fn place(lang: Lang, place: &Place) -> String {
     }
 }
 
-/// Who sits in a chair: a person's handle, the house AI by its strength, or
-/// the word for a ranked player, whom their host knows by no name.
+/// Who sits in a chair: a person's handle, a model's name, the house AI by its
+/// strength, or the word for a ranked player, whom their host knows by no name.
 #[must_use]
 pub fn sitter(lang: Lang, seat: &Seat) -> String {
-    if let Some(ai) = seat.ai.as_deref().filter(|_| seat.kind == "ai") {
-        return ai_name(lang, ai).map_or_else(|| ai.to_owned(), str::to_owned);
+    if seat.kind == "ai" {
+        let ai = seat.ai.as_deref().unwrap_or_default();
+        return match ai_name(lang, ai) {
+            Some(name) => name.to_owned(),
+            None if ai.is_empty() => Phrase::SeatHouse.text(lang).to_owned(),
+            None => ai.to_owned(),
+        };
     }
-    if let Some(name) = seat.player.as_ref().or(seat.bridge.as_ref()) {
+    let model = seat.hosted.as_ref().map(|hosted| &hosted.label);
+    if let Some(name) = seat.player.as_ref().or(seat.bridge.as_ref()).or(model) {
         return name.clone();
     }
     let ranked = seat

@@ -22,6 +22,10 @@ use crate::ui_button::UiButton;
 /// out of it.
 pub(super) const WORDS_MAX_HEIGHT: f32 = 96.0;
 
+/// The same for what the lobby itself says, which may carry an administrator's
+/// reason of 200 characters and has no buttons under it: twelve lines.
+pub(super) const SAID_MAX_HEIGHT: f32 = 232.0;
+
 /// What a conversation is called: the other's name, the group's, the tab's.
 pub(crate) fn conversation(machine: Option<&Social>, conv: &ConvId, lang: Lang) -> String {
     let named = machine.and_then(|m| match conv {
@@ -92,11 +96,15 @@ pub(super) fn draw(
         What::Table(news) => words(commands, kit, &news.sentence(lang)),
         What::Ranked => words(commands, kit, Phrase::RankedOpponentWaiting.text(lang)),
     };
+    let ceiling = match &item.what {
+        What::Said(..) => SAID_MAX_HEIGHT,
+        _ => WORDS_MAX_HEIGHT,
+    };
     let body = commands
         .spawn(Node {
             width: Val::Percent(100.0),
             min_width: px_fixed(0.0),
-            max_height: kit.m.px(WORDS_MAX_HEIGHT),
+            max_height: kit.m.px(ceiling),
             overflow: Overflow::clip(),
             ..default()
         })

@@ -1,4 +1,4 @@
-use super::card::WORDS_MAX_HEIGHT;
+use super::card::{SAID_MAX_HEIGHT, WORDS_MAX_HEIGHT};
 use super::*;
 use crate::ui_button::{UiButton, testing};
 use baylee_client_core::social::{ChatPhrase, ConvId};
@@ -88,6 +88,33 @@ fn the_words_have_a_ceiling_and_clip_below_it() {
         "{:?}",
         node.max_height
     );
+    assert_eq!(node.overflow, Overflow::clip());
+}
+
+/// What the lobby says may be an administrator's reason, which is read to its
+/// end: it has room for twelve lines, and a ceiling all the same.
+#[test]
+fn what_the_lobby_says_has_room_for_a_reason() {
+    let mut app = app();
+    let said = "a table was closed. ".repeat(17);
+    app.world_mut().resource_mut::<Notices>().lane.file(
+        About::Trouble,
+        What::Said(Tone::Refusal, said.clone()),
+        false,
+    );
+    app.update();
+    let world = app.world_mut();
+    let words = world
+        .query::<(&Text, &ChildOf)>()
+        .iter(world)
+        .find_map(|(text, of)| (text.0 == said).then_some(of.parent()))
+        .expect("the words");
+    let node = world.get::<Node>(words).expect("their box");
+    let Val::Px(high) = node.max_height else {
+        panic!("a ceiling: {:?}", node.max_height)
+    };
+    let five_lines = WORDS_MAX_HEIGHT * (high / SAID_MAX_HEIGHT);
+    assert!(high >= five_lines * 12.0 / 5.0, "{high}");
     assert_eq!(node.overflow, Overflow::clip());
 }
 

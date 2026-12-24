@@ -5,7 +5,8 @@
 //! It is a door of its own and smaller than the console's (`admin.rs`), which
 //! stays on its loopback listener as it was: `/admin/…` on the public port
 //! names nothing. Here are the counts, who is here and at which table, the
-//! last hour's measurements, ending a running game and following one unseen.
+//! last hour's measurements, ending a running game, closing a waiting table
+//! or a draft, and following a game unseen.
 //! Accounts, bans, card blocks, who may come in, the link to Central, model
 //! keys and terms are not here, and nothing here reads a hand, a chat line or
 //! an address.
@@ -311,13 +312,13 @@ async fn proven(
     }
 }
 
-/// Whether Central and this gateway mean the same match by `game`, or both none.
+/// Whether Central and this gateway mean the same match by a game, or both none:
+/// `here` is the match it is for this gateway.
 ///
 /// The chairs of a ranked match have pseudonyms here, so only Central knows
 /// whether the administrator plays in it, and it gives a player of the match no
 /// word. One that does not name the match says nothing about that.
-fn same_match(game: &crate::lobby::LobbyGame, word: &Word) -> Result<(), Refusal> {
-    let here = game.ranked.as_ref().map(|ranked| ranked.id.into_bytes());
+fn same_match(here: Option<[u8; 16]>, word: &Word) -> Result<(), Refusal> {
     if here == word.ranked_match {
         Ok(())
     } else {
@@ -326,6 +327,11 @@ fn same_match(game: &crate::lobby::LobbyGame, word: &Word) -> Result<(), Refusal
             "Baylee Central did not confirm that you do not play in that ranked match",
         ))
     }
+}
+
+/// The ranked match `game` is, if it is one.
+fn ranked_match(game: &crate::lobby::LobbyGame) -> Option<[u8; 16]> {
+    game.ranked.as_ref().map(|ranked| ranked.id.into_bytes())
 }
 
 /// `GET /manage/overview`.
@@ -389,11 +395,17 @@ pub(crate) struct TableActs {
     /// may. `switched_off`: nobody may at this gateway (`BAYLEE_ADMIN_WATCH`).
     /// `before_update`: it started before the update that allows it.
     watch: Option<Barred>,
-    /// @description Why the caller may not end it; `null` when they may.
+    /// @description Why the caller may not end or close it; `null` when they
+    /// may. `not_playing` at a waiting table: it is no room of the lobby.
     close: Option<Barred>,
 }
 
-/// Why the administrator `account` may not end `game`; `None` when they may.
+/// Why the administrator `account` may not end `game`, or close it while it
+/// waits; `None` when they may.
+///
+/// A waiting room of the lobby has nobody who could lose by it. A table of
+/// another kind that waits was made elsewhere, and whoever made it still counts
+/// on it.
 ///
 /// What ending one does to its players, by its kind:
 /// - a room of the lobby or a table of the lab: nobody wins or loses;
@@ -403,7 +415,8 @@ pub(crate) struct TableActs {
 /// - an Adventure encounter and a Tower run: the player would lose what they
 ///   carry through it, so neither is ended from here.
 fn close_barred(game: &crate::lobby::LobbyGame, account: &str) -> Option<Barred> {
-    if game.state != crate::lobby::LobbyState::Playing {
+    let playing = game.state == crate::lobby::LobbyState::Playing;
+    if !playing && !crate::moderation::waiting_room(game) {
         Some(Barred::NotPlaying)
     } else if unseen::seated(game, account) {
         Some(Barred::Seated)
@@ -446,6 +459,7 @@ async fn live(
     let (live, more) = state.manage.live.or((), read).await?;
     let account = admin.live.account();
     let watching = state.manage.watching;
+    let drafting = state.drafts.at(account);
     let acts = {
         let lobby = state.lobby.lock();
         live.tables
@@ -453,6 +467,11 @@ async fn live(
             .map(|table| {
                 let game = lobby.games.get(&table.id);
                 let gone = Some(Barred::NotPlaying);
+                let close = if table.kind == TableKind::Draft {
+                    (drafting.as_ref() == Some(&table.id)).then_some(Barred::Seated)
+                } else {
+                    game.map_or(gone, |game| close_barred(game, account))
+                };
                 TableActs {
                     id: table.id.clone(),
                     watch: if watching {
@@ -460,7 +479,7 @@ async fn live(
                     } else {
                         Some(Barred::SwitchedOff)
                     },
-                    close: game.map_or(gone, |game| close_barred(game, account)),
+                    close,
                 }
             })
             .collect()
@@ -552,16 +571,20 @@ struct ManageClose {
     token: Zeroizing<String>,
 }
 
-/// `POST /manage/games/{id}/close {"reason","token"}`: ends a running game.
+/// `POST /manage/games/{id}/close {"reason","token"}`: ends a running game or
+/// closes a waiting table.
 ///
 /// @route POST /manage/games/{id}/close
 /// @scope public
-/// @summary End a running game, as its gateway's administrator
-/// @description Ends a running game the way `POST /admin/games/{id}/close`
-/// does: through its engine, every seat told why, nobody winning or losing. A
-/// ranked match ended so has no result and moves no rating, and the attempt at
+/// @summary End a running game or close a waiting table, as its gateway's administrator
+/// @description Closes a table the way `POST /admin/games/{id}/close` does. A
+/// running game ends through its engine, every seat told why, nobody winning or
+/// losing. A waiting room of the lobby and a draft are gone at once, and whoever
+/// sat there reads why in the lobby's listing (`closed`); the matches a draft's
+/// players are in end with it. A ranked match ended so has no result and moves no rating, and the attempt at
 /// a challenge becomes void and counts for nothing. An Adventure encounter and a
-/// Tower run are not ended from here: the player would lose by it. Asked for with a
+/// Tower run are not ended from here: the player would lose by it. A waiting table
+/// of any other kind than a room is not closed. Asked for with a
 /// token Central signed at that moment, so an administrator whose account was
 /// disabled or signed out everywhere cannot. Whoever sits at the table cannot
 /// end it from here, a player of a ranked match gets no such token for it, and
@@ -569,14 +592,14 @@ struct ManageClose {
 /// with the administrator's account at Central.
 /// @tag Administration
 /// @security bearer
-/// @path-param id: String "The game's id"
+/// @path-param id: String "The game's id, or the draft's"
 /// @body `$ManageClose`
-/// @return 202: "The game ended by this order"
+/// @return 202: "The table was closed, or the game ended, by this order"
 /// @return 400: `$ErrorBody` "Not an order to close (an unknown field included), or no reason, one over 200 characters or of two lines"
 /// @return 401: `$ErrorBody` "The bearer is no administrator's session, or Central's last word on it is older than 15 minutes"
 /// @return 403: `$ErrorBody` "A browser's request, or the token is not for this session, this act and this game, is older than 30 seconds, was used before, or was refused; or Central did not say that the caller does not play in this ranked match"
 /// @return 404: `$ErrorBody` "No such table"
-/// @return 409: `$ErrorBody` "The table is not being played, the game ended by its rules before the order came, another order for it is on its way, the caller sits at it, two hosts run it, or it is an Adventure encounter or a Tower run"
+/// @return 409: `$ErrorBody` "The table is neither being played nor a waiting room, the game ended by its rules before the order came, another order for it is on its way, the caller sits at it, two hosts run it, or it is an Adventure encounter or a Tower run"
 /// @return 413: "The body is over 4 KiB"
 /// @return 429: `$ErrorBody` "As for a read, or more than ten games followed or ended in a minute"
 /// @return 503: `$ErrorBody` "The gateway's database or Central's keys are unavailable"
@@ -595,14 +618,18 @@ async fn close(
     })?;
     let reason = crate::moderation::reason_of(&order.reason, crate::moderation::MAX_CLOSE_REASON)?;
     let word = proven(&state, &admin, &order.token, Act::Close, &game_id).await?;
-    let why = {
+    let account = admin.live.account();
+    let why = if let Some(seated) = state.drafts.seats(&game_id, account) {
+        same_match(None, &word)?;
+        seated.then_some(Barred::Seated)
+    } else {
         let lobby = state.lobby.lock();
         let game = lobby
             .games
             .get(&game_id)
             .ok_or_else(|| err(StatusCode::NOT_FOUND, "no such table"))?;
-        same_match(game, &word)?;
-        close_barred(game, admin.live.account())
+        same_match(ranked_match(game), &word)?;
+        close_barred(game, account)
     };
     if let Some(why) = why {
         return Err(err(StatusCode::CONFLICT, why.saying()));
@@ -680,7 +707,7 @@ async fn watch(
     {
         let lobby = state.lobby.lock();
         if let Some(game) = lobby.games.get(&game_id) {
-            same_match(game, &word)?;
+            same_match(ranked_match(game), &word)?;
         }
         unseen::room(&lobby, &game_id, admin.live.account())?;
     }
@@ -713,6 +740,25 @@ mod tests {
         for typo in ["no", "0", "false", "Off"] {
             assert!(watching(Some(typo)).is_err(), "{typo}");
         }
+    }
+
+    /// A room that waits may be closed by whoever does not sit there; what else
+    /// waits may not, and nothing that is over.
+    #[test]
+    fn only_a_room_is_closed_while_it_waits() {
+        let close = |change: &dyn Fn(&mut LobbyGame)| {
+            let mut game = LobbyGame::blank("waiting".into(), 0);
+            game.seats = vec![crate::lobby::LobbySeat::open(0)];
+            change(&mut game);
+            close_barred(&game, "admin")
+        };
+        assert_eq!(close(&|_| ()), None);
+        assert_eq!(close(&|game| game.parent = Some("before".into())), None);
+        let sits = |game: &mut LobbyGame| game.seats[0].account_id = Some("admin".into());
+        assert_eq!(close(&sits), Some(Barred::Seated));
+        let kept = Some(Barred::NotPlaying);
+        assert_eq!(close(&|game| game.challenge = Some([1; 16])), kept);
+        assert_eq!(close(&|game| game.state = LobbyState::Over), kept);
     }
 
     /// A Tower run and an Adventure encounter would cost their player what they

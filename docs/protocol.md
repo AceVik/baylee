@@ -4814,7 +4814,7 @@ refuses is answered before its body is read.
 | `GET /admin/accounts/{id}` | one account, below; `404` for none, `400` for an id that is not a UUID |
 | `DELETE /admin/accounts/{id}` | deletes the account as `DELETE /account` does; §"Acting on an account" |
 | `PUT /admin/accounts/{id}/ban` | `{"reason", "until"?}`: bans it; `DELETE` the same path lifts the ban; §"Acting on an account" |
-| `POST /admin/games/{id}/close` | `{"reason"}`: ends a running game through its engine; `202`; §"Acting on a game" |
+| `POST /admin/games/{id}/close` | `{"reason"}`: ends a running game through its engine, or closes a waiting room or a draft (§"Closing a waiting table"); `202`; §"Acting on a game" |
 | `GET /admin/cards/search?q=` | `{"cards": [{"index", "name", "type_line", "mana_cost", "coverage", "scryfall_id", "blocked"}]}`: the pool's cards whose English name holds `q` (any case) or whose index is `q`, those starting with it first, then by name, at most 25; `blocked` is `null` or the block in force (§"Blocked cards"); an empty `q` finds nothing, one over 100 characters is `400` |
 | `GET /admin/cards/blocks` | every card block made, newest first: `[{"id", "index", "name", "reason", "created_at", "created_by", "until", "lifted_at", "lifted_by", "state"}]`, `state` `active`, `expired` (its `until` passed) or `lifted` |
 | `POST /admin/cards/blocks` | `{"index", "reason", "until"?}`: blocks a card of the pool. `reason` 1–200 characters after trimming, one line; `until` RFC 3339, in the future and at most ten years ahead, absent or `null` for a block without an end; unknown fields `400`. `201` with the block as listed; `404` for an index the pool has not; `409` when the card already has a block in force (lift it first) |
@@ -4981,9 +4981,14 @@ confirmed), a deck's cards or a record's bytes (`baylee_db::console`).
   Also `since` for a player (when their first socket of this visit opened;
   absent for somebody who is only seated) and `watching` (the games they watch
   as spectators); for a table its `kind` (`room`, `ranked`, `adventure`,
-  `challenge`, `tower` or `lab`), `started_at` and `spectators`; for an agent
+  `challenge`, `tower`, `lab` or `draft`), `started_at`, `spectators`, the
+  `formats` it admits (Scryfall's keys; empty for any) and what a draft `opens`;
+  for an agent
   the machine's `cores`, `cpu`, `mem_total` and `mem_used`. `since` is kept in
   memory for as long as the visit lasts and nowhere else.
+  Drafts are among the tables from 0.5.1 on, with the draft's id: `state` is
+  `waiting` until it begins and `drafting` from then on, and the matches of its
+  players are running games beside it.
 - `GET /admin/accounts`: `{"total", "online", "accounts": [{"id",
   "username", "display_name", "tag", "handle", "guest", "created_at",
   "has_email", "confirmed", "lang", "terms_version",
@@ -5026,8 +5031,8 @@ the service as the keyed pseudonym only, and no route of the service turns
 it back into an account (the gateway's operator, who holds the key, can). Every act is a change, so it names its admin
 (`X-Baylee-Admin`) and is an audit line on `baylee_gateway::audit`:
 `action=account.ban` (with `until` and whether it is a guest),
-`account.unban`, `account.delete` or `game.close`, the admin and the
-account's or game's id; **never a token or a ban's reason**, which may name a
+`account.unban`, `account.delete`, `game.close`, `table.close` (a waiting room)
+or `draft.close`, the admin and the account's, game's or draft's id; **never a token or a ban's reason**, which may name a
 person. There is no password to reset: accounts are Baylee Central's. A domain refusal is `400`, `404`
 or `409`, never `403`, which the feedback service reads as its token
 refused.
@@ -5079,7 +5084,7 @@ owner hands that player a new client.
 `POST /admin/games/{id}/close {"reason"}` (1–200 characters, one line)
 ends a running game the way games end, through its engine and never by a
 process killed by hand: `404` for no such table, `409` for one that is
-not being played. The gateway sends the game's engine
+neither being played nor one §"Closing a waiting table" closes. The gateway sends the game's engine
 `CloseGame { game_id, reason }` (envelope field 38, engine link only). The
 engine (`EngineRunner::close`) sends every attached seat and the
 spectators `GameClosed { reason }` (field 39), the rest of the record as
@@ -5104,6 +5109,40 @@ the end screen's way back to the lobby. `PROTOCOL_VERSION` does not move,
 as it did not for `AiLog`: a client or engine from before these messages
 decodes an envelope with no message and passes over it (that client sees
 its table's socket go quiet and the game marked over in the lobby).
+
+### Closing a waiting table
+
+The same call closes a table that has no engine yet (owner, 24.12.2026;
+`crates/baylee-gateway/src/moderation.rs`): a waiting room of the lobby, a
+rematch room among them, and a draft, which goes by its own id. It takes the
+same reason, answers the same `202` and leaves an audit line of its own
+(`table.close`, `draft.close`), without the reason.
+
+- **At once.** The table is in no list any more, its invites are closed, and
+  joining, starting or picking there finds none. A seat bridge or a hosted model
+  in a chair is let go.
+- **A draft** goes whether it waits or is being drafted. The matches its players
+  are in by then end with it, each through its engine as above.
+- **What else waits is left alone** (`409`): a ranked match, a challenge, an
+  Adventure encounter, a Tower run and a table of the lab wait for what made
+  them. Such a table can be ended once it is being played, by the rules for its
+  kind.
+- **A start in the same moment** has one of two results, for both take the
+  lobby's lock. Either the room is closed and the start is refused, or the game
+  began and is ended as a running one. The table is closed after a `202` in both.
+  A start that fails afterwards does not bring a closed room back.
+
+### A table an administrator closed
+
+There is no socket to a waiting room, so the lobby's listing says it. For two
+minutes the listing of everybody who had a chair there, answered for a seat
+bridge there or was its host carries
+`closed`: `[{"id", "name", "reason"}]`, pushed or asked for. Nobody else's does,
+and it is absent when there is nothing to say. It is kept in memory only. The
+client tells its player each table once, gives up the chair it waited in and is
+back in the lobby. As with `removed`, it never concludes this from a table that
+is merely gone. An older gateway never says it, an older client passes over it,
+and `PROTOCOL_VERSION` does not move.
 
 ## Administration from the client
 
@@ -5159,7 +5198,7 @@ this gateway. Ten such acts a minute (`429`). Bodies are at most
 | `GET /manage/overview` | `{"role", "stats"}`: as what the caller looks (`central` or `gateway`) and the numbers of `GET /admin/stats` |
 | `GET /manage/live` | `GET /admin/live` for at most 1000 people and 500 tables (waiting rooms and the newest games first), `more_players` and `more_tables` with how many it leaves out, and `acts`: `[{"id", "watch", "close"}]`, for each table why the caller may not follow or end it, `null` where they may: `switched_off`, `not_playing`, `starting`, `before_update`, `seated`, `two_hosts`, `own_rules` |
 | `GET /manage/metrics?since=&game=` | `GET /admin/metrics`, without the games' columns unless one is named; `now` lists the newest 500 games and `more_games` counts the others |
-| `POST /manage/games/{id}/close` | `{"reason", "token"}`: ends it as §"Acting on a game" says; `202`; `404`, `409` as there, and `409` for a game the caller has a chair in, an Adventure encounter and a Tower run |
+| `POST /manage/games/{id}/close` | `{"reason", "token"}`: ends it as §"Acting on a game" says, or closes it as §"Closing a waiting table" does; `202`; `404`, `409` as there, and `409` for a table the caller has a chair in, an Adventure encounter and a Tower run |
 | `POST /manage/games/{id}/watch` | `{"token"}`: `{"ticket", "expires_in"}` for §"Watching as an administrator" |
 
 One reading of the lobby or of the measurements answers everybody who asks
@@ -5171,6 +5210,8 @@ list once a second.
 
 | kind | from the client | what becomes of it |
 | --- | --- | --- |
+| a waiting room, a rematch room, a draft | yes | it is gone, and whoever sat there reads why |
+| any other table that waits | no (`not_playing`) | what made it still counts on it |
 | a room, a table of the lab | yes | nobody wins or loses |
 | a ranked match | yes, where one host runs it | it has no result, and Central voids it within two minutes; nobody's rating moves |
 | a Daily or Weekly challenge | yes | the engine reports it `VOID`, not `ABANDONED`, and Central counts a void attempt as none |
@@ -5187,7 +5228,8 @@ match by the game's id, signs neither act for one of its two players
 match's name, and one that names a match only for a ranked game (`403`).
 
 **Audit.** Ending a game is a line on `baylee_gateway::audit` with
-`action=game.close`, the game and `admin=<the account's id at Central>`, never
+`action=game.close` (`table.close` for a waiting room, `draft.close` for a
+draft), the game and `admin=<the account's id at Central>`, never
 the reason. Reading is not logged, and neither is following a game (owner,
 18.12.2026: reading by administrators is not logged, changes are).
 

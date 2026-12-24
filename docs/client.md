@@ -5727,7 +5727,9 @@ when the lane stands back is pure (`client_core::notices`).
   about the same takes the first one's place, with a count in the head. It
   stands 12 s, or until it is answered where it asks something. A press on it
   leads there, and so does the bell's line about it; its cross takes away
-  that card, named by its number, never by its place.
+  that card, named by its number, never by its place. Its words stand five lines
+  high at most, so that no sender makes a taller card; what the lobby itself says
+  has twelve, for an administrator's reason is read to its end.
 - **The table's own chat** has no card in a game. It comes up as a speech bubble
   at the tray's chat button (`notices/bubble.rs`): who, and the words on up to
   two lines. It stands 5 s, longer under the pointer; a further line takes its

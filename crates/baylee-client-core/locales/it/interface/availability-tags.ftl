@@ -36,6 +36,8 @@ RemovePlayerHint = Il posto si libera. La persona viene avvisata e può sedersi 
 RemovePlayerGone = { $player } non è più a quel posto.
 # Arguments: table
 RemovedFromTable = L’host ha liberato il tuo posto a «{ $table }». Sei di nuovo nella lobby.
+# Arguments: table, reason
+TableClosedByAdmin = Un amministratore ha chiuso «{ $table }». Sei di nuovo nella lobby. Motivo: { $reason }
 FormatCommander = Commander
 FormatFreeform = Libero
 FormatMixed = Misto

@@ -332,7 +332,10 @@ export interface LiveSeat {
 export interface LiveTable {
   id: string;
   name: string;
-  state: "waiting" | "playing";
+  /** `drafting`: a draft that has begun. */
+  state: "waiting" | "drafting" | "playing";
+  /** Absent from a gateway before 0.5.0. */
+  kind?: "room" | "ranked" | "adventure" | "challenge" | "tower" | "lab" | "draft";
   host: string | null;
   host_id: string | null;
   created_at: string;
