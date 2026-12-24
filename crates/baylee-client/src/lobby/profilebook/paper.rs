@@ -17,7 +17,6 @@ use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
 
 /// The ribbon, grey satin that takes the league's colour.
-const RIBBON_PICTURE: &str = "scenes/lobby/book-ribbon.webp";
 /// The leather of a bookmark that is not open, and the ink on it.
 const LEATHER: Color = Color::srgb(0.420, 0.227, 0.149);
 const LEATHER_DARK: Color = Color::srgb(0.305, 0.156, 0.098);
@@ -185,18 +184,7 @@ pub(super) fn ribbon(c: &mut Commands, root: Entity, mount: &Mount, metal: Optio
             Pickable::IGNORE,
         ))
         .id();
-    c.queue(move |world: &mut World| {
-        let image = world
-            .get_resource::<AssetServer>()
-            .map(|server| server.load::<Image>(RIBBON_PICTURE));
-        if let (Some(image), Ok(mut node)) = (image, world.get_entity_mut(node)) {
-            node.insert(ImageNode {
-                image,
-                color: metal.unwrap_or(RIBBON_RED),
-                ..default()
-            });
-        }
-    });
+    super::art::into(c, node, super::art::RIBBON, metal.unwrap_or(RIBBON_RED));
 }
 
 /// A bookmark: which chapter it opens, and whether it is the open one.

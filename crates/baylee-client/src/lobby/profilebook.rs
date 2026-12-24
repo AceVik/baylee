@@ -10,6 +10,7 @@
 //! What only a native account knows is told by `ranked_profile` ([`Told`]),
 //! and asked of it ([`Ask`]).
 
+mod art;
 pub(crate) mod facts;
 pub(crate) mod keys;
 mod ladder;
@@ -479,10 +480,12 @@ pub(super) fn install(app: &mut App) {
     app.init_resource::<Reading>()
         .init_resource::<Told>()
         .init_resource::<StagedFacts>()
+        .init_resource::<art::Art>()
         .add_message::<Ask>()
         .add_systems(
             Update,
             (
+                art::fetch,
                 follow.in_set(Read),
                 act,
                 keys::keys,
@@ -492,6 +495,7 @@ pub(super) fn install(app: &mut App) {
                 rise,
                 point,
                 settle_focus,
+                art::arrive,
             )
                 .chain()
                 .after(super::home::Measured)
@@ -507,6 +511,7 @@ fn follow(
     state: Option<Res<LobbyState>>,
     told: Res<Told>,
     staged: Res<StagedFacts>,
+    (art, server): (Res<art::Art>, Option<Res<AssetServer>>),
     prefs: Option<Res<crate::prefs::Prefs>>,
     update: Option<Res<crate::update::UpdateNotice>>,
     windows: Query<&Window, With<bevy::window::PrimaryWindow>>,
@@ -553,6 +558,8 @@ fn follow(
         (None, Some(fit)) => (Some(Mount::spread(Kind::Home, &fit, dense)), String::new()),
         (None, None) => (None, String::new()),
     };
+    // It opens once it has its paper.
+    let mount = mount.filter(|_| server.is_none_or(|server| art.ready(&server)));
     if mount.is_none() {
         // Behind a page that was opened out of it the book stays open where
         // it was.

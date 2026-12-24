@@ -59,14 +59,7 @@ fn drawing(c: &mut Commands, pen: &Pen, row: Entity, medal: &Medal, at: (f32, f3
         return;
     }
     let art = pen.art(c, row, (x, y, side * 0.92), ());
-    c.queue(move |world: &mut World| {
-        let image = world
-            .get_resource::<AssetServer>()
-            .map(|server| server.load::<Image>(BEETLE));
-        if let (Some(image), Ok(mut art)) = (image, world.get_entity_mut(art)) {
-            art.insert(ImageNode::new(image));
-        }
-    });
+    super::art::into(c, art, BEETLE, Color::WHITE);
 }
 
 /// How wide a medal's disc is, as a share of its drawing.
