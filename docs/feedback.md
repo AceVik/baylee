@@ -1082,7 +1082,7 @@ the browser never sees:
 | `GET /ui/api/admin/accounts/{id}` | the gateway's `GET /admin/accounts/{id}`; `400` for an id that is not a UUID |
 | `DELETE /ui/api/admin/accounts/{id}` | the gateway's `DELETE /admin/accounts/{id}`: the account deleted as its player's own deletion does (beta.8) |
 | `PUT /ui/api/admin/accounts/{id}/ban` | `{"reason", "until"?}`, read into those two fields and written out again; `DELETE` the same path lifts the ban (beta.8) |
-| `POST /ui/api/admin/games/{id}/close` | `{"reason"}`: the gateway ends the running game through its engine; `202` (beta.8) |
+| `POST /ui/api/admin/games/{id}/close` | `{"reason"}`: the gateway ends the running game through its engine, or closes the waiting room or draft; `202` (beta.8) |
 | `GET /ui/api/admin/cards/search?q=` | the gateway's `GET /admin/cards/search`; `q` is read and written out again (anything else `400`) |
 | `GET /ui/api/admin/cards/blocks` | every card block, newest first, as the gateway lists them |
 | `POST /ui/api/admin/cards/blocks` | `{"index", "reason", "until"?}` (`until` RFC 3339; absent for no end); `201` with the block; `409` when the card is blocked already |
@@ -1143,7 +1143,8 @@ the browser never sees:
   the button wakes; then back to the list). The page shows a ban in force
   with its end, its admin and its reason, and a reset still to be finished.
   A running table on Live has **End game** (a reason, prefilled, shown to
-  the players; asks in its dialog). Every dialog is the browser's own
+  the players; asks in its dialog), a waiting room and a draft **Close
+  table**, and any other table that waits says why it has neither. Every dialog is the browser's own
   `<dialog>`: focus held inside, Escape cancels.
 
 #### Hosted models (`/ui/api/admin/llm/…`)

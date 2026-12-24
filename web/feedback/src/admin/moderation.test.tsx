@@ -329,10 +329,11 @@ describe("on the admin pages", () => {
       ready: true,
       team: null,
     };
-    const table = (id: string, name: string, state: "waiting" | "playing") => ({
+    const table = (id: string, name: string, state: "waiting" | "playing", kind = "room") => ({
       id,
       name,
       state,
+      kind,
       host: "Alice#0001",
       host_id: ID,
       created_at: "2026-10-08T11:55:00Z",
@@ -350,21 +351,28 @@ describe("on the admin pages", () => {
             body: {
               at: "2026-10-08T12:00:00Z",
               players: [],
-              tables: [table("g1", "Kitchen table", "playing"), table("g2", "Porch", "waiting")],
+              tables: [
+                table("g1", "Kitchen table", "playing"),
+                table("g2", "Porch", "waiting"),
+                table("g3", "Bench", "waiting", "lab"),
+              ],
               agents: [],
             },
           }
-        : call.url === "/ui/api/admin/games/g1/close"
+        : call.url.endsWith("/close")
           ? { status: 202 }
           : undefined,
     );
     const user = userEvent.setup();
     render(<Admin lang="en" section="live" />);
     const tables = await screen.findAllByTestId("table");
-    expect(tables).toHaveLength(2);
+    expect(tables).toHaveLength(3);
     const playing = tables.find((t) => t.textContent?.includes("Kitchen table")) as HTMLElement;
     const waiting = tables.find((t) => t.textContent?.includes("Porch")) as HTMLElement;
     expect(within(waiting).queryByRole("button", { name: "End game" })).toBeNull();
+    const kept = tables.find((t) => t.textContent?.includes("Bench")) as HTMLElement;
+    expect(within(kept).queryByRole("button")).toBeNull();
+    expect(kept.textContent).toContain("can only be ended once it is being played");
     await user.click(within(playing).getByRole("button", { name: "End game" }));
     await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "End game" }));
     await waitFor(() => {
@@ -377,5 +385,14 @@ describe("on the admin pages", () => {
         body: { reason: "Ended by an admin" },
       }),
     );
+    // A room that waits is closed the same way.
+    await user.click(within(waiting).getByRole("button", { name: "Close table" }));
+    const question = screen.getByRole("alertdialog");
+    expect(question.textContent).toContain("everyone at the table reads why");
+    await user.click(within(question).getByRole("button", { name: "Close table" }));
+    await waitFor(() => {
+      expect(changes(calls)).toHaveLength(2);
+    });
+    expect(changes(calls)[1]).toEqual(expect.objectContaining({ url: "/ui/api/admin/games/g2/close" }));
   });
 });
