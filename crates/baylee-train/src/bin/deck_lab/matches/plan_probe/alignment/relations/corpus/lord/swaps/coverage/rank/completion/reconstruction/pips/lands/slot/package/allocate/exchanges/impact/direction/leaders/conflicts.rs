@@ -3,21 +3,40 @@
 use super::{BTreeMap, CardIndex, Contrast, Direction, Effect, Ordering};
 use std::collections::BTreeSet;
 
-#[derive(Default)]
+mod reverse;
+
+#[derive(Debug, PartialEq, Eq)]
+enum Gap {
+    Outside,
+    ZeroValue,
+    Unconfirmed,
+    StaticOnly,
+    StaticUnconfirmed,
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
 struct Zone {
     gains: BTreeSet<CardIndex>,
     losses: BTreeSet<CardIndex>,
     // Missing either a confirmed comparison or the two draw windows.
     // This also records cards outside the spell model, including lands.
-    incomplete: BTreeSet<CardIndex>,
+    incomplete: BTreeMap<CardIndex, Gap>,
 }
 
 impl Zone {
     fn read(rows: &BTreeMap<CardIndex, Effect>) -> Self {
         let mut zone = Self::default();
         for (&id, effect) in rows {
-            if !matches!(effect, Effect::Measured { .. }) {
-                zone.incomplete.insert(id);
+            let gap = match effect {
+                Effect::Outside => Some(Gap::Outside),
+                Effect::ZeroValue => Some(Gap::ZeroValue),
+                Effect::Unconfirmed => Some(Gap::Unconfirmed),
+                Effect::StaticOnly(None) => Some(Gap::StaticUnconfirmed),
+                Effect::StaticOnly(Some(_)) => Some(Gap::StaticOnly),
+                Effect::Measured { .. } => None,
+            };
+            if let Some(reason) = gap {
+                zone.incomplete.insert(id, reason);
             }
             let (reserve, draws) = match *effect {
                 Effect::Measured { reserve, draws } => (reserve, draws),
@@ -52,6 +71,7 @@ impl Zone {
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
 struct Conflicts {
     main: Zone,
     command: Zone,
@@ -86,8 +106,11 @@ mod tests {
         assert!(c.main.between_cards() && !c.main.within_card());
         assert_eq!(c.main.gains, BTreeSet::from([BOLT]));
         assert_eq!(c.main.losses, BTreeSet::from([COUNTERSPELL]));
-        assert_eq!(c.main.incomplete, BTreeSet::from([WASTES]));
-        assert_eq!(c.command.incomplete, BTreeSet::from([NIV]));
+        assert_eq!(c.main.incomplete, BTreeMap::from([(WASTES, Gap::Outside)]));
+        assert_eq!(
+            c.command.incomplete,
+            BTreeMap::from([(NIV, Gap::StaticOnly)])
+        );
         assert_eq!(c.command.losses, BTreeSet::from([NIV]));
         assert!(c.main_gain_command_loss && !c.command_gain_main_loss);
         assert!(!c.command.between_cards() && !c.command.within_card());
@@ -119,21 +142,24 @@ mod tests {
 
     #[test]
     fn missing_observations_do_not_create_opposition() {
-        for partial in [
-            Effect::Outside,
-            Effect::ZeroValue,
-            Effect::Unconfirmed,
-            Effect::StaticOnly(None),
-            Effect::StaticOnly(Some(Ordering::Equal)),
+        for (partial, gap) in [
+            (Effect::Outside, Gap::Outside),
+            (Effect::ZeroValue, Gap::ZeroValue),
+            (Effect::Unconfirmed, Gap::Unconfirmed),
+            (Effect::StaticOnly(None), Gap::StaticUnconfirmed),
+            (Effect::StaticOnly(Some(Ordering::Equal)), Gap::StaticOnly),
         ] {
             let c = conflicts(&Contrast {
                 main: BTreeMap::from([(BOLT, partial)]),
                 command: BTreeMap::from([(NIV, Effect::StaticOnly(Some(Ordering::Greater)))]),
             });
-            assert_eq!(c.main.incomplete, BTreeSet::from([BOLT]));
+            assert_eq!(c.main.incomplete, BTreeMap::from([(BOLT, gap)]));
             assert!(c.main.gains.is_empty() && c.main.losses.is_empty());
             assert_eq!(c.command.gains, BTreeSet::from([NIV]));
-            assert_eq!(c.command.incomplete, BTreeSet::from([NIV]));
+            assert_eq!(
+                c.command.incomplete,
+                BTreeMap::from([(NIV, Gap::StaticOnly)])
+            );
             assert!(!c.main_gain_command_loss && !c.command_gain_main_loss);
         }
     }
