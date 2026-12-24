@@ -1,5 +1,6 @@
 //! Compare a single exchange within one proposed Commander list. Keep
-//! every leader separate from each main spell. No acceptance criterion.
+//! every leader separate from each main spell. The synthetic decision
+//! experiment is separate from the comparison and the surveys.
 use super::super::super::super::super::super::super::super::sources::{FirstCast, leaders};
 use super::super::{Alternative, Counts, Report, Rule, assess};
 use super::{CardIndex, Coverage, Direction, Result, Window, ensure};
@@ -10,6 +11,8 @@ use std::collections::BTreeMap;
 mod batch;
 #[cfg(test)]
 mod conflicts;
+#[cfg(test)]
+mod decision;
 mod windows;
 
 use windows::Draws;
