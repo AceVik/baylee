@@ -110,6 +110,13 @@ fn tally(input: &Cases) -> Result<Tally> {
     Ok(Tally::Choices(changes))
 }
 
+pub(super) fn pair_count(input: &Cases) -> Result<usize> {
+    Ok(match tally(input)? {
+        Tally::Abstained | Tally::Forced => 0,
+        Tally::Choices(changes) => changes.pairs,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::{Candidate, Counts, Rule, cases};

@@ -6,6 +6,7 @@ use super::super::{Counts, Exchange, Rule, assess};
 use super::{CardIndex, Direction, Menu, Result, classify, ensure};
 
 mod tally;
+mod trio;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Controls {
