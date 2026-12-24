@@ -4,6 +4,8 @@ use super::super::super::super::{Exchange, Neighborhood, generate};
 use super::{CardIndex, Contrast, Counts, Report, Result, Rule, assess, compare, ensure, leaders};
 use std::collections::BTreeSet;
 
+mod reach;
+
 #[derive(Debug, PartialEq, Eq)]
 enum Batch {
     Abstained,
