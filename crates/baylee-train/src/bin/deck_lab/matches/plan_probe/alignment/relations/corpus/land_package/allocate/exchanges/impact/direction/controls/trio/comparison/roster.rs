@@ -6,6 +6,7 @@ use super::{
 };
 use std::collections::BTreeSet;
 
+mod slots;
 mod usage;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
