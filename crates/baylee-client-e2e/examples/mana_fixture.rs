@@ -93,7 +93,8 @@ fn sit_down(client: &Client, gateway: &str) -> Result<()> {
     step(client, "Front(Submit)")?;
     // A house deck of its own: a guest starts with an empty shelf.
     step(client, "Header(Nav(1))")?;
-    step(client, "Decks(Tab(House))")?;
+    // An empty shelf offers the house's decks twice.
+    client.click_first("Decks(Tab(House))")?;
     // The row's sign and, pointed at, the facing page both take it.
     client.wait_for("the house's decks", Duration::from_secs(30), |s| {
         s.control("Decks(AddAndUse(0))").is_some()

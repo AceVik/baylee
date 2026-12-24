@@ -584,12 +584,12 @@ fn ranked_own_book_turns_and_opens_its_sheets() {
             s.shows("RANGLISTE") && !s.shows("Waldwache")
         })?;
         client.press(Key::named("Digit5"))?;
-        client.wait_until("the sheet with the games", |s| s.shows("Spielerprofil"))?;
-        capture(client, "own-book-games")?;
-        client.press(Key::named("Escape"))?;
-        client.wait_until("the sheet folded, the book still open", |s| {
-            !s.shows("Spielerprofil") && s.shows("Aussehen")
+        client.wait_until("the games", |s| {
+            !s.shows("RANGLISTE")
+                && (s.shows("Freie und private Tische stehen nicht in diesem Buch.")
+                    || s.shows("Noch keine gewertete Partie."))
         })?;
+        capture(client, "own-book-games")?;
         client.press(Key::named("Escape"))?;
         client.wait_until("the table again", |s| {
             !s.shows("Aussehen") && s.control("Hub(Book(Open))").is_some()
@@ -869,21 +869,39 @@ fn recorded_deck_across_views(client: &mut Client) -> Result<()> {
 fn capture_listed_deck(client: &mut Client, name: &str) -> Result<()> {
     client.hover(at(4., 4.))?;
     let list = client.settled()?;
-    let title = list.locate(&text("Sternenmeer"))?;
+    // The deck pointed at is named on the facing page too: the list is on the
+    // left.
+    let title = list
+        .nodes()
+        .iter()
+        .filter(|n| !n.hidden && n.text.as_deref() == Some("Sternenmeer"))
+        .map(|n| n.rect)
+        .min_by(|a, b| a.x.total_cmp(&b.x))
+        .ok_or_else(|| anyhow::anyhow!("{name}: Sternenmeer is not listed"))?;
     let (x, y) = title.centre();
+    let middle = list.window().centre().0;
     let pencil = list
         .controls()
         .iter()
-        .find(|c| c.press.starts_with("Decks(Edit(") && c.rect.y <= y && y <= c.rect.bottom())
+        .find(|c| {
+            c.press.starts_with("Decks(Edit(")
+                && c.rect.centre().0 < middle
+                && c.rect.y <= y
+                && y <= c.rect.bottom()
+        })
         .ok_or_else(|| anyhow::anyhow!("{name}: no way to edit the deck beside {title}"))?
         .press
         .clone();
-    client.click(at(x, y))?;
-    client.wait_until("the deck on the facing page", |s| {
+    let pointed = |s: &Screen| {
         s.controls()
             .iter()
             .any(|c| c.press == pencil && c.rect.contains(&title, 1.))
-    })?;
+    };
+    // A second click on a pointed row would open the editor.
+    if !pointed(&list) {
+        client.click(at(x, y))?;
+        client.wait_until("the deck on the facing page", pointed)?;
+    }
     client.hover(at(4., 4.))?;
     let screen = client.settled()?;
     let row = screen

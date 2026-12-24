@@ -33,13 +33,18 @@ fn tap_a_card_picture_without_adding_it() {
         })?;
         let decks = client.settled()?;
         // The word in the list's heading, and on an empty shelf the one in the
-        // list too: a finger has to be able to hit it.
-        let word = decks
+        // list too: a finger has to be able to hit each.
+        let words: Vec<_> = decks
             .controls()
             .iter()
-            .find(|c| c.press == "Decks(NewDeck)" && c.rect.h >= 43.5 && c.rect.w >= 43.5)
-            .unwrap_or_else(|| panic!("no new deck a finger can hit on {}", decks.window()));
-        let (x, y) = word.rect.centre();
+            .filter(|c| c.press == "Decks(NewDeck)")
+            .collect();
+        ensure!(
+            words.iter().all(|c| c.rect.w >= 44. && c.rect.h >= 44.),
+            "a new deck too small for a finger: {:?}",
+            words.iter().map(|c| c.rect.to_string()).collect::<Vec<_>>()
+        );
+        let (x, y) = words[0].rect.centre();
         client.tap(at(x, y))?;
         let pool = client.wait_until("pool pictures", |s| {
             s.controls()

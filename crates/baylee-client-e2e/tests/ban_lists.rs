@@ -17,8 +17,7 @@ fn to_the_check(client: &Client) -> Result<()> {
         .devctl()
         .post("shell", &serde_json::json!({"ban_lists": true}))?;
     client.click(press("Header(Nav(1))"))?;
-    // An empty shelf says "New deck" twice, in the list's heading and in the
-    // list; the key is one.
+    // The word in the list's heading makes a new deck, and so does the key.
     client.wait_until("the deck shelf", |s| s.control("Decks(NewDeck)").is_some())?;
     client.press("n")?;
     // The fixture's gateway is not there, and the builder takes no press until
