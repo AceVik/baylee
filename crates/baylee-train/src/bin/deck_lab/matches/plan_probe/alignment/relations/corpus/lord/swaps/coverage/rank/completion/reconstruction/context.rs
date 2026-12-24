@@ -7,6 +7,8 @@ mod coverage;
 mod projection;
 mod tests;
 
+pub(super) use projection::rank_trial;
+
 fn residual(deck: &TrainingMain, target: CardIndex) -> Result<Vec<CardIndex>> {
     ensure!(
         deck.main.get(&target) == Some(&1),

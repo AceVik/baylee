@@ -1,4 +1,5 @@
-use super::{Metrics, references};
+use super::super::super::tests::row;
+use super::{Metrics, Trial, contextual, references};
 use anyhow::Result;
 use baylee_core::generated::index::{
     ELVISH_ARCHDRUID, ELVISH_MYSTIC as MYSTIC, FOREST, LLANOWAR_ELVES as ELVES,
@@ -99,4 +100,36 @@ fn baseline_refuses_invalid_support_and_count_overflow() {
     ] {
         assert!(references(&options, RANGER).is_err(), "{options:?}");
     }
+}
+
+#[test]
+fn context_shares_ties_and_ignores_donor_frequencies() -> Result<()> {
+    let options = BTreeMap::from([(RANGER, 1), (DRUID, 100), (ELVES, 5)]);
+    for target in [RANGER, ELVES, DRUID] {
+        let deck = row(9, &[ELVISH_ARCHDRUID, target], &[]).0;
+        let trial = Trial::Ready {
+            options: options.clone(),
+            target,
+        };
+        let zero = contextual(&deck, &trial, [0.0; 2])?;
+        let uniform = references(&options, target)?[0];
+        check(
+            zero,
+            uniform.top1,
+            uniform.top5,
+            uniform.reciprocal_rank,
+            uniform.nll,
+        );
+        let actual = contextual(&deck, &trial, [0.0, 2_f64.ln()])?;
+        if target == DRUID {
+            check(actual, 0.0, 1.0, 1.0 / 3.0, 5_f64.ln());
+            let extreme = contextual(&deck, &trial, [0.0, 1000.0])?;
+            check(extreme, 0.0, 1.0, 1.0 / 3.0, 1000.0 + 2_f64.ln());
+        } else {
+            check(actual, 0.5, 1.0, 0.75, 2.5_f64.ln());
+        }
+        assert!(contextual(&deck, &trial, [f64::INFINITY, 0.0]).is_err());
+        assert!(contextual(&deck, &Trial::Ineligible, [0.0; 2]).is_err());
+    }
+    Ok(())
 }

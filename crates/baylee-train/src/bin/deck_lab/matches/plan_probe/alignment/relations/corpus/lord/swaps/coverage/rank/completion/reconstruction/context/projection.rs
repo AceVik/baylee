@@ -1,8 +1,23 @@
-//! Two shared weights. Only the loss sees the index of the held-out card.
+//! Two shared weights. Scoring never sees the index of the held-out card.
 use super::{Features, Result, ensure};
 
 mod fixture;
 mod objective;
+
+pub(in super::super) fn rank_trial(
+    deck: &super::TrainingMain,
+    trial: &super::Trial,
+    weights: [f64; 2],
+) -> Result<(usize, usize, f64)> {
+    let (input, count, target) = super::encode_trial(deck, trial)?;
+    let p = project(&input, count, weights)?;
+    let (nll, _) = p.loss(target)?;
+    // Rank finite logits directly. Tiny softmax probabilities may round to zero.
+    let observed = p.logits[target];
+    let higher = p.logits.iter().filter(|&&x| x > observed).count();
+    let tied = p.logits.iter().filter(|&&x| x == observed).count();
+    Ok((higher, tied, nll))
+}
 
 struct Projection<R = Vec<[f64; 2]>> {
     rows: R,
