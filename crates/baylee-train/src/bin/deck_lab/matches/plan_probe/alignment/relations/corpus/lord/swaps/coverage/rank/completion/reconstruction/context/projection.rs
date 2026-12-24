@@ -1,7 +1,7 @@
 //! Two shared weights. Scoring never sees the index of the held-out card.
 use super::{Features, Result, ensure};
 
-mod fixture;
+pub(in super::super) mod fixture;
 mod objective;
 
 pub(in super::super) fn rank_trial(

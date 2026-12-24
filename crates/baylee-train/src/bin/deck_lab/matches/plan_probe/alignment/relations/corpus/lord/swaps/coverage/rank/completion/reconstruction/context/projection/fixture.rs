@@ -103,7 +103,7 @@ fn fixture() -> Result<Value> {
 
 // Transcendental functions may differ by a few ulps between CPU libraries.
 // Check all exact zeros, including derivatives along a masked axis.
-fn compare(actual: &Value, expected: &Value) -> Result<()> {
+pub(in super::super::super) fn compare(actual: &Value, expected: &Value) -> Result<()> {
     match (actual, expected) {
         (Value::Array(a), Value::Array(b)) => {
             ensure!(a.len() == b.len());

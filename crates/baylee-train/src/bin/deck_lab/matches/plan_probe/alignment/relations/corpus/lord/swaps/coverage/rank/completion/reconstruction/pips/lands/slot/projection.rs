@@ -1,6 +1,7 @@
 //! Center in WUBRG order over the offered alternatives only.
 use super::super::super::super::context::projection::score;
 use super::{BASICS, Main, Result, Slot, ensure};
+mod fixture;
 
 #[derive(Clone, Copy)]
 enum Model {
