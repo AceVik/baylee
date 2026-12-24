@@ -4,6 +4,8 @@ use super::super::super::Bounds;
 use super::{BTreeMap, Count, Kind, List, Registered, Result, ensure};
 use std::collections::BTreeSet;
 
+mod signals;
+
 #[derive(Default)]
 struct Coverage {
     // All registered leaders observed together on at least one exchange,
@@ -28,6 +30,8 @@ struct Group {
     choices: Count,
     known_static: Coverage,
     both_windows: Coverage,
+    main: signals::Zone,
+    command: signals::Zone,
 }
 
 #[derive(Default)]
@@ -43,7 +47,8 @@ impl Method {
             leaders,
             known_static,
             both_windows,
-            ..
+            main,
+            command,
         } = result
         else {
             anyhow::bail!("missing choice")
@@ -57,6 +62,8 @@ impl Method {
             g.choices.add(row.family, row.places);
             g.known_static.add(row, *leaders, known_static);
             g.both_windows.add(row, *leaders, both_windows);
+            g.main.add(row, main);
+            g.command.add(row, command);
         }
         Ok(())
     }
@@ -71,15 +78,15 @@ impl Method {
                 g.both_windows.some_swap.totals(),
                 g.both_windows.every_swap.totals(),
             ]
+            .into_iter()
+            .chain(g.main.totals())
+            .chain(g.command.totals())
         };
-        let single = counts(&self.single);
-        let partners = counts(&self.partners);
-        for (i, (slots, lists, families)) in counts(&self.combined).into_iter().enumerate() {
-            ensure!(slots == single[i].0 + partners[i].0 && lists == single[i].1 + partners[i].1);
+        let groups = counts(&self.single).zip(counts(&self.partners));
+        for ((slots, lists, families), (single, partners)) in counts(&self.combined).zip(groups) {
+            ensure!(slots == single.0 + partners.0 && lists == single.1 + partners.1);
             // A family can contain both a single-commander and a partner list.
-            ensure!(
-                (single[i].2.max(partners[i].2)..=single[i].2 + partners[i].2).contains(&families)
-            );
+            ensure!((single.2.max(partners.2)..=single.2 + partners.2).contains(&families));
         }
         Ok(())
     }
@@ -144,7 +151,7 @@ mod tests {
     use super::super::super::Paired;
     use super::*;
 
-    fn choice(places: u32) -> Registered {
+    pub(super) fn choice(places: u32) -> Registered {
         let observed = |static_min, static_max, draw_min, draw_max| List::Choice {
             leaders: 2,
             known_static: Bounds {
