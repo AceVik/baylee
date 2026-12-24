@@ -37,7 +37,7 @@ fn fixture() -> (Facts, Lists) {
         blocked: vec![],
     };
     let rows = |main: &[&str], side: &[&str], lead: &[&str]| {
-        [main, side, lead].map(|zone| zone.iter().map(|s| s.to_string()).collect())
+        [main, side, lead].map(|zone| zone.iter().map(ToString::to_string).collect())
     };
     let lists = [
         vec![
