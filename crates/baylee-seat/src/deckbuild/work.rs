@@ -158,6 +158,19 @@ fn counts(rows: &[String]) -> BTreeMap<String, u32> {
     out
 }
 
+/// Whether every card `change` puts in is one of the pool's, which may be
+/// narrower than what the host's check lets into a deck.
+fn from_the_pool(pool: &Pool, change: &Change) -> Result<(), String> {
+    for row in &change.put_in {
+        if let Some(card) = baylee_cards::decks::by_name(row.name.trim())
+            && !pool.holds(card)
+        {
+            return Err(format!("«{}» is not in the pool", row.name.trim()));
+        }
+    }
+    Ok(())
+}
+
 /// `base` changed by `change`, or why it cannot be.
 fn changed(base: &Rows, change: &Change, most: u32) -> Result<Rows, String> {
     if change.out.is_empty() && change.put_in.is_empty() {
@@ -260,7 +273,7 @@ fn clipped(text: &str, most: usize) -> String {
 
 /// The action that finishes: the deck proposed, or the deck changed, and
 /// its note; or, where the answer asked for it the wrong way, why not.
-fn finishing(task: &Task, answer: Answer) -> Result<Option<(Rows, String)>, String> {
+fn finishing(task: &Task, pool: &Pool, answer: Answer) -> Result<Option<(Rows, String)>, String> {
     let wanted = if task.base.is_some() {
         "change"
     } else {
@@ -288,6 +301,7 @@ fn finishing(task: &Task, answer: Answer) -> Result<Option<(Rows, String)>, Stri
         (Job::Improve(most), None, Some(change)) => {
             let base = task.base.as_ref().ok_or("there is no deck to change")?;
             changed(&base.rows, &change, most)
+                .and_then(|rows| from_the_pool(pool, &change).map(|()| rows))
                 .map(|rows| Some((rows, change.note)))
                 .map_err(|why| format!("that change cannot be made: {why}"))
         }
@@ -374,7 +388,7 @@ pub async fn run(
         }
         let mut parts = Vec::new();
         let (search, names) = (answer.search.clone(), answer.read.clone());
-        match finishing(task, answer) {
+        match finishing(task, pool, answer) {
             Ok(Some((_, note))) if clipped(&note, NOTE_CHARS).is_empty() => {
                 parts.push("The note is empty: say your plan in it.".into());
             }

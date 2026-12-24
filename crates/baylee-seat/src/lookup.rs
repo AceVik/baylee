@@ -197,9 +197,14 @@ impl Found {
     }
 }
 
+/// What stands under a card that codegen read in full and no test plays yet:
+/// a model that looks for faults looks here first.
+const UNTESTED: &str = "(untested: no test of this program plays this card yet)\n";
+
 /// The text of the card this build plays by `name` (a face's name or the
 /// card's whole one, case and spacing aside): every face's name, mana
-/// cost, type line, power and toughness or loyalty, and Oracle text.
+/// cost, type line, power and toughness or loyalty, and Oracle text, and
+/// whether it is untested.
 #[must_use]
 pub fn compiled(name: &str) -> Option<String> {
     let card = baylee_cards::decks::by_name(name).or_else(|| {
@@ -232,6 +237,9 @@ pub fn compiled(name: &str) -> Option<String> {
         {
             let _ = writeln!(text, "  {line}");
         }
+    }
+    if matches!(def.coverage, baylee_cards_dsl::Coverage::Generated) {
+        text.push_str(UNTESTED);
     }
     Some(text)
 }

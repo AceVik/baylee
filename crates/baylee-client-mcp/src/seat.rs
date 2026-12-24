@@ -132,6 +132,10 @@ struct Submit {
     /// Milliseconds to wait for the following decision after the move is applied.
     #[serde(default)]
     wait_ms: u32,
+    /// Optional: your plan in one short sentence, for a model that would have
+    /// to finish this match after you. No opponent sees it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    note: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, JsonSchema, PartialEq, Serialize)]
@@ -225,6 +229,14 @@ struct Report {
     /// Optional quoted card or rule text.
     #[serde(default)]
     citation: Option<String>,
+    /// The cards it is about, at most four, by their English names.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    cards: Vec<String>,
+    /// Where it showed: `rules` for a card or a rule that did something else,
+    /// `not_offered` for a missing choice, `wrongly_offered` for one the
+    /// rules forbid, `wording` for a wrong text, `other`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    kind: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

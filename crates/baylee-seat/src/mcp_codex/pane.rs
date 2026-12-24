@@ -1,23 +1,38 @@
 //! `baylee-mcp-codex pane <session-dir>`: runs inside the tmux pane, asks the
-//! controller for the seat's bearer, and runs Codex until the controller says
-//! stop (or goes away: the game is over).
+//! controller for the seat's bearer, and runs the client until the controller
+//! says stop (or goes away: the game is over). It shows a person what the
+//! client says, and hears in it when the plan's quota or the sign-in is gone
+//! ([`super::signals`]).
 
-use super::session::Launch;
+use super::{
+    quota,
+    session::{self, Launch},
+    signals::{self, Cause, Signal},
+};
 use std::{
     io::{BufRead, Read as _, Write as _},
     os::unix::net::UnixStream,
     path::Path,
     process::{Command, Stdio},
+    sync::{Arc, Mutex, PoisonError, mpsc},
     time::Duration,
 };
 use zeroize::Zeroizing;
 
-/// How a Codex run ended.
+/// The longest line of the client's output that is read as one.
+const LINE: u64 = 1024 * 1024;
+
+/// How a run of the client ended.
 enum Ended {
     Exited(i32),
-    /// The controller closed its end while Codex was running.
+    /// It cannot go on with any game, and until when.
+    Stopped(Cause, Option<i64>),
+    /// The controller closed its end while the client was running.
     Hangup,
 }
+
+/// Why the client must stop, once a line said so.
+type Heard = Arc<Mutex<Option<(Cause, Option<i64>)>>>;
 
 /// One line of at most `limit` bytes, newline stripped; `None` at EOF.
 pub(crate) fn read_line(
@@ -50,8 +65,11 @@ pub(crate) fn run(dir: &Path) -> anyhow::Result<()> {
     loop {
         runs += 1;
         println!(
-            "Run {runs}: {} exec ... (game {})",
-            launch.argv.first().map_or("codex", String::as_str),
+            "Run {runs}: {} ... (game {})",
+            launch
+                .argv
+                .first()
+                .map_or(launch.client.as_str(), String::as_str),
             launch.name
         );
         let prompt = if runs == 1 {
@@ -59,19 +77,26 @@ pub(crate) fn run(dir: &Path) -> anyhow::Result<()> {
         } else {
             &launch.continue_prompt
         };
-        let code = match codex(&launch, &bearer, prompt, &stream)? {
-            Ended::Exited(code) => code,
+        let ended = match client(&launch, &bearer, prompt, &stream)? {
+            Ended::Exited(code) => {
+                println!("The client exited with status {code}.");
+                format!("exit {code}\n")
+            }
+            Ended::Stopped(cause, until) => {
+                println!("The client cannot go on: {}.", cause.as_str());
+                let until = until.map_or_else(|| "-".to_owned(), |at| at.to_string());
+                format!("stopped {} {until}\n", cause.as_str())
+            }
             Ended::Hangup => {
-                println!("The controller has gone: the game is over. Stopping Codex.");
+                println!("The controller has gone: the game is over. Stopping the client.");
                 return Ok(());
             }
         };
-        println!("Codex exited with status {code}.");
-        (&stream).write_all(format!("exit {code}\n").as_bytes())?;
+        (&stream).write_all(ended.as_bytes())?;
         match read_line(&mut reader, 64)?.as_deref().map(String::as_str) {
             Some("again") => {}
             Some("stop") => {
-                println!("The controller says stop: no further Codex run for this game.");
+                println!("The controller says stop: no further run for this game.");
                 return Ok(());
             }
             None => {
@@ -83,9 +108,9 @@ pub(crate) fn run(dir: &Path) -> anyhow::Result<()> {
     }
 }
 
-/// One `codex exec` with the prompt on stdin and the bearer in its
-/// environment only.
-fn codex(
+/// One run of the client with the prompt on stdin and the bearer, and its
+/// sign-in where a file holds it, in its environment only.
+fn client(
     launch: &Launch,
     bearer: &str,
     prompt: &str,
@@ -95,26 +120,56 @@ fn codex(
         .argv
         .split_first()
         .ok_or_else(|| anyhow::anyhow!("The launch file has no command."))?;
-    let mut child = Command::new(program)
+    let mut command = Command::new(program);
+    command
         .args(args)
         .env_clear()
         .envs(&launch.env)
         .env(super::argv::BEARER_VAR, bearer)
         .current_dir(&launch.cwd)
         .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    if let Some(file) = &launch.token_file {
+        command.env(session::TOKEN_VAR, session::token(file)?.as_str());
+    }
+    let mut child = command
         .spawn()
-        .map_err(|error| anyhow::anyhow!("Could not start Codex: {error}"))?;
+        .map_err(|error| anyhow::anyhow!("Could not start the client: {error}"))?;
+    let heard = Heard::default();
+    // Both ends of its output, read to their end; one a grandchild keeps
+    // open is not waited for longer than a moment.
+    let (closed, over) = mpsc::channel();
+    if let Some(output) = child.stdout.take() {
+        listen(output, launch, &heard, closed.clone());
+    }
+    if let Some(output) = child.stderr.take() {
+        listen(output, launch, &heard, closed);
+    }
     if let Some(mut input) = child.stdin.take() {
-        // A Codex that died already has closed its end; its status says so.
+        // A client that died already has closed its end; its status says so.
         let _ = input.write_all(prompt.as_bytes());
     }
+    let stop = || *heard.lock().unwrap_or_else(PoisonError::into_inner);
     stream.set_nonblocking(true)?;
     let ended = loop {
         if let Some(status) = child.try_wait()? {
-            break Ended::Exited(status.code().unwrap_or(-1));
+            for _ in 0..2 {
+                let _ = over.recv_timeout(Duration::from_secs(1));
+            }
+            break stop().map_or(
+                Ended::Exited(status.code().unwrap_or(-1)),
+                |(cause, until)| Ended::Stopped(cause, until),
+            );
         }
-        // The controller says nothing while Codex runs: a read that returns
-        // is its hang-up (or a protocol break, which ends the run the same).
+        if let Some((cause, until)) = stop() {
+            let _ = child.kill();
+            let _ = child.wait();
+            break Ended::Stopped(cause, until);
+        }
+        // The controller says nothing while the client runs: a read that
+        // returns is its hang-up (or a protocol break, which ends the run
+        // the same).
         let mut probe = [0_u8; 1];
         if (&*stream).read(&mut probe).is_ok() {
             let _ = child.kill();
@@ -125,4 +180,50 @@ fn codex(
     };
     stream.set_nonblocking(false)?;
     Ok(ended)
+}
+
+/// Shows every line of `output` and keeps what it says of the plan.
+fn listen(
+    output: impl std::io::Read + Send + 'static,
+    launch: &Launch,
+    heard: &Heard,
+    closed: mpsc::Sender<()>,
+) {
+    let (name, quota_file, heard) = (
+        launch.client.clone(),
+        launch.quota_file.clone(),
+        Arc::clone(heard),
+    );
+    std::thread::spawn(move || {
+        let mut output = std::io::BufReader::new(output);
+        let mut bytes = Vec::new();
+        loop {
+            bytes.clear();
+            let read = std::io::Read::take(&mut output, LINE).read_until(b'\n', &mut bytes);
+            if !matches!(read, Ok(length) if length > 0) {
+                break;
+            }
+            let line = String::from_utf8_lossy(&bytes);
+            let line = line.trim_end_matches(['\n', '\r']);
+            if let Some(shown) = signals::shown(&name, line) {
+                println!("{shown}");
+            }
+            match signals::hear(&name, line) {
+                Some(Signal::Used { percent, until }) => {
+                    quota::note(quota_file.as_deref(), percent, until);
+                }
+                Some(Signal::Stop { cause, until }) => {
+                    if cause == Cause::Quota {
+                        quota::note(quota_file.as_deref(), 100.0, until);
+                    }
+                    heard
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .get_or_insert((cause, until));
+                }
+                None => {}
+            }
+        }
+        let _ = closed.send(());
+    });
 }

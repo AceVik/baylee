@@ -137,13 +137,24 @@ impl std::fmt::Debug for Player {
 }
 
 /// The account an operator names: its id, or its full public handle
-/// (`KI-Haus-Expert#00ab`), read from Central's public profile.
+/// (`KI-Haus-Expert#00ab`), read from Central's public profile the first time
+/// and from `kept` afterwards: an AI may take another name.
 ///
 /// # Errors
 /// A bare name (Central looks a handle up only with its tag), a handle
 /// Central does not know, or Central unreachable.
-pub async fn resolve(endpoint: &Endpoint, named: &str) -> anyhow::Result<Id> {
+pub async fn resolve(
+    endpoint: &Endpoint,
+    named: &str,
+    kept: Option<&std::path::Path>,
+) -> anyhow::Result<Id> {
     if let Ok(id) = Uuid::parse_str(named) {
+        return Ok(*id.as_bytes());
+    }
+    let before = kept
+        .and_then(|file| std::fs::read(file).ok())
+        .and_then(|bytes| serde_json::from_slice::<(String, Uuid)>(&bytes).ok());
+    if let Some((_, id)) = before.filter(|(handle, _)| handle == named) {
         return Ok(*id.as_bytes());
     }
     if !named.contains('#') {
@@ -165,10 +176,16 @@ pub async fn resolve(endpoint: &Endpoint, named: &str) -> anyhow::Result<Id> {
     .await
     .context("the profile lookup's task")?
     .map_err(|e| anyhow!("looking up «{named}» at Central: {e}"))?;
-    match reply {
-        Response::Profile { account, .. } => Ok(account),
-        _ => bail!("Central answered the lookup of «{named}» with something else"),
+    let Response::Profile { account, .. } = reply else {
+        bail!("Central answered the lookup of «{named}» with something else");
+    };
+    if let Some(file) = kept {
+        let line = serde_json::to_vec(&(named, Uuid::from_bytes(account)))?;
+        if let Err(e) = crate::deckbuild::facts::write_whole(file, &line) {
+            tracing::warn!(error = %e, "the account's id was not kept");
+        }
     }
+    Ok(account)
 }
 
 impl Player {

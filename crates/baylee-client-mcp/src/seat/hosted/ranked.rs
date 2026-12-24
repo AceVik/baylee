@@ -5,6 +5,7 @@ use super::{
 use crate::seat::{
     OnlinePhase, Table,
     online::socket::{PlayCounts, play_counted},
+    table::{ReportDestination, Runner},
 };
 use baylee_client_core::reconnect::Window;
 use baylee_mcp::http::BearerDigest;
@@ -57,7 +58,10 @@ pub async fn run_ranked() -> Result<(), &'static str> {
         .map_err(|_| "Could not read the Ranked seat port.")?
         .port();
     let (tickets, mut closed) = refresh_pipe(&input.handoff, || read_document(true))?;
-    let (table, binding) = Table::hosted(input.handoff.seat, None);
+    let (table, binding) = Table::hosted(
+        input.handoff.seat,
+        Some(ReportDestination::Runner(Runner::new(signal))),
+    );
     let mut link = RankedTransport {
         origin: input.central_origin,
         initial: Some(input.handoff),
@@ -67,12 +71,13 @@ pub async fn run_ranked() -> Result<(), &'static str> {
     };
     let mut counts = PlayCounts::default();
     counts.declared = input.declared.as_ref().map(Declared::mind);
+    counts.answer = input.answer_secs.map(Duration::from_secs);
     let (_authority, authorized) = watch::channel(true);
     let access = Arc::new(Access::new(enrollment, since, until, authorized));
     let mut server = start_http(
         listener,
         input.bind.ip(),
-        SeatTools::new(table.clone(), binding, false, true),
+        SeatTools::new(table.clone(), binding, true, true),
         access.clone(),
     );
     signal(&Event::Ready { port });

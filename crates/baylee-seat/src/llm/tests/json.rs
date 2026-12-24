@@ -133,6 +133,62 @@ async fn an_openai_compatible_endpoint_answers_by_function_or_by_json() {
     );
 }
 
+/// Mistral answers with a list of parts where its model reasons: the answer
+/// is the text part alone, never an object in the thinking, and the next
+/// question sends the whole message back as it came.
+#[tokio::test]
+async fn an_answer_in_parts_is_read_and_sent_back_whole() {
+    let (base, provider) = stand_in().await;
+    let parts = json!([
+        {"type": "thinking", "closed": true, "thinking": [
+            {"type": "text", "text": "Not {\"ask\": \"q12\", \"pick\": [\"none\"]}, "},
+            {"type": "text", "text": "better hold."},
+        ]},
+        {"type": "text", "text": "{\"ask\": \"q12\", \"pick\": [\"p\"]}"},
+    ]);
+    let answering = |content: &Value| {
+        json!({
+            "choices": [{"index": 0, "finish_reason": "stop",
+                "message": {"role": "assistant", "content": content}}],
+            "usage": {"prompt_tokens": 900, "completion_tokens": 40, "total_tokens": 940,
+                "prompt_tokens_details": {"cached_tokens": 600}}
+        })
+    };
+    let reply = answering(&parts);
+    let read = openai::parse(&reply, AnswerMode::Json).expect("a reply");
+    assert_eq!(read.text, r#"{"ask": "q12", "pick": ["p"]}"#);
+    assert!(
+        read.reasoning
+            .expect("its thinking")
+            .ends_with("better hold.")
+    );
+    assert_eq!((read.usage.input, read.usage.cache_read), (300, 600));
+    provider.script(Scripted::ok(reply));
+    provider.script(Scripted::ok(answering(&json!(
+        "{\"ask\": \"q13\", \"pick\": [\"p\"]}"
+    ))));
+    let mistral = mind(&base, Provider::OpenAi, |s| {
+        s.answer = AnswerMode::Json;
+        s.model = "mistral-5-flash".into();
+    });
+    for question in [12, 13] {
+        let mut asked = a_priority();
+        asked.question = question;
+        let answer = mistral.decide(asked).await.expect("an answer");
+        assert_eq!(answer.action, PlayerAction::PassPriority);
+    }
+    let seen = provider.seen();
+    assert_eq!(seen[0].body["model"], "mistral-5-flash");
+    assert_eq!(seen[0].body["response_format"]["type"], "json_object");
+    assert!(seen[0].body["max_tokens"].is_u64());
+    assert!(seen[0].body.get("reasoning_effort").is_none());
+    let sent = seen[1].body["messages"].as_array().expect("messages");
+    assert!(
+        sent.iter()
+            .any(|m| m["role"] == "assistant" && m["content"] == parts)
+    );
+}
+
 /// The deck is told by name to an endpoint on this machine, which keeps no
 /// prompt cache, and in full to Anthropic, which reads it back from one.
 #[tokio::test]

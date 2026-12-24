@@ -127,6 +127,7 @@ impl ApiAgent {
                             request_id: sequence,
                             answer,
                             wait_ms: 0,
+                            note: None,
                         };
                         let receipt = hub.call(id, instance, Call::Submit(submit)).await;
                         if let Some(claim) = report {

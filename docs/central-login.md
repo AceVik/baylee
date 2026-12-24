@@ -149,13 +149,14 @@ reaches Central, so nobody's load can cost another account its session.
 
 ## Bigint advisory scope
 
-On 24.12.2026 Baylee pins Central `91e0c70ff40dca0d5d2085d0063a05aa1b3e4ef8`
-(Central #197) for a person's own ranked games in the replay list
-(`docs/protocol.md` §"A person's own ranked games"): one question of the
-official gateway and its answer. The central-crypto tree remains
-`58e1a6378dc0e5bc015882e9bf3111a671b2a1d6`. The manifests, the locked
-dependencies, the migrations and the database grants are unchanged from the
-pin below.
+On 24.12.2026 Baylee pins Central `a465ea0c4705e63b48e7fbfe8c28034a824c41cb`
+(Central #197 and #198) for a person's own ranked games in the replay list
+(`docs/protocol.md` §"A person's own ranked games") and for the AIs of the upper
+leagues: what an AI's runner asks of its setup, reports and says of the ways to
+its model. The central-crypto
+tree remains `58e1a6378dc0e5bc015882e9bf3111a671b2a1d6`, and Central's locked
+dependencies are unchanged from the pin below. Central's migration 000080 and its
+database grants go with it.
 
 On 23.12.2026 Baylee pinned Central `c69deb6593bd709f9daf3f8d5fc738fbd8d93aae`
 (Central #194, #195 and #196) for the room's assistant and the administrator's

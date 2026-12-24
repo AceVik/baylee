@@ -25,6 +25,17 @@ pub(in crate::seat) struct PlayCounts {
     /// The mind the runner declared for the seat, if any.
     pub(in crate::seat) declared: Option<v1::SeatMind>,
     newest_decision: Option<u64>,
+    /// How long one question may stay open before the seat is given up.
+    pub(in crate::seat) answer: Option<Duration>,
+    /// When the open question was asked first, on whichever connection.
+    asked: Option<tokio::time::Instant>,
+}
+
+impl PlayCounts {
+    /// When the open question has been open for too long.
+    fn overdue(&self) -> Option<tokio::time::Instant> {
+        Some(self.asked? + self.answer?)
+    }
 }
 
 pub(in crate::seat) async fn play_counted(
@@ -89,7 +100,9 @@ async fn attached(
                         }
                     }
                     Some(Msg::ActionReceipt(receipt)) => {
-                        handle_receipt(table, binding, pending, receipt, &mut counts.counts);
+                        if handle_receipt(table, binding, pending, receipt, &mut counts.counts) {
+                            counts.asked = None;
+                        }
                         continue;
                     }
                     Some(Msg::HelloAck(hello)) if !hello.compatible => {
@@ -122,6 +135,12 @@ async fn attached(
                     *pending = Some(action.clone());
                     send(socket, Msg::GuardedAction(action)).await?;
                 }
+            }
+            () = tokio::time::sleep_until(counts.overdue().unwrap_or_else(tokio::time::Instant::now)),
+                if pending.is_none() && counts.overdue().is_some() =>
+            {
+                counts.failure = Some(Failure::Silent);
+                return Ok(OnlinePhase::Failed);
             }
             _ = ping.tick() => {
                 socket.send(Message::Ping("".into())).await.map_err(|_| ())?;
@@ -164,6 +183,7 @@ fn project(
             counts.counts.turns = view.turn;
             if view.awaiting != Some(seat) && !view.deciding.contains(seat) {
                 table.withdraw_offer(seat.get(), None);
+                counts.asked = None;
             }
             *latest = Some(view);
         }
@@ -190,6 +210,7 @@ fn project(
                 {
                     counts.newest_decision = Some(decision);
                     counts.counts.decisions = counts.counts.decisions.saturating_add(1);
+                    counts.asked = Some(tokio::time::Instant::now());
                 }
                 table.events([ExternalEvent::State {
                     seat,
@@ -222,15 +243,16 @@ fn action_for(binding: ExternalSeat, command: Command) -> Option<v1::GuardedActi
     })
 }
 
+/// Passes a receipt on, and says whether it closes the question.
 fn handle_receipt(
     table: &Table,
     binding: ExternalSeat,
     pending: &mut Option<v1::GuardedAction>,
     receipt: &v1::ActionReceipt,
     counts: &mut Counts,
-) {
+) -> bool {
     let Some(action) = pending.take_if(|action| action.request_id == receipt.request_id) else {
-        return;
+        return false;
     };
     let status = match receipt.status() {
         v1::ActionStatus::Accepted => ExternalStatus::Accepted,
@@ -260,6 +282,7 @@ fn handle_receipt(
         request: receipt.request_id,
         status,
     }]);
+    status == ExternalStatus::Accepted
 }
 
 async fn send(socket: &mut Socket, msg: Msg) -> Result<(), ()> {
@@ -292,5 +315,151 @@ mod declaration_tests {
         assert_eq!(seat_mind(Some(&declared)), declared);
         let refused = mind(v1::seat_mind::Kind::LlmCli, "https://x.invalid/m");
         assert_eq!(seat_mind(Some(&refused)), plain);
+    }
+}
+
+#[cfg(all(test, feature = "hosted-http"))]
+mod patience_tests {
+    use super::*;
+    use baylee_client_core::test_support::ViewBuilder;
+    use baylee_core::{ids::PlayerId, mana::ManaColor};
+    use tokio::net::{TcpListener, TcpStream};
+    use tokio_tungstenite::WebSocketStream;
+
+    /// The way to a table that lets this seat dial once.
+    struct Once(Option<String>);
+
+    impl Transport for Once {
+        fn hold_for(&mut self, _: Window) {}
+
+        async fn connect(&mut self) -> anyhow::Result<Option<Socket>> {
+            let Some(address) = self.0.take() else {
+                return Ok(None);
+            };
+            Ok(Some(tokio_tungstenite::connect_async(address).await?.0))
+        }
+
+        fn room_closed(&mut self) -> impl Future<Output = bool> + Send {
+            std::future::ready(false)
+        }
+
+        fn selected_deck(
+            &self,
+        ) -> impl Future<Output = anyhow::Result<Option<baylee_seat::mind::DeckList>>> + Send
+        {
+            std::future::ready(Ok(None))
+        }
+
+        fn reporter(&self) -> Option<baylee_seat::link::Reporter<'_>> {
+            None
+        }
+
+        fn seat_secret(&self) -> &'static str {
+            ""
+        }
+
+        fn dials(&self) -> u32 {
+            1
+        }
+    }
+
+    async fn say(table: &mut WebSocketStream<TcpStream>, msg: Msg) {
+        let frame = Envelope { msg: Some(msg) }.encode_to_vec();
+        table.send(Message::Binary(frame.into())).await.unwrap();
+    }
+
+    /// Asks seat 1 the question `decision`.
+    async fn ask(table: &mut WebSocketStream<TcpStream>, decision: u64) {
+        let seat = PlayerId::new(1);
+        let mut view = ViewBuilder::new(2).build();
+        (view.seq, view.seat, view.awaiting) = (decision, seat, Some(seat));
+        say(
+            table,
+            Msg::StateDelta(v1::StateDelta {
+                game_id: "test-game".into(),
+                seq: view.seq,
+                view_frame: baylee_view::ViewFrame::snapshot_of(&view),
+                log: Vec::new(),
+            }),
+        )
+        .await;
+        let pending = Pending::ChooseColor {
+            player: seat,
+            options: vec![ManaColor::Red, ManaColor::Green],
+        };
+        say(
+            table,
+            Msg::ChoiceRequest(v1::ChoiceRequest {
+                decision_id: Some(decision),
+                game_id: "test-game".into(),
+                seq: view.seq,
+                pending: baylee_core::wire::encode(&pending),
+                context: Vec::new(),
+            }),
+        )
+        .await;
+    }
+
+    /// Plays a seat that answers nothing at a table that asks `questions`
+    /// times, 400 ms apart; whether it gave up within `wait`, after how long,
+    /// and why.
+    async fn silent(
+        questions: u64,
+        answer: Option<Duration>,
+        wait: Duration,
+    ) -> (bool, Duration, Option<Failure>, u32) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("ws://{}", listener.local_addr().unwrap());
+        let host = tokio::spawn(async move {
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut table = tokio_tungstenite::accept_async(stream).await.unwrap();
+            for decision in 1..=questions {
+                ask(&mut table, decision).await;
+                tokio::time::sleep(Duration::from_millis(400)).await;
+            }
+            while let Some(Ok(_)) = table.next().await {}
+        });
+        let (table, binding) = Table::hosted(1, None);
+        let mut counts = PlayCounts {
+            answer,
+            ..PlayCounts::default()
+        };
+        let began = tokio::time::Instant::now();
+        let mut link = Once(Some(address));
+        let played = tokio::time::timeout(
+            wait,
+            play_counted(&mut link, &table, binding.external(), &mut counts),
+        )
+        .await;
+        host.abort();
+        (
+            played.is_ok(),
+            began.elapsed(),
+            counts.failure,
+            counts.counts.decisions,
+        )
+    }
+
+    /// A model that leaves a question open gives its seat up in time for the
+    /// next one; each question has its own time, and one that nobody follows
+    /// is left to the table's clock.
+    #[tokio::test]
+    async fn a_question_left_open_ends_the_seat_only_where_another_follows() {
+        let patience = Some(Duration::from_secs(1));
+        let short = Duration::from_secs(4);
+        let (left, unfollowed, unasked) = tokio::join!(
+            silent(3, patience, Duration::from_secs(60)),
+            silent(1, None, short),
+            silent(0, patience, short),
+        );
+        let (gave_up, after, why, asked) = left;
+        assert!(gave_up && matches!(why, Some(Failure::Silent)), "{after:?}");
+        assert_eq!(asked, 3);
+        assert!(after >= Duration::from_millis(1_800), "{after:?}");
+
+        let (gave_up, _, why, asked) = unfollowed;
+        assert!(!gave_up && why.is_none() && asked == 1);
+        let (gave_up, _, why, _) = unasked;
+        assert!(!gave_up && why.is_none(), "nothing was asked");
     }
 }
