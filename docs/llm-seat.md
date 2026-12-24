@@ -1112,7 +1112,8 @@ baylee-seat ranked --account <id | Name#tag>
     (--level expert | --profile <name> [--config <file>] [--ledger <file>]
         | --mcp-profile <name> --mcp-worker <absolute-path> --mcp-controller <absolute-path>
           [--mcp-controller-arg <arg>]…
-          [--mcp-declare-tool <word> --mcp-declare-model <id> [--mcp-declare-effort <word>]]
+          [--mcp-declare-tool <word> --mcp-declare-model <id> [--mcp-declare-effort <word>]
+           [--mcp-places <directory>]]
         | --league <file>)
     [--fallback-level expert]
     [--accept-host <origin>]… [--facts-from <origin>] [--facts-file <file>]
@@ -1642,6 +1643,11 @@ what this machine has for them, never a key:
   common: how each way stands and until when, how full each plan is, the matches a
   subscription bore today, one spend book a provider, and the places. Limits of the
   administration page are kept against it; an empty one is none.
+  An AI with a pilot of its own that plays under the same sign-in
+  (`--mcp-profile`) takes a place there too with `--mcp-places <shared>`: it offers
+  only while one is free, and a match made in the same moment by both waits 20
+  seconds and then plays beside. Central tells it no limits, so it reads the
+  number the league AIs last wrote down; before that it is one.
 - **Faults.** What a model reports (`report` of an answer, `report_bug` over MCP)
   goes to Central beside the game (`ranked/courier.rs`, `Fault`), with the match,
   the turn, the question, the cards and the model that wrote it. `card_lookup`

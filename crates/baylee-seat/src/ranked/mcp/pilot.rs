@@ -3,11 +3,14 @@ use super::{Bootstrap, Declared, Event};
 use crate::{
     Stats,
     bridge::Played,
-    ranked::{Asking, Flight, Pilot, Piloted, Question, RankedLink, Seat, league::fault},
+    ranked::{
+        Asking, Flight, Pilot, Piloted, Question, RankedLink, Seat,
+        league::{Lease, Purse, fault},
+    },
     seat::Outcome,
 };
 use anyhow::{anyhow, bail};
-use baylee_account::ranked::ai::AiKind;
+use baylee_account::ranked::ai::{AiKind, league::Provider};
 use baylee_core::ids::PlayerId;
 use baylee_protocol::v1::{SeatMind, seat_mind};
 use serde::{Deserialize, Serialize};
@@ -32,6 +35,8 @@ const MAX_EVENT: u64 = 64 * 1024;
 /// The most of the controller's output that is read.
 const MAX_SAID: u64 = 4096;
 const GAME_LIFETIME: Duration = Duration::from_hours(4);
+/// How long a match waits for a place under a shared sign-in.
+const PLACE: Duration = Duration::from_secs(20);
 /// The first hold-back after a game the controller did not carry to its end.
 const HOLD_BACK: Duration = Duration::from_mins(10);
 /// The longest hold-back, however many games in a row failed.
@@ -120,6 +125,8 @@ pub struct McpPilot {
     profile: String,
     /// The model the controller CLI runs, when the operator declares it.
     declared: Option<Declared>,
+    /// The places under the sign-in it shares, where it shares one.
+    shared: Option<(Purse, Provider)>,
     failures: Mutex<Failures>,
 }
 
@@ -148,8 +155,44 @@ impl McpPilot {
             controller_args,
             profile,
             declared: None,
+            shared: None,
             failures: Mutex::new(Failures::default()),
         })
+    }
+
+    /// Counts its matches among those of every AI that plays under the same
+    /// sign-in to `provider`: it offers only while a place in `purse` is
+    /// free, and holds one while it plays.
+    #[must_use]
+    pub fn sharing(mut self, purse: Purse, provider: Provider) -> Self {
+        self.shared = Some((purse, provider));
+        self
+    }
+
+    /// Whether a place is free, where the sign-in is shared.
+    fn free(&self) -> bool {
+        self.shared.as_ref().is_none_or(|(purse, provider)| {
+            purse.lease(*provider, purse.allowed(*provider)).is_some()
+        })
+    }
+
+    /// A place for one match. Two AIs may have offered on the last one: the
+    /// later waits a moment, then plays without, since it has no other way
+    /// and its opponent sits at the table.
+    async fn place(&self) -> Option<Lease> {
+        let (purse, provider) = self.shared.as_ref()?;
+        let end = Instant::now() + PLACE;
+        loop {
+            let lease = purse.lease(*provider, purse.allowed(*provider));
+            if lease.is_some() {
+                return lease;
+            }
+            if Instant::now() >= end {
+                tracing::warn!("every place under the sign-in is taken; this match plays beside");
+                return None;
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
     }
 
     /// Declare the model behind the controller CLI (issue #596): the seat
@@ -323,11 +366,17 @@ impl Pilot for McpPilot {
             .failures
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        failures.held(Instant::now()).map_or(Ok(()), Err)
+        failures.held(Instant::now()).map_or(Ok(()), Err)?;
+        if self.free() {
+            Ok(())
+        } else {
+            Err("other AIs have every place under the sign-in".to_owned())
+        }
     }
 
     fn fly<'a>(&'a self, seat: Seat<'a>) -> Flight<'a> {
         Box::pin(async move {
+            let _place = self.place().await;
             let extra = seat.guidance.as_deref().map(crate::llm::prompt::guided);
             let courier = seat.courier.clone();
             let model = self
@@ -595,6 +644,27 @@ mod tests {
         assert!(pilot.ready().is_err());
         pilot.settle(true);
         assert_eq!(pilot.ready(), Ok(()));
+    }
+
+    /// An AI of its own and a league AI count each other's matches.
+    #[tokio::test]
+    async fn a_shared_sign_in_has_one_count_of_places() {
+        let dir = crate::ranked::league::purse::tests::dir();
+        let league = Purse::open(&dir.0).unwrap();
+        let current = std::env::current_exe().unwrap();
+        let pilot = McpPilot::new(current.clone(), current, Vec::new(), "p".to_owned())
+            .unwrap()
+            .sharing(Purse::open(&dir.0).unwrap(), Provider::Openai);
+        let lease = |places| league.lease(Provider::Openai, places);
+        let playing = lease(1).unwrap();
+        assert!(pilot.ready().unwrap_err().contains("place"));
+        league.allow(Provider::Openai, 2);
+        assert_eq!(pilot.ready(), Ok(()));
+        let own = pilot.place().await;
+        assert!(own.is_some() && lease(2).is_none(), "both are taken");
+        drop(own);
+        assert!(lease(2).is_some());
+        drop(playing);
     }
 
     #[test]

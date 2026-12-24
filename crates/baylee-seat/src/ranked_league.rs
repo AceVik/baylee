@@ -1003,6 +1003,10 @@ impl Pilot for LeaguePilot {
         if held.as_ref() != seat {
             *held = seat.filter(|seat| seat.valid()).cloned();
             if let Some(seat) = &*held {
+                for limits in &seat.limits {
+                    self.purse
+                        .allow(limits.provider, limits.subscription_at_once);
+                }
                 let ways: Vec<String> = ways(seat).iter().map(Way::label).collect();
                 say!(
                     "the ways of this AI ({:?}, {}): {}",
