@@ -1409,3 +1409,80 @@ fn shocklands_of_two_players_entering_together_are_asked_in_apnap_order() {
         .expect("declining is an answer");
     assert!(is_tapped(&engine, mine) && is_tapped(&engine, theirs));
 }
+
+/// Every land that says "you may reveal a … card from your hand" asks for it,
+/// whatever the kind of card: one of each basic land and a changeling, which
+/// is every kind of creature, hold a match for each. Shown, the land is
+/// untapped and the card stays in hand; declined, it is tapped. A player
+/// reported Necroblossom Snarl for never asking, with a Swamp in hand.
+#[test]
+fn every_reveal_land_in_the_pool_asks_for_the_card_it_names() {
+    use baylee_core::generated::index;
+    let p0 = PlayerId::new(0);
+    let lands: Vec<(CardIndex, &str)> = baylee_cards::all()
+        .filter(|def| {
+            def.faces[0].enter_modifiers.iter().any(|m| {
+                matches!(
+                    m,
+                    EnterModifier::TappedUnlessReveal(_)
+                        | EnterModifier::TappedUnlessRevealOrControl(_)
+                )
+            })
+        })
+        .map(|def| (def.index, def.faces[0].name))
+        .collect();
+    assert!(lands.len() >= 22, "only {} lands: {lands:?}", lands.len());
+    for (land, name) in lands {
+        let shown = [
+            index::PLAINS,
+            index::ISLAND,
+            index::SWAMP,
+            index::MOUNTAIN,
+            index::FOREST,
+            index::CRIB_SWAP,
+            index::SHIVAN_DRAGON,
+            index::JACE_BELEREN,
+        ];
+        for reveal in [true, false] {
+            let mut hand = vec![land];
+            hand.extend(shown);
+            let mut engine = Duel::new(71, index::WASTES).hand(0, &hand).start();
+            keep_mulligans(&mut engine);
+            reach_main_phase(&mut engine, p0);
+            let held = in_hand(&engine, p0, land).expect("the land is in hand");
+            engine
+                .apply(p0, PlayerAction::PlayLand { card: held })
+                .unwrap();
+            let Pending::ChooseCards {
+                options,
+                min: 0,
+                max: 1,
+                prompt: crate::choice::ChoicePrompt::RevealOrEnterTapped,
+                ..
+            } = engine.pending().clone()
+            else {
+                panic!("{name} does not ask, got {:?}", engine.pending())
+            };
+            let objects: Vec<ObjectId> = options.iter().copied().take(1).collect();
+            assert_eq!(objects.len(), 1, "{name}");
+            let kept = objects[0];
+            engine
+                .apply(
+                    p0,
+                    PlayerAction::ChooseObjects {
+                        objects: if reveal { objects } else { vec![] },
+                    },
+                )
+                .unwrap();
+            pass_until(&mut engine, stack_is_empty);
+            let entered = on_battlefield(&engine, p0, land).expect("the land is in play");
+            assert_eq!(is_tapped(&engine, entered), !reveal, "{name}");
+            assert_eq!(revealed(&engine, p0, kept), reveal, "{name}");
+            assert_eq!(
+                engine.state().object(kept).map(|o| o.zone),
+                Some(crate::zone::Zone::Hand),
+                "{name}: revealing moves no card"
+            );
+        }
+    }
+}
