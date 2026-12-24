@@ -6,6 +6,13 @@ use std::time::Duration;
 
 const LONG: Duration = Duration::from_secs(90);
 
+/// A small window without motion: the warning at a chair's deck breathes, so
+/// a room that shows one never comes to rest.
+fn still() -> Launch {
+    let small = Launch::new().viewport(Viewport::LAPTOP);
+    small.preference("reduce_motion", true.into())
+}
+
 /// From the front door to the LAN party's sheet, with a name typed on it.
 fn to_the_sheet(client: &mut Client, name: &str) -> Result<()> {
     client.click(press("Front(PlayOffline)"))?;
@@ -81,9 +88,8 @@ fn come_in(guest: &mut Client, code: &str) -> Result<()> {
 #[test]
 #[ignore = "opens two client windows: cargo dev e2e"]
 fn lan_party_with_a_host_and_a_guest_is_played() {
-    let host = Launch::new().viewport(Viewport::LAPTOP);
-    let guest = Launch::new().viewport(Viewport::LAPTOP).lang("de");
-    e2e::run_with(host, |host| {
+    let guest = still().lang("de");
+    e2e::run_with(still(), |host| {
         let code = open_a_party(host)?;
         let mut guest = host.beside("guest", &guest)?;
         come_in(&mut guest, &code)?;
@@ -131,9 +137,8 @@ fn lan_party_with_a_host_and_a_guest_is_played() {
 #[test]
 #[ignore = "opens two client windows: cargo dev e2e"]
 fn lan_party_tells_a_guest_when_the_host_is_gone() {
-    let small = || Launch::new().viewport(Viewport::LAPTOP);
-    e2e::run_with(small(), |guest| {
-        let mut host = guest.beside("host", &small())?;
+    e2e::run_with(still(), |guest| {
+        let mut host = guest.beside("host", &still())?;
         let code = open_a_party(&mut host)?;
         come_in(guest, &code)?;
         host.close()?;
