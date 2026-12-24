@@ -252,12 +252,64 @@ fn stir(client: &Client) -> Result<()> {
     Ok(())
 }
 
+/// The lobby's deck page, among the header's pages.
+const DECKS: &str = "Header(Nav(1))";
+
+/// Goes to the lobby's home, where the header names every page. A page under
+/// it (the house's, the guest book, the decks) draws one plate back in their
+/// place, so the way home is that plate, as often as it takes.
+fn home(client: &Client) -> Result<Screen> {
+    let home = |s: &Screen| s.at_rest() && s.control(DECKS).is_some();
+    let back = |s: &Screen| {
+        ["Play(Step)", "Header(Nav(0))", "Hub(Book(Open))"]
+            .into_iter()
+            .find(|plate| s.control(plate).is_some())
+    };
+    for _ in 0..6 {
+        let here = client.wait_until("the lobby or a way back to it", |s| {
+            home(s) || (s.at_rest() && back(s).is_some())
+        })?;
+        if home(&here) {
+            return Ok(here);
+        }
+        let plate = back(&here).context("no way back to the lobby")?;
+        client.click(press(plate))?;
+        linger(1.0);
+    }
+    bail!("the lobby's home was not reached")
+}
+
+/// Opens the page of one of the header's pills from the lobby's home.
+fn open_page(client: &Client, pill: &str) -> Result<()> {
+    home(client)?;
+    client.click(press(pill))
+}
+
+fn open_the_decks(client: &Client) -> Result<()> {
+    open_page(client, DECKS)?;
+    client.wait_until("the decks", |s| s.control("Decks(NewDeck)").is_some())?;
+    Ok(())
+}
+
 fn lobby_and_settings(client: &Client, _root: &Path, _pace: Pace) -> Result<()> {
     stir(client)?;
     client.play_offline()?;
     stir(client)?;
-    client.click(press("Header(Nav(1))"))?;
-    client.wait_until("the decks", |s| s.control("Decks(NewDeck)").is_some())?;
+    let lobby = home(client)?;
+    stir(client)?;
+    // The pills beside Play and Decks: as many as this build's header has (the
+    // replays on a desktop), not a count that a header's polish can outdate.
+    let mut further: Vec<String> = lobby
+        .controls()
+        .iter()
+        .map(|control| control.press.clone())
+        .filter(|press| {
+            press.starts_with("Header(Nav(") && !["Header(Nav(0))", DECKS].contains(&press.as_str())
+        })
+        .collect();
+    further.sort_unstable();
+    further.dedup();
+    open_the_decks(client)?;
     for view in ["List", "Compact", "Gallery"] {
         client.click(press(format!("Decks(SetView({view}))")))?;
         linger(1.0);
@@ -266,25 +318,11 @@ fn lobby_and_settings(client: &Client, _root: &Path, _pace: Pace) -> Result<()> 
     linger(1.5);
     client.click(press("Decks(Tab(Mine))"))?;
     linger(1.0);
-    // The pills after Play and Decks: as many as this build's header has (the
-    // replays on a desktop), not a count that a header's polish can outdate.
-    let mut further: Vec<String> = client
-        .screen()?
-        .controls()
-        .iter()
-        .map(|control| control.press.clone())
-        .filter(|press| {
-            press.starts_with("Header(Nav(")
-                && !["Header(Nav(0))", "Header(Nav(1))"].contains(&press.as_str())
-        })
-        .collect();
-    further.sort_unstable();
-    further.dedup();
     for pill in further {
-        client.click(press(pill))?;
+        open_page(client, &pill)?;
         linger(2.0);
     }
-    client.click(press("Header(Nav(0))"))?;
+    home(client)?;
     linger(1.5);
     client.click(press("Settings(OpenSettings)"))?;
     client.wait_until("the settings", |s| {
@@ -335,8 +373,7 @@ fn big_list(root: &Path) -> Result<String> {
 
 fn deck_builder(client: &Client, _root: &Path, _pace: Pace) -> Result<()> {
     client.play_offline()?;
-    client.click(press("Header(Nav(1))"))?;
-    client.wait_until("the decks", |s| s.control("Decks(NewDeck)").is_some())?;
+    open_the_decks(client)?;
     let list = client
         .screen()?
         .controls()
