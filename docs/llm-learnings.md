@@ -9884,3 +9884,9 @@ their Oracle text, and what they needed from the engine.
   reader is changed for a wrong card, read today's script.
 - **An untested generated card is a claim nobody has checked.** Both faults show
   in the first test that plays the printed sentence.
+- **"Each player chooses …, then sacrifices the rest" is two steps, not a loop.**
+  Seven cards sacrificed or destroyed one player's rest before the next player was
+  asked. The board after it looked right in every simple test. A creature borrowed
+  from the second player showed it: with its keeper gone it was home before they
+  chose, and they had to give it up. Assert at the second question that nothing has
+  left yet.

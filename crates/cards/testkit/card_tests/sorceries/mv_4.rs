@@ -33,6 +33,7 @@ mod deep_analysis;
 mod dematerialize;
 mod demolish;
 mod diabolic_tutor;
+mod divine_reckoning;
 mod dread_charge;
 mod dwarven_landslide;
 mod earth_rift;

@@ -738,6 +738,27 @@ pub fn cast_prepared(e: &mut Engine<RegistryLookup>, seat: PlayerId, source: Obj
     .expect("the prepared spell is offered");
 }
 
+/// "Each player chooses … they control, then …": player 0 is asked first, then
+/// player 1. Each is offered as many as `offered` says and keeps the first `kept`.
+/// Whether everything player 0 gave up was still on the battlefield when player 1
+/// was asked, as it has to be (CR 101.4).
+#[track_caller]
+pub fn each_keeps(e: &mut Engine<RegistryLookup>, offered: [usize; 2], kept: usize) -> bool {
+    let (asked, mine) = card_choice(e);
+    assert_eq!((asked, mine.len()), (P0, offered[0]));
+    choose(e, &mine[..kept]);
+    let (asked, theirs) = card_choice(e);
+    assert_eq!((asked, theirs.len()), (P1, offered[1]));
+    let waits = mine[kept..].iter().all(|&id| {
+        e.state()
+            .object(id)
+            .is_some_and(|o| o.zone == Zone::Battlefield)
+    });
+    choose(e, &theirs[..kept]);
+    settle(e);
+    waits
+}
+
 /// Passes to the next question about cards: who is asked and what is offered.
 #[track_caller]
 pub fn card_choice(e: &mut Engine<RegistryLookup>) -> (PlayerId, Vec<ObjectId>) {

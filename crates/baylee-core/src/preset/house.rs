@@ -387,8 +387,13 @@ pub const IDLE_GUARD_SECS: u32 = 1800;
 ///   again from the board another player left behind. Before, it stood.
 /// - 7 (24.12.2026): Aggressive Sabotage targets any player, its caster too,
 ///   and Covetous Elegy's Treasures enter tapped, as both print. Before, only
-///   an opponent could be targeted and the Treasures entered untapped. Earlier
-///   games keep the old definitions in `crates/cards/src/legacy`.
+///   an opponent could be targeted and the Treasures entered untapped. Where each
+///   player chooses what they keep and the rest is sacrificed or destroyed, that
+///   happens at once after the last choice (CR 101.4): Covetous Elegy, Divine
+///   Reckoning, Keldon Firebombers, Limited Resources, Planetary Annihilation,
+///   Razia's Purification and Single Combat. Before, one player's rest went before
+///   the next player was asked. Earlier games keep the old definitions in
+///   `crates/cards/src/legacy`.
 ///
 /// A branch that keeps a revision's old behaviour is marked
 /// `COMPAT(rules_revision N):`, so `rg 'COMPAT\('` finds them all.

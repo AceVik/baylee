@@ -8,6 +8,8 @@ use baylee_cards_dsl::prelude::*;
 
 static CHOOSE1: Filter = Filter::And(&[Filter::CREATURE, Filter::ControlledByChooser]);
 
+static REST2: Filter = Filter::And(&[Filter::CREATURE, Filter::NotRemembered]);
+
 card!(
     index = index::COVETOUS_ELEGY,
     oracle_id = "dd69ef80-d30c-4b15-aec8-4154dc20cb25",
@@ -20,25 +22,23 @@ card!(
         types = TypeSet::SORCERY,
     ),],
     abilities = &[spell!(&[
-        Effect::RepeatEach {
-            domain: RepeatDomain::EachPlayer,
-            effects: &[Effect::ChooseCardEx {
-                chooser: PlayerRel::EventPlayer,
-                zone: ChooseZone::Battlefield,
-                filter: &CHOOSE1,
-                min: 0,
-                max: Amount::Fixed(2),
-                reveal_chosen: false,
-                movement: ChooseMove::None,
-                not_chosen_movement: ChooseMove::None,
-                then: &[],
-                for_unchosen: &[Effect::RepeatEachObject {
-                    zone: ZoneSel::Battlefield,
-                    filter: &Filter::Any,
-                    only_found: true,
-                    then: &[Effect::SacrificeEvent]
+        Effect::CaptureAffected {
+            first: &[Effect::RepeatEach {
+                domain: RepeatDomain::EachPlayer,
+                effects: &[Effect::ChooseCardEx {
+                    chooser: PlayerRel::EventPlayer,
+                    zone: ChooseZone::Battlefield,
+                    filter: &CHOOSE1,
+                    min: 0,
+                    max: Amount::Fixed(2),
+                    reveal_chosen: false,
+                    movement: ChooseMove::None,
+                    not_chosen_movement: ChooseMove::None,
+                    then: &[],
+                    for_unchosen: &[]
                 }]
-            }]
+            }],
+            then: &[Effect::SacrificeAll { filter: &REST2 }]
         },
         Effect::CreateTokenModified {
             token: &generated_tokens::TREASURE,

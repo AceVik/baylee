@@ -7,37 +7,37 @@ use baylee_cards_dsl::prelude::*;
 
 static CHOOSE1: Filter = Filter::And(&[Filter::LAND, Filter::ControlledByChooser]);
 
+static REST2: Filter = Filter::And(&[Filter::LAND, Filter::NotRemembered]);
+
 card!(
     index = index::PLANETARY_ANNIHILATION,
     oracle_id = "1d45f248-5b83-4377-a3ba-4eae48e63ca1",
     scryfall_id = "8695796f-b6ed-46db-b1b8-07ed0cc5a5e5",
     color_identity = ColorSet::from_slice(&[Color::Red]),
-    coverage = Coverage::Generated,
+    coverage = Coverage::Implemented,
     faces = &[face!(
         name = "Planetary Annihilation",
         mana_cost = mana!("{3}{R}{R}"),
         types = TypeSet::SORCERY,
     ),],
     abilities = &[spell!(&[
-        Effect::RepeatEach {
-            domain: RepeatDomain::EachPlayer,
-            effects: &[Effect::ChooseCardEx {
-                chooser: PlayerRel::EventPlayer,
-                zone: ChooseZone::Battlefield,
-                filter: &CHOOSE1,
-                min: 6,
-                max: Amount::Fixed(6),
-                reveal_chosen: false,
-                movement: ChooseMove::None,
-                not_chosen_movement: ChooseMove::None,
-                then: &[],
-                for_unchosen: &[Effect::RepeatEachObject {
-                    zone: ZoneSel::Battlefield,
-                    filter: &Filter::Any,
-                    only_found: true,
-                    then: &[Effect::SacrificeEvent]
+        Effect::CaptureAffected {
+            first: &[Effect::RepeatEach {
+                domain: RepeatDomain::EachPlayer,
+                effects: &[Effect::ChooseCardEx {
+                    chooser: PlayerRel::EventPlayer,
+                    zone: ChooseZone::Battlefield,
+                    filter: &CHOOSE1,
+                    min: 6,
+                    max: Amount::Fixed(6),
+                    reveal_chosen: false,
+                    movement: ChooseMove::None,
+                    not_chosen_movement: ChooseMove::None,
+                    then: &[],
+                    for_unchosen: &[]
                 }]
-            }]
+            }],
+            then: &[Effect::SacrificeAll { filter: &REST2 }]
         },
         Effect::DealDamageEach {
             amount: Amount::Fixed(6),

@@ -728,10 +728,15 @@ is an order and asks no `YesNoPrompt::MayDo` first: Captain Kirk, Boldly Going
 and Tale of Momo, which asked below revision 6. Firecat Blitz and Flash of
 Insight, stubs below it, play.
 
-Revision 7 plays two cards as printed: Aggressive Sabotage targets any player,
+Revision 7 plays eight cards as printed. Aggressive Sabotage targets any player,
 its caster too, and the Treasures of Covetous Elegy enter tapped. Below it only
-an opponent could be targeted, and the Treasures entered untapped. Both keep
-their old definitions in `crates/cards/src/legacy`, and no question is new.
+an opponent could be targeted, and the Treasures entered untapped. Where each
+player chooses what they keep of their own and the rest is sacrificed or
+destroyed, that happens at once after the last choice (CR 101.4): Covetous Elegy,
+Divine Reckoning, Keldon Firebombers, Limited Resources, Planetary Annihilation,
+Razia's Purification and Single Combat. Below it one player's rest went before the
+next player was asked. All eight keep their old definitions in
+`crates/cards/src/legacy`, and no question is new.
 
 Every branch that keeps the old behaviour for a game below a revision, or for
 a table with a compatibility switch off (`colorless_pays_generic_first`,
