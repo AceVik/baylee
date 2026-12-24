@@ -2,6 +2,8 @@
 //! Each comparison uses its own common denominator, never a cross product.
 use super::{BTreeMap, CardIndex, Contrast, Direction, Effect, Ordering, Result, ensure};
 
+pub(super) mod opposition;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Draws {
     pub(super) earlier: Ordering,
