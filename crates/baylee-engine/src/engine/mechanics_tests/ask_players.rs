@@ -26,6 +26,7 @@ const SEARCHERS_SHUFFLE: u32 = 5;
 const ANY_CARD: u32 = 6;
 const MAY_SEARCH: u32 = 7;
 const SETTLE: u32 = 8;
+const HAGGLE: u32 = 9;
 static DRIVE: &[AbilityDef] = &[
     free(
         &[Effect::CaptureAffected {
@@ -130,7 +131,24 @@ static DRIVE: &[AbilityDef] = &[
         }],
         None,
     ),
+    free(
+        &[
+            Effect::Repeat {
+                times: Amount::Fixed(65_535),
+                effects: &[UNLESS_THEY_PAY, UNLESS_THEY_PAY, UNLESS_THEY_PAY],
+            },
+            Effect::gain_life(100),
+        ],
+        Some(TargetReq::one(TargetSpec::AnyOpponent)),
+    ),
 ];
+
+/// "Nothing happens unless target player pays 1 life."
+const UNLESS_THEY_PAY: Effect = Effect::PlayerMayPayLifeOr {
+    player: PlayerRel::Chosen,
+    life: Amount::Fixed(1),
+    effect: &Effect::Sequence(&[]),
+};
 
 /// "Each player searches their library for a card and puts it into their
 /// hand", and who shuffles then.
@@ -369,6 +387,37 @@ fn a_player_who_concedes_is_passed_over() {
             [lives[0] + 1, lives[2] - 5],
             "one player said yes and is still here"
         );
+    }
+}
+
+/// CR 800.4f, 608.2m: however often an ability would ask a player who has
+/// left, the rest of it still happens; below rules revision 7 it was lost.
+#[test]
+fn a_long_haggle_with_a_player_who_left_is_carried_through() {
+    for (revision, gained) in [(6, 0), (baylee_core::preset::RULES_REVISION, 100)] {
+        let seats = [Seat::with(&[DRIVER]), Seat::default(), Seat::default()];
+        let mut engine = bench_at(revision, 779, cards(), seats);
+        to_main(&mut engine, me());
+        let before = life(&engine, me());
+        use_driver(&mut engine, HAGGLE);
+        engine
+            .apply(
+                me(),
+                PlayerAction::ChooseTargets {
+                    objects: vec![],
+                    players: vec![them()],
+                },
+            )
+            .expect("an opponent");
+        walk_until(
+            &mut engine,
+            |e| matches!(e.pending(), Pending::YesNo { player, .. } if *player == them()),
+        );
+        engine
+            .apply(them(), PlayerAction::Concede)
+            .expect("a player may concede");
+        settle(&mut engine, me());
+        assert_eq!(life(&engine, me()), before + gained, "{revision}");
     }
 }
 

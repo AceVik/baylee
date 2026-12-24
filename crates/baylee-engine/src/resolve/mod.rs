@@ -93,6 +93,7 @@ pub(crate) mod unless_paid;
 mod untap_suppression;
 pub use damage_together::{printed_width, program};
 pub(crate) use extra_turns::apply_rules as apply_turn_rules;
+pub(crate) use immediate::REPEAT_CAP;
 pub use landwalk::resume_with_subtype;
 pub use lane_effects::resume_with_card_type;
 mod any_player_payment;
