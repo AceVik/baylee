@@ -8,6 +8,8 @@ use baylee_cards::{
 };
 use baylee_core::types::TypeSet;
 
+mod coverage;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 struct Source(u8);
 
