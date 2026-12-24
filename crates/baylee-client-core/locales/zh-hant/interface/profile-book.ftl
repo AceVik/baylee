@@ -75,6 +75,10 @@ BookStoryGames =
     { $count ->
        *[other] 至今共 { $n } 局，勝率 { $share }。
     }
+BookStoryRanked =
+    { $count ->
+       *[other] 至今共 { $n } 局排位對局，勝率 { $share }。
+    }
 BookPlacement = 定級 { $n } / 10
 BookToTier = → { $tier }
 

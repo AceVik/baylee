@@ -78,6 +78,11 @@ BookStoryGames =
         [one] Bisher wurde { $n } Partie gespielt.
        *[other] Bisher wurden { $n } Partien gespielt, { $share } davon gewonnen.
     }
+BookStoryRanked =
+    { $count ->
+        [one] Bisher wurde { $n } gewertete Partie gespielt.
+       *[other] Bisher wurden { $n } gewertete Partien gespielt, { $share } davon gewonnen.
+    }
 BookPlacement = Platzierung { $n } von 10
 BookToTier = → { $tier }
 

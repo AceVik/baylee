@@ -73,8 +73,6 @@ pub(super) struct Group<'a> {
     /// What stands at the heading's end, and where it leads.
     pub aside: Option<(String, Option<Lead>)>,
     pub gap: f32,
-    /// Its rows are one table and keep one width.
-    pub even: bool,
     /// The one line it says instead of its content.
     #[cfg(test)]
     pub says: Option<Phrase>,
@@ -88,7 +86,6 @@ impl<'a> Group<'a> {
             head: Some(head.into()),
             aside: None,
             gap: 12.0,
-            even: false,
             #[cfg(test)]
             says: None,
             rows: Vec::new(),
@@ -738,7 +735,7 @@ impl Pen<'_> {
         c.spawn((
             ChildOf(disc),
             Text::new(text),
-            self.font(Hand::Bold, text, (side * 0.56).max(9.0 * self.point)),
+            self.font(Hand::Bold, text, side * 0.62),
             TextColor(letter),
             TextLayout::no_wrap(),
             Pickable::IGNORE,
