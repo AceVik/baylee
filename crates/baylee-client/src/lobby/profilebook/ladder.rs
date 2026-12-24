@@ -119,7 +119,12 @@ fn tabs(c: &mut Commands, pen: &Pen, row: Entity, open: Format) {
             ))
             .id();
         let ink = if on { INK } else { FADED };
-        pen.run(c, tab, (Hand::Serif, 19.0, ink), name);
+        pen.run(
+            c,
+            tab,
+            (if on { Hand::Name } else { Hand::Serif }, 19.0, ink),
+            name,
+        );
         pen.stop(c, tab, Lead::Ask(Ask::Format(format)), Point::plain(name));
     }
 }
@@ -140,7 +145,7 @@ fn large(c: &mut Commands, pen: &Pen, row: Entity, w: f32, (s, facts): (&Standin
         pen.name(
             c,
             row,
-            (Hand::Serif, 28.0, INK),
+            (Hand::Strong, 28.0, INK),
             &placement(s, pen.lang),
             (x, 34.0, room),
         );
@@ -156,15 +161,9 @@ fn large(c: &mut Commands, pen: &Pen, row: Entity, w: f32, (s, facts): (&Standin
         }
     } else {
         let name = rank_name(s.rank, pen.lang);
-        pen.name(
-            c,
-            row,
-            (Hand::Strong, 36.0, pen.ink),
-            &name,
-            (x, 10.0, room),
-        );
+        pen.name(c, row, (Hand::Name, 36.0, pen.ink), &name, (x, 10.0, room));
         let elo = Phrase::RankedElo.fill(pen.lang, &[&pen.lang.grouped(positive(s.elo))]);
-        pen.name(c, row, (Hand::Serif, 26.0, INK), &elo, (x, 60.0, room));
+        pen.name(c, row, (Hand::Strong, 26.0, INK), &elo, (x, 60.0, room));
         if let Some(next) = ranks::next(s.rank) {
             let words = Phrase::ProfileNext.fill(pen.lang, &[&rank_name(next, pen.lang)]);
             pen.name(c, row, (Hand::Sans, 16.0, FADED), &words, (x, 104.0, room));

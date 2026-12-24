@@ -70,6 +70,11 @@ BookAgainstAis = AI 상대
 
 # Its lines.
 BookSince = { $year }년 { $month }부터 함께
+BookStoryBegan = 이 책은 { $year }년 { $month }에 시작되었습니다.
+BookStoryGames =
+    { $count ->
+       *[other] 지금까지 { $n }판, 승률 { $share }.
+    }
 BookPlacement = 배치 { $n } / 10
 BookToTier = → { $tier }
 

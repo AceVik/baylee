@@ -35,8 +35,10 @@ const LEAST: f32 = 12.5;
 pub(super) enum Hand {
     /// Names and matter.
     Serif,
-    /// The same, for what matters most.
+    /// The same with more weight: what a line is about.
     Strong,
+    /// The heaviest: a name, a key figure.
+    Name,
     /// Second lines.
     Sans,
     /// Heads and ways on.
@@ -234,8 +236,15 @@ impl Pen<'_> {
         };
         match hand {
             Hand::Serif => font_of(self.fonts, Face::Plain, text, size),
+            // The book's face has no Cyrillic, and the interface's own one
+            // no weights between its files: there the bold one is both.
+            Hand::Strong | Hand::Name if cyrillic(text) => handle(&self.fonts.bold),
             Hand::Strong => TextFont {
-                weight: FontWeight(550),
+                weight: FontWeight(600),
+                ..font_of(self.fonts, Face::Plain, text, size)
+            },
+            Hand::Name => TextFont {
+                weight: FontWeight(720),
                 ..font_of(self.fonts, Face::Plain, text, size)
             },
             Hand::Slant => font_of(self.fonts, Face::Slant, text, size),
@@ -597,6 +606,139 @@ impl Pen<'_> {
         ));
     }
 
+    /// The mark of a result, told apart by its shape as well as its letter:
+    /// a filled disc with the letter left bare for a game won, a ring for one
+    /// lost, a disc filled to its half for a draw. `x` and `y` are its
+    /// middle, `side` its width.
+    pub fn outcome(
+        &self,
+        c: &mut Commands,
+        row: Entity,
+        won: Option<bool>,
+        (x, y, side): (f32, f32, f32),
+    ) {
+        let (phrase, ink) = match won {
+            Some(true) => (Phrase::BookMarkWon, INK),
+            Some(false) => (Phrase::BookMarkLost, RED),
+            None => (Phrase::BookMarkDrawn, FADED),
+        };
+        let line = (side * 0.075).max(1.2 * self.point);
+        let disc = c
+            .spawn((
+                ChildOf(row),
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(x - side * 0.5),
+                    top: px(y - side * 0.5),
+                    width: px(side),
+                    height: px(side),
+                    border: UiRect::all(px(line)),
+                    border_radius: BorderRadius::MAX,
+                    justify_content: JustifyContent::Center,
+                    align_items: AlignItems::Center,
+                    overflow: Overflow::clip(),
+                    ..default()
+                },
+                BorderColor::all(ink),
+                Pickable::IGNORE,
+            ))
+            .id();
+        let letter = match won {
+            Some(true) => {
+                c.entity(disc).insert(BackgroundColor(ink));
+                PAPER.lighter(0.08)
+            }
+            Some(false) => ink,
+            None => {
+                // The lower half filled.
+                c.spawn((
+                    ChildOf(disc),
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: px(0),
+                        right: px(0),
+                        bottom: px(0),
+                        height: percent(50),
+                        ..default()
+                    },
+                    BackgroundColor(ink.with_alpha(0.32)),
+                    Pickable::IGNORE,
+                ));
+                INK
+            }
+        };
+        let text = phrase.text(self.lang);
+        c.spawn((
+            ChildOf(disc),
+            Text::new(text),
+            self.font(Hand::Bold, text, (side * 0.56).max(9.0 * self.point)),
+            TextColor(letter),
+            TextLayout::no_wrap(),
+            Pickable::IGNORE,
+        ));
+    }
+
+    /// A small ornament between two parts of a page: a lozenge in the
+    /// league's ink between two hairlines that thin out. `y` is its middle.
+    pub fn flourish(&self, c: &mut Commands, row: Entity, (y, w): (f32, f32)) {
+        let reach = (w * 0.2).min(self.px(120.0));
+        let gem = self.least(7.0, 5.0);
+        let gap = gem * 1.3;
+        for (from, to, angle) in [
+            (
+                w * 0.5 - gap - reach,
+                w * 0.5 - gap,
+                LinearGradient::TO_LEFT,
+            ),
+            (
+                w * 0.5 + gap,
+                w * 0.5 + gap + reach,
+                LinearGradient::TO_RIGHT,
+            ),
+        ] {
+            c.spawn((
+                ChildOf(row),
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(from),
+                    top: px(y - self.point * 0.5),
+                    width: px(to - from),
+                    height: px(self.point),
+                    ..default()
+                },
+                BackgroundGradient::from(LinearGradient {
+                    angle,
+                    stops: vec![FADED.with_alpha(0.75).into(), FADED.with_alpha(0.0).into()],
+                    ..default()
+                }),
+                Pickable::IGNORE,
+            ));
+        }
+        c.spawn((
+            ChildOf(row),
+            Node {
+                position_type: PositionType::Absolute,
+                left: px(w * 0.5 - gem * 0.5),
+                top: px(y - gem * 0.5),
+                width: px(gem),
+                height: px(gem),
+                ..default()
+            },
+            UiTransform::from_rotation(Rot2::degrees(45.0)),
+            BackgroundColor(self.ink),
+            Pickable::IGNORE,
+        ));
+    }
+
+    /// How many lines running text of this size takes in `room`, at least
+    /// one: a round measure, so a row can say its height before it is set.
+    pub fn lines(&self, text: &str, size: f32, room: f32) -> f32 {
+        // Words break before the edge: a line is rarely full.
+        (breadth(text) * self.size(size) / (room.max(1.0) * 0.92))
+            .ceil()
+            .max(1.0)
+    }
+
     /// Makes a box something to press or to point at. Its place in the tab
     /// order is the order it is written in.
     pub fn stop(&self, c: &mut Commands, on: Entity, lead: Lead, point: Point) {
@@ -732,14 +874,18 @@ impl Pen<'_> {
             Text::new(text.clone()),
             self.font(Hand::Bold, &text, size),
             LetterSpacing::Px(size * 0.13),
-            TextColor(FADED),
+            TextColor(self.ink),
             TextLayout::no_wrap(),
             Pickable::IGNORE,
         ));
+        // Ruled as a ledger is: a firm line and a hairline under it.
+        let rule = (self.px(4.0) + size * 1.35).round();
+        let firm = self.least(1.6, 1.2);
+        self.ink(c, row, (0.0, rule, w, firm), FADED.with_alpha(0.72));
         self.ink(
             c,
             row,
-            (0.0, (self.px(4.0) + size * 1.35).round(), w, self.point),
+            (0.0, rule + firm + self.least(2.0, 1.6), w, self.point),
             HAIR,
         );
         match &group.aside {
@@ -822,7 +968,7 @@ impl Pen<'_> {
         line: Entity,
         (hand, size, ink): (Hand, f32, Color),
         text: &str,
-    ) {
+    ) -> Entity {
         c.spawn((
             ChildOf(line),
             Text::new(text),
@@ -830,8 +976,14 @@ impl Pen<'_> {
             TextColor(ink),
             TextLayout::no_wrap(),
             Pickable::IGNORE,
-        ));
+        ))
+        .id()
     }
+}
+
+/// Whether this is written in Cyrillic letters.
+fn cyrillic(text: &str) -> bool {
+    text.chars().any(|c| ('\u{400}'..='\u{52f}').contains(&c))
 }
 
 /// How wide a line is set, in shares of its size: a round measure for the
@@ -898,5 +1050,73 @@ mod tests {
         assert_eq!(share(0, 0), None);
         assert_eq!(share(2, 3).as_deref(), Some("67\u{202f}%"));
         assert_eq!(share(5, 3).as_deref(), Some("100\u{202f}%"));
+    }
+
+    /// What matters is heavier than what is told about it: a name over a
+    /// strong line over plain matter, and the same holds in Cyrillic, which
+    /// the book's own face has not.
+    #[test]
+    fn the_hands_differ_in_weight() {
+        let fonts = UiFonts::default();
+        let pen = Pen::plain(&fonts, Lang::En, 1.0);
+        let weight = |hand| pen.face(hand, "Wanderer", 20.0).weight.0;
+        assert!(weight(Hand::Name) >= 700);
+        assert!(weight(Hand::Name) > weight(Hand::Strong));
+        assert!(weight(Hand::Strong) >= weight(Hand::Serif) + 150);
+        for hand in [Hand::Name, Hand::Strong] {
+            let face = pen.face(
+                hand,
+                "\u{421}\u{442}\u{440}\u{430}\u{43d}\u{43d}\u{438}\u{43a}",
+                20.0,
+            );
+            assert_eq!(face.font, pen.face(Hand::Bold, "x", 20.0).font, "{hand:?}");
+        }
+    }
+
+    /// A game won, lost and drawn are three shapes, not three colours: a
+    /// filled disc, a ring, a disc filled to its half. Each carries the
+    /// language's own letter.
+    #[test]
+    fn a_result_is_told_by_its_shape() {
+        use bevy::ecs::world::CommandQueue;
+        for lang in Lang::ALL {
+            let fonts = UiFonts::default();
+            let pen = Pen::plain(&fonts, lang, 1.0);
+            let mut shapes = Vec::new();
+            for won in [Some(true), Some(false), None] {
+                let mut world = World::new();
+                let row = world.spawn_empty().id();
+                let mut queue = CommandQueue::default();
+                let mut c = Commands::new(&mut queue, &world);
+                pen.outcome(&mut c, row, won, (20.0, 20.0, 21.0));
+                queue.apply(&mut world);
+                let mut discs =
+                    world.query_filtered::<(&BackgroundColor, &Children), With<BorderColor>>();
+                let (fill, inside) = discs.single(&world).expect("one disc");
+                let filled = fill.0.alpha() > 0.5;
+                let inside = inside.len();
+                let mut letters = world.query::<&Text>();
+                let letter = letters.single(&world).expect("one letter").0.clone();
+                assert_eq!(letter.chars().count(), 1, "{lang:?}");
+                shapes.push((filled, inside, letter));
+            }
+            // Filled with its letter; bare with its letter; a half and its letter.
+            assert_eq!(
+                shapes.iter().map(|s| (s.0, s.1)).collect::<Vec<_>>(),
+                [(true, 1), (false, 1), (false, 2)],
+                "{lang:?}"
+            );
+            assert!(shapes[0].2 != shapes[1].2 && shapes[1].2 != shapes[2].2);
+        }
+    }
+
+    #[test]
+    fn running_text_counts_its_lines_before_it_is_set() {
+        let fonts = UiFonts::default();
+        let pen = Pen::plain(&fonts, Lang::En, 1.0);
+        let line = "This book was begun in March 2025.";
+        assert!((pen.lines(line, 15.5, 2000.0) - 1.0).abs() < f32::EPSILON);
+        let (wide, narrow) = (pen.lines(line, 15.5, 200.0), pen.lines(line, 15.5, 100.0));
+        assert!(wide >= 2.0 && narrow > wide);
     }
 }

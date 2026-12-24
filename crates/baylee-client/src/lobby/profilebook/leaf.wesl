@@ -10,9 +10,10 @@ struct PaperParams {
     // Where the master lies in this node: left, top, width, height, each a
     // share of the node's own size.
     master: vec4<f32>,
-    // What is drawn (0 the painting, 1 paper over ink and the leaves), what
-    // lies beside the painting (1 the dark), how many of the master's pixels
-    // one of the screen covers, and how many leaves fly.
+    // What is drawn (0 the painting, 1 paper over ink and the leaves, 2 the
+    // pages' upper edge over the bookmarks), what lies beside the painting
+    // (1 the dark), how many of the master's pixels one of the screen covers,
+    // and how many leaves fly.
     look: vec4<f32>,
     // How the ink stands: 0 dry, 1 this much of it left, 2 coming in, that
     // many seconds since its first line began. Then the seconds between two
@@ -215,6 +216,39 @@ fn leaf(below: vec4<f32>, at: vec2<f32>, turned: f32) -> vec4<f32> {
     return over(out, paper, cover);
 }
 
+// The band in which the pages' upper edge runs, and the pages' own width in
+// it: the brass corners beside them are as bright as paper and are left out.
+const EDGE_FROM: f32 = 132.0;
+const EDGE_TO: f32 = 214.0;
+const EDGE_LEFT: vec2<f32> = vec2<f32>(556.0, 1338.0);
+const EDGE_RIGHT: vec2<f32> = vec2<f32>(1382.0, 2176.0);
+
+// How much of a point of the painting is paper: the pages are far brighter
+// than the leather and the wood above them, also in the gutter's shade.
+fn papery(at: vec2<f32>) -> f32 {
+    let rgb = painting(at);
+    return smoothstep(0.12, 0.22, dot(rgb, vec3<f32>(0.2126, 0.7152, 0.0722)));
+}
+
+// The pages' upper edge once more, over the bookmarks: they come out from
+// behind the paper, so the paper is drawn again where it is painted, and
+// just above it the shade it throws on what lies behind.
+fn edge(at: vec2<f32>) -> vec4<f32> {
+    let on_a_page = (at.x > EDGE_LEFT.x && at.x < EDGE_LEFT.y)
+        || (at.x > EDGE_RIGHT.x && at.x < EDGE_RIGHT.y);
+    if !on_a_page || at.y < EDGE_FROM || at.y > EDGE_TO {
+        return vec4<f32>(0.0);
+    }
+    let paper = papery(at);
+    // The lamp stands to the right: the shade falls a little to the left.
+    let shade = max(
+        papery(at + vec2<f32>(1.5, 4.0)),
+        0.55 * papery(at + vec2<f32>(3.0, 9.0)),
+    );
+    let under = vec4<f32>(0.012, 0.006, 0.002, 0.42 * shade * (1.0 - paper));
+    return over(under, painting(at), paper);
+}
+
 @fragment
 fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
     let at = (in.uv - params.master.xy) / params.master.zw * MASTER;
@@ -225,6 +259,9 @@ fn fragment(in: UiVertexOutput) -> @location(0) vec4<f32> {
             rgb = mix(BEYOND, rgb, smoothstep(0.0, EDGE_ENDS, from_the_edge));
         }
         return vec4<f32>(rgb, 1.0);
+    }
+    if params.look.x > 1.5 {
+        return edge(at);
     }
     var out = vec4<f32>(0.0);
     if within(at, LEFT_FROM, LEFT_TO) || within(at, RIGHT_FROM, RIGHT_TO) {

@@ -93,6 +93,18 @@ BookAgainstAis = Against AIs
 # Its lines.
 # Arguments: month, year
 BookSince = with us since { $month } { $year }
+# The player's story under the name, in whole sentences: when the book was
+# begun. The month is the calendar's short name, as in BookSince.
+# Arguments: month, year
+BookStoryBegan = This book was begun in { $month } { $year }.
+# Its second sentence: the games played and the share of them won. `$count`
+# picks the form, `$n` is the same number as it is written.
+# Arguments: count, n, share
+BookStoryGames =
+    { $count ->
+        [one] { $n } game has been played so far.
+       *[other] { $n } games have been played so far, { $share } of them won.
+    }
 # Arguments: n
 BookPlacement = Placement { $n } of 10
 # Arguments: tier

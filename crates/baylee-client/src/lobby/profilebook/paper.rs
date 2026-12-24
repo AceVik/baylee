@@ -1,5 +1,6 @@
-//! The book itself: the painted plate, its bookmarks, the ribbon, the page a
-//! small window shows, and the paper that hides and turns.
+//! The book itself: the painted plate, the bookmarks that come out from
+//! behind its pages, the ribbon's end, the page a small window shows, and the
+//! paper that hides and turns.
 
 use super::facts::Facts;
 use super::pen::{FADED, HAIR, Hand, INK, Pen};
@@ -9,14 +10,13 @@ use crate::lobby::home::scene::{MASTER_PICTURE, master_shares};
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::lobby::home::Area;
 use baylee_client_core::lobby::profilebook::{
-    Chapter, INK_LINE, INK_STEP, Ink, Look, RIBBON, Side, tab,
+    Chapter, INK_LINE, INK_STEP, Ink, Look, RIBBON_END, RIBBON_END_CUT, Side, tab,
 };
 use bevy::asset::embedded_asset;
 use bevy::prelude::*;
 use bevy::render::render_resource::{AsBindGroup, ShaderType};
 use bevy::shader::ShaderRef;
 
-/// The ribbon, grey satin that takes the league's colour.
 /// The leather of a bookmark that is not open, and the ink on it.
 const LEATHER: Color = Color::srgb(0.420, 0.227, 0.149);
 const LEATHER_DARK: Color = Color::srgb(0.305, 0.156, 0.098);
@@ -47,13 +47,38 @@ impl UiMaterial for PaperMaterial {
     }
 }
 
+/// What a bookmark's shader reads (`tongue.wesl`).
+#[derive(Clone, Copy, PartialEq, ShaderType, Debug, Default)]
+pub(super) struct TongueParams {
+    colour: Vec4,
+    thread: Vec4,
+    look: Vec4,
+}
+
+/// A bookmark's leather or cloth.
+#[derive(Asset, TypePath, AsBindGroup, Clone, Debug)]
+pub(super) struct TongueMaterial {
+    #[uniform(0)]
+    params: TongueParams,
+}
+
+impl UiMaterial for TongueMaterial {
+    fn fragment_shader() -> ShaderRef {
+        "embedded://baylee_client/lobby/profilebook/tongue.wesl".into()
+    }
+}
+
 pub(super) fn install(app: &mut App) {
     if !app.world().contains_resource::<AssetServer>() {
         return;
     }
     embedded_asset!(app, "leaf.wesl");
+    embedded_asset!(app, "tongue.wesl");
     if app.get_sub_app(bevy::render::RenderApp).is_some() {
-        app.add_plugins(UiMaterialPlugin::<PaperMaterial>::default());
+        app.add_plugins((
+            UiMaterialPlugin::<PaperMaterial>::default(),
+            UiMaterialPlugin::<TongueMaterial>::default(),
+        ));
     }
 }
 
@@ -163,12 +188,14 @@ const SLIP: Color = Color::srgb(0.925, 0.858, 0.725);
 /// The ribbon of the painting itself.
 const RIBBON_RED: Color = Color::srgb(0.780, 0.110, 0.120);
 
-/// The ribbon over the right page and everything on it.
+/// The ribbon's end under the book's foot, in the league's colour. The
+/// ribbon lies between later leaves: no part of it is on a page, where it
+/// would cover what is written.
 pub(super) fn ribbon(c: &mut Commands, root: Entity, mount: &Mount, metal: Option<Color>, z: i32) {
     if mount.kind == Kind::Page {
         return;
     }
-    let area = mount.area(RIBBON);
+    let area = mount.area(RIBBON_END);
     let node = c
         .spawn((
             ChildOf(root),
@@ -184,7 +211,14 @@ pub(super) fn ribbon(c: &mut Commands, root: Entity, mount: &Mount, metal: Optio
             Pickable::IGNORE,
         ))
         .id();
-    super::art::into(c, node, super::art::RIBBON, metal.unwrap_or(RIBBON_RED));
+    let (x0, y0, x1, y1) = RIBBON_END_CUT;
+    super::art::into(
+        c,
+        node,
+        super::art::RIBBON,
+        metal.unwrap_or(RIBBON_RED),
+        Some(Rect::new(x0, y0, x1, y1)),
+    );
 }
 
 /// A bookmark: which chapter it opens, and whether it is the open one.
@@ -194,8 +228,20 @@ pub(super) struct Tab {
     pub open: bool,
 }
 
-/// The bookmarks, over the pages on a spread and in a row that scrolls
-/// sideways over a small page.
+/// By how many degrees a bookmark was sewn in askew.
+#[derive(Component, Clone, Copy, PartialEq, Debug)]
+pub(super) struct Tilt(pub f32);
+
+/// How a bookmark lies: how much of its box is seen before the page covers
+/// it, and its tilt.
+#[derive(Clone, Copy)]
+struct Sewn {
+    seen: f32,
+    tilt: f32,
+}
+
+/// The bookmarks: tongues that come out from behind the pages' upper edge on
+/// a spread, and from behind a small page's in a row that scrolls sideways.
 pub(super) fn tabs(
     c: &mut Commands,
     pen: &Pen,
@@ -205,12 +251,12 @@ pub(super) fn tabs(
     z: i32,
 ) {
     if mount.kind != Kind::Page {
-        let owner = all.len() > 4;
         for (at, chapter) in all.iter().copied().enumerate() {
-            let Some(area) = tab(chapter, owner, chapter == open) else {
+            let Some(tongue) = tab(at, all.len(), chapter == open) else {
                 continue;
             };
-            let area = mount.area(area);
+            let area = mount.area(tongue.area);
+            let edge = mount.area(Area::of(0.0, tongue.edge, 0.0, tongue.edge)).y0;
             let node = Node {
                 position_type: PositionType::Absolute,
                 left: px(area.x0),
@@ -219,11 +265,41 @@ pub(super) fn tabs(
                 height: px(area.height()),
                 ..default()
             };
-            bookmark(c, pen, root, node, (at, chapter, chapter == open), z);
+            let sewn = Sewn {
+                seen: ((edge - area.y0) / area.height()).clamp(0.2, 1.0),
+                tilt: tongue.tilt,
+            };
+            bookmark(
+                c,
+                pen,
+                root,
+                (node, sewn, mount.dense),
+                (at, chapter, chapter == open),
+                z,
+            );
         }
         return;
     }
     let at = |points: f32| points * mount.point;
+    // The leather the tongues lie on, down to where the paper begins.
+    let high = at(super::TABS_HIGH);
+    c.spawn((
+        ChildOf(root),
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(mount.rim.x0),
+            top: px(mount.rim.y0),
+            width: px(mount.window.0),
+            height: px(high),
+            ..default()
+        },
+        BackgroundGradient::from(LinearGradient::to_bottom(vec![
+            LEATHER_DARK.into(),
+            LEATHER_DARK.darker(0.05).into(),
+        ])),
+        ZIndex(z - 1),
+        Pickable::IGNORE,
+    ));
     let row = c
         .spawn((
             ChildOf(root),
@@ -233,9 +309,9 @@ pub(super) fn tabs(
                 left: px(mount.rim.x0),
                 top: px(mount.rim.y0),
                 width: px(mount.window.0),
-                height: px(at(super::TABS_HIGH)),
-                column_gap: px(at(4.0)),
-                padding: UiRect::horizontal(px(at(8.0))),
+                height: px(high),
+                column_gap: px(at(2.0)),
+                padding: UiRect::horizontal(px(at(6.0))),
                 align_items: AlignItems::End,
                 overflow: Overflow::scroll_x(),
                 ..default()
@@ -249,31 +325,79 @@ pub(super) fn tabs(
         let on = chapter == open;
         let node = Node {
             height: px(at(super::TABS_HIGH - if on { 0.0 } else { 4.0 })),
-            min_width: px(at(76.0)),
-            padding: UiRect::horizontal(px(at(14.0))),
+            min_width: px(at(80.0)),
+            padding: UiRect::horizontal(px(at(16.0))),
             flex_shrink: 0.0,
             ..default()
         };
-        bookmark(c, pen, row, node, (n, chapter, on), 0);
+        let sewn = Sewn {
+            seen: 1.0,
+            tilt: 0.0,
+        };
+        bookmark(c, pen, row, (node, sewn, mount.dense), (n, chapter, on), 0);
     }
+    // The page lies over their ends and throws its shade on them.
+    c.spawn((
+        ChildOf(root),
+        Node {
+            position_type: PositionType::Absolute,
+            left: px(mount.rim.x0),
+            top: px(mount.rim.y0 + high - at(7.0)),
+            width: px(mount.window.0),
+            height: px(at(7.0)),
+            ..default()
+        },
+        BackgroundGradient::from(LinearGradient::to_bottom(vec![
+            Color::srgba(0.05, 0.02, 0.0, 0.0).into(),
+            Color::srgba(0.05, 0.02, 0.0, 0.5).into(),
+        ])),
+        ZIndex(z + 1),
+        Pickable::IGNORE,
+    ));
 }
 
-/// One bookmark of leather, or of the league's metal while it is open.
+/// The pages' own painted edge again, over the bookmarks' ends, so that they
+/// come out from behind the paper however the page bows.
+pub(super) fn edge(c: &mut Commands, layer: Entity, mount: &Mount) {
+    if mount.kind == Kind::Page {
+        return;
+    }
+    let params = PaperParams {
+        look: Vec4::new(2.0, 0.0, mount.pixels(), 0.0),
+        ..PaperParams::plate(mount, mount.pixels())
+    };
+    papered(c, layer, params, ());
+}
+
+/// One length of a bookmark's making: its seam, its rounding, its rim. It
+/// grows with the book and stays workable in a small one.
+fn stitch(pen: &Pen) -> f32 {
+    pen.s.max(0.72 * pen.point)
+}
+
+/// One bookmark of leather, or of cloth in the league's metal while it is
+/// open.
 fn bookmark(
     c: &mut Commands,
     pen: &Pen,
     parent: Entity,
-    node: Node,
+    (node, sewn, dense): (Node, Sewn, f32),
     (at, chapter, open): (usize, Chapter, bool),
     z: i32,
 ) {
-    let round = pen.least(8.0, 5.0);
-    let (light, dark, ink) = if open {
-        let metal = pen.metal.to_srgba();
-        let shade = |by: f32| Color::srgb(metal.red * by, metal.green * by, metal.blue * by);
-        (shade(1.0), shade(0.86), dark_ink(pen.metal))
+    let unit = stitch(pen);
+    // No two hides are one colour.
+    #[allow(clippy::cast_precision_loss)] // six bookmarks
+    let seed = at as f32 * 7.31 + 1.7;
+    let (colour, ink, thread) = if open {
+        let ink = dark_ink(pen.metal);
+        (pen.metal, ink, ink.with_alpha(0.5))
     } else {
-        (LEATHER, LEATHER_DARK.mix(&LEATHER, 0.45), PALE_INK)
+        let hide = LEATHER.mix(&LEATHER_DARK, [0.0, 0.3, 0.12][at % 3]);
+        (hide, PALE_INK, PALE_INK.with_alpha(0.62))
+    };
+    let Val::Px(high) = node.height else {
+        return;
     };
     let tab = c
         .spawn((
@@ -281,37 +405,63 @@ fn bookmark(
             Node {
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
-                border_radius: BorderRadius::top(px(round)),
+                padding: UiRect {
+                    top: px(5.0 * unit),
+                    bottom: px(high * (1.0 - sewn.seen)),
+                    ..node.padding
+                },
                 ..node
             },
-            BackgroundGradient::from(LinearGradient::to_bottom(vec![light.into(), dark.into()])),
-            BoxShadow::new(
-                Color::srgba(0.05, 0.02, 0.0, 0.5),
-                px(0),
-                px(pen.px(1.0)),
-                px(0),
-                px(pen.px(4.0)),
-            ),
-            UiTransform::IDENTITY,
+            UiTransform::from_rotation(Rot2::degrees(sewn.tilt)),
+            Tilt(sewn.tilt),
             Tab { chapter, open },
             ZIndex(z + i32::from(open)),
         ))
         .id();
-    stitches(c, pen, tab, ink.with_alpha(0.42), round);
+    let linear = |colour: Color, a: f32| {
+        let l = colour.to_linear();
+        Vec4::new(l.red, l.green, l.blue, a)
+    };
+    let params = TongueParams {
+        colour: linear(colour, f32::from(u8::from(open))),
+        thread: linear(thread, thread.alpha()),
+        look: Vec4::new(seed, unit * dense, sewn.seen, 0.0),
+    };
+    c.queue(move |world: &mut World| {
+        let Some(mut materials) = world.get_resource_mut::<Assets<TongueMaterial>>() else {
+            return;
+        };
+        let material = materials.add(TongueMaterial { params });
+        if let Ok(mut tab) = world.get_entity_mut(tab) {
+            tab.insert(MaterialNode(material));
+        }
+    });
     let name = chapter.name().text(pen.lang);
     let size = if open { 20.0 } else { 18.0 };
     let hold = c
         .spawn((
             ChildOf(tab),
             Node {
-                max_width: if pen.touch { Val::Auto } else { percent(94) },
+                max_width: if pen.touch { Val::Auto } else { percent(86) },
                 overflow: Overflow::clip_x(),
                 ..default()
             },
             Pickable::IGNORE,
         ))
         .id();
-    pen.run(c, hold, (Hand::Serif, size, ink), name);
+    let hand = if open { Hand::Strong } else { Hand::Serif };
+    let words = pen.run(c, hold, (hand, size, ink), name);
+    // Pressed into the hide: a dark line under each letter, a light one on
+    // the open one's cloth.
+    let pressed = if open {
+        Color::srgba(1.0, 0.96, 0.84, 0.35)
+    } else {
+        Color::srgba(0.10, 0.04, 0.02, 0.6)
+    };
+    c.entity(words).insert(TextShadow {
+        offset: Vec2::new(0.0, pen.least(1.0, 0.8)),
+        color: pressed,
+    });
     pen.mark(c, tab, at, Lead::Go(chapter, None), name, open);
 }
 
@@ -322,37 +472,6 @@ fn dark_ink(metal: Color) -> Color {
     } else {
         Color::srgb(0.169, 0.106, 0.043)
     }
-}
-
-/// The seam round a bookmark, dash after dash.
-fn stitches(c: &mut Commands, pen: &Pen, tab: Entity, ink: Color, round: f32) {
-    let inset = pen.least(5.0, 3.0);
-    let mut stops = Vec::with_capacity(4 * 16);
-    #[allow(clippy::cast_precision_loss)] // sixteen dashes
-    for dash in 0..16 {
-        let (from, to) = (dash as f32 * 6.25, dash as f32 * 6.25 + 3.75);
-        for (at, colour) in [
-            (from, ink),
-            (to, ink),
-            (to, Color::NONE),
-            (from + 6.25, Color::NONE),
-        ] {
-            stops.push(ColorStop::percent(colour, at));
-        }
-    }
-    c.spawn((
-        ChildOf(tab),
-        Node {
-            position_type: PositionType::Absolute,
-            left: px(round),
-            right: px(round),
-            top: px(inset),
-            height: px(pen.point),
-            ..default()
-        },
-        BackgroundGradient::from(LinearGradient::to_right(stops)),
-        Pickable::IGNORE,
-    ));
 }
 
 /// The player's portrait in the round frame of their best rank, which every
@@ -695,5 +814,157 @@ pub(super) fn write_foot(
             );
         }
         Err(_) => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shellkit::focus::{Current, Stop};
+    use baylee_client_core::lobby::home::Fit;
+    use baylee_client_core::lobby::profilebook::{LEFT, RIGHT, page_top};
+    use bevy::a11y::AccessibilityNode;
+    use bevy::ecs::world::CommandQueue;
+
+    fn spread(w: f32, h: f32) -> Mount {
+        let fit = Fit::of((w, h), (w, h)).expect("the home covers this window");
+        Mount::spread(Kind::Home, &fit, 1.0)
+    }
+
+    /// Draws a book's furniture into a world of its own.
+    fn drawn(mount: &Mount, open: Chapter, draw: impl Fn(&mut Commands, &Pen, Entity)) -> World {
+        let mut world = World::new();
+        let root = world.spawn_empty().id();
+        let fonts = UiFonts::default();
+        let pen = Pen::on(&fonts, Lang::De, mount);
+        let mut queue = CommandQueue::default();
+        let mut c = Commands::new(&mut queue, &world);
+        let _ = open;
+        draw(&mut c, &pen, root);
+        queue.apply(&mut world);
+        world
+    }
+
+    fn pixels(value: Val) -> f32 {
+        match value {
+            Val::Px(px) => px,
+            other => panic!("{other:?} is no length"),
+        }
+    }
+
+    /// The bookmark's shader is WGSL once its import is taken in.
+    #[test]
+    fn the_bookmark_shader_compiles() {
+        let prelude = "struct UiVertexOutput { @location(0) uv: vec2<f32>, \
+            @location(4) @interpolate(flat) size: vec2<f32>, \
+            @builtin(position) position: vec4<f32> };\n";
+        crate::cardmat::testing::check_wgsl(include_str!("tongue.wesl"), prelude);
+    }
+
+    /// Every bookmark begins on the leather above the page and ends behind
+    /// the paper, wherever the bowed edge runs: none is cut off in sight. The
+    /// open one stands straight and comes out furthest; the others keep the
+    /// tilt they were sewn in with.
+    #[test]
+    fn bookmarks_come_out_from_behind_the_pages() {
+        for (w, h) in [
+            (1366.0, 768.0),
+            (1600.0, 960.0),
+            (1920.0, 1080.0),
+            (3840.0, 2160.0),
+        ] {
+            let mount = spread(w, h);
+            let all = super::super::tabs(super::super::facts::Whose::Own);
+            let mut world = drawn(&mount, Chapter::Ranked, |c, pen, root| {
+                tabs(c, pen, root, &mount, (all, Chapter::Ranked), 0);
+            });
+            let mut found =
+                world.query::<(&Tab, &Tilt, &Node, &Stop, &Current, &AccessibilityNode)>();
+            let marks: Vec<_> = found.iter(&world).collect();
+            assert_eq!(marks.len(), 6, "{w} x {h}");
+            let plate = mount.area(Area::of(0.0, 0.0, 100.0, 100.0));
+            let mut shortest = f32::MAX;
+            for (tab, tilt, node, _, current, spoken) in &marks {
+                assert_eq!(spoken.role(), accesskit::Role::Tab);
+                assert_eq!(current.0, tab.open);
+                let (left, top) = (pixels(node.left), pixels(node.top));
+                let (wide, high) = (pixels(node.width), pixels(node.height));
+                // The page's edge crosses it everywhere between its sides.
+                for step in 0..=8_u8 {
+                    let x = left + wide * f32::from(step) / 8.0;
+                    let share = (x - plate.x0) / plate.width() * 100.0;
+                    let edge = plate.y0 + page_top(share) / 100.0 * plate.height();
+                    assert!(
+                        top < edge - 20.0 * mount.s,
+                        "{w} x {h}: nothing of it is seen"
+                    );
+                    assert!(
+                        top + high > edge + 5.0 * mount.s,
+                        "{w} x {h}: its end is in sight"
+                    );
+                }
+                // Its word stands in the part that is seen.
+                let hidden = pixels(node.padding.bottom);
+                assert!(hidden > 0.0 && high - hidden >= 30.0 * mount.s);
+                assert!(top + high < mount.columns[0].y0, "it reaches the writing");
+                if tab.open {
+                    assert!(tilt.0.abs() < f32::EPSILON);
+                    let seen = |node: &Node| pixels(node.height) - pixels(node.padding.bottom);
+                    assert!(marks.iter().all(|other| seen(node) >= seen(other.2)));
+                } else {
+                    assert!((0.3..=1.5).contains(&tilt.0.abs()), "{tilt:?}");
+                    shortest = shortest.min(high - hidden);
+                }
+            }
+            // A word of the least size has room on the shortest of them.
+            assert!(shortest >= 12.5 * 1.6, "{w} x {h}: {shortest}");
+        }
+    }
+
+    /// A small page keeps its row of bookmarks: a finger's 44 points each,
+    /// upright, and the open one tallest.
+    #[test]
+    fn a_small_pages_bookmarks_are_a_fingers_height() {
+        let mount = Mount::page((390.0, 844.0), Vec2::ZERO, 3.0);
+        let all = super::super::tabs(super::super::facts::Whose::Own);
+        let mut world = drawn(&mount, Chapter::Overview, |c, pen, root| {
+            tabs(c, pen, root, &mount, (all, Chapter::Overview), 0);
+        });
+        let mut rows = world.query::<(&super::super::TabRow, &Node)>();
+        let (_, row) = rows.single(&world).expect("one row");
+        assert_eq!(row.overflow, Overflow::scroll_x());
+        let mut found = world.query::<(&Tab, &Tilt, &Node)>();
+        let marks: Vec<_> = found.iter(&world).collect();
+        assert_eq!(marks.len(), 6);
+        for (tab, tilt, node) in marks {
+            let high = pixels(node.height);
+            assert!(high >= 44.0 * mount.point, "{high}");
+            assert!(tilt.0.abs() < f32::EPSILON);
+            assert_eq!(high >= super::super::TABS_HIGH * mount.point, tab.open);
+        }
+    }
+
+    /// The ribbon lies on no page and under no line: it is drawn below both
+    /// pages' writing and their feet, and a small page has none.
+    #[test]
+    fn the_ribbon_covers_nothing_that_is_written() {
+        for (w, h) in [(1366.0, 768.0), (1920.0, 1080.0), (3840.0, 2160.0)] {
+            let mount = spread(w, h);
+            let mut world = drawn(&mount, Chapter::Overview, |c, _, root| {
+                ribbon(c, root, &mount, None, 0);
+            });
+            let mut nodes = world.query::<&Node>();
+            let node = nodes.single(&world).expect("the ribbon's end");
+            let top = pixels(node.top);
+            for written in mount.columns.iter().chain(&mount.feet) {
+                assert!(top >= written.y1, "{w} x {h}: {top} over {written:?}");
+            }
+        }
+        let small = Mount::page((390.0, 844.0), Vec2::ZERO, 3.0);
+        let mut world = drawn(&small, Chapter::Overview, |c, _, root| {
+            ribbon(c, root, &small, None, 0);
+        });
+        assert_eq!(world.query::<&Node>().iter(&world).count(), 0);
+        assert!(RIBBON_END.y0 > LEFT.y1 && RIBBON_END.y0 > RIGHT.y1);
     }
 }

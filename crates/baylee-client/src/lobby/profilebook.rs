@@ -42,7 +42,7 @@ use bevy::input_focus::{FocusCause, InputFocus, InputFocusVisible};
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use facts::{Facts, gather};
-use paper::{Foot, PaperMaterial, PaperParams, Tab};
+use paper::{Foot, PaperMaterial, PaperParams, Tab, Tilt};
 use pen::{Group, HEAD, Pen};
 use std::cell::Cell;
 
@@ -260,20 +260,6 @@ impl Mount {
         } else {
             Flow::Spread(high)
         }
-    }
-
-    /// How wide a line may be that lies there: the ribbon keeps its part of
-    /// the right page free.
-    fn width(&self, column: usize, bottom: f32) -> f32 {
-        let whole = self.columns[column].width();
-        if self.kind == Kind::Page || column == 0 {
-            return whole;
-        }
-        let plate = self.area(Area::of(0.0, 0.0, 100.0, 100.0));
-        let line = self.columns[column];
-        let down = (line.y0 + bottom - plate.y0) / plate.height() * 100.0;
-        let edge = plate.x0 + core::ribbon_left(down) / 100.0 * plate.width();
-        whole.min(edge - line.x0)
     }
 }
 
@@ -774,6 +760,8 @@ struct TabRow;
 struct Veil;
 
 const Z_TABS: i32 = 1;
+/// The pages' painted edge, over the bookmarks that come out from behind it.
+const Z_EDGE: i32 = 2;
 const Z_PAGE: i32 = 3;
 const Z_VEIL: i32 = 5;
 const Z_RIBBON: i32 = 6;
@@ -953,9 +941,11 @@ fn furnish(c: &mut Commands, pen: &Pen, root: Entity, mount: &Mount, what: Furni
     };
     let small = mount.kind == Kind::Page;
     let marks = layer(if small { Z_TOP } else { Z_TABS });
+    let edge = layer(Z_EDGE);
     let ribbon = layer(Z_RIBBON);
     let top = layer(Z_TOP);
     paper::tabs(c, pen, marks, mount, (tabs(what.whose), what.chapter), 0);
+    paper::edge(c, edge, mount);
     paper::ribbon(c, ribbon, mount, what.metal, 0);
     paper::close(c, pen, top, mount, 0);
     if small {
@@ -1007,18 +997,8 @@ fn ink(
     for line in &place.lines {
         let column = &mount.columns[line.column];
         let (top, high) = (line.y * mount.s, line.h * mount.s);
-        // A table keeps one width: that of its lowest row on this leaf.
-        let low = place
-            .lines
-            .iter()
-            .filter(|l| {
-                groups[line.block].even
-                    && line.row.is_some()
-                    && (l.block, l.column) == (line.block, line.column)
-            })
-            .map(|l| (l.y + l.h) * mount.s)
-            .fold(top + high, f32::max);
-        let wide = mount.width(line.column, low);
+        // All of the page's width: nothing lies on the paper but writing.
+        let wide = column.width();
         let side = if line.column == 0 {
             Side::Left
         } else {
@@ -1093,8 +1073,9 @@ fn veil(
     }
 }
 
-/// How far a bookmark lifts under the pointer, and in how many seconds.
-const RISE: f32 = 3.0;
+/// How far a bookmark is drawn out from behind its page under the pointer or
+/// the keys, and in how many seconds.
+const RISE: f32 = 5.0;
 const RISE_IN: f32 = 0.1;
 
 /// Lifts the bookmark under the pointer or the keys.
@@ -1102,11 +1083,11 @@ fn rise(
     time: Res<Time>,
     reduce: Option<Res<ReduceMotion>>,
     keys: (Option<Res<InputFocus>>, Option<Res<InputFocusVisible>>),
-    mut tabs: Query<(Entity, &Tab, &Hovered, &mut UiTransform)>,
+    mut tabs: Query<(Entity, &Tab, Option<&Tilt>, &Hovered, &mut UiTransform)>,
 ) {
     let keyed = focused(&keys);
     let still = ReduceMotion::on(reduce.as_deref());
-    for (entity, tab, hovered, mut at) in &mut tabs {
+    for (entity, tab, tilt, hovered, mut at) in &mut tabs {
         let hot = !tab.open && (hovered.get() || keyed == Some(entity));
         let to = if hot { -RISE } else { 0.0 };
         let Val::Px(now) = at.translation.y else {
@@ -1118,7 +1099,12 @@ fn rise(
         } else {
             now + (to - now).clamp(-step, step)
         };
-        at.set_if_neq(UiTransform::from_translation(Val2::px(0.0, next)));
+        // It keeps the tilt it was sewn in with.
+        at.set_if_neq(UiTransform {
+            translation: Val2::px(0.0, next),
+            rotation: Rot2::degrees(tilt.map_or(0.0, |tilt| tilt.0)),
+            ..UiTransform::IDENTITY
+        });
     }
 }
 
