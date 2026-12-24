@@ -292,7 +292,8 @@ You need a Vulkan driver and the ALSA, udev, X11/Wayland and xkbcommon
 runtime libraries; the `.deb` names them, so `apt` installs them for you,
 and the AppImage uses the system's like the archive does. On Debian or
 Ubuntu these are
-`libasound2 libudev1 libxkbcommon-x11-0 libwayland-client0 libvulkan1`. The
+`libasound2 libudev1 libxkbcommon-x11-0 libx11-6 libx11-xcb1 libxcursor1
+libxi6 libwayland-client0 libvulkan1 libsecret-1-0`. The
 binaries are built on Ubuntu 22.04 and run on any distribution with glibc
 2.35 or newer. The x86-64 packages have the same CPU requirement as Windows x64.
 
