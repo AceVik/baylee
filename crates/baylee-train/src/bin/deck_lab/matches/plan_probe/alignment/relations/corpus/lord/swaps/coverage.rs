@@ -6,6 +6,7 @@ use serde::Serialize;
 use std::collections::BTreeMap;
 
 mod direct;
+pub(in super::super) mod rank;
 mod unknown;
 
 #[derive(Default, Debug, PartialEq, Eq, Serialize)]
