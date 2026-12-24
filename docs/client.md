@@ -3102,7 +3102,9 @@ row cuts one to `STACK_SENTENCE_LINES` — so **the hover is where the whole
 sentence is read**. `hud::slip` hangs a sheet of parchment under the preview's
 card carrying that one sentence entire: the player's own printing, in the
 player's own language, with `{T}` and the pips as marks and the reminder text
-in the same quieter slant the row uses.
+in the same quieter slant the row uses. The sheet is as wide as the card,
+unless what it says would then be cut or run past a low window: such a text
+gets a width of its own (`slip::hang`; the Ring's four stages at 1280 × 720).
 
 Four decisions in that, and each is easy to get backwards.
 
