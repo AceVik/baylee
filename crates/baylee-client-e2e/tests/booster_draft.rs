@@ -17,8 +17,8 @@ const HAND_IN: &str = "Build(SaveDeck)";
 const LAND: &str = "Build(AddFromPool(0, false))";
 /// The house answers at once; an engine that has to start takes longer.
 const SOON: Duration = Duration::from_mins(1);
-/// A round is over when its last match is, and the house plays whole games
-/// against itself.
+/// A round is over when its last match is, and a person at another table may
+/// take their time. The house does not play against itself.
 const THE_OTHERS: Duration = Duration::from_mins(8);
 /// What an answer of the gateway may take. The house takes a card for whoever
 /// let a minute go by, so a press that did nothing has to be seen before that.
@@ -184,7 +184,9 @@ fn matches(client: &mut Client, rounds: usize, mut to_the_end: bool) -> Result<(
         laid_out(client)?;
         client.click(press("End(Leave)"))?;
         client.wait_for("back at the draft", SOON, |s| {
-            !s.in_duel() && (play(s).is_some() || s.shows("Round") || s.shows("Results"))
+            // The last view of the game stays with a table that is closed.
+            s.at("/phase") == "Closed"
+                && (play(s).is_some() || s.shows("Round") || s.shows("Results"))
         })?;
         laid_out(client)?;
         client.screenshot(&format!("after-round-{round}"))?;
@@ -192,8 +194,40 @@ fn matches(client: &mut Client, rounds: usize, mut to_the_end: bool) -> Result<(
     client.wait_for("the final table", THE_OTHERS, |s| {
         s.control("Draft(Save)").is_some() && play(s).is_none()
     })?;
+    client.wait_for("every result in the final table", AT_ONCE, |s| {
+        !s.texts().any(|text| text.starts_with("vs "))
+    })?;
     laid_out(client)?;
     client.screenshot("final")?;
+    home_again(client)
+}
+
+/// From the final table back to the lobby, where nothing waits any more.
+fn home_again(client: &mut Client) -> Result<()> {
+    const LEAVE: &str = "Draft(Ask(Leave))";
+    const SURE: &str = "Shared(ConfirmDestructive)";
+    client.click(press(LEAVE))?;
+    let asked = client.wait_for("the draft left behind", SOON, |s| {
+        s.control(SURE).is_some() || s.control(LEAVE).is_none()
+    })?;
+    if asked.control(SURE).is_some() {
+        client.click(press(SURE))?;
+        client.wait_for("the draft left behind", SOON, |s| {
+            s.control(LEAVE).is_none() && s.control(SURE).is_none()
+        })?;
+    }
+    laid_out(client)?;
+    client.screenshot("left")?;
+    client.click(press("Header(Nav(0))"))?;
+    let home = client.wait_for("the lobby", SOON, |s| {
+        s.at_rest()
+            && (s.control("Hub(Tab(Tables))").is_some() || s.control("Play(CreateTable)").is_some())
+    })?;
+    client.screenshot("home")?;
+    ensure!(
+        way_back(&home).is_none(),
+        "the lobby still calls back to a draft that is over"
+    );
     Ok(())
 }
 

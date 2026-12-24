@@ -486,6 +486,15 @@ impl Desk {
         if let Some(table) = &data.current {
             self.note(table, known, before == after);
         }
+        // A match or a round that ended is in the table at once, and not when
+        // its next reading is due: the last one names the winner.
+        let match_of = |data: &DraftLobby| {
+            let table = data.current.as_ref()?;
+            Some((table.round, table.done, table.game_id.clone()))
+        };
+        if match_of(&self.data) != match_of(&data) {
+            self.board.side.age = f32::INFINITY;
+        }
         let step = |data: &DraftLobby| {
             data.current
                 .as_ref()

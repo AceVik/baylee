@@ -261,7 +261,14 @@ impl Client {
                 continue;
             }
             let key = next_key(&screen, kind, of, &mut standing);
-            let _ = writeln!(log, "{seconds:7.1} {mark}: {key}");
+            let on = screen.hovered().map_or_else(String::new, |card| {
+                let hand = screen.cards_in("hand").any(|c| c.object == card);
+                format!(
+                    " on {card} {}",
+                    if hand { "in the hand" } else { "elsewhere" }
+                )
+            });
+            let _ = writeln!(log, "{seconds:7.1} {mark}: {key}{on}");
             standing.keys += 1;
             played.keys += 1;
             self.press(match key {
