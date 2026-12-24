@@ -4,6 +4,11 @@ use super::{Coverage, Effect, Ordering, Result, sampled};
 
 mod extrema;
 
+pub(super) use extrema::comparison::{
+    Relation,
+    proposal::{Exchange, Proposal, describe},
+};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Delta {
     direction: Ordering,

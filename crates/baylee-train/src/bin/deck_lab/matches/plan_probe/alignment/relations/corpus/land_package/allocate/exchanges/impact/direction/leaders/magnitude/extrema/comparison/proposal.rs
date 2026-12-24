@@ -9,13 +9,19 @@ use super::super::{BTreeMap, Effect, Greater, Less};
 use super::{CardIndex, Changes, Contrast, Description, Ordering, Relation, Result, ensure};
 
 #[derive(Debug, PartialEq, Eq)]
-struct Exchange {
+pub(in super::super::super::super) struct Exchange {
     fill: [u32; 5],
     description: Description,
 }
 
+impl Exchange {
+    pub(in super::super::super::super) fn classes(&self) -> (Relation, Relation) {
+        (self.description.earlier, self.description.later)
+    }
+}
+
 #[derive(Debug, PartialEq, Eq)]
-enum Proposal {
+pub(in super::super::super::super) enum Proposal {
     Abstained,
     Forced([u32; 5]),
     Choice {
@@ -57,7 +63,12 @@ fn check_window<D>(
     Ok(())
 }
 
-fn describe(rest: &Counts, places: u32, command: &[CardIndex], rule: Rule) -> Result<Proposal> {
+pub(in super::super::super::super) fn describe(
+    rest: &Counts,
+    places: u32,
+    command: &[CardIndex],
+    rule: Rule,
+) -> Result<Proposal> {
     // batch_using verifies original fill, legality, cardinality and every
     // exchange against generate() before evaluating the alternatives.
     let (original, rows) = match batch_using(rest, places, command, rule, exact)? {
