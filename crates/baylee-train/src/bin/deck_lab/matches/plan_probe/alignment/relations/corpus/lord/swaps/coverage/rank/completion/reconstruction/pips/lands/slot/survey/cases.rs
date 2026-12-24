@@ -1,10 +1,10 @@
 //! Paired inputs for the exact same option menu. The missing card and
 //! its frequency never enter the two feature projections.
+use super::super::frozen;
 use super::super::projection::{Model, rows};
 use super::{CardIndex, Class, Counts, Result, ensure, visit_labeled};
 
 mod diagnosis;
-mod frozen;
 mod learning;
 
 #[derive(Debug, PartialEq)]

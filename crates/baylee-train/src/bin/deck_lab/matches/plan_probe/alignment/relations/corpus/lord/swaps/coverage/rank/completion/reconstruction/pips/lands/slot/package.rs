@@ -3,6 +3,8 @@
 use super::{BASICS, CardIndex, Counts, Main, Result, Shape, Slot, ensure, formats, survey};
 use baylee_core::decklimits;
 
+mod allocate;
+
 #[derive(Debug, PartialEq, Eq)]
 enum Package {
     Unsupported,
@@ -54,10 +56,7 @@ fn prepare(rest: &Counts, places: u32, format: &str, leaders: &[CardIndex]) -> R
         return Ok(Package::WrongSize);
     }
 
-    let mut cards = Vec::with_capacity(total);
-    for (&card, &n) in rest {
-        cards.extend(std::iter::repeat_n(card, usize::try_from(n)?));
-    }
+    let mut cards = super::expand(rest)?;
     let kept = cards.len();
     let mut menu = Vec::new();
     let mut blocked_only_by_color = true;
