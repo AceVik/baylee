@@ -32,13 +32,17 @@ impl Options {
 }
 
 #[derive(Default)]
-struct Group {
+pub(super) struct Group {
     total: Support,
     classes: [Support; 4],
     options: Options,
 }
 
 impl Group {
+    pub(super) fn ready(&self) -> ((usize, usize, usize), usize) {
+        (self.classes[3].totals(), self.options.sum)
+    }
+
     fn record(&mut self, family: u64, counts: [usize; 4], sizes: &[usize]) -> Result<()> {
         self.total.record(counts.iter().sum(), family);
         for (support, n) in self.classes.iter_mut().zip(counts) {
@@ -67,6 +71,13 @@ impl Group {
 }
 
 fn census(split: &Partition) -> Result<BTreeMap<String, [Group; 2]>> {
+    census_with(split, |_, _, _| Ok(()))
+}
+
+pub(super) fn census_with(
+    split: &Partition,
+    mut on_list: impl FnMut(usize, &super::TrainingMain, &[Trial]) -> Result<()>,
+) -> Result<BTreeMap<String, [Group; 2]>> {
     let donors = Donors::new(split)?;
     let mut groups = BTreeMap::<String, [Group; 2]>::new();
     for (side, rows) in [&split.learn, &split.diagnose].into_iter().enumerate() {
@@ -74,20 +85,24 @@ fn census(split: &Partition) -> Result<BTreeMap<String, [Group; 2]>> {
             ensure!(!deck.format.is_empty() && deck.format != "all" && !deck.main.is_empty());
             let mut counts = [0; 4];
             let mut sizes = Vec::new();
+            let mut ready = Vec::new();
             for &observed in deck.main.keys() {
-                let class = match donors.trial(deck, zones, observed)? {
+                let trial = donors.trial(deck, zones, observed)?;
+                let class = match &trial {
                     Trial::Ineligible => 0,
                     Trial::MissingTarget => 1,
                     Trial::NoAlternative => 2,
                     Trial::Ready { options, target } => {
-                        ensure!(target == observed && options.contains_key(&observed));
+                        ensure!(*target == observed && options.contains_key(&observed));
                         sizes.push(options.len());
+                        ready.push(trial);
                         3
                     }
                 };
                 counts[class] += 1;
             }
             ensure!(counts.iter().sum::<usize>() == deck.main.len());
+            on_list(side, deck, &ready)?;
             for key in ["all", deck.format.as_str()] {
                 groups.entry(key.to_owned()).or_default()[side].record(
                     deck.family,
