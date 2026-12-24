@@ -12,6 +12,7 @@ use crate::hud::{SERIF_SCALE, UiFonts};
 use crate::lobby::LobbyState;
 use crate::lobby::home::again;
 use crate::lobby::shell::LobbyScreen;
+use crate::shellkit::surfaces::ModalScrim;
 use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::season::gilding;
 use bevy::asset::{RenderAssetUsages, embedded_asset};
@@ -118,6 +119,7 @@ fn wish(
     around: Around,
     mut leaves: Local<f32>,
     mut wishes: Query<(Entity, &Wish, &mut UiTransform, &mut Visibility)>,
+    scrims: Query<&InheritedVisibility, With<ModalScrim>>,
     gilt: Query<&MaterialNode<WishMaterial>, With<Gilt>>,
     materials: Option<ResMut<Assets<WishMaterial>>>,
 ) {
@@ -131,9 +133,14 @@ fn wish(
         });
     let page = lobby
         .is_some_and(|lobby| !lobby.showing_play() || lobby.book.open || lobby.settings_open());
+    // A dialog is read and answered: nothing of the wish is drawn over one,
+    // from its first moment, and one that opens under it sends it away.
+    let dialog = scrims.iter().any(|scrim| scrim.get());
     let step = time.delta_secs() / ON_A_PAGE.1;
     *leaves = match at {
         None => 0.0,
+        Some(_) if dialog && stands <= 0.0 => 1.0,
+        Some(_) if dialog => (*leaves + step).min(1.0),
         Some(at) if page && at > ON_A_PAGE.0 => (*leaves + step).min(1.0),
         Some(_) => (*leaves - step).max(0.0),
     };

@@ -338,3 +338,52 @@ fn the_shaders_compile() {
         assert!(!body.contains("fract(sin("), "{name}");
     }
 }
+
+/// A dialog is read and answered, and the wish lies over everything: it is
+/// never drawn over one, neither one that was open when the show began nor
+/// one that opens under it, and it comes back when the dialog is gone.
+#[test]
+fn the_wish_keeps_off_a_dialog() {
+    use crate::shellkit::surfaces::ModalScrim;
+    // A small window has the wish at its middle, where a sheet stands.
+    for size in [WINDOWS[0], WINDOWS[4]] {
+        let mut app = lobby(size, "2027-01-02T10:00:00");
+        let dialog = app
+            .world_mut()
+            .spawn((ModalScrim, Node::default(), Visibility::Visible))
+            .id();
+        pass(&mut app, 3.0);
+        assert_eq!(
+            count::<Sky>(&mut app),
+            1,
+            "{size:?}: the fireworks are behind it"
+        );
+        assert!(!wished(&mut app), "{size:?}: over a dialog from the start");
+        app.world_mut().entity_mut(dialog).despawn();
+        pass(&mut app, 2.0);
+        assert!(wished(&mut app), "{size:?}: back once it is gone");
+        app.world_mut()
+            .spawn((ModalScrim, Node::default(), Visibility::Visible));
+        pass(&mut app, 2.0);
+        assert!(!wished(&mut app), "{size:?}: a dialog opened under it");
+    }
+}
+
+/// Whoever asked for less motion, or whose device draws at `Low`, gets no
+/// fireworks: the four minutes then hold no frame rate up for them.
+#[test]
+fn a_show_nobody_draws_asks_for_no_frames() {
+    let mut app = lobby((1920.0, 1080.0), "2027-01-01T00:00:40");
+    // The look has turned by then: the show is all that moves.
+    pass(&mut app, 10.0);
+    assert_eq!(count::<Sky>(&mut app), 1);
+    assert!(app.world().resource::<Holidays>().lively());
+    app.world_mut()
+        .resource_mut::<crate::prefs::Prefs>()
+        .edit()
+        .reduce_motion = true;
+    pass(&mut app, 1.0);
+    assert_eq!(count::<Sky>(&mut app), 0);
+    assert!(app.world().resource::<Holidays>().show().is_some());
+    assert!(!app.world().resource::<Holidays>().lively());
+}

@@ -132,9 +132,11 @@ fn asked(key: &Key) -> Option<Asked> {
     })
 }
 
-/// Whether something else has the keyboard.
+/// Whether something else has the keyboard: the chat's box, the report form
+/// or the assistant's question, whose digits and brackets are text, a menu,
+/// or a field of the lobby's own.
 fn elsewhere(state: &LobbyState, outside: Option<&crate::outside::OuterKeys>) -> bool {
-    outside.is_some_and(|keys| keys.chat)
+    outside.is_some_and(|keys| keys.chat || keys.report)
         || state.header_menu.is_some()
         || state.menu.is_some()
         || state.lobby.typing_here() && crate::lobby::keyboard::field_drawn(state)
@@ -249,5 +251,27 @@ mod tests {
         );
         assert_eq!(asked(&Key::PageUp), Some(Asked::Leaf(-1)));
         assert_eq!(asked(&Key::Enter), None);
+    }
+
+    /// "3 decks [1]" typed into the report form is text, and turns no leaf of
+    /// the book under it; nor does what the chat's box takes.
+    #[test]
+    fn a_form_over_the_book_keeps_its_keys() {
+        use crate::outside::OuterKeys;
+        let mut state = LobbyState::default();
+        // Past the sign-in, whose own fields take the keys.
+        let _ = state.lobby.play_offline();
+        assert!(!elsewhere(&state, None));
+        assert!(!elsewhere(&state, Some(&OuterKeys::default())));
+        let report = OuterKeys {
+            report: true,
+            ..OuterKeys::default()
+        };
+        assert!(elsewhere(&state, Some(&report)));
+        let chat = OuterKeys {
+            chat: true,
+            ..OuterKeys::default()
+        };
+        assert!(elsewhere(&state, Some(&chat)));
     }
 }
