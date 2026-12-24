@@ -57,6 +57,9 @@ struct Game {
     outcome: Outcome,
     turn: u32,
     decisions: u64,
+    #[cfg(test)]
+    #[serde(skip)]
+    history: Option<house_history::History>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     changed_names: Vec<exposure::Sighting>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -258,13 +261,19 @@ impl Pilot {
             coverage.trace =
                 Some(writer.finish(coverage.neural_decisions, &session.take_record(), plan)?);
         }
-        Ok(Game {
+        let game = Game {
             outcome,
             turn: session.state().turn.number,
             decisions: session.decision_seq(),
+            #[cfg(test)]
+            history: None,
             changed_names: observations.names,
             plan_probe: observations.probe.map(|(_, coverage)| coverage),
-        })
+        };
+        #[cfg(test)]
+        let game =
+            game.finish_history(seat, observations.record_house, || session.take_record())?;
+        Ok(game)
     }
 }
 
@@ -364,6 +373,8 @@ struct Pairing<'a> {
     table: u32,
     seed: u64,
     format: Format,
+    #[cfg(test)]
+    record_house: bool,
     #[cfg(feature = "onnx")]
     export: Option<&'a TraceExport<'a>>,
 }
@@ -376,9 +387,20 @@ impl Pairing<'_> {
         names: &[exposure::Sighting],
         plan: Option<(&crate::Plan, &str, [u8; 32])>,
     ) -> Result<([Game; 2], Option<f64>)> {
+        #[cfg(test)]
+        if self.record_house {
+            ensure!(matches!(self.pilot, Pilot::House) && names.is_empty() && plan.is_none());
+            #[cfg(feature = "onnx")]
+            ensure!(self.export.is_none());
+        }
         let arms = [deck, self.opponent];
         let mut play = |seat| {
             let observations = Observations::new(names, plan.map(|p| p.0));
+            #[cfg(test)]
+            let observations = Observations {
+                record_house: self.record_house,
+                ..observations
+            };
             #[cfg(feature = "onnx")]
             let observations = if let (Some(export), Some((p, arm, digest))) = (self.export, plan) {
                 use plan_probe::trace::{Header, Writer, fingerprint};
@@ -498,6 +520,8 @@ pub(super) fn evaluate(
             table: i,
             format,
             seed,
+            #[cfg(test)]
+            record_house: false,
             #[cfg(feature = "onnx")]
             export: export.as_ref(),
         };
@@ -633,6 +657,7 @@ mod tests {
                 outcome,
                 turn: 8,
                 decisions: 123,
+                history: None,
                 changed_names: vec![],
                 plan_probe: None,
             });

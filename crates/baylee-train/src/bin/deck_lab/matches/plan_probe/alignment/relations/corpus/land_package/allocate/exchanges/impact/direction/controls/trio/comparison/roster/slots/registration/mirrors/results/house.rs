@@ -26,6 +26,7 @@ fn both(c: &Conditions, main: &[DeckCard]) -> Result<[Game; 2]> {
         table: c.table_seed,
         seed: c.shuffle_seed,
         format: Format::Highlander,
+        record_house: false,
         #[cfg(feature = "onnx")]
         export: None,
     };
