@@ -10,6 +10,8 @@ use super::{
 };
 use std::collections::BTreeMap;
 
+mod paired;
+
 type Spells = BTreeMap<CardIndex, Coverage>;
 
 #[derive(Debug, PartialEq, Eq)]
