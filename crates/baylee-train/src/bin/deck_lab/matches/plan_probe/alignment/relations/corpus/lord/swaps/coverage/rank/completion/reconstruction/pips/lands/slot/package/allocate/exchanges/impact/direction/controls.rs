@@ -5,6 +5,8 @@ use super::super::super::super::super::super::super::channels::{Inventory, Other
 use super::super::{Counts, Exchange, Rule, assess};
 use super::{CardIndex, Direction, Menu, Result, classify, ensure};
 
+mod tally;
+
 #[derive(Debug, PartialEq, Eq)]
 enum Controls {
     FixedDemand,
