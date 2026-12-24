@@ -1662,7 +1662,7 @@ source rows in Archdruid, Kudro order and the cast rows in Ranger,
 Druid, Jackal order. Reverse the presentation of the two permanents and
 the order of the encoded menu in a separate control. Each link must
 follow the same object and action. Reject crossed card or entity IDs.
-These checks use only the Rust encoder.
+These ordering and corruption checks use only the Rust encoder.
 
 For the independent transfer check, keep Seal of Removal in the library.
 The twelve Rust fixtures use the partner name (`archdruid` or `warrior`)
@@ -1971,6 +1971,15 @@ both sources. Repeat all 36 derivative comparisons, including both hand
 orders for every pair within the six permutations, and check both padding
 conventions again. Keep the earlier Warrior sample separate. A missing
 rule reference still fails the test.
+
+Run `frozen_subtype_dual` separately with the same pins. Its
+`deck_plan_subtype_dual_v1` sample keeps both Archdruid and Kudro in play
+in all six hand orders. Check all six spell–source links per menu using
+the two explicit source rows. Each of Ranger and Woodland Druid gets
+one bonus from a different source. Jackal gets neither. Hold the original
+two-spell direction fixed for all 18 pairwise contrasts and repeat both
+padding checks. Keep every result, including ties. These synthetic probes
+measure the projection's sensitivity and cannot establish learned synergy.
 
 ### Checking gradients before a catalog refresh
 

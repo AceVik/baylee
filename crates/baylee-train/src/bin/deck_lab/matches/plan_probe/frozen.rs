@@ -80,12 +80,17 @@ fn fixture(
     capture_fixture(net, &plan, &preset, choice, None)
 }
 
+enum Trio<'a> {
+    Single(&'a transfer::Position),
+    Dual(&'a transfer::dual::DualPosition),
+}
+
 fn capture_fixture(
     net: &mut NetPlayer4,
     plan: &Plan,
     preset: &GamePreset,
     choice: Option<casts::Choice>,
-    trio: Option<&transfer::Position>,
+    trio: Option<Trio<'_>>,
 ) -> Result<Value> {
     ensure!(choice.is_some() == preset.house_rules.scenario.is_some());
     let mut game = Session::new(preset).context("opening game")?;
@@ -125,14 +130,23 @@ fn capture_fixture(
     ensure!(answer.provenance.source == SourceKind4::Net);
     let (state, menu) = net.policy_encoding(&view, &pending, &[None, None]);
     let frame = project(plan, &view, &state);
-    let casts = if let Some(position) = trio {
-        json!(position.locate(&pending, &view, &state, &menu)?)
-    } else {
-        json!(
-            choice
-                .map(|pair| pair.locate(&pending, &view, &state, &menu))
-                .transpose()?
-        )
+    let (casts, sources) = match trio {
+        Some(Trio::Single(position)) => (
+            json!(position.locate(&pending, &view, &state, &menu)?),
+            None,
+        ),
+        Some(Trio::Dual(position)) => {
+            let rows = position.locate(&pending, &view, &state, &menu)?;
+            (json!(rows.casts), Some(rows.sources))
+        }
+        None => (
+            json!(
+                choice
+                    .map(|pair| pair.locate(&pending, &view, &state, &menu))
+                    .transpose()?
+            ),
+            None,
+        ),
     };
     game.act_slice(seat, answer.action, 0)
         .map_err(|_| anyhow::anyhow!("opening decision refused"))?;
@@ -163,6 +177,9 @@ fn capture_fixture(
     );
     let mut value = payload(row, &frame)?;
     value["casts"] = casts;
+    if let Some(rows) = sources {
+        value["sources"] = json!(rows);
+    }
     let links = relations::links(&view, &pending, &state, &menu);
     value["counts"] = json!(relations::candidate_counts(&links, menu.candidates.len()));
     value["mana_counts"] = json!(relations::mana_cast_counts(&links, menu.candidates.len()));
@@ -248,15 +265,46 @@ fn frozen_subtype_switch() -> Result<()> {
     )
 }
 
+#[test]
+#[ignore = "requires a trusted local V5/E11 checkpoint, matching FP32 graphs and PyTorch"]
+fn frozen_subtype_dual() -> Result<()> {
+    run_frozen(
+        "test_subtype_transfer.SubtypeTransferTests.test_e11_dual",
+        |net| {
+            let reference = transfer_reference(net)?;
+            let mut cases = serde_json::Map::new();
+            for position in transfer::dual::positions() {
+                let value = capture_fixture(
+                    net,
+                    &position.plan,
+                    &position.preset,
+                    Some(casts::Choice::BearElf),
+                    Some(Trio::Dual(&position)),
+                )
+                .with_context(|| position.name.clone())?;
+                ensure!(cases.insert(position.name, value).is_none());
+            }
+            ensure!(cases.len() == 6);
+            Ok(
+                json!({"schema": "deck_plan_subtype_dual_v1", "reference": reference, "cases": cases}),
+            )
+        },
+    )
+}
+
+fn transfer_reference(net: &mut NetPlayer4) -> Result<Value> {
+    let (_, base) = casts::payoff::lord::frozen_positions()
+        .find(|(name, _)| *name == "archdruid")
+        .context("missing reference")?;
+    fixture(net, base, Some(casts::Choice::BearElf))
+}
+
 fn transfer_fixture(
     net: &mut NetPlayer4,
     schema: &str,
     positions: impl Iterator<Item = transfer::Position>,
 ) -> Result<Value> {
-    let (_, base) = casts::payoff::lord::frozen_positions()
-        .find(|(name, _)| *name == "archdruid")
-        .context("missing reference")?;
-    let reference = fixture(net, base, Some(casts::Choice::BearElf))?;
+    let reference = transfer_reference(net)?;
     let mut cases = serde_json::Map::new();
     for position in positions {
         let value = capture_fixture(
@@ -264,7 +312,7 @@ fn transfer_fixture(
             &position.plan,
             &position.preset,
             Some(casts::Choice::BearElf),
-            Some(&position),
+            Some(Trio::Single(&position)),
         )
         .with_context(|| position.name.clone())?;
         ensure!(cases.insert(position.name, value).is_none());
