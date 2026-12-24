@@ -22,6 +22,7 @@ mod run;
 mod secret;
 mod shipping;
 mod stack;
+mod toolchain;
 mod tower;
 mod web_staging;
 
@@ -305,6 +306,12 @@ enum Gate {
 }
 
 fn gate_task(scope: gate::Scope, which: Option<Gate>) -> (&'static str, anyhow::Result<i32>) {
+    // Every gate but `reach`, which compiles nothing, answers for CI's compiler.
+    if !matches!(which, Some(Gate::Reach { .. }))
+        && let Err(error) = toolchain::require_pinned()
+    {
+        return ("gate", Err(error));
+    }
     match which {
         None => ("gate", gate::full(scope)),
         Some(Gate::Reach { paths }) => ("gate reach", gate::reach(paths)),
