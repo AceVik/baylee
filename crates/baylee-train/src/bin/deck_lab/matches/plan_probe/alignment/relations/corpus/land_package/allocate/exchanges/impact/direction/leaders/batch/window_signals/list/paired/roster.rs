@@ -1,8 +1,6 @@
-//! Bind each rule triple to exactly one admitted Commander registration.
-//! Keep the immutable source until the row is checked. Only the ignored
-//! survey may load learning registrations.
-use super::super::super::super::super::super::super::super::{Count, strip_basics};
-use super::super::super::super::reach::{Kind, preflight};
+//! Bind the draw-window diagnostic to the checked Commander registrations.
+use super::super::super::super::super::super::super::super::Count;
+use super::super::super::super::{CardIndex, Counts, reach::Kind, registration};
 use super::{List, Paired, Result, ensure, paired};
 use crate::synergy::TrainingMain;
 use std::collections::BTreeMap;
@@ -10,79 +8,21 @@ use std::collections::BTreeMap;
 mod summary;
 mod survey;
 
-struct Registered {
-    family: u64,
-    places: u32,
-    kind: Kind,
-    methods: Paired,
-}
+type Join<'a> = registration::Join<'a, Paired>;
+type Registered = registration::Registered<Paired>;
 
-struct Join<'a> {
-    pending: BTreeMap<&'a str, (&'a TrainingMain, u32, Kind)>,
-    rows: BTreeMap<String, Registered>,
-}
-
-impl<'a> Join<'a> {
-    fn new(learn: impl IntoIterator<Item = &'a TrainingMain>) -> Result<Self> {
-        let decks: Vec<_> = learn.into_iter().collect();
-        let mut roster = preflight(decks.iter().copied())?;
-        let mut pending = BTreeMap::new();
-        for deck in decks.into_iter().filter(|d| d.format == "commander") {
-            let id = deck.deck_hash.as_str();
-            let (family, places, kind) = roster
-                .remove(id)
-                .ok_or_else(|| anyhow::anyhow!("registration not admitted"))?;
-            ensure!(family == deck.family);
-            pending.insert(id, (deck, places, kind));
-        }
-        ensure!(roster.is_empty());
-        Ok(Self {
-            pending,
-            rows: BTreeMap::new(),
-        })
+impl registration::Evaluation for Paired {
+    fn evaluate(rest: &Counts, places: u32, command: &[CardIndex]) -> Result<Self> {
+        paired(rest, places, command)
     }
 
-    fn record(&mut self, deck: &TrainingMain) -> Result<()> {
-        let &(source, places, _) = self
-            .pending
-            .get(deck.deck_hash.as_str())
-            .ok_or_else(|| anyhow::anyhow!("foreign or repeated registration"))?;
-        ensure!(deck.format == source.format && deck.family == source.family);
-        ensure!(deck.main == source.main && deck.leaders == source.leaders);
-        let (rest, slots) = strip_basics(&source.main)?;
-        ensure!(slots == places);
-        let methods = paired(&rest, slots, &source.leaders)?;
-        self.accept(&source.deck_hash, methods)
-    }
-
-    fn accept(&mut self, id: &str, methods: Paired) -> Result<()> {
-        let &(source, places, kind) = self
-            .pending
-            .get(id)
-            .ok_or_else(|| anyhow::anyhow!("foreign or repeated registration"))?;
-        methods.check(places, source.leaders.len())?;
-        let actual = match &methods.even {
+    fn checked_kind(&self, places: u32, leaders: usize) -> Result<Kind> {
+        self.check(places, leaders)?;
+        Ok(match self.even {
             List::Abstained => Kind::Abstained,
             List::Forced(_) => Kind::Forced,
             List::Choice { .. } => Kind::Choice,
-        };
-        ensure!(kind == actual);
-        self.pending.remove(id);
-        self.rows.insert(
-            id.to_owned(),
-            Registered {
-                family: source.family,
-                places,
-                kind,
-                methods,
-            },
-        );
-        Ok(())
-    }
-
-    fn finish(self) -> Result<BTreeMap<String, Registered>> {
-        ensure!(self.pending.is_empty(), "missing Commander registrations");
-        Ok(self.rows)
+        })
     }
 }
 
