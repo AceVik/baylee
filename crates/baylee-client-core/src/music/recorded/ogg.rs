@@ -32,6 +32,10 @@ pub(crate) enum Malformed {
 const MAX_PACKET: usize = 1 << 16;
 /// The largest header packet (`OpusTags`) accepted.
 const MAX_HEADER: usize = 1 << 20;
+/// How much is decoded before the place somebody starts at, in samples: a
+/// decoder that begins in the middle needs 80 ms to sound right (RFC 7845
+/// §4.6).
+const PRE_ROLL: usize = 3840;
 /// The most samples one Opus packet holds per channel: 120 ms at 48 kHz.
 pub(crate) const MAX_FRAMES: usize = 5760;
 
@@ -210,6 +214,21 @@ impl<'a> Stream<'a> {
         let gain = i16::from_le_bytes([bytes[16], bytes[17]]);
         self.gain = 10f32.powf(f32::from(gain) / (256.0 * 20.0));
         Ok(())
+    }
+
+    /// Where to start decoding to hear it from this sample on: the packet, and
+    /// how many samples to throw away first.
+    pub(crate) fn seek(&self, sample: usize) -> (usize, usize) {
+        let wanted = self.pre_skip + sample;
+        let early = wanted.saturating_sub(PRE_ROLL);
+        let (mut at, mut index) = (0, 0);
+        while let Some(length) = self.packet(index).and_then(duration)
+            && at + length <= early
+        {
+            at += length;
+            index += 1;
+        }
+        (index, wanted - at)
     }
 
     /// How many audio packets it holds.

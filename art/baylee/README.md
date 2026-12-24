@@ -118,8 +118,8 @@ AI-generated instrumental music, made on 17–18 November 2026 with the owner's
 own paid account on Artlist's AI toolkit (the model shown there as "Lyria 3
 Pro") from text prompts written for this project; not Artlist catalog music.
 Provenance and terms: `docs/legal.md` §5 ("The recorded soundtrack"). The
-client embeds the nine `.opus` files (`client-core::music::recorded`) and plays
-them; nothing else is played.
+client embeds the `.opus` files (`client-core::music::recorded`) and plays
+them; nothing else is played. The nine of that date:
 
 | File | Master / preparation |
 | --- | --- |
@@ -141,3 +141,47 @@ them; nothing else is played.
 stinger_call −15, stinger_epic −14 LUFS; true peaks ≤ −2.4 dBFS. The lengths
 above are the playable lengths the client decodes (last granule less the
 Opus pre-skip; `music::recorded::tests` holds them to the sample).
+
+### The lobby's playlists (24.12.2026)
+
+Fifteen pieces of 24 December 2026, with `lobby.opus` the lobby's three lists. Which list each is in,
+and after which, is a table in `crates/baylee-client-core/src/music/track.rs`:
+a piece joins or leaves a list with its line there and its file here. Terms:
+`docs/legal.md` §"The holidays in the lobby".
+
+**The carols** are played from their notes by our own program,
+`score/source/carols/bard.rs`. `<name>.tune` is the melody with the chords under
+it, `<name>.notes` the fingerstyle arrangement the program made of it, and the
+sound a model of a plucked string.
+
+| File (`score/out/`) | Name | Length | The melody |
+| --- | --- | --- | --- |
+| `stille-nacht.opus` | Stille Nacht | 99.3 s | Franz Xaver Gruber (died 1863), 1818 |
+| `o-tannenbaum.opus` | O Tannenbaum | 97.7 s | folk tune, in print 1799 |
+| `es-ist-ein-ros.opus` | Es ist ein Ros entsprungen | 108.9 s | anonymous, in print 1599 |
+| `god-rest-ye.opus` | God Rest Ye Merry, Gentlemen | 89.4 s | traditional, in print 1855 |
+| `greensleeves.opus` | Greensleeves | 106.6 s | anonymous, registered 1580 |
+| `deck-the-halls.opus` | Deck the Halls | 110.4 s | Welsh tune, in print 1794 |
+| `auld-lang-syne.opus` | Auld Lang Syne | 103.5 s | Scots tune, in print 1799 |
+
+**The others** are small ensembles with a guitar, made with ElevenLabs Music v2.5
+through the owner's Higgsfield account (`elevenlabs_music_v2_5`, 120 s,
+instrumental) from the prompts in `score/source/holiday-prompts.json`. No prompt
+names a tune, an artist, a composer or a game. The takes as they came (MP3) are
+not in this repository.
+
+| File (`score/out/`) | Asked for | Take | Length |
+| --- | --- | --- | --- |
+| `christmas-round-dance.opus` | a round dance: guitar, fiddle, flute, hand drum, tambourine | `christmas-round-dance-08ba3c3c` | 117.8 s |
+| `christmas-lullaby.opus` | a lullaby: guitar, cello, recorder, sleigh bells | `christmas-lullaby-f8447292` | 117.5 s |
+| `christmas-old-hymn.opus` | an old hymn: guitar like a lute, cello, viola, low flute | `christmas-old-hymn-1fba6e6f` | 114.5 s |
+| `new-year-dance.opus` | a tavern dance: guitar, fiddle, whistle, frame drum, claps | `new-year-dance-e2c0689e` | 118.0 s |
+| `new-year-morning-b.opus` | a hopeful morning: guitar, harp, fiddle, upright bass | `new-year-morning-b-b1a68bfe` | 119.7 s |
+| `lobby-fireside.opus` | an evening by the fire: guitar, flute, upright bass | `lobby-fireside-1acd063c` | 118.0 s |
+| `lobby-travelling.opus` | a travelling tune: guitar, fiddle, harp, light drum | `lobby-travelling-6e10717d` | 120.0 s |
+| `lobby-card-table.opus` | a card-table tune: guitar, flute, upright bass, plucked fiddle | `lobby-card-table-f80d25ce` | 117.8 s |
+
+Each was cut to its first note and half a second after its last ring, faded over
+0.45 s, brought to -19.0 LUFS like `lobby.opus` and encoded as Ogg-Opus at
+96 kbit/s constrained, *Es ist ein Ros* at free VBR
+(`score/source/carols/finish.rs`). The true peaks are at most -1.3 dBFS.

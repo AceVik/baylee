@@ -134,6 +134,64 @@ the rest is. `lobby::home::book` in the core says what lies where and which
 line the arrows find, `home/book.rs` writes it. Smaller windows have no book:
 there Profile opens the player's page.
 
+**The holidays.** From 1 December a decorated tree stands in the lower left
+corner of the tavern, with candles that flicker, glass balls and lamps that
+glint, and the music is that of the season. On 31 December a small countdown
+hangs on the chimney breast from 06:00; at 23:50 it grows, and it counts the last
+minute in seconds. On the stroke of twelve it shows the new year, the fireworks
+begin under the rafters behind the guests (four minutes: a salvo, a calmer middle
+with golden rain in it, and a finale in the last twenty seconds), a light writes
+the wish in gold over the bar in the player's language, the tree changes to gold,
+silver and lanterns, and the music with it. A small window shows the tavern's film
+alone: there branches of the tree reach into the same corner from before the
+picture, the countdown hangs at the right, and the wish has the year with it.
+Whoever comes later, up to 6 January, gets 14 seconds of fireworks with a finale of
+their own and the wish, once a day on each device
+(`ClientSettings::new_year_greeted`). Over another page the wish goes after six
+seconds, because it covers that page's controls. On 7 January everything is as
+before.
+
+- The time is the player's own clock and zone (`baylee-client-table`'s
+  `wallclock`). What it means is a pure function of that date and time,
+  `baylee_client_core::season`: the look (`calendar`, one table of dates, where
+  a further holiday is one more row), what is on the screen (`shown`), the
+  fireworks' programme from a seed (`show`), who is wished a happy new year
+  (`greeting`), where everything lies in every window (`place`), and the tree's
+  lights (`lights`).
+- Nothing changes with a cut while somebody watches. A change of look is a
+  dissolve of eight seconds, also after sleep or when the clock is set, and
+  waits for the pictures of the coming look, which are read 15 minutes before.
+  Behind a game or another page the change is made unseen. The music has its
+  own crossfade of five seconds ([the soundtrack](client.md#one-soundtrack-follows-the-player)).
+- `lobby/season/` in the client draws it: `tree.rs` hangs one quad into every
+  drawing of the tavern (the stage, the passages from page to page, the clear
+  view), `sky.rs` lights the fireworks in two quads that exist only while a show
+  runs, `words.rs` counts down and `wish.rs` says the wish. The tree's shader reads a
+  table of light points (`art/baylee/lobby/holiday/*.json`), sorted into cells,
+  so that a pixel looks at eight of them at most. Masks of the painting keep the
+  chair, the guests and the table before the tree and the guests before the
+  fireworks.
+- The fireworks light the room: a first quad of `sky.wesl` multiplies
+  what is drawn there, from dark to twice as bright, by the colour of each burst,
+  so that film, painting and tree answer alike; the second draws the sparks and
+  the smoke, which is lit too. A burst has 92 to 136 sparks, a little over half of
+  that where the effects are not `High`, and about a quarter without the smoke
+  where a phone's or browser's automatic quality finds the lobby struggling. Each is
+  found by the slice of the circle a pixel lies in, and none is asked for behind
+  the people or below the table.
+- The wish is laid out as a text and not drawn: its glyphs are copied from the
+  font's atlas into a mask (`gilding`), which a shader gilds. So it has every
+  language and face the interface has. It keeps off the heads of those who dance
+  and stand at the bar (`Room::wish`, with a test for every window).
+- Shells burst on beats, alone or two or three together, and no two beats are
+  within 0.36 seconds of each other, so nothing flashes more than three times a
+  second; a test counts the flashes of the light on the room. With reduced motion
+  or low effects the tree glows slowly, the countdown stands still, and there are
+  no fireworks, only the wish.
+- A `dev-control` client stands at any moment: `BAYLEE_DEV_NOW` and
+  `POST /season` (`docs/dev/environment.md`). Such a clock is never kept, and a
+  shipped client has none.
+
 **Its parts.** `baylee_client_core::lobby::home` decides what lies where, which
 windows are covered, what the words are and how the light moves, and is tested
 without a renderer; `lobby/home/` in the client draws it. The picture, its lit

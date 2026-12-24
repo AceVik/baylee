@@ -34,6 +34,9 @@ use bevy::{
 
 const FADE_SECONDS: f32 = 0.32;
 
+/// The clear view's layer.
+pub(super) const OVER_ALL: GlobalZIndex = GlobalZIndex(1_000_000);
+
 #[derive(Resource, Clone, Default, PartialEq, ExtractResource)]
 #[extract_app(RenderApp)]
 pub(crate) struct Scenery {
@@ -41,10 +44,21 @@ pub(crate) struct Scenery {
     pub(crate) progress: f32,
     /// What the cover is drawn with, once it hides everything else.
     opaque: [Option<Entity>; 2],
+    /// The trees that hang in the cover (`lobby/season/tree.rs`).
+    pub(super) trees: Vec<Entity>,
+    /// Whether more of the season lies over the cover than those: nothing is
+    /// left out then.
+    pub(super) crowded: bool,
 }
 
 impl Scenery {
-    fn active(&self) -> bool {
+    /// How much of the cover is there, 0 to 1.
+    pub(super) fn shown(&self) -> f32 {
+        let t = self.progress;
+        t * t * (3.0 - 2.0 * t)
+    }
+
+    pub(super) fn active(&self) -> bool {
         self.requested || self.progress > 0.0
     }
 
@@ -60,12 +74,12 @@ impl Scenery {
         let direction = if self.requested { 1.0 } else { -1.0 };
         let t = (self.progress + direction * step).clamp(0.0, 1.0);
         self.progress = t;
-        t * t * (3.0 - 2.0 * t)
+        self.shown()
     }
 }
 
 #[derive(Component)]
-struct Cover;
+pub(super) struct Cover;
 
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct SceneryInput;
@@ -221,7 +235,7 @@ fn lay_the_table(
             LobbyScreen,
             Again::of(alpha),
             again::full(),
-            GlobalZIndex(1_000_000),
+            OVER_ALL,
             Pickable::default(),
         ));
     }
@@ -335,7 +349,7 @@ fn paint(
                     height: percent(100),
                     ..default()
                 },
-                GlobalZIndex(1_000_000),
+                OVER_ALL,
                 Pickable::default(),
             ))
             .id()
@@ -353,7 +367,7 @@ fn omit_covered_ui(
     mut phases: ResMut<ViewSortedRenderPhases<TransparentUi>>,
 ) {
     let cover = || view.opaque.iter().flatten();
-    if cover().next().is_none() {
+    if view.crowded || cover().next().is_none() {
         return;
     }
     for phase in phases.values_mut() {
@@ -365,9 +379,11 @@ fn omit_covered_ui(
                 })
             })
         {
-            phase
-                .items
-                .retain(|_, ui| cover().any(|part| ui.entity.1.id() == *part));
+            phase.items.retain(|_, ui| {
+                cover()
+                    .chain(&view.trees)
+                    .any(|part| ui.entity.1.id() == *part)
+            });
         }
     }
 }

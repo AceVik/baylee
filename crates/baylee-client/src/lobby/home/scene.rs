@@ -132,7 +132,7 @@ pub(in crate::lobby) struct Stage;
 pub(super) const UNDER: GlobalZIndex = GlobalZIndex(-2);
 
 /// Over the painting, and under every page's own nodes.
-pub(super) const OVER_THE_PAINTING: GlobalZIndex = GlobalZIndex(UNDER.0 + 1);
+pub(in crate::lobby) const OVER_THE_PAINTING: GlobalZIndex = GlobalZIndex(UNDER.0 + 1);
 
 /// The node a painting is drawn in.
 #[derive(Component)]
@@ -141,7 +141,7 @@ pub(super) struct Picture(pub(super) View);
 /// What the film hangs in, which is hidden with the home's painting: a film
 /// nobody sees is not decoded.
 #[derive(Component)]
-pub(super) struct Reel;
+pub(in crate::lobby) struct Reel;
 
 /// The pictures of the paintings, once they were asked for, and how far
 /// they are.
@@ -189,6 +189,10 @@ pub(in crate::lobby) fn stage(commands: &mut Commands, film: Entity) -> Entity {
         .id()
 }
 
+/// The second drawings of the tavern are there.
+#[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(in crate::lobby) struct DrawnAgain;
+
 pub(super) fn install(app: &mut App) {
     if !app.world().contains_resource::<AssetServer>() {
         return;
@@ -216,6 +220,7 @@ pub(super) fn install(app: &mut App) {
                 super::again::draw,
             )
                 .chain()
+                .in_set(DrawnAgain)
                 .after(crate::lobby::scenery::Painted)
                 .before(bevy::ui::UiSystems::Prepare)
                 .before(bevy::asset::AssetEventSystems)

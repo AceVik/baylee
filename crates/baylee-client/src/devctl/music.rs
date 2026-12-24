@@ -35,6 +35,7 @@ pub(super) fn preview(body: &str, commands: &mut Commands) -> String {
                 scene,
                 stingers: stingers & 7,
                 stinger_epic: stinger == Some(Stinger::Epic),
+                opening: 0,
             }));
             serde_json::json!({"ok":true,"scene":scene,"stinger":stinger}).to_string()
         }

@@ -12,6 +12,7 @@
 //! at most once in [`STINGER_COOLDOWN`] seconds, with nothing but `dt` for a
 //! clock.
 #![allow(clippy::cast_precision_loss)] // small board counts and life totals
+use crate::season::Look;
 use baylee_core::types::TypeSet;
 use baylee_view::{ObjectStatus, PlayerView};
 
@@ -130,6 +131,10 @@ pub enum Scene {
     Bloom = 19,
     /// Stormcrown.
     Summit = 20,
+    /// The lobby and deck building in December.
+    LobbyChristmas = 21,
+    /// The same in the first days of the year.
+    LobbyNewYear = 22,
 }
 
 impl Scene {
@@ -155,7 +160,20 @@ impl Scene {
             18 => Self::Gorge,
             19 => Self::Bloom,
             20 => Self::Summit,
+            21 => Self::LobbyChristmas,
+            22 => Self::LobbyNewYear,
             _ => Self::FrontDoor,
+        }
+    }
+
+    /// The scene as this season plays it: the lobby and deck building have a
+    /// list of their own for each look, everywhere else sounds as always.
+    #[must_use]
+    pub const fn in_season(self, look: Look) -> Self {
+        match (self, look) {
+            (Self::Lobby | Self::Build, Look::Christmas) => Self::LobbyChristmas,
+            (Self::Lobby | Self::Build, Look::NewYear) => Self::LobbyNewYear,
+            _ => self,
         }
     }
 
@@ -176,26 +194,32 @@ pub struct ScoreRequest {
     pub stingers: u8,
     /// The latest stinger is the epic one (else the call).
     pub stinger_epic: bool,
+    /// Which piece of a list opens it (mod 8, and mod the list), so that not
+    /// every day begins with the same one.
+    pub opening: u8,
 }
 
 impl ScoreRequest {
-    /// The request as one word: scene 0–4, stingers 5–7, the stinger's kind 8.
+    /// The request as one word: scene 0–4, stingers 5–7, the stinger's kind 8,
+    /// the opening piece 9–11.
     #[must_use]
     pub fn pack(self) -> u32 {
         u32::from(self.scene as u8)
             | u32::from(self.stingers & 7) << 5
             | u32::from(self.stinger_epic) << 8
+            | u32::from(self.opening & 7) << 9
     }
 
     /// The request a word holds.
     #[must_use]
     pub fn unpack(word: u32) -> Self {
         #[allow(clippy::cast_possible_truncation)] // masked to three bits
-        let stingers = (word >> 5 & 7) as u8;
+        let (stingers, opening) = ((word >> 5 & 7) as u8, (word >> 9 & 7) as u8);
         Self {
             scene: Scene::of(word & 31),
             stingers,
             stinger_epic: word >> 8 & 1 == 1,
+            opening,
         }
     }
 }
@@ -532,6 +556,7 @@ pub fn direct(
         },
         stingers: memory.stingers,
         stinger_epic: memory.stinger_epic,
+        opening: 0,
     }
 }
 

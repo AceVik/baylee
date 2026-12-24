@@ -197,8 +197,21 @@ and no printed card. No exclusive rights in them are claimed. Keep them and
 derived data out of AI training under Higgsfield's terms, section 5.2(iv).
 See docs/legal.md, the guardrails, and the README beside each picture.
 
-Recorded soundtrack (18 November 2026): the nine Ogg-Opus files in
-art/baylee/score/out/, the music of the client, are AI-generated
+The holidays in the lobby (24 December 2026)
+The decorated trees, their masks and the countdown's frame in
+art/baylee/lobby/holiday/ are artificially generated on Higgsfield as edits of
+our own lobby painting, the frame from words alone. The eight pieces
+lobby-fireside, lobby-travelling, lobby-card-table, christmas-round-dance,
+christmas-lullaby, christmas-old-hymn, new-year-dance and new-year-morning-b in
+art/baylee/score/out/ are artificially generated with Eleven Music: created in
+collaboration with ElevenLabs (https://elevenlabs.io). They are part of this
+game and are not licensed for reuse on their own. The seven carols beside them
+are old melodies in the public domain, arranged and played by our own program.
+The fireworks' sounds are synthesised, also by a program of ours. See
+docs/legal.md, "The holidays in the lobby".
+
+Recorded soundtrack (18 November 2026): the other nine Ogg-Opus files in
+art/baylee/score/out/ are AI-generated
 instrumental music made on 17-18 November 2026 with the owner's own paid
 account on Artlist's AI toolkit (the model shown there as "Lyria 3 Pro"), from
 text prompts written for this project, with no reference audio and no

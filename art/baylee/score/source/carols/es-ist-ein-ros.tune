@@ -1,0 +1,17 @@
+title: Es ist ein Ros entsprungen
+check: es-ist-ein-ros
+source: melody anonymous, Speyer hymnal (printed in Cologne) 1599. Harmony ours, plain triads; not the setting of Praetorius (1609), not any later one. Sounds in D major.
+units_per_minute: 232
+bar: 4
+beat: 4
+pulse: 2
+pickup: 0
+transpose: -3
+melody: c5:4 c5:2 c5:2 d5:2 c5:2 c5:4 a4:4 bb4:4 a4:2 g4:4 f4:4 e4:2 f4:4
+  c5:4 c5:2 c5:2 d5:2 c5:2 c5:4 a4:4 bb4:4 a4:2 g4:4 f4:4 e4:2 f4:4
+  r:2 a4:2 g4:2 e4:2 f4:2 d4:2 c4:4 r:2
+  c5:2 c5:2 c5:2 d5:2 c5:2 c5:4 a4:4 bb4:4 a4:2 g4:4 f4:4 e4:2 f4:8
+chords: D:8 G:2 D:6 Bm:4 G:4 D:2 A:4 D:4 A7:2 D:4
+  D:8 G:2 D:6 Bm:4 G:4 D:2 A:4 D:4 A7:2 D:4
+  D:4 A:4 Bm:2 E7:2 A:6
+  D:6 G:2 D:6 Bm:4 G:4 D:2 A:4 D:4 A7:2 D:8

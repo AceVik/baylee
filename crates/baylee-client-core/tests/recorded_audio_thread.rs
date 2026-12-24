@@ -83,6 +83,7 @@ fn the_audio_thread_never_allocates_while_the_recording_streams() {
                 scene: Scene::Table,
                 stingers: 1,
                 stinger_epic: true,
+                ..lobby
             });
         }
         tune.render(&mut block);

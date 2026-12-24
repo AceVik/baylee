@@ -125,6 +125,7 @@ pub mod reveals;
 pub mod ringsign;
 pub mod roomplan;
 pub mod rowscroll;
+pub mod season;
 pub mod seatbar;
 pub mod seatplate;
 pub mod settings_map;

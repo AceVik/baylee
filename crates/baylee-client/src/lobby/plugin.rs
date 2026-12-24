@@ -69,6 +69,7 @@ impl Plugin for LobbyPlugin {
         // alone may depart; dropping the World must leave the seat resumable.
         crate::vista::install(app);
         home::install(app);
+        season::install(app);
         scenery::install(app);
         app.add_plugins((memorial::CloudPlugin, memorial::BookPlugin));
         // The same orchestra continues through the lobby and every table.

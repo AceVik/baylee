@@ -1,0 +1,340 @@
+//! The holidays as the lobby's own schedule draws them, in every kind of
+//! window, without a GPU.
+
+use super::clock::Clock;
+use super::sky::{Sky, SkyMaterial};
+use super::tree::{Tree, TreeMaterial};
+use super::wish::{Wish, WishMaterial};
+use super::words::{Hangs, Number, says};
+use super::{Holidays, sky, tree, wish, words};
+use crate::lobby::LobbyState;
+use crate::lobby::home;
+use crate::lobby::tests::{headless, settle};
+use crate::settings::ClientSettings;
+use baylee_client_core::i18n::Lang;
+use baylee_client_core::season::{Civil, Countdown, Look, read};
+use bevy::asset::AssetPlugin;
+use bevy::prelude::*;
+use bevy::time::TimeUpdateStrategy;
+use bevy::window::PrimaryWindow;
+use std::time::Duration;
+
+/// A desktop's, a laptop's, a wide one, a tablet's, a small one, and a phone's
+/// both ways.
+const WINDOWS: [(f32, f32); 7] = [
+    (1920.0, 1080.0),
+    (1440.0, 900.0),
+    (2560.0, 1080.0),
+    (1280.0, 960.0),
+    (1024.0, 640.0),
+    (390.0, 844.0),
+    (844.0, 390.0),
+];
+
+/// One frame of these tests.
+const STEP: f32 = 0.1;
+
+fn at(text: &str) -> Civil {
+    read(text).expect("a moment")
+}
+
+/// The lobby in a window of this size, at this moment by the player's clock.
+fn lobby(size: (f32, f32), now: &str) -> App {
+    let mut app = headless();
+    app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(
+        STEP,
+    )));
+    // A frame may be longer here than the client's clock lets one be.
+    app.world_mut()
+        .resource_mut::<Time<Virtual>>()
+        .set_max_delta(Duration::from_secs(5));
+    let mut window = Window::default();
+    window.resolution.set(size.0, size.1);
+    app.world_mut().spawn((window, PrimaryWindow));
+    let film = app.world_mut().spawn(Node::default()).id();
+    let stage = home::scene::stage(&mut app.world_mut().commands(), film);
+    app.world_mut().flush();
+    // Nothing lays a node out here.
+    app.world_mut().entity_mut(stage).insert(ComputedNode {
+        size: size.into(),
+        ..default()
+    });
+    // The sign-in has nothing of the season.
+    let _ = app
+        .world_mut()
+        .resource_mut::<LobbyState>()
+        .lobby
+        .play_offline();
+    app.add_plugins(AssetPlugin::default())
+        .init_asset::<Image>()
+        .init_asset::<TreeMaterial>()
+        .init_asset::<SkyMaterial>()
+        .init_asset::<WishMaterial>();
+    tree::systems(&mut app);
+    sky::systems(&mut app);
+    words::install(&mut app);
+    wish::systems(&mut app);
+    set(&mut app, now);
+    app.world_mut().remove_resource::<Holidays>();
+    settle(&mut app);
+    app.update();
+    app
+}
+
+fn set(app: &mut App, now: &str) {
+    let seconds = app.world().resource::<Time>().elapsed_secs_f64();
+    let to = Some(at(now));
+    app.world_mut().resource_mut::<Clock>().set(to, seconds);
+}
+
+/// Lets this many seconds pass, with every picture there at once.
+fn pass(app: &mut App, seconds: f32) {
+    pass_by(app, seconds, STEP);
+}
+
+/// Lets them pass in frames of this length.
+fn pass_by(app: &mut App, seconds: f32, step: f32) {
+    let frame = |step| TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(step));
+    app.insert_resource(frame(step));
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a few frames
+    for _ in 0..(seconds / step).ceil() as usize {
+        let mut holidays = app.world_mut().resource_mut::<Holidays>();
+        (holidays.ready, holidays.frame) = ([true; 3], true);
+        app.update();
+    }
+    app.insert_resource(frame(STEP));
+}
+
+fn much(app: &App, look: Look) -> f32 {
+    app.world().resource::<Holidays>().shown.much(look)
+}
+
+fn count<C: Component>(app: &mut App) -> usize {
+    app.world_mut()
+        .query_filtered::<(), With<C>>()
+        .iter(app.world())
+        .count()
+}
+
+/// Whether the wish is seen: it is laid out a moment before.
+fn wished(app: &mut App) -> bool {
+    let mut wishes = app.world_mut().query_filtered::<&Visibility, With<Wish>>();
+    wishes
+        .iter(app.world())
+        .any(|sight| *sight != Visibility::Hidden)
+}
+
+fn number(app: &mut App) -> String {
+    let mut query = app.world_mut().query_filtered::<&Text, With<Number>>();
+    query.single(app.world()).expect("a countdown").0.clone()
+}
+
+#[test]
+fn christmas_has_its_tree_in_every_window_and_nothing_else() {
+    for size in WINDOWS {
+        let mut app = lobby(size, "2026-12-24T18:00:00");
+        pass(&mut app, 9.0);
+        assert!(much(&app, Look::Christmas) >= 1.0, "{size:?}");
+        let mut trees = app.world_mut().query::<(&Tree, &Node)>();
+        let trees: Vec<_> = trees.iter(app.world()).collect();
+        assert_eq!(trees.len(), 1, "{size:?}");
+        assert_eq!(trees[0].0.0, Look::Christmas);
+        let (Val::Px(top), Val::Px(height)) = (trees[0].1.top, trees[0].1.height) else {
+            panic!("{size:?}: {:?}", trees[0].1);
+        };
+        assert!(top >= 0.0 && top + height <= size.1 + 1.0, "{size:?}");
+        assert_eq!(count::<Hangs>(&mut app), 0);
+        assert_eq!(count::<Sky>(&mut app), 0);
+        assert_eq!(count::<Wish>(&mut app), 0);
+    }
+}
+
+#[test]
+fn an_ordinary_evening_has_nothing_of_it() {
+    let mut app = lobby((1920.0, 1080.0), "2026-10-12T20:00:00");
+    pass(&mut app, 1.0);
+    assert_eq!(count::<Tree>(&mut app), 0);
+    assert_eq!(count::<Hangs>(&mut app), 0);
+    assert_eq!(count::<Sky>(&mut app), 0);
+    assert!(!app.world().resource::<Holidays>().lively());
+}
+
+#[test]
+fn midnight_brings_the_wish_the_fireworks_and_the_other_tree() {
+    // The home, a small window and a phone.
+    for size in [WINDOWS[0], WINDOWS[4], WINDOWS[5]] {
+        let mut app = lobby(size, "2026-12-31T23:59:50");
+        pass(&mut app, 8.5);
+        assert_eq!(count::<Hangs>(&mut app), 1, "{size:?}");
+        assert_eq!(number(&mut app), "2", "{size:?}");
+        assert!(!wished(&mut app), "{size:?}");
+        assert!(app.world().resource::<Holidays>().lively());
+        pass(&mut app, 6.0);
+        // 4.5 seconds into the new year.
+        assert_eq!(count::<Sky>(&mut app), 1, "{size:?}");
+        assert!(wished(&mut app), "{size:?}");
+        let new = much(&app, Look::NewYear);
+        assert!(
+            new > 0.2 && new < 0.8,
+            "{size:?}: a dissolve, not a cut: {new}"
+        );
+        assert_eq!(count::<Tree>(&mut app), 2, "{size:?}");
+        // The frame says the year, where there is room for it.
+        let framed = app.world().resource::<home::Home>().fit.is_some();
+        pass(&mut app, 8.0);
+        assert_eq!(count::<Tree>(&mut app), 1, "{size:?}");
+        assert_eq!(count::<Hangs>(&mut app), usize::from(framed), "{size:?}");
+        if framed {
+            assert_eq!(number(&mut app), "2027");
+        }
+        // Four minutes of it, a second a frame.
+        pass_by(&mut app, 232.0, 1.0);
+        assert_eq!(count::<Hangs>(&mut app), 0, "{size:?}");
+        assert_eq!(count::<Sky>(&mut app), 0, "{size:?}: it is over");
+        assert_eq!(count::<Wish>(&mut app), 0, "{size:?}");
+        assert!(!app.world().resource::<Holidays>().lively());
+    }
+}
+
+#[test]
+fn whoever_comes_later_is_greeted_once_that_day() {
+    let mut app = lobby((1920.0, 1080.0), "2027-01-02T10:00:00");
+    app.init_resource::<ClientSettings>();
+    pass(&mut app, 3.0);
+    assert_eq!(count::<Sky>(&mut app), 1);
+    assert_eq!(count::<Wish>(&mut app), 1);
+    assert_eq!(number(&mut app), "2027");
+    pass(&mut app, 12.0);
+    assert_eq!(count::<Sky>(&mut app), 0);
+    assert_eq!(count::<Hangs>(&mut app), 0);
+    assert_eq!(count::<Wish>(&mut app), 0);
+    let greeted = app.world().resource::<Holidays>().greeting.greeted();
+    assert!(greeted.is_some());
+    // Nothing of a clock that somebody set is kept.
+    let settings = app.world().resource::<ClientSettings>();
+    assert_eq!(settings.new_year_greeted, None);
+}
+
+/// It covers the controls of a page, so there it goes soon; back in the tavern
+/// it is there for its whole time.
+#[test]
+fn the_wish_leaves_a_page_early() {
+    let mut app = lobby((1920.0, 1080.0), "2026-12-31T23:59:58");
+    let open = |app: &mut App, open| {
+        app.world_mut().resource_mut::<LobbyState>().book.open = open;
+    };
+    open(&mut app, true);
+    pass(&mut app, 5.0);
+    assert_eq!(count::<Wish>(&mut app), 1);
+    pass(&mut app, 6.0);
+    assert_eq!(count::<Wish>(&mut app), 0);
+    open(&mut app, false);
+    pass(&mut app, 1.0);
+    assert_eq!(count::<Wish>(&mut app), 1);
+}
+
+#[test]
+fn less_motion_keeps_the_wish_and_leaves_the_fireworks_out() {
+    let mut app = lobby((1920.0, 1080.0), "2027-01-02T10:00:00");
+    app.world_mut()
+        .resource_mut::<crate::prefs::Prefs>()
+        .edit()
+        .reduce_motion = true;
+    pass(&mut app, 3.0);
+    assert_eq!(count::<Sky>(&mut app), 0);
+    assert_eq!(count::<Wish>(&mut app), 1);
+}
+
+#[test]
+fn the_look_goes_on_the_seventh_and_dissolves() {
+    let mut app = lobby((1920.0, 1080.0), "2027-01-06T23:59:55");
+    app.world_mut().resource_mut::<Holidays>().shown = baylee_client_core::season::Shown::at(
+        &baylee_client_core::season::Season::at(at("2027-01-06T23:59:55")),
+    );
+    pass(&mut app, 9.0);
+    let new = much(&app, Look::NewYear);
+    assert!(new > 0.1 && new < 0.9, "{new}");
+    pass(&mut app, 6.0);
+    assert_eq!(count::<Tree>(&mut app), 0);
+}
+
+#[test]
+fn the_countdown_says_what_is_left() {
+    for (left, said) in [
+        (Some(Countdown::Hours(17, 4)), "17:04"),
+        (Some(Countdown::Seconds(9)), "9"),
+        (None, "2027"),
+    ] {
+        assert_eq!(says(left, 2027, Lang::De), said);
+    }
+    for lang in Lang::ALL {
+        assert!(
+            says(Some(Countdown::Minutes(42)), 2027, lang).contains("42"),
+            "{lang:?}"
+        );
+    }
+}
+
+/// It once hung there as a dark panel while its frame was read.
+#[test]
+fn the_medallion_waits_for_its_frame() {
+    let now = at("2026-12-31T23:59:30");
+    let mut holidays = Holidays::starting(now, None);
+    for _ in 0..50 {
+        holidays.follow(now, STEP, true, false, true);
+        assert!(holidays.counting.here() <= 0.0);
+    }
+    holidays.frame = true;
+    holidays.follow(now, STEP, true, false, true);
+    let first = holidays.counting.here();
+    assert!(first > 0.0 && first < 0.5, "it fades in: {first}");
+    assert!(holidays.counting.large() >= 1.0, "large as it is by now");
+}
+
+/// The digits' shadow once stayed black on the wall and went with a cut.
+#[test]
+fn the_medallion_fades_with_its_shadow() {
+    let mut app = lobby(WINDOWS[0], "2026-12-31T23:59:30");
+    pass(&mut app, 3.0);
+    set(&mut app, "2027-01-01T00:00:00");
+    let (mut fading, mut last) = (0, 1.0);
+    for _ in 0..1200 {
+        pass(&mut app, 0.05);
+        let mut digits = app
+            .world_mut()
+            .query_filtered::<(&TextColor, &TextShadow), With<Number>>();
+        let Ok((ink, shadow)) = digits.single(app.world()) else {
+            break;
+        };
+        last = ink.alpha();
+        fading += u32::from(last < 0.9);
+        assert!(shadow.color.alpha() <= last, "{last}");
+    }
+    assert_eq!(count::<Number>(&mut app), 0);
+    assert!(
+        fading > 3 && last < 0.2,
+        "{fading} frames, the last at {last}"
+    );
+}
+
+#[test]
+fn the_shaders_compile() {
+    let globals = "struct Globals { time: f32, delta_time: f32, frame_count: u32 };";
+    let input = "struct UiVertexOutput { @location(0) uv: vec2<f32>, @location(1) border_widths: vec4<f32>, @location(2) border_radius_x: vec4<f32>, @location(3) border_radius_y: vec4<f32>, @location(4) @interpolate(flat) size: vec2<f32>, @builtin(position) position: vec4<f32> };";
+    let libraries = [
+        ("bevy_ui_render/ui_vertex_output.wesl", input),
+        ("bevy_render/globals.wesl", globals),
+    ];
+    for (name, body) in [
+        ("tree", include_str!("tree.wesl")),
+        ("sky", include_str!("sky.wesl")),
+        ("wish", include_str!("wish.wesl")),
+    ] {
+        crate::cardmat::testing::check_wesl(
+            &libraries,
+            &format!("baylee_client/lobby/season/{name}.wesl"),
+            body,
+        );
+        assert!(!body.contains("fract(sin("), "{name}");
+    }
+}

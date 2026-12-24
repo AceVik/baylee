@@ -1,0 +1,394 @@
+{
+  "picture": "tree.png",
+  "size": [
+    663,
+    1381
+  ],
+  "note": "x, y in per cent of the picture, r in per cent of its width, phase 0..1 (so that no two lights move together)",
+  "lights": [
+    {
+      "kind": "lamp",
+      "x": 60.18,
+      "y": 23.67,
+      "r": 1.36,
+      "tint": "#ffcf7a",
+      "phase": 0.284
+    },
+    {
+      "kind": "lamp",
+      "x": 41.72,
+      "y": 24.43,
+      "r": 1.36,
+      "tint": "#ffcf7a",
+      "phase": 0.902
+    },
+    {
+      "kind": "lamp",
+      "x": 54.66,
+      "y": 30.75,
+      "r": 1.36,
+      "tint": "#ffcf7a",
+      "phase": 0.520
+    },
+    {
+      "kind": "ball",
+      "x": 36.35,
+      "y": 31.53,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.138
+    },
+    {
+      "kind": "lamp",
+      "x": 61.44,
+      "y": 38.84,
+      "r": 1.36,
+      "tint": "#ffcf7a",
+      "phase": 0.756
+    },
+    {
+      "kind": "ball",
+      "x": 40.88,
+      "y": 41.96,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.374
+    },
+    {
+      "kind": "lamp",
+      "x": 30.58,
+      "y": 44.90,
+      "r": 1.36,
+      "tint": "#ffcf7a",
+      "phase": 0.992
+    },
+    {
+      "kind": "ball",
+      "x": 51.35,
+      "y": 44.97,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.610
+    },
+    {
+      "kind": "lamp",
+      "x": 78.22,
+      "y": 49.15,
+      "r": 1.36,
+      "tint": "#ffcf7a",
+      "phase": 0.228
+    },
+    {
+      "kind": "lamp",
+      "x": 48.17,
+      "y": 50.59,
+      "r": 1.36,
+      "tint": "#ffcf7a",
+      "phase": 0.846
+    },
+    {
+      "kind": "lamp",
+      "x": 46.71,
+      "y": 51.26,
+      "r": 1.36,
+      "tint": "#ffcf7a",
+      "phase": 0.464
+    },
+    {
+      "kind": "lamp",
+      "x": 70.87,
+      "y": 52.85,
+      "r": 1.36,
+      "tint": "#ffcf7a",
+      "phase": 0.082
+    },
+    {
+      "kind": "ball",
+      "x": 42.87,
+      "y": 56.22,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.700
+    },
+    {
+      "kind": "lamp",
+      "x": 27.87,
+      "y": 58.76,
+      "r": 1.36,
+      "tint": "#ffcf7a",
+      "phase": 0.318
+    },
+    {
+      "kind": "ball",
+      "x": 48.44,
+      "y": 61.20,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.936
+    },
+    {
+      "kind": "lamp",
+      "x": 81.72,
+      "y": 62.46,
+      "r": 1.36,
+      "tint": "#ffcf7a",
+      "phase": 0.554
+    },
+    {
+      "kind": "ball",
+      "x": 58.27,
+      "y": 64.33,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.172
+    },
+    {
+      "kind": "lamp",
+      "x": 48.28,
+      "y": 67.47,
+      "r": 1.36,
+      "tint": "#ffcf7a",
+      "phase": 0.790
+    },
+    {
+      "kind": "lamp",
+      "x": 16.22,
+      "y": 73.14,
+      "r": 1.36,
+      "tint": "#ffcf7a",
+      "phase": 0.408
+    },
+    {
+      "kind": "lamp",
+      "x": 78.69,
+      "y": 75.96,
+      "r": 1.36,
+      "tint": "#ffcf7a",
+      "phase": 0.026
+    },
+    {
+      "kind": "lamp",
+      "x": 34.62,
+      "y": 77.82,
+      "r": 1.36,
+      "tint": "#ffcf7a",
+      "phase": 0.644
+    },
+    {
+      "kind": "star",
+      "x": 46.46,
+      "y": 5.87,
+      "r": 5.13,
+      "tint": "#ffe2a0",
+      "phase": 0.262
+    },
+    {
+      "kind": "ball",
+      "x": 55.43,
+      "y": 4.27,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.880
+    },
+    {
+      "kind": "ball",
+      "x": 48.37,
+      "y": 13.24,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.498
+    },
+    {
+      "kind": "ball",
+      "x": 54.38,
+      "y": 22.57,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.116
+    },
+    {
+      "kind": "ball",
+      "x": 56.70,
+      "y": 22.63,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.735
+    },
+    {
+      "kind": "ball",
+      "x": 43.47,
+      "y": 23.49,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.353
+    },
+    {
+      "kind": "ball",
+      "x": 50.01,
+      "y": 28.56,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.971
+    },
+    {
+      "kind": "ball",
+      "x": 57.11,
+      "y": 29.60,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.589
+    },
+    {
+      "kind": "ball",
+      "x": 51.36,
+      "y": 35.19,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.207
+    },
+    {
+      "kind": "ball",
+      "x": 34.91,
+      "y": 38.02,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.825
+    },
+    {
+      "kind": "ball",
+      "x": 70.69,
+      "y": 38.63,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.443
+    },
+    {
+      "kind": "ball",
+      "x": 52.86,
+      "y": 38.87,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.061
+    },
+    {
+      "kind": "ball",
+      "x": 68.57,
+      "y": 45.39,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.679
+    },
+    {
+      "kind": "ball",
+      "x": 24.16,
+      "y": 47.48,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.297
+    },
+    {
+      "kind": "ball",
+      "x": 78.83,
+      "y": 50.84,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.915
+    },
+    {
+      "kind": "ball",
+      "x": 30.94,
+      "y": 51.57,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.533
+    },
+    {
+      "kind": "ball",
+      "x": 74.22,
+      "y": 51.62,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.151
+    },
+    {
+      "kind": "ball",
+      "x": 74.01,
+      "y": 53.13,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.769
+    },
+    {
+      "kind": "ball",
+      "x": 77.18,
+      "y": 57.55,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.387
+    },
+    {
+      "kind": "ball",
+      "x": 29.82,
+      "y": 57.74,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.005
+    },
+    {
+      "kind": "ball",
+      "x": 31.62,
+      "y": 60.68,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.623
+    },
+    {
+      "kind": "ball",
+      "x": 69.77,
+      "y": 61.29,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.241
+    },
+    {
+      "kind": "ball",
+      "x": 79.24,
+      "y": 62.42,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.859
+    },
+    {
+      "kind": "ball",
+      "x": 73.31,
+      "y": 64.98,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.477
+    },
+    {
+      "kind": "ball",
+      "x": 59.73,
+      "y": 65.31,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.095
+    },
+    {
+      "kind": "ball",
+      "x": 45.08,
+      "y": 67.87,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.713
+    },
+    {
+      "kind": "ball",
+      "x": 36.28,
+      "y": 68.34,
+      "r": 0.45,
+      "tint": "#fff0c8",
+      "phase": 0.331
+    }
+  ]
+}

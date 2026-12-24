@@ -322,6 +322,7 @@ fn perform(
     mut duck: ResMut<Duck>,
     mut memory: Local<Memory>,
     adventure: Option<Res<AdventureMix>>,
+    holidays: Option<Res<crate::lobby::season::Holidays>>,
     #[cfg(feature = "dev-control")] audition: Option<Res<Audition>>,
 ) {
     let dt = time.delta_secs();
@@ -347,6 +348,14 @@ fn perform(
             lobby.as_deref().is_some_and(LobbyState::in_tower_run),
         )
     };
+    // The lobby and deck building play the season's own list.
+    let request = holidays
+        .as_deref()
+        .map_or(request, |holidays| ScoreRequest {
+            scene: request.scene.in_season(holidays.season.look),
+            opening: holidays.opening(),
+            ..request
+        });
     #[cfg(feature = "dev-control")]
     let request = audition.as_ref().map_or(request, |preview| preview.0);
     conductor.control.set(request);

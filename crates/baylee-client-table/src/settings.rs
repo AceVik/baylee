@@ -311,6 +311,10 @@ pub struct ClientSettings {
     /// request, and again when Central names another provider. Empty: never.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub assistant_told: String,
+    /// The day this device last wished somebody a happy new year
+    /// (`client_core::season::greeting`), so that it does so once a day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub new_year_greeted: Option<i32>,
     /// Who proposes the lands a spell taps: the Mana AI (the default) or the
     /// heuristic. This device's; an unknown or missing value reads as the net.
     #[serde(
@@ -368,6 +372,7 @@ impl Default for ClientSettings {
             ranked_gateway_terms: std::collections::BTreeMap::new(),
             ranked_last_format: std::collections::BTreeMap::new(),
             assistant_told: String::new(),
+            new_year_greeted: None,
             mana_payment: baylee_client_core::tableview::ManaPayment::default(),
         }
     }
@@ -1152,6 +1157,7 @@ mod tests {
                 "commander".to_string(),
             )]),
             assistant_told: "DeepSeek".to_string(),
+            new_year_greeted: Some(2_461_407),
             mana_payment: baylee_client_core::tableview::ManaPayment::Heuristic,
         };
         let text = serde_json::to_string_pretty(&written).expect("serializes");

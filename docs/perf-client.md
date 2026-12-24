@@ -1514,3 +1514,37 @@ What that says:
 
 Not measured: `High`'s 120 frames at the table (it is the preset's frame
 limit, a knob), a 60 Hz display (unchanged by this), a weaker GPU, energy.
+
+## The holidays in the lobby (24 December 2026)
+
+The plain tavern, the tree, and three stretches of the fireworks in turns in one
+session, three rounds of nine seconds each; `release` with `dev-control`, headless
+on the Linux PC (Ryzen 9 3900X, RTX 4070 Ti) under a load average of 9 to 25. A
+window without focus is held at 60 frames a second, so the frame times say
+whether it keeps them and the GPU's load times its clock what that costs. This
+round has the shader before the saving below.
+
+| p50 / p95, ms, the middle value of three | Plain | Tree | Salvo | Middle | Finale |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 3840 × 2160, effects `High` | 16.7 / 18.0 | 16.8 / 22.0 | 16.7 / 19.8 | 16.7 / 17.6 | 16.6 / 18.2 |
+| 1920 × 1080, `High` | 16.7 / 17.2 | 16.7 / 17.5 | 16.7 / 17.2 | 16.7 / 17.6 | 16.7 / 17.7 |
+| 3840 × 2160, `Medium` | 16.7 / 17.3 | 16.7 / 17.3 | 16.7 / 20.1 | 16.7 / 21.2 | 16.6 / 21.0 |
+
+The fireworks' own work, at 4K at one frozen moment of the finale (3:51), three
+rounds, the two shaders swapped in one process (`dev-reload`). MHz are the load
+times the clock, of about 2,700 the card has:
+
+| Effects | Plain | Every pixel asked | Only where sparks are seen |
+| --- | ---: | ---: | ---: |
+| `High` | 114 | 459, 464, 468 | 350, 379, 369 |
+| `Medium` | no clean reading | 401, 395, 393 | 270, 270, 273 |
+
+What is behind the people and below the table is not asked for sparks, a burst's
+glow ends where nothing of it is left to see, and `Medium` draws a layer and a
+part of the trails less. The number of sparks in a layer costs nothing by itself.
+
+**Open:** no weak GPU was measured, neither the M1 nor a phone. Both start at
+`Medium` and draw the fireworks. By the share above they are a real load there,
+and the automatic quality of phones and browsers has a third, smaller step for
+them (`FilmOnly`), which was not measured either. Effects `Low` and reduced motion
+leave them out.
