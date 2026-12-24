@@ -1,10 +1,12 @@
 //! Resolve original mains solely for the opponent seats. No proposal or
 //! availability filter participates in admission or changes the schedule.
-use super::super::{AIProfile, Conditions, FormatId, HouseRules, TrainingMain, register};
+use super::super::{AIProfile, Conditions, FormatId, HouseRules, TrainingMain};
 use super::{HIGHLANDER, Identity, LISTS, Result, Schedule, ensure};
 use std::collections::BTreeMap;
 
 mod admission;
+mod copies;
+pub(super) use copies::Copies;
 
 impl Schedule<'_> {
     pub(super) fn resolve<'a>(
@@ -12,6 +14,15 @@ impl Schedule<'_> {
         ordered: &[Identity<'_>],
         sources: impl IntoIterator<Item = &'a TrainingMain>,
     ) -> Result<Vec<Conditions>> {
+        Ok(self.resolve_bound(ordered, sources, Copies::Fixture)?.0)
+    }
+
+    pub(super) fn resolve_bound<'a>(
+        &self,
+        ordered: &[Identity<'_>],
+        sources: impl IntoIterator<Item = &'a TrainingMain>,
+        copies: Copies,
+    ) -> Result<(Vec<Conditions>, String)> {
         self.check(ordered)?;
         let wanted: BTreeMap<_, _> = ordered.iter().map(|r| (r.id, r.family)).collect();
         let mut found = BTreeMap::new();
@@ -21,22 +32,16 @@ impl Schedule<'_> {
                 continue;
             };
             ensure!(row.family == family && row.format == HIGHLANDER && row.leaders.is_empty());
-            ensure!(
-                found.insert(id, &row.main).is_none(),
-                "duplicate opponent source"
-            );
+            ensure!(found.insert(id, row).is_none(), "duplicate opponent source");
         }
         ensure!(found.len() == LISTS, "missing opponent source");
 
         // Register each requested library once, including the reversed-row
         // cross-check. Both appearances use that same registered order.
-        let mut libraries = BTreeMap::new();
-        for row in ordered {
-            let [main, _] = register(found[row.id])
-                .map_err(|_| anyhow::anyhow!("rejected opponent registration"))?;
-            libraries.insert(row.id, main);
-        }
-        Ok(self
+        let inputs = ordered.iter().map(|row| found[row.id]).collect::<Vec<_>>();
+        let (mains, digest) = copies.register(&inputs)?;
+        let libraries: BTreeMap<_, _> = ordered.iter().map(|row| row.id).zip(mains).collect();
+        let conditions = self
             .tables
             .iter()
             .map(|t| Conditions {
@@ -48,7 +53,8 @@ impl Schedule<'_> {
                 table_seed: t.scope.table,
                 shuffle_seed: t.shuffle_seed,
             })
-            .collect())
+            .collect();
+        Ok((conditions, digest))
     }
 }
 

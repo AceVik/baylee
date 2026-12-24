@@ -59,7 +59,7 @@ fn verify(tables: &[PreparedTable<'_>]) -> Result<Pass> {
 // Keep admission and the fixed checks common to any later game pass.
 // The consumer sees neither the original source pool nor a partial plan.
 fn with_learning_tables<T>(
-    ready: impl FnOnce(&[PreparedTable<'_>], &Pass) -> Result<T>,
+    ready: impl FnOnce(&[PreparedTable<'_>], &Pass, &str) -> Result<T>,
 ) -> Result<T> {
     let learn = partition::pinned()?.learn;
     let decks: Vec<_> = learn.iter().map(|(deck, _)| deck).collect();
@@ -75,9 +75,15 @@ fn with_learning_tables<T>(
         });
     }
     ensure!(all.totals() == (1111, 43, 43));
+    let pins = learn
+        .iter()
+        .filter(|(deck, _)| ordered.iter().any(|row| row.id == deck.deck_hash))
+        .map(|(deck, zones)| (deck.deck_hash.clone(), zones.file_digest))
+        .collect();
     Schedule::build(&ordered)?.with_plans(
         &ordered,
         decks,
+        super::Copies::Learning(pins),
         |index| {
             let &(id, family, ref rest, places) = &choices[index];
             let identity = Identity {
@@ -87,19 +93,20 @@ fn with_learning_tables<T>(
             };
             Ok((identity, proposals(rest, places)?))
         },
-        |tables| ready(tables, &verify(tables)?),
+        |tables, digest| ready(tables, &verify(tables)?, digest),
     )
 }
 
 #[test]
 #[ignore = "one fixed learning schedule, reference-print registration and counts only"]
-fn learning_highlander_scheduled_starts() -> Result<()> {
-    with_learning_tables(|tables, pass| {
+fn learning_highlander_bound_starts() -> Result<()> {
+    with_learning_tables(|tables, pass, digest| {
+        println!("\nopponent_commitment={digest}");
         let even = &pass.even_families;
         let frozen = &pass.frozen_families;
         println!(
             concat!(
-                "\nlearning_highlander_scheduled_starts lists=43 families=43 slots=1111 ",
+                "\nlearning_highlander_bound_starts lists=43 families=43 slots=1111 ",
                 "reached_lists={} tables={} occupied={} empty={} even_per_pass={} frozen_per_pass={} ",
                 "unique_starts={} seat_references={} saved={}\n",
                 "even_families={} frozen_families={} both={} even_only={} frozen_only={} neither={}"

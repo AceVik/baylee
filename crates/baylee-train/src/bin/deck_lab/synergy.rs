@@ -16,6 +16,8 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 
+#[cfg(test)]
+pub(crate) mod choices;
 mod role;
 #[cfg(test)]
 pub(crate) mod zones;
@@ -86,7 +88,16 @@ impl Corpus {
     fn verified(&self, root: &Path, deck: &Entry) -> Result<Registered> {
         let text = fs::read_to_string(root.join(&deck.path))
             .with_context(|| format!("reading {}", deck.path.display()))?;
-        let list = HouseDeck::parse_any(&deck.id, &text)?.deck;
+        self.verified_deck(&text, deck)
+            .map(|(registered, _)| registered)
+    }
+
+    fn verified_deck(
+        &self,
+        text: &str,
+        deck: &Entry,
+    ) -> Result<(Registered, baylee_cards::decks::LoadedDeck)> {
+        let list = HouseDeck::parse_any(&deck.id, text)?.deck;
         let main: Vec<_> = list.main.iter().map(|card| card.index).collect();
         let leaders: Vec<_> = list.commanders.iter().map(|card| card.index).collect();
         let counts = compute_multiset(&main, &leaders);
@@ -100,7 +111,7 @@ impl Corpus {
             "held-out card in {}",
             deck.id
         );
-        Ok(Registered { counts, leaders })
+        Ok((Registered { counts, leaders }, list))
     }
 
     fn load(&self, root: &Path, deck: &Entry) -> Result<List> {
