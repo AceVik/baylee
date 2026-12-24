@@ -868,9 +868,10 @@ entscheidet, wer welches Modell setzen darf. Einzelheiten stehen in
 
 ## Aus dem Quellcode bauen
 
-Du brauchst **Rust stable, 1.95 oder neuer** (`rust-toolchain.toml` legt den
-stabilen Kanal mit `rustfmt`, `clippy` und dem Ziel `wasm32-unknown-unknown`
-fest). Unter Linux brauchst du außerdem
+Du brauchst **[rustup](https://rustup.rs)**: `rust-toolchain.toml` legt die
+Rust-Version mit `rustfmt`, `clippy` und dem Ziel `wasm32-unknown-unknown`
+fest, und rustup installiert sie beim ersten `cargo`-Befehl. Unter Linux
+brauchst du außerdem
 `libasound2-dev libudev-dev libwayland-dev`.
 
 ```bash

@@ -834,9 +834,9 @@ has the details.
 
 ## Building from source
 
-You need **Rust stable, 1.95 or newer** (`rust-toolchain.toml` pins the stable
-channel with `rustfmt`, `clippy` and the `wasm32-unknown-unknown` target). On
-Linux you also need `libasound2-dev libudev-dev libwayland-dev`.
+You need **[rustup](https://rustup.rs)**: `rust-toolchain.toml` pins the Rust
+version with `rustfmt`, `clippy` and the `wasm32-unknown-unknown` target, and
+rustup installs it on the first `cargo` command. On Linux you also need `libasound2-dev libudev-dev libwayland-dev`.
 
 ```bash
 git clone https://github.com/AceVik/baylee.git

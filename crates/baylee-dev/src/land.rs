@@ -18,7 +18,7 @@
 //! branch's. The gates run on that commit and it is pushed, still under the
 //! lock, so the next lander gates on top of this push instead of racing it. A push from outside moving main during the
 //! gates makes git refuse ours (never `--force`). `--check` never merges.
-use crate::{features, gate, run};
+use crate::{features, gate, run, toolchain};
 use anyhow::{Result, bail};
 use std::{path::PathBuf, process::Command, time::Instant};
 
@@ -107,6 +107,7 @@ fn under_lock(push: bool, branch: &str) -> Result<i32> {
         bail!("nothing to land: {head} is origin/main");
     }
     println!("land: gating {head} ({branch})");
+    toolchain::require_pinned()?;
     let started = Instant::now();
     if !gates()? {
         bail!("a gate is red; nothing pushed");
