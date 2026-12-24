@@ -257,7 +257,9 @@ impl HubPress {
                         hub
                     };
                 // Also to the page the book lies on, which does not change.
-                state.shut_the_book();
+                if state.book_open() {
+                    state.shut_the_book();
+                }
                 if state.hub != hub {
                     state.planes = None;
                     state.hub = hub;

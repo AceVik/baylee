@@ -958,12 +958,8 @@ fn at_the_picker(app: &mut App) -> std::sync::mpsc::Receiver<super::super::centr
 /// leads back to the lobby.
 pub(super) fn out_of_the_book(app: &mut App) {
     looked_at(app);
-    // A caret in the search is taken out of it first.
-    let typing = app.world().resource::<LobbyState>().lobby.typing_here();
-    for _ in 0..=usize::from(typing) {
-        super::front_keys::press_key(app, KeyCode::Escape, Key::Escape, &[]);
-        app.update();
-    }
+    super::front_keys::press_key(app, KeyCode::Escape, Key::Escape, &[]);
+    app.update();
     assert!(!app.world().resource::<LobbyState>().book_open());
 }
 
@@ -1043,8 +1039,9 @@ fn the_picker_and_the_decks_tab_each_keep_their_own_keys() {
             .field(Field::DeckSearch),
         "d"
     );
-    out_of_the_book(&mut app);
-    press(&mut app, Press::Hub(HubPress::Tab(Hub::Gateways)));
+    // Straight to the other page, so that the word stays in the search.
+    app.world_mut().resource_mut::<LobbyState>().hub = Hub::Gateways;
+    app.update();
     app.update();
     key(&mut app, typed('x'));
     let state = app.world().resource::<LobbyState>();
