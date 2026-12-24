@@ -1018,6 +1018,7 @@ fn write(
     let pen = || Pen {
         folded,
         ink: pen::league_ink(metal),
+        bright: pen::league_ink_large(metal),
         metal,
         order,
         page: Cell::new(Side::Left),
@@ -1519,7 +1520,11 @@ fn point(
                 _ if keyed == Some(entity) => Mark::Ink,
                 _ => Mark::Wash,
             },
-            (keyed == Some(entity), mount.point),
+            (
+                keyed == Some(entity),
+                mount.point,
+                paper::TONGUE_RIM * paper::stitch_of(mount.s, mount.point),
+            ),
         );
     }
 }
@@ -1538,7 +1543,13 @@ enum Mark {
     Brass,
 }
 
-fn mark(c: &mut Commands, on: Entity, size: Vec2, how: Mark, (keyed, point): (bool, f32)) {
+fn mark(
+    c: &mut Commands,
+    on: Entity,
+    size: Vec2,
+    how: Mark,
+    (keyed, point, rim): (bool, f32, f32),
+) {
     let whole = |c: &mut Commands, outset: f32, edge: Color, width: f32, wash: Color| {
         let (outset, width) = (outset * point, width * point);
         c.spawn((
@@ -1563,7 +1574,29 @@ fn mark(c: &mut Commands, on: Entity, size: Vec2, how: Mark, (keyed, point): (bo
         Mark::Wash => whole(c, 0.0, Color::NONE, 0.0, pen::INK.with_alpha(0.08)),
         Mark::Ink => whole(c, 0.0, pen::INK, 1.5, Color::NONE),
         Mark::Brass if keyed => {
-            whole(c, 2.0, Color::srgb(0.96, 0.82, 0.50), 2.0, Color::NONE);
+            // A line of brass round the tongue itself: its rounded head and
+            // its sides, open below where it goes in behind the page.
+            let (line, out) = (2.0 * point, rim - 3.0 * point);
+            let round = px(rim * 2.0 + 3.0 * point);
+            c.spawn((
+                ChildOf(on),
+                Brackets,
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: px(out),
+                    top: px(out),
+                    width: px(size.x - out * 2.0),
+                    height: px(size.y - out),
+                    border: UiRect {
+                        bottom: px(0),
+                        ..UiRect::all(px(line))
+                    },
+                    border_radius: BorderRadius::top(round),
+                    ..default()
+                },
+                BorderColor::all(Color::srgb(0.96, 0.82, 0.50)),
+                Pickable::IGNORE,
+            ));
         }
         Mark::Brackets => {
             let (leg, line) = (10.0 * point, if keyed { 2.0 } else { 1.5 } * point);

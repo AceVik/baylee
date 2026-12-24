@@ -57,7 +57,7 @@ fn every_bookmark_is_held_by_the_page_it_comes_out_of() {
 
 #[test]
 fn the_ribbons_end_lies_on_no_paper() {
-    assert!(RIBBON_END.y0 > RIGHT_PAPER.y1 && RIBBON_END.y0 > LEFT_PAPER.y1);
+    const { assert!(RIBBON_END.y0 > RIGHT_PAPER.y1 && RIBBON_END.y0 > LEFT_PAPER.y1) };
     assert!(RIBBON_END.y0 > FOOT.1, "nor on a page's foot");
     let (x0, y0, x1, y1) = RIBBON_END_CUT;
     // Cut and place have one shape: the picture is not stretched.

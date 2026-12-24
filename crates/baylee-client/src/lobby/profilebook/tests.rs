@@ -314,3 +314,60 @@ fn without_an_answer_no_chapter_says_there_was_no_game() {
         assert_eq!(says(&facts, Phrase::BookNoRanked), [false; 3], "{failed}");
     }
 }
+
+/// Air is shared out between a column's groups and takes nothing off the
+/// page: every line keeps its leaf, column, order and height, no group is
+/// moved by more than its share, and the last row still ends on the page.
+#[test]
+fn groups_breathe_over_a_page_without_leaving_it() {
+    use super::core::{Block, Flow, Side, flow};
+    let block = |side, rows: &[f32]| Block {
+        side,
+        head: 36.0,
+        rows: rows.to_vec(),
+        gap: 14.0,
+    };
+    let blocks = [
+        block(Side::Left, &[120.0]),
+        block(Side::Left, &[60.0, 60.0]),
+        block(Side::Left, &[80.0]),
+        block(Side::Right, &[700.0]),
+        block(Side::Right, &[40.0]),
+    ];
+    for high in [820.0_f32, 600.0, 2000.0] {
+        let tight = flow(&blocks, Flow::Spread(high));
+        let mut aired = tight.clone();
+        super::leaves::breathe(&mut aired, Flow::Spread(high));
+        for (before, after) in tight.iter().flatten().zip(aired.iter().flatten()) {
+            assert_eq!(
+                (before.block, before.row, before.column),
+                (after.block, after.row, after.column)
+            );
+            assert!((before.h - after.h).abs() < f32::EPSILON);
+            let down = after.y - before.y;
+            #[allow(clippy::cast_precision_loss)] // five groups
+            let most = super::leaves::AIR * blocks.len() as f32;
+            assert!((0.0..=most).contains(&down), "{high}: moved by {down}");
+            let foot = high.max(before.y + before.h);
+            assert!(after.y + after.h <= foot + 0.01, "{high}: off the page");
+        }
+        // The first group of a column stays where it was written.
+        for leaf in &aired {
+            for column in 0..2 {
+                let first = leaf.iter().find(|line| line.column == column);
+                assert!(first.is_none_or(|line| line.y.abs() < 0.01), "{high}");
+            }
+        }
+    }
+    // A roomy page does get air: the second group stands lower than before.
+    let tight = flow(&blocks, Flow::Spread(2000.0));
+    let mut aired = tight.clone();
+    super::leaves::breathe(&mut aired, Flow::Spread(2000.0));
+    let second = |leaves: &[super::core::Leaf]| {
+        leaves[0]
+            .iter()
+            .find(|line| line.block == 1)
+            .map(|line| line.y)
+    };
+    assert!(second(&aired) > second(&tight));
+}

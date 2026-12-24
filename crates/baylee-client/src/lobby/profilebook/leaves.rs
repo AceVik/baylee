@@ -112,7 +112,9 @@ pub(super) fn places(
                 Flow::Spread(high) if run => Flow::Pages(2, high),
                 how => how,
             };
-            core::flow(&blocks(&groups), how)
+            let mut leaves = core::flow(&blocks(&groups), how);
+            breathe(&mut leaves, how);
+            leaves
                 .into_iter()
                 .map(|lines| (heads(&groups, &lines), lines, on, false))
                 .collect()
@@ -131,6 +133,43 @@ pub(super) fn places(
         }
     }
     all
+}
+
+/// The most a group is moved down for air, at a master 1080 high.
+pub(super) const AIR: f32 = 30.0;
+
+/// Lets the groups of a column breathe over its height: what the page has
+/// left under its last row is shared out before the groups after the first,
+/// and under the last one, never more than [`AIR`] each. Nothing changes its
+/// leaf, its column or its order.
+pub(super) fn breathe(leaves: &mut [Leaf], flow: Flow) {
+    let (columns, high) = match flow {
+        Flow::Spread(high) => (2, high),
+        Flow::Pages(columns, high) => (columns, high),
+    };
+    for leaf in leaves {
+        for column in 0..columns {
+            let mut blocks: Vec<usize> = Vec::new();
+            let mut foot = 0.0_f32;
+            for line in leaf.iter().filter(|line| line.column == column) {
+                if !blocks.contains(&line.block) {
+                    blocks.push(line.block);
+                }
+                foot = foot.max(line.y + line.h);
+            }
+            if blocks.len() < 2 || foot >= high {
+                continue;
+            }
+            #[allow(clippy::cast_precision_loss)] // a handful of groups
+            let air = ((high - foot) / blocks.len() as f32).min(AIR);
+            for line in leaf.iter_mut().filter(|line| line.column == column) {
+                let nth = blocks.iter().position(|b| *b == line.block).unwrap_or(0);
+                #[allow(clippy::cast_precision_loss)] // a handful of groups
+                let down = air * nth as f32;
+                line.y += down;
+            }
+        }
+    }
 }
 
 type Laid = (Vec<String>, Leaf, Option<usize>, bool);

@@ -73,7 +73,7 @@ pub(super) struct Group<'a> {
     /// What stands at the heading's end, and where it leads.
     pub aside: Option<(String, Option<Lead>)>,
     pub gap: f32,
-    /// Its rows are one table and keep one width, also beside the ribbon.
+    /// Its rows are one table and keep one width.
     pub even: bool,
     /// The one line it says instead of its content.
     #[cfg(test)]
@@ -150,6 +150,13 @@ impl<'a> Group<'a> {
     }
 }
 
+/// The paper at its darkest where anything is written: in the shade beside
+/// the fold, measured in the running client. Every ink is read against it,
+/// so what is less important is written smaller and lighter in weight, not
+/// paler.
+#[cfg(test)]
+const DARKEST_PAPER: Color = Color::srgb(0.671, 0.565, 0.451);
+
 /// The paper itself, in the middle of a page.
 pub(super) const PAPER: Color = Color::srgb(0.855, 0.769, 0.620);
 
@@ -178,6 +185,9 @@ pub(super) struct Pen<'a> {
     pub folded: bool,
     /// The rank whose metal the ways on are written in.
     pub ink: Color,
+    /// The same metal in more light, for large heavy letters and ornaments
+    /// only: 3 : 1 on the darkest of the paper, the measure for large type.
+    pub bright: Color,
     /// The metal itself, for the bookmark and the ribbon.
     pub metal: Color,
     pub order: &'static str,
@@ -190,9 +200,20 @@ pub(super) struct Pen<'a> {
 /// A metal dark enough to be read on the page: its own colour in less light,
 /// 4.5 : 1 on the darkest of the paper.
 pub(super) fn league_ink(metal: Color) -> Color {
-    const BRIGHTEST: f32 = 0.078;
+    dimmed(metal, 0.027)
+}
+
+/// The metal for letters 24 units high and more in the heavy hand, and for
+/// ornaments: 3 : 1 on the darkest of the paper, so the league's colour is
+/// still seen in it.
+pub(super) fn league_ink_large(metal: Color) -> Color {
+    dimmed(metal, 0.066)
+}
+
+/// A colour in so much less light that it is no brighter than `BRIGHTEST`.
+fn dimmed(metal: Color, brightest: f32) -> Color {
     let light = metal.to_linear();
-    let share = (BRIGHTEST / light.luminance().max(0.001)).min(1.0);
+    let share = (brightest / light.luminance().max(0.001)).min(1.0);
     Color::LinearRgba(LinearRgba::rgb(
         light.red * share,
         light.green * share,
@@ -227,6 +248,7 @@ impl<'f> Pen<'f> {
             tall: 0.0,
             columns: 1,
             ink: INK,
+            bright: INK,
             metal: INK,
             order: super::ORDER.name,
             page: Cell::new(Side::Left),
@@ -770,7 +792,7 @@ impl Pen<'_> {
                 ..default()
             },
             UiTransform::from_rotation(Rot2::degrees(45.0)),
-            BackgroundColor(self.ink),
+            BackgroundColor(self.bright),
             Pickable::IGNORE,
         ));
     }
@@ -1123,17 +1145,22 @@ mod tests {
     /// 4.5 : 1 on the darkest of the paper, for every league.
     #[test]
     fn every_leagues_ink_can_be_read_on_the_page() {
-        let paper = Color::srgb_u8(214, 192, 152).to_linear().luminance();
+        let paper = DARKEST_PAPER.to_linear().luminance();
         for tier in 0..=11 {
             let ink = league_ink(RankArt::tier_metal(tier))
                 .to_linear()
                 .luminance();
             let ratio = (paper + 0.05) / (ink + 0.05);
             assert!(ratio >= 4.5, "tier {tier}: {ratio}");
+            let large = league_ink_large(RankArt::tier_metal(tier))
+                .to_linear()
+                .luminance();
+            let ratio = (paper + 0.05) / (large + 0.05);
+            assert!(ratio >= 3.0, "tier {tier}, large: {ratio}");
         }
         for ink in [INK, FADED, RED] {
             let ratio = (paper + 0.05) / (ink.to_linear().luminance() + 0.05);
-            assert!(ratio >= 4.0, "{ink:?}: {ratio}");
+            assert!(ratio >= 4.5, "{ink:?}: {ratio}");
         }
     }
 

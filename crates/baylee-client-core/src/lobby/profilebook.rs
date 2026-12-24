@@ -70,11 +70,15 @@ pub fn page_top(x: f32) -> f32 {
 
 /// A bookmark's width, how far it comes out over the page's edge, and how
 /// far it goes on behind the page.
-const TAB: (f32, f32, f32) = (7.9, 3.9, 1.9);
+const TAB: (f32, f32, f32) = (7.9, 4.4, 1.9);
+/// The pages' edge bows by more than a per cent; the bookmarks follow it by
+/// a third only, so their heads stand nearly in a line as a hand would sew
+/// them, round an edge this high.
+const TAB_LEVEL: (f32, f32) = (0.65, 10.2);
 /// How much further the open chapter's comes out.
-const TAB_RISE: f32 = 1.0;
-/// No bookmark begins higher than this: the beam ends at 5.2.
-const TAB_TOP: f32 = 5.45;
+const TAB_RISE: f32 = 0.6;
+/// No bookmark begins higher than this: the beam ends at 5.3.
+const TAB_TOP: f32 = 5.35;
 /// Where the bookmarks begin over each page, and how far apart.
 const TABS: [f32; 2] = [21.51, 52.94];
 const TAB_STEP: f32 = 8.455;
@@ -113,7 +117,7 @@ pub fn tab(at: usize, of: usize, open: bool) -> Option<Tongue> {
     let x = TABS[page] + place as f32 * TAB_STEP;
     let (longer, tilt) = TAB_SEWN[page * 3 + place];
     let edge = page_top(x + TAB.0 * 0.5);
-    let out = TAB.1 + if open { TAB_RISE } else { longer };
+    let out = TAB.1 + TAB_LEVEL.0 * (edge - TAB_LEVEL.1) + if open { TAB_RISE } else { longer };
     Some(Tongue {
         area: Area::of(x, (edge - out).max(TAB_TOP), x + TAB.0, edge + TAB.2),
         edge,
