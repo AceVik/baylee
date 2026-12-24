@@ -15,7 +15,7 @@ enum Gap {
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
-struct Zone {
+pub(super) struct Zone {
     gains: BTreeSet<CardIndex>,
     losses: BTreeSet<CardIndex>,
     // Missing either a confirmed comparison or the two draw windows.
@@ -60,11 +60,11 @@ impl Zone {
         zone
     }
 
-    fn within_card(&self) -> bool {
+    pub(super) fn within_card(&self) -> bool {
         !self.gains.is_disjoint(&self.losses)
     }
 
-    fn between_cards(&self) -> bool {
+    pub(super) fn between_cards(&self) -> bool {
         self.gains
             .iter()
             .any(|gain| self.losses.iter().any(|loss| gain != loss))
@@ -72,14 +72,14 @@ impl Zone {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-struct Conflicts {
-    main: Zone,
-    command: Zone,
-    main_gain_command_loss: bool,
-    command_gain_main_loss: bool,
+pub(super) struct Conflicts {
+    pub(super) main: Zone,
+    pub(super) command: Zone,
+    pub(super) main_gain_command_loss: bool,
+    pub(super) command_gain_main_loss: bool,
 }
 
-fn conflicts(input: &Contrast) -> Conflicts {
+pub(super) fn conflicts(input: &Contrast) -> Conflicts {
     let main = Zone::read(&input.main);
     let command = Zone::read(&input.command);
     Conflicts {
