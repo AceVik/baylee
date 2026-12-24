@@ -7,7 +7,7 @@ use super::super::{
 };
 use super::{Changes, Result, exact};
 
-fn extended_batch(
+pub(super) fn extended_batch(
     rest: &Counts,
     places: u32,
     command: &[CardIndex],

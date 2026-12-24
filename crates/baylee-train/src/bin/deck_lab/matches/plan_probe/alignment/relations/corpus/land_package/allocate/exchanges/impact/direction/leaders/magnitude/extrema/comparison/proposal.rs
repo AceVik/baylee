@@ -1,17 +1,63 @@
 //! One fixed proposal per rule. Keep both windows and the resulting fill
 //! together under the directed exchange within that proposal.
+use super::super::super::super::super::super::super::super::super::super::super::printed_cost;
 use super::super::super::super::{
     Counts, Rule,
     batch::{Batch, batch_using},
 };
-use super::super::super::exact;
+use super::super::super::{Delta, exact, extended::extended_batch};
 use super::super::{BTreeMap, Effect, Greater, Less};
 use super::{CardIndex, Changes, Contrast, Description, Ordering, Relation, Result, ensure};
+
+mod extended;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Observation {
+    Original(Delta),
+    Added(Delta),
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct Windows {
+    earlier: Observation,
+    later: Observation,
+}
+
+// Keep even non-extremal measurements and exact ties. Availability of
+// the two windows depends only on the leader's own printed cost.
+fn retain(id: CardIndex, effect: Effect<Changes>) -> Result<Effect<Windows>> {
+    Ok(match effect {
+        Effect::Outside => Effect::Outside,
+        Effect::ZeroValue => Effect::ZeroValue,
+        Effect::StaticOnly(order) => Effect::StaticOnly(order),
+        Effect::Unconfirmed => Effect::Unconfirmed,
+        Effect::Measured { reserve, draws } => {
+            let Some((fixed, value)) = printed_cost(id) else {
+                anyhow::bail!("measurement without printed cost")
+            };
+            let mark: fn(Delta) -> Observation = match value {
+                1..=4 => Observation::Original,
+                5..=8 if fixed.into_iter().map(usize::from).sum::<usize>() <= 6 => {
+                    Observation::Added
+                }
+                _ => anyhow::bail!("unsupported commander measurement"),
+            };
+            Effect::Measured {
+                reserve,
+                draws: Windows {
+                    earlier: mark(draws.earlier),
+                    later: mark(draws.later),
+                },
+            }
+        }
+    })
+}
 
 #[derive(Debug, PartialEq, Eq)]
 pub(in super::super::super::super) struct Exchange {
     fill: [u32; 5],
     description: Description,
+    command: BTreeMap<CardIndex, Effect<Windows>>,
 }
 
 impl Exchange {
@@ -69,9 +115,22 @@ pub(in super::super::super::super) fn describe(
     command: &[CardIndex],
     rule: Rule,
 ) -> Result<Proposal> {
+    describe_batch(batch_using(rest, places, command, rule, exact)?, command)
+}
+
+fn describe_extended(
+    rest: &Counts,
+    places: u32,
+    command: &[CardIndex],
+    rule: Rule,
+) -> Result<Proposal> {
+    describe_batch(extended_batch(rest, places, command, rule)?, command)
+}
+
+fn describe_batch(input: Batch<Changes>, command: &[CardIndex]) -> Result<Proposal> {
     // batch_using verifies original fill, legality, cardinality and every
     // exchange against generate() before evaluating the alternatives.
-    let (original, rows) = match batch_using(rest, places, command, rule, exact)? {
+    let (original, rows) = match input {
         Batch::Abstained => return Ok(Proposal::Abstained),
         Batch::Forced(fill) => return Ok(Proposal::Forced(fill)),
         Batch::Choice { original, rows } => (original, rows),
@@ -85,6 +144,11 @@ pub(in super::super::super::super) fn describe(
         let entry = Exchange {
             fill: swap.fill,
             description,
+            command: row
+                .command
+                .into_iter()
+                .map(|(id, effect)| Ok((id, retain(id, effect)?)))
+                .collect::<Result<_>>()?,
         };
         ensure!(
             exchanges
