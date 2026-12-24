@@ -21,6 +21,30 @@ fn extend(old: u64, symbols: &[u8], source: Source) -> u64 {
     next
 }
 
+fn supported(fixed: [u8; 6], value: usize) -> Result<bool> {
+    let required = fixed.into_iter().map(usize::from).sum::<usize>();
+    ensure!(required <= value);
+    Ok((1..=8).contains(&value) && required <= 6)
+}
+
+pub(in super::super) fn command_zone(
+    library: usize,
+    lands: &[Source],
+    fixed: [u8; 6],
+    value: usize,
+) -> Result<Option<[(u128, u128); 2]>> {
+    if !supported(fixed, value)? {
+        return Ok(None);
+    }
+    ensure!(
+        library >= 7 + value,
+        "library too short for both commander windows"
+    );
+    let draw =
+        |take| population(library, take, lands, fixed, value)?.context("missing supported payment");
+    Ok(Some([draw(6 + value)?, draw(7 + value)?]))
+}
+
 /// None denotes an out-of-scope cost. A supported payment with no
 /// successful subset still has a nonzero denominator.
 fn population(
@@ -32,18 +56,16 @@ fn population(
 ) -> Result<Option<(u128, u128)>> {
     ensure!(available <= usize::try_from(MAX_CARDS)? && take <= 15 && take <= available);
     ensure!(lands.len() <= available && lands.iter().all(|l| (1..64).contains(&l.0)));
-    let required = fixed.into_iter().map(usize::from).sum::<usize>();
-    ensure!(required <= value);
-    if !(1..=8).contains(&value) || required > 6 {
+    if !supported(fixed, value)? {
         return Ok(None);
     }
-    let mut symbols = Vec::with_capacity(required);
+    let mut symbols = Vec::with_capacity(6);
     for (i, copies) in fixed.into_iter().enumerate() {
         symbols.extend(std::iter::repeat_n(1_u8 << i, usize::from(copies)));
     }
     // Six fixed symbols give 64 subsets, hence the highest shift is 63.
     // With no fixed symbols the empty subset (bit zero) is already paid.
-    let full = 1_u64 << ((1 << required) - 1);
+    let full = 1_u64 << ((1 << symbols.len()) - 1);
     let mut by_size = vec![BTreeMap::<u64, u128>::new(); take + 1];
     by_size[0].insert(1, 1);
     for (i, &land) in lands.iter().enumerate() {

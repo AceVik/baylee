@@ -8,7 +8,7 @@ use super::Source;
 use baylee_core::decklimits::MAX_CARDS;
 use std::collections::BTreeMap;
 
-mod extended;
+pub(super) mod extended;
 mod oracle;
 
 fn choose(n: usize, k: usize) -> u128 {
