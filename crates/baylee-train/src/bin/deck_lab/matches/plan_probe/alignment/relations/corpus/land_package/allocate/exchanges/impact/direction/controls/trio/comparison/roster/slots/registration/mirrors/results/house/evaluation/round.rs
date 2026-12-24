@@ -5,6 +5,7 @@ use super::{Evaluation, Method, Played, Result, Start, ensure, evaluate, preflig
 use std::collections::{BTreeMap, BTreeSet};
 
 mod families;
+mod launch;
 
 #[derive(Default, Debug, PartialEq, Eq)]
 struct Counts {
