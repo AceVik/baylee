@@ -1523,6 +1523,9 @@ pub struct Lobby {
     /// The last removal this player was told of, by table and number: a list
     /// older than the seat they have taken since still carries it.
     removal: Option<(String, u64)>,
+    /// The last list lacked the waiting room this player holds a ticket for
+    /// ([`Self::own_room`]).
+    room_missed: bool,
     /// The tables whose chairs we have already asked to be handed back.
     ///
     /// One request per table, not one per listing: the ask fires off a

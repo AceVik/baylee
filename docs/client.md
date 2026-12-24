@@ -5715,7 +5715,10 @@ this client holds no ticket for is asked for again, and one kept for the next
 game (somebody else pressed *Play again* first) is claimed: the button says
 *Play again* there. A search or one page
 of several keeps the player's own table (`Lobby::narrowed`), and with
-it the strip. The reconnecting strip stands while a feed that was
+it the strip. A waiting room does not outlive a restart of its gateway, and only
+its absence from the list tells: missing twice, the second time asked for on
+purpose, the ticket goes, whoever sat there is back in the lobby and the same
+notice says why (`Lobby::own_room`). The reconnecting strip stands while a feed that was
 live is down (`feed::follow_the_feed`), with Retry now. The bell rings for
 somebody sitting down at or leaving the player's waiting table and for the
 table filling (`strips::table_news`); each ring is a notice (§"Notices").

@@ -4,6 +4,17 @@
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
 
+/// See [`Lobby::own_room`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum OwnRoom {
+    /// It is listed, or the list says nothing about it.
+    There,
+    /// It is missing for the first time.
+    Missed,
+    /// It no longer exists.
+    Gone,
+}
+
 impl Lobby {
     /// What the next read of the table list asks for.
     #[must_use]
@@ -507,6 +518,40 @@ impl Lobby {
             seat,
             player: player.to_string(),
         })
+    }
+
+    /// What a list says of the waiting room this player holds a ticket for.
+    ///
+    /// A gateway that restarted knows nothing of its waiting rooms, and no
+    /// answer ever says so: the room is only missing. One list without it may
+    /// be older than the seat, so the room counts as gone when it was listed
+    /// with this player in it and is then missing twice, the second time
+    /// after it was asked for again.
+    pub(super) fn own_room(&mut self, listing: &super::GameListing) -> OwnRoom {
+        let Some(ticket) = &self.awaiting else {
+            self.room_missed = false;
+            return OwnRoom::There;
+        };
+        let here = |g: &&super::GameSummary| g.id == ticket.game_id;
+        if listing.games.iter().any(|g| here(&g)) {
+            self.room_missed = false;
+            return OwnRoom::There;
+        }
+        let waited = self
+            .games
+            .iter()
+            .find(here)
+            .is_some_and(|g| g.state == "waiting" && g.mine().is_some());
+        if !waited || self.narrowed(listing) {
+            return OwnRoom::There;
+        }
+        if std::mem::replace(&mut self.room_missed, true) {
+            self.room_missed = false;
+            self.resume_candidates
+                .retain(|seat| seat.game_id != ticket.game_id);
+            return OwnRoom::Gone;
+        }
+        OwnRoom::Missed
     }
 
     /// The seat this player waited on, where a listing says that the host

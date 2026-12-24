@@ -1,5 +1,6 @@
 //! What each answer from the gateway does to the lobby ([`Lobby::apply`]).
 
+use super::seating::OwnRoom;
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
 
@@ -278,7 +279,8 @@ impl Lobby {
             }
             LobbyEvent::Games(mut listing) => {
                 let removed = self.removed_from(&listing.games);
-                if removed.is_some() {
+                let room = self.own_room(&listing);
+                if removed.is_some() || room == OwnRoom::Gone {
                     self.awaiting = None;
                     self.room_edit = None;
                     self.room_saving = false;
@@ -300,12 +302,12 @@ impl Lobby {
                 // and with it every way back to it. It is kept as it was last
                 // listed; a table that is over goes with the next whole list,
                 // or when its chair is asked for in vain.
-                let narrowed = self.narrowed(&listing);
+                let kept = self.narrowed(&listing) || room == OwnRoom::Missed;
                 let awaited = self.awaiting.as_ref().map(|h| h.game_id.as_str());
                 let kept_own = self
                     .games
                     .iter()
-                    .filter(|_| narrowed && removed.is_none())
+                    .filter(|_| kept && removed.is_none())
                     .find(|g| {
                         g.state != "over" && (Some(g.id.as_str()) == awaited || g.mine().is_some())
                     })
@@ -345,6 +347,14 @@ impl Lobby {
                 if let Some(table) = removed {
                     self.tell_refusal(Phrase::RemovedFromTable, &[&table]);
                     return self.list();
+                }
+                match room {
+                    OwnRoom::There => {}
+                    OwnRoom::Missed => return self.list(),
+                    OwnRoom::Gone => {
+                        self.tell_refusal(Phrase::ReturnTableGone, &[]);
+                        return self.list();
+                    }
                 }
                 // Tables close while somebody is reading page three of them.
                 // A page past the end of the list is an empty screen with a

@@ -84,11 +84,11 @@ fn play_together(host: &Client, other: &Client) -> Result<()> {
     other.wait_until("the host's table", |s| s.control("Play(Join(0))").is_some())?;
     other.click(press("Play(Join(0))"))?;
     let ready = "Room(Ready(0, true))";
-    other.wait_until("a chair there", |s| s.control(ready).is_some())?;
-    other.settled()?;
+    // Not the whole room: a deck's picture may take its time.
+    other.steady_control(ready)?;
     other.click(press(ready))?;
     other.wait_until("the word to be given", |s| s.control(ready).is_none())?;
-    host.settled()?;
+    host.steady_control("Room(StartRoom(0))")?;
     host.click(press("Room(StartRoom(0))"))?;
     Ok(())
 }
@@ -99,7 +99,11 @@ fn ask_for_the_next(host: &Client, other: &Client) -> Result<()> {
     for client in [host, other] {
         sit(client)?;
     }
-    host.concede()?;
+    // The table is still being laid while the hands are kept, and may miss
+    // the first press on its menu.
+    if host.concede().is_err() {
+        host.concede()?;
+    }
     result(other)?;
     other.click(press("End(Leave)"))?;
     other.wait_until("the lobby", |s| s.at_rest() && !at_a_table(s))?;
