@@ -434,7 +434,7 @@ fn the_sign_in_says_how_far_it_is_and_what_stopped_it() {
                 ("426 Upgrade Required", "Update required", "too-old"),
             ] {
                 for (field, words) in [("Username", "synthetic"), ("Password", "not a real one")] {
-                    client.click(press(&format!("Shared(Focus({field}))")))?;
+                    client.click(press(format!("Shared(Focus({field}))")))?;
                     client.type_text(words)?;
                 }
                 client.click(press("Front(Submit)"))?;

@@ -91,6 +91,19 @@ fn every_state_of_the_front_door_is_warm_and_can_be_read() {
         check(&mut app, &format!("{step:?}"), &mut wrong);
     }
 
+    // The cover that lies over the card while Central or a gateway is asked.
+    let mut app = door();
+    central(&mut app);
+    {
+        let mut state = app.world_mut().resource_mut::<LobbyState>();
+        state.central.as_mut().expect("Central on").admitting = true;
+    }
+    check(&mut app, "the wait", &mut wrong);
+    let words = Phrase::GatewayConnecting.text(Lang::En);
+    let mut labels = app.world_mut().query::<(&Text, &TextColor)>();
+    let covers = labels.iter(app.world()).filter(|(text, _)| text.0 == words);
+    assert!(covers.count() > 0, "no cover was drawn");
+
     for open in [
         FrontPress::About(true),
         FrontPress::FrontMenu,

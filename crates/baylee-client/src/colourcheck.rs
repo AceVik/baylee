@@ -78,7 +78,7 @@ fn is_cool(colour: Color) -> bool {
     let c = colour.to_srgba();
     let teal = crate::shellkit::tokens::READY.to_srgba();
     c.alpha > 0.04
-        && c.blue > 0.10
+        && c.blue > 0.05
         && c.blue > c.red + 0.03
         && c.with_alpha(1.0) != teal.with_alpha(1.0)
 }
