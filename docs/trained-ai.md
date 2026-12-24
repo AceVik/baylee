@@ -1083,7 +1083,8 @@ trees.
 
 A field added to a rule type changes the tree of every card that holds one
 unless the encoder writes it only where it says something (`build.rs`:
-`FaceDef`'s later keywords, `third_targets`, `TargetReq.count_is_times_kicked`).
+`FaceDef`'s later keywords, `third_targets`, `TargetReq.count_is_times_kicked`,
+`TokenDef.words`, `ModalTriggered.choose`).
 The d67bfbbf export (3 December) against main showed what happens otherwise:
 23,755 of its 96,964 roots changed, 23,636 of them first at a `TargetReq`
 that had gained `count_is_times_kicked` in every targeted ability
@@ -1094,7 +1095,10 @@ Written only where it is set, the field moves only the cards whose targets
 scale with kicking.
 `a_plain_face_keeps_its_41_children` and
 `a_plain_target_requirement_keeps_its_6_children` fail when a new field of
-either type is written always.
+either type is written always; `a_plain_token_keeps_its_11_children` and
+`a_modal_trigger_that_chooses_one_keeps_its_6_children` do so for tokens and
+modal triggers (their two fields had withdrawn 4,400 cards of the 5 December
+export on 24 December).
 
 A model meant to *play* drifted or new cards needs a new export instead.
 `refresh_structure4.py` rebinds the learned operator weights by name to a

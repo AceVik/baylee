@@ -190,6 +190,51 @@ fn a_plain_spell_mode_keeps_its_5_children() {
     assert_ne!(children(printed)[5], children(escalating)[5]);
 }
 
+/// A token without a quoted rules text keeps the eleven children every frozen
+/// catalog wrote; one that has it appends the words.
+#[test]
+fn a_plain_token_keeps_its_11_children() {
+    use baylee_cards_dsl::TokenDef;
+    let mut f = Forest::new();
+    let worded = TokenDef {
+        words: &["When this token dies, draw a card."],
+        ..TokenDef::DEFAULT
+    };
+    let (plain, worded) = (TokenDef::DEFAULT.tree(&mut f), worded.tree(&mut f));
+    let children = |id: u32| f.nodes[id as usize].children.clone();
+    assert_eq!(children(plain).len(), 11);
+    assert_eq!(children(worded)[..11], children(plain)[..]);
+    let last = *children(worded).last().unwrap();
+    let tag = f.nodes[last as usize].tag;
+    assert_eq!(f.tags[tag as usize], "TokenDef.words");
+}
+
+/// "Choose one —", the only count a modal trigger had, keeps its six
+/// children; any other count is appended.
+#[test]
+fn a_modal_trigger_that_chooses_one_keeps_its_6_children() {
+    use baylee_cards_dsl::{AbilityDef, Amount, TriggerModes};
+    const UP_TO_TWO: TriggerModes = TriggerModes::up_to(Amount::Fixed(2));
+    let mut f = Forest::new();
+    let modal = |choose| AbilityDef::ModalTriggered {
+        trigger: baylee_cards_dsl::Trigger::EntersBattlefield(&Filter::This),
+        zone: baylee_cards_dsl::TriggerZone::Battlefield,
+        modes: &[],
+        restriction: baylee_cards_dsl::ModalRestriction::None,
+        once_per_turn: false,
+        condition: None,
+        choose,
+    };
+    let one = modal(&TriggerModes::ONE).tree(&mut f);
+    let more = modal(&UP_TO_TWO).tree(&mut f);
+    let children = |id: u32| f.nodes[id as usize].children.clone();
+    assert_eq!(children(one).len(), 6);
+    assert_eq!(children(more)[..6], children(one)[..]);
+    let last = *children(more).last().unwrap();
+    let tag = f.nodes[last as usize].tag;
+    assert_eq!(f.tags[tag as usize], "AbilityDef::ModalTriggered.choose");
+}
+
 #[test]
 fn negation_logic_order_and_large_constants_are_distinct() {
     let mut f = Forest::new();

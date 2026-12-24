@@ -102,7 +102,11 @@ fn fields_code(fields: &Fields, label: &str, target: &str, is_enum: bool) -> (St
             .unwrap();
             continue;
         }
-        if label == "TokenDef" && field.as_str() == "mana_cost" {
+        // `words`, written always, moved every card that makes a token (4,317
+        // cards of the 5 December export) for the few tokens with rules text
+        // in quotation marks. Every `TokenDef` field added from now on belongs
+        // here; `a_plain_token_keeps_its_11_children` fails until it is.
+        if label == "TokenDef" && ["mana_cost", "words"].contains(&field.as_str()) {
             writeln!(
                 present_only,
                 "if !self.{field}.is_empty() {{ children.push(b.field(\"{label}.{field}\", {access})); }}"
@@ -139,6 +143,16 @@ fn fields_code(fields: &Fields, label: &str, target: &str, is_enum: bool) -> (St
             writeln!(
                 present_only,
                 "if self.{field} != 0 {{ children.push(b.field(\"{label}.{field}\", {access})); }}"
+            )
+            .unwrap();
+            continue;
+        }
+        // A modal trigger was always "choose one —" until `choose` said how
+        // many: written only where it says something else.
+        if label == "AbilityDef::ModalTriggered" && field == "choose" {
+            writeln!(
+                present_only,
+                "if **{access} != baylee_cards_dsl::TriggerModes::ONE {{ children.push(b.field(\"{label}.{field}\", {access})); }}"
             )
             .unwrap();
             continue;
