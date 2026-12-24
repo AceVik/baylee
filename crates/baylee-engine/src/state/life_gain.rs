@@ -282,6 +282,15 @@ impl GameState {
         None
     }
 
+    /// Whether a gain [`Self::next_life_gain_offer`] settled has become draws
+    /// that ask something. They come first, then the gains still waiting, and
+    /// only then may anybody look for losses or go on to the next instruction:
+    /// a player at 0 or less may be about to rise (CR 704.3).
+    pub(crate) fn gains_wait_behind_draws(&self) -> bool {
+        // COMPAT(rules_revision 7): below it the game went on first.
+        self.rules_revision >= 7 && !self.draws_to_offer.is_empty() && self.game_end.is_none()
+    }
+
     /// The distinct public sources of the currently applicable replacements for
     /// `player`'s front gain.
     fn life_gain_options(&self, player: PlayerId, applied: &[EffectId]) -> Vec<ObjectId> {

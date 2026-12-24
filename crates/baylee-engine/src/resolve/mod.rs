@@ -3046,6 +3046,9 @@ fn run_inner(state: &mut GameState, res: &mut Resolution) -> Flow {
         if let Some(pending) = ask_offered_life_gain(state, res) {
             return Flow::Wait(pending);
         }
+        if res.awaiting.is_none() && !res.mana_ability && state.gains_wait_behind_draws() {
+            continue;
+        }
         if state.owes_tokens() && !res.mana_ability {
             let since = state.journal.last_seq();
             state.entries.begin_event(since, Some(res.controller));
