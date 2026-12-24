@@ -16,6 +16,10 @@ struct Case {
 }
 
 fn cases(main: &Counts, leaders: &[CardIndex], format: &str) -> Result<Vec<Case>> {
+    Ok(grouped(main, leaders, format)?.0)
+}
+
+fn grouped(main: &Counts, leaders: &[CardIndex], format: &str) -> Result<(Vec<Case>, [u64; 6])> {
     let mut cases = Vec::new();
     let groups = visit_labeled(main, leaders, format, |slot, target, copies| {
         let remaining = rows(slot, Model::Remaining)?;
@@ -40,7 +44,7 @@ fn cases(main: &Counts, leaders: &[CardIndex], format: &str) -> Result<Vec<Case>
         cases.iter().map(|c| u64::from(c.copies)).sum::<u64>()
             == groups[Class::MixedDemand as usize]
     );
-    Ok(cases)
+    Ok((cases, groups))
 }
 
 #[test]
