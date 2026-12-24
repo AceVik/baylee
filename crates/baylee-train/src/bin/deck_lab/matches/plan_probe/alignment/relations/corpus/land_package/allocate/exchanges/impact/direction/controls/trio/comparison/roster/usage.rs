@@ -4,7 +4,7 @@ use super::super::Overlap;
 use super::{Comparison, Links, Result, Roster, ensure};
 
 mod summary;
-pub(super) use summary::highlander_choices;
+pub(super) use summary::{highlander_choices, synthetic_learning};
 
 #[derive(Debug, Default, PartialEq, Eq)]
 struct Keys<T = usize> {

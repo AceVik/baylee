@@ -71,7 +71,7 @@ fn learning_highlander_registered_starts() -> Result<()> {
     let decks: Vec<_> = learn.iter().map(|(deck, _)| deck).collect();
     let choices = highlander_choices(&decks)?;
     let mut population = Count::default();
-    for (family, _, places) in &choices {
+    for (_, family, _, places) in &choices {
         population.add(*family, *places);
     }
     ensure!(population.totals() == (1111, 43, 43));
@@ -81,7 +81,7 @@ fn learning_highlander_registered_starts() -> Result<()> {
     let mut frozen = Count::default();
     let mut selected = Vec::new();
     let (mut even_pairs, mut frozen_pairs, mut catalog) = (0, 0, 0);
-    for (index, (family, rest, places)) in choices.iter().enumerate() {
+    for (index, (_, family, rest, places)) in choices.iter().enumerate() {
         let list = List {
             rest,
             places: *places,
