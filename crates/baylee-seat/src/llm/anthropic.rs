@@ -13,7 +13,7 @@
 //! replayed byte for byte, thinking blocks and all; a conversation is only
 //! ever appended to, and a fresh one starts each turn.
 
-use super::prompt::{anthropic_tools, system};
+use super::prompt::{anthropic_tools, system_with};
 use super::{Call, Reply, Settings, Stop, ToolResult, Usage};
 use serde_json::{Value, json};
 
@@ -41,10 +41,15 @@ pub fn long_cache() -> Value {
 /// The request body for `messages`.
 #[must_use]
 pub fn body(settings: &Settings, messages: &[Value]) -> Value {
+    let rules = system_with(
+        settings.extras(),
+        settings.guidance.as_deref(),
+        settings.before.as_deref(),
+    );
     let mut body = json!({
         "model": settings.model,
         "max_tokens": settings.max_tokens,
-        "system": [{"type": "text", "text": system(settings.extras()), "cache_control": long_cache()}],
+        "system": [{"type": "text", "text": rules, "cache_control": long_cache()}],
         "messages": messages,
         "tools": anthropic_tools(settings.extras()),
         "tool_choice": {"type": "auto"},

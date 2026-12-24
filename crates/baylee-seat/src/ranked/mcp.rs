@@ -4,8 +4,9 @@ use baylee_engine::win::GameResult;
 use baylee_protocol::v1::{SeatMind, seat_mind};
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
+pub mod controller;
 mod pilot;
-pub use pilot::McpPilot;
+pub use pilot::{Cause, ENDED, Ear, GaveUp, Last, McpPilot};
 
 /// Initial control frame. Only the handoff ticket crosses the private pipe.
 #[derive(Deserialize, Serialize)]
@@ -25,6 +26,11 @@ pub struct Bootstrap {
     /// declares it; absent, the seat declares only its MCP controller kind.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub declared: Option<Declared>,
+    /// How many seconds one question may stay open before the worker gives
+    /// the seat up ([`Failure::Silent`]), for a seat another way can take over;
+    /// absent, the table's own clock decides.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer_secs: Option<u64>,
 }
 
 /// What an operator declares about the model an agent CLI plays the seat
@@ -71,6 +77,33 @@ impl Declared {
     }
 }
 
+/// The most one text of a [`Claim`] holds, and the most a note does.
+pub const CLAIM_CHARS: usize = 1_500;
+/// See [`CLAIM_CHARS`].
+pub const NOTE_CHARS: usize = 300;
+
+/// A fault the controller's model reported at a question of its own seat.
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Claim {
+    /// The turn of the question.
+    pub turn: u32,
+    /// The question's kind.
+    pub question: String,
+    /// Where it showed, in the tool's own words.
+    pub kind: Option<String>,
+    /// The cards it names.
+    pub cards: Vec<String>,
+    /// What happened.
+    pub observed: String,
+    /// What should have happened.
+    pub expected: String,
+    /// The rule it cites.
+    pub rule: Option<String>,
+    /// The words of a card or a rule it quotes.
+    pub citation: Option<String>,
+}
+
 /// What the private worker can measure without the controller's model data.
 #[derive(Default, Deserialize, Serialize)]
 pub struct Counts {
@@ -102,6 +135,8 @@ pub enum Failure {
     Supervision,
     /// The engine's terminal message could not be recorded.
     Result,
+    /// The model left a question open for too long.
+    Silent,
 }
 
 impl Failure {
@@ -116,11 +151,13 @@ impl Failure {
             Self::Decision => "the engine omitted a guarded decision ID",
             Self::Supervision => "the worker's control pipe, enrollment or lifetime ended",
             Self::Result => "the worker could not record the terminal result",
+            Self::Silent => "the model left a question open for too long",
         }
     }
 }
 
-/// Worker messages. None include a token or a game view.
+/// Worker messages. None include a token or a game view; a note and a claim
+/// are the model's own words.
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "event", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Event {
@@ -131,6 +168,23 @@ pub enum Event {
     },
     /// The socket needs a fresh ticket for the same game and generation.
     TicketNeeded,
+    /// The controller's model was asked its first question.
+    Playing {
+        /// The turn.
+        turn: u32,
+    },
+    /// The model noted something for whoever would play on after it.
+    Note {
+        /// The turn.
+        turn: u32,
+        /// Its own words: data.
+        text: String,
+    },
+    /// The model noticed a fault of the program.
+    Fault {
+        /// What it says.
+        claim: Box<Claim>,
+    },
     /// The worker stopped before delivering a result.
     Failed {
         /// A static worker diagnosis.

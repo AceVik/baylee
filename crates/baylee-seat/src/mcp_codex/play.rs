@@ -1,11 +1,18 @@
 //! `baylee-mcp-codex play`: what the runner starts for one game.
 
-use super::{Config, invitation, log::Log, pane::read_line, prune, session};
+use super::{
+    Client, Config, invitation,
+    log::Log,
+    pane::read_line,
+    prune, quota, session,
+    signals::{Cause, FULL},
+};
 use std::{
     io::{BufRead, Write as _},
     os::unix::net::{UnixListener, UnixStream},
     path::Path,
     process::{Command, Stdio},
+    sync::{Arc, OnceLock},
     time::{Duration, Instant, SystemTime},
 };
 use zeroize::Zeroizing;
@@ -15,9 +22,62 @@ use zeroize::Zeroizing;
 pub(crate) struct Timing {
     /// How long the pane may take to connect.
     pub(crate) accept: Duration,
-    /// How long after a Codex run the controller waits before it answers: the
+    /// How long after a run the controller waits before it answers: the
     /// runner kills it within seconds if the game has ended.
     pub(crate) grace: Duration,
+    /// How often the plan's quota is read while a game runs, for a client
+    /// that does not say it by itself.
+    pub(crate) quota: Duration,
+}
+
+/// Why a game's controller ended before its game did.
+#[derive(Debug)]
+pub(crate) struct Stopped {
+    why: String,
+    /// What keeps the client from any other game as well, and until when.
+    cause: Option<(Cause, Option<i64>)>,
+}
+
+impl std::fmt::Display for Stopped {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.why)
+    }
+}
+
+impl From<anyhow::Error> for Stopped {
+    fn from(error: anyhow::Error) -> Self {
+        Self::because(error.to_string())
+    }
+}
+
+impl From<std::io::Error> for Stopped {
+    fn from(error: std::io::Error) -> Self {
+        Self::because(error.to_string())
+    }
+}
+
+impl Stopped {
+    /// The client cannot go on with anything, because of `cause`.
+    pub(crate) fn for_all(cause: Cause, until: Option<i64>) -> Self {
+        Self {
+            why: format!("The client cannot go on: {}.", cause.as_str()),
+            cause: Some((cause, until)),
+        }
+    }
+
+    fn because(why: impl Into<String>) -> Self {
+        Self {
+            why: why.into(),
+            cause: None,
+        }
+    }
+
+    /// The line the runner reads on this process's output: a cause and its
+    /// end, no word of the client's own.
+    pub(crate) fn line(&self) -> Option<String> {
+        let (cause, until) = self.cause?;
+        Some(serde_json::json!({ "stopped": cause.as_str(), "until": until }).to_string())
+    }
 }
 
 impl Default for Timing {
@@ -25,11 +85,12 @@ impl Default for Timing {
         Self {
             accept: Duration::from_secs(30),
             grace: Duration::from_secs(15),
+            quota: Duration::from_mins(3),
         }
     }
 }
 
-/// What to do after a Codex run.
+/// What to do after a run of the client.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Decision {
     Again,
@@ -53,7 +114,7 @@ pub(crate) fn run(
     config_path: &Path,
     input: &mut impl BufRead,
     timing: Timing,
-) -> anyhow::Result<()> {
+) -> Result<(), Stopped> {
     let config = Config::load(config_path)?;
     session::private_dir(&config.state_dir)?;
     let log = Log::new(&config.state_dir);
@@ -69,17 +130,19 @@ fn play(
     input: &mut impl BufRead,
     timing: Timing,
     log: &Log,
-) -> anyhow::Result<()> {
+) -> Result<(), Stopped> {
     let started = Instant::now();
     let invitation = invitation::read(input)?;
     let bearer = enroll(&invitation)?;
     drop(invitation.enrollment_token);
+    before_the_first_run(config)?;
     prune_old(config, log);
     let session = session::create(
         config,
         &invitation.mcp_url,
         invitation.port,
         SystemTime::now(),
+        invitation.guidance.as_deref(),
     )?;
     log.line(&format!(
         "game start: port {}, session {}",
@@ -122,7 +185,7 @@ fn tmux(config: &Config, program: &Path, args: &[&str]) -> std::io::Result<std::
     command
         .env_clear()
         .env("PATH", &config.path)
-        .env("HOME", &config.codex_home)
+        .env("HOME", config.client.home())
         .env("TERM", "xterm-256color")
         .env("LANG", "C.UTF-8")
         .arg("-S")
@@ -231,6 +294,69 @@ fn accept_within(listener: &UnixListener, wait: Duration) -> anyhow::Result<Unix
     }
 }
 
+/// How often in a row a client may not say how its plan stands.
+const MISSED: u32 = 3;
+
+/// Asks a client that says it on request how its plan stands, before it plays
+/// for the first time: one as good as used begins nothing, since what comes
+/// after it would be paid. Where other AIs go by the answer as well
+/// (`quota_file`), another way can take the seat, so a client that says nothing
+/// twice begins nothing either.
+fn before_the_first_run(config: &Config) -> Result<(), Stopped> {
+    if matches!(config.client, Client::Claude { .. }) {
+        return Ok(());
+    }
+    match quota::read(config).or_else(|| quota::read(config)) {
+        Some(quota) if quota.used_percent >= FULL => {
+            Err(Stopped::for_all(Cause::Quota, quota.until))
+        }
+        None if config.quota_file.is_some() => Err(Stopped::because(UNKNOWN)),
+        _ => Ok(()),
+    }
+}
+
+const UNKNOWN: &str = "The client does not say how its plan stands.";
+
+/// Why the watch hung the pane up.
+#[derive(Clone, Copy)]
+enum Hung {
+    /// The plan is as good as used.
+    Full,
+    /// The client did not say [`MISSED`] times.
+    Unknown,
+}
+
+/// Reads the plan's quota every so often while the game runs, and hangs the
+/// pane up once it is as good as used, or once nobody knows any more and
+/// another way can take the seat.
+fn watch(stream: &UnixStream, config: &Config, every: Duration) -> Arc<OnceLock<Hung>> {
+    let hung = Arc::new(OnceLock::new());
+    let (Ok(stream), config, said) = (stream.try_clone(), config.clone(), Arc::clone(&hung)) else {
+        return hung;
+    };
+    // Claude Code says it while it plays; Codex is asked.
+    if matches!(config.client, Client::Claude { .. }) {
+        return hung;
+    }
+    std::thread::spawn(move || {
+        let mut missed = 0;
+        let why = loop {
+            std::thread::sleep(every);
+            match quota::read(&config) {
+                Some(quota) if quota.used_percent >= FULL => break Hung::Full,
+                Some(_) => missed = 0,
+                None => missed += 1,
+            }
+            if missed >= MISSED && config.quota_file.is_some() {
+                break Hung::Unknown;
+            }
+        };
+        let _ = said.set(why);
+        let _ = stream.shutdown(std::net::Shutdown::Both);
+    });
+    hung
+}
+
 /// Hands the bearer over and answers the pane after each run. Returns why it
 /// ended, which is always a failure.
 fn serve(
@@ -240,39 +366,74 @@ fn serve(
     timing: Timing,
     started: Instant,
     log: &Log,
-) -> anyhow::Error {
-    let go = || -> anyhow::Result<()> {
-        let mut writer = stream;
-        writer.write_all(format!("{bearer}\n").as_bytes())?;
-        let mut reader = std::io::BufReader::new(stream);
-        let mut runs = 0_u32;
-        loop {
-            let Some(line) = read_line(&mut reader, 64)? else {
-                anyhow::bail!("The pane closed its connection.");
-            };
-            let code = line
-                .strip_prefix("exit ")
-                .and_then(|code| code.parse::<i32>().ok())
-                .ok_or_else(|| anyhow::anyhow!("The pane sent an unknown message."))?;
-            runs += 1;
-            log.line(&format!("run {runs} exited with status {code}"));
-            // The runner kills this process within seconds if the game ended.
-            std::thread::sleep(timing.grace);
-            match decide(runs, started.elapsed(), config) {
-                Decision::Again => {
-                    log.line("decision: again");
-                    writer.write_all(b"again\n")?;
-                }
-                Decision::Stop(why) => {
-                    log.line(&format!("decision: stop ({why})"));
-                    writer.write_all(b"stop\n")?;
-                    anyhow::bail!("Codex did not finish the game: {why}.");
-                }
+) -> Stopped {
+    let hung = watch(stream, config, timing.quota);
+    let stopped = answers(stream, bearer, config, timing, started, log)
+        .err()
+        .unwrap_or_else(|| Stopped::because("The controller ended."));
+    match hung.get() {
+        Some(Hung::Full) => {
+            let until = config
+                .quota_file
+                .as_deref()
+                .and_then(quota::kept)
+                .and_then(|quota| quota.until);
+            Stopped::for_all(Cause::Quota, until)
+        }
+        Some(Hung::Unknown) => Stopped::because(UNKNOWN),
+        None => stopped,
+    }
+}
+
+fn answers(
+    stream: &UnixStream,
+    bearer: &str,
+    config: &Config,
+    timing: Timing,
+    started: Instant,
+    log: &Log,
+) -> Result<(), Stopped> {
+    let mut writer = stream;
+    writer.write_all(format!("{bearer}\n").as_bytes())?;
+    let mut reader = std::io::BufReader::new(stream);
+    let mut runs = 0_u32;
+    loop {
+        let Some(line) = read_line(&mut reader, 64)? else {
+            return Err(Stopped::because("The pane closed its connection."));
+        };
+        if let Some(cause) = stopped(&line) {
+            log.line(&format!("the client cannot go on: {}", cause.0.as_str()));
+            writer.write_all(b"stop\n")?;
+            return Err(Stopped::for_all(cause.0, cause.1));
+        }
+        let code = line
+            .strip_prefix("exit ")
+            .and_then(|code| code.parse::<i32>().ok())
+            .ok_or_else(|| Stopped::because("The pane sent an unknown message."))?;
+        runs += 1;
+        log.line(&format!("run {runs} exited with status {code}"));
+        // The runner kills this process within seconds if the game ended.
+        std::thread::sleep(timing.grace);
+        match decide(runs, started.elapsed(), config) {
+            Decision::Again => {
+                log.line("decision: again");
+                writer.write_all(b"again\n")?;
+            }
+            Decision::Stop(why) => {
+                log.line(&format!("decision: stop ({why})"));
+                writer.write_all(b"stop\n")?;
+                return Err(Stopped::because(format!(
+                    "The client did not finish the game: {why}."
+                )));
             }
         }
-    };
-    go().err()
-        .unwrap_or_else(|| anyhow::anyhow!("The controller ended."))
+    }
+}
+
+/// The pane's `stopped <cause> <until or ->`.
+fn stopped(line: &str) -> Option<(Cause, Option<i64>)> {
+    let (cause, until) = line.strip_prefix("stopped ")?.split_once(' ')?;
+    Some((Cause::from_word(cause)?, until.parse().ok()))
 }
 
 #[cfg(test)]

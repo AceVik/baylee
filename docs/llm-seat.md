@@ -341,7 +341,7 @@ carry. Models are listed only where no key leaves the machine:
 - **Known**: this build's tables. Hosted APIs whose listing would need
   the key are keyed by host, whichever protocol reaches it
   (`models::HOSTED`: `api.anthropic.com`, `api.deepseek.com`,
-  `api.openai.com`); Anthropic's
+  `api.openai.com`, `api.mistral.ai`); Anthropic's
   table also serves an Anthropic-protocol address the build does not know
   (a proxy). A snapshot of
   the providers' documentation, which stays the authority.
@@ -354,7 +354,7 @@ Efforts are offered only where the build knows which ones the model takes
 (Claude's current models `low` to `max`, `xhigh` from Opus 4.7 on,
 Haiku 5.5 included; OpenAI's GPT-6 models `low` to `max`, and `none`
 beside them on GPT-6.1 Terra, GPT-6 Sol and GPT-6 Luna, from their model
-pages of 28.11.2026; DeepSeek's models none it can name). Elsewhere the chair plays the model's
+pages of 28.11.2026; DeepSeek's and Mistral's models none it can name). Elsewhere the chair plays the model's
 own default and says so, and the bridge is started with
 `--default-effort`, so an effort the profile names cannot reach a model
 that may refuse it.
@@ -1112,12 +1112,17 @@ baylee-seat ranked --account <id | Name#tag>
     (--level expert | --profile <name> [--config <file>] [--ledger <file>]
         | --mcp-profile <name> --mcp-worker <absolute-path> --mcp-controller <absolute-path>
           [--mcp-controller-arg <arg>]…
-          [--mcp-declare-tool <word> --mcp-declare-model <id> [--mcp-declare-effort <word>]])
+          [--mcp-declare-tool <word> --mcp-declare-model <id> [--mcp-declare-effort <word>]
+           [--mcp-places <directory>]]
+        | --league <file>)
     [--fallback-level expert]
     [--accept-host <origin>]… [--facts-from <origin>] [--facts-file <file>]
     [--games <n>] [--min-think-ms 1500] [--no-carousel]
     [--reports-to <origin>]
 ```
+
+A handle is looked up once and its id kept in `<state>/account.json`, so an AI
+that takes another name later is still found.
 
 Everything but the pilot's own flags is `ranked::cli::RankedArgs`, and
 `ranked::cli::run(args, pilot)` is the whole process (its stop signals,
@@ -1132,9 +1137,14 @@ Configure the Central AI account as Model with profile `model:<name>` and pass
 and give its installed absolute path to `--mcp-worker`. Use `--mcp-controller`
 for the trusted executable that will drive the game through MCP. The runner
 starts both executables locally with an empty environment. The controller reads
-one JSON line from stdin with `mcp_url`, `enrollment_url` and `enrollment_token`.
+one JSON line from stdin with `mcp_url`, `enrollment_url` and `enrollment_token`,
+and with `guidance` where the account's administrator asks something of its model
+([below](#the-setup-at-central)): text to put after the controller's own
+instructions, never in their place.
 It enrolls through the loopback HTTP endpoint and then uses `seat_next`,
-`seat_submit` and `card_lookup`. Central and the runner handle assignment,
+`seat_submit`, `seat_stops`, `card_lookup` and `report_bug`. A report and the
+short note an answer may carry go from the worker to the runner over its private
+pipe, never to a file, and never in the answer's way. Central and the runner handle assignment,
 the frozen deck and relay ticket renewal. The usual configured fallback takes
 over when the controller fails. The runner records observed decisions and
 accepted and refused moves alongside the authoritative result.
@@ -1166,8 +1176,9 @@ further consecutive failure up to 4 hours; a game the controller played to its
 end resets the count.
 
 **`baylee-mcp-codex`** (`crates/baylee-seat/src/mcp_codex/`, Unix only) lets
-the official Codex client (`codex exec`, signed in with ChatGPT) play each game
-in its own named tmux session the owner can attach to:
+the official Codex client (`codex exec`, signed in with ChatGPT) or Claude Code
+(`claude -p`, signed in with `claude setup-token`) play each game in its own
+named tmux session the owner can attach to:
 
 ```text
 baylee-seat ranked … --mcp-profile gpt-terra --mcp-worker <abs> \
@@ -1181,7 +1192,11 @@ absolute): `codex`, `codex_home` (Codex's `CODEX_HOME`, which holds the
 sign-in), `model`, `effort`, `state_dir`, `path` (the `PATH` Codex and tmux
 get), `tmux` (`null`: the pane runs as a direct child, for tests and machines
 without tmux), `keep_sessions`, `max_runs`, `max_minutes` and `instructions`
-(`null`: the built-in text). It reads the invitation (at most 4096 bytes, the
+(`null`: the built-in text), and optionally `quota_file`. For Claude Code
+`claude` and `claude_home` stand in place of `codex` and `codex_home`, and
+`claude_token` names a file only the service reads that holds the long-lived
+sign-in; it reaches Claude Code only as `CLAUDE_CODE_OAUTH_TOKEN`. It reads the
+invitation (at most 32 KiB, the
 loopback seat URL only), enrolls as the fixture does, and keeps the bearer in
 memory. Each game gets `<state_dir>/sessions/<UTC stamp>-<port>/` (0700) with
 an empty `work/`, `instructions.md` and `launch.json` (Codex's argument list,
@@ -1209,7 +1224,23 @@ instructions replace its own, no user config, rules, `AGENTS.md`, hooks,
 notify, web search, history, analytics or update check, a read-only sandbox,
 no shell, exec, image, plugin, app, skill or sub-agent tool, and the multi-agent
 and collaboration texts taken out; `mcp_servers.baylee` is the only server and
-its tools are approved. The log `<state_dir>/controller.log` holds UTC
+its tools are approved. Claude Code gets the same: no built-in tool
+(`--tools ""`), only our server (`--strict-mcp-config`), only its tools allowed
+and everything else refused without a question (`dontAsk`), no settings, no
+slash commands, no kept session and no fallback model.
+
+**When the client can play nothing more** the controller stops at once and says
+so in one line on its stdout, `{"stopped": "quota" | "sign_in", "until":
+<unix second> | null}`: the plan is used up (from 95 % during a game), or its
+sign-in was refused. Bought credits are never asked for.
+
+Two more commands serve what is no game. `ask --config <file>` reads one JSON
+line with `system` and `text` on stdin and prints the model's answer, with no
+tool at all. `quota --config <file>` asks Codex how much of the plan is used,
+which costs no model call, and keeps it in `quota_file`; Claude Code says that
+only while it plays, and the pane keeps it then.
+
+The log `<state_dir>/controller.log` holds UTC
 timestamped lines for each game's start (port, session name), each run's exit
 status, the again/stop decisions and errors, and never a token or a prompt.
 
@@ -1251,8 +1282,9 @@ status, the again/stop decisions and errors, and never a token or a prompt.
   Central allows, and at once when Central will not renew it. An older
   session keeps the matches it took and is signed out once none holds it;
   a match whose session Central ended goes on with the newest.
-- **The decks** are files on this machine, since a runner session cannot
-  read the account's library: per format the newest version in
+- **The decks** are Central's where an administrator set some up there
+  ([below](#the-setup-at-central)). Else they are files on this machine: per
+  format the newest version in
   `<decks>/<format>/vNNNN-<UTC stamp>.txt` (Baylee text with `# name:` and
   `# format:`, beside its `.json` record; `deckbuild::history`) that
   freezes and that the host would seat: checked against the host's
@@ -1527,6 +1559,120 @@ BAYLEE_E2E_AI_ARGS="--profile haiku-high --config /path/llm-seat.json" \
 BAYLEE_E2E_AI_DECKS=/var/lib/baylee-ai/<account>/decks \
   cargo dev central integration --ai-players-only
 ```
+
+### The setup at Central
+
+An administrator sets an AI player up on Central's website (22 December 2026;
+baylee-central `docs/ai-players.md` §11): its decks, for a language model a
+prompt, and what the model may change in its decks. The runner asks for it
+every 15 seconds (`ai::Request::Setup`, `ranked/desk.rs`). A Central from
+before it refuses the question; the account then plays the files on this
+machine as before, and Central is asked again in an hour. Until the first
+answer it offers nothing.
+
+- **Decks** (`ranked/rack.rs`). As soon as Central holds one deck for the
+  account, Central's decks are all it plays. The runner fetches each version in
+  the draw, runs `deckbuild::check` on it under the host's facts and reports the
+  commitment or the reasons (`Checked`), again when the facts or the blocked
+  cards change, or when a host refused the deck at a match. It offers every deck
+  that passed (`OfferDecks`); Central draws one evenly for each match. A match
+  made with a version it no longer holds is asked for (`Recall`). A deck's games
+  go to `<decks>/central/<deck>/<format>/games.jsonl`.
+- **The prompt** goes to a language model alone, after everything the seat says
+  itself (`llm::prompt::system_with`), as guidelines that hold only where the
+  seat's rules leave room. A match keeps the prompt it began with. An MCP
+  controller gets it with its invitation.
+- **Its own changes** (`ranked/change.rs`). Where they are allowed, the model
+  looks at a deck between two matches once it played five games with that
+  version, at most once a UTC day a deck: the job of `deck improve`, over a pool
+  of only the cards the administrator lets in (colours by colour identity, sets
+  by the host's printings, nothing forbidden). The change goes to Central
+  (`ChangeDeck`), which counts the cards, keeps the version before and shows
+  both; the new version is checked like any other before it is played.
+- **A name.** Where the administration asks for names (`name_wanted`), the
+  runner asks the model for five and sends those Central's rules allow
+  (`ranked/names.rs`).
+- **What goes back.** Why the account makes no offers, out of a closed list
+  (`Report`); the minds this program can fly (`Announce`: the house's levels,
+  the settings file's profiles, never a key or an address), every six hours; and,
+  from a runner of the house, the host's shared decks that pass the check
+  (`Templates`, `deckbuild/shared.rs`), for the administration's choice.
+
+### The AIs of the upper leagues
+
+`--league <file>` flies an AI whose model Central names (`Setup.seat`,
+baylee-central `docs/ai-players.md` §13; `ranked/league.rs` and the program's
+`ranked_league.rs`): the model, how hard it thinks, the ways to it, the
+substitutes, and the limits, all from the administration page. The file says
+what this machine has for them, never a key:
+
+```json
+{
+  "shared": "/var/lib/baylee-ai/league",
+  "worker": "/opt/baylee-ai/bin/baylee-mcp-seat-host",
+  "controller": "/opt/baylee-ai/bin/baylee-mcp-codex",
+  "path": "/usr/local/bin:/usr/bin:/bin",
+  "tmux": "/usr/bin/tmux",
+  "subscriptions": {
+    "openai": {"program": "/usr/bin/codex", "home": "/var/lib/baylee-ai/codex"},
+    "anthropic": {"program": "/opt/baylee-ai/bin/claude", "home": "/var/lib/baylee-ai/claude",
+                  "token": "/var/lib/baylee-ai/claude/token"}
+  },
+  "prices": {"some-model": {"input": 1.0, "output": 5.0}}
+}
+```
+
+- **The ways** (`league/ways.rs`): the AI's own model by each of its ways in
+  Central's order, then each substitute by its own, then the house. A key is
+  read from the key store under the provider's own name (`ANTHROPIC_API_KEY`,
+  `OPENAI_API_KEY`, `GEMINI_API_KEY`, `DEEPSEEK_API_KEY`, `MISTRAL_API_KEY`) and goes to that
+  provider's own address and nowhere else; both are this program's, not
+  Central's.
+- **It offers** only while its own model has a way that works. A subscription
+  must have a free place too: `subscription_at_once` matches a sign-in, over
+  every AI of the machine. While all are taken, the AI offers nothing; the key
+  never stands in for one. A match made in that moment waits 20 seconds for a
+  place and then goes on by the next way. A subscription begins no match from 90 % of its
+  plan on, a key is asked whether it works at most every 30 minutes.
+- **In the middle of a match** a way that gives out is left where it stands, and
+  the next takes the seat over on the same link with the same open question. It is
+  told the notes of the models before it (`league/minds.rs`), as data. Central is
+  told of a substitute before its first answer (`Substituted`), and when the house
+  plays the rest (`HouseTook`).
+- **`shared`** (`league/purse.rs`) holds what the AIs of the machine have in
+  common: how each way stands and until when, how full each plan is, the matches a
+  subscription bore today, one spend book a provider, and the places. Limits of the
+  administration page are kept against it; an empty one is none.
+- **A limit in money** gives every match by key a budget it cannot pass
+  (`LeaguePilot::budget`): what the AI's day has left, shared by the match's models
+  of that provider, and at most a fifth of what the provider's month has left, so
+  that one match does not hold the key back from the other AIs. A model without a
+  price, in this build or in `prices`, is not asked by key while such a limit
+  stands: nobody could count it.
+- **A plan is asked before the first run** and every three minutes after it (Codex;
+  Claude Code says it by itself). From 95 % on nothing is played under it, since what
+  follows could be paid. A league AI's match also leaves a client that does not say
+  how its plan stands, twice at the start or three times in a row later.
+- **A model that falls silent** is left after 150 seconds with one question open,
+  half of what the table allows, and the next way takes the seat.
+  An AI with a pilot of its own that plays under the same sign-in
+  (`--mcp-profile`) takes a place there too with `--mcp-places <shared>`: it offers
+  only while one is free, and a match made in the same moment by both waits 20
+  seconds and then plays beside. Central tells it no limits, so it reads the
+  number the league AIs last wrote down; before that it plays as without.
+- **Faults.** What a model reports (`report` of an answer, `report_bug` over MCP)
+  goes to Central beside the game (`ranked/courier.rs`, `Fault`), with the match,
+  the turn, the question, the cards and the model that wrote it. `card_lookup`
+  and the seat's lookups mark a card `untested` where no test plays it yet.
+- **Its decks.** After a loss the model may exchange a card, after a fall three,
+  from the deck's reserve (`ranked/change.rs`). A deck the host's current lists
+  refuse is not offered; the model is asked once to replace the refused cards, twice
+  at most, and an administrator sees a deck that stays refused. It is not asked for
+  a repair Central would refuse: the cards come out of the reserve alone, which
+  keeps one, and a deck is repaired twice in a row at most.
+
+The setup of older AIs is unchanged: without a deck at Central nothing differs
+but the questions asked.
 
 ## A dev table
 

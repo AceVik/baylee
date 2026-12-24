@@ -3,14 +3,17 @@ use super::{Bootstrap, Declared, Event};
 use crate::{
     Stats,
     bridge::Played,
-    ranked::{Flight, Pilot, Piloted, RankedLink, Seat},
+    ranked::{
+        Asking, Flight, Pilot, Piloted, Question, RankedLink, Seat,
+        league::{Lease, Purse, fault},
+    },
     seat::Outcome,
 };
 use anyhow::{anyhow, bail};
-use baylee_account::ranked::ai::AiKind;
+use baylee_account::ranked::ai::{AiKind, league::Provider};
 use baylee_core::ids::PlayerId;
 use baylee_protocol::v1::{SeatMind, seat_mind};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest as _, Sha256};
 use std::{
     fmt::Write as _,
@@ -27,8 +30,13 @@ use zeroize::Zeroizing;
 
 const START: Duration = Duration::from_secs(8);
 const END: Duration = Duration::from_secs(5);
-const MAX_EVENT: u64 = 4096;
+/// A claim is the longest thing a worker says ([`super::CLAIM_CHARS`]).
+const MAX_EVENT: u64 = 64 * 1024;
+/// The most of the controller's output that is read.
+const MAX_SAID: u64 = 4096;
 const GAME_LIFETIME: Duration = Duration::from_hours(4);
+/// How long a match waits for a place under a shared sign-in.
+const PLACE: Duration = Duration::from_secs(20);
 /// The first hold-back after a game the controller did not carry to its end.
 const HOLD_BACK: Duration = Duration::from_mins(10);
 /// The longest hold-back, however many games in a row failed.
@@ -69,6 +77,45 @@ impl Failures {
     }
 }
 
+/// Why a controller could not play a match to its end.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GaveUp {
+    /// In a sentence.
+    pub why: String,
+    /// What keeps its client from any other match too, where it said so.
+    pub cause: Option<Cause>,
+    /// The UNIX second from which that is over, where it said so.
+    pub until: Option<i64>,
+}
+
+/// What keeps a client from playing at all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Cause {
+    /// The plan it is signed in to is used up.
+    Quota,
+    /// Its sign-in was refused.
+    SignIn,
+}
+
+/// The one line a controller prints when it knows why it stops.
+#[derive(Clone, Copy, Debug, Deserialize)]
+pub struct Last {
+    /// What keeps its client from playing.
+    pub stopped: Cause,
+    /// The UNIX second from which that is over, where the client said so.
+    #[serde(default)]
+    pub until: Option<i64>,
+}
+
+/// Why no match is left to play: the link's word when Central gave it to
+/// nobody any more.
+pub const ENDED: &str = "The Ranked assignment has ended.";
+
+/// What hears the worker's events that are not about the match's running:
+/// [`Event::Playing`], [`Event::Note`] and [`Event::Fault`].
+pub type Ear<'a> = &'a mut (dyn FnMut(Event) + Send);
+
 /// A Model pilot whose approved controller answers through an MCP worker.
 pub struct McpPilot {
     worker: PathBuf,
@@ -78,6 +125,10 @@ pub struct McpPilot {
     profile: String,
     /// The model the controller CLI runs, when the operator declares it.
     declared: Option<Declared>,
+    /// The places under the sign-in it shares, where it shares one.
+    shared: Option<(Purse, Provider)>,
+    /// How long one question may stay open, where another way follows.
+    answer: Option<Duration>,
     failures: Mutex<Failures>,
 }
 
@@ -106,8 +157,55 @@ impl McpPilot {
             controller_args,
             profile,
             declared: None,
+            shared: None,
+            answer: None,
             failures: Mutex::new(Failures::default()),
         })
+    }
+
+    /// Counts its matches among those of every AI that plays under the same
+    /// sign-in to `provider`: it offers only while a place in `purse` is
+    /// free, and holds one while it plays.
+    #[must_use]
+    pub fn sharing(mut self, purse: Purse, provider: Provider) -> Self {
+        self.shared = Some((purse, provider));
+        self
+    }
+
+    /// Gives the seat up once a question stayed open for `answer`, for whoever
+    /// plays on after it.
+    #[must_use]
+    pub const fn within(mut self, answer: Duration) -> Self {
+        self.answer = Some(answer);
+        self
+    }
+
+    /// Whether a place is free, where the sign-in is shared.
+    fn free(&self) -> bool {
+        self.shared.as_ref().is_none_or(|(purse, provider)| {
+            purse
+                .allowed(*provider)
+                .is_none_or(|places| purse.lease(*provider, places).is_some())
+        })
+    }
+
+    /// A place for one match. Two AIs may have offered on the last one: the
+    /// later waits a moment, then plays without, since it has no other way
+    /// and its opponent sits at the table.
+    async fn place(&self) -> Option<Lease> {
+        let (purse, provider) = self.shared.as_ref()?;
+        let end = Instant::now() + PLACE;
+        loop {
+            let lease = purse.lease(*provider, purse.allowed(*provider)?);
+            if lease.is_some() {
+                return lease;
+            }
+            if Instant::now() >= end {
+                tracing::warn!("every place under the sign-in is taken; this match plays beside");
+                return None;
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
     }
 
     /// Declare the model behind the controller CLI (issue #596): the seat
@@ -147,13 +245,38 @@ impl McpPilot {
         }
     }
 
-    async fn play(&self, link: &mut RankedLink) -> anyhow::Result<Played> {
+    /// Plays the match over `link` to its end, `extra` said to the model
+    /// after the controller's own instructions, `ear` told what the worker
+    /// says besides.
+    ///
+    /// # Errors
+    /// Why it was not played to its end, and whether that holds for others.
+    pub async fn attempt(
+        &self,
+        link: &mut RankedLink,
+        extra: Option<String>,
+        ear: Ear<'_>,
+    ) -> Result<Played, GaveUp> {
+        let mut said = None;
+        self.play(link, extra, ear, &mut said)
+            .await
+            .map_err(|error| GaveUp {
+                why: error.to_string(),
+                cause: said.as_ref().map(|last: &Last| last.stopped),
+                until: said.and_then(|last| last.until),
+            })
+    }
+
+    async fn play(
+        &self,
+        link: &mut RankedLink,
+        extra: Option<String>,
+        ear: Ear<'_>,
+        said: &mut Option<Last>,
+    ) -> anyhow::Result<Played> {
         // Spawn the trusted worker before asking Central for the 15-second ticket.
         let mut worker = Worker::spawn(&self.worker)?;
-        let first = link
-            .model_handoff()
-            .await?
-            .ok_or_else(|| anyhow!("The Ranked assignment has ended."))?;
+        let first = link.model_handoff().await?.ok_or_else(|| anyhow!(ENDED))?;
         let seat = first.handoff.seat;
         let code = enrollment_token()?;
         let digest = hex(Sha256::digest(code.as_bytes()).as_slice());
@@ -169,20 +292,53 @@ impl McpPilot {
                 expires_unix,
                 handoff: first.handoff,
                 declared: self.declared.clone(),
+                answer_secs: self.answer.map(|answer| answer.as_secs()),
             })
             .await?;
         let Event::Ready { port } = tokio::time::timeout(START, worker.event()).await?? else {
             bail!("The Ranked MCP worker did not announce its listener.");
         };
-        let mut controller = invite(&self.controller, &self.controller_args, port, &code).await?;
+        let mut controller =
+            invite(&self.controller, &self.controller_args, port, &code, extra).await?;
         drop(code);
-        let played = supervise(link, &mut worker, &mut controller, seat).await;
+        let output = controller.stdout.take();
+        let played = supervise(link, &mut worker, &mut controller, seat, ear).await;
         if played.is_ok() {
             let _ = tokio::time::timeout(END, controller.wait()).await;
+        } else if let Some(output) = output {
+            // It says so before it ends; one that still runs says nothing.
+            let mut text = String::new();
+            let _ = tokio::time::timeout(
+                Duration::from_secs(1),
+                output.take(MAX_SAID).read_to_string(&mut text),
+            )
+            .await;
+            *said = text
+                .lines()
+                .find_map(|line| serde_json::from_str(line).ok());
         }
         let _ = controller.kill().await;
         worker.stop().await;
         played
+    }
+}
+
+impl std::fmt::Display for GaveUp {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.why)
+    }
+}
+
+impl std::error::Error for GaveUp {}
+
+impl McpPilot {
+    /// The configuration of a controller that is this crate's own
+    /// (`baylee-mcp-codex play --config <file>`): it also answers questions.
+    fn config(&self) -> Option<&str> {
+        match &self.controller_args[..] {
+            [play, flag, config] if play == "play" && flag == "--config" => Some(config),
+            _ => None,
+        }
     }
 }
 
@@ -205,6 +361,17 @@ impl Pilot for McpPilot {
         format!("model:{}", self.profile)
     }
 
+    fn asks(&self) -> bool {
+        self.config().is_some() && self.ready().is_ok()
+    }
+
+    fn ask(&self, question: Question) -> Option<Asking> {
+        let (controller, config) = (self.controller.clone(), PathBuf::from(self.config()?));
+        Some(Box::pin(async move {
+            super::controller::run(&controller, "ask", &config, Some(&question)).await
+        }))
+    }
+
     fn ready(&self) -> Result<(), String> {
         if !(self.worker.is_file() && self.controller.is_file()) {
             return Err("The Ranked MCP worker or controller is unavailable.".to_owned());
@@ -213,12 +380,29 @@ impl Pilot for McpPilot {
             .failures
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        failures.held(Instant::now()).map_or(Ok(()), Err)
+        failures.held(Instant::now()).map_or(Ok(()), Err)?;
+        if self.free() {
+            Ok(())
+        } else {
+            Err("other AIs have every place under the sign-in".to_owned())
+        }
     }
 
     fn fly<'a>(&'a self, seat: Seat<'a>) -> Flight<'a> {
         Box::pin(async move {
-            Ok(match self.play(seat.link).await {
+            let _place = self.place().await;
+            let extra = seat.guidance.as_deref().map(crate::llm::prompt::guided);
+            let courier = seat.courier.clone();
+            let model = self
+                .declared
+                .as_ref()
+                .map_or_else(|| self.profile.clone(), |declared| declared.model.clone());
+            let mut ear = |event: Event| {
+                if let (Event::Fault { claim }, Some(courier)) = (event, &courier) {
+                    courier.fault(fault::of_claim(courier.match_id(), &claim, &model));
+                }
+            };
+            Ok(match self.attempt(seat.link, extra, &mut ear).await {
                 Ok(played) => {
                     seat.transcript.write_value(&serde_json::json!({
                         "event": "over",
@@ -229,7 +413,7 @@ impl Pilot for McpPilot {
                 }
                 Err(error) => {
                     self.settle(false);
-                    Piloted::HandOver(error.to_string())
+                    Piloted::HandOver(error.why)
                 }
             })
         })
@@ -241,6 +425,7 @@ async fn supervise(
     worker: &mut Worker,
     controller: &mut Child,
     seat: u8,
+    ear: Ear<'_>,
 ) -> anyhow::Result<Played> {
     loop {
         let event = tokio::select! {
@@ -254,10 +439,7 @@ async fn supervise(
                 bail!("The Ranked MCP worker stopped: {}", reason.message())
             }
             Event::TicketNeeded => {
-                let refresh = link
-                    .model_handoff()
-                    .await?
-                    .ok_or_else(|| anyhow!("The Ranked assignment has ended."))?;
+                let refresh = link.model_handoff().await?.ok_or_else(|| anyhow!(ENDED))?;
                 worker.write(&refresh.handoff).await?;
             }
             Event::Ended {
@@ -287,6 +469,9 @@ async fn supervise(
                 });
             }
             Event::Ready { .. } => bail!("The Ranked MCP worker repeated its startup message."),
+            event @ (Event::Playing { .. } | Event::Note { .. } | Event::Fault { .. }) => {
+                ear(event);
+            }
         }
     }
 }
@@ -356,6 +541,11 @@ struct Invitation<'a> {
     mcp_url: String,
     enrollment_url: String,
     enrollment_token: &'a str,
+    /// What the account's administrator asks of its model, where they do, and
+    /// the notes of a model that played before it: text to add after the
+    /// controller's own instructions, never in their place.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    guidance: Option<String>,
 }
 
 async fn invite(
@@ -363,9 +553,11 @@ async fn invite(
     args: &[String],
     port: u16,
     code: &str,
+    guidance: Option<String>,
 ) -> anyhow::Result<Child> {
     let mut child = process(program)
         .args(args)
+        .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .map_err(|_| anyhow!("Could not start the Ranked MCP controller."))?;
@@ -381,6 +573,7 @@ async fn invite(
             mcp_url,
             enrollment_url,
             enrollment_token: code,
+            guidance,
         },
     )
     .await?;
@@ -465,6 +658,29 @@ mod tests {
         assert!(pilot.ready().is_err());
         pilot.settle(true);
         assert_eq!(pilot.ready(), Ok(()));
+    }
+
+    /// An AI of its own and a league AI count each other's matches.
+    #[tokio::test]
+    async fn a_shared_sign_in_has_one_count_of_places() {
+        let dir = crate::ranked::league::purse::tests::dir();
+        let league = Purse::open(&dir.0).unwrap();
+        let current = std::env::current_exe().unwrap();
+        let pilot = McpPilot::new(current.clone(), current, Vec::new(), "p".to_owned())
+            .unwrap()
+            .sharing(Purse::open(&dir.0).unwrap(), Provider::Openai);
+        let lease = |places| league.lease(Provider::Openai, places);
+        let playing = lease(1).unwrap();
+        assert_eq!(pilot.ready(), Ok(()), "no league AI has named a number");
+        league.allow(Provider::Openai, 1);
+        assert!(pilot.ready().unwrap_err().contains("place"));
+        league.allow(Provider::Openai, 2);
+        assert_eq!(pilot.ready(), Ok(()));
+        let own = pilot.place().await;
+        assert!(own.is_some() && lease(2).is_none(), "both are taken");
+        drop(own);
+        assert!(lease(2).is_some());
+        drop(playing);
     }
 
     #[test]

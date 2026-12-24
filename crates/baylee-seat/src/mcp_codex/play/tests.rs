@@ -1,7 +1,7 @@
 //! The pane and the controller against each other, with a fake Codex.
 
 use super::*;
-use crate::mcp_codex::{config::sample, pane, session};
+use crate::mcp_codex::{Client, config::sample, pane, session};
 use std::{
     os::unix::fs::PermissionsExt as _,
     path::PathBuf,
@@ -39,19 +39,31 @@ fn fake_codex(dir: &std::path::Path, tail: &str) -> PathBuf {
     path
 }
 
+/// A fake `codex` of `body` alone.
+fn fake_codex_that(dir: &std::path::Path, body: &str) -> PathBuf {
+    let path = dir.join("fake-codex");
+    std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+    path
+}
+
 fn game(
     codex: PathBuf,
     state: &std::path::Path,
     max_runs: u32,
 ) -> (Config, session::Session, UnixListener) {
     let mut config = sample(state);
-    config.codex = codex;
+    config.client = Client::Codex {
+        program: codex,
+        home: state.into(),
+    };
     config.max_runs = max_runs;
     let session = session::create(
         &config,
         "http://127.0.0.1:4123/mcp/seat",
         4123,
         SystemTime::now(),
+        None,
     )
     .unwrap();
     let listener = UnixListener::bind(session.socket()).unwrap();
@@ -61,6 +73,7 @@ fn game(
 const QUICK: Timing = Timing {
     accept: Duration::from_secs(5),
     grace: Duration::ZERO,
+    quota: Duration::from_mins(3),
 };
 
 #[test]
@@ -127,6 +140,118 @@ fn a_controller_that_goes_away_stops_a_running_codex() {
     std::fs::remove_dir_all(state).unwrap();
 }
 
+/// A client that says its quota is gone is not started again, and the runner
+/// hears why.
+#[test]
+fn a_used_up_quota_ends_the_game_at_once() {
+    let state = scratch();
+    let body = "echo 'ERROR: You have hit your usage limit.' >&2\nexec sleep 60";
+    let (config, session, listener) = game(fake_codex(&state, body), &state, 3);
+    let dir = session.dir.clone();
+    let pane = std::thread::spawn(move || pane::run(&dir));
+    let stream = accept_within(&listener, QUICK.accept).unwrap();
+    let began = Instant::now();
+    let stopped = serve(&stream, BEARER, &config, QUICK, began, &Log::new(&state));
+    assert_eq!(
+        stopped.line().as_deref(),
+        Some(r#"{"stopped":"quota","until":null}"#)
+    );
+    pane.join().unwrap().unwrap();
+    assert!(began.elapsed() < Duration::from_secs(20));
+    let seen = std::fs::read_to_string(state.join("seen")).unwrap();
+    assert_eq!(seen.matches("argv:").count(), 1, "{seen}");
+    std::fs::remove_dir_all(state).unwrap();
+}
+
+/// Codex is asked for its quota while it plays: before bought credits would
+/// begin, the seat goes on by another way.
+#[test]
+fn a_game_ends_before_the_plan_does() {
+    let state = scratch();
+    // The first time it is asked it says nothing.
+    let first = state.join("asked-before").display().to_string();
+    let body = r#"[ "$1" = app-server ] && [ ! -e FIRST ] && : > FIRST && exit 0
+[ "$1" = app-server ] && echo '{"id":1,"result":{"rateLimits":{"primary":{"usedPercent":96,"resetsAt":9}}}}' && exit 0
+exec sleep 60"#;
+    let body = body.replace("FIRST", &first);
+    let (config, session, listener) = game(fake_codex_that(&state, &body), &state, 3);
+    let dir = session.dir.clone();
+    let pane = std::thread::spawn(move || pane::run(&dir));
+    let stream = accept_within(&listener, QUICK.accept).unwrap();
+    let timing = Timing {
+        quota: Duration::from_millis(200),
+        ..QUICK
+    };
+    let stopped = serve(
+        &stream,
+        BEARER,
+        &config,
+        timing,
+        Instant::now(),
+        &Log::new(&state),
+    );
+    assert!(stopped.line().unwrap().contains("quota"), "{stopped}");
+    drop(stream);
+    pane.join().unwrap().unwrap();
+    std::fs::remove_dir_all(state).unwrap();
+}
+
+/// Before the first run the client says how its plan stands: a used one plays
+/// nothing, and neither does one that says nothing where another way follows.
+#[test]
+fn a_plan_is_known_before_anything_is_played() {
+    let state = scratch();
+    let said = |percent: u8| {
+        format!(
+            r#"echo '{{"id":1,"result":{{"rateLimits":{{"primary":{{"usedPercent":{percent},"resetsAt":9}}}}}}}}'"#
+        )
+    };
+    let first = |body: &str, file: bool| {
+        let mut config = sample(&state);
+        config.client = Client::Codex {
+            program: fake_codex_that(&state, body),
+            home: state.clone(),
+        };
+        config.quota_file = file.then(|| state.join("quota.json"));
+        before_the_first_run(&config)
+    };
+    for file in [false, true] {
+        assert!(first(&said(40), file).is_ok());
+        let used = first(&said(96), file).unwrap_err();
+        assert_eq!(
+            used.line().as_deref(),
+            Some(r#"{"stopped":"quota","until":9}"#)
+        );
+    }
+    assert!(first("exit 0", false).is_ok(), "nobody could take over");
+    let unknown = first("exit 0", true).unwrap_err();
+    assert!(unknown.line().is_none() && unknown.to_string() == UNKNOWN);
+    std::fs::remove_dir_all(state).unwrap();
+}
+
+/// A client that stops saying how its plan stands is not played on where
+/// another way follows.
+#[test]
+fn a_game_does_not_go_on_beside_an_unknown_plan() {
+    let state = scratch();
+    let body = "[ \"$1\" = app-server ] && exit 0\nexec sleep 60";
+    let (mut config, session, listener) = game(fake_codex_that(&state, body), &state, 3);
+    config.quota_file = Some(state.join("quota.json"));
+    let dir = session.dir.clone();
+    let pane = std::thread::spawn(move || pane::run(&dir));
+    let stream = accept_within(&listener, QUICK.accept).unwrap();
+    let timing = Timing {
+        quota: Duration::from_millis(100),
+        ..QUICK
+    };
+    let log = Log::new(&state);
+    let stopped = serve(&stream, BEARER, &config, timing, Instant::now(), &log);
+    assert_eq!(stopped.to_string(), UNKNOWN);
+    drop(stream);
+    pane.join().unwrap().unwrap();
+    std::fs::remove_dir_all(state).unwrap();
+}
+
 #[test]
 fn garbage_from_the_pane_ends_the_controller() {
     let state = scratch();
@@ -180,8 +305,14 @@ fn sessions_are_private_and_the_oldest_directories_are_pruned() {
     left.sort();
     assert_eq!(left, ["20261203T000000Z-3"]);
     assert!(sessions.join("notes").is_dir(), "only our names go");
-    let session =
-        session::create(&config, "http://127.0.0.1:9/mcp/seat", 9, SystemTime::now()).unwrap();
+    let session = session::create(
+        &config,
+        "http://127.0.0.1:9/mcp/seat",
+        9,
+        SystemTime::now(),
+        None,
+    )
+    .unwrap();
     let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
     assert_eq!(mode(&session.dir), 0o700);
     assert_eq!(mode(&session.dir.join("work")), 0o700);

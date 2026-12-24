@@ -445,7 +445,7 @@ async fn a_path_is_checked_before_offering_and_its_pass_stands_half_an_hour() {
     assert_eq!(total(&runs), 3);
     // A game takes the first checked path, and checks nothing.
     let live = pilot.live(Instant::now());
-    let (started, rest) = pilot.first(&live).expect("a checked path");
+    let (started, rest) = pilot.first(&live, None).expect("a checked path");
     assert_eq!(started.profile, "sonnet-low");
     assert_eq!(rest.len(), 2);
     drop(started);
@@ -461,7 +461,10 @@ async fn a_path_is_checked_before_offering_and_its_pass_stands_half_an_hour() {
     assert!(pilot.ready().is_err());
     assert_eq!(total(&runs), 6);
     let live = pilot.live(Instant::now());
-    assert!(pilot.first(&live).is_some(), "a stale pass still plays");
+    assert!(
+        pilot.first(&live, None).is_some(),
+        "a stale pass still plays"
+    );
     assert_eq!(until_ready(&pilot).await, Ok(()));
     assert_eq!(total(&runs), 6);
 }
@@ -489,7 +492,7 @@ async fn an_unanswered_check_holds_the_path_back_and_the_next_one_plays() {
     );
     assert_eq!(pilot.failures.lock().unwrap()["sonnet-low"], 1);
     let live = pilot.live(Instant::now());
-    let (started, _) = pilot.first(&live).expect("the next path");
+    let (started, _) = pilot.first(&live, None).expect("the next path");
     assert_eq!(started.profile, "sonnet-proxy");
     // Held back, it is not asked again meanwhile.
     for _ in 0..3 {

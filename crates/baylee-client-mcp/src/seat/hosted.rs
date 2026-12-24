@@ -218,7 +218,7 @@ impl SeatTools {
 fn ranked_tool(name: &str) -> bool {
     matches!(
         name,
-        "seat_next" | "seat_submit" | "seat_stops" | "card_lookup"
+        "seat_next" | "seat_submit" | "seat_stops" | "card_lookup" | "report_bug"
     )
 }
 

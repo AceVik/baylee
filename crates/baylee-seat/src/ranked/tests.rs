@@ -67,10 +67,10 @@ fn a_deck_freezes_to_the_rows_the_commitment_binds() {
 }
 
 /// A scratch directory, removed when dropped.
-struct Scratch(std::path::PathBuf);
+pub(super) struct Scratch(pub(super) std::path::PathBuf);
 
 impl Scratch {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let dir = std::env::temp_dir().join(format!("baylee-ranked-{}", uuid::Uuid::now_v7()));
         std::fs::create_dir_all(&dir).unwrap();
         Self(dir)
@@ -255,7 +255,7 @@ fn the_runner_token_comes_from_a_file_or_the_store_and_is_never_quoted() {
 }
 
 /// The host's facts: Forest at `verdict` in Standard, and the blocks given.
-fn facts(
+pub(super) fn facts(
     verdict: &str,
     blocked: Vec<baylee_client_core::lobby::BlockedCard>,
 ) -> crate::deckbuild::facts::Facts {
@@ -443,4 +443,25 @@ fn the_carousel_asks_first_in_the_format_with_the_fewest_matches() {
         fewest_first([Format::Standard, Format::Commander], &started),
         [Format::Commander, Format::Standard]
     );
+}
+
+/// An account named by its handle keeps its runner when it takes another
+/// name: the id found first is kept. Another handle is another account.
+#[tokio::test]
+async fn a_renamed_account_is_still_found() {
+    let dir = Scratch::new();
+    let kept = dir.0.join("account.json");
+    // A closed port: nobody can be asked.
+    let endpoint = baylee_account::Endpoint::development("http://127.0.0.1:9").unwrap();
+    let id = uuid::Uuid::now_v7();
+    let line = serde_json::to_vec(&("KI-Alt#00ab", id)).unwrap();
+    std::fs::write(&kept, line).unwrap();
+    assert_eq!(
+        resolve(&endpoint, "KI-Alt#00ab", Some(&kept))
+            .await
+            .unwrap(),
+        *id.as_bytes()
+    );
+    assert!(resolve(&endpoint, "Neu#00ac", Some(&kept)).await.is_err());
+    assert!(resolve(&endpoint, "KI-Alt#00ab", None).await.is_err());
 }
