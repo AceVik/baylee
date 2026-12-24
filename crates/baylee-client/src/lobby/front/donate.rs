@@ -23,6 +23,7 @@ use super::super::source;
 use super::super::*;
 use super::FrontPress;
 use crate::ambience::{ClickPulse, Feel, FeelBorder, FeelShadow};
+use crate::lobby::season::snow::Glass;
 use crate::shellkit::controls::{self, Kit, Live, Weight};
 use crate::shellkit::focus::Stop;
 use crate::shellkit::metrics::px_fixed;
@@ -552,6 +553,7 @@ pub(super) fn corner(commands: &mut Commands, state: &LobbyState, kit: Kit) -> E
     let face = commands
         .spawn((
             Role::Button,
+            Glass::ledge(radius),
             Node {
                 width: card_width,
                 flex_direction: FlexDirection::Column,

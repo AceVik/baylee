@@ -2117,9 +2117,10 @@ fireworks, and plays lists of its own (`docs/client-lobby.md` §"The home").
 
 - **Pictures.** The tree in its two dresses, what stands before it and the
   countdown's frame were made on Higgsfield with the owner's account, as edits of
-  our own lobby painting ("Seedream 5.5"; the frame from words alone, "Nano
-  Banana 3"). Jobs, requests and steps are in `art/baylee/lobby/README.md`. The
-  fireworks are our own shader. Terms and limits are those of the section above.
+  our own lobby painting ("Seedream 5.5"; the frame, the frost on the pane and the
+  snow at the sign-in from words alone, "Nano Banana 3"). Jobs, requests and steps
+  are in `art/baylee/lobby/README.md`. The fireworks, the falling snow and what
+  glimmers on the tree are our own shaders. Terms and limits are those of the section above.
 - **Carols.** Seven old tunes in the public domain, each played by our own
   program from notes typed for it and an arrangement of our own; no edition or
   score was used. *Stille Nacht* (Franz Xaver Gruber, died 1863, in print

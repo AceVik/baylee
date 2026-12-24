@@ -233,7 +233,7 @@ pub(super) fn install(app: &mut App) {
 }
 
 /// Reads a picture whose parts are numbers and no colours.
-pub(super) fn numbers(server: &AssetServer, path: &'static str) -> Handle<Image> {
+pub(in crate::lobby) fn numbers(server: &AssetServer, path: &'static str) -> Handle<Image> {
     server
         .load_builder()
         .with_settings(|s: &mut ImageLoaderSettings| s.is_srgb = false)

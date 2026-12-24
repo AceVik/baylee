@@ -14,6 +14,7 @@
 use super::super::*;
 use super::keys;
 use super::{FAN_CONTENT_NOTICE, FrontPress, source_address};
+use crate::lobby::season::snow::Glass;
 use crate::shellkit::controls::{self, Kit, Live, Weight};
 use crate::shellkit::focus::Stop;
 use crate::shellkit::look::{self, Hour};
@@ -889,6 +890,9 @@ pub(super) fn one_line(commands: &mut Commands, state: &LobbyState, kit: Kit) ->
     let lang = state.lobby.lang();
     let table = keys::table_of(state).name;
     let row = plate(commands, kit);
+    commands
+        .entity(row)
+        .insert(Glass::bare(tokens::RADIUS_CONTROL));
     let notice = super::links::hyperlink(
         commands,
         kit,
@@ -963,6 +967,7 @@ pub(super) fn full(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Ent
     let words = commands
         .spawn((
             Role::Mist,
+            Glass::ledge(tokens::RADIUS_CONTROL),
             Node {
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
@@ -1310,6 +1315,7 @@ pub(crate) fn version_line(commands: &mut Commands, state: &LobbyState, kit: Kit
     let row = commands
         .spawn((
             Role::Button,
+            Glass::bare(tokens::RADIUS_CONTROL),
             Node {
                 position_type: if phone {
                     PositionType::Relative
@@ -1419,7 +1425,7 @@ pub(crate) fn info_line(commands: &mut Commands, state: &LobbyState, kit: Kit) -
     };
     let row = commands
         .spawn((
-            InfoPill,
+            (InfoPill, Glass::bare(tokens::RADIUS_CONTROL)),
             Role::Button,
             Node {
                 position_type: if phone {
@@ -1704,6 +1710,7 @@ pub(super) fn tagline(commands: &mut Commands, state: &LobbyState, kit: Kit) -> 
     let plate = commands
         .spawn((
             Role::Mist,
+            Glass::bare(tokens::RADIUS_CONTROL),
             Node {
                 padding: UiRect::axes(kit.m.px(12.0), kit.m.px(4.0)),
                 border: UiRect::all(px_fixed(1.0)),

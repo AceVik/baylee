@@ -1,34 +1,74 @@
 {
-  "picture": "branches.png",
+  "picture": "christmas-branches.png",
   "size": [
     992,
     897
   ],
-  "note": "x, y in per cent of the picture, r in per cent of its width, phase 0..1",
+  "note": "x, y in per cent of the picture, r in per cent of its width, phase 0..1 (so that no two lights move together)",
   "lights": [
     {
       "kind": "candle",
-      "x": 41.28,
-      "y": 20.17,
-      "r": 2.74,
+      "x": 41.13,
+      "y": 17.84,
+      "r": 2.32,
       "tint": "#ffd08a",
       "phase": 0.618
     },
     {
       "kind": "candle",
-      "x": 72.92,
-      "y": 54.62,
-      "r": 2.33,
+      "x": 73.08,
+      "y": 53.07,
+      "r": 2.12,
       "tint": "#ffd08a",
       "phase": 0.236
     },
     {
       "kind": "candle",
-      "x": 16.62,
-      "y": 63.92,
-      "r": 2.85,
+      "x": 16.73,
+      "y": 61.09,
+      "r": 2.42,
       "tint": "#ffd08a",
       "phase": 0.854
+    },
+    {
+      "kind": "ball",
+      "x": 17.94,
+      "y": 39.80,
+      "r": 6.45,
+      "tint": "#ff5a3c",
+      "phase": 0.472
+    },
+    {
+      "kind": "ball",
+      "x": 63.71,
+      "y": 45.15,
+      "r": 5.44,
+      "tint": "#ffc86a",
+      "phase": 0.090
+    },
+    {
+      "kind": "spark",
+      "x": 20.56,
+      "y": 36.90,
+      "r": 0.91,
+      "tint": "#ffe6b4",
+      "phase": 0.708
+    },
+    {
+      "kind": "spark",
+      "x": 66.23,
+      "y": 41.92,
+      "r": 0.91,
+      "tint": "#ffe6b4",
+      "phase": 0.326
+    },
+    {
+      "kind": "spark",
+      "x": 47.38,
+      "y": 54.29,
+      "r": 0.91,
+      "tint": "#ffe6b4",
+      "phase": 0.944
     }
   ]
 }

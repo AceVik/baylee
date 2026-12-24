@@ -664,7 +664,8 @@ fn a_light_is_in_every_cell_it_reaches() {
     assert_eq!(candle.kind, Kind::Candle);
     assert!((candle.at.0 - 0.25).abs() < 1e-3 && (candle.at.1 - 0.5).abs() < 1e-6);
     assert!((candle.colour[0] - 1.0).abs() < 1e-6 && candle.colour[1] < 0.25);
-    // It hangs on the corner of four cells, and reaches no other.
+    // It hangs on the corner of four cells, and its light on the needles
+    // reaches as far as a tenth of the tree and more.
     let has = |n: u8| -> Vec<usize> {
         let cells = lights.cells.iter().enumerate();
         cells
@@ -672,9 +673,67 @@ fn a_light_is_in_every_cell_it_reaches() {
             .map(|(i, _)| i)
             .collect()
     };
-    let corner = 3 * CELLS.0 + 1;
-    assert_eq!(has(0), [corner, corner + 1, corner + 4, corner + 5]);
+    let near = |i: &usize| {
+        let (x, y) = (i % CELLS.0, i / CELLS.0);
+        let off = |i: usize, at: f32, size: f32| {
+            let (from, to) = (i as f32 * size, (i + 1) as f32 * size);
+            (from - at).max(at - to).max(0.0)
+        };
+        let x = off(x, 0.25, 0.5 / CELLS.0 as f32);
+        let y = off(y, 0.5, 1.0 / CELLS.1 as f32);
+        x.hypot(y) < candle.size * 17.0
+    };
+    let reached: Vec<usize> = (0..CELLS.0 * CELLS.1).filter(near).collect();
+    assert_eq!(has(0), reached);
+    assert!(reached.len() < CELLS.0 * CELLS.1 / 2);
     assert_eq!(has(1), [0]);
     assert_eq!(Lights::read("{}", 0.5), None);
     assert_eq!(Lights::read(&table.replace("#ff8000", "orange"), 0.5), None);
+}
+
+/// The words of the home stand on the painting itself, and snow or frost
+/// before them would be in the way of reading.
+#[test]
+fn no_snow_comes_before_a_word_on_the_table() {
+    use crate::lobby::home::Thing;
+    for window in WINDOWS {
+        for view in [View::Home, View::Close] {
+            let room = room(window, view);
+            let Some(fit) = room.fit else {
+                continue;
+            };
+            let warm = room.warm().expect("a room");
+            for thing in Thing::ALL.into_iter().filter(|thing| thing.view() == view) {
+                for carrier in thing.carriers() {
+                    let at = fit.area(carrier.area);
+                    let holds = |warm: &place::Warm| {
+                        let a = warm.area;
+                        a.x0 <= at.x0 && a.y0 <= at.y0 && a.x1 >= at.x1 && a.y1 >= at.y1
+                    };
+                    assert!(
+                        warm.iter().flatten().any(holds),
+                        "{window:?}: {thing:?} {at:?}"
+                    );
+                }
+            }
+        }
+        assert!(room(window, View::Book).warm().is_none() || Fit::of(window, window).is_none());
+    }
+}
+
+/// The frost is a rim: it leaves the middle of every window free, and where no
+/// beam lies over it, the top line's words too.
+#[test]
+fn the_frost_is_a_rim() {
+    for window in WINDOWS {
+        let (w, h) = window;
+        let room = room(window, View::Home);
+        let (size, keeps_off) = room.frost();
+        // A corner has half of the picture, which is 16 to 9.
+        let corner = (size * h * 0.5 * 16.0 / 9.0, size * h * 0.5);
+        assert!(corner.0 < w * 0.45 && corner.1 < h * 0.27, "{window:?}");
+        assert_eq!(keeps_off > 0.0, room.fit.is_none(), "{window:?}");
+        let bank = place::bank(w / h);
+        assert!(bank > 0.05 && bank <= 0.30, "{window:?}: {bank}");
+    }
 }

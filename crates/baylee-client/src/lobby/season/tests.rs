@@ -3,10 +3,11 @@
 
 use super::clock::Clock;
 use super::sky::{Sky, SkyMaterial};
+use super::snow::{Falling, Outdoors, Pane, SnowMaterial};
 use super::tree::{Tree, TreeMaterial};
 use super::wish::{Wish, WishMaterial};
 use super::words::{Hangs, Number, says};
-use super::{Holidays, sky, tree, wish, words};
+use super::{Holidays, sky, snow, tree, wish, words};
 use crate::lobby::LobbyState;
 use crate::lobby::home;
 use crate::lobby::tests::{headless, settle};
@@ -59,7 +60,7 @@ fn lobby(size: (f32, f32), now: &str) -> App {
         size: size.into(),
         ..default()
     });
-    // The sign-in has nothing of the season.
+    // The sign-in has nothing of the season but its snow.
     let _ = app
         .world_mut()
         .resource_mut::<LobbyState>()
@@ -69,8 +70,10 @@ fn lobby(size: (f32, f32), now: &str) -> App {
         .init_asset::<Image>()
         .init_asset::<TreeMaterial>()
         .init_asset::<SkyMaterial>()
+        .init_asset::<SnowMaterial>()
         .init_asset::<WishMaterial>();
     tree::systems(&mut app);
+    snow::systems(&mut app);
     sky::systems(&mut app);
     words::install(&mut app);
     wish::systems(&mut app);
@@ -139,6 +142,16 @@ fn christmas_has_its_tree_in_every_window_and_nothing_else() {
         let trees: Vec<_> = trees.iter(app.world()).collect();
         assert_eq!(trees.len(), 1, "{size:?}");
         assert_eq!(trees[0].0.0, Look::Christmas);
+        assert_eq!(
+            count::<Pane>(&mut app),
+            1,
+            "{size:?}: one drawing, one pane"
+        );
+        assert_eq!(
+            count::<Outdoors>(&mut app),
+            0,
+            "{size:?}: nobody is outdoors"
+        );
         let (Val::Px(top), Val::Px(height)) = (trees[0].1.top, trees[0].1.height) else {
             panic!("{size:?}: {:?}", trees[0].1);
         };
@@ -154,6 +167,7 @@ fn an_ordinary_evening_has_nothing_of_it() {
     let mut app = lobby((1920.0, 1080.0), "2026-10-12T20:00:00");
     pass(&mut app, 1.0);
     assert_eq!(count::<Tree>(&mut app), 0);
+    assert_eq!(count::<Pane>(&mut app), 0);
     assert_eq!(count::<Hangs>(&mut app), 0);
     assert_eq!(count::<Sky>(&mut app), 0);
     assert!(!app.world().resource::<Holidays>().lively());
@@ -183,6 +197,11 @@ fn midnight_brings_the_wish_the_fireworks_and_the_other_tree() {
         let framed = app.world().resource::<home::Home>().fit.is_some();
         pass(&mut app, 8.0);
         assert_eq!(count::<Tree>(&mut app), 1, "{size:?}");
+        assert_eq!(
+            count::<Pane>(&mut app),
+            0,
+            "{size:?}: the frost is December's"
+        );
         assert_eq!(count::<Hangs>(&mut app), usize::from(framed), "{size:?}");
         if framed {
             assert_eq!(number(&mut app), "2027");
@@ -328,6 +347,7 @@ fn the_shaders_compile() {
     for (name, body) in [
         ("tree", include_str!("tree.wesl")),
         ("sky", include_str!("sky.wesl")),
+        ("snow", include_str!("snow.wesl")),
         ("wish", include_str!("wish.wesl")),
     ] {
         crate::cardmat::testing::check_wesl(
@@ -386,4 +406,217 @@ fn a_show_nobody_draws_asks_for_no_frames() {
     assert_eq!(count::<Sky>(&mut app), 0);
     assert!(app.world().resource::<Holidays>().show().is_some());
     assert!(!app.world().resource::<Holidays>().lively());
+}
+
+/// The sign-in as somebody finds it at this moment, its picture of the snow
+/// there at once.
+fn sign_in(now: &str) -> App {
+    let mut app = lobby((1920.0, 1080.0), now);
+    let front = crate::vista::FrontScene::default();
+    assert!(front.shown);
+    app.insert_resource(front);
+    app.world_mut().spawn((
+        snow::Glass::ledge(18.0),
+        ComputedNode {
+            size: Vec2::new(860.0, 500.0),
+            ..default()
+        },
+        bevy::ui::UiGlobalTransform::from_xy(960.0, 600.0),
+        InheritedVisibility::VISIBLE,
+    ));
+    let picture = app
+        .world_mut()
+        .resource_mut::<Assets<Image>>()
+        .add(Image::default());
+    app.world_mut().resource_mut::<Falling>().picture = Some(picture);
+    app
+}
+
+/// What the snow at the sign-in is told.
+fn falls(app: &mut App) -> Option<snow::SnowParams> {
+    let mut snows = app
+        .world_mut()
+        .query_filtered::<&MaterialNode<SnowMaterial>, With<Outdoors>>();
+    let handle = snows.iter(app.world()).next()?.0.clone();
+    let materials = app.world().resource::<Assets<SnowMaterial>>();
+    materials.get(&handle).map(|material| material.params)
+}
+
+/// Snow falls at the sign-in on December's days and on no other, under every
+/// panel, and lies on the one that is there.
+#[test]
+fn it_snows_at_the_sign_in_in_december_alone() {
+    for (now, snows) in [
+        ("2026-11-30T20:00:00", false),
+        ("2026-12-01T00:00:10", true),
+        ("2026-12-31T20:00:00", true),
+        ("2027-01-02T10:00:00", false),
+    ] {
+        let mut app = sign_in(now);
+        pass(&mut app, 0.5);
+        let begins = falls(&mut app);
+        assert_eq!(begins.is_some(), snows, "{now}");
+        pass(&mut app, 3.0);
+        let Some(params) = falls(&mut app) else {
+            assert!(!snows, "{now}");
+            continue;
+        };
+        assert!(begins.is_some_and(|b| b.look.x < 0.5), "{now}: it fades in");
+        assert!(params.look.x >= 1.0 && params.look.w > 0.5, "{now}");
+        let panel = params.panels[0] * 1080.0;
+        assert!((panel - Vec4::new(530.0, 350.0, 860.0, 500.0)).length() < 0.1);
+        assert!(params.panels[1..].iter().all(|panel| panel.z <= 0.0));
+        let mut layers = app
+            .world_mut()
+            .query_filtered::<&GlobalZIndex, With<Outdoors>>();
+        assert!(layers.iter(app.world()).all(|layer| layer.0 < 0), "{now}");
+    }
+}
+
+/// The snow at the sign-in ends with the day, and with the way into the lobby.
+#[test]
+fn the_snow_goes_with_the_season_and_with_the_sign_in() {
+    let mut app = sign_in("2026-12-31T23:59:55");
+    pass(&mut app, 4.0);
+    assert!(falls(&mut app).is_some_and(|snow| snow.look.x >= 1.0));
+    pass(&mut app, 5.0);
+    assert!(
+        falls(&mut app).is_some_and(|snow| snow.look.x > 0.2 && snow.look.x < 0.9),
+        "a dissolve, not a cut"
+    );
+    pass(&mut app, 6.0);
+    assert!(falls(&mut app).is_none());
+
+    let mut app = sign_in("2026-12-24T20:00:00");
+    pass(&mut app, 3.0);
+    app.world_mut()
+        .resource_mut::<crate::vista::FrontScene>()
+        .shown = false;
+    pass(&mut app, 0.2);
+    assert_eq!(count::<Outdoors>(&mut app), 0);
+}
+
+/// Whoever asked for less motion sees one moment of it: no flake falls, no
+/// light flickers, and nothing asks for a frame.
+#[test]
+fn less_motion_makes_the_snow_and_the_glimmer_a_still_picture() {
+    let less = |app: &mut App| {
+        app.world_mut()
+            .resource_mut::<crate::prefs::Prefs>()
+            .edit()
+            .reduce_motion = true;
+    };
+    let mut app = sign_in("2026-12-24T20:00:00");
+    less(&mut app);
+    pass(&mut app, 0.2);
+    let snow = falls(&mut app).expect("it lies there");
+    assert!(snow.look.x >= 1.0 && snow.look.y <= 0.0, "{snow:?}");
+    assert!(!app.world().resource::<Holidays>().lively());
+
+    let mut app = lobby((1920.0, 1080.0), "2026-12-24T20:00:00");
+    less(&mut app);
+    pass(&mut app, 9.0);
+    assert!(!app.world().resource::<Holidays>().lively());
+    let world = app.world_mut();
+    let mut panes = world.query_filtered::<&MaterialNode<SnowMaterial>, With<Pane>>();
+    let pane = panes.single(world).expect("a pane").0.clone();
+    let mut trees = world.query::<&MaterialNode<TreeMaterial>>();
+    let tree = trees.single(world).expect("a tree").0.clone();
+    let panes = world.resource::<Assets<SnowMaterial>>();
+    assert!(panes.get(&pane).is_some_and(|m| m.params.look.y <= 0.0));
+    let trees = world.resource::<Assets<TreeMaterial>>();
+    assert!(trees.get(&tree).is_some_and(|m| m.params.look.y <= 0.0));
+}
+
+/// The open guest book lies over the whole table, and no snow lies on it.
+#[test]
+fn no_frost_is_before_the_guest_book() {
+    use baylee_client_core::lobby::home::View;
+    let mut app = lobby((1920.0, 1080.0), "2026-12-24T20:00:00");
+    pass(&mut app, 9.0);
+    assert_eq!(count::<Pane>(&mut app), 1);
+    let room = baylee_client_core::season::place::Room {
+        window: (1920.0, 1080.0),
+        fit: app.world().resource::<home::Home>().fit,
+        view: View::Book,
+        top: 0.0,
+    };
+    assert!(room.fit.is_some() && room.warm().is_none());
+}
+
+/// Every light of December's tables lies on what was painted there: a flame
+/// where it is bright, a ball on glass, a flash on a painted highlight.
+#[test]
+fn every_light_lies_on_its_painting() {
+    use baylee_client_core::season::lights::{Kind, Lights};
+    use bevy::asset::RenderAssetUsages;
+    use bevy::image::{CompressedImageFormats, ImageSampler, ImageType};
+    let read = |bytes: &[u8]| {
+        Image::from_buffer(
+            bytes,
+            ImageType::Extension("webp"),
+            CompressedImageFormats::NONE,
+            false,
+            ImageSampler::Default,
+            RenderAssetUsages::default(),
+        )
+        .expect("a picture")
+    };
+    macro_rules! holiday {
+        ($name:literal) => {
+            (
+                include_str!(concat!(
+                    "../../../../../art/baylee/lobby/holiday/",
+                    $name,
+                    ".json"
+                )),
+                read(include_bytes!(concat!(
+                    "../../../assets/scenes/lobby/holiday/",
+                    $name,
+                    ".webp"
+                ))),
+                read(include_bytes!(concat!(
+                    "../../../assets/scenes/lobby/holiday/",
+                    $name,
+                    "-glimmer.webp"
+                ))),
+            )
+        };
+    }
+    for (table, painting, glimmer) in [holiday!("christmas"), holiday!("christmas-branches")] {
+        let size = painting.size_f32();
+        assert_eq!(size, glimmer.size_f32());
+        let wide = size.x / size.y;
+        let lights = Lights::read(table, wide).expect("ours");
+        // The most of what `value` reads within this many pixels of a light.
+        let most = |of: &Image, at: (f32, f32), reach: i32, value: fn(Srgba) -> f32| {
+            let middle = (Vec2::from(at) * size.y).as_ivec2();
+            let near =
+                (-reach..=reach).flat_map(|y| (-reach..=reach).map(move |x| IVec2::new(x, y)));
+            near.filter_map(|off| {
+                let at = (middle + off).max(IVec2::ZERO).as_uvec2();
+                let colour = of.get_color_at(at.x, at.y).ok()?;
+                // The bytes themselves, whatever the format calls them.
+                let LinearRgba {
+                    red,
+                    green,
+                    blue,
+                    alpha,
+                } = colour.into();
+                Some(value(Srgba::new(red, green, blue, alpha)))
+            })
+            .fold(0.0, f32::max)
+        };
+        for light in &lights.all {
+            let there = match light.kind {
+                Kind::Candle => {
+                    most(&painting, light.at, 2, |c| c.red.min(c.green) * c.alpha) > 0.7
+                }
+                Kind::Ball | Kind::Star => most(&glimmer, light.at, 3, |c| c.alpha) > 0.3,
+                Kind::Spark => most(&glimmer, light.at, 4, |c| c.blue) > 0.4,
+                Kind::Lamp => true,
+            };
+            assert!(there, "{light:?}");
+        }
+    }
 }

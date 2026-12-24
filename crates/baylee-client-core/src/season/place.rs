@@ -36,6 +36,31 @@ pub const DANCERS: Area = Area::of(0.384, 0.07, 0.489, 0.355);
 /// And those at the bar.
 pub const AT_THE_BAR: Area = Area::of(0.60, 0.152, 0.70, 0.24);
 
+/// What is so warm in the painting that no snow comes there: the chimney with
+/// its hearth and the table that is laid at home, and at the close table all
+/// that stands on it. Whatever words stand on the painting lie there.
+const HEARTH: Area = Area::of(4.0, 0.0, 19.5, 44.0);
+const TABLE: Area = Area::of(10.0, 72.0, 90.0, 101.0);
+const CLOSE_TABLE: Area = Area::of(8.0, 22.0, 92.0, 97.0);
+
+/// A part of the window that is free of snow and of frost, and how far round
+/// it there is less, in layout units.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Warm {
+    /// What is quite free of it.
+    pub area: Area,
+    /// How far round it there is less.
+    pub fades: f32,
+}
+
+/// How high the bank of snow at the sign-in's lower edge is in a window this
+/// many times as wide as it is high, as a share of its height: as painted, but
+/// in a very wide window no higher than this.
+#[must_use]
+pub fn bank(aspect: f32) -> f32 {
+    (aspect * 349.0 / 2048.0).min(0.30)
+}
+
 /// The room a window gives the season.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Room {
@@ -203,6 +228,54 @@ impl Room {
         // Wide windows have the players' heads at their middle: over those.
         let y = if self.upright() { y } else { y - h * 0.09 };
         (Area::of(x - half, y - size, x + half, y + size), size)
+    }
+
+    /// What keeps the snow off in the tavern: the fire, the table with the words
+    /// on it, and the candles of the tree. `None` while the guest book lies
+    /// over it all.
+    #[must_use]
+    pub fn warm(&self) -> Option<[Option<Warm>; 3]> {
+        let h = self.window.1;
+        let on = |fit: Fit, area: Area, fades: f32| Warm {
+            area: fit.area(area),
+            fades: h * fades,
+        };
+        let tree = self.tree()?;
+        let (w, high) = (tree.width(), tree.height());
+        let tree = Warm {
+            area: Area::of(
+                tree.x0 + 0.25 * w,
+                tree.y0,
+                tree.x1 - 0.25 * w,
+                tree.y1 - 0.10 * high,
+            ),
+            fades: h * 0.17,
+        };
+        let (hearth, table) = match self.view {
+            View::Home => (Some(HEARTH), TABLE),
+            View::Close | View::Book => (None, CLOSE_TABLE),
+        };
+        let hearth = self.fit.zip(hearth);
+        Some([
+            hearth.map(|(fit, area)| on(fit, area, 0.30)),
+            self.fit.map(|fit| on(fit, table, 0.20)),
+            Some(tree),
+        ])
+    }
+
+    /// How large the picture of the frost is, as a share of the window's
+    /// height, and how far down the frost keeps off its upper edge: the home's
+    /// beam lies over the frost there, and without the beam the words of the
+    /// top line do.
+    #[must_use]
+    pub fn frost(&self) -> (f32, f32) {
+        let (w, h) = self.window;
+        let keeps_off = if self.fit.is_some() {
+            0.0
+        } else {
+            self.top / h
+        };
+        ((0.5 * w / h).min(0.52), keeps_off)
     }
 
     /// The part of the window the fireworks have ([`Shell::at`]).

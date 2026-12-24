@@ -5,9 +5,9 @@
 use serde::Deserialize;
 
 /// The grid the tree is divided into.
-pub const CELLS: (usize, usize) = (4, 8);
+pub const CELLS: (usize, usize) = (6, 12);
 /// How many lights a cell can name.
-pub const EACH: usize = 8;
+pub const EACH: usize = 16;
 /// How many lights a tree can have.
 pub const LIGHTS: usize = 64;
 
@@ -23,6 +23,9 @@ pub enum Kind {
     Lamp,
     /// The star at the top, which glows.
     Star,
+    /// One of the highlights the painter set brightest, on glass, brass or
+    /// ribbon: every few seconds one of them flashes.
+    Spark,
 }
 
 impl Kind {
@@ -30,10 +33,11 @@ impl Kind {
     #[must_use]
     pub const fn reach(self) -> f32 {
         match self {
-            Self::Candle => 9.0,
+            Self::Candle => 17.0,
             Self::Ball => 2.4,
             Self::Lamp => 7.0,
             Self::Star => 3.6,
+            Self::Spark => 14.0,
         }
     }
 }

@@ -131,8 +131,14 @@ windows have no table to open it on: there the profile fills the window, one
 page at a time.
 
 **The holidays.** From 1 December a decorated tree stands in the lower left
-corner of the tavern, with candles that flicker, glass balls and lamps that
-glint, and the music is that of the season. On 31 December a small countdown
+corner of the tavern, and the music is that of the season. Until the new year the
+tree glimmers: its candles flicker one by one and light the needles near them,
+its fairy lights twinkle, a gleam wanders over glass, ribbon and star, and every
+five seconds one highlight flashes. Frost grows from the corners of the window,
+through which one looks in, and a few fine flakes pass before it; what is warm in
+the room, the hearth, the tree and the lit table, melts both. At the sign-in,
+which is outdoors, snow falls with the wind, and lies along the lower edge and on
+the panels. On 31 December a small countdown
 hangs on the chimney breast from 06:00; at 23:50 it grows, and it counts the last
 minute in seconds. On the stroke of twelve it shows the new year, the fireworks
 begin under the rafters behind the guests (four minutes: a salvo, a calmer middle
@@ -161,12 +167,34 @@ before.
   own crossfade of five seconds ([the soundtrack](client.md#one-soundtrack-follows-the-player)).
 - `lobby/season/` in the client draws it: `tree.rs` hangs one quad into every
   drawing of the tavern (the stage, the passages from page to page, the clear
-  view), `sky.rs` lights the fireworks in two quads that exist only while a show
+  view), `snow.rs` the pane before each and the snow at the sign-in, `sky.rs` lights the fireworks in two quads that exist only while a show
   runs, `words.rs` counts down and `wish.rs` says the wish. The tree's shader reads a
   table of light points (`art/baylee/lobby/holiday/*.json`), sorted into cells,
-  so that a pixel looks at eight of them at most. Masks of the painting keep the
+  so that a pixel looks at sixteen of them at most. Masks of the painting keep the
   chair, the guests and the table before the tree and the guests before the
   fireworks.
+- *The glimmer lies on what is painted.* The flames, the balls, the star and the
+  highlights that flash are in the table, measured in the painting. The 98 fairy
+  lights and 154 smaller highlights, and how glossy each part is, are in a second
+  picture of the tree's size (`christmas-glimmer.webp`), found in the painting by
+  `prepare.rs`. The candles' light on the needles multiplies the tree's own
+  colour, so that it looks lit and not veiled. A test reads both pictures and
+  checks that every light of the table lies on what it names. The tree of January
+  has its lanterns and none of this.
+- *The snow is under every page and off every word.* One material (`snow.wesl`)
+  draws both kinds, each flake found by the cell of a grid a pixel lies in, one a
+  depth however many fall. In the tavern it lies among what is painted, over the
+  tree and under the words on the table; `Room::warm` says which parts of the
+  window are free of it, and a test holds every painted label in every window
+  against that. The beam lies over the upper frost; where no beam is, the frost
+  ends before the top line. At the sign-in it lies right over the painting and
+  under the page. The page's panels carry `snow::Glass`: no snow is drawn behind
+  one, since it would shine through the glass and take from the words, and on the
+  upper edge of the larger ones it lies as a cap.
+- *Less of it.* `High` has five depths of flakes, `Medium` three. At `Low`, or with
+  reduced motion, glimmer and snow are the still picture of one moment, and ask
+  for no frame. Where a phone's or browser's automatic quality finds the lobby
+  struggling, two depths fall and the painted highlights stay as they are.
 - The fireworks light the room: a first quad of `sky.wesl` multiplies
   what is drawn there, from dark to twice as bright, by the colour of each burst,
   so that film, painting and tree answer alike; the second draws the sparks and
