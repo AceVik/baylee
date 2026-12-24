@@ -11,6 +11,7 @@ mod contrast;
 mod entry;
 mod mana;
 mod survey;
+pub(crate) use contrast::sacrifice_contrasts;
 pub(crate) use survey::report;
 
 /// Unsupported clauses mask the whole expression, even inside a disjunction.

@@ -3,6 +3,9 @@
 use super::{CardIndex, Links, ManaCost, links};
 use std::collections::BTreeMap;
 
+mod menu;
+pub(crate) use menu::sacrifice_contrasts;
+
 #[derive(Default, Debug, PartialEq, Eq)]
 struct Contrast {
     pair: bool,

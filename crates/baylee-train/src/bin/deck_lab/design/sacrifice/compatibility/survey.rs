@@ -66,7 +66,7 @@ struct Coverage {
     matches: BTreeMap<[CardIndex; 3], BTreeSet<u64>>,
 }
 
-fn candidates(names: &BTreeSet<CardIndex>) -> Result<[Vec<CardIndex>; 3]> {
+pub(super) fn candidates(names: &BTreeSet<CardIndex>) -> Result<[Vec<CardIndex>; 3]> {
     let mut groups = [Vec::new(), Vec::new(), Vec::new()];
     for &id in names {
         let def = baylee_cards::by_index(id).context("unknown main-deck card")?;
