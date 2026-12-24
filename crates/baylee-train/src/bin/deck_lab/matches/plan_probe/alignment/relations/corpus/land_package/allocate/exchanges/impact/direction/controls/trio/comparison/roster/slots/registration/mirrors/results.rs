@@ -92,7 +92,7 @@ mod tests {
     use baylee_core::generated::index::{MOUNTAIN, PLAINS};
 
     // Arbitrary scores indexed by input only. No engine or policy call.
-    fn direct(main: &[DeckCard], conditions: &Conditions) -> [i8; 2] {
+    pub(super) fn direct(main: &[DeckCard], conditions: &Conditions) -> [i8; 2] {
         let n = main.iter().filter(|c| c.index == MOUNTAIN).count();
         let m = main.iter().filter(|c| c.index == PLAINS).count();
         let a = usize::try_from(conditions.shuffle_seed % 3).unwrap();
@@ -101,7 +101,7 @@ mod tests {
         [points[(n + a) % 3], points[(m + b) % 3]]
     }
 
-    fn receipts<'a>(plan: &Plan<'a>) -> Vec<Receipt<'a>> {
+    pub(super) fn receipts<'a>(plan: &Plan<'a>) -> Vec<Receipt<'a>> {
         plan.starts
             .iter()
             .copied()
