@@ -368,7 +368,7 @@ async fn check_admin_is_offline_and_diagnostics_never_echo_input() {
     process::refused(&output);
     // A tool asks which actions this build has before it relies on one; an
     // older build fails this argument.
-    let output = client.call("--modes", json!(null)).await;
+    let output = client.ask("--modes").await;
     succeeds(&output);
     let modes: Value = serde_json::from_slice(&output.stdout).unwrap();
     assert!(

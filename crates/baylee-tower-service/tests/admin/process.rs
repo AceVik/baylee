@@ -15,6 +15,18 @@ impl Client {
     }
 
     pub async fn call(&self, mode: &str, operation: Value) -> Output {
+        let input = json!({"configuration": self.configuration, "operation": operation});
+        self.run(mode, Some(serde_json::to_vec(&input).unwrap()))
+            .await
+    }
+
+    /// Asks a mode that reads no input. It may be gone before anything could
+    /// be written to it, so it is given none.
+    pub async fn ask(&self, mode: &str) -> Output {
+        self.run(mode, None).await
+    }
+
+    async fn run(&self, mode: &str, input: Option<Vec<u8>>) -> Output {
         let mut child = super::command::command(&self.configuration)
             .arg(mode)
             .spawn()
@@ -37,9 +49,7 @@ impl Client {
                 .await
                 .map(|_| bytes)
         });
-        let input = serde_json::to_vec(&json!({"configuration": self.configuration,
-            "operation": operation}))
-        .unwrap();
+        let input = input.unwrap_or_default();
         let mut stdin = child.stdin.take().unwrap();
         let sent = tokio::time::timeout(Duration::from_secs(5), stdin.write_all(&input)).await;
         drop(stdin);
