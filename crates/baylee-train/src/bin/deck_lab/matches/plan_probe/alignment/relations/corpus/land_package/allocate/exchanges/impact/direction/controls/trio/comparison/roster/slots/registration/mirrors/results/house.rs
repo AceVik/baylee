@@ -4,14 +4,14 @@ use super::super::{
     DeckCard, Triples,
     tests::{SCOPE, fixture},
 };
-use super::{Conditions, Method, Outcome, Plan, Receipt, Result, ensure, score};
+use super::{Conditions, Method, Outcome, Plan, Receipt, Result, Start, ensure, score};
 use crate::matches::{Game, Pairing, Pilot, Totals};
 use baylee_account::ranked::Format;
 use baylee_cards::decks::LoadedDeck;
 use std::fmt::Write;
 use std::time::{Duration, Instant};
 
-fn both(c: &Conditions, main: &[DeckCard]) -> Result<[Game; 2]> {
+fn both(c: &Conditions, main: &[DeckCard], record_house: bool) -> Result<[Game; 2]> {
     let deck = |cards: &[DeckCard]| LoadedDeck {
         name: String::new(),
         main: cards.to_vec(),
@@ -26,16 +26,19 @@ fn both(c: &Conditions, main: &[DeckCard]) -> Result<[Game; 2]> {
         table: c.table_seed,
         seed: c.shuffle_seed,
         format: Format::Highlander,
-        record_house: false,
+        record_house,
         #[cfg(feature = "onnx")]
         export: None,
     };
     let mut totals = Totals::default();
     let (games, paired) = pairing.both(&deck(main), &mut totals, &[], None)?;
     ensure!(totals.caps == 0 && totals.errors == 0 && paired.is_some());
-    for game in &games {
+    for (seat, game) in games.iter().enumerate() {
         game.outcome.check_trace()?;
         ensure!(game.plan_probe.is_none() && game.changed_names.is_empty());
+        if record_house {
+            game.house_history(u8::try_from(seat)?)?;
+        }
     }
     Ok(games)
 }
@@ -71,15 +74,20 @@ struct Checked {
     shared_time: Duration,
 }
 
-fn check(plan: &Plan<'_>, conditions: &Conditions, rows: &Triples) -> Result<Checked> {
-    plan.check(plan.scope, conditions, rows)?;
-    ensure!(plan.scope.table == 2 && conditions.shuffle_seed == 517);
-    ensure!(rows.len() == 2 && (6..=10).contains(&plan.starts.len()));
+fn paired_starts<'a>(plan: &'a Plan<'a>) -> Result<&'a [[Start<'a>; 2]]> {
     let (pairs, remainder) = plan.starts.as_chunks::<2>();
     ensure!(remainder.is_empty());
     for seats in pairs {
         ensure!(seats[0].seat == 0 && seats[1].seat == 1 && seats[0].main == seats[1].main);
     }
+    Ok(pairs)
+}
+
+fn check(plan: &Plan<'_>, conditions: &Conditions, rows: &Triples) -> Result<Checked> {
+    plan.check(plan.scope, conditions, rows)?;
+    ensure!(plan.scope.table == 2 && conditions.shuffle_seed == 517);
+    ensure!(rows.len() == 2 && (6..=10).contains(&plan.starts.len()));
+    let pairs = paired_starts(plan)?;
 
     // The direct path never looks up an input by its shared start ID.
     let mut direct = Vec::new();
@@ -89,7 +97,7 @@ fn check(plan: &Plan<'_>, conditions: &Conditions, rows: &Triples) -> Result<Che
             .into_iter()
             .enumerate()
         {
-            for (seat, game) in both(conditions, main)?.iter().enumerate() {
+            for (seat, game) in both(conditions, main, false)?.iter().enumerate() {
                 direct.push((identity, role, seat, observe(game)?));
             }
         }
@@ -110,7 +118,7 @@ fn check(plan: &Plan<'_>, conditions: &Conditions, rows: &Triples) -> Result<Che
     let mut shared = Vec::new();
     let started = Instant::now();
     for seats in pairs {
-        for (seat, game) in both(seats[0].conditions, seats[0].main)?
+        for (seat, game) in both(seats[0].conditions, seats[0].main, false)?
             .into_iter()
             .enumerate()
         {
@@ -142,6 +150,80 @@ fn check(plan: &Plan<'_>, conditions: &Conditions, rows: &Triples) -> Result<Che
         shared,
         shared_time,
     })
+}
+
+// On the second table run the unique starts first. All direct games
+// come from the original role decks, independently of the link map.
+pub(in super::super) fn recorded_check(
+    plan: &Plan<'_>,
+    conditions: &Conditions,
+    rows: &Triples,
+) -> Result<()> {
+    plan.check(plan.scope, conditions, rows)?;
+    ensure!(plan.scope.table == 3 && conditions.shuffle_seed == 518);
+    ensure!(rows.len() == 2 && rows.keys().all(|(m, _)| *m == Method::Even));
+    ensure!(plan.starts.len() == 8);
+    let pairs = paired_starts(plan)?;
+    let mut receipts = Vec::new();
+    let mut shared = Vec::new();
+    let started = Instant::now();
+    for seats in pairs {
+        for (seat, game) in both(conditions, seats[0].main, true)?
+            .into_iter()
+            .enumerate()
+        {
+            let observed = observe(&game)?;
+            let history = game
+                .history
+                .ok_or_else(|| anyhow::anyhow!("missing house history"))?;
+            shared.push((observed, history));
+            receipts.push(Receipt {
+                scope: plan.scope,
+                id: receipts.len(),
+                start: seats[seat],
+                outcome: game.outcome,
+            });
+        }
+    }
+    let shared_time = started.elapsed();
+    let scored = score(plan, plan.scope, conditions, rows, &receipts)?;
+    let mut matched = 0usize;
+    let mut direct_decisions = 0u128;
+    let started = Instant::now();
+    for (&identity, row) in rows {
+        let trio = scored.trio(identity)?;
+        let points = [trio.baseline, trio.gain, trio.control];
+        for (role, main) in [&row.baseline, &row.gain, &row.control]
+            .into_iter()
+            .enumerate()
+        {
+            for (seat, game) in both(conditions, main, true)?.iter().enumerate() {
+                let id = plan.links[&identity][role][seat];
+                let (expected, history) = &shared[id];
+                game.house_history(u8::try_from(seat)?)?.check(history)?;
+                let observed = observe(game)?;
+                ensure!(&observed == expected, "different house observation");
+                ensure!(
+                    observed.half_points == points[role][seat],
+                    "different house score"
+                );
+                direct_decisions += u128::from(observed.decisions);
+                matched += 1;
+            }
+        }
+    }
+    let direct_time = started.elapsed();
+    ensure!(matched == 12 && shared.len() == 8);
+    let shared_decisions: u128 = shared.iter().map(|(o, _)| u128::from(o.decisions)).sum();
+    println!(
+        "\nlearning_highlander_recorded_mirrors rules={} shared={} direct={matched} saved={} matched={matched} caps=0 errors=0 shared_decisions={shared_decisions} direct_decisions={direct_decisions} shared_us={} direct_us={}",
+        conditions.rules.rules_revision,
+        shared.len(),
+        matched - shared.len(),
+        shared_time.as_micros(),
+        direct_time.as_micros(),
+    );
+    Ok(())
 }
 
 pub(in super::super) fn learning_check(
