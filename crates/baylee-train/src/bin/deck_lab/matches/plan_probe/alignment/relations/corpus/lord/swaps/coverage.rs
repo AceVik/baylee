@@ -5,6 +5,8 @@ use anyhow::{Context as _, Result, ensure};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
+mod unknown;
+
 #[derive(Default, Debug, PartialEq, Eq, Serialize)]
 struct Classes {
     all: usize,
@@ -45,6 +47,7 @@ struct Direction {
     hits: usize,
     misses: usize,
     unknown: usize,
+    unknown_reasons: BTreeMap<unknown::Reason, usize>,
     candidates: Classes,
     #[serde(skip_serializing_if = "Option::is_none")]
     versus_cut: Option<Comparison>,
@@ -54,7 +57,7 @@ fn direction(
     cards: &[CardIndex],
     cut: Option<CardIndex>,
     partners: &[CardIndex],
-    edge: fn(CardIndex, CardIndex) -> Option<bool>,
+    orient: fn(CardIndex, CardIndex) -> (CardIndex, CardIndex),
 ) -> Result<Direction> {
     let mut result = Direction {
         versus_cut: cut.map(|_| Comparison::default()),
@@ -64,16 +67,22 @@ fn direction(
         let mut known = 0;
         let mut paired = 0;
         for &partner in partners {
-            let current = edge(card, partner);
+            let (source, recipient) = orient(card, partner);
+            let current = interaction(source, recipient);
             match current {
                 Some(true) => result.hits += 1,
                 Some(false) => result.misses += 1,
-                None => result.unknown += 1,
+                None => {
+                    let reason = unknown::explain(source, recipient)?;
+                    *result.unknown_reasons.entry(reason).or_default() += 1;
+                    result.unknown += 1;
+                }
             }
             known += usize::from(current.is_some());
             if let (Some(old), Some(diff)) = (cut, &mut result.versus_cut) {
                 // A missing classification on either side cannot be a tie.
-                if let Some((before, after)) = edge(old, partner).zip(current) {
+                let (old_source, old_recipient) = orient(old, partner);
+                if let Some((before, after)) = interaction(old_source, old_recipient).zip(current) {
                     paired += 1;
                     match (before, after) {
                         (false, true) => diff.gained += 1,
@@ -98,6 +107,7 @@ fn direction(
         .checked_mul(partners.len())
         .context("edge count")?;
     ensure!(result.hits + result.misses + result.unknown == edges);
+    ensure!(result.unknown_reasons.values().sum::<usize>() == result.unknown);
     ensure!(result.candidates.len() == cards.len());
     if let Some(diff) = &result.versus_cut {
         ensure!(diff.known_both + diff.unpaired == edges);
@@ -148,8 +158,8 @@ pub(in super::super) fn report(
     let group = |ids: &[CardIndex], old| -> Result<Group> {
         Ok(Group {
             candidates: ids.len(),
-            outgoing: direction(ids, old, &partners, interaction)?,
-            incoming: direction(ids, old, &partners, |id, other| interaction(other, id))?,
+            outgoing: direction(ids, old, &partners, |id, other| (id, other))?,
+            incoming: direction(ids, old, &partners, |id, other| (other, id))?,
         })
     };
     Ok(Report {
@@ -163,6 +173,7 @@ pub(in super::super) fn report(
 }
 
 mod tests {
+    use super::unknown::Reason;
     use super::{Classes, List, Result, report};
     use baylee_core::generated::index::{
         ELVISH_ARCHDRUID, ELVISH_VANGUARD, ELVISH_WARRIOR, FOREST, GENERAL_KUDRO_OF_DRANNITH,
@@ -171,6 +182,26 @@ mod tests {
 
     fn classes(all: usize, partial: usize, none: usize) -> Classes {
         Classes { all, partial, none }
+    }
+
+    #[test]
+    fn census_coverage_explains_each_unknown_copy_in_the_source_direction() -> Result<()> {
+        let base = List {
+            name: String::new(),
+            main: vec![NORWOOD_RANGER, SYLVOK_EXPLORER, SYLVOK_EXPLORER],
+            leaders: vec![],
+        };
+        let ids = [FOREST, ELVISH_VANGUARD, ELVISH_WARRIOR];
+        let sample = report(&base, 0, &ids, ELVISH_WARRIOR)?;
+        assert!(sample.cut.outgoing.unknown_reasons.is_empty());
+        assert_eq!(sample.cut.incoming.unknown, 2);
+        let out = sample.legal.outgoing.unknown_reasons;
+        let incoming = sample.legal.incoming.unknown_reasons;
+        assert_eq!(out[&Reason::NotCreature], 2);
+        assert_eq!(incoming[&Reason::NotCreature], 2);
+        assert_eq!(out[&Reason::NoStaticModifyPt], 2);
+        assert_eq!(incoming[&Reason::NoStaticModifyPt], 4);
+        Ok(())
     }
 
     #[test]
@@ -202,6 +233,7 @@ mod tests {
         assert_eq!(report_a.proposal.outgoing.hits, 2);
         assert_eq!(report_a.controls.outgoing.candidates, classes(1, 0, 1));
         let out = report_a.legal.outgoing;
+        assert_eq!(out.unknown_reasons[&Reason::NoStaticModifyPt], 4);
         assert_eq!((out.hits, out.misses, out.unknown), (2, 6, 4));
         let diff = out.versus_cut.unwrap();
         assert_eq!(diff.candidates, classes(2, 0, 1));
@@ -209,6 +241,7 @@ mod tests {
         assert_eq!(diff.by_known_both[&4], 2);
         assert_eq!((diff.known_both, diff.gained, diff.unpaired), (8, 2, 4));
         let incoming = report_a.legal.incoming;
+        assert_eq!(incoming.unknown_reasons[&Reason::NoStaticModifyPt], 3);
         assert_eq!(incoming.candidates, classes(0, 3, 0));
         assert_eq!(
             (incoming.hits, incoming.misses, incoming.unknown),
