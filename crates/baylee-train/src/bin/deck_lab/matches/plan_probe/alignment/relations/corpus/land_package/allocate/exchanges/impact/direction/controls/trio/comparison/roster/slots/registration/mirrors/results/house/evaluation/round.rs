@@ -15,6 +15,15 @@ struct Counts {
     families: usize,
 }
 
+impl Counts {
+    fn add(&mut self, work: &Self) {
+        self.starts += work.starts;
+        self.references += work.references;
+        self.decisions += work.decisions;
+        self.families += work.families;
+    }
+}
+
 #[derive(Default)]
 struct Round {
     // Admission order, two entries per family. An absent score stays None.
@@ -22,6 +31,8 @@ struct Round {
     total: Counts,
     even: Counts,
     frozen: Counts,
+    common_even: Counts,
+    common_frozen: Counts,
 }
 
 fn check(tables: &[PreparedTable<'_>]) -> Result<()> {
@@ -74,22 +85,38 @@ fn evaluate_all<'a>(
         // for each adjacent pair. Count the family on its first table only.
         let first = index % 2 == 0;
         round.total.families += usize::from(first && run.starts > 0);
-        for (method, counts, scored) in [
-            (Method::Even, &mut round.even, run.even.is_some()),
-            (Method::Frozen, &mut round.frozen, run.frozen.is_some()),
+        let both = run.even.is_some() && run.frozen.is_some();
+        for (method, counts, common, scored) in [
+            (
+                Method::Even,
+                &mut round.even,
+                &mut round.common_even,
+                run.even.is_some(),
+            ),
+            (
+                Method::Frozen,
+                &mut round.frozen,
+                &mut round.common_frozen,
+                run.frozen.is_some(),
+            ),
         ] {
+            let mut work = Counts::default();
             let mut used = BTreeSet::new();
             for (&(m, _), links) in &t.plan.links {
                 if m == method {
-                    counts.references += 6;
+                    work.references += 6;
                     used.extend(links.iter().flatten().copied());
                 }
             }
             ensure!(scored != used.is_empty());
-            counts.families += usize::from(first && scored);
-            counts.starts += used.len();
+            work.families = usize::from(first && scored);
+            work.starts = used.len();
             for id in used {
-                counts.decisions += u128::from(lengths[id]);
+                work.decisions += u128::from(lengths[id]);
+            }
+            counts.add(&work);
+            if both {
+                common.add(&work);
             }
         }
         round.tables.push(run);

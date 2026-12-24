@@ -4,6 +4,8 @@ use super::super::{Scope, TableScore};
 use super::{Method, Result, Round, ensure};
 use anyhow::Context as _;
 
+mod report;
+
 struct Family {
     denominator: i64,
     // Per table, gain minus [baseline, control] in half-points.
