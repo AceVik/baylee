@@ -55,6 +55,7 @@ pub fn compare(base: &List, slot: usize, first: CardIndex, second: CardIndex) ->
     })
 }
 
+mod completion;
 mod fixture;
 pub mod pairs;
 mod projection;
