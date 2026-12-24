@@ -172,7 +172,9 @@ impl McpPilot {
     /// Whether a place is free, where the sign-in is shared.
     fn free(&self) -> bool {
         self.shared.as_ref().is_none_or(|(purse, provider)| {
-            purse.lease(*provider, purse.allowed(*provider)).is_some()
+            purse
+                .allowed(*provider)
+                .is_none_or(|places| purse.lease(*provider, places).is_some())
         })
     }
 
@@ -183,7 +185,7 @@ impl McpPilot {
         let (purse, provider) = self.shared.as_ref()?;
         let end = Instant::now() + PLACE;
         loop {
-            let lease = purse.lease(*provider, purse.allowed(*provider));
+            let lease = purse.lease(*provider, purse.allowed(*provider)?);
             if lease.is_some() {
                 return lease;
             }
@@ -657,6 +659,8 @@ mod tests {
             .sharing(Purse::open(&dir.0).unwrap(), Provider::Openai);
         let lease = |places| league.lease(Provider::Openai, places);
         let playing = lease(1).unwrap();
+        assert_eq!(pilot.ready(), Ok(()), "no league AI has named a number");
+        league.allow(Provider::Openai, 1);
         assert!(pilot.ready().unwrap_err().contains("place"));
         league.allow(Provider::Openai, 2);
         assert_eq!(pilot.ready(), Ok(()));

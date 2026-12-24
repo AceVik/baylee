@@ -208,16 +208,16 @@ impl Purse {
     /// Writes down how many may play under the provider's sign-in, for the
     /// AIs of the machine that Central tells no limits ([`Self::allowed`]).
     pub fn allow(&self, provider: Provider, places: u8) {
-        if self.allowed(provider) != places.max(1) {
+        if self.allowed(provider) != Some(places.max(1)) {
             self.write(provider, &self.file(provider, "places.json"), &places);
         }
     }
 
     /// How many may play under the provider's sign-in, as a league AI last
-    /// heard it from Central; one where none has.
+    /// heard it from Central; `None`, and no limit, where none has.
     #[must_use]
-    pub fn allowed(&self, provider: Provider) -> u8 {
-        read::<u8>(&self.file(provider, "places.json")).map_or(1, |places| places.max(1))
+    pub fn allowed(&self, provider: Provider) -> Option<u8> {
+        read::<u8>(&self.file(provider, "places.json")).map(|places| places.max(1))
     }
 
     /// The right to ask whether the way works; `None` while another asks.
@@ -287,12 +287,12 @@ pub(crate) mod tests {
     fn the_places_are_the_ones_central_last_named() {
         let dir = dir();
         let (one, two) = (Purse::open(&dir.0).unwrap(), Purse::open(&dir.0).unwrap());
-        assert_eq!(two.allowed(Provider::Openai), 1);
+        assert_eq!(two.allowed(Provider::Openai), None);
         one.allow(Provider::Openai, 3);
-        assert_eq!(two.allowed(Provider::Openai), 3);
-        assert_eq!(two.allowed(Provider::Anthropic), 1);
+        assert_eq!(two.allowed(Provider::Openai), Some(3));
+        assert_eq!(two.allowed(Provider::Anthropic), None);
         one.allow(Provider::Openai, 1);
-        assert_eq!(two.allowed(Provider::Openai), 1);
+        assert_eq!(two.allowed(Provider::Openai), Some(1));
     }
 
     #[test]

@@ -1647,7 +1647,7 @@ what this machine has for them, never a key:
   (`--mcp-profile`) takes a place there too with `--mcp-places <shared>`: it offers
   only while one is free, and a match made in the same moment by both waits 20
   seconds and then plays beside. Central tells it no limits, so it reads the
-  number the league AIs last wrote down; before that it is one.
+  number the league AIs last wrote down; before that it plays as without.
 - **Faults.** What a model reports (`report` of an answer, `report_bug` over MCP)
   goes to Central beside the game (`ranked/courier.rs`, `Fault`), with the match,
   the turn, the question, the cards and the model that wrote it. `card_lookup`
