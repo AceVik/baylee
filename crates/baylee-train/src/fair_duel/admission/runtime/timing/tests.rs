@@ -22,7 +22,7 @@ fn timing_includes_initialization_and_the_entire_last_step() -> Result<()> {
     assert_eq!(steps, 2);
     assert_eq!(elapsed, Duration::from_millis(9));
     for late in [10, 11] {
-        let error = play(LIMIT, clock([0, 3, late]), || Ok(()), |_| Ok(true)).unwrap_err();
+        let error = play(LIMIT, clock([0, 3, late]), || Ok(()), |()| Ok(true)).unwrap_err();
         assert_eq!(
             error.downcast_ref::<DuelCap>(),
             Some(&DuelCap::Time {
@@ -40,7 +40,7 @@ fn no_decision_after_expiry_or_failed_step() {
         LIMIT,
         clock([0, 10]),
         || Ok(()),
-        |_| panic!("late first step"),
+        |()| panic!("late first step"),
     )
     .unwrap_err();
     assert!(error.is::<DuelCap>());
@@ -49,7 +49,7 @@ fn no_decision_after_expiry_or_failed_step() {
         LIMIT,
         clock([0, 1, 9, 10]),
         || Ok(()),
-        |_| {
+        |()| {
             count += 1;
             Ok(false)
         },
@@ -61,7 +61,7 @@ fn no_decision_after_expiry_or_failed_step() {
         LIMIT,
         clock([0, 1]),
         || Ok(()),
-        |_| anyhow::bail!("failed step"),
+        |()| anyhow::bail!("failed step"),
     )
     .unwrap_err();
     assert!(!error.is::<DuelCap>());
@@ -75,11 +75,11 @@ fn empty_budget_and_regressing_clock_are_invalid() {
             Duration::ZERO,
             clock([]),
             || panic!("begin"),
-            |_| panic!("step")
+            |()| panic!("step")
         )
         .is_err()
     );
-    let error = play(LIMIT, clock([0, 5, 4]), || Ok(()), |_| Ok(true)).unwrap_err();
+    let error = play(LIMIT, clock([0, 5, 4]), || Ok(()), |()| Ok(true)).unwrap_err();
     assert!(!error.is::<DuelCap>());
     assert!(error.to_string().contains("regressed"));
 }
