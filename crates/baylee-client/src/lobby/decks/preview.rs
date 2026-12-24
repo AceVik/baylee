@@ -465,7 +465,7 @@ pub(super) fn preview_sheet(
         let cmd_lbl = parts::marked_line(
             commands,
             kit,
-            CROWN,
+            '\u{f521}',
             &deck.commanders.join(" & "),
             kit.m.text,
             tokens::GOLD,

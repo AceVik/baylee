@@ -118,7 +118,7 @@ type Pack<'w, 's> = Query<
 /// the House templates tab only the open template's sheet previews cards.
 fn covered(state: &LobbyState) -> bool {
     let house_tab_without_preview = !matches!(state.lobby.screen(), Screen::Build)
-        && state.hub == Hub::Decks
+        && state.reads(Chapter::Decks)
         && !state.echoes.opened
         && state.decks.tab == decks::DecksTab::House
         && state.lobby.library().page == Some(client_core::lobby::library::Page::House)

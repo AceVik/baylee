@@ -39,7 +39,7 @@ pub(in crate::lobby) fn undo_clock(
     let on_decks = !state.settings_open()
         && matches!(state.lobby.screen(), Screen::Table)
         && state.lobby.awaiting().is_none()
-        && state.hub == Hub::Decks;
+        && state.reads(Chapter::Decks);
     let left = undo.left - time.delta_secs();
     let over = left <= 0.0 || (undo.kind == UndoKind::Delete && !on_decks);
     if !over {

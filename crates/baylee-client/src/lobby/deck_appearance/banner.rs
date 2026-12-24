@@ -3,7 +3,7 @@
 use super::{Book, Id, LoadReward, LobbyState, Page};
 use crate::{
     prefs::Prefs,
-    shellkit::{controls::Kit, tokens},
+    shellkit::tokens,
 };
 use baylee_account::advent::AssetMeta;
 use baylee_client_core::lobby::shelf::labels::Banner;
@@ -139,7 +139,13 @@ pub(in crate::lobby) struct Strip {
     displayed: Option<AssetMeta>,
 }
 
-pub(in crate::lobby) fn attach(c: &mut Commands, parent: Entity, kit: Kit, banner: Banner) {
+/// Lays a banner in: how wide it may get, and how round its corners are.
+pub(in crate::lobby) fn attach(
+    c: &mut Commands,
+    parent: Entity,
+    (most, round): (Val, Val),
+    banner: Banner,
+) {
     let node = c
         .spawn((
             Strip {
@@ -149,11 +155,11 @@ pub(in crate::lobby) fn attach(c: &mut Commands, parent: Entity, kit: Kit, banne
             },
             Node {
                 width: percent(100),
-                max_width: kit.m.px(480.0),
+                max_width: most,
                 aspect_ratio: Some(4.0),
                 align_self: AlignSelf::Center,
                 flex_shrink: 0.0,
-                border_radius: BorderRadius::all(kit.m.px(7.0)),
+                border_radius: BorderRadius::all(round),
                 overflow: Overflow::clip(),
                 ..default()
             },

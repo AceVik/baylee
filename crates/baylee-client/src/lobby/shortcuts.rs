@@ -35,13 +35,13 @@ pub(super) fn stack_of(state: &LobbyState) -> ShellStack {
         Screen::SignIn { .. } => Context::Play,
         Screen::Build => Context::Builder,
         Screen::Table if state.lobby.awaiting().is_some() && !state.room_away => Context::Room,
+        Screen::Table if state.reads(Chapter::Decks) => Context::Decks,
+        Screen::Table if state.reads(Chapter::Games) => Context::Replays,
         Screen::Table => match state.hub {
             #[cfg(not(target_arch = "wasm32"))]
             Hub::Ranked => Context::Play,
             Hub::Play | Hub::Tables | Hub::Challenges => Context::Play,
             Hub::Gateways => Context::Front,
-            Hub::Decks => Context::Decks,
-            Hub::Replays => Context::Replays,
         },
     };
     // The house list is the Decks screen's data, not a sheet (WP3); a
@@ -224,7 +224,7 @@ pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press
             || super::home::painted(state)
             || (state.hub == Hub::Play && !state.can_enter_challenges()))
         && !sheet;
-    let decks = hub && state.hub == Hub::Decks && !sheet;
+    let decks = hub && state.reads(Chapter::Decks) && !sheet;
     let builder = matches!(state.lobby.screen(), Screen::Build)
         && !state.settings.is_open()
         && state.confirmation.is_none()
@@ -233,7 +233,7 @@ pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press
     match action {
         // The open book's own bookmarks are the digits.
         ShellAction::GoPlay | ShellAction::GoDecks | ShellAction::GoReplays
-            if super::home::in_book(state) =>
+            if super::home::reads_the_book(state) =>
         {
             None
         }
@@ -242,15 +242,15 @@ pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press
         ShellAction::GoPlay if table && (in_room || state.hub != Hub::Play) => {
             Some(Press::Header(super::header::HeaderPress::Nav(0)))
         }
-        ShellAction::GoDecks if table && (in_room || state.hub != Hub::Decks) => {
+        ShellAction::GoDecks if table && (in_room || !state.reads(Chapter::Decks)) => {
             Some(Press::Header(super::header::HeaderPress::Nav(1)))
         }
         ShellAction::GoReplays
-            if super::replays::SHOWN && table && (in_room || state.hub != Hub::Replays) =>
+            if table && (in_room || !state.reads(Chapter::Games)) =>
         {
             super::header::nav_press_for(state, super::header::NavTab::Replays)
         }
-        ShellAction::Search if table && state.hub == Hub::Replays && !in_room => {
+        ShellAction::Search if table && state.reads(Chapter::Games) && !in_room => {
             Some(Press::Shared(SharedPress::Focus(Field::ReplaySearch)))
         }
         ShellAction::Search if table && !in_room && state.draft.searches(state) => {
@@ -278,6 +278,7 @@ pub(super) fn press_for(state: &LobbyState, action: ShellAction) -> Option<Press
         ShellAction::Refresh
             if hub
                 && (state.hub != Hub::Play
+                    || state.book.open
                     || state.can_play_online()
                     || state.can_enter_challenges()) =>
         {

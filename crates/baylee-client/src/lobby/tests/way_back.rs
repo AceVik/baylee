@@ -282,7 +282,7 @@ fn lay_over(state: &mut LobbyState, page: Page) {
         Page::MenuAccount => state.header_menu = Some(HeaderMenu::Account),
         Page::MenuSort => {
             state.hub = Hub::Decks;
-            state.menu = Some(crate::lobby::menus::ShellMenu::DeckSort);
+            state.menu = Some(crate::lobby::menus::ShellMenu::TableSort);
         }
         Page::MenuLanguages => state.front_menu = true,
         Page::CreateSheet => {

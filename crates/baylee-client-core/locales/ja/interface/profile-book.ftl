@@ -98,3 +98,12 @@ BookMarkLost = 敗
 BookMarkDrawn = 分
 BookLobby = ロビー
 BookClose = 本を閉じる
+
+# The Games chapter. An opponent whose name is not told.
+BookSomebody = プレイヤー
+# Under a visitor's list.
+BookOnlyRanked = カジュアルと非公開の卓はこの本に載りません。
+BookStoryBegins = まだ対戦がありません。最初の一戦から物語が始まります。
+BookGamesFailed = 対戦を読み込めませんでした。
+# Arguments: name
+BookProfileOf = { $name }の本を開く

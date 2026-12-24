@@ -29,6 +29,7 @@ use baylee_client_core::i18n::{Lang, Phrase};
 use baylee_client_core::images::FinishTreatment;
 use baylee_client_core::lobby::gateway_info::Probe;
 use baylee_client_core::lobby::gateway_list;
+use baylee_client_core::lobby::profilebook::Chapter;
 use baylee_client_core::lobby::{
     Field, GameMode, GameQuery, GameSummary, Lobby, LobbyEvent, LobbyRequest, MAX_CHAIRS,
     MIN_CHAIRS, Registration, Screen, SeatKind, Tab, Tone,
@@ -480,7 +481,8 @@ impl SettingsPane {
     }
 }
 
-/// The two tasks in the signed-in hub.
+/// The pages of the signed-in hub. The player's decks and games are chapters
+/// of their book, which opens over [`Hub::Play`] (`LobbyState::read_book`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Hub {
     Play,
@@ -488,9 +490,6 @@ pub(crate) enum Hub {
     Tables,
     /// Explicit connection selection, never the signed-in landing page.
     Gateways,
-    Decks,
-    /// Watching games again (desktop only, `replays::SHOWN`).
-    Replays,
     Challenges,
     #[cfg(not(target_arch = "wasm32"))]
     Ranked,
@@ -1062,6 +1061,7 @@ impl LobbyState {
     /// Lobby entry selects a gateway before showing its tables and activities.
     pub(crate) fn showing_gateway_hub(&self) -> bool {
         self.central_without_gateway()
+            && !self.book.open
             && matches!(self.hub, Hub::Play | Hub::Tables | Hub::Gateways)
             && matches!(self.lobby.screen(), Screen::SignIn { .. } | Screen::Table)
     }

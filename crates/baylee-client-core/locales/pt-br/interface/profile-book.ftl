@@ -100,3 +100,12 @@ BookMarkLost = D
 BookMarkDrawn = E
 BookLobby = Lobby
 BookClose = Fechar o livro
+
+# The Games chapter. An opponent whose name is not told.
+BookSomebody = um jogador
+# Under a visitor's list.
+BookOnlyRanked = Mesas casuais e privadas não estão neste livro.
+BookStoryBegins = Nenhuma partida ainda. Sua história começa com a primeira.
+BookGamesFailed = Não foi possível ler as partidas.
+# Arguments: name
+BookProfileOf = Abrir o livro de { $name }

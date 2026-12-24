@@ -160,7 +160,7 @@ pub(super) enum NavTab {
     Play,
     /// Decks.
     Decks,
-    /// Replays (desktop only).
+    /// Replays: the games of the player's book.
     Replays,
 }
 
@@ -176,11 +176,7 @@ impl NavTab {
 }
 
 /// Activities are entered from the lobby's tiles, never from a separate tab.
-pub(super) const NAV: &[NavTab] = if super::replays::SHOWN {
-    &[NavTab::Play, NavTab::Decks, NavTab::Replays]
-} else {
-    &[NavTab::Play, NavTab::Decks]
-};
+pub(super) const NAV: &[NavTab] = &[NavTab::Play, NavTab::Decks, NavTab::Replays];
 
 /// The stable header order is shared by all account modes.
 pub(super) fn offered_nav(_state: &LobbyState) -> &'static [NavTab] {
@@ -208,18 +204,16 @@ pub(super) fn active(state: &LobbyState) -> Option<usize> {
         return None;
     }
     let tab = match state.lobby.screen() {
+        Screen::Table if state.reads(Chapter::Decks) => NavTab::Decks,
+        Screen::Table if state.reads(Chapter::Games) => NavTab::Replays,
         Screen::Table => match state.hub {
             #[cfg(not(target_arch = "wasm32"))]
             Hub::Ranked => NavTab::Play,
-            Hub::Decks => NavTab::Decks,
-            Hub::Replays => NavTab::Replays,
             Hub::Play | Hub::Tables | Hub::Gateways | Hub::Challenges => NavTab::Play,
         },
         Screen::SignIn { .. } if state.central_ready() => match state.hub {
             #[cfg(not(target_arch = "wasm32"))]
             Hub::Ranked => NavTab::Play,
-            Hub::Decks => NavTab::Decks,
-            Hub::Replays => NavTab::Replays,
             Hub::Play | Hub::Tables | Hub::Gateways | Hub::Challenges => NavTab::Play,
         },
         _ => return None,
@@ -340,7 +334,7 @@ fn brand_table(state: &LobbyState) -> &'static str {
     if super::home::in_step(state) {
         return super::orders::STEP.name;
     }
-    if super::home::in_book(state) {
+    if super::home::reads_the_book(state) {
         return super::orders::BOOK.name;
     }
     if state.settings_open()
@@ -364,10 +358,7 @@ fn brand_table(state: &LobbyState) -> &'static str {
         Hub::Ranked => super::ranked::ORDER.name,
         Hub::Challenges if state.echoes.opened => super::echoes::keys::ORDER.name,
         Hub::Challenges if state.can_enter_challenges() => super::orders::CHALLENGES.name,
-        Hub::Decks => super::orders::DECKS.name,
-        Hub::Play | Hub::Tables | Hub::Gateways | Hub::Challenges | Hub::Replays => {
-            super::orders::PLAY.name
-        }
+        Hub::Play | Hub::Tables | Hub::Gateways | Hub::Challenges => super::orders::PLAY.name,
     }
 }
 

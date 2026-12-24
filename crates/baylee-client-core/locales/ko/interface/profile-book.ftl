@@ -98,3 +98,12 @@ BookMarkLost = 패
 BookMarkDrawn = 무
 BookLobby = 로비
 BookClose = 책 닫기
+
+# The Games chapter. An opponent whose name is not told.
+BookSomebody = 플레이어
+# Under a visitor's list.
+BookOnlyRanked = 캐주얼 테이블과 비공개 테이블은 이 책에 없습니다.
+BookStoryBegins = 아직 게임이 없습니다. 첫 게임부터 이야기가 시작됩니다.
+BookGamesFailed = 게임을 읽지 못했습니다.
+# Arguments: name
+BookProfileOf = { $name }의 책 열기

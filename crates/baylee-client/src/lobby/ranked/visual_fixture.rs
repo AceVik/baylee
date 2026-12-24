@@ -204,7 +204,7 @@ pub(super) fn install(app: &mut App) {
 /// Opening Decks refreshes the library and then the table list. The isolated
 /// account's inert worker cannot answer, so finish the chain with its own rows.
 fn refresh_library(mut state: ResMut<LobbyState>) {
-    if state.hub != Hub::Decks
+    if !state.reads(crate::lobby::Chapter::Decks)
         || !state.lobby.refreshing()
         || !fixture_session(&state)
         || std::env::var_os("BAYLEE_CENTRAL_DEV_ENDPOINT").is_some()

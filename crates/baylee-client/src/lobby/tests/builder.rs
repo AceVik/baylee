@@ -13,7 +13,7 @@ fn a_deck_can_be_opened_edited_and_thrown_away_from_the_list() {
     for wanted in [
         Press::Decks(DecksPress::NewDeck),
         Press::Decks(DecksPress::Edit(0)),
-        Press::Shared(SharedPress::OpenMenu(ShellMenu::Deck(0))),
+        Press::Shared(SharedPress::OpenMenu(ShellMenu::TableSort)),
         Press::Decks(DecksPress::Tab(super::decks::DecksTab::House)),
     ] {
         assert!(found.contains(&wanted), "{wanted:?} missing from {found:?}");
@@ -21,7 +21,7 @@ fn a_deck_can_be_opened_edited_and_thrown_away_from_the_list() {
     // Delete is in the tile's `⋯` (§6), last, after a rule.
     press(
         &mut app,
-        Press::Shared(SharedPress::OpenMenu(ShellMenu::Deck(0))),
+        Press::Shared(SharedPress::OpenMenu(ShellMenu::TableSort)),
     );
     app.update();
     assert!(presses(&mut app).contains(&Press::Decks(DecksPress::Delete(0))));
@@ -939,7 +939,7 @@ fn issue_191_a_deleted_deck_leaves_the_shelf_and_undo_never_dispatches_a_delete(
     to_decks(&mut app);
     press(
         &mut app,
-        Press::Shared(SharedPress::OpenMenu(ShellMenu::Deck(0))),
+        Press::Shared(SharedPress::OpenMenu(ShellMenu::TableSort)),
     );
     app.update();
     press(&mut app, Press::Decks(DecksPress::Delete(0)));
@@ -975,7 +975,7 @@ fn a_waiting_deletion_is_sent_when_its_undo_runs_out_or_the_screen_changes() {
         to_decks(&mut app);
         press(
             &mut app,
-            Press::Shared(SharedPress::OpenMenu(ShellMenu::Deck(0))),
+            Press::Shared(SharedPress::OpenMenu(ShellMenu::TableSort)),
         );
         app.update();
         press(&mut app, Press::Decks(DecksPress::Delete(0)));

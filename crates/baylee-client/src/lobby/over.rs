@@ -314,6 +314,14 @@ pub(super) static OVER: &[Over] = &[
     },
 ];
 
+/// Whether a sheet lies over the lobby's page: what is on the page is out of
+/// reach meanwhile. A menu only hangs on it.
+pub(super) fn covers_the_page(state: &LobbyState) -> bool {
+    const ON_IT: [&str; 6] = ["header_menu", "languages", "menu", "book", "planes", "page"];
+    OVER.iter()
+        .any(|over| !ON_IT.contains(&over.name) && (over.up)(state))
+}
+
 /// What takes the keys from this screen, by name.
 pub(crate) fn modal_by(state: &LobbyState, screen: Context) -> Vec<&'static str> {
     OVER.iter()

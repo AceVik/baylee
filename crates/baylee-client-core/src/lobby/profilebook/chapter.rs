@@ -74,10 +74,10 @@ impl Chapter {
         }
     }
 
-    /// Whether it is written in the book. The games and the look still have
-    /// their sheets, which their bookmarks open.
+    /// Whether it is written in the book. The look still has its sheet, which
+    /// its bookmark opens.
     #[must_use]
     pub const fn written(self) -> bool {
-        !matches!(self, Self::Games | Self::Look)
+        !matches!(self, Self::Look)
     }
 }

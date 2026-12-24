@@ -31,7 +31,7 @@ fn decks_bare(state: &LobbyState) -> bool {
     !state.settings_open()
         && matches!(state.lobby.screen(), Screen::Table)
         && (state.lobby.awaiting().is_none() || state.room_away)
-        && state.hub == Hub::Decks
+        && state.reads(Chapter::Decks)
         && state.decks.tab == DecksTab::Mine
         && state.decks.preview.is_none()
         && state.menu.is_none()

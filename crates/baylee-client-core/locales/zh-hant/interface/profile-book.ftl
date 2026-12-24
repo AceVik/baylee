@@ -98,3 +98,12 @@ BookMarkLost = 負
 BookMarkDrawn = 和
 BookLobby = 大廳
 BookClose = 闔上書
+
+# The Games chapter. An opponent whose name is not told.
+BookSomebody = 一名玩家
+# Under a visitor's list.
+BookOnlyRanked = 休閒對局和私人牌桌不在這本書裡。
+BookStoryBegins = 還沒有對局。你的故事從第一局開始。
+BookGamesFailed = 無法讀取對局。
+# Arguments: name
+BookProfileOf = 打開{ $name }的書

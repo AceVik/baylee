@@ -4,7 +4,7 @@
 use super::*;
 
 /// Computes the ordered & filtered indices for `Meine Decks`.
-pub(super) fn filtered_mine_indices(
+pub(in crate::lobby) fn filtered_mine_indices(
     state: &LobbyState,
     prefs: &baylee_client_core::prefs::Preferences,
 ) -> Vec<usize> {
@@ -60,7 +60,7 @@ pub(super) fn filtered_mine_indices(
 }
 
 /// Computes the filtered indices for `Vorlagen` (`Haus-Decks`).
-pub(super) fn filtered_house_indices(state: &LobbyState) -> Vec<usize> {
+pub(in crate::lobby) fn filtered_house_indices(state: &LobbyState) -> Vec<usize> {
     let lobby = &state.lobby;
     let ui = &state.decks;
     let query = shelf::fold(lobby.field(Field::DeckSearch).trim());

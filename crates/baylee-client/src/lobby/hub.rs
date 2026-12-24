@@ -16,7 +16,6 @@ pub(super) fn table(
     metrics: Metrics,
     scrolled_to: &Scrolled,
     kit: crate::shellkit::controls::Kit,
-    prefs: &baylee_client_core::prefs::Preferences,
     retained_header: Option<&crate::shellkit::retain::Kept>,
     ranked_desk: Option<&crate::shellkit::retain::Kept>,
 ) {
@@ -66,7 +65,11 @@ pub(super) fn table(
     // ---- the shell's header, its strips and popovers (WP0b-3);
     // lobby.status() notices and refusals are rendered in the unified
     // lane of notices (`crate::notices`), which goes by itself and has a cross.
-    super::header::draw(commands, root, state, kit, retained_header);
+    // A book that is the page itself has its own way out and no header.
+    let book = super::home::reads_the_book(state) && !state.covered;
+    if !book {
+        super::header::draw(commands, root, state, kit, retained_header);
+    }
 
     if let Some(handover) = lobby.awaiting().filter(|_| !state.room_away)
         && let Some(index) = lobby
@@ -130,7 +133,7 @@ pub(super) fn table(
     // the account and its decks go when its session lapses, about thirty
     // days after its last visit (the expiry slides on every request, not
     // only on a game), or at once when it signs out.
-    if lobby.guest() && !super::home::painted(state) {
+    if lobby.guest() && !book && !super::home::painted(state) {
         let banner = commands
             .spawn((
                 Node {
@@ -178,8 +181,6 @@ pub(super) fn table(
         Hub::Play | Hub::Tables | Hub::Gateways | Hub::Challenges => {
             super::play::draw(commands, root, state, metrics, kit, scrolled_to);
         }
-        Hub::Decks => super::decks::draw(commands, root, state, prefs, metrics, kit, scrolled_to),
-        Hub::Replays => super::replays::draw(commands, root, state, metrics, kit, scrolled_to),
     }
 }
 
@@ -205,8 +206,8 @@ fn short_id(id: &str) -> String {
     id.chars().take(8).collect()
 }
 
-/// A control of the signed-in hub that is neither Play's nor Decks' own:
-/// which of the two shows, signing out, re-reading, the pager.
+/// A control of the signed-in hub that is no page's own: which of them shows,
+/// signing out, re-reading, the pager.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum HubPress {
     /// Enter the available Adventure realm at the current gateway.
@@ -215,9 +216,9 @@ pub(crate) enum HubPress {
     /// Ask the launched gateway for its world status again, without entering.
     #[cfg(not(any(target_arch = "wasm32", target_os = "android", target_os = "ios")))]
     RetryAdventure,
-    /// Show one of the hub's two screens.
+    /// Show one of the hub's pages.
     Tab(Hub),
-    /// The opened guest book, and what a line of it asks for.
+    /// The player's own book, and what a line of it asks for.
     Book(super::home::BookPress),
     /// Forget the account.
     SignOut,
@@ -269,21 +270,9 @@ impl HubPress {
                     {
                         state.lobby.focus_on(Field::Gateway);
                     }
-                    // The list is read again on every visit: a game just
-                    // played, a record deleted elsewhere.
-                    if hub == Hub::Replays {
-                        state.replays.forget_visit();
-                    }
-                    // So are the decks: one saved elsewhere (another
-                    // client, the API) shows without signing in again. The
-                    // refresh keeps the list standing while it is re-read.
-                    if hub == Hub::Decks {
-                        let request = state.lobby.refresh();
-                        dispatch(state, mailbox, request);
-                    }
                 }
             }
-            HubPress::Book(press) => super::home::on_the_book(press, state),
+            HubPress::Book(press) => super::home::on_the_book(press, state, mailbox),
             // A guest is asked first: signed out, it is gone (#269).
             HubPress::SignOut if state.lobby.guest() => {
                 state.confirmation =
@@ -311,10 +300,15 @@ impl HubPress {
                     return;
                 }
                 if state.hub == Hub::Play
+                    && !state.book.open
                     && !state.can_play_online()
                     && !state.can_enter_challenges()
                 {
                     return;
+                }
+                // The games of the open book come from somewhere else.
+                if state.reads(Chapter::Games) {
+                    state.replays.forget_visit();
                 }
                 let request = state.lobby.refresh();
                 dispatch(state, mailbox, request);

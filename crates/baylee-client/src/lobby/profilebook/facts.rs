@@ -4,6 +4,14 @@
 //! and never drawn as nought. What only the native account knows is told by
 //! `lobby::ranked_profile` ([`Told`]); the rest is the lobby's own.
 
+mod games;
+mod shelf;
+
+#[cfg(any(test, feature = "dev-control"))]
+pub(crate) use games::Chair;
+pub(crate) use games::{Line, Older, Recorded, Story};
+pub(crate) use shelf::{Collection, Filing, Moving, Shelf, Shown, Written};
+
 use crate::lobby::LobbyState;
 use crate::lobby::header::{self, activity};
 use crate::shellkit::header::Reach;
@@ -11,6 +19,8 @@ use baylee_client_core::awards::Awards;
 use baylee_client_core::i18n::Phrase;
 use baylee_client_core::lobby::DeckSummary;
 use baylee_client_core::lobby::home::News;
+use baylee_client_core::lobby::profilebook::Chapter;
+use baylee_client_core::lobby::profilebook::story::{Game, Seen};
 use baylee_client_core::lobby::shelf::{DeckArt, format_label};
 use baylee_client_core::lobby::strips::{self, Strip};
 use baylee_client_core::ranks::Profile;
@@ -80,6 +90,19 @@ pub(crate) struct Person {
     pub failed: bool,
 }
 
+/// The ranked games Central shows of a player, as far as they were read.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub(crate) struct Listed {
+    /// Newest first.
+    pub games: Vec<Game>,
+    /// There are older ones.
+    pub more: bool,
+    /// A page of them is on its way.
+    pub reading: bool,
+    /// The last one asked for did not come.
+    pub failed: bool,
+}
+
 /// What `lobby::ranked_profile` tells the book, on devices that have it.
 #[derive(Resource, Clone, PartialEq, Debug, Default)]
 pub(crate) struct Told {
@@ -88,6 +111,12 @@ pub(crate) struct Told {
     /// The player whose book lies over the page, and whether it is the
     /// reader's own.
     pub over: Option<(Person, bool)>,
+    /// What this device saw confirmed, with what names the replays.
+    pub seen: Vec<Seen>,
+    /// The reader's games at Central, and those of the player whose book lies
+    /// over the page. None where this Central shows none.
+    pub played: Option<Listed>,
+    pub visited: Option<Listed>,
     pub games: Vec<Played>,
     pub best: Best,
     pub streak: Option<usize>,
@@ -156,6 +185,13 @@ pub(crate) struct Facts {
     pub seasons: Vec<Season>,
     pub season: Option<(Id, Option<Profile>)>,
     pub position: Option<usize>,
+    /// The book lies over a room or a game: it is read, and nothing in it
+    /// leads away from there.
+    pub aside: bool,
+    /// The Decks and the Games chapters of the reader's own, and a visitor's
+    /// games.
+    pub shelf: Shelf,
+    pub story: Story,
 }
 
 impl Facts {
@@ -196,6 +232,58 @@ impl Facts {
             .collect();
         line.reverse();
         line
+    }
+}
+
+/// What is pointed at in the lists, by what it is known by: it stays pointed at
+/// wherever the filters and the order put it.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub(crate) struct Pointed {
+    deck: Option<String>,
+    game: Option<String>,
+}
+
+impl Pointed {
+    /// Where it stands in this chapter's list.
+    pub fn find(&self, facts: &Facts, chapter: Chapter) -> Option<usize> {
+        match chapter {
+            Chapter::Decks => {
+                let id = self.deck.as_deref()?;
+                if facts.whose == Whose::Other {
+                    facts.decks.iter().position(|deck| deck.name == id)
+                } else {
+                    facts.shelf.decks.iter().position(|deck| deck.id == id)
+                }
+            }
+            Chapter::Games => {
+                let key = self.game.as_deref()?;
+                facts.story.games.iter().position(|game| game.key == key)
+            }
+            _ => None,
+        }
+    }
+
+    /// Points at an entry of this chapter's list.
+    pub fn at(&mut self, facts: &Facts, chapter: Chapter, at: usize) {
+        match chapter {
+            Chapter::Decks if facts.whose == Whose::Other => {
+                self.deck = facts.decks.get(at).map(|deck| deck.name.clone());
+            }
+            Chapter::Decks => self.deck = facts.shelf.decks.get(at).map(|deck| deck.id.clone()),
+            Chapter::Games => self.game = facts.story.games.get(at).map(|game| game.key.clone()),
+            _ => {}
+        }
+    }
+
+    /// Keeps to its place where the pointed deck went: whoever deletes one
+    /// goes on with its neighbour.
+    pub fn follow(&mut self, was: &Facts, now: &Facts) {
+        let at = self.find(was, Chapter::Decks);
+        let gone = at.filter(|_| self.find(now, Chapter::Decks).is_none());
+        let fewer = was.shelf.house == now.shelf.house && now.shelf.total < was.shelf.total;
+        if let Some(at) = gone.filter(|_| fewer) {
+            self.at(now, Chapter::Decks, at.min(now.shelf.decks.len().saturating_sub(1)));
+        }
     }
 }
 
@@ -318,6 +406,7 @@ pub(crate) fn gather(
             decks: published(person.profile.as_ref(), lang),
             format: told.format,
             person: person.clone(),
+            story: games::visited(told.visited.as_ref(), lang),
             ..Facts::default()
         };
     }
@@ -338,6 +427,8 @@ pub(crate) fn gather(
         .next_deck()
         .and_then(|next| lobby.decks().iter().position(|d| d.id == next.id));
     let news = version.map(|version| News::Version(version.into()).text(lang));
+    let shelf = shelf::gather(state, told, prefs);
+    let story = games::own(state, told);
     let connected = !lobby.offline() && activity::reach(state) != Reach::Offline;
     if !connected || lobby.guest() {
         return Facts {
@@ -350,6 +441,8 @@ pub(crate) fn gather(
             next,
             waits,
             news,
+            shelf,
+            story,
             ..Facts::default()
         };
     }
@@ -377,6 +470,9 @@ pub(crate) fn gather(
         seasons: told.seasons.clone(),
         season: told.season.clone(),
         position: told.position,
+        aside: over.is_some(),
+        shelf,
+        story,
     }
 }
 

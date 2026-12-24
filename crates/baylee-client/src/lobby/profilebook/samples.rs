@@ -10,6 +10,8 @@ use baylee_client_core::ranks::api::{
     Award, AwardKind, Format, League, Rank, Record, Season, Standing, Track,
 };
 
+mod chapters;
+
 const fn rank(league: League, division: u8) -> Rank {
     Rank {
         league,
@@ -308,6 +310,9 @@ pub(crate) fn own() -> Facts {
             beaten: vec!["Mistral-01".into(), "Haiku-Hoch".into(), "Zephyr-03".into()],
         }),
         pins: page.awards.iter().take(3).cloned().collect(),
+        shelf: chapters::shelf(&shelf()),
+        story: chapters::story(Whose::Own, 34),
+        aside: false,
         decks: shelf(),
         next: Some(0),
         waits: Some("Your draft waits".into()),
@@ -320,6 +325,17 @@ pub(crate) fn own() -> Facts {
         ],
         season: None,
         position: Some(27),
+    }
+}
+
+/// The owner of eighty decks and two hundred games.
+pub(crate) fn veteran() -> Facts {
+    let decks = chapters::many(&shelf(), 80);
+    Facts {
+        shelf: chapters::shelf(&decks),
+        story: chapters::story(Whose::Own, 200),
+        decks,
+        ..own()
     }
 }
 
@@ -364,6 +380,7 @@ pub(crate) fn visitor() -> Facts {
             ..Person::default()
         },
         decks,
+        story: chapters::story(Whose::Other, 25),
         seasons: vec![
             season(3, Some(1_793_000_000)),
             season(2, Some(1_785_000_000)),
@@ -381,9 +398,19 @@ pub(crate) fn newcomer() -> Facts {
         awards: vec![],
         ai: None,
     };
+    let decks: Vec<Deck> = shelf()
+        .into_iter()
+        .skip(3)
+        .map(|d| Deck {
+            index: Some(0),
+            ..d
+        })
+        .collect();
     Facts {
         whose: Whose::Own,
         connected: true,
+        shelf: chapters::shelf(&decks),
+        story: chapters::story(Whose::Own, 0),
         handle: "Newly#0007".into(),
         name: "Newly".into(),
         tag: Some("#0007".into()),
@@ -394,14 +421,7 @@ pub(crate) fn newcomer() -> Facts {
             profile: Some(page),
             ..Person::default()
         },
-        decks: shelf()
-            .into_iter()
-            .skip(3)
-            .map(|d| Deck {
-                index: Some(0),
-                ..d
-            })
-            .collect(),
+        decks,
         next: Some(0),
         ..Facts::default()
     }
@@ -409,19 +429,22 @@ pub(crate) fn newcomer() -> Facts {
 
 /// Nobody's: a guest at a gateway, or somebody without one.
 pub(crate) fn nobody(connected: bool) -> Facts {
+    let decks: Vec<Deck> = shelf()
+        .into_iter()
+        .take(1)
+        .map(|deck| Deck {
+            rating: None,
+            ..deck
+        })
+        .collect();
     Facts {
         whose: Whose::Nobody,
         connected,
+        shelf: chapters::shelf(&decks),
+        story: chapters::story(Whose::Own, if connected { 3 } else { 0 }),
         name: "Guest".into(),
         tag: (!connected).then(|| "not connected".into()),
-        decks: shelf()
-            .into_iter()
-            .take(1)
-            .map(|deck| Deck {
-                rating: None,
-                ..deck
-            })
-            .collect(),
+        decks,
         next: Some(0),
         ..Facts::default()
     }
@@ -447,6 +470,7 @@ pub(crate) fn speak(facts: &mut Facts, lang: baylee_client_core::i18n::Lang) {
 pub(crate) fn named(name: &str) -> Option<Facts> {
     Some(match name {
         "own" => own(),
+        "many" => veteran(),
         "visitor" => visitor(),
         "new" => newcomer(),
         "guest" => nobody(true),

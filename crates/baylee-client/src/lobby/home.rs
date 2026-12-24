@@ -45,6 +45,7 @@ pub(super) use words::{Face, font_of};
 use super::play::StepPage;
 use super::{Field, Hub, LobbyState, Mailbox, Screen, dispatch};
 use baylee_client_core::lobby::home::{Fit, Says, Thing, View};
+use baylee_client_core::lobby::profilebook::Chapter;
 use baylee_client_core::lobby::strips;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
@@ -62,7 +63,7 @@ pub(crate) struct Home {
     pub(super) step: bool,
     /// Which of the paintings lies behind the page.
     pub(super) view: View,
-    /// Whether the opened guest book is in front.
+    /// Whether the opened book is in front.
     pub(super) book: bool,
     /// Whether the room of a table that waits for its players is.
     pub(super) room: bool,
@@ -127,26 +128,31 @@ pub(super) fn under_play(state: &LobbyState) -> bool {
     state.hub == Hub::Tables && at_the_table(state)
 }
 
-/// Whether the lobby's own pages are what is seen: no room, no settings, no
-/// deck's cards and no draft over them.
-fn at_the_table(state: &LobbyState) -> bool {
-    state.covered
-        && matches!(state.lobby.screen(), Screen::Table)
+/// Whether the lobby's own pages are what is seen: no room, no settings and no
+/// draft over them. There the own book opens as one of them.
+pub(super) fn takes_the_book(state: &LobbyState) -> bool {
+    matches!(state.lobby.screen(), Screen::Table)
         && (state.room_away || !strips::in_the_room(&state.lobby, false))
         && !state.settings_open()
-        && !state.library_open()
         && state.planes.is_none()
         && !state.draft.visible(state)
 }
 
-/// Whether the opened guest book is in front.
-pub(super) fn in_book(state: &LobbyState) -> bool {
-    state.book.open && state.hub == Hub::Play && at_the_table(state)
+/// The same in a window the home covers, with no deck's history over it.
+fn at_the_table(state: &LobbyState) -> bool {
+    state.covered && takes_the_book(state) && !state.library_open()
 }
 
-/// Whether a page that was opened from the guest book is in front.
-pub(super) fn under_book(state: &LobbyState) -> bool {
-    state.book.open && matches!(state.hub, Hub::Decks | Hub::Replays) && at_the_table(state)
+/// Whether the reader's own book is in front: in the home's picture, or as the
+/// page itself in a window the home does not cover. A deck's history lies over
+/// it and it stays written below.
+pub(super) fn reads_the_book(state: &LobbyState) -> bool {
+    state.book.open && state.hub == Hub::Play && takes_the_book(state)
+}
+
+/// Whether the book lies open in the home's picture.
+pub(super) fn in_book(state: &LobbyState) -> bool {
+    state.covered && reads_the_book(state)
 }
 
 /// Whether one of the paintings is in front, with nothing of the panels'.
@@ -154,31 +160,51 @@ pub(crate) fn painted(state: &LobbyState) -> bool {
     in_front(state) || in_step(state) || in_book(state)
 }
 
-/// Whether the guest book stays open behind what is in front now.
+/// Whether the book stays open behind what is in front now: whoever leaves the
+/// editor or a replay comes back to the leaf they went from.
 fn keeps_the_book(state: &LobbyState) -> bool {
-    state.covered
-        && matches!(state.lobby.screen(), Screen::Table | Screen::Build)
-        && matches!(state.hub, Hub::Play | Hub::Decks | Hub::Replays)
+    matches!(
+        state.lobby.screen(),
+        Screen::Table | Screen::Build | Screen::Replay(_)
+    ) && state.hub == Hub::Play
         && (state.room_away || !strips::in_the_room(&state.lobby, false))
 }
 
 /// What a press that belongs to the book does.
-pub(super) fn on_the_book(press: BookPress, state: &mut LobbyState) {
+pub(super) fn on_the_book(press: BookPress, state: &mut LobbyState, mailbox: &Mailbox) {
+    let was = state.book.open.then_some(state.book.chapter);
     match press {
-        BookPress::Open => {
-            state.planes = None;
-            state.hub = Hub::Play;
-            state.book.open = true;
-        }
+        BookPress::Open => state.read_book(Chapter::Overview),
+        BookPress::Chapter(chapter) => state.read_book(chapter),
         BookPress::News => super::table_settings::open_at(
             state,
             baylee_client_core::settings_map::Section::Updates,
         ),
     }
+    if state.book.open {
+        // The home of an account without a gateway has a library and no table.
+        state.ensure_central_lobby(mailbox);
+        if was != Some(state.book.chapter) {
+            read_again(state, mailbox);
+        }
+    }
+}
+
+/// A chapter that was just opened is read anew: a deck saved on another device
+/// and a game just played stand in it without signing in again.
+pub(super) fn read_again(state: &mut LobbyState, mailbox: &Mailbox) {
+    match state.book.chapter {
+        Chapter::Decks => {
+            let request = state.lobby.refresh();
+            dispatch(state, mailbox, request);
+        }
+        Chapter::Games => state.replays.forget_visit(),
+        _ => {}
+    }
 }
 
 /// The painting behind the page: whatever Play's step leads to stays at the
-/// table from close, and what the guest book leads to over the book.
+/// table from close, and what the book leads to over the book.
 pub(crate) fn view_of(state: &LobbyState) -> View {
     if in_the_room(state) || state.covered && state.hub == Hub::Tables {
         View::Close
@@ -199,10 +225,10 @@ fn in_the_room(state: &LobbyState) -> bool {
 /// own pages, with nothing open on it and no caret in a field. Challenges,
 /// the Tower and Ranked answer their own Escape.
 fn escapes(state: &LobbyState) -> bool {
-    state.covered
+    (state.covered || state.book.open)
         && !in_front(state)
         && matches!(state.lobby.screen(), Screen::Table)
-        && (matches!(state.hub, Hub::Tables | Hub::Decks | Hub::Replays) || in_book(state))
+        && (state.hub == Hub::Tables || reads_the_book(state))
         && (state.room_away || !strips::in_the_room(&state.lobby, false))
         && !state.settings_open()
         && !state.library_open()
@@ -211,8 +237,8 @@ fn escapes(state: &LobbyState) -> bool {
         && !(state.lobby.typing_here() && super::keyboard::field_drawn(state))
 }
 
-/// Back to the home from a page that is one of its places, and to Play's
-/// step or the guest book from one that hangs on it. Says whether there was
+/// Back to the home from a page that is one of its places, to Play's step from
+/// one that hangs on it, and through the book's leaves. Says whether there was
 /// a way back to take.
 pub(super) fn come_back(state: &mut LobbyState) -> bool {
     if !escapes(state) {

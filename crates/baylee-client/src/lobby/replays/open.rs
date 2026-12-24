@@ -130,7 +130,7 @@ pub(in crate::lobby) fn open_replay(
         }
         Err(what) => {
             state.lobby.leave_replay();
-            state.hub = Hub::Replays;
+            state.read_book(Chapter::Games);
             let why = ReplayPhrase::Failed.fill(lang, &[&what]);
             state.lobby.say(why);
         }

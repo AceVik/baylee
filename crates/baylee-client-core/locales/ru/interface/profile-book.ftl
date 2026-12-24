@@ -102,3 +102,12 @@ BookMarkLost = П
 BookMarkDrawn = Н
 BookLobby = Лобби
 BookClose = Закрыть книгу
+
+# The Games chapter. An opponent whose name is not told.
+BookSomebody = игрок
+# Under a visitor's list.
+BookOnlyRanked = Обычных и закрытых столов в этой книге нет.
+BookStoryBegins = Партий пока нет. Эта история начнётся с первой.
+BookGamesFailed = Не удалось прочитать партии.
+# Arguments: name
+BookProfileOf = Открыть книгу игрока { $name }

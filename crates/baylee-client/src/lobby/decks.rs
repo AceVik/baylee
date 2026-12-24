@@ -1,18 +1,12 @@
-//! The Decks screen (the shell design, `DESIGN-v5.md` §6; WP3): the
-//! player's shelf and the house decks in one centred grid of tiles, the
-//! history of a deck in a sheet over it, a house deck's cards in another.
+//! The player's decks and the decks the project publishes: what the book's
+//! Decks chapter remembers (`profilebook::shelf` writes it), and what a press
+//! on one of them does.
 //!
-//! - A tile pictures its deck with Scryfall's `art_crop` and credits the
-//!   artist under it. A placeholder reserves the same space until the
-//!   artist is known (`shelf::DeckArt`).
-//! - Its primary is **Use for next game** (S-5); the next game's own tile
-//!   has none and offers Edit. `⋯` holds Duplicate · History… · Favourite ·
-//!   Delete. Delete takes the deck off the shelf at once and sends nothing
-//!   until its Undo toast has run out, the screen changes, the player signs
-//!   out or the client closes (S-10).
-//! - The grid is `minmax(304 × factor, 1fr)` over the body: four tiles a row
-//!   at 1920, three at 1180, two narrower; two on a phone, where the
-//!   toolbar is one 44-px row (M4-6).
+//! - Delete takes the deck off the shelf at once and sends nothing until its
+//!   Undo has run out, the chapter is left, the player signs out or the client
+//!   closes (S-10, [`undo`]).
+//! - A deck's history (`super::history`) and a house deck's cards
+//!   ([`preview`]) are sheets over the book ([`sheets`]).
 
 mod filter;
 mod import;
@@ -31,23 +25,21 @@ pub(in crate::lobby) use preview::spawn_preview_section_container;
 pub(super) use undo::flush_on_exit;
 pub(super) use undo::undo_clock;
 
-use filter::{filtered_house_indices, filtered_mine_indices};
+pub(in crate::lobby) use filter::{filtered_house_indices, filtered_mine_indices};
 use preview::preview_sheet;
 
-use super::menus::{self, ShellMenu};
 use super::orders;
 use super::parts;
 use super::press::Cx;
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
-use crate::deck_frame::rank_tier_ink;
 use crate::shellkit::controls::{self, Kit, Live, Weight};
 use crate::shellkit::surfaces::{self, SheetWidth};
-use crate::shellkit::{Frame as ShellFrame, Role, px_fixed, tokens};
+use crate::shellkit::{px_fixed, tokens};
 use client_core::lobby::library::{AfterCopy, Compare, Page};
 use client_core::lobby::shelf::{self, Sort};
 
-/// The screen's two tabs.
+/// The shelf's two halves.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(crate) enum DecksTab {
     /// The player's own decks.
@@ -57,54 +49,50 @@ pub(crate) enum DecksTab {
     House,
 }
 
-/// How the Decks shelf is presented on both tabs (`Meine Decks` & `Haus-Decks`).
+/// How a deck's cards are laid out in a sheet.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(crate) enum DecksView {
-    /// Rich visual gallery cards with art banner, commander subtitle, badges, and actions.
+    /// A wrapping grid of pictures.
     #[default]
     Gallery,
-    /// Full-width horizontal rows with inline metadata and quick actions.
+    /// One row a card.
     List,
-    /// High-density multi-column compact cards for large collections.
+    /// Two dense columns.
     Compact,
 }
 
-/// What the Decks screen remembers between rebuilds that the lobby's model
-/// does not: the tab, the sort, a house deck being looked at, the history
-/// sheet's choices. Presses write it; nothing else does.
+/// What the shelf remembers that the lobby's model does not: its half, its
+/// order and filters, a house deck being looked at, the history sheet's
+/// choices. Presses write it; nothing else does.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[allow(clippy::struct_excessive_bools)] // independent filter toggles on the shelf
 pub(crate) struct DecksUi {
-    /// Which tab is up.
+    /// Which half is shown.
     pub(crate) tab: DecksTab,
     /// The shelf's order.
     pub(crate) sort: Sort,
-    /// How the shelf is displayed (gallery tiles, list rows, or compact grid).
-    pub(crate) view: DecksView,
     /// Same identity mask as the picker, with independent shelf state.
     pub(crate) colors: u8,
-    /// Show only starred/favourite decks (`Meine Decks`).
+    /// Only starred decks of the player's own.
     pub(crate) favourites_only: bool,
     /// Personal folders, tags and adaptive collection filter.
     pub(crate) filing: organizer::Filing,
-    /// Show only decks with 0 unplayable/blocked cards.
+    /// Only decks with no unplayable or blocked card.
     pub(crate) playable_only: bool,
     /// The house deck whose cards the preview sheet shows.
     pub(crate) preview: Option<usize>,
-    /// Whether the Vorlagen preview sheet omits type grouping (`false` = grouped by type).
+    /// Whether that sheet leaves out the headings of the card types.
     pub(crate) preview_ungrouped: bool,
-    /// How the Vorlagen preview sheet displays its cards (`List`, `Gallery` grid, `Compact`).
+    /// How that sheet lays its cards out.
     pub(crate) preview_view: DecksView,
     /// The history sheet lists every card, not only what changed.
     pub(crate) show_all: bool,
-    /// The format filter index into `DECK_FORMATS`.
+    /// The format filter's place in `DECK_FORMATS`.
     pub(crate) format: Option<u8>,
-    /// On a phone, the search box stands over the tabs.
-    pub(crate) searching: bool,
 }
 
 impl DecksUi {
-    /// Whether any quick filter on the Decks shelf is currently active.
+    /// Whether a filter leaves any deck out.
     pub(crate) fn has_active_filters(&self) -> bool {
         self.colors != 0
             || self.format.is_some()
@@ -113,7 +101,7 @@ impl DecksUi {
             || self.playable_only
     }
 
-    /// Resets all quick filter chips on the Decks shelf.
+    /// Takes every filter off.
     pub(crate) fn clear_filters(&mut self) {
         self.colors = 0;
         self.format = None;
@@ -155,7 +143,7 @@ pub(crate) enum UndoKind {
 /// How long an Undo is offered (§2.4: a toast's 6 s).
 pub(crate) const UNDO_SECS: f32 = 6.0;
 
-/// A control of the Decks screen.
+/// A control of the shelf.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum DecksPress {
     /// Manage folders, tags and smart collections.
@@ -164,8 +152,6 @@ pub(crate) enum DecksPress {
     Tab(DecksTab),
     /// Order the shelf.
     Sort(Sort),
-    /// The phone's search icon: the box over the tabs.
-    OpenSearch,
     /// Open the builder on it.
     Edit(usize),
     /// A copy of it, kept on the shelf.
@@ -217,8 +203,6 @@ pub(crate) enum DecksPress {
     KeepEdits,
     /// Over the builder: discard the unsaved edits and restore.
     DiscardAndRestore,
-    /// Switch the shelf's view mode (Gallery, List, Compact).
-    SetView(DecksView),
     /// Toggle a colour in the colour-identity filter (`W`, `U`, `B`, `R`, `G`, `C`).
     ToggleColor(u8),
     /// Toggle showing only favourite decks.
@@ -229,1763 +213,37 @@ pub(crate) enum DecksPress {
     ClearFilters,
     /// Clear only the deck search text box.
     ClearSearch,
+    /// Open deck `i` with the caret on its name.
+    Rename(usize),
 }
 
-/// All play modes / formats selectable in the Decks format dropdown:
-/// `(wire_id, icon, label)`.
-pub(crate) const DECK_FORMATS: [(&str, char, Phrase); 9] = [
-    ("commander", '\u{f521}', Phrase::PlayFormatCommander),
-    (
-        "highlander",
-        '\u{f3ed}',
-        Phrase::PlayFormatEuropeanHighlander,
-    ),
-    ("standard", '\u{f005}', Phrase::PlayFormatStandard),
-    ("pioneer", '\u{f14e}', Phrase::PlayFormatPioneer),
-    ("modern", '\u{f0e7}', Phrase::PlayFormatModern),
-    ("legacy", '\u{f02d}', Phrase::PlayFormatLegacy),
-    ("vintage", '\u{f51f}', Phrase::PlayFormatVintage),
-    ("pauper", '\u{f51e}', Phrase::PlayFormatPauper),
-    ("freeform", '\u{f534}', Phrase::FormatFreeform),
+/// The formats the shelf can be filtered by: the wire's word and the name.
+pub(crate) const DECK_FORMATS: [(&str, Phrase); 9] = [
+    ("commander", Phrase::PlayFormatCommander),
+    ("highlander", Phrase::PlayFormatEuropeanHighlander),
+    ("standard", Phrase::PlayFormatStandard),
+    ("pioneer", Phrase::PlayFormatPioneer),
+    ("modern", Phrase::PlayFormatModern),
+    ("legacy", Phrase::PlayFormatLegacy),
+    ("vintage", Phrase::PlayFormatVintage),
+    ("pauper", Phrase::PlayFormatPauper),
+    ("freeform", Phrase::FormatFreeform),
 ];
 
-/// Returns the localized name and icon for a format index (`None` = Alle Formate).
-fn format_filter_display(lang: Lang, format: Option<u8>) -> (char, &'static str) {
-    if let Some((_, icon, label)) = format.and_then(|i| DECK_FORMATS.get(usize::from(i))) {
-        (*icon, label.text(lang))
-    } else {
-        ('\u{f0b0}', Phrase::DecksAllFormats.text(lang))
-    }
-}
-
-/// Draws the Decks screen under the header.
-#[allow(clippy::too_many_lines)] // one screen, read top to bottom
-pub(super) fn draw(
+/// What lies over the book: a deck's history, or a house deck's cards.
+pub(super) fn sheets(
     commands: &mut Commands,
     root: Entity,
     state: &LobbyState,
-    prefs: &baylee_client_core::prefs::Preferences,
-    metrics: Metrics,
     kit: Kit,
     scrolled: &Scrolled,
 ) {
-    let lobby = &state.lobby;
-    let lang = lobby.lang();
-    let ui = &state.decks;
-    let body = commands
-        .spawn((
-            super::PageBody::Decks,
-            Node {
-                width: percent(100),
-                flex_grow: 1.0,
-                min_height: px(0),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                padding: UiRect::all(px_fixed(kit.m.body)),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(root).add_child(body);
-    let panel = commands
-        .spawn((
-            Role::Panel,
-            Node {
-                width: percent(100),
-                max_width: px_fixed(if kit.m.frame == ShellFrame::Vast {
-                    kit.m.collection_max
-                } else {
-                    kit.m.body_max
-                }),
-                flex_grow: 1.0,
-                min_height: px(0),
-                flex_direction: FlexDirection::Column,
-                padding: UiRect::all(px_fixed(kit.m.pad)),
-                row_gap: px_fixed(kit.m.gap),
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PANEL)),
-                ..default()
-            },
-            crate::shellkit::glass::pane(crate::shellkit::glass::Density::Reading),
-        ))
-        .id();
-    commands.entity(body).add_child(panel);
-
-    let (sort_anchor, mut format_anchor) = toolbar(commands, panel, state, metrics, kit);
-    if kit.m.frame != ShellFrame::Phone {
-        format_anchor = Some(filter_strip(commands, panel, state, prefs, kit));
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    if ui.tab == DecksTab::Mine && state.has_central_account() {
-        migration::draw(commands, panel, state, kit);
-    }
-    // Where an account looks for the decks it knows from the desktop: these are
-    // the gateway's, and the others stay closed to a page (`websign`).
-    #[cfg(target_arch = "wasm32")]
-    if ui.tab == DecksTab::Mine && lobby.central_bound() {
-        let said = surfaces::prose(commands, kit, Phrase::WebDecks.text(lang), true);
-        commands.entity(panel).add_child(said);
-    }
-
-    // What went wrong last, in the panel: a library failure with its retry.
-    if let Some(error) = lobby.library().error.as_deref() {
-        let retry = controls::button_with_icon(
-            commands,
-            kit,
-            crate::hud::glyph::REFRESH,
-            Phrase::ShellRetry.text(lang),
-            Weight::Secondary,
-            Live::Yes,
-            None,
-            Press::Decks(DecksPress::Retry),
-        );
-        let line = crate::shellkit::states::error_line(commands, kit, error, retry);
-        commands.entity(panel).add_child(line);
-    }
-
-    let scroll = commands
-        .spawn((
-            Role::Scroll,
-            Pickable::default(),
-            Node {
-                width: percent(100),
-                flex_grow: 1.0,
-                min_height: px(0),
-                flex_direction: FlexDirection::Column,
-                row_gap: px_fixed(kit.m.gap),
-                overflow: Overflow::scroll_y(),
-                ..default()
-            },
-            Scrollable(List::Library),
-            ScrollPosition(Vec2::new(0.0, scrolled.get(List::Library))),
-        ))
-        .id();
-    super::scrollbars::attach_when_needed(
-        commands,
-        panel,
-        scroll,
-        kit.m.frame == ShellFrame::Phone,
-    );
-    if ui.tab == DecksTab::Mine {
-        organizer::panel(commands, scroll, state, prefs, kit);
-    }
-    let grid = grid(commands, kit, ui.view);
-    commands.entity(scroll).add_child(grid);
-
-    match ui.tab {
-        DecksTab::Mine => mine(commands, root, grid, scroll, state, prefs, kit),
-        DecksTab::House => house(commands, root, grid, scroll, state, kit),
-    }
-
-    let hints = match ui.tab {
-        DecksTab::Mine => vec![
-            ("/", Phrase::ShellKeySearch.text(lang)),
-            ("Enter", Phrase::ShellEdit.text(lang)),
-            ("e", Phrase::ShellEdit.text(lang)),
-        ],
-        DecksTab::House => vec![
-            ("/", Phrase::ShellKeySearch.text(lang)),
-            ("Enter", Phrase::HousePreview.text(lang)),
-        ],
-    };
-    if let Some(hint) = parts::key_hint(commands, kit, &hints) {
-        commands.entity(body).add_child(hint);
-        commands
-            .entity(hint)
-            .entry::<Node>()
-            .and_modify(|mut n| n.margin = UiRect::top(px(8)));
-    }
-
-    // Open sort or format dropdown menu, anchored to its button.
-    if state.menu == Some(ShellMenu::DeckSort)
-        && let Some(anchor) = sort_anchor
-    {
-        let items: Vec<_> = Sort::ALL
-            .into_iter()
-            .map(|sort| {
-                menus::item(
-                    sort.phrase().text(lang),
-                    Press::Decks(DecksPress::Sort(sort)),
-                )
-            })
-            .collect();
-        menus::draw(commands, root, kit, anchor, items);
-    }
-    if state.menu == Some(ShellMenu::DeckFormat)
-        && let Some(anchor) = format_anchor
-    {
-        let all_label = Phrase::DecksAllFormats.text(lang);
-        let mut items = Vec::with_capacity(DECK_FORMATS.len() + 1);
-        items.push(menus::item(
-            all_label,
-            Press::Decks(DecksPress::Format(u8::MAX)),
-        ));
-        for (i, (_, _, label)) in DECK_FORMATS.iter().enumerate() {
-            let at = u8::try_from(i).unwrap_or(0);
-            items.push(menus::item(
-                label.text(lang),
-                Press::Decks(DecksPress::Format(at)),
-            ));
-        }
-        menus::draw(commands, root, kit, anchor, items);
-    }
-
-    if ui.preview.is_some() && ui.tab == DecksTab::House {
+    if state.decks.preview.is_some() && state.decks.tab == DecksTab::House {
         preview_sheet(commands, root, state, kit, scrolled);
-    } else if matches!(lobby.library().page, Some(Page::History(_))) {
+    } else if matches!(state.lobby.library().page, Some(Page::History(_))) {
         super::history::sheet(commands, root, state, kit);
     }
 }
-
-/// The crown before a deck's commanders, in the icon face.
-const CROWN: char = '\u{f521}';
-/// The cup before a deck's record, in the icon face.
-const CUP: char = '\u{f091}';
-
-/// The tile's picture, with the deck's hover preview nowhere on it, and its
-/// credit as a line of its own: `(picture, credit)`.
-fn tile_art(
-    commands: &mut Commands,
-    kit: Kit,
-    lang: Lang,
-    look: &TileLook,
-    width: f32,
-) -> (Entity, Entity) {
-    let credit = commands
-        .spawn((
-            Node {
-                min_width: px_fixed(0.0),
-                height: parts::credit_height(kit),
-                flex_shrink: 0.0,
-                max_width: percent(100),
-                align_items: AlignItems::Center,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let picture = if let Some(art) = &look.art {
-        let label = parts::art_credit(commands, kit, lang, art);
-        commands.entity(credit).add_child(label);
-        parts::art_picture(commands, kit, art, width)
-    } else {
-        // The illustration and credit arrive together. Reserving the exact
-        // crop ahead of time keeps adjacent tiles and the scroll offset still.
-        crate::lobby::deck_picker::cover(
-            commands,
-            kit,
-            width,
-            look.identity,
-            look.crowned,
-            look.format == baylee_cards::formats::HIGHLANDER,
-        )
-    };
-    (picture, credit)
-}
-
-/// A deck tile's minimum width at the default step, before the big-screen scale.
-pub(super) const TILE_WIDTH: f32 = 304.0;
-
-/// The container the tiles or rows flow into, shaped for `view`.
-/// Uses `minmax(px(track_width), 1fr)` with `AutoFill` so tiles in a row
-/// symmetrically fill the full width of the shelf while keeping single tiles
-/// constrained to one column track.
-fn grid(commands: &mut Commands, kit: Kit, view: DecksView) -> Entity {
-    if view == DecksView::List && kit.m.frame != ShellFrame::Phone {
-        return commands
-            .spawn((
-                Node {
-                    display: Display::Flex,
-                    width: percent(100),
-                    flex_direction: FlexDirection::Column,
-                    row_gap: kit.m.px(10.0),
-                    align_items: AlignItems::Stretch,
-                    flex_shrink: 0.0,
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-    }
-    let track_width = match view {
-        DecksView::Compact => 256.0,
-        DecksView::Gallery | DecksView::List => TILE_WIDTH,
-    };
-    let vast = kit.m.frame == ShellFrame::Vast;
-    let columns = if kit.m.frame == ShellFrame::Phone {
-        vec![RepeatedGridTrack::flex(2, 1.0)]
-    } else if vast {
-        // Fixed tracks, as many as fit, the unused ones collapsed and the
-        // rest centred: on a 2560 window a short shelf stands in the middle
-        // of its panel, not in its top-left corner (the 4K pass, beta.7;
-        // `baylee-tools shell check centred`). The `1fr` tracks below took
-        // this with them on 05.11.2026.
-        vec![RepeatedGridTrack::px(
-            GridTrackRepetition::AutoFit,
-            kit.m.scaled(track_width),
-        )]
-    } else {
-        vec![RepeatedGridTrack::minmax(
-            GridTrackRepetition::AutoFill,
-            MinTrackSizingFunction::Px(kit.m.scaled(track_width)),
-            MaxTrackSizingFunction::Fraction(1.0),
-        )]
-    };
-    commands
-        .spawn((
-            Node {
-                display: Display::Grid,
-                width: percent(100),
-                grid_template_columns: columns,
-                justify_content: if vast {
-                    JustifyContent::Center
-                } else {
-                    JustifyContent::Default
-                },
-                column_gap: px_fixed(kit.m.gap),
-                row_gap: px_fixed(kit.m.gap),
-                align_items: AlignItems::Stretch,
-                flex_shrink: 0.0,
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id()
-}
-
-/// The toolbar: tabs, search, view switcher, sort, New deck, Import. Answers
-/// `(sort_anchor, format_anchor)`.
-#[allow(clippy::too_many_lines)] // one row of controls, read left to right
-fn toolbar(
-    commands: &mut Commands,
-    panel: Entity,
-    state: &LobbyState,
-    _metrics: Metrics,
-    kit: Kit,
-) -> (Option<Entity>, Option<Entity>) {
-    let lobby = &state.lobby;
-    let lang = lobby.lang();
-    let ui = &state.decks;
-    let phone = kit.m.frame == ShellFrame::Phone;
-    let bar = parts::row(commands, kit, true);
-    commands
-        .entity(bar)
-        .entry::<Node>()
-        .and_modify(move |mut n| {
-            n.width = percent(100);
-            n.min_height = px_fixed(if phone { 44.0 } else { kit.m.control });
-            n.flex_shrink = 0.0;
-        });
-    commands.entity(panel).add_child(bar);
-    let mine = lobby
-        .decks()
-        .len()
-        .saturating_sub(usize::from(lobby.staged_delete().is_some()));
-    let house_count = lobby.library().house.len();
-    let typing = lobby.focus() == Field::DeckSearch && lobby.typing_here();
-    if !(phone && (ui.searching || typing)) {
-        let tabs = controls::tabs(
-            commands,
-            kit,
-            &[
-                (
-                    Phrase::ShellMyDecks.text(lang),
-                    Some(u32::try_from(mine).unwrap_or(u32::MAX)),
-                ),
-                (
-                    Phrase::ShellHouseDecks.text(lang),
-                    (house_count > 0).then(|| u32::try_from(house_count).unwrap_or(u32::MAX)),
-                ),
-            ],
-            usize::from(ui.tab == DecksTab::House),
-            |i| {
-                Press::Decks(DecksPress::Tab(if i == 0 {
-                    DecksTab::Mine
-                } else {
-                    DecksTab::House
-                }))
-            },
-        );
-        orders::items_of(commands, tabs, &orders::DECKS, "tabs");
-        commands.entity(bar).add_child(tabs);
-    }
-    let gap = parts::grow(commands);
-    commands.entity(bar).add_child(gap);
-    if phone && !ui.searching && !typing {
-        let glass = parts::icon_button(
-            commands,
-            kit,
-            crate::hud::glyph::MAGNIFIER,
-            Press::Decks(DecksPress::OpenSearch),
-        );
-        orders::stop(commands, glass, &orders::DECKS, "search");
-        commands.entity(bar).add_child(glass);
-    } else {
-        let hunt = commands
-            .spawn((
-                // A wrapping row breaks before it shrinks anything, so the
-                // box asks for its least useful width and grows into what
-                // the row has left: at 1280 its full 280 put Import alone
-                // on a second line.
-                Node {
-                    flex_basis: kit.m.px(if phone { 240.0 } else { 190.0 }),
-                    flex_grow: 1.0,
-                    max_width: kit.m.px(if phone { 240.0 } else { 280.0 }),
-                    flex_shrink: 1.0,
-                    min_width: px(120),
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        let typed = !lobby.field(Field::DeckSearch).is_empty();
-        let field = super::field::text_field_hinted(
-            commands,
-            kit.fonts,
-            super::front::faces::field_metrics(kit),
-            "",
-            &FieldLook {
-                buffer: lobby.buffer(Field::DeckSearch),
-                focused: typing,
-                mask: None,
-                press: Press::Shared(SharedPress::Focus(Field::DeckSearch)),
-                lead: Some(crate::hud::glyph::MAGNIFIER),
-                hint: Some(Phrase::DecksSearchHint.text(lang)),
-                tail: typed.then_some(FieldTail {
-                    glyph: crate::hud::glyph::CLOSE,
-                    press: Press::Decks(DecksPress::ClearSearch),
-                    lit: false,
-                }),
-            },
-            None,
-            Some(Phrase::FilterClear.text(lang)),
-        );
-        orders::field(commands, field, &orders::DECKS, "search");
-        commands.entity(hunt).add_child(field);
-        commands.entity(bar).add_child(hunt);
-    }
-    if !phone {
-        let views = view_switcher(commands, kit, lang, ui.view);
-        commands.entity(bar).add_child(views);
-    }
-    let mut sort_anchor = None;
-    let mut format_anchor = None;
-    if phone && ui.tab == DecksTab::Mine {
-        organizer::opener(commands, bar, kit, state);
-    }
-    if phone {
-        let (_, fmt_label) = format_filter_display(lang, ui.format);
-        let fmt_btn = parts::menu_button_open(
-            commands,
-            kit,
-            fmt_label,
-            Weight::Ghost,
-            state.menu == Some(ShellMenu::DeckFormat),
-            Press::Shared(SharedPress::OpenMenu(ShellMenu::DeckFormat)),
-        );
-        orders::item(commands, fmt_btn, &orders::DECKS, "formats", 0);
-        format_anchor = Some(fmt_btn);
-        commands.entity(bar).add_child(fmt_btn);
-    }
-    if ui.tab == DecksTab::Mine {
-        let label = Phrase::DecksSortBy.fill(lang, &[ui.sort.phrase().text(lang)]);
-        let sort = if phone {
-            parts::icon_button(
-                commands,
-                kit,
-                parts::ELLIPSIS,
-                Press::Shared(SharedPress::OpenMenu(ShellMenu::DeckSort)),
-            )
-        } else {
-            parts::menu_button_open(
-                commands,
-                kit,
-                &label,
-                Weight::Ghost,
-                state.menu == Some(ShellMenu::DeckSort),
-                Press::Shared(SharedPress::OpenMenu(ShellMenu::DeckSort)),
-            )
-        };
-        orders::stop(commands, sort, &orders::DECKS, "sort");
-        sort_anchor = Some(sort);
-        let new = controls::button_with_icon(
-            commands,
-            kit,
-            crate::hud::glyph::PLUS,
-            Phrase::NewDeckShort.text(lang),
-            Weight::Primary,
-            Live::Yes,
-            Some("n"),
-            Press::Decks(DecksPress::NewDeck),
-        );
-        commands.entity(new).insert(super::hint::HoverHint(
-            Phrase::NewDeck.text(lang).to_string(),
-        ));
-        let import = controls::button_with_icon(
-            commands,
-            kit,
-            crate::hud::glyph::DOWNLOAD,
-            Phrase::ImportDeck.text(lang),
-            Weight::Secondary,
-            Live::Yes,
-            None,
-            Press::Decks(DecksPress::Import),
-        );
-        commands.entity(import).insert(super::hint::HoverHint(
-            Phrase::ImportDeck.text(lang).to_string(),
-        ));
-        orders::stop(commands, new, &orders::DECKS, "new");
-        orders::stop(commands, import, &orders::DECKS, "import");
-        // Sort, New deck and Import go to the next line together where the
-        // row is too short for them, and stand at its right end there:
-        // never one of them alone under the tabs.
-        let deeds = commands
-            .spawn((
-                Node {
-                    align_items: AlignItems::Center,
-                    column_gap: px_fixed(kit.m.gap),
-                    margin: UiRect::left(Val::Auto),
-                    flex_shrink: 0.0,
-                    ..default()
-                },
-                Pickable::IGNORE,
-            ))
-            .id();
-        if phone {
-            // A phone's one row keeps wrapping them one by one.
-            commands.entity(deeds).despawn();
-            commands.entity(bar).add_children(&[sort, new, import]);
-        } else {
-            commands.entity(deeds).add_children(&[sort, new, import]);
-            commands.entity(bar).add_child(deeds);
-        }
-    }
-    (sort_anchor, format_anchor)
-}
-
-/// Unified 3-option segmented view-mode switcher (`Gallery`, `List`, `Compact`).
-fn view_switcher(commands: &mut Commands, kit: Kit, lang: Lang, current: DecksView) -> Entity {
-    let modes = [DecksView::Gallery, DecksView::List, DecksView::Compact];
-    let active = modes.iter().position(|&m| m == current).unwrap_or(0);
-    controls::segmented_icons(
-        commands,
-        kit,
-        &[
-            ('\u{f009}', Phrase::DecksViewGallery.text(lang)),
-            ('\u{f03a}', Phrase::DecksViewList.text(lang)),
-            ('\u{f00a}', Phrase::DecksViewCompactGrid.text(lang)),
-        ],
-        active,
-        |i| Press::Decks(DecksPress::SetView(modes[i])),
-    )
-}
-
-/// Secondary `QoL` filter & status strip on desktop: colour-identity filter pips,
-/// unified format dropdown with icon, Favourites / Playable toggles, filter reset,
-/// and collection count summary. Answers the format dropdown's anchor entity.
-#[allow(clippy::too_many_lines)]
-fn filter_strip(
-    commands: &mut Commands,
-    panel: Entity,
-    state: &LobbyState,
-    prefs: &baylee_client_core::prefs::Preferences,
-    kit: Kit,
-) -> Entity {
-    let lobby = &state.lobby;
-    let lang = lobby.lang();
-    let ui = &state.decks;
-    let strip = commands
-        .spawn((
-            Node {
-                width: percent(100),
-                min_height: kit.m.px(36.0),
-                padding: UiRect::axes(kit.m.px(10.0), kit.m.px(4.0)),
-                column_gap: kit.m.px(8.0),
-                row_gap: kit.m.px(6.0),
-                align_items: AlignItems::Center,
-                flex_wrap: FlexWrap::Wrap,
-                flex_shrink: 0.0,
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_CONTROL)),
-                ..default()
-            },
-            BackgroundColor(tokens::CONTROL.with_alpha(0.38)),
-            BorderColor::all(tokens::BORDER.with_alpha(0.65)),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(panel).add_child(strip);
-
-    let pip_row = deck_picker::color_filters(commands, kit, ui.colors, false, |bit| {
-        Press::Decks(DecksPress::ToggleColor(bit))
-    });
-    commands.entity(strip).add_child(pip_row);
-
-    // Unified Format filter dropdown button with icon + caret
-    let (fmt_icon, fmt_label) = format_filter_display(lang, ui.format);
-    let format_btn = format_dropdown_pill(
-        commands,
-        kit,
-        fmt_icon,
-        fmt_label,
-        ui.format.is_some(),
-        Press::Shared(SharedPress::OpenMenu(ShellMenu::DeckFormat)),
-    );
-    orders::item(commands, format_btn, &orders::DECKS, "formats", 0);
-    commands.entity(strip).add_child(format_btn);
-
-    if ui.tab == DecksTab::Mine {
-        organizer::opener(commands, strip, kit, state);
-        let fav_label = Phrase::DecksFavouritesFilter.text(lang);
-        let fav_chip = quick_filter_pill(
-            commands,
-            kit,
-            Some(parts::STAR),
-            fav_label,
-            ui.favourites_only,
-            Press::Decks(DecksPress::ToggleFavouritesOnly),
-        );
-        commands.entity(strip).add_child(fav_chip);
-    }
-
-    let playable_label = Phrase::DecksPlayableFilter.text(lang);
-    let playable_chip = quick_filter_pill(
-        commands,
-        kit,
-        Some('\u{f00c}'),
-        playable_label,
-        ui.playable_only,
-        Press::Decks(DecksPress::TogglePlayableOnly),
-    );
-    commands.entity(strip).add_child(playable_chip);
-
-    let has_filters = !lobby.field(Field::DeckSearch).trim().is_empty() || ui.has_active_filters();
-    if has_filters {
-        let reset_label = Phrase::DecksResetFilters.text(lang);
-        let reset = quick_filter_pill(
-            commands,
-            kit,
-            Some('\u{f00d}'),
-            reset_label,
-            false,
-            Press::Decks(DecksPress::ClearFilters),
-        );
-        commands.entity(strip).add_child(reset);
-    }
-
-    let gap = parts::grow(commands);
-    commands.entity(strip).add_child(gap);
-
-    // Collection summary on the right (no "Dein nächstes Spiel" badge)
-    if ui.tab == DecksTab::Mine {
-        let total = lobby
-            .decks()
-            .len()
-            .saturating_sub(usize::from(lobby.staged_delete().is_some()));
-        let shown = filtered_mine_indices(state, prefs).len();
-        let summary_text = if shown == total {
-            Phrase::DecksTotal.text_count(lang, total)
-        } else {
-            Phrase::DecksShownOfMine.fill(lang, &[&shown.to_string(), &total.to_string()])
-        };
-        let summary = parts::line(commands, kit, &summary_text, kit.m.small, tokens::MUTED);
-        commands.entity(strip).add_child(summary);
-    } else {
-        let total = lobby.library().house.len();
-        let shown = filtered_house_indices(state).len();
-        let summary_text = if shown == total {
-            Phrase::DecksTemplatesTotal.fill(lang, &[&total.to_string()])
-        } else {
-            Phrase::DecksShownOfTemplates.fill(lang, &[&shown.to_string(), &total.to_string()])
-        };
-        let summary = parts::line(commands, kit, &summary_text, kit.m.small, tokens::MUTED);
-        commands.entity(strip).add_child(summary);
-    }
-    format_btn
-}
-
-/// Compact dropdown pill with leading icon, label, and trailing caret.
-fn format_dropdown_pill(
-    commands: &mut Commands,
-    kit: Kit,
-    icon: char,
-    label: &str,
-    active: bool,
-    press: Press,
-) -> Entity {
-    let rest_bg = if active {
-        tokens::SELECTED
-    } else {
-        tokens::CONTROL.with_alpha(0.76)
-    };
-    let hot_bg = if active {
-        crate::ambience::lighter(tokens::SELECTED, 0.08)
-    } else {
-        crate::shellkit::look::TAVERN.control_hot
-    };
-    let rest_rim = if active {
-        tokens::ACCENT.with_alpha(0.75)
-    } else {
-        crate::shellkit::look::TAVERN.control_rim
-    };
-    let face = commands
-        .spawn((
-            Role::Button,
-            Node {
-                min_height: kit.m.px(26.0),
-                padding: UiRect::axes(kit.m.px(10.0), kit.m.px(3.0)),
-                column_gap: kit.m.px(6.0),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
-                overflow: Overflow::clip(),
-                ..default()
-            },
-            BackgroundColor(rest_bg),
-            controls::button_surface_gradient(
-                &crate::shellkit::look::TAVERN,
-                if active {
-                    Weight::Primary
-                } else {
-                    Weight::Secondary
-                },
-                false,
-            ),
-            BorderColor::all(rest_rim),
-            crate::shellkit::surfaces::elevation_control(),
-            UiTransform::default(),
-            crate::ambience::Feel::tinting_to(rest_bg, hot_bg),
-            crate::ambience::FeelBorder {
-                rest: rest_rim,
-                hot: tokens::ACCENT.with_alpha(0.85),
-                press: tokens::PRIMARY_EDGE,
-            },
-            crate::ambience::FeelShadow,
-            crate::ambience::ClickPulse::secondary(&crate::shellkit::look::TAVERN),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let lead = commands
-        .spawn((
-            Text::new(icon.to_string()),
-            crate::hud::icon_tf(kit.fonts, kit.m.small * 0.85),
-            TextColor(if active {
-                tokens::ACCENT
-            } else {
-                tokens::MUTED
-            }),
-            TextLayout::no_wrap(),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let words = commands
-        .spawn((
-            Text::new(label),
-            crate::hud::tf_bold(kit.fonts, kit.m.small * 0.92),
-            TextColor(if active { tokens::INK } else { tokens::MUTED }),
-            TextLayout::no_wrap(),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let caret = commands
-        .spawn((
-            Text::new(parts::CARET.to_string()),
-            crate::hud::icon_tf(kit.fonts, kit.m.small * 0.8),
-            TextColor(tokens::MUTED),
-            TextLayout::no_wrap(),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(face).add_children(&[lead, words, caret]);
-    let btn = controls::hit(commands, kit, face, press);
-    commands
-        .entity(btn)
-        .entry::<Node>()
-        .and_modify(move |mut n| {
-            n.min_height = kit.m.px(28.0);
-        });
-    btn
-}
-
-/// Compact pill toggle used in the Decks `QoL` filter strip.
-fn quick_filter_pill(
-    commands: &mut Commands,
-    kit: Kit,
-    icon: Option<char>,
-    label: &str,
-    active: bool,
-    press: Press,
-) -> Entity {
-    let rest_bg = if active {
-        tokens::SELECTED
-    } else {
-        tokens::CONTROL.with_alpha(0.76)
-    };
-    let hot_bg = if active {
-        crate::ambience::lighter(tokens::SELECTED, 0.08)
-    } else {
-        crate::shellkit::look::TAVERN.control_hot
-    };
-    let rest_rim = if active {
-        tokens::ACCENT.with_alpha(0.75)
-    } else {
-        crate::shellkit::look::TAVERN.control_rim
-    };
-    let face = commands
-        .spawn((
-            Role::Button,
-            Node {
-                min_height: kit.m.px(26.0),
-                padding: UiRect::axes(kit.m.px(10.0), kit.m.px(3.0)),
-                column_gap: kit.m.px(5.0),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
-                overflow: Overflow::clip(),
-                ..default()
-            },
-            BackgroundColor(rest_bg),
-            controls::button_surface_gradient(
-                &crate::shellkit::look::TAVERN,
-                if active {
-                    Weight::Primary
-                } else {
-                    Weight::Secondary
-                },
-                false,
-            ),
-            BorderColor::all(rest_rim),
-            crate::shellkit::surfaces::elevation_control(),
-            UiTransform::default(),
-            crate::ambience::Feel::tinting_to(rest_bg, hot_bg),
-            crate::ambience::FeelBorder {
-                rest: rest_rim,
-                hot: tokens::ACCENT.with_alpha(0.85),
-                press: tokens::PRIMARY_EDGE,
-            },
-            crate::ambience::FeelShadow,
-            crate::ambience::ClickPulse::secondary(&crate::shellkit::look::TAVERN),
-            Pickable::IGNORE,
-        ))
-        .id();
-    if let Some(glyph) = icon {
-        let g = commands
-            .spawn((
-                Text::new(glyph.to_string()),
-                crate::hud::icon_tf(kit.fonts, kit.m.small * 0.85),
-                TextColor(if active { tokens::GOLD } else { tokens::MUTED }),
-                TextLayout::no_wrap(),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(face).add_child(g);
-    }
-    let words = commands
-        .spawn((
-            Text::new(label),
-            crate::hud::tf_bold(kit.fonts, kit.m.small * 0.92),
-            TextColor(if active { tokens::INK } else { tokens::MUTED }),
-            TextLayout::no_wrap(),
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(face).add_child(words);
-    let btn = controls::hit(commands, kit, face, press);
-    commands
-        .entity(btn)
-        .entry::<Node>()
-        .and_modify(move |mut n| {
-            n.min_height = kit.m.px(28.0);
-        });
-    btn
-}
-
-/// The player's own decks: tiles, then the New deck tile; or the empty
-/// shelf.
-#[allow(clippy::too_many_lines)] // one shelf, read in order
-fn mine(
-    commands: &mut Commands,
-    root: Entity,
-    grid: Entity,
-    scroll: Entity,
-    state: &LobbyState,
-    prefs: &baylee_client_core::prefs::Preferences,
-    kit: Kit,
-) {
-    let lobby = &state.lobby;
-    let lang = lobby.lang();
-    let order = filtered_mine_indices(state, prefs);
-    let any_filter =
-        state.decks.has_active_filters() || !lobby.field(Field::DeckSearch).trim().is_empty();
-    if lobby.decks().is_empty() || (order.is_empty() && !any_filter) {
-        commands
-            .entity(grid)
-            .entry::<Node>()
-            .and_modify(|mut n| n.display = Display::None);
-        let empty = empty_shelf(commands, state, kit);
-        commands.entity(scroll).add_child(empty);
-        return;
-    }
-    if order.is_empty() {
-        commands
-            .entity(grid)
-            .entry::<Node>()
-            .and_modify(|mut n| n.display = Display::None);
-        commands
-            .entity(scroll)
-            .entry::<Node>()
-            .and_modify(|mut n| n.justify_content = JustifyContent::Center);
-        let query = lobby.field(Field::DeckSearch).trim();
-        let said = if query.is_empty() {
-            Phrase::DecksNoneMatchFilters.text(lang).to_string()
-        } else {
-            Phrase::DecksNoMatch.fill(lang, &[query])
-        };
-        let reset = controls::button_with_icon(
-            commands,
-            kit,
-            crate::hud::glyph::CLOSE,
-            Phrase::DecksResetFilters.text(lang),
-            Weight::Secondary,
-            Live::Yes,
-            None,
-            Press::Decks(DecksPress::ClearFilters),
-        );
-        let empty = crate::shellkit::states::empty(
-            commands,
-            kit,
-            crate::hud::glyph::MAGNIFIER,
-            &said,
-            Some(reset),
-        );
-        commands.entity(scroll).add_child(empty);
-        return;
-    }
-    let now = parts::now_secs();
-    let view = state.decks.view;
-    let mut walked = 0;
-    for index in order {
-        let deck = &lobby.decks()[index];
-        let favourite = prefs.favourite(&deck.id);
-        let actions = organizer::actions(commands, kit, state, index, walked);
-        let more = spawn_vertical_more(
-            commands,
-            kit,
-            lang,
-            Press::Shared(SharedPress::OpenMenu(ShellMenu::Deck(index))),
-        );
-        let said = shelf::badges(lang, deck, false);
-        let blocked_at = (!deck.blocked.is_empty()).then(|| said.len() - 1);
-        let mut badges: Vec<(String, Color)> = said
-            .into_iter()
-            .enumerate()
-            .map(|(i, said)| {
-                let ink = match i {
-                    _ if Some(i) == blocked_at => tokens::DANGER,
-                    0 => tokens::ACCENT,
-                    _ => tokens::GOLD,
-                };
-                (said, ink)
-            })
-            .collect();
-        let variants = prefs.variants_for_deck(&deck.id);
-        if !variants.is_empty() {
-            let v_label = Phrase::DecksVariantsBadge.fill(lang, &[&variants.len().to_string()]);
-            badges.push((v_label, tokens::ACCENT));
-        }
-        if let Some(labels) = prefs.deck_labels.get(&deck.id) {
-            if !labels.folder.is_empty() {
-                badges.push((shortened(&labels.folder, 19), tokens::GOLD));
-            }
-            if let Some(first) = labels.tags.first() {
-                let mut label = format!("#{}", shortened(first, 17));
-                if labels.tags.len() > 1 {
-                    use std::fmt::Write as _;
-                    let _ = write!(label, " +{}", labels.tags.len() - 1);
-                }
-                badges.push((label, tokens::ACCENT));
-            }
-        }
-        let stats = prefs.stats_for_deck(&deck.id);
-        let rank = stats.rank_tier();
-        let rank_tier = rank.level();
-        let rank_ink = rank_tier_ink(rank_tier);
-        let step_lbl = Phrase::DecksRankStep.fill(lang, &[&rank_tier.to_string()]);
-        let rank_badge = Some((
-            format!("{step_lbl} · {}", rank.title(lang)),
-            rank_ink,
-            rank.tooltip(stats, lang),
-        ));
-        let stats_line = if stats.games_played > 0 {
-            let rate = stats.win_rate_pct().unwrap_or(0);
-            let streak = if stats.best_streak >= 2 {
-                format!(
-                    " \u{b7} {}",
-                    Phrase::DecksStreak.fill(lang, &[&stats.best_streak.to_string()])
-                )
-            } else {
-                String::new()
-            };
-            let text = Phrase::DecksStatsLine.fill(
-                lang,
-                &[
-                    &stats.wins.to_string(),
-                    &stats.games_played.to_string(),
-                    &rate.to_string(),
-                    &streak,
-                ],
-            );
-            Some((
-                text,
-                if rank_tier >= 4 {
-                    tokens::GOLD
-                } else {
-                    tokens::INK.with_alpha(0.85)
-                },
-            ))
-        } else {
-            Some((
-                Phrase::DecksNoGamesYet.text(lang).to_string(),
-                tokens::MUTED,
-            ))
-        };
-        let subtitle = if deck.commanders.is_empty() {
-            deck.signature.as_ref().map(|sig| sig.name.clone())
-        } else {
-            Some(deck.commanders.join(" & "))
-        };
-        let look = TileLook {
-            name: &deck.name,
-            format: &deck.format,
-            subtitle,
-            crowned: !deck.commanders.is_empty(),
-            identity: &deck.identity,
-            art: deck.art(),
-            #[cfg(not(target_arch = "wasm32"))]
-            banner: prefs.deck_labels.get(&deck.id).and_then(|l| l.banner),
-            meta: shelf::meta_line(lang, deck, now),
-            style: deck.style.and_then(shelf::portrait::Style::label),
-            badges,
-            star: favourite,
-            star_action: Some(Press::Decks(DecksPress::Favourite(index))),
-            blurb: None,
-            league: crate::lobby::deck_picker::LeagueMark::recorded(state, deck, lang),
-            rank_tier,
-            rank_badge,
-            stats_line,
-        };
-        let tile = tile(
-            commands,
-            kit,
-            lang,
-            view,
-            &look,
-            &actions,
-            more,
-            Some(Press::Decks(DecksPress::Edit(index))),
-        );
-        orders::item(commands, tile, &orders::DECKS, "tiles", walked);
-        walked += 1;
-        commands.entity(tile).insert((
-            super::focusing::Primary(Press::Decks(DecksPress::Edit(index))),
-            super::focusing::TileOf(index),
-            crate::shellkit::focus::Current(false),
-        ));
-        commands.entity(grid).add_child(tile);
-        if state.menu == Some(ShellMenu::Deck(index)) {
-            let mut items = vec![
-                menus::item(
-                    Phrase::ShellEdit.text(lang),
-                    Press::Decks(DecksPress::Edit(index)),
-                ),
-                menus::item(
-                    Phrase::DecksDuplicate.text(lang),
-                    Press::Decks(DecksPress::Duplicate(index)),
-                ),
-                menus::item(
-                    Phrase::ShelfManage.text(lang),
-                    Press::Decks(DecksPress::Filing(organizer::Action::File(index))),
-                ),
-            ];
-            if state.can_use_deck_history() {
-                items.push(menus::item(
-                    Phrase::DecksHistory.text(lang),
-                    Press::Decks(DecksPress::History(index)),
-                ));
-            }
-            items.extend([
-                menus::item(
-                    if favourite {
-                        Phrase::DecksUnfavourite
-                    } else {
-                        Phrase::DecksFavourite
-                    }
-                    .text(lang),
-                    Press::Decks(DecksPress::Favourite(index)),
-                ),
-                menus::danger(
-                    Phrase::Delete.text(lang),
-                    Press::Decks(DecksPress::Delete(index)),
-                ),
-            ]);
-            menus::draw(commands, root, kit, more, items);
-        }
-    }
-    if !any_filter {
-        let new = new_tile(commands, kit, lang, view);
-        orders::item(commands, new, &orders::DECKS, "tiles", walked);
-        commands.entity(grid).add_child(new);
-    }
-}
-
-/// The shelf's round icon for empty slots and unrated deck statistics.
-fn glyph_disc(
-    commands: &mut Commands,
-    kit: Kit,
-    glyph: char,
-    edge: f32,
-    font: f32,
-    ink: Color,
-) -> Entity {
-    commands
-        .spawn((
-            Node {
-                width: kit.m.px(edge),
-                height: kit.m.px(edge),
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::MAX,
-                flex_shrink: 0.0,
-                ..default()
-            },
-            BackgroundColor(ink.with_alpha(0.14)),
-            BorderColor::all(ink.with_alpha(0.45)),
-            Pickable::IGNORE,
-            children![(
-                Text::new(glyph.to_string()),
-                crate::hud::icon_tf(kit.fonts, font),
-                TextColor(ink),
-                Pickable::IGNORE,
-            )],
-        ))
-        .id()
-}
-
-/// Polished empty state when no decks exist yet: hero icon badge, inviting
-/// headline and subtitle, primary New Deck & Import actions, and quick-start
-/// Vorlagen mini-tiles.
-#[allow(clippy::too_many_lines)] // hero badge + title + subtitle + primary actions + Vorlagen mini-tiles
-fn empty_shelf(commands: &mut Commands, state: &LobbyState, kit: Kit) -> Entity {
-    let lang = state.lobby.lang();
-    let card = commands
-        .spawn((
-            Node {
-                width: percent(100),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                padding: UiRect::axes(kit.m.px(28.0), kit.m.px(32.0)),
-                row_gap: kit.m.px(16.0),
-                border: UiRect::all(px_fixed(1.0)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PANEL)),
-                ..default()
-            },
-            BackgroundColor(tokens::CONTROL.with_alpha(0.28)),
-            BorderColor::all(tokens::BORDER.with_alpha(0.75)),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let icon_disc = glyph_disc(
-        commands,
-        kit,
-        crate::hud::glyph::LIBRARY,
-        56.0,
-        kit.m.head * 1.15,
-        tokens::ACCENT,
-    );
-
-    let title = commands
-        .spawn((
-            Text::new(Phrase::DecksEmptyTitle.text(lang)),
-            crate::hud::tf_bold(kit.fonts, kit.m.head),
-            TextColor(tokens::INK),
-            TextLayout::justify(Justify::Center),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let sub_text = Phrase::DecksEmptySubtitle.text(lang);
-    let subtitle = commands
-        .spawn((
-            Text::new(sub_text),
-            crate::hud::tf(kit.fonts, kit.m.text),
-            TextColor(tokens::MUTED),
-            TextLayout::justify(Justify::Center),
-            Node {
-                max_width: kit.m.px(540.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-
-    let new = controls::button_with_icon(
-        commands,
-        kit,
-        crate::hud::glyph::PLUS,
-        Phrase::NewDeckShort.text(lang),
-        Weight::Primary,
-        Live::Yes,
-        None,
-        Press::Decks(DecksPress::NewDeck),
-    );
-    commands.entity(new).insert(super::hint::HoverHint(
-        Phrase::NewDeck.text(lang).to_string(),
-    ));
-    let import = controls::button_with_icon(
-        commands,
-        kit,
-        crate::hud::glyph::DOWNLOAD,
-        Phrase::ImportDeck.text(lang),
-        Weight::Secondary,
-        Live::Yes,
-        None,
-        Press::Decks(DecksPress::Import),
-    );
-    commands.entity(import).insert(super::hint::HoverHint(
-        Phrase::ImportDeck.text(lang).to_string(),
-    ));
-    let actions = parts::row(commands, kit, true);
-    commands.entity(actions).add_children(&[new, import]);
-
-    let minis = super::play::mini_tiles(commands, state, kit, &orders::DECKS, "tiles");
-    commands
-        .entity(card)
-        .add_children(&[icon_disc, title, subtitle, actions, minis]);
-    card
-}
-
-/// First-paint estimate for the loading slots. Real tiles can
-/// still grow for optional banners, extra tags and longer translations.
-fn tile_height(kit: Kit, view: DecksView) -> f32 {
-    match view {
-        DecksView::Gallery => kit.m.scaled(350.0),
-        DecksView::List => kit.m.scaled(98.0),
-        DecksView::Compact => kit.m.scaled(286.0),
-    }
-}
-
-/// Fill the same grid that will receive the deck tiles. Lists keep their
-/// single track and the phone gallery keeps its two columns.
-fn loading_tiles(commands: &mut Commands, grid: Entity, kit: Kit, view: DecksView) {
-    use crate::shellkit::states::{CardShape, card_skeleton};
-    let shape = if view == DecksView::List {
-        CardShape::Row
-    } else {
-        CardShape::Deck
-    };
-    let count = match kit.m.frame {
-        ShellFrame::Phone => 4,
-        ShellFrame::Wide | ShellFrame::Vast => 8,
-        _ => 6,
-    };
-    for index in 0..count {
-        let tile = card_skeleton(commands, kit, shape, index, tile_height(kit, view));
-        commands.entity(grid).add_child(tile);
-    }
-}
-
-/// The New deck tile: clean, prominent card last on the shelf with an accent
-/// `+` badge, title, and subtitle.
-#[allow(clippy::too_many_lines)] // Gallery/Compact card and List-row layout in one tile constructor
-fn new_tile(commands: &mut Commands, kit: Kit, lang: Lang, view: DecksView) -> Entity {
-    let is_list = view == DecksView::List;
-    // Grid stretch already matches the adjacent cards. On a row of its
-    // own the call to action only needs space for its icon and two lines.
-    let min_h = tile_height(kit, view).min(kit.m.tile);
-    let rest_bg = tokens::CONTROL.with_alpha(0.24);
-    let rest_border = tokens::ACCENT.with_alpha(0.38);
-    let face = commands
-        .spawn((
-            Role::Tile,
-            Node {
-                min_height: px_fixed(min_h),
-                flex_direction: if is_list {
-                    FlexDirection::Row
-                } else {
-                    FlexDirection::Column
-                },
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                column_gap: kit.m.px(14.0),
-                row_gap: kit.m.px(10.0),
-                padding: UiRect::all(kit.m.px(18.0)),
-                border: UiRect::all(px_fixed(1.5)),
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PANEL)),
-                ..default()
-            },
-            BorderColor::all(rest_border),
-            BackgroundColor(rest_bg),
-            controls::button_surface_gradient(
-                &crate::shellkit::look::TAVERN,
-                Weight::Secondary,
-                false,
-            ),
-            UiTransform::default(),
-            Press::Decks(DecksPress::NewDeck),
-            crate::ambience::Feel::new(rest_bg),
-            crate::ambience::FeelBorder {
-                rest: rest_border,
-                hot: tokens::ACCENT,
-                press: tokens::ACCENT,
-            },
-            crate::ambience::ClickPulse::secondary(&crate::shellkit::look::TAVERN),
-        ))
-        .id();
-    let plus_disc = glyph_disc(
-        commands,
-        kit,
-        crate::hud::glyph::PLUS,
-        if is_list { 36.0 } else { 44.0 },
-        kit.m.text * 1.1,
-        tokens::ACCENT,
-    );
-
-    let text_col = commands
-        .spawn((
-            Node {
-                flex_direction: FlexDirection::Column,
-                align_items: if is_list {
-                    AlignItems::Start
-                } else {
-                    AlignItems::Center
-                },
-                row_gap: kit.m.px(4.0),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    let title = commands
-        .spawn((
-            Text::new(Phrase::NewDeck.text(lang)),
-            crate::hud::tf_bold(kit.fonts, kit.m.text * 1.08),
-            TextColor(tokens::INK),
-            Pickable::IGNORE,
-        ))
-        .id();
-    let hint = parts::line(
-        commands,
-        kit,
-        if kit.m.touch() || cfg!(target_arch = "wasm32") {
-            Phrase::DecksNewTileTouch.text(lang)
-        } else {
-            Phrase::DecksNewTileHint.text(lang)
-        },
-        kit.m.small,
-        tokens::MUTED,
-    );
-    if !is_list {
-        commands
-            .entity(hint)
-            .insert(TextLayout::justify(Justify::Center));
-    }
-    commands.entity(text_col).add_children(&[title, hint]);
-    commands.entity(face).add_children(&[plus_disc, text_col]);
-    face
-}
-
-/// The Vorlagen (house decks) shelf: tiles with artwork, commander/signature,
-/// blurb, **Ansehen** (`Preview`) and **Hinzufügen** (`Add`). No `AddAndUse`
-/// and no house-deck history action.
-#[allow(clippy::too_many_lines)] // one shelf, read in order
-fn house(
-    commands: &mut Commands,
-    root: Entity,
-    grid: Entity,
-    scroll: Entity,
-    state: &LobbyState,
-    kit: Kit,
-) {
-    let lobby = &state.lobby;
-    let lang = lobby.lang();
-    let lib = lobby.library();
-    if lib.house.is_empty() {
-        if lib.loading {
-            loading_tiles(commands, grid, kit, state.decks.view);
-        } else if lib.error.is_none() {
-            let line = parts::line(
-                commands,
-                kit,
-                Phrase::LibraryEmpty.text(lang),
-                kit.m.text,
-                tokens::MUTED,
-            );
-            commands.entity(scroll).add_child(line);
-        }
-        return;
-    }
-    let order = filtered_house_indices(state);
-    if order.is_empty() {
-        commands
-            .entity(grid)
-            .entry::<Node>()
-            .and_modify(|mut n| n.display = Display::None);
-        commands
-            .entity(scroll)
-            .entry::<Node>()
-            .and_modify(|mut n| n.justify_content = JustifyContent::Center);
-        let query = lobby.field(Field::DeckSearch).trim();
-        let said = if query.is_empty() {
-            Phrase::DecksNoTemplatesMatchFilters.text(lang).to_string()
-        } else {
-            Phrase::DecksNoMatch.fill(lang, &[query])
-        };
-        let reset = controls::button_with_icon(
-            commands,
-            kit,
-            crate::hud::glyph::CLOSE,
-            Phrase::DecksResetFilters.text(lang),
-            Weight::Secondary,
-            Live::Yes,
-            None,
-            Press::Decks(DecksPress::ClearFilters),
-        );
-        let empty = crate::shellkit::states::empty(
-            commands,
-            kit,
-            crate::hud::glyph::MAGNIFIER,
-            &said,
-            Some(reset),
-        );
-        commands.entity(scroll).add_child(empty);
-        return;
-    }
-    let view = state.decks.view;
-    let tiny = kit.m.frame == ShellFrame::Phone;
-    for (walked, index) in order.into_iter().enumerate() {
-        let deck = &lib.house[index];
-        let mut actions = Vec::new();
-        if !tiny {
-            actions.push(controls::button_compact(
-                commands,
-                kit,
-                Some(crate::hud::glyph::EYE),
-                Phrase::HousePreview.text(lang),
-                Weight::Secondary,
-                Live::Yes,
-                Press::Decks(DecksPress::Preview(index)),
-            ));
-        }
-        let add = controls::button_compact(
-            commands,
-            kit,
-            Some(crate::hud::glyph::PLUS),
-            Phrase::HouseAdd.text(lang),
-            Weight::Primary,
-            if lib.loading {
-                Live::No(Phrase::LibraryLoading.text(lang))
-            } else {
-                Live::Yes
-            },
-            Press::Decks(DecksPress::Add(index)),
-        );
-        actions.push(add);
-        let more = spawn_vertical_more(
-            commands,
-            kit,
-            lang,
-            Press::Shared(SharedPress::OpenMenu(ShellMenu::House(index))),
-        );
-        let copies = if deck.copies > 0 {
-            deck.copies.to_string()
-        } else {
-            deck.cards.to_string()
-        };
-        let mut badges = vec![(shelf::format_label(lang, &deck.format), tokens::ACCENT)];
-        if deck.unplayable > 0 {
-            badges.push((
-                Phrase::DecksUnplayable.fill_count(
-                    lang,
-                    usize::try_from(deck.unplayable).unwrap_or(usize::MAX),
-                    &[],
-                ),
-                tokens::GOLD,
-            ));
-        }
-        if let Some(said) = shelf::blocked_badge(lang, &deck.blocked) {
-            badges.push((said, tokens::DANGER));
-        }
-        let subtitle = if deck.commanders.is_empty() {
-            deck.signature.as_ref().map(|sig| sig.name.clone())
-        } else {
-            Some(deck.commanders.join(" & "))
-        };
-        let look = TileLook {
-            name: &deck.name,
-            format: &deck.format,
-            subtitle,
-            crowned: !deck.commanders.is_empty(),
-            identity: &deck.identity,
-            art: deck.art(),
-            meta: Phrase::DeckMeta.fill(lang, &[&copies, &deck.sideboard.to_string()]),
-            #[cfg(not(target_arch = "wasm32"))]
-            banner: None,
-            style: None,
-            badges,
-            star: false,
-            star_action: None,
-            blurb: (!deck.description.is_empty()).then_some(deck.description.as_str()),
-            league: None,
-            rank_tier: 0,
-            rank_badge: None,
-            stats_line: None,
-        };
-        let tile = tile(
-            commands,
-            kit,
-            lang,
-            view,
-            &look,
-            &actions,
-            more,
-            Some(Press::Decks(DecksPress::Preview(index))),
-        );
-        orders::item(commands, tile, &orders::DECKS, "tiles", walked);
-        commands
-            .entity(tile)
-            .insert(super::focusing::Primary(Press::Decks(DecksPress::Preview(
-                index,
-            ))));
-        commands.entity(grid).add_child(tile);
-        if state.menu == Some(ShellMenu::House(index)) {
-            let items = vec![
-                menus::item(
-                    Phrase::HousePreview.text(lang),
-                    Press::Decks(DecksPress::Preview(index)),
-                ),
-                menus::item(
-                    Phrase::HouseAdd.text(lang),
-                    Press::Decks(DecksPress::Add(index)),
-                ),
-            ];
-            menus::draw(commands, root, kit, more, items);
-        }
-    }
-}
-
-/// What a tile shows.
-pub(super) struct TileLook<'a> {
-    pub(super) name: &'a str,
-    /// Wire identifier, independent of the localized label on the card.
-    pub(super) format: &'a str,
-    pub(super) subtitle: Option<String>,
-    /// The subtitle names the deck's commanders: the crown leads it.
-    pub(super) crowned: bool,
-    pub(super) identity: &'a str,
-    pub(super) art: Option<shelf::DeckArt>,
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(super) banner: Option<shelf::labels::Banner>,
-    pub(super) style: Option<Phrase>,
-    pub(super) meta: String,
-    pub(super) badges: Vec<(String, Color)>,
-    pub(super) star: bool,
-    pub(super) star_action: Option<Press>,
-    pub(super) blurb: Option<&'a str>,
-    /// Competitive rank of this exact deck, independent of its play achievements.
-    pub(super) league: Option<crate::lobby::deck_picker::LeagueMark>,
-    /// Achievement rank tier (`0..=11`) earned by playing and winning with this deck.
-    pub(super) rank_tier: u8,
-    /// Optional `(badge_text, color, tooltip)` for the deck's achievement rank.
-    pub(super) rank_badge: Option<(String, Color, String)>,
-    /// Optional `(stats_text, color)` summarizing Central play/win statistics.
-    pub(super) stats_line: Option<(String, Color)>,
-}
-
-/// Spawns an interactive favourite star button when `star_action` is present,
-/// or a static star glyph when `star` is true.
-fn spawn_star(commands: &mut Commands, kit: Kit, lang: Lang, look: &TileLook) -> Option<Entity> {
-    if let Some(press) = look.star_action {
-        let edge = if kit.m.touch() {
-            px_fixed(44.0)
-        } else {
-            kit.m.px(28.0)
-        };
-        let tip = if look.star {
-            Phrase::DecksUnfavourite.text(lang)
-        } else {
-            Phrase::DecksFavourite.text(lang)
-        };
-        let btn = commands
-            .spawn((
-                Role::Button,
-                Node {
-                    width: edge,
-                    height: edge,
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::Center,
-                    border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
-                    flex_shrink: 0.0,
-                    ..default()
-                },
-                BackgroundColor(if look.star {
-                    tokens::GOLD.with_alpha(0.14)
-                } else {
-                    Color::NONE
-                }),
-                UiTransform::default(),
-                crate::ambience::Feel::rising_to(
-                    if look.star {
-                        tokens::GOLD.with_alpha(0.14)
-                    } else {
-                        Color::NONE
-                    },
-                    tokens::HOVER,
-                ),
-                super::hint::HoverHint(tip.to_string()),
-                press,
-            ))
-            .id();
-        let icon = commands
-            .spawn((
-                Text::new(parts::STAR.to_string()),
-                crate::hud::icon_tf(kit.fonts, kit.m.text * 0.95),
-                TextColor(if look.star {
-                    tokens::GOLD
-                } else {
-                    tokens::MUTED.with_alpha(0.55)
-                }),
-                Pickable::IGNORE,
-            ))
-            .id();
-        commands.entity(btn).add_child(icon);
-        Some(btn)
-    } else if look.star {
-        Some(
-            commands
-                .spawn((
-                    Text::new(parts::STAR.to_string()),
-                    crate::hud::icon_tf(kit.fonts, kit.m.text),
-                    TextColor(tokens::GOLD),
-                    Node {
-                        flex_shrink: 0.0,
-                        ..default()
-                    },
-                    Pickable::IGNORE,
-                ))
-                .id(),
-        )
-    } else {
-        None
-    }
-}
-
-/// Spawns a compact 28×28 vertical `⋮` menu button placed right beside the
-/// favourite star in the top-right header of a deck or template tile.
-fn spawn_vertical_more(commands: &mut Commands, kit: Kit, lang: Lang, press: Press) -> Entity {
-    let edge = if kit.m.touch() {
-        px_fixed(44.0)
-    } else {
-        kit.m.px(28.0)
-    };
-    let tip = Phrase::MoreActions.text(lang);
-    let btn = commands
-        .spawn((
-            Role::Button,
-            Node {
-                width: edge,
-                height: edge,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                border_radius: BorderRadius::all(px_fixed(tokens::RADIUS_PILL)),
-                flex_shrink: 0.0,
-                ..default()
-            },
-            BackgroundColor(Color::NONE),
-            UiTransform::default(),
-            crate::ambience::Feel::rising_to(Color::NONE, tokens::HOVER),
-            super::hint::HoverHint(tip.to_string()),
-            press,
-        ))
-        .id();
-    let icon = commands
-        .spawn((
-            Text::new(parts::ELLIPSIS.to_string()),
-            crate::hud::icon_tf(kit.fonts, kit.m.text * 0.92),
-            TextColor(tokens::MUTED.with_alpha(0.85)),
-            UiTransform {
-                rotation: Rot2::radians(std::f32::consts::FRAC_PI_2),
-                ..default()
-            },
-            Pickable::IGNORE,
-        ))
-        .id();
-    commands.entity(btn).add_child(icon);
-    btn
-}
-
-/// A rated deck wears its competitive frame. The achievement stays in the
-/// record and supplies the fallback frame for decks without a standing.
-fn decorate_tile_card(
-    commands: &mut Commands,
-    card: Entity,
-    look: &TileLook,
-    open: Option<Press>,
-    room: f32,
-) {
-    let (rest_border, hover_border) = if let Some(mark) = look.league.as_ref() {
-        (mark.ink.with_alpha(0.52), mark.ink)
-    } else if look.star {
-        (tokens::GOLD.with_alpha(0.72), tokens::GOLD)
-    } else if look.rank_tier >= 4 {
-        let ink = rank_tier_ink(look.rank_tier);
-        (ink.with_alpha(0.50), ink.with_alpha(0.92))
-    } else {
-        (tokens::BORDER, tokens::ACCENT.with_alpha(0.78))
-    };
-    commands.entity(card).insert((
-        BorderColor::all(rest_border),
-        UiTransform::default(),
-        crate::ambience::Feel::new(tokens::PANEL),
-        crate::ambience::FeelBorder {
-            rest: rest_border,
-            hot: hover_border,
-            press: tokens::ACCENT,
-        },
-    ));
-    if let Some(press) = open {
-        commands.entity(card).insert(press);
-    }
-    if let Some(mark) = look.league.as_ref() {
-        // The illustration band is opaque. Draw all four sides over it,
-        // with no input target or extra space in the grid.
-        let overlay = commands
-            .spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: px(-1),
-                    right: px(-1),
-                    top: px(-1),
-                    bottom: px(-1),
-                    ..default()
-                },
-                ZIndex(1),
-                Pickable::IGNORE,
-                ChildOf(card),
-            ))
-            .id();
-        mark.frame(commands, overlay);
-    } else {
-        super::deck_frame::attach(commands, card, card, look.rank_tier, look.star, room);
-    }
-}
-
-mod tiles;
-pub(super) use tiles::{clipped_line, tile};
 
 /// `text` cut to at most `most` characters at a word, with an ellipsis
 /// when anything was cut.
@@ -2001,6 +259,19 @@ pub(super) fn shortened(text: &str, most: usize) -> String {
     )
 }
 
+/// Puts the caret on the name of the deck in the editor, the whole of it
+/// chosen: the next letter begins a new one.
+fn name_it(state: &mut LobbyState) {
+    if !matches!(state.lobby.screen(), Screen::Build) {
+        return;
+    }
+    state.build.nav = crate::buildui::Nav::Field;
+    state.build.nav_epoch = state.build.nav_epoch.wrapping_add(1);
+    let builder = state.lobby.builder_mut();
+    builder.focus_on(BuildField::Name);
+    builder.edit_buffer(BuildField::Name, crate::buildui::select_all);
+}
+
 impl DecksPress {
     /// What a press on this control does.
     #[allow(clippy::too_many_lines)] // one flat match, read top to bottom
@@ -2010,19 +281,17 @@ impl DecksPress {
             prefs,
             scrolled,
             mailbox,
-            settings: _,
+            settings,
         } = cx;
         match self {
             DecksPress::Filing(action) => {
                 action.handle(state, prefs);
-                scrolled.set(List::Library, 0.0);
             }
             DecksPress::Tab(tab) => {
                 if state.decks.tab != tab {
                     organizer::close(state);
                     state.decks.tab = tab;
                     state.decks.preview = None;
-                    scrolled.set(List::Library, 0.0);
                 }
                 if tab == DecksTab::House && state.lobby.library().page != Some(Page::House) {
                     let request = state.lobby.browse_house();
@@ -2032,39 +301,23 @@ impl DecksPress {
             DecksPress::Sort(sort) => {
                 if state.decks.sort != sort {
                     state.decks.sort = sort;
-                    scrolled.set(List::Library, 0.0);
-                }
-            }
-            DecksPress::SetView(view) => {
-                if state.decks.view != view {
-                    state.decks.view = view;
-                    scrolled.set(List::Library, 0.0);
                 }
             }
             DecksPress::ToggleColor(bit) => {
                 state.decks.colors = deck_picker::toggle_color(state.decks.colors, bit);
-                scrolled.set(List::Library, 0.0);
             }
             DecksPress::ToggleFavouritesOnly => {
                 state.decks.favourites_only = !state.decks.favourites_only;
-                scrolled.set(List::Library, 0.0);
             }
             DecksPress::TogglePlayableOnly => {
                 state.decks.playable_only = !state.decks.playable_only;
-                scrolled.set(List::Library, 0.0);
             }
             DecksPress::ClearFilters => {
                 state.decks.clear_filters();
                 state.lobby.set_field(Field::DeckSearch, "");
-                scrolled.set(List::Library, 0.0);
             }
             DecksPress::ClearSearch => {
                 state.lobby.set_field(Field::DeckSearch, "");
-                scrolled.set(List::Library, 0.0);
-            }
-            DecksPress::OpenSearch => {
-                state.decks.searching = true;
-                state.lobby.focus_on(Field::DeckSearch);
             }
             DecksPress::Edit(index) => {
                 let request = state.lobby.flush_delete();
@@ -2073,6 +326,16 @@ impl DecksPress {
                 state.build = crate::buildui::BuildUi::opened();
                 let request = state.lobby.edit_deck(index);
                 dispatch(state, mailbox, request);
+            }
+            DecksPress::Rename(index) => {
+                DecksPress::Edit(index).handle(Cx {
+                    state,
+                    prefs,
+                    scrolled,
+                    mailbox,
+                    settings,
+                });
+                name_it(state);
             }
             DecksPress::Duplicate(index) => {
                 let request = state.lobby.duplicate_deck(index);
@@ -2184,7 +447,6 @@ impl DecksPress {
                 } else {
                     Some(at)
                 };
-                scrolled.set(List::Library, 0.0);
             }
             DecksPress::CloseSheet => {
                 state.decks.preview = None;
@@ -2246,167 +508,3 @@ impl DecksPress {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::shellkit::{ShellMetrics, TextSize, Viewport};
-
-    #[test]
-    fn late_art_uses_the_reserved_area_and_credits_the_artist_once() {
-        let (mut app, fonts) = crate::face::testing::layout_app();
-        let kit = Kit {
-            fonts: &fonts,
-            m: ShellMetrics::of(Viewport::desktop(1440.0, 900.0), TextSize::M),
-            language: Lang::En,
-        };
-        let mut look = TileLook {
-            name: "Cats",
-            format: "commander",
-            subtitle: None,
-            crowned: false,
-            identity: "GW",
-            art: None,
-            #[cfg(not(target_arch = "wasm32"))]
-            banner: None,
-            style: None,
-            meta: String::new(),
-            badges: Vec::new(),
-            star: false,
-            star_action: None,
-            blurb: None,
-            league: None,
-            rank_tier: 0,
-            rank_badge: None,
-            stats_line: None,
-        };
-        let mut commands = app.world_mut().commands();
-        let first = tile_art(&mut commands, kit, Lang::En, &look, 103.0);
-        look.art = Some(shelf::DeckArt {
-            artist: "Example Artist".into(),
-            url: "test/portrait".into(),
-        });
-        let ready = tile_art(&mut commands, kit, Lang::En, &look, 103.0);
-        for (picture, credit) in [first, ready] {
-            commands
-                .spawn(Node {
-                    flex_direction: FlexDirection::Column,
-                    width: px_fixed(304.0),
-                    ..default()
-                })
-                .add_children(&[picture, credit]);
-        }
-        app.world_mut().flush();
-        for _ in 0..4 {
-            app.update();
-        }
-        let world = app.world_mut();
-        let measured = |id| world.get::<ComputedNode>(id).unwrap().size();
-        assert!(measured(first.0).x > 0.0);
-        assert_eq!(measured(first.0), measured(ready.0));
-        assert!((measured(first.1).y - measured(ready.1).y).abs() < 0.1);
-        let credits: Vec<_> = world
-            .query::<(&Role, &Text)>()
-            .iter(world)
-            .filter_map(|(role, text)| (*role == Role::Credit).then_some(text.0.as_str()))
-            .collect();
-        assert_eq!(credits, ["Example Artist"]);
-        let brush = crate::hud::glyph::ARTIST.to_string();
-        assert!(
-            world
-                .query::<&Text>()
-                .iter(world)
-                .any(|text| text.0 == brush)
-        );
-    }
-
-    #[test]
-    fn decks_toolbar_places_new_and_import_right_of_search_with_short_label() {
-        for (lang, expected_hint) in [(Lang::En, "New deck"), (Lang::De, "Neues Deck")] {
-            let (mut app, fonts) = crate::face::testing::layout_app();
-            let mut state = LobbyState::default();
-            state.lobby.set_lang(lang);
-            state.lobby.apply(LobbyEvent::LoggedIn {
-                token: "tok".into(),
-                username: None,
-            });
-            let kit = Kit {
-                fonts: &fonts,
-                m: ShellMetrics::of(Viewport::desktop(1440.0, 900.0), TextSize::M),
-                language: lang,
-            };
-            let mut commands = app.world_mut().commands();
-            let root = commands
-                .spawn(Node {
-                    width: px_fixed(1440.0),
-                    height: px_fixed(900.0),
-                    flex_direction: FlexDirection::Column,
-                    ..default()
-                })
-                .id();
-            toolbar(&mut commands, root, &state, Metrics::of(1440.0), kit);
-            app.world_mut().flush();
-            for _ in 0..4 {
-                app.update();
-            }
-
-            let world = app.world_mut();
-            let search_ent = world
-                .query::<(Entity, &Press)>()
-                .iter(world)
-                .find_map(|(e, p)| {
-                    (*p == Press::Shared(SharedPress::Focus(Field::DeckSearch))).then_some(e)
-                })
-                .expect("deck search");
-            let (new_ent, new_hint) = world
-                .query::<(Entity, &Press, Option<&super::hint::HoverHint>)>()
-                .iter(world)
-                .find_map(|(e, p, hint)| {
-                    (*p == Press::Decks(DecksPress::NewDeck))
-                        .then(|| (e, hint.map(|h| h.0.clone())))
-                })
-                .expect("new deck button");
-            let import_ent = world
-                .query::<(Entity, &Press)>()
-                .iter(world)
-                .find_map(|(e, p)| (*p == Press::Decks(DecksPress::Import)).then_some(e))
-                .expect("import deck button");
-
-            assert_eq!(new_hint.as_deref(), Some(expected_hint));
-
-            let search_x = world
-                .get::<bevy::ui::UiGlobalTransform>(search_ent)
-                .unwrap()
-                .translation
-                .x;
-            let new_x = world
-                .get::<bevy::ui::UiGlobalTransform>(new_ent)
-                .unwrap()
-                .translation
-                .x;
-            let import_x = world
-                .get::<bevy::ui::UiGlobalTransform>(import_ent)
-                .unwrap()
-                .translation
-                .x;
-            assert!(
-                search_x < new_x && new_x < import_x,
-                "{lang:?}: search ({search_x}) < new ({new_x}) < import ({import_x})"
-            );
-
-            let new_face = world.get::<Children>(new_ent).unwrap()[0];
-            let new_kids = world.get::<Children>(new_face).unwrap();
-            assert_eq!(
-                world.get::<Text>(new_kids[0]).unwrap().0,
-                crate::hud::glyph::PLUS.to_string()
-            );
-            assert_eq!(world.get::<Text>(new_kids[1]).unwrap().0, "Deck");
-
-            let import_face = world.get::<Children>(import_ent).unwrap()[0];
-            let import_kids = world.get::<Children>(import_face).unwrap();
-            assert_eq!(
-                world.get::<Text>(import_kids[0]).unwrap().0,
-                crate::hud::glyph::DOWNLOAD.to_string()
-            );
-        }
-    }
-}

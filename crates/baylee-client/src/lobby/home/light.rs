@@ -376,11 +376,11 @@ fn came_from(state: &LobbyState) -> Option<Place> {
         return Some(Place::Play);
     }
     match state.hub {
-        Hub::Play | Hub::Tables | Hub::Decks | Hub::Gateways => Some(Place::Play),
         Hub::Challenges if state.echoes.opened => Some(Place::Tower),
         Hub::Challenges => Some(Place::Tasks),
+        hub if matches!(hub, Hub::Play | Hub::Tables | Hub::Gateways) => Some(Place::Play),
         // Ranked, where the device has it.
-        other => (other != Hub::Replays).then_some(Place::Ranked),
+        _ => Some(Place::Ranked),
     }
 }
 

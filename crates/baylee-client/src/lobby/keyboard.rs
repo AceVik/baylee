@@ -647,13 +647,16 @@ pub(super) fn field_drawn(state: &LobbyState) -> bool {
         Field::RoomPassword => sheet || (!room && state.draft.takes_a_password(state)),
         Field::RoomBoard(seat) => room && state.room_setup_seat == Some(seat),
         Field::RoomCounter => room && state.room_setup_seat.is_some(),
-        Field::DeckSearch => (!room && !sheet) || state.room_deck_seat.is_some(),
+        Field::DeckSearch => {
+            let shelf = state.reads(Chapter::Decks) || state.play.picker;
+            (!room && !sheet && shelf) || state.room_deck_seat.is_some()
+        }
         Field::DeckFolder | Field::DeckTags => {
-            !room && !sheet && state.hub == Hub::Decks && state.decks.filing.editing.is_some()
+            !room && !sheet && state.reads(Chapter::Decks) && state.decks.filing.editing.is_some()
         }
         // The folded sheet on Play's step has no field.
         Field::Search => !room && !sheet && (state.play.unfolded || !super::home::in_step(state)),
-        Field::ReplaySearch => !room && !sheet,
+        Field::ReplaySearch => !room && !sheet && state.reads(Chapter::Games),
         Field::DraftSearch => !room && !sheet && state.draft.searches(state),
         Field::Gateway | Field::GatewaySearch => state.showing_gateway_hub(),
         _ => true,

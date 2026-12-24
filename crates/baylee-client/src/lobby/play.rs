@@ -199,9 +199,9 @@ pub(super) fn draw(
         super::planes::draw(commands, root, practice, kit, scrolled, parent_scrolls);
     } else if state.draft.visible(state) {
         super::drafting::draw(commands, root, state, kit, scrolled);
-    } else if super::home::in_step(state) || super::home::in_book(state) {
-        // The step and the book are painted (`home`); what opens over them is
-        // the page's.
+    } else if super::home::in_step(state) || super::home::reads_the_book(state) {
+        // The step is painted and the book writes itself (`home`,
+        // `profilebook`); what opens over them is the page's.
         sheets(
             commands,
             root,
@@ -407,6 +407,9 @@ fn sheets(
     }
     protected(commands, root, state, metrics, kit);
     sheet_over(commands, root, state, metrics, kit, scrolled);
+    if super::home::reads_the_book(state) {
+        super::decks::sheets(commands, root, state, kit, scrolled);
+    }
 }
 
 /// Whether the tables stand over the lane: a window too narrow for one

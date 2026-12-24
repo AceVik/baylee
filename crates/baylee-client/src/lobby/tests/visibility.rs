@@ -302,7 +302,7 @@ fn deck_history_menu_item_requires_online_gateway_session() {
     to_decks(&mut offline);
     press(
         &mut offline,
-        Press::Shared(SharedPress::OpenMenu(ShellMenu::Deck(0))),
+        Press::Shared(SharedPress::OpenMenu(ShellMenu::TableSort)),
     );
     let off_presses = presses(&mut offline);
     assert!(
@@ -316,7 +316,7 @@ fn deck_history_menu_item_requires_online_gateway_session() {
     to_decks(&mut online);
     press(
         &mut online,
-        Press::Shared(SharedPress::OpenMenu(ShellMenu::Deck(0))),
+        Press::Shared(SharedPress::OpenMenu(ShellMenu::TableSort)),
     );
     let on_presses = presses(&mut online);
     assert!(

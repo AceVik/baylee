@@ -14,8 +14,8 @@ use bevy::prelude::*;
 /// The bookmarks' stops.
 pub(super) const MARKS: [&str; 6] = ["mark-1", "mark-2", "mark-3", "mark-4", "mark-5", "mark-6"];
 
-/// The most stops one page has.
-const MOST: usize = 24;
+/// The most stops one page has, and the most entries of a list.
+const MOST: usize = 40;
 
 macro_rules! stops {
     ($page:literal) => {
@@ -44,12 +44,45 @@ macro_rules! stops {
             concat!($page, "-22"),
             concat!($page, "-23"),
             concat!($page, "-24"),
+            concat!($page, "-25"),
+            concat!($page, "-26"),
+            concat!($page, "-27"),
+            concat!($page, "-28"),
+            concat!($page, "-29"),
+            concat!($page, "-30"),
+            concat!($page, "-31"),
+            concat!($page, "-32"),
+            concat!($page, "-33"),
+            concat!($page, "-34"),
+            concat!($page, "-35"),
+            concat!($page, "-36"),
+            concat!($page, "-37"),
+            concat!($page, "-38"),
+            concat!($page, "-39"),
+            concat!($page, "-40"),
         ]
     };
 }
 
 const LEFT: [&str; MOST] = stops!("left");
 const RIGHT: [&str; MOST] = stops!("right");
+const ROWS: [&str; MOST] = stops!("row");
+
+/// The lines to write on: what a list is searched by, and what the pointed
+/// deck is filed under.
+pub(super) const SEARCH: &str = "search";
+pub(super) const FOLDER: &str = "folder";
+pub(super) const TAGS: &str = "tags";
+
+/// The stop of a list's entry, by its place on the leaf.
+pub(super) fn row_id(at: usize) -> &'static str {
+    ROWS[at.min(MOST - 1)]
+}
+
+/// Whether a stop is an entry of a list.
+pub(in crate::lobby) fn is_row(id: &str) -> bool {
+    id.starts_with("row-")
+}
 
 /// The stop of a page's next thing, in reading order.
 pub(super) fn stop_id(side: Side, at: usize) -> &'static str {
@@ -57,24 +90,32 @@ pub(super) fn stop_id(side: Side, at: usize) -> &'static str {
     page[at.min(MOST - 1)]
 }
 
+/// How many stops lie between the way out and a small page's foot.
+const PAGES: usize = 6 + 3 + 3 * MOST;
+
 /// The book's stops in reading order: the way out, the bookmarks, the left
-/// page, the right one, and a small page's foot.
-pub(crate) const STOPS: [&str; 3 + 6 + 2 * MOST] = {
-    let mut all = [""; 3 + 6 + 2 * MOST];
+/// page with its line to write on, a list's entries, the right page with
+/// its own lines, and a small page's foot.
+pub(crate) const STOPS: [&str; 3 + PAGES] = {
+    let mut all = [""; 3 + PAGES];
     all[0] = "close";
     let mut at = 0;
     while at < 6 {
         all[1 + at] = MARKS[at];
         at += 1;
     }
+    all[7] = SEARCH;
     at = 0;
     while at < MOST {
-        all[7 + at] = LEFT[at];
-        all[7 + MOST + at] = RIGHT[at];
+        all[8 + at] = LEFT[at];
+        all[8 + MOST + at] = ROWS[at];
+        all[10 + 2 * MOST + at] = RIGHT[at];
         at += 1;
     }
-    all[7 + 2 * MOST] = "back";
-    all[8 + 2 * MOST] = "next";
+    all[8 + 2 * MOST] = FOLDER;
+    all[9 + 2 * MOST] = TAGS;
+    all[1 + PAGES] = "leaf-back";
+    all[2 + PAGES] = "leaf-next";
     all
 };
 
@@ -83,17 +124,18 @@ const BEAM: [&str; 10] = [
     "return", "baylee", "back", "advent", "gateway", "chat", "friends", "bell", "settings", "quit",
 ];
 
-/// The same in the home's picture, where the top line follows.
-pub(crate) const IN_THE_HOME: [&str; 6 + 2 * MOST + BEAM.len()] = {
-    let mut all = [""; 6 + 2 * MOST + BEAM.len()];
+/// The reader's own book among the lobby's pages: in the home's picture the
+/// top line follows it.
+pub(crate) const IN_THE_LOBBY: [&str; STOPS.len() + BEAM.len()] = {
+    let mut all = [""; STOPS.len() + BEAM.len()];
     let mut at = 0;
-    while at < 6 + 2 * MOST {
-        all[at] = STOPS[1 + at];
+    while at < STOPS.len() {
+        all[at] = STOPS[at];
         at += 1;
     }
     at = 0;
     while at < BEAM.len() {
-        all[6 + 2 * MOST + at] = BEAM[at];
+        all[STOPS.len() + at] = BEAM[at];
         at += 1;
     }
     all
@@ -173,8 +215,20 @@ pub(super) fn keys(
     let (Some(mut focus), Some(mut visible)) = (focus, visible) else {
         return;
     };
+    let shift = codes
+        .as_deref()
+        .is_some_and(|codes| codes.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]));
     for key in keys.read() {
         if key.state != ButtonState::Pressed || chord {
+            continue;
+        }
+        // What a menu would offer for an entry stands beside the list.
+        let menu = key.key_code == KeyCode::ContextMenu || key.key_code == KeyCode::F10 && shift;
+        let on_a_row = |at| stops.get(at).is_ok_and(|(_, stop, ..)| is_row(stop.id));
+        if menu && focus.get().is_some_and(on_a_row) {
+            reading.about = reading.columns() == 1;
+            reading.want = Some(Want::Stop(stop_id(Side::Right, 0)));
+            visible.0 = true;
             continue;
         }
         if key.logical_key == Key::Escape {
@@ -190,9 +244,15 @@ pub(super) fn keys(
                 }
             }
             Some(Asked::Leaf(by)) => {
+                let was = reading.chapter();
                 if let Some(chapter) = reading.leaf_on(by, still) {
                     let tabs = reading.tabs();
-                    reading.want = tabs.iter().position(|c| *c == chapter).map(Want::Mark);
+                    let mark = tabs.iter().position(|c| *c == chapter).map(Want::Mark);
+                    reading.want = if chapter == was && reading.on_a_list() {
+                        Some(Want::Stop(row_id(0)))
+                    } else {
+                        mark
+                    };
                     visible.0 = true;
                 }
             }
@@ -212,6 +272,13 @@ pub(super) fn keys(
                     .iter()
                     .position(|(entity, _)| focus.get() == Some(*entity));
                 let to = here.and_then(|from| reach(&spots, from, heading));
+                // A list goes on where its leaf ends.
+                let row = |at: usize| stops.get(all[at].0).is_ok_and(|(_, s, ..)| is_row(s.id));
+                let ends = here.is_some_and(row) && !to.is_some_and(row);
+                if ends && reading.read_on(heading, still) {
+                    visible.0 = true;
+                    continue;
+                }
                 if let Some(to) = to {
                     focus.set(all[to].0, FocusCause::Navigated);
                 } else if here.is_none() {
@@ -236,7 +303,9 @@ mod tests {
         all.dedup();
         assert_eq!(all.len(), STOPS.len());
         assert_eq!(stop_id(Side::Right, 0), "right-01");
-        assert_eq!(stop_id(Side::Left, 99), "left-24");
+        assert_eq!(stop_id(Side::Left, 99), "left-40");
+        assert_eq!(row_id(1), "row-02");
+        assert!(is_row(row_id(99)) && !is_row(SEARCH));
     }
 
     #[test]

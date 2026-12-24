@@ -18,6 +18,7 @@ mod awards;
 mod decks;
 pub(crate) use decks::{MatchDeck, RoomDecks};
 mod draw;
+mod games;
 mod journal;
 mod model;
 mod ribbon;
@@ -186,6 +187,11 @@ pub(crate) struct Book {
     private_fresh_at: f64,
     /// The awards of the player whose book was opened last.
     visited: Option<awards::Visited>,
+    /// The account's own games, and those of that player.
+    games: games::Games,
+    visited_games: games::Games,
+    /// How often the games were asked for anew, as last seen.
+    asked_anew: u32,
 }
 
 impl Book {
@@ -591,6 +597,9 @@ fn tick(
         }
         if page.handle == book.mine {
             book.private_fresh_at = 0.0;
+            book.games.stale();
+        } else {
+            book.visited_games.stale();
         }
         book.next_poll = 0.0;
         page.refresh = false;
@@ -608,8 +617,15 @@ fn tick(
                 .is_some_and(|key| book.known.contains_key(key)))
     {
         read_private(book, now);
+        if std::mem::replace(&mut book.asked_anew, state.replays.visits) != state.replays.visits {
+            book.games.stale();
+        }
+        if state.book.open || page.handle == book.mine {
+            games::own(book, now);
+        }
     }
     awards::visit(book, page.handle.as_deref(), now);
+    games::visit(book, page.handle.as_deref(), now);
     if book.reading.is_some() {
         return;
     }

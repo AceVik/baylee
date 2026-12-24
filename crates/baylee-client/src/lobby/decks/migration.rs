@@ -1,6 +1,7 @@
 //! Explicit migration of the owner's existing deck collection. Each account-worker
 //! job handles a single source step and yields to login, chat and other requests.
-use super::{DecksPress, Kit, Live, Weight, controls, orders, parts, tokens};
+use super::DecksPress;
+use crate::lobby::profilebook::Moving;
 use crate::lobby::{
     LobbyRequest, LobbyState, Mailbox, Phrase, Press, Reply, central, dispatch, offline,
 };
@@ -241,17 +242,12 @@ pub(super) fn press(state: &mut LobbyState, mailbox: &Mailbox, action: Action) {
     }
 }
 
-pub(super) fn draw(commands: &mut Commands, panel: Entity, state: &LobbyState, kit: Kit) {
-    let row = parts::row(commands, kit, true);
-    commands.entity(panel).add_child(row);
+/// How the move stands, for the shelf to write.
+pub(in crate::lobby) fn words(state: &LobbyState) -> Moving {
     let lang = state.lobby.lang();
-    let mut actions = Vec::new();
-    if let Some(job) = state
-        .deck_import
-        .job
-        .as_ref()
-        .filter(|_| !state.deck_import.stale(state))
-    {
+    let way = |action, phrase| (phrase, Press::Decks(DecksPress::Migrate(action)));
+    let job = state.deck_import.job.as_ref();
+    if let Some(job) = job.filter(|_| !state.deck_import.stale(state)) {
         let progress = Phrase::DeckMigrateProgress.fill(
             lang,
             &[
@@ -259,60 +255,43 @@ pub(super) fn draw(commands: &mut Commands, panel: Entity, state: &LobbyState, k
                 &job.counts.imported.to_string(),
             ],
         );
-        let status = match job.status {
-            Status::Running => progress,
-            Status::Done => format!("{} · {progress}", Phrase::DeckMigrateDone.text(lang)),
-            Status::Failed => format!("{} · {progress}", Phrase::DeckMigrateFailed.text(lang)),
+        let after = |phrase: Phrase| format!("{} · {progress}", phrase.text(lang));
+        let (says, ways) = match job.status {
+            Status::Running => (progress, vec![way(Action::Close, Phrase::SheetCancel)]),
+            Status::Done => (
+                after(Phrase::DeckMigrateDone),
+                vec![way(Action::Close, Phrase::SheetClose)],
+            ),
+            Status::Failed => (
+                after(Phrase::DeckMigrateFailed),
+                vec![
+                    way(Action::Retry, Phrase::ShellRetry),
+                    way(Action::Close, Phrase::SheetClose),
+                ],
+            ),
         };
-        let label = parts::line(commands, kit, &status, kit.m.small, tokens::INK);
-        commands.entity(row).add_child(label);
-        if job.status == Status::Failed {
-            actions.push((Action::Retry, Phrase::ShellRetry, "migrate"));
-        }
-        actions.push((
-            Action::Close,
-            if job.status == Status::Running {
-                Phrase::SheetCancel
-            } else {
-                Phrase::SheetClose
-            },
-            "migrate-close",
-        ));
-    } else if state.deck_import.open {
-        let label = parts::line(
-            commands,
-            kit,
-            Phrase::DeckMigrateHelp.text(lang),
-            kit.m.small,
-            tokens::MUTED,
-        );
-        commands.entity(row).add_child(label);
-        actions.push((Action::Device, Phrase::DeckMigrateDevice, "migrate"));
-        if state.gateway_selected && state.lobby.token().is_some() {
-            actions.push((
-                Action::Gateway,
-                Phrase::DeckMigrateGateway,
-                "migrate-second",
-            ));
-            let origin = parts::line(commands, kit, &state.gateway, kit.m.small, tokens::MUTED);
-            commands.entity(row).add_child(origin);
-        }
-        actions.push((Action::Close, Phrase::SheetCancel, "migrate-close"));
-    } else {
-        actions.push((Action::Open, Phrase::DeckMigrateOpen, "migrate"));
+        return Moving {
+            says: Some(says),
+            origin: None,
+            ways,
+        };
     }
-    for (action, phrase, stop) in actions {
-        let control = controls::button(
-            commands,
-            kit,
-            phrase.text(lang),
-            Weight::Secondary,
-            Live::Yes,
-            None,
-            Press::Decks(DecksPress::Migrate(action)),
-        );
-        orders::stop(commands, control, &orders::DECKS, stop);
-        commands.entity(row).add_child(control);
+    if !state.deck_import.open {
+        return Moving {
+            ways: vec![way(Action::Open, Phrase::DeckMigrateOpen)],
+            ..Moving::default()
+        };
+    }
+    let gateway = state.gateway_selected && state.lobby.token().is_some();
+    let mut ways = vec![way(Action::Device, Phrase::DeckMigrateDevice)];
+    if gateway {
+        ways.push(way(Action::Gateway, Phrase::DeckMigrateGateway));
+    }
+    ways.push(way(Action::Close, Phrase::SheetCancel));
+    Moving {
+        says: Some(Phrase::DeckMigrateHelp.text(lang).to_owned()),
+        origin: gateway.then(|| state.gateway.clone()),
+        ways,
     }
 }
 

@@ -118,18 +118,23 @@ fn open_tower_badges(cx: Cx<'_, '_, '_, '_, '_>) {
     echoes::press(echoes::Action::Page(echoes::Page::Collection), cx);
 }
 
+/// The way into the player's book.
+const fn chapter(at: Chapter) -> HubPress {
+    HubPress::Book(super::super::home::BookPress::Chapter(at))
+}
+
 fn navigate_hub(n: u8, cx: Cx<'_, '_, '_, '_, '_>) {
     if cx.state.lobby.awaiting().is_some() && !cx.state.room_away {
         cx.state.room_away = true;
     }
-    let (hub, to) = match offered_nav(cx.state).get(usize::from(n)) {
-        Some(NavTab::Decks) => (Hub::Decks, over::To::Page),
-        Some(NavTab::Replays) => (Hub::Replays, over::To::Page),
+    let (press, to) = match offered_nav(cx.state).get(usize::from(n)) {
+        Some(NavTab::Decks) => (chapter(Chapter::Decks), over::To::Page),
+        Some(NavTab::Replays) => (chapter(Chapter::Games), over::To::Page),
         // The lobby itself, and not what lies open there.
-        _ => (Hub::Play, over::To::Lobby),
+        _ => (HubPress::Tab(Hub::Play), over::To::Lobby),
     };
     over::put_away(cx.state, to);
-    HubPress::Tab(hub).handle(cx);
+    press.handle(cx);
 }
 
 fn toggle(state: &mut LobbyState, menu: HeaderMenu) {

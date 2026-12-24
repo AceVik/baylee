@@ -483,7 +483,7 @@ pub(super) fn bar(
                     width: wide,
                     padding: UiRect::horizontal(px(at(14.0))),
                     align_items: AlignItems::Center,
-                    justify_content: if id == "next" {
+                    justify_content: if id == "leaf-next" {
                         JustifyContent::FlexEnd
                     } else {
                         JustifyContent::FlexStart
@@ -511,7 +511,7 @@ pub(super) fn bar(
             Lead::Ask(Ask::Close),
         )
     };
-    button(c, "back", word, Val::Auto, back);
+    button(c, "leaf-back", word, Val::Auto, back);
     // The count stands in the middle whatever is written beside it.
     pen.under(
         c,
@@ -524,7 +524,7 @@ pub(super) fn bar(
     if let Some(names) = next {
         let room = half - at(24.0);
         let words = format!("{} \u{203a}", first_of(&names, room - at(28.0), pen));
-        button(c, "next", words, px(room), Lead::Leaf(1));
+        button(c, "leaf-next", words, px(room), Lead::Leaf(1));
     }
     if lead {
         corner(c, root, mount, z);

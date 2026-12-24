@@ -784,7 +784,6 @@ pub(super) fn ui(
                 metrics,
                 &scrolled_to,
                 kit,
-                prefs.all(),
                 retained_header.as_ref(),
                 retained_ranked.as_ref(),
             );
@@ -844,12 +843,12 @@ pub(super) fn ui(
                 metrics,
                 &scrolled_to,
                 kit,
-                prefs.all(),
                 retained_header.as_ref(),
                 retained_ranked.as_ref(),
             );
             if kit.m.frame != crate::shellkit::Frame::Phone
                 && !state.covered
+                && !super::home::reads_the_book(&state)
                 && !state.draft.fills(&state)
             {
                 let ver = super::front::door::version_line(&mut commands, &state, kit);

@@ -10,7 +10,6 @@ use bevy::prelude::*;
 pub(crate) enum PageBody {
     Play,
     Tables,
-    Decks,
     Builder,
 }
 
@@ -110,7 +109,7 @@ mod tests {
             .add_systems(Update, animate_screen_transition);
         let fixed = UiTransform::from_scale(Vec2::splat(0.9));
         let overlay = app.world_mut().spawn((Node::default(), fixed)).id();
-        let shelf = body(&mut app, PageBody::Decks);
+        let shelf = body(&mut app, PageBody::Play);
         assert_eq!(frame(&mut app, shelf, 16), 0.);
         app.world_mut().despawn(shelf);
         let editor = body(&mut app, PageBody::Builder);
@@ -122,7 +121,7 @@ mod tests {
         assert!(rebuilt > 0. && rebuilt < start);
         assert_eq!(frame(&mut app, editor, 180), 0.);
         app.world_mut().despawn(editor);
-        let back = body(&mut app, PageBody::Decks);
+        let back = body(&mut app, PageBody::Play);
         assert!(frame(&mut app, back, 16) < 0.);
         app.insert_resource(ReduceMotion(true));
         assert_eq!(frame(&mut app, back, 0), 0.);

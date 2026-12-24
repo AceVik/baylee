@@ -13,18 +13,17 @@
 //! - **A rebuilt screen keeps its focus**: the tree is rebuilt on every
 //!   change, and the stop that had the ring gets it back by its name.
 //! - **A tile's keys**: `Delete` (`⌫` on macOS) deletes with an Undo,
-//!   `⇧F10` and the context-menu key open its `⋯` (`KEYBOARD.md` §7.6).
+//!   in the book `⇧F10` and the context-menu key lead to what it can be used for.
 //! - **Initial focus** (§1.7): the home's Play, or the thing on its table
 //!   whose page was open; Play's first table row (else Create table),
 //!   Decks' next-game tile (else the first), the room's first seat.
 
-use super::menus::ShellMenu;
 use super::press::Cx;
 #[allow(clippy::wildcard_imports)] // the lobby's own vocabulary
 use super::*;
 use crate::shellkit::focus::{Activated, Current, Stop};
 use bevy::input::ButtonState;
-use bevy::input_focus::{FocusCause, InputFocus, InputFocusVisible};
+use bevy::input_focus::{FocusCause, InputFocus};
 
 /// The stop that last had the ring, so a rebuilt screen gives it back. It is
 /// written as soon as the ring moves (`keys_press`, the frame the walker
@@ -53,7 +52,7 @@ pub(crate) struct Primary(pub Press);
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct OnSpace(pub Press);
 
-/// A deck tile, by its index in the deck list: `Delete` and `⇧F10` act on it.
+/// A deck, by its index in the deck list: `Delete` and Edit's key act on it.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct TileOf(pub usize);
 
@@ -415,14 +414,11 @@ pub(super) fn initial_focus(
     }
 }
 
-/// `Delete` (`⌫` on macOS) and `⇧F10` / the context-menu key on a focused
-/// deck tile (`KEYBOARD.md` §7.6).
+/// `Delete` (`⌫` on macOS) on a focused deck (`KEYBOARD.md` §7.6).
 #[allow(clippy::too_many_arguments)] // a Bevy system: every one is an injection
 pub(super) fn tile_keys(
     mut keys: MessageReader<bevy::input::keyboard::KeyboardInput>,
-    codes: Option<Res<ButtonInput<KeyCode>>>,
     focus: Res<InputFocus>,
-    visible: Res<InputFocusVisible>,
     tiles: Query<&TileOf>,
     mut state: ResMut<LobbyState>,
     mut prefs: ResMut<crate::prefs::Prefs>,
@@ -434,9 +430,6 @@ pub(super) fn tile_keys(
         keys.clear();
         return;
     };
-    let shift = codes
-        .as_deref()
-        .is_some_and(|c| c.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]));
     let mut fired = None;
     for key in keys.read() {
         if key.state != ButtonState::Pressed || key.repeat || state.menu.is_some() {
@@ -447,16 +440,9 @@ pub(super) fn tile_keys(
             KeyCode::Backspace if crate::shellkit::keys::mac() => {
                 Some(Press::Decks(super::decks::DecksPress::Delete(tile.0)))
             }
-            KeyCode::F10 if shift => Some(Press::Shared(SharedPress::OpenMenu(ShellMenu::Deck(
-                tile.0,
-            )))),
-            KeyCode::ContextMenu => Some(Press::Shared(SharedPress::OpenMenu(ShellMenu::Deck(
-                tile.0,
-            )))),
             _ => fired,
         };
     }
-    let _ = visible;
     if let Some(press) = fired {
         super::press::run(
             press,
@@ -476,7 +462,7 @@ pub(super) fn focused_tile(focus: &InputFocus, tiles: &Query<&TileOf>) -> Option
     focus.get().and_then(|f| tiles.get(f).ok()).map(|t| t.0)
 }
 
-/// `↓` in Play's or Decks' search goes to the first table row or deck tile
+/// `↓` in a search goes to the first table row, set or entry of the book
 /// (`KEYBOARD.md` W3 step 2): the search filters as it is typed, and the
 /// list under it is where the arrow points.
 pub(super) fn down_from_search(
@@ -485,25 +471,28 @@ pub(super) fn down_from_search(
     stops: Query<(Entity, &Stop)>,
     mut kept: ResMut<Kept>,
 ) {
-    let down = keys
-        .read()
-        .any(|k| k.state == ButtonState::Pressed && k.key_code == KeyCode::ArrowDown);
-    if !down {
+    let (mut down, mut enter) = (false, false);
+    for key in keys.read().filter(|k| k.state == ButtonState::Pressed) {
+        down |= key.key_code == KeyCode::ArrowDown;
+        enter |= key.key_code == KeyCode::Enter;
+    }
+    if !down && !enter {
         return;
     }
     let Some(here) = focus.get().and_then(|f| stops.get(f).ok()).map(|(_, s)| *s) else {
         return;
     };
-    let list = match (here.table, here.id) {
-        ("play", "search") => "tables",
-        ("decks", "search") => "tiles",
-        ("draft", "search") => "sets",
-        _ => return,
+    let on = |stop: &Stop| match (here.table, here.id) {
+        ("play", "search") => down && stop.id == "tables",
+        ("draft", "search") => down && stop.id == "sets",
+        // The list on the page is the answer, for Enter as well.
+        ("book", "search") => super::profilebook::keys::is_row(stop.id),
+        _ => false,
     };
     let first = stops
         .iter()
-        .filter(|(_, s)| s.table == here.table && s.id == list)
-        .min_by_key(|(_, s)| s.item);
+        .filter(|(_, s)| s.table == here.table && on(s))
+        .min_by_key(|(_, s)| (s.item, s.id));
     if let Some((entity, stop)) = first {
         focus.set(entity, FocusCause::Navigated);
         kept.0 = Some(*stop);
