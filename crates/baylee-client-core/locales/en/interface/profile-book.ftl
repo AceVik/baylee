@@ -105,6 +105,14 @@ BookStoryGames =
         [one] { $n } game has been played so far.
        *[other] { $n } games have been played so far, { $share } of them won.
     }
+# The same sentence where only ranked games are counted: on a visit, or when
+# the ranked record holds more games than this device has seen.
+# Arguments: count, n, share
+BookStoryRanked =
+    { $count ->
+        [one] { $n } ranked game has been played so far.
+       *[other] { $n } ranked games have been played so far, { $share } of them won.
+    }
 # Arguments: n
 BookPlacement = Placement { $n } of 10
 # Arguments: tier

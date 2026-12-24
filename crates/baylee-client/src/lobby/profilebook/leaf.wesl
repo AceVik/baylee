@@ -239,7 +239,9 @@ fn edge(at: vec2<f32>) -> vec4<f32> {
     if !on_a_page || at.y < EDGE_FROM || at.y > EDGE_TO {
         return vec4<f32>(0.0);
     }
-    let paper = papery(at);
+    // Paper only where paper goes on below: the cover's pale stitching
+    // beside a page is as light as paper, but only a few rows high.
+    let paper = min(papery(at), papery(at + vec2<f32>(0.0, 6.0)));
     // The lamp stands to the right: the shade falls a little to the left.
     let shade = max(
         papery(at + vec2<f32>(1.5, 4.0)),

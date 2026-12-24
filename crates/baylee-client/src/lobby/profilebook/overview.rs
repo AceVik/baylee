@@ -40,32 +40,36 @@ fn owner(c: &mut Commands, pen: &Pen, row: Entity, w: f32, facts: &Facts) {
     super::paper::portrait(c, pen, row, facts, side);
     let x = side + pen.px(18.0);
     let room = w - x;
-    let long = facts.name.chars().count() > 14;
     let ai = facts.person.profile.as_ref().and_then(|p| p.ai.as_ref());
-    let mut under = facts.tag.clone().unwrap_or_default();
-    if let Some(ai) = ai {
-        let label = baylee_client_core::aiplayers::label(ai, pen.lang);
-        under = [under, label]
-            .into_iter()
-            .filter(|part| !part.is_empty())
-            .collect::<Vec<_>>()
-            .join(" \u{b7} ");
-    }
-    // The tag stands at the end of the name's line, out of the name's way.
-    let tag = if under.is_empty() {
-        0.0
+    // Only the short tag stands at the end of the name's line; what an
+    // artificial player is has a line of its own, so no label takes the
+    // name's room.
+    let under = facts.tag.clone().unwrap_or_default();
+    let free = name_room(pen, room, &under);
+    // A long name is written smaller before it is cut, and cut with its
+    // three dots, never in the middle of a letter.
+    let size = pen
+        .fitting(std::iter::once(facts.name.as_str()), NAME_FILL * free, NAME)
+        .max(NAME_LEAST);
+    // By the pen's own measure at that size, so a name that can be whole is.
+    let wide = pen.breadth_of(&facts.name, size);
+    let size = if wide > NAME_FILL * free {
+        (size * NAME_FILL * free / wide * 0.995).max(NAME_LEAST)
     } else {
-        pen.breadth_of(&under, 15.0) + pen.px(12.0)
+        size
     };
-    let size = if long { 36.0 } else { 46.0 };
+    let top = 10.0 + (NAME - size) * 0.62;
+    let shown = name_cut(&facts.name, NAME_FILL * free, |text| {
+        pen.breadth_of(text, size)
+    });
     let line = c
         .spawn((
             ChildOf(row),
             Node {
                 position_type: PositionType::Absolute,
                 left: px(x),
-                top: px(pen.px(if long { 20.0 } else { 10.0 })),
-                width: px((room - tag).max(0.0)),
+                top: px(pen.px(top)),
+                width: px(free),
                 align_items: AlignItems::Baseline,
                 overflow: Overflow::clip_x(),
                 ..default()
@@ -74,7 +78,7 @@ fn owner(c: &mut Commands, pen: &Pen, row: Entity, w: f32, facts: &Facts) {
         ))
         .id();
     // Its first letter in the league's ink, as a scribe would set it off.
-    let mut letters = facts.name.chars();
+    let mut letters = shown.chars();
     let first: String = letters.next().into_iter().collect();
     pen.run(c, line, (Hand::Name, size, pen.bright), &first);
     pen.run(c, line, (Hand::Name, size, INK), letters.as_str());
@@ -84,7 +88,7 @@ fn owner(c: &mut Commands, pen: &Pen, row: Entity, w: f32, facts: &Facts) {
             row,
             (Hand::Sans, 15.0, FADED),
             under,
-            (At::Right(0.0), if long { 38.0 } else { 36.0 }),
+            (At::Right(0.0), 36.0),
         );
     }
     if let Some(best) = facts.standing() {
@@ -127,17 +131,29 @@ fn owner(c: &mut Commands, pen: &Pen, row: Entity, w: f32, facts: &Facts) {
             );
         }
     }
-    tell(c, pen, row, facts, (x, room), ai.is_some());
+    let label = ai.map(|ai| baylee_client_core::aiplayers::label(ai, pen.lang));
+    tell(c, pen, row, facts, (x, room), label.as_deref());
     pen.flourish(c, row, (pen.px(HEADER - 3.0), w));
 }
 
 /// What stands under the rank: an artificial player's introduction, the
 /// story where it has room, or else only when the book began.
-fn tell(c: &mut Commands, pen: &Pen, row: Entity, facts: &Facts, (x, room): (f32, f32), ai: bool) {
+fn tell(
+    c: &mut Commands,
+    pen: &Pen,
+    row: Entity,
+    facts: &Facts,
+    (x, room): (f32, f32),
+    ai: Option<&str>,
+) {
     let told = (x, STORY_FROM, room);
-    if ai {
+    if let Some(label) = ai {
+        // What kind of player this is, in a line of its own, then its
+        // introduction.
+        pen.name(c, row, (Hand::Sans, 15.0, FADED), label, told);
         let intro = Phrase::ProfileAiIntro.text(pen.lang);
-        pen.long(c, row, (Hand::Slant, 14.0, FADED), intro, told);
+        let below = (x, STORY_FROM + AI_LINE, room);
+        pen.long(c, row, (Hand::Slant, 14.0, FADED), intro, below);
     } else if let Some(story) = story(facts, pen).filter(|s| fits(pen, s, room)) {
         pen.long(
             c,
@@ -151,6 +167,44 @@ fn tell(c: &mut Commands, pen: &Pen, row: Entity, facts: &Facts, (x, room): (f32
         let month = super::month(pen.lang, month);
         let since = Phrase::BookSince.fill(pen.lang, &[month, &year.to_string()]);
         pen.name(c, row, (Hand::Slant, 16.0, FADED), &since, told);
+    }
+}
+
+/// The name's size, the least it is written in before it is cut, and how
+/// much of its room it may fill: the heavy hand runs wider than is measured.
+const NAME: f32 = 46.0;
+const NAME_LEAST: f32 = 24.0;
+const NAME_FILL: f32 = 0.9;
+/// The height of an artificial player's label above its introduction.
+const AI_LINE: f32 = 22.0;
+
+/// The room the name has in its line: all of it but the tag's.
+fn name_room(pen: &Pen, room: f32, tag: &str) -> f32 {
+    let tag = if tag.is_empty() {
+        0.0
+    } else {
+        pen.breadth_of(tag, 15.0) + pen.px(12.0)
+    };
+    (room - tag).max(0.0)
+}
+
+/// A name as it is written into `room`, by the measure `wide`: whole, or
+/// as many of its letters as have room and three dots in one sign. It is
+/// cut here, before it is drawn, so it is never cut in the middle of a
+/// letter and does not wait a frame for its measure.
+fn name_cut(name: &str, room: f32, wide: impl Fn(&str) -> f32) -> String {
+    if wide(name) <= room {
+        return name.to_owned();
+    }
+    // As many letters as, with the dots, have room: one fewer at a time.
+    let mut keep = name.chars().count().saturating_sub(1);
+    loop {
+        let mut cut: String = name.chars().take(keep).collect();
+        cut.push('\u{2026}');
+        if keep <= 1 || wide(&cut) <= room {
+            return cut;
+        }
+        keep -= 1;
     }
 }
 
@@ -175,34 +229,72 @@ pub(super) fn story(facts: &Facts, pen: &Pen) -> Option<String> {
     let began = facts.since.map(|(year, month)| {
         Phrase::BookStoryBegan.fill(lang, &[super::month(lang, month), &year.to_string()])
     });
-    let games = played(facts).and_then(|(games, wins)| {
-        let share = share(wins, games)?;
-        let n = lang.grouped(games.into());
-        let count = usize::try_from(games).unwrap_or(usize::MAX);
-        Some(Phrase::BookStoryGames.fill_count(lang, count, &["", &n, &share]))
+    let games = played(facts).and_then(|played| {
+        let share = share(played.wins, played.games)?;
+        let n = lang.grouped(played.games.into());
+        let count = usize::try_from(played.games).unwrap_or(usize::MAX);
+        let phrase = if played.ranked {
+            Phrase::BookStoryRanked
+        } else {
+            Phrase::BookStoryGames
+        };
+        Some(phrase.fill_count(lang, count, &["", &n, &share]))
     });
     let told: Vec<String> = began.into_iter().chain(games).collect();
-    (!told.is_empty()).then(|| told.join(" "))
+    // A full stop of these scripts brings its own space.
+    let between = match lang {
+        Lang::Ja | Lang::ZhHans | Lang::ZhHant => "",
+        _ => " ",
+    };
+    (!told.is_empty()).then(|| told.join(between))
 }
 
-/// Games played and won: all of them where this device counted them, else
-/// the ranked ones of every season.
-fn played(facts: &Facts) -> Option<(u32, u32)> {
-    if let Some(all) = facts.tally {
-        return Some((all.games, all.wins));
+/// The games a book counts.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) struct Counted {
+    pub games: u32,
+    pub wins: u32,
+    /// The best run of wins, where this device saw the games.
+    pub streak: Option<u32>,
+    /// Only ranked games are counted.
+    pub ranked: bool,
+}
+
+/// Games played and won, for the story and the figures alike. This device
+/// counts every game it saw, the ranked record every ranked game anywhere:
+/// the larger of the two is told, so a new computer does not say "one game"
+/// beside a full record, and it is said when only ranked games are counted.
+pub(super) fn played(facts: &Facts) -> Option<Counted> {
+    let career = facts.person.profile.as_ref().map(|profile| {
+        profile
+            .formats
+            .iter()
+            .filter(|s| s.track == Track::Player)
+            .fold((0u32, 0u32), |(games, wins), s| {
+                (
+                    games.saturating_add(s.career.games),
+                    wins.saturating_add(s.career.wins),
+                )
+            })
+    });
+    let seen = facts.tally;
+    let ranked =
+        career.filter(|(games, _)| *games > 0 && seen.is_none_or(|all| *games > all.games));
+    match (ranked, seen) {
+        (Some((games, wins)), _) => Some(Counted {
+            games,
+            wins,
+            streak: seen.and_then(|all| all.streak),
+            ranked: true,
+        }),
+        (None, Some(all)) => Some(Counted {
+            games: all.games,
+            wins: all.wins,
+            streak: all.streak,
+            ranked: false,
+        }),
+        (None, None) => None,
     }
-    let profile = facts.person.profile.as_ref()?;
-    let career = profile
-        .formats
-        .iter()
-        .filter(|s| s.track == Track::Player)
-        .fold((0u32, 0u32), |(games, wins), s| {
-            (
-                games.saturating_add(s.career.games),
-                wins.saturating_add(s.career.wins),
-            )
-        });
-    (career.0 > 0).then_some(career)
 }
 
 /// An Elo as the grouping writes it.
@@ -364,23 +456,12 @@ fn figures(c: &mut Commands, pen: &Pen, row: Entity, w: f32, all: &[(String, &st
 /// Games of every kind, and the line of the last ranked ones.
 fn numbers<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
     let lang = pen.lang;
-    let career = facts.person.profile.as_ref().map(|p| {
-        p.formats.iter().filter(|s| s.track == Track::Player).fold(
-            (0u32, 0u32),
-            |(games, wins), s| {
-                (
-                    games.saturating_add(s.career.games),
-                    wins.saturating_add(s.career.wins),
-                )
-            },
-        )
-    });
-    let (games, wins, streak) = match facts.tally {
-        Some(all) => (all.games, all.wins, all.streak),
-        None => career
-            .filter(|(games, _)| *games > 0)
-            .map(|(games, wins)| (games, wins, None))?,
-    };
+    let Counted {
+        games,
+        wins,
+        streak,
+        ..
+    } = played(facts)?;
     let mut all = vec![(
         lang.grouped(games.into()),
         Phrase::BookGamesPlayed.text(lang),
@@ -709,7 +790,6 @@ fn last_games<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
         Phrase::BookAll.text(pen.lang).to_owned(),
         Some(Lead::Go(Chapter::Games, None)),
     );
-    group.even = true;
     // Five where the page has the room: two lines of news take one of them.
     let many = if facts.waits.is_some() && facts.news.is_some() {
         4
@@ -722,7 +802,7 @@ fn last_games<'a>(facts: &'a Facts, pen: &Pen) -> Option<Group<'a>> {
             if at > 0 {
                 pen.ink(c, row, (0.0, 0.0, w, pen.point), HAIR.with_alpha(0.3));
             }
-            let mark = pen.least(21.0, 17.0);
+            let mark = pen.least(21.0, 20.0);
             pen.outcome(
                 c,
                 row,
@@ -830,7 +910,7 @@ mod tests {
     fn the_story_is_told_in_every_language() {
         let fonts = crate::hud::UiFonts::default();
         let facts = super::super::samples::own();
-        let (games, _) = played(&facts).expect("the sample has played");
+        let games = played(&facts).expect("the sample has played").games;
         for lang in Lang::ALL {
             let pen = pen_of(&fonts, lang);
             let told = story(&facts, &pen).expect("a story");
@@ -865,8 +945,25 @@ mod tests {
             wins: 1,
             streak: None,
         });
+        // A new computer has seen one game, the ranked record holds many:
+        // the record is told, and it is said that it is the ranked one.
+        let record = story(&facts, &pen).expect("the ranked record");
+        assert!(record.contains("ranked games have been played"), "{record}");
+        assert!(!record.contains(" 1 game"), "{record}");
+        assert_eq!(played(&facts).map(|p| p.ranked), Some(true));
+        // Without a ranked record the device's own count stands.
+        facts.person.profile = None;
         let one = story(&facts, &pen).expect("one game");
         assert!(one.ends_with("1 game has been played so far."), "{one}");
+        assert_eq!(
+            played(&facts).map(|p| (p.games, p.ranked)),
+            Some((1, false))
+        );
+        // The two sentences join without a space after a full stop that
+        // brings its own.
+        let own = super::super::samples::own();
+        let told = story(&own, &pen_of(&fonts, Lang::Ja)).expect("a story");
+        assert!(!told.contains("\u{3002} "), "{told}");
         let nobody = super::super::samples::nobody(true);
         assert_eq!(story(&nobody, &pen), None);
     }
