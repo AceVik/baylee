@@ -98,7 +98,8 @@ fn pass_by(app: &mut App, seconds: f32, step: f32) {
     app.insert_resource(frame(step));
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // a few frames
     for _ in 0..(seconds / step).ceil() as usize {
-        app.world_mut().resource_mut::<Holidays>().ready = [true; 3];
+        let mut holidays = app.world_mut().resource_mut::<Holidays>();
+        (holidays.ready, holidays.frame) = ([true; 3], true);
         app.update();
     }
     app.insert_resource(frame(STEP));
@@ -272,6 +273,22 @@ fn the_countdown_says_what_is_left() {
             "{lang:?}"
         );
     }
+}
+
+/// It once hung there as a dark panel while its frame was read.
+#[test]
+fn the_medallion_waits_for_its_frame() {
+    let now = at("2026-12-31T23:59:30");
+    let mut holidays = Holidays::starting(now, None);
+    for _ in 0..50 {
+        holidays.follow(now, STEP, true, false, true);
+        assert!(holidays.counting.here() <= 0.0);
+    }
+    holidays.frame = true;
+    holidays.follow(now, STEP, true, false, true);
+    let first = holidays.counting.here();
+    assert!(first > 0.0 && first < 0.5, "it fades in: {first}");
+    assert!(holidays.counting.large() >= 1.0, "large as it is by now");
 }
 
 /// The digits' shadow once stayed black on the wall and went with a cut.

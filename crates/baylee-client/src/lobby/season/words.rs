@@ -16,7 +16,7 @@ use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 
 /// The frame: a brass ring with fir at its foot, open in the middle.
-const FRAME: &str = "scenes/lobby/holiday/countdown.webp";
+pub(super) const FRAME: &str = "scenes/lobby/holiday/countdown.webp";
 
 /// Its opening, as shares of the picture.
 const OPENING: Area = Area::of(0.236, 0.249, 0.764, 0.777);

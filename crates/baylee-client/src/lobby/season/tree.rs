@@ -140,6 +140,9 @@ pub(super) struct Pictures {
     branches: bool,
     /// What both share: the masks of [`FRONTS`] and [`HALO`].
     shared: Option<[Handle<Image>; 3]>,
+    /// The countdown's frame. It is read ahead like the trees, because an image
+    /// still being read is drawn as a card on its way (`card_loading`).
+    frame: Option<Handle<Image>>,
 }
 
 impl Pictures {
@@ -264,8 +267,15 @@ fn ask(
     }
     if any && pictures.shared.is_none() {
         pictures.shared = Some([FRONTS[0].0, FRONTS[1].0, HALO].map(|path| server.load(path)));
+        pictures.frame = Some(server.load(super::words::FRAME));
     } else if !any {
         pictures.shared = None;
+        pictures.frame = None;
+    }
+    let frame = pictures.frame.as_ref();
+    let frame = frame.is_some_and(|frame| server.is_loaded(frame.id()));
+    if holidays.frame != frame {
+        holidays.frame = frame;
     }
     // One that cannot be read is not waited for: the season then turns
     // without it.

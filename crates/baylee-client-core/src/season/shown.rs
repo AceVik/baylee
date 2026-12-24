@@ -92,6 +92,16 @@ pub struct Counting {
     large: Tween,
 }
 
+impl Default for Counting {
+    /// Nothing of it.
+    fn default() -> Self {
+        Self {
+            here: Tween::at(0.0),
+            large: Tween::at(0.0),
+        }
+    }
+}
+
 impl Counting {
     /// The countdown as somebody finds it who opens the lobby now.
     #[must_use]
@@ -110,7 +120,7 @@ impl Counting {
     pub fn follow(&mut self, season: &Season, seconds: f32, still: bool, year: bool) {
         let took = |seconds: f32| if still { 0.0 } else { seconds };
         if season.countdown().is_some() || year {
-            if year && self.here.now() <= 0.0 {
+            if (year || season.large()) && self.here.now() <= 0.0 {
                 self.large = Tween::at(1.0);
             }
             self.here.send(1.0, took(COUNT_IN), Curve::Out);

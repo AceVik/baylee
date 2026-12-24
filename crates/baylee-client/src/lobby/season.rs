@@ -39,6 +39,9 @@ pub(crate) struct Holidays {
     greeting: Greeting,
     /// Which looks have their pictures.
     ready: [bool; Look::ALL.len()],
+    /// Whether the countdown has its frame. Until then nothing of it hangs, and
+    /// it does not come before that.
+    frame: bool,
     /// Whether somebody sees the tavern.
     seen: bool,
 }
@@ -50,9 +53,10 @@ impl Holidays {
         Self {
             season,
             shown: Shown::default(),
-            counting: Counting::at(&season),
+            counting: Counting::default(),
             greeting: Greeting::new(season.day, greeted),
             ready: [true, false, false],
+            frame: false,
             seen: false,
         }
     }
@@ -68,10 +72,16 @@ impl Holidays {
         if seen {
             self.shown.follow(self.season.look, seconds, ready);
             let year = framed && self.show().is_some_and(|(show, at)| show.year(at));
-            self.counting.follow(&self.season, seconds, still, year);
-        } else if ready {
-            // Nobody saw what was there before.
+            if self.frame {
+                self.counting.follow(&self.season, seconds, still, year);
+            }
+            return;
+        }
+        // Nobody saw what was there before.
+        if ready {
             self.shown = Shown::at(&self.season);
+        }
+        if self.frame {
             self.counting = Counting::at(&self.season);
         }
     }

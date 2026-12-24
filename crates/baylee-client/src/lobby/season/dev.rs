@@ -52,9 +52,9 @@ fn turn(world: &mut World, to: Option<Civil>, watched: bool) {
         return;
     };
     if let Some(mut holidays) = world.get_resource_mut::<Holidays>() {
-        let ready = holidays.ready;
+        let (ready, frame) = (holidays.ready, holidays.frame);
         *holidays = Holidays::starting(now, None);
-        holidays.ready = ready;
+        (holidays.ready, holidays.frame) = (ready, frame);
         // The lobby has been there all along: what this moment has is there.
         holidays.follow(now, 0.0, false, true, false);
     }
