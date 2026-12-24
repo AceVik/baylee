@@ -158,6 +158,7 @@ fn hand_in(client: &mut Client) -> Result<()> {
 /// Sits down in every round: the first match is played to its end, the others
 /// are conceded. Ends at the final table.
 fn matches(client: &mut Client, rounds: usize, mut to_the_end: bool) -> Result<()> {
+    let mut stuck = None;
     for round in 1..=rounds {
         // This round's own: the last one's button may stand for a moment yet.
         let sit = format!("Draft(Play({round}))");
@@ -170,8 +171,18 @@ fn matches(client: &mut Client, rounds: usize, mut to_the_end: bool) -> Result<(
         })?;
         if std::mem::take(&mut to_the_end) {
             client.screenshot("match")?;
-            let played = client.play_to_the_end(Duration::from_mins(15), |_, _| Ok(()))?;
-            eprintln!("{played:?}");
+            match client.play_to_the_end(Duration::from_mins(15), |_, _| Ok(())) {
+                Ok(played) => eprintln!("{played:?}"),
+                // The other rounds are played all the same, and the test
+                // fails at its end.
+                Err(why) => {
+                    eprintln!("the first match got stuck: {why}");
+                    client.screenshot("stuck")?;
+                    stuck = Some(why);
+                    client.press("Escape")?;
+                    client.concede()?;
+                }
+            }
         } else {
             client.press("K")?;
             client.wait_until("the hand kept", |s| s.control("Keep").is_none())?;
@@ -199,7 +210,8 @@ fn matches(client: &mut Client, rounds: usize, mut to_the_end: bool) -> Result<(
     })?;
     laid_out(client)?;
     client.screenshot("final")?;
-    home_again(client)
+    home_again(client)?;
+    stuck.map_or(Ok(()), Err)
 }
 
 /// From the final table back to the lobby, where nothing waits any more.

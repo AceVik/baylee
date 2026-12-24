@@ -8,7 +8,7 @@
 //! only what `/state` says the client shows, and never the engine.
 use crate::{
     client::{Client, Key},
-    screen::{Card, Screen, at},
+    screen::{Screen, at},
 };
 use anyhow::{Result, bail};
 use serde_json::Value;
@@ -75,17 +75,47 @@ fn picked(screen: &Screen) -> usize {
 }
 
 /// Where to press for a card that no key has taken: the pointer's own way,
-/// once the keys had two turns. The cursor can stand on the table while the
-/// question is about the hand.
+/// once the keys had their turn.
 fn by_hand(screen: &Screen, kind: &str, of: &Value, keys: u32) -> Option<(f32, f32)> {
     let cards = matches!(kind, "DiscardChoice" | "ChooseCards" | "ChooseTargets");
-    if !cards || keys < 18 || !keys.is_multiple_of(9) || picked(screen) > 0 {
+    if !cards || keys < 54 || !keys.is_multiple_of(9) || picked(screen) > 0 {
         return None;
     }
-    let options = of["options"].as_array()?;
-    let asked = |card: &&Card| options.iter().any(|id| id.as_u64() == Some(card.object));
     let mut shown = screen.cards_in("hand").chain(screen.cards_in("table"));
-    shown.find(asked).map(|card| card.rect.centre())
+    let card = shown.find(|card| takes(screen, of, card.object))?;
+    Some(card.rect.centre())
+}
+
+/// Whether the question takes this card. A discard names no cards: it takes
+/// any of the hand.
+fn takes(screen: &Screen, of: &Value, card: u64) -> bool {
+    match of["options"].as_array() {
+        Some(options) => options.iter().any(|id| id.as_u64() == Some(card)),
+        None => screen.cards_in("hand").any(|held| held.object == card),
+    }
+}
+
+/// The way of a person with nothing but a keyboard to a card the question
+/// takes: along the row, then the next row, and `E` on the first that fits.
+fn walk_to_a_card(screen: &Screen, of: &Value, standing: &mut Standing) -> &'static str {
+    if screen.flag("/browser/typing") {
+        return "Escape";
+    }
+    let Some(on) = screen.hovered() else {
+        return "D";
+    };
+    let fits = takes(screen, of, on);
+    let new = standing.walked.insert(on);
+    if fits && new {
+        "E"
+    } else if of["options"].is_null() {
+        // The hand is the lowest row.
+        if fits { "D" } else { "S" }
+    } else if new || (fits && standing.keys % 2 == 1) {
+        "D"
+    } else {
+        "S"
+    }
 }
 
 /// The next key towards an answer.
@@ -134,18 +164,10 @@ fn next_key(screen: &Screen, kind: &str, of: &Value, standing: &mut Standing) ->
             } else if !cards {
                 // "Target player": no card to stand on, so the aim takes one.
                 cycle(&["C", "E"])
-            } else if matches!(kind, "DiscardChoice" | "MulliganBottom") {
-                // Down into the hand, then along it: as many as it says.
-                if picked(screen) == 0 {
-                    cycle(&["S", "S", "D", "E"])
-                } else {
-                    cycle(&["D", "E"])
-                }
-            } else if turn > 40 && count(&of["min"]) == 0 {
+            } else if turn < 45 && !screen.flag("/browser/open") {
+                walk_to_a_card(screen, of, standing)
+            } else if turn > 40 && of["min"] == 0 {
                 cycle(&["Space", "N"])
-            } else if kind == "ChooseTargets" && turn > 20 {
-                // None near the hand: up over the boards, a row at a time.
-                cycle(&["W", "E", "D", "E"])
             } else {
                 cycle(&["D", "E", "D", "E", "S", "Space", "S", "Space", "Enter"])
             }
