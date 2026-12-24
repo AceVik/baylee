@@ -8,6 +8,8 @@ use registration::Evaluation;
 use std::cmp::Ordering::{Equal, Greater, Less};
 use std::collections::BTreeMap;
 
+mod report;
+
 type Join<'a> = registration::Join<'a, Methods>;
 type Registered = registration::Registered<Methods>;
 
