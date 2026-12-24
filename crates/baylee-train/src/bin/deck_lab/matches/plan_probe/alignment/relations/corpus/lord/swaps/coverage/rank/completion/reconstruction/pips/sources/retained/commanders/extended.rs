@@ -3,7 +3,7 @@
 use super::super::super::draws::extended::command_zone;
 use super::{BTreeMap, CardIndex, FirstCast, Result, evaluate};
 
-fn leaders_extended(
+pub(in super::super::super::super) fn leaders_extended(
     rest: &BTreeMap<CardIndex, u32>,
     fill: [u32; 5],
     command: &[CardIndex],

@@ -2,8 +2,8 @@
 //! to check the starting fill and every exchange before comparing effects.
 use super::super::super::super::{Exchange, Neighborhood, generate};
 use super::{
-    CardIndex, Contrast, Counts, Direction, Draws, Report, Result, Rule, Sampler, assess,
-    compare_using, ensure, leaders, sampled,
+    CardIndex, CommanderProbe, Contrast, Counts, Direction, Draws, Report, Result, Rule, Sampler,
+    assess, compare_casts, ensure, leaders, sampled,
 };
 use std::collections::BTreeSet;
 
@@ -76,6 +76,17 @@ pub(super) fn batch_using<D>(
     rule: Rule,
     sample: Sampler<D>,
 ) -> Result<Batch<D>> {
+    batch_with_command(rest, places, command, rule, sample, leaders)
+}
+
+pub(super) fn batch_with_command<D>(
+    rest: &Counts,
+    places: u32,
+    command: &[CardIndex],
+    rule: Rule,
+    sample: Sampler<D>,
+    probe: CommanderProbe,
+) -> Result<Batch<D>> {
     let report = assess(rest, places, "commander", command, rule)?;
     let expected = generate(rest, places, "commander", command, rule)?;
     verify(report.as_ref(), expected.as_ref())?;
@@ -85,10 +96,19 @@ pub(super) fn batch_using<D>(
     if report.alternatives.is_empty() {
         return Ok(Batch::Forced(report.fill));
     }
-    let before = leaders(rest, report.fill, command)?;
+    let before = probe(rest, report.fill, command)?;
     let mut rows = Vec::with_capacity(report.alternatives.len());
     for alt in &report.alternatives {
-        let effects = compare_using(rest, places, command, &report, alt, &before, sample)?;
+        let after = probe(rest, alt.exchange.fill, command)?;
+        let effects = compare_casts(
+            rest,
+            places,
+            command,
+            &report,
+            alt,
+            (&before, &after),
+            sample,
+        )?;
         rows.push((alt.exchange, effects));
     }
     Ok(Batch::Choice {

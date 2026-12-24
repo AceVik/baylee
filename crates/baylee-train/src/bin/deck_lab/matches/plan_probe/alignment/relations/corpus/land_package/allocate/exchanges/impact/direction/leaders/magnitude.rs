@@ -2,6 +2,7 @@
 //! the original sample space for each window. No scoring or threshold.
 use super::{Coverage, Effect, Ordering, Result, sampled};
 
+mod extended;
 mod extrema;
 
 pub(super) use extrema::comparison::{

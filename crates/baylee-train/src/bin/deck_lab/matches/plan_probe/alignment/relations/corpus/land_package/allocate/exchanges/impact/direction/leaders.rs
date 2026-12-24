@@ -1,7 +1,9 @@
 //! Compare a single exchange within one proposed Commander list. Keep
 //! every leader separate from each main spell. The synthetic decision
 //! experiment is separate from the comparison and the surveys.
-use super::super::super::super::super::super::super::super::sources::{FirstCast, leaders};
+use super::super::super::super::super::super::super::super::sources::{
+    FirstCast, leaders, leaders_extended,
+};
 use super::super::{Alternative, Counts, Report, Rule, assess};
 use super::{CardIndex, Coverage, Direction, Result, Window, ensure};
 use std::cmp::Ordering;
@@ -23,7 +25,7 @@ use windows::Draws;
 enum Effect<D = Direction> {
     Outside,
     ZeroValue,
-    // No draw windows for costs above four. None means neither set
+    // No draw windows for costs beyond the probe's scope. None means neither set
     // of recognized sources proves the printed payment possible.
     StaticOnly(Option<Ordering>),
     Unconfirmed,
@@ -66,6 +68,8 @@ fn sampled(
 }
 
 type Sampler<D> = fn(Coverage, Coverage, [(u128, u128); 2], [(u128, u128); 2]) -> Result<Effect<D>>;
+type Casts = BTreeMap<CardIndex, FirstCast>;
+type CommanderProbe = fn(&Counts, [u32; 5], &[CardIndex]) -> Result<Casts>;
 
 fn leader_effect<D>(before: FirstCast, after: FirstCast, sample: Sampler<D>) -> Result<Effect<D>> {
     use FirstCast::{AboveFour, Fixed, Outside, ZeroValue};
@@ -148,6 +152,19 @@ fn compare_using<D>(
     before: &BTreeMap<CardIndex, FirstCast>,
     sample: Sampler<D>,
 ) -> Result<Contrast<D>> {
+    let after = leaders(rest, alt.exchange.fill, command)?;
+    compare_casts(rest, places, command, report, alt, (before, &after), sample)
+}
+
+fn compare_casts<D>(
+    rest: &Counts,
+    places: u32,
+    command: &[CardIndex],
+    report: &Report,
+    alt: &Alternative,
+    (before, after): (&Casts, &Casts),
+    sample: Sampler<D>,
+) -> Result<Contrast<D>> {
     let mut main = BTreeMap::new();
     for (&id, &window) in &report.windows {
         let payment = || {
@@ -174,7 +191,6 @@ fn compare_using<D>(
         };
         main.insert(id, effect);
     }
-    let after = leaders(rest, alt.exchange.fill, command)?;
     ensure!(before.keys().eq(after.keys()));
     let mut changes = BTreeMap::new();
     for (&id, &row) in before {
