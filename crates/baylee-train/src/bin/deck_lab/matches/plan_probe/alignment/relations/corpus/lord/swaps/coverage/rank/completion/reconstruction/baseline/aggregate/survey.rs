@@ -1,15 +1,24 @@
-use super::super::super::{super::partition, Partition, Trial, coverage};
-use super::{super::references, Aggregate, BTreeMap};
+use super::super::super::{super::partition, Partition, TrainingMain, Trial, coverage};
+use super::{super::references, Aggregate, BTreeMap, Scores};
 use anyhow::{Result, ensure};
 
+mod diagnosis;
+
 #[derive(Default)]
-struct Report {
-    scores: Aggregate,
+struct Report<const N: usize = 2> {
+    scores: Aggregate<N>,
     options: usize,
 }
 
 fn survey(split: &Partition) -> Result<BTreeMap<String, [Report; 2]>> {
-    let mut reports = BTreeMap::<String, [Report; 2]>::new();
+    survey_with(split, |_, _, pair| Ok(pair))
+}
+
+fn survey_with<const N: usize>(
+    split: &Partition,
+    score: impl Fn(&TrainingMain, &Trial, Scores<2>) -> Result<Scores<N>>,
+) -> Result<BTreeMap<String, [Report<N>; 2]>> {
+    let mut reports = BTreeMap::<String, [Report<N>; 2]>::new();
     let census = coverage::census_with(split, |side, deck, ready| {
         let mut scores = Vec::with_capacity(ready.len());
         let mut size = 0;
@@ -17,7 +26,7 @@ fn survey(split: &Partition) -> Result<BTreeMap<String, [Report; 2]>> {
             let Trial::Ready { options, target } = trial else {
                 anyhow::bail!("uncovered slot in retrieval survey");
             };
-            scores.push(references(options, *target)?);
+            scores.push(score(deck, trial, references(options, *target)?)?);
             size += options.len();
         }
         for key in ["all", deck.format.as_str()] {
