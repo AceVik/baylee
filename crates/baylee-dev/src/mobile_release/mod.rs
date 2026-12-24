@@ -24,6 +24,10 @@ use std::{
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each is a switch of the command line"
+)]
 #[derive(Args)]
 pub struct Options {
     platform: Platform,
