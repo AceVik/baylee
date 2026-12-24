@@ -3,9 +3,10 @@
 use super::{BTreeMap, CardIndex, Result, ensure};
 use anyhow::Context as _;
 
+mod aggregate;
 mod tests;
 
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq)]
 struct Metrics {
     top1: f64,
     top5: f64,
