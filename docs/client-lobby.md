@@ -76,7 +76,8 @@ does it as well) says whether they are current.
 **What the lying book wears** (`home/face.rs`, `face.wesl`): the player's
 picture in the painted oval, moving if it is a moving one, in a ring of their
 league's metal with its stone; the rank in an ink tinted by that metal; the
-ribbon dyed in it (`painting.wesl`, `dyed`; faded without a connection); and the seal of their best award
+ribbon dyed in it (`painting.wesl`, `dyed`; duller and darker without a
+connection, but never another league's metal); and the seal of their best award
 in its metal's wax. Without a league the ring is plain brass and the ribbon
 the painted red, an account that has not played says that its first game
 waits, a guest's oval stays empty, and without a connection the last known
@@ -106,6 +107,12 @@ are, `home/sheet.rs` draws the sheet and `home/sheet/unfolded.rs` what
 unfolding adds. What is listed, said and pressed for a table is
 `play::tables`' own (`listed`, `Summary`, `way_in`), which the list of panels
 draws too: smaller windows have no step, there `Hub::Tables` is that list.
+
+**The waiting room** is at the same table, whichever way one came to it. One
+sits down at it (`Heat::stands`): the picture grows about the middle of its
+lowest row until the things along the table's far edge, whose brass plates have
+no words there, are out of the window, and the seats lie on its wood. Reduced
+motion has no way there, only the place.
 
 **The guest book.** It opens on the table (`LobbyState::book`, `View::Book`):
 the same book from straight above, with a few lines of ink on its two pages. It

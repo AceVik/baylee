@@ -392,7 +392,7 @@ pub(super) fn paint(
                 heat.over_the_page().unwrap_or(1.0),
                 moves,
                 beside(&fit, picture.0),
-                MASTER.1 / high,
+                MASTER.1 / (high * heat.sits()),
             ),
             shapes,
             powers,

@@ -363,6 +363,42 @@ fn reduced_motion_moves_nothing() {
     }
 }
 
+/// Whoever sits in a waiting room looks at the table's wood: the things along
+/// its far edge, whose plates have no words then, are out of sight in every
+/// window, and the picture still fills it.
+#[test]
+fn a_waiting_room_sits_down_at_the_table() {
+    for still in [true, false] {
+        for window in [
+            (1280.0, 720.0),
+            (1920.0, 1080.0),
+            (3440.0, 1440.0),
+            (1200.0, 900.0),
+        ] {
+            let mut app = lit(open(), still);
+            let fit = fit(window);
+            let mut home = app.world_mut().resource_mut::<Home>();
+            *home = Home {
+                fit: Some(fit),
+                view: View::Close,
+                room: true,
+                ..Home::default()
+            };
+            frames(&mut app, if still { 2 } else { 60 });
+            let (larger, off) = app.world().resource::<Heat>().stands(&fit);
+            let middle = Vec2::from(window) * 0.5;
+            let seen = |at| middle + (Vec2::from(fit.point(at)) - middle) * larger + off;
+            for kind in step::Kind::ALL {
+                for area in Thing::Kind(kind).boxes() {
+                    let low = seen((area.x0, area.y1)).y;
+                    assert!(low < window.1 * 0.052, "{kind:?} at {window:?}: {low}");
+                }
+            }
+            assert!(seen((50.0, 100.0)).y >= window.1 - 0.5, "to the lowest row");
+        }
+    }
+}
+
 /// The lantern calls once when the first table opens, and not for a second
 /// one, nor while a page lies over the table.
 #[test]

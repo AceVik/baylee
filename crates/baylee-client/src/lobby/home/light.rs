@@ -8,8 +8,8 @@ use super::{Home, Said, Thing, View, places};
 use crate::lobby::{Hub, LobbyState, Press, Screen};
 use crate::shellkit::focus::Stop;
 use baylee_client_core::lobby::home::{
-    CARDS_BREATH, Curve, FLAME, Flame, LANTERN, Page, Place, SAND, Stand, Stir, TOWER_LIGHT, Touch,
-    Tween, flicker, step,
+    CARDS_BREATH, Curve, FLAME, Fit, Flame, LANTERN, Page, Place, SAND, Stand, Stir, TOWER_LIGHT,
+    Touch, Tween, flicker, step,
 };
 use baylee_client_kit::motion::ReduceMotion;
 use bevy::input_focus::{InputFocus, InputFocusVisible};
@@ -23,8 +23,10 @@ const SLIP_OUT: f32 = 0.24;
 const KINDLES: f32 = 0.4;
 /// The ribbon takes its colour in this many seconds.
 const DYES: f32 = 0.5;
-/// How much of its colour it loses without a connection.
-const FADES: f32 = 0.55;
+/// How much of its colour it loses without a connection, and how much of its
+/// light it keeps: it must not turn into another league's metal.
+const FADES: f32 = 0.25;
+const DULLS: f32 = 0.55;
 const CAMERA_IN: f32 = 0.26;
 const CAMERA_OUT: f32 = 0.16;
 const WORDS_IN: f32 = 0.2;
@@ -39,6 +41,12 @@ const ELSEWHERE: (f32, f32) = (50.0, 84.0);
 const MIDDLE: (f32, f32) = (50.0, 50.0);
 /// How much larger the picture is once the camera has moved in.
 const CLOSER: f32 = 0.075;
+/// In a waiting room everybody sits at the table: what lies along its far
+/// edge is out of sight behind the seats, and only its wood is under them.
+/// How much larger that is, about the middle of the picture's lowest row.
+const SEATED: f32 = 2.17;
+const SEAT: (f32, f32) = (50.0, 100.0);
+const SITS: f32 = 0.45;
 /// How much a word near the flame brightens with it.
 const WARMTH: f32 = 0.06;
 /// A page waits for the camera and then comes up through the table.
@@ -100,6 +108,8 @@ pub(in crate::lobby) struct Heat {
     metal: Vec3,
     dye: Tween,
     camera: Tween,
+    /// How far one has sat down at the table of a waiting room.
+    seat: Tween,
     /// What the camera moves in on, per cent of the master.
     about: (f32, f32),
     /// The thing whose page was opened last: the keys come back to it.
@@ -141,6 +151,7 @@ impl Default for Heat {
             metal: Vec3::ZERO,
             dye: Tween::at(0.0),
             camera: Tween::at(0.0),
+            seat: Tween::at(0.0),
             about: ELSEWHERE,
             left: None,
             words: Tween::at(0.0),
@@ -206,7 +217,11 @@ impl Heat {
         if let Some(([r, g, b], away)) = league {
             let metal = Color::srgb_u8(r, g, b).to_linear();
             let grey = Vec3::splat(metal.luminance());
-            let metal = metal.to_vec3().lerp(grey, if away { FADES } else { 0.0 });
+            let metal = if away {
+                metal.to_vec3().lerp(grey, FADES) * DULLS
+            } else {
+                metal.to_vec3()
+            };
             // From one colour into the other, and never by way of the red.
             let near = self.metal.abs_diff_eq(metal, 0.002);
             self.metal = if still || near || self.dye.now() <= 0.0 {
@@ -218,6 +233,27 @@ impl Heat {
         let much = f32::from(u8::from(league.is_some()));
         self.dye
             .send(much, if still { 0.0 } else { DYES }, Curve::Out);
+    }
+
+    /// Where the camera stands: how much larger the picture is, and how far
+    /// its middle has moved.
+    pub(super) fn stands(&self, fit: &Fit) -> (f32, Vec2) {
+        let middle = Vec2::new(fit.window.0, fit.window.1) * 0.5;
+        let from = |at| middle - Vec2::from(fit.point(at));
+        // A node grows about its own middle; this keeps `about` where it is,
+        // and then the seat.
+        let closer = CLOSER * self.camera.now();
+        let sits = (SEATED - 1.0) * self.seat.now();
+        let off = from(self.about) * closer;
+        (
+            (1.0 + closer) * (1.0 + sits),
+            off * (1.0 + sits) + from(SEAT) * sits,
+        )
+    }
+
+    /// How much larger the picture is for good, while one sits at a table.
+    pub(super) fn sits(&self) -> f32 {
+        1.0 + (SEATED - 1.0) * self.seat.now()
     }
 
     /// How much anything on the table has the pointer or the keys, 0 to 1.
@@ -459,9 +495,13 @@ impl Heat {
         self.was_table = home.table() || home.book;
         if self.page.is_none() && closer && read {
             self.drawn = home.view;
-            // Its picture was drawn without the camera all along.
-            self.camera = Tween::at(0.0);
+            if stands {
+                // Its picture was drawn without the camera all along.
+                self.camera = Tween::at(0.0);
+            }
         }
+        let seated = f32::from(u8::from(home.room));
+        self.seat.send(seated, took(SITS), Curve::Out);
         let moved_in = paged && !(stands && self.page.is_none());
         if moved_in && self.camera.goal() < 0.5 {
             self.left = if closer || home.view != View::Close {
@@ -514,6 +554,7 @@ impl Heat {
             window,
             dye,
             camera,
+            seat,
             words,
             close_words,
             back,
@@ -521,7 +562,7 @@ impl Heat {
         } = self;
         for tween in slip
             .iter_mut()
-            .chain([window, dye, camera, words, close_words, back])
+            .chain([window, dye, camera, seat, words, close_words, back])
         {
             tween.pass(seconds);
         }
@@ -541,15 +582,12 @@ pub(super) fn move_in(
         super::scene::UNDER
     };
     let next = home.fit.map_or(UiTransform::IDENTITY, |fit| {
-        let closer = CLOSER * heat.camera.now();
-        if closer <= 0.0 {
+        let (closer, off) = heat.stands(&fit);
+        if closer <= 1.0 {
             return UiTransform::IDENTITY;
         }
-        // A node grows about its own middle; this keeps `about` where it is.
-        let (x, y) = fit.point(heat.about);
-        let off = Vec2::new(fit.window.0 * 0.5 - x, fit.window.1 * 0.5 - y) * closer;
         UiTransform {
-            scale: Vec2::splat(1.0 + closer),
+            scale: Vec2::splat(closer),
             translation: Val2::px(off.x, off.y),
             ..default()
         }
