@@ -4,6 +4,7 @@ use super::super::super::super::survey::Support;
 use super::{Axis, Features, Result, ensure};
 use anyhow::Context as _;
 
+mod survey;
 mod tests;
 
 const MASKED: usize = 0;
