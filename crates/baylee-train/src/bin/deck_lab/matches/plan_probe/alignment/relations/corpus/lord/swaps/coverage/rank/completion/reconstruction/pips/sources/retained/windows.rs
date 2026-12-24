@@ -9,7 +9,7 @@ use std::collections::btree_map::Entry;
 pub(in super::super) mod list;
 
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
-enum Window {
+pub(crate) enum Window {
     Outside,
     Free,
     AboveFour(u32),

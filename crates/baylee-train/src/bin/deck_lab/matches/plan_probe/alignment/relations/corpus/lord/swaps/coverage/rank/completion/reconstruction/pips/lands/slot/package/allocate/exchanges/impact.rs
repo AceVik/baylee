@@ -1,6 +1,6 @@
 //! Compare each single exchange against its own unchanged starting package.
 //! Keep opposite effects on different spells even when the totals cancel.
-use super::super::super::super::super::sources::{Coverage, DrawList, capacities};
+use super::super::super::super::super::sources::{Coverage, DrawList, Window, capacities};
 use super::{CardIndex, Counts, Exchange, Result, Rule, ensure, generate};
 use std::collections::BTreeMap;
 
@@ -16,12 +16,14 @@ struct Alternative {
     exchange: Exchange,
     changes: BTreeMap<CardIndex, Change>,
     draws: DrawList,
+    windows: BTreeMap<CardIndex, Window>,
 }
 
 #[derive(Debug)]
 struct Report {
     fill: [u32; 5],
     draws: DrawList,
+    windows: BTreeMap<CardIndex, Window>,
     alternatives: Vec<Alternative>,
 }
 
@@ -38,13 +40,30 @@ fn assess(
     };
     let fill = options.original;
     let base = capacities(rest, fill)?;
-    let draws = DrawList::read(rest, fill, &base)?;
+    let (draws, windows) = DrawList::with_windows(rest, fill, &base)?;
     let mut alternatives = Vec::with_capacity(options.alternatives.len());
     for exchange in options.alternatives {
         let next = capacities(rest, exchange.fill)?;
         ensure!(base.keys().eq(next.keys()));
-        let other = DrawList::read(rest, exchange.fill, &next)?;
+        let (other, rows) = DrawList::with_windows(rest, exchange.fill, &next)?;
         ensure!(draws.same_population(&other));
+        for (&id, &window) in &windows {
+            match (window, rows[&id]) {
+                (
+                    Window::Fixed {
+                        value: a,
+                        counts: left,
+                    },
+                    Window::Fixed {
+                        value: b,
+                        counts: right,
+                    },
+                ) => {
+                    ensure!(a == b && left.map(|(_, d)| d) == right.map(|(_, d)| d));
+                }
+                (a, b) => ensure!(a == b),
+            }
+        }
         let mut changes = BTreeMap::new();
         for (&id, &before) in &base {
             let after = next[&id];
@@ -70,11 +89,13 @@ fn assess(
             exchange,
             changes,
             draws: other,
+            windows: rows,
         });
     }
     Ok(Some(Report {
         fill,
         draws,
+        windows,
         alternatives,
     }))
 }
@@ -118,6 +139,68 @@ mod tests {
         let neutral = find(&report, PLAINS, ISLAND);
         assert!(neutral.changes.is_empty());
         assert_eq!(neutral.draws, report.draws);
+        Ok(())
+    }
+
+    #[test]
+    fn both_colors_stay_covered_but_the_draws_move_in_opposite_directions() -> Result<()> {
+        let rest = Counts::from([(LIGHTNING_BOLT, 1), (SWORDS_TO_PLOWSHARES, 1), (WASTES, 54)]);
+        let report = assess(&rest, 4, "constructed", &[], Rule::Pips)?.unwrap();
+        assert_eq!(report.fill, [2, 0, 0, 2, 0]);
+        let swap = find(&report, PLAINS, MOUNTAIN);
+        for &id in &[LIGHTNING_BOLT, SWORDS_TO_PLOWSHARES] {
+            assert!(matches!(swap.changes[&id].after, Reserve(_)));
+            let Window::Fixed {
+                value: 1,
+                counts: before,
+            } = report.windows[&id]
+            else {
+                anyhow::bail!("missing original one-drop")
+            };
+            let Window::Fixed {
+                value: 1,
+                counts: after,
+            } = swap.windows[&id]
+            else {
+                anyhow::bail!("missing exchanged one-drop")
+            };
+            // Choose k-1 cards besides the replacement, excluding either
+            // the two other Mountains or the one remaining Plains.
+            for ((old, new), (gain, loss)) in before
+                .into_iter()
+                .zip(after)
+                .zip([(3_819_816, 4_187_106), (32_468_436, 36_288_252)])
+            {
+                assert_eq!(old.1, new.1);
+                if id == LIGHTNING_BOLT {
+                    assert_eq!(new.0, old.0 + gain);
+                } else {
+                    assert_eq!(old.0, new.0 + loss);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn non_window_classes_stay_identifiable_in_every_proposal() -> Result<()> {
+        use baylee_core::generated::index::{KARN_SILVER_GOLEM, ORNITHOPTER};
+        let rest = Counts::from([
+            (LIGHTNING_BOLT, 1),
+            (FIREBALL, 1),
+            (KARN_SILVER_GOLEM, 1),
+            (ORNITHOPTER, 1),
+            (WASTES, 55),
+        ]);
+        let report = assess(&rest, 1, "constructed", &[], Rule::Pips)?.unwrap();
+        for rows in
+            std::iter::once(&report.windows).chain(report.alternatives.iter().map(|a| &a.windows))
+        {
+            assert_eq!(rows[&FIREBALL], Window::Outside);
+            assert_eq!(rows[&WASTES], Window::Outside);
+            assert_eq!(rows[&ORNITHOPTER], Window::Free);
+            assert_eq!(rows[&KARN_SILVER_GOLEM], Window::AboveFour(5));
+        }
         Ok(())
     }
 
