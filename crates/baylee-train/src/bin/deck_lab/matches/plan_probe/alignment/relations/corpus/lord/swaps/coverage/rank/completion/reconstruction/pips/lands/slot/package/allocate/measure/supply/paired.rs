@@ -6,6 +6,8 @@ use super::{
     compare, ensure,
 };
 
+mod families;
+
 #[derive(Debug, PartialEq, Eq)]
 struct Base {
     open: u32,
